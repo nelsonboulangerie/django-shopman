@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 api = [
     "djangorestframework>=3.17,<4.0",
-    "django-filter>=25.2,<26.0",
+    "django-filter>=25.2,<27.0",
 ]
 # Adaptadores que o offerman oferece aos protocolos de outros cores
 # (`adapters/sku_validator.py` para o stockman, `adapters/product_info.py` para o craftsman).
@@ -33,16 +33,16 @@ import_export = [
     "django-import-export>=4.4,<5.0",
 ]
 unfold = [
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
     "django-import-export>=4.4,<5.0",
 ]
 dev = [
     "pytest>=8.0",
     "pytest-django>=4.5",
     "djangorestframework>=3.17,<4.0",
-    "django-filter>=25.2,<26.0",
+    "django-filter>=25.2,<27.0",
     "django-import-export>=4.4,<5.0",
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
     "shopman-stockman>=0.3.0",
     "shopman-craftsman>=0.3.0",
 ]

@@ -46,7 +46,7 @@ anthropic==0.125.0
 anyio==4.16.0
 asgiref==3.13.0
 attrs==26.1.0
-autobahn==26.11.1
+autobahn==26.7.1
 Automat==25.4.16
 boto3==1.44.7
 botocore==1.44.7
@@ -76,9 +76,9 @@ django-unfold==0.110.1
 djangorestframework==3.18.3
 docstring_parser==0.18.0
 drf-spectacular==0.30.0
-erpbrasil.assinatura==1.9.0
-erpbrasil.base==2.5.1
-erpbrasil.edoc==3.3.3
+erpbrasil.assinatura==1.8.0
+erpbrasil.base==2.4.2
+erpbrasil.edoc==3.2.0
 erpbrasil.transmissao==1.1.0
 et_xmlfile==2.0.0
 frozenlist==1.8.0
