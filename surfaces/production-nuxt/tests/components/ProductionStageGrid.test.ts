@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computed, defineComponent, h, reactive, ref, watch, type PropType } from "vue";
+import { computed, defineComponent, h, reactive, ref, shallowRef, watch, type PropType } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 
 import LotStartPanel from "../../app/components/LotStartPanel.vue";
@@ -225,9 +225,9 @@ const stubs = {
   OperatorPeriodPicker: true,
   OperatorMoreMenu: OperatorMoreMenuStub,
   OperatorScreenState: {
-    props: ["state", "title", "what"],
+    props: ["state", "title", "what", "description"],
     template:
-      '<div :data-screen-state="state">{{ title }}<slot name="actions" /></div>',
+      '<div :data-screen-state="state">{{ title }}<p v-if="description" data-screen-description>{{ description }}</p><slot name="actions" /></div>',
   },
   NuxtSelect: {
     props: ["modelValue", "items"],
@@ -306,6 +306,18 @@ const byText = (w: ReturnType<typeof mountGrid>, sel: string, txt: string) =>
   w.findAll(sel).find((el) => el.text().includes(txt));
 
 /** Uma ação do menu de um produto planejado (o `NuxtDropdownMenu` do item). */
+// KISS (dono, 28/11): o que já foi feito é uma linha só. Os planejados abrem no Ver
+// e o lote em produção sai da lista do que falta (o recorte "Em produção" o traz).
+async function showPlanned(w: ReturnType<typeof mountGrid>) {
+  await w.get("[data-planned-toggle]").trigger("click");
+}
+async function showStarted(w: ReturnType<typeof mountGrid>) {
+  await w
+    .findAll('[data-open-filters] [role="tab"]')
+    .find((tab) => tab.text().startsWith("Em produção"))!
+    .trigger("click");
+}
+
 const plannedAction = (w: ReturnType<typeof mountGrid>, label: string) =>
   w
     .findAll('[data-planned-item] [role="menuitem"]')
@@ -449,6 +461,18 @@ describe("ProductionStageGrid — planning authority", () => {
     );
   });
 
+  it("o número da sugestão vai como sugerido, para quem pode aplicá-la (WP-F17)", async () => {
+    boardRows.value = [row({ suggestion })];
+    const w = mountGrid("plan");
+
+    await w.find("[data-plan-inline]").trigger("click");
+
+    expect(planSpy).toHaveBeenCalledWith(
+      "PAO-001",
+      expect.objectContaining({ quantity: "8", source: "suggested" }),
+    );
+  });
+
   it("keeps an equal numeric value manual for a planned-only persona", async () => {
     stubBoardAccess({
       ...FULL_ACCESS,
@@ -558,13 +582,17 @@ describe("ProductionStageGrid — planning authority", () => {
     const w = mountGrid("plan");
 
     expect(w.find("[data-plan-row]").exists()).toBe(false);
-    const planned = w.find("[data-planned-line]");
-    expect(planned.text()).toContain("Planejado");
+    expect(w.get("[data-planned-toggle]").text()).toContain("1 planejado");
+    expect(w.find("[data-planned-line]").exists()).toBe(false);
+    await showPlanned(w);
     expect(w.find("[data-planned-row]").text()).toContain("Pão 20");
 
     await plannedAction(w, "Corrigir quantidade")!.trigger("click");
     const input = w.find('input[aria-label="Quantidade planejada"]');
     expect((input.element as HTMLInputElement).value).toBe("20");
+    // O lote se diz pelo planejado, nunca pelo código (WP-F13): "#WO-…" não diz nada à Cozinha.
+    expect(w.text()).toContain("Planejado: 20. Com 0, o lote sai do plano.");
+    expect(w.text()).not.toContain("#WO-");
     await input.setValue("24");
     await input.trigger("keydown", { key: "Enter" });
 
@@ -617,6 +645,7 @@ describe("ProductionStageGrid — planning authority", () => {
       }),
     ];
     const w = mountGrid("plan");
+    await showPlanned(w);
     await plannedAction(w, "Corrigir quantidade")!.trigger("click");
     expect(w.text()).not.toContain("Zero remove");
     const input = w.find('input[aria-label="Quantidade planejada"]');
@@ -651,6 +680,7 @@ describe("ProductionStageGrid — planning authority", () => {
       }),
     ];
     const w = mountGrid("plan");
+    await showPlanned(w);
     await plannedAction(w, "Corrigir quantidade")!.trigger("click");
     await w.find('input[aria-label="Quantidade planejada"]').setValue("0");
 
@@ -674,9 +704,10 @@ describe("ProductionStageGrid — planning authority", () => {
       }),
     ];
     const w = mountGrid("plan");
+    await showPlanned(w);
 
-    // O estado (aberto/fechado) mora no menu do item, não na linha (v4 pino 8).
-    expect(w.find("[data-planned-row]").text()).not.toContain("(aberto)");
+    // O estado (em produção/finalizado) mora no menu do item, não na linha (v4 pino 8).
+    expect(w.find("[data-planned-row]").text()).not.toContain("produção");
     expect(plannedAction(w, "Corrigir quantidade")).toBeUndefined();
     await plannedAction(w, "Planejar novo lote")!.trigger("click");
     expect(w.text()).toContain("Soma ao dia");
@@ -715,13 +746,10 @@ describe("ProductionStageGrid — Planejamento: conjunto sem ressalva e recortes
 
     expect(skus(w, "[data-plan-row]")).toEqual(["CRO"]);
     const set = w.find("[data-plan-clean]");
-    expect(set.text()).toContain("+5 produtos sem ressalva");
-    expect(set.text()).toContain(
-      "Pain de Campagne 34, Kuro Pan 12, Baguete 30, Focaccia 10 e mais 1",
-    );
-    expect(w.find("[data-plan-clean-all]").text()).toBe(
-      "Planejar os 5 como sugerido",
-    );
+    // KISS (dono, 28/11): o número e o gesto, sem a frase do critério nem os nomes.
+    expect(set.text()).toContain("5 no padrão");
+    expect(set.text()).not.toContain("Pain de Campagne");
+    expect(w.find("[data-plan-clean-all]").text()).toBe("Planejar os 5");
   });
 
   it("Ver um a um abre o conjunto em linhas", async () => {
@@ -741,6 +769,12 @@ describe("ProductionStageGrid — Planejamento: conjunto sem ressalva e recortes
     await flushPromises();
 
     expect(planSpy).toHaveBeenCalledTimes(5);
+    // WP-F17 (P2-02): cada envio sem releitura, e a tela relê uma vez só, no fim;
+    // a origem é a verdadeira, "como sugerido" (P1-05).
+    expect(planSpy.mock.calls.map(([, payload, opts]) => [payload.source, opts])).toEqual(
+      Array.from({ length: 5 }, () => ["suggested", { reread: false }]),
+    );
+    expect(boardRefresh).toHaveBeenCalledTimes(1);
     expect(
       planSpy.mock.calls.map(([sku, payload]) => [sku, payload.quantity]),
     ).toEqual([
@@ -787,9 +821,7 @@ describe("ProductionStageGrid — Planejamento: conjunto sem ressalva e recortes
     const w = mountGrid("plan");
 
     expect(skus(w, "[data-plan-row]")).toEqual(["CRO"]);
-    expect(w.find("[data-plan-manual]").text()).toContain(
-      "+4 produtos sem sugestão para o dia",
-    );
+    expect(w.find("[data-plan-manual]").text()).toContain("4 sem sugestão");
     await w.find("[data-plan-manual-expand]").trigger("click");
     expect(w.find("[data-plan-manual]").exists()).toBe(false);
     expect(skus(w, "[data-plan-row]")).toEqual(["CRO", "MOLHO", "RECHEIO", "CREME", "BASE"]);
@@ -825,6 +857,7 @@ describe("ProductionStageGrid — Planejamento: conjunto sem ressalva e recortes
 
     await chip("Planejados").trigger("click");
     expect(w.find("[data-plan-row]").exists()).toBe(false);
+    await showPlanned(w);
     expect(skus(w, "[data-planned-row]")).toEqual(["BRI"]);
   });
 });
@@ -835,7 +868,8 @@ describe("ProductionStageGrid — Produção", () => {
       row({ planned_qty: "30", planned_orders: [wo({ status: "planned" })] }),
     ];
     const w = mountGrid();
-    expect(w.text()).toContain("PAO-001");
+    // KISS (dono, 28/11): sem o SKU na linha; o código fica na busca e no menu.
+    expect(w.find("[data-open-row]").text()).not.toContain("PAO-001");
     expect(w.text()).toContain("Planejado");
     expect(w.text()).toContain("Previsto");
     // "Produzido" não rotula started nem finished (parecer do dono, 03/10/2026).
@@ -846,7 +880,7 @@ describe("ProductionStageGrid — Produção", () => {
     expect(w.text()).not.toContain("em processo");
   });
 
-  it("nomeia a linha pelo produto e deixa o SKU na segunda linha", () => {
+  it("nomeia a linha pelo produto, e a segunda linha é o planejado, sem o SKU", () => {
     boardRows.value = [
       row({
         recipe_name: "Pão de fermentação natural",
@@ -857,7 +891,8 @@ describe("ProductionStageGrid — Produção", () => {
     const w = mountGrid();
     const lines = w.find("[data-row-product]").findAll("p");
     expect(lines[0]!.text()).toBe("Pão de fermentação natural");
-    expect(lines[1]!.text()).toContain("PAO-001");
+    expect(lines[1]!.text()).toContain("30 planejadas");
+    expect(lines[1]!.text()).not.toContain("PAO-001");
   });
 
   it("o nome quebra em duas linhas em vez de cortar no tablet (beta 05/11)", () => {
@@ -1060,7 +1095,7 @@ describe("ProductionStageGrid — Produção", () => {
     expect(w.text()).not.toContain("em processo");
   });
 
-  it("com um lote aberto e outro planejado, mostra o número e Confirmar", () => {
+  it("com um lote em produção e outro planejado, mostra o número e Confirmar", () => {
     boardRows.value = [
       row({
         planned_qty: "20",
@@ -1076,7 +1111,7 @@ describe("ProductionStageGrid — Produção", () => {
     );
   });
 
-  it("linha aberta oferece Detalhes do lote somente no menu", async () => {
+  it("o lote em produção vira uma linha só, e o recorte o traz com o menu", async () => {
     boardRows.value = [
       row({
         started_qty: "30",
@@ -1086,12 +1121,17 @@ describe("ProductionStageGrid — Produção", () => {
       }),
     ];
     const w = mountGrid();
+    expect(w.find("[data-open-row]").exists()).toBe(false);
+    expect(w.get("[data-open-started-toggle]").text()).toContain("1 em produção");
+    await w.get("[data-open-started-toggle]").trigger("click");
+    expect(w.get("[data-open-started-list]").text()).toContain("Pão");
+    await showStarted(w);
     expect(w.find("[data-open-view-launch]").exists()).toBe(false);
     expect(w.find("[data-open-row-menu]").exists()).toBe(true);
   });
 });
 
-describe("ProductionStageGrid — lote aberto (conferência e cancelamento)", () => {
+describe("ProductionStageGrid — lote em produção (conferência e cancelamento)", () => {
   it("abre os detalhes pelo menu e cancela com motivo", async () => {
     boardRows.value = [
       row({
@@ -1100,12 +1140,13 @@ describe("ProductionStageGrid — lote aberto (conferência e cancelamento)", ()
       }),
     ];
     const w = mountGrid();
+    await showStarted(w);
 
     // O menu abre a conferência sem repetir a ação na linha.
     await byText(w, '[role="menuitem"]', "Detalhes do lote")!.trigger("click");
     expect(w.get("[data-lot-quantity]").text()).toBe("30 un. previstas");
-    expect(w.get("[data-lot-summary]").text()).toContain("Lote aberto");
-    expect(w.get("[data-lot-summary]").text()).toContain("Aberto em 29/10 às 09:17");
+    expect(w.get("[data-lot-summary]").text()).toContain("Lote em produção");
+    expect(w.get("[data-lot-summary]").text()).toContain("Em produção desde 29/10 às 09:17");
     expect(w.text()).toContain("Finalização");
     expect(w.text()).not.toContain("Avançar");
 
@@ -1114,7 +1155,7 @@ describe("ProductionStageGrid — lote aberto (conferência e cancelamento)", ()
     await w.find("[data-lot-void-reason] textarea").setValue("queimou");
     await byText(w, "button", "Confirmar cancelamento")!.trigger("click");
     expect(voidSpy).toHaveBeenCalledWith("PAO-001", 7, 2, "queimou");
-    // Nunca pelo quadro dos lotes abertos de hoje, que não traz o planejado.
+    // Nunca pelo quadro dos lotes em produção de hoje, que não traz o planejado.
     expect(kdsVoidSpy).not.toHaveBeenCalled();
   });
 
@@ -1149,6 +1190,7 @@ describe("ProductionStageGrid — lote aberto (conferência e cancelamento)", ()
       }),
     ];
     const w = mountGrid();
+    await showStarted(w);
     await byText(w, '[role="menuitem"]', "Detalhes do lote")!.trigger("click");
     expect(byText(w, "button", "Cancelar lote")).toBeUndefined();
     expect(w.get("[data-void-hint]").text()).toBe("Cancelar lote é com o gerente.");
@@ -1186,12 +1228,14 @@ describe("ProductionStageGrid — lote aberto (conferência e cancelamento)", ()
     ];
     kdsActions.set("authorize_formula_deviation:7", { enabled: false });
     let wrapper = mountGrid();
+    await showStarted(wrapper);
     await byText(wrapper, '[role="menuitem"]', "Detalhes do lote")!.trigger("click");
     expect(byText(wrapper, "button", "Autorizar desvio")).toBeUndefined();
 
     wrapper.unmount();
     kdsActions.set("authorize_formula_deviation:7", { enabled: true });
     wrapper = mountGrid();
+    await showStarted(wrapper);
     await byText(wrapper, '[role="menuitem"]', "Detalhes do lote")!.trigger("click");
     expect(byText(wrapper, "button", "Autorizar desvio")).toBeDefined();
   });
@@ -1656,7 +1700,7 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
     expect(startSpy).toHaveBeenCalledWith("PAO-001", 1, 2, "1.250");
   });
 
-  it("o lote fechado fica na lista com o previsto que teve (P2-13)", () => {
+  it("o lote finalizado fica na lista com o previsto que teve (P2-13)", async () => {
     boardRows.value = [
       row({
         output_sku: "PAO-001",
@@ -1666,18 +1710,23 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
       row({
         output_sku: "CHOCO",
         recipe_name: "Pain au chocolat",
-        // Como o servidor manda: o lote fechado não soma no started_qty da linha.
+        // Como o servidor manda: o lote finalizado não soma no started_qty da linha.
         started_qty: "0",
         finished_qty: "36",
         finished_orders: [wo({ pk: 9, status: "finished", started_qty: "36", finished_qty: "36" })],
       }),
     ];
     const w = mountGrid();
+    // Fora da lista do que falta: a linha "✓ 1 em produção" o conta e o Ver o mostra.
+    expect(w.find('[data-open-row][data-sku="CHOCO"]').exists()).toBe(false);
+    await w.get("[data-open-started-toggle]").trigger("click");
+    expect(w.get("[data-open-started-list]").text()).toContain("Pain au chocolat 36");
+    await showStarted(w);
     const closed = w.get('[data-open-row][data-sku="CHOCO"]');
     expect(closed.text()).toContain("Pain au chocolat");
-    expect(closed.text()).toContain("Fechado");
+    expect(closed.text()).toContain("Finalizado");
     expect(closed.text()).toContain("36");
-    // O progresso conta o fechado: "Todos 2", não "Todos 1".
+    // O recorte conta o finalizado: "Todos 2", não "Todos 1".
     expect(byText(w, '[role="tab"]', "Todos")!.text()).toContain("2");
   });
 
@@ -1701,15 +1750,184 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
     await w.find('button[aria-label="Confirmar Croissant de manteiga"]').trigger("click");
 
     expect(w.find("[data-open-confirm-panel]").exists()).toBe(true);
-    const header = w.get("[data-open-table] > div[aria-hidden]");
-    // Some a Situação (vira ponto) e o Planejado (desce para a linha do SKU).
-    expect(header.text()).not.toContain("Situação");
-    expect(header.text()).not.toContain("Planej");
+    // Encaixado, sem cabeçalho de colunas (KISS, 28/11): a Situação fica para o
+    // leitor de tela e o Planejado desce para a segunda linha.
+    expect(w.find("[data-open-table] > div[aria-hidden]").exists()).toBe(false);
     const line = w.get("[data-open-row]");
-    expect(line.find("[data-open-situation-dot]").text()).toBe("A confirmar");
+    expect(line.find("[data-open-situation]").text()).toBe("A confirmar");
     expect(line.get("[data-open-planned-compact]").text()).toContain("42 planejadas");
     // A 1024 px a ação da linha é só o ícone; o nome fica com a largura.
     expect(line.get("[data-open-confirming]").text().trim()).toBe("");
     expect(line.get("[data-row-name]").text()).toBe("Croissant de manteiga");
+  });
+});
+
+// WP-F13 (P1-04, P1-30): o pedido à Produção. A encomenda da data sem lote (ou
+// acima do plano) aparece no topo do Planejamento com o gesto de planejar; o vazio
+// da Produção diz o que espera e leva ao Planejamento DESTA data.
+describe("ProductionStageGrid — pedidos à Produção", () => {
+  function promisedRow(over: Partial<ProductionMatrixRowProjection> = {}, planned = "0", ordered = "12") {
+    const missing = String(Math.max(0, Number(ordered) - Number(planned)));
+    return row({
+      output_sku: "CRO",
+      recipe_name: "Croissant",
+      promised: {
+        date: "2026-07-07",
+        planned_qty: planned,
+        ordered_qty: ordered,
+        free_qty: "0",
+        over_plan_qty: missing,
+        orders: [
+          {
+            ref: "PDV-1",
+            customer_first_name: "Clara",
+            due_time: "09:00",
+            fulfillment_type: "pickup",
+            qty: ordered,
+            status: "confirmed",
+            status_label: "Confirmado",
+          },
+        ],
+      },
+      ...over,
+    } as Partial<ProductionMatrixRowProjection>);
+  }
+
+  it('no topo: "Encomendado sem lote: Croissant 12", e "Planejar 12" planeja 12 à mão', async () => {
+    boardRows.value = [promisedRow()];
+    const w = mountGrid("plan");
+
+    const band = w.get("[data-plan-promised-band]");
+    expect(band.text().replace(/\s+/g, " ")).toContain("Encomendado sem lote: Croissant 12");
+    expect(band.text()).not.toMatch(/recusar/i);
+    await w.get("[data-plan-promised-plan]").trigger("click");
+    await flushPromises();
+
+    expect(planSpy).toHaveBeenCalledTimes(1);
+    const [sku, payload] = planSpy.mock.calls[0]!;
+    expect(sku).toBe("CRO");
+    expect(payload).toMatchObject({ quantity: "12", source: "manual", target_date: "2026-07-06" });
+  });
+
+  // Decisão da coordenação (28/11): com a linha do dia cobrindo a encomenda ("Planejar
+  // 196", com o chip), a faixa não aparece: repetiria a linha, e um "Planejar 12" ao lado
+  // fechava o dia com 12. O vazio da Produção, que não tem linha, ainda a lista.
+  it("encomenda coberta pela linha do dia: sem faixa, só o chip e o número da linha", () => {
+    boardRows.value = [promisedRow({ suggestion: { ...suggestion, output_sku: "CRO", quantity: "196" } })];
+    const w = mountGrid("plan");
+
+    expect(w.find("[data-plan-promised-band]").exists()).toBe(false);
+    const line = w.get('[data-plan-row][data-sku="CRO"]');
+    expect(line.find("[data-commitment-chip]").exists()).toBe(true);
+    expect(line.text()).toContain("Planejar 196");
+    expect(w.text()).not.toContain("Planejar 12");
+  });
+
+  it("no vazio da Produção, a encomenda coberta ainda é dita (lá não há linha)", () => {
+    boardRows.value = [promisedRow({ suggestion: { ...suggestion, output_sku: "CRO", quantity: "196" } })];
+    const w = mountGrid("open");
+    expect(w.get("[data-screen-description]").text()).toBe("Encomendado sem lote: Croissant 12.");
+  });
+
+  it("o recorte não esconde a faixa", async () => {
+    boardRows.value = [promisedRow()];
+    const w = mountGrid("plan");
+    await w.findAll('[role="tab"]').find((tab) => tab.text().startsWith("Planejados"))!.trigger("click");
+    expect(w.find("[data-plan-promised-band]").exists()).toBe(true);
+  });
+
+  it("acima do plano: abre o diálogo de sempre com o total já escrito", async () => {
+    // As linhas chegam cruas, como o `useFetch` entrega (o `planRow` as guarda num
+    // proxy): a conta que escreve o total não pode depender de identidade de objeto.
+    const rawRows = shallowRef<ProductionMatrixRowProjection[]>([]);
+    vi.stubGlobal("useProductionBoard", () => ({
+      board: ref({
+        access: FULL_ACCESS,
+        base_recipes: [],
+        selected_date: "2026-07-06",
+        selected_position_ref: "",
+        default_position_pk: 7,
+        positions: [{ pk: 7, ref: "forno", name: "Forno", is_default: true }],
+      }),
+      rows: rawRows,
+      counts: ref(null),
+      selectedDate: ref("2026-07-06"),
+      pending: ref(false),
+      error: ref(null),
+      refresh: boardRefresh,
+      isBusy: () => false,
+      plan: planSpy,
+      start: startSpy,
+    }));
+    rawRows.value = [
+      promisedRow(
+        {
+          planned_qty: "12",
+          planned_orders: [wo({ pk: 9, ref: "WO-009", status: "planned", planned_qty: "12" })],
+        },
+        "12",
+        "15",
+      ),
+    ];
+    const w = mountGrid("plan");
+    const action = w.get("[data-plan-promised-plan]");
+    expect(action.text()).toBe("Planejar mais 3");
+    await action.trigger("click");
+    await flushPromises();
+
+    expect(planSpy).not.toHaveBeenCalled();
+    const qty = w.findAll("input").find((input) => (input.element as HTMLInputElement).value === "15");
+    expect(qty).toBeDefined();
+    // Vindo do "Planejar mais", o diálogo diz o planejado e o encomendado, sem o código do lote.
+    expect(w.text()).toContain("Planejado: 12. Encomendado: 15.");
+    expect(w.text()).not.toContain("#WO-");
+  });
+
+  // Coordenação, 28/11: com o lote do dia já aberto, não há o que crescer (o `adjust`
+  // só aceita lote planejado, e um lote novo passaria da massa batida, #3681). A faixa
+  // diz o fato e quem fala com o cliente, sem "Planejar mais".
+  it("acima do plano com o lote já em produção: diz que está em produção e não oferece Planejar mais", async () => {
+    boardRows.value = [
+      promisedRow(
+        {
+          started_qty: "42",
+          started_orders: [wo({ pk: 9, ref: "WO-009", status: "started", planned_qty: "42", started_qty: "42" })],
+        },
+        "42",
+        "60",
+      ),
+    ];
+    const w = mountGrid("plan");
+    const item = w.get('[data-plan-promised-item][data-sku="CRO"]');
+    expect(item.get("[data-plan-promised-text]").text().replace(/\s+/g, " ")).toBe(
+      "Encomendado acima do plano: Croissant 18",
+    );
+    expect(item.get("[data-plan-promised-locked]").text()).toBe(
+      "Lote já em produção. A encomenda aparece como Promessa em risco no Gestor.",
+    );
+    expect(item.find("[data-plan-promised-plan]").exists()).toBe(false);
+    expect(item.text()).not.toMatch(/Planejar mais|recusar/i);
+    // "Ver encomendas" segue: a Cozinha sabe quem espera.
+    expect(item.find("[data-plan-promised-orders]").exists()).toBe(true);
+    expect(planSpy).not.toHaveBeenCalled();
+  });
+
+  it("sem quem planeje à mão, a faixa avisa e não planeja", () => {
+    stubBoardAccess({ ...FULL_ACCESS, can_edit_planned: false });
+    boardRows.value = [promisedRow()];
+    const w = mountGrid("plan");
+    expect(w.find("[data-plan-promised-band]").exists()).toBe(true);
+    expect(w.find("[data-plan-promised-plan]").exists()).toBe(false);
+  });
+
+  it("o vazio da Produção diz o que espera e vai ao Planejamento desta data (P1-30)", () => {
+    boardRows.value = [promisedRow()];
+    const w = mountGrid("open");
+
+    expect(w.get("[data-screen-description]").text()).toBe("Encomendado sem lote: Croissant 12.");
+    const shortcut = w
+      .findAllComponents({ name: "NuxtButton" })
+      .find((button) => button.attributes("data-open-empty-plan") !== undefined)!;
+    expect(shortcut.props("to")).toEqual({ path: "/plan", query: { date: "2026-07-06" } });
   });
 });

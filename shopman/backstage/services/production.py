@@ -14,7 +14,7 @@ import re
 import tempfile
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.utils import timezone
@@ -73,9 +73,9 @@ def _operator_error(exc: Exception) -> Exception:
         if str(data.get("status") or "") == "void":
             return ProductionConflict("Este lote foi cancelado. Atualize o painel.", data=data)
         if code == "VOID_FROM_DONE":
-            return ProductionConflict("Lote fechado não pode ser cancelado.", data=data)
+            return ProductionConflict("Lote finalizado não pode ser cancelado.", data=data)
         return ProductionConflict(
-            "Este lote já foi fechado em outra tela. Atualize o painel.",
+            "Este lote já foi finalizado em outra tela. Atualize o painel.",
             data=data,
         )
     if code in (
@@ -274,7 +274,7 @@ class ProductionBatchTraceabilityError(ProductionError):
         self.output_sku = output_sku
         self.cause = cause
         super().__init__(
-            "O lote não foi fechado porque a rastreabilidade falhou. Atualize o painel e tente novamente."
+            "O lote não foi finalizado porque a rastreabilidade falhou. Atualize o painel e tente novamente."
         )
 
 
@@ -576,12 +576,12 @@ def _refuse_void_with_deliveries(work_order) -> None:
     if delivered > 0:
         raise ProductionError(
             f"Não dá para cancelar o lote {work_order.ref}: {_qty(delivered)} un. dele já foram entregues. "
-            "Feche o lote com o que ele rendeu."
+            "Finalize o lote com o que ele rendeu."
         )
 
 
 def _refuse_finish_below_delivered(work_order, finished: Decimal) -> None:
-    """Fechar o lote com menos do que já foi entregue dele é recusado com o motivo (#2731).
+    """Finalizar o lote com menos do que já foi entregue dele é recusado com o motivo (#2731).
 
     Com o pedido ainda ativo, a guarda dos pedidos recusa antes, com a frase das
     unidades comprometidas. Com o pedido já concluído, quem recusava era o ledger,
@@ -591,7 +591,7 @@ def _refuse_finish_below_delivered(work_order, finished: Decimal) -> None:
     delivered = _delivered_beyond_other_lots(work_order)
     if delivered > finished:
         raise ProductionError(
-            f"Não dá para fechar o lote {work_order.ref} com {_qty(finished)} un.: "
+            f"Não dá para finalizar o lote {work_order.ref} com {_qty(finished)} un.: "
             f"{_qty(delivered)} un. dele já foram entregues. Confira a contagem: o lote rendeu pelo menos isso."
         )
 
@@ -1379,6 +1379,16 @@ def apply_planned(
                 "create_new": bool(create_new),
             },
         )
+        # O porquê do plano (WP-F17, P1-05): todo plano grava a sugestão vigente e a
+        # conta dela, normalizados aqui, e o core os leva ao evento do lote.
+        planning_meta = _planning_meta_with_basis(
+            planning_meta,
+            attempt_key=attempt_key,
+            recipe_id=recipe_id,
+            quantity=quantity,
+            target_date_value=target_date_value,
+            source_ref=source_ref,
+        )
         replay = production_core.replay_planned_quantity(
             recipe_id=recipe_id,
             quantity=quantity,
@@ -1525,6 +1535,119 @@ def apply_planned(
         translated = _operator_error(exc)
         _release_refused_planning_attempt(translated, projected_action_proof, idempotency_key)
         raise translated from (None if translated is exc else exc)
+
+
+def _planning_meta_with_basis(
+    planning_meta: dict | None,
+    *,
+    attempt_key: str | None,
+    recipe_id,
+    quantity,
+    target_date_value,
+    source_ref: str,
+) -> dict | None:
+    """O ``planning_meta`` desta tentativa com o porquê do plano em ``formula_basis``.
+
+    Repetição da mesma tentativa (mesma chave) relê o porquê que ela gravou: a
+    sugestão pode ter mudado entre as duas, e o core compara a tentativa inteira.
+    Zerar não planeja nada, e o porquê de quem chama (se houver) prevalece.
+    """
+    if planning_meta and "formula_basis" in planning_meta:
+        return planning_meta
+    if Decimal(str(quantity)) == 0:
+        return planning_meta
+    basis = _frozen_formula_basis(attempt_key)
+    if basis is None:
+        basis = plan_basis(
+            recipe_id=recipe_id,
+            quantity=quantity,
+            target_date_value=target_date_value,
+            source_ref=source_ref,
+        )
+    if not basis:
+        return planning_meta
+    return {**(planning_meta or {}), "formula_basis": basis}
+
+
+def _frozen_formula_basis(attempt_key: str | None) -> dict | None:
+    """O porquê que a tentativa com esta chave já gravou; ``None`` se ela é nova."""
+    if not attempt_key:
+        return None
+    from shopman.craftsman.models import WorkOrderEvent
+    from shopman.orderman.models import IdempotencyKey
+
+    receipt = (
+        IdempotencyKey.objects.filter(scope=production_core.PLANNING_RECEIPT_SCOPE, key=attempt_key)
+        .values_list("response_body", flat=True)
+        .first()
+    )
+    if receipt is None:
+        event = WorkOrderEvent.objects.filter(idempotency_key=attempt_key).values_list("payload", flat=True).first()
+        receipt = event
+    if not isinstance(receipt, dict):
+        return None
+    attempt = receipt.get("attempt")
+    if not isinstance(attempt, dict):
+        return None
+    meta = attempt.get("planning_meta")
+    if not isinstance(meta, dict):
+        return None
+    return meta.get("formula_basis") or {}
+
+
+def plan_basis(*, recipe_id, quantity, target_date_value, source_ref: str) -> dict:
+    """O porquê de um plano, em texto JSON: a sugestão vigente, a conta dela e o planejado.
+
+    ``suggested_quantity`` vazio quando a data não tem sugestão para o produto. A
+    conta é a mesma do "Por quê" da tela: média projetada (arredondada) +
+    encomendas + margem = sugestão. Nada de ``Decimal`` ou ``date`` cru: o
+    ``JSONField`` do lote não tem encoder (P1-05).
+    """
+    from shopman.craftsman.models import Recipe
+
+    recipe = Recipe.objects.filter(pk=recipe_id).only("pk", "ref", "output_sku").first()
+    if recipe is None:
+        return {}
+    planned = Decimal(str(quantity))
+    target_date = production_core._target_date_or_today(target_date_value)
+    basis = {
+        "date": target_date.isoformat(),
+        "output_sku": recipe.output_sku,
+        "recipe_ref": recipe.ref,
+        "planned_quantity": _qty(planned),
+        "source": "suggested" if source_ref == "formula:suggestion" else "manual",
+        "suggested_quantity": "",
+    }
+    try:
+        line = next(
+            (
+                item
+                for item in production_core.suggest_for(target_date, output_skus=[recipe.output_sku])
+                if item.recipe.pk == recipe.pk
+            ),
+            None,
+        )
+    except Exception:
+        logger.warning("production.plan_basis_unavailable recipe=%s", recipe.ref, exc_info=True)
+        line = None
+    if line is None:
+        return basis
+    raw = line.basis or {}
+    suggested = Decimal(str(line.quantity))
+    projected = Decimal(str(raw.get("avg_demand") or 0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    committed = Decimal(str(raw.get("committed") or 0))
+    basis.update(
+        {
+            "suggested_quantity": _qty(suggested),
+            "projected": _qty(projected),
+            "committed": _qty(committed),
+            "margin": _qty(suggested - projected - committed),
+            "confidence": str(raw.get("confidence") or ""),
+            "sample_size": int(raw.get("sample_size") or 0),
+            "as_suggested": planned == suggested,
+        }
+    )
+    return basis
 
 
 def _release_refused_planning_attempt(translated: Exception, projected_action_proof: str, idempotency_key) -> None:
@@ -2010,7 +2133,7 @@ def authorize_formula_deviation(
             return {**payload, "replayed": True}
         if work_order.status not in {WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED}:
             raise ProductionConflict(
-                "Somente uma produção planejada ou aberta pode receber um desvio.",
+                "Somente um lote planejado ou em produção pode receber um desvio.",
                 data={"work_order": work_order.ref, "status": work_order.status},
             )
         if work_order.rev != expected_rev:
@@ -2248,7 +2371,7 @@ def apply_oven_arm(
                     return replay
             if work_order.status != WorkOrder.Status.STARTED:
                 raise ProductionConflict(
-                    "Só é possível enfornar um lote aberto.",
+                    "Só é possível enfornar um lote em produção.",
                     code="conflict",
                     data={
                         "work_order": work_order.ref,
@@ -2267,7 +2390,7 @@ def apply_oven_arm(
             )
             if open_run is not None:
                 raise ProductionConflict(
-                    "Este lote já possui uma enfornada aberta. Retire-a antes de registrar outra.",
+                    "Este lote já está no forno. Retire-o antes de enfornar de novo.",
                     code="conflict",
                     data={
                         "work_order": work_order.ref,
@@ -2359,7 +2482,7 @@ def apply_oven_conclude(
 
             if work_order.status != WorkOrder.Status.STARTED:
                 raise ProductionConflict(
-                    "Só é possível retirar do forno um lote aberto.",
+                    "Só é possível retirar do forno um lote em produção.",
                     code="conflict",
                     data={
                         "work_order": work_order.ref,
@@ -2380,7 +2503,7 @@ def apply_oven_conclude(
                 if expected_rev is not None and work_order.rev != expected_rev:
                     raise StaleRevision(work_order, expected_rev)
                 raise ProductionConflict(
-                    "Nenhuma enfornada aberta foi encontrada. Atualize o painel.",
+                    "Este lote não está no forno. Atualize o painel.",
                     code="oven_run_missing",
                     data={
                         "work_order": work_order.ref,
@@ -3411,7 +3534,7 @@ def apply_quality_correction(
                 return replay
             if work_order.status != WorkOrder.Status.FINISHED:
                 raise ProductionConflict(
-                    "Somente um lote fechado pode ter a qualidade corrigida.",
+                    "Somente um lote finalizado pode ter a qualidade corrigida.",
                     data={"work_order": work_order.ref, "cause": "quality_correction_requires_finished"},
                 )
             if work_order.rev != expected_rev:
@@ -3953,6 +4076,8 @@ def _locked_work_order_order_shortage(
         operational_quantities={work_order.ref: Decimal("1e30")},
         preserve_existing=True,
         preferred_work_order_ref=work_order.ref,
+        # Com capacidade sem fim, o lote mede só as encomendas da própria data (#3682).
+        date_bound_work_order_refs=frozenset({work_order.ref}),
     )
     covered_orders = [order for order in orders if work_order.ref in desired_work_orders_by_order.get(order.ref, ())]
 
@@ -4170,7 +4295,7 @@ def iter_reports_csv(report_kind: str, filters: dict | None = None):
             [
                 "Operador",
                 "Nome",
-                "Lotes fechados",
+                "Lotes finalizados",
                 "Qtd realizada",
                 "Aproveitamento médio",
                 "Tempo médio (min)",
@@ -4258,9 +4383,9 @@ def iter_reports_csv(report_kind: str, filters: dict | None = None):
                 "Rendeu mais",
                 "Causas",
                 "Aproveitamento",
-                "Fechado por",
-                "Aberta em",
-                "Fechada em",
+                "Finalizado por",
+                "Em produção desde",
+                "Finalizada em",
                 "Duração (min)",
             ]
         )
@@ -4529,6 +4654,7 @@ def _check_linked_order_coverage(
             operational_quantities={target_work_order.ref: Decimal("1e30")},
             preserve_existing=True,
             preferred_work_order_ref=target_work_order.ref,
+            date_bound_work_order_refs=frozenset({target_work_order.ref}),
         )
         covered_orders = [
             order for order in active_orders if target_work_order.ref in desired_work_orders_by_order.get(order.ref, ())
