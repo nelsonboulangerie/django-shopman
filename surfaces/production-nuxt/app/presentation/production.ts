@@ -42,7 +42,7 @@ export function timerTone(status: ProductionTimerStatusCode): TimerTone {
   return timeTone("on_time");
 }
 
-/** O painel mantém Planejado, Previsto e Fechado neutros; só Atrasado é tempo vermelho. */
+/** O painel mantém Planejado, Previsto e Finalizado neutros; só Atrasado é tempo vermelho. */
 export function forecastTimeTone(status: ForecastStatus): TimerTone {
   return timeTone(status === "delayed" ? "late" : "on_time");
 }
@@ -289,30 +289,6 @@ export function formatQtyUnit(value: string | number, unit = ""): string {
     : formatQty(value, normalized);
 }
 
-/** A linha do dia no cabeçalho do Planejamento (R04): ocasião e clima.
- *  "Sábado comum, sem feriado · previsão 24 °C e sol (como os sábados usados na
- *  conta)". Vazio quando o servidor não sabe nada do dia. */
-export function dayContextLine(
-  context:
-    | { occasion: string; weather: string; weather_kind: string }
-    | null
-    | undefined,
-  sampleNote = "",
-): string {
-  if (!context) return "";
-  const parts: string[] = [];
-  if (context.occasion) parts.push(context.occasion);
-  if (context.weather) {
-    parts.push(
-      context.weather_kind === "forecast"
-        ? `previsão ${context.weather}`
-        : context.weather,
-    );
-  }
-  const line = parts.join(" · ");
-  return line && sampleNote ? `${line} (${sampleNote})` : line;
-}
-
 // ── Etiqueta do lote (R19) ───────────────────────────────────────────────────
 // A etiqueta de preparo leva um QR com `shopman-lote:<SKU>` (impressa pelo relay
 // em ESC/POS e pelo navegador). A Finalização lê e abre o lote daquele produto.
@@ -324,7 +300,7 @@ export function lotLabelPayload(outputSku: string): string {
   return `${LOT_LABEL_PREFIX}${outputSku}`;
 }
 
-/** O lote aberto que o código lido identifica, ou `null`. */
+/** O lote em produção que o código lido identifica, ou `null`. */
 export function matchLotCode<T extends { ref: string; output_sku: string }>(
   rawCode: string,
   orders: readonly T[],
@@ -450,6 +426,93 @@ export function promisedGap(
   return `O plano da data fica ${formatQtyUnit(over, unit)} abaixo das encomendas.`;
 }
 
+/**
+ * WP-F13 (P1-04): o pedido à Produção. Encomenda da data que o plano não cobre,
+ * pela régua das reservas (`promised.over_plan_qty`, WP-F08): sem lote nenhum
+ * ("Encomendado sem lote: Croissant 12", "Planejar 12") ou acima do plano
+ * ("Encomendado acima do plano: Croissant 3", "Planejar mais 3"). A Produção só
+ * planeja (D-042, item 2): não há aceitar nem recusar aqui; se a casa não vai
+ * produzir, a encomenda segue em "Promessa em risco" no Gestor.
+ */
+export interface UnbackedOrder {
+  row: ProductionMatrixRowProjection;
+  kind: "no-lot" | "over-plan";
+  /** O que falta planejar para cobrir as encomendas da data. */
+  missing: number;
+  /** O planejado da data depois do gesto: o que vai ao servidor. */
+  targetQty: string;
+  /**
+   * A sugestão da linha do dia, quando ela já conta as encomendas ("196"); "" quando
+   * não há linha com número próprio. Coberta numa linha, a encomenda NÃO vai para a
+   * faixa (decisão da coordenação, 28/11): a linha já diz tudo (o chip e o número), e um
+   * segundo "Planejar" com outro número era armadilha (tocar "Planejar 12" fechava o dia
+   * com 12 em vez de 196). Só o vazio da Produção, que não tem linha, ainda a lista.
+   */
+  coveredBy: string;
+  headline: string;
+  subject: string;
+  actionLabel: string;
+  /**
+   * Por que a Produção não pode crescer o plano, ou "". Acima do plano sem lote
+   * planejado (o lote do dia já foi aberto, ou já fechou), não há quantidade a
+   * ajustar: o `adjust` só aceita lote planejado, e um lote novo sobre a massa já
+   * batida passaria do que a massa comporta (regra do teto, #3681). A faixa diz o
+   * fato e quem fala com o cliente; não oferece "Planejar mais" (coordenação, 28/11).
+   */
+  lockedNote: string;
+}
+
+const GESTOR_TAKES_IT = "A encomenda aparece como Promessa em risco no Gestor.";
+
+/** Acima do plano, sem lote ainda planejado: o lote do dia já está em produção ou finalizado. */
+function lockedNote(row: ProductionMatrixRowProjection): string {
+  if (row.planned_orders.length) return "";
+  if (row.started_orders.length) return `Lote já em produção. ${GESTOR_TAKES_IT}`;
+  if (row.finished_orders.length) return `Lote já finalizado. ${GESTOR_TAKES_IT}`;
+  return "";
+}
+
+/** A linha do dia tem número próprio que já cobre as encomendas (e nenhum lote ainda). */
+function lineCovers(row: ProductionMatrixRowProjection, ordered: number): string {
+  if (!row.suggestion || row.planned_orders.length) return "";
+  const suggested = parseQty(row.suggestion.quantity);
+  return suggested > 0 && suggested >= ordered ? row.suggestion.quantity : "";
+}
+
+function qtyString(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/\.?0+$/, "");
+}
+
+export function unbackedOrders(rows: ProductionMatrixRowProjection[]): UnbackedOrder[] {
+  return rows
+    .flatMap((row): UnbackedOrder[] => {
+      const missing = parseQty(row.promised?.over_plan_qty);
+      if (!row.promised || missing <= 0 || !rowPromisedOrders(row).length) return [];
+      const planned = parseQty(row.promised.planned_qty);
+      const kind = planned > 0 ? "over-plan" : "no-lot";
+      const amount = formatQty(missing, row.output_unit);
+      return [
+        {
+          row,
+          kind,
+          missing,
+          targetQty: qtyString(planned + missing),
+          coveredBy: kind === "no-lot" ? lineCovers(row, missing) : "",
+          headline: kind === "no-lot" ? "Encomendado sem lote" : "Encomendado acima do plano",
+          subject: `${rowLabel(row)} ${amount}`,
+          actionLabel: kind === "no-lot" ? `Planejar ${amount}` : `Planejar mais ${amount}`,
+          lockedNote: kind === "over-plan" ? lockedNote(row) : "",
+        },
+      ];
+    })
+    .sort((a, b) => rowLabel(a.row).localeCompare(rowLabel(b.row), "pt-BR"));
+}
+
+/** O que vai para a faixa do Planejamento: só o que nenhuma linha do dia cobre. */
+export function bandOrders(items: UnbackedOrder[]): UnbackedOrder[] {
+  return items.filter((item) => !item.coveredBy);
+}
+
 /** A hora do plano mais recente entre os planejados ("15h12"), ou "". */
 export function latestPlanTime(rows: ProductionMatrixRowProjection[]): string {
   const times = rows
@@ -464,19 +527,51 @@ export function latestPlanTime(rows: ProductionMatrixRowProjection[]): string {
   return formatClock(times.at(-1) ?? "");
 }
 
-/** Planejou exatamente o que a sugestão dizia. */
+/** O número que o dia tem no plano: planejado, ou o aberto, ou o finalizado. */
+function dayPlannedQty(row: ProductionMatrixRowProjection): string {
+  return row.planned_qty !== "0"
+    ? row.planned_qty
+    : row.started_qty !== "0"
+      ? row.started_qty
+      : row.finished_qty;
+}
+
+/**
+ * A sugestão que o plano gravou no lote quando foi planejado (WP-F17), do lote
+ * mais recente que a gravou; "" quando nenhum gravou (planejado antes do WP-F17,
+ * ou numa data sem sugestão para o produto).
+ */
+export function recordedSuggestion(row: ProductionMatrixRowProjection): string {
+  const lots = [...row.planned_orders, ...row.started_orders, ...row.finished_orders]
+    .filter((order) => order.suggested_qty)
+    .sort((a, b) => (a.created_at_time ?? "").localeCompare(b.created_at_time ?? ""));
+  return lots.at(-1)?.suggested_qty ?? "";
+}
+
+/**
+ * Planejou exatamente o que a sugestão dizia. Pela sugestão que o lote gravou ao ser
+ * planejado (WP-F17, P1-05); sem gravação, pela sugestão de agora, que pode ter mudado
+ * depois do plano.
+ */
 export function plannedAsSuggested(row: ProductionMatrixRowProjection): boolean {
-  if (!row.suggestion) return false;
-  const planned =
-    row.planned_qty !== "0"
-      ? row.planned_qty
-      : row.started_qty !== "0"
-        ? row.started_qty
-        : row.finished_qty;
+  const suggested = recordedSuggestion(row) || row.suggestion?.quantity;
+  if (!suggested) return false;
   return (
-    (Number.parseFloat(planned) || 0) ===
-    (Number.parseFloat(row.suggestion.quantity) || 0)
+    (Number.parseFloat(dayPlannedQty(row)) || 0) ===
+    (Number.parseFloat(suggested) || 0)
   );
+}
+
+/**
+ * O porquê que ficou com o lote (WP-F17): "Sugerido 42, planejado 36", quando o
+ * plano gravou a sugestão e a casa planejou outro número. Igual, é "como sugerido";
+ * sem gravação, "".
+ */
+export function lotPlanLine(row: ProductionMatrixRowProjection): string {
+  const suggested = recordedSuggestion(row);
+  if (!suggested || plannedAsSuggested(row)) return "";
+  const show = (value: string) => value.replace(".", ",");
+  return `Sugerido ${show(suggested)}, planejado ${show(dayPlannedQty(row))}`;
 }
 
 // ── Honest board feedback (stale data beats an empty board) ────────────────
