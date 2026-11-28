@@ -62,6 +62,9 @@ def grade(balcao):  # noqa: F811
         Recipe.objects.create(
             ref=f"ficha-{sku.lower()}", name=sku, output_sku=sku, batch_size=Decimal("1"),
             is_active=True, production_mode=ProductionMode.BATCH,
+            # Sem lote, a encomenda vai até o teto proposto, e sem sugestão ele é a
+            # capacidade da ficha (#3687): a do Croissant do seed.
+            meta={"capacity_per_day": "144"},
         )
     return balcao
 

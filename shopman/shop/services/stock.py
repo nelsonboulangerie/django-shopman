@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
 
@@ -257,7 +257,7 @@ def unplanned_on(skus, day) -> set[str]:
 
     Encomenda para essa data vira pedido à Produção (WP-E3; D2 do dono, 16/11/2026):
     não é "sem saldo", porque ninguém planejou a data ainda. A reserva fica como
-    demanda sem lote, a sugestão da Produção a conta (``committed``) e o aviso sai no
+    demanda sem lote até o teto proposto (``proposed_ceiling_on``, #3687), a sugestão da Produção a conta (``committed``) e o aviso sai no
     fechamento (``alert_demand_over_plan``). Plano esgotado é outra coisa: a data tem
     lote planejado e ele acabou, e acima dele só o gerente libera (WP-E2).
 
@@ -302,14 +302,89 @@ def plan_locked_skus(order, skus, day) -> set[str]:
     O plano é o teto da venda (dono, 28/11/2026: "o sistema de disponibilidade,
     que considera o planejado, deve travar"): com lote planejado para a data, o
     que passa dele não vira demanda sem lote, em canal nenhum. A única saída é a
-    liberação do gerente no PDV (``over_plan_approved_skus``). Data SEM lote fica
-    de fora: ali a encomenda é pedido à Produção (D2, 16/11/2026), e a regra dela
-    espera o dono.
+    liberação do gerente no PDV (``over_plan_approved_skus``). Data SEM lote tem
+    outra régua, o teto proposto (``proposed_ceiling_on``).
     """
     planned = plan_backing_on(list(skus or ()), day)
     if not planned:
         return set()
     return set(planned) - over_plan_approved_skus(order, day)
+
+
+def _positive_decimal(value) -> Decimal | None:
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return number if number.is_finite() and number > 0 else None
+
+
+def proposed_ceiling_on(skus, day) -> dict[str, dict[str, Decimal]]:
+    """O teto da encomenda para ``day`` dos SKUs ainda sem lote planejado na data.
+
+    Dono, 28/11/2026 (#3687): "Vende até o teto proposto (nunca acima)". Quem diz
+    é o SKU:
+
+    - ``demand_ok`` segue livre (fica de fora daqui);
+    - ``stock_only`` nunca aceita encomenda: teto zero;
+    - ``planned_ok`` vende até o lote que a Produção proporia para a data, que é o
+      menor entre a capacidade da ficha (``Recipe.meta.capacity_per_day``) e a
+      sugestão da data (``production.suggest_for``), menos o que já está prometido
+      para ela. Sem sugestão (ficha sem amostra), a capacidade; sem nenhum dos
+      dois, zero.
+
+    A sugestão já soma o prometido (``basis["committed"]``), por isso o teto é
+    "lote proposto menos prometido" e não "sugestão" solta: somar as duas vezes
+    deixaria cada encomenda abrir espaço para a próxima até a capacidade.
+
+    Aprovar acima é planejar o lote no Planejamento; com lote, vale o plano da
+    data (``plan_locked_skus``). Só os SKUs de ``unplanned_on`` (feitos aqui em
+    lote): revenda e "Na hora" não têm lote a propor.
+
+    Devolve ``{sku: {"proposed_qty", "promised_qty", "ceiling_qty"}}``.
+    """
+    unplanned = unplanned_on(skus, day)
+    if not unplanned:
+        return {}
+    from shopman.craftsman.models import ProductionMode, Recipe
+    from shopman.offerman.models import Product
+
+    from shopman.shop.adapters.demand import LedgerAwareDemandBackend
+    from shopman.shop.services.production import suggest_for
+
+    policies = dict(Product.objects.filter(sku__in=unplanned).values_list("sku", "availability_policy"))
+    gated = sorted(sku for sku in unplanned if policies.get(sku) != "demand_ok")
+    if not gated:
+        return {}
+    capacity = {
+        sku: _positive_decimal((meta or {}).get("capacity_per_day"))
+        for sku, meta in Recipe.objects.filter(
+            is_active=True, production_mode=ProductionMode.BATCH, output_sku__in=gated,
+        ).values_list("output_sku", "meta")
+    }
+    suggestion = {
+        line.recipe.output_sku: Decimal(str(line.quantity))
+        for line in suggest_for(day, output_skus=gated)
+        if int((line.basis or {}).get("sample_size") or 0) > 0
+    }
+    demand = LedgerAwareDemandBackend()
+    ceilings: dict[str, dict[str, Decimal]] = {}
+    for sku in gated:
+        promised = Decimal(str(demand.committed(sku, day)))
+        proposals = [qty for qty in (capacity.get(sku), suggestion.get(sku)) if qty is not None]
+        proposed = min(proposals) if proposals and policies.get(sku) != "stock_only" else Decimal("0")
+        ceilings[sku] = {
+            "proposed_qty": proposed,
+            "promised_qty": promised,
+            "ceiling_qty": max(Decimal("0"), proposed - promised),
+        }
+    return ceilings
+
+
+def over_proposed_ceiling(sku: str, qty, day) -> bool:
+    """A encomenda de ``qty`` para ``day`` passa do teto proposto (data sem lote)?"""
+    ceiling = proposed_ceiling_on([sku], day).get(sku)
+    return ceiling is not None and Decimal(str(qty)) > ceiling["ceiling_qty"]
 
 
 def over_plan_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]:
@@ -637,7 +712,14 @@ def hold(order, *, require_all: bool = False) -> None:
                         unmet_qty -= part_qty
                     if unmet_qty <= 0:
                         continue
-                    if require_all and comp_sku in plan_locked_skus(order, [comp_sku], target_date):
+                    if require_all and (
+                        comp_sku in plan_locked_skus(order, [comp_sku], target_date)
+                        or over_proposed_ceiling(comp_sku, unmet_qty, target_date)
+                    ):
+                        # Data SEM lote: o teto é o proposto (#3687, dono 28/11:
+                        # "Vende até o teto proposto (nunca acima)"), na mesma
+                        # recusa. Aprovar acima dele é planejar o lote.
+                        #
                         # A data TEM lote planejado e ele acabou: o plano é o teto
                         # da venda (dono, 28/11/2026). No portão de commit (loja,
                         # WhatsApp, remarcação) o que passa dele não vira demanda;
