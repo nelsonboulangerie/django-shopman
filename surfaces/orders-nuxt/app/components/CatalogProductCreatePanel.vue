@@ -108,6 +108,14 @@ const scanner = useBarcodeScanner((code) => {
   gtin.value = code.trim();
   lookup();
 });
+// Refs do leitor no topo do <script setup>: o vue-tsc 3.3.14 deixou de tipar
+// `scanner.open.value` dentro do slot do modal (TS2339 no #3690); no topo, o
+// template desembrulha sozinho.
+const { open: scannerOpen, hint: scannerHint, video: scannerVideo } = scanner;
+
+function onScannerOpen(open: boolean) {
+  if (!open) scanner.stop();
+}
 
 function resetForm() {
   intent.value = "";
@@ -688,27 +696,23 @@ function submit() {
   </OperatorFormShell>
 
   <NuxtModal
-    :open="scanner.open.value"
+    :open="scannerOpen"
     title="Ler código de barras"
-    @update:open="
-      (value: boolean) => {
-        if (!value) scanner.stop();
-      }
-    "
+    @update:open="onScannerOpen"
   >
     <template #body>
       <div class="flex flex-col gap-3">
         <video
           :ref="
             (el) => {
-              scanner.video.value = el as HTMLVideoElement | null;
+              scannerVideo = el as HTMLVideoElement | null;
             }
           "
           class="w-full rounded-lg"
           playsinline
           muted
         />
-        <p class="text-sm text-muted-foreground">{{ scanner.hint.value }}</p>
+        <p class="text-sm text-muted-foreground">{{ scannerHint }}</p>
       </div>
     </template>
   </NuxtModal>

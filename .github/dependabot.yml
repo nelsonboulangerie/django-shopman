@@ -118,6 +118,12 @@ updates:
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
+      # O Playwright traz o Chromium que grava os retratos (baselines). Subir só o
+      # pacote reprova o "lock do Chromium visual" e os retratos do macOS (#3690):
+      # sobe junto com a regeração das baselines, por quem tem o navegador da CI.
+      - dependency-name: "@playwright/test"
+      - dependency-name: "playwright"
+      - dependency-name: "playwright-core"
 
   # ── Python (raiz) ───────────────────────────────────────────────────────────
   # Sem alerta aberto hoje, mas é aqui que mora o risco real: `pyproject.toml`

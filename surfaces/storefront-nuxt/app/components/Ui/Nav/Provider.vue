@@ -23,8 +23,6 @@
   export type NavProviderProps = PrimitiveProps & {
     /** Custom class(es) to add to the element. */
     class?: HTMLAttributes["class"];
-    /** The controlled open state of the nav component. */
-    modelValue?: boolean;
     /** A function to call when the nav is opened. */
     onOpenChange?: (open: boolean) => void;
   };
@@ -55,7 +53,7 @@
     onOpenChange: () => {},
   });
 
-  const forwarded = reactiveOmit(props, "class", "modelValue", "onOpenChange");
+  const forwarded = reactiveOmit(props, "class", "onOpenChange");
   /** Open state for the navigation. */
   const open = defineModel<boolean>({ default: false });
   /** Mobile state for the navigation. */
