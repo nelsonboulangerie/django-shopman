@@ -684,7 +684,7 @@ def step_key(root: Path, step: Step, tree: str, node: str, py: Path) -> str | No
     else:
         inputs = [tree]
     material = json.dumps(
-        {"cmd": step.cmd, "cwd": step.cwd, "env": sorted(step.env.items()), "python": str(py), "inputs": inputs},
+        {"name": step.name, "cmd": step.cmd, "cwd": step.cwd, "env": sorted(step.env.items()), "python": str(py), "inputs": inputs},
         sort_keys=True,
     )
     return hashlib.sha256(material.encode()).hexdigest()
@@ -781,7 +781,7 @@ def base_env(root: Path, py: Path, workers: int) -> dict:
 def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> dict:
     slots, workers = machine_budget()
     env = base_env(root, py, workers)
-    logs = Path(git("rev-parse", "--git-dir", cwd=root)).resolve() / "shopman-local-ci"
+    logs = Path(git("rev-parse", "--absolute-git-dir", cwd=root)) / "shopman-local-ci"
     logs.mkdir(parents=True, exist_ok=True)
     results = []
     started = dt.datetime.now(dt.UTC)
@@ -790,7 +790,7 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
     failed = False
     waited_total = 0.0
     reused_suite = False
-    to_remember: list[tuple[str, dict]] = []
+    tree_intact = True
     major = ci_node_major(root)
     node_ok = node_major(Path(shutil.which("node", path=env["PATH"]) or "/nonexistent").parent) == major
     def needs_node(step: Step) -> bool:
@@ -842,9 +842,15 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
             tail = log.read_text(errors="replace").splitlines()[-25:]
             print("     " + "\n     ".join(tail))
         results.append({**asdict(step), "status": status, "seconds": seconds, "wait_seconds": wait["seconds"], "log": str(log)})
-        if status == "pass" and key:
-            to_remember.append((key, {"status": "pass", "seconds": seconds, "at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-                                      "tree": diff.tree, "worktree": str(root), "log": str(log)}))
+        # Grava o verde NA HORA, não no fim: rodada interrompida (pkill de outra
+        # sessão, reinício da máquina; medido 28/11 no #3701, morto no passo 36/38)
+        # não perde o que já passou. Só enquanto a árvore for a da rodada: mudou
+        # uma vez, o verde seguinte pode ser de outro conteúdo, e nada mais grava.
+        if status == "pass" and key and tree_intact:
+            tree_intact = working_tree_hash(root) == diff.tree
+            if tree_intact:
+                remember(key, {"status": "pass", "seconds": seconds, "at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                               "tree": diff.tree, "worktree": str(root), "log": str(log)})
     finished = dt.datetime.now(dt.UTC)
     current_tree = working_tree_hash(root)
     evidence = {
@@ -869,9 +875,6 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
     }
     if evidence["tree_changed_during_run"]:
         evidence["status"] = "stale"
-    else:  # árvore mudou no meio: o verde de um passo pode ser de outro conteúdo
-        for key, record in to_remember:
-            remember(key, record)
     saved = sum(r.get("reused_from", {}).get("seconds", 0) for r in results)
     evidence["reused_seconds"] = round(saved, 1)
     path = state_dir() / "evidence" / f"{diff.tree}.json"
