@@ -6743,7 +6743,9 @@
             "FAQEntry",
             "OPERATIONAL_QUESTIONS",
             "_OPERATIONAL_BY_NORMALIZED",
-            "normalized_question"
+            "_OPERATIONAL_TOPICS",
+            "normalized_question",
+            "repeated_operational_question"
           ]
         }
       ]
@@ -8518,6 +8520,7 @@
           "responsibility": "leitura",
           "symbols": [
             "business_state",
+            "closure_notice",
             "next_opening_phrase"
           ]
         }
@@ -9324,6 +9327,7 @@
         "calendar.schedule-governance",
         "calendar.selling-window",
         "calendar.special-hours",
+        "calendar.upcoming-closure",
         "calendar.weekly-windows",
         "delivery.slot-offer",
         "fulfillment.available-dates",

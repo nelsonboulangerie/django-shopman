@@ -8,9 +8,12 @@ import pytest
 from shopman.shop.models import Shop
 from shopman.shop.services.business_calendar import (
     available_dates,
+    closure_notice,
     current_business_state,
+    format_closure,
     format_next_opening,
     next_operational_deadline,
+    upcoming_closure,
 )
 
 pytestmark = pytest.mark.django_db
@@ -218,3 +221,25 @@ def test_operational_deadline_skips_the_closed_day_when_carrying_over():
     )
 
     assert deadline == datetime(2026, 5, 4, 9, 3, tzinfo=tz)
+
+
+def test_the_upcoming_registered_closure_is_said_with_its_label_and_never_invented():
+    """#3709: o fechamento excepcional cadastrado (feriado, férias) que vem pela frente, dito ao cliente."""
+    from datetime import date
+
+    tz = ZoneInfo("America/Sao_Paulo")
+    shop = Shop.objects.create(name="Avisos", timezone="America/Sao_Paulo", opening_hours=OPEN_MONDAY_TO_SATURDAY)
+    now = datetime(2026, 12, 2, 10, 0, tzinfo=tz)  # quarta
+    assert upcoming_closure(now=now) is None and closure_notice(now=now) == ""  # o domingo não é exceção
+
+    shop.defaults = {"closed_dates": [{"from": "2026-12-03", "to": "2026-12-04", "label": "Férias coletivas"},
+                                      {"date": "2026-12-05"}]}
+    shop.save()
+    closure = upcoming_closure(now=now)
+    assert closure == {"from": "2026-12-03", "to": "2026-12-05", "label": "Férias coletivas"}  # dias seguidos
+    assert closure_notice(now=now) == "Não abrimos de 03/12 a 05/12 (Férias coletivas)."
+    assert format_closure(closure, today=date(2026, 12, 4)) == "até 05/12 (Férias coletivas)"
+    assert format_closure({"from": "2026-12-03", "to": "2026-12-03", "label": ""}, today=date(2026, 12, 2)) == "amanhã, 03/12"
+    assert format_closure({"from": "2026-12-08", "to": "2026-12-08", "label": "Feriado"},
+                          today=date(2026, 12, 2)) == "ter. 08/12 (Feriado)"
+    assert upcoming_closure(now=datetime(2026, 11, 20, 10, 0, tzinfo=tz)) is None  # além da semana

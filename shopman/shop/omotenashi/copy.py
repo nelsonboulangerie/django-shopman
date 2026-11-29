@@ -1579,6 +1579,23 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_ADDRESS_COMPLEMENT": {
         WILDCARD: {WILDCARD: CopyEntry(message='Tem complemento (apartamento, bloco, fundos)? Se não tiver, é só dizer "sem complemento".')},
     },
+    # O horário pelo motor (#3709): cada espaço vem do calendário vivo (horário da loja, feriados e férias
+    # cadastrados); nenhum horário mora no texto.
+    "CONCIERGE_ENGINE_HOURS_OPEN": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Estamos abertos agora, das {opens} às {closes}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_OPEN_CLOSURE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Estamos abertos agora, das {opens} às {closes}. Não abrimos {closure}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_CLOSED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Fechado agora. Abrimos {next_open}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_CLOSED_FOR": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Fechado agora. Não abrimos {closure}. Abrimos {next_open}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Fechado agora. Não abrimos {closure}.")},
+    },
     "CONCIERGE_ENGINE_OFFER_TEAM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?")},
     },
