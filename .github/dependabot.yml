@@ -125,11 +125,11 @@ updates:
       - dependency-name: "playwright"
       - dependency-name: "playwright-core"
       # reka-ui 2.11 expõe o título oculto do diálogo como heading (login com dois
-      # títulos) e o @nuxt/ui 4.13 depende dele: os dois sobem juntos (#3708).
+      # títulos) e o @nuxt/ui 4.12+ fixa o reka 2.11: os dois sobem juntos (#3708).
       - dependency-name: "reka-ui"
         versions: [">=2.11.0"]
       - dependency-name: "@nuxt/ui"
-        versions: [">=4.13.0"]
+        versions: [">=4.12.0"]
 
   # ── Python (raiz) ───────────────────────────────────────────────────────────
   # Sem alerta aberto hoje, mas é aqui que mora o risco real: `pyproject.toml`
