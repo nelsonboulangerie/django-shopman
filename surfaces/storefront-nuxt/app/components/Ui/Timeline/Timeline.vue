@@ -23,7 +23,6 @@
   export type TimelineProps = PrimitiveProps & {
     class?: HTMLAttributes["class"];
     orientation?: "horizontal" | "vertical";
-    modelValue?: number | undefined;
   };
   export const timelineDataSymbol = Symbol("timeline-data");
 </script>
@@ -36,7 +35,7 @@
   const props = withDefaults(defineProps<TimelineProps>(), {
     orientation: "vertical",
   });
-  const forwarded = useForwardProps(reactiveOmit(props, ["modelValue", "class", "orientation"]));
+  const forwarded = useForwardProps(reactiveOmit(props, ["class", "orientation"]));
   provide<TimelineData>(timelineDataSymbol, {
     model,
     orientation: props.orientation,
