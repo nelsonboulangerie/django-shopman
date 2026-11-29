@@ -135,7 +135,7 @@ function submit() {
           title="Desvio autorizado"
           :description="`${result.ingredient_name}: ${result.actual}. A fórmula efetiva do lote foi recalculada.`"
         />
-        <section class="rounded-xl border border-border bg-white p-4">
+        <section class="rounded-xl border border-border bg-card p-4">
           <h3 class="font-medium">Impacto na composição</h3>
           <ul class="mt-3 divide-y divide-border text-sm">
             <li
@@ -155,7 +155,7 @@ function submit() {
         </section>
       </div>
 
-      <div v-else class="flex flex-col gap-4 rounded-xl bg-white p-1">
+      <div v-else class="flex flex-col gap-4 p-1">
         <NuxtFormField label="Ingrediente" required>
           <NuxtSelect
             v-model="ingredientRef"
