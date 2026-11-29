@@ -165,3 +165,46 @@ def test_the_faq_hours_answer_warns_the_collective_vacation(shop, monkeypatch):
 
 def test_without_a_registered_closure_the_faq_answer_has_no_warning(shop, monkeypatch):
     assert "Não abrimos" not in _faq_hours(monkeypatch, _at(2, 10))
+
+
+# ── a curada que repete o calendário (OC-31, estendida em #3709) ─────────────────────────
+
+
+def _publish(question: str, answer: str):
+    from shopman.shop.models import FAQEntry
+
+    return FAQEntry.objects.create(question=question, answer=answer, is_published=True)
+
+
+def _search(monkeypatch, when: datetime, text: str):
+    from shopman.storefront.concierge.tools import _public_search_terms
+    from shopman.storefront.presentation.public_information import search_public_faq
+
+    monkeypatch.setattr("django.utils.timezone.now", lambda: when)
+    return search_public_faq(" ".join(_public_search_terms(text)), channel_ref="whatsapp", shop=Shop.load(), limit=1)
+
+
+def test_the_holiday_question_gets_the_live_calendar_not_the_published_fixed_text(shop, monkeypatch):
+    """Produção, 29/11: "Vocês abrem em feriado?" publicada com texto fixo ("Normalmente não...")."""
+    _publish("Vocês abrem em feriado?", "Normalmente não. Em alguns feriados abrimos em horário reduzido.")
+    _register(shop, HOLIDAY)
+    found = _search(monkeypatch, _at(2, 10), "vocês abrem no feriado?")
+    assert [item.ref for item in found] == ["hours"]
+    assert found[0].answer.endswith("Não abrimos amanhã, 03/12 (Feriado municipal).")
+
+
+def test_a_curated_question_about_the_shop_hours_repeats_the_configuration(shop):
+    entry = _publish("Vocês abrem em feriado?", "Normalmente não.")
+    assert entry.repeated_operational_question == "Quais são os horários de funcionamento?"
+    assert _publish("Qual o horário de funcionamento?", "Das 9h às 18h.").repeated_operational_question
+
+
+@pytest.mark.parametrize("question", ["A que horas cada pão fica pronto?", "Até que horas posso pedir para hoje?",
+                                      "Como faço para fechar o pedido?"])
+def test_other_questions_with_hours_words_are_another_subject(shop, monkeypatch, question):
+    from shopman.storefront.presentation.public_information import build_public_faq
+
+    entry = _publish(question, "Resposta curada.")
+    assert entry.repeated_operational_question == ""
+    monkeypatch.setattr("django.utils.timezone.now", lambda: _at(2, 10))
+    assert f"curated-{entry.ref}" in {item.ref for item in build_public_faq(channel_ref="whatsapp", shop=Shop.load())}

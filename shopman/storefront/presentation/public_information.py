@@ -250,6 +250,9 @@ def build_public_faq(
             answer=entry.answer.strip(),
         )
         for entry in FAQEntry.objects.filter(is_published=True).order_by("position", "id")
+        # A curada que trata do assunto da configuração (o horário, com feriado e férias) fica de fora
+        # mesmo com outras palavras: o texto fixo dela desmentiria o calendário vivo (#3709).
+        if not entry.repeated_operational_question
     )
     seen: set[str] = set()
     unique: list[FAQItemProjection] = []

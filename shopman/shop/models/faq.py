@@ -39,6 +39,32 @@ def normalized_question(text: str) -> str:
 
 _OPERATIONAL_BY_NORMALIZED = {normalized_question(question): question for question in OPERATIONAL_QUESTIONS.values()}
 
+#: O assunto que a configuração responde mesmo quando a pergunta curada vem com outras palavras
+#: (#3709, dono 29/11: o horário "é um dado dinâmico... nada estático"). "Vocês abrem em feriado?"
+#: com texto fixo repetia o calendário, que tem os feriados e as férias cadastrados. Só o horário
+#: da loja: "A que horas cada pão fica pronto?" e "Até que horas posso pedir?" são outro assunto.
+_OPERATIONAL_TOPICS = {
+    "hours": re.compile(
+        r"\b(?:abre|abrem|aberto|abertos|aberta|abertas|fecha|fecham|fechado|fechados|fechada|"
+        r"feriado|feriados|funcionamento|expediente)\b"
+    ),
+}
+
+
+def repeated_operational_question(question: str) -> str:
+    """A pergunta operacional que ``question`` repete, ou ``""`` (OC-31).
+
+    Repete quando é a mesma pergunta (sem acento, caixa e pontuação) ou quando trata do assunto
+    que a configuração responde (o horário da loja, com feriados e férias).
+    """
+    key = normalized_question(question)
+    if key in _OPERATIONAL_BY_NORMALIZED:
+        return _OPERATIONAL_BY_NORMALIZED[key]
+    for topic, pattern in _OPERATIONAL_TOPICS.items():
+        if pattern.search(key):
+            return OPERATIONAL_QUESTIONS[topic]
+    return ""
+
 
 class FAQEntry(models.Model):
     """A curated public answer, independent from any delivery provider."""
@@ -96,7 +122,7 @@ class FAQEntry(models.Model):
     @property
     def repeated_operational_question(self) -> str:
         """A pergunta operacional que esta curada repete, ou ``""``."""
-        return _OPERATIONAL_BY_NORMALIZED.get(normalized_question(self.question), "")
+        return repeated_operational_question(self.question)
 
     def clean(self):
         super().clean()

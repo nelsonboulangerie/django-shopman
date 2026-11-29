@@ -219,6 +219,12 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
                                  "assim que tiver a resposta."),
     # Aprovada pelo dono em 23/11 (#3408): a limitação que o efeito recusado no ar faz dizer.
     "inform_limitation.offer_team": "Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?",
+    # O horário pelo calendário vivo (#3709, dono 29/11: "nada estático"): cada espaço vem do calendário.
+    "inform.hours": "Estamos abertos agora, das {opens} às {closes}.",
+    "inform.hours_closure_ahead": "Estamos abertos agora, das {opens} às {closes}. Não abrimos {closure}.",
+    "inform.hours_closed": "Fechado agora. Abrimos {next_open}.",
+    "inform.hours_closed_for": "Fechado agora. Não abrimos {closure}. Abrimos {next_open}.",
+    "inform.hours_closed_until": "Fechado agora. Não abrimos {closure}.",
 }
 REFUSED = ("ask_clarification.which", "inform.price", "cover_readings.prices")
 
