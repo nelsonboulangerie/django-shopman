@@ -68,7 +68,7 @@ dependencies = [
     # importado com SHOPMAN_MEDIA_STORAGE=r2; desligado, o disco local segue. Ver
     # config/media_storage.py.
     "django-storages[s3]>=1.14,<2.0",
-    "sentry-sdk[django]>=2.0,<3.0",
+    "sentry-sdk[django]>=2.0,<4.0",
 ]
 
 [project.optional-dependencies]
