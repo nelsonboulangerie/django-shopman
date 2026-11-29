@@ -45,12 +45,6 @@
     iconClass?: HTMLAttributes["class"];
     /** Whether the alert should have a filled/colored background. */
     filled?: boolean;
-    /**
-     * Whether or not the `Alert` is shown.
-     *
-     * @default true
-     */
-    modelValue?: boolean;
     /** The variant of the `Alert` */
     variant?: VariantProps<typeof alertStyles>["variant"];
     /** The title that is passed to the `AlertTitle` component. */
@@ -137,12 +131,12 @@
 
 <script lang="ts" setup>
   const props = withDefaults(defineProps<AlertProps>(), {
-    modelValue: true,
     variant: "default",
   });
 
   const slots = useSlots();
   const hasTitle = computed(() => !!props.title || !!slots.title);
 
+  /** Whether or not the `Alert` is shown (`v-model`, padrão true). */
   const shown = defineModel<boolean>({ default: true });
 </script>
