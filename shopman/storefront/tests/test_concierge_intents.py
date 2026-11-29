@@ -96,6 +96,29 @@ def test_local_split_keeps_the_customer_order(text, expected):
     assert [a.act for a in intents.local_acts(text)] == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Medidas no golden set e no roteiro (28/11): saíam "unknown" pela leitura local.
+        ("Bom dia tudo bem? Vai ter croissant hoje?", ["greet", "product_question"]),
+        ("Amanhã vai ter pão de forma?", ["product_question"]),
+        ("Dois pães italianos pra pegar à tarde", ["order"]),
+        ("1 pão italiano grande e 2 croissant", ["order"]),
+        ("Mais 4 croissant", ["order"]),
+    ],
+)
+def test_local_reader_knows_the_future_question_and_the_order_by_quantity(text, expected):
+    assert [a.act for a in intents.local_acts(text)] == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["uma dúvida, vocês abrem domingo?", "2 horas atrasado", "uma pergunta sobre o croissant", "3 pessoas"],
+)
+def test_a_leading_number_that_counts_something_else_is_not_an_order(text):
+    assert "order" not in [a.act for a in intents.local_acts(text)]
+
+
 def test_one_part_with_the_rules_sure_goes_direct_without_jev():
     found = _gate("Tem a mini focaccia de alecrim?")
     assert (found.direct, found.intent) == (True, "product_question")
