@@ -656,3 +656,52 @@ def test_um_npm_ci_por_diretorio():
     steps = [S("operator-kit › npm ci", "npm ci", cwd="surfaces/operator-kit"), S("pos-nuxt › unit", "x", cwd="surfaces/pos-nuxt"),
              S("operator-kit › npm ci", "npm ci", cwd="surfaces/operator-kit"), S("pos-nuxt › browser", "y", cwd="surfaces/pos-nuxt")]
     assert [s.name for s in local_ci.once_per_install(steps)] == ["operator-kit › npm ci", "pos-nuxt › unit", "pos-nuxt › browser"]
+
+
+def test_verde_fica_gravado_mesmo_se_a_rodada_morre_no_meio(repo, tmp_path_factory, monkeypatch):
+    """Rodada interrompida (pkill, reinício) não perde o verde dos passos já feitos (28/11, #3701)."""
+    # Fora do repo: estado dentro dele mudaria a árvore, e a trava (certa) não gravaria.
+    monkeypatch.setenv("SHOPMAN_LOCAL_CI_HOME", str(tmp_path_factory.mktemp("home")))
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "a.yml").write_text('node-version: "22"\n')
+    (repo / "packages").mkdir()
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "wf")
+    tree = local_ci.working_tree_hash(repo)
+    diff = local_ci.Diff("origin/main", "0" * 40, ["a.py"], [], tree)
+    first = local_ci.Step("Testes (test-um)", "exit 0", slot="cpu")
+    second = local_ci.Step("Testes (test-dois)", "exit 0", slot="cpu")
+    plan = local_ci.Plan("preflight", {}, [first, second], [], [])
+    real_run, calls = subprocess.run, []
+
+    def dies_on_second(cmd, *a, **kw):
+        if cmd[:2] == ["bash", "-c"]:
+            calls.append(cmd)
+            if len(calls) == 2:
+                raise KeyboardInterrupt  # o pkill chegou no meio
+        return real_run(cmd, *a, **kw)
+
+    monkeypatch.setattr(local_ci.subprocess, "run", dies_on_second)
+    with pytest.raises(KeyboardInterrupt):
+        local_ci.run_plan(repo, Path(sys.executable), plan, diff, keep_going=True)
+    node = local_ci.ci_node_major(repo)
+    assert local_ci.reusable(local_ci.step_key(repo, first, tree, node, Path(sys.executable)))
+    assert not local_ci.reusable(local_ci.step_key(repo, second, tree, node, Path(sys.executable)))
+
+
+def test_node_modules_de_outro_lock_e_reinstalado(tmp_path):
+    """Lock mudou (main trazido, bump) e o node_modules ficou: reinstala (28/11, #3690)."""
+    app = tmp_path / "surfaces" / "pos-nuxt"
+    (app / "node_modules").mkdir(parents=True)
+    (app / "package-lock.json").write_text('{"v": 1}')
+    entry = {"id": "pos", "dir": "pos-nuxt"}
+
+    def names():
+        return [s.name for s in local_ci.surface_steps(tmp_path, [entry], ("unit",), [], set(), install=False)]
+
+    assert "pos-nuxt › npm ci" in names()  # sem carimbo: não se sabe de que lock veio
+    import hashlib
+    (app / "node_modules" / local_ci.LOCK_STAMP).write_text(hashlib.sha256(b'{"v": 1}').hexdigest())
+    assert "pos-nuxt › npm ci" not in names()
+    (app / "package-lock.json").write_text('{"v": 2}')
+    assert "pos-nuxt › npm ci" in names()
