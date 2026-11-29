@@ -353,14 +353,28 @@ def test_seletor_fica_no_gratis_fora_da_fila_ou_sem_piloto(env, monkeypatch):
 
 def test_seletor_usa_o_piloto_dentro_do_orcamento():
     runner, reason = browser.choose({**PILOT, "CI_BROWSER_BUDGET_USD": "8"}, lambda since: 10)
-    assert runner == "ubicloud-standard-4" and "US$ 3.00 de US$ 8.00" in reason
+    assert runner == "ubicloud-standard-4" and "US$ 1.50 de US$ 8.00" in reason  # 10 × 0,15 medido
 
 
 def test_seletor_volta_ao_gratis_ao_esgotar_o_orcamento(monkeypatch):
     monkeypatch.delenv("CI_LINUX_RUNNER", raising=False)
-    # 27 grupos × 0,30 = 8,10 ≥ 8: grátis ANTES do corte de 10 da Ubicloud (que travaria a fila)
-    runner, reason = browser.choose({**PILOT, "CI_BROWSER_BUDGET_USD": "8"}, lambda since: 27)
+    # 54 grupos × 0,15 = 8,10 ≥ 8: grátis ANTES do corte de 10 da Ubicloud (que travaria a fila)
+    runner, reason = browser.choose({**PILOT, "CI_BROWSER_BUDGET_USD": "8"}, lambda since: 54)
     assert runner == "ubuntu-latest" and "esgotado" in reason
+
+
+def test_orcamento_conta_so_o_mes_corrente():
+    """Virou o mês, a conta recomeça (o mesmo ciclo do corte da Ubicloud); antes, nunca reabria (29/11)."""
+    import datetime as dt
+    asked = []
+
+    def count(since):
+        asked.append(since)
+        return 0
+
+    browser.choose(PILOT, count, now=dt.datetime(2026, 11, 28, 15, tzinfo=dt.UTC))
+    browser.choose(PILOT, count, now=dt.datetime(2026, 12, 3, 9, tzinfo=dt.UTC))
+    assert asked == ["2026-11-26T12:00:00Z", "2026-12-01T00:00:00Z"]
 
 
 def test_seletor_erro_de_api_vira_gratis(monkeypatch):
