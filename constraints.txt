@@ -146,7 +146,7 @@ Twisted==26.10.0
 txaio==26.6.1
 typing_extensions==4.16.0
 typing-inspection==0.4.5
-ujson==5.13.0
+ujson==6.1.0
 uritemplate==4.2.0
 urllib3==2.8.0
 webauthn==2.8.0
