@@ -347,13 +347,16 @@ def proposed_ceiling_on(skus, day) -> dict[str, dict[str, Decimal]]:
     if not unplanned:
         return {}
     from shopman.craftsman.models import ProductionMode, Recipe
-    from shopman.offerman.models import Product
+    from shopman.stockman.services.availability import _policy_promisable_qty, promise_for_sku
 
     from shopman.shop.adapters.demand import LedgerAwareDemandBackend
     from shopman.shop.services.production import suggest_for
 
-    policies = dict(Product.objects.filter(sku__in=unplanned).values_list("sku", "availability_policy"))
-    gated = sorted(sku for sku in unplanned if policies.get(sku) != "demand_ok")
+    # A política é do Stockman (Constituição C5): ele diz quem tem teto finito
+    # (``orderable_ceiling`` None é o ``demand_ok``, livre) e quanto de um lote
+    # planejado a política promete (``stock_only`` não promete nada dele).
+    decisions = {sku: promise_for_sku(sku, Decimal("0"), target_date=day) for sku in unplanned}
+    gated = sorted(sku for sku, decision in decisions.items() if decision.orderable_ceiling is not None)
     if not gated:
         return {}
     capacity = {
@@ -372,7 +375,12 @@ def proposed_ceiling_on(skus, day) -> dict[str, dict[str, Decimal]]:
     for sku in gated:
         promised = Decimal(str(demand.committed(sku, day)))
         proposals = [qty for qty in (capacity.get(sku), suggestion.get(sku)) if qty is not None]
-        proposed = min(proposals) if proposals and policies.get(sku) != "stock_only" else Decimal("0")
+        proposed = _policy_promisable_qty(
+            decisions[sku].availability_policy,
+            available=Decimal("0"),
+            expected=Decimal("0"),
+            planned=min(proposals) if proposals else Decimal("0"),
+        )
         ceilings[sku] = {
             "proposed_qty": proposed,
             "promised_qty": promised,
