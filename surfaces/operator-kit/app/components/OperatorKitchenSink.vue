@@ -217,12 +217,12 @@ onMounted(() => {
       <template #sidebar="{ collapsed }">
         <!-- O rótulo que cabe (dono, 10/10/2026): "Buscar no catálogo" com o atalho não
              cabe na barra lateral e cortava em reticência; o nome inteiro fica no
-             nome acessível. -->
-        <!-- O nome acessível contém o texto visível, atalho incluído ("Buscar ⌘K"):
-             WCAG 2.5.3, quem fala o que vê ("buscar k") acha o botão (#3726). -->
+             nome acessível. Não pôr o atalho no nome: ele é "⌘" no macOS e "Ctrl" no
+             Linux, e "⌘K" no nome reprovou o axe na CI (Linux) em todo grupo da fila
+             depois do #3727 (#3726). -->
         <NuxtDashboardSearchButton
           label="Buscar"
-          aria-label="Buscar ⌘K no catálogo"
+          aria-label="Buscar no catálogo"
           :collapsed="collapsed"
         />
         <NuxtNavigationMenu
