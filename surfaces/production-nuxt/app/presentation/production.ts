@@ -289,18 +289,22 @@ export function formatQtyUnit(value: string | number, unit = ""): string {
     : formatQty(value, normalized);
 }
 
-// ── Etiqueta do lote (R19) ───────────────────────────────────────────────────
-// A etiqueta de preparo leva um QR com `shopman-lote:<SKU>` (impressa pelo relay
-// em ESC/POS e pelo navegador). A Finalização lê e abre o lote daquele produto.
-// Aceita também o código do lote ("WO-2026-00020") e o SKU puro, digitados ou
-// lidos de outra etiqueta.
+// ── Etiqueta do lote (R19, WP-F21) ──────────────────────────────────────────
+// A etiqueta de preparo é uma por receita e leva um QR com
+// `shopman-lote:<SKU>:<ref>,<ref>`: o SKU e os lotes DESTA receita que ela junta
+// (impressa pelo relay em ESC/POS e pelo navegador, o mesmo conteúdo). A
+// Finalização abre o primeiro desses lotes ainda em produção; finalizado ele, a
+// mesma etiqueta abre o seguinte, e nunca um lote de outra etiqueta (P1-28). Sem
+// lotes no QR (massa-base), vale o SKU. Aceita também o código do lote
+// ("WO-2026-00020") e o SKU puro, digitados ou lidos de outra etiqueta.
 export const LOT_LABEL_PREFIX = "shopman-lote:";
 
-export function lotLabelPayload(outputSku: string): string {
-  return `${LOT_LABEL_PREFIX}${outputSku}`;
+export function lotLabelPayload(outputSku: string, lotRefs: readonly string[] = []): string {
+  const refs = lotRefs.filter(Boolean).join(",");
+  return refs ? `${LOT_LABEL_PREFIX}${outputSku}:${refs}` : `${LOT_LABEL_PREFIX}${outputSku}`;
 }
 
-/** O lote em produção que o código lido identifica, ou `null`. */
+/** O lote em produção que o código lido identifica, ou `null`. `orders` são os lotes em produção. */
 export function matchLotCode<T extends { ref: string; output_sku: string }>(
   rawCode: string,
   orders: readonly T[],
@@ -308,10 +312,22 @@ export function matchLotCode<T extends { ref: string; output_sku: string }>(
   const code = rawCode.trim();
   if (!code) return null;
   const lower = code.toLowerCase();
-  const sku = lower.startsWith(LOT_LABEL_PREFIX)
-    ? code.slice(LOT_LABEL_PREFIX.length).split(":")[0]!.trim().toLowerCase()
-    : "";
-  if (sku) return orders.find((order) => order.output_sku.toLowerCase() === sku) ?? null;
+  if (lower.startsWith(LOT_LABEL_PREFIX)) {
+    const [skuPart = "", refsPart = ""] = code.slice(LOT_LABEL_PREFIX.length).split(":");
+    const sku = skuPart.trim().toLowerCase();
+    const refs = refsPart
+      .split(",")
+      .map((ref) => ref.trim().toLowerCase())
+      .filter(Boolean);
+    if (refs.length) {
+      for (const ref of refs) {
+        const order = orders.find((candidate) => candidate.ref.toLowerCase() === ref);
+        if (order) return order;
+      }
+      return null;
+    }
+    return sku ? (orders.find((order) => order.output_sku.toLowerCase() === sku) ?? null) : null;
+  }
   return (
     orders.find((order) => order.ref.toLowerCase() === lower) ??
     orders.find((order) => order.output_sku.toLowerCase() === lower) ??

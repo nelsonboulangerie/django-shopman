@@ -244,9 +244,15 @@ def _qr(data: str, *, module: int = 6) -> bytes:
 LOT_LABEL_PREFIX = "shopman-lote:"
 
 
-def lot_label_payload(output_sku: str) -> str:
-    """O conteúdo do QR da etiqueta de preparo (lido pelo Fechamento)."""
-    return f"{LOT_LABEL_PREFIX}{output_sku}"
+def lot_label_payload(output_sku: str, lot_refs: list[str] | tuple[str, ...] = ()) -> str:
+    """O conteúdo do QR da etiqueta de preparo, lido pela Finalização.
+
+    ``shopman-lote:<SKU>:<ref>,<ref>`` (WP-F21, P1-28): a etiqueta é uma por receita
+    e leva os lotes dela; a Finalização abre o primeiro ainda em produção e nunca um
+    lote de outra etiqueta. Sem lote (etiqueta antiga ou massa-base), só o SKU.
+    """
+    refs = ",".join(str(ref) for ref in lot_refs if str(ref))
+    return f"{LOT_LABEL_PREFIX}{output_sku}:{refs}" if refs else f"{LOT_LABEL_PREFIX}{output_sku}"
 
 
 def production_label_run(
@@ -319,7 +325,7 @@ def production_label_run(
             # O QR do lote: o Fechamento lê ("Ler etiqueta do lote") e abre o
             # Finalizar deste produto. Só na etiqueta de preparo; a cega não pode
             # carregar o SKU do que se pesa.
-            out += _qr(lot_label_payload(str(ticket["output_sku"])), module=4)
+            out += _qr(lot_label_payload(str(ticket["output_sku"]), ticket.get("lot_refs") or ()), module=4)
         out += bytes([ESC, ord("d"), 3])
         if cut_mode == "partial":
             out += bytes([GS, ord("V"), 1])

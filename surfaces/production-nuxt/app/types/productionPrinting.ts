@@ -44,6 +44,8 @@ export interface ProductionPreparationLabelTicket {
   expiry_display: string;
   validity_configured?: boolean;
   validity_source?: string;
+  /** Os lotes desta receita que a etiqueta junta: vão no QR (WP-F21). */
+  lot_refs?: string[];
 }
 
 export interface ProductionPrintDocumentIngredient {

@@ -1035,7 +1035,24 @@ const FORECAST_POPULATED = {
   },
 };
 
+// As etiquetas de timer da bancada (#2391): o bastante para passar da dobra em 375.
+const TIMER_TAGS_POPULATED = {
+  tags: [
+    ["croissant", "Croissant", 18],
+    ["baguete", "Baguete", 25],
+    ["brioche", "Brioche", 30],
+    ["pain-choc", "Pain au chocolat", 16],
+    ["focaccia", "Focaccia", 22],
+    ["ciabatta", "Ciabatta", 28],
+    ["madeleine", "Madeleine", 12],
+    ["levain", "Levain", 45],
+    ["cookie", "Cookie", 11],
+    ["folhado", "Folhado do dia", 20],
+  ].map(([ref, label, minutes]) => ({ ref, label, minutes, origin: "admin" })),
+};
+
 function populatedResponse(url) {
+  if (/\/production\/timer-tags\/?(\?|$)/.test(url)) return TIMER_TAGS_POPULATED;
   if (/\/production\/qc\/?(\?|$)/.test(url)) return QC_POPULATED;
   if (/\/production\/weighing\/?(\?|$)/.test(url)) return WEIGHING_POPULATED;
   if (/\/recipes\/review\/?(\?|$)/.test(url)) return RECIPE_REVIEW;

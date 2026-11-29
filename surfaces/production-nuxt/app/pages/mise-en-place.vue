@@ -651,6 +651,8 @@ function refreshAll() {
           </p>
         </template>
       </template>
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </section>
 
     <ProductionLabelPrintDialog

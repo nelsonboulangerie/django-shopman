@@ -2228,6 +2228,8 @@ const startedDescription = computed(() => {
           Nenhum resultado para “{{ query.trim() }}”.
         </p>
       </template>
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </section>
 
     <LotStartPanel

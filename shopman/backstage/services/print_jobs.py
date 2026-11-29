@@ -277,6 +277,7 @@ def _ticket_document(ticket, *, mode: str) -> dict:
         "name": ticket.name,
         "recipe_ref": ticket.recipe_ref,
         "output_sku": ticket.output_sku,
+        "lot_refs": list(ticket.lot_refs),
         "output_quantity_display": ticket.output_quantity_display,
         "total_weight_display": ticket.total_weight_display,
         "theoretical_total_g": _decimal_fact(ticket.theoretical_total_g),
