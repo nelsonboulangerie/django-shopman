@@ -51,10 +51,9 @@ export interface FloorTimerEntry extends FloorTimer {
   title: string;
 }
 
+// Uma chave só: pré go-live não há legado (WP-F21, P2-21), então nada de ler as
+// chaves de antes do timer livre.
 const STORAGE_KEY = "producao.timers";
-// Chaves anteriores (timer só do forno; e antes disso, Fournil). Lidas como
-// fallback: um turno em andamento não perde os timers por causa de um deploy.
-const LEGACY_STORAGE_KEYS = ["producao.oven-timers", "fournil.oven-timers"];
 const LAST_MINUTES_KEY = "producao.timer-last-minutes";
 const RECHIME_MS = 45_000;
 const FREE_KEY_PREFIX = "free:";
@@ -124,12 +123,7 @@ function load() {
   loaded = true;
   nowMs.value = Date.now();
   try {
-    const raw =
-      window.localStorage.getItem(STORAGE_KEY) ??
-      LEGACY_STORAGE_KEYS.map((key) => window.localStorage.getItem(key)).find(
-        (value) => value != null,
-      ) ??
-      null;
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Record<string, FloorTimer>) : {};
     timers.value = restoreFloorTimers(parsed, Date.now());
     const storedLast = Number(window.localStorage.getItem(LAST_MINUTES_KEY));

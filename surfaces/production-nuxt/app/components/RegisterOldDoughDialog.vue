@@ -139,7 +139,7 @@ function submit() {
     @update:open="emit('update:open', $event)"
   >
     <template #body>
-      <div class="rounded-xl bg-white p-1">
+      <div class="p-1">
         <div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
           <NuxtFormField label="Quantidade" required :error="quantityError || undefined">
             <NuxtInputNumber

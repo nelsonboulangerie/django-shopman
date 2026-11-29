@@ -447,6 +447,8 @@ const screenStarted = computed(() => {
         @correct="openCorrection"
         @go-close="goClose"
       />
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </div>
   </main>
 </template>

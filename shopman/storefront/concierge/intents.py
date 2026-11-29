@@ -272,6 +272,16 @@ _ORDER_VERB_RE = (
 )
 
 
+#: "Dois pães italianos pra pegar à tarde", "mais 4 croissant": a quantidade abre a fala e um nome a
+#: segue. É pedido, mesmo sem o verbo. Fica fora o que conta outra coisa (hora, dia, gente, dinheiro) e o
+#: "uma dúvida" de quem vai perguntar.
+_QTY_LEAD_RE = (
+    r"^(?:(?:e\s+)?mais\s+|e\s+)?(?:\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze|meia duzia|uma duzia)\s+"
+    r"(?!(?:h|hs|hr|hrs|horas?|minutos?|min|dias?|semanas?|vez|vezes|pessoas?|reais|real|r\$|duvida\w*|"
+    r"pergunta\w*|questao|questoes|coisa\w*|informac\w*|momento|segundo|minutinho)\b)[a-z]"
+)
+
+
 def _act_for_text(piece: str, intent: str) -> Act:
     from .house_rules import asks_negotiation
 
@@ -281,6 +291,8 @@ def _act_for_text(piece: str, intent: str) -> Act:
         return Act(CANCEL, span=piece)
     if intent in {HOURS, UNKNOWN} and re.search(_ORDER_VERB_RE, piece):
         # "quero 2 italianos pra retirar amanhã": é pedido; a retirada é detalhe dele.
+        intent = ORDER
+    elif intent == UNKNOWN and "?" not in piece and re.search(_QTY_LEAD_RE, _fold(piece)):
         intent = ORDER
     return Act(intent if intent in ACT_NAMES else UNKNOWN, span=piece, qty=_qty(piece))
 

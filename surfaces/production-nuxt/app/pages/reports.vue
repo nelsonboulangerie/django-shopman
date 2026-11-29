@@ -648,6 +648,8 @@ function refreshAll() {
           </template>
         </OperatorTable>
       </div>
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </section>
   </main>
 </template>

@@ -140,6 +140,8 @@ _PATTERNS = (
     )),
     ("product_question", (
         r"\b(?:tem|teria|tinha|qual|quais|quanto|preco|sabor|ingrediente|tamanho|disponivel|cardapio)\b",
+        # "Vai ter croissant hoje?", "amanhã vai ter pão de forma?": a pergunta pelo produto no futuro.
+        r"\b(?:vai|vao|ira|irao)\s+ter\b|\bteram?\b",
     )),
 )
 

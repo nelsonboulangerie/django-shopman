@@ -38,18 +38,24 @@ const labelStyle = computed(() => ({
 // a Finalização lê ("Ler etiqueta do lote"). Gerado no navegador, só quando há
 // etiqueta de preparo a imprimir.
 const qrSvgs = ref<Record<string, string>>({});
+function qrKey(ticket: ProductionPreparationLabelTicket): string {
+  return ticket.ticket_ref || ticket.output_sku;
+}
 async function renderQrs() {
   if (props.printMode !== "preparo" || !import.meta.client) return;
-  const missing = props.tickets
-    .map((ticket) => ticket.output_sku)
-    .filter((sku) => sku && !qrSvgs.value[sku]);
+  // Um QR por etiqueta (WP-F21): leva o SKU e os lotes da receita, então duas
+  // etiquetas do mesmo produto têm QRs diferentes.
+  const missing = props.tickets.filter(
+    (ticket) => ticket.output_sku && !qrSvgs.value[qrKey(ticket)],
+  );
   if (!missing.length) return;
   try {
     const { BrowserQRCodeSvgWriter } = await import("@zxing/browser");
     const writer = new BrowserQRCodeSvgWriter();
     const next = { ...qrSvgs.value };
-    for (const sku of missing) {
-      next[sku] = writer.write(lotLabelPayload(sku), 96, 96).outerHTML;
+    for (const ticket of missing) {
+      next[qrKey(ticket)] = writer
+        .write(lotLabelPayload(ticket.output_sku, ticket.lot_refs ?? []), 96, 96).outerHTML;
     }
     qrSvgs.value = next;
   } catch {
@@ -146,10 +152,10 @@ watch(() => [props.printMode, props.tickets], renderQrs);
           <span class="font-mono text-[0.65rem]">{{ ticket.blind_code }}</span>
           <!-- SVG gerado aqui pelo zxing a partir do SKU (sem entrada livre). -->
           <span
-            v-if="qrSvgs[ticket.output_sku]"
+            v-if="qrSvgs[qrKey(ticket)]"
             class="block size-[14mm] shrink-0 [&_svg]:size-full"
             data-label-lot-qr
-            :innerHTML="qrSvgs[ticket.output_sku]"
+            :innerHTML="qrSvgs[qrKey(ticket)]"
           />
         </div>
       </div>
