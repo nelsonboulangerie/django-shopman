@@ -15,8 +15,8 @@ import logging
 
 import pytest
 import sentry_sdk
-
 from shopman.doorman.services.verification import AuthService
+
 from shopman.shop.telemetry_redaction import scrub_sentry_event
 
 OTP = "482913"
