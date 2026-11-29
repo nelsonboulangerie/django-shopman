@@ -15419,6 +15419,8 @@
             "build_session_ops",
             "validate_manager_approval",
             "_payload_over_plan",
+            "_payload_over_proposed",
+            "_refuse_over_proposed_ceiling",
             "over_plan_scope",
             "_scope_qty",
             "_over_plan_numbers",
@@ -17216,6 +17218,9 @@
             "unplanned_on",
             "over_plan_approved_skus",
             "plan_locked_skus",
+            "_positive_decimal",
+            "proposed_ceiling_on",
+            "over_proposed_ceiling",
             "over_plan_lines",
             "hold",
             "fulfill",
@@ -17239,6 +17244,7 @@
         "service"
       ],
       "domains": [
+        "craftsman",
         "orderman",
         "stockman"
       ],
@@ -17246,6 +17252,7 @@
         "adapter:catalog",
         "adapter:production",
         "adapter:stock",
+        "shopman.craftsman.protocols.demand",
         "shopman.stockman.adapters.sku_validation",
         "shopman.stockman.protocols.sku"
       ],

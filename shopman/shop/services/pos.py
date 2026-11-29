@@ -410,6 +410,7 @@ def close_sale(
     # desconto lá embaixo. Ver `build_session_ops`.
     approver = validate_manager_approval(payload, operator_username=operator_username, channel_ref=channel.ref)
     approved_by = approver.get_username() if approver is not None else ""
+    _refuse_over_proposed_ceiling(payload)
     _validate_schedule(payload)
     _require_customer_if_scheduled(payload)
     _require_order_mode_if_payment_link(payload)
@@ -1136,6 +1137,9 @@ def review_sale(
         [sku for (_item, sku, _qty), decision in zip(checked, decisions, strict=True) if not decision.get("approved")],
         target_date,
     )
+    # Sem lote, a encomenda vai até o teto proposto (#3687): o fechamento recusa
+    # acima dele, e a review já diz o número.
+    over_proposed = {line["sku"]: line for line in _payload_over_proposed(payload)}
     for (item, sku, qty), decision in zip(checked, decisions, strict=True):
         name = str(item.get("name") or sku)
         if decision.get("approved"):
@@ -1146,11 +1150,15 @@ def review_sale(
             continue
         # O `sku` deixa a tela marcar o item na conta (a ressalva é terciária: um
         # sinal no item, não uma caixa a mais no Pagamento; dono, 03/11/2026).
-        shortfall = (
-            f"ainda sem lote planejado para {target_date.strftime('%d/%m')}. Vira pedido à Produção."
-            if sku in unplanned
-            else _availability_shortfall(decision, requested_qty=qty, target_date=target_date)
-        )
+        if sku in over_proposed:
+            shortfall = (
+                f"ainda sem lote planejado para {target_date.strftime('%d/%m')}, e a Produção propõe "
+                f"até {_qty_display(over_proposed[sku]['ceiling_qty'])}. Acima disso, só planejando o lote."
+            )
+        elif sku in unplanned:
+            shortfall = f"ainda sem lote planejado para {target_date.strftime('%d/%m')}. Vira pedido à Produção."
+        else:
+            shortfall = _availability_shortfall(decision, requested_qty=qty, target_date=target_date)
         warnings.append({
             "code": "item_low_stock",
             "field": "items",
@@ -3595,6 +3603,57 @@ def _payload_over_plan(payload: dict, *, channel_ref: str | None) -> list[dict]:
         if sku and qty and qty > 0:
             lines.append((sku, item.get("name") or sku, qty))
     return stock_service.over_plan_lines(lines, day, channel_ref=channel_ref)
+
+
+def _payload_over_proposed(payload: dict) -> list[dict]:
+    """As linhas da encomenda para data SEM lote que passam do teto proposto (#3687).
+
+    Dono, 28/11/2026: "Vende até o teto proposto (nunca acima)". A régua é a de
+    ``stock.proposed_ceiling_on``, a mesma do portão de commit da loja. O mesmo
+    SKU em duas linhas soma. Não há liberação do gerente: aprovar acima é
+    planejar o lote no Planejamento, e com lote vale o plano da data (D-041).
+    """
+    from shopman.shop.services import stock as stock_service
+
+    day = _payload_commitment_date(payload)
+    if day <= timezone.localdate():
+        return []
+    requested: dict[str, Decimal] = {}
+    names: dict[str, str] = {}
+    for item in payload.get("items") or []:
+        if not isinstance(item, dict) or _is_delivery_fee_item(item):
+            continue
+        sku = str(item.get("sku") or "")
+        qty = _line_qty(item)
+        if sku and qty and qty > 0:
+            requested[sku] = requested.get(sku, Decimal("0")) + qty
+            names.setdefault(sku, str(item.get("name") or sku))
+    if not requested:
+        return []
+    ceilings = stock_service.proposed_ceiling_on(list(requested), day)
+    return [
+        {"sku": sku, "name": names[sku], "requested_qty": qty, "ceiling_qty": ceilings[sku]["ceiling_qty"],
+         "date": day}
+        for sku, qty in requested.items()
+        if sku in ceilings and qty > ceilings[sku]["ceiling_qty"]
+    ]
+
+
+def _refuse_over_proposed_ceiling(payload: dict) -> None:
+    over = _payload_over_proposed(payload)
+    if not over:
+        return
+    numbers = "; ".join(
+        f"{line['name']}: {_qty_display(line['requested_qty'])} pedidas, a Produção propõe até "
+        f"{_qty_display(line['ceiling_qty'])} para {line['date'].strftime('%d/%m')}"
+        for line in over
+    )
+    raise PosIntentError(
+        code="preorder_over_proposed",
+        message=f"A data ainda não tem lote planejado ({numbers}).",
+        field="items",
+        recovery="Diminua a quantidade ou peça à Produção para planejar o lote da data.",
+    )
 
 
 def over_plan_scope(lines) -> tuple[tuple[str, str, str, str, str], ...]:

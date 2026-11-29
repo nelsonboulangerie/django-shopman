@@ -149,6 +149,12 @@ updates:
         update-types:
           - minor
           - patch
+    # Segurados por incompatibilidade medida (#3700): autobahn >= 26.11 exige
+    # cbor2 >= 6, e o webauthn 2.8 do passkey exige cbor2 < 6; erpbrasil.assinatura
+    # 1.9 exige pyopenssl < 24.3. Sem isto, voltam a cada segunda no grupo.
+    ignore:
+      - dependency-name: "autobahn"
+      - dependency-name: "erpbrasil.*"
 
   # ── GitHub Actions ──────────────────────────────────────────────────────────
   - package-ecosystem: github-actions
