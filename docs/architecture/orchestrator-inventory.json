@@ -1494,6 +1494,7 @@
           "symbols": [
             "COUNTER_TAKEOVER_LATE_EVENT",
             "DISPUTE_EVENT_TYPES",
+            "STRIPE_API_VERSION",
             "StripeNotConfigured",
             "_ALREADY_SETTLED_STATUSES",
             "_CARD_FUNDINGS",
