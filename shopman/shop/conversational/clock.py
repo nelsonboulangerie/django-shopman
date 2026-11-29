@@ -48,18 +48,30 @@ class ShopmanClock:
         return ShopmanStore().cancel(self.ctx, handle)
 
     def business_hours(self, at: str):
-        """Aberta ou não no instante ``at``, com o horário do dia. Fonte que falha: ``Unknown``."""
-        from datetime import timedelta
+        """Aberta ou não no instante ``at``, com o horário do dia, a próxima abertura e o fechamento
+        excepcional que importa (feriado, férias coletivas), tudo do calendário vivo da casa
+        (``business_calendar``). Fonte que falha: ``Unknown``.
 
-        from shopman.shop.services.business_calendar import current_business_state
+        ``closure`` é o fechamento cadastrado que o cliente precisa saber: aberta agora, o próximo da
+        semana; fechada, o que está entre agora e a próxima abertura (é ele que explica o salto).
+        """
+        from datetime import date, timedelta
+
+        from shopman.shop.services.business_calendar import current_business_state, upcoming_closure
 
         try:
-            state = current_business_state(now=moment(at))
+            now = moment(at)
+            state = current_business_state(now=now)
+            closure = upcoming_closure(now=now)
         except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
             import logging
 
             logging.getLogger(__name__).warning("conversational.clock: calendário falhou", exc_info=True)
             return Unknown(reason="source_failed")
-        return Known(value={"open": bool(state.is_open), "opens": state.opens_at, "closes": state.closes_at},
+        next_open = state.next_open_at
+        if closure and not state.is_open and next_open and date.fromisoformat(closure["from"]) > next_open.date():
+            closure = None
+        return Known(value={"open": bool(state.is_open), "opens": state.opens_at, "closes": state.closes_at,
+                            "next_open": next_open.isoformat() if next_open else None, "closure": closure},
                      source="shop:business_calendar", observed_at=at,
-                     valid_until=instant(moment(at) + timedelta(seconds=FACT_VALIDITY_SECONDS)))
+                     valid_until=instant(now + timedelta(seconds=FACT_VALIDITY_SECONDS)))

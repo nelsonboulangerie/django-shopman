@@ -116,6 +116,13 @@ NICE_TEMPLATE_COPY = {
     "effect.pending": "CONCIERGE_ENGINE_EFFECT_PENDING",
     "wait.overdue": "CONCIERGE_ENGINE_WAIT_OVERDUE",
     "wait.overdue_no_deadline": "CONCIERGE_ENGINE_WAIT_OVERDUE_NO_DEADLINE",
+    # O horário (#3709, dono 29/11: "É um dado dinâmico... nada estático"): a frase é montada do calendário vivo
+    # da casa (horário da ``Shop``, feriados e férias cadastrados, próxima abertura), sem texto fixo de horário.
+    "inform.hours": "CONCIERGE_ENGINE_HOURS_OPEN",
+    "inform.hours_closure_ahead": "CONCIERGE_ENGINE_HOURS_OPEN_CLOSURE",
+    "inform.hours_closed": "CONCIERGE_ENGINE_HOURS_CLOSED",
+    "inform.hours_closed_for": "CONCIERGE_ENGINE_HOURS_CLOSED_FOR",
+    "inform.hours_closed_until": "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
@@ -198,6 +205,45 @@ def time_text(value) -> str:
     from shopman.utils.formatting import format_clock
 
     return format_clock(str(value))
+
+
+def clock_text(value) -> str:
+    """O horário do expediente ("09:00" → "9h"). Sem horário no fato, a verificação segura: nunca "None"."""
+    from conversational_commerce.reply import UnresolvedReference
+    from shopman.utils.formatting import format_clock
+
+    if not value:
+        raise UnresolvedReference("hours")
+    return format_clock(str(value))
+
+
+def next_open_text(value) -> str:
+    """A próxima abertura, do calendário: "hoje às 9h", "amanhã às 9h", "qui. 10/12 às 9h" (com a data depois
+    de amanhã, porque "quinta" no meio das férias não diz QUAL quinta)."""
+    from datetime import datetime
+
+    from conversational_commerce.reply import UnresolvedReference
+
+    from shopman.shop.services.business_calendar import format_deadline
+
+    text = format_deadline(datetime.fromisoformat(str(value))) if value else ""
+    if not text:
+        raise UnresolvedReference("next_open")
+    return text
+
+
+def closure_text(value) -> str:
+    """O fechamento cadastrado: "amanhã, 30/11 (Feriado municipal)", "até 09/12 (Férias coletivas)"."""
+    from collections.abc import Mapping
+
+    from conversational_commerce.reply import UnresolvedReference
+    from django.utils import timezone
+
+    from shopman.shop.services.business_calendar import format_closure, shop_timezone
+
+    if not isinstance(value, Mapping) or not value.get("from") or not value.get("to"):
+        raise UnresolvedReference("closure")
+    return format_closure(dict(value), today=timezone.localtime(timezone=shop_timezone()).date())
 
 
 def money_text(value) -> str:
@@ -409,6 +455,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,
             "date": date_text,
+            "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
             "mode": mode_text, "window": window_text, "time": time_text,
             "method": method_text, "payment_method": payment_options_text, "reading": reading_words,
             "delivery_address_details": address_words_text, "delivery_time_slot": pickup_slots_text(conversation),

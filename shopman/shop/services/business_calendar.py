@@ -419,6 +419,75 @@ def calendar_closure_on(day: date, *, shop=None) -> tuple[bool, str]:
     return closed, label
 
 
+#: Quantos dias à frente o aviso de fechamento excepcional olha: a semana que o cliente planeja.
+CLOSURE_HORIZON_DAYS = 7
+
+
+def upcoming_closure(*, now: datetime | None = None, shop=None, horizon_days: int = CLOSURE_HORIZON_DAYS) -> dict | None:
+    """O fechamento excepcional mais próximo, de hoje até ``horizon_days`` à frente.
+
+    Só o que está CADASTRADO no calendário (feriado, férias coletivas, fechamento pontual em
+    ``closed_dates``); a grade semanal não entra, porque o domingo fechado de toda semana não é
+    exceção. Dias de exceção seguidos viram um intervalo só. Devolve ``{"from", "to", "label"}``
+    (datas ISO) ou ``None``.
+    """
+    shop = _load_shop(shop)
+    if not shop:
+        return None
+    closed_dates = _closed_dates(shop)
+    if not closed_dates:
+        return None
+    today = _localtime_for_shop(now or timezone.now(), shop).date()
+    for offset in range(horizon_days + 1):
+        day = today + timedelta(days=offset)
+        closed, label, _source = closed_date_for(day, closed_dates)
+        if not closed:
+            continue
+        end = day
+        while closed_date_for(end + timedelta(days=1), closed_dates)[0]:
+            end += timedelta(days=1)
+        return {"from": day.isoformat(), "to": end.isoformat(), "label": label}
+    return None
+
+
+def format_closure(closure: dict | None, *, today: date) -> str:
+    """O fechamento dito ao cliente: "hoje (Feriado municipal)", "amanhã, 30/11 (Feriado municipal)",
+    "qua. 02/12", "até 09/12 (Férias coletivas)", "de 01/12 a 09/12 (Férias coletivas)".
+
+    Sem rótulo cadastrado, sai só o dia: o motivo nunca é inventado.
+    """
+    if not closure:
+        return ""
+    starts = date.fromisoformat(str(closure["from"]))
+    ends = date.fromisoformat(str(closure["to"]))
+
+    def _day(value: date) -> str:
+        return f"{value.day:02d}/{value.month:02d}"
+
+    if starts == ends:
+        if starts == today:
+            when = "hoje"
+        elif starts == today + timedelta(days=1):
+            when = f"amanhã, {_day(starts)}"
+        else:
+            when = f"{_WEEKDAY_ABBR_PT[starts.weekday()]} {_day(starts)}"
+    else:
+        when = f"até {_day(ends)}" if starts <= today else f"de {_day(starts)} a {_day(ends)}"
+    label = str(closure.get("label") or "").strip()
+    return f"{when} ({label})" if label else when
+
+
+def closure_notice(*, now: datetime | None = None, shop=None) -> str:
+    """A frase do fechamento excepcional que vem pela frente, para quem mostra a grade semanal: a grade
+    sozinha diria "Segunda a Sábado" no meio das férias. Sem fechamento cadastrado, vazio."""
+    shop = _load_shop(shop)
+    closure = upcoming_closure(now=now, shop=shop)
+    if not closure:
+        return ""
+    today = _localtime_for_shop(now or timezone.now(), shop).date()
+    return f"Não abrimos {format_closure(closure, today=today)}."
+
+
 def shop_timezone(*, shop=None):
     """O fuso da loja (``Shop.timezone``), com o fuso do Django como reserva."""
     shop = _load_shop(shop)
