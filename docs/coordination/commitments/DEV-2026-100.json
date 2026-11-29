@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-100",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Vende até o teto proposto (nunca acima)",
+  "dono": "Engenharia",
+  "criado": "2026-11-28",
+  "revisar_em": "2026-12-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

@@ -2,7 +2,10 @@
 //
 // A Caixa (Fran) abre no PDV uma encomenda de 30 croissants para uma data que o seed
 // ainda não planejou (daqui a doze dias: a J5 usa os dez, e as duas não se somam). A
-// encomenda fecha sem gerente, como pedido à Produção. Data futura sem lote ainda não é
+// encomenda fecha sem gerente, como pedido à Produção, porque 30 cabe no teto proposto
+// da data (#3687, dono 28/11: "Vende até o teto proposto (nunca acima)"): o menor entre a
+// capacidade da ficha (144 no seed) e a sugestão da data, menos o já prometido. Acima
+// dele o fechamento recusa, e a saída é a Produção planejar o lote. Data futura sem lote ainda não é
 // "Promessa em risco" (`order_promise._gap_cause`: é assim que toda encomenda feita com
 // antecedência nasce); o lugar dela é o Planejamento. A Cozinha (Diofer), com o PIN dela,
 // abre o Planejamento daquela data e lê a encomenda no chip da linha do Croissant ("30 un.
