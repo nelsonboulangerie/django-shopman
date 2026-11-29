@@ -15,7 +15,7 @@ requires-python = ">=3.12"
 dependencies = [
     "Django>=6.1,<6.2",
     "djangorestframework>=3.17,<4.0",
-    "django-filter>=25.2,<26.0",
+    "django-filter>=25.2,<27.0",
     "drf-spectacular>=0.29,<1.0",
     "shopman-utils>=0.3.0",
     "shopman-refs>=0.1.0",
@@ -38,7 +38,7 @@ dependencies = [
     "django-csp>=4.0,<5.0",
     "django-eventstream>=5.3,<6.0",
     "django-import-export>=4.4,<5.0",
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
     "django-otp>=1.7,<2.0",
     "daphne>=4.2,<5.0",
     # Leitor do formato MMDB, para a cidade aproximada do aparelho na tela "Segurança e
@@ -55,7 +55,7 @@ dependencies = [
     # do Daphne roda numa thread nova.
     "psycopg[binary,pool]>=3.2,<4.0",
     "python-dotenv>=1.0,<2.0",
-    "redis>=5.1,<8.0",
+    "redis>=5.1,<9.0",
     "openpyxl>=3.1,<4.0",
     "pydantic>=2.0,<3.0",
     "pywebpush>=2.5,<3.0",

@@ -6,7 +6,7 @@ Generated from the installed `django-unfold` package. Do not hand-edit; run:
 python scripts/snapshot_unfold_reference.py
 ```
 
-- Version: `0.107.0`
+- Version: `0.110.1`
 - Package root: `.venv/lib/python3.12/site-packages/unfold`
 
 ## Official References
@@ -230,6 +230,7 @@ python scripts/snapshot_unfold_reference.py
 - `unfold/widgets/clearable_file_input_small.html`
 - `unfold/widgets/date.html`
 - `unfold/widgets/foreign_key_raw_id.html`
+- `unfold/widgets/json_schema.html`
 - `unfold/widgets/password_toggle.html`
 - `unfold/widgets/radio.html`
 - `unfold/widgets/radio_option.html`
@@ -292,6 +293,7 @@ python scripts/snapshot_unfold_reference.py
 - `unfold.widgets.UnfoldAdminImageSmallFieldWidget`
 - `unfold.widgets.UnfoldAdminIntegerFieldWidget`
 - `unfold.widgets.UnfoldAdminIntegerRangeWidget`
+- `unfold.widgets.UnfoldAdminJSONSchemaWidget`
 - `unfold.widgets.UnfoldAdminLocationWidget`
 - `unfold.widgets.UnfoldAdminMoneyWidget`
 - `unfold.widgets.UnfoldAdminMoneyWidget`
@@ -441,6 +443,16 @@ python scripts/snapshot_unfold_reference.py
 - `unfold/contrib/import_export/templates/admin/import_export/import_validation.html`
 - `unfold/contrib/import_export/templates/admin/import_export/resource_fields_list.html`
 - `unfold/contrib/location_field/templates/location_field/map_widget.html`
+- `unfold/contrib/reversion/templates/reversion/change_list.html`
+- `unfold/contrib/reversion/templates/reversion/object_history.html`
+- `unfold/contrib/reversion/templates/reversion/recover_form.html`
+- `unfold/contrib/reversion/templates/reversion/recover_list.html`
+- `unfold/contrib/reversion/templates/reversion/revision_form.html`
+- `unfold/contrib/reversion_compare/templates/reversion-compare/action_list_partial.html`
+- `unfold/contrib/reversion_compare/templates/reversion-compare/compare.html`
+- `unfold/contrib/reversion_compare/templates/reversion-compare/compare_links_partial.html`
+- `unfold/contrib/reversion_compare/templates/reversion-compare/compare_partial.html`
+- `unfold/contrib/reversion_compare/templates/reversion-compare/object_history.html`
 - `unfold/contrib/simple_history/templates/simple_history/object_history.html`
 - `unfold/contrib/simple_history/templates/simple_history/object_history_form.html`
 - `unfold/contrib/simple_history/templates/simple_history/object_history_list.html`
