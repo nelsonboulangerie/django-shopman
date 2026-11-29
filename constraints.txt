@@ -104,7 +104,7 @@ multidict==7.1.0
 openpyxl==3.1.5
 packaging==26.3
 phonenumbers==9.0.43
-pillow==12.3.0
+pillow==13.0.0
 platformdirs==4.14.8
 propcache==0.5.4
 psycopg==3.3.9
