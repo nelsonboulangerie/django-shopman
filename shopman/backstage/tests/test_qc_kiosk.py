@@ -150,12 +150,15 @@ def test_kiosk_carries_the_real_oven_quantity(recipe):
 
 
 @pytest.mark.django_db
-def test_kiosk_warns_about_open_batches_from_previous_days(recipe):
-    """A fornada esquecida não depende de memória: o painel de hoje avisa."""
+def test_kiosk_warns_about_lots_from_previous_days_still_in_production(recipe):
+    """O lote esquecido não depende de memória: o painel de hoje avisa (P1-09)."""
     from datetime import timedelta
 
-    today = date.today()
-    craft.plan(recipe, 10, date=today - timedelta(days=2), position_ref="forno")
+    from django.utils import timezone
+
+    today = timezone.localdate()
+    forgotten = craft.plan(recipe, 10, date=today - timedelta(days=2), position_ref="forno")
+    craft.start(forgotten, quantity=10, position_ref="forno", expected_rev=0)
     craft.plan(recipe, 12, date=today, position_ref="forno")
 
     kiosk = build_qc_kiosk(selected_date=today)
@@ -282,7 +285,7 @@ def test_finishing_the_same_batch_with_other_numbers_is_a_clean_conflict(client,
     )
     assert second.status_code == 409
     payload = second.json()
-    assert "fechado em outra tela" in payload["detail"]
+    assert "finalizado em outra tela" in payload["detail"]
     assert payload["error"]["code"] == "conflict"
 
 

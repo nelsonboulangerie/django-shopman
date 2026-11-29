@@ -1,8 +1,8 @@
 // Production planning read-side. Single source for the planning matrix:
 //   - useFetch the production board projection (GET /api/v1/backstage/production/);
 //   - SSE first (ADR-016): o canal `backstage-production` (BFF /sse/production)
-//     avisa a cada lote planejado, aberto, ajustado ou fechado, e a tela refaz o
-//     GET canônico. Antes ninguém ouvia o canal e o lote aberto no tablet do forno
+//     avisa a cada lote planejado, em produção, ajustado ou finalizado, e a tela refaz o
+//     GET canônico. Antes ninguém ouvia o canal e o lote confirmado no tablet do forno
 //     levava até 60 s para aparecer no do planejamento (mapa de cenários, P2-18);
 //   - o poll de 60 s fica só de reserva (stream caído, deploy).
 // Writes (plan / start / void) go through the django proxy (CSRF handled there) and
@@ -159,11 +159,12 @@ export function useProductionBoard(
       metadata: ProductionMutationMetadata,
       expectedRev: number | null,
     ) => Promise<unknown>,
+    reread = true,
   ): Promise<BoardActResult> {
     if (busy.value.has(key)) return { ok: false };
     busy.value = new Set(busy.value).add(key);
     try {
-      return await authorizedPost(key, intent, actionRef, seenRev, action);
+      return await authorizedPost(key, intent, actionRef, seenRev, action, reread);
     } finally {
       const next = new Set(busy.value);
       next.delete(key);
@@ -181,6 +182,7 @@ export function useProductionBoard(
       metadata: ProductionMutationMetadata,
       expectedRev: number | null,
     ) => Promise<unknown>,
+    reread = true,
   ): Promise<BoardActResult> {
     const authorization = await mutationGuard.authorizeFreshMutation(
       actionRef,
@@ -197,7 +199,9 @@ export function useProductionBoard(
         authorization.metadata,
         authorization.action.expected_rev,
       );
-      await refresh();
+      // Quem envia vários de uma vez ("Planejar os N como sugerido") relê a tela
+      // uma vez só, no fim (WP-F17, P2-02): cada ação da projeção é a sua.
+      if (reread) await refresh();
       attempts.delete(key);
       return { ok: true };
     } catch (err) {
@@ -228,6 +232,7 @@ export function useProductionBoard(
       ProductionPlanMutationRequest,
       "idempotency_key" | keyof ProductionMutationMetadata
     >,
+    { reread = true }: { reread?: boolean } = {},
   ): Promise<BoardActResult> {
     const actionPrefix =
       payload.source === "suggested" ? "plan_suggested" : "plan";
@@ -252,13 +257,19 @@ export function useProductionBoard(
       payload.source ?? "",
       normalizedQuantity,
     ].join("|");
-    return post(key, intent, actionRef, seenRev, (idempotencyKey, metadata, expectedRev) =>
-      planProduction({
-        ...payload,
-        expected_rev: expectedRev,
-        ...metadata,
-        idempotency_key: idempotencyKey,
-      }),
+    return post(
+      key,
+      intent,
+      actionRef,
+      seenRev,
+      (idempotencyKey, metadata, expectedRev) =>
+        planProduction({
+          ...payload,
+          expected_rev: expectedRev,
+          ...metadata,
+          idempotency_key: idempotencyKey,
+        }),
+      reread,
     );
   }
 
@@ -286,8 +297,8 @@ export function useProductionBoard(
   }
 
   // Cancelar o lote da matriz: a ação `void:<pk>` vem DESTA projeção, que traz o lote
-  // planejado e o aberto do dia escolhido (hoje ou outro). Antes o diálogo pedia a
-  // ação ao quadro dos lotes abertos de hoje (`production/kds/`), que nunca tem o
+  // planejado e o em produção do dia escolhido (hoje ou outro). Antes o diálogo pedia a
+  // ação ao quadro dos lotes em produção de hoje (`production/kds/`), que nunca tem o
   // planejado, e o "Confirmar cancelamento" voltava sem cancelar nada (#2957).
   function voidOrder(
     key: string,

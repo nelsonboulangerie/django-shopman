@@ -5,12 +5,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  dayContextLine,
   formatQty,
   formatQtyUnit,
   latestPlanTime,
   lotLabelPayload,
   matchLotCode,
+  lotPlanLine,
   plannedAsSuggested,
 } from "~/presentation/production";
 import { suggestionHistory } from "~/presentation/planningReason";
@@ -112,20 +112,25 @@ describe("R06: Planejado 15h12 · como sugerido", () => {
     expect(plannedAsSuggested(row({ suggestion, planned_qty: "52" }))).toBe(true);
     expect(plannedAsSuggested(row({ suggestion, planned_qty: "50" }))).toBe(false);
   });
-});
 
-describe("R04: ocasião e clima no cabeçalho do Planejamento", () => {
-  it("previsão para o dia que vem, medição para o passado, nada sem dado", () => {
-    expect(
-      dayContextLine(
-        { occasion: "Sábado comum, sem feriado", weather: "24 °C e sol", weather_kind: "forecast" },
-        "como os sábados usados na conta",
-      ),
-    ).toBe("Sábado comum, sem feriado · previsão 24 °C e sol (como os sábados usados na conta)");
-    expect(dayContextLine({ occasion: "", weather: "18 °C e chuva", weather_kind: "measured" })).toBe(
-      "18 °C e chuva",
-    );
-    expect(dayContextLine(null)).toBe("");
+  // WP-F17 (P1-05): o "como sugerido" é o que o plano gravou, não a sugestão de agora.
+  it("como sugerido pela sugestão que o lote gravou, mesmo que a de agora tenha mudado", () => {
+    const now = { quantity: "50" } as ProductionSuggestionProjection;
+    const lot = [order({ planned_qty: "42", suggested_qty: "42" })];
+    expect(plannedAsSuggested(row({ suggestion: now, planned_qty: "42", planned_orders: lot }))).toBe(true);
+    expect(lotPlanLine(row({ suggestion: now, planned_qty: "42", planned_orders: lot }))).toBe("");
+  });
+
+  it("o lote corrigido diz Sugerido 42, planejado 36", () => {
+    const lot = [order({ planned_qty: "36", suggested_qty: "42" })];
+    const planned = row({ suggestion: { quantity: "42" } as ProductionSuggestionProjection, planned_qty: "36", planned_orders: lot });
+    expect(plannedAsSuggested(planned)).toBe(false);
+    expect(lotPlanLine(planned)).toBe("Sugerido 42, planejado 36");
+  });
+
+  it("lote sem sugestão gravada não inventa a frase", () => {
+    const lot = [order({ planned_qty: "36", suggested_qty: "" })];
+    expect(lotPlanLine(row({ planned_qty: "36", planned_orders: lot }))).toBe("");
   });
 });
 

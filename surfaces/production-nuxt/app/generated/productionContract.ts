@@ -140,6 +140,7 @@ export interface WorkOrderCardProjection {
   position_name: string;
   created_at_time: string;
   promised: ProductionPromisedProjection | null;
+  suggested_qty: string;
 }
 
 /** Aggregate counts for the production board header. */
@@ -323,6 +324,8 @@ export interface ProductionBoardProjection {
   actions: ProductionActionProjection[];
   purchase_url: string;
   day_context: ProductionDayContextProjection | null;
+  previous_open_count: number;
+  previous_open_date: string;
   generated_at: string;
   source_revision: string;
   fresh_until: string;
@@ -452,6 +455,8 @@ export interface ProductionMiseEnPlaceProjection {
   yield_margin_note: string;
   access: ProductionSurfaceAccess;
   purchase_url: string;
+  previous_open_count: number;
+  previous_open_date: string;
   actions: ProductionActionProjection[];
   generated_at: string;
   source_revision: string;
