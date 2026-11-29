@@ -15,6 +15,7 @@ import logging
 
 import pytest
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 from shopman.doorman.services.verification import AuthService
 
 from shopman.shop.telemetry_redaction import scrub_sentry_event
@@ -27,10 +28,16 @@ PIN = "7351"
 @pytest.fixture
 def eventos():
     capturados: list[dict] = []
+    # Só o logging (é ele que transforma log em breadcrumb). Sem integrações
+    # automáticas: a DjangoIntegration embrulha os receivers dos sinais do Django
+    # pelo resto do processo, e o teste seguinte no mesmo worker que confere a ordem
+    # dos receivers (test_waitlist_lifecycle) deixava de achar a função original.
     sentry_sdk.init(
         dsn="https://chave@o0.ingest.invalid/1",
         before_send=lambda event, hint: scrub_sentry_event(event),
-        default_integrations=True,
+        default_integrations=False,
+        auto_enabling_integrations=False,
+        integrations=[LoggingIntegration(level=logging.INFO, event_level=None)],
     )
     client = sentry_sdk.get_client()
 
@@ -41,7 +48,9 @@ def eventos():
 
     client.transport.capture_envelope = guardar
     yield capturados
-    sentry_sdk.init()  # desliga: os outros testes seguem sem Sentry
+    # Desliga SEM integrações: um `init()` vazio sobe as padrão (a Django inclusive,
+    # mesmo sem DSN) e embrulharia os sinais para o resto do worker.
+    sentry_sdk.init(default_integrations=False, auto_enabling_integrations=False)
 
 
 @pytest.mark.django_db
