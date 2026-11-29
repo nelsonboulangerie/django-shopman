@@ -25,6 +25,9 @@ test("no celular, o Tem mais abaixo avisa e leva ao fim", async ({ page }, testI
   await page.goto("/timers");
   const hint = page.locator("[data-more-below]");
   await expect(hint).toBeVisible();
+  // A dica entra com transição: a foto espera o chevron, que é o que se toca.
+  await expect(page.locator("[data-more-below-jump]")).toBeVisible();
+  await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("timers-375-tem-mais-abaixo.png") });
 
   await page.locator("[data-more-below-jump]").click();

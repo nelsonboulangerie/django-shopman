@@ -524,6 +524,7 @@ export interface ProductionWeighingTicketProjection {
   expiry_display: string;
   validity_configured: boolean;
   validity_source: string;
+  lot_refs: string[];
 }
 
 /** Printable weighing tickets for saved production planning. */

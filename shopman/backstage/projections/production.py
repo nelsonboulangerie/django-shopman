@@ -465,6 +465,10 @@ class ProductionWeighingTicketProjection:
     expiry_display: str  # Validade: dd/mm; vazio quando não há regra responsável.
     validity_configured: bool
     validity_source: str
+    # Os lotes DESTA receita que o tíquete junta (WP-F21, P1-28), em ordem: o QR da
+    # etiqueta os leva, e a Finalização abre o primeiro ainda em produção. Lote de
+    # outro produto que a massa alimenta não entra (tem a etiqueta dele).
+    lot_refs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1669,6 +1673,7 @@ def build_production_weighing(
         *,
         items: tuple[_RecipeItemData, ...] | None = None,
         batch_size: Decimal | None = None,
+        lot_ref: str = "",
     ) -> None:
         if base_recipe and recipe.output_sku != base_recipe:
             return
@@ -1685,9 +1690,12 @@ def build_production_weighing(
                 "sources": [],
                 "items": ticket_items,
                 "batch_size": ticket_batch_size,
+                "lot_refs": [],
             },
         )
         entry["quantity"] += quantity
+        if lot_ref and lot_ref not in entry["lot_refs"]:
+            entry["lot_refs"].append(lot_ref)
         if source not in entry["sources"]:
             entry["sources"].append(source)
 
@@ -1732,6 +1740,7 @@ def build_production_weighing(
             source,
             items=items,
             batch_size=batch_size,
+            lot_ref=work_order.ref,
         )
 
     # Beta 05/11: "Por preparo" pesava a necessidade sem margem e "Por insumo"
@@ -4638,6 +4647,7 @@ def _build_weighing_ticket(
         expiry_display=expiry.strftime("%d/%m") if expiry is not None else "",
         validity_configured=expiry is not None,
         validity_source=validity_source if expiry is not None else "",
+        lot_refs=tuple(sorted(entry.get("lot_refs", ()))),
     )
 
 

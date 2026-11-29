@@ -168,6 +168,31 @@ describe("R19: a etiqueta do lote abre o lote", () => {
     expect(matchLotCode("CRO", orders)?.ref).toBe("WO-2026-00020");
     expect(matchLotCode("nada", orders)).toBeNull();
   });
+
+  // WP-F21 (P1-28): a etiqueta é uma por receita e o QR leva os lotes dela.
+  describe("dois lotes do mesmo produto", () => {
+    const first = { ref: "WO-2026-00030", output_sku: "CRO" };
+    const second = { ref: "WO-2026-00031", output_sku: "CRO" };
+    const otherLabel = { ref: "WO-2026-00032", output_sku: "CRO" };
+    const label = lotLabelPayload("CRO", [first.ref, second.ref]);
+
+    it("o QR leva o SKU e os lotes da etiqueta", () => {
+      expect(label).toBe("shopman-lote:CRO:WO-2026-00030,WO-2026-00031");
+      expect(lotLabelPayload("CRO")).toBe("shopman-lote:CRO");
+    });
+
+    it("a etiqueta abre o primeiro lote em produção", () => {
+      expect(matchLotCode(label, [first, second, otherLabel])?.ref).toBe(first.ref);
+    });
+
+    it("finalizado o primeiro, a mesma etiqueta abre o segundo", () => {
+      expect(matchLotCode(label, [second, otherLabel])?.ref).toBe(second.ref);
+    });
+
+    it("nunca abre lote de outra etiqueta, mesmo do mesmo produto", () => {
+      expect(matchLotCode(label, [otherLabel])).toBeNull();
+    });
+  });
 });
 
 describe("R10/R11/R16: cabeçalho", () => {
