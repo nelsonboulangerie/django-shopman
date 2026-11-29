@@ -465,6 +465,10 @@ class ProductionWeighingTicketProjection:
     expiry_display: str  # Validade: dd/mm; vazio quando não há regra responsável.
     validity_configured: bool
     validity_source: str
+    # Os lotes DESTA receita que o tíquete junta (WP-F21, P1-28), em ordem: o QR da
+    # etiqueta os leva, e a Finalização abre o primeiro ainda em produção. Lote de
+    # outro produto que a massa alimenta não entra (tem a etiqueta dele).
+    lot_refs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -586,6 +590,9 @@ class ProductionMiseEnPlaceProjection:
     access: ProductionSurfaceAccess
     # "Pedir no Compras" ao lado da falta: só para quem opera o Compras ("" aos demais).
     purchase_url: str = ""
+    # Lotes de um dia anterior ainda em produção (P1-09); ver ``_previous_open``.
+    previous_open_count: int = 0
+    previous_open_date: str = ""
     actions: tuple[ProductionActionProjection, ...] = ()
     generated_at: str = ""
     source_revision: str = ""
@@ -1051,6 +1058,11 @@ class ProductionBoardProjection:
     # O dia planejado além da loja: ocasião (feriado, véspera, data comercial) e
     # o clima conhecido (previsão para hoje/futuro, medição para o passado).
     day_context: ProductionDayContextProjection | None = None
+    # Lotes de um dia anterior ainda em produção (P1-09): a tela de hoje avisa,
+    # porque à meia-noite o lote de ontem sai do quadro do dia. Ver
+    # ``_previous_open``.
+    previous_open_count: int = 0
+    previous_open_date: str = ""
     generated_at: str = ""
     source_revision: str = ""
     fresh_until: str = ""
@@ -1302,9 +1314,9 @@ class QCKioskProjection:
     grades: tuple[QCGradeProjection, ...]
     defects: tuple[QCDefectProjection, ...]
     recipes: tuple[RecipeOptionProjection, ...]
-    # Fornadas ABERTAS de dias anteriores à data selecionada: o painel avisa
-    # (a fornada esquecida não pode depender de alguém lembrar de "Outra
-    # data"). A data é a mais recente com pendência, para o toque ir direto.
+    # Lotes de um dia anterior ainda em produção (P1-09): o painel avisa (o
+    # lote esquecido não pode depender de alguém lembrar de trocar a data).
+    # Ver ``_previous_open``.
     previous_open_count: int
     previous_open_date: str
     access: ProductionSurfaceAccess
@@ -1593,8 +1605,11 @@ def build_production_board(
     )
     matrix_groups = _build_matrix_groups(matrix_rows, base_recipe=base_recipe)
 
+    previous_open_count, previous_open_date = _previous_open(selected_date, access)
     return ProductionBoardProjection(
         day_context=_production_day_context(selected_date),
+        previous_open_count=previous_open_count,
+        previous_open_date=previous_open_date,
         selected_date=selected_date.isoformat(),
         selected_date_display=selected_date.strftime("%d/%m/%Y"),
         selected_position_ref=position_ref,
@@ -1658,6 +1673,7 @@ def build_production_weighing(
         *,
         items: tuple[_RecipeItemData, ...] | None = None,
         batch_size: Decimal | None = None,
+        lot_ref: str = "",
     ) -> None:
         if base_recipe and recipe.output_sku != base_recipe:
             return
@@ -1674,9 +1690,12 @@ def build_production_weighing(
                 "sources": [],
                 "items": ticket_items,
                 "batch_size": ticket_batch_size,
+                "lot_refs": [],
             },
         )
         entry["quantity"] += quantity
+        if lot_ref and lot_ref not in entry["lot_refs"]:
+            entry["lot_refs"].append(lot_ref)
         if source not in entry["sources"]:
             entry["sources"].append(source)
 
@@ -1721,6 +1740,7 @@ def build_production_weighing(
             source,
             items=items,
             batch_size=batch_size,
+            lot_ref=work_order.ref,
         )
 
     # Beta 05/11: "Por preparo" pesava a necessidade sem margem e "Por insumo"
@@ -1873,6 +1893,7 @@ def build_production_mise_en_place(
     """
     selected_date = selected_date or timezone.localdate()
     access = access or _full_access()
+    previous_open_count, previous_open_date = _previous_open(selected_date, access)
     open_statuses = (WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED)
     work_orders = [
         work_order
@@ -1962,6 +1983,8 @@ def build_production_mise_en_place(
         yield_margin_note=_YIELD_MARGIN_NOTE,
         access=access,
         purchase_url=purchase_url,
+        previous_open_count=previous_open_count,
+        previous_open_date=previous_open_date,
     )
 
 
@@ -2432,19 +2455,7 @@ def build_qc_kiosk(
     closed_cards.reverse()
     cards = tuple(open_cards + closed_cards)
 
-    previous_open = (
-        WorkOrder.objects.filter(
-            target_date__lt=selected_date,
-            status__in=tuple(
-                status
-                for status in (WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED)
-                if _can_view_status(status, access)
-            ),
-        )
-        .values_list("target_date", flat=True)
-        .order_by("-target_date")
-    )
-    previous_dates = list(previous_open)
+    previous_open_count, previous_open_date = _previous_open(selected_date, access)
 
     recipes = tuple(
         RecipeOptionProjection(pk=r.pk, ref=r.ref, name=r.name or r.output_sku or r.ref)
@@ -2480,8 +2491,8 @@ def build_qc_kiosk(
         grades=grades,
         defects=defects,
         recipes=recipes,
-        previous_open_count=len(previous_dates),
-        previous_open_date=previous_dates[0].isoformat() if previous_dates else "",
+        previous_open_count=previous_open_count,
+        previous_open_date=previous_open_date,
         access=access,
         actions=_qc_actions(
             cards,
@@ -4636,6 +4647,7 @@ def _build_weighing_ticket(
         expiry_display=expiry.strftime("%d/%m") if expiry is not None else "",
         validity_configured=expiry is not None,
         validity_source=validity_source if expiry is not None else "",
+        lot_refs=tuple(sorted(entry.get("lot_refs", ()))),
     )
 
 
@@ -5140,6 +5152,36 @@ def _can_view_work_order(
     access: ProductionSurfaceAccess,
 ) -> bool:
     return _can_view_status(work_order.status, access)
+
+
+def _previous_open(selected_date: date, access: ProductionSurfaceAccess) -> tuple[int, str]:
+    """Os lotes ainda em produção do dia anterior mais recente (P1-09, WP-F19).
+
+    À meia-noite o quadro, a Preparação e a Finalização passam a ler o dia novo, e
+    o lote confirmado ontem e não finalizado sai de todas elas. A tela de hoje
+    avisa: quantos lotes, e de que dia, para o "Ver" levar direto a eles.
+
+    - Só ``started``: é o lote que está no chão. O planejado que nunca foi
+      confirmado já tem o alerta dele (``production_alerts``).
+    - Só o dia mais recente: o número do aviso é o que o operador encontra ao
+      tocar em "Ver". Finalizados esses, o dia anterior a ele aparece.
+    - Nada quando a data vista é futura (Planejamento de amanhã): o corte é o
+      menor entre a data vista e hoje, e o que está em produção hoje não é "de
+      um dia anterior".
+    """
+    if not _can_view_status(WorkOrder.Status.STARTED, access):
+        return 0, ""
+    cutoff = min(selected_date, timezone.localdate())
+    latest = (
+        WorkOrder.objects.filter(target_date__lt=cutoff, status=WorkOrder.Status.STARTED)
+        .order_by("-target_date")
+        .values_list("target_date", flat=True)
+        .first()
+    )
+    if latest is None:
+        return 0, ""
+    count = WorkOrder.objects.filter(target_date=latest, status=WorkOrder.Status.STARTED).count()
+    return count, latest.isoformat()
 
 
 def _can_view_status(status: str, access: ProductionSurfaceAccess) -> bool:

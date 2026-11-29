@@ -6,6 +6,7 @@
 import { ref } from "vue";
 
 import { formatQtyUnit, rowLabel } from "~/presentation/production";
+import { quantityMeasure } from "~/presentation/qualityGate";
 import type {
   ProductionMatrixRowProjection,
   WorkOrderCardProjection,
@@ -24,6 +25,8 @@ defineProps<{
   needsDoubleCheck: boolean;
   diverges: boolean;
   decimal: boolean;
+  /** "Este lote é de 23/11.": o lote é de outro dia que não hoje (WP-F19). */
+  dayNotice?: string;
 }>();
 
 const qty = defineModel<string>("qty", { required: true });
@@ -66,7 +69,8 @@ defineExpose({
           {{ rowLabel(row) }}
         </h2>
         <p class="op-micro text-muted-foreground">
-          {{ row.output_sku }} · esta quantidade segue para a Finalização.
+          <!-- KISS (coordenação, 28/11): sem SKU nem código do lote, que não dizem nada à Cozinha. -->
+          Esta quantidade segue para a Finalização.
         </p>
       </div>
       <NuxtButton
@@ -81,6 +85,14 @@ defineExpose({
       />
     </header>
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+      <NuxtAlert
+        v-if="dayNotice"
+        color="info"
+        variant="subtle"
+        icon="i-lucide-calendar"
+        :title="dayNotice"
+        data-lot-day-notice
+      />
       <template v-if="row.planned_orders.length > 1">
         <p class="op-label text-muted-foreground">Lote que vai confirmar</p>
         <div class="grid grid-cols-2 gap-2">
@@ -105,9 +117,8 @@ defineExpose({
           </NuxtButton>
         </div>
       </template>
-      <p v-else-if="selectedOrder" class="op-label text-muted-foreground">
-        Lote #{{ selectedOrder.ref }} · planejado
-        {{ formatQtyUnit(selectedOrder.planned_qty, row.output_unit) }}
+      <p v-else-if="selectedOrder" class="op-label text-muted-foreground" data-lot-planned>
+        Planejado: {{ quantityMeasure(selectedOrder.planned_qty, row.output_unit) }}.
       </p>
       <template v-if="selectedOrder">
         <div class="flex items-center gap-2">
@@ -219,7 +230,7 @@ defineExpose({
     v-else-if="variant === 'modal'"
     :open="open"
     :title="`Quanto está previsto? · ${row ? rowLabel(row) : ''}`"
-    :description="`${row?.output_sku ?? ''} · esta quantidade abre o lote e segue para a Finalização.`"
+    :description="'Esta quantidade abre o lote e segue para a Finalização.'"
     :ui="{ content: 'sm:max-w-sm' }"
     :close="{ class: 'size-11 justify-center' }"
     @update:open="
@@ -230,6 +241,14 @@ defineExpose({
   >
     <template #body>
       <div class="flex flex-col gap-3">
+        <NuxtAlert
+          v-if="dayNotice"
+          color="info"
+          variant="subtle"
+          icon="i-lucide-calendar"
+          :title="dayNotice"
+          data-lot-day-notice
+        />
         <div
           v-if="
             row &&
@@ -258,9 +277,8 @@ defineExpose({
             }}</span>
           </NuxtButton>
         </div>
-        <p v-if="selectedOrder && row" class="text-sm text-muted-foreground">
-          Lote #{{ selectedOrder.ref }} · planejado
-          {{ formatQtyUnit(selectedOrder.planned_qty, row.output_unit) }}
+        <p v-if="selectedOrder && row" class="text-sm text-muted-foreground" data-lot-planned>
+          Planejado: {{ quantityMeasure(selectedOrder.planned_qty, row.output_unit) }}.
         </p>
         <div v-if="selectedOrder" class="flex items-center gap-2">
           <NuxtButton

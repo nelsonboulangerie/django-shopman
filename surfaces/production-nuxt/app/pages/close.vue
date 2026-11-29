@@ -14,11 +14,13 @@ import type { QcPartitionGroup } from "~/presentation/qc";
 import {
   formatQtyUnit,
   isStale,
-  isoForOffset,
   matchLotCode,
   orderedLabel,
   orderedUnits,
+  otherDayLotNotice,
+  previousOpenTitle,
 } from "~/presentation/production";
+import { useProductionDay } from "~/composables/useProductionDay";
 import {
   periodAnchor,
   periodOfDay,
@@ -81,13 +83,14 @@ watch(
 
 // ── Data: o "Período" do kit em Dia (Tipo 2). A fornada esquecida de ontem
 // fecha por aqui, a um toque de ‹. Vazio é hoje (o servidor resolve), e o
-// futuro não tem lote para fechar.
-const todayISO = isoForOffset(0);
+// futuro não tem lote para fechar. "Hoje" vira à meia-noite (WP-F19): vazio segue
+// o dia novo sozinho, porque o servidor resolve.
+const { todayISO } = useProductionDay();
 const period = computed<PeriodSelection>({
-  get: () => periodOfDay("day", selectedDate.value, todayISO),
+  get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
-    const day = periodAnchor(next, todayISO);
-    selectedDate.value = day === todayISO ? "" : day;
+    const day = periodAnchor(next, todayISO.value);
+    selectedDate.value = day === todayISO.value ? "" : day;
   },
 });
 // O lote avulso (a exceção) mora no ⋯ do cabeçalho, fora de evidência.
@@ -359,12 +362,8 @@ function cardAnchor(order: QCOrderCardProjection): string {
   return order.started_qty || order.planned_qty;
 }
 
-// Fornada esquecida não depende de memória: o aviso da tela leva ao dia
-// pendente mais recente.
-function shortDate(iso: string): string {
-  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(iso);
-  return match ? `${match[2]}/${match[1]}` : "";
-}
+// O lote esquecido não depende de memória: o aviso da tela leva ao dia pendente
+// mais recente, numa linha só (WP-F19).
 const closeAlerts = computed<OperatorScreenAlert[]>(() => {
   // Dado velho primeiro: finalizar lote com o painel velho é finalizar o lote errado.
   const staleAlerts = stale.value
@@ -377,19 +376,24 @@ const closeAlerts = computed<OperatorScreenAlert[]>(() => {
       ]
     : [];
   const current = kiosk.value;
-  if (!current || current.previous_open_count <= 0) return staleAlerts;
-  if (selectedOrder.value || selectedRecipe.value) return staleAlerts;
-  const count = current.previous_open_count;
-  const day = shortDate(current.previous_open_date);
+  if (!current) return staleAlerts;
+  // Abrir um lote de outro dia diz de que dia ele é (o painel do lote não mostra a data).
+  if (selectedOrder.value) {
+    const notice = otherDayLotNotice(current.selected_date, todayISO.value);
+    return notice
+      ? [...staleAlerts, { id: "other-day-lot", color: "info", icon: "i-lucide-calendar", title: notice }]
+      : staleAlerts;
+  }
+  if (!(current.previous_open_count > 0) || selectedRecipe.value) return staleAlerts;
   return [
     ...staleAlerts,
     {
       id: "previous-open",
       color: "warning",
       icon: "i-lucide-history",
-      title: `${count} ${count === 1 ? "lote em produção" : "lotes em produção"} de dias anteriores`,
+      title: previousOpenTitle(current.previous_open_count, current.previous_open_date, todayISO.value),
       action: {
-        label: day ? `Ver os lotes de ${day}` : "Ver os lotes",
+        label: "Ver",
         onSelect: () => {
           selectedDate.value = current.previous_open_date;
         },

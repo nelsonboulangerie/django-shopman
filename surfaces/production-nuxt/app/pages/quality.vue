@@ -6,7 +6,8 @@
 // corrige a partição de um lote (QcCloseScreen em modo de correção). Mesma
 // projeção da Finalização (o quiosque de QC), outra pergunta.
 import type { QCOrderCardProjection } from "~/types/production";
-import { isStale, isoForOffset } from "~/presentation/production";
+import { isStale } from "~/presentation/production";
+import { useProductionDay } from "~/composables/useProductionDay";
 import type { QcPartitionGroup } from "~/presentation/qc";
 import { qualityGate } from "~/presentation/qualityGate";
 import { staleReadAlert } from "~/presentation/liveSeal";
@@ -69,18 +70,19 @@ watch(
 );
 
 // Mesmo "Período" da Finalização: o lote de ontem se revisa a um toque de ‹.
-const todayISO = isoForOffset(0);
+// "Hoje" vira à meia-noite (WP-F19); vazio é hoje e o servidor resolve.
+const { todayISO } = useProductionDay();
 const period = computed<PeriodSelection>({
-  get: () => periodOfDay("day", selectedDate.value, todayISO),
+  get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
-    const day = periodAnchor(next, todayISO);
-    selectedDate.value = day === todayISO ? "" : day;
+    const day = periodAnchor(next, todayISO.value);
+    selectedDate.value = day === todayISO.value ? "" : day;
   },
 });
 
 // "sáb 03/10 · lotes finalizados hoje" sob o título (v4); a hora vem do ponto ao vivo.
 const qualitySubtitle = computed(() => {
-  const iso = selectedDate.value || todayISO;
+  const iso = selectedDate.value || todayISO.value;
   const label = shortDay(iso);
   return selectedDate.value === ""
     ? `${label} · lotes finalizados hoje`
@@ -94,12 +96,12 @@ function shortDay(iso: string): string {
   return `${weekday} ${match[3]}/${match[2]}`;
 }
 function shiftDay(delta: number) {
-  const base = selectedDate.value || todayISO;
+  const base = selectedDate.value || todayISO.value;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(base);
   if (!match) return;
   const day = new Date(Date.UTC(+match[1]!, +match[2]! - 1, +match[3]! + delta));
   const next = day.toISOString().slice(0, 10);
-  period.value = periodOfDay("day", next > todayISO ? todayISO : next, todayISO);
+  period.value = periodOfDay("day", next > todayISO.value ? todayISO.value : next, todayISO.value);
 }
 
 // O portão vê TODOS os lotes do dia, sem o filtro da busca: o cartão "N lotes
@@ -445,6 +447,8 @@ const screenStarted = computed(() => {
         @correct="openCorrection"
         @go-close="goClose"
       />
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </div>
   </main>
 </template>

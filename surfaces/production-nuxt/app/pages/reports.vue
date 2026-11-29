@@ -36,12 +36,15 @@ import type { ActiveFilters } from "../../../operator-kit/app/types/filters";
 
 // ── Gestão do dia (KPIs + atrasos + mapa cego) ─────────────────────────────
 // O "Período" do kit em Dia (Tipo 2): ‹ recua um dia; o futuro não tem gestão.
-const todayISO = isoForOffset(0);
-const selectedDate = ref(todayISO);
+// "Hoje" vira à meia-noite e a data acompanha, se estava em hoje (WP-F19).
+const production = useProductionDay();
+const todayISO = production.todayISO;
+const selectedDate = ref(todayISO.value);
+production.follow(selectedDate);
 const managementPeriod = computed<PeriodSelection>({
-  get: () => periodOfDay("day", selectedDate.value, todayISO),
+  get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
-    selectedDate.value = periodAnchor(next, todayISO);
+    selectedDate.value = periodAnchor(next, todayISO.value);
   },
 });
 
@@ -87,7 +90,7 @@ const reportPeriod = computed<PeriodSelection | undefined>({
   get: () => reportPeriodSelection.value,
   set: (next) => {
     reportPeriodSelection.value = next ?? DEFAULT_REPORT_PERIOD;
-    const range = resolvePeriod(reportPeriodSelection.value, { today: todayISO, max: todayISO });
+    const range = resolvePeriod(reportPeriodSelection.value, { today: todayISO.value, max: todayISO.value });
     filterDraft.date_from = range.date_from;
     filterDraft.date_to = range.date_to;
     applyFilters();
@@ -148,8 +151,8 @@ const reportKind = computed({
 const reportPeriodText = computed(() =>
   periodLabel(
     reportPeriodSelection.value,
-    resolvePeriod(reportPeriodSelection.value, { today: todayISO, max: todayISO }),
-    todayISO,
+    resolvePeriod(reportPeriodSelection.value, { today: todayISO.value, max: todayISO.value }),
+    todayISO.value,
   ),
 );
 
@@ -645,6 +648,8 @@ function refreshAll() {
           </template>
         </OperatorTable>
       </div>
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </section>
   </main>
 </template>

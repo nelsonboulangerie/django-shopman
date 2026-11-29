@@ -37,7 +37,9 @@ import {
   isoForOffset,
   isStale,
   matchesRowQuery,
+  otherDayLotNotice,
   outsizedQuantityWarning,
+  previousOpenTitle,
   promisedChipLabel,
   rowLabel,
   rowOrderedUnits,
@@ -74,6 +76,8 @@ import type {
   AuthorizeFormulaDeviationResponse,
 } from "~/composables/useProductionKds";
 import { defaultPlanningDate } from "~/composables/useProductionBoard";
+import { useProductionDay } from "~/composables/useProductionDay";
+import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 
 const props = defineProps<{
   stage: "plan" | "open";
@@ -143,13 +147,40 @@ const switchingDay = computed(
 );
 
 // ── Data: o "Período" do kit em Dia (Tipo 2), com ‹ › que andam um dia ─────
-const todayISO = isoForOffset(0);
+// "Hoje" vira à meia-noite (WP-F19): às 0h01 a grade passa a "Hoje, ter 24/11", e a
+// data acompanha se estava em hoje (quem espiava outro dia continua nele).
+const productionDay = useProductionDay();
+const todayISO = productionDay.todayISO;
+productionDay.follow(selectedDate);
 const period = computed<PeriodSelection>({
-  get: () => periodOfDay("day", selectedDate.value, todayISO),
+  get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
-    selectedDate.value = periodAnchor(next, todayISO);
+    selectedDate.value = periodAnchor(next, todayISO.value);
   },
 });
+// O lote de ontem ainda em produção sai da grade à meia-noite: uma linha leva a ele.
+// Só na Produção (o Planejamento olha adiante) e só quando a tela mostra hoje.
+const gridAlerts = computed<OperatorScreenAlert[]>(() => {
+  const current = board.value;
+  if (props.stage !== "open" || !current) return [];
+  if (!(current.previous_open_count > 0) || selectedDate.value !== todayISO.value) return [];
+  return [
+    {
+      id: "previous-open",
+      color: "warning",
+      icon: "i-lucide-history",
+      title: previousOpenTitle(current.previous_open_count, current.previous_open_date, todayISO.value),
+      action: {
+        label: "Ver",
+        onSelect: () => {
+          selectedDate.value = current.previous_open_date;
+        },
+      },
+    },
+  ];
+});
+// Confirmar um lote de outro dia diz de que dia ele é (o painel do lote não mostra a data).
+const startDayNotice = computed(() => otherDayLotNotice(selectedDate.value, todayISO.value));
 // ── Filtro por ficha-base (higiene visual por grupo de massa) ───────────────
 const baseFilter = ref("");
 const baseOptions = computed(() => board.value?.base_recipes ?? []);
@@ -1498,6 +1529,7 @@ const startedDescription = computed(() => {
       search-label="filtrando os produtos"
       :pending="pending"
       :stale="stale"
+      :alerts="gridAlerts"
       @refresh="
         refresh();
         kds.refresh();
@@ -2196,6 +2228,8 @@ const startedDescription = computed(() => {
           Nenhum resultado para “{{ query.trim() }}”.
         </p>
       </template>
+      <!-- Tem mais abaixo (WP-F21): no fim do conteúdo que rola, antes do chrome. -->
+      <MoreBelow />
     </section>
 
     <LotStartPanel
@@ -2212,6 +2246,7 @@ const startedDescription = computed(() => {
       :needs-double-check="startNeedsDoubleCheck"
       :diverges="startDiverges"
       :decimal="startDecimal"
+      :day-notice="startDayNotice"
       @close="
         startRow = null;
         selectedStartPk = null;
@@ -2268,6 +2303,7 @@ const startedDescription = computed(() => {
       :needs-double-check="startNeedsDoubleCheck"
       :diverges="startDiverges"
       :decimal="startDecimal"
+      :day-notice="startDayNotice"
       @close="
         startRow = null;
         selectedStartPk = null;

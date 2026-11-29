@@ -20,10 +20,10 @@ dependencies = [
 api = [
     "djangorestframework>=3.17,<4.0",
     "drf-spectacular>=0.29,<1.0",
-    "django-filter>=25.2,<26.0",
+    "django-filter>=25.2,<27.0",
 ]
 unfold = [
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
 ]
 # `contrib.insights` indexa com GinIndex (django.contrib.postgres), que importa o psycopg.
 postgres = [
@@ -34,10 +34,10 @@ dev = [
     "pytest-django>=4.5",
     "djangorestframework>=3.17,<4.0",
     "drf-spectacular>=0.29,<1.0",
-    "django-filter>=25.2,<26.0",
+    "django-filter>=25.2,<27.0",
     "psycopg[binary]>=3.2,<4.0",
     # O admin de `contrib.*` é Unfold; os settings da suíte ligam o admin.
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
 ]
 
 [tool.setuptools.packages.find]

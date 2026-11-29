@@ -2,10 +2,8 @@
 // uma por giro de célula (com throttle: muitas células girando juntas viram
 // um clatter natural, não uma metralhadora). Liga/desliga persistido; o
 // browser exige gesto antes do áudio, então unlock() é chamado nos controles.
+// Uma chave só: pré go-live não há legado (WP-F21, P2-21).
 const STORAGE_KEY = "producao.painel-som";
-// Chave anterior à renomeação Fournil→Produção. Lida como fallback para que
-// ninguém perca a preferência de som ao atualizar o app.
-const LEGACY_STORAGE_KEY = "fournil.painel-som";
 
 const enabled = ref(true);
 let audio: AudioContext | null = null;
@@ -17,8 +15,7 @@ function load() {
   if (loaded || !import.meta.client) return;
   loaded = true;
   try {
-    const stored =
-      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    const stored = window.localStorage.getItem(STORAGE_KEY);
     enabled.value = stored !== "off";
   } catch {
     enabled.value = true;
