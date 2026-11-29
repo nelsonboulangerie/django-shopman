@@ -192,6 +192,9 @@ const componentLexicon = [
   ],
 ] as const;
 
+const kbd = useKbd();
+const searchMetaKey = computed(() => kbd.getKbdKey("meta"));
+
 onMounted(() => {
   hydrated.value = true;
   updateHeadings(
@@ -219,12 +222,22 @@ onMounted(() => {
              cabe na barra lateral e cortava em reticência; o nome inteiro fica no
              nome acessível. Não pôr o atalho no nome: ele é "⌘" no macOS e "Ctrl" no
              Linux, e "⌘K" no nome reprovou o axe na CI (Linux) em todo grupo da fila
-             depois do #3727 (#3726). -->
+             depois do #3727 (#3726).
+             O axe compara o TEXTO NA TELA (não o exposto ao leitor; aria-hidden não
+             adianta) e junta os nós sem separador: sem os espaços abaixo, a tela dizia
+             "BuscarCtrlK" (Linux) ou "Buscar⌘K" (macOS), e nenhum cabe em "Buscar no
+             catálogo". Com os espaços, a tela diz "Buscar Ctrl K" ou "Buscar ⌘ K", e o
+             nome traz a MESMA tecla, do mesmo useKbd: as duas leituras andam juntas,
+             inclusive no SSR, quando a tecla ainda é um espaço. -->
         <NuxtDashboardSearchButton
           label="Buscar"
-          aria-label="Buscar no catálogo"
+          :aria-label="`Buscar ${searchMetaKey} K no catálogo`"
           :collapsed="collapsed"
-        />
+        >
+          <template #trailing>
+            {{ " " }}<NuxtKbd value="meta" variant="subtle" />{{ " " }}<NuxtKbd value="k" variant="subtle" />
+          </template>
+        </NuxtDashboardSearchButton>
         <NuxtNavigationMenu
           :items="navigationItems(collapsed)"
           orientation="vertical"
