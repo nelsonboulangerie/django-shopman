@@ -381,8 +381,10 @@ function menuDotSize(size: string): ChipProps["size"] {
           <!-- Aberto: o chip de contagem da suíte na ponta direita da linha, no centro
                vertical (`OperatorCountChip`). O ponto tem o tamanho do chip do
                NavigationMenu. -->
+          <!-- O espaço antes do chip separa rótulo e número no texto visível ("Fila 3",
+               não "Fila3"), que tem de caber no nome "Fila · 3 pendências" (WCAG 2.5.3, #3726). -->
           <template #item-trailing="{ item, ui }">
-            <OperatorCountChip
+            {{ " " }}<OperatorCountChip
               v-if="!isCollapsed && signalOf(item)"
               :count="signalOf(item)!.count"
               :color="signalOf(item)!.color"
@@ -406,7 +408,7 @@ function menuDotSize(size: string): ChipProps["size"] {
             :aria-label="`${label}: pé`"
           >
             <template #item-trailing="{ item, ui }">
-              <OperatorCountChip
+              {{ " " }}<OperatorCountChip
                 v-if="!isCollapsed && signalOf(item)"
                 :count="signalOf(item)!.count"
                 :color="signalOf(item)!.color"
@@ -438,7 +440,7 @@ function menuDotSize(size: string): ChipProps["size"] {
                 icon="i-lucide-user"
                 :label="isCollapsed ? undefined : operatorName"
                 :square="isCollapsed"
-                aria-label="Menu do operador"
+                :aria-label="isCollapsed ? 'Menu do operador' : `Menu do operador: ${operatorName}`"
                 data-suite-rail-menu
               />
               <template #content>

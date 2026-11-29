@@ -218,9 +218,11 @@ onMounted(() => {
         <!-- O rótulo que cabe (dono, 10/10/2026): "Buscar no catálogo" com o atalho não
              cabe na barra lateral e cortava em reticência; o nome inteiro fica no
              nome acessível. -->
+        <!-- O nome acessível contém o texto visível, atalho incluído ("Buscar ⌘K"):
+             WCAG 2.5.3, quem fala o que vê ("buscar k") acha o botão (#3726). -->
         <NuxtDashboardSearchButton
           label="Buscar"
-          aria-label="Buscar no catálogo"
+          aria-label="Buscar ⌘K no catálogo"
           :collapsed="collapsed"
         />
         <NuxtNavigationMenu
@@ -230,7 +232,9 @@ onMounted(() => {
           aria-label="Seções do catálogo"
         >
           <template #item-trailing="{ item }">
-            <OperatorCountChip v-if="!collapsed" :count="item.count" />
+            <!-- O espaço separa rótulo e número no texto visível ("Dashboard 3", não
+                 "Dashboard3"), que tem de caber no nome "Dashboard · 3 pendências" (#3726). -->
+            {{ " " }}<OperatorCountChip v-if="!collapsed" :count="item.count" />
           </template>
         </NuxtNavigationMenu>
         <NuxtNavigationMenu
