@@ -42,13 +42,13 @@
     "tailwind-variants": "^3.3.1",
     "tailwindcss": "^4.3.0",
     "vue": "^3.5.46",
-    "vue-router": "^5.5.1",
+    "vue-router": "^5.5.3",
     "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
     "@iconify-json/heroicons": "^1.2.3",
     "@iconify-json/line-md": "^1.2.16",
-    "@iconify-json/lucide": "^1.2.159",
+    "@iconify-json/lucide": "^1.2.160",
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/test-utils": "^4.4.0",
     "@playwright/test": "^1.63.0",

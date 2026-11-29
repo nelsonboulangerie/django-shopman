@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@iconify/collections": "^1.0.769",
+    "@iconify/collections": "^1.0.770",
     "@nuxt/test-utils": "^4.4.0",
     "@playwright/test": "^1.63.0",
     "@vue/test-utils": "^2.6.0",
@@ -37,7 +37,7 @@
   "dependencies": {
     "@iconify-json/heroicons": "^1.2.3",
     "@iconify-json/line-md": "^1.2.16",
-    "@iconify-json/lucide": "1.2.159",
+    "@iconify-json/lucide": "1.2.160",
     "@iconify-json/tabler": "1.2.47",
     "@internationalized/date": "3.12.4",
     "@nuxt/kit": "4.6.4",
