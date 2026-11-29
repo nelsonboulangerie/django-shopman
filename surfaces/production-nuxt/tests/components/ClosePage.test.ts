@@ -305,7 +305,7 @@ describe("Finalização", () => {
     expect(wrapper.text()).not.toMatch(/produzid/i);
   });
 
-  it("lote esquecido de outro dia vira o aviso da tela, com a saída para o dia pendente", () => {
+  it("lote esquecido de outro dia vira o aviso da tela, numa linha só, com o Ver (WP-F19)", () => {
     previousOpen.value = { count: 2, date: "2026-09-27" };
     const wrapper = mountPage();
     const alerts = wrapper.findComponent({ name: "ProductionHeader" }).props("alerts");
@@ -313,8 +313,8 @@ describe("Finalização", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({
       color: "warning",
-      title: "2 lotes em produção de dias anteriores",
-      action: { label: "Ver os lotes de 27/09" },
+      title: "2 lotes de 27/09 ainda em produção",
+      action: { label: "Ver" },
     });
     alerts[0].action.onSelect();
     expect(selectedDate.value).toBe("2026-09-27");

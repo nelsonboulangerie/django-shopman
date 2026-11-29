@@ -33,9 +33,8 @@ import {
   forecastTimeTone,
   fullDateLabel,
   isStale,
-  isoForOffset,
-  resolveDayRollover,
 } from "~/presentation/production";
+import { useProductionDay } from "~/composables/useProductionDay";
 import {
   periodAnchor,
   periodOfDay,
@@ -98,15 +97,12 @@ function setBoardList(el: unknown) {
 }
 
 // ── Data: seletor discreto (a TV vive em Hoje; o vendedor consulta Amanhã) ──
-// Reativo: à meia-noite a TV precisa VIRAR o dia sozinha (senão amanhece nas
-// lotes de ontem). O tick do relógio (abaixo) chama rollDay() a cada segundo.
-const todayISO = ref(isoForOffset(0));
-function rollDay(): void {
-  const r = resolveDayRollover(todayISO.value, selectedDate.value);
-  if (!r.rolled) return;
-  todayISO.value = r.todayISO;
-  selectedDate.value = r.selectedDate;
-}
+// À meia-noite a TV VIRA o dia sozinha (senão amanhece nos lotes de ontem): o
+// mesmo "hoje" de todas as telas da Produção (WP-F19), e a data acompanha se
+// estava em hoje.
+const productionDay = useProductionDay();
+const todayISO = productionDay.todayISO;
+productionDay.follow(selectedDate);
 // O "Período" do kit em Dia (Tipo 2): ‹ › andam um dia; o toque destrava o som.
 const period = computed<PeriodSelection>({
   get: () => periodOfDay("day", selectedDate.value, todayISO.value),
@@ -128,7 +124,7 @@ onMounted(() => {
   const tick = () => {
     // O relógio da padaria, não o do dispositivo (TV configurada em outro fuso).
     clock.value = formatClock(new Date(), STORE_TIME_ZONE) || "--:--";
-    rollDay(); // vira o dia à meia-noite (a TV não amanhece em ontem)
+    productionDay.tick(); // vira o dia no segundo da meia-noite, sem esperar o tique de 15 s
   };
   tick();
   clockTimer = setInterval(tick, 1000);
