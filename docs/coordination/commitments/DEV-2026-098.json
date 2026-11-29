@@ -5,8 +5,8 @@
   "compromisso": "Analise os docs anexos, compreenda o objetivo, aprimore e unifique a abordagem e por fim execute o plano descrito em SHOPMAN-CI-DX-EXCELLENCE-PLANO-agente-a e SHOPMAN-CI-DX-PLANO-agente-b",
   "dono": "Engenharia",
   "criado": "2026-11-25",
-  "revisar_em": "2026-12-02",
-  "gatilho": "-",
+  "revisar_em": "2026-12-09",
+  "gatilho": "remedir as metas do §7 do plano (#3732)",
   "estado": "ABERTO",
-  "prova": "-"
+  "prova": "#3634, #3639, #3651, #3657, #3658, #3683, #3706; grupo p50 ~13 min (#3635 fechada em 29/11)"
 }
