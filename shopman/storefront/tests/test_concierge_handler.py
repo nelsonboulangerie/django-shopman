@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import anthropic
-import httpx
+import httpx2
 import pytest
 from shopman.orderman import registry
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
@@ -104,7 +104,7 @@ def test_payload_sem_conversation_id_e_terminal():
 
 def test_erro_de_conexao_e_transitorio(monkeypatch):
     def offline(conversation_id, binding_id, *, client=None):
-        raise anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.test"))
+        raise anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.test"))
 
     monkeypatch.setattr(service, "run_turn", offline)
     with pytest.raises(DirectiveTransientError):
@@ -112,17 +112,17 @@ def test_erro_de_conexao_e_transitorio(monkeypatch):
 
 
 def test_rate_limit_e_5xx_sao_transitorios(monkeypatch):
-    request = httpx.Request("POST", "https://api.anthropic.test")
+    request = httpx2.Request("POST", "https://api.anthropic.test")
 
     def too_many(conversation_id, binding_id, *, client=None):
-        raise anthropic.RateLimitError("slow down", response=httpx.Response(429, request=request), body=None)
+        raise anthropic.RateLimitError("slow down", response=httpx2.Response(429, request=request), body=None)
 
     monkeypatch.setattr(service, "run_turn", too_many)
     with pytest.raises(DirectiveTransientError):
         ConciergeTurnHandler().handle(message=_directive(1), ctx={})
 
     def upstream_down(conversation_id, binding_id, *, client=None):
-        raise anthropic.InternalServerError("boom", response=httpx.Response(503, request=request), body=None)
+        raise anthropic.InternalServerError("boom", response=httpx2.Response(503, request=request), body=None)
 
     monkeypatch.setattr(service, "run_turn", upstream_down)
     with pytest.raises(DirectiveTransientError):
