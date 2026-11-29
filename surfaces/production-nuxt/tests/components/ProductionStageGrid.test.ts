@@ -1691,7 +1691,7 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
 
     // O planejado chega com vírgula, e o lote diz a unidade.
     expect(qty(w)).toBe("2,5");
-    expect(w.text()).toContain("planejado 2,5 kg");
+    expect(w.text()).toContain("Planejado: 2,5 kg.");
     expect(w.find("[data-start-decimal-key]").exists()).toBe(true);
     await press(w, ["1", ",", "2", "5", ",", "0", "0"]);
     // Uma vírgula só, e no máximo três casas.
@@ -1759,6 +1759,12 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
     // A 1024 px a ação da linha é só o ícone; o nome fica com a largura.
     expect(line.get("[data-open-confirming]").text().trim()).toBe("");
     expect(line.get("[data-row-name]").text()).toBe("Croissant de manteiga");
+    // O painel fala com a Cozinha, não com o banco (KISS, 28/11, regra do F13): sem o
+    // SKU no subtítulo e sem o código do lote, que "#WO-…" não diz nada a quem confirma.
+    const panel = w.get("[data-open-confirm-panel]");
+    expect(panel.text()).not.toContain("#WO-");
+    expect(panel.text()).toContain("Esta quantidade segue para a Finalização.");
+    expect(panel.get("[data-lot-planned]").text()).toBe("Planejado: 42.");
   });
 });
 
