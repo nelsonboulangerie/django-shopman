@@ -63,12 +63,25 @@ _SENSITIVE_KEYS = frozenset({
     "target_key",
     "telefone",
     "token",
+    # Segredos de vida curta (#3736, 29/11): OTP, PIN, magic link, ponte, crachá.
+    "otp",
+    "otp_code",
+    "code_input",
+    "raw_code",
+    "verification_code",
+    "pin",
+    "raw_pin",
+    "pin_code",
+    "nonce",
     "user",
     "user_id",
     "username",
     "vehicle_plate",
 })
 _SENSITIVE_KEY_SUFFIXES = (
+    "_token",
+    "_otp",
+    "_pin",
     "_address",
     "_cpf",
     "_cnpj",
@@ -107,6 +120,9 @@ _DOCUMENT_RE = re.compile(
     r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)"
 )
 _URL_RE = re.compile(r"https?://[^\s<>\]\[\"']+")
+# OTP/PIN dito em texto ("Code for X via sms: 482913", "código 482913", "PIN 1234"):
+# o rótulo fica, os dígitos saem (#3736).
+_SHORT_SECRET_TEXT_RE = re.compile(r"(?i)\b(code|c[oó]digo|otp|pin)\b(.{0,60}?[:=]\s*|\s+)\d{4,8}\b(?![-\d])")
 # Referência de recusa do edge do Akamai (ex.: `Reference #18.1f9ab259.1758275496.3d4e5f6a`).
 # Um dos segmentos é um timestamp Unix — dez dígitos seguidos, que o regex de
 # telefone captura e substitui por `[phone]`. É referência técnica, não dado de
@@ -161,6 +177,7 @@ def redact_text(value: str) -> str:
     # (concierge, relatório de erro) não tem tamanho garantido.
     text = _JSON_PAIR_RE.sub(_redact_json_pair, str(value)[:REDACT_INPUT_MAX_CHARS])
     text = _BEARER_RE.sub(REDACTED, text)
+    text = _SHORT_SECRET_TEXT_RE.sub(lambda match: f"{match.group(1)}{match.group(2)}{REDACTED}", text)
     text = _SECRET_ASSIGNMENT_RE.sub(lambda match: f"{match.group(1)}={REDACTED}", text)
     text = _URL_RE.sub(lambda match: strip_url_query(match.group(0)), text)
     text = _PERSONAL_ASSIGNMENT_RE.sub(lambda match: f"{match.group(1)}={REDACTED}", text)
@@ -262,6 +279,8 @@ def scrub_sentry_event(event: Any) -> Any:
     elif request is not None:
         event.pop("request", None)
 
+    _redact_auth_frame_codes(event)
+
     # Even with send_default_pii=False, integrations and explicit scope data can
     # repopulate these fields.  Keep the local boundary independent of SDK policy.
     event.pop("user", None)
@@ -271,6 +290,38 @@ def scrub_sentry_event(event: Any) -> Any:
             continue
         event[field] = redact_observability_value(event[field], key=field)
     return event
+
+
+#: Módulos do fluxo de autenticação: ali, variável com `code` no nome é OTP ou código
+#: de verificação (`code`, `code_input`, `raw_code`...). Fora deles `code` é, em geral,
+#: o código de erro do provedor, útil na triagem, e fica (#3736, 29/11).
+_AUTH_FRAME_MODULE_RE = re.compile(r"(^|\.)(doorman|auth|passkey|operator_passkey|operator_pin|verification|otp)(\.|_|$)")
+
+
+_AUTH_CALLABLE_RE = re.compile(r"AuthService|doorman|verify_for_|passkey|operator_pin|\botp\b", re.IGNORECASE)
+
+
+def _redact_auth_frame_codes(event: dict) -> None:
+    for container in ("exception", "threads"):
+        values = (event.get(container) or {}).get("values") if isinstance(event.get(container), dict) else None
+        for value in values or ():
+            frames = ((value or {}).get("stacktrace") or {}).get("frames") or ()
+            for frame in frames:
+                if not isinstance(frame, dict) or not isinstance(frame.get("vars"), dict):
+                    continue
+                module = str(frame.get("module") or "")
+                if _AUTH_FRAME_MODULE_RE.search(module):
+                    for name in list(frame["vars"]):
+                        if "code" in str(name).lower():
+                            frame["vars"][name] = REDACTED
+                # Decorador em volta de uma função de autenticação (o
+                # `transaction.atomic` do `verify_for_login`, um `functools.wraps`):
+                # o frame é do Django, mas os argumentos posicionais são os da função
+                # de auth, OTP incluído (medido em 29/11).
+                elif any(_AUTH_CALLABLE_RE.search(str(value)) for value in frame["vars"].values()):
+                    for name in ("args", "kwargs", "kwds"):
+                        if name in frame["vars"]:
+                            frame["vars"][name] = REDACTED
 
 
 def _safe_headers(headers: Mapping[Any, Any]) -> dict[str, str]:
