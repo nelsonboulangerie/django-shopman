@@ -149,7 +149,7 @@ typing-inspection==0.4.5
 ujson==5.13.0
 uritemplate==4.2.0
 urllib3==2.8.0
-webauthn==2.8.0
+webauthn==3.0.1
 Werkzeug==3.1.9
 wheel==0.48.0
 whitenoise==6.12.0
