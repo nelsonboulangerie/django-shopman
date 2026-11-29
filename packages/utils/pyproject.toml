@@ -29,13 +29,13 @@ dependencies = [
 
 [project.optional-dependencies]
 unfold = [
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
 ]
 dev = [
     "pytest",
     "pytest-django",
     # Os settings da suíte ligam `unfold` para testar o caminho canônico do admin.
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
 ]
 
 [tool.setuptools.packages.find]

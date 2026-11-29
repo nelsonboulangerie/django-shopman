@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 unfold = [
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
 ]
 dev = [
     "pytest>=8.0",
