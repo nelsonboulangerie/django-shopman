@@ -705,3 +705,24 @@ def test_node_modules_de_outro_lock_e_reinstalado(tmp_path):
     assert "pos-nuxt › npm ci" not in names()
     (app / "package-lock.json").write_text('{"v": 2}')
     assert "pos-nuxt › npm ci" in names()
+
+
+# ── venv-sync não rebaixa a .venv compartilhada (29/11) ─────────────────────
+
+
+def test_venv_sync_recusa_arvore_diferente_do_main_na_venv_compartilhada(repo, monkeypatch):
+    (repo / "constraints.txt").write_text("stripe==15.6.1\n")
+    monkeypatch.setattr(local_ci, "main_root", lambda root: repo)
+    shared = repo / ".venv"
+    msg = local_ci.shared_venv_refusal(repo, shared, "stripe==17.1.0\n")
+    assert msg and "COMPARTILHADA" in msg and "SHOPMAN_VENV_SYNC_FORCE" in msg
+
+
+def test_venv_sync_aceita_arvore_igual_ao_main_ou_venv_propria(repo, monkeypatch):
+    (repo / "constraints.txt").write_text("stripe==17.1.0\n")
+    monkeypatch.setattr(local_ci, "main_root", lambda root: repo)
+    assert local_ci.shared_venv_refusal(repo, repo / ".venv", "stripe==17.1.0\n") is None
+    (repo / "constraints.txt").write_text("stripe==16.0.0\n")
+    propria = repo / "worktree" / ".venv"
+    assert local_ci.shared_venv_refusal(repo, propria, "stripe==17.1.0\n") is None
+    assert local_ci.shared_venv_refusal(repo, repo / ".venv", None) is None  # sem como ler o main: não trava

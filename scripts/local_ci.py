@@ -960,6 +960,37 @@ def cmd_migrations(root: Path) -> int:
     return 0
 
 
+def main_constraints(root: Path) -> str | None:
+    """O ``constraints.txt`` do ``origin/main`` (busca antes); None se não der para ler."""
+    fetch_main(root)
+    out = subprocess.run(["git", "show", "origin/main:constraints.txt"], cwd=root, capture_output=True, text=True)
+    return out.stdout if out.returncode == 0 else None
+
+
+def shared_venv_refusal(root: Path, venv_prefix: Path, main_text: str | None) -> str | None:
+    """Motivo para NÃO alinhar a .venv, ou None.
+
+    A .venv da raiz é uma só para todas as worktrees e sessões. Alinhá-la aos pinos
+    de uma árvore diferente do main rebaixa (ou sobe) o ambiente de todo mundo: em
+    29/11 um venv-sync de worktree velha pôs Unfold 0.107 e Stripe 15 na .venv de
+    todas as sessões. Árvore com pinos próprios usa .venv própria na worktree.
+    """
+    shared = (main_root(root) / ".venv").resolve()
+    if venv_prefix.resolve() != shared or main_text is None:
+        return None
+    if (root / "constraints.txt").read_text() == main_text:
+        return None
+    return (
+        "✗ não alinho a .venv COMPARTILHADA a esta árvore: o constraints.txt daqui difere do\n"
+        "  origin/main, e a .venv da raiz serve todas as worktrees e sessões.\n"
+        "  - árvore velha: traga o main (git merge origin/main) e rode de novo;\n"
+        "  - árvore que muda dependência: .venv própria nesta worktree\n"
+        "    (python3.12 -m venv .venv && make install PYTHON=$PWD/.venv/bin/python);\n"
+        "    o local_ci e o Makefile passam a usá-la sozinhos.\n"
+        "  Forçar mesmo assim (sabendo que afeta todos): SHOPMAN_VENV_SYNC_FORCE=1 make venv-sync"
+    )
+
+
 def cmd_pins(root: Path, fix: bool = False) -> int:
     """A .venv local instala o que o ``constraints.txt`` fixa (paridade com a CI).
 
@@ -984,6 +1015,10 @@ def cmd_pins(root: Path, fix: bool = False) -> int:
             bad.append(f"{name}: .venv tem {have}, constraints fixa {want}")
             wanted.append(f"{name}=={want}")
     if bad and fix:
+        refusal = shared_venv_refusal(root, Path(sys.prefix), main_constraints(root))
+        if refusal and not os.environ.get("SHOPMAN_VENV_SYNC_FORCE"):
+            print(refusal)
+            return 2
         with machine_slot("venv", 1):
             subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-c", str(root / "constraints.txt"), *wanted], check=True)
         print(f"✓ {len(wanted)} pino(s) alinhado(s) na .venv: {', '.join(wanted)}")
