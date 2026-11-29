@@ -300,8 +300,11 @@ pico. É o custo escondido de partir demais, e agora ele também é vigiado.
 **Só a classe de navegador, só na fila, com teto que não trava a fila:**
 
 - `scripts/ci_browser_runner.py` escolhe o runner **a cada grupo**, antes de pedir a máquina: conta
-  os grupos desde `CI_BROWSER_SINCE` × `CI_BROWSER_COST_PER_GROUP_USD` (padrão **0,30**, contra
-  ~0,17 medido) e, ao chegar em `CI_BROWSER_BUDGET_USD` (padrão **8**), devolve o grátis. Assim o
+  os grupos **do mês corrente** (desde o maior entre `CI_BROWSER_SINCE` e o dia 1º, UTC, o mesmo
+  ciclo do corte da Ubicloud) × `CI_BROWSER_COST_PER_GROUP_USD` (padrão **0,15**, o real: ~US$ 6,90
+  em 46 grupos no console, 26–28/11) e, ao chegar em `CI_BROWSER_BUDGET_USD` (padrão **8**), devolve
+  o grátis até o dia 1º. Até 29/11 a conta era desde `CI_BROWSER_SINCE` a 0,30 por grupo: esgotou
+  em 28/11 (#3695) e não reabriria sozinha no mês novo. Assim o
   corte de **US$ 10** do console da Ubicloud (confirmado em 26/11) nunca é atingido. Atingido, ele
   RECUSARIA máquina e os jobs ficariam esperando: fila travada, como em 18/11. Erro e variável
   ausente também caem no grátis. O passo nunca falha.

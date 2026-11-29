@@ -14,11 +14,13 @@ O dono, 26/11: "não quero levar susto de gasto". Dois sustos possíveis:
   job fica esperando um runner que não vem (como o 4-core em 18/11).
 
 Por isso a escolha é feita AQUI, a cada grupo, antes de pedir a máquina:
-conta os grupos da fila desde o início do piloto (`CI_BROWSER_SINCE`),
-multiplica por um custo por grupo de propósito ALTO
-(`CI_BROWSER_COST_PER_GROUP_USD`, padrão 0,30; medido ~0,17) e, ao chegar no
-orçamento do piloto (`CI_BROWSER_BUDGET_USD`, padrão 8, abaixo do corte de 10),
-devolve o runner grátis. Sem variável, fora da fila, ou qualquer erro: grátis.
+conta os grupos da fila **do mês corrente** (a partir do maior entre
+`CI_BROWSER_SINCE` e o dia 1º do mês, UTC: o mesmo ciclo do corte da Ubicloud),
+multiplica pelo custo por grupo (`CI_BROWSER_COST_PER_GROUP_USD`, padrão 0,15:
+o console da Ubicloud mostrou ~US$ 6,90 em 46 grupos, de 26 a 28/11) e, ao chegar
+no orçamento do mês (`CI_BROWSER_BUDGET_USD`, padrão 8, abaixo do corte de 10),
+devolve o runner grátis. Até 29/11 a conta era desde `CI_BROWSER_SINCE`, sem
+virar o mês, e com 0,30 por grupo: esgotou em 28/11 e nunca reabriria sozinha. Sem variável, fora da fila, ou qualquer erro: grátis.
 Nunca falha o job: errar aqui custa no máximo velocidade, nunca a fila.
 
 Saída (para o ``$GITHUB_OUTPUT``): ``runner=<rótulo>``, ``alert=true|false`` e
@@ -40,6 +42,7 @@ mim ou tenho que ir atrás?"). Atribuir que falhe não cala o aviso: abre sem do
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import sys
@@ -63,8 +66,17 @@ def groups_since(repo: str, since: str, token: str) -> int:
         return int(json.load(response)["total_count"])
 
 
-def choose(env: dict, count_groups) -> tuple[str, str]:
-    """(runner, motivo). ``count_groups(since) -> int`` é injetado (teste)."""
+def month_start(now: dt.datetime) -> str:
+    return now.astimezone(dt.UTC).strftime("%Y-%m-01T00:00:00Z")
+
+
+def counting_since(since: str, now: dt.datetime) -> str:
+    """O maior entre o início do piloto e o dia 1º do mês corrente (UTC)."""
+    return max(since, month_start(now))  # ISO 8601 em UTC ordena como texto
+
+
+def choose(env: dict, count_groups, now: dt.datetime | None = None) -> tuple[str, str]:
+    """(runner, motivo). ``count_groups(since) -> int`` e ``now`` são injetados (teste)."""
     if env.get("EVENT") != "merge_group":
         return fallback(), "fora da fila: grátis"
     runner, since = env.get("CI_BROWSER_RUNNER", ""), env.get("CI_BROWSER_SINCE", "")
@@ -72,17 +84,17 @@ def choose(env: dict, count_groups) -> tuple[str, str]:
         return fallback(), "piloto desligado (sem CI_BROWSER_RUNNER/CI_BROWSER_SINCE)"
     try:
         budget = float(env.get("CI_BROWSER_BUDGET_USD") or 8)
-        cost = float(env.get("CI_BROWSER_COST_PER_GROUP_USD") or 0.30)
-        groups = count_groups(since)
+        cost = float(env.get("CI_BROWSER_COST_PER_GROUP_USD") or 0.15)
+        groups = count_groups(counting_since(since, now or dt.datetime.now(dt.UTC)))
     except Exception as exc:  # noqa: BLE001 — qualquer dúvida vira grátis
         return fallback(), f"erro ao medir o piloto ({exc.__class__.__name__}): grátis"
     spent = groups * cost
     if spent >= budget:
         return fallback(), (
-            f"orçamento do piloto esgotado: {groups} grupos × US$ {cost:.2f} = US$ {spent:.2f} "
-            f"≥ US$ {budget:.2f}; voltou ao grátis"
+            f"orçamento do mês esgotado: {groups} grupos × US$ {cost:.2f} = US$ {spent:.2f} "
+            f"≥ US$ {budget:.2f}; voltou ao grátis até o dia 1º"
         )
-    return runner, f"piloto: {groups} grupos × US$ {cost:.2f} = US$ {spent:.2f} de US$ {budget:.2f}"
+    return runner, f"piloto: {groups} grupos no mês × US$ {cost:.2f} = US$ {spent:.2f} de US$ {budget:.2f}"
 
 
 ISSUE_TITLE = "Piloto da Ubicloud voltou ao grátis"
