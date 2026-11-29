@@ -14,6 +14,9 @@ name: Vigia do tempo da CI
 #      fila verde. Estourou → abre (ou comenta) a issue "Orçamento de tempo da
 #      CI estourou" com os números e o comando que conserta. Voltou ao
 #      orçamento → comenta e fecha. Nunca muda código sozinha.
+#   4. na mesma vigia, os jobs NÃO obrigatórios da fila: três grupos vermelhos
+#      seguidos (scripts/ci_nonrequired_watch.py) abrem ou atualizam a issue
+#      "Job não obrigatório vermelho na fila", com o PR suspeito; fecha sozinha.
 #
 # Não é check obrigatório e não roda em PR nem na fila.
 
@@ -61,6 +64,22 @@ jobs:
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           [ "$code" = "0" ] || [ "$code" = "3" ] || exit "$code"
           echo "over=$([ "$code" = "3" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # Job NÃO obrigatório que reprova na fila não segura o PR: ninguém vê. Três
+      # grupos vermelhos seguidos (scripts/ci_nonrequired_watch.py) viram a issue
+      # "Job não obrigatório vermelho na fila", com o primeiro grupo vermelho e o
+      # PR suspeito. Reusa o cache dos jobs do passo de cima.
+      - name: Jobs não obrigatórios vermelhos na fila
+        id: nonrequired
+        continue-on-error: true
+        run: |
+          set +e
+          python3 scripts/ci_nonrequired_watch.py --cache .ci-baseline --run-url "$RUN_URL" --out nonrequired.md
+          code=$?
+          set -e
+          cat nonrequired.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" = "0" ] || [ "$code" = "3" ] || exit "$code"
+          echo "red=$([ "$code" = "3" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       # Estado do piloto da Ubicloud (DEV-2026-098, §9.3): gasto estimado do mês contra o
       # teto, no resumo do dia. A queda para o grátis já abre issue sozinha, no grupo.
@@ -131,5 +150,35 @@ jobs:
             fi
           elif [ -n "$n" ]; then
             gh issue comment "$n" --body "A vigia de hoje ($RUN_URL) mediu a fila dentro do orçamento. Fechando."
+            gh issue close "$n"
+          fi
+
+      # Por último, para nunca segurar a issue do orçamento acima. Uma issue só:
+      # o corpo é o relatório do dia; comentário (que notifica) só quando muda a
+      # lista de jobs sinalizados (a marca na 1ª linha do corpo).
+      - name: Abrir, atualizar ou fechar a issue dos jobs não obrigatórios
+        if: steps.nonrequired.outcome == 'success'
+        env:
+          RED: ${{ steps.nonrequired.outputs.red }}
+          NR_TITLE: Job não obrigatório vermelho na fila
+        run: |
+          n="$(gh issue list --state open --search "in:title \"$NR_TITLE\"" --json number --jq '.[0].number')"
+          if [ "$RED" = "true" ]; then
+            if [ -z "$n" ]; then
+              if [ -n "$ASSIGNEE" ]; then
+                gh issue create --title "$NR_TITLE" --body-file nonrequired.md --assignee "$ASSIGNEE" \
+                  || gh issue create --title "$NR_TITLE" --body-file nonrequired.md
+              else
+                gh issue create --title "$NR_TITLE" --body-file nonrequired.md
+              fi
+            else
+              before="$(gh issue view "$n" --json body --jq .body | head -1)"
+              gh issue edit "$n" --body-file nonrequired.md
+              if [ "$before" != "$(head -1 nonrequired.md)" ]; then
+                gh issue comment "$n" --body "A vigia de hoje ($RUN_URL) mudou a lista de jobs sinalizados; o corpo da issue tem o relatório novo."
+              fi
+            fi
+          elif [ -n "$n" ]; then
+            gh issue comment "$n" --body "A vigia de hoje ($RUN_URL) viu os jobs não obrigatórios passando de novo na fila. Fechando."
             gh issue close "$n"
           fi
