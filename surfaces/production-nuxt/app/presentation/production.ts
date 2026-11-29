@@ -757,3 +757,30 @@ export function boardStaleFlaps(readAt: string): string {
     .toUpperCase()
     .replace(/(\d)H(\d{2})?\b/g, (_, hour: string, minute = "") => `${hour}h${minute}`);
 }
+
+// ── A virada do dia (WP-F19, P1-09) ─────────────────────────────────────────
+
+/** "23/11": o dia de um ISO, sem o ano (o ano da casa é o corrente). */
+export function dayMonthLabel(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return match ? `${match[3]}/${match[2]}` : "";
+}
+
+/**
+ * O aviso da tela de hoje sobre o lote de um dia anterior ainda em produção, numa
+ * linha só: "8 lotes de ontem ainda em produção". O número é o do dia mais recente
+ * (o servidor manda só esse), e é o que o "Ver" mostra.
+ */
+export function previousOpenTitle(count: number, dateISO: string, todayISO: string): string {
+  if (count <= 0) return "";
+  const lots = count === 1 ? "1 lote" : `${count} lotes`;
+  const yesterday = isoForOffset(-1, new Date(`${todayISO}T15:00:00Z`));
+  const day = dateISO === yesterday ? "de ontem" : `de ${dayMonthLabel(dateISO)}`;
+  return `${lots} ${day} ainda em produção`;
+}
+
+/** Abrir um lote de outro dia avisa de que dia ele é: "Este lote é de 23/11." */
+export function otherDayLotNotice(dateISO: string, todayISO: string): string {
+  if (!dateISO || dateISO === todayISO) return "";
+  return `Este lote é de ${dayMonthLabel(dateISO)}.`;
+}

@@ -12,7 +12,9 @@
 // Tablet/touch-first.
 import type { MiseEnPlaceLineProjection } from "~/types/production";
 import type { ProductionPrintingSourceProjection } from "~/types/productionPrinting";
-import { isStale, isoForOffset } from "~/presentation/production";
+import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+import { isStale, previousOpenTitle } from "~/presentation/production";
+import { useProductionDay } from "~/composables/useProductionDay";
 import {
   periodAnchor,
   periodOfDay,
@@ -33,12 +35,15 @@ import {
 
 // Preparação olha hoje por padrão (a pesagem é do dia); amanhã na véspera.
 // O "Período" do kit em Dia (Tipo 2): ‹ › andam um dia (amanhã é um toque).
-const todayISO = isoForOffset(0);
-const selectedDate = ref(todayISO);
+// "Hoje" vira à meia-noite e a data acompanha, se estava em hoje (WP-F19).
+const production = useProductionDay();
+const todayISO = production.todayISO;
+const selectedDate = ref(todayISO.value);
+production.follow(selectedDate);
 const period = computed<PeriodSelection>({
-  get: () => periodOfDay("day", selectedDate.value, todayISO),
+  get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
-    selectedDate.value = periodAnchor(next, todayISO);
+    selectedDate.value = periodAnchor(next, todayISO.value);
   },
 });
 
@@ -191,6 +196,21 @@ function openLabelsPreview(
   printDialogOpen.value = true;
 }
 
+// O lote de ontem ainda em produção some da Preparação à meia-noite; a linha leva à
+// Finalização daquele dia (WP-F19).
+const previousOpenAlerts = computed<OperatorScreenAlert[]>(() => {
+  const current = projection.value;
+  if (!current || !(current.previous_open_count > 0)) return [];
+  return [
+    {
+      id: "previous-open",
+      color: "warning",
+      icon: "i-lucide-history",
+      title: previousOpenTitle(current.previous_open_count, current.previous_open_date, todayISO.value),
+      action: { label: "Ver", to: `/close?date=${current.previous_open_date}` },
+    },
+  ];
+});
 const isPending = computed(() =>
   mode.value === "insumos" ? pending.value : weighing.pending.value,
 );
@@ -212,6 +232,7 @@ function refreshAll() {
         :stale="staleIngredients || staleWeighing"
         :realtime="realtime"
         :poll-ms="fallbackPollMs"
+        :alerts="previousOpenAlerts"
         @refresh="refreshAll()"
       >
         <template #primary>

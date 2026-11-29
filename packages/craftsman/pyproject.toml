@@ -20,7 +20,7 @@ api = [
     "drf-spectacular>=0.29,<1.0",
 ]
 unfold = [
-    "django-unfold>=0.107,<0.108",
+    "django-unfold>=0.107,<0.111",
 ]
 dev = [
     "pytest>=8.0",
