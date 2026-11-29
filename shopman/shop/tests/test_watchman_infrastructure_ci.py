@@ -264,7 +264,7 @@ def test_sentry_capture_only_reports_a_returned_event_id(monkeypatch, event_id, 
             pass
 
     sentry = SimpleNamespace(
-        push_scope=lambda: Scope(),
+        new_scope=lambda: Scope(),
         capture_message=lambda message: event_id,
         flush=lambda timeout: None,
     )
@@ -294,7 +294,7 @@ def test_warning_capture_uses_warning_level(monkeypatch):
             pass
 
     sentry = SimpleNamespace(
-        push_scope=lambda: Scope(),
+        new_scope=lambda: Scope(),
         capture_message=lambda message: "event-id",
         flush=lambda timeout: None,
     )

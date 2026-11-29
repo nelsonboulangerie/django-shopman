@@ -2515,8 +2515,9 @@ STOREFRONT_TRACKING_POLL_SECONDS = int(os.environ.get("STOREFRONT_TRACKING_POLL_
 #
 # Opt-in e à prova de ausência: só ativa quando SENTRY_DSN está setado E o
 # sentry-sdk está instalado. Sem isso, um 500 no checkout só aparecia se alguém
-# estivesse lendo o log do DO. send_default_pii=False por privacidade (LGPD) —
-# não mandar dados do cliente para o serviço externo.
+# estivesse lendo o log do DO. Por privacidade (LGPD), nada de dado do cliente vai
+# para o serviço externo: `data_collection` explícito abaixo + a fronteira local
+# `scrub_sentry_event` no `before_send`, que não depende da política do SDK.
 SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
 if SENTRY_DSN:
     try:
@@ -2528,7 +2529,7 @@ if SENTRY_DSN:
         def _strip_query_string(event, hint):
             """Aplica a barreira única de privacidade antes do evento sair daqui.
 
-            `send_default_pii=False` NÃO remove query string. E o webhook da
+            A política de dados do SDK NÃO remove query string. E o webhook da
             Efí autentica por `?token=` — não por escolha nossa: a Efí não
             envia cabeçalho customizado, o mecanismo dela é hash no fim da URL
             registrada. Sem este corte, qualquer erro naquele endpoint manda o
@@ -2551,12 +2552,30 @@ if SENTRY_DSN:
             environment=SHOPMAN_ENVIRONMENT,
             integrations=[DjangoIntegration()],
             traces_sample_rate=_sentry_traces,
-            send_default_pii=False,
+            # Explícito, igual ao que o sentry-sdk 2.x derivava de `send_default_pii=False`
+            # (medido em 29/11). O 3.x REMOVEU `send_default_pii`: com ele aqui, o
+            # init caía em TypeError e o error tracking desligava em silêncio (#3724).
+            # Sem usuário, sem dado informado pelo usuário, cookies/cabeçalhos/query
+            # em denylist, sem consulta de banco, fila nem IA.
+            data_collection={
+                "provided_by_user": False,
+                "user_info": False,
+                "cookies": {"mode": "denylist", "terms": ["forwarded", "-ip", "remote-", "via", "-user"]},
+                "http_headers": {"request": {"mode": "denylist", "terms": ["forwarded", "-ip", "remote-", "via", "-user"]}},
+                "http_bodies": ["incoming_request", "outgoing_request", "outgoing_response"],
+                "url_query_params": {"mode": "denylist", "terms": ["forwarded", "-ip", "remote-", "via", "-user"]},
+                "graphql": {"document": False, "variables": False},
+                "gen_ai": {"inputs": False, "outputs": False},
+                "database_query_data": False,
+                "queues": False,
+                "stack_frame_variables": True,
+                "frame_context_lines": 5,
+            },
             # O default do sentry-sdk é "medium": ele anexa o CORPO da request
             # até 10 KB. Num 500 de `/auth/request-code/` isso é o telefone do
             # cliente; num 500 de `/auth/verify/` é o telefone E o código OTP —
             # os dois saem daqui em texto puro para um serviço externo e ficam
-            # guardados lá. `send_default_pii=False` NÃO cobre isto: ele governa
+            # guardados lá. A política de dados do SDK NÃO cobre isto: ela governa
             # usuário/IP/cookie, não o corpo.
             #
             # "never" é a única opção compatível com a LGPD para esta base: o
