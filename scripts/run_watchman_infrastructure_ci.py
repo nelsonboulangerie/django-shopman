@@ -164,7 +164,7 @@ def capture_sentry_event(attention: list[dict], *, blocking: bool) -> bool:
                         "verification",
                     )
                 })
-        with sentry_sdk.push_scope() as scope:
+        with sentry_sdk.new_scope() as scope:  # push_scope saiu no sentry-sdk 3 (#3724)
             scope.set_level("error" if blocking else "warning")
             scope.set_tag("watchman.profile", "infrastructure")
             scope.set_tag("watchman.source", "scheduled_ci")

@@ -134,7 +134,7 @@ requests-file==3.0.1
 requests-toolbelt==1.0.0
 rpds-py==2026.9.1
 s3transfer==0.19.3
-sentry-sdk==2.75.0
+sentry-sdk==3.0.1
 service-identity==26.1.0
 signxml==5.3.1
 six==1.17.0
