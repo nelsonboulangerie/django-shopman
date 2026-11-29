@@ -59,8 +59,8 @@
     "vue-tsc": "^3.3.14"
   },
   "overrides": {
-    "@nuxt/kit": "4.6.4",
-    "@nuxt/schema": "4.6.4",
+    "@nuxt/kit": "4.7.0",
+    "@nuxt/schema": "4.7.0",
     "esbuild": "^0.28.2",
     "js-yaml": "^4.3.2",
     "glob": "^14.0.3",
