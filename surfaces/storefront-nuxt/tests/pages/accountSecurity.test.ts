@@ -235,6 +235,9 @@ beforeEach(async () => {
     writable: true,
     value: { href: 'http://localhost/conta/seguranca', assign: (url: string) => { assignedUrl = String(url) } }
   })
+  // Com o `location` trocado, o happy-dom deixa o `document.baseURI` sem origem, e o
+  // agendador de prefetch do nuxt 4.7 faz `new URL(rota, baseURI)` a cada navegação.
+  Object.defineProperty(document, 'baseURI', { configurable: true, get: () => 'http://localhost/conta/seguranca' })
   URL.createObjectURL = ((file: Blob) => {
     savedFiles.push(file)
     return 'blob:shopman-teste'

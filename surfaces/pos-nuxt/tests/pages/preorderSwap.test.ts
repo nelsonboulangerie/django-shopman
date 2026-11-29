@@ -30,7 +30,7 @@ mockNuxtImport("usePosOrderTickets", () => () => ({
   printerUnavailableReason: ref(""),
 }));
 mockNuxtImport("navigateTo", () => vi.fn().mockResolvedValue(undefined));
-const route = reactive({ params: { ref: "NB-7" }, query: {} as Record<string, unknown>, path: "/preorders/NB-7" });
+const route = reactive({ params: { ref: "NB-7" }, query: {} as Record<string, unknown>, path: "/preorders/NB-7", matched: [] });
 // O `mountSuspended` navega para "/" ao montar: só a troca de query da tela muda a rota.
 const replace = vi.fn((to: string | { query: Record<string, unknown> }) => {
   if (typeof to !== "string") route.query = { ...to.query };

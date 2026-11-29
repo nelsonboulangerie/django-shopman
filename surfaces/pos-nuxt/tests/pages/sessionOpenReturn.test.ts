@@ -60,7 +60,7 @@ mockNuxtImport("useOperatorLock", () => () => ({ operator: ref({ name: "Ana" }),
 mockNuxtImport("usePosAction", () => () => ({ call: vi.fn() }));
 const navigate = vi.fn().mockResolvedValue(undefined);
 mockNuxtImport("navigateTo", () => (...args: unknown[]) => navigate(...args));
-const route = reactive({ path: "/session", query: {} as Record<string, string>, params: {} });
+const route = reactive({ path: "/session", query: {} as Record<string, string>, params: {}, matched: [] });
 mockNuxtImport("useRoute", () => () => route);
 
 registerEndpoint("/api/v1/backstage/closing/", () => ({ closing: null }));

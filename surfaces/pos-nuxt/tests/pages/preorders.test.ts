@@ -63,7 +63,8 @@ const navigate = vi.fn().mockResolvedValue(undefined);
 mockNuxtImport("navigateTo", () => (...args: unknown[]) => navigate(...args));
 // A rota é REATIVA: a tela guarda o estado na query, e o `replace` do router é
 // o que muda a tela.
-const route = reactive({ params: { ref: "NB-7" }, query: {} as Record<string, string>, path: "/preorders" });
+// `matched`: o NuxtLink do nuxt 4.7 lê a rota casada para decidir o prefetch.
+const route = reactive({ params: { ref: "NB-7" }, query: {} as Record<string, string>, path: "/preorders", matched: [] });
 const replace = vi.fn((to: { query: Record<string, string> }) => {
   route.query = { ...to.query };
   return Promise.resolve();
