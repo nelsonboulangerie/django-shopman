@@ -208,6 +208,9 @@ class WorkOrderCardProjection:
     # produto no mesmo dia leem o mesmo prometido. None quando nada foi
     # planejado nem encomendado, e no lote cancelado.
     promised: ProductionPromisedProjection | None = None
+    # A sugestão vigente quando o lote foi planejado pela última vez (WP-F17), para
+    # o "Por quê" dizer "Sugerido 42, planejado 36". Vazio sem sugestão gravada.
+    suggested_qty: str = ""
 
 
 @dataclass(frozen=True)
@@ -583,6 +586,9 @@ class ProductionMiseEnPlaceProjection:
     access: ProductionSurfaceAccess
     # "Pedir no Compras" ao lado da falta: só para quem opera o Compras ("" aos demais).
     purchase_url: str = ""
+    # Lotes de um dia anterior ainda em produção (P1-09); ver ``_previous_open``.
+    previous_open_count: int = 0
+    previous_open_date: str = ""
     actions: tuple[ProductionActionProjection, ...] = ()
     generated_at: str = ""
     source_revision: str = ""
@@ -809,7 +815,7 @@ def _board_actions(
                     label="Confirmar previsto",
                     priority=20,
                     enabled=access.can_start,
-                    reason="Sem capacidade para abrir lotes.",
+                    reason="Sem capacidade para confirmar lotes.",
                     href=f"/api/v1/backstage/production/{order.pk}/start/",
                     payload_schema="ProductionStartMutationRequest",
                     expected_rev=order.rev,
@@ -913,7 +919,7 @@ def _qc_actions(
                 label=f"{count} {'lote' if count == 1 else 'lotes'}, nenhuma exceção · Confirmar",
                 priority=15,
                 enabled=all(card.can_correct for card in clean_pending),
-                reason="Somente a gestão pode revisar um lote fechado.",
+                reason="Somente a gestão pode revisar um lote finalizado.",
                 href="/api/v1/backstage/production/quality-review/batch/",
                 payload_schema="ProductionQualityReviewBatchMutationRequest",
                 expected_rev=None,
@@ -929,7 +935,7 @@ def _qc_actions(
                         label="Confirmar qualidade",
                         priority=20,
                         enabled=card.can_correct,
-                        reason="Somente a gestão pode revisar um lote fechado.",
+                        reason="Somente a gestão pode revisar um lote finalizado.",
                         href=f"/api/v1/backstage/production/{card.pk}/quality-review/",
                         payload_schema="ProductionQualityReviewMutationRequest",
                         expected_rev=card.rev,
@@ -944,7 +950,7 @@ def _qc_actions(
                     label="Corrigir qualidade",
                     priority=40,
                     enabled=card.can_correct,
-                    reason="Somente a gestão pode corrigir um lote fechado.",
+                    reason="Somente a gestão pode corrigir um lote finalizado.",
                     href=f"/api/v1/backstage/production/{card.pk}/quality-correction/",
                     payload_schema="ProductionQualityCorrectionMutationRequest",
                     expected_rev=card.rev,
@@ -964,7 +970,7 @@ def _qc_actions(
                 reason=(
                     "Confirme o previsto do lote na Produção antes da Finalização."
                     if card.status == WorkOrder.Status.PLANNED and not access.can_start
-                    else "Sem capacidade para fechar o lote."
+                    else "Sem capacidade para finalizar o lote."
                 ),
                 href=f"/api/v1/backstage/production/{card.pk}/finish/",
                 payload_schema="ProductionFinishMutationRequest",
@@ -1048,6 +1054,11 @@ class ProductionBoardProjection:
     # O dia planejado além da loja: ocasião (feriado, véspera, data comercial) e
     # o clima conhecido (previsão para hoje/futuro, medição para o passado).
     day_context: ProductionDayContextProjection | None = None
+    # Lotes de um dia anterior ainda em produção (P1-09): a tela de hoje avisa,
+    # porque à meia-noite o lote de ontem sai do quadro do dia. Ver
+    # ``_previous_open``.
+    previous_open_count: int = 0
+    previous_open_date: str = ""
     generated_at: str = ""
     source_revision: str = ""
     fresh_until: str = ""
@@ -1282,7 +1293,7 @@ class QCOrderCardProjection:
     # forno aberto. O timer segue lembrete local; isto é só o fato declarado.
     oven_until_display: str = ""
     # O prometido do produto na data, pela régua das reservas (WP-F08/F10): o
-    # "6 un. encomendadas" do cartão aberto. None no lote fechado e quando a
+    # "6 un. encomendadas" do cartão em produção. None no lote finalizado e quando a
     # data não tem encomenda nem plano do produto.
     promised: ProductionPromisedProjection | None = None
 
@@ -1299,9 +1310,9 @@ class QCKioskProjection:
     grades: tuple[QCGradeProjection, ...]
     defects: tuple[QCDefectProjection, ...]
     recipes: tuple[RecipeOptionProjection, ...]
-    # Fornadas ABERTAS de dias anteriores à data selecionada: o painel avisa
-    # (a fornada esquecida não pode depender de alguém lembrar de "Outra
-    # data"). A data é a mais recente com pendência, para o toque ir direto.
+    # Lotes de um dia anterior ainda em produção (P1-09): o painel avisa (o
+    # lote esquecido não pode depender de alguém lembrar de trocar a data).
+    # Ver ``_previous_open``.
     previous_open_count: int
     previous_open_date: str
     access: ProductionSurfaceAccess
@@ -1590,8 +1601,11 @@ def build_production_board(
     )
     matrix_groups = _build_matrix_groups(matrix_rows, base_recipe=base_recipe)
 
+    previous_open_count, previous_open_date = _previous_open(selected_date, access)
     return ProductionBoardProjection(
         day_context=_production_day_context(selected_date),
+        previous_open_count=previous_open_count,
+        previous_open_date=previous_open_date,
         selected_date=selected_date.isoformat(),
         selected_date_display=selected_date.strftime("%d/%m/%Y"),
         selected_position_ref=position_ref,
@@ -1870,6 +1884,7 @@ def build_production_mise_en_place(
     """
     selected_date = selected_date or timezone.localdate()
     access = access or _full_access()
+    previous_open_count, previous_open_date = _previous_open(selected_date, access)
     open_statuses = (WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED)
     work_orders = [
         work_order
@@ -1959,6 +1974,8 @@ def build_production_mise_en_place(
         yield_margin_note=_YIELD_MARGIN_NOTE,
         access=access,
         purchase_url=purchase_url,
+        previous_open_count=previous_open_count,
+        previous_open_date=previous_open_date,
     )
 
 
@@ -2181,15 +2198,15 @@ def _planned_hint(lots: int) -> str:
 
 
 def _loss_hint(with_loss: int, closed: int) -> str:
-    """Quantos dos lotes fechados tiveram perda (declarada ou rendeu menos)."""
+    """Quantos dos lotes finalizados tiveram perda (declarada ou rendeu menos)."""
     if closed == 0:
-        return "Nenhum lote fechado no dia"
+        return "Nenhum lote finalizado no dia"
     if with_loss == 0:
-        return "Nenhum lote fechado teve perda" if closed > 1 else "O lote fechado não teve perda"
+        return "Nenhum lote finalizado teve perda" if closed > 1 else "O lote finalizado não teve perda"
     if closed == 1:
-        return "O lote fechado teve perda"
+        return "O lote finalizado teve perda"
     verb = "teve" if with_loss == 1 else "tiveram"
-    return f"{with_loss} dos {closed} lotes fechados {verb} perda"
+    return f"{with_loss} dos {closed} lotes finalizados {verb} perda"
 
 
 def _ptbr_number(value: Decimal, max_decimals: int = 2) -> str:
@@ -2429,19 +2446,7 @@ def build_qc_kiosk(
     closed_cards.reverse()
     cards = tuple(open_cards + closed_cards)
 
-    previous_open = (
-        WorkOrder.objects.filter(
-            target_date__lt=selected_date,
-            status__in=tuple(
-                status
-                for status in (WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED)
-                if _can_view_status(status, access)
-            ),
-        )
-        .values_list("target_date", flat=True)
-        .order_by("-target_date")
-    )
-    previous_dates = list(previous_open)
+    previous_open_count, previous_open_date = _previous_open(selected_date, access)
 
     recipes = tuple(
         RecipeOptionProjection(pk=r.pk, ref=r.ref, name=r.name or r.output_sku or r.ref)
@@ -2477,8 +2482,8 @@ def build_qc_kiosk(
         grades=grades,
         defects=defects,
         recipes=recipes,
-        previous_open_count=len(previous_dates),
-        previous_open_date=previous_dates[0].isoformat() if previous_dates else "",
+        previous_open_count=previous_open_count,
+        previous_open_date=previous_open_date,
         access=access,
         actions=_qc_actions(
             cards,
@@ -2495,7 +2500,7 @@ QC_TYPICAL_LOSS_MIN_LOTS = 3
 
 
 def qc_partition_is_clean(partition, *, anchor, default_grade_ref: str) -> bool:
-    """Lote fechado SEM exceção, a regra única do portão de qualidade em lote.
+    """Lote finalizado SEM exceção, a regra única do portão de qualidade em lote.
 
     Estrita de propósito (decisão do dono, 03/10: na dúvida, olha um humano):
     sem perda, sem desconto (markdown congelado do lote = 0), todo grupo no
@@ -2550,7 +2555,7 @@ def _actor_display_names(actors: set[str]) -> dict[str, str]:
 
 
 def _qc_gate_facts(finished_orders: list[WorkOrder], *, selected_date: date) -> dict[int, dict]:
-    """Fatos do portão de qualidade por lote fechado (P19): exceção, quem
+    """Fatos do portão de qualidade por lote finalizado (P19): exceção, quem
     fechou, perda típica da receita e a fila "Me avise" que a confirmação libera."""
     if not finished_orders:
         return {}
@@ -2636,7 +2641,7 @@ def _qc_closed_partitions(
         str,
     ],
 ]:
-    """Partição (a preço cheio, com desconto, perda) por fornada fechada.
+    """Partição (a preço cheio, com desconto, perda) por lote finalizado.
 
     "Com desconto" é o FATO CONGELADO do lote (``Batch.nonconformity_percent``
     gravado no finish) — nunca a tabela de markdown atual: editar o percentual
@@ -3157,7 +3162,22 @@ def _build_wo_card(
         created_at_time=(
             timezone.localtime(wo.created_at).strftime("%H:%M") if wo.created_at else ""  # hora-ok: contrato HH:MM, a tela ordena por ele e formata ao exibir
         ),
+        suggested_qty=_recorded_suggested_qty(wo),
     )
+
+
+def _recorded_suggested_qty(wo: WorkOrder) -> str:
+    """A sugestão que o último plano do lote gravou (``meta.formula_basis``), ou ""."""
+    basis = (wo.meta or {}).get("formula_basis")
+    if not isinstance(basis, dict):
+        return ""
+    value = basis.get("suggested_quantity")
+    if value in (None, ""):
+        return ""
+    try:
+        return _qty(Decimal(str(value)))
+    except (ArithmeticError, ValueError):
+        return ""
 
 
 def _position_names() -> dict[str, str]:
@@ -4070,7 +4090,8 @@ def _production_suggestions(selected_date: date) -> list:
 #: abaixo dela a sobra não mudou o número, e avisar seria ruído.
 SUGGESTION_WASTE_DISCOUNT_THRESHOLD = Decimal("0.15")
 
-_SEASON_LABELS = {"hot": "estação quente", "cold": "estação fria", "mild": "estação amena"}
+#: "Conta só os dias dos meses quentes": os meses da estação, não a palavra "estação".
+_SEASON_LABELS = {"hot": "meses quentes", "cold": "meses frios", "mild": "meses amenos"}
 
 
 def _plan_carry_notes(selected_date: date) -> dict[str, tuple[PlanCarryNoteProjection, ...]]:
@@ -5123,6 +5144,36 @@ def _can_view_work_order(
     return _can_view_status(work_order.status, access)
 
 
+def _previous_open(selected_date: date, access: ProductionSurfaceAccess) -> tuple[int, str]:
+    """Os lotes ainda em produção do dia anterior mais recente (P1-09, WP-F19).
+
+    À meia-noite o quadro, a Preparação e a Finalização passam a ler o dia novo, e
+    o lote confirmado ontem e não finalizado sai de todas elas. A tela de hoje
+    avisa: quantos lotes, e de que dia, para o "Ver" levar direto a eles.
+
+    - Só ``started``: é o lote que está no chão. O planejado que nunca foi
+      confirmado já tem o alerta dele (``production_alerts``).
+    - Só o dia mais recente: o número do aviso é o que o operador encontra ao
+      tocar em "Ver". Finalizados esses, o dia anterior a ele aparece.
+    - Nada quando a data vista é futura (Planejamento de amanhã): o corte é o
+      menor entre a data vista e hoje, e o que está em produção hoje não é "de
+      um dia anterior".
+    """
+    if not _can_view_status(WorkOrder.Status.STARTED, access):
+        return 0, ""
+    cutoff = min(selected_date, timezone.localdate())
+    latest = (
+        WorkOrder.objects.filter(target_date__lt=cutoff, status=WorkOrder.Status.STARTED)
+        .order_by("-target_date")
+        .values_list("target_date", flat=True)
+        .first()
+    )
+    if latest is None:
+        return 0, ""
+    count = WorkOrder.objects.filter(target_date=latest, status=WorkOrder.Status.STARTED).count()
+    return count, latest.isoformat()
+
+
 def _can_view_status(status: str, access: ProductionSurfaceAccess) -> bool:
     if status == WorkOrder.Status.PLANNED:
         return access.can_view_planned
@@ -5221,7 +5272,7 @@ _FORECAST_STATUS_LABELS = {
     "scheduled": "Planejado",
     "in_progress": "Previsto",
     "delayed": "Atrasado",
-    "arrived": "Fechado",
+    "arrived": "Finalizado",
 }
 
 

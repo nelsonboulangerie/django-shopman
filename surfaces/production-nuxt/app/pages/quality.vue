@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Qualidade = a revisão do gestor sobre o lote já fechado (quality_reviewed /
+// Qualidade = a revisão do gestor sobre o lote já finalizado (quality_reviewed /
 // quality_corrected). A classificação continua acontecendo na Finalização
 // (ADR-017 §9): o lote fica pronto já classificado, e aqui o gestor confere por
 // exceção (QualityGatePanel), confirma o conjunto sem exceção num ato só ou
 // corrige a partição de um lote (QcCloseScreen em modo de correção). Mesma
 // projeção da Finalização (o quiosque de QC), outra pergunta.
 import type { QCOrderCardProjection } from "~/types/production";
-import { isStale, isoForOffset } from "~/presentation/production";
+import { isStale } from "~/presentation/production";
+import { useProductionDay } from "~/composables/useProductionDay";
 import type { QcPartitionGroup } from "~/presentation/qc";
 import { qualityGate } from "~/presentation/qualityGate";
 import { staleReadAlert } from "~/presentation/liveSeal";
@@ -69,22 +70,23 @@ watch(
 );
 
 // Mesmo "Período" da Finalização: o lote de ontem se revisa a um toque de ‹.
-const todayISO = isoForOffset(0);
+// "Hoje" vira à meia-noite (WP-F19); vazio é hoje e o servidor resolve.
+const { todayISO } = useProductionDay();
 const period = computed<PeriodSelection>({
-  get: () => periodOfDay("day", selectedDate.value, todayISO),
+  get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
-    const day = periodAnchor(next, todayISO);
-    selectedDate.value = day === todayISO ? "" : day;
+    const day = periodAnchor(next, todayISO.value);
+    selectedDate.value = day === todayISO.value ? "" : day;
   },
 });
 
-// "sáb 03/10 · lotes fechados hoje" sob o título (v4); a hora vem do ponto ao vivo.
+// "sáb 03/10 · lotes finalizados hoje" sob o título (v4); a hora vem do ponto ao vivo.
 const qualitySubtitle = computed(() => {
-  const iso = selectedDate.value || todayISO;
+  const iso = selectedDate.value || todayISO.value;
   const label = shortDay(iso);
   return selectedDate.value === ""
-    ? `${label} · lotes fechados hoje`
-    : `${label} · lotes fechados no dia`;
+    ? `${label} · lotes finalizados hoje`
+    : `${label} · lotes finalizados no dia`;
 });
 function shortDay(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -94,18 +96,18 @@ function shortDay(iso: string): string {
   return `${weekday} ${match[3]}/${match[2]}`;
 }
 function shiftDay(delta: number) {
-  const base = selectedDate.value || todayISO;
+  const base = selectedDate.value || todayISO.value;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(base);
   if (!match) return;
   const day = new Date(Date.UTC(+match[1]!, +match[2]! - 1, +match[3]! + delta));
   const next = day.toISOString().slice(0, 10);
-  period.value = periodOfDay("day", next > todayISO ? todayISO : next, todayISO);
+  period.value = periodOfDay("day", next > todayISO.value ? todayISO.value : next, todayISO.value);
 }
 
 // O portão vê TODOS os lotes do dia, sem o filtro da busca: o cartão "N lotes
 // sem exceção" precisa contar exatamente o conjunto que o ato confirma (o
-// servidor assina esse conjunto). Ele mesmo separa os fechados (sem exceção /
-// exceções / confirmados) dos abertos.
+// servidor assina esse conjunto). Ele mesmo separa os finalizados (sem exceção /
+// exceções / confirmados) dos em produção.
 const qualityOrders = computed(() => kiosk.value?.orders ?? []);
 const batchAvailable = computed(
   () =>
@@ -151,7 +153,7 @@ const dayActions = computed(() => [
     : []),
   { label: "Relatórios de qualidade", icon: "i-lucide-chart-column", to: "/reports" },
 ]);
-// O selo da Qualidade no rail: os lotes fechados esperando a revisão. Fora desta
+// O selo da Qualidade no rail: os lotes finalizados esperando a revisão. Fora desta
 // tela o selo some (o número sem a leitura viva mentiria).
 const productionRail = useProductionRail();
 watch(
@@ -197,7 +199,7 @@ async function confirmQualityBatch() {
     );
 }
 
-// O atalho dos lotes ainda abertos leva à Finalização, no mesmo dia.
+// O atalho dos lotes ainda em produção leva à Finalização, no mesmo dia.
 function goClose() {
   navigateTo({
     path: "/close",
@@ -205,7 +207,7 @@ function goClose() {
   });
 }
 
-// ── Correção da partição de um lote fechado ─────────────────────────────────
+// ── Correção da partição de um lote finalizado ─────────────────────────────────
 // O lote em correção mora na URL (`?lot=<pk>`, com o dia e a busca), como no
 // Finalização: o voltar do navegador volta ao portão, e o anterior e o próximo
 // andam entre os lotes que o portão mostra com Corrigir.
@@ -361,7 +363,7 @@ const screenStarted = computed(() => {
       :actions="dayActions"
       @refresh="refresh"
     >
-      <!-- Anterior e próximo DENTRO do portão de onde a pessoa veio. Aberto por
+      <!-- Anterior e próximo DENTRO do portão de onde a pessoa veio. Vindo por
            link, sem trilha: o par não aparece. -->
       <template v-if="correcting" #status>
         <OperatorRecordNav
