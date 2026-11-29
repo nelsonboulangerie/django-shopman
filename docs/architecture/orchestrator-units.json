@@ -17244,6 +17244,8 @@
         "service"
       ],
       "domains": [
+        "craftsman",
+        "offerman",
         "orderman",
         "stockman"
       ],
@@ -17251,6 +17253,7 @@
         "adapter:catalog",
         "adapter:production",
         "adapter:stock",
+        "shopman.craftsman.protocols.demand",
         "shopman.stockman.adapters.sku_validation",
         "shopman.stockman.protocols.sku"
       ],
