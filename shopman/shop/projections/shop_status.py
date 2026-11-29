@@ -26,4 +26,9 @@ def next_opening_phrase(value: datetime | None, *, now: datetime | None = None) 
     return business_calendar.format_next_opening(value, now=now)
 
 
-__all__ = ["business_state", "next_opening_phrase"]
+def closure_notice(*, now: datetime | None = None, shop=None) -> str:
+    """Bridge to the registered-closure warning (holiday, collective vacation) the hours answer carries."""
+    return business_calendar.closure_notice(now=now, shop=shop)
+
+
+__all__ = ["business_state", "closure_notice", "next_opening_phrase"]

@@ -148,7 +148,7 @@ def _operational_faq(
         answer = f"{current}. {schedule}" if current else schedule
         # A grade é a semana regular; o feriado e as férias cadastrados vêm do calendário vivo, para a grade
         # nunca desmentir o dia (#3709: "É um dado dinâmico... nada estático").
-        from shopman.shop.services.business_calendar import closure_notice
+        from shopman.shop.projections.shop_status import closure_notice
 
         notice = closure_notice(shop=shop)
         if notice:
