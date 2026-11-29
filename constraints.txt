@@ -46,11 +46,11 @@ anthropic==0.125.0
 anyio==4.16.0
 asgiref==3.13.0
 attrs==26.1.0
-autobahn==26.7.1
+autobahn==26.11.2
 Automat==25.4.16
 boto3==1.44.12
 botocore==1.44.12
-cbor2==5.9.0
+cbor2==6.3.0
 certifi==2026.11.20
 cffi==2.1.1
 chardet==7.7.0
@@ -134,7 +134,7 @@ requests-file==3.0.1
 requests-toolbelt==1.0.0
 rpds-py==2026.9.1
 s3transfer==0.19.3
-sentry-sdk==2.75.0
+sentry-sdk==3.0.1
 service-identity==26.1.0
 signxml==5.3.1
 six==1.17.0
@@ -146,10 +146,10 @@ Twisted==26.10.0
 txaio==26.6.1
 typing_extensions==4.16.0
 typing-inspection==0.4.5
-ujson==5.13.0
+ujson==6.1.0
 uritemplate==4.2.0
 urllib3==2.8.0
-webauthn==2.8.0
+webauthn==3.0.1
 Werkzeug==3.1.9
 wheel==0.48.0
 whitenoise==6.12.0
