@@ -687,3 +687,21 @@ def test_verde_fica_gravado_mesmo_se_a_rodada_morre_no_meio(repo, tmp_path_facto
     node = local_ci.ci_node_major(repo)
     assert local_ci.reusable(local_ci.step_key(repo, first, tree, node, Path(sys.executable)))
     assert not local_ci.reusable(local_ci.step_key(repo, second, tree, node, Path(sys.executable)))
+
+
+def test_node_modules_de_outro_lock_e_reinstalado(tmp_path):
+    """Lock mudou (main trazido, bump) e o node_modules ficou: reinstala (28/11, #3690)."""
+    app = tmp_path / "surfaces" / "pos-nuxt"
+    (app / "node_modules").mkdir(parents=True)
+    (app / "package-lock.json").write_text('{"v": 1}')
+    entry = {"id": "pos", "dir": "pos-nuxt"}
+
+    def names():
+        return [s.name for s in local_ci.surface_steps(tmp_path, [entry], ("unit",), [], set(), install=False)]
+
+    assert "pos-nuxt › npm ci" in names()  # sem carimbo: não se sabe de que lock veio
+    import hashlib
+    (app / "node_modules" / local_ci.LOCK_STAMP).write_text(hashlib.sha256(b'{"v": 1}').hexdigest())
+    assert "pos-nuxt › npm ci" not in names()
+    (app / "package-lock.json").write_text('{"v": 2}')
+    assert "pos-nuxt › npm ci" in names()

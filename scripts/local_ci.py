@@ -298,6 +298,19 @@ LIGHT_PHASES = ("unit", "component", "lint", "typecheck")
 BROWSER_PHASES = ("geometry", "browser", "a11y", "security", "browserSuite")
 
 
+#: Carimbo que o ``npm ci`` do local_ci grava: o sha256 do lock que ele instalou.
+LOCK_STAMP = ".shopman-lock-sha256"
+
+
+def deps_current(app_dir: Path) -> bool:
+    """``node_modules`` instalado a partir DESTE ``package-lock.json``?"""
+    try:
+        stamp = (app_dir / "node_modules" / LOCK_STAMP).read_text().strip()
+        return stamp == hashlib.sha256((app_dir / "package-lock.json").read_bytes()).hexdigest()
+    except OSError:
+        return False
+
+
 def surface_steps(
     root: Path, entries: list[dict], phases: tuple[str, ...], remote: list[str],
     touched: set[str], install: bool,
@@ -315,17 +328,24 @@ def surface_steps(
     browsers: set[str] = set()
 
     def npm_ci(directory: str) -> None:
-        if directory in installed or (root / "surfaces" / directory / "node_modules").exists():
+        if directory in installed or deps_current(root / "surfaces" / directory):
             return
         installed.add(directory)
-        steps.append(Step(f"{directory} › npm ci", "npm ci --no-audit --no-fund", cwd=f"surfaces/{directory}", slot="cpu", origin="surfaces-gate.yml#quality"))
+        steps.append(Step(
+            f"{directory} › npm ci",
+            f"npm ci --no-audit --no-fund && shasum -a 256 package-lock.json | cut -d' ' -f1 > node_modules/{LOCK_STAMP}",
+            cwd=f"surfaces/{directory}", slot="cpu", origin="surfaces-gate.yml#quality",
+        ))
 
     for e in entries:
         if e.get("skip"):
             continue
         app_dir = root / "surfaces" / e["dir"]
-        if not (app_dir / "node_modules").exists() and e["dir"] not in installed:
-            if not (install or e["dir"] in touched):
+        if not deps_current(app_dir) and e["dir"] not in installed:
+            # Sem node_modules e fora do diff: fica para a CI. COM node_modules mas de
+            # outro lock (main trazido, bump), reinstala: testar contra dependência
+            # velha dava verde e vermelho falsos (28/11, #3690).
+            if not (app_dir / "node_modules").exists() and not (install or e["dir"] in touched):
                 skipped.append(e["dir"])
                 continue
             if e.get("install_layer") and e["dir"] != "operator-kit":
