@@ -39,7 +39,10 @@ CONFERENCE_MODE = "shadow"
 
 #: O motivo de reprovação, como o dono lê. A chave é a do framework (``reply.conference``).
 REASON_LABELS = {
-    "no_next_step": "Sem próximo passo para o cliente",
+    "no_next_step": "Sem próximo passo para o cliente",  # registros anteriores a 30/11 (O4 tirou a regra)
+    "need_without_part": "Deixou sem resposta parte do que foi perguntado",
+    "unsolicited_initiative": "Ofereceu o que o cliente não pediu",
+    "repeated_part": "Repetiu a mesma informação",
     "judge_off_target": "Fala de outra coisa",
     "judge_rejected": "O juiz achou que não atende",
     "judge_contradicts": "Se contradiz",

@@ -132,16 +132,31 @@ estado, efeito) não depende dele, porque nunca veio de texto livre: vem do last
 
 `confer(...) -> Conference(send | fallback)` junta três perguntas antes de a resposta sair:
 **aceitável** (a verificação de saída não segurou), **correta** (molde sobre lastro é correto
-por construção; texto redigido precisa da palavra do juiz) e **útil** (o leitor de próximo
-passo do adaptador achou o passo; um agradecimento não pede passo; o juiz não disse "fala de
-outra coisa").
+por construção; texto redigido não é, enquanto ninguém o conferir) e **útil** (cumpre o
+contrato estrutural da resposta, abaixo).
+
+**Útil não exige próximo passo** (cláusulas pétreas do dono, 30/11/2026): "Indisponível."
+sozinho é resposta completa, e a oferta não pedida é defeito. O contrato
+(`contract.check_reply(necessidades, partes, recommend_eligible=...) -> ReplyContract`) é
+função pura sobre a estrutura, sem língua, e vale para TODA resposta:
+
+- `need_without_part`: toda necessidade lida no turno tem ao menos uma parte;
+- `unsolicited_initiative`: parte de iniciativa comercial (o movimento `recommend`, ou parte
+  marcada `initiative`: substituto, próxima fornada) só com `recommend` elegível para a
+  necessidade que ela atende;
+- `repeated_part`: nenhuma parte afirma o mesmo lastro de outra, nem repete o texto dela.
+
+Texto sem estrutura (redigido, ou de caminho que não compõe por partes) passa por
+`contract.text_only`, que só confere a repetição literal entre blocos.
 
 O juiz é a porta `ReplyJudge` (`judge(customer, reply, previous) -> JudgeVerdict(answers |
-off_target | contradicts)`), opcional e falível. **À prova de falha:** juiz que cai é
-`unavailable`, nunca "passou"; sem a palavra dele, a resposta por construção sai e a redigida
-não. Qualquer reprovação leva à alternativa segura que o adaptador monta (o texto literal das
-fontes, ou o "vou verificar" com dono e prazo), nunca ao erro. `conferred(..., mode="shadow")`
-devolve sempre a candidata: é como a conferência se mede antes de valer.
+off_target | contradicts)`), opcional e falível, e **fica em sombra** por padrão (v2 2.6: juiz
+automático só depois de medido contra pessoa): a palavra dele é registrada (`judge.mode`) e não
+decide. `judge_mode="enforce"` é para quando a medida existir; valendo, juiz que cai é
+`unavailable`, nunca "passou". Qualquer reprovação leva à alternativa segura que o adaptador
+monta (o texto literal das fontes, ou o "vou verificar" com dono e prazo), nunca ao erro.
+`conferred(..., mode="shadow")` devolve sempre a candidata: é como a conferência se mede antes
+de valer.
 
 ## 4.2 Escada de conferência (`ladder.py`)
 
@@ -154,7 +169,8 @@ reprovado, com teto. A configuração é por papel.
 (`Drafter`, do barato ao capaz; com mais tentativas que degraus, o último se repete) reescreve
 recebendo **só os fatos** da tentativa reprovada, os **passos permitidos** (o que a casa cumpre
 no turno seguinte) e o **motivo** da reprovação; a reescrita é conferida de novo sem o benefício
-da construção (precisa do juiz) e com `numbers_outside` (número fora dos fatos segura). Para
+da construção (precisa do juiz valendo, `judge_mode="enforce"`; em sombra a reescrita nunca é
+escolhida), cumpre o contrato (`contract_of`) e passa por `numbers_outside` (número fora dos fatos segura). Para
 quando uma passa, quando as tentativas acabam (`LadderPolicy.max_attempts`, contando a da casa),
 quando o custo chegaria ao teto do turno, ou quando o custo de um degrau é desconhecido (não se
 sobe às cegas). Esgotou: a alternativa segura do adaptador. Degrau que cai é tentativa
@@ -170,7 +186,8 @@ reprovada. `LadderResult.rejections` é a pauta (os motivos somados); em `mode="
 | K23 preço ou estado sem fato: barrado no molde, segurado na redação, segurado com fato desconhecido | `adapter` |
 | K24 ação afirmada sem recibo de sucesso: segurada, pelo movimento e pela regra da casa | `adapter` |
 | K27 o que se pode prometer não sai como unidade em mãos | `adapter` |
-| Conferência: juiz que cai não é "passou"; molde sai sem juiz, redigida não; sombra não muda o envio | núcleo |
+| Conferência: juiz que cai não é "passou"; molde sai sem juiz, redigida não; juiz em sombra não decide; sombra não muda o envio | núcleo |
+| Contrato (`test_contract.py`): o replay de 30/11 (linha repetida, suco oferecido) reprova; "Indisponível." sozinho aprova; necessidade sem parte, iniciativa sem `recommend` elegível e repetição por lastro ou texto | núcleo |
 | Escada: regera com o motivo e só os fatos; sobe de degrau; número fora dos fatos nunca sai; teto e custo desconhecido param; degrau que cai segue; sombra manda a da casa | núcleo |
 | Fato vencido não sustenta; espaço sem lastro é erro; reparo não toca o bloco travado nem cria número | núcleo |
 
