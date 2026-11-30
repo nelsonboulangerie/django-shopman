@@ -99,3 +99,57 @@ def test_the_reader_tries_once_more(monkeypatch):
     monkeypatch.setattr(ai, "anthropic_client", fake)
     model_reader.build_client()
     assert seen == {"purpose": "intents", "timeout": model_reader.READ_TIMEOUT_S, "max_retries": 1}
+
+
+# ── "baguete" sozinha é a Tradition (dono, 30/11/2026: "Sim, Tradition") ─────────────────
+
+
+@pytest.fixture
+def baguettes(conversation):
+    tradition = _listed("TRADI", "Baguette de Tradition", stock="10")
+    tradition.metadata = {"concierge_default_for": ["baguete"]}
+    tradition.save(update_fields=["metadata"])
+    tradition.keywords.add("baguete")
+    _listed("BGG", "Baguete Gergelim", stock="10")
+    _listed("MIB", "Mini Baguete", stock="10")
+    return conversation
+
+
+@pytest.mark.parametrize(("said", "product"), [
+    ("quero uma baguete", "baguete"), ("me separa 2 baguetes", "baguetes"), ("quero 3 baguete", "baguete"),
+])
+def test_a_bare_baguete_is_the_tradition(baguettes, said, product):
+    assert _read(baguettes, said, product) == ["TRADI"]
+
+
+@pytest.mark.parametrize(("said", "product", "sku"), [
+    ("quero uma baguete de gergelim", "baguete de gergelim", "BGG"),
+    ("quero 2 mini baguetes", "mini baguetes", "MIB"),
+])
+def test_a_named_baguete_is_what_the_customer_said(baguettes, said, product, sku):
+    assert _read(baguettes, said, product) == [sku]
+
+
+def test_without_the_house_mark_a_bare_baguete_is_still_a_question(conversation):
+    """O controle: sem a marca do catálogo, nenhuma baguete é escolhida sozinha."""
+    _listed("TRADI", "Baguette de Tradition", stock="10")
+    _listed("BGG", "Baguete Gergelim", stock="10")
+    _listed("MIB", "Mini Baguete", stock="10")
+    assert len(_read(conversation, "quero uma baguete", "baguete") or []) != 1
+
+
+def test_the_keywords_command_writes_the_house_short_name(conversation, tmp_path):
+    import json
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    _listed("TRADI", "Baguette de Tradition", stock="10")
+    proposal = tmp_path / "proposta.json"
+    proposal.write_text(json.dumps({"products": {"TRADI": {"default_for": ["baguete"]}}}), encoding="utf-8")
+    call_command("concierge_keywords", "--proposal", str(proposal), stdout=StringIO())
+    assert "concierge_default_for" not in (Product.objects.get(sku="TRADI").metadata or {})  # sem --write, só mostra
+    out = StringIO()
+    call_command("concierge_keywords", "--proposal", str(proposal), "--write", stdout=out)
+    assert Product.objects.get(sku="TRADI").metadata["concierge_default_for"] == ["baguete"]
+    assert "sozinho: baguete" in out.getvalue()

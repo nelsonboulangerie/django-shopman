@@ -1033,6 +1033,31 @@ def _named_by(items: list[dict], words: list[str]) -> list[dict]:
     return [item for item in items if wanted & _item_words(item)]
 
 
+def _house_default(asked: str, items: list[dict]) -> dict | None:
+    """O item que a casa entende quando o cliente diz só o nome curto ("baguete" é a Tradition).
+
+    A marca é dado do catálogo (``Product.metadata["concierge_default_for"]``, gravada pelo
+    ``concierge_keywords --write`` a partir da proposta aprovada), nunca SKU no código. Vale só quando o que
+    o cliente disse é EXATAMENTE o nome curto: "baguete de gergelim" diz qual, e é a Gergelim.
+    """
+    from shopman.offerman.models import Product
+
+    wanted = _distinctive(asked)
+    if not wanted:
+        return None
+    marked = {
+        sku: metadata.get("concierge_default_for") or ()
+        for sku, metadata in Product.objects.filter(sku__in=[i.get("sku") for i in items if i.get("sku")])
+        .values_list("sku", "metadata")
+        if isinstance(metadata, dict)
+    }
+    chosen = [
+        item for item in items
+        if any(_distinctive(str(word)) == wanted for word in marked.get(item.get("sku"), ()))
+    ]
+    return chosen[0] if len(chosen) == 1 else None
+
+
 def _names_another_product(asked: str, item: dict) -> bool:
     """O que o cliente disse também nomeia OUTRO produto do catálogo, à venda ou não.
 
@@ -1423,8 +1448,11 @@ def read_cart_item(act: Act, *, conversation, context, pick=None) -> CartItemRea
     if _weak_match(act, conversation, items):
         return None  # nada do cardápio é o que o cliente citou: a parte segue para a busca, que diz
     exact = [i for i in items if _fold(i.get("name", "")) == _fold(query)]
+    house = _house_default(query, items) if not exact and len(items) > 1 else None
     if exact:
         items = exact[:1]
+    elif house is not None:
+        items = [house]  # "baguete" sozinha é a Tradition (dono, 30/11/2026); o resumo mostra o nome inteiro
     elif len(items) == 1 and _names_another_product(query, items[0]):
         return None  # o nome pela metade também é de outro produto da casa: a leitura não escolhe sozinha
     if len(items) > 1 and pick is not None:

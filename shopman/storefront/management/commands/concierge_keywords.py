@@ -4,6 +4,11 @@ outro nome (dono, 24/11/2026: "Folhado de maçã se refere claramente ao Chausso
 Sem ``--write`` só lê: quantos produtos publicados têm palavras-chave, quais não têm, e o
 que a proposta (``concierge/keywords_proposal.json``) acrescentaria ou tiraria em cada um.
 Com ``--write`` grava a proposta. No ar, ``--write`` só com a aprovação do dono.
+
+``default_for`` na proposta: o nome curto que, dito SOZINHO, quer dizer este produto entre os vários que o
+levam ("baguete" é a Baguette de Tradition, dono 30/11/2026). Vai para
+``Product.metadata["concierge_default_for"]``; o nome com o que distingue ("baguete de gergelim") continua
+sendo o que o cliente disse.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 PROPOSAL = Path(__file__).resolve().parents[2] / "concierge" / "keywords_proposal.json"
+DEFAULT_FOR_KEY = "concierge_default_for"
 
 
 class Command(BaseCommand):
@@ -48,14 +54,26 @@ class Command(BaseCommand):
                 have = set(tagged[sku])
                 add = [word for word in entry.get("add", ()) if word not in have]
                 remove = [word for word in entry.get("remove", ()) if word in have]
-                if not add and not remove:
+                default_for = sorted(entry.get("default_for") or ())
+                current_default = sorted((product.metadata or {}).get(DEFAULT_FOR_KEY) or ())
+                default_changes = default_for != current_default
+                if not add and not remove and not default_changes:
                     continue
                 changes += 1
-                out(f"  {sku} | {product.name}: + {', '.join(add) or '-'}  |  - {', '.join(remove) or '-'}")
+                out(f"  {sku} | {product.name}: + {', '.join(add) or '-'}  |  - {', '.join(remove) or '-'}"
+                    + (f"  |  sozinho: {', '.join(default_for) or '-'}" if default_changes else ""))
                 if options["write"]:
                     if add:
                         product.keywords.add(*add)
                     if remove:
                         product.keywords.remove(*remove)
+                    if default_changes:
+                        metadata = dict(product.metadata or {})
+                        if default_for:
+                            metadata[DEFAULT_FOR_KEY] = default_for
+                        else:
+                            metadata.pop(DEFAULT_FOR_KEY, None)
+                        product.metadata = metadata
+                        product.save(update_fields=["metadata"])
         verb = "gravado(s)" if options["write"] else "mudaria(m); nada gravado (use --write)"
         out(f"{changes} produto(s) {verb}.")
