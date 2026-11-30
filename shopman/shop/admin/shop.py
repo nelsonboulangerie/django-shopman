@@ -1004,6 +1004,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
             ("owner_and_closers", "O dono e quem fecha o dia (gerência)"),
         ),
         initial="owner",
+        widget=UnfoldAdminSelectWidget,
         help_text=(
             "A diferença de cada turno fechado (contado menos esperado) e o veredito da "
             "tolerância, no Fim do dia do PDV. O padrão é só o dono (decisão de 30/11/2026): "
