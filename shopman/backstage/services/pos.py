@@ -779,7 +779,7 @@ def change_request_state(shift, entry_id: int) -> dict:
     return {"entry_id": entry_id}
 
 
-def close_pendencies(shift) -> list[dict]:
+def close_pendencies(shift, *, change_requests=None, cash_refunds=None) -> list[dict]:
     """O que ficou pendurado na gaveta e quem fecha precisa conferir (P2-11, WP-E11).
 
     Três coisas, todas lidas do servidor (estado compartilhado mora aqui, não no
@@ -798,20 +798,31 @@ def close_pendencies(shift) -> list[dict]:
     devolve as que mostrou (``acknowledged_pending``) e o servidor recusa o que a
     tela ainda não tinha mostrado. O valor é o de CADA registro, nunca uma soma.
     O estorno na maquininha fica de fora: não mexe na gaveta (a tela já avisa).
+
+    ``change_requests`` e ``cash_refunds`` deixam a projeção do PDV, que já os leu,
+    não ir ao banco de novo (o teto de consultas da leitura do terminal).
     """
     from shopman.utils.monetary import format_money
 
     if shift is None:
         return []
+    if change_requests is None:
+        change_requests = pending_change_requests(shift)
+    if cash_refunds is None:
+        from shopman.shop.services import payment as payment_service
+
+        cash_refunds = payment_service.pending_cash_refunds(channel_ref=shift.terminal.channel_ref)
+
     out: list[dict] = []
-    for tab in _fired_open_tabs(shift):
+    for tab in fired_open_tabs(shift.terminal.channel_ref):
+        total = f" (R$ {format_money(tab['total_q'])})" if tab["total_q"] > 0 else ""
         out.append({
-            "key": f"tab:{tab.ref}",
+            "key": f"tab:{tab['ref']}",
             "kind": "kitchen_tab",
-            "label": f"Comanda {tab.display_ref}",
-            "detail": "Foi à cozinha e não foi paga" + (f" ({tab.total_display})" if tab.total_display else "") + ".",
+            "label": f"Comanda {tab['display']}",
+            "detail": f"Foi à cozinha e não foi paga{total}.",
         })
-    for request in pending_change_requests(shift):
+    for request in change_requests:
         amount_q = int(request.get("amount_q") or 0)
         who = str(request.get("requested_by") or "")
         out.append({
@@ -820,9 +831,7 @@ def close_pendencies(shift) -> list[dict]:
             "label": f"Troco de R$ {format_money(amount_q)}" if amount_q > 0 else "Troco pedido",
             "detail": f"Pedido por {who} e ainda não atendido." if who else "Pedido e ainda não atendido.",
         })
-    from shopman.shop.services import payment as payment_service
-
-    for refund in payment_service.pending_cash_refunds(channel_ref=shift.terminal.channel_ref):
+    for refund in cash_refunds:
         out.append({
             "key": f"refund:{refund.order_ref}",
             "kind": "cash_refund",
@@ -832,11 +841,42 @@ def close_pendencies(shift) -> list[dict]:
     return out
 
 
-def _fired_open_tabs(shift):
-    """As comandas abertas do canal da gaveta que já mandaram linha à cozinha."""
-    from shopman.backstage.projections.pos import build_pos_tabs
+def fired_open_tabs(channel_ref: str) -> list[dict]:
+    """As comandas abertas do canal que já mandaram linha à cozinha: ``{ref, display, total_q}``.
 
-    return [tab for tab in build_pos_tabs(channel_ref=shift.terminal.channel_ref, limit=1000) if tab.fired]
+    Uma consulta quando não há nenhuma (o caso comum); as linhas e os rótulos só
+    quando há. O rótulo segue a ordem do quadro: o da sessão, o do cadastro, o ref.
+    """
+    from decimal import Decimal
+
+    from shopman.orderman.models import Session
+    from shopman.utils.monetary import monetary_mult
+
+    from shopman.backstage.models import POSTab
+    from shopman.shop.services import weighed_sale
+
+    sessions = [
+        session
+        for session in Session.objects.filter(channel_ref=channel_ref, state="open", data__has_key="fired_lines")
+        .prefetch_related("session_items")
+        .order_by("opened_at", "pk")
+        if (session.data or {}).get("fired_lines")
+    ]
+    if not sessions:
+        return []
+    refs = {str((s.data or {}).get("tab_ref") or s.handle_ref or "").strip() for s in sessions} - {""}
+    labels = dict(POSTab.objects.filter(ref__in=refs).values_list("ref", "label")) if refs else {}
+    out = []
+    for session in sessions:
+        data = session.data or {}
+        ref = str(data.get("tab_ref") or session.handle_ref or "").strip()
+        display = str(data.get("tab_display") or "").strip() or labels.get(ref) or (ref.lstrip("0") if ref.isdigit() else ref)
+        total_q = sum(
+            monetary_mult(Decimal(str(weighed_sale.qty_number(item.get("qty", 1)))), int(item.get("unit_price_q", 0)))
+            for item in session.items
+        )
+        out.append({"ref": ref or session.session_key, "display": display or session.session_key, "total_q": max(0, int(total_q))})
+    return out
 
 
 def _close_pending_message(missing: list[dict]) -> str:
