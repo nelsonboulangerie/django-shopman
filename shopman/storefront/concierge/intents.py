@@ -1563,6 +1563,11 @@ def read_cart_item(act: Act, *, conversation, context, pick=None, said_before=No
     if _weak_match(act, conversation, items):
         return None  # nada do cardápio é o que o cliente citou: a parte segue para a busca, que diz
     exact = [i for i in items if _fold(i.get("name", "")) == _fold(query)]
+    if not exact and len(items) > 1:
+        # "pão de campanha" é o Pain de Campagne, o único que o pedido nomeia por inteiro (a mesma regra da
+        # pergunta no singular): o Campagne Passas & Castanhas, variante, não empata.
+        full = _named_in_full(items, query)
+        exact = [full] if full is not None else []
     in_talk = [] if exact else _in_conversation(query, items, conversation=conversation, context=context,
                                                 said_before=said_before, cart_skus=cart_skus)
     house = _house_default(query, items) if not exact and not in_talk and len(items) > 1 else None
@@ -2028,14 +2033,10 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
             said = _clip(_cited(asked, conversation))
             name = f"“{resting['name']}”"
             item = name if _fold(said) in _fold(resting["name"]) else f"{name} ({said})"
-            text = _fill(copy(NOT_FOR_SALE_COPY_KEY) or "", item=item)
-            memo: dict = {"focus": {"ref": resting["sku"], "name": resting["name"]}}
-            asks = False
-            if consult:
-                text, offered, asks = _offer_alternatives(text, resting["sku"], context=context, copy=copy,
-                                                          qty=act.qty or 1)
-                memo = offered or memo
-            return PartReply(act, text=text, memo=memo, keeps_question=asks,
+            # Sem alternativas: as da Loja para um item que saiu do cardápio vêm de fora da família dele (no ar,
+            # 30/11/2026, o folhado de maçã ganhou Jambon-Beurre e Pain Perdu). Só alternativa que faça sentido.
+            return PartReply(act, text=_fill(copy(NOT_FOR_SALE_COPY_KEY) or "", item=item),
+                             memo={"focus": {"ref": resting["sku"], "name": resting["name"]}},
                              tool_events=[{"name": "search_storefront", "input": {}, "ok": True}])
         reply = PartReply(act, tool_events=[{"name": "search_storefront", "input": {}, "ok": result.get("ok", True)}])
         sheet = (
@@ -2357,6 +2358,10 @@ def compose(run: Execution) -> str:
             for offer in run.team_offers:
                 text = text.replace(offer, "").strip()
         if reply.keeps_question and text:
+            if kept and not any(_same_block(kept, block) for block in blocks):
+                # Duas partes que perguntam: a de antes fica, no lugar dela (replay pago no ar, 30/11/2026: a
+                # segunda pergunta apagava a primeira parte, e o Pain de Campagne sumia da resposta).
+                blocks.append(kept)
             kept = text  # a confirmação que espera resposta vai para o fim
             continue
         if text and not any(_same_block(text, block) for block in blocks):
