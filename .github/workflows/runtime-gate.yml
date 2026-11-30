@@ -179,6 +179,11 @@ jobs:
           .venv/bin/python scripts/check_tenant_config.py
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_tenant_config.py -q
 
+      # A decisão de camada (dono, 30/11/2026): o hook que barra o primeiro edit de código
+      # e o check da seção "## Camada" do PR usam a mesma regra; o teste prova as duas portas.
+      - name: "Decisão de camada: hook e check do PR"
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_layer_decision.py -q
+
       # R4 do release (OC-20): versão paralela permanente é dívida. Anotação
       # `EXPERIMENT(<ref>) remove_after AAAA-MM-DD` vencida nas superfícies, ou
       # ExperienceRule semeada com prazo passado, reprova. Stdlib-only.

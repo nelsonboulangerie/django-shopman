@@ -11,6 +11,15 @@ Compromisso: DEV-...
 
 <!-- Descreva resumidamente o que esta PR faz e por quê. -->
 
+## Camada
+
+<!-- OBRIGATÓRIO em PR de código (check "Camada declarada"); PR só de docs é isento.
+     As mesmas três linhas que o hook pediu antes do primeiro edit. -->
+
+Camada: <onde o problema mora: pacote do Core, framework, orquestrador, adaptador ou superfície>
+A base já resolve: <o que o Core ou o framework já oferecem para isto, com o arquivo>
+Por que não é remendo: <por que a mudança fica na camada certa, e não onde o sintoma apareceu>
+
 ## Ficou de fora
 
 <!-- OBRIGATÓRIO (check "Ficou de fora declarado"). Escreva `nada`, ou um item por
