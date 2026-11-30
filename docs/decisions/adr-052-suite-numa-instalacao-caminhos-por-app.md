@@ -126,14 +126,42 @@ iPhone) e sem a palavra do dono, e acontece em pista dupla:
 4. os subdomínios antigos passam a redirecionar para o caminho correspondente só depois
    de não haver fila do PDV pendente nem corrida viva emitida neles.
 
-### 7. `/config`: reservado agora, entregue depois do go-live
+### 7. `/config`: a casa de todo cadastro, reservada agora, entregue depois do go-live
 
 `/config` fica **reservado** na Central: o caminho é dela, nenhum outro app o usa, e o
-menu não mostra entrada até haver destino funcional. O mapa de quem responde por cada
-cadastro, com tela, serviço, escopo e permissões, está em
+menu não mostra entrada até haver destino funcional. A interface é pós-go-live (#3798).
+
+O que Configurações **é** (dono, 30/11/2026, literal): *"os cadastros em Configurações,
+pensei basicamente de trazer TUDO... Nos apps, eventualmente o que precisar de
+cadastros, OU usa componentes do cadastro canonizado em Configurações OU redireciona
+mesmo, o que for melhor caso a caso."* Daí três regras:
+
+1. **Configurações é a casa canônica de todo cadastro**: fornecedores, insumos,
+   clientes, produtos, coleções, receitas e afins, e também as configurações da casa,
+   as regras e as copies. Cada cadastro tem **uma** ficha e **um** serviço de escrita, e
+   eles moram em Configurações.
+2. **Os outros apps não têm cadastro próprio.** Quando um fluxo precisa de um cadastro,
+   ele segue um de dois caminhos, escolhido caso a caso:
+   - **componente**: o app usa o componente canônico de Configurações no meio do próprio
+     fluxo (cadastrar o fornecedor novo sem largar o recebimento, o cliente sem largar a
+     venda). O componente vive na camada comum (`operator-kit`), não é copiado;
+   - **redireciona**: o app leva a pessoa à ficha em `/config` e a traz de volta ao ponto
+     de partida.
+   O que é **operação** do dia (pausar um canal, abrir o caixa, ligar um posto) continua
+   no app da operação; só o cadastro muda de casa.
+3. **A organização interna é por assunto ou domínio** (Catálogo, Pessoas, Compras,
+   Produção, Marketing, A casa, Dispositivos e postos), e por app só quando fizer
+   sentido. Cada entrada aparece só a quem tem a permissão.
+
+O Admin fica com credenciais, infraestrutura, auditoria técnica e intervenções
+excepcionais. Isso **inverte**, para cadastro, a regra geral do CLAUDE.md de que
+backstage novo nasce no Admin/Unfold: a decisão é do dono e vale só para Configurações.
+O contrato `docs/reference/admin-surface-boundary.json` passa a apontar os workflows de
+cadastro para `/config` à medida que cada um migra.
+
+O inventário (cada cadastro, onde vive hoje, o grupo em Configurações e qual dos dois
+caminhos os apps seguem) está em
 [docs/reference/cadastros-responsaveis-e-permissoes.md](../reference/cadastros-responsaveis-e-permissoes.md).
-A interface de Configurações é pós-go-live, começando por fornecedores, insumos e
-preparação do posto.
 
 ### 8. Várias casas
 
