@@ -75,6 +75,12 @@ export function buildStorefrontManifest (shop: PwaShopSource = {}) {
 // O app das rotas do entregador da casa (DEV-2026-030, M2): o mesmo domínio da loja, outro
 // app instalado. `id` e `scope` em `/rota/` separam os dois na tela inicial, e o nome diz
 // de quem é. Neutro como a página (preto e branco), retrato e paisagem (suporte da moto).
+// Ícone próprio de Rotas (trajeto entre dois pontos, `#33383E`), aprovado pelo dono em
+// 30/11/2026 (DEV-2026-110). Antes o app do entregador usava o ícone da loja e, na tela
+// inicial, os dois eram iguais. Trocou o desenho? Suba a versão.
+export const COURIER_ICON_BASE = '/pwa/rota'
+export const COURIER_ICON_VERSION = '?v=1'
+
 export function buildCourierManifest () {
   return {
     id: '/rota/',
@@ -91,9 +97,10 @@ export function buildCourierManifest () {
     theme_color: '#000000',
     background_color: '#ffffff',
     icons: [
-      { src: '/pwa/pwa-192x192.png?v=7', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/pwa/pwa-512x512.png?v=7', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/pwa/maskable-512x512.png?v=7', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      { src: `${COURIER_ICON_BASE}/pwa-64x64.png${COURIER_ICON_VERSION}`, sizes: '64x64', type: 'image/png', purpose: 'any' },
+      { src: `${COURIER_ICON_BASE}/pwa-192x192.png${COURIER_ICON_VERSION}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: `${COURIER_ICON_BASE}/pwa-512x512.png${COURIER_ICON_VERSION}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: `${COURIER_ICON_BASE}/maskable-512x512.png${COURIER_ICON_VERSION}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
     ]
   }
 }

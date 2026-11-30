@@ -14,6 +14,9 @@ describe('manifesto das rotas do entregador (/rota, DEV-2026-030)', () => {
     expect(manifest.name).toBe('Rotas · Nelson')
     expect(manifest.id).not.toBe(buildStorefrontManifest().id)
     expect(manifest.icons.some(icon => icon.sizes === '512x512' && icon.purpose === 'any')).toBe(true)
+    // Ícone próprio (trajeto), nunca o da loja: na tela inicial os dois eram iguais.
+    expect(manifest.icons.every(icon => icon.src.startsWith('/pwa/rota/'))).toBe(true)
+    expect(manifest.icons.some(icon => icon.purpose === 'maskable')).toBe(true)
   })
 })
 

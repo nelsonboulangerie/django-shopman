@@ -141,7 +141,7 @@ export function resolveOperatorPwa(options: OperatorPwaCapabilityOptions): Resol
 }
 
 /** Suba junto com a forma/desenho do favicon: a aba guarda o ícone pela URL. */
-export const FAVICON_VERSION = "?v=1";
+export const FAVICON_VERSION = "?v=2";
 
 /**
  * Links de `<head>` que a capability PWA assume em todo app de operador. Os ícones

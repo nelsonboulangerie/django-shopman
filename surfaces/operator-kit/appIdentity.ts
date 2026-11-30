@@ -53,6 +53,11 @@ export interface OperatorAppIdentity {
   article: string;
   /** App escuro por padrão (só a Cozinha): muda a tela de abertura, não a cor do app. */
   dark?: boolean;
+  /**
+   * Arte aprovada da aba (SVG relativo ao `operator-kit`, DEV-2026-110). Presente, o
+   * gerador publica o SVG como está e rasteriza o `.ico` dele, em vez da fórmula.
+   */
+  favicon?: string;
 }
 
 export type OperatorAppRef = keyof typeof table.apps;

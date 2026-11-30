@@ -132,8 +132,43 @@ function icoFromPngs(entries) {
   return Buffer.concat([header, ...entries.map(({ png }) => png)]);
 }
 
+// Arte aprovada da aba (DEV-2026-110, 30/11/2026). Quando a identidade aponta um
+// `favicon`, o desenho NÃO sai da fórmula acima: o SVG aprovado é publicado como está e
+// o `.ico` é rasterizado dele. Foi assim que o dono aprovou ajustes que a fórmula não
+// produz (o B.I. com quatro barras na aba e cinco no ícone grande, o traço próprio de
+// cada símbolo). A cor do fundo tem de ser a da identidade, ou o gerador recusa.
+const approvedFaviconPath = identity.apps[app].favicon
+  ? resolve(dirname(identityPath), identity.apps[app].favicon)
+  : null;
+
+async function approvedFavicon() {
+  const svg = (await readFile(approvedFaviconPath, "utf8")).trim();
+  const fill = svg.match(/<rect[^>]*fill="(#[0-9A-Fa-f]{6})"/)?.[1];
+  if (fill?.toUpperCase() !== background.toUpperCase()) {
+    throw new Error(`favicon aprovado de ${app} tem fundo ${fill}, a identidade diz ${background}`);
+  }
+  return svg;
+}
+
 async function renderFavicons() {
   const sizes = [16, 32, 48];
+  if (approvedFaviconPath) {
+    const svg = await approvedFavicon();
+    const pngs = await Promise.all(
+      sizes.map((size) =>
+        sharp(Buffer.from(svg), { density: 72 * (size / 48) * 4 })
+          .resize(size, size)
+          .png({ compressionLevel: 9, adaptiveFiltering: true })
+          .toBuffer(),
+      ),
+    );
+    await writeFile(
+      resolve(faviconOutput, "favicon.ico"),
+      icoFromPngs(sizes.map((size, index) => ({ size, png: pngs[index] }))),
+    );
+    await writeFile(resolve(faviconOutput, "favicon.svg"), `${svg}\n`);
+    return;
+  }
   const pngs = await Promise.all(sizes.map((size) => faviconPng(size)));
   await writeFile(
     resolve(faviconOutput, "favicon.ico"),

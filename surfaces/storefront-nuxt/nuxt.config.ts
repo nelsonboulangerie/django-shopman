@@ -90,11 +90,11 @@ export default defineNuxtConfig({
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }
       ],
       link: [
-        // `key`: a página das rotas do entregador troca pelo manifesto dela (`/rota/`).
+        // `key`: a página das rotas do entregador troca pelo manifesto e pelos ícones dela (`/rota/`).
         { key: 'manifest', rel: 'manifest', href: '/manifest.webmanifest?v=7' },
-        { rel: 'icon', href: '/pwa/favicon.svg?v=7', type: 'image/svg+xml' },
-        { rel: 'icon', href: '/pwa/favicon.ico?v=7', sizes: 'any' },
-        { rel: 'apple-touch-icon', href: '/pwa/apple-touch-icon-180x180.png?v=7' },
+        { key: 'icon-svg', rel: 'icon', href: '/pwa/favicon.svg?v=7', type: 'image/svg+xml' },
+        { key: 'icon-ico', rel: 'icon', href: '/pwa/favicon.ico?v=7', sizes: 'any' },
+        { key: 'apple-touch-icon', rel: 'apple-touch-icon', href: '/pwa/apple-touch-icon-180x180.png?v=7' },
         ...appleStartupLinks
       ],
       // Toque antes da hidratação é guardado e repetido quando o app fica pronto
