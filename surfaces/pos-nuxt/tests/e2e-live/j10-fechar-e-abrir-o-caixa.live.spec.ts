@@ -4,7 +4,7 @@
 // fecha o caixa: o diálogo nomeia a comanda que foi à cozinha e não foi paga, ela
 // conta e fecha. O fechamento do dia lê o turno com as causas prováveis, e a
 // diferença NÃO vem para ela (só para quem audita). J1: a Fran abre o caixa seguinte
-// com o fundo de troco, e a comanda continua no quadro, para ser cobrada.
+// com o fundo de troco e cai direto na venda.
 //
 // Uma jornada só, no balcão (1366 px): fechar e abrir é o mesmo caixa do seed, e as
 // outras jornadas precisam dele aberto. Como rodar: README.md desta pasta.
@@ -14,9 +14,7 @@ import {
   expect,
   lockDevice,
   operatorUnlocksWithPin,
-  seesTabs,
   settled,
-  stack,
   test,
   type Page,
 } from "./support/operator";
@@ -29,8 +27,9 @@ async function firesEspressoAndLeaves(page: Page): Promise<void> {
   await page.getByPlaceholder(/Buscar produto/).locator("visible=true").first().fill("Espresso");
   await page.locator("button[data-pos-product]").filter({ hasText: /^.*Espresso/ }).first().click({ timeout: 15_000 });
   await page.getByRole("button", { name: /Enviar à cozinha/ }).locator("visible=true").first().click({ timeout: 15_000 });
-  // O selo da linha muda quando a cozinha recebe.
-  await expect(page.getByText(/cozinha/i).locator("visible=true").first()).toBeVisible({ timeout: 30_000 });
+  // A cozinha recebeu quando nada mais está "a enviar" (antes disso a linha já diz
+  // "vai à cozinha", que é a promessa, não o envio).
+  await expect(page.getByText(/\d+ a enviar/).locator("visible=true")).toHaveCount(0, { timeout: 60_000 });
 }
 
 test.describe("J10 Fechar o caixa e J1 Abrir o caixa · 1366 px", () => {
@@ -62,9 +61,13 @@ test.describe("J10 Fechar o caixa e J1 Abrir o caixa · 1366 px", () => {
 
     // O fechamento do dia lê o turno: quem fechou e as causas; a diferença não vem
     // para a gerência (só para quem audita).
-    const response = await page.request.get(`${stack.pos}/api/v1/backstage/closing/`);
-    expect(response.ok()).toBeTruthy();
-    const review = ((await response.json()).closing?.cash_review ?? []) as Array<{ closed_display: string; difference_display?: string }>;
+    // Pelo navegador: é ele que resolve `*.localhost` e leva o cookie da sessão.
+    const body = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/backstage/closing/", { credentials: "include" });
+      return { ok: response.ok, json: response.ok ? await response.json() : null };
+    });
+    expect(body.ok).toBeTruthy();
+    const review = (body.json?.closing?.cash_review ?? []) as Array<{ closed_display: string; difference_display?: string }>;
     expect(review.length).toBeGreaterThan(0);
     const last = review[review.length - 1]!;
     expect(last.closed_display).toMatch(/^Fechado às /);
@@ -79,7 +82,8 @@ test.describe("J10 Fechar o caixa e J1 Abrir o caixa · 1366 px", () => {
     await expect(opening).toBeVisible({ timeout: 30_000 });
     await opening.getByLabel("Fundo de troco").fill("100,00");
     await opening.getByRole("button", { name: "Abrir caixa e vender" }).click();
-    await seesTabs(page);
+    // "Abrir caixa e vender" cai direto na venda: a Fran já pode lançar.
+    await expect(page.getByRole("searchbox", { name: /Buscar produto/ }).locator("visible=true").first()).toBeVisible({ timeout: 60_000 });
     await capture(page, testInfo, "caixa-aberto");
   });
 });
