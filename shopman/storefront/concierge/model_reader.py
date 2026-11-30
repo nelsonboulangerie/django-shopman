@@ -541,8 +541,11 @@ def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
     return acts
 
 
-def cart_fields(reading: Reading, conversation, lines: list[dict], text: str) -> dict:
-    """Produto (SKU) pela busca do cardápio da sacola e quantidade ABSOLUTA pela sacola."""
+def cart_fields(reading: Reading, conversation, lines: list[dict], text: str, said_before=None) -> dict:
+    """Produto (SKU) pela busca do cardápio da sacola e quantidade ABSOLUTA pela sacola.
+
+    ``said_before``: as falas recentes da conversa, para o nome curto ("baguete") achar a variante de que se
+    falava; ``None`` lê da conversa gravada. A sacola é ``lines``."""
     from .intents import Act, read_cart_item
     from .tools import ToolContext
 
@@ -554,14 +557,17 @@ def cart_fields(reading: Reading, conversation, lines: list[dict], text: str) ->
                                customer_text=query or text)
 
         if reading.product:
+            cart_skus = [str(line.get("sku")) for line in lines if line.get("qty")]
             found = read_cart_item(Act("order", span=reading.span or text, product=reading.product, qty=reading.qty),
-                                   conversation=conversation, context=context)
+                                   conversation=conversation, context=context, said_before=said_before,
+                                   cart_skus=cart_skus)
             if found is None:
                 # "croisants": a busca do cardápio não tolera o erro de digitação; o nome parecido, sim.
                 name = spelled_name(reading.product, menu_names(conversation.channel_ref or "whatsapp"))
                 if name:
                     found = read_cart_item(Act("order", span=reading.span or text, product=name, qty=reading.qty),
-                                           conversation=conversation, context=context)
+                                           conversation=conversation, context=context, said_before=said_before,
+                                           cart_skus=cart_skus)
             if found is not None and len(found.items) == 1 and found.items[0].get("sku"):
                 sku = str(found.items[0]["sku"])
         elif len({line.get("sku") for line in lines if line.get("qty")}) == 1:
@@ -713,10 +719,15 @@ class NiceReader:
         logger.info("concierge.model_reader.read acts=%s ms=%d", ",".join(r.act for r in readings),
                     (time.perf_counter() - started) * 1000)
         today = self._today or _store_today()
+        # O contexto do nome curto: as falas recentes que o motor já trouxe (ADR-051); sem elas, a conversa gravada.
+        said_before = tuple(
+            resolve_text(turn.content_ref) for turn in reversed(context.recent)
+            if turn.content_ref and turn.role == "customer"
+        ) if context is not None and context.recent else None
         acts = []
         for reading in readings:
             if reading.act == "change_quantity":
-                fields = cart_fields(reading, conversation, lines, text)
+                fields = cart_fields(reading, conversation, lines, text, said_before=said_before)
             elif reading.act in {"ask_item", "ask_price"} and reading.product:
                 fields = {key: value for key, value in cart_fields(
                     Reading(act=reading.act, span=reading.span, product=reading.product),
