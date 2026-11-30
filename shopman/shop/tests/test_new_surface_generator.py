@@ -47,7 +47,6 @@ FILES = (
     "surfaces/operator-kit/app-identity.json",
     "docs/reference/operator-component-ledger.json",
     "tools/pwa-gate/check.mjs",
-    "CLAUDE.md",
     "README.md",
 )
 MOLD = (

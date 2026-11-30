@@ -433,7 +433,7 @@ def check_pwa_gate(reg: Registry) -> list[str]:
 
 def check_docs_tree(reg: Registry) -> list[str]:
     errors = []
-    for where in ("CLAUDE.md", "README.md"):
+    for where in ("README.md",):  # a árvore mora só no README; o CLAUDE.md aponta para ela
         lines = reg.read(where).splitlines()
         for s in reg.surfaces:
             line = next((ln for ln in lines if re.search(rf"[├└]── {re.escape(s.dir)}/", ln)), None)
