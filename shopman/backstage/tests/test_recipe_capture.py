@@ -13,7 +13,7 @@ import json
 from decimal import Decimal
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 
 from shopman.backstage.services import recipe_capture
@@ -288,9 +288,9 @@ def test_a_route_to_a_connection_in_another_format_is_refused(provider):
 def test_a_rate_limit_from_the_sdk_becomes_a_short_message(provider, monkeypatch):
     import anthropic
 
-    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
     provider.raise_exc = anthropic.RateLimitError(
-        "rate limited", response=httpx.Response(429, request=request), body=None,
+        "rate limited", response=httpx2.Response(429, request=request), body=None,
     )
     # O logger da casa não propaga para a raiz; captura-se na fonte.
     logged: list[str] = []
@@ -310,7 +310,7 @@ def test_a_connection_error_from_the_sdk_becomes_a_short_message(provider):
     import anthropic
 
     provider.raise_exc = anthropic.APIConnectionError(
-        request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"),
+        request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"),
     )
 
     with pytest.raises(RecipeCaptureError, match="Não foi possível falar"):
