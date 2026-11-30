@@ -1,3 +1,4 @@
+# ruff: noqa: F401, F811
 """O que a bateria paga no ar mostrou em 30/11/2026 e o conserto de cada um.
 
 - "quero 2 brioches" pôs na sacola o Brioche Burger Bun, o único "brioche" do canal; a casa tem o
@@ -19,7 +20,7 @@ from shopman.storefront.concierge import eval_battery, model_reader
 from shopman.storefront.concierge.intents import Act, read_cart_item
 from shopman.storefront.concierge.tools import ToolContext
 from shopman.storefront.management.commands.concierge_eval import Command, is_timeout
-from shopman.storefront.tests.test_concierge_engine import _listed, conversation, customer, surface  # noqa: F401
+from shopman.storefront.tests.test_concierge_engine import _listed, conversation, customer, surface
 
 pytestmark = pytest.mark.django_db
 
