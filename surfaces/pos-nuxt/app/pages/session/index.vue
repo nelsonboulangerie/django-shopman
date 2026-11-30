@@ -69,6 +69,7 @@ const {
   dismissCashFailure,
   openCashShift,
   closeCashShift,
+  closePendencies,
   offlineReviewSales,
   registerCashMovement,
   canOpenDrawer,
@@ -728,6 +729,9 @@ const justClosedShift = ref(false);
 // lista cada item, e o servidor só fecha com o gerente. A recusa abre "Quem
 // autoriza?" e a MESMA contagem é reenviada com a assinatura.
 const offlineReviewNotice = computed(() => offlineReviewClosingNotice(offlineReviewSales.value));
+// O pendurado do fechamento (WP-E11). A devolução em dinheiro tem aviso próprio
+// logo abaixo, com o caminho para fazê-la; aqui ficam a comanda e o troco.
+const closePendenciesShown = computed(() => closePendencies.value.filter((item) => item.kind !== "cash_refund"));
 // O valor contado, como o gerente o lê no diálogo da assinatura (P1-6).
 const closingManagerAmount = computed(() => formatBRL(amountToQ(closingAmount.value) ?? 0));
 async function confirmClose(managerApproval: ManagerApproval | null = null) {
@@ -1475,6 +1479,10 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
     >
       <template #body>
         <div class="grid gap-3">
+          <!-- O pendurado, pelo nome (WP-E11): comanda que foi à cozinha e não foi
+               paga, troco pedido e não atendido. O servidor recusa fechar com item
+               que esta tela ainda não mostrou. -->
+          <PosClosePendencies :pendencies="closePendenciesShown" />
           <!-- Estorno na maquininha em aberto: não segura o fechamento (o
                estorno não mexe na gaveta), mas quem fecha o dia fica sabendo
                que um cliente ainda não recebeu o dinheiro de volta. -->

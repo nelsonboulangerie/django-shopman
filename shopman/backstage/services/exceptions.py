@@ -225,3 +225,17 @@ class CustomerGroupMutationError(BackstageServiceError):
         self.code = code
         # O cadastro dono do contato recusado (``{ref, name}``), para a tela levar até ele.
         self.owner = dict(owner) if owner else None
+
+
+class POSClosePending(POSError):
+    """O caixa tem coisa pendurada que quem fecha ainda não conferiu (P2-11, WP-E11).
+
+    A camada HTTP mapeia para 409 com ``error.code = "cash_close_pending"`` e a
+    lista do que falta conferir: o pedido está certo, o estado do caixa é que
+    mudou desde a última leitura da tela (uma comanda foi à cozinha, um troco foi
+    pedido). ``pendencies`` são os dicts de ``close_pendencies``.
+    """
+
+    def __init__(self, message: str, *, pendencies: list[dict]):
+        super().__init__(message)
+        self.pendencies = list(pendencies)

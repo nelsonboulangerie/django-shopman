@@ -320,6 +320,22 @@ class POSPendingCardMachineRefundProjection:
 
 
 @dataclass(frozen=True)
+class POSClosePendencyProjection:
+    """Uma coisa pendurada que quem fecha o caixa precisa ver pelo nome (WP-E11).
+
+    ``kind``: ``kitchen_tab`` (comanda que foi à cozinha e não foi paga),
+    ``change_request`` (troco pedido e não atendido) ou ``cash_refund``
+    (devolução em dinheiro não feita). A ``key`` volta ao servidor no
+    fechamento (``acknowledged_pending``): é a prova de que a tela mostrou.
+    """
+
+    key: str
+    kind: str
+    label: str
+    detail: str
+
+
+@dataclass(frozen=True)
 class POSCashRuntimeProjection:
     """Active cash runtime resolved for the current operator surface."""
 
@@ -358,6 +374,9 @@ class POSCashRuntimeProjection:
     # Vendas sem conexão deste turno cobradas por um preço que o catálogo não
     # explica: o fechamento as lista e só fecha com o gerente.
     offline_review_sales: tuple[POSOfflineReviewSaleProjection, ...] = ()
+    # O pendurado que o fechamento confere (WP-E11, ``close_pendencies``): o
+    # servidor recusa fechar com item que a tela não mostrou.
+    close_pendencies: tuple[POSClosePendencyProjection, ...] = ()
     # Contas na casa com saldo em aberto: quem está com a gaveta aberta é quem
     # recebe o acerto (em dinheiro entra no livro dele; pix/cartão é atestado).
     account_balances: tuple[POSAccountBalanceProjection, ...] = ()
@@ -2475,6 +2494,7 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         pending_cash_refunds=_pending_cash_refunds(cash_shift),
         pending_card_machine_refunds=_pending_card_machine_refunds(cash_shift),
         offline_review_sales=_offline_review_sales(cash_shift),
+        close_pendencies=_close_pendencies(cash_shift),
         account_balances=account_balances(),
         default_float_q=default_float_q,
         default_float_display=f"R$ {format_money(default_float_q)}" if default_float_q else "",
@@ -2619,6 +2639,18 @@ def _offline_review_sales(cash_shift) -> tuple[POSOfflineReviewSaleProjection, .
             captured_at_display=format_clock(captured) if captured else "",
         ))
     return tuple(rows)
+
+
+def _close_pendencies(cash_shift) -> tuple[POSClosePendencyProjection, ...]:
+    from shopman.backstage.services.pos import close_pendencies
+
+    try:
+        return tuple(POSClosePendencyProjection(**item) for item in close_pendencies(cash_shift))
+    except Exception:
+        # A leitura não derruba o quadro do PDV; o fechamento confere de novo no
+        # servidor e recusa o que faltar.
+        logger.warning("pos_close_pendencies_failed", exc_info=True)
+        return ()
 
 
 def _pending_change_requests(cash_shift) -> tuple[POSChangeRequestProjection, ...]:

@@ -13,6 +13,7 @@ from __future__ import annotations
 from django.db import transaction
 
 from shopman.backstage.services.exceptions import (
+    POSClosePending,
     POSError,
     POSPermissionError,
     POSTerminalAmbiguous,
@@ -778,8 +779,81 @@ def change_request_state(shift, entry_id: int) -> dict:
     return {"entry_id": entry_id}
 
 
+def close_pendencies(shift) -> list[dict]:
+    """O que ficou pendurado na gaveta e quem fecha precisa conferir (P2-11, WP-E11).
+
+    Três coisas, todas lidas do servidor (estado compartilhado mora aqui, não no
+    navegador de quem fecha):
+
+    - **comanda que foi à cozinha e não foi paga** (``Session.data["fired_lines"]``
+      numa sessão aberta do canal da gaveta): o cliente comeu, ou vai comer, e a
+      conta não entrou;
+    - **troco pedido e não atendido**: alguém espera cédula, e o pedido some da
+      tela quando o turno fecha;
+    - **devolução em dinheiro não feita**: o dinheiro do cliente está na gaveta e
+      entra na contagem.
+
+    Nada disso SEGURA o fechamento: a gerência pode fechar assim mesmo, mas só
+    depois de ver cada item pelo nome. Cada item tem uma ``key`` estável; o PDV
+    devolve as que mostrou (``acknowledged_pending``) e o servidor recusa o que a
+    tela ainda não tinha mostrado. O valor é o de CADA registro, nunca uma soma.
+    O estorno na maquininha fica de fora: não mexe na gaveta (a tela já avisa).
+    """
+    from shopman.utils.monetary import format_money
+
+    if shift is None:
+        return []
+    out: list[dict] = []
+    for tab in _fired_open_tabs(shift):
+        out.append({
+            "key": f"tab:{tab.ref}",
+            "kind": "kitchen_tab",
+            "label": f"Comanda {tab.display_ref}",
+            "detail": "Foi à cozinha e não foi paga" + (f" ({tab.total_display})" if tab.total_display else "") + ".",
+        })
+    for request in pending_change_requests(shift):
+        amount_q = int(request.get("amount_q") or 0)
+        who = str(request.get("requested_by") or "")
+        out.append({
+            "key": f"change:{request.get('entry_id')}",
+            "kind": "change_request",
+            "label": f"Troco de R$ {format_money(amount_q)}" if amount_q > 0 else "Troco pedido",
+            "detail": f"Pedido por {who} e ainda não atendido." if who else "Pedido e ainda não atendido.",
+        })
+    from shopman.shop.services import payment as payment_service
+
+    for refund in payment_service.pending_cash_refunds(channel_ref=shift.terminal.channel_ref):
+        out.append({
+            "key": f"refund:{refund.order_ref}",
+            "kind": "cash_refund",
+            "label": f"Devolução da venda {refund.order_ref}",
+            "detail": f"R$ {format_money(refund.amount_q)} do cliente ainda estão na gaveta.",
+        })
+    return out
+
+
+def _fired_open_tabs(shift):
+    """As comandas abertas do canal da gaveta que já mandaram linha à cozinha."""
+    from shopman.backstage.projections.pos import build_pos_tabs
+
+    return [tab for tab in build_pos_tabs(channel_ref=shift.terminal.channel_ref, limit=1000) if tab.fired]
+
+
+def _close_pending_message(missing: list[dict]) -> str:
+    names = ", ".join(item["label"] for item in missing)
+    if len(missing) == 1:
+        return f"1 pendência no caixa: {names}. Confira antes de fechar."
+    return f"{len(missing)} pendências no caixa: {names}. Confira antes de fechar."
+
+
 def close_cash_shift(
-    *, actor_user, closing_amount_raw="0", notes: str = "", terminal_ref: str = "", manager_approval: dict | None = None,
+    *,
+    actor_user,
+    closing_amount_raw="0",
+    notes: str = "",
+    terminal_ref: str = "",
+    manager_approval: dict | None = None,
+    acknowledged_pending=None,
 ):
     """Fechamento cego da GAVETA no fim do expediente. Um caminho, um dono.
 
@@ -812,6 +886,12 @@ def close_cash_shift(
     shift = current_shift(terminal_ref, strict=True)
     if not shift:
         raise POSError("Caixa não aberto.")
+    # O pendurado se confere ANTES do PIN do gerente: a recusa aqui não gasta
+    # assinatura, e a tela relê a lista e mostra cada item pelo nome.
+    seen = {str(key) for key in (acknowledged_pending or []) if str(key or "").strip()}
+    missing = [item for item in close_pendencies(shift) if item["key"] not in seen]
+    if missing:
+        raise POSClosePending(_close_pending_message(missing), pendencies=missing)
     from shopman.shop.services import pos_offline_sale
     from shopman.shop.services.pos import manager_pin_checked_before_transaction, validate_manager_override
 
