@@ -15,7 +15,7 @@ A equipe deve poder dizer “abre o Shopman” e “na Central, abre Produção�
 | Migrar | Com o protótipo validado, ativar os caminhos dos operadores, o app padrão e o manifesto da suíte. Tratar os atalhos existentes, as vendas offline e as corridas em andamento. |
 | Pós-go-live | Entregar Configurações em etapas. A primeira entrega combina atalhos autorizados, preparação deste posto e um piloto com fornecedores e insumos. |
 
-Os ícones e endereços abaixo são decisões de produto. A experiência da instalação única ainda depende de validação nos aparelhos. O detalhamento funcional de Configurações é o plano pós-go-live.
+Os ícones e endereços abaixo são decisões de produto. A experiência da instalação única ainda depende de validação nos dispositivos. O detalhamento funcional de Configurações é o plano pós-go-live.
 
 ## 2. Endereços, nomes e navegação
 
@@ -85,7 +85,7 @@ A origem compartilhada muda o comportamento de cookies, armazenamento, caches e 
 | Ensaio | Resultado esperado |
 |---|---|
 | Instalar e abrir pelo ícone em Android e iPhone físicos | O operador vê **Nelson · Shopman** e o ✦. Sem preferência, abre a Central. Após escolher um padrão, a próxima abertura chega ao app escolhido. |
-| Abrir `/central`, um link direto e alternar entre apps | A Central abre mesmo em terminal com outro padrão. O link direto chega ao item correto. A navegação autorizada preserva janela e sessão. Registrar o comportamento observado em cada aparelho. |
+| Abrir `/central`, um link direto e alternar entre apps | A Central abre mesmo em terminal com outro padrão. O link direto chega ao item correto. A navegação autorizada preserva janela e sessão. Registrar o comportamento observado em cada dispositivo. |
 | Trocar de operador no mesmo terminal | A grade reflete as permissões da nova pessoa. Se o padrão for inacessível, a raiz abre a Central. Uma ação protegida continua protegida pelo servidor quando acessada diretamente. |
 | Abrir uma venda, visitar a Central, voltar e reabrir o PDV sem rede | O carrinho permanece intacto. O fluxo offline suportado continua funcionando, com sincronização sem perda ou duplicação no retorno da conexão. |
 | Abrir Loja online, Rotas e Status | Todo operador encontra a Loja pública. Um link antigo de corrida funciona no celular já vinculado e um novo funciona pelo domínio do sistema sem sessão de operador. Status pode ser consultado diretamente durante indisponibilidade da operação. |
