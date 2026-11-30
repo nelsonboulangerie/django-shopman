@@ -368,6 +368,7 @@ jobs:
           engines="$(echo "$ENGINES" | tr ' ' '-')"
           deps="$([ "$WITH_DEPS" = "true" ] && echo "-deps" || true)"
           echo "key=playwright-${ImageOS:-$RUNNER_OS}-${RUNNER_ARCH}-${version}-${engines}${deps}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright browsers
         id: playwright-cache
@@ -379,6 +380,29 @@ jobs:
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
             ~/.cache/playwright-apt
+
+      # Cache errou (na Ubicloud, sempre: o cache de lá é outro): os navegadores saem da
+      # imagem `ci-mirror/playwright-browsers:<versão>` no GHCR DESTE repositório, montada
+      # pelo ci-image-mirror.yml a partir da oficial do Playwright. São os mesmos binários
+      # do CDN, no SO do runner (retratos iguais). O `install` abaixo então só confere; o
+      # CDN do Playwright e o bucket do Google ficam como último recurso (30/11/2026: a
+      # fila inteira parou com o cdn.playwright.dev fora do ar na Ubicloud).
+      - name: Navegadores do espelho do repositório (GHCR)
+        if: steps.playwright.outputs.key && steps.playwright-cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/ci-mirror/playwright-browsers:${{ steps.playwright.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker pull --quiet "$IMAGE"
+          container="$(docker create "$IMAGE")"
+          mkdir -p ~/.cache/ms-playwright
+          docker cp "$container:/ms-playwright/." ~/.cache/ms-playwright/
+          docker rm "$container" >/dev/null
+          ls ~/.cache/ms-playwright
 
       - name: Install declared browser engines
         if: matrix.visual || matrix.geometry || matrix.browser || matrix.a11y || matrix.browser_suite
