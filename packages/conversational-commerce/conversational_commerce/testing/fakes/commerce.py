@@ -120,7 +120,8 @@ class FakeCommerceRead(FakeBase):
     def read_item(self, ctx: TrustedContext, ref: str) -> Fact:
         item = self.state.items.get(ref)
         value = None if item is None else {"ref": item.ref, "name": item.name, "unit": item.unit,
-                                           "price_minor": item.price_minor, "currency": item.price.currency}
+                                           "price_minor": item.price_minor, "currency": item.price.currency,
+                                           "sellable": item.sellable}
         return self._fact("read_item", value, "fake-catalog")
 
     def promise(self, ctx: TrustedContext, ref: str, quantity: Quantity, when: str) -> PromiseReading:

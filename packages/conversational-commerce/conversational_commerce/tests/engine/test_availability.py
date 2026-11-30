@@ -1,0 +1,71 @@
+"""'Tem X?': o motor responde a disponibilidade pela promessa de hoje, sem motivo e sem oferecer nada.
+
+Cláusulas da v2 que isto prova: a consulta é movimento do catálogo (C1), a frase sai do fato que a decidiu
+(4.6), "não sei" nunca vira "indisponível" (C6) e indisponível não abre iniciativa comercial (4.1, 4.3).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+from conversational_commerce.testing.fakes import FakeWorld, Fault
+from conversational_commerce.testing.journeys.runner import ScriptedModel
+
+from .helpers import CTX, engine, message
+
+
+def _ask(world, text: str, *items: str):
+    script = {f"text:{text}": {"acts": [{"act": "ask_item", "fields": {"item": ref}} for ref in items]}}
+    turn_engine, _ = engine(world=world, model=ScriptedModel(world.clock, script))
+    return turn_engine.turn(CTX, message("m1", text))
+
+
+def _set(world, ref: str, **changes) -> None:
+    world.state.items[ref] = dataclasses.replace(world.state.items[ref], **changes)
+
+
+def test_available_item_says_name_and_price():
+    world = FakeWorld()
+    result = _ask(world, "do you have a?", "ITEM-A")
+    assert result.chosen_moves == ["inform"]
+    assert result.reply.template_ids == ("inform.item_available",)
+    assert result.text == "Item A is available today: XTS 4.50."
+
+
+def test_sold_out_item_is_unavailable_without_reason_or_offer():
+    world = FakeWorld()
+    _set(world, "ITEM-A", on_hand="0", expected="0")
+    result = _ask(world, "do you have a?", "ITEM-A")
+    assert result.chosen_moves == ["inform"]  # nenhum recommend: indisponível não abre oferta
+    assert result.text == "Item A (XTS 4.50) is unavailable today."
+
+
+def test_item_out_of_the_menu_is_not_for_sale_and_promise_is_not_read():
+    world = FakeWorld()
+    _set(world, "ITEM-A", sellable=False)
+    result = _ask(world, "do you have a?", "ITEM-A")
+    assert result.text == "Item A is not for sale right now."
+    assert "read_item" in world.commerce_read.calls and "promise" not in world.commerce_read.calls
+
+
+def test_unknown_promise_never_becomes_unavailable():
+    world = FakeWorld()
+    world.faults.arm("promise", Fault.SOURCE_FAILED)
+    result = _ask(world, "do you have a?", "ITEM-A")
+    # Sem a leitura, a casa não afirma nada sobre o item: abstém-se pelo caminho da equipe.
+    assert result.chosen_moves == ["inform_limitation"]
+    assert "unavailable" not in result.text and "available" not in result.text
+
+
+def test_two_items_in_one_message_get_one_part_each():
+    world = FakeWorld()
+    _set(world, "ITEM-B", on_hand="0", expected="0")
+    result = _ask(world, "do you have a and b?", "ITEM-A", "ITEM-B")
+    assert result.text == "Item A is available today: XTS 4.50.\n\nItem B (XTS 12.00) is unavailable today."
+
+
+def test_the_same_item_asked_twice_is_said_once():
+    world = FakeWorld()
+    _set(world, "ITEM-A", on_hand="0", expected="0")
+    result = _ask(world, "a? do you still have a?", "ITEM-A", "ITEM-A")
+    assert result.text == "Item A (XTS 4.50) is unavailable today."

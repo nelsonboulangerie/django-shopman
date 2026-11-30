@@ -27,6 +27,8 @@ class SyntheticItem:
     on_hand: str
     expected: str
     planned: str
+    #: O item existe no catálogo, mas não se vende agora (fora do cardápio).
+    sellable: bool = True
 
     @property
     def price(self) -> Money:
