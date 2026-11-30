@@ -71,6 +71,32 @@ Revisa o [#3757](https://github.com/nelsonboulangerie/django-shopman/pull/3757)
 - Confirma A/C: violações na matriz caem a zero e a semana seguinte de replay pago (`--replay --paid`, US$ 0,02 a 0,09 por rodada) não traz classe nova de defeito.
 - Custo: o contrato é código, US$ 0 por mensagem; o p95 não muda.
 
+## Adendo, pergunta do dono: o framework está servindo? O problema é da base?
+
+**O framework já tem a regra certa, e o turno que falhou passou por fora dele.**
+
+- **[MEDIDO]** O pacote tem 13.160 linhas; a adaptação da Nice (`shopman/storefront/concierge/`) tem 26.925, das quais 2.890 só em `intents.py`, o caminho antigo que respondeu o replay.
+- **[MEDIDO]** A regra 2 do dono já está no pacote: `recommend` só com necessidade declarada (`need_explicit`) e limite de iniciativa não pedida por episódio (`catalog/preconditions.py:28,200,292`). As alternativas do caminho antigo (`intents._offer_alternatives`) não passam por essa política.
+- **[MEDIDO]** O pacote não tem movimento nem molde de disponibilidade. Os moldes de `inform` são só horário e preço (`inform.price` recusado pelo dono em 22/11). Logo, "tem X?" nunca é atendido pelo motor: sai sempre do caminho antigo, com composição e alternativas próprias.
+- **[MEDIDO]** O motor só pega turno de uma bolha (`service.py:1082`) e de classe ligada no `Shop`; as três chaves nascem desligadas. **[INFERÊNCIA]** Não medi quanto do tráfego real passou pelo motor; o log `concierge.turn_framework.legacy` com o motivo (`class_off`, `no_nice_template`) é o que conta.
+- **[MEDIDO]** Parte do defeito é **da base**: o `confer()` que exige próximo passo para ser "útil" e dá "correto" a quem é por molde mora no pacote (`reply/conference.py:105,112`), não na Nice.
+
+**[INFERÊNCIA] Sim, estamos resolvendo na implementação o que pertence à base.** O contrato da resposta é estrutural (atos lidos, itens citados, frases), sem língua nem padaria, e cabe no pacote puro (ADR-049), ao lado de `verify()` e `confer()`. A ordem que decorre:
+
+1. o contrato entra no pacote, e o `confer()` usa ele (útil = respondeu tudo o que foi perguntado, não "tem próximo passo");
+2. o pacote ganha o movimento de disponibilidade (à venda, esgotado, fora de venda), com a alternativa sujeita à mesma política do `recommend`;
+3. a consulta de estoque migra do `intents.py` para o motor, e o caminho antigo encolhe em vez de crescer.
+
+Enquanto a consulta não passar pelo motor, cada conserto no `intents.py` é feito fora da base e não vale para o próximo caso de uso do framework.
+
+## Adendo: substitutos × complementos (episódio do suco)
+
+- **[MEDIDO] A separação existe e a Concierge usa o motor certo.** Complemento: `shop/projections/suggestions.suggest`, regra `suggestion.complement`, com portão de função (`distinct_from_cart`: `natureza` + `sabor`). Substituto: `shop/services/substitutes.find`; o `suggest("substitute")` recusa e aponta para ele. `intents._alternatives` chama `substitutes.find`, não o de complementos.
+- **[MEDIDO] O defeito está dentro do motor de substitutos.** Da regra `suggestion.substitute`, só `must_match` é lido (`substitutes._same_boundary`). `prefer`, `approximate`, `price_band` e `cross_collection_when_empty` são validados no Admin e gravados no descritor, mas nenhum código os lê; a pontuação usa constantes do Offerman (`PRICE_BAND = 0.3`, pesos fixos). O Admin mostra uma política que o motor não aplica.
+- **[MEDIDO]** A fronteira do substituto é só `sabor`; falta `natureza` (comida, bebida), que o motor de complementos já usa como portão. E item sem o atributo cadastrado passa ("ausência de dado não é divergência").
+- **[INFERÊNCIA]** O suco entrou por palavra-chave ou coleção em comum, caiu na faixa de preço e não tinha `sabor` divergente cadastrado. Não conferi os atributos do suco no banco do ar.
+- Registrado na [#3766](https://github.com/nelsonboulangerie/django-shopman/issues/3766).
+
 ## Pergunta de produto para o dono (uma linha)
 
 Quando o cliente pergunta "tem X?" e X está indisponível: **1)** só "indisponível", nada mais; **2)** oferecer alternativa, só da mesma família (pão por pão).
