@@ -123,6 +123,8 @@ COMPLAINT_HEARD_COPY_KEY = "CONCIERGE_COMPLAINT_HEARD"
 NOT_IN_MENU_COPY_KEY = "CONCIERGE_NOT_IN_MENU"
 #: O produto da casa que existe mas não está à venda (despublicado, ou fora do canal): nunca "não encontrei".
 NOT_FOR_SALE_COPY_KEY = "CONCIERGE_NOT_FOR_SALE"
+#: O item pedido numa pergunta, no cardápio mas indisponível agora: frase, não a linha do cardápio.
+ASKED_UNAVAILABLE_COPY_KEY = "CONCIERGE_ASKED_UNAVAILABLE"
 ALTERNATIVES_COPY_KEY = "CONCIERGE_ALTERNATIVES"
 #: Quantas alternativas a casa oferece no lugar do indisponível (uma frase de WhatsApp, não um cardápio).
 MAX_ALTERNATIVES = 3
@@ -754,6 +756,8 @@ _PLAIN_PRODUCT_WORDS = frozenset({
     # "Ainda há disponível pão de forma artesanal, 1 pacote?" (observação, 18/11): a embalagem
     # é quanto se leva, não atributo do produto.
     "pacote", "pacotes",
+    # "quando tem croissant de novo?" (dono, 30/11/2026): pergunta QUANDO volta, não um atributo do produto.
+    "quando", "novo", "novamente", "volta", "voltam", "depois",
 })
 #: "Ele é doce?" sem o produto resolvido: de quem se fala a busca não sabe.
 #: Sem "esta": sem acento é o verbo ("está disponível?", "ainda está aí?"), não "esta aqui".
@@ -1127,6 +1131,33 @@ def _house_default(asked: str, items: list[dict]) -> dict | None:
         if any(_distinctive(str(word)) == wanted for word in marked.get(item.get("sku"), ()))
     ]
     return chosen[0] if len(chosen) == 1 else None
+
+
+#: O cliente pergunta QUANDO volta ("quando tem de novo?", "amanhã tem?", "volta quando?"). Só então a casa diz a
+#: próxima fornada: oferecer sem ser perguntado não faz sentido (dono, 30/11/2026).
+_ASKS_WHEN_RE = re.compile(r"\b(?:quando|volta\w*|de novo|novamente|amanha|depois)\b")
+
+
+def _unavailable_sentence(item: dict, act: Act, *, context, copy) -> str:
+    """"“Pain de Campagne” (R$ 22,00) está indisponível hoje." Sem artigo (o gênero erraria metade do cardápio) e
+    sem motivo (R2). A próxima fornada ("A próxima sai amanhã, 01/12.") só quando o cliente pergunta quando, e a
+    casa sabe qual é: dono, 30/11/2026, "Porque sugerir a proxima fornada? O cliente solicitou algo nesse
+    sentido? Se não, não faz sentido oferecer!!!"."""
+    from django.utils import timezone
+
+    from shopman.shop.policies.order_date_before_batch import batch_day_phrase
+
+    from . import tools as tools_module
+
+    name, price, sku = item.get("name", ""), item.get("price", ""), item.get("sku", "")
+    label = f"“{name}” ({price})" if price else f"“{name}”"
+    text = _fill(copy(ASKED_UNAVAILABLE_COPY_KEY) or "", item=label)
+    asks_when = bool(_ASKS_WHEN_RE.search(_fold(act.span)))
+    following = (tools_module.next_batch_day(context(act.span), sku, act.qty or 1, timezone.localdate())
+                 if sku and asks_when else None)
+    if following is not None and text:
+        text = " ".join((text, _fill(copy(CART_NEXT_BATCH_COPY_KEY) or "", day=batch_day_phrase(following))))
+    return text or tools_module.render_result("search_storefront", {"ok": True, "found": True, "items": [item]})
 
 
 def _off_sale_named(asked: str, *, channel_ref: str) -> dict | None:
@@ -1563,6 +1594,11 @@ def read_cart_item(act: Act, *, conversation, context, pick=None, said_before=No
     if _weak_match(act, conversation, items):
         return None  # nada do cardápio é o que o cliente citou: a parte segue para a busca, que diz
     exact = [i for i in items if _fold(i.get("name", "")) == _fold(query)]
+    if not exact and len(items) > 1:
+        # "pão de campanha" é o Pain de Campagne, o único que o pedido nomeia por inteiro (a mesma regra da
+        # pergunta no singular): o Campagne Passas & Castanhas, variante, não empata.
+        full = _named_in_full(items, query)
+        exact = [full] if full is not None else []
     in_talk = [] if exact else _in_conversation(query, items, conversation=conversation, context=context,
                                                 said_before=said_before, cart_skus=cart_skus)
     house = _house_default(query, items) if not exact and not in_talk and len(items) > 1 else None
@@ -2028,14 +2064,10 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
             said = _clip(_cited(asked, conversation))
             name = f"“{resting['name']}”"
             item = name if _fold(said) in _fold(resting["name"]) else f"{name} ({said})"
-            text = _fill(copy(NOT_FOR_SALE_COPY_KEY) or "", item=item)
-            memo: dict = {"focus": {"ref": resting["sku"], "name": resting["name"]}}
-            asks = False
-            if consult:
-                text, offered, asks = _offer_alternatives(text, resting["sku"], context=context, copy=copy,
-                                                          qty=act.qty or 1)
-                memo = offered or memo
-            return PartReply(act, text=text, memo=memo, keeps_question=asks,
+            # Sem alternativas: as da Loja para um item que saiu do cardápio vêm de fora da família dele (no ar,
+            # 30/11/2026, o folhado de maçã ganhou Jambon-Beurre e Pain Perdu). Só alternativa que faça sentido.
+            return PartReply(act, text=_fill(copy(NOT_FOR_SALE_COPY_KEY) or "", item=item),
+                             memo={"focus": {"ref": resting["sku"], "name": resting["name"]}},
                              tool_events=[{"name": "search_storefront", "input": {}, "ok": True}])
         reply = PartReply(act, tool_events=[{"name": "search_storefront", "input": {}, "ok": result.get("ok", True)}])
         sheet = (
@@ -2060,7 +2092,10 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
                 lead = _fill(copy(NOT_IN_MENU_COPY_KEY) or "", part=_clip(_cited(asked, conversation)))
                 reply.text = "\n".join(part for part in (lead, reply.text) if part)
             elif consult and not sheet and len(items) == 1 and not items[0].get("can_order"):
-                # "tem croissant?" e não tem: no lugar, o que a casa tem (as alternativas da Loja).
+                # "tem croissant?" e não tem: uma frase, não a ficha do cardápio ("“Pain de Campagne”: R$ 22,00.
+                # Indisponível" é rótulo cru; coordenação, 30/11/2026). "Indisponível", sem motivo (R2). Depois, a
+                # próxima fornada, quando a casa sabe, e no lugar, o que a casa tem (as alternativas da Loja).
+                reply.text = _unavailable_sentence(items[0], act, context=context, copy=copy)
                 reply.text, memo, asks = _offer_alternatives(
                     reply.text, items[0].get("sku", ""), context=context, copy=copy, qty=act.qty or 1,
                 )
@@ -2357,6 +2392,10 @@ def compose(run: Execution) -> str:
             for offer in run.team_offers:
                 text = text.replace(offer, "").strip()
         if reply.keeps_question and text:
+            if kept and not any(_same_block(kept, block) for block in blocks):
+                # Duas partes que perguntam: a de antes fica, no lugar dela (replay pago no ar, 30/11/2026: a
+                # segunda pergunta apagava a primeira parte, e o Pain de Campagne sumia da resposta).
+                blocks.append(kept)
             kept = text  # a confirmação que espera resposta vai para o fim
             continue
         if text and not any(_same_block(text, block) for block in blocks):

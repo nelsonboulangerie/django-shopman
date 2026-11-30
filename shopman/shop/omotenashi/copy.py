@@ -1723,6 +1723,11 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_NOT_FOR_SALE": {
         WILDCARD: {WILDCARD: CopyEntry(message="{item} não está à venda no momento.")},
     },
+    # O item pedido numa pergunta, no cardápio mas indisponível agora: frase de conversa, não a ficha do cardápio.
+    # Só "indisponível", sem motivo (R2 da tabela de regras da casa).
+    "CONCIERGE_ASKED_UNAVAILABLE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{item} está indisponível hoje.")},
+    },
     "CONCIERGE_LATE_REPLY": {
         WILDCARD: {WILDCARD: CopyEntry(message="Desculpe a demora para responder.")},
     },
