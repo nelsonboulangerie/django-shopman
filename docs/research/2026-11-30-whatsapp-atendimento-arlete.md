@@ -2,7 +2,9 @@
 
 Pedido do dono: "é necessário investigar a causa do problema!". Investigação só de
 leitura, no ManyChat (Caixa de Entrada, histórico das conversas e regra) e no código.
-Nada foi alterado, enviado, fechado ou atribuído.
+Nada foi alterado, fechado ou atribuído. A única escrita foi o teste dos tiques azuis,
+autorizado pelo dono, com duas mensagens do WhatsApp dele (seção "Teste dos tiques
+azuis").
 
 ## Conclusão
 
@@ -15,6 +17,12 @@ Maiara recebeu às 17h33 o mesmo Default Reply e a mesma regra e continuou **nã
 (última mensagem 15h05) e saiu sem responder a Arlete (última mensagem 15h32), que já
 esperava desde 15h02. A equipe respondeu depois: "Geralmente vamos abrindo por ordem
 de mensagens".
+
+**Os tiques azuis que a cliente viu não querem dizer que alguém leu.** Testado com o
+WhatsApp do dono: a mensagem fica com tiques azuis em segundos, sem ninguém abrir a
+conversa e sem a regra da Concierge rodar, enquanto a Caixa de Entrada do ManyChat
+segue mostrando a conversa como não lida. A cliente que espera vê "lida e ignorada"
+mesmo quando ninguém viu.
 
 **Grau de certeza:** alto para "não foi a Concierge"; médio para a causa operacional
 (o ManyChat não registra quem abriu a conversa nem quando, então a ausência é inferida
@@ -64,13 +72,12 @@ documentado no guia). Nenhum evento de conversa fechada, atribuição ou leitura
      lida"): a da Maiara continuou aberta e não lida depois da regra.
 
 2. **Alguma automação marca as mensagens como lidas no WhatsApp (tiques azuis):
-   não provada nem derrubada, e não é da Concierge.** O ManyChat não documenta quando
-   envia confirmação de leitura ao WhatsApp. Os candidatos são o Default Reply (que roda
-   em toda mensagem desde antes da Concierge, inclusive na conversa da Arlete de 27/11)
-   ou a abertura da conversa por alguém da equipe. A regra só faz uma Solicitação
-   externa, que não fala com o WhatsApp. Separar os dois exigiria um teste com o celular
-   do dono (mensagem, olhar os tiques antes de abrir a Caixa de Entrada), que só se faz
-   com a palavra dele.
+   confirmada, e não é a Concierge.** Ver "Teste dos tiques azuis" abaixo. O ManyChat
+   manda a confirmação de leitura ao WhatsApp assim que recebe a mensagem (com o
+   Default Reply rodando, como roda em toda mensagem desde antes da Concierge). Por
+   isso a Arlete viu as mensagens "abertas" às 15h51 sem que ninguém da equipe tivesse
+   aberto a conversa. Não dá para separar se é o recebimento em si ou o Default Reply
+   sem desligar o Default Reply, o que não foi feito.
 
 3. **Ordenação, filtro ou atribuição da Caixa de Entrada: contribui, não explica
    sozinho.**
@@ -119,9 +126,11 @@ chance de repetir:
 3. **Aviso de espera longa.** Hoje ninguém é avisado quando uma cliente passa de, por
    exemplo, 20 minutos sem resposta. Isso pode ser uma regra do ManyChat (notificar a
    equipe) ou um aviso nosso; é decisão de produto, não foi feito (#3790).
-4. **Tiques azuis:** se o dono autorizar, teste com o contato dele para saber se é o
-   Default Reply que marca como lida. Se for, a cliente vê "lida" sem ninguém ter lido,
-   o que piora a percepção de abandono; aí vale avaliar com o ManyChat (#3789).
+4. **Tiques azuis (testado):** a cliente vê "lida" sem ninguém ter lido, o que
+   piora a percepção de abandono. Não achei opção no ManyChat para não mandar a
+   confirmação de leitura; vale perguntar ao suporte do ManyChat (#3790). Enquanto
+   isso, o aviso automático de "grande volume" é o que a cliente tem; ele poderia
+   dizer que a mensagem chegou e ainda não foi vista pela equipe.
 
 A Concierge pode continuar observando: nada aqui pede desligá-la.
 
@@ -138,3 +147,26 @@ A Concierge pode continuar observando: nada aqui pede desligá-la.
 - Limites: o ManyChat não registra quem abriu uma conversa nem a ordenação usada por
   cada login; a ausência da equipe é inferida pelas respostas enviadas. A tabela da
   semana usa só conversas de WhatsApp com atividade desde 23/11 (87 contatos).
+
+## Teste dos tiques azuis (30/11, 18h19 e 18h20, autorizado pelo dono)
+
+Duas mensagens do WhatsApp do dono para o WhatsApp da loja ("Teste técnico do Pablo...
+Pode ignorar"). Ao mesmo tempo, leitura do estado da conversa na Caixa de Entrada do
+ManyChat pelo mesmo endpoint da tela, sem abrir a conversa.
+
+| | Mensagem 1 (18h19m47s) | Mensagem 2 (18h20m37s) |
+| --- | --- | --- |
+| Automações no ManyChat | Default Reply, troca de tag, regra da Concierge | só o Default Reply (a regra não disparou) |
+| Resposta enviada | sim: a Concierge respondeu ao dono (18h19m53s) e marcou `concierge_handoff=1` | nenhuma |
+| Tiques no WhatsApp do dono | azuis | cinza logo após o envio, **azuis em até 10 s** |
+| Conversa na Caixa de Entrada | não lida (`lc_thread_read=false`) | não lida (`lc_thread_read=false`), ninguém abriu |
+
+A mensagem 2 é a prova limpa: nada respondeu, a regra da Concierge não rodou, ninguém
+abriu a conversa, e os tiques ficaram azuis. A confirmação de leitura sai do lado do
+ManyChat no recebimento.
+
+Efeitos do teste que ficaram no ar, todos no contato do dono: a conversa dele aparece
+não lida na Caixa de Entrada com as duas mensagens de teste, e o campo
+`concierge_handoff` dele ficou em `1` (gravado pelo nosso servidor). A resposta da
+Concierge ao dono é coerente com a regra "a Concierge responde só ao dono"; a
+coordenação mediu 0 respostas a clientes.
