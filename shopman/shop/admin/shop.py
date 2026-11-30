@@ -974,7 +974,8 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         widget=UnfoldAdminDecimalFieldWidget,
         help_text=(
             "Diferença no fechamento que o gerente aceita sem alerta, em % do dinheiro que "
-            "entrou na gaveta no dia. Em branco = padrão (0,5%). Cada terminal pode ter a sua."
+            "entrou na gaveta no dia. Em branco = padrão (0%: vale o piso, R$ 2,00 fixos). "
+            "Cada terminal pode ter a sua."
         ),
     )
     fields["defaults_pos_cash_tolerance_min"] = forms.DecimalField(
@@ -984,7 +985,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         max_digits=8,
         decimal_places=2,
         widget=UnfoldAdminDecimalFieldWidget,
-        help_text="Piso da tolerância, para dia de pouco dinheiro. Em branco = padrão (R$ 2,00).",
+        help_text="Piso da tolerância. Com 0% acima, é a tolerância do dia. Em branco = padrão (R$ 2,00).",
     )
     fields["defaults_pos_cash_tolerance_max"] = forms.DecimalField(
         label="Tolerância máxima do caixa (R$)",
@@ -994,6 +995,21 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         decimal_places=2,
         widget=UnfoldAdminDecimalFieldWidget,
         help_text="Teto da tolerância, para dia de muito dinheiro. Em branco = padrão (R$ 20,00).",
+    )
+    fields["defaults_pos_cash_difference_audience"] = forms.ChoiceField(
+        label="Quem vê a diferença do caixa",
+        required=False,
+        choices=(
+            ("owner", "Só o dono"),
+            ("owner_and_closers", "O dono e quem fecha o dia (gerência)"),
+        ),
+        initial="owner",
+        help_text=(
+            "A diferença de cada turno fechado (contado menos esperado) e o veredito da "
+            "tolerância, no Fim do dia do PDV. O padrão é só o dono (decisão de 30/11/2026): "
+            "a gerência fecha às cegas e não confere. Soma de turnos, período e ranking "
+            "seguem só com o dono, qualquer que seja a escolha."
+        ),
     )
     fields["defaults_running_low_percent"] = forms.IntegerField(
         label="Avisar que está acabando (%)",
@@ -1814,6 +1830,13 @@ class ShopForm(forms.ModelForm):
                 if isinstance(tolerance.get(key), int):
                     self.fields[field_name].initial = Decimal(int(tolerance[key])) / 100
 
+        if self._has("defaults_pos_cash_difference_audience"):
+            pos_cfg = defaults.get("pos") if isinstance(defaults.get("pos"), dict) else {}
+            audience = pos_cfg.get("cash_difference_audience")
+            self.fields["defaults_pos_cash_difference_audience"].initial = (
+                audience if audience in ("owner", "owner_and_closers") else "owner"
+            )
+
         if self._has("defaults_running_low_percent"):
             from shopman.shop.services import running_low
 
@@ -2419,11 +2442,12 @@ class ShopForm(forms.ModelForm):
             or self._has("defaults_pos_fiscal_toggle")
             or self._has("defaults_pos_late_fiscal_emission_days")
             or self._has("defaults_pos_cash_tolerance_percent")
+            or self._has("defaults_pos_cash_difference_audience")
         ):
             pos_cfg = defaults.get("pos") if isinstance(defaults.get("pos"), dict) else {}
             pos_cfg = dict(pos_cfg)
             if self._has("defaults_pos_cash_tolerance_percent"):
-                # Campo vazio = vale o padrão do dono (0,5%, R$ 2, R$ 20), lido em
+                # Campo vazio = vale o padrão do dono (0%, R$ 2, R$ 20: R$ 2,00 fixos), lido em
                 # ``backstage/services/cash_tolerance.py``. Só grava o que foi dito.
                 tolerance = {}
                 percent = self.cleaned_data.get("defaults_pos_cash_tolerance_percent")
@@ -2440,6 +2464,13 @@ class ShopForm(forms.ModelForm):
                     pos_cfg["cash_tolerance"] = tolerance
                 else:
                     pos_cfg.pop("cash_tolerance", None)
+            if self._has("defaults_pos_cash_difference_audience"):
+                # Ausente = só o dono (o padrão); só grava a escolha que o abre.
+                audience = self.cleaned_data.get("defaults_pos_cash_difference_audience") or "owner"
+                if audience == "owner":
+                    pos_cfg.pop("cash_difference_audience", None)
+                else:
+                    pos_cfg["cash_difference_audience"] = audience
             if self._has("defaults_pos_discount_approval_threshold_q"):
                 threshold = self.cleaned_data.get("defaults_pos_discount_approval_threshold_q")
                 if threshold is None:
@@ -3097,6 +3128,7 @@ _POS_FIELDSETS = (
                 "defaults_running_low_percent",
                 "defaults_pos_cash_tolerance_percent",
                 ("defaults_pos_cash_tolerance_min", "defaults_pos_cash_tolerance_max"),
+                "defaults_pos_cash_difference_audience",
             ),
             "description": (
                 "Políticas do balcão. O limite de aprovação vale para descontos "
@@ -3104,7 +3136,8 @@ _POS_FIELDSETS = (
                 "A emissão de NFC-e só aparece se ligada aqui E com o Focus configurado. "
                 "A emissão avulsa (nota de venda que não a pediu) sempre exige o gerente. "
                 "A tolerância do caixa decide o que vira alerta no fechamento; o operador nunca "
-                "vê o veredito (fechamento cego), só o relatório do turno."
+                "vê o veredito (fechamento cego). Quem vê a diferença e o veredito de cada "
+                "turno fechado é escolha daqui; o padrão é só o dono."
             ),
         },
     ),

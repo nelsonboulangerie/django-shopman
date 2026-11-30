@@ -152,6 +152,42 @@ def can_audit_cash(user) -> bool:
     return is_superuser(user) or user.has_perm(CASH_AUDIT_PERMISSION)
 
 
+#: Quem vê a diferença e o veredito de cada turno fechado, no Fim do dia do PDV
+#: (``Shop.defaults["pos"]["cash_difference_audience"]``, no Admin da loja).
+CASH_DIFFERENCE_AUDIENCES = ("owner", "owner_and_closers")
+
+
+def cash_difference_audience() -> str:
+    """A escolha da loja; ausente ou ilegível vale ``owner`` (decisão do dono, 30/11/2026)."""
+    try:
+        from shopman.shop.models import Shop
+
+        shop = Shop.load()
+        defaults = (getattr(shop, "defaults", None) or {}) if shop else {}
+        pos_cfg = defaults.get("pos") if isinstance(defaults, dict) else None
+        value = pos_cfg.get("cash_difference_audience") if isinstance(pos_cfg, dict) else None
+    except Exception:
+        logger.debug("cash_difference_audience_lookup_failed", exc_info=True)
+        return "owner"
+    return value if value in CASH_DIFFERENCE_AUDIENCES else "owner"
+
+
+def can_see_cash_difference(user) -> bool:
+    """Quem lê a diferença e o veredito de UM turno já fechado (Fim do dia do PDV).
+
+    Decisão do dono (30/11/2026): "Fechamento às cegas, no nosso caso, é transparente
+    APENAS para o dono [...] Deve ser configuravel". O dono é quem audita o caixa
+    (``can_audit_cash``) e vê sempre. A gerência (``can_close_day``) só vê quando a
+    loja escolheu ``owner_and_closers`` no Admin. Soma, período e ranking não passam
+    por aqui: seguem com ``can_audit_cash``.
+    """
+    if user is None:
+        return False
+    if can_audit_cash(user):
+        return True
+    return cash_difference_audience() == "owner_and_closers" and can_close_day(user)
+
+
 def can_operate_kds(user) -> bool:
     return is_superuser(user) or user.has_perm("backstage.operate_kds")
 

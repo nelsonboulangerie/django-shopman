@@ -7,9 +7,9 @@ com as chaves do que a tela mostrou (``acknowledged_pending``). O que aparecer
 depois da última leitura da tela volta como 409 ``cash_close_pending``.
 
 Depois do fechamento, o fechamento do dia (``build_day_closing``) mostra por turno
-o que o livro mediu e que costuma explicar diferença na gaveta. A diferença em si
-só para quem audita (``cashman.audit_shift``): a Caixa continua sem ver o esperado,
-e a gerência, que pode corrigir a contagem, também.
+o que o livro mediu e que costuma explicar diferença na gaveta. A diferença e o
+veredito da tolerância vêm juntos e só para quem a loja deixa ver (padrão: só o
+dono, decisão de 30/11/2026): a Caixa e a gerência fecham às cegas e não conferem.
 """
 
 from __future__ import annotations
@@ -163,7 +163,10 @@ class ClosePendenciesTests(_Base):
 
 class DayClosingCashReviewTests(_Base):
     def _close(self, amount="100,00"):
-        pos_service.close_cash_shift(actor_user=self.joyce, closing_amount_raw=amount)
+        # O veredito da tolerância nasce no ``shift_closed``, que o pacote manda no
+        # ``on_commit``: o teste roda os callbacks como a transação real rodaria.
+        with self.captureOnCommitCallbacks(execute=True):
+            pos_service.close_cash_shift(actor_user=self.joyce, closing_amount_raw=amount)
 
     def test_turno_fechado_aparece_com_quem_fechou(self):
         self._close()
@@ -220,13 +223,47 @@ class DayClosingCashReviewTests(_Base):
 
         self.assertEqual(review.difference_display, "")
 
-    def test_quem_audita_ve_a_diferenca_do_turno(self):
-        auditor = _grant(User.objects.create_user("dono", password="x", is_staff=True), Shift, "audit_shift")
+    def _dono(self):
+        return _grant(User.objects.create_user("dono", password="x", is_staff=True), Shift, "audit_shift")
+
+    def test_o_dono_ve_a_diferenca_e_o_veredito_juntos(self):
+        dono = self._dono()
         self._close("80,00")
 
-        review = build_day_closing(operator=auditor).cash_review[0]
+        review = build_day_closing(operator=dono).cash_review[0]
 
         self.assertEqual(review.difference_display, "-R$ 20,00")
+        self.assertEqual(review.verdict, "outside")
+        self.assertEqual(review.verdict_display, "Fora da tolerância de R$ 2,00")
+
+    def test_dentro_da_tolerancia(self):
+        dono = self._dono()
+        self._close("101,50")
+
+        review = build_day_closing(operator=dono).cash_review[0]
+
+        self.assertEqual(review.difference_display, "+R$ 1,50")
+        self.assertEqual((review.verdict, review.verdict_display), ("within", "Dentro da tolerância de R$ 2,00"))
+
+    def test_a_gerencia_nao_ve_nem_o_veredito_por_padrao(self):
+        self._close("80,00")
+
+        review = build_day_closing(operator=self.joyce).cash_review[0]
+
+        self.assertEqual((review.difference_display, review.verdict, review.verdict_display), ("", "", ""))
+
+    def test_a_loja_pode_abrir_para_quem_fecha_o_dia(self):
+        shop = Shop.objects.get()
+        shop.defaults = {"pos": {"cash_difference_audience": "owner_and_closers"}}
+        shop.save(update_fields=["defaults"])
+        self._close("80,00")
+
+        joyce = build_day_closing(operator=self.joyce).cash_review[0]
+        fran = build_day_closing(operator=self.fran).cash_review[0]
+
+        self.assertEqual((joyce.difference_display, joyce.verdict), ("-R$ 20,00", "outside"))
+        # Quem não fecha o dia segue sem ver, qualquer que seja a escolha.
+        self.assertEqual((fran.difference_display, fran.verdict), ("", ""))
 
     def test_api_do_fechamento_do_dia_nao_manda_a_diferenca_a_gerencia(self):
         self._close("80,00")

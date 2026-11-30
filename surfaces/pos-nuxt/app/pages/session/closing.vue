@@ -1090,8 +1090,9 @@ const discrepancyColumns = [
               </NuxtCard>
               <!-- O que pode explicar diferença na gaveta (WP-E11): por turno fechado
                    hoje, o que o livro mediu, um registro por linha com o valor dele.
-                   A diferença em si só aparece para quem audita (o servidor manda
-                   vazio para o resto): a gerência fecha e pode corrigir a contagem. -->
+                   A diferença e o veredito da tolerância vêm juntos, e só para quem a
+                   loja deixa ver (padrão: só o dono, 30/11/2026); para a gerência o
+                   servidor manda vazio: ela fecha às cegas e não confere. -->
               <NuxtCard v-if="cashReview.length" class="md:col-span-2" data-closing-cash-review>
                 <div class="grid content-start gap-3">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:search-check" class="size-3.5" />O que pode explicar diferença na gaveta</p>
@@ -1103,7 +1104,11 @@ const discrepancyColumns = [
                   >
                     <p class="op-body font-medium">{{ shiftReviewHeading(shiftReview) }}</p>
                     <p v-if="shiftReview.difference_display" class="op-body tnum" data-closing-cash-difference>
-                      Diferença: {{ shiftReview.difference_display }}
+                      Diferença: {{ shiftReview.difference_display }}<template v-if="shiftReview.verdict_display">.
+                        <span
+                          :class="shiftReview.verdict === 'outside' ? 'text-error' : 'text-success'"
+                          :data-closing-cash-verdict="shiftReview.verdict"
+                        >{{ shiftReview.verdict_display }}</span></template>
                     </p>
                     <ul v-if="shiftReview.causes.length" class="grid gap-1 op-body">
                       <li

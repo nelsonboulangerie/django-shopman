@@ -128,8 +128,12 @@ export interface ClosingShiftCashReview {
   /** "Fechado às 19:02 por joyce" */
   closed_display: string;
   causes: ClosingCashCause[];
-  /** Contado menos esperado, só para quem audita; "" para o resto. */
+  /** Contado menos esperado, só para quem a loja deixa ver (padrão: o dono); "" para o resto. */
   difference_display?: string;
+  /** O veredito da tolerância, junto da diferença: "within" · "outside" · "". */
+  verdict?: "within" | "outside" | "" | string;
+  /** "Dentro da tolerância de R$ 2,00" */
+  verdict_display?: string;
 }
 
 /** Algo estranho que o sistema notou no dia e ninguém explicou (`OperationEpisode`). */

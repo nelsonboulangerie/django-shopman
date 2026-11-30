@@ -305,7 +305,16 @@ def test_bi_nao_conta_abertura_por_venda_como_abertura_sem_venda(shift, operator
 
 
 def test_regua_padrao_do_dono():
+    """D-044 (30/11/2026): R$ 2,00 fixos, em qualquer dia."""
     policy = cash_tolerance.TolerancePolicy()
+    assert policy.tolerance_q(0) == 200
+    assert policy.tolerance_q(100_000) == 200
+    assert policy.tolerance_q(10_000_000) == 200
+
+
+def test_regua_calibrada_volta_a_ser_proporcional():
+    """Quem calibra no Admin tem a régua de 04/10: % do dia entre piso e teto."""
+    policy = cash_tolerance.TolerancePolicy(percent=Decimal("0.5"))
     assert policy.tolerance_q(0) == 200  # piso R$ 2
     assert policy.tolerance_q(100_000) == 500  # 0,5% de R$ 1.000
     assert policy.tolerance_q(10_000_000) == 2000  # teto R$ 20
@@ -333,11 +342,11 @@ def test_valor_ilegivel_nao_desliga_a_regua(shift):
 def test_fechamento_dentro_da_tolerancia_so_registra(shift, operator, django_capture_on_commit_callbacks):
     _cash_sale(shift, operator, cash_q=100_000, change_q=0)
     with django_capture_on_commit_callbacks(execute=True):
-        cash.close_shift(shift, counted_q=10000 + 100_000 - 300, actor=operator)
+        cash.close_shift(shift, counted_q=10000 + 100_000 - 150, actor=operator)
 
     note = Entry.objects.get(shift=shift, kind=Entry.Kind.NOTE, payload__event="cash_tolerance")
     assert note.payload["within"] is True
-    assert note.payload["tolerance_q"] == 500
+    assert note.payload["tolerance_q"] == 200
     assert not OperatorAlert.objects.filter(type="cash_out_of_tolerance").exists()
 
 
