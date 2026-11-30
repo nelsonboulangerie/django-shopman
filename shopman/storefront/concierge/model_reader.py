@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 PURPOSE = "intents"
 READ_TIMEOUT_S = 8.0
+READ_RETRIES = 1
 MAX_ACTS = 6
 MAX_QTY = 999
 READER = Producer(name="concierge-model-reader", version="1")
@@ -598,7 +599,9 @@ def build_client():
     from shopman.shop import ai
 
     try:
-        client, model = ai.anthropic_client(PURPOSE, timeout=READ_TIMEOUT_S, max_retries=0)
+        # Uma tentativa a mais (bateria paga no ar, 30/11/2026): um timeout isolado do provedor (8,9 s) jogava a
+        # leitura na regra local. O SDK só repete o que é passageiro (tempo, conexão, 429, 5xx).
+        client, model = ai.anthropic_client(PURPOSE, timeout=READ_TIMEOUT_S, max_retries=READ_RETRIES)
     except ai.AINotConfigured as exc:
         logger.info("concierge.model_reader.no_client code=%s", getattr(exc, "code", ""))
         return None, ""

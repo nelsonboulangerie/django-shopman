@@ -31,7 +31,9 @@ from datetime import date, timedelta
 #: O produto esperado, pelo nome no catálogo (dobrado: sem acento, minúsculo).
 #: O "pão de campanha" é, no cardápio, o "Pain de Campagne": a busca não acha "campanha" (#3484), então a bateria
 #: pede pelo nome do cardápio. O produto que o cardápio do ar não tem pula o caso (``sem_produto``).
-C, P, B, CA, PF, S = "croissant", "pain au chocolat", "baguete", "campagne", "pao frances", "sonho"
+# "baguete" sozinha é a Baguette de Tradition (dono, 30/11/2026: "Sim, Tradition"): a casa tem várias, e a que
+# o cliente quer quando não diz qual é esta. A bateria espera o nome dela.
+C, P, B, CA, PF, S = "croissant", "pain au chocolat", "baguette de tradition", "campagne", "pao frances", "sonho"
 
 
 @dataclass(frozen=True)
