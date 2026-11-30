@@ -5,8 +5,25 @@ import { createServer } from "node:http";
 const name = process.env.FAKE_NAME || "fake";
 let openSse = 0;
 
+// Como o Nitro com `app.baseURL`: montado num caminho, só responde sob ele (e a rota
+// vê o caminho sem o prefixo). Sem base, a raiz.
+const base = (process.env.NUXT_APP_BASE_URL || "/").replace(/\/$/, "");
+
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://x");
+  if (base) {
+    if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) {
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end(`fora de ${base}`);
+      return;
+    }
+    url.pathname = url.pathname.slice(base.length) || "/";
+  }
+  if (url.pathname === "/where") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ app: name, base: process.env.NUXT_APP_BASE_URL || null, url: req.url, host: req.headers.host }));
+    return;
+  }
   if (url.pathname === "/health/live") {
     if (process.env.FAKE_HTML_HEALTH === "1") {
       // Como um app com rota catch-all: 200, mas página.

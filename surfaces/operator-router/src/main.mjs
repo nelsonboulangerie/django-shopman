@@ -73,6 +73,8 @@ export function main(env = process.env) {
     group: config.group,
     apps: config.apps,
     byHost: config.byHost,
+    suiteHosts: config.suiteHosts,
+    entryId: config.entryId,
     supervisor,
     healthCacheMs: config.healthCacheMs,
     healthTimeoutMs: config.healthTimeoutMs,
@@ -81,7 +83,8 @@ export function main(env = process.env) {
   log("boot", {
     group: config.group,
     port: config.listenPort,
-    apps: config.apps.map((app) => ({ id: app.id, port: app.port, hosts: app.hosts, ready: app.readyPath })),
+    apps: config.apps.map((app) => ({ id: app.id, port: app.port, hosts: app.hosts, path: app.path, ready: app.readyPath })),
+    suiteHosts: config.suiteHosts,
   });
   supervisor.start();
   router.server.listen(config.listenPort, config.listenHost);
