@@ -120,7 +120,9 @@ def test_m2117_with_the_bread_sold_out_answers_both_parts(conversation, outbox, 
     reply = _ask(conversation, outbox, monkeypatch, said, [
         ("greet", "Boa tarde Tudo bem?", ""), (ASK, "Ainda tem pão champagne e folhado de maçã?", "pão champagne"),
     ])
-    assert "“Pain de Campagne”" in reply and "Indisponível" in reply, reply  # o pão, que sumia
+    # o pão, que sumia, numa frase de conversa e não na ficha do cardápio (coordenação, 30/11/2026)
+    assert "“Pain de Campagne” (R$ 12,00) está indisponível hoje." in reply, reply
+    assert ": R$ 12,00. Indisponível" not in reply, reply
     assert "“Chausson” (folhado de maçã) não está à venda no momento." in reply, reply
     assert "CN" not in asked_for_alternatives, reply  # ao fora de venda, nada de alternativa de outra família
     assert "Campagne Redondo" not in reply and "Não encontrei" not in reply, reply
@@ -191,3 +193,15 @@ def test_the_full_name_wins_over_a_sold_out_variant_in_the_bag_reading(conversat
                                                      qty=1), conversation=conversation, context=context,
                                          said_before=(), cart_skus=())
     assert [item["sku"] for item in reading.items] == ["CPG"]
+
+
+@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
+def test_a_sold_out_item_asked_about_gets_a_sentence_not_the_menu_label(conversation, outbox, house, monkeypatch,
+                                                                        asked_for_alternatives):
+    """"tem croissant?" esgotado: a frase, sem motivo (R2), e depois as alternativas. Nada de "acabou"."""
+    _listed("PERDU", "Pain Perdu", stock="10")
+    _sold_out("CRO")
+    reply = _ask(conversation, outbox, monkeypatch, "tem croissant?", [(ASK, "tem croissant?", "croissant")])
+    assert reply.startswith("“Croissant” (R$ 12,00) está indisponível hoje."), reply
+    assert "No lugar, posso oferecer Pain Perdu" in reply and reply.rstrip().endswith("Quer algum?"), reply
+    assert "acabou" not in reply.lower() and ": R$ 12,00. Indisponível" not in reply, reply

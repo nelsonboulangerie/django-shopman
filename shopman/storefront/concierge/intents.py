@@ -123,6 +123,8 @@ COMPLAINT_HEARD_COPY_KEY = "CONCIERGE_COMPLAINT_HEARD"
 NOT_IN_MENU_COPY_KEY = "CONCIERGE_NOT_IN_MENU"
 #: O produto da casa que existe mas não está à venda (despublicado, ou fora do canal): nunca "não encontrei".
 NOT_FOR_SALE_COPY_KEY = "CONCIERGE_NOT_FOR_SALE"
+#: O item pedido numa pergunta, no cardápio mas indisponível agora: frase, não a linha do cardápio.
+ASKED_UNAVAILABLE_COPY_KEY = "CONCIERGE_ASKED_UNAVAILABLE"
 ALTERNATIVES_COPY_KEY = "CONCIERGE_ALTERNATIVES"
 #: Quantas alternativas a casa oferece no lugar do indisponível (uma frase de WhatsApp, não um cardápio).
 MAX_ALTERNATIVES = 3
@@ -1129,6 +1131,24 @@ def _house_default(asked: str, items: list[dict]) -> dict | None:
     return chosen[0] if len(chosen) == 1 else None
 
 
+def _unavailable_sentence(item: dict, act: Act, *, context, copy) -> str:
+    """"“Pain de Campagne” (R$ 22,00) está indisponível hoje. A próxima sai amanhã, 01/12." Sem artigo (o gênero
+    erraria metade do cardápio) e sem motivo (R2). A próxima fornada só quando a casa sabe qual é."""
+    from django.utils import timezone
+
+    from shopman.shop.policies.order_date_before_batch import batch_day_phrase
+
+    from . import tools as tools_module
+
+    name, price, sku = item.get("name", ""), item.get("price", ""), item.get("sku", "")
+    label = f"“{name}” ({price})" if price else f"“{name}”"
+    text = _fill(copy(ASKED_UNAVAILABLE_COPY_KEY) or "", item=label)
+    following = tools_module.next_batch_day(context(act.span), sku, act.qty or 1, timezone.localdate()) if sku else None
+    if following is not None and text:
+        text = " ".join((text, _fill(copy(CART_NEXT_BATCH_COPY_KEY) or "", day=batch_day_phrase(following))))
+    return text or tools_module.render_result("search_storefront", {"ok": True, "found": True, "items": [item]})
+
+
 def _off_sale_named(asked: str, *, channel_ref: str) -> dict | None:
     """O produto da casa que o cliente nomeia e que NÃO está à venda no canal (despublicado, ou fora da
     listagem): ``{"sku", "name"}``, ou ``None`` quando a casa não tem nenhum, ou tem mais de um.
@@ -2061,7 +2081,10 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
                 lead = _fill(copy(NOT_IN_MENU_COPY_KEY) or "", part=_clip(_cited(asked, conversation)))
                 reply.text = "\n".join(part for part in (lead, reply.text) if part)
             elif consult and not sheet and len(items) == 1 and not items[0].get("can_order"):
-                # "tem croissant?" e não tem: no lugar, o que a casa tem (as alternativas da Loja).
+                # "tem croissant?" e não tem: uma frase, não a ficha do cardápio ("“Pain de Campagne”: R$ 22,00.
+                # Indisponível" é rótulo cru; coordenação, 30/11/2026). "Indisponível", sem motivo (R2). Depois, a
+                # próxima fornada, quando a casa sabe, e no lugar, o que a casa tem (as alternativas da Loja).
+                reply.text = _unavailable_sentence(items[0], act, context=context, copy=copy)
                 reply.text, memo, asks = _offer_alternatives(
                     reply.text, items[0].get("sku", ""), context=context, copy=copy, qty=act.qty or 1,
                 )
