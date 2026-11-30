@@ -174,6 +174,11 @@
 - [`production-irrepressible-excellence-execution/codex-production-prod016-print-proof-20260914.md`](production-irrepressible-excellence-execution/codex-production-prod016-print-proof-20260914.md)
 - [`production-irrepressible-excellence-execution/codex-production-qc-correction-20260910.md`](production-irrepressible-excellence-execution/codex-production-qc-correction-20260910.md)
 
+## shopman-central/
+
+- [`shopman-central/PROMPT.md`](shopman-central/PROMPT.md)
+- [`shopman-central/Shopman-enderecos-e-identidade.md`](shopman-central/Shopman-enderecos-e-identidade.md)
+
 ## suite-ux-v2/
 
 - [`suite-ux-v2/fontes/README.md`](suite-ux-v2/fontes/README.md)
