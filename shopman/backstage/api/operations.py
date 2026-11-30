@@ -2452,9 +2452,10 @@ def _blind_closing_data(closing) -> dict:
     descobrir (disponível por SKU, total, produzido no dia); a `classification`
     fica, porque é o que diz ao operador o destino da sobra. Depois do registro
     a contagem já foi feita e o quadro volta inteiro. Dinheiro (esperado,
-    diferença, mix de meios) só passa por aqui para quem audita: a diferença de
-    cada turno (``cash_review[].difference_display``) sai vazia sem
-    ``cashman.audit_shift``; as causas prováveis são registros um a um.
+    diferença, mix de meios) só passa por aqui para quem a loja deixa ver: a
+    diferença e o veredito de cada turno fechado (``cash_review[]``) saem vazios
+    sem ``can_see_cash_difference`` (padrão: só o dono, 30/11/2026); as causas
+    prováveis são registros um a um.
     """
     data = projection_data(closing)
     if closing.already_closed:
@@ -2474,7 +2475,7 @@ class DayClosingView(APIView):
     def get(self, request):
         from dataclasses import replace
 
-        # O operador decide só se a diferença de cada turno aparece (quem audita).
+        # O operador decide só se a diferença e o veredito aparecem (quem a loja deixa).
         closing = build_day_closing(operator=request.user)
         # "Admin · gerência" (v4): quem fecha, no chip do cabeçalho do corredor. O
         # fechamento é ritual da gerência (esta mesma permissão).

@@ -1213,3 +1213,32 @@ recomendava:
 para preferência de quem está diante da tela (filtro, aba lembrada, seção recolhida).
 
 **Fonte.** Conversa de 23/11/2026; PR #3367.
+
+## D-044 · PDV: a diferença do caixa é só do dono, e o teto da tolerância cai para R$ 10
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
+
+**Decisão do dono**, respondendo à #3759 (WP-E11, #3765, DEV-2026-102), trazida pela coordenação:
+
+> "Fechamento às cegas, no nosso caso, é transparente APENAS para o dono OK. Gerente não vê,
+> não confere. [...] Só o dono vê esse tipo de coisa, por enquanto. Deve ser configuravel,
+> flexivel.. um dia poderemos alterar essa regra"
+
+E, sobre a tolerância, depois de reabrir a questão e comparar com a régua de 04/10: *"0,5%,
+teto R$ 10"*.
+
+1. **Quem vê.** A diferença de cada turno fechado e o veredito da tolerância aparecem juntos, e
+   só para o dono (`cashman.audit_shift`). A gerente não vê e não confere, nem depois de fechar.
+   É configuração da loja no Admin (`Shop.defaults["pos"]["cash_difference_audience"]`, "Quem vê
+   a diferença do caixa"): padrão "Só o dono"; a outra opção abre para quem fecha o dia. Soma,
+   período e ranking seguem só com o dono, qualquer que seja a escolha.
+2. **Tolerância.** Fica a régua de 04/10 (`Shop.defaults["pos"]["cash_tolerance"]`, em centavos):
+   0,5% do dinheiro do dia, com piso de R$ 2 (`min_q = 200`). **O teto padrão cai de R$ 20 para
+   R$ 10** (`max_q = 1000`). Os três números seguem editáveis no Admin.
+3. **Aprender o desvio saudável.** Não agora: issue `ficou-de-fora` #3785 (lembrando que hoje as
+   moedas não são contadas).
+
+**Atualiza** a decisão de 04/10/2026 (teto de R$ 20) e substitui a instrução de 30/11 de que a
+gerente veria a diferença (#3783, fechado sem merge).
+
+**Fonte.** Conversa de 30/11/2026, trazida pela coordenação.

@@ -194,10 +194,15 @@ class ShiftCashReviewProjection:
     terminal_label: str
     closed_display: str  # "Fechado às 19:02 por joyce"
     causes: tuple[CashCauseProjection, ...]
-    # Contado menos esperado, SÓ para quem audita (``cashman.audit_shift``). Para
-    # o resto, vazio: a gerência fecha e pode corrigir a contagem, e quem corrige
-    # não pode ler o gabarito (ver ``permissions.can_audit_cash``).
+    # Contado menos esperado e o veredito da tolerância, JUNTOS e só para quem a
+    # loja deixa (``permissions.can_see_cash_difference``; padrão: só o dono,
+    # decisão de 30/11/2026). Para o resto, vazios: a gerência fecha às cegas e
+    # não confere, nem depois de fechar.
     difference_display: str = ""
+    #: ``within`` · ``outside`` · "" (sem veredito gravado ou sem permissão). O
+    #: veredito é o que ``services/cash_tolerance`` gravou no livro ao fechar.
+    verdict: str = ""
+    verdict_display: str = ""  # "Dentro da tolerância de R$ 2,00"
 
 
 @dataclass(frozen=True)
@@ -242,8 +247,8 @@ class DayClosingProjection:
 def build_day_closing(*, operator=None) -> DayClosingProjection:
     """Build the day closing projection for today.
 
-    ``operator`` decide só uma coisa: se a diferença de cada turno aparece
-    (``can_audit_cash``). Sem ele, nunca aparece.
+    ``operator`` decide só uma coisa: se a diferença e o veredito de cada turno
+    aparecem (``can_see_cash_difference``). Sem ele, nunca aparecem.
     """
     today = timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
@@ -305,13 +310,13 @@ def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjecti
     """
     from datetime import datetime, time
 
-    from shopman.backstage.permissions import can_audit_cash
+    from shopman.backstage.permissions import can_see_cash_difference
 
     try:
         from shopman.cashman.models import Shift
 
         start = timezone.make_aware(datetime.combine(today, time.min))
-        audita = bool(operator is not None and can_audit_cash(operator))
+        audita = bool(operator is not None and can_see_cash_difference(operator))
         shifts = (
             Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__gte=start)
             .select_related("terminal")
@@ -336,11 +341,13 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         closed_display += f" por {closer}"
 
     difference_display = ""
+    verdict = verdict_display = ""
     if audita:
         diff = cash.difference(shift)
         if diff is not None:
             sign = "+" if diff > 0 else ("-" if diff < 0 else "")
             difference_display = f"{sign}R$ {format_money(abs(diff))}"
+        verdict, verdict_display = _tolerance_verdict(entries)
 
     return ShiftCashReviewProjection(
         shift_id=shift.pk,
@@ -348,7 +355,30 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         closed_display=closed_display,
         causes=tuple(_shift_causes(shift, entries)),
         difference_display=difference_display,
+        verdict=verdict,
+        verdict_display=verdict_display,
     )
+
+
+def _tolerance_verdict(entries) -> tuple[str, str]:
+    """O último veredito gravado no livro do turno (``cash_tolerance``), ou vazio.
+
+    O último vale: a correção da contagem refaz o veredito, e a nota antiga fica
+    como história (``services/cash_tolerance.record_verdict``).
+    """
+    from shopman.backstage.services.cash_tolerance import TOLERANCE_EVENT
+
+    note = None
+    for entry in entries:
+        if (entry.payload or {}).get("event") == TOLERANCE_EVENT:
+            note = entry
+    if note is None:
+        return "", ""
+    payload = note.payload or {}
+    tolerance = _money(int(payload.get("tolerance_q") or 0))
+    if payload.get("within"):
+        return "within", f"Dentro da tolerância de {tolerance}"
+    return "outside", f"Fora da tolerância de {tolerance}"
 
 
 def _money(value_q: int) -> str:

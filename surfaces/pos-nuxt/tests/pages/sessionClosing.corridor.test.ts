@@ -109,7 +109,7 @@ describe("Fim do dia em corredor", () => {
     expect(page.find("[data-closing-seal]").text()).toContain("Fechar o dia 03/10");
   });
 
-  it("o resumo lê o turno fechado com as causas prováveis, sem a diferença para quem não audita (WP-E11)", async () => {
+  it("o resumo lê o turno fechado com as causas prováveis; sem diferença nem veredito para quem a loja não deixa ver", async () => {
     const page = await openScreen(projection({
       cash_review: [{
         shift_id: 3,
@@ -134,14 +134,16 @@ describe("Fim do dia em corredor", () => {
       "Gaveta aberta sem venda: Às 15:20 por fran: conferir troco.",
     ]);
     expect(review.find("[data-closing-cash-difference]").exists()).toBe(false);
+    expect(review.find("[data-closing-cash-verdict]").exists()).toBe(false);
     page.unmount();
   });
 
-  it("quem audita lê a diferença do turno; turno sem causa diz que o livro não mostra nada", async () => {
+  it("o dono lê a diferença e o veredito juntos; turno sem causa diz que o livro não mostra nada", async () => {
     const page = await openScreen(projection({
       cash_review: [{
         shift_id: 4, terminal_label: "PDV principal", closed_display: "Fechado às 19:02 por dono",
         causes: [], difference_display: "-R$ 20,00",
+        verdict: "outside", verdict_display: "Fora da tolerância de R$ 2,00",
       }],
     }));
     const [bag, cro] = page.findAll("input[data-count-input]");
@@ -150,7 +152,8 @@ describe("Fim do dia em corredor", () => {
     await page.find("[data-closing-review]").trigger("click");
 
     const review = page.find("[data-closing-cash-review]");
-    expect(review.find("[data-closing-cash-difference]").text()).toBe("Diferença: -R$ 20,00");
+    expect(review.find("[data-closing-cash-difference]").text().replace(/\s+/g, " ")).toBe("Diferença: -R$ 20,00. Fora da tolerância de R$ 2,00");
+    expect(review.find('[data-closing-cash-verdict="outside"]').exists()).toBe(true);
     expect(review.text()).toContain("Nada no livro deste turno que costume explicar diferença.");
     page.unmount();
   });
