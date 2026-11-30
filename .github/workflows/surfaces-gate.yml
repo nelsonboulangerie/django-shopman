@@ -76,10 +76,19 @@ jobs:
       pwa: ${{ steps.matrix.outputs.pwa }}
       audit: ${{ steps.matrix.outputs.audit }}
       browser_runner: ${{ steps.browser-runner.outputs.runner }}
+      valid: ${{ steps.validate.outcome }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # Contrato reprovado NÃO pode sumir com os checks obrigatórios (#3752): antes,
+      # a validação vermelha matava o job antes de gerar a matriz, o `app-quality`
+      # virava um job pulado de nome não expandido, e os 10 contextos obrigatórios
+      # ficavam AUSENTES (o auto-merge esperava para sempre, sem erro). Agora a
+      # matriz sai mesmo assim, este job reprova no último passo, e cada perna do
+      # `app-quality` reprova com o motivo.
       - name: Validar manifestos, capabilities e exceções
+        id: validate
+        continue-on-error: true
         run: node scripts/surface_contract.mjs validate
       # Piloto DEV-2026-098 (plano §9.3): os apps de NAVEGADOR em `CI_BROWSER_SURFACES`
       # vão para `CI_BROWSER_RUNNER` (Ubicloud: 1,6–1,7x medido) só na fila, e só até o
@@ -122,6 +131,11 @@ jobs:
           echo "quality=$(node scripts/surface_contract.mjs matrix quality)" >> "$GITHUB_OUTPUT"
           echo "pwa=$(node scripts/surface_contract.mjs matrix pwa)" >> "$GITHUB_OUTPUT"
           echo "audit=$(node scripts/surface_contract.mjs matrix audit)" >> "$GITHUB_OUTPUT"
+      - name: Contrato reprovado reprova este job
+        if: ${{ steps.validate.outcome != 'success' }}
+        run: |
+          echo "::error::Contrato das superfícies reprovado: veja o passo 'Validar manifestos, capabilities e exceções'."
+          exit 1
 
   # Deriva de versão entre as superfícies. Roda ANTES da matriz e em segundos:
   # é leitura de `package.json` + `package-lock.json`, sem `npm ci`, sem rede.
@@ -219,7 +233,10 @@ jobs:
   app-quality:
     name: ${{ matrix.kind == 'internal' && format('Preview interno — {0}', matrix.dir) || matrix.dir }}
     needs: surface-contract
-    if: ${{ !cancelled() && needs.surface-contract.result == 'success' }}
+    # Roda com o contrato vermelho também, desde que a matriz exista: cada perna
+    # reprova no primeiro passo, com o motivo, e o check obrigatório aparece
+    # vermelho em vez de ausente (#3752).
+    if: ${{ !cancelled() && needs.surface-contract.outputs.quality != '' }}
     # Linux com trabalho vai para o runner maior (CI_LINUX_RUNNER); macOS e a
     # entrada `skip` (verde em segundos) ficam no runner que o contrato dá.
     # Piloto DEV-2026-098 (§9.3): apps de navegador listados em `CI_BROWSER_SURFACES`
@@ -237,6 +254,13 @@ jobs:
         working-directory: surfaces/${{ matrix.dir }}
 
     steps:
+      - name: Contrato das superfícies reprovado
+        if: ${{ needs.surface-contract.outputs.valid != 'success' }}
+        working-directory: .
+        run: |
+          echo "::error::${{ matrix.dir }} não roda com o contrato das superfícies reprovado: veja o job 'Contrato canônico das superfícies'."
+          exit 1
+
       # Entrada com `skip`: o PR não tocou este app. O job existe para o check
       # obrigatório reportar verde com o nome do app; o trabalho roda na fila.
       - name: Fora do escopo deste PR
