@@ -7,9 +7,9 @@ com as chaves do que a tela mostrou (``acknowledged_pending``). O que aparecer
 depois da última leitura da tela volta como 409 ``cash_close_pending``.
 
 Depois do fechamento, o fechamento do dia (``build_day_closing``) mostra por turno
-o que o livro mediu e que costuma explicar diferença na gaveta. A diferença em si
-só para quem audita (``cashman.audit_shift``): a Caixa continua sem ver o esperado,
-e a gerência, que pode corrigir a contagem, também.
+o que o livro mediu e que costuma explicar diferença na gaveta, e a diferença de
+cada turno já fechado para a gerência e para quem audita (D-043). A Caixa continua
+sem ver o esperado: nem fecha o dia, nem lê esta tela.
 """
 
 from __future__ import annotations
@@ -213,12 +213,24 @@ class DayClosingCashReviewTests(_Base):
 
         self.assertEqual(causes, ())
 
-    def test_a_gerencia_nao_ve_a_diferenca(self):
+    def test_a_gerencia_ve_a_diferenca_do_turno_que_fechou(self):
+        """D-043: o valor de UM registro, depois de fechado; a contagem foi cega."""
         self._close("80,00")
 
         review = build_day_closing(operator=self.joyce).cash_review[0]
 
+        self.assertEqual(review.difference_display, "-R$ 20,00")
+
+    def test_a_caixa_nao_ve_a_diferenca(self):
+        self._close("80,00")
+
+        review = build_day_closing(operator=self.fran).cash_review[0]
+
         self.assertEqual(review.difference_display, "")
+
+    def test_turno_ainda_aberto_nao_entra_no_resumo(self):
+        """A diferença só existe depois da contagem: turno aberto não aparece."""
+        self.assertEqual(build_day_closing(operator=self.joyce).cash_review, ())
 
     def test_quem_audita_ve_a_diferenca_do_turno(self):
         auditor = _grant(User.objects.create_user("dono", password="x", is_staff=True), Shift, "audit_shift")
@@ -228,7 +240,7 @@ class DayClosingCashReviewTests(_Base):
 
         self.assertEqual(review.difference_display, "-R$ 20,00")
 
-    def test_api_do_fechamento_do_dia_nao_manda_a_diferenca_a_gerencia(self):
+    def test_api_do_fechamento_do_dia_manda_a_diferenca_a_gerencia(self):
         self._close("80,00")
         client = APIClient()
         client.force_authenticate(self.joyce)
@@ -238,4 +250,12 @@ class DayClosingCashReviewTests(_Base):
         self.assertEqual(resp.status_code, 200, resp.content)
         review = resp.json()["closing"]["cash_review"]
         self.assertEqual(len(review), 1)
-        self.assertEqual(review[0]["difference_display"], "")
+        self.assertEqual(review[0]["difference_display"], "-R$ 20,00")
+
+    def test_api_do_fechamento_do_dia_recusa_a_caixa(self):
+        client = APIClient()
+        client.force_authenticate(self.fran)
+
+        resp = client.get("/api/v1/backstage/closing/")
+
+        self.assertIn(resp.status_code, (401, 403))

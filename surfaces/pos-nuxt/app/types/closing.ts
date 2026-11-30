@@ -128,7 +128,7 @@ export interface ClosingShiftCashReview {
   /** "Fechado às 19:02 por joyce" */
   closed_display: string;
   causes: ClosingCashCause[];
-  /** Contado menos esperado, só para quem audita; "" para o resto. */
+  /** Contado menos esperado do turno já fechado, para a gerência e quem audita (D-043). */
   difference_display?: string;
 }
 

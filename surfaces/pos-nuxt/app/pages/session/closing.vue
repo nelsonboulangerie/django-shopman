@@ -1090,8 +1090,8 @@ const discrepancyColumns = [
               </NuxtCard>
               <!-- O que pode explicar diferença na gaveta (WP-E11): por turno fechado
                    hoje, o que o livro mediu, um registro por linha com o valor dele.
-                   A diferença em si só aparece para quem audita (o servidor manda
-                   vazio para o resto): a gerência fecha e pode corrigir a contagem. -->
+                   A diferença do turno já fechado vem para a gerência (D-043): o valor
+                   de UM registro, depois da contagem cega, nunca uma soma. -->
               <NuxtCard v-if="cashReview.length" class="md:col-span-2" data-closing-cash-review>
                 <div class="grid content-start gap-3">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:search-check" class="size-3.5" />O que pode explicar diferença na gaveta</p>

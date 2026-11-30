@@ -1213,3 +1213,23 @@ recomendava:
 para preferência de quem está diante da tela (filtro, aba lembrada, seção recolhida).
 
 **Fonte.** Conversa de 23/11/2026; PR #3367.
+
+## D-043 · PDV: a gerente vê a diferença do turno depois de fechar
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
+
+**Decisão do dono**, respondendo à pergunta 1 da #3759 (WP-E11, #3765, DEV-2026-102), trazida
+pela coordenação: **a gerente vê a diferença do turno depois de fechar.** É a regra dele de que
+a gerente vê o valor de cada registro e nunca um agregado (soma, período, ranking). Como ela só
+vê depois de fechar, a contagem continua cega.
+
+**O que isto muda.** O Fim do dia do PDV (`build_day_closing`, `cash_review`) mostra, para quem
+fecha o dia (`backstage.perform_closing`) e para quem audita (`cashman.audit_shift`), a
+diferença de cada turno JÁ FECHADO, ao lado das causas prováveis. Turno aberto não entra. A
+Caixa não fecha o dia nem lê essa tela (D-004, D-041 item 4).
+
+**O que isto NÃO muda.** Soma de diferenças, diferença por período e ranking por operador
+seguem só com quem audita (B.I. de caixa, `bi_cash`). A tolerância em reais ("dentro da
+tolerância") ainda espera o dono (#3759).
+
+**Fonte.** Conversa de 30/11/2026, trazida pela coordenação; pergunta na #3759.

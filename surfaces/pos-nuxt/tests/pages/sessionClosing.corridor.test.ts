@@ -109,7 +109,7 @@ describe("Fim do dia em corredor", () => {
     expect(page.find("[data-closing-seal]").text()).toContain("Fechar o dia 03/10");
   });
 
-  it("o resumo lê o turno fechado com as causas prováveis, sem a diferença para quem não audita (WP-E11)", async () => {
+  it("o resumo lê o turno fechado com as causas prováveis; sem diferença do servidor, nenhuma linha dela (WP-E11)", async () => {
     const page = await openScreen(projection({
       cash_review: [{
         shift_id: 3,
@@ -137,10 +137,10 @@ describe("Fim do dia em corredor", () => {
     page.unmount();
   });
 
-  it("quem audita lê a diferença do turno; turno sem causa diz que o livro não mostra nada", async () => {
+  it("a gerência lê a diferença do turno fechado (D-043); turno sem causa diz que o livro não mostra nada", async () => {
     const page = await openScreen(projection({
       cash_review: [{
-        shift_id: 4, terminal_label: "PDV principal", closed_display: "Fechado às 19:02 por dono",
+        shift_id: 4, terminal_label: "PDV principal", closed_display: "Fechado às 19:02 por joyce",
         causes: [], difference_display: "-R$ 20,00",
       }],
     }));

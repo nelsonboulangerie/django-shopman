@@ -171,8 +171,8 @@ class PendingEpisodeProjection:
 class CashCauseProjection:
     """Um fato do turno que pode explicar diferença na gaveta (WP-E11, salto 4).
 
-    O sistema não sabe se houve diferença para quem não audita, e não diz: lista
-    o que mediu no livro e que costuma explicar uma. Cada linha é UM registro,
+    Lista o que o livro mediu e que costuma explicar uma diferença, ao lado da
+    diferença do turno (D-043). Cada linha é UM registro,
     com o valor dele, nunca uma soma (regra do dono, 21/11/2026).
 
     ``kind``: ``high_change`` (troco maior que a venda), ``cancelled_no_refund``
@@ -194,9 +194,10 @@ class ShiftCashReviewProjection:
     terminal_label: str
     closed_display: str  # "Fechado às 19:02 por joyce"
     causes: tuple[CashCauseProjection, ...]
-    # Contado menos esperado, SÓ para quem audita (``cashman.audit_shift``). Para
-    # o resto, vazio: a gerência fecha e pode corrigir a contagem, e quem corrige
-    # não pode ler o gabarito (ver ``permissions.can_audit_cash``).
+    # Contado menos esperado, para quem fecha o dia (``perform_closing``, a gerência)
+    # e para quem audita (D-043, dono, 30/11/2026). É o valor de UM registro, o turno
+    # já fechado: a contagem foi cega, e o turno só entra aqui depois de fechado. A
+    # Caixa não chega a esta tela. Nunca soma de turnos, período ou ranking.
     difference_display: str = ""
 
 
@@ -243,7 +244,7 @@ def build_day_closing(*, operator=None) -> DayClosingProjection:
     """Build the day closing projection for today.
 
     ``operator`` decide só uma coisa: se a diferença de cada turno aparece
-    (``can_audit_cash``). Sem ele, nunca aparece.
+    (``can_close_day`` ou ``can_audit_cash``, D-043). Sem ele, nunca aparece.
     """
     today = timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
@@ -305,13 +306,15 @@ def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjecti
     """
     from datetime import datetime, time
 
-    from shopman.backstage.permissions import can_audit_cash
+    from shopman.backstage.permissions import can_audit_cash, can_close_day
 
     try:
         from shopman.cashman.models import Shift
 
         start = timezone.make_aware(datetime.combine(today, time.min))
-        audita = bool(operator is not None and can_audit_cash(operator))
+        # D-043: a gerência lê a diferença do turno que ELA acabou de fechar; só
+        # turnos fechados entram (o filtro abaixo), então a contagem segue cega.
+        audita = bool(operator is not None and (can_close_day(operator) or can_audit_cash(operator)))
         shifts = (
             Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__gte=start)
             .select_related("terminal")
