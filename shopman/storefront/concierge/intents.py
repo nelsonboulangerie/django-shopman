@@ -1033,6 +1033,75 @@ def _named_by(items: list[dict], words: list[str]) -> list[dict]:
     return [item for item in items if wanted & _item_words(item)]
 
 
+#: Quantas mensagens recentes da conversa contam como contexto do nome curto.
+CONTEXT_MESSAGES = 6
+
+
+def _said_in_conversation(conversation) -> tuple[str, ...]:
+    """As mensagens recentes da conversa (do cliente e da casa), da mais nova para a mais velha, fora as deste
+    turno. Valem enquanto a memória da conversa vale: até o fim do próximo dia de funcionamento."""
+    from django.utils import timezone
+
+    from shopman.shop.models import ConversationMessage
+
+    from . import dialogue
+
+    if conversation is None or getattr(conversation, "pk", None) is None:
+        return ()
+    inbound_ids = tuple(getattr(conversation, "_inbound_ids", ()) or ())
+    now = timezone.now()
+    rows = (
+        conversation.messages.filter(kind__in=[ConversationMessage.Kind.INBOUND, ConversationMessage.Kind.REPLY])
+        .exclude(pk__in=inbound_ids).exclude(text="").order_by("-pk").values_list("text", "created_at")
+    )[:CONTEXT_MESSAGES]
+    return tuple(text for text, created in rows if created is None or dialogue.horizon(created) >= now)
+
+
+def _in_conversation(asked: str, items: list[dict], *, conversation, context, said_before=None,
+                     cart_skus=None) -> list[dict]:
+    """A variante do nome curto que a conversa já tem: na sacola, perguntada ou oferecida (dono, 30/11/2026).
+
+    "tem baguete de gergelim?" ... "então quero 2 baguetes" é a Gergelim; a Mini Baguete na sacola e "mais uma
+    baguete" é a Mini. Só para o nome curto: o que nomeia um produto inteiro ("croissant" é o Croissant) não
+    olha a conversa. Devolve as variantes da conversa (a mais recente primeiro), ou vazio.
+    """
+    from . import tools as tools_module
+
+    wanted = _distinctive(asked)
+    if not wanted or any(_distinctive(item.get("name") or "") == wanted for item in items):
+        return []
+    found: dict[str, dict] = {}
+    skus = list(cart_skus) if cart_skus is not None else [
+        str(line.get("sku")) for line in _session_lines(conversation) if line.get("qty")
+    ]
+    for sku in skus:
+        result = tools_module.execute("search_storefront", {}, context(sku))
+        for item in result.get("items") or []:
+            if item.get("sku") == sku and wanted <= _item_words(item) and _distinctive(item.get("name") or "") - wanted:
+                found.setdefault(sku, item)
+    said = _said_in_conversation(conversation) if said_before is None else tuple(said_before)
+    for text in said:
+        words = _distinctive(text)
+        if not wanted <= words or not words - wanted:
+            continue
+        reading = read_cart_item(Act("order", span=text, product="", qty=0), conversation=conversation,
+                                 context=context, said_before=(), cart_skus=())
+        for item in (reading.items if reading is not None and len(reading.items) <= 3 else []):
+            if wanted <= _item_words(item) and item.get("sku"):
+                found.setdefault(str(item["sku"]), item)
+    return list(found.values())
+
+
+def _session_lines(conversation) -> list[dict]:
+    """As linhas da sacola da conversa, lidas direto (ler não é agir)."""
+    from shopman.orderman.models import Session
+
+    if conversation is None or not getattr(conversation, "session_key", ""):
+        return []
+    session = Session.objects.filter(session_key=conversation.session_key).first()
+    return list(session.items or []) if session is not None else []
+
+
 def _house_default(asked: str, items: list[dict]) -> dict | None:
     """O item que a casa entende quando o cliente diz só o nome curto ("baguete" é a Tradition).
 
@@ -1394,12 +1463,16 @@ class CartItemReading:
     removing: bool
 
 
-def read_cart_item(act: Act, *, conversation, context, pick=None) -> CartItemReading | None:
+def read_cart_item(act: Act, *, conversation, context, pick=None, said_before=None,
+                   cart_skus=None) -> CartItemReading | None:
     """O produto da parte de pedido, pela MESMA busca da sacola na conversa (WP-12).
 
     ``None``: nada do cardápio é o que o cliente citou. ``pick(items)`` desempata quando a busca
     devolve mais de um (no turno, o Jev); sem ``pick``, nenhum modelo é chamado e o empate
     fica com o cliente. Ler não é agir: a autoridade de compra é do turno, não daqui.
+
+    O nome curto ("baguete") lê o contexto da conversa (dono, 30/11/2026): ``said_before``, as falas
+    recentes, e ``cart_skus``, a sacola. ``None`` lê da conversa gravada; ``()`` não lê nada.
     """
     from . import dialogue, order_closing
     from . import tools as tools_module
@@ -1448,9 +1521,16 @@ def read_cart_item(act: Act, *, conversation, context, pick=None) -> CartItemRea
     if _weak_match(act, conversation, items):
         return None  # nada do cardápio é o que o cliente citou: a parte segue para a busca, que diz
     exact = [i for i in items if _fold(i.get("name", "")) == _fold(query)]
-    house = _house_default(query, items) if not exact and len(items) > 1 else None
+    in_talk = [] if exact else _in_conversation(query, items, conversation=conversation, context=context,
+                                                said_before=said_before, cart_skus=cart_skus)
+    house = _house_default(query, items) if not exact and not in_talk and len(items) > 1 else None
     if exact:
         items = exact[:1]
+    elif in_talk:
+        # O nome curto com a variante já na conversa: é ela; duas ou mais, a casa pergunta qual (dono, 30/11/2026).
+        if len(in_talk) > 1:
+            return CartItemReading(items=in_talk, found=found, removing=removing)
+        items = in_talk
     elif house is not None:
         items = [house]  # "baguete" sozinha é a Tradition (dono, 30/11/2026); o resumo mostra o nome inteiro
     elif len(items) == 1 and _names_another_product(query, items[0]):
