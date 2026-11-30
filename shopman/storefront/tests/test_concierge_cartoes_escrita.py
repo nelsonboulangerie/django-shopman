@@ -227,3 +227,36 @@ def test_the_product_written_as_the_customer_writes_is_found(conversation, outbo
     if source == "palavra-chave":
         # O outro nome aponta UM produto: nem "qual deles?" com quem leva só uma das palavras.
         assert set(listed) == set(shows), reply
+
+
+#: O m2117 do replay pago no ar (30/11/2026), com o cumprimento na mesma mensagem, nas leituras que o
+#: modelo pode dar: inteira, pela metade, e em duas partes.
+M2117 = "Boa tarde Tudo bem? Ainda tem pão champagne e folhado de maçã?"
+M2117_READINGS = {
+    "inteira": [("greet", "Boa tarde Tudo bem?", ""),
+                (ASK, "Ainda tem pão champagne e folhado de maçã?", "pão champagne e folhado de maçã")],
+    "metade": [("greet", "Boa tarde Tudo bem?", ""),
+               (ASK, "Ainda tem pão champagne e folhado de maçã?", "pão champagne")],
+    "duas": [("greet", "Boa tarde Tudo bem?", ""), (ASK, "Ainda tem pão champagne", "pão champagne"),
+             (ASK, "folhado de maçã?", "folhado de maçã")],
+}
+
+
+@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
+@pytest.mark.parametrize("reading", list(M2117_READINGS))
+def test_the_singular_is_the_product_named_in_full_and_the_apple_pastry_is_the_chausson(
+        conversation, outbox, menu, monkeypatch, reading):
+    """"pão champagne" no singular é o Pain de Campagne, não a lista dos Campagne; "folhado de maçã" é o
+    Chausson aux Pommes, nunca "não encontrei" (replay pago no ar, 30/11/2026)."""
+    from shopman.shop.tests.ai_support import configure_ai
+
+    configure_ai("isolated-fixture", model="claude-sonnet-5")
+    acts = [intents.Act(act, span=span, product=product, qty=0) for act, span, product in M2117_READINGS[reading]]
+    monkeypatch.setattr(intents, "read_with_model", lambda text, **kwargs: (acts, 0.0, ""))
+    monkeypatch.setattr(intents, "gate", lambda text, **kwargs: intents.GateDecision(False, "jev_unsure"))
+    _receive(conversation, M2117, f"m2117-{reading}")
+    service.run_turn(conversation.pk, _binding(conversation).pk)
+    reply = "\n\n".join(outbox.sent)
+    assert "Pain de Campagne" in reply and "Chausson aux Pommes" in reply, reply
+    assert "Campagne Redondo" not in reply and "Baguette Campagne" not in reply, reply
+    assert "Não encontrei" not in reply and "Qual deles" not in reply, reply

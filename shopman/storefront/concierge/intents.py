@@ -1127,6 +1127,17 @@ def _house_default(asked: str, items: list[dict]) -> dict | None:
     return chosen[0] if len(chosen) == 1 else None
 
 
+def _named_in_full(items: list[dict], asked: str) -> dict | None:
+    """O único item que o pedido nomeia por inteiro: as palavras que distinguem o nome dele são as do pedido
+    ("pão campagne" é o Pain de Campagne, não o Campagne Redondo nem a Baguette Campagne). Nenhum, ou mais de
+    um: ``None``."""
+    wanted = _distinctive(asked)
+    if not wanted:
+        return None
+    full = [item for item in items if _distinctive(item.get("name") or "") == wanted]
+    return full[0] if len(full) == 1 else None
+
+
 def _names_another_product(asked: str, item: dict) -> bool:
     """O que o cliente disse também nomeia OUTRO produto do catálogo, à venda ou não.
 
@@ -1952,6 +1963,13 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
             # palavras-chave: são eles. "folhado de maçã" é o Chausson aux Pommes (keywords
             # "folhado", "maca"), não o Croissant nem o Folhado de Frango, que levam só uma.
             result = {**result, "items": holding, "count": len(holding)}
+        if searched and len(result.get("items") or []) > 1:
+            # "Ainda tem pão champagne?" no singular é o Pain de Campagne, o único que o pedido nomeia por
+            # inteiro; não a lista crua dos Campagne (replay pago no ar, 30/11/2026, m2117). Indisponível,
+            # ele segue o caminho de sempre: o "Indisponível" e as alternativas da Loja.
+            full = _named_in_full(list(result["items"]), act.product or act.span)
+            if full is not None:
+                result = {**result, "items": [full], "count": 1}
         partial = piece and searched and not holding and bool(_distinctive(act.product or act.span))
         not_in_menu = not partial and (
             act.act in {PRODUCT, ORDER} and result.get("ok") and result.get("found") and not result.get("overview")
