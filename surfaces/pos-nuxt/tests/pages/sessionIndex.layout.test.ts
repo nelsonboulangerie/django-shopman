@@ -8,6 +8,7 @@ import type { DayClosingProjection } from "~/types/closing";
 import type {
   POSAccountBalanceProjection,
   POSChangeRequestProjection,
+  POSClosePendencyProjection,
   POSOfflineReviewSaleProjection,
   POSPendingCardMachineRefundProjection,
   POSPendingCashRefundProjection,
@@ -34,6 +35,7 @@ function makeCashSession() {
     openCashShift: vi.fn().mockResolvedValue(true),
     closeCashShift: vi.fn().mockResolvedValue(true),
     offlineReviewSales: ref<POSOfflineReviewSaleProjection[]>([]),
+    closePendencies: ref<POSClosePendencyProjection[]>([]),
     registerCashMovement: vi.fn().mockResolvedValue(true),
     canOpenDrawer: ref(true),
     drawerUnavailableReason: ref(""),
@@ -355,6 +357,26 @@ describe("antesala — turno aberto, organização da tela", () => {
     await flushPromises();
     const pinDialog = document.body.querySelector<HTMLElement>("[data-drawer-manager-auth]");
     expect(pinDialog?.textContent).toContain("Autorizar o fechamento");
+  });
+
+  it("o pendurado aparece pelo nome no fechamento; a devolução fica no aviso próprio (WP-E11)", async () => {
+    cash.closePendencies.value = [
+      { key: "tab:7", kind: "kitchen_tab", label: "Comanda 7", detail: "Foi à cozinha e não foi paga (R$ 23,00)." },
+      { key: "change:9", kind: "change_request", label: "Troco de R$ 50,00", detail: "Pedido por fran e ainda não atendido." },
+      { key: "refund:PDV-1", kind: "cash_refund", label: "Devolução da venda PDV-1", detail: "R$ 8,00 do cliente ainda estão na gaveta." },
+    ];
+    const wrapper = await openLobby();
+    await tile(wrapper, "close_shift").trigger("click");
+    await flushPromises();
+
+    const closing = dialog("close_shift")!;
+    const notice = closing.querySelector<HTMLElement>("[data-close-shift-pendencies]")!;
+    expect(notice.textContent).toContain("2 pendências no caixa");
+    const lines = [...closing.querySelectorAll<HTMLElement>("[data-close-shift-pendency]")].map((li) => li.textContent!.replace(/\s+/g, " ").trim());
+    expect(lines).toEqual([
+      "Comanda 7: Foi à cozinha e não foi paga (R$ 23,00).",
+      "Troco de R$ 50,00: Pedido por fran e ainda não atendido.",
+    ]);
   });
 
   it("o PIN do gerente sobe POR CIMA do diálogo aberto, e o formulário digitado fica", async () => {

@@ -10,6 +10,7 @@ import type {
   ClosingItemProjection,
   ClosingPendingProduction,
   ClosingProductionRow,
+  ClosingShiftCashReview,
 } from "~/types/closing";
 
 export interface ClosingBadge {
@@ -188,4 +189,13 @@ export function closingSteps(input: {
     state: input.dayClosed ? "done" : input.step === "day" ? "current" : "todo",
   };
   return [cash, count, day];
+}
+
+/**
+ * O título de um turno fechado hoje no painel das causas (WP-E11): o balcão e
+ * quem fechou ("PDV principal · Fechado às 19:02 por joyce"). Sem balcão, só o
+ * fechamento.
+ */
+export function shiftReviewHeading(review: Pick<ClosingShiftCashReview, "terminal_label" | "closed_display">): string {
+  return [review.terminal_label, review.closed_display].filter(Boolean).join(" · ");
 }

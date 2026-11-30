@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-102",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sim, abre",
+  "dono": "Engenharia",
+  "criado": "2026-11-30",
+  "revisar_em": "2026-12-07",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

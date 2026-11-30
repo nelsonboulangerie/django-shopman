@@ -103,4 +103,7 @@ def test_leitura_do_terminal_nao_cresce_com_catalogo_comandas_e_estacoes(balcao)
 #: inteira (o tile mostra o preço da promoção, P2-2 do WP-E8).
 #: +1 em 22/11/2026: o primeiro nome de quem abriu cada comanda, uma consulta só
 #: para o quadro inteiro (``_operator_first_names``; "Aberta às 14:05 por Fran", #2443).
-TETO_LEITURA_DO_TERMINAL = 48
+#: +1 em 30/11/2026: o pendurado do fechamento do caixa (WP-E11, ``close_pendencies``),
+#: uma consulta só para as comandas que foram à cozinha; troco e devolução reaproveitam
+#: o que a projeção já leu.
+TETO_LEITURA_DO_TERMINAL = 49

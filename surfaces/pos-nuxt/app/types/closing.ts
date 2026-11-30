@@ -111,6 +111,25 @@ export interface DayClosingProjection {
   pending_ready_orders?: ClosingPendingReadyOrder[];
   /** Pedidos abertos que não ficaram prontos (#3169). Aviso: não seguram o dia. */
   pending_open_orders?: ClosingPendingOpenOrder[];
+  /** Os turnos de caixa fechados hoje, com as causas prováveis de diferença (WP-E11). */
+  cash_review?: ClosingShiftCashReview[];
+}
+
+/** Um fato do livro do turno que costuma explicar diferença na gaveta: um registro, com o valor dele. */
+export interface ClosingCashCause {
+  kind: "high_change" | "cancelled_no_refund" | "cash_out_no_receipt" | "drawer_no_sale" | string;
+  label: string;
+  detail: string;
+}
+
+export interface ClosingShiftCashReview {
+  shift_id: number;
+  terminal_label: string;
+  /** "Fechado às 19:02 por joyce" */
+  closed_display: string;
+  causes: ClosingCashCause[];
+  /** Contado menos esperado, só para quem audita; "" para o resto. */
+  difference_display?: string;
 }
 
 /** Algo estranho que o sistema notou no dia e ninguém explicou (`OperationEpisode`). */

@@ -359,6 +359,15 @@ export interface POSAccountBalanceProjection {
   oldest_at: string;
 }
 
+/** Uma coisa pendurada que quem fecha o caixa vê pelo nome (WP-E11). */
+export interface POSClosePendencyProjection {
+  key: string;
+  kind: "kitchen_tab" | "change_request" | "cash_refund" | string;
+  /** "Comanda 7" · "Troco de R$ 50,00" · "Devolução da venda PDV-…" */
+  label: string;
+  detail: string;
+}
+
 export interface POSCashRuntimeProjection {
   has_open_shift: boolean;
   shift_id: number | null;
@@ -383,6 +392,12 @@ export interface POSCashRuntimeProjection {
   pending_card_machine_refunds?: POSPendingCardMachineRefundProjection[];
   /** Vendas sem conexão deste turno a conferir: o fechamento só sai com o gerente. */
   offline_review_sales?: POSOfflineReviewSaleProjection[];
+  /**
+   * O que ficou pendurado e o fechamento confere (WP-E11): comanda que foi à
+   * cozinha e não foi paga, troco pedido e não atendido, devolução em dinheiro
+   * não feita. O fechamento devolve as `key` mostradas (`acknowledged_pending`).
+   */
+  close_pendencies?: POSClosePendencyProjection[];
   /** Contas na casa com saldo em aberto: quem está com a gaveta aberta recebe o acerto. */
   account_balances?: POSAccountBalanceProjection[];
   /**

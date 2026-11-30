@@ -320,6 +320,22 @@ class POSPendingCardMachineRefundProjection:
 
 
 @dataclass(frozen=True)
+class POSClosePendencyProjection:
+    """Uma coisa pendurada que quem fecha o caixa precisa ver pelo nome (WP-E11).
+
+    ``kind``: ``kitchen_tab`` (comanda que foi à cozinha e não foi paga),
+    ``change_request`` (troco pedido e não atendido) ou ``cash_refund``
+    (devolução em dinheiro não feita). A ``key`` volta ao servidor no
+    fechamento (``acknowledged_pending``): é a prova de que a tela mostrou.
+    """
+
+    key: str
+    kind: str
+    label: str
+    detail: str
+
+
+@dataclass(frozen=True)
 class POSCashRuntimeProjection:
     """Active cash runtime resolved for the current operator surface."""
 
@@ -358,6 +374,9 @@ class POSCashRuntimeProjection:
     # Vendas sem conexão deste turno cobradas por um preço que o catálogo não
     # explica: o fechamento as lista e só fecha com o gerente.
     offline_review_sales: tuple[POSOfflineReviewSaleProjection, ...] = ()
+    # O pendurado que o fechamento confere (WP-E11, ``close_pendencies``): o
+    # servidor recusa fechar com item que a tela não mostrou.
+    close_pendencies: tuple[POSClosePendencyProjection, ...] = ()
     # Contas na casa com saldo em aberto: quem está com a gaveta aberta é quem
     # recebe o acerto (em dinheiro entra no livro dele; pix/cartão é atestado).
     account_balances: tuple[POSAccountBalanceProjection, ...] = ()
@@ -2459,6 +2478,12 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
             default_float_display=f"R$ {format_money(default_float_q)}" if default_float_q else "",
             station_devices=station_devices,
         )
+    # Lidos uma vez: a tela os lista, e o pendurado do fechamento (WP-E11) os nomeia.
+    from shopman.backstage.services.pos import pending_change_requests as _change_requests_of
+    from shopman.shop.services import payment as payment_service
+
+    change_requests_raw = _change_requests_of(cash_shift)
+    cash_refunds_raw = payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
     return POSCashRuntimeProjection(
         has_open_shift=True,
         shift_id=cash_shift.pk,
@@ -2471,10 +2496,13 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         opened_by_username=cash_shift.opened_by.get_username() if cash_shift.opened_by_id else "",
         status="open",
         can_audit_cash=audita,
-        pending_change_requests=_pending_change_requests(cash_shift),
-        pending_cash_refunds=_pending_cash_refunds(cash_shift),
+        pending_change_requests=_pending_change_requests(cash_shift, raw=change_requests_raw),
+        pending_cash_refunds=_pending_cash_refunds(cash_shift, raw=cash_refunds_raw),
         pending_card_machine_refunds=_pending_card_machine_refunds(cash_shift),
         offline_review_sales=_offline_review_sales(cash_shift),
+        close_pendencies=_close_pendencies(
+            cash_shift, change_requests=change_requests_raw, cash_refunds=cash_refunds_raw,
+        ),
         account_balances=account_balances(),
         default_float_q=default_float_q,
         default_float_display=f"R$ {format_money(default_float_q)}" if default_float_q else "",
@@ -2538,8 +2566,11 @@ def account_balances() -> tuple[POSAccountBalanceProjection, ...]:
     )
 
 
-def _pending_cash_refunds(cash_shift) -> tuple[POSPendingCashRefundProjection, ...]:
+def _pending_cash_refunds(cash_shift, raw=None) -> tuple[POSPendingCashRefundProjection, ...]:
     from shopman.shop.services import payment as payment_service
+
+    if raw is None:
+        raw = payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
 
     return tuple(
         POSPendingCashRefundProjection(
@@ -2551,7 +2582,7 @@ def _pending_cash_refunds(cash_shift) -> tuple[POSPendingCashRefundProjection, .
             reason=item.reason,
             reason_label=payment_service.REFUND_REASON_LABELS.get(item.reason, "Venda cancelada"),
         )
-        for item in payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
+        for item in raw
     )
 
 
@@ -2621,8 +2652,24 @@ def _offline_review_sales(cash_shift) -> tuple[POSOfflineReviewSaleProjection, .
     return tuple(rows)
 
 
-def _pending_change_requests(cash_shift) -> tuple[POSChangeRequestProjection, ...]:
+def _close_pendencies(cash_shift, *, change_requests=None, cash_refunds=None) -> tuple[POSClosePendencyProjection, ...]:
+    from shopman.backstage.services.pos import close_pendencies
+
+    try:
+        rows = close_pendencies(cash_shift, change_requests=change_requests, cash_refunds=cash_refunds)
+        return tuple(POSClosePendencyProjection(**item) for item in rows)
+    except Exception:
+        # A leitura não derruba o quadro do PDV; o fechamento confere de novo no
+        # servidor e recusa o que faltar.
+        logger.warning("pos_close_pendencies_failed", exc_info=True)
+        return ()
+
+
+def _pending_change_requests(cash_shift, raw=None) -> tuple[POSChangeRequestProjection, ...]:
     from shopman.backstage.services.pos import pending_change_requests
+
+    if raw is None:
+        raw = pending_change_requests(cash_shift)
 
     # O ``ref`` da tela é o id do lançamento ``change_requested``: é por ele que o
     # balcão atende e cancela (``change-request/<ref>/serve|cancel``).
@@ -2643,7 +2690,7 @@ def _pending_change_requests(cash_shift) -> tuple[POSChangeRequestProjection, ..
             requested_by=str(entry.get("requested_by") or ""),
             requested_at=str(entry.get("requested_at") or ""),
         )
-        for entry in pending_change_requests(cash_shift)
+        for entry in raw
     )
 
 

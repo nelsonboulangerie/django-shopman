@@ -2452,8 +2452,9 @@ def _blind_closing_data(closing) -> dict:
     descobrir (disponível por SKU, total, produzido no dia); a `classification`
     fica, porque é o que diz ao operador o destino da sobra. Depois do registro
     a contagem já foi feita e o quadro volta inteiro. Dinheiro (esperado,
-    diferença, mix de meios) nunca passa por aqui: é do relatório de caixa,
-    atrás de ``cashman.audit_shift``.
+    diferença, mix de meios) só passa por aqui para quem audita: a diferença de
+    cada turno (``cash_review[].difference_display``) sai vazia sem
+    ``cashman.audit_shift``; as causas prováveis são registros um a um.
     """
     data = projection_data(closing)
     if closing.already_closed:
@@ -2473,7 +2474,8 @@ class DayClosingView(APIView):
     def get(self, request):
         from dataclasses import replace
 
-        closing = build_day_closing()
+        # O operador decide só se a diferença de cada turno aparece (quem audita).
+        closing = build_day_closing(operator=request.user)
         # "Admin · gerência" (v4): quem fecha, no chip do cabeçalho do corredor. O
         # fechamento é ritual da gerência (esta mesma permissão).
         user = request.user
@@ -6975,6 +6977,13 @@ def _conta_pin_do_gerente(request, approval, resposta: Response) -> Response:
 CASH_IDEMPOTENCY_SCOPE = "pos.cash"
 
 
+def _acknowledged_pending(raw) -> list[str]:
+    """As chaves do pendurado que a tela mostrou a quem fecha; lixo vira lista vazia."""
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [str(key) for key in raw if isinstance(key, str) and key.strip()][:500]
+
+
 def _falha_do_caixa(exc, padrao: str) -> Response:
     """A resposta certa quando uma mutação de caixa não deu.
 
@@ -7092,7 +7101,12 @@ def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
         return Response({"detail": "Identifique a tentativa antes de registrar.", "field": "client_request_id",
             "errors": {"client_request_id": ["Identifique a tentativa antes de registrar."]},
             "error": {"code": "client_request_id_required"}}, status=422)
-    payload = {k: v for k, v in request.data.items() if k not in {"client_request_id", "manager_approval"}}
+    # ``acknowledged_pending`` (o pendurado que a tela mostrou no fechamento, WP-E11)
+    # fica fora como a assinatura: conferir a lista de novo é o mesmo fechamento.
+    payload = {
+        k: v for k, v in request.data.items()
+        if k not in {"client_request_id", "manager_approval", "acknowledged_pending"}
+    }
     fingerprint = mutation_fingerprint({"actor": request.user.pk, "terminal": terminal_ref,
         "path": request.path, "payload": payload})
 
@@ -7273,7 +7287,7 @@ class POSCashCloseView(APIView):
     def post(self, request):
         # A trava de replay do dinheiro — ver `_cash_idempotent`.
         def _executar():
-            from shopman.backstage.services.exceptions import POSPermissionError
+            from shopman.backstage.services.exceptions import POSClosePending, POSPermissionError
 
             amount = request.data.get("closing_amount", "0")
             notes = (request.data.get("notes") or "").strip()
@@ -7284,6 +7298,17 @@ class POSCashCloseView(APIView):
                     notes=notes,
                     terminal_ref=_terminal_do_pedido(request),
                     manager_approval=request.data.get("manager_approval"),
+                    acknowledged_pending=_acknowledged_pending(request.data.get("acknowledged_pending")),
+                )
+            except POSClosePending as exc:
+                # O pendurado que a tela ainda não mostrou (WP-E11): 409 com a lista,
+                # para o PDV reler e nomear cada item antes de quem fecha confirmar.
+                return Response(
+                    {
+                        "detail": str(exc),
+                        "error": {"code": "cash_close_pending", "message": str(exc), "pendencies": exc.pendencies},
+                    },
+                    status=409,
                 )
             # Venda sem conexão "a conferir": o desafio do gerente chega à tela COM
             # o código, para o PDV abrir "Quem autoriza?" em vez de um toast.

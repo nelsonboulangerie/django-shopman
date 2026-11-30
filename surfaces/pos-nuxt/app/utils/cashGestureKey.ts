@@ -22,8 +22,12 @@
 //   * a chave é DESCARTADA no sucesso: duas saídas deliberadamente iguais nascem
 //     com chaves diferentes e viram dois lançamentos, que é o certo.
 
-/** Os campos do corpo que NÃO mudam o gesto (o servidor também os ignora). */
-export const CASH_GESTURE_IGNORED_FIELDS = ["manager_approval", "client_request_id"] as const;
+/**
+ * Os campos do corpo que NÃO mudam o gesto (o servidor também os ignora).
+ * `acknowledged_pending` é a prova de que a tela mostrou o pendurado do
+ * fechamento (WP-E11): conferir a lista de novo não faz do fechamento outro.
+ */
+export const CASH_GESTURE_IGNORED_FIELDS = ["manager_approval", "client_request_id", "acknowledged_pending"] as const;
 
 /** O que identifica o gesto: o caminho e o conteúdo, sem a assinatura do gerente. */
 export function cashGestureSignature(path: string, body: Record<string, unknown>): string {

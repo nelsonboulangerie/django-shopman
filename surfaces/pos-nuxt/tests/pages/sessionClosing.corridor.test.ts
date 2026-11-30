@@ -109,6 +109,52 @@ describe("Fim do dia em corredor", () => {
     expect(page.find("[data-closing-seal]").text()).toContain("Fechar o dia 03/10");
   });
 
+  it("o resumo lê o turno fechado com as causas prováveis, sem a diferença para quem não audita (WP-E11)", async () => {
+    const page = await openScreen(projection({
+      cash_review: [{
+        shift_id: 3,
+        terminal_label: "PDV principal",
+        closed_display: "Fechado às 19:02 por joyce",
+        causes: [
+          { kind: "high_change", label: "Troco maior que a venda", detail: "Venda PDV-T1 às 14:10: recebidos R$ 100,00 para R$ 12,00, troco de R$ 88,00." },
+          { kind: "drawer_no_sale", label: "Gaveta aberta sem venda", detail: "Às 15:20 por fran: conferir troco." },
+        ],
+        difference_display: "",
+      }],
+    }));
+    const [bag, cro] = page.findAll("input[data-count-input]");
+    await bag!.setValue("22");
+    await cro!.setValue("9");
+    await page.find("[data-closing-review]").trigger("click");
+
+    const review = page.find("[data-closing-cash-review]");
+    expect(review.text()).toContain("PDV principal · Fechado às 19:02 por joyce");
+    expect(review.findAll("[data-closing-cash-cause]").map((li) => li.text())).toEqual([
+      "Troco maior que a venda: Venda PDV-T1 às 14:10: recebidos R$ 100,00 para R$ 12,00, troco de R$ 88,00.",
+      "Gaveta aberta sem venda: Às 15:20 por fran: conferir troco.",
+    ]);
+    expect(review.find("[data-closing-cash-difference]").exists()).toBe(false);
+    page.unmount();
+  });
+
+  it("quem audita lê a diferença do turno; turno sem causa diz que o livro não mostra nada", async () => {
+    const page = await openScreen(projection({
+      cash_review: [{
+        shift_id: 4, terminal_label: "PDV principal", closed_display: "Fechado às 19:02 por dono",
+        causes: [], difference_display: "-R$ 20,00",
+      }],
+    }));
+    const [bag, cro] = page.findAll("input[data-count-input]");
+    await bag!.setValue("1");
+    await cro!.setValue("1");
+    await page.find("[data-closing-review]").trigger("click");
+
+    const review = page.find("[data-closing-cash-review]");
+    expect(review.find("[data-closing-cash-difference]").text()).toBe("Diferença: -R$ 20,00");
+    expect(review.text()).toContain("Nada no livro deste turno que costume explicar diferença.");
+    page.unmount();
+  });
+
   it("a resposta do dia estranho vai para o serviço do episódio, com o detalhe", async () => {
     call.mockClear();
     const page = await openScreen(projection());

@@ -32,6 +32,7 @@ mockNuxtImport("usePosCashSession", () => () => ({
   openCashShift,
   closeCashShift: vi.fn().mockResolvedValue(true),
   offlineReviewSales: ref([]),
+  closePendencies: ref([]),
   registerCashMovement: vi.fn().mockResolvedValue(true),
   canOpenDrawer: ref(true),
   drawerUnavailableReason: ref(""),
