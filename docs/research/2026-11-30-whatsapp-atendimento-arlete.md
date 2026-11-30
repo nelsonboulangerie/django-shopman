@@ -170,3 +170,51 @@ não lida na Caixa de Entrada com as duas mensagens de teste, e o campo
 `concierge_handoff` dele ficou em `1` (gravado pelo nosso servidor). A resposta da
 Concierge ao dono é coerente com a regra "a Concierge responde só ao dono"; a
 coordenação mediu 0 respostas a clientes.
+
+## Aviso de espera de 10 minutos (montado em 30/11, 19h00 a 19h35)
+
+Decisão do dono sobre a #3790: "opção 3, as duas!" (fila por quem espera há mais tempo
+e aviso quando alguém passa de 10 minutos), e "Pode montar. De maneira segura!",
+confirmado por ele nesta sessão ("Sim, pode").
+
+**Ordenação por espera: o ManyChat não tem.** O "Classificar" da Caixa de Entrada só
+oferece "Mais recentes" e "Mais antigos", os dois pela última mensagem; o "+ Filtro"
+não tem tempo de espera. O mais próximo é a equipe trabalhar com **"Não lidas" + "Mais
+antigos"**, escolha que fica no login de cada um (o login compartilhado da equipe,
+não o do dono). Fica na #3805.
+
+**Aviso: montado e testado.** Três peças, sem nenhuma mensagem nova para cliente:
+
+| Peça | O que faz |
+| --- | --- |
+| Tag técnica `aguardando_equipe_v1` | Marca "chegou mensagem de cliente" |
+| WhatsApp Default Reply, blocos "Ações #7" (primeira mensagem) e "Ações #9" (mensagens seguintes) | Além do que já faziam, removem e reaplicam a tag acima. Nada mais mudou no fluxo; a troca de tag da Concierge ficou intacta |
+| Regra "Aviso à equipe: espera de 10 min" (nova, ativa) | Tag `aguardando_equipe_v1` aplicada, qualquer número de vezes → inicia a automação abaixo |
+| Automação "Aviso à equipe: cliente esperando 10 min" (nova) | Atraso de 10 min → condição "hora atual entre 09:00 e 18:00, seg a sáb" (o mesmo horário do Default Reply) → "Notificar responsáveis" para toda a equipe: "{Nome} está esperando resposta no WhatsApp há 10 minutos.", com o botão "Abrir na Caixa de Entrada" |
+
+Prints: [regra](2026-11-30-whatsapp-aviso-10min-regra.jpg),
+[automação](2026-11-30-whatsapp-aviso-10min-fluxo.jpg). O estado anterior do Default
+Reply está descrito nas notas da coordenação (`default-reply-antes-30-11.md`) e no
+"Histórico de versões" do próprio ManyChat.
+
+**Testes no contato do dono** (ele autorizou; a tag foi aplicada à mão, porque o contato
+dele segue o ramo próprio do Default Reply e não o de clientes):
+
+| Teste | O que se fez | Resultado |
+| --- | --- | --- |
+| A, sem resposta | tag aplicada às 19h03m50s | 19h13m50s: evento `notify_admin_lc` na conversa ("🔔 Pablo Valentini está esperando resposta no WhatsApp há 10 minutos.") e e-mail "Manychat Admin Notify" no Gmail do dono |
+| B, com resposta | tag reaplicada às 19h14m36s, resposta da equipe pela Caixa de Entrada às 19h14m46s | o ManyChat pausou as automações da conversa (`seq_paused_temporarily`) e **nenhum aviso saiu** às 19h24m36s; nenhum e-mail novo |
+
+O teste B mostra que a resposta da equipe cancela o aviso: a pausa de 30 minutos que o
+ManyChat aplica quando um agente responde também descarta o passo atrasado.
+
+**O que não foi provado:** o caminho completo com uma cliente real (mensagem → Default
+Reply → tag → regra → aviso). A publicação foi às 19h33, fora do horário, então o
+primeiro aviso real sai a partir das 9h de 01/12 (conferência na #3806). Também não foi provado se o push no
+app do ManyChat chega aos celulares da equipe: a configuração "Ação Notificar
+responsáveis" tem push ligado, mas só o e-mail foi conferido. Se o aviso atrapalhar, ele
+se desliga num gesto: desligar a regra "Aviso à equipe: espera de 10 min".
+
+Limite conhecido: a cliente que manda várias mensagens antes de ser atendida gera um
+aviso por mensagem (o Default Reply roda a cada uma). Pela regra da casa (limite de 30 s
+por contato), mensagens em sequência curta contam uma vez só.
