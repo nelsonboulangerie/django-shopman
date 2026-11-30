@@ -121,6 +121,8 @@ CART_NOW_COPY_KEY = "CONCIERGE_CART_NOW"
 COMPLAINT_HEARD_COPY_KEY = "CONCIERGE_COMPLAINT_HEARD"
 #: O que o cliente citou não está no cardápio de hoje: diz isso e mostra o que há (ensaio, 21/11/2026).
 NOT_IN_MENU_COPY_KEY = "CONCIERGE_NOT_IN_MENU"
+#: O produto da casa que existe mas não está à venda (despublicado, ou fora do canal): nunca "não encontrei".
+NOT_FOR_SALE_COPY_KEY = "CONCIERGE_NOT_FOR_SALE"
 ALTERNATIVES_COPY_KEY = "CONCIERGE_ALTERNATIVES"
 #: Quantas alternativas a casa oferece no lugar do indisponível (uma frase de WhatsApp, não um cardápio).
 MAX_ALTERNATIVES = 3
@@ -1127,6 +1129,35 @@ def _house_default(asked: str, items: list[dict]) -> dict | None:
     return chosen[0] if len(chosen) == 1 else None
 
 
+def _off_sale_named(asked: str, *, channel_ref: str) -> dict | None:
+    """O produto da casa que o cliente nomeia e que NÃO está à venda no canal (despublicado, ou fora da
+    listagem): ``{"sku", "name"}``, ou ``None`` quando a casa não tem nenhum, ou tem mais de um.
+
+    Pelo nome e pelas palavras-chave, como a busca do cardápio ("folhado de maçã" é o Chausson, pelas
+    palavras-chave "folhado" e "maçã"). O que está no cardápio do canal, à venda ou esgotado, não é daqui:
+    esse a busca já acha e diz "Indisponível".
+    """
+    from shopman.offerman.models import Product
+
+    from shopman.storefront.presentation.catalog import build_catalog
+
+    wanted = _distinctive(asked)
+    if not wanted:
+        return None
+    try:
+        on_menu = {item.sku for item in build_catalog(channel_ref=channel_ref).items}
+    except Exception:
+        logger.warning("concierge.intents.off_sale catalog failed", exc_info=True)
+        return None
+    found = [
+        product for product in Product.objects.exclude(sku__in=on_menu).prefetch_related("keywords")
+        if wanted <= _item_words({"name": product.name, "keywords": list(product.keywords.names())})
+    ]
+    full = [product for product in found if _distinctive(product.name) == wanted]
+    chosen = full if len(full) == 1 else found
+    return {"sku": chosen[0].sku, "name": chosen[0].name} if len(chosen) == 1 else None
+
+
 def _named_in_full(items: list[dict], asked: str) -> dict | None:
     """O único item que o pedido nomeia por inteiro: as palavras que distinguem o nome dele são as do pedido
     ("pão campagne" é o Pain de Campagne, não o Campagne Redondo nem a Baguette Campagne). Nenhum, ou mais de
@@ -1985,6 +2016,27 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
             overview = tools_module.execute("search_storefront", {}, context("o que tem disponível"))
             result = {**overview, "code": "not_in_menu"} if overview.get("overview") else {**result, "found": False}
 
+        missed = act.act in {PRODUCT, ORDER} and (
+            result.get("code") == "not_in_menu" or not result.get("found") or not result.get("items")
+            # Achou só quem leva uma das palavras ("folhado de maçã" e o Folhado de Frango): não é o pedido.
+            or (searched and not holding and len(_distinctive(act.product or act.span)) > 1)
+        )
+        resting = _off_sale_named(act.product or act.span, channel_ref=catalog_ref) if missed else None
+        if resting is not None:
+            # A casa tem, mas não está vendendo agora (replay pago no ar, 30/11/2026: "folhado de maçã" é o
+            # Chausson, despublicado). Dizer "não encontrei" negaria o que a casa faz.
+            said = _clip(_cited(asked, conversation))
+            name = f"“{resting['name']}”"
+            item = name if _fold(said) in _fold(resting["name"]) else f"{name} ({said})"
+            text = _fill(copy(NOT_FOR_SALE_COPY_KEY) or "", item=item)
+            memo: dict = {"focus": {"ref": resting["sku"], "name": resting["name"]}}
+            asks = False
+            if consult:
+                text, offered, asks = _offer_alternatives(text, resting["sku"], context=context, copy=copy,
+                                                          qty=act.qty or 1)
+                memo = offered or memo
+            return PartReply(act, text=text, memo=memo, keeps_question=asks,
+                             tool_events=[{"name": "search_storefront", "input": {}, "ok": True}])
         reply = PartReply(act, tool_events=[{"name": "search_storefront", "input": {}, "ok": result.get("ok", True)}])
         sheet = (
             _sheet_reply(act, result)

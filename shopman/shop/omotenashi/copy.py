@@ -1718,6 +1718,11 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_NOT_IN_MENU": {
         WILDCARD: {WILDCARD: CopyEntry(message="Não encontrei “{part}” no cardápio de hoje. O que temos agora:")},
     },
+    # O produto da casa que existe mas não está à venda agora (despublicado, ou fora do canal): "não encontrei"
+    # negaria o que a casa faz (replay pago no ar, 30/11/2026).
+    "CONCIERGE_NOT_FOR_SALE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{item} não está à venda no momento.")},
+    },
     "CONCIERGE_LATE_REPLY": {
         WILDCARD: {WILDCARD: CopyEntry(message="Desculpe a demora para responder.")},
     },
