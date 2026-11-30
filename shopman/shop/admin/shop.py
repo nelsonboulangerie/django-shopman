@@ -974,7 +974,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         widget=UnfoldAdminDecimalFieldWidget,
         help_text=(
             "Diferença no fechamento que o gerente aceita sem alerta, em % do dinheiro que "
-            "entrou na gaveta no dia. Em branco = padrão (0%: vale o piso, R$ 2,00 fixos). "
+            "entrou na gaveta no dia, preso entre a mínima e a máxima. Em branco = padrão (0,5%). "
             "Cada terminal pode ter a sua."
         ),
     )
@@ -985,7 +985,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         max_digits=8,
         decimal_places=2,
         widget=UnfoldAdminDecimalFieldWidget,
-        help_text="Piso da tolerância. Com 0% acima, é a tolerância do dia. Em branco = padrão (R$ 2,00).",
+        help_text="Piso da tolerância, para dia de pouco dinheiro. Em branco = padrão (R$ 2,00).",
     )
     fields["defaults_pos_cash_tolerance_max"] = forms.DecimalField(
         label="Tolerância máxima do caixa (R$)",
@@ -994,7 +994,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         max_digits=8,
         decimal_places=2,
         widget=UnfoldAdminDecimalFieldWidget,
-        help_text="Teto da tolerância, para dia de muito dinheiro. Em branco = padrão (R$ 20,00).",
+        help_text="Teto da tolerância, para dia de muito dinheiro. Em branco = padrão (R$ 10,00).",
     )
     fields["defaults_pos_cash_difference_audience"] = forms.ChoiceField(
         label="Quem vê a diferença do caixa",
@@ -2448,7 +2448,7 @@ class ShopForm(forms.ModelForm):
             pos_cfg = defaults.get("pos") if isinstance(defaults.get("pos"), dict) else {}
             pos_cfg = dict(pos_cfg)
             if self._has("defaults_pos_cash_tolerance_percent"):
-                # Campo vazio = vale o padrão do dono (0%, R$ 2, R$ 20: R$ 2,00 fixos), lido em
+                # Campo vazio = vale o padrão do dono (0,5%, R$ 2, R$ 10; D-044), lido em
                 # ``backstage/services/cash_tolerance.py``. Só grava o que foi dito.
                 tolerance = {}
                 percent = self.cleaned_data.get("defaults_pos_cash_tolerance_percent")
