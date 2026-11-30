@@ -1033,6 +1033,56 @@ def _named_by(items: list[dict], words: list[str]) -> list[dict]:
     return [item for item in items if wanted & _item_words(item)]
 
 
+def _house_default(asked: str, items: list[dict]) -> dict | None:
+    """O item que a casa entende quando o cliente diz só o nome curto ("baguete" é a Tradition).
+
+    A marca é dado do catálogo (``Product.metadata["concierge_default_for"]``, gravada pelo
+    ``concierge_keywords --write`` a partir da proposta aprovada), nunca SKU no código. Vale só quando o que
+    o cliente disse é EXATAMENTE o nome curto: "baguete de gergelim" diz qual, e é a Gergelim.
+    """
+    from shopman.offerman.models import Product
+
+    wanted = _distinctive(asked)
+    if not wanted:
+        return None
+    marked = {
+        sku: metadata.get("concierge_default_for") or ()
+        for sku, metadata in Product.objects.filter(sku__in=[i.get("sku") for i in items if i.get("sku")])
+        .values_list("sku", "metadata")
+        if isinstance(metadata, dict)
+    }
+    chosen = [
+        item for item in items
+        if any(_distinctive(str(word)) == wanted for word in marked.get(item.get("sku"), ()))
+    ]
+    return chosen[0] if len(chosen) == 1 else None
+
+
+def _names_another_product(asked: str, item: dict) -> bool:
+    """O que o cliente disse também nomeia OUTRO produto do catálogo, à venda ou não.
+
+    Bateria paga no ar (30/11/2026): "quero 2 brioches" pôs na sacola o Brioche Burger Bun, o único
+    "brioche" do canal, mas a casa tem o Brioche Nanterre e o Brioche Chocolat fora de venda, e é deles
+    que o cliente fala. Com o nome pela metade e outro produto que também o leva, escolher um é adivinhar.
+    O mesmo produto em outra embalagem ("Brioche Burger Bun (pc. 2un.)") não conta como outro.
+    """
+    from shopman.offerman.models import Product
+
+    wanted = _distinctive(asked)
+    if not wanted or not _distinctive(item.get("name") or "") - wanted:
+        # O pedido nomeia o item inteiro ("pão de campanha" é o Pain de Campagne, o "pão" é genérico): é ele.
+        return False
+
+    def base(name: str) -> str:
+        return _fold(str(name or "").split("(")[0]).strip()
+
+    chosen = base(item.get("name"))
+    return any(
+        base(name) != chosen and wanted <= _item_words({"name": name})
+        for name in Product.objects.values_list("name", flat=True)
+    )
+
+
 def _holding_all(items: list[dict], asked: str) -> list[dict]:
     """Os itens que levam TODAS as palavras que distinguem o pedido, no nome ou nas
     palavras-chave ("folhado de maçã": o Chausson, não o Folhado de Frango nem o Croissant).
@@ -1099,6 +1149,33 @@ def asked_pieces(asked: str, menu_names: list[str]) -> list[str]:
     pieces = [piece.strip(" ?!.") for piece in _ASKED_SEPARATOR.split(asked) if piece.strip(" ?!.")]
     if len(pieces) < 2 or not all(_distinctive(piece) for piece in pieces):
         return [asked]
+    return pieces
+
+
+def _asked_in_act(act: Act, conversation, menu_names: list[str]) -> list[str]:
+    """As coisas pedidas numa parte. O produto lido decide, a não ser que tenha ficado pela metade.
+
+    Replay pago no ar (30/11/2026, m2117 e m2128): "Ainda tem pão champagne e folhado de maçã?" veio com o
+    trecho inteiro e o produto só "pão champagne", e o folhado sumiu da resposta. Quando o trecho (o que o
+    cliente disse) tem mais de uma coisa pedida e uma delas é o produto lido, vale o trecho.
+    """
+    def cite(one: Act) -> str:
+        return _cited(one, conversation) if conversation is not None else (one.product or one.span)
+
+    pieces = asked_pieces(cite(act), menu_names)
+    if len(pieces) > 1 or not act.product or not act.span:
+        return pieces
+    whole = asked_pieces(cite(Act(act.act, span=act.span, product="", qty=act.qty)), menu_names)
+    read = _distinctive(spelled_as_menu(act.product, menu_names)[0])
+    plain = _distinctive(" ".join(_PLAIN_PRODUCT_WORDS))
+    named = [_distinctive(spelled_as_menu(piece, menu_names)[0]) - plain for piece in whole]
+    vocabulary = set().union(*(_distinctive(name) for name in menu_names)) if menu_names else set()
+    # Cada pedaço nomeia alguma coisa do cardápio ("mas a baguete de tradição, não tem?" é UMA pergunta,
+    # o "não tem" pergunta presença; "Meninas, vocês podem reservar..." chama quem atende), e um deles é
+    # o produto lido.
+    if (len(whole) > 1 and read and all(words & vocabulary for words in named)
+            and any(read <= words for words in named)):
+        return whole
     return pieces
 
 
@@ -1371,8 +1448,13 @@ def read_cart_item(act: Act, *, conversation, context, pick=None) -> CartItemRea
     if _weak_match(act, conversation, items):
         return None  # nada do cardápio é o que o cliente citou: a parte segue para a busca, que diz
     exact = [i for i in items if _fold(i.get("name", "")) == _fold(query)]
+    house = _house_default(query, items) if not exact and len(items) > 1 else None
     if exact:
         items = exact[:1]
+    elif house is not None:
+        items = [house]  # "baguete" sozinha é a Tradition (dono, 30/11/2026); o resumo mostra o nome inteiro
+    elif len(items) == 1 and _names_another_product(query, items[0]):
+        return None  # o nome pela metade também é de outro produto da casa: a leitura não escolhe sozinha
     if len(items) > 1 and pick is not None:
         chosen = pick(items)
         if chosen is not None:
@@ -1881,7 +1963,7 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
                 run.replies.append(PartReply(act, text=text, keeps_question=True))
                 continue
         if act.act == PRODUCT:
-            pieces = asked_pieces(_cited(act, conversation), menu())
+            pieces = _asked_in_act(act, conversation, menu())
             if len(pieces) > 1:
                 # Duas coisas numa pergunta: cada uma com a sua resposta, nunca um nome só.
                 run.replies.extend(
@@ -1892,7 +1974,7 @@ def execute(plan_: Plan, *, conversation, channel_ref: str, binding=None, copy=N
             run.replies.append(search(act, consult=True))
             continue
         if act.act == ORDER and not team_in_turn:
-            pieces = asked_pieces(act.product or act.span, menu())
+            pieces = _asked_in_act(act, None, menu())
             if len(pieces) > 1:
                 # "uma baguete e um ciabata": cada coisa vai à sacola por si (a leitura às vezes
                 # junta as duas num nome só, como no ar em 24/11/2026).

@@ -116,10 +116,18 @@ def test_the_cost_ceiling_stops_the_run_and_the_report_says_the_spend(house):
 
 
 def test_when_the_ai_refuses_the_run_fails_with_the_true_error(house):
-    house.error = TimeoutError("a DeepSeek não respondeu em 8 s")
+    house.error = PermissionError("a chave não vale")
     out, error = _failing("--case", "so-pedido-hoje", "--max-calls", "5")
+    assert "caíram para a regra local" in out and "PermissionError: a chave não vale" in out
+    assert "a IA recusou 1 falas" in error and "PermissionError" in error
+
+
+def test_a_provider_timeout_is_a_fallback_and_the_run_goes_on(house):
+    """Bateria paga no ar, 30/11/2026: um timeout isolado (8,9 s) derrubava a rodada e pulava os cartões.
+    No ar a fala cai na regra local; o placar mede isso, e a rodada segue."""
+    house.error = TimeoutError("a DeepSeek não respondeu em 8 s")
+    out = _run("--case", "so-pedido-hoje", "--max-calls", "5")
     assert "caíram para a regra local" in out and "TimeoutError: a DeepSeek não respondeu em 8 s" in out
-    assert "a IA recusou 1 falas" in error and "TimeoutError" in error
 
 
 def test_without_a_connection_nothing_is_called(monkeypatch):

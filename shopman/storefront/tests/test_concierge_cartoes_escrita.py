@@ -97,6 +97,10 @@ CARDS = (
     # Quatro Campagne no cardápio e a lista mostra três: o Pain de Campagne vem primeiro.
     ("real", "Ainda tem pão champagne e folhado de maçã?", [(ASK, None, "pão champagne e folhado de maçã", 0)],
      ("Pain de Campagne", "Chausson aux Pommes"), ()),
+    # A mesma fala com o produto lido pela metade (replay pago no ar, 30/11/2026, m2117 e m2128): o
+    # trecho tem as duas coisas e o produto só a primeira. O trecho, que é o que o cliente disse, decide.
+    ("real", "Ainda tem pão champagne e folhado de maçã?", [(ASK, None, "pão champagne", 0)],
+     ("Pain de Campagne", "Chausson aux Pommes"), ()),
     ("real", "tem melonpan?", [(ASK, None, "melonpan", 0)], ("Melonpan",), ()),
     ("real", "Queria um Pain perdu, vocês entregam?", [(ORDER, None, "Pain perdu", 1)], ("Pain Perdu",), ()),
     ("real", "Corneto de chocolate 1", [(ORDER, None, "Corneto de chocolate", 1)], ("Cornet",), ()),

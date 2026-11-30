@@ -20,7 +20,7 @@
     "ITA": {"name": "Italiano Rústico", "add": ["pão italiano"], "why": "\"1 pão italiano grande\" (cliente real)"},
     "CI": {"name": "Ciabatta", "add": ["chapata"], "remove": ["italiano"], "why": "\"pão italiano\" é o Italiano Rústico, não a Ciabatta"},
     "FOA": {"name": "Focaccia Alecrim", "remove": ["italiano"], "why": "\"pão italiano\" é o Italiano Rústico, não a focaccia"},
-    "TRADI": {"name": "Baguette de Tradition", "add": ["baguete", "baguete francesa", "baguete tradicional"], "why": "\"Poderia reservar uma baguete\" (cliente real)"},
+    "TRADI": {"name": "Baguette de Tradition", "add": ["baguete", "baguete francesa", "baguete tradicional"], "default_for": ["baguete"], "why": "\"Poderia reservar uma baguete\" (cliente real); \"baguete\" sozinha é a Tradition (dono, 30/11/2026: \"Sim, Tradition\")"},
     "CPG": {"name": "Pain de Campagne", "add": ["pão de campanha", "pão campanha", "campagne oval", "pão oval"], "why": "\"pão champagne\" (cliente real, 24/11); o oval é o Pain de Campagne (dono, 24/11)"},
     "CPR": {"name": "Pain de Campagne Redondo", "add": ["campagne redondo", "pão redondo"], "why": "o nome curto"},
     "MIB": {"name": "Mini Baguete", "add": ["baguetinha"], "why": "o diminutivo"},

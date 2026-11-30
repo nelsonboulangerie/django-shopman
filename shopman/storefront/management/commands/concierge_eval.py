@@ -75,9 +75,19 @@ class Command(BaseCommand):
 
     @staticmethod
     def _problemas(totais) -> list[str]:
+        """O que invalida o placar. O tempo esgotado do provedor não invalida: a fala caiu na regra local,
+        como cai no ar, e o placar mede isso (a linha "ERRO DA IA" do relatório mostra). Na bateria paga de
+        30/11/2026, um timeout isolado derrubava a rodada inteira e pulava os cartões."""
         found = []
         if totais["interrompido"]:
             found.append(f"ensaio interrompido: {totais['interrompido']}")
-        if totais["erros"]:
-            found.append(f"a IA recusou {len(totais['erros'])} falas; a primeira: {totais['erros'][0]}")
+        recusas = [erro for erro in totais["erros"] if not is_timeout(erro)]
+        if recusas:
+            found.append(f"a IA recusou {len(recusas)} falas; a primeira: {recusas[0]}")
         return found
+
+
+def is_timeout(erro: str) -> bool:
+    """O erro gravado é tempo esgotado do provedor ("caso #1: APITimeoutError: Request timed out.")."""
+    nome = erro.split(": ", 2)[1] if erro.count(": ") >= 2 else erro
+    return "timeout" in nome.lower()
