@@ -205,3 +205,32 @@ def test_a_sold_out_item_asked_about_gets_a_sentence_not_the_menu_label(conversa
     assert reply.startswith("“Croissant” (R$ 12,00) está indisponível hoje."), reply
     assert "No lugar, posso oferecer Pain Perdu" in reply and reply.rstrip().endswith("Quer algum?"), reply
     assert "acabou" not in reply.lower() and ": R$ 12,00. Indisponível" not in reply, reply
+
+
+@pytest.fixture
+def next_batch_tomorrow(monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from shopman.storefront.concierge import tools
+
+    monkeypatch.setattr(tools, "next_batch_day", lambda ctx, sku, qty, after: timezone.localdate() + timedelta(days=1))
+
+
+@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
+def test_a_plain_question_never_offers_the_next_batch(conversation, outbox, house, monkeypatch, next_batch_tomorrow):
+    """Dono, 30/11/2026: "O cliente solicitou algo nesse sentido? Se não, não faz sentido oferecer!!!"."""
+    _sold_out("CRO")
+    reply = _ask(conversation, outbox, monkeypatch, "tem croissant?", [(ASK, "tem croissant?", "croissant")])
+    assert "“Croissant” (R$ 12,00) está indisponível hoje." in reply, reply
+    assert "A próxima sai" not in reply and "amanhã" not in reply, reply
+
+
+@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
+@pytest.mark.parametrize("said", ["quando tem croissant de novo?", "amanhã tem croissant?"])
+def test_asking_when_it_is_back_gets_the_next_batch(conversation, outbox, house, monkeypatch, next_batch_tomorrow,
+                                                   said):
+    _sold_out("CRO")
+    reply = _ask(conversation, outbox, monkeypatch, said, [(ASK, said, "croissant")])
+    assert "“Croissant” (R$ 12,00) está indisponível hoje. A próxima sai amanhã, " in reply, reply

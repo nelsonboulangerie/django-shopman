@@ -756,6 +756,8 @@ _PLAIN_PRODUCT_WORDS = frozenset({
     # "Ainda há disponível pão de forma artesanal, 1 pacote?" (observação, 18/11): a embalagem
     # é quanto se leva, não atributo do produto.
     "pacote", "pacotes",
+    # "quando tem croissant de novo?" (dono, 30/11/2026): pergunta QUANDO volta, não um atributo do produto.
+    "quando", "novo", "novamente", "volta", "voltam", "depois",
 })
 #: "Ele é doce?" sem o produto resolvido: de quem se fala a busca não sabe.
 #: Sem "esta": sem acento é o verbo ("está disponível?", "ainda está aí?"), não "esta aqui".
@@ -1131,9 +1133,16 @@ def _house_default(asked: str, items: list[dict]) -> dict | None:
     return chosen[0] if len(chosen) == 1 else None
 
 
+#: O cliente pergunta QUANDO volta ("quando tem de novo?", "amanhã tem?", "volta quando?"). Só então a casa diz a
+#: próxima fornada: oferecer sem ser perguntado não faz sentido (dono, 30/11/2026).
+_ASKS_WHEN_RE = re.compile(r"\b(?:quando|volta\w*|de novo|novamente|amanha|depois)\b")
+
+
 def _unavailable_sentence(item: dict, act: Act, *, context, copy) -> str:
-    """"“Pain de Campagne” (R$ 22,00) está indisponível hoje. A próxima sai amanhã, 01/12." Sem artigo (o gênero
-    erraria metade do cardápio) e sem motivo (R2). A próxima fornada só quando a casa sabe qual é."""
+    """"“Pain de Campagne” (R$ 22,00) está indisponível hoje." Sem artigo (o gênero erraria metade do cardápio) e
+    sem motivo (R2). A próxima fornada ("A próxima sai amanhã, 01/12.") só quando o cliente pergunta quando, e a
+    casa sabe qual é: dono, 30/11/2026, "Porque sugerir a proxima fornada? O cliente solicitou algo nesse
+    sentido? Se não, não faz sentido oferecer!!!"."""
     from django.utils import timezone
 
     from shopman.shop.policies.order_date_before_batch import batch_day_phrase
@@ -1143,7 +1152,9 @@ def _unavailable_sentence(item: dict, act: Act, *, context, copy) -> str:
     name, price, sku = item.get("name", ""), item.get("price", ""), item.get("sku", "")
     label = f"“{name}” ({price})" if price else f"“{name}”"
     text = _fill(copy(ASKED_UNAVAILABLE_COPY_KEY) or "", item=label)
-    following = tools_module.next_batch_day(context(act.span), sku, act.qty or 1, timezone.localdate()) if sku else None
+    asks_when = bool(_ASKS_WHEN_RE.search(_fold(act.span)))
+    following = (tools_module.next_batch_day(context(act.span), sku, act.qty or 1, timezone.localdate())
+                 if sku and asks_when else None)
     if following is not None and text:
         text = " ".join((text, _fill(copy(CART_NEXT_BATCH_COPY_KEY) or "", day=batch_day_phrase(following))))
     return text or tools_module.render_result("search_storefront", {"ok": True, "found": True, "items": [item]})
