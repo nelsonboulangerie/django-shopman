@@ -304,12 +304,13 @@ pico. É o custo escondido de partir demais, e agora ele também é vigiado.
 - `scripts/ci_browser_runner.py` escolhe o runner **a cada grupo**, antes de pedir a máquina: conta
   os grupos **do mês corrente** (desde o maior entre `CI_BROWSER_SINCE` e o dia 1º, UTC, o mesmo
   ciclo do corte da Ubicloud) × `CI_BROWSER_COST_PER_GROUP_USD` (padrão **0,15**, o real: ~US$ 6,90
-  em 46 grupos no console, 26–28/11) e, ao chegar em `CI_BROWSER_BUDGET_USD` (padrão **8**), devolve
+  em 46 grupos no console, 26–28/11) e, ao chegar em `CI_BROWSER_BUDGET_USD` (**20** desde 30/11, aprovado pelo dono; era 8), devolve
   o grátis até o dia 1º. Até 29/11 a conta era desde `CI_BROWSER_SINCE` a 0,30 por grupo: esgotou
   em 28/11 (#3695) e não reabriria sozinha no mês novo. Assim o
-  corte de **US$ 10** do console da Ubicloud (confirmado em 26/11) nunca é atingido. Atingido, ele
+  corte do console da Ubicloud (**US$ 20** desde 30/11; era 10) nunca é atingido: a estimativa de 0,15 por grupo é o dobro do real (30/11: 74 grupos, US$ 5,62 no console, ~US$ 0,08 por grupo), então o teto de 20 do seletor equivale a ~US$ 10 reais. Atingido, ele
   RECUSARIA máquina e os jobs ficariam esperando: fila travada, como em 18/11. Erro e variável
   ausente também caem no grátis. O passo nunca falha.
+- **Navegadores sem o CDN (30/11, dono: "não podemos ficar a mercê de um problema desse"):** a fila inteira parou porque, na Ubicloud, o cache do workflow nunca acerta (o cache de lá é outro) e cada perna de navegador baixava o Chromium do `cdn.playwright.dev`, que parou de responder. Ordem nova: cache → imagem `ci-mirror/playwright-browsers:<versão do lock>` no GHCR do próprio repositório, montada pelo `ci-image-mirror.yml` a partir da oficial `mcr.microsoft.com/playwright` (só `/ms-playwright`; mesmos binários, no SO do runner, então os retratos não mudam) (#3796) → CDN do Playwright → bucket público do Google, que é para onde o CDN redireciona (#3794). O CDN ficou como último recurso.
 - **A queda não é silenciosa:** piloto ligado que cai (orçamento, erro ou configuração incompleta)
   abre **uma** issue "Piloto da Ubicloud voltou ao grátis" com o motivo e o conserto; ao voltar ao
   pago, ela é comentada e fechada. A vigia diária põe o estado do piloto no resumo e alarma se o
@@ -323,7 +324,7 @@ pico. É o custo escondido de partir demais, e agora ele também é vigiado.
 **Ligar (depois que este PR estiver no `main`), variáveis do repositório:**
 `CI_BROWSER_RUNNER=ubicloud-standard-4`,
 `CI_BROWSER_SURFACES=["pos-nuxt","purchase-nuxt","kitchensink-nuxt","orders-nuxt"]`,
-`CI_BROWSER_SINCE=<agora, ISO UTC>`, `CI_BROWSER_BUDGET_USD=8`. **Desligar:** apagar
+`CI_BROWSER_SINCE=<agora, ISO UTC>`, `CI_BROWSER_BUDGET_USD=20`, e o corte do console da Ubicloud em pelo menos o mesmo valor ANTES de subir o teto (corte menor que o teto recusa máquina e trava a fila). **Desligar:** apagar
 `CI_BROWSER_RUNNER`, sem commit, com efeito no próximo grupo.
 
 **Ao ligar:** a vigia diária vai acusar `pos-nuxt` e Browser QA acima do teto no primeiro dia, porque
