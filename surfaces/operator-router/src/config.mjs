@@ -240,9 +240,12 @@ export function loadRuntimeConfig(env = process.env) {
     if (path) {
       // O caminho do app é UM: o roteador o impõe ao filho, e um `<APP>__NUXT_APP_BASE_URL`
       // diferente seria o app gerando links para um lugar onde o roteador não o procura.
+      // Só o valor PRÓPRIO do app conta: o do grupo (o spec vivo tem `NUXT_APP_BASE_URL=/`
+      // para todos) é o default que o caminho substitui, e recusá-lo derrubaria o boot.
       const base = `${path}/`;
-      if (childEnv.NUXT_APP_BASE_URL && childEnv.NUXT_APP_BASE_URL !== base) {
-        throw new ConfigError(`${app.id}: NUXT_APP_BASE_URL=${childEnv.NUXT_APP_BASE_URL} contradiz OPERATOR_PATHS (${base}).`);
+      const own = env[`${envPrefix(app.id)}NUXT_APP_BASE_URL`];
+      if (own && own !== base) {
+        throw new ConfigError(`${app.id}: ${envPrefix(app.id)}NUXT_APP_BASE_URL=${own} contradiz OPERATOR_PATHS (${base}).`);
       }
       childEnv.NUXT_APP_BASE_URL = base;
     }
