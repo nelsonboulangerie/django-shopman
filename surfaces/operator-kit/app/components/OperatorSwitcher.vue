@@ -12,7 +12,7 @@
 // Celular e tablet: folha de baixo. Computador: painel da esquerda, ao lado da barra.
 import { computed, reactive, resolveComponent, watch } from "vue";
 
-import { OPERATOR_APPS, OPERATOR_ICON_FOREGROUND, operatorAppForTile, operatorShortcutIconSrc } from "../../appIdentity";
+import { OPERATOR_APPS, OPERATOR_ICON_FOREGROUND, operatorAppForTile, operatorAppRootUrl, operatorShortcutIconSrc } from "../../appIdentity";
 import type { OperatorSection } from "../presentation/appBar";
 import { useScreen } from "../composables/useScreen";
 import { SUPPORT_ENTRY_ICON, SUPPORT_ENTRY_LABEL, useSupportEntry } from "../composables/useSupportEntry";
@@ -48,7 +48,8 @@ const { attrsFor } = useOperatorAppLink();
 const brokenIcons = reactive(new Set<string>());
 function iconUrl(url: string): string | null {
   try {
-    return new URL(operatorShortcutIconSrc(), url).toString();
+    // Relativo à raiz do app, que pode ser um subdomínio ou um caminho da suíte (`/pdv/`).
+    return new URL(operatorShortcutIconSrc().replace(/^\//, ""), operatorAppRootUrl(url)).toString();
   } catch {
     return null;
   }

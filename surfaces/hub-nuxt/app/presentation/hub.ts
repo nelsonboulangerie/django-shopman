@@ -3,6 +3,7 @@ import {
   OPERATOR_ICON_FOREGROUND,
   operatorAppForTile,
   operatorAppNamed,
+  operatorAppRootUrl,
   operatorShortcutIconSrc,
 } from "../../../operator-kit/appIdentity";
 import {
@@ -72,7 +73,7 @@ export function tileIconStyle(tile: Pick<HubTileProjection, "ref">): { backgroun
 
 export function tileIconUrl(tile: Pick<HubTileProjection, "url" | "kind">): string | null {
   try {
-    return new URL(PWA_ICON_PATH, tile.url).toString();
+    return new URL(PWA_ICON_PATH.replace(/^\//, ""), operatorAppRootUrl(tile.url)).toString();
   } catch {
     return null;
   }

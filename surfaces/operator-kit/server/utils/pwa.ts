@@ -5,6 +5,45 @@ import type {
 } from "../../pwa.config";
 import { operatorAppName, type OperatorAppName } from "../../app/presentation/windowTitle";
 
+/** A instalação única da suíte (ADR-052): "<casa> · Shopman", o ✦ creme sobre grafite. */
+export const OPERATOR_SUITE_LABEL = "Shopman";
+export const OPERATOR_SUITE_COLOR = "#34373B";
+export const OPERATOR_SUITE_ICON_VERSION = "1";
+
+/**
+ * O manifesto de **Nelson · Shopman**. Todo app montado num caminho da suíte serve o
+ * MESMO manifesto, com o mesmo `id` (`/`), `scope` (`/`) e `start_url` (`/`): instalar
+ * a partir do PDV ou da Central dá o mesmo app instalado, e a raiz decide onde abrir.
+ * Os ícones são relativos ao manifesto: cada app serve a cópia da layer sob o próprio
+ * caminho (`/pdv/suite/...`), sem depender de outro app estar de pé.
+ */
+export function buildOperatorSuiteManifest(houseName: string, backgroundColor: string) {
+  const v = `?v=${OPERATOR_SUITE_ICON_VERSION}`;
+  const name = operatorAppName(houseName, OPERATOR_SUITE_LABEL);
+  return {
+    id: "/",
+    name: name.name,
+    short_name: OPERATOR_SUITE_LABEL,
+    description: "Os aplicativos da operação, numa instalação só.",
+    lang: "pt-BR",
+    dir: "ltr",
+    start_url: "/?source=pwa",
+    scope: "/",
+    display: "standalone",
+    display_override: ["standalone"],
+    orientation: "any",
+    theme_color: OPERATOR_SUITE_COLOR,
+    background_color: backgroundColor,
+    launch_handler: { client_mode: "focus-existing" },
+    icons: [
+      { src: `suite/pwa-192x192.png${v}`, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: `suite/pwa-512x512.png${v}`, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: `suite/maskable-512x512.png${v}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+    shortcuts: [],
+  };
+}
+
 export function operatorPwaIcons(icons: OperatorPwaIcon[]) {
   return icons.map((icon) => ({
     src: icon.src,

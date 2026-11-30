@@ -101,6 +101,18 @@ export function operatorAppIconSrc(version = OPERATOR_ASSET_VERSION): string {
   return `/pwa/pwa-64x64.png?v=${version}`;
 }
 
+/**
+ * A raiz do app que um link aponta, para achar os ícones que ELE publica: a origem
+ * (`https://pdv.boulangerie.com.br/session` → `https://pdv.boulangerie.com.br/`) ou, para
+ * um app montado num caminho da suíte (ADR-052), o caminho (`https://sistema.…/pdv/`).
+ * Só a forma exata `/<caminho>/` conta como montada; o resto é rota dentro do app.
+ */
+export function operatorAppRootUrl(url: string): string {
+  const parsed = new URL(url);
+  const mounted = /^\/[a-z][a-z0-9-]*\/$/.test(parsed.pathname) ? parsed.pathname : "/";
+  return `${parsed.origin}${mounted}`;
+}
+
 /** Ícone de 192 px dos atalhos do manifesto — a mesma arte, no tamanho que o SO pede. */
 export function operatorShortcutIconSrc(version = OPERATOR_ASSET_VERSION): string {
   return `/pwa/pwa-192x192.png?v=${version}`;
