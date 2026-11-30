@@ -83,8 +83,8 @@ const profiles = {
   kitchensink: operatorProfile('kitchensink', { shortcuts: false }),
   status: {
     surface: 'status-nuxt',
-    manifestUrl: '/manifest.webmanifest?v=1',
-    manifestHref: '/manifest.webmanifest?v=1',
+    manifestUrl: '/manifest.webmanifest?v=2',
+    manifestHref: '/manifest.webmanifest?v=2',
     manifestCache: 'public, max-age=3600',
     packageWithPwaDependency: 'status-nuxt',
     storefront: false,
@@ -223,7 +223,7 @@ try {
     check(field in manifest, `manifesto contém ${field}`)
   }
   // Sobe junto com a forma/desenho dos ícones (operator-kit/PWA_ICONS.md).
-  const assetVersion = profile.storefront ? '7' : profile.publicStatus ? '1' : '3'
+  const assetVersion = profile.storefront ? '7' : profile.publicStatus ? '2' : '3'
   check(manifest.icons.every(icon => new URL(icon.src, baseUrl).searchParams.get('v') === assetVersion), `ícones do manifesto usam cache-busting v=${assetVersion}`)
   check(manifest.icons.some(icon => icon.purpose === 'maskable'), 'manifesto declara ícone maskable')
   if (profile.storefront) {
@@ -284,11 +284,11 @@ try {
   }
   check(document.includes(`/pwa/apple-touch-icon-180x180.png?v=${assetVersion}`), 'HTML referencia apple-touch-icon versionado')
   if (!profile.storefront && !profile.publicStatus) {
-    check(document.includes('href="/favicon.svg?v=1"') && document.includes('href="/favicon.ico?v=1"'), 'HTML referencia favicon SVG e ICO versionados')
-    const favicon = await fetch(`${baseUrl}/favicon.svg?v=1`)
+    check(document.includes('href="/favicon.svg?v=2"') && document.includes('href="/favicon.ico?v=2"'), 'HTML referencia favicon SVG e ICO versionados')
+    const favicon = await fetch(`${baseUrl}/favicon.svg?v=2`)
     check(favicon.ok && (await favicon.text()).includes('<rect '), 'favicon.svg responde 200 com o retângulo arredondado')
   } else if (profile.publicStatus) {
-    check(document.includes('href="/pwa/favicon.svg?v=1"'), 'HTML referencia favicon público versionado')
+    check(document.includes('href="/pwa/favicon.svg?v=2"'), 'HTML referencia favicon público versionado')
   }
   check(document.includes('apple-mobile-web-app-capable') && document.includes('apple-mobile-web-app-status-bar-style'), 'HTML contém metas iOS')
   if (profile.storefront) check((document.match(/rel="apple-touch-startup-image"/g) || []).length === 40, 'HTML contém 40 links apple-touch-startup-image')
