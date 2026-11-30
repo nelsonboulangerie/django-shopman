@@ -162,9 +162,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // quando o servidor explica o que houve — que é quando ele mais importa.
       // O pendurado tem saída própria: a lista já está na tela, e repetir sem
       // conferir daria a mesma recusa.
-      const message = code === "cash_close_pending"
-        ? `${httpErrorMessage(error, causa)} A lista está na tela e a contagem continua aqui.`
-        : `${httpErrorMessage(error, causa)} ${saida}`;
+      if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
+      const message = `${httpErrorMessage(error, causa)} ${saida}`;
       if (gesture) {
         // Um aviso só: o do diálogo. O toast não aparece por trás do véu.
         cashFailure.value = { gesture, message };
