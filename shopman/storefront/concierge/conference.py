@@ -11,8 +11,11 @@ Nice:
   juiz: a conferência fica com o lado determinístico;
 - **por construção**: a resposta é por molde sobre o fato, salvo quando a IA compôs a partir
   das FAQs (``faq_answer``), que é texto redigido;
-- **útil**: o leitor de próximo passo do placar de conversa (``conversation_eval``); um
-  "obrigado" do cliente não pede passo.
+- **útil**: o contrato estrutural do framework (``reply.contract``). Útil não exige próximo
+  passo (cláusulas pétreas, 30/11/2026). O caminho antigo (``intents``) não compõe por partes
+  ligadas a necessidades, então daqui só se confere a repetição literal entre blocos;
+  necessidade sem parte e oferta não pedida só se medem pelo motor (o corte é o O7);
+- **o juiz** fica em sombra (v2 2.6): registrado, sem decidir.
 
 **Modo sombra** (dono, 21/11/2026: "é fundamental uma 'conferência' antes de enviar para o
 cliente"): a conferência roda em todo turno e grava o veredito em
@@ -26,9 +29,7 @@ from __future__ import annotations
 import logging
 import time
 
-from conversational_commerce.reply import Conference, JudgeVerdict, confer
-
-from .conversation_eval import CLOSING_ACTS, has_next_step
+from conversational_commerce.reply import Conference, JudgeVerdict, ReplyPart, check_reply, confer
 
 logger = logging.getLogger(__name__)
 
@@ -121,10 +122,6 @@ def judge_for(meter=None):
         return None
 
 
-def _acts(outcome) -> set[str]:
-    return {a.get("act", "") for a in (getattr(outcome, "intents", None) or {}).get("acts", []) if isinstance(a, dict)}
-
-
 def by_construction(outcome) -> bool:
     """Todo fato saiu de molde sobre lastro: não há parte composta pela IA a partir das FAQs."""
     return not any(event.get("name") == "faq_answer" for event in getattr(outcome, "tool_events", None) or [])
@@ -140,23 +137,26 @@ def previous_house_reply(conversation) -> str:
     return last or ""
 
 
+def unstructured_contract(texts: list[str]):
+    """O contrato possível no caminho antigo: um bloco por parte, sem necessidade nem iniciativa."""
+    return check_reply((), (ReplyPart("unstructured", text=text) for text in texts if text))
+
+
 def confer_turn(*, conversation, outcome, customer_text: str, texts: list[str], held: bool,
                 meter=None, judge=None) -> Conference | None:
     """O veredito do turno, em sombra. ``None`` quando nem a conferência fechou (nunca derruba o turno)."""
     reply = "\n".join(text for text in texts if text)
     if not reply:
         return None
-    acts = _acts(outcome)
     try:
         return confer(
             customer=customer_text,
             reply=reply,
             held=held,
             by_construction=by_construction(outcome),
-            has_next_step=has_next_step(reply),
+            contract=unstructured_contract(texts),
             judge=judge if judge is not None else judge_for(meter),
             previous=previous_house_reply(conversation),
-            next_step_needed=not (acts and acts <= CLOSING_ACTS),
         )
     except Exception:  # noqa: BLE001
         logger.warning("concierge.conference.failed conversation=%s", getattr(conversation, "pk", None), exc_info=True)
@@ -175,13 +175,14 @@ REWRITE_SYSTEM = (
     "reprovou. Regras, todas obrigatórias:\n"
     "1. Use SOMENTE os fatos da resposta original (nomes, preços, quantidades, horários). Não "
     "acrescente produto, preço, número, prazo nem promessa que não esteja nela.\n"
-    "2. Corrija o motivo da reprovação. Se faltou o próximo passo, termine oferecendo UM dos "
-    "passos permitidos, e nenhum outro.\n"
+    "2. Corrija o motivo da reprovação. Não ofereça nada que o cliente não pediu.\n"
     "3. Voz feminina, cordial e curta, em português do Brasil. Sem travessão. Sem emoji além de 💛.\n"
     "4. Responda só com o texto da mensagem, sem aspas e sem explicação."
 )
 REJECTION_LABELS = {
-    "useful:no_next_step": "a resposta não diz ao cliente o que ele pode fazer em seguida",
+    "useful:repeated_part": "a resposta repete a mesma informação",
+    "useful:need_without_part": "a resposta deixa sem resposta parte do que o cliente perguntou",
+    "useful:unsolicited_initiative": "a resposta oferece algo que o cliente não pediu",
     "useful:judge_off_target": "a resposta não atende ao que o cliente pediu",
     "correct:judge_contradicts": "a resposta se contradiz ou repete informação de forma confusa",
     "correct:judge_rejected": "a resposta não se sustenta",
@@ -319,7 +320,6 @@ def shadow_climb(*, conversation, message_pk: int, outcome, customer_text: str, 
         return None
     try:
         drafters = drafters_for()
-        acts = _acts(outcome)
         result = climb(
             customer=customer_text,
             house_text=house_text,
@@ -329,10 +329,8 @@ def shadow_climb(*, conversation, message_pk: int, outcome, customer_text: str, 
             policy=ladder_policy(),
             allowed_steps=allowed_steps(conversation),
             safe=_safe_kind,
-            has_next_step=has_next_step,
             acceptable=_acceptable,
             previous=previous_house_reply(conversation),
-            next_step_needed=not (acts and acts <= CLOSING_ACTS),
             estimate_usd=lambda drafter: drafter.estimate_usd(),
         )
         record = result.as_record()

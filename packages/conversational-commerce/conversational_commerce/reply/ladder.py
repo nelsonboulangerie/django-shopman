@@ -5,8 +5,9 @@ grátis e instantânea. Se a conferência (``conference.confer``) a reprova, cad
 escada (``Drafter``) recebe **só os fatos** que a tentativa reprovada já trazia, a fala do
 cliente, os **passos permitidos** (o que a casa pode oferecer como próximo passo) e o
 **motivo** da reprovação, e devolve uma reescrita. A reescrita é conferida de novo, agora
-sem o benefício da construção: precisa da palavra do juiz e não pode trazer número que não
-esteja nos fatos.
+sem o benefício da construção: precisa da palavra do juiz VALENDO (``judge_mode="enforce"``;
+em sombra, a reescrita nunca é escolhida, v2 2.6), cumpre o contrato da resposta
+(``contract_of``) e não pode trazer número que não esteja nos fatos.
 
 Os degraus vão do barato ao capaz; com mais tentativas que degraus, o último se repete.
 A subida para quando:
@@ -47,6 +48,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from .conference import Conference, ReplyJudge, confer
+from .contract import ReplyContract, text_only
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
@@ -150,10 +152,10 @@ def climb(
     policy: LadderPolicy,
     allowed_steps: Sequence[str],
     safe: Callable[[tuple[Attempt, ...]], str],
-    has_next_step: Callable[[str], bool],
+    contract_of: Callable[[str], ReplyContract] = text_only,
     acceptable: Callable[[str], bool] = lambda text: True,
     previous: str = "",
-    next_step_needed: bool = True,
+    judge_mode: Literal["shadow", "enforce"] = "shadow",
     estimate_usd: Callable[[Drafter], float | None] = lambda drafter: None,
 ) -> LadderResult:
     """Sobe a escada a partir da resposta da casa já conferida. Nunca levanta."""
@@ -194,8 +196,8 @@ def climb(
         outside = numbers_outside(draft.text, house_text)
         conference = confer(
             customer=customer, reply=draft.text, held=bool(outside) or not acceptable(draft.text),
-            by_construction=False, has_next_step=has_next_step(draft.text), judge=judge, previous=previous,
-            next_step_needed=next_step_needed,
+            by_construction=False, contract=contract_of(draft.text), judge=judge, previous=previous,
+            judge_mode=judge_mode,
         )
         attempts.append(Attempt(drafter.name, draft.text, conference, draft.cost_usd, ms,
                                 error=("number_outside_facts:" + ",".join(outside)) if outside else ""))

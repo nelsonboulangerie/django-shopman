@@ -61,8 +61,6 @@ def test_the_turn_records_the_verdict_and_sends_the_same_reply(conversation, out
     record = first.envelope["conference"]
     assert record["judge"]["answer"] == "answers"
     assert record["checks"]["correct"] == {"status": "pass"}  # molde sobre o fato da sacola
-    # A sacola diz o que vem depois ("pode fechar", #3057): a conferência aprova. O beco sem
-    # saída que ela reprova continua provado no teste seguinte (item Indisponível, sem passo).
     assert record["checks"]["useful"] == {"status": "pass"}
     assert record["decision"] == "send"
     assert sent and sent[0]["state"]["customer_message"] == "quero 2 croissant"
@@ -70,15 +68,35 @@ def test_the_turn_records_the_verdict_and_sends_the_same_reply(conversation, out
     assert calls["conference"]["provider"] == "typesafe" and calls["conference"]["input_tokens"] == 120
 
 
-def test_a_dead_end_would_fall_back_but_in_shadow_it_still_goes_out(conversation, outbox, menu, monkeypatch):
+def test_unavailable_alone_is_useful_without_a_next_step(conversation, outbox, menu, monkeypatch):
+    # Cláusulas pétreas (30/11/2026): "Indisponível." sozinho é resposta completa; útil não pede passo.
     _judge(monkeypatch, "answers")
 
     reply = _turn(conversation, "quero 2 brioche", [_act("order", "quero 2 brioche", "brioche", 2)])
 
-    assert "Brioche: Indisponível." in reply  # sombra: o que sai não muda
+    assert "Brioche: Indisponível." in reply
     record = _last_reply(conversation).envelope["conference"]
-    assert record["decision"] == "fallback"
-    assert record["checks"]["useful"] == {"status": "fail", "reason": "no_next_step"}
+    assert record["decision"] == "send"
+    assert record["checks"]["useful"] == {"status": "pass"}
+    assert "ladder" not in _last_reply(conversation).envelope
+
+
+def test_the_judge_is_in_shadow_and_never_decides(conversation, outbox, menu, monkeypatch):
+    _judge(monkeypatch, "off_target")
+
+    _turn(conversation, "quero 2 croissant", [_act("order", "quero 2 croissant", "croissant", 2)])
+
+    record = Message.objects.filter(conversation=conversation, kind="reply").order_by("pk").first().envelope["conference"]
+    assert record["judge"] == {"answer": "off_target", "confidence": 0.9, "mode": "shadow"}
+    assert record["decision"] == "send"  # v2 2.6: juiz só depois de medido contra pessoa
+
+
+def _repeated_house(monkeypatch):
+    """Uma casa que repete um bloco: o caminho antigo deduplica, então o teste força o contrato."""
+    from conversational_commerce.reply import ReplyPart, check_reply
+
+    monkeypatch.setattr(conference, "unstructured_contract", lambda texts: check_reply(
+        (), (ReplyPart("unstructured", text="x"), ReplyPart("unstructured", text="x"))))
 
 
 def test_a_fallen_judge_never_breaks_the_turn(conversation, outbox, menu, monkeypatch):
@@ -138,10 +156,10 @@ class FakeDrafter:
         return Draft(self.text, 0.0003)
 
 
-def test_the_ladder_climbs_after_sending_and_records_what_it_would_send(conversation, outbox, menu, monkeypatch):
-    # O beco sem saída que a conferência reprova: item Indisponível, sem passo (a sacola já diz
-    # "pode fechar" desde o #3064 e passa na conferência, então não sobe a escada).
+def test_the_ladder_climbs_after_sending_and_never_picks_a_rewrite_in_shadow(conversation, outbox, menu,
+                                                                            monkeypatch):
     _judge(monkeypatch, "answers")
+    _repeated_house(monkeypatch)
     drafter = FakeDrafter(
         "O brioche está indisponível hoje. Quer escolher outro item? Quando terminar, é só escrever 'pode fechar'."
     )
@@ -152,15 +170,18 @@ def test_the_ladder_climbs_after_sending_and_records_what_it_would_send(conversa
     assert "Brioche: Indisponível." in reply  # sombra: o cliente recebe a da casa
     first = Message.objects.filter(conversation=conversation, kind="reply").order_by("pk").first()
     ladder = first.envelope["ladder"]
-    assert ladder["chosen"] == "concierge_rewrite" and ladder["cost_usd"] == 0.0003
-    assert [a["source"] for a in ladder["attempts"]] == ["house", "concierge_rewrite"]
-    assert drafter.seen[0]["rejection"] == ("useful:no_next_step",)
+    # O juiz em sombra não dá aval à reescrita: ela é registrada, nunca escolhida (v2 2.6).
+    assert ladder["chosen"] == "safe"
+    assert [a["source"] for a in ladder["attempts"]][:2] == ["house", "concierge_rewrite"]
+    assert ladder["attempts"][1]["conference"]["checks"]["correct"]["reason"] == "unconferred"
+    assert drafter.seen[0]["rejection"] == ("useful:repeated_part",)
     assert "Brioche: Indisponível." in drafter.seen[0]["facts"]
     assert any("pode fechar" in step for step in drafter.seen[0]["steps"])  # passo que a casa cumpre
 
 
 def test_a_rewrite_with_a_number_outside_the_facts_is_never_chosen(conversation, outbox, menu, monkeypatch):
     _judge(monkeypatch, "answers")
+    _repeated_house(monkeypatch)
     monkeypatch.setattr(conference, "drafters_for", lambda: [FakeDrafter("Seu total é R$ 99,00. Quer fechar?")])
 
     _turn(conversation, "quero 2 brioche", [_act("order", "quero 2 brioche", "brioche", 2)])
@@ -184,12 +205,12 @@ def test_the_rewrite_request_is_redacted_and_carries_reason_and_steps(monkeypatc
 
     body = drafter.build_request(customer="meu cpf é 123.456.789-09, tem pão?",
                                  facts="Pedido W29. Pão: R$ 10,00.", previous="Oi, Ana! Como posso ajudar?",
-                                 allowed_steps=("perguntar quantas",), rejection=("useful:no_next_step",))
+                                 allowed_steps=("perguntar quantas",), rejection=("useful:repeated_part",))
 
     content = body["messages"][0]["content"]
     assert "123.456.789-09" not in content and "W29" not in content and "Ana" not in content
     assert "R$ 10,00" in content  # o valor é o lastro da reescrita (e /privacidade diz)
-    assert "não diz ao cliente o que ele pode fazer em seguida" in content and "perguntar quantas" in content
+    assert "repete a mesma informação" in content and "perguntar quantas" in content
     assert body["max_tokens"] == conference.REWRITE_MAX_TOKENS
 
 
