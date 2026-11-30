@@ -102,7 +102,8 @@ def test_promise_keeps_the_four_readings_apart(shop):
             mock.patch.object(ShopmanCommerceRead, "_stock_reading", return_value=decision):
         reading = reader.promise(CTX, SKU, Quantity(value="1", unit="unit"), "2026-11-19T12:00:00.000000Z")
     assert (reading.factual.value, reading.expected.value, reading.planned.value) == ("3", "5", "8")
-    assert reading.promisable.value == {"approved": True, "reason": None, "orderable_ceiling": "8"}
+    # O contrato do pacote: cabe ou não cabe (``Known(bool)``); o porquê fica no sistema de registro.
+    assert reading.promisable.value is True
     assert {reading.factual.source, reading.expected.source, reading.planned.source} == {
         "stockman:ready", "stockman:expected", "stockman:planned"}
 
@@ -116,7 +117,7 @@ def test_promise_without_ledger_is_unknown_never_unlimited(shop):
             mock.patch.object(ShopmanCommerceRead, "_stock_reading", return_value=decision):
         reading = port().promise(CTX, SKU, Quantity(value="1", unit="unit"), "2026-11-19T12:00:00.000000Z")
     assert {reading.factual, reading.expected, reading.planned} == {Unknown(reason="not_supported")}
-    assert isinstance(reading.promisable, Known) and reading.promisable.value["orderable_ceiling"] is None
+    assert isinstance(reading.promisable, Known) and reading.promisable.value is True
 
 
 def test_quote_seals_the_subject_cart_only(shop):

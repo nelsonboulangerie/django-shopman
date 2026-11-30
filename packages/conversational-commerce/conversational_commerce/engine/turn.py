@@ -62,10 +62,12 @@ from conversational_commerce.contracts import (
     DeploymentProfile,
     Episode,
     ExposureEvent,
+    Fact,
     InteractionEvent,
     Known,
     MemoryItem,
     Producer,
+    Quantity,
     Understanding,
     Unknown,
     Wait,
@@ -659,10 +661,41 @@ class Engine:
                 try:
                     if key == "hours":
                         state.facts[key] = self.ports.clock.business_hours(state.now)
+                    elif key.startswith("stock."):
+                        state.facts[key] = self._availability(ctx, key.split(".", 1)[1], state, budget)
+                        state.fact_facets[key] = "promisable"
                     else:
                         state.facts[key] = self.ports.commerce_read.read_item(ctx, key.split(".", 1)[1])
                 except PortError:
                     state.facts[key] = Unknown(reason="source_failed")
+
+    def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
+        """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
+
+        ``stock`` é ``available`` (cabe uma unidade hoje), ``unavailable`` (não cabe) ou ``not_for_sale`` (o
+        item existe e não se vende agora). Item ou promessa desconhecidos dão ``Unknown``: "não sei" nunca vira
+        "indisponível" (C6). A validade é a menor das duas leituras.
+        """
+        item = self.ports.commerce_read.read_item(ctx, ref)
+        if not isinstance(item, Known) or not isinstance(item.value, Mapping):
+            return item if isinstance(item, Unknown) else Unknown(reason="not_found")
+        if item.value.get("sellable") is False:
+            return dataclasses.replace(item, value={**item.value, "stock": "not_for_sale"})
+        if not budget.take_step(f"promise:{ref}"):
+            return Unknown(reason="source_failed")
+        try:
+            reading = self.ports.commerce_read.promise(ctx, ref, Quantity(value="1", unit=item.value.get("unit")
+                                                                          or "unit"), state.now)
+        except PortError:
+            return Unknown(reason="source_failed")
+        promisable = reading.promisable
+        if not isinstance(promisable, Known) or not isinstance(promisable.value, bool):
+            return promisable if isinstance(promisable, Unknown) else Unknown(reason="source_failed")
+        limits = [t for t in (item.valid_until, promisable.valid_until) if t is not None]
+        return Known(value={**item.value, "stock": "available" if promisable.value else "unavailable"},
+                     source=f"{item.source}+{promisable.source}",
+                     observed_at=min(item.observed_at, promisable.observed_at),
+                     valid_until=min(limits) if limits else None)
 
     def _quote(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget, *, refresh: bool = False) -> None:
         """Cota o carrinho quando alguma necessidade pede termos. Cotação é leitura, com passo do teto.

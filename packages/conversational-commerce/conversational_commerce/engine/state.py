@@ -144,7 +144,9 @@ class TurnState:
     def fact_keys_for(self, need: NeedSpec) -> tuple[str, ...]:
         if need.act == "ask_hours":
             return ("hours",)
-        return tuple(f"item.{reading['item']}" for reading in need.readings if reading.get("item"))
+        # "Tem X?" é a pergunta da disponibilidade: o fato é o item com a promessa de hoje (``turn._availability``).
+        prefix = "stock" if need.act == "ask_item" else "item"
+        return tuple(f"{prefix}.{reading['item']}" for reading in need.readings if reading.get("item"))
 
     def answers_offer(self, need: NeedSpec) -> bool:
         """O "sim" desta necessidade é a resposta à pergunta que pede a confirmação dos termos."""

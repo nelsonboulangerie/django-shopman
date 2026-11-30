@@ -175,9 +175,7 @@ class ShopmanCommerceRead:
             return PromiseReading(ref=ref, quantity=quantity, factual=failed, expected=failed, planned=failed,
                                   promisable=failed)
         source = f"stockman:{decision.get('source', 'promise')}"
-        promisable = self._known({"approved": bool(decision.get("approved")),
-                                  "reason": decision.get("reason_code") or None,
-                                  "orderable_ceiling": _text(decision.get("orderable_ceiling"))}, source)
+        promisable = self._known(bool(decision.get("approved")), source)
         factual = expected = planned = Unknown(reason="not_supported")
         if decision.get("source") == "stock.promise_decision":
             reading = self._stock_reading(ref, quantity, decision.get("target_date") or target)

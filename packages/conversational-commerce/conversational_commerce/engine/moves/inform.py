@@ -12,6 +12,7 @@ MOVE = "inform"
 _HOURS = {"opens": SlotSpec(("fact",), "opens"), "closes": SlotSpec(("fact",), "closes")}
 _NEXT_OPEN = {"next_open": SlotSpec(("fact",), "next_open")}
 _CLOSURE = {"closure": SlotSpec(("fact",), "closure")}
+_STOCK = {"name": SlotSpec(("fact:promisable",), "name"), "price": SlotSpec(("fact:promisable",))}
 TEMPLATES = (
     # O expediente é o fato do relógio da casa (``ClockPort.business_hours``): aberta ou não agora, o
     # horário do dia, a próxima abertura e o fechamento excepcional cadastrado (feriado, férias). O molde
@@ -25,7 +26,16 @@ TEMPLATES = (
     Template("inform.hours_closed_until", "1", MOVE, "We are closed now. Closed {closure}.", dict(_CLOSURE)),
     Template("inform.price", "1", MOVE, "{name} costs {price}.",
              {"name": SlotSpec(("fact",), "name"), "price": SlotSpec(("fact",))}),
+    # "Tem X?": a frase sai da leitura de disponibilidade (``turn._availability``), e cada espaço aceita só o fato
+    # que decidiu a frase (``fact:promisable``). Fato desconhecido deixa o espaço vazio e a resposta segura.
+    # Indisponível não diz motivo nem oferece nada: oferecer é o ``recommend``, sob a restrição de conselheiro.
+    Template("inform.item_available", "1", MOVE, "{name} is available today: {price}.", dict(_STOCK)),
+    Template("inform.item_unavailable", "1", MOVE, "{name} ({price}) is unavailable today.", dict(_STOCK)),
+    Template("inform.item_not_for_sale", "1", MOVE, "{name} is not for sale right now.",
+             {"name": _STOCK["name"]}),
 )
+STOCK_TEMPLATES = {"available": "inform.item_available", "unavailable": "inform.item_unavailable",
+                   "not_for_sale": "inform.item_not_for_sale"}
 
 
 def propose(state, need):
@@ -49,7 +59,20 @@ def hours_template(fact) -> str:
     return "inform.hours_closed" if next_open else "inform.hours"
 
 
+def stock_template(fact) -> str:
+    """O molde da disponibilidade pelo que o fato diz. Fato que não se leu fica com ``inform.item_available``: o
+    espaço sem lastro segura a resposta, nunca vira "indisponível"."""
+    value = fact.value if isinstance(fact, Known) else None
+    state = value.get("stock") if isinstance(value, Mapping) else None
+    return STOCK_TEMPLATES.get(state, "inform.item_available")
+
+
 def reply(state, need):
+    if need.act == "ask_item":
+        key = state.fact_keys_for(need)[0]
+        template_id = stock_template(state.facts.get(key))
+        slots = next(t for t in TEMPLATES if t.template_id == template_id).slots
+        return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", key)))
     if need.act == "ask_hours":
         template_id = hours_template(state.facts.get("hours"))
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots

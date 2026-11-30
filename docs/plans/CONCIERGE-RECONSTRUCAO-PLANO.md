@@ -1,0 +1,38 @@
+# CONCIERGE-RECONSTRUCAO-PLANO: um turno só, o do framework
+
+Aprovado pelo dono em 30/11/2026 ("Sim, reconstrua!"), depois da prova de entendimento em
+[cláusulas pétreas](../research/2026-11-30-concierge-clausulas-petreas.md). Fecha a #3767.
+Compromisso: DEV-2026-104.
+
+## O alvo
+
+O turno da Nice é `engine.turn()` do `conversational-commerce`, e nada mais. A Nice é perfil,
+portas e frases da casa. O caminho antigo (`intents.py`, `dialogue.py`, a composição dele, a
+redação de FAQ por IA, as alternativas) **sai**: não fica como queda. Onde o motor não sabe, ele
+se abstém pelo caminho nobre (verificar com a equipe, com dono e prazo), nunca por outro decisor.
+
+Por que agora é seguro cortar: a Concierge responde só ao dono (allowlist). Não há cliente
+exposto; o corte não precisa de meses de sombra.
+
+## Ondas
+
+Cada onda é um PR, no núcleo primeiro. Nada de regra da casa em código: o que é da casa vira
+linha de perfil ou dado.
+
+| Onda | O quê | Onde | Prova |
+|---|---|---|---|
+| **O1** | "Tem X?" vira movimento: `inform` responde disponibilidade pela promessa de hoje (à venda, indisponível, fora de venda). Indisponível sem motivo e sem oferta. Contrato da promessa: `promisable` é `Known(bool)` | núcleo, porta de leitura do Shopman | `tests/engine/test_availability.py` (6 casos, inclusive "não sei" nunca vira "indisponível" e o mesmo item duas vezes sai uma vez) |
+| **O2** | Resolução de referência como porta: o modelo devolve o trecho ("baguete"); a porta de leitura resolve com a conversa e a sacola (um, vários, nenhum); o padrão da casa (baguete é Tradition) é linha de perfil. Vários vira `ask_clarification.which`. O leitor deixa de chamar `intents.read_cart_item` | núcleo + adaptador | casos da bateria de 30/11 (baguete com e sem contexto, brioche, campagne no singular, Chausson) passando pelo motor |
+| **O3** | Rajada é um evento: as bolhas que chegam juntas entram como uma fala só no passo RECEBER. Cai o `len(inbound) != 1` | núcleo (`turn`), `service.py` | a fala do replay de 30/11 ("Boa tarde / Tudo bem? / Ainda tem pão champagne e folhado de maçã?") respondida pelo motor |
+| **O4** | Contrato estrutural da resposta no núcleo: toda necessidade lida tem parte; nada é oferecido sem `recommend` elegível; nenhuma parte repete outra. A conferência deixa de exigir "próximo passo"; juiz por modelo só depois de medido contra pessoa (v2 2.6) | núcleo (`reply/`) | o replay de 30/11 reprovado pelo contrato; o "Indisponível." seco aprovado |
+| **O5** | FAQ por molde: `knowledge` devolve a pergunta frequente com lastro, e a resposta cita o texto aprovado. Sem redação por IA. Horário e feriado só pelo relógio da casa | núcleo + adaptador | `concierge_faq_eval` pelo motor, sem `answer_with_model` |
+| **O6** | Frases da Nice para os moldes novos, reaproveitando as que o dono já aprovou (`CONCIERGE_NOT_FOR_SALE`, a do indisponível de 30/11) | adaptador (`turn_framework.NICE_TEMPLATE_COPY`) | prévia lado a lado com a frase de hoje |
+| **O7** | O corte: `service.run_turn` chama só o motor. Apagam-se o caminho antigo e as réguas que só ele usa; a bateria e os cartões passam pelo motor | adaptador | bateria e cartões pelo motor, replay pago, e a contagem de linhas do adaptador caindo |
+| **O8** | Iniciativa comercial (substituto, próxima fornada) só por `recommend`, sob a restrição de conselheiro, e como experimento X5 quando o dono ligar. O motor de substitutos lê a regra inteira e ganha portão de natureza (#3766) | núcleo + loja | espera a palavra do dono |
+
+## Regras da reconstrução
+
+1. **Núcleo primeiro.** Se o adaptador precisa de algo que o núcleo não tem, o PR do adaptador para e a mudança vai ao núcleo (plano do adaptador, seção 8).
+2. **Nenhuma lista de palavras decide no meio do turno.** Palavra só no portão sem modelo (cortesia) e como queda quando o modelo cai.
+3. **Nenhum conserto no caminho antigo**, salvo defeito que afirme algo falso ao dono antes do O7.
+4. **A régua mede o que importa:** respondeu tudo o que foi perguntado, nada além, nada falso, nada repetido.
