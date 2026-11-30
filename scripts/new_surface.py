@@ -20,7 +20,7 @@ superfície já nascer inteira, e termina rodando a própria trava.
    `Dockerfile.operator-group`, os dois specs de `.do/` (ingress, `OPERATOR_HOSTS`,
    env da URL), `CSRF_TRUSTED_ORIGINS` de dev, a env e o tile da Central no
    Django, `app-identity.json`, o perfil do gate de PWA e a árvore do
-   `CLAUDE.md`/`README.md`.
+   `README.md`.
 4. Gera os ícones PWA se o `operator-kit` tiver `node_modules`; senão, diz o comando.
 
 ## O que ele NÃO decide
@@ -496,12 +496,6 @@ def register_everywhere(repo: Repo, s: dict, sibling: dict, domain_by_spec: dict
         "tools/pwa-gate/check.mjs", r"^  [a-z]+: operatorProfile\(", f"  {app_id}: operatorProfile('{app_id}'),"
     )
 
-    repo.insert_after_last(
-        "CLAUDE.md",
-        r"^├── [a-z]+-nuxt/ ",
-        f"├── {d + '/':<18}{s['label']} (:{port}){' ' * 8}→ api./backstage",
-        within=(r"^surfaces/\s", r"^└── "),
-    )
     repo.insert_after_last("README.md", r"^│   ├── [a-z]+-nuxt/ ", f"│   ├── {d + '/':<24}# {s['label']} (:{port})")
 
 
