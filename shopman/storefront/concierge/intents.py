@@ -2392,7 +2392,7 @@ def compose(run: Execution) -> str:
             for offer in run.team_offers:
                 text = text.replace(offer, "").strip()
         if reply.keeps_question and text:
-            if kept and not any(_same_block(kept, block) for block in blocks):
+            if kept and not _same_block(kept, text) and not any(_same_block(kept, block) for block in blocks):
                 # Duas partes que perguntam: a de antes fica, no lugar dela (replay pago no ar, 30/11/2026: a
                 # segunda pergunta apagava a primeira parte, e o Pain de Campagne sumia da resposta).
                 blocks.append(kept)
@@ -2400,6 +2400,10 @@ def compose(run: Execution) -> str:
             continue
         if text and not any(_same_block(text, block) for block in blocks):
             blocks.append(text)
+    if kept:
+        # A mesma parte sem a pergunta e com ela é uma só, e fica a que pergunta: no ar (30/11/2026), o pão do m2117,
+        # lido em duas partes, saiu duas vezes ("está indisponível hoje." e a mesma com as alternativas).
+        blocks = [block for block in blocks if not _same_block(block, kept)]
     if run.verify_note:
         # O prazo do "vou verificar" fecha as respostas (antes da confirmação no ar).
         blocks.append(run.verify_note)
@@ -2417,7 +2421,8 @@ def compose(run: Execution) -> str:
             block = "\n".join(lines).strip()
         if block:
             cleaned.append(block)
-    body = "\n\n".join(cleaned)
+    # Uma quebra de linha entre as partes, sem linha vazia (replay pago no ar, 30/11/2026).
+    body = "\n".join(cleaned)
     if run.salutation and body:
         return f"{run.salutation}!\n{body}"
     return body

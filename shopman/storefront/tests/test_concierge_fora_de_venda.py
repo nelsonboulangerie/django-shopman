@@ -234,3 +234,26 @@ def test_asking_when_it_is_back_gets_the_next_batch(conversation, outbox, house,
     _sold_out("CRO")
     reply = _ask(conversation, outbox, monkeypatch, said, [(ASK, said, "croissant")])
     assert "“Croissant” (R$ 12,00) está indisponível hoje. A próxima sai amanhã, " in reply, reply
+
+
+#: A fala real do m2117 (com as quebras de linha) e leituras em que o pão aparece em duas partes, como o modelo
+#: pode dar: o replay pago no ar depois da #3755 (30/11/2026) repetiu a linha do Pain de Campagne.
+M2117_LINES = "Boa tarde\nTudo bem?\nAinda tem pão champagne e folhado de maçã?"
+TWICE = {
+    "trecho-e-inteira": [("greet", "Boa tarde\nTudo bem?", ""), (ASK, "Ainda tem pão champagne", "pão champagne"),
+                         (ASK, "Ainda tem pão champagne e folhado de maçã?", "pão champagne e folhado de maçã")],
+    "duas-iguais": [("greet", "Boa tarde\nTudo bem?", ""), (ASK, "Ainda tem pão champagne", "pão champagne"),
+                    (ASK, "pão champagne", "pão champagne"), (ASK, "folhado de maçã?", "folhado de maçã")],
+}
+
+
+@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
+@pytest.mark.parametrize("reading", list(TWICE))
+def test_the_same_product_in_two_parts_is_said_once(conversation, outbox, house, monkeypatch, asked_for_alternatives,
+                                                    reading):
+    _listed("PERDU", "Pain Perdu", stock="10")
+    _sold_out("CPG", "CPR")
+    reply = _ask(conversation, outbox, monkeypatch, M2117_LINES, TWICE[reading])
+    assert reply.count("“Pain de Campagne”") == 1, reply
+    assert reply.count("“Chausson”") == 1, reply
+    assert "\n\n" not in reply, reply  # sem linha vazia entre as partes
