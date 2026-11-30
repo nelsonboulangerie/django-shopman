@@ -51,9 +51,12 @@ export function fakeGroup({ group = "test-group", apps, extraEnv = {} }) {
   const groupsFile = join(root, "groups.json");
   writeFileSync(groupsFile, JSON.stringify(groups));
   for (const app of apps) {
-    const dir = join(appsDir, app.surface, ".output", "server");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "index.mjs"), `import ${JSON.stringify(pathToFileURL(FAKE_NITRO).href)};\n`);
+    // `.output-suite`: o build gêmeo da suíte (ADR-052), o mesmo Nitro de mentira.
+    for (const output of [".output", ".output-suite"]) {
+      const dir = join(appsDir, app.surface, output, "server");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "index.mjs"), `import ${JSON.stringify(pathToFileURL(FAKE_NITRO).href)};\n`);
+    }
   }
   const env = {
     PATH: process.env.PATH,

@@ -149,6 +149,8 @@ describe("OPERATOR_PATHS (ADR-052)", () => {
     ["entrada sem caminho", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test", OPERATOR_SUITE_ENTRY: "hub" }, /não tem caminho/],
     ["hostname da suíte é de um app", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "pdv.test" }, /já é host/],
     ["base contraditória", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test", POS__NUXT_APP_BASE_URL: "/" }, /contradiz/],
+    ["gêmeo sem caminhos", { OPERATOR_SUITE_OUTPUT: ".output-suite" }, /sem OPERATOR_PATHS/],
+    ["gêmeo fora de um diretório de build", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test", OPERATOR_SUITE_OUTPUT: "../x" }, /diretório de build/],
   ]) {
     test(`erro de boot: ${label}`, () => {
       assert.throws(() => loadRuntimeConfig(fakeGroup({ apps, extraEnv }).env), pattern);
