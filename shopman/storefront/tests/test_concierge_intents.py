@@ -545,4 +545,5 @@ def test_the_cancel_confirmation_is_the_one_question_left_in_the_reply():
 
     text = intents.compose(run)
 
-    assert text == "Temos croissant.\n\nCancelo o pedido NB-1? Responda sim ou não?"
+    # Uma quebra entre as partes, sem linha vazia (replay pago no ar, 30/11/2026).
+    assert text == "Temos croissant.\nCancelo o pedido NB-1? Responda sim ou não?"
