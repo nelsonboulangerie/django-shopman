@@ -1,10 +1,12 @@
 # Cadastros: responsáveis, telas e permissões
 
-**Para que serve.** Mapa de quem responde por cada cadastro, antes de existir a seção
-**Configurações** (`/config`) da Central ([ADR-052](../decisions/adr-052-suite-numa-instalacao-caminhos-por-app.md) §7).
-Configurações não ganha ficha própria de nada: ela **aponta** para a ficha que já existe,
-no app que já é dono do cadastro, e mostra cada atalho só a quem tem a permissão. Este
-mapa diz para onde apontar e com qual permissão.
+**Para que serve.** Mapa de cada cadastro antes de existir a seção **Configurações**
+(`/config`) da Central ([ADR-052](../decisions/adr-052-suite-numa-instalacao-caminhos-por-app.md) §7).
+Decisão do dono (30/11/2026): Configurações é a **casa canônica de todo cadastro**; os
+outros apps não têm cadastro próprio e, quando precisam de um, **usam o componente
+canônico** ou **redirecionam** para `/config`, caso a caso. A primeira tabela diz onde
+cada cadastro vive hoje e com que permissão; a segunda, para onde ele vai e que caminho
+cada app segue.
 
 **Data do levantamento:** 30/11/2026, no `main` (`b06eec40c`). Compromisso DEV-2026-110.
 Caminhos de API relativos a `shopman/backstage/`; telas relativas a `surfaces/`.
@@ -55,11 +57,43 @@ As permissões são as que o código exige hoje (`HasBackstagePermission` +
 | B.I. | `backstage.view_bi` |
 | Loja online | **superusuário** hoje (`projections/hub.py`); o relatório de 30/11 manda mostrar a todo operador. Mudança listada para a migração. |
 
+## Destino em Configurações e o caminho de cada app
+
+Organização por assunto. **Componente**: o app usa o componente canônico no meio do
+próprio fluxo. **Redireciona**: o app leva à ficha em `/config` e volta. "Proposta" é o
+que esta engenharia sugere; o caso a caso fecha quando cada cadastro migrar (#3798).
+O que é operação do dia fica no app da operação.
+
+| Grupo em `/config` | Cadastro | Onde vive hoje | Quem precisa no meio do fluxo | Caminho proposto | Fica no app (operação) |
+|---|---|---|---|---|---|
+| Catálogo | Produtos | Gestor (`catalog.vue`) | Gestor (cardápio do canal), PDV (item sem cadastro), Compras ("Permitir revenda") | Gestor e Compras: **componente**; PDV: **redireciona** | preço do canal e disponibilidade no Gestor |
+| Catálogo | Coleções e listagens | só Admin | Gestor (cardápio do canal) | **redireciona** | — |
+| Catálogo | Canais | Gestor (`feeds.vue`, `channels/[ref]`) | Gestor | **redireciona** | ligar, pausar e retomar canal no Gestor |
+| Pessoas | Clientes | Gestor (`customers/`) | PDV (cliente na venda), Gestor (pedido) | PDV e Gestor: **componente** | — |
+| Pessoas | Grupos de clientes e mesclas | Gestor (`customers/groups.vue`, `merges.vue`) | ninguém | **redireciona** | — |
+| Pessoas | Operadores, grupos e permissões | só Admin | ninguém | **redireciona** | trocar o próprio PIN (kit) |
+| Compras | Fornecedores | Compras (`base/suppliers/`) | Compras (pedido e recebimento) | **componente** | — |
+| Compras | Insumos e custos | Compras (`base/materials/`, `base/costs.vue`) | Compras (pedido, recebimento, contagem), Produção (ficha) | **componente** | contagem e recebimento em Compras |
+| Produção | Receitas e fichas técnicas | Produção (`recipes/`) | Produção (plano, avaliação) | **redireciona** (a ficha é longa) | plano, fornadas, qualidade na Produção |
+| Marketing | Ofertas, promoções e cupons | Marketing (`settings/offers.vue`) | Marketing (campanha) | **componente** | campanhas e agenda no Marketing |
+| Marketing | Modelos de mensagem e plataformas | Marketing (`settings/templates.vue`, `platforms.vue`) | Marketing | **redireciona** | publicar e agendar no Marketing |
+| A casa | Dados da casa, horários, datas especiais | só Admin (`Shop` e afins) | ninguém | **redireciona** | — |
+| A casa | Zonas e faixas de entrega | só Admin | Gestor (entregas) | **redireciona** | — |
+| A casa | Regras (`RuleConfig`) | só Admin | ninguém | **redireciona** | — |
+| A casa | Copies (`OmotenashiCopy`) e modelos de aviso (`NotificationTemplate`) | só Admin | ninguém | **redireciona** | — |
+| Dispositivos e postos | Terminal, impressoras, maquininhas, mesas, atalhos | PDV (`settings/*`) | PDV (no próprio dispositivo) | **componente** ("Este dispositivo") | — |
+| Dispositivos e postos | Postos de trabalho | Gestor (`workstations.vue`) | ninguém | **redireciona** | — |
+| Dispositivos e postos | App inicial deste dispositivo | não existe | Central (entrada da suíte) | nasce em `/config` | — |
+
+Fica no Admin: credenciais, integrações com segredo, infraestrutura, auditoria técnica e
+intervenção excepcional (`admin-surface-boundary.json`, grupos de segurança e auditoria).
+
 ## O que este mapa mostra para a primeira entrega pós-go-live
 
-1. **Fornecedores e insumos** já têm dono (Compras), service de escrita, permissão única
-   (`backstage.operate_purchase`) e exportação CSV: o piloto de `/config` só aponta para
-   eles e volta ao ponto de partida.
+1. **Fornecedores e insumos** já têm service de escrita, permissão única
+   (`backstage.operate_purchase`) e exportação CSV: são o piloto da mudança de casa. A
+   ficha sobe para `/config` como componente canônico, e Compras passa a usá-lo no
+   recebimento em vez de ter a sua.
 2. **Preparação do posto** junta o que hoje está em três lugares (Postos no Gestor,
    terminal no PDV, PIN em Operações). O "app inicial" ainda não existe.
 3. **Minha casa** (horários e datas especiais) é só Admin: não há API de operador nem
