@@ -85,11 +85,15 @@ def test_two_things_asked_are_answered_each(conversation, outbox, menu, read_as_
 
 
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
-def test_champagne_is_the_campagne_and_the_nice_asks_which(conversation, outbox, menu, read_as_live):
+def test_champagne_is_the_pain_de_campagne(conversation, outbox, menu, read_as_live):
+    """"pão champagne" no singular é o Pain de Campagne, o único que o pedido nomeia por inteiro, e não a lista
+    dos Campagne com "qual deles?" (replay pago no ar, 30/11/2026, m2117; coordenação: "para um pedido no
+    singular, o certo é o Pain de Campagne")."""
     _turn(conversation, OWNER, "dono-2")
     reply = _said(outbox)
-    for name in ("Pain de Campagne", "Campagne Redondo", "Campagne Passas & Castanhas"):
-        assert name in reply, reply
+    assert "Pain de Campagne" in reply, reply
+    for variant in ("Campagne Redondo", "Campagne Passas & Castanhas"):
+        assert variant not in reply, reply
     for unrelated in ("Fendu", "Tabatière"):
         assert unrelated not in reply, reply  # nada de pão sem relação na lista
     assert "Folhado de Frango" not in reply.split("folhado de maçã")[0], reply
@@ -126,9 +130,8 @@ def test_two_things_asked_are_answered_each_by_the_local_reading_too(conversatio
     _turn(conversation, OWNER, "dono-4")
     reply = _said(outbox)
     assert "champagne e folhado" not in reply, reply
-    for name in ("Pain de Campagne", "Campagne Redondo", "Campagne Passas & Castanhas"):
-        assert name in reply, reply
-    assert "Não encontrei “folhado de maçã”" in reply, reply
+    assert "Pain de Campagne" in reply and "Campagne Redondo" not in reply, reply
+    assert "Não encontrei “folhado de maçã”" in reply, reply  # o cardápio deste teste não tem o Chausson
 
 
 def test_the_pieces_split_only_what_the_menu_does_not_name_together():
