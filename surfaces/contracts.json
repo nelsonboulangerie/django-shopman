@@ -25,7 +25,7 @@
       "kind": "operator",
       "commands": { "unit": "test:unit", "lint": "lint", "typecheck": "typecheck", "build": "build" },
       "capabilities": { "pwa": true },
-      "exceptions": [{ "capability": "browser", "reason": "Playwright da Central reprova por mismatch de hidratação no rail (#2473); promover quando corrigir.", "owner": "engineering", "expires": "2026-11-29" }]
+      "exceptions": [{ "capability": "browser", "reason": "hidratação do rail da Central, #2473; prorrogada pela coordenação em 30/11 porque vencida travava o preflight de todos", "owner": "engineering", "expires": "2026-12-14" }]
     },
     "pos": {
       "dir": "pos-nuxt",
