@@ -1098,6 +1098,8 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     env = {**os.environ, "PR_BODY": info["body"] or ""}
     for name, cmd in (
         ("Ficou de fora declarado", [str(py), "scripts/check_ficou_de_fora.py", "--pr", str(pr)]),
+        # A decisão de camada (dono, 30/11/2026): onde o problema mora e por que não é remendo.
+        ("Camada declarada", [str(py), "scripts/check_camada.py", "--pr", str(pr)]),
         # Os mesmos argumentos da CI (runtime-gate.yml): sem autor e data, o PR do
         # Dependabot, que a CI isenta, era barrado aqui (28/11, #3357).
         ("Compromissos", [str(py), "scripts/check_commitments.py", "--pr-body-env", "--no-fail-overdue", "--with-issues",

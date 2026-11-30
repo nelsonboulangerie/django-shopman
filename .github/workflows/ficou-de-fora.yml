@@ -36,3 +36,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/check_ficou_de_fora.py
+
+  # A decisão de camada (dono, 30/11/2026): PR de código diz onde o problema mora, o que a
+  # base já resolve e por que não é remendo. A regra mora em scripts/layer_decision.py.
+  camada:
+    name: Camada declarada
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/check_camada.py
+            scripts/check_ficou_de_fora.py
+            scripts/layer_decision.py
+          sparse-checkout-cone-mode: false
+      - name: Conferir a seção "Camada"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/check_camada.py
