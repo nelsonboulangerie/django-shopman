@@ -39,7 +39,11 @@ class ItemSummary(Value):
 
 @dataclass(**CONTRACT_DATACLASS)
 class PromiseReading(Value):
-    """Decisão de promessa: o que existe, o que é esperado, o planejado e o que se pode prometer."""
+    """Decisão de promessa: o que existe, o que é esperado, o planejado e o que se pode prometer.
+
+    ``promisable`` é ``Known(True|False)``: cabe a quantidade pedida na data, ou não. O porquê fica no sistema de
+    registro; ao cliente, indisponível não tem motivo.
+    """
 
     ref: Identifier
     quantity: Quantity

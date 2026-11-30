@@ -1,6 +1,7 @@
 # ADR-041 — Topologia das superfícies: apps federados sob uma layer e uma Central
 
 **Status:** Aceito
+**Evoluído por:** [ADR-052](adr-052-suite-numa-instalacao-caminhos-por-app.md) (o endereçamento por subdomínio; a topologia federada segue)
 **Data:** 2026-10-20
 **Escopo:** `surfaces/*` (registro, apps Nuxt, `operator-kit`, `operator-router`), Django headless
 **Origem:** laudo adversarial de soberania, achado A10-1 (`docs/reports/core-sovereignty-adversarial-2026-10-18.md`)

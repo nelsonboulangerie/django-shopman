@@ -842,3 +842,27 @@ def test_watch_main_exit_codes(monkeypatch, tmp_path):
     runs[:] = _queue(_red(1), _green(2))[0]
     jobs.update(_queue(_red(1), _green(2))[1])
     assert watch.main(["--cache", str(tmp_path / "c"), "--out", str(out)]) == 0
+
+
+# ── Chromium sem o CDN do Playwright (scripts/install_playwright_browsers.mjs, 30/11) ──
+
+
+def test_cft_redirect_points_to_the_google_bucket_like_the_cdn_does():
+    import shutil
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("sem node")
+    code = (
+        'import("./scripts/install_playwright_browsers.mjs").then((m) => console.log(JSON.stringify(['
+        'm.cftRedirect("/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip"),'
+        'm.cftRedirect("/builds/cft/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip?x=1"),'
+        'm.cftRedirect("/builds/ffmpeg/1011/ffmpeg-linux.zip")])))'
+    )
+    out = subprocess.run([node, "-e", code], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    bucket = "https://storage.googleapis.com/chrome-for-testing-public"
+    assert json.loads(out) == [
+        f"{bucket}/153.0.8010.12/linux64/chrome-linux64.zip",
+        f"{bucket}/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+        None,  # só o Chromium (CfT) sai do CDN por esse caminho; o resto tem outros espelhos
+    ]
