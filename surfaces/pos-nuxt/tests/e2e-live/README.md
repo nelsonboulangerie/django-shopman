@@ -157,7 +157,8 @@ montar a comanda) moram em `support/order.ts`, para a J5 e a J-P5 usarem os mesm
 
 `jp5-pedido-a-producao.live.spec.ts` cruza o PDV e a Produção: a Caixa encomenda 30
 croissants para daqui a doze dias, uma data que o seed não planejou, e a encomenda fecha
-sem gerente; a Cozinha, com PIN, abre o Planejamento daquela data no celular e no tablet
+sem gerente, porque cabe no teto proposto da data (#3687: o menor entre a capacidade da
+ficha e a sugestão, menos o já prometido; acima dele o fechamento recusa); a Cozinha, com PIN, abre o Planejamento daquela data no celular e no tablet
 (1024 px) e lê a encomenda no chip da linha do Croissant ("30 un. · <dia> <hora>"), cuja
 sugestão já a conta: a faixa do topo não a repete (a faixa é só para o que nenhuma linha
 cobre). Ela planeja a sugestão pela linha, e o detalhe da encomenda no PDV segue sem

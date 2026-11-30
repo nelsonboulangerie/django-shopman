@@ -14,7 +14,7 @@ dependencies = [
     # Passkey (WebAuthn). A verificação de assertion é criptografia com formato binário
     # (CBOR + COSE + contadores anti-replay): escrever isso na unha é como escrever o próprio
     # TLS — a biblioteca de referência do ecossistema Python é a resposta certa.
-    "webauthn>=2.8,<3",
+    "webauthn>=2.8,<4",
 ]
 
 [project.optional-dependencies]

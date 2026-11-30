@@ -146,6 +146,13 @@ def _operational_faq(
         )
         current = str(status.get("label") or "").strip()
         answer = f"{current}. {schedule}" if current else schedule
+        # A grade é a semana regular; o feriado e as férias cadastrados vêm do calendário vivo, para a grade
+        # nunca desmentir o dia (#3709: "É um dado dinâmico... nada estático").
+        from shopman.shop.projections.shop_status import closure_notice
+
+        notice = closure_notice(shop=shop)
+        if notice:
+            answer = f"{answer}. {notice}"
         items.append(
             FAQItemProjection(
                 ref="hours",
@@ -243,6 +250,9 @@ def build_public_faq(
             answer=entry.answer.strip(),
         )
         for entry in FAQEntry.objects.filter(is_published=True).order_by("position", "id")
+        # A curada que trata do assunto da configuração (o horário, com feriado e férias) fica de fora
+        # mesmo com outras palavras: o texto fixo dela desmentiria o calendário vivo (#3709).
+        if not entry.repeated_operational_question
     )
     seen: set[str] = set()
     unique: list[FAQItemProjection] = []

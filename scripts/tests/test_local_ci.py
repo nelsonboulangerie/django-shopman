@@ -353,14 +353,28 @@ def test_seletor_fica_no_gratis_fora_da_fila_ou_sem_piloto(env, monkeypatch):
 
 def test_seletor_usa_o_piloto_dentro_do_orcamento():
     runner, reason = browser.choose({**PILOT, "CI_BROWSER_BUDGET_USD": "8"}, lambda since: 10)
-    assert runner == "ubicloud-standard-4" and "US$ 3.00 de US$ 8.00" in reason
+    assert runner == "ubicloud-standard-4" and "US$ 1.50 de US$ 8.00" in reason  # 10 × 0,15 medido
 
 
 def test_seletor_volta_ao_gratis_ao_esgotar_o_orcamento(monkeypatch):
     monkeypatch.delenv("CI_LINUX_RUNNER", raising=False)
-    # 27 grupos × 0,30 = 8,10 ≥ 8: grátis ANTES do corte de 10 da Ubicloud (que travaria a fila)
-    runner, reason = browser.choose({**PILOT, "CI_BROWSER_BUDGET_USD": "8"}, lambda since: 27)
+    # 54 grupos × 0,15 = 8,10 ≥ 8: grátis ANTES do corte de 10 da Ubicloud (que travaria a fila)
+    runner, reason = browser.choose({**PILOT, "CI_BROWSER_BUDGET_USD": "8"}, lambda since: 54)
     assert runner == "ubuntu-latest" and "esgotado" in reason
+
+
+def test_orcamento_conta_so_o_mes_corrente():
+    """Virou o mês, a conta recomeça (o mesmo ciclo do corte da Ubicloud); antes, nunca reabria (29/11)."""
+    import datetime as dt
+    asked = []
+
+    def count(since):
+        asked.append(since)
+        return 0
+
+    browser.choose(PILOT, count, now=dt.datetime(2026, 11, 28, 15, tzinfo=dt.UTC))
+    browser.choose(PILOT, count, now=dt.datetime(2026, 12, 3, 9, tzinfo=dt.UTC))
+    assert asked == ["2026-11-26T12:00:00Z", "2026-12-01T00:00:00Z"]
 
 
 def test_seletor_erro_de_api_vira_gratis(monkeypatch):
@@ -705,3 +719,126 @@ def test_node_modules_de_outro_lock_e_reinstalado(tmp_path):
     assert "pos-nuxt › npm ci" not in names()
     (app / "package-lock.json").write_text('{"v": 2}')
     assert "pos-nuxt › npm ci" in names()
+
+
+# ── venv-sync não rebaixa a .venv compartilhada (29/11) ─────────────────────
+
+
+def test_venv_sync_recusa_arvore_diferente_do_main_na_venv_compartilhada(repo, monkeypatch):
+    (repo / "constraints.txt").write_text("stripe==15.6.1\n")
+    monkeypatch.setattr(local_ci, "main_root", lambda root: repo)
+    shared = repo / ".venv"
+    msg = local_ci.shared_venv_refusal(repo, shared, "stripe==17.1.0\n")
+    assert msg and "COMPARTILHADA" in msg and "SHOPMAN_VENV_SYNC_FORCE" in msg
+
+
+def test_venv_sync_aceita_arvore_igual_ao_main_ou_venv_propria(repo, monkeypatch):
+    (repo / "constraints.txt").write_text("stripe==17.1.0\n")
+    monkeypatch.setattr(local_ci, "main_root", lambda root: repo)
+    assert local_ci.shared_venv_refusal(repo, repo / ".venv", "stripe==17.1.0\n") is None
+    (repo / "constraints.txt").write_text("stripe==16.0.0\n")
+    propria = repo / "worktree" / ".venv"
+    assert local_ci.shared_venv_refusal(repo, propria, "stripe==17.1.0\n") is None
+    assert local_ci.shared_venv_refusal(repo, repo / ".venv", None) is None  # sem como ler o main: não trava
+
+
+# ── Vigia dos jobs não obrigatórios da fila (scripts/ci_nonrequired_watch.py) ──
+
+import ci_nonrequired_watch as watch  # noqa: E402
+
+_REQ = frozenset({"Testes (test-shop)"})
+
+
+def _queue(*groups: tuple[int, dict[str, dict[str, str]]]) -> tuple[list[dict], dict[int, list[dict]]]:
+    """Grupos do mais velho para o mais novo: ``(pr, {workflow: {job: conclusion}})``."""
+    runs, jobs = [], {}
+    for minute, (pr, workflows) in enumerate(groups):
+        for workflow, outcome in workflows.items():
+            run_id = len(runs) + 1
+            runs.append({
+                "id": run_id, "name": workflow, "status": "completed",
+                "head_branch": f"gh-readonly-queue/main/pr-{pr}-{'a' * 40}",
+                "created_at": f"2026-11-29T10:{minute:02d}:00Z",
+            })
+            jobs[run_id] = [{"name": n, "conclusion": c} for n, c in outcome.items()]
+    return runs, jobs
+
+
+def _watch(runs, jobs, **kw):
+    calls = []
+
+    def jobs_of_run(run):
+        calls.append(run["name"])
+        return jobs[run["id"]]
+
+    history, seen = watch.collect(watch.queue_groups(runs), jobs_of_run, _REQ, **kw)
+    return watch.flagged(history, streak=kw.get("streak", 3)), seen, calls
+
+
+def _green(pr):
+    return (pr, {"Runtime": {"Testes (test-shop)": "success"}, "Surfaces": {"Preview kit": "success"}})
+
+
+def _red(pr):
+    return (pr, {"Runtime": {"Testes (test-shop)": "success"}, "Surfaces": {"Preview kit": "failure"}})
+
+
+def test_watch_flags_three_reds_in_a_row_and_names_the_first_red_group():
+    runs, jobs = _queue(_green(1), _red(2), _red(3), _red(4))
+    flags, _, _ = _watch(runs, jobs)
+    assert [(f["job"], f["reds"], f["first_red"]["pr"], f["last_green"]["pr"]) for f in flags] == [
+        ("Preview kit", 3, 2, 1)
+    ]
+
+
+def test_watch_ignores_required_jobs_and_short_or_broken_streaks():
+    required_red = (9, {"Runtime": {"Testes (test-shop)": "failure"}, "Surfaces": {"Preview kit": "success"}})
+    runs, jobs = _queue(_red(1), required_red, required_red, required_red)
+    assert _watch(runs, jobs)[0] == []  # obrigatório reprova a fila sozinho; não é assunto da vigia
+    runs, jobs = _queue(_red(1), _green(2), _red(3), _red(4))
+    assert _watch(runs, jobs)[0] == []  # só 2 seguidos
+
+
+def test_watch_cancelled_or_skipped_does_not_break_or_extend_the_streak():
+    cancelled = (5, {"Runtime": {"Testes (test-shop)": "failure"}, "Surfaces": {"Preview kit": "cancelled"}})
+    runs, jobs = _queue(_green(1), _red(2), cancelled, _red(3), _red(4))
+    flags, _, _ = _watch(runs, jobs)
+    assert [(f["reds"], f["first_red"]["pr"]) for f in flags] == [(3, 2)]
+
+
+def test_watch_hunts_the_last_green_only_in_the_red_jobs_workflow():
+    runs, jobs = _queue(_green(1), *(_red(pr) for pr in range(2, 8)))
+    flags, seen, calls = _watch(runs, jobs)
+    assert (flags[0]["reds"], flags[0]["first_red"]["pr"], seen) == (6, 2, 7)
+    # 3 grupos lidos inteiros; daí para trás só o workflow do job vermelho
+    assert calls == ["Runtime", "Surfaces"] * 3 + ["Surfaces"] * 4
+
+
+def test_watch_window_limit_is_said_in_the_report():
+    runs, jobs = _queue(*(_red(pr) for pr in range(1, 6)))
+    flags, seen, _ = _watch(runs, jobs, max_groups=4)
+    text = watch.report(flags, scanned=seen, streak=3)
+    assert "| Preview kit | 4 ou mais | #2 " in text and "não visto na janela" in text
+    assert text.startswith(watch.MARKER.format("Preview kit"))
+
+
+def test_watch_report_without_flags_keeps_the_empty_marker():
+    assert watch.report([], scanned=12, streak=3).startswith(watch.MARKER.format(""))
+
+
+def test_watch_reads_the_versioned_required_checks():
+    required = watch.required_contexts()
+    assert "Ficou de fora declarado" in required and "Preview interno — kitchensink-nuxt" not in required
+
+
+def test_watch_main_exit_codes(monkeypatch, tmp_path):
+    runs, jobs = _queue(_green(1), _red(2), _red(3), _red(4))
+    monkeypatch.setattr(watch, "runs_for_day", lambda cache, event, day, today: runs if day == today else [])
+    monkeypatch.setattr(watch, "jobs_for_run", lambda cache, run_id: jobs[run_id])
+    monkeypatch.setattr(watch, "required_contexts", lambda: _REQ)
+    out = tmp_path / "r.md"
+    assert watch.main(["--cache", str(tmp_path / "c"), "--out", str(out)]) == 3
+    assert "#2 (2026-11-29 10:01 UTC)" in out.read_text()
+    runs[:] = _queue(_red(1), _green(2))[0]
+    jobs.update(_queue(_red(1), _green(2))[1])
+    assert watch.main(["--cache", str(tmp_path / "c"), "--out", str(out)]) == 0

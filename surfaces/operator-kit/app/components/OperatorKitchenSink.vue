@@ -192,6 +192,9 @@ const componentLexicon = [
   ],
 ] as const;
 
+const kbd = useKbd();
+const searchMetaKey = computed(() => kbd.getKbdKey("meta"));
+
 onMounted(() => {
   hydrated.value = true;
   updateHeadings(
@@ -217,12 +220,24 @@ onMounted(() => {
       <template #sidebar="{ collapsed }">
         <!-- O rótulo que cabe (dono, 10/10/2026): "Buscar no catálogo" com o atalho não
              cabe na barra lateral e cortava em reticência; o nome inteiro fica no
-             nome acessível. -->
+             nome acessível. Não pôr o atalho no nome: ele é "⌘" no macOS e "Ctrl" no
+             Linux, e "⌘K" no nome reprovou o axe na CI (Linux) em todo grupo da fila
+             depois do #3727 (#3726).
+             O axe compara o TEXTO NA TELA (não o exposto ao leitor; aria-hidden não
+             adianta) e junta os nós sem separador: sem os espaços abaixo, a tela dizia
+             "BuscarCtrlK" (Linux) ou "Buscar⌘K" (macOS), e nenhum cabe em "Buscar no
+             catálogo". Com os espaços, a tela diz "Buscar Ctrl K" ou "Buscar ⌘ K", e o
+             nome traz a MESMA tecla, do mesmo useKbd: as duas leituras andam juntas,
+             inclusive no SSR, quando a tecla ainda é um espaço. -->
         <NuxtDashboardSearchButton
           label="Buscar"
-          aria-label="Buscar no catálogo"
+          :aria-label="`Buscar ${searchMetaKey} K no catálogo`"
           :collapsed="collapsed"
-        />
+        >
+          <template #trailing>
+            {{ " " }}<NuxtKbd value="meta" variant="subtle" />{{ " " }}<NuxtKbd value="k" variant="subtle" />
+          </template>
+        </NuxtDashboardSearchButton>
         <NuxtNavigationMenu
           :items="navigationItems(collapsed)"
           orientation="vertical"
@@ -230,7 +245,9 @@ onMounted(() => {
           aria-label="Seções do catálogo"
         >
           <template #item-trailing="{ item }">
-            <OperatorCountChip v-if="!collapsed" :count="item.count" />
+            <!-- O espaço separa rótulo e número no texto visível ("Dashboard 3", não
+                 "Dashboard3"), que tem de caber no nome "Dashboard · 3 pendências" (#3726). -->
+            {{ " " }}<OperatorCountChip v-if="!collapsed" :count="item.count" />
           </template>
         </NuxtNavigationMenu>
         <NuxtNavigationMenu

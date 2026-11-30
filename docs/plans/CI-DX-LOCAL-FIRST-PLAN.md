@@ -291,6 +291,8 @@ pico. É o custo escondido de partir demais, e agora ele também é vigiado.
 
 **Quinta aplicação, no Omotenashi Gate:** o gate passou a ser o limite do grupo (14,2 min). No job Browser QA, os cinco builds Nuxt esperavam o migrate + seed sem precisar do banco (nenhum app pré-renderiza contra o Django). Agora os builds correm durante o migrate + seed. Build ruim reprova com o log inteiro, e seed ruim encerra os builds (os três caminhos foram provados). Em 2 rodadas verdes na CI, o portão cai de 6,9 para 5,5 e 3,7 min. O seed re-entrante continua sobre o banco já semeado e navegado, de propósito. O Omotenashi entra na vigia diária (teto de 13 min no Browser QA).
 
+**Job não obrigatório também é vigiado (coordenação, 29/11: "Sim para (b)"):** job fora dos 29 checks obrigatórios reprova na fila e o PR entra assim mesmo. O `Preview interno — kitchensink-nuxt` ficou 16 grupos seguidos vermelho, do #3690 em diante, sem que nada acusasse. A vigia diária agora lê os grupos da fila (`scripts/ci_nonrequired_watch.py`, lista de obrigatórios em `.github/required-status-checks.json`) e, com três grupos vermelhos seguidos, abre ou atualiza a issue "Job não obrigatório vermelho na fila" com o primeiro grupo vermelho, o PR suspeito e o último verde; fecha sozinha quando o job volta a passar. O job não vira obrigatório: a vigia só faz o vermelho aparecer.
+
 ### 9.3 Ubicloud (26/11, run 45788867113, `evidence/ci-dx-098/benchmark-ubicloud-2026-11-26.md`)
 
 `ubicloud-standard-4` (premium Ryzen 7950X3D na prática) contra o grátis de 4 vCPU, no mesmo commit: **`pos-nuxt` 1,59–1,71x**; shards Python 0,79–1,17x. Custo real: US$ 1,02. Passa a regra só para a classe de **navegador**. Para o grupo da fila andar, essa classe inteira teria de ir junto (`pos-nuxt`, `purchase-nuxt`, `kitchensink-nuxt`, `orders-nuxt`, Browser QA, Storefront E2E: ~67 min de job por grupo no grátis). Estimativa, não medida: ~40 min pagos por grupo, ~US$ 25/dia (~US$ 750/mês) no volume de hoje, com o grupo caindo de ~15 para ~10–11 min. O seletor `CI_HEAVY_RUNNER` atual também manda os shards Python, que não ganham: antes de qualquer piloto ele precisa virar seletor por classe (navegador). Decisão de despesa é do dono.
@@ -300,8 +302,11 @@ pico. É o custo escondido de partir demais, e agora ele também é vigiado.
 **Só a classe de navegador, só na fila, com teto que não trava a fila:**
 
 - `scripts/ci_browser_runner.py` escolhe o runner **a cada grupo**, antes de pedir a máquina: conta
-  os grupos desde `CI_BROWSER_SINCE` × `CI_BROWSER_COST_PER_GROUP_USD` (padrão **0,30**, contra
-  ~0,17 medido) e, ao chegar em `CI_BROWSER_BUDGET_USD` (padrão **8**), devolve o grátis. Assim o
+  os grupos **do mês corrente** (desde o maior entre `CI_BROWSER_SINCE` e o dia 1º, UTC, o mesmo
+  ciclo do corte da Ubicloud) × `CI_BROWSER_COST_PER_GROUP_USD` (padrão **0,15**, o real: ~US$ 6,90
+  em 46 grupos no console, 26–28/11) e, ao chegar em `CI_BROWSER_BUDGET_USD` (padrão **8**), devolve
+  o grátis até o dia 1º. Até 29/11 a conta era desde `CI_BROWSER_SINCE` a 0,30 por grupo: esgotou
+  em 28/11 (#3695) e não reabriria sozinha no mês novo. Assim o
   corte de **US$ 10** do console da Ubicloud (confirmado em 26/11) nunca é atingido. Atingido, ele
   RECUSARIA máquina e os jobs ficariam esperando: fila travada, como em 18/11. Erro e variável
   ausente também caem no grátis. O passo nunca falha.

@@ -90,6 +90,9 @@ def test_encomenda_de_produto_sem_historico_tambem_compoe_a_sugestao(ficha, balc
     """Produto novo, sem venda nenhuma: a sugestão existe pelo prometido."""
     day = _hoje() + 3 * DAY
     _rastreado(ficha)
+    # Sem sugestão, o teto da data sem lote é a capacidade da ficha (#3687).
+    ficha.meta = {**(ficha.meta or {}), "capacity_per_day": "144"}
+    ficha.save(update_fields=["meta"])
     assert _sugestao(day) is None  # sem histórico e sem encomenda, nada a sugerir
 
     with django_capture_on_commit_callbacks(execute=True):

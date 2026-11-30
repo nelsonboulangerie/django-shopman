@@ -6743,7 +6743,9 @@
             "FAQEntry",
             "OPERATIONAL_QUESTIONS",
             "_OPERATIONAL_BY_NORMALIZED",
-            "normalized_question"
+            "_OPERATIONAL_TOPICS",
+            "normalized_question",
+            "repeated_operational_question"
           ]
         }
       ]
@@ -8518,6 +8520,7 @@
           "responsibility": "leitura",
           "symbols": [
             "business_state",
+            "closure_notice",
             "next_opening_phrase"
           ]
         }
@@ -9324,6 +9327,7 @@
         "calendar.schedule-governance",
         "calendar.selling-window",
         "calendar.special-hours",
+        "calendar.upcoming-closure",
         "calendar.weekly-windows",
         "delivery.slot-offer",
         "fulfillment.available-dates",
@@ -15388,6 +15392,8 @@
           "symbols": [
             "REDACTED",
             "REDACT_INPUT_MAX_CHARS",
+            "_AUTH_CALLABLE_RE",
+            "_AUTH_FRAME_MODULE_RE",
             "_BEARER_RE",
             "_DOCUMENT_RE",
             "_EDGE_REFERENCE_RE",
@@ -15402,9 +15408,11 @@
             "_SECRET_ASSIGNMENT_RE",
             "_SENSITIVE_KEYS",
             "_SENSITIVE_KEY_SUFFIXES",
+            "_SHORT_SECRET_TEXT_RE",
             "_URL_KEYS",
             "_URL_RE",
             "_is_sensitive_key",
+            "_redact_auth_frame_codes",
             "_redact_json_pair",
             "_safe_headers",
             "redact_observability_value",
