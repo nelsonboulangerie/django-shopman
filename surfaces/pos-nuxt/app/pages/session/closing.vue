@@ -1090,7 +1090,7 @@ const discrepancyColumns = [
               </NuxtCard>
               <!-- O que pode explicar diferença na gaveta (WP-E11): por turno fechado
                    hoje, o que o livro mediu, um registro por linha com o valor dele.
-                   A diferença e o veredito da tolerância vêm juntos, e só para quem a
+                   A diferença e o veredito do caixa vêm juntos, e só para quem a
                    loja deixa ver (padrão: só o dono, 30/11/2026); para a gerência o
                    servidor manda vazio: ela fecha às cegas e não confere. -->
               <NuxtCard v-if="cashReview.length" class="md:col-span-2" data-closing-cash-review>
