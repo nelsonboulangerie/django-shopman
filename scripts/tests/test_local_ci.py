@@ -658,6 +658,17 @@ def test_motor_declarado_e_instalado_antes_da_fase_de_navegador(tmp_path):
     assert steps[install].slot == "none"  # sempre roda: estado da máquina, não da árvore
 
 
+def test_fases_concorrentes_da_fila_rodam_em_serie_no_local(tmp_path):
+    """#3804: `concurrentPhases` encurta o runner da fila; aqui, juntas, estouravam o webServer."""
+    (tmp_path / "surfaces" / "pos-nuxt" / "node_modules").mkdir(parents=True)
+    entry = {"id": "pos", "dir": "pos-nuxt", "geometry": True, "browser": True, "concurrent": "geometry browser"}
+    steps = local_ci.surface_steps(tmp_path, [entry], local_ci.BROWSER_PHASES, [], set(), install=False)
+    phases = [s for s in steps if s.name in ("pos-nuxt › geometry", "pos-nuxt › browser")]
+    assert [s.name for s in phases] == ["pos-nuxt › geometry", "pos-nuxt › browser"]
+    assert all(s.slot == "browser" and " run " in s.cmd and "run-many" not in s.cmd for s in phases)
+    assert not any("juntas" in s.name for s in steps)
+
+
 def test_sem_fase_de_navegador_nao_instala_motor(tmp_path):
     (tmp_path / "surfaces" / "pos-nuxt" / "node_modules").mkdir(parents=True)
     entry = {"id": "pos", "dir": "pos-nuxt", "browser_engines": "chromium"}
