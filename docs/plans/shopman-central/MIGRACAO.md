@@ -81,3 +81,71 @@ ela não aparece. Ordem:
 Só depois de: ensaio físico aprovado; nenhuma fila de PDV pendente nos subdomínios;
 nenhuma corrida viva emitida no domínio da loja. Aí os subdomínios redirecionam
 (`/` → `sistema.…/<caminho>/`) e o convite de instalação por app some.
+
+## 6. Conformidade: a tela inicial do `sistema.` é a Central (dono, 01/12/2026)
+
+O dono, no ar, depois de instalar pelo `sistema.`: a Central não é mais um app com ícone
+próprio. A tela inicial do sistema é a própria central de apps, e o único ícone no
+telefone é **Nelson · Shopman**. A coordenação concordou. Este plano diz como chegar lá
+sem quebrar nada, na ordem segura.
+
+### O que foi medido no ar (01/12/2026)
+
+- **Por que propunha "Central".** Dentro do `sistema.`, os links entre apps saíam da
+  suíte. O Django manda os endereços de sempre (`SHOPMAN_SURFACE_URLS`), e o tile do PDV
+  na Central apontava para `https://pdv.boulangerie.com.br`. A volta do PDV à Central
+  também saía, pelo `NUXT_PUBLIC_OPERATOR_HUB_URL`, para `https://central.boulangerie.com.br`.
+  Assim o dono caía no `central.`, com o manifesto antigo ("Nelson · Central"). O
+  manifesto do `sistema.` já era um só (`id "/"`, "Nelson · Shopman") em `/central/` e
+  `/pdv/`.
+- **Por que o nome saiu "Shopman".** O `short_name` do manifesto da suíte era só
+  "Shopman", e é ele que o telefone propõe ao instalar.
+- **O croissant.** A reserva do ícone da Produção, desenhada quando o PNG não carrega, era
+  `croissant` (Django e `app-identity.json`), enquanto a arte é a baguete
+  (`tabler:baguette`).
+
+### A ordem
+
+1. **Corrigir o `sistema.` por dentro (#3836).** Nada muda nos subdomínios.
+   - Corrigido: o roteador passa ao processo da suíte o mapa `host → caminho` dos apps
+     montados, e o kit troca o endereço (`suiteHref`). Os tiles da Central, o trocador,
+     a busca e todo "Voltar à Central" ficam no `sistema.`.
+   - Corrigido: o `short_name` passa a ser "Nelson · Shopman".
+   - Corrigido: a reserva do ícone passa a ser o próprio símbolo da arte, e o croissant
+     some.
+   - Provado por emulação (Chromium e Pixel 7) no modo do ar (gêmeo).
+2. **Ensaio do dono** (`ENSAIO-FISICO.md`, #3797), depois do deploy do passo 1:
+   - reinstalar pelo `sistema.` (quem já instalou remove o ícone e instala de novo, para
+     pegar o nome inteiro);
+   - fazer a ida e a volta Central ↔ PDV e tentar instalar de novo de cada tela, com
+     "Nelson · Shopman" como resposta esperada sempre;
+   - fazer a venda em modo avião.
+3. **Pista dupla, sem prazo apertado.** `central.` e `pdv.` continuam iguais: quem tem
+   "Nelson · Central" ou "Nelson · PDV" instalado segue usando. Nenhum ícone antigo
+   quebra. Dispositivo a dispositivo, a casa troca para "Nelson · Shopman".
+4. **Os outros apps entram no `sistema.`** (Cozinha, Gestor, Produção, Compras,
+   Marketing, B.I.), cada um com o seu gêmeo, medindo a memória do grupo como no passo
+   do PDV.
+   - Enquanto um app não está no `sistema.`, o link para ele sai da suíte de propósito
+     e abre o subdomínio dele.
+   - Quando ele entra, o mapa do roteador o inclui e o link passa a ficar no `sistema.`,
+     sem mudança de código.
+5. **Aposentar o `central.`** (seção 5 acima; #3835).
+   - Só quando todo dispositivo da casa tiver "Nelson · Shopman" (a lista sai do ensaio
+     e da troca do passo 3).
+   - Até lá, ele serve como hoje.
+   - Quando aposentar, ele redireciona para `sistema.boulangerie.com.br/central/`: o
+     ícone antigo esquecido num telefone abre a suíte, que propõe instalar "Nelson ·
+     Shopman", em vez de quebrar.
+   - O DNS sai depois, quando o log não mostrar mais acesso.
+   - O mesmo vale para cada subdomínio de app, na sua vez.
+
+### Pergunta pronta para o dono (só no passo 5, sem pressa)
+
+Ao aposentar o `central.`:
+- **1:** redirecionar para o `sistema.`, e o ícone antigo esquecido abre a suíte
+  (recomendado);
+- **2:** desligar, e o ícone antigo para de abrir.
+
+A regra de "rota renomeada não ganha redirect antes do go-live" é sobre caminho de URL. O
+caso aqui é um app instalado em dispositivo, por isso a pergunta.
