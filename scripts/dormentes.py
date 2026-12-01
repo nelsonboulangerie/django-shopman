@@ -215,9 +215,9 @@ def _estado_worktree(b: dict) -> dict:
         for l in dirty:
             arq = path / l[3:].split(" -> ")[-1].strip('"')
             try:
-                m = dt.datetime.fromtimestamp(arq.stat().st_mtime, dt.timezone.utc)
+                m = dt.datetime.fromtimestamp(arq.stat().st_mtime, dt.UTC)
             except OSError:
-                m = dt.datetime.now(dt.timezone.utc)  # arquivo removido: mudança de agora
+                m = dt.datetime.now(dt.UTC)  # arquivo removido: mudança de agora
             mtime = max(mtime, m) if mtime else m
         unpushed, last_commit = "", None
         try:
@@ -257,7 +257,7 @@ def limitar(achados: list[tuple[str, str]], todos: bool = False) -> list[str]:
 
 
 def main() -> int:
-    agora = dt.datetime.now(dt.timezone.utc)
+    agora = dt.datetime.now(dt.UTC)
     achados: list[tuple[str, str]] = []
     falhas: list[str] = []
     with ThreadPoolExecutor(max_workers=3) as pool:

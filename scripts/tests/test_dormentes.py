@@ -4,7 +4,7 @@ import datetime as dt
 
 from scripts import dormentes as d
 
-AGORA = dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.timezone.utc)
+AGORA = dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.UTC)
 
 
 def _t(horas: float) -> str:
