@@ -27,11 +27,13 @@ from conversational_commerce.contracts.common import Fact, Prediction
 from conversational_commerce.contracts.errors import ErrorCode
 from conversational_commerce.ports import (
     Capabilities,
+    CartLine,
     EffectGuard,
     EffectState,
     ItemSummary,
     PortError,
     PromiseReading,
+    ReferenceReading,
     TrustedContext,
 )
 from conversational_commerce.ports import commerce_execute as execute_port
@@ -117,6 +119,24 @@ class FakeCommerceRead(FakeBase):
             if needle in item.name.lower() or needle in item.ref.lower()
         )
 
+    def resolve_reference(self, ctx: TrustedContext, mention: str, cart_ref: str | None) -> ReferenceReading:
+        """O trecho contra os nomes do catálogo sintético: cada palavra dita está no nome; o nome dito por inteiro
+        deixa só ele. A sacola, só a do sujeito."""
+        if self._fault("resolve_reference") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "catálogo fora")
+        key = " ".join(mention.lower().split())
+        words = key.split()
+        found = [item for item in self.state.items.values() if words and all(w in item.name.lower().split()
+                                                                               for w in words)]
+        exact = [item for item in found if item.name.lower() == key]
+        cart = self.state.carts.get(cart_ref or "") or {}
+        if cart_ref and ctx.subject is not None and self.state.cart_owner.get(cart_ref) != ctx.subject:
+            cart = {}
+        return ReferenceReading(mention=mention or None, key=key or None,
+                                candidates=tuple(item.ref for item in exact or found),
+                                cart=tuple(CartLine(ref=ref, quantity=qty) for ref, qty in sorted(cart.items())
+                                           if Decimal(qty) > 0))
+
     def read_item(self, ctx: TrustedContext, ref: str) -> Fact:
         item = self.state.items.get(ref)
         value = None if item is None else {"ref": item.ref, "name": item.name, "unit": item.unit,
@@ -138,8 +158,13 @@ class FakeCommerceRead(FakeBase):
 
         wanted = Decimal(quantity.value)
         can = Decimal(item.on_hand) + Decimal(item.expected) >= wanted
+        # Em mãos, ou a hora do esperado de hoje; sem hora cadastrada, a porta não sabe (o motor lê o pronto).
+        if Decimal(item.on_hand) >= wanted:
+            ready = known(None)
+        else:
+            ready = known(item.ready_at) if item.ready_at else Unknown(reason="not_supported")
         return PromiseReading(ref=ref, quantity=quantity, factual=known(item.on_hand), expected=known(item.expected),
-                              planned=known(item.planned), promisable=known(can))
+                              planned=known(item.planned), promisable=known(can), available_from=ready)
 
     def quote(self, ctx: TrustedContext, cart_ref: str) -> TermsDocument:
         fault = self._fault("quote")

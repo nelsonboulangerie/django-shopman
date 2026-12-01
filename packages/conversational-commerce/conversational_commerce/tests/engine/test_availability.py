@@ -69,3 +69,27 @@ def test_the_same_item_asked_twice_is_said_once():
     _set(world, "ITEM-A", on_hand="0", expected="0")
     result = _ask(world, "a? do you still have a?", "ITEM-A", "ITEM-A")
     assert result.text == "Item A (XTS 4.50) is unavailable today."
+
+
+def test_item_that_comes_out_later_today_says_from_what_hour():
+    """Estoque zero agora e a fornada às 15h: "a partir das 15h", nunca "disponível hoje" (#3792)."""
+    world = FakeWorld()
+    result = _ask(world, "do you have b?", "ITEM-B")
+    assert result.reply.template_ids == ("inform.item_available_from",)
+    assert result.text == "Item B is available today from 15:00: XTS 12.00."
+
+
+def test_item_in_hand_is_available_without_hour():
+    world = FakeWorld()
+    _set(world, "ITEM-B", on_hand="3")
+    result = _ask(world, "do you have b?", "ITEM-B")
+    assert result.reply.template_ids == ("inform.item_available",)
+
+
+def test_expected_without_known_hour_never_says_available():
+    """A porta que não sabe a hora do esperado: sem pronto em mãos, o motor não afirma "disponível"."""
+    world = FakeWorld()
+    _set(world, "ITEM-B", ready_at=None)
+    result = _ask(world, "do you have b?", "ITEM-B")
+    assert result.chosen_moves == ["verify_with_staff"]  # a abstenção nobre: a equipe confere
+    assert "available" not in result.text

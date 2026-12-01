@@ -49,6 +49,7 @@ from conversational_commerce.ports import (
     PortError,
     PreparedMessage,
     PromiseReading,
+    ReferenceReading,
     StaffQuestion,
     StaffTicket,
     Transition,
@@ -69,6 +70,8 @@ class HarnessEnv:
     raw_message: Mapping[str, Any] = field(default_factory=dict)
     item_ref: str = ""
     cart_ref: str = ""
+    # O trecho que nomeia ``item_ref`` (``resolve_reference``, O2). Vazio: a referência não se confere.
+    mention: str = ""
     other_subject: str = ""
     policy_id: str = ""
     currency: str = "XTS"
@@ -233,6 +236,16 @@ def check_commerce_read(port: Any, env: HarnessEnv) -> None:
         _expect(isinstance(missing, (list, tuple)), "requirements sem a lista missing")
         for code in missing or ():
             _expect(isinstance(needs.value.get(code), (list, tuple)), f"requirements sem as opções de {code}")
+    # A referência (O2): o trecho dito vira os itens que ele pode ser, e a sacola só do sujeito.
+    if env.mention:
+        found = port.resolve_reference(env.ctx, env.mention, env.cart_ref)
+        _expect(isinstance(found, ReferenceReading), "resolve_reference não devolve ReferenceReading")
+        _expect(env.item_ref in found.candidates, "o trecho do item não o encontra entre os candidatos")
+        _expect(found.key is not None, "trecho sem a chave do padrão da casa")
+        for ref in found.candidates:
+            _expect(isinstance(port.read_item(env.ctx, ref), Known), f"candidato {ref} que o read_item não lê")
+        bare = port.resolve_reference(env.ctx, "", env.cart_ref)
+        _expect(bare.candidates == () and bare.mention is None, "sem trecho, a porta devolveu candidatos")
     if env.order_ref:
         order = port.read_order(env.ctx, env.order_ref)
         if isinstance(order, Known):

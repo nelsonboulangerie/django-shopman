@@ -3130,6 +3130,37 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/reference.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "DEFAULT_FOR_KEY",
+            "Entry",
+            "_GENERIC",
+            "_LINKS",
+            "_SOUND_RULES",
+            "_SPOKEN_AS",
+            "candidates",
+            "catalog_entries",
+            "fold",
+            "heard",
+            "house_defaults",
+            "mention_key",
+            "terms"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/conversational/decision_store.py",
       "touchpoints": [
         "outro"

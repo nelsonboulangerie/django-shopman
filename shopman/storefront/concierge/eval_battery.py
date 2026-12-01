@@ -21,6 +21,7 @@ O texto da resposta não entra aqui: ele depende do motor ligado (linha P08) e d
 from __future__ import annotations
 
 import calendar
+import dataclasses
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -319,6 +320,7 @@ def _rodar(reader_for: Callable, *, channel_ref: str, today: date, max_calls: in
         pagamento = ""
         ultimos: tuple[str, ...] = ()
         conversa = Conversation(channel_ref=channel_ref)  # nunca gravada
+        citados: list[str] = []  # as referências que a conversa já citou (o motor guarda no diálogo)
 
         def linhas(_conversa, sacola=sacola):
             return [{"sku": sku, "qty": qty} for sku, qty in sacola.items()]
@@ -354,19 +356,19 @@ def _rodar(reader_for: Callable, *, channel_ref: str, today: date, max_calls: in
             acts, verificador = conferencia(reader, ctx, request, understanding, totais, model)
             if reader.last_error:
                 totais["erros"].append(f"{caso.id} #{numero}: {reader.last_error}")
-            atos = []
-            for act in acts:
-                fields = dict(act.fields)
-                atos.append({"act": act.act, "fields": fields})
-                if act.act == "change_quantity" and fields.get("item") and fields.get("quantity") is not None:
+            atos, citados = referencias(acts, sacola, citados)
+            for ato in atos:
+                fields = ato["fields"]
+                if ato["act"] == "change_quantity" and fields.get("item") and fields.get("quantity") is not None \
+                        and not fields.get("relative"):
                     quantidade = int(str(fields["quantity"]))
                     if quantidade:
                         sacola[str(fields["item"])] = quantidade
                     else:
                         sacola.pop(str(fields["item"]), None)
-                elif act.act == "choose_fulfillment":
+                elif ato["act"] == "choose_fulfillment":
                     recebimento.update({k: str(v) for k, v in fields.items() if k in ("date", "mode", "time")})
-                elif act.act == "choose_payment" and fields.get("method"):
+                elif ato["act"] == "choose_payment" and fields.get("method"):
                     pagamento = str(fields["method"])
             ultimos = tuple(a["act"] for a in atos)
             falas.append(Fala(fala, understanding.reader.name, atos, ms, tin, tout, reader.last_error, verificador))
@@ -376,6 +378,32 @@ def _rodar(reader_for: Callable, *, channel_ref: str, today: date, max_calls: in
         if totais["interrompido"]:
             break
     return resultados, totais
+
+
+def referencias(acts, sacola: dict[str, int], citados: list[str]) -> tuple[list[dict], list[str]]:
+    """O trecho lido vira item como o motor faz (``engine.reference.resolve_needs``, O2): a porta de leitura do
+    Shopman diz o que o trecho pode ser, e a sacola é a da bateria, em memória. A conversa (``citados``) e o padrão
+    da casa (a linha do perfil) são os do turno. Vários itens possíveis: o ato fica sem item (o motor pergunta)."""
+    from conversational_commerce.engine.reference import remember, resolve_needs
+    from conversational_commerce.engine.state import NeedSpec
+    from conversational_commerce.ports import CartLine, TrustedContext
+
+    from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
+
+    from .profile import house_defaults
+
+    porta = ShopmanCommerceRead(channel_ref="eval")
+    ctx = TrustedContext(tenant="eval", environment="shadow", subject=None)
+    linhas = tuple(CartLine(ref=sku, quantity=str(qtd)) for sku, qtd in sacola.items() if qtd)
+
+    def ler(trecho: str):
+        return dataclasses.replace(porta.resolve_reference(ctx, trecho, None), cart=linhas)
+
+    needs = tuple(NeedSpec(f"n{numero}", act.act, readings=(dict(act.fields),)) for numero, act in enumerate(acts, 1))
+    needs, citados_agora = resolve_needs(needs, ler, citados, house_defaults())
+    atos = [{"act": need.act, "fields": dict(need.readings[0]),
+             **({"options": list(need.options)} if need.options else {})} for need in needs]
+    return atos, remember(citados, citados_agora)
 
 
 def conferencia(reader, ctx, request, understanding, totais: dict, model: str) -> tuple[list, str]:

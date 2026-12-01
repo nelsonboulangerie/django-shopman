@@ -33,9 +33,10 @@ em pedido de modelo.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 
 from conversational_commerce.authority import (
@@ -102,6 +103,7 @@ from conversational_commerce.ports import (
     PreparedMessage,
     ReadingContext,
     RecentTurn,
+    ReferenceReading,
     StaffQuestion,
     Transition,
     TrustedContext,
@@ -114,6 +116,7 @@ from conversational_commerce.workflow import (
     answer_refers_to,
     answered,
     ask,
+    burst,
     correlate,
     next_state,
     open_episode,
@@ -127,6 +130,7 @@ from .budget import TurnBudget
 from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
+from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
 from .state import NeedSpec, Subject, TurnState
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
@@ -203,10 +207,26 @@ def condition_in(dialogue: dict, cart_ref: str | None, epoch: int) -> dict | Non
     return dict(value)
 
 
+#: A pergunta "quantos?" sobre o item que o cliente perguntou e está à venda (D-046): ``{"item", "epoch"}``. Vale
+#: só para o turno seguinte e a mesma época; a resposta ("2") é a quantidade DESSE item (``Engine._needs``).
+QUANTITY_KEY = "item_quantity_question"
+
+
+def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
+    """O item da pergunta "quantos?" no ar, desta época, ou ``None``."""
+    value = dialogue.get(QUANTITY_KEY)
+    if not isinstance(value, Mapping) or value.get("epoch") != epoch or not value.get("item"):
+        return None
+    return str(value["item"])
+
+
 #: As últimas falas da conversa, por referência (ADR-051): ``[{"role": "customer", "content_ref": …},
 #: {"role": "agent", "template_ids": [...]}, …]``, da mais antiga à mais nova. O teto é do perfil
 #: (``limits.reading_context_turns``, em turnos: cada turno são duas falas); sem teto, a chave não existe.
 RECENT_KEY = "recent_turns"
+#: As referências de item que a conversa já citou (resolvidas ou oferecidas na pergunta "qual?"), da mais antiga à
+#: mais nova: o contexto do nome curto ("baguete" depois de "tem baguete de gergelim?"), O2 da reconstrução.
+REFS_KEY = "recent_item_refs"
 #: Os atos que respondem à oferta dos termos ("Posso registrar?"): o sim e o não.
 TERMS_OFFER_ACTS = ("affirm", "deny")
 #: A leitura que o verificador deixou em dúvida e o agente perguntou "é isso?" (ADR-051): ``{"epoch", "acts"}``.
@@ -304,6 +324,9 @@ def reading_context(dialogue: Mapping[str, Any], cart_ref: str | None, epoch: in
         expected = expected_acts(code)
     elif offer is not None:
         pending, expected = PendingQuestion(kind="terms_offer", code="terms"), TERMS_OFFER_ACTS
+    elif quantity_in(dialogue, epoch) is not None:
+        pending = PendingQuestion(kind="quantity", code="quantity", options=(quantity_in(dialogue, epoch),))
+        expected = ("change_quantity",)
     if closing is not None:
         open_conditions = tuple(str(code) for code in closing.get("open") or ())
     recent = tuple(RecentTurn(role=turn["role"], content_ref=turn.get("content_ref"),
@@ -440,10 +463,15 @@ class TurnResult:
 
 
 def text_of(content_ref: str | None) -> str:
-    """Resolve a referência do conteúdo. Convenção dos falsos: ``text:<texto>``; o adaptador troca."""
-    if content_ref and content_ref.startswith("text:"):
-        return content_ref[len("text:"):]
-    return ""
+    """Resolve a referência do conteúdo. Convenção dos falsos: ``text:<texto>``; o adaptador troca.
+
+    A rajada (``workflow.burst``) sai bolha a bolha, uma por linha.
+    """
+    return burst.read(content_ref, _text_part)
+
+
+def _text_part(content_ref: str) -> str:
+    return content_ref[len("text:"):] if content_ref.startswith("text:") else ""
 
 
 def _later(now: str, seconds: int) -> str:
@@ -522,7 +550,8 @@ class Engine:
     # ── passos 2 e 3 ────────────────────────────────────────────────────────
     def _understand(self, ctx: TrustedContext, event: InteractionEvent, episode: Episode, trace_id: str,
                     budget: TurnBudget, fallbacks: list[str], context: ReadingContext | None = None) -> Understanding:
-        text = self.resolve_content(event.content_ref)
+        # A fala inteira, bolha a bolha (a rajada é uma fala só): ``resolve_content`` resolve uma referência.
+        text = burst.read(event.content_ref, self.resolve_content)
         local = self.rules.read(text)
         risk = self.rules.risk_acts(text)
         understanding: Understanding | None = None
@@ -643,6 +672,12 @@ class Engine:
                 needs.append(NeedSpec(need_id, act.act, answers_question=question))
                 continue
             readings = [dict(act.fields)]
+            asked_item = quantity_in(previous_dialogue, epoch)
+            if (act.act == "change_quantity" and not readings[0].get("item") and not readings[0].get("mention")
+                    and asked_item is not None):
+                # "2" depois de "quantos?": a quantidade é do item perguntado (D-046), pela pergunta no ar. Se o
+                # cliente disse qual, quem decide é a referência (``engine.reference``), não a pergunta.
+                readings[0]["item"] = asked_item
             for alternative in alternatives:
                 for alt_act in alternative.acts:
                     if alt_act.act == act.act and dict(alt_act.fields) != readings[0]:
@@ -650,9 +685,28 @@ class Engine:
             needs.append(NeedSpec(need_id, act.act, readings=tuple(readings)))
         return tuple(needs), answered_question
 
+    def _references(self, ctx: TrustedContext, needs: tuple[NeedSpec, ...], cart_ref: str | None,
+                    dialogue: Mapping[str, Any], budget: TurnBudget,
+                    fallbacks: list[str]) -> tuple[tuple[NeedSpec, ...], list[str]]:
+        """O trecho dito vira item, e a diferença dita, o resultado pela sacola (``engine.reference``). Cada trecho
+        é uma leitura da porta, contada no teto de passos; a fonte que falha deixa a necessidade sem item."""
+        line = read_line(self.profile, HOUSE_DEFAULTS_LINE)
+        defaults = dict(line.value) if line.usable and isinstance(line.value, Mapping) else {}
+
+        def read(mention: str) -> ReferenceReading | None:
+            if not budget.take_step(f"reference:{mention or 'cart'}"):
+                return None
+            try:
+                return self.ports.commerce_read.resolve_reference(ctx, mention, cart_ref)
+            except PortError as error:
+                fallbacks.append(f"reference_failed:{error.code.value}")
+                return None
+
+        return resolve_needs(needs, read, tuple(dialogue.get(REFS_KEY) or ()), defaults)
+
     def _read_facts(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
         for need in state.needs:
-            for key in state.fact_keys_for(need):
+            for key in (*state.fact_keys_for(need), *state.option_keys_for(need)):
                 if key in state.facts:
                     continue
                 if not budget.take_step(f"read:{key}"):
@@ -672,8 +726,9 @@ class Engine:
     def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
         """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
 
-        ``stock`` é ``available`` (cabe uma unidade hoje), ``unavailable`` (não cabe) ou ``not_for_sale`` (o
-        item existe e não se vende agora). Item ou promessa desconhecidos dão ``Unknown``: "não sei" nunca vira
+        ``stock`` é ``available`` (há uma unidade em mãos), ``available_from`` (cabe uma unidade hoje, a partir da
+        hora em ``available_from``), ``unavailable`` (não cabe) ou ``not_for_sale`` (o item existe e não se vende
+        agora). Cabe hoje sem hora nem pronto em mãos é ``Unknown``: "disponível" sem hora sugeriria "agora". Item ou promessa desconhecidos dão ``Unknown``: "não sei" nunca vira
         "indisponível" (C6). A validade é a menor das duas leituras.
         """
         item = self.ports.commerce_read.read_item(ctx, ref)
@@ -691,9 +746,14 @@ class Engine:
         promisable = reading.promisable
         if not isinstance(promisable, Known) or not isinstance(promisable.value, bool):
             return promisable if isinstance(promisable, Unknown) else Unknown(reason="source_failed")
+        value = {**item.value, "stock": "unavailable"}
+        if promisable.value:
+            ready = _ready_hour(reading)
+            if isinstance(ready, Unknown):
+                return ready
+            value = {**value, "stock": "available_from" if ready.value else "available", "available_from": ready.value}
         limits = [t for t in (item.valid_until, promisable.valid_until) if t is not None]
-        return Known(value={**item.value, "stock": "available" if promisable.value else "unavailable"},
-                     source=f"{item.source}+{promisable.source}",
+        return Known(value=value, source=f"{item.source}+{promisable.source}",
                      observed_at=min(item.observed_at, promisable.observed_at),
                      valid_until=min(limits) if limits else None)
 
@@ -1135,8 +1195,9 @@ class Engine:
         return dataclasses.replace(current, version=episode.version + 1)
 
     # ── o turno ─────────────────────────────────────────────────────────────
-    def turn(self, ctx: TrustedContext, raw: Mapping[str, Any], *,
+    def turn(self, ctx: TrustedContext, raw: Mapping[str, Any] | Sequence[Mapping[str, Any]], *,
              interrupted: Callable[[], bool] | None = None) -> TurnResult:
+        """Um turno sobre a entrada: a bolha, ou a rajada (as bolhas que chegaram juntas), que é UMA fala."""
         clock, store = self.ports.clock, self.ports.store
         received = receive(ctx, raw, channel=self.ports.channel, store=store, clock=clock)
         event = received.event
@@ -1162,6 +1223,7 @@ class Engine:
         understanding, conference = self._confer(ctx, event, understanding, context, previous_dialogue, epoch,
                                                  budget, fallbacks)
         needs, answered_question = self._needs(understanding, previous_dialogue, epoch)
+        needs, cited = self._references(ctx, needs, subject.cart_ref, previous_dialogue, budget, fallbacks)
         if conference is not None:
             # A conferência não aplicou leitura nenhuma: o turno só pergunta "é isso?", ou devolve a pergunta do
             # fechamento pelos termos (a mesma frase da casa, que pede o que ainda falta).
@@ -1261,7 +1323,11 @@ class Engine:
         terms_wait = None
         if asked is not None:
             dialogue = ask(dialogue, question_id=clock.new_id("q"), need_id=asked.need_id, epoch=epoch)
-        dialogue = {key: value for key, value in dialogue.items() if key != CONFIRM_KEY}
+        dialogue = {key: value for key, value in dialogue.items() if key not in (CONFIRM_KEY, QUANTITY_KEY)}
+        inform = registry()["inform"]
+        if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
+            # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).
+            dialogue[QUANTITY_KEY] = {"item": inform.quantity_item(state), "epoch": epoch}
         confirming = next((need for need in needs if need.confirm is not None), None)
         if confirming is not None and asked is not None and asked.need_id == confirming.need_id and not held:
             dialogue[CONFIRM_KEY] = {"epoch": epoch, "acts": [dict(act) for act in confirming.confirm["acts"]]}
@@ -1297,6 +1363,8 @@ class Engine:
                 epoch=epoch).to_json()
             terms_wait = Wait(condition="the customer confirms the terms", owner="customer",
                               deadline=terms.valid_until)
+        if cited:
+            dialogue = {**dialogue, REFS_KEY: remember(dialogue.get(REFS_KEY) or (), cited)}
         if self.profile.limits.reading_context_turns or RECENT_KEY in dialogue:
             dialogue = with_recent(dialogue, event.content_ref, reply, self.profile.limits.reading_context_turns)
         after = None
@@ -1631,3 +1699,20 @@ class Engine:
 
 def fact_value(fact: Any) -> Any:
     return fact.value if isinstance(fact, Known) else None
+
+
+def _ready_hour(reading) -> Fact:
+    """Em mãos (``Known(None)``) ou a hora de hoje a partir da qual sai (``Known("HH:MM")``), pela promessa.
+
+    A porta que não sabe a hora (``available_from`` desconhecido) ainda serve quando o pronto em mãos cobre a
+    quantidade (``factual``); pelo esperado, sem hora, não se afirma nada.
+    """
+    ready = reading.available_from
+    if isinstance(ready, Known) and (ready.value is None or isinstance(ready.value, str)):
+        return ready
+    factual = reading.factual
+    try:
+        in_hand = isinstance(factual, Known) and Decimal(str(factual.value)) >= Decimal(reading.quantity.value)
+    except (ArithmeticError, ValueError):
+        in_hand = False
+    return dataclasses.replace(factual, value=None) if in_hand else Unknown(reason="not_supported")

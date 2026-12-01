@@ -69,7 +69,8 @@ def port(**kwargs) -> ShopmanCommerceRead:
 
 def test_the_framework_shape_check_passes_on_the_shopman_harness(shop):
     clock = FakeClock()
-    env = HarnessEnv(ctx=CTX, clock=clock, item_ref=SKU, cart_ref="sess-1", other_subject="cust-2", currency="BRL")
+    env = HarnessEnv(ctx=CTX, clock=clock, item_ref=SKU, cart_ref="sess-1", other_subject="cust-2", currency="BRL",
+                     mention="pão de teste")
     assert run_checks("commerce_read", port(), env) == []
 
 
@@ -106,6 +107,35 @@ def test_promise_keeps_the_four_readings_apart(shop):
     assert reading.promisable.value is True
     assert {reading.factual.source, reading.expected.source, reading.planned.source} == {
         "stockman:ready", "stockman:expected", "stockman:planned"}
+
+
+@pytest.mark.parametrize(("when", "expected"), [
+    ("2026-11-19T12:00:00.000000Z", "15:00"),  # 9h na casa: a fornada das 15h ainda não saiu
+    ("2026-11-19T19:00:00.000000Z", None),  # 16h: já saiu, está em mãos
+])
+def test_promise_says_from_what_hour_like_the_shop(shop, when, expected):
+    """Estoque zero agora e fornada às 15h: a hora da Loja ("Disponível a partir das 15h"), nunca "hoje" (#3792)."""
+    from datetime import date, time
+
+    from django.utils import timezone
+
+    from shopman.shop.projections import ready_promise
+
+    stock = {"approved": True, "sku": SKU, "available_qty": 6, "is_tracked": True,
+             "source": "stock.promise_decision"}
+    today = date(2026, 11, 19)
+    grid = tuple(time(hour, minute) for hour in range(9, 19) for minute in (0, 30))
+
+    def facts(skus, *, channel_ref, now):
+        return ready_promise.PromiseFacts(now=now, today=today, today_orderable={SKU: True},
+                                          ready_at={SKU: time(15)}, _grids={today: grid})
+
+    with mock.patch("shopman.shop.services.availability.decide", return_value=stock), \
+            mock.patch.object(ShopmanCommerceRead, "_stock_reading", return_value=None), \
+            mock.patch.object(ready_promise, "read_promise_facts", side_effect=facts), \
+            timezone.override("America/Sao_Paulo"):
+        reading = port().promise(CTX, SKU, Quantity(value="1", unit="unit"), when)
+    assert isinstance(reading.available_from, Known) and reading.available_from.value == expected
 
 
 def test_promise_without_ledger_is_unknown_never_unlimited(shop):

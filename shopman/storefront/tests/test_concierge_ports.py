@@ -145,33 +145,28 @@ def conversation(db):
     return Conversation.objects.create(pk=1, channel_ref="whatsapp")
 
 
-def test_the_reader_resolves_the_product_and_the_quantity(conversation, monkeypatch):
+def test_the_reader_returns_what_was_said_not_the_product(conversation, monkeypatch):
+    """O2: a regra local devolve o trecho, o número e como muda a sacola; qual item é, o motor decide pela porta."""
     _menu(monkeypatch, [CROISSANT])
     [act] = _read("quero 2 croissant")
-    assert dict(act.fields) == {"item": "CROISSANT", "quantity": "2"}
+    assert dict(act.fields) == {"change": "set", "mention": "croissant", "quantity": "2"}
 
 
-def test_more_is_relative_and_removing_is_zero(conversation, monkeypatch):
+def test_more_is_a_difference_and_removing_is_remove_all(conversation, monkeypatch):
     _menu(monkeypatch, [CROISSANT])
     [more] = _read("quero mais 2 croissant")
-    assert dict(more.fields) == {"item": "CROISSANT", "quantity": "2", "relative": True}
+    assert dict(more.fields) == {"change": "add", "mention": "croissant", "quantity": "2"}
     [removed] = _read("quero tirar o croissant")
-    assert dict(removed.fields) == {"item": "CROISSANT", "quantity": "0"}
+    assert dict(removed.fields) == {"change": "remove_all", "mention": "croissant"}
 
 
-def test_a_tie_between_products_stays_without_item_and_calls_no_model(conversation, monkeypatch):
-    from shopman.storefront.concierge import intents
+def test_the_reader_never_searches_nor_calls_a_model(conversation, monkeypatch):
+    from shopman.storefront.concierge import intents, tools
 
     monkeypatch.setattr(intents, "_jev_picks_sku", lambda *a, **k: pytest.fail("o leitor não chama modelo"))
-    _menu(monkeypatch, [{"sku": "PAO-FRANCES", "name": "Pão francês"}, {"sku": "PAO-ITALIANO", "name": "Pão italiano"}])
+    monkeypatch.setattr(tools, "execute", lambda *a, **k: pytest.fail("o leitor não busca o cardápio"))
     [act] = _read("quero 2 pao")
-    assert dict(act.fields) == {"quantity": "2"}  # sem item, o framework pergunta qual
-
-
-def test_without_the_conversation_only_the_quantity_is_read(db, monkeypatch):
-    _menu(monkeypatch, [CROISSANT])
-    [act] = _read("quero 2 croissant")
-    assert dict(act.fields) == {"quantity": "2"}
+    assert dict(act.fields) == {"change": "set", "mention": "pao", "quantity": "2"}  # o motor pergunta qual
 
 
 # ── o canal envia pelo mesmo caminho da resposta (#3198, peça 2; decisão de 22/11: o motor fala) ──

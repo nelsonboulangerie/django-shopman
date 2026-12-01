@@ -43,11 +43,14 @@ export const CUSTOMER_DISPLAY_WINDOW = "pos-customer-display";
  */
 export function useCustomerDisplayWindow() {
   const pwa = usePwaUpdate();
+  // Pelo roteador, com a base do app: na suíte o PDV mora em `/pdv/`, e `/display`
+  // solto abriria a raiz da origem, que é da Central (ADR-052).
+  const displayHref = useRouter().resolve("/display").href;
 
   function open(): boolean {
     if (!import.meta.client) return false;
     void pwa.checkForUpdate();
-    return Boolean(window.open("/display", CUSTOMER_DISPLAY_WINDOW));
+    return Boolean(window.open(displayHref, CUSTOMER_DISPLAY_WINDOW));
   }
 
   return { open };

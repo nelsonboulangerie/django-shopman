@@ -223,7 +223,10 @@ def _safe_action_url(value: object, *, base_url: str = "") -> str:
     base = urlsplit(base_url.strip())
     if base.scheme != "https" or not base.netloc or base.username or base.password:
         return relative
-    return urljoin(f"{base.scheme}://{base.netloc}/", relative.lstrip("/"))[:500]
+    # O caminho da base fica: na suíte o app mora em `sistema.…/gestor`, e o aviso
+    # que perdesse o `/gestor` cairia na raiz da origem, que é de outro app (ADR-052).
+    root = f"{base.scheme}://{base.netloc}{base.path.rstrip('/')}/"
+    return urljoin(root, relative.lstrip("/"))[:500]
 
 
 def _record_failure(subscription: PushSubscription, *, status_code: int | None) -> None:
