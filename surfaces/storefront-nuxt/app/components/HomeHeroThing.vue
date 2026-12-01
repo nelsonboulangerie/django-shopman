@@ -174,7 +174,8 @@ const slides = computed<HeroSlide[]>(() => {
         primaryIcon: 'lucide:shopping-bag',
         primaryTo: '',
         primaryReorder: true,
-        secondaryLabel: menuLabel,
+        // "Novo pedido" (dono, 01/12): ao lado de "Repetir pedido", diz a alternativa.
+        secondaryLabel: 'Novo pedido',
         secondaryTo: menuTo.value
       }
     : null

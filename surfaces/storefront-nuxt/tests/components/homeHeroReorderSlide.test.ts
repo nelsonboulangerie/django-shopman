@@ -45,6 +45,7 @@ describe('a recompra é o primeiro slide do carrossel', () => {
     expect(hero.find('h2').attributes('aria-label')).toBe(REORDER.title)
     expect(hero.text()).toContain('2× Croissant · 1× Baguete')
     expect(hero.find('[data-hero-reorder]').text()).toBe('Repetir pedido')
+    expect(hero.find('a[href="/menu"]').text()).toBe('Novo pedido')
     // O mesmo número de slides: a recompra ocupa o lugar da saudação, não soma um.
     expect(hero.findAll('[role="tab"]')).toHaveLength(3)
 
