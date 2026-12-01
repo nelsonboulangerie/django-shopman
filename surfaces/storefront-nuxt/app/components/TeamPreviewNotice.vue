@@ -2,9 +2,9 @@
 import type { ShellResponse } from '~/types/shopman'
 import { STOREFRONT_SHELL_KEY } from '~/composables/useStorefrontShell'
 
-// O SELO da versão de teste da equipe (DEV-2026-096): uma linha discreta, no rodapé e no
-// topo da conta, para quem é da equipe saber que está vendo novidades em teste e poder
-// ver a loja de sempre.
+// O SELO da versão de teste da equipe (DEV-2026-096): um cartão no rodapé, para quem é
+// da equipe saber que está vendo novidades em teste e poder ver a loja de sempre. Mora
+// SÓ no rodapé (dono, 01/12): no topo das páginas ele interferia no fluxo em análise.
 //
 // Quem decide é o servidor: o selo só existe quando o shell traz `team_preview`, que sai
 // apenas para quem vê (ou veria) uma versão fora do padrão POR SER DA EQUIPE. Cliente
@@ -14,7 +14,6 @@ import { STOREFRONT_SHELL_KEY } from '~/composables/useStorefrontShell'
 // O botão é um comando no servidor (`POST`/`DELETE /api/v1/storefront/experience/opt-out/`,
 // a escolha mora na sessão até a pessoa sair) e depois a loja relê o shell: a versão nova
 // chega a toda tela pelo mesmo `useExperience` de sempre.
-defineProps<{ placement: 'footer' | 'account' }>()
 
 const { data } = useNuxtData<ShellResponse>(STOREFRONT_SHELL_KEY)
 const preview = computed(() => data.value?.shell?.team_preview ?? null)
@@ -47,21 +46,24 @@ async function switchVersion () {
 </script>
 
 <template>
-  <p
+  <div
     v-if="preview"
     data-team-preview
-    :data-team-preview-placement="placement"
-    :class="placement === 'footer' ? 'text-xs leading-5 opacity-80' : 'shop-muted text-sm leading-6'"
+    class="flex flex-col gap-3 rounded-lg border border-current/20 bg-current/5 p-4 text-left sm:flex-row sm:items-center sm:justify-between"
   >
-    {{ preview.message }}
+    <div class="flex min-w-0 items-start gap-3">
+      <Icon name="lucide:flask-conical" class="mt-0.5 size-4 shrink-0 opacity-80" />
+      <p class="text-sm leading-6 opacity-90">{{ preview.message }}</p>
+    </div>
     <UiButton
-      variant="link"
+      variant="outline"
+      size="sm"
       data-team-preview-action
-      class="h-auto p-0 align-baseline text-[length:inherit] font-semibold text-current underline"
+      class="shrink-0 border-current/40 bg-transparent text-current hover:bg-current/10 hover:text-current"
       :disabled="switching"
       @click="switchVersion"
     >
       {{ preview.action_label }}
     </UiButton>
-  </p>
+  </div>
 </template>

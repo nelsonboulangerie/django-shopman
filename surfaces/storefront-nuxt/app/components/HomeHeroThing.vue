@@ -14,6 +14,18 @@ interface HeroSlide {
   primaryTo: string
   secondaryLabel?: string
   secondaryTo?: string
+  // O gesto do slide é a recompra (um comando), não um link.
+  primaryReorder?: boolean
+}
+
+// A recompra no molde do carrossel: o título já vem pronto da página (a copy da casa,
+// com o nome) e as linhas são os itens do último pedido.
+interface HeroReorder {
+  title: string
+  // O mesmo título sem o nome, para o aniversário, onde o nome já está no slide da festa.
+  plainTitle: string
+  items: Array<{ sku: string, name: string, qty: number }>
+  pending: boolean
 }
 
 const props = defineProps<{
@@ -22,7 +34,10 @@ const props = defineProps<{
   statusOpen: boolean
   statusLabel?: string
   closedCtaLabel?: string
+  reorder?: HeroReorder | null
 }>()
+
+const emit = defineEmits<{ reorder: [] }>()
 
 // Fotos DA CASA (o dono escolheu uma a uma em 23/09/2026, vendo cada
 // candidata neste enquadramento). Eram de banco de imagem — padaria de outra
@@ -142,6 +157,27 @@ const slides = computed<HeroSlide[]>(() => {
   const handmadeTitle = `${titleOf(copy.handmade_title_prefix, 'Feito à mão,')} ${titleOf(copy.handmade_title_suffix, 'todo dia')}`
   const greetingTitle = sentence(omo.greeting_with_name || handmadeTitle)
   const list: HeroSlide[] = []
+  const reorder = props.reorder
+  // A recompra é o PRIMEIRO slide, no lugar da saudação (dono, 01/12): o título já
+  // cumprimenta pelo nome, então a saudação não se repete em outro slide (#3496).
+  // No aniversário, a festa vem primeiro e a recompra logo depois, sem repetir o nome.
+  const reorderSlide = (withName: boolean): HeroSlide | null => reorder
+    ? {
+        ref: 'reorder',
+        titleLines: [withName ? reorder.title : reorder.plainTitle],
+        description: reorder.items.length
+          ? reorder.items.map(item => `${item.qty}× ${item.name}`).join(' · ')
+          : messageOf(copy.reorder_subtitle, 'Os itens do seu último pedido voltam para a sacola.'),
+        image: HERO_IMAGES.greeting,
+        imageAlt: shop.brand_name,
+        primaryLabel: 'Repetir pedido',
+        primaryIcon: 'lucide:shopping-bag',
+        primaryTo: '',
+        primaryReorder: true,
+        secondaryLabel: menuLabel,
+        secondaryTo: menuTo.value
+      }
+    : null
 
   if (omo.is_birthday) {
     list.push({
@@ -158,6 +194,10 @@ const slides = computed<HeroSlide[]>(() => {
       primaryIcon: 'lucide:gift',
       primaryTo: menuTo.value
     })
+    const afterBirthday = reorderSlide(false)
+    if (afterBirthday) list.push(afterBirthday)
+  } else if (reorder) {
+    list.push(reorderSlide(true)!)
   } else {
     list.push({
       ref: 'greeting',
@@ -184,11 +224,10 @@ const slides = computed<HeroSlide[]>(() => {
     primaryTo: menuTo.value
   })
 
-  // A recompra NÃO é slide: ela tem o cartão próprio logo abaixo do hero, com os
-  // itens do último pedido. Com os dois, quem voltava lia "Quer repetir seu
-  // último pedido?" duas vezes na mesma tela (laudo da Etapa II, 23/11). E não há
-  // slide que repita a saudação no lugar dela: o dono decidiu tirar o slide de
-  // volta, com as fotos dele (#3496, 24/11).
+  // A recompra mora num lugar só por vez: ou neste carrossel (prop `reorder`) ou no
+  // cartão abaixo dele, nunca nos dois (laudo da Etapa II, 23/11: "Quer repetir seu
+  // último pedido?" duas vezes na mesma tela). E não há slide que repita a saudação
+  // (#3496, 24/11).
   list.push({
     ref: 'handmade',
     titleLines: [
@@ -295,6 +334,18 @@ onBeforeUnmount(() => {
             </p>
             <div class="mt-8 flex flex-wrap justify-center gap-3">
               <UiButton
+                v-if="activeSlide.primaryReorder"
+                size="lg"
+                :icon="activeSlide.primaryIcon"
+                :loading="reorder?.pending"
+                class="shop-hero-cta bg-white text-neutral-900 shadow-lg hover:bg-white/90"
+                data-hero-reorder
+                @click="emit('reorder')"
+              >
+                {{ activeSlide.primaryLabel }}
+              </UiButton>
+              <UiButton
+                v-else
                 :to="activeSlide.primaryTo"
                 size="lg"
                 :icon="activeSlide.primaryIcon"

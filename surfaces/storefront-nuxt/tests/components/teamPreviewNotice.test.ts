@@ -1,4 +1,4 @@
-// DEV-2026-096: o selo da versão de teste da equipe. A linha só aparece com `team_preview`
+// DEV-2026-096: o selo da versão de teste da equipe, num cartão do rodapé. Só aparece com `team_preview`
 // no shell (o servidor decide quem é da equipe); o botão chama o comando do servidor e
 // relê o shell, sem decidir versão nenhuma no cliente.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -53,27 +53,32 @@ describe('selo da versão de teste da equipe', () => {
   })
 
   it('sem team_preview no shell (cliente comum, anônimo), nada aparece', async () => {
-    const notice = await mountSuspended(TeamPreviewNotice, { props: { placement: 'account' } })
+    const notice = await mountSuspended(TeamPreviewNotice)
     expect(notice.find('[data-team-preview]').exists()).toBe(false)
     const footer = await mountSuspended(ShopFooter)
     expect(footer.find('[data-team-preview]').exists()).toBe(false)
   })
 
-  it('com team_preview, a frase do servidor e o botão, no rodapé e na conta', async () => {
+  it('com team_preview, a frase do servidor e o botão, num cartão do rodapé', async () => {
     setShell(TEST_VERSION)
     const footer = await mountSuspended(ShopFooter)
-    const line = footer.find('[data-team-preview][data-team-preview-placement="footer"]')
-    expect(line.exists()).toBe(true)
-    expect(line.text()).toContain(TEST_VERSION.message)
-    expect(line.find('[data-team-preview-action]').text()).toBe('Ver a versão de sempre')
+    const card = footer.find('[data-team-preview]')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain(TEST_VERSION.message)
+    expect(card.find('[data-team-preview-action]').text()).toBe('Ver a versão de sempre')
+  })
 
-    const account = await mountSuspended(TeamPreviewNotice, { props: { placement: 'account' } })
-    expect(account.find('[data-team-preview-placement="account"]').text()).toContain(TEST_VERSION.message)
+  it('o aviso mora SÓ no rodapé: nenhuma página o põe no meio do layout (dono, 01/12)', () => {
+    const pages = import.meta.glob('~/pages/**/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    expect(Object.keys(pages).length).toBeGreaterThan(5)
+    for (const [path, source] of Object.entries(pages)) {
+      expect(source, path).not.toContain('TeamPreviewNotice')
+    }
   })
 
   it('"Ver a versão de sempre" chama o POST e relê o shell', async () => {
     setShell(TEST_VERSION)
-    const wrapper = await mountSuspended(TeamPreviewNotice, { props: { placement: 'account' } })
+    const wrapper = await mountSuspended(TeamPreviewNotice)
     await wrapper.find('[data-team-preview-action]').trigger('click')
     await flush()
 
@@ -86,7 +91,7 @@ describe('selo da versão de teste da equipe', () => {
 
   it('"Voltar à versão de teste" desfaz pelo DELETE e relê o shell', async () => {
     setShell(USUAL_VERSION)
-    const wrapper = await mountSuspended(TeamPreviewNotice, { props: { placement: 'footer' } })
+    const wrapper = await mountSuspended(TeamPreviewNotice)
     expect(wrapper.text()).toContain(USUAL_VERSION.message)
     await wrapper.find('[data-team-preview-action]').trigger('click')
     await flush()
@@ -98,7 +103,7 @@ describe('selo da versão de teste da equipe', () => {
   it('falha do comando avisa e não relê', async () => {
     setShell(TEST_VERSION)
     mocks.fetch.mockRejectedValue(new Error('rede'))
-    const wrapper = await mountSuspended(TeamPreviewNotice, { props: { placement: 'account' } })
+    const wrapper = await mountSuspended(TeamPreviewNotice)
     await wrapper.find('[data-team-preview-action]').trigger('click')
     await flush()
 
