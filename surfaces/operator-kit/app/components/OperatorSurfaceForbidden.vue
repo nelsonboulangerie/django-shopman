@@ -55,8 +55,10 @@ async function switchOperator() {
 }
 
 const hubUrl = config.operatorHubUrl || "";
-const { attrsFor } = useOperatorAppLink();
-const hubLink = computed(() => attrsFor(hubUrl));
+const { attrsFor, hrefFor } = useOperatorAppLink();
+// Na suíte, a Central do mesmo hostname (`/central/`), e não o subdomínio dela.
+const hubHref = hrefFor(hubUrl);
+const hubLink = computed(() => attrsFor(hubHref));
 
 const description = computed(() => {
   const who = operator.value?.name ? `Você entrou como ${operator.value.name}. ` : "";
@@ -80,7 +82,7 @@ const actions = computed(() => [
           icon: "i-lucide-layout-grid",
           color: "neutral" as const,
           variant: "outline" as const,
-          href: hubUrl,
+          href: hubHref,
           target: hubLink.value.target,
           rel: hubLink.value.rel,
           "data-forbidden-hub": "",
