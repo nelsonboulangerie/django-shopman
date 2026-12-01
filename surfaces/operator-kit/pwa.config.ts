@@ -124,7 +124,7 @@ export function resolveOperatorPwa(options: OperatorPwaCapabilityOptions, baseUR
     identity: {
       label: identity.label,
       article: identity.article,
-      icon: identity.fallbackIcon,
+      icon: identity.symbol,
       iconSrc: withOperatorBase(operatorAppIconSrc(), baseURL),
       color: identity.color,
     },

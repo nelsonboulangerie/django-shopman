@@ -959,3 +959,28 @@ def test_cft_redirect_points_to_the_google_bucket_like_the_cdn_does():
         f"{bucket}/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip",
         None,  # só o Chromium (CfT) sai do CDN por esse caminho; o resto tem outros espelhos
     ]
+
+
+# ── Evidência do preflight na nuvem (DEV-2026-122) ─────────────────────────
+def _fake_gh(monkeypatch, tree, payload, runs=True):
+    def fake(*args):
+        if args[0] == "run" and args[1] == "list":
+            return json.dumps([{"databaseId": 7}] if runs else [])
+        out = Path(args[args.index("-D") + 1])
+        (out / "x").mkdir()
+        (out / "x" / f"{tree}.json").write_text(json.dumps(payload))
+        return ""
+    monkeypatch.setattr(local_ci, "gh", fake)
+
+
+def test_evidencia_da_nuvem_aceita_a_arvore_exata(monkeypatch):
+    _fake_gh(monkeypatch, "t1", {"tree": "t1", "level": "preflight", "status": "pass"})
+    ev = local_ci.cloud_evidence("h1", "t1")
+    assert ev["status"] == "pass" and ev["cloud_run"] == 7
+
+
+def test_evidencia_da_nuvem_recusa_arvore_diferente_ou_sem_run(monkeypatch):
+    _fake_gh(monkeypatch, "t1", {"tree": "outra", "level": "preflight", "status": "pass"})
+    assert local_ci.cloud_evidence("h1", "t1") is None
+    _fake_gh(monkeypatch, "t1", {}, runs=False)
+    assert local_ci.cloud_evidence("h1", "t1") is None

@@ -47,9 +47,15 @@ export function hubBrandLine(house: string | null | undefined): string {
   return name ? `${SYSTEM_NAME} · ${name}` : SYSTEM_NAME;
 }
 
-/** O ícone do tile vem sem prefixo do Django; o <Icon> do @nuxt/icon quer `lucide:x`. */
-export function tileIcon(icon: string): string {
-  return icon.startsWith("lucide:") ? icon : `lucide:${icon}`;
+/**
+ * O símbolo de reserva do tile: o da arte do app (`app-identity.json`), para não divergir
+ * do PNG (o Django dizia `croissant` para a Produção, cuja arte é a baguete). Só o que
+ * não é app de operador (a Loja) usa o nome Lucide que vem do Django.
+ */
+export function tileIcon(tile: Pick<HubTileProjection, "ref" | "icon">): string {
+  const app = operatorAppForTile(tile.ref);
+  if (app) return app.symbol;
+  return tile.icon.startsWith("lucide:") ? tile.icon : `lucide:${tile.icon}`;
 }
 
 /**

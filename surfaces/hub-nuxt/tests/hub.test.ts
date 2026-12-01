@@ -40,8 +40,11 @@ const tile = (over: Partial<HubTileProjection> = {}): HubTileProjection => ({
 
 describe("presentation/hub", () => {
   it("tileIcon prefixa lucide: quando falta e preserva quando já tem", () => {
-    expect(tileIcon("shopping-basket")).toBe("lucide:shopping-basket");
-    expect(tileIcon("lucide:store")).toBe("lucide:store");
+    expect(tileIcon({ ref: "loja", icon: "store" })).toBe("lucide:store");
+    expect(tileIcon({ ref: "loja", icon: "lucide:store" })).toBe("lucide:store");
+    // App de operador: o símbolo da arte, nunca o nome do Django (croissant ≠ baguete).
+    expect(tileIcon({ ref: "production", icon: "croissant" })).toBe("tabler:baguette");
+    expect(tileIcon({ ref: "pos", icon: "shopping-basket" })).toBe("lucide:shopping-basket");
   });
 
   it("tileIconUrl aponta para o PNG da família PWA na origem do próprio tile", () => {

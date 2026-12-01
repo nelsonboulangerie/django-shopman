@@ -86,7 +86,7 @@ export default defineNuxtConfig({
     // de `app-identity.json` em tempo de execução, então a varredura não o acha: entra no
     // pacote do cliente aqui (fora dele, o ícone vinha vazio, medido em 02/11/2026).
     "icon:clientBundleIcons": (bundle: Set<string>) => {
-      for (const app of Object.values(OPERATOR_APPS)) bundle.add(`lucide:${app.fallbackIcon}`);
+      for (const app of Object.values(OPERATOR_APPS)) bundle.add(app.symbol);
       // Os ícones dos motivos de cancelar a corrida moram como DADO em
       // `presentation/courierCancel.ts` (Gestor e PDV, #2494): a varredura não os acha.
       for (const name of ["ban", "user-x", "timer-off", "phone-off"]) bundle.add(`lucide:${name}`);
@@ -177,6 +177,10 @@ export default defineNuxtConfig({
       // URL da Central (a home) — o ícone do app no topo do OperatorRail leva
       // pra cá (padrão Odoo). Dev: hub-nuxt em :3001; prod: central.<zona> via env.
       operatorHubUrl: process.env.NUXT_PUBLIC_OPERATOR_HUB_URL || "http://127.0.0.1:3001/",
+      // Suíte (ADR-052): `{"pdv.boulangerie.com.br": "/pdv/", …}`, os apps montados no
+      // hostname único. Só o roteador o preenche, no processo da suíte (`operator-router`,
+      // `src/config.mjs`); vazio, os links entre apps são os de sempre.
+      operatorSuiteLinks: "",
       // Estado inicial do rail (só quando não há cookie ainda). Padrão compacto em todos,
       // a Central inclusive desde a camada da suíte (o rail dela tem "Início" e Avisos).
       railDefaultState: process.env.NUXT_PUBLIC_RAIL_DEFAULT_STATE || "compact",

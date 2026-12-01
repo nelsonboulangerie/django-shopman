@@ -45,7 +45,7 @@ const identity = (
 const icon = computed(
   () =>
     props.icon ||
-    (identity?.icon ? `lucide:${identity.icon}` : "lucide:log-in"),
+    (identity?.icon ? (identity.icon.includes(":") ? identity.icon : `lucide:${identity.icon}`) : "lucide:log-in"),
 );
 const iconSrc = computed(() => props.iconSrc || identity?.iconSrc);
 const displayTitle = computed(

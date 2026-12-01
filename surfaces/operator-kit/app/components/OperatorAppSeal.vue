@@ -27,8 +27,10 @@ const switcherOpen = useState<boolean>("suite-switcher-open", () => false);
 const opensSwitcher = computed(() => switcherEnabled.value && !props.home);
 const hubUrl = computed(() => (props.home || opensSwitcher.value ? "" : config.operatorHubUrl || ""));
 const appColor = identity?.color || "var(--primary)";
-const { attrsFor } = useOperatorAppLink();
-const hubLink = computed(() => attrsFor(hubUrl.value));
+const { attrsFor, hrefFor } = useOperatorAppLink();
+// Na suíte, a Central do mesmo hostname (`/central/`), e não o subdomínio dela.
+const hubHref = computed(() => hrefFor(hubUrl.value));
+const hubLink = computed(() => attrsFor(hubHref.value));
 const broken = ref(false);
 const iconName = computed(() => {
   const icon = identity?.icon || "layout-grid";
@@ -46,7 +48,7 @@ function onClick() {
 
 <template>
   <NuxtButton
-    :to="hubUrl || undefined"
+    :to="hubHref || undefined"
     :target="hubUrl ? hubLink.target : undefined"
     :rel="hubUrl ? hubLink.rel : undefined"
     color="neutral"

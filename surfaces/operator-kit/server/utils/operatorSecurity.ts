@@ -181,12 +181,19 @@ export function mergeVaryHeader(
   return Array.from(unique.values()).join(", ");
 }
 
-export function isPublicBuildAsset(pathname: string): boolean {
-  return pathname.startsWith("/_nuxt/") || pathname.startsWith("/_fonts/");
+/**
+ * `baseURL` é o caminho do app (`/pdv/` na suíte, ADR-052): o Nitro vê o caminho inteiro,
+ * e `/pdv/_nuxt/…` é o mesmo ativo público que `/_nuxt/…` no subdomínio.
+ */
+export function isPublicBuildAsset(pathname: string, baseURL = "/"): boolean {
+  const base = baseURL.endsWith("/") ? baseURL : `${baseURL}/`;
+  const path = base !== "/" && pathname.startsWith(base) ? pathname.slice(base.length - 1) : pathname;
+  return path.startsWith("/_nuxt/") || path.startsWith("/_fonts/");
 }
 
 export function operatorResponseHeaders(options: {
   pathname: string;
+  baseURL?: string;
   secure: boolean;
   existingVary?: string | number | string[];
   cspAllow?: OperatorCspAllow | null;
@@ -202,7 +209,7 @@ export function operatorResponseHeaders(options: {
     headers["Strict-Transport-Security"] = `max-age=${ONE_YEAR_SECONDS}; includeSubDomains`;
   }
 
-  if (!isPublicBuildAsset(options.pathname)) {
+  if (!isPublicBuildAsset(options.pathname, options.baseURL)) {
     headers["Cache-Control"] = "private, no-store, max-age=0";
     headers.Expires = "0";
     headers.Pragma = "no-cache";
@@ -229,6 +236,7 @@ export function applyOperatorBaselineSecurityHeaders(
   const pathname = getRequestURL(event).pathname;
   const headers = operatorResponseHeaders({
     pathname,
+    baseURL: useRuntimeConfig(event).app.baseURL,
     secure: requestIsHttps(event),
     existingVary: getResponseHeader(event, "vary"),
     cspAllow,
