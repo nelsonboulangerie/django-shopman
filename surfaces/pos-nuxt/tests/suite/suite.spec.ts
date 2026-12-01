@@ -92,12 +92,17 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
     expect(cookies.filter((cookie) => cookie.name.startsWith("shopman_operator_") && cookie.path === "/").length).toBeGreaterThan(0);
   });
 
-  test("voltar à Central pelo PDV fica na suíte: nenhum link para o subdomínio da Central", async ({ page }) => {
+  test("voltar à Central pelo PDV fica na suíte: nenhum link para o subdomínio da Central", async ({ page, context }) => {
+    // O caminho do dono no ar: no PDV, o selo abre o trocador, e dali a Central. Antes,
+    // esse link era `central.boulangerie.com.br`, e o telefone propunha "Nelson · Central".
+    await context.addCookies([{ name: "pos_e2e", value: "offline-sale", url: `http://sistema.localhost:${port}/` }]);
     await page.goto("/pdv/");
-    const back = page.locator(`a[href="//sistema.localhost:${port}/central/"]`);
-    await expect(back.first()).toBeAttached();
-    await expect(page.locator('a[href^="http://central.localhost"]')).toHaveCount(0);
-    await page.goto(await back.first().evaluate((link) => (link as HTMLAnchorElement).href));
+    // Computador: o selo do rail; telefone: o selo compacto do topo. Os dois abrem o trocador.
+    await page.locator('[aria-haspopup="dialog"][aria-label*="trocar de seção ou de app"], [data-compact-seal]').filter({ visible: true }).first().click();
+    const back = page.locator('[data-switcher-app="hub"]');
+    await expect(back).toHaveAttribute("href", `//sistema.localhost:${port}/central/`);
+    await expect(page.locator('a[href*="central.localhost"]')).toHaveCount(0);
+    await back.click();
     await expect(page).toHaveURL(`http://sistema.localhost:${port}/central/`);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/central/manifest.webmanifest");
     expect((await manifestOf(page, "/central/manifest.webmanifest")).id).toBe("/");

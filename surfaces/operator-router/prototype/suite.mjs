@@ -7,8 +7,7 @@
 // O modo é o do ar (`OPERATOR_SUITE_OUTPUT`, o gêmeo): o processo de hoje na raiz atende
 // o subdomínio, e o gêmeo, construído com a base do caminho, atende só a suíte. Pré-
 // requisito: os dois builds de cada app:
-//   (cd hub-nuxt && npx nuxt build)
-//   (cd hub-nuxt && NUXT_APP_BASE_URL=/central/ NITRO_OUTPUT_DIR=.output-suite NUXT_BUILD_DIR=.nuxt-suite npx nuxt build)
+//   (cd hub-nuxt && NUXT_APP_BASE_URL=/central/ npx nuxt build && mv .output .output-suite && npx nuxt build)
 //   (cd pos-nuxt && npx nuxt build)
 //   (cd pos-nuxt && NUXT_APP_BASE_URL=/pdv/ NITRO_OUTPUT_DIR=.output-suite NUXT_BUILD_DIR=.nuxt-suite npx nuxt build)
 //
