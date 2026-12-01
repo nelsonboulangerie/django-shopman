@@ -1,7 +1,7 @@
 {
   "id": "DEV-2026-124",
   "tipo": "solicitacao",
-  "origem": "",
+  "origem": "chat",
   "compromisso": "o tal \"Quer repetir seu último pedido, Pablo?\" jamais deveria ser um card naquela posição. A posição já é do carrossel, e quando muito, já temos a barra dourada para pedidos em andamento. OU essa mensagem ocuparia a barra dourada, OU hidrataria a primeira mensagem do carrossel, nos moldes DO CARROSSEL, claro, OU viria abaixo do carrossel. / os avisos de \"Você está vendo a versão de teste ...\" deveriam sair da frente do layout das páginas, sem interferir!!! Coloque como um card, lá no rodapé... uma que o rodapé não está sendo mais avaliado, já está consolidado, então não interfere na nossa análise, na fluidez do fluxo.",
   "dono": "Engenharia",
   "criado": "2026-12-01",
