@@ -300,8 +300,8 @@ def test_whatsapp_access_link_discards_unsafe_return_destinations(monkeypatch):
     whatsapp_verify.start_access_link(next_path="//evil.example/phish")
     whatsapp_verify.start_access_link(next_path="/finalizar")
 
-    # Destino inseguro nunca entra no estado; sobra o modo de volta do celular.
-    assert stored == [{"site_return": "phone", "return_via": "phone"}] * 3
+    # Destino inseguro nunca entra no estado; sobra a marca de celular.
+    assert stored == [{"site_return": "phone"}] * 3
 
 
 def test_ifood_cancellation_enqueue_keeps_an_existing_request_pending(monkeypatch):

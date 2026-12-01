@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-123",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Voltar funciona, clicar no botão/link da mensagem no WhatsApp para voltar, abre o maldito browser interno... Tem como um botão do WhatsApp ou algum script minimizar a tela do WhatsApp, para oferecer uma experiência mais lisa para o usuário? Depois testei pelo Safari também, idem.",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

@@ -79,24 +79,22 @@ def on_access_link_created(sender, token=None, customer=None, url="", **kwargs) 
         from shopman.shop.services import storefront_links
 
         origin_label = str(metadata.get("origin_label") or "")
-        # No celular a resposta diz que ela já entrou, e o botão só devolve ao navegador
-        # de onde ela veio.
-        event = EVENT_SITE_PHONE if phone else EVENT_SITE
-        context_extra = {
-            "revoke_url": storefront_links.login_revoke_url(revoke_ref),
-            "release_url": storefront_links.login_release_url(
-                access_service.offer_site_release(
-                    revoke_ref, return_via=str(metadata.get("return_via") or ""),
-                )
-            ),
-            "release_target": access_service.release_target(origin_label),
+        context_extra = {"revoke_url": storefront_links.login_revoke_url(revoke_ref)}
+        if phone:
+            # No celular a resposta só diz que ela já entrou, sem botão de volta
+            # (DEV-2026-123): no iPhone o link abria o navegador do WhatsApp por cima, e
+            # nenhum botão fecha o WhatsApp. Voltar ao Safari ou ao app é o gesto.
+            event = EVENT_SITE_PHONE
+        else:
             # No computador o botão nomeia o que libera ("Liberar o Chrome").
-            "release_caption": (
-                ACCESS_BUTTON_COPY["return_to_store"]
-                if phone
-                else access_service.release_caption(origin_label)
-            ),
-        }
+            event = EVENT_SITE
+            context_extra.update({
+                "release_url": storefront_links.login_release_url(
+                    access_service.offer_site_release(revoke_ref)
+                ),
+                "release_target": access_service.release_target(origin_label),
+                "release_caption": access_service.release_caption(origin_label),
+            })
     elif metadata.get("site_return") == "phone":
         # Reserva: a liberação não pôde ser criada. O botão entra no navegador que abrir.
         context_extra = {"access_caption": ACCESS_BUTTON_COPY["return_to_store"]}
