@@ -32,7 +32,7 @@ export const COUNT_CHIP_SIZE = "4xl" as const;
  */
 export const APP_ICON_CHIP_SIZE = "5xl" as const;
 
-type CountChipSize = typeof COUNT_CHIP_SIZE | typeof APP_ICON_CHIP_SIZE;
+export type CountChipSize = typeof COUNT_CHIP_SIZE | typeof APP_ICON_CHIP_SIZE;
 
 /**
  * A contagem que o servidor não conseguiu fazer (F10 da revisão das Entregas, 20/11/2026):
