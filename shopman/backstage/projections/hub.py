@@ -62,7 +62,7 @@ class HubTileProjection:
     ref: str
     label: str
     description: str
-    icon: str  # nome Lucide (ícone forte da superfície, DS §6)
+    icon: str  # símbolo da arte do app: nome Lucide, ou `coleção:nome` (Produção: `tabler:baguette`)
     url: str
     kind: str  # "launch" (superfície de operador, mesma aba) | "external" (fora da zona, nova aba)
     #: A linha de estado do bloco, que concorda com a fila (UX-H1).
@@ -119,11 +119,10 @@ class _AppSpec:
 # `shopman/backstage/tests/test_hub_projection_identity.py`, que falha no CI se
 # divergirem. A Loja fica de fora: é superfície de cliente, com marca própria.
 #
-# O nome Lucide é o FALLBACK do tile:
-# a Central mostra o PNG da família PWA (`surfaces/operator-kit/PWA_ICONS.md`) e só
-# cai no Lucide quando a imagem não carrega — por isso os nomes seguem a família
-# (Produção usa `tabler:baguette` no PNG; o fallback fica em `croissant`, único
-# símbolo próximo que existe no Lucide).
+# O ícone é o FALLBACK do tile: a Central mostra o PNG da família PWA
+# (`surfaces/operator-kit/PWA_ICONS.md`) e só cai no símbolo quando a imagem não carrega.
+# É o `symbol` da arte, sem o prefixo `lucide:` (a Produção é `tabler:baguette`); um
+# segundo nome divergia da arte, e o dono viu um croissant no lugar da baguete (01/12/2026).
 _REGISTRY: tuple[_AppSpec, ...] = (
     _AppSpec("pos", "PDV", "Vender no balcão", "shopping-basket", "launch", can_operate_pos),
     _AppSpec("kds", "Cozinha", "Preparo e saída", "chef-hat", "launch", can_operate_kds),
@@ -141,7 +140,7 @@ _REGISTRY: tuple[_AppSpec, ...] = (
     # Ninguém no ar hoje é afetado (Cozinha e Gerente têm as duas permissões), mas
     # qualquer grant customizado cai nele na hora — que é o caso normal quando entra
     # gente nova.
-    _AppSpec("production", "Produção", "Produção e lotes", "croissant", "launch", can_operate_production),
+    _AppSpec("production", "Produção", "Produção e lotes", "tabler:baguette", "launch", can_operate_production),
     _AppSpec("purchase", "Compras", "Comprar e receber insumos", "package", "launch", can_operate_purchase),
     _AppSpec("marketing", "Marketing", "Divulgar o lote", "megaphone", "launch", can_manage_campaigns),
     _AppSpec("bi", "B.I.", "Números da operação", "chart-no-axes-combined", "launch", can_view_bi),

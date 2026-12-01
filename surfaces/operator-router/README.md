@@ -44,6 +44,12 @@ No hostname da suíte, `/pdv` vira 308 para `/pdv/` e caminho desconhecido é 40
 build gêmeo sai do `Dockerfile.operator-group` (estágios `hub-suite` e `pos-suite`), e a
 base de lá tem de ser a de `OPERATOR_PATHS`. Bancada: `prototype/suite.mjs`.
 
+O gêmeo recebe `NUXT_PUBLIC_OPERATOR_SUITE_LINKS`, o mapa `subdomínio → caminho` de todo
+app montado (`{"pdv.boulangerie.com.br": "/pdv/", …}`). O Django e o spec seguem dizendo
+os subdomínios; o kit (`suiteHref`) troca o endereço para o link entre apps ficar na
+suíte. Sem isso, voltar do PDV à Central saía para o `central.`, e o telefone propunha
+instalar "Nelson · Central" (01/12/2026).
+
 ## Saúde
 
 Pedido com `Host` que não é de app (a sonda da plataforma):

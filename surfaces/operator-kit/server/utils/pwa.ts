@@ -23,7 +23,10 @@ export function buildOperatorSuiteManifest(houseName: string, backgroundColor: s
   return {
     id: "/",
     name: name.name,
-    short_name: OPERATOR_SUITE_LABEL,
+    // O nome inteiro também no curto: é ele que o telefone propõe ao instalar (o dono,
+    // no ar, viu só "Shopman" e teve de editar, 01/12/2026). O motivo do rótulo curto nos
+    // apps (a casa repetida em todo ícone) não vale aqui: a suíte é um ícone só.
+    short_name: name.name,
     description: "Os aplicativos da operação, numa instalação só.",
     lang: "pt-BR",
     dir: "ltr",

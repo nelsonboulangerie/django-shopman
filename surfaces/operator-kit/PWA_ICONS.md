@@ -146,12 +146,12 @@ identidade. Era o caminho `?v=` que envelhecia num app só.
 | Lugar | Fonte | Fallback |
 | --- | --- | --- |
 | Manifesto / launcher do SO | `operatorAppIcons()` (`appIdentity.ts`); Storefront: `?v=6` em `server/utils/pwaManifest.ts` e `nuxt.config.ts` | — |
-| Central (tile) | `<origem do tile>` + `operatorShortcutIconSrc()` (`tileIconUrl`, hub-nuxt) | Lucide de `fallbackIcon`, vindo do Django (`backstage/projections/hub.py`) |
-| Rail de cada app (quadrado de identidade) | `identity.iconSrc` no `<OperatorRail>` (sem prop) | Lucide de `identity.fallbackIcon` |
-| Gate de login | `identity.iconSrc` no `<OperatorLogin>` (sem prop) | Lucide de `identity.fallbackIcon` |
+| Central (tile) | `<origem do tile>` + `operatorShortcutIconSrc()` (`tileIconUrl`, hub-nuxt) | `symbol` da identidade (`tileIcon`, hub-nuxt); o ícone do Django só vale para a Loja |
+| Rail de cada app (quadrado de identidade) | `identity.iconSrc` no `<OperatorRail>` (sem prop) | `symbol` da identidade (`identity.icon`) |
+| Gate de login | `identity.iconSrc` no `<OperatorLogin>` (sem prop) | `symbol` da identidade (`identity.icon`) |
 | Convite de instalação | título `"Instale {artigo} {rótulo}"` + a frase `install` do app | — |
 
-O fallback Lucide existe para a imagem que não carrega (app fora do ar, build
+O fallback (o mesmo símbolo da arte) existe para a imagem que não carrega (app fora do ar, build
 sem a família, CSP `img-src 'self'` no hub) — cai por `@error`, por tile/app, sem
 apagar os demais. Por isso os nomes Lucide de fallback seguem a tabela acima.
 Única exceção: **Produção** usa `tabler:baguette` no PNG e os apps só instalam

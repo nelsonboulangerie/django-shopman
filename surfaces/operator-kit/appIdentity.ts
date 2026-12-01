@@ -36,14 +36,12 @@ export interface OperatorAppIdentity {
   shortLabel?: string;
   /** Frase do manifesto. Sem o nome da casa — ela é dado do tenant. */
   description: string;
-  /** Símbolo Iconify do ícone gerado (`<coleção>:<nome>`) — ver PWA_ICONS.md. */
-  symbol: string;
   /**
-   * Nome Lucide que o rail e o tile da Central mostram quando o PNG não carrega.
-   * Igual ao `symbol` sem o prefixo, exceto na Produção: o `tabler:baguette` do PNG
-   * não existe no Lucide e o fallback fica em `croissant`.
+   * Símbolo Iconify do ícone gerado (`<coleção>:<nome>`) — ver PWA_ICONS.md. É também o
+   * que a tela desenha quando o PNG não carrega: um nome só, para a reserva nunca
+   * divergir da arte (a Produção mostrava um croissant onde a arte é a baguete).
    */
-  fallbackIcon: string;
+  symbol: string;
   /** Cor de fundo do ícone = cor da barra de título do app instalado. */
   color: string;
   /**

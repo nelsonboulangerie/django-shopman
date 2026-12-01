@@ -68,9 +68,13 @@ def test_queue_label_matches_surface_short_label(tile_ref: str, app: str) -> Non
 
 @pytest.mark.parametrize(("tile_ref", "app"), sorted(TILE_TO_APP.items()))
 def test_tile_fallback_icon_matches_surface(tile_ref: str, app: str) -> None:
-    """O Lucide de recurso do tile é o mesmo que o rail do app usa quando o PNG falha."""
+    """O símbolo de recurso do tile é o da arte do app (`symbol`), o mesmo do rail.
+
+    Um nome só: a Produção dizia `croissant` aqui enquanto a arte é a baguete, e o dono
+    viu o croissant quando o PNG não carregou (01/12/2026).
+    """
     spec = next(spec for spec in _REGISTRY if spec.ref == tile_ref)
-    assert spec.icon == _identity()[app]["fallbackIcon"]
+    assert spec.icon == _identity()[app]["symbol"].removeprefix("lucide:")
 
 
 def test_every_operator_app_has_a_tile() -> None:
