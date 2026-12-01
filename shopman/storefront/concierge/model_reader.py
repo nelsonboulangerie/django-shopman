@@ -188,6 +188,9 @@ PENDING_TEXT = {
     "delivery_complement": "o complemento do endereço da entrega",
     "delivery_address_saved": "se a entrega vai no endereço do cadastro",
     "terms": "se pode registrar o pedido do resumo",
+    # D-046: "Tem, sim. Quantos você quer?" sobre o item que o cliente perguntou. "2" é change_quantity com a
+    # quantidade; o item é o da pergunta (o motor o completa).
+    "quantity": "quantas unidades o cliente quer do item que ele acabou de perguntar",
 }
 
 

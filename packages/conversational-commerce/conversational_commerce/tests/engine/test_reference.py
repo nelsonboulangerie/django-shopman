@@ -59,7 +59,7 @@ def change(mention=None, **fields):
 
 def test_a_mention_that_names_one_item_is_that_item():
     [result] = _talk(_world(), ("do you have seeded?", [ask("seeded")]))
-    assert result.text == "Long Loaf Seeded is available today: XTS 8.00."
+    assert result.text == "Yes, Long Loaf Seeded is available today: XTS 8.00. How many would you like?"
 
 
 def test_a_short_mention_with_no_context_and_no_house_default_asks_which():
@@ -70,7 +70,7 @@ def test_a_short_mention_with_no_context_and_no_house_default_asks_which():
 
 def test_a_short_mention_with_no_context_is_the_house_default():
     [result] = _talk(_world(), ("do you have loaf?", [ask("loaf")]), defaults={"loaf": CLASSIC})
-    assert result.text == "Long Loaf Classic is available today: XTS 7.00."
+    assert result.text == "Yes, Long Loaf Classic is available today: XTS 7.00. How many would you like?"
 
 
 def test_the_variant_asked_before_wins_over_the_house_default():
