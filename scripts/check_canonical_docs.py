@@ -15,6 +15,7 @@ the mirror with the live protection through `gh api`.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 import subprocess
@@ -500,6 +501,79 @@ def check_required_status_checks(result: Result) -> None:
     result.ok(f"{len(contexts)} required checks of main are produced by workflow jobs")
 
 
+QUEUE_TRIGGERS = frozenset(REQUIRED_TRIGGERS)
+
+
+def _raw_job_name(job_id: str, block: list[str]) -> str:
+    for line in block:
+        if _indent(line) == 4 and line.strip().startswith("name:"):
+            return _scalar(line.strip()[len("name:") :])
+    return job_id
+
+
+def queue_job_names() -> dict[str, set[str]]:
+    """Check name → workflows, de TODO job de workflow que roda no PR ou na fila.
+
+    Job cujo nome o leitor não sabe montar entra pelo nome cru (com o
+    ``${{ matrix.x }}``): o padrão da classificação casa com ele do mesmo jeito.
+    """
+    names: dict[str, set[str]] = {}
+    for path in sorted((ROOT / WORKFLOWS_DIR).glob("*.y*ml")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if not QUEUE_TRIGGERS & _workflow_triggers(lines):
+            continue
+        for job_id, block in _job_blocks(lines).items():
+            try:
+                job_names = _job_check_names(job_id, block)
+            except ValueError:
+                job_names = {_raw_job_name(job_id, block)}
+            for name in job_names:
+                names.setdefault(name, set()).add(path.name)
+    return names
+
+
+def queue_job_classes() -> tuple[set[str], dict[str, str], dict[str, str]]:
+    data = json.loads(_read(REQUIRED_CHECKS_FILE))
+    return set(data["contexts"]), data.get("covered_by", {}), data.get("advisory", {})
+
+
+def check_queue_jobs_gate(result: Result) -> None:
+    """Todo job do PR e da fila barra, ou diz por escrito por que não barra.
+
+    Job fora dos obrigatórios pode reprovar e o PR entra assim mesmo: os 8
+    "PWA — <app>" ficaram vermelhos em todo grupo da fila desde o #3801
+    (01/12/2026) sem que nada barrasse. Cada nome tem de ser obrigatório
+    (``contexts``), coberto por um agregador obrigatório (``covered_by``:
+    padrão → contexto) ou consultivo declarado (``advisory``: padrão → motivo).
+    Job novo sem classificação reprova aqui, no PR que o cria. Padrão que não
+    casa com nenhum job também reprova: a lista não guarda nome morto.
+    """
+    contexts, covered_by, advisory = queue_job_classes()
+    for pattern, target in covered_by.items():
+        if target not in contexts:
+            result.fail(f"{REQUIRED_CHECKS_FILE}: covered_by {pattern!r} aponta para {target!r}, que não é obrigatório")
+    for pattern, reason in advisory.items():
+        if not isinstance(reason, str) or len(reason.strip()) < 20:
+            result.fail(f"{REQUIRED_CHECKS_FILE}: advisory {pattern!r} sem motivo escrito")
+    names = queue_job_names()
+    used: set[str] = set()
+    for name, workflows in sorted(names.items()):
+        if name in contexts:
+            continue
+        match = next((p for p in (*covered_by, *advisory) if fnmatch.fnmatchcase(name, p)), None)
+        if match is None:
+            result.fail(
+                f"job {name!r} ({', '.join(sorted(workflows))}) roda no PR ou na fila e não barra nada: "
+                f"torne-o obrigatório, cubra-o por um agregador obrigatório (covered_by) ou declare-o "
+                f"consultivo com o motivo (advisory) em {REQUIRED_CHECKS_FILE}"
+            )
+        else:
+            used.add(match)
+    for pattern in sorted((set(covered_by) | set(advisory)) - used):
+        result.fail(f"{REQUIRED_CHECKS_FILE}: padrão {pattern!r} não casa com nenhum job (nome morto)")
+    result.ok(f"{len(names)} jobs do PR e da fila classificados: obrigatório, coberto por agregador ou consultivo")
+
+
 def check_required_status_checks_live(result: Result) -> None:
     """Compara o espelho versionado com a branch protection viva (precisa de `gh`)."""
     data = json.loads(_read(REQUIRED_CHECKS_FILE))
@@ -557,6 +631,7 @@ def main(argv: list[str] | None = None) -> int:
         check_adr015_state,
         check_deploy_contract,
         check_required_status_checks,
+        check_queue_jobs_gate,
         check_secrets,
         check_semantic_docs,
     )

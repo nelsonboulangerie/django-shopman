@@ -1,0 +1,50 @@
+name: Guarda da fila
+
+# DEV-2026-098. Dono, 01/12/2026: "Já era pra estar tudo funcionando plenamente!!!".
+# Os 8 "PWA — <app>" reprovaram em todo grupo da fila desde o #3801 e os PRs
+# entraram assim mesmo: job que não é obrigatório não barra, e a vigia diária
+# (ci-time-watch.yml) dispara de 8 a 13 h atrasada.
+#
+# Duas travas, no próprio grupo, sem esperar cron:
+#   1. a estática, no PR (scripts/check_canonical_docs.py, check_queue_jobs_gate):
+#      todo job é obrigatório, coberto por agregador obrigatório ou consultivo
+#      declarado com motivo (.github/required-status-checks.json);
+#   2. ESTA, na fila: consultivo que reprovou nos 3 últimos grupos em que rodou
+#      reprova este grupo. Consultivo pode falhar uma vez; não pode virar costume.
+#
+# Check obrigatório: no PR reporta "skipped" com o mesmo nome (verde para a
+# proteção do branch); só a fila tem grupos para ler.
+
+"on":
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  advisory-streak:
+    name: Consultivos da fila sem vermelho seguido
+    if: github.event_name == 'merge_group'
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    # Até 20 min esperando o consultivo deste grupo terminar (só quando há sequência vermelha).
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/required-status-checks.json
+            scripts/ci_baseline.py
+            scripts/ci_nonrequired_watch.py
+          sparse-checkout-cone-mode: false
+
+      - name: Três grupos seguidos com o mesmo consultivo vermelho reprovam
+        run: python3 scripts/ci_nonrequired_watch.py --gate --current "${{ github.ref_name }}" --out gate.md

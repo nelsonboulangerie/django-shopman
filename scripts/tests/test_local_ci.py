@@ -855,6 +855,88 @@ def test_watch_main_exit_codes(monkeypatch, tmp_path):
     assert watch.main(["--cache", str(tmp_path / "c"), "--out", str(out)]) == 0
 
 
+# ── Guarda da fila: consultivo vermelho seguido reprova o grupo (01/12) ──────
+
+
+def _gating(contexts=("Testes (test-shop)",), covered=()):
+    g = object.__new__(watch.Gating)
+    g.contexts, g.covered = frozenset(contexts), tuple(covered)
+    return g
+
+
+def _gate(groups, now, *, current="gh-readonly-queue/main/pr-99-x", gating=None):
+    runs, jobs = _queue(*groups)
+    asked = {}
+
+    def now_outcomes(wanted):
+        asked.update(wanted)
+        return dict.fromkeys(wanted, now)
+
+    blocking, seen_now = watch.gate(
+        watch.queue_groups(runs), current, lambda run: jobs[run["id"]], gating or _gating(), now_outcomes=now_outcomes
+    )
+    return blocking, seen_now, asked
+
+
+def test_gate_blocks_advisory_red_in_three_groups_and_still_red_here():
+    blocking, now, asked = _gate([_green(1), _red(2), _red(3), _red(4)], "red")
+    assert [(f["job"], f["first_red"]["pr"]) for f in blocking] == [("Preview kit", 2)]
+    assert asked == {"Preview kit": {"Surfaces"}}  # espera só o workflow dele no grupo atual
+    assert "**Este grupo reprova:**" in watch.gate_report(blocking, now, streak=3)
+
+
+def test_gate_lets_the_fix_through_when_the_job_is_green_in_this_group():
+    blocking, now, _ = _gate([_red(2), _red(3), _red(4)], "green")
+    assert blocking == [] and now == {"Preview kit": "green"}
+    assert "Voltou a passar neste grupo" in watch.gate_report(blocking, now, streak=3)
+
+
+def test_gate_treats_absent_here_as_still_red():
+    assert len(_gate([_red(2), _red(3), _red(4)], "absent")[0]) == 1
+
+
+def test_gate_ignores_jobs_covered_by_a_required_aggregator():
+    gating = _gating(covered=("Preview *",))
+    blocking, now, asked = _gate([_red(2), _red(3), _red(4)], "red", gating=gating)
+    assert (blocking, now, asked) == ([], {}, {})
+
+
+def test_gate_skips_the_current_and_unfinished_groups():
+    runs, jobs = _queue(_red(2), _red(3), _red(4))
+    runs[-1]["status"] = "in_progress"  # grupo do #4 ainda rodando: não conta
+    groups = watch.queue_groups(runs)
+    blocking, _ = watch.gate(groups, "x", lambda run: jobs[run["id"]], _gating(), now_outcomes=lambda w: {})
+    assert blocking == []
+    current = groups[0]["key"]
+    runs[-1]["status"] = "completed"
+    groups = watch.queue_groups(runs)
+    assert watch.gate(groups, current, lambda run: jobs[run["id"]], _gating(), now_outcomes=lambda w: {})[0] == []
+
+
+def test_current_outcomes_waits_for_the_job_and_reads_absent_from_a_finished_workflow():
+    pages = iter([
+        {"workflow_runs": [{"id": 7, "name": "Surfaces", "status": "in_progress"}]},
+        {"jobs": [{"name": "Preview kit", "status": "in_progress", "conclusion": None}]},
+        {"workflow_runs": [{"id": 7, "name": "Surfaces", "status": "completed"}]},
+        {"jobs": [{"name": "Preview kit", "status": "completed", "conclusion": "success"}]},
+    ])
+    slept = []
+    out = watch.current_outcomes(
+        "q", {"Preview kit": {"Surfaces"}}, fetch=lambda path: next(pages), sleep=slept.append, clock=lambda: 0
+    )
+    assert out == {"Preview kit": "green"} and slept == [30]
+    finished = iter([{"workflow_runs": [{"id": 7, "name": "Surfaces", "status": "completed"}]}, {"jobs": []}])
+    assert watch.current_outcomes("q", {"Preview kit": {"Surfaces"}}, fetch=lambda p: next(finished)) == {
+        "Preview kit": "absent"
+    }
+
+
+def test_gating_reads_contexts_and_covered_by_from_the_versioned_file():
+    g = watch.Gating()
+    assert "PWA" in g and "PWA — pos" in g and "Backstage seed-1" in g
+    assert "Preview interno — kitchensink-nuxt" not in g
+
+
 # ── Chromium sem o CDN do Playwright (scripts/install_playwright_browsers.mjs, 30/11) ──
 
 

@@ -18,12 +18,23 @@ importa, a fila, e tira do PR o que ele repetia.
 1. **No `pull_request` roda só o leve, e só o que o PR mexe.** O pesado roda no
    `merge_group`, que testa a árvore exata que pousa no `main`. Nada chega ao `main`
    sem a suíte inteira.
-2. **Check obrigatório sempre reporta.** Os 29 contextos de
+2. **Check obrigatório sempre reporta.** Os 34 contextos de
    [`.github/required-status-checks.json`](../../.github/required-status-checks.json)
    aparecem nos dois eventos. O que não roda no PR reporta verde ("pulado") com o
    **mesmo nome**; sem isso o PR espera para sempre um check que nunca vem. Nenhum
    workflow obrigatório usa `paths:` no gatilho, pelo mesmo motivo.
-3. **Na dúvida, roda.** Evento que não é `pull_request`, lista de arquivos vazia,
+3. **Todo job barra, ou diz por escrito por que não barra** (01/12/2026). Job fora dos
+   obrigatórios pode reprovar e o PR entra assim mesmo: os 10 `PWA — <app>` ficaram
+   vermelhos em todo grupo da fila desde o #3801, sem barrar nada. Agora cada job que
+   roda no PR ou na fila está no mesmo arquivo de um de três jeitos: `contexts`
+   (obrigatório), `covered_by` (um agregador obrigatório reprova quando ele reprova:
+   `PWA`, `Supply chain`, `Testes (test-*)`, `Security Gate`, `Operator Groups Contract`)
+   ou `advisory` (consultivo, com o motivo). Job novo sem classe reprova no PR que o cria
+   (`check_queue_jobs_gate`, no `Quality + deploy contract`). Consultivo vermelho em 3
+   grupos seguidos, e ainda vermelho no grupo atual, reprova o grupo
+   ([`queue-guard.yml`](../../.github/workflows/queue-guard.yml)): o PR que o conserta
+   passa no próprio grupo.
+4. **Na dúvida, roda.** Evento que não é `pull_request`, lista de arquivos vazia,
    arquivo de infraestrutura ou pasta que a tabela não conhece ligam todo o leve. Um
    job de escopo que falha também não pula nada: só um `false` explícito pula.
 
@@ -118,7 +129,7 @@ supply chain, CodeQL. A fila continua sendo o portão: evidência local nunca pu
   e a proteção do branch lê como verde.
 - Agregador (`Testes (test-shop)`, `Testes (test-backstage)`, `Security Gate`) aceita
   `skipped` **só** no `pull_request`; em qualquer outro evento continua reprovando.
-- `python scripts/check_canonical_docs.py` confere que os 29 obrigatórios seguem
+- `python scripts/check_canonical_docs.py` confere que os 34 obrigatórios seguem
   produzidos em `pull_request` + `merge_group`.
 
 ## Cache dos navegadores mora no `main`
