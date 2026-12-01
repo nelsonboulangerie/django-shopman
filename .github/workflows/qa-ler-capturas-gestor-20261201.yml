@@ -1,0 +1,37 @@
+name: Leitura das capturas de tela do Gestor
+on:
+  push:
+    branches: [codex/verificacao-excelencia-gestor-20261201]
+    paths: [.github/workflows/qa-ler-capturas-gestor-20261201.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          run-id: 46621337010
+          github-token: ${{ github.token }}
+          path: p0
+      - uses: actions/download-artifact@v5
+        with:
+          run-id: 46621087290
+          github-token: ${{ github.token }}
+          path: toque
+      - name: Ler estados finais registrados pelo navegador
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for f in sorted(Path().rglob("error-context.md")):
+              t=f.read_text()
+              print("TELA:",f)
+              if "# Page snapshot" in t: t=t.split("# Page snapshot",1)[1].split("# Test source",1)[0]
+              elif "```yaml" in t: t=t.split("```yaml",1)[1].split("```",1)[0]
+              for l in t.splitlines():
+                  if re.search(r"promessa|resolver|lote|chocolat|aguardando|entreg|retirad|concluí|confirm|separa|painel|registrar|senha",l,re.I):
+                      print(l[:320])
+          PY
