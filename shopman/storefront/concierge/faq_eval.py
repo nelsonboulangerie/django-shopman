@@ -231,6 +231,7 @@ def answer_by_engine(case: dict, *, channel_ref: str, faqs: list, reader=None) -
     try:
         result = engine.turn(_ctx(), message)
     except Exception as exc:  # noqa: BLE001 - o placar mede; a queda vira linha do relatório
+        logger.warning("concierge.faq_eval.engine_failed case=%s", case["ref"], exc_info=True)
         return Answer(refs=[], error=type(exc).__name__, ms=(time.perf_counter() - started) * 1000)
     elapsed = (time.perf_counter() - started) * 1000
     template_ids = tuple(result.reply.template_ids) if result.reply is not None else ()

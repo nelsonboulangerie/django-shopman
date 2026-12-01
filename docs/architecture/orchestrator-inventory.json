@@ -3105,6 +3105,8 @@
             "FACT_VALIDITY_SECONDS",
             "FORMAT",
             "FULFILLMENT_CODES",
+            "KNOWLEDGE_LIMIT",
+            "Knowledge",
             "Ownership",
             "PORT",
             "PRODUCER_NAME",
