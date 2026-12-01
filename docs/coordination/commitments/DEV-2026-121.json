@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-121",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mecanismos mais robustos e inteligentes para impedir erros crassos? ... trabalho parado, esquecido, regressões, regras ignoradas, pendencias silenciosas",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

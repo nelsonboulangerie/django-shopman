@@ -837,6 +837,9 @@ audit-branches: ## Lista branches remotos à frente do main e separa entregues d
 coordination: ## Leitura de coordenação só com git: main, fila, PRs abertos, branches sem PR, órfãs do BOARD (rode ANTES do HANDOFF)
 	@python3 scripts/coordination_status.py
 
+dormentes: ## Ronda: SÓ o que está dormindo (PR parado, saiu da fila, worktree esquecida, ficou-de-fora, compromisso vencido) ou 'ok'
+	@$(PYTHON) scripts/dormentes.py
+
 inflight: ## O que está em voo e o que está DORMINDO: worktrees sujas, branches sem PR, PRs verdes fora da fila
 	@bash scripts/inflight.sh
 
