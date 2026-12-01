@@ -1,0 +1,127 @@
+name: Ensaio de Entregas com Caixa e cliente
+on:
+  push:
+    branches: [codex/ensaio-entregas-20261201]
+    paths: ['.github/workflows/ensaio-entregas-20261201.yml','surfaces/orders-nuxt/tests/operator/audit-entregas.spec.ts']
+permissions:
+  contents: read
+  packages: read
+  statuses: write
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    services:
+      postgres:
+        image: ghcr.io/nelsonboulangerie/ci-mirror/postgres:16-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env: { POSTGRES_USER: audit, POSTGRES_PASSWORD: audit, POSTGRES_DB: shopman_exc_entregas }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U audit -d shopman_exc_entregas" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DJANGO_DEBUG: 'true'
+      DJANGO_ALLOWED_HOSTS: '*'
+      DJANGO_SECRET_KEY: local-efemero-operador-entregas-20261201
+      DATABASE_URL: postgres://audit:audit@127.0.0.1:5432/shopman_exc_entregas
+      SHOPMAN_OTP_DELIVERY_CHAIN: console
+      SHOPMAN_STOREFRONT_BASE_URL: http://127.0.0.1:3160
+      SHOPMAN_KDS_BASE_URL: http://127.0.0.1:3163
+      SHOPMAN_ORDERS_BASE_URL: http://127.0.0.1:3164
+      NUXT_DJANGO_BASE_URL: http://127.0.0.1:8060
+      OPERATOR_DJANGO_URL: http://127.0.0.1:8060
+      OPERATOR_STORE_URL: http://127.0.0.1:3160
+      OPERATOR_KITCHEN_URL: http://127.0.0.1:3163
+      OPERATOR_GESTOR_PORT: '3164'
+      OPERATOR_DJANGO_LOG: /tmp/ep/django.log
+      CSRF_TRUSTED_ORIGINS: http://127.0.0.1:3160,http://127.0.0.1:3163,http://127.0.0.1:3164
+      OPERATOR_CONTROL_DIR: /tmp/entregas-ctl
+      TEST_STACK_CONTROL_DIR: /tmp/entregas-ctl
+      SHOPMAN_COURIER_ADAPTER: audit_courier
+      SHOPMAN_FISCAL_ADAPTER: shopman.shop.adapters.fiscal_simulated.SimulatedFiscalBackend
+      SHOPMAN_FISCAL_EMISSION_RESOLVER: shopman.shop.fiscal_resolvers.eletronic_payment
+      TZ: America/Sao_Paulo
+    steps:
+    - name: Vincular execução ao commit de ensaio
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context='ensaios/entregas' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v7
+      with: {python-version: '3.12', cache: pip}
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: |
+          surfaces/operator-kit/package-lock.json
+          surfaces/orders-nuxt/package-lock.json
+          surfaces/storefront-nuxt/package-lock.json
+          surfaces/kds-nuxt/package-lock.json
+    - name: Instalar e compilar pilha isolada
+      run: |
+        python -m venv .venv
+        make install
+        mkdir -p /tmp/ep /tmp/entregas-ctl
+        for app in operator-kit orders-nuxt storefront-nuxt kds-nuxt; do (cd surfaces/$app && npm ci); done
+        (cd surfaces/orders-nuxt && npx --no-install playwright install --with-deps chromium)
+        export NUXT_SHOPMAN_ENVIRONMENT=test SHOPMAN_ALLOW_INSECURE_TEST_UPSTREAM=1
+        for app in orders-nuxt storefront-nuxt kds-nuxt; do (cd surfaces/$app && npm run build); done
+    - name: Provedor de corridas fictícias, isolado da aplicação
+      run: |
+        cat >audit_courier.py <<'PY'
+        from shopman.shop.adapters.courier_mock import *
+        from shopman.shop.adapters import courier_mock as mock
+        from django.utils import timezone
+        from pathlib import Path
+        import hashlib, json
+        def path(ref):
+            return Path('/tmp/entregas-ctl') / (hashlib.sha256(str(ref).encode()).hexdigest()+'.ride')
+        def dispatch(payload):
+            result=mock.dispatch(payload)
+            path(result.courier_ref).write_text(json.dumps({'payload':payload, 'time':timezone.now().timestamp()}))
+            return result
+        def read_ride(ref):
+            rec=json.loads(path(ref).read_text())
+            age=timezone.now().timestamp()-rec['time']
+            mock.set_status(ref,'F' if age>=810 else ('E' if age>=500 else ('A' if age>=120 else 'D')))
+            return mock.read_ride(ref)
+        PY
+        .venv/bin/python manage.py migrate --noinput
+    - name: Testar preparar, chamar e acompanhar nas duas larguras
+      run: |
+        set -uo pipefail
+        bad=0
+        for w in 375 1366; do
+          export AUDIT_WIDTH=$w
+          echo '2026-12-01T10:16:00-03:00' > /tmp/entregas-ctl/clock
+          .venv/bin/python manage.py seed --flush >/tmp/ep/seed-$w.log 2>&1 || { tail -30 /tmp/ep/seed-$w.log; exit 2; }
+          .venv/bin/python manage.py runserver 127.0.0.1:8060 --noreload > /tmp/ep/django.log 2>&1 & dj=$!
+          .venv/bin/python manage.py process_directives --watch > /tmp/ep/worker-$w.log 2>&1 & wk=$!
+          HOST=127.0.0.1 PORT=3160 node surfaces/storefront-nuxt/.output/server/index.mjs > /tmp/ep/loja-$w.log 2>&1 & sf=$!
+          HOST=127.0.0.1 PORT=3163 node surfaces/kds-nuxt/.output/server/index.mjs > /tmp/ep/kds-$w.log 2>&1 & kd=$!
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:8060/health/live/ && break; sleep 1; done
+          (cd surfaces/orders-nuxt && npx --no-install playwright test -c playwright.operator.config.ts audit-entregas --timeout=320000 --output=/tmp/ep/ensaio-$w) 2>&1 | tee /tmp/ep/operacao-$w.log || bad=1
+          for p in "$kd" "$sf" "$wk" "$dj"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+        done
+        exit "$bad"
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: jornadas-entregas-096adcbf8
+        path: |
+          /tmp/ep/**/*.png
+          /tmp/ep/**/*.md
+          /tmp/ep/operacao-*.log
+        retention-days: 14
+    - name: Resultado da jornada
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RESULT: ${{ job.status }}
+      run: |
+        case "$RESULT" in success) s=success;; *) s=failure;; esac
+        gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$s" -f context='ensaios/entregas' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
