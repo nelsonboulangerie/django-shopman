@@ -19,6 +19,7 @@ Nunca importa de `shopman.backstage.views.*`.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -36,9 +37,13 @@ from shopman.backstage.permissions import (
 )
 from shopman.backstage.projections.hub_queue import (
     HubQueueCollection,
+    HubQueueItemProjection,
     HubQueueProjection,
+    cash_desk_line,
     collect_hub_queue,
 )
+
+logger = logging.getLogger(__name__)
 
 # URLs de DEV das superfícies — usadas apenas com DEBUG ligado, quando
 # `settings.SHOPMAN_SURFACE_URLS` não cobre a superfície. Fora de DEBUG não há
@@ -79,6 +84,16 @@ class HubTileProjection:
 
 
 @dataclass(frozen=True)
+class HubTodayLine:
+    """Uma linha da faixa "Hoje" da Central: o estado da casa de relance, nunca valor."""
+
+    key: str  # store | cash | next_day
+    text: str
+    #: ``positive`` leva o ponto verde (o estado bom e sabido); ``neutral``, nenhum.
+    tone: str = "neutral"
+
+
+@dataclass(frozen=True)
 class OperatorHubProjection:
     operator_name: str
     tiles: tuple[HubTileProjection, ...]
@@ -88,6 +103,16 @@ class OperatorHubProjection:
     #: O nome inteiro da casa (``Shop.name``, "Nelson Boulangerie"), para a assinatura
     #: "Shopman · Nelson Boulangerie" da Central (prévia v4). O nome curto é do PWA.
     shop_name: str = ""
+    #: Onde abre "Configurações" no pé da barra lateral da Central: o Admin, por enquanto
+    #: (dono, 01/12/2026), até ``/config`` chegar (ADR-052 §7, #3798). Vazio para quem não
+    #: entra no Admin (``is_staff``) ou sem host do Admin: aí a entrada não aparece.
+    settings_url: str = ""
+    #: A faixa "Hoje" (dono, 01/12/2026, opção B da prévia): loja, caixa e o próximo dia
+    #: do calendário vivo. Cada linha só entra se a fonte respondeu.
+    today: tuple[HubTodayLine, ...] = ()
+    #: "Precisa de você", a seção da barra lateral: os itens que pedem este operador agora,
+    #: na ordem de urgência, cada um com o gesto que abre o lugar exato no app.
+    needs: tuple[HubQueueItemProjection, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -236,8 +261,97 @@ def build_operator_hub(user) -> OperatorHubProjection:
         for spec in visible
     )
     return OperatorHubProjection(
-        operator_name=_operator_name(user), tiles=tiles, queue=collected.queue, shop_name=_shop_name()
+        operator_name=_operator_name(user),
+        tiles=tiles,
+        queue=collected.queue,
+        shop_name=_shop_name(),
+        settings_url=_settings_url(user),
+        today=_today(user),
+        needs=collected.items,
     )
+
+
+def _today(user) -> tuple[HubTodayLine, ...]:
+    """A faixa "Hoje": cada fonte isolada (uma que falha some, a Central não cai)."""
+    lines: list[HubTodayLine] = []
+    for source in (_today_store, _today_cash, _today_next_day):
+        try:
+            line = source(user)
+        except Exception:
+            logger.warning("hub.today_source_failed source=%s", source.__name__, exc_info=True)
+            continue
+        if line:
+            lines.append(line)
+    return tuple(lines)
+
+
+def _today_store(user) -> HubTodayLine | None:
+    """"Loja aberta até 19h" ou "Loja fechada, abre amanhã às 7h", pelo calendário vivo."""
+    from shopman.utils.formatting import format_clock
+
+    from shopman.shop.services.business_calendar import current_business_state, format_next_opening
+
+    state = current_business_state()
+    if state.is_open:
+        closes = format_clock(state.closes_at or "")
+        return HubTodayLine("store", f"Loja aberta até {closes}" if closes else "Loja aberta", "positive")
+    reopens = format_next_opening(state.next_open_at)
+    return HubTodayLine("store", f"Loja fechada, abre {reopens}" if reopens else "Loja fechada")
+
+
+def _today_cash(user) -> HubTodayLine | None:
+    """O caixa, para quem opera o PDV (a mesma leitura do bloco do PDV)."""
+    if not can_operate_pos(user):
+        return None
+    text, is_open = cash_desk_line()
+    return HubTodayLine("cash", text, "positive" if is_open else "neutral")
+
+
+def _today_next_day(user) -> HubTodayLine | None:
+    """O próximo dia: o fechamento cadastrado que vem pela frente ou, sem ele, o horário de amanhã."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+    from shopman.utils.formatting import format_clock
+
+    from shopman.shop.services.business_calendar import (
+        closure_notice,
+        has_regular_hours,
+        selling_hours_for,
+        shop_timezone,
+    )
+
+    notice = closure_notice()
+    if notice:
+        return HubTodayLine("next_day", notice)
+    if not has_regular_hours():
+        return None
+    tomorrow = timezone.localtime(timezone.now(), shop_timezone()).date() + timedelta(days=1)
+    hours = selling_hours_for(tomorrow)
+    if not hours:
+        return HubTodayLine("next_day", "Amanhã a loja não abre")
+    return HubTodayLine("next_day", f"Amanhã, das {format_clock(hours[0])} às {format_clock(hours[1])}")
+
+
+#: Os prefixos das permissões de modelo que põem algo no índice do Admin. Permissão de
+#: operação (``shop.manage_orders``) não mostra ficha nenhuma lá: com só ela, o Admin abre
+#: vazio, e a entrada "Configurações" levaria a uma tela sem nada para fazer.
+_ADMIN_MODEL_PERMS = ("view_", "change_", "add_")
+
+
+def _settings_url(user) -> str:
+    """O Admin (``/admin/`` no host do Admin) para quem tem ficha lá; vazio para os outros."""
+    if not (getattr(user, "is_active", False) and getattr(user, "is_staff", False)):
+        return ""
+    if not user.is_superuser and not any(
+        perm.partition(".")[2].startswith(_ADMIN_MODEL_PERMS) for perm in user.get_all_permissions()
+    ):
+        return ""
+    from django.urls import reverse
+
+    from shopman.backstage.projections.alerts import admin_link
+
+    return admin_link(reverse("admin:index"))
 
 
 def _shop_name() -> str:

@@ -162,20 +162,6 @@ async function reopenFromHistory(pk: number) {
   await refresh();
 }
 
-// Relógio em tempo real (client-only; new Date() no SSR causaria mismatch).
-const now = ref<Date | null>(null);
-let clockTimer: ReturnType<typeof setInterval> | null = null;
-const clockTime = computed(() =>
-  now.value ? formatClock(now.value) : "",
-);
-onMounted(() => {
-  now.value = new Date();
-  clockTimer = setInterval(() => (now.value = new Date()), 1000);
-});
-onBeforeUnmount(() => {
-  if (clockTimer) clearInterval(clockTimer);
-});
-
 // "Ao vivo" honesto ao lado do título: a hora da última leitura útil, e o estado por
 // extenso quando não é tempo real.
 const lastRead = ref("");
@@ -593,9 +579,7 @@ function clearSearchAndFilter() {
             @activate-sound="activateAttentionSound"
           />
         </ClientOnly>
-        <ClientOnly>
-          <span v-if="now" class="hidden pl-1 op-figure leading-none md:inline" aria-hidden="true">{{ clockTime }}</span>
-        </ClientOnly>
+        <OperatorClock class="pl-1 max-md:hidden" />
       </template>
       <!-- Os recortes da fila (só na mesa: o celular mostra a fila inteira, a mais
            urgente primeiro, prévia v4 b). -->

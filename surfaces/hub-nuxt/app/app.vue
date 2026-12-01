@@ -25,21 +25,22 @@ import type { HubFailure } from "~/presentation/hub";
 import type { HubTileProjection } from "~/types/hub";
 import type { OperatorSession } from "../../operator-kit/app/types/operator";
 import { useNow } from "@vueuse/core";
-import { countChipProps } from "../../operator-kit/app/presentation/countChip";
+import { appIconCountChipProps } from "../../operator-kit/app/presentation/countChip";
 import {
   HUB_NAMED_OF,
   HUB_REFRESH_LABEL,
+  HUB_NEEDS_KEY,
   HUB_REFRESH_SHORT_LABEL,
-  HUB_SECTIONS,
+  hubSections,
   hubBrandLine,
   hubFailure,
   hubFailureCopy,
-  hubDateLine,
+  hubFooterParts,
   hubGreeting,
   hubIsEmpty,
   hubPushAlert,
   hubPushState,
-  hubVersionLabel,
+  needTimeText,
   readClockLabel,
   serverClockOffset,
   staleQueueAlert,
@@ -129,8 +130,21 @@ function reloadPage(): void {
   window.location.reload();
 }
 
-const { hub, tiles, queue, operatorName, shopName, error, pending, refresh } = await useOperatorHub();
+const { hub, tiles, queue, operatorName, shopName, error, refresh } = await useOperatorHub();
 const brandLine = computed(() => hubBrandLine(shopName.value || house));
+
+// As seções da barra lateral (regra em `hubSections`): "Início", "Precisa de você" com o
+// número no canto do ícone e, no pé, "Configurações" (o Admin até `/config`, #3798).
+const needs = computed(() => hub.value?.needs ?? []);
+const today = computed(() => hub.value?.today ?? []);
+const sections = computed(() =>
+  hubSections({ settingsUrl: hub.value?.settings_url, needsCount: needs.value.length }),
+);
+// "Precisa de você" abre a lista num painel ao lado (a home continua limpa).
+const needsOpen = ref(false);
+function onSection(key: string): void {
+  if (key === HUB_NEEDS_KEY) needsOpen.value = true;
+}
 
 // Vincular o dispositivo a um posto (kit, a mesma regra dos oito apps). A Central é a porta
 // de entrada de todo dispositivo novo, e por isso oferece todos os tipos de posto. A
@@ -145,7 +159,8 @@ const stationSetup = useStationSetupOffer({
   stationRef: computed(() => stationSession.value?.station ?? ""),
 });
 
-// O relógio da linha do dia conta pela hora do servidor.
+// A hora em destaque (`OperatorClock`) e o tempo de cada item de "Precisa de você"
+// contam pela hora do servidor.
 const clockOffset = ref(0);
 watch(
   () => queue.value?.server_now,
@@ -154,14 +169,12 @@ watch(
   },
   { immediate: true },
 );
-const deviceNow = useNow({ interval: 60_000 });
-const nowMs = computed(() => deviceNow.value.getTime() + clockOffset.value);
-// "Sexta-feira, 9 de outubro": só depois de montar (o fuso é o do dispositivo, o da loja;
-// no servidor seria o da máquina, e a hidratação divergiria).
-const dayLine = computed(() => (mounted.value ? hubDateLine(nowMs.value).split(" · ")[1] || "" : ""));
 
 // A hora da última leitura que chegou: o selo diz a cadência enquanto tudo anda e, se a
 // releitura falha, de quando é o que está na tela.
+const deviceNow = useNow({ interval: 30_000 });
+const serverNowMs = computed(() => (mounted.value ? deviceNow.value.getTime() + clockOffset.value : Number.NaN));
+
 const lastReadAt = ref(Number.NaN);
 watch(
   [hub, mounted],
@@ -243,16 +256,9 @@ const alerts = computed<OperatorScreenAlert[]>(() => {
 const compactTone = computed(() => (!isOnline.value ? "off" : staleRead.value ? "late" : "calm"));
 
 // O ⋯ único da tela: o que age sobre a tela inteira (fase 2, seção 11). Na linha do chão
-// do celular é o mesmo ⋮, com a leitura (cadência e hora) no topo. Por último, a versão
-// publicada deste build (o que o operador lê para o suporte), como rótulo: não é gesto.
-const versionItem = { label: hubVersionLabel(appVersion), icon: "i-lucide-tag", type: "label" as const };
+// do celular é o mesmo ⋮, com a leitura (cadência e hora) no topo. "Atualizar" saiu (dono,
+// 01/12/2026, opção B): a tela se atualiza sozinha; a versão foi para o rodapé.
 const headerActions = computed<OperatorHeaderAction[]>(() => [
-  {
-    label: "Atualizar",
-    icon: "i-lucide-refresh-cw",
-    disabled: pending.value,
-    onSelect: () => void refresh(),
-  },
   {
     label: "Avisos neste dispositivo",
     icon: "i-lucide-bell",
@@ -260,8 +266,13 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
       pushSettingsOpen.value = true;
     },
   },
-  versionItem,
 ]);
+
+// O rodapé (opção B): o posto deste dispositivo, quando há, e a versão publicada deste
+// build (o que o operador lê para o suporte).
+const footerParts = computed(() =>
+  hubFooterParts({ stationLabel: stationSession.value?.workstation?.context_label, version: appVersion }),
+);
 
 </script>
 
@@ -314,12 +325,14 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
         v-model:support-open="supportOpen"
         storage-key="hub"
         home
-        :sections="HUB_SECTIONS"
+        :sections="sections"
+        default-collapsed
         current="home"
         :label="`Seções ${HUB_NAMED_OF}`"
         :operator-name="operatorName || undefined"
         :support-context="{ app: 'hub', route: '/' }"
         @lock="lockDevice"
+        @select="onSection"
       >
         <!-- `data-compact-page`: no celular a linha do chão é o cabeçalho inteiro (o kit
              esconde a barra de 56px abaixo de `md`; os avisos da tela continuam). -->
@@ -346,21 +359,25 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
               <OperatorAppSeal home class="max-sm:hidden" data-hub-seal />
             </template>
             <template #status>
+              <!-- A cadência só no curto, em todo tamanho (dono, 01/12/2026: "não precisa
+                   estar em extenso, nem no desktop"); o extenso fica na dica. -->
               <OperatorLiveStatus
                 :tone="staleRead ? 'late' : 'calm'"
                 :time="staleRead ? readClock : ''"
-                :label="HUB_REFRESH_LABEL"
-                :short-label="HUB_REFRESH_SHORT_LABEL"
-                :detail="brandLine"
+                :label="HUB_REFRESH_SHORT_LABEL"
+                :detail="`${HUB_REFRESH_LABEL}. ${brandLine}`"
               />
-              <span class="text-xs text-muted max-sm:hidden" data-hub-brand>
-                <template v-if="dayLine">{{ dayLine }} · </template>{{ brandLine }}
-              </span>
+            </template>
+            <!-- A hora em destaque, com o dia embaixo (dono, 01/12/2026: "como no KDS").
+                 Na mesa, na barra do topo; no celular, ao lado da saudação. -->
+            <template #actions>
+              <OperatorClock with-date :offset-ms="clockOffset" class="max-md:hidden" data-hub-clock />
             </template>
           </OperatorPageHeader>
 
-          <main class="min-h-0 flex-1 overflow-y-auto" data-hub-content>
-            <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-4 pt-4 pb-6 sm:px-6">
+          <main class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-hub-content>
+            <!-- `flex-1`: o conteúdo cresce e o rodapé assenta no pé da tela. -->
+            <div class="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-6 px-4 pt-4 pb-6 sm:px-6">
               <OperatorScreenState
                 v-if="isEmpty"
                 state="empty"
@@ -373,9 +390,12 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
               <template v-else>
                 <!-- No celular, a saudação é o título da página (dono, 04/11/2026): o selo da
                      linha do chão diz só "Central". Na mesa ela já é o título do cabeçalho. -->
-                <h1 class="-mb-2 text-xl font-semibold text-highlighted md:hidden" data-hub-phone-greeting>
-                  {{ hubGreeting(operatorName) }}
-                </h1>
+                <div class="-mb-2 flex items-end justify-between gap-3 md:hidden">
+                  <h1 class="text-xl font-semibold text-highlighted" data-hub-phone-greeting>
+                    {{ hubGreeting(operatorName) }}
+                  </h1>
+                  <OperatorClock with-date :offset-ms="clockOffset" data-hub-clock-phone />
+                </div>
                 <!-- Os apps: grade de ícones, duas colunas no celular e mais na mesa, ícone
                      grande na cor do app e o nome embaixo (dono, 04/11/2026: "Simplifique",
                      "ícones em grade, como o Odoo faz"). No máximo um indicador: o número no
@@ -383,6 +403,23 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
                      que conta o que está parado esperando um gesto de quem opera
                      (`attention_count`, critério na projection). Em dia, nada. O detalhe
                      mora dentro do app. A ordem é a do registro: o ícone não troca de lugar. -->
+                <!-- "Hoje" (dono, 01/12/2026, opção B): o estado da casa de relance, sem
+                     valor em reais. Cada linha só vem se a fonte respondeu. -->
+                <section
+                  v-if="today.length"
+                  aria-label="Hoje"
+                  class="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border border-default bg-elevated/50 px-4 py-2.5 text-sm md:mt-4"
+                  data-hub-today
+                >
+                  <span v-for="line in today" :key="line.key" class="inline-flex items-center gap-2" :data-today="line.key">
+                    <span
+                      v-if="line.tone === 'positive'"
+                      class="size-2 shrink-0 rounded-full bg-success"
+                      aria-hidden="true"
+                    />
+                    {{ line.text }}
+                  </span>
+                </section>
                 <section aria-labelledby="hub-apps-title">
                   <h2 id="hub-apps-title" class="sr-only">Apps</h2>
                   <ul
@@ -400,7 +437,7 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
                         :data-attention="tileAttentionCount(tile) || undefined"
                       >
                         <NuxtChip
-                          v-bind="countChipProps(tileAttentionCount(tile) || 1)"
+                          v-bind="appIconCountChipProps(tileAttentionCount(tile) || 1)"
                           :show="tileAttentionCount(tile) > 0"
                           position="top-right"
                         >
@@ -432,6 +469,13 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
               <!-- Tem mais abaixo (kit): no celular a lista de apps passa da dobra. -->
               <MoreBelow />
             </div>
+            <footer
+              v-if="footerParts.length"
+              class="mx-auto flex w-full max-w-[1120px] flex-wrap gap-x-4 gap-y-1 border-t border-default px-4 py-3 text-xs text-muted sm:px-6"
+              data-hub-footer
+            >
+              <span v-for="part in footerParts" :key="part">{{ part }}</span>
+            </footer>
           </main>
         </div>
       </OperatorSuiteShell>
@@ -442,6 +486,44 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
         @dismiss="stationSetup.dismiss()"
         @unavailable="stationSetup.dismiss({ remember: false })"
       />
+      <!-- "Precisa de você": a lista do que pede este operador agora, cada item com o gesto
+           que o abre no app (dono, 01/12/2026: a seção na barra lateral, a home limpa). -->
+      <NuxtSlideover v-model:open="needsOpen" title="Precisa de você" data-hub-needs>
+        <template #body>
+          <OperatorScreenState
+            v-if="!needs.length"
+            state="empty"
+            icon="i-lucide-check"
+            title="Nada esperando você agora."
+            description="Quando algo pedir você, aparece aqui e no ícone do app."
+            data-hub-needs-empty
+          />
+          <ul v-else class="flex flex-col divide-y divide-default" data-hub-needs-list>
+            <li v-for="item in needs" :key="item.key" class="flex items-start gap-3 py-3" data-hub-need>
+              <div class="min-w-0 flex-1">
+                <p class="text-xs text-muted">{{ item.app_label }}</p>
+                <p class="font-semibold text-highlighted">{{ item.title }}</p>
+                <p v-if="item.detail" class="text-sm text-muted">{{ item.detail }}</p>
+                <p
+                  v-if="needTimeText(item, serverNowMs)"
+                  class="text-sm"
+                  :class="item.attention ? 'text-warning' : 'text-muted'"
+                >
+                  {{ needTimeText(item, serverNowMs) }}
+                </p>
+              </div>
+              <NuxtButton
+                :to="item.url"
+                external
+                color="neutral"
+                variant="outline"
+                :label="item.action_label || 'Abrir'"
+                data-hub-need-open
+              />
+            </li>
+          </ul>
+        </template>
+      </NuxtSlideover>
       <!-- O que chega e os dispositivos (o cartão do kit), a um toque no ⋮. -->
       <NuxtModal v-model:open="pushSettingsOpen" title="Avisos neste dispositivo" :ui="{ title: 'sr-only' }">
         <template #body>

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-119",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Na central (tela inicial do sistema): 'Atualiza sozinho a cada 30 s' não precisa estar em extenso, nem no desktop, não é assim tão útil/necessário. Abrevia como tablet/mobile ok. Passe um novo olhar sobre a central como tela inicial do sistema Django Shopman. O que deveria ter que ainda não tem? Tem algo faltando ou sobrando? Otimize isso. Data e Hora em destaque é sempre útil... como no exemplo do KDS, lá a hora em destaque ficou ótima! Os circulozinhos com números nos ícones dos apps, está desproporcional.. precisa aumentar. Faça isso canonicamente (NuxtUI). Por padrão, a barra lateral poderia ficar compacta, a não ser que o usuario deixe-a diferente. Rodapé? Informações úteis? Já poderia posicionar um ícone de 'Configurações', mesmo que no momento linke com o Admin (por enquanto). Já tem plano para essa seção da tela inicial?",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

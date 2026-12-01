@@ -165,6 +165,21 @@ describe("OperatorSuiteShell: os três estados", () => {
     expect(wrapper.get("[data-suite-rail-navigation]").text()).toContain("Pedidos");
   });
 
+  it("com `defaultCollapsed`, nasce compacta para quem ainda não escolheu (a Central)", async () => {
+    const wrapper = await mountShell({ defaultCollapsed: true });
+    expect(railState(wrapper)).toBe("compact");
+    expect(wrapper.get("[data-suite-rail]").attributes("data-collapsed")).toBe("true");
+  });
+
+  it("com `defaultCollapsed`, a escolha gravada de deixar aberta vence o padrão", async () => {
+    const storageKey = "shell-test-escolha-aberta";
+    document.cookie = `${storageKey}-sidebar-suite=${encodeURIComponent(JSON.stringify({ size: 14, collapsed: false }))}; path=/`;
+    const wrapper = await mountShell({ defaultCollapsed: true, storageKey });
+    expect(railState(wrapper)).toBe("open");
+    expect(wrapper.get("[data-suite-rail]").attributes("data-collapsed")).toBe("false");
+    document.cookie = `${storageKey}-sidebar-suite=; path=/; max-age=0`;
+  });
+
   it("a tecla C faz o mesmo percurso", async () => {
     const wrapper = await mountShell();
     const press = async () => {
