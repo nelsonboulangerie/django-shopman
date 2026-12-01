@@ -5,8 +5,9 @@ como condição para migrar a instalação atual. A bancada (Playwright, Chromiu
 desktop e Pixel 7) provou o que dava; este roteiro é o que só um dispositivo de verdade
 prova. Issue: #3797. Decisão: [ADR-052](../../decisions/adr-052-suite-numa-instalacao-caminhos-por-app.md).
 
-**Onde.** Num ambiente com `sistema.` de pé ao lado dos subdomínios antigos (pista
-dupla, ADR-052 §6). Subir esse ambiente é mudança do ar: só com a palavra do dono.
+**Onde.** No estado final, depois da virada (`MIGRACAO.md` §4, sem legado por palavra
+do dono em 01/12/2026). O `sistema.` é o único endereço dos apps de operador, e os
+subdomínios antigos já saíram.
 
 **Quem e com o quê.** Um Android (Chrome) e um iPhone (Safari), cada um com:
 um usuário de **caixa** (só PDV) e um de **gerente** (Central, PDV e Gestor). Para cada
@@ -57,18 +58,19 @@ passo, anote na tabela do fim: dispositivo, versão do sistema, navegador, resul
 | # | Passo | O que conferir |
 |---|---|---|
 | 5.1 | Como caixa, procurar o atalho **Loja online** na Central | Está lá (hoje só superusuário vê: mudança da migração) e abre `www.nelsonboulangerie.com.br` com a marca pública |
-| 5.2 | Com um celular de entregador já vinculado a uma corrida **emitida antes da migração**, abrir o link antigo | A corrida abre e conclui no domínio antigo |
-| 5.3 | Emitir uma corrida nova e abrir o link no mesmo celular | O link novo é do `sistema.`, abre **sem sessão de operador**, e pede o vínculo de novo (a chave do celular é da origem) |
-| 5.4 | Instalar Rotas pelo link novo | Nome **Rotas · Nelson**, ícone do trajeto, separado do Shopman |
-| 5.5 | Com a operação fora do ar (ou simulada), abrir `status.boulangerie.com.br` | Abre, com o ícone do pulso |
+| 5.2 | Emitir uma corrida e abrir o link num celular de entregador | Abre na loja, como antes da virada, **sem sessão de operador** |
+| 5.3 | Instalar Rotas pelo link | Nome **Rotas · Nelson**, ícone do trajeto, separado do Shopman |
+| 5.4 | Com a operação fora do ar (ou simulada), abrir `status.boulangerie.com.br` | Abre, com o ícone do pulso |
 
-## 6. Migração dos terminais antigos (antes de desativar `pdv.`)
+## 6. Os endereços antigos saíram
 
 | # | Passo | O que conferir |
 |---|---|---|
-| 6.1 | Em cada terminal com o PDV antigo instalado, abrir pelo ícone antigo | Lista de vendas guardadas vazia, ou envia o que houver |
-| 6.2 | Conferir no servidor que o envio chegou | A coordenação confirma, terminal por terminal |
-| 6.3 | Só então instalar o Shopman e remover o ícone antigo | — |
+| 6.1 | Abrir `pdv.boulangerie.com.br` e `central.boulangerie.com.br` no navegador | Não abrem (sem redirect, por decisão do dono) |
+| 6.2 | Tocar num ícone antigo que tenha ficado no dispositivo ("Nelson · PDV", "Nelson · Central") | Não abre; remover o ícone |
+
+A fila offline dos terminais antigos é conferida vazia **antes** da virada, pela
+coordenação (`MIGRACAO.md` §4.2).
 
 ## Registro
 

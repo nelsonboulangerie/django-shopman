@@ -1,151 +1,182 @@
-# Migração da suíte para `sistema.boulangerie.com.br`
+# Virada da suíte para `sistema.boulangerie.com.br`
 
-**Estado:** rascunho, esperando o ensaio físico (#3797) e a palavra do dono.
+**Estado:** plano. Nada aqui foi aplicado.
 Decisão: [ADR-052](../../decisions/adr-052-suite-numa-instalacao-caminhos-por-app.md).
 Compromisso: DEV-2026-110. Roteiro do ensaio: [ENSAIO-FISICO.md](ENSAIO-FISICO.md).
 
-Nada aqui foi aplicado. Cada item muda o que está no ar.
+## 0. A decisão (dono, 01/12/2026)
 
-## 1. DNS e DigitalOcean (mão do dono ou da coordenação, com a palavra dele)
+"melhor NÃO manter legado: isso sempre vira bagunça!!! Estamos em pré go-live, lembra?!?
+Tudo começa limpo, do zer!"
 
-1. **DNS**: criar `sistema.boulangerie.com.br` como CNAME para o app da DO, igual aos
-   subdomínios atuais (`pdv.`, `central.`...).
-2. **Domínio no app da DO**: incluir `sistema.STORE_DOMAIN` em `domains:` dos dois specs
-   (`.do/app.subdomains.yaml` e `.do/app.alpha-subdomains.yaml`); o certificado sai
-   sozinho depois do DNS.
-3. **Ingress** (todas com `authority.exact: sistema.STORE_DOMAIN` e
-   `preserve_path_prefix: true`):
+Por isso:
 
-   | Prefixo | Componente |
-   |---|---|
-   | `/central`, `/pdv`, `/cozinha`, `/gestor`, `/prod`, `/config` | `operator-floor` |
-   | `/compras`, `/mkt`, `/bi` | `operator-office` |
-   | `/rota` | ver §4 |
-   | `/` (resto) | `operator-floor` (o roteador manda a raiz para `/central/` e responde 404 ao desconhecido) |
+- sem pista dupla, sem build gêmeo e sem redirect, pela regra pré-go-live do CLAUDE.md:
+  rota renomeada não ganha redirect;
+- todo app de operador mora só em `sistema.boulangerie.com.br/<caminho>`;
+- os oito subdomínios de operador saem: `central.`, `pdv.`, `kds.`, `gestor.`, `prod.`,
+  `mkt.`, `bi.` e `compras.`;
+- a tela inicial do `sistema.` é a Central, e o único ícone é **Nelson · Shopman**;
+- o ensaio físico é feito sobre o estado final.
 
-4. **Envs do `operator-floor`**: `OPERATOR_PATHS=hub=/central,pos=/pdv,kds=/cozinha,orders=/gestor,production=/prod`,
-   `OPERATOR_SUITE_HOSTS=sistema.STORE_DOMAIN`, `OPERATOR_SUITE_ENTRY=hub`.
-5. **Envs do `operator-office`**: `OPERATOR_PATHS=purchase=/compras,marketing=/mkt,bi=/bi`,
-   `OPERATOR_SUITE_HOSTS=sistema.STORE_DOMAIN`.
-6. **Django**: `CSRF_TRUSTED_ORIGINS` ganha `https://sistema.STORE_DOMAIN`;
-   `SHOPMAN_*_BASE_URL` (tiles da Central e links do Admin) passam a
-   `https://sistema.STORE_DOMAIN/<caminho>/`. Conferir que o cookie de sessão segue no
-   domínio pai (ele já é compartilhado entre os subdomínios de hoje).
+Ficam como estão:
 
-`OPERATOR_HOSTS` **não muda**: os subdomínios antigos continuam atendendo o mesmo
-processo (o roteador põe o prefixo), e é isso que faz a pista dupla.
+- `api.`, `admin.`, `backup.` e `status.`;
+- a loja (`www.nelsonboulangerie…`);
+- o Rotas do entregador. Ele mora na loja, e o entregador não é operador.
 
-## 2. Código (este PR, ainda por fazer)
+## 1. O estado final
 
-- `surfaces/Dockerfile.operator-group`: cada app construído com a base do caminho
-  (`NUXT_APP_BASE_URL=/pdv/ npm run build`...). A base é de build (service worker e links
-  do `<head>`) e o roteador confere a mesma em runtime.
-- `surfaces/registry.json`: campo `path` por superfície; `scripts/check_surface_registry.py`
-  cruza com `OPERATOR_PATHS` dos specs e com o `operator-router/groups.json`.
-- Central: o gesto "app inicial deste dispositivo" e a leitura dele na entrada
-  (`/central/?source=pwa`); `/central` sem o parâmetro abre sempre a grade.
-- Tile **Loja online** para todo operador (hoje `is_superuser`, `projections/hub.py`).
-- Título da janela na suíte: o Chrome prefixa o `name` do manifesto quando o título não
-  começa por ele; com o manifesto "Nelson · Shopman" e o título "Nelson · PDV", a barra
-  fica "Nelson · Shopman - Nelson · PDV". Decidir o título da janela na suíte.
-- Armazenamento por app: inventário das chaves de `localStorage`/IndexedDB do kit e dos
-  apps, e prefixo por app onde faltar (o protótipo imprime o inventário).
+| App | Caminho | Grupo |
+|---|---|---|
+| Central (entrada: `/` vai para `/central/`) | `/central` | `operator-floor` |
+| PDV | `/pdv` | `operator-floor` |
+| Cozinha | `/cozinha` | `operator-floor` |
+| Gestor de pedidos | `/gestor` | `operator-floor` |
+| Produção | `/prod` | `operator-floor` |
+| Marketing | `/mkt` | `operator-office` |
+| B.I. | `/bi` | `operator-office` |
+| Compras | `/compras` | `operator-office` |
 
-## 3. PDV: nenhuma venda offline se perde
+- **Build:** cada app é construído uma vez, já com a base do seu caminho
+  (`NUXT_APP_BASE_URL=/pdv/`). Nada de `.output-suite`.
+- **Roteador:** atende só por caminho no `sistema.`. Saem `OPERATOR_HOSTS` e
+  `OPERATOR_SUITE_OUTPUT`.
+- **Links:** o Django diz os endereços novos (`SHOPMAN_*_BASE_URL`). O mapa de links da
+  suíte que veio no #3836 (`NUXT_PUBLIC_OPERATOR_SUITE_LINKS`, `suiteHref`) sai.
+- **Manifesto:** um só, Nelson · Shopman (`id "/"`, `scope "/"`). O `start_url` fica em
+  `/central/`, para abrir sem rede pelo service worker da Central.
 
-A fila de vendas guardadas mora no armazenamento da **origem** (`pdv.`). Em `sistema.`
-ela não aparece. Ordem:
+## 2. O que depende dos subdomínios hoje (medido no código, 01/12/2026)
 
-1. `sistema.` no ar ao lado de `pdv.` (pista dupla);
-2. em cada terminal, abrir o PDV antigo, esvaziar a fila (envio automático com rede) e
-   conferir no servidor, terminal por terminal (roteiro §6);
-3. reprovisionar o posto em `sistema.` (o vínculo do dispositivo e o bloqueio por PIN
-   também moram na origem);
-4. só então o subdomínio antigo passa a redirecionar.
+### PR A: antes da virada, sem mudar o ar
 
-## 4. Rotas: corridas vivas continuam onde nasceram
+Tudo aqui funciona igual nos subdomínios de hoje e no `sistema.`.
 
-- Links já emitidos ficam no domínio da loja até expirar (2 h depois de a rota fechar,
-  `shopman/shop/services/courier_links.py`): a chave do celular do entregador é da origem.
-- Links novos (`shopman/backstage/services/house_couriers.py`, `link_url`) passam a sair
-  em `sistema.STORE_DOMAIN/rota/<token>`.
-- **Ponto técnico aberto**: as páginas de Rotas são do Storefront (base `/`), e os
-  recursos dele (`/_nuxt/`, `/pwa/rota/`, a API do BFF) não estão sob `/rota`. Servir
-  Rotas no `sistema.` pede ou regras extras de ingress para esses caminhos, ou mover as
-  páginas do entregador para um app com base `/rota/`. A escolha é de engenharia e vem
-  medida neste PR antes de sair do rascunho.
-- Orientar a reinstalação do atalho do entregador no domínio novo.
+1. **Chaves compartilhadas** que, numa origem só, passam a valer para todos os apps.
+   Cada uma ganha o prefixo do app (ADR-052 §3):
+   - `shopman:operator:pwa-update` (`pwaUpdateReport.ts`);
+   - `shopman.stationSetup.dismissed` (`useStationSetupOffer.ts`);
+   - `shopman-operator-orientation-lock` (`orientationLock.ts`);
+   - `shopman:operator-signed-in-here` (`useOperatorSession.ts`);
+   - o cookie `operator-rail` (`useRailState.ts`).
+2. **Push:**
+   - o service worker registra a assinatura em `/api/v1/…` sem a base
+     (`push-worker.ts`). Passa a usar a base;
+   - o clique na notificação pode navegar a janela de outro app, por exemplo o PDV no meio
+     da venda. Passa a escolher só janela do próprio escopo;
+   - no Django, `_safe_action_url` (`notification_push.py`) descarta o caminho da base, e
+     o link do push cairia em 404. Passa a manter o caminho.
+3. **PDV:** `window.open("/display")` (`useCustomerDisplay.ts`) passa a usar a base.
+4. **Cabeçalhos:** `isPublicBuildAsset` confere `/_nuxt/` sem a base
+   (`operatorSecurity.ts`, `securityHeaders.ts`). Medir e corrigir.
+5. **Redirects absolutos legados** em `routeRules` (PDV, Cozinha, Marketing) saem.
+6. **Isolamento entre apps na mesma origem.**
+   - O problema: a trava de origem do BFF (`djangoProxy.ts`, `isForeignMutationOrigin`)
+     deixa de separar um app do outro. Os scripts de terceiros (o widget do iFood no
+     Gestor e o Google Maps) passam a dividir a origem com o PDV.
+   - O PR A mede o que cada um alcança e, se der, isola o widget do iFood num iframe sem
+     acesso à origem.
+   - Se não der, a decisão volta à coordenação antes da virada.
 
-## 5. Desligar o antigo
+### PR B: a virada
 
-Só depois de: ensaio físico aprovado; nenhuma fila de PDV pendente nos subdomínios;
-nenhuma corrida viva emitida no domínio da loja. Aí os subdomínios redirecionam
-(`/` → `sistema.…/<caminho>/`) e o convite de instalação por app some.
+- `surfaces/Dockerfile.operator-group`: cada estágio constrói com o caminho do app, e
+  saem `hub-suite`, `pos-suite` e as cópias `.output-suite`.
+- `surfaces/operator-router`:
+  - atende por caminho no hostname da suíte;
+  - sem host por app;
+  - sem gêmeo;
+  - sem o mapa de links;
+  - a sonda de saúde do filho sem `Host` de app.
+- Kit:
+  - sai `suiteHref`/`hrefFor`/`parseSuiteLinks`;
+  - `deviceActivity.ts` grava o cookie só no host, sem o domínio-pai.
+- `surfaces/registry.json`, `scripts/new_surface.py` e as travas de registro:
+  - `subdomain` vira `path`;
+  - a checagem `SHOPMAN_E014` (`shopman/shop/checks.py`) lê o caminho.
+- `.do/app.alpha-subdomains.yaml` e `.do/app.subdomains.yaml`: o mesmo resultado do
+  `spec_virada.py` (§4).
+- Comentários e docs que ainda dizem subdomínio:
+  - `station_trust.py`;
+  - `useStationProvision.ts`;
+  - `config/settings.py`;
+  - `.env.example`;
+  - o README do agente do balcão.
+- Bancada (`prototype/suite.mjs`) e o e2e da suíte sobre o modo final.
 
-## 6. Conformidade: a tela inicial do `sistema.` é a Central (dono, 01/12/2026)
+## 3. O que é do dispositivo e recomeça do zero
 
-O dono, no ar, depois de instalar pelo `sistema.`: a Central não é mais um app com ícone
-próprio. A tela inicial do sistema é a própria central de apps, e o único ícone no
-telefone é **Nelson · Shopman**. A coordenação concordou. Este plano diz como chegar lá
-sem quebrar nada, na ordem segura.
+Tudo isto mora na **origem** do subdomínio e não passa para o `sistema.`:
 
-### O que foi medido no ar (01/12/2026)
+- **Vínculo de posto.** O cookie `doorman_dt_station_<ref>` só vale no host que
+  provisionou (`device_trust.py`). Todo PDV, Cozinha e totem da Produção é
+  reprovisionado no `sistema.`.
+- **Fila offline do PDV.** São o IndexedDB `shopman-pos-offline` e os rascunhos e Pix
+  pendentes no `localStorage`. A fila de cada PDV precisa estar vazia antes da virada.
+- **Escolhas locais.** A estação da Cozinha e os cronômetros da Produção; a equipe
+  escolhe de novo.
+- **Ícones instalados.** Todo ícone antigo ("Nelson · PDV", "Nelson · Central"…) para de
+  abrir. Cada dispositivo remove o antigo e instala Nelson · Shopman.
+- **Agente do balcão** (`tools/pos-counter-agent`).
+  - O `allowed_origins` é por máquina e diz `https://pdv.boulangerie.com.br`.
+  - Cada instalação passa a `https://sistema.boulangerie.com.br`.
+  - Até isso, a impressora e a gaveta recusam.
+- **Passkey do selo do Marketing.** Ela fica presa ao domínio em que foi cadastrada.
+  Conferir o RP ID de hoje; se for `mkt.`, cadastrar de novo.
 
-- **Por que propunha "Central".** Dentro do `sistema.`, os links entre apps saíam da
-  suíte. O Django manda os endereços de sempre (`SHOPMAN_SURFACE_URLS`), e o tile do PDV
-  na Central apontava para `https://pdv.boulangerie.com.br`. A volta do PDV à Central
-  também saía, pelo `NUXT_PUBLIC_OPERATOR_HUB_URL`, para `https://central.boulangerie.com.br`.
-  Assim o dono caía no `central.`, com o manifesto antigo ("Nelson · Central"). O
-  manifesto do `sistema.` já era um só (`id "/"`, "Nelson · Shopman") em `/central/` e
-  `/pdv/`.
-- **Por que o nome saiu "Shopman".** O `short_name` do manifesto da suíte era só
-  "Shopman", e é ele que o telefone propõe ao instalar.
-- **O croissant.** A reserva do ícone da Produção, desenhada quando o PNG não carrega, era
-  `croissant` (Django e `app-identity.json`), enquanto a arte é a baguete
-  (`tabler:baguette`).
+## 4. A ordem da virada
 
-### A ordem
+1. **PR A na fila** (§2). Não muda o ar.
+2. **Conferência antes**, só de leitura, pela coordenação:
+   - nenhum PDV com venda guardada esperando envio. O PDV vivo da casa é o Yooga;
+     confirmar que nenhum terminal vende pelo Shopman;
+   - a lista de postos provisionados e de agentes do balcão instalados (Admin). É a lista
+     do reprovisionamento;
+   - no painel do iFood, se o widget está preso ao domínio `gestor.`;
+   - o RP ID da passkey do Marketing;
+   - a chave do Google Maps, restrita por referer, ganha `sistema.boulangerie.com.br/*`
+     (Google Cloud, mão do dono).
+3. **Palavra do dono** para a virada, numa pergunta só, com o spec montado, fora do
+   expediente.
+4. **Virada.** O PR B vai à fila. Quando o deploy dele terminar, a coordenação aplica o
+   spec da virada, gerado na hora a partir do spec vivo:
 
-1. **Corrigir o `sistema.` por dentro (#3836).** Nada muda nos subdomínios.
-   - Corrigido: o roteador passa ao processo da suíte o mapa `host → caminho` dos apps
-     montados, e o kit troca o endereço (`suiteHref`). Os tiles da Central, o trocador,
-     a busca e todo "Voltar à Central" ficam no `sistema.`.
-   - Corrigido: o `short_name` passa a ser "Nelson · Shopman".
-   - Corrigido: a reserva do ícone passa a ser o próprio símbolo da arte, e o croissant
-     some.
-   - Provado por emulação (Chromium e Pixel 7) no modo do ar (gêmeo).
-2. **Ensaio do dono** (`ENSAIO-FISICO.md`, #3797), depois do deploy do passo 1:
-   - reinstalar pelo `sistema.` (quem já instalou remove o ícone e instala de novo, para
-     pegar o nome inteiro);
-   - fazer a ida e a volta Central ↔ PDV e tentar instalar de novo de cada tela, com
-     "Nelson · Shopman" como resposta esperada sempre;
-   - fazer a venda em modo avião.
-3. **Pista dupla, sem prazo apertado.** `central.` e `pdv.` continuam iguais: quem tem
-   "Nelson · Central" ou "Nelson · PDV" instalado segue usando. Nenhum ícone antigo
-   quebra. Dispositivo a dispositivo, a casa troca para "Nelson · Shopman".
-4. **Os outros apps entram no `sistema.`** (Cozinha, Gestor, Produção, Compras,
-   Marketing, B.I.), cada um com o seu gêmeo, medindo a memória do grupo como no passo
-   do PDV.
-   - Enquanto um app não está no `sistema.`, o link para ele sai da suíte de propósito
-     e abre o subdomínio dele.
-   - Quando ele entra, o mapa do roteador o inclui e o link passa a ficar no `sistema.`,
-     sem mudança de código.
-5. **Aposentar o `central.`** (seção 5 acima; #3835).
-   - Só quando todo dispositivo da casa tiver "Nelson · Shopman" (a lista sai do ensaio
-     e da troca do passo 3).
-   - Até lá, ele serve como hoje.
-   - Quando aposentar, ele redireciona para `sistema.boulangerie.com.br/central/`: o
-     ícone antigo esquecido num telefone abre a suíte, que propõe instalar "Nelson ·
-     Shopman", em vez de quebrar.
-   - O DNS sai depois, quando o log não mostrar mais acesso.
-   - O mesmo vale para cada subdomínio de app, na sua vez.
+   ```bash
+   doctl apps spec get <app> --format yaml > vivo.yaml
+   python3 spec_virada.py vivo.yaml virada.yaml
+   diff -u vivo.yaml virada.yaml
+   doctl apps update <app> --spec virada.yaml
+   ```
 
-### Pergunta pronta para o dono (só no passo 5, sem pressa)
+   - `spec_virada.py` mora na pasta de notas da coordenação (`dev110-virada-sistema/`),
+     com a prévia gerada do backup de 30/11.
+   - O spec muda assim:
+     - saem os domínios dos oito subdomínios, com os registros ALIAS na zona da DO, e a
+       regra de ingress de cada um;
+     - o `sistema.` manda `/mkt`, `/bi` e `/compras` para o `operator-office` e o resto
+       para o `operator-floor`, com `preserve_path_prefix`;
+     - `OPERATOR_PATHS` cobre os oito apps;
+     - saem `OPERATOR_HOSTS`, `OPERATOR_SUITE_OUTPUT` e `NUXT_APP_BASE_URL=/`;
+     - `SHOPMAN_*_BASE_URL`, `NUXT_PUBLIC_*_URL`, `CSRF_TRUSTED_ORIGINS` e
+       `SHOPMAN_MARKETING_MEDIA_HOSTS` passam ao `sistema.`.
+   - Entre o deploy e o `update`, os apps de operador ficam fora. Estimado em minutos pela
+     medida de deploy (merge→ar, 6 min); não medido para esta troca. Por isso fora do
+     expediente.
+5. **Conferência depois:**
+   - cada caminho responde;
+   - `/` leva à Central;
+   - cada subdomínio antigo deixa de responder;
+   - cada tile da Central abre no `sistema.`;
+   - o push abre o caminho certo.
+6. **Reinstalação na casa:**
+   - reprovisionar cada posto;
+   - instalar Nelson · Shopman;
+   - acertar o agente do balcão;
+   - cadastrar de novo a passkey do Marketing, se preciso.
+7. **Ensaio físico** sobre o estado final (`ENSAIO-FISICO.md`, #3797): Android e iPhone,
+   com o modo avião.
 
-Ao aposentar o `central.`:
-- **1:** redirecionar para o `sistema.`, e o ícone antigo esquecido abre a suíte
-  (recomendado);
-- **2:** desligar, e o ícone antigo para de abrir.
-
-A regra de "rota renomeada não ganha redirect antes do go-live" é sobre caminho de URL. O
-caso aqui é um app instalado em dispositivo, por isso a pergunta.
+**Volta.** Se a virada der errado, reaplica-se o `vivo.yaml` salvo no passo 4 e reverte-se
+o PR B. A volta não recupera o que mora no dispositivo, mas isso já recomeça do zero na
+virada.
