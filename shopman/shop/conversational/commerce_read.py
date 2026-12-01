@@ -204,8 +204,9 @@ class ShopmanCommerceRead:
 
         from shopman.shop.projections.ready_promise import read_promise_facts, ready_window
 
-        moment = _moment_of(when)
-        if moment is None:
+        try:
+            moment = datetime.strptime(when, FORMAT).replace(tzinfo=UTC)
+        except (TypeError, ValueError):
             return Unknown(reason="not_supported")
         try:
             facts = read_promise_facts([ref], channel_ref=self.channel_ref, now=moment)
@@ -569,13 +570,6 @@ def _text(value: Any) -> str | None:
         return None
     number = Decimal(str(value))
     return format(number.normalize(), "f") if number != number.to_integral_value() else str(int(number))
-
-
-def _moment_of(when: str):
-    try:
-        return datetime.strptime(when, FORMAT).replace(tzinfo=UTC)
-    except (TypeError, ValueError):
-        return None
 
 
 def _date_of(when: str):
