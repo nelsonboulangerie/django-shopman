@@ -22,6 +22,12 @@ RETERM = frozenset({"terms_changed", "terms_expired", "grant_expired", "confirma
 MATERIAL_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address"})
 
 
+#: A necessidade que o motor deriva de um "tem X?" indisponível: oferecer UMA alternativa relevante (D-043). O
+#: pedido do cliente é a necessidade declarada que o substituto atende (v2 4.3, substituto (i)); quem a atende é só
+#: o ``recommend``, sob a restrição de conselheiro. Nunca vem do leitor: não é ato do catálogo de atos.
+SUBSTITUTE_ACT = "offer_substitute"
+
+
 @dataclass(frozen=True, slots=True)
 class NeedSpec:
     need_id: str
@@ -144,6 +150,8 @@ class TurnState:
     routed: dict[str, bool] = field(default_factory=dict)
     # Contexto comercial (F10): o item que atende a necessidade declarada, por necessidade, e o que trava ofertas.
     recommendations: dict[str, str] = field(default_factory=dict)
+    # Iniciativas comerciais não pedidas já feitas neste episódio (o substituto oferecido, D-043, v2 4.1).
+    unsolicited_in_episode: int = 0
     declined_offers: bool = False
     open_problem: bool = False
     overdue_commitment: bool = False
@@ -156,7 +164,7 @@ class TurnState:
             # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
             return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
         # "Tem X?" é a pergunta da disponibilidade: o fato é o item com a promessa de hoje (``turn._availability``).
-        prefix = "stock" if need.act == "ask_item" else "item"
+        prefix = "stock" if need.act in ("ask_item", SUBSTITUTE_ACT) else "item"
         return tuple(f"{prefix}.{reading['item']}" for reading in need.readings if reading.get("item"))
 
     @staticmethod

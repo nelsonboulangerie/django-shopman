@@ -131,7 +131,7 @@ from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
 from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
-from .state import NeedSpec, Subject, TurnState
+from .state import SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
 LOCAL_READER = Producer(name="local-rules", version="1")
@@ -218,6 +218,19 @@ def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
     if not isinstance(value, Mapping) or value.get("epoch") != epoch or not value.get("item"):
         return None
     return str(value["item"])
+
+
+#: Quantas iniciativas comerciais não pedidas o agente já fez neste episódio (D-043, v2 4.1):
+#: ``{"epoch": <época>, "count": <n>}``. A conversa que muda de dono recomeça a conta.
+UNSOLICITED_KEY = "unsolicited_initiatives"
+
+
+def unsolicited_in(dialogue: Mapping[str, Any], epoch: int) -> int:
+    value = dialogue.get(UNSOLICITED_KEY)
+    if not isinstance(value, Mapping) or value.get("epoch") != epoch:
+        return 0
+    count = value.get("count")
+    return count if isinstance(count, int) and not isinstance(count, bool) else 0
 
 
 #: As últimas falas da conversa, por referência (ADR-051): ``[{"role": "customer", "content_ref": …},
@@ -1079,6 +1092,48 @@ class Engine:
             if isinstance(state.facts.get(key), Known):
                 state.recommendations[need.need_id] = match.ref
 
+    def _substitutes(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
+        """O item pedido está indisponível: a alternativa relevante, se a casa tiver uma (D-043).
+
+        A porta diz o que é da mesma função e está à venda (``commerce_read.substitutes``); o motor confere a
+        promessa da primeira que cabe hoje e deriva a necessidade de oferecê-la (``SUBSTITUTE_ACT``), que só o
+        ``recommend`` atende, sob a restrição de conselheiro. Uma por turno, e nada quando a porta não sabe:
+        sem alternativa relevante, a resposta é só "indisponível".
+        """
+        port = self.ports.commerce_read
+        if not port.capabilities().supports("substitutes"):
+            return
+        derived = []
+        # O item que o cliente já perguntou nesta fala não é alternativa: a resposta já fala dele.
+        asked_now = {key for need in state.needs if need.act == "ask_item" for key in state.fact_keys_for(need)}
+        for need in state.needs:
+            if need.act != "ask_item" or derived:
+                continue
+            asked = [key for key in state.fact_keys_for(need)
+                     if (fact := state.facts.get(key)) is not None and isinstance(fact, Known)
+                     and isinstance(fact.value, Mapping) and fact.value.get("stock") == "unavailable"]
+            if len(asked) != 1 or not budget.take_step(f"substitutes:{asked[0]}"):
+                continue
+            try:
+                candidates = port.substitutes(ctx, asked[0].split(".", 1)[1])
+            except PortError:
+                continue
+            for candidate in candidates:
+                key = f"stock.{candidate.ref}"
+                if key in asked_now:
+                    continue
+                if key not in state.facts:
+                    state.facts[key] = self._availability(ctx, candidate.ref, state, budget)
+                    state.fact_facets[key] = "promisable"
+                fact = state.facts[key]
+                if isinstance(fact, Known) and fact.value.get("stock") in ("available", "available_from"):
+                    substitute = NeedSpec(f"{need.need_id}-substitute", SUBSTITUTE_ACT,
+                                          readings=({"item": candidate.ref, "for": asked[0].split(".", 1)[1]},))
+                    state.recommendations[substitute.need_id] = candidate.ref
+                    derived.append(substitute)
+                    break
+        state.needs = (*state.needs, *derived)
+
     def _remember(self, ctx: TrustedContext, state: TurnState, decision: DecisionRecord, by_need, event,
                   episode: Episode, trace_id: str, unwritten: list) -> None:
         """O que o cliente declarou vira memória declarada, com fonte; a mudança de ideia substitui (K28).
@@ -1266,6 +1321,9 @@ class Engine:
                     offer, self._confirmation(ctx, event, subject, epoch), state.now)
         self._read_facts(ctx, state, budget)
         self._commercial_context(ctx, state, episode, understanding, budget)
+        state.unsolicited_in_episode = unsolicited_in(previous_dialogue, epoch)
+        self._substitutes(ctx, state, budget)
+        needs = state.needs
         self._quote(ctx, state, budget)
         if any(need.act == "choose_payment" for need in needs) and state.requirements_key(
                 state.subject.cart_ref or "") not in state.facts:
@@ -1343,6 +1401,10 @@ class Engine:
         if asked is not None:
             dialogue = ask(dialogue, question_id=clock.new_id("q"), need_id=asked.need_id, epoch=epoch)
         dialogue = {key: value for key, value in dialogue.items() if key not in (CONFIRM_KEY, QUANTITY_KEY)}
+        offered = sum(1 for c in chosen if c.move == "recommend" and by_need[c.need_id].act == SUBSTITUTE_ACT)
+        if offered and not held:
+            # O substituto dito conta no limite de iniciativa não pedida do episódio (v2 4.1).
+            dialogue[UNSOLICITED_KEY] = {"epoch": epoch, "count": state.unsolicited_in_episode + offered}
         inform = registry()["inform"]
         if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
             # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).

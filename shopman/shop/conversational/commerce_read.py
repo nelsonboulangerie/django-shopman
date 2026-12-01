@@ -196,6 +196,26 @@ class ShopmanCommerceRead:
                                 cart=tuple(CartLine(ref=str(line.get("sku")), quantity=_text(line.get("qty")))
                                            for line in lines))
 
+    def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
+        """O que a casa oferece no lugar de ``ref``: o motor de substitutos da loja (``services.substitutes.find``).
+
+        A relevância é a regra da casa ``suggestion.substitute`` (a fronteira de ``must_match``: sabor e natureza,
+        pão por pão, nunca bebida por pão), e só sai o que cabe agora (``can_order``). Vazio quando não há.
+        """
+        from shopman.offerman.models import Product
+
+        from shopman.shop.services import substitutes
+
+        try:
+            found = [row for row in substitutes.find(ref, channel=self.channel_ref) if row.get("can_order")]
+            units = dict(Product.objects.filter(sku__in=[row["sku"] for row in found]).values_list("sku", "unit"))
+        except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
+            logger.warning("conversational.substitutes: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", f"substitutos fora: {type(error).__name__}") from error
+        return tuple(ItemSummary(ref=row["sku"], name=row["name"], unit=units.get(row["sku"]) or "unit",
+                                 price={"amount_minor": int(row["price_q"] or 0), "currency": CURRENCY})
+                     for row in found if row.get("price_q"))
+
     def read_item(self, ctx: TrustedContext, ref: str):
         from shopman.offerman.models import Product
 

@@ -36,6 +36,7 @@ OPERATIONS = (
     "knowledge",
     "scarcity",
     "resolve_reference",
+    "substitutes",
 )
 
 
@@ -124,6 +125,13 @@ class CommerceReadPort(Protocol):
     def read_policy(self, ctx: TrustedContext, policy_id: str) -> Fact: ...
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple[Fact, ...]: ...
+
+    def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
+        """O que a casa oferece no lugar de ``ref`` indisponível: da mesma função, à venda agora, o melhor
+        primeiro (D-043). A relevância é da casa (pão por pão, nunca bebida por pão); sem alternativa relevante,
+        vazio: oferecer algo irrelevante é pior que não oferecer. Opcional: quem não sabe não declara a
+        operação, e o motor diz só "indisponível"."""
+        ...
 
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         """Opcional; quem não sabe devolve ``Unavailable``."""

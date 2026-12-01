@@ -138,6 +138,24 @@ def test_promise_says_from_what_hour_like_the_shop(shop, when, expected):
     assert isinstance(reading.available_from, Known) and reading.available_from.value == expected
 
 
+def test_substitutes_are_the_shop_engine_only_what_can_be_ordered(shop):
+    """A alternativa ao indisponível é o motor de substitutos da loja (D-043): só o que cabe agora, com o preço."""
+    Product.objects.create(sku="TRAD", name="Baguete Tradition", base_price_q=1200, unit="unit",
+                           is_published=True, is_sellable=True)
+    rows = [{"sku": "TRAD", "name": "Baguete Tradition", "price_q": 1200, "can_order": True},
+            {"sku": "SEM", "name": "Sem estoque", "price_q": 900, "can_order": False}]
+    with mock.patch("shopman.shop.services.substitutes.find", return_value=rows) as find:
+        found = port().substitutes(CTX, SKU)
+    assert find.call_args.kwargs["channel"] == CHANNEL
+    assert [(item.ref, item.price.amount_minor) for item in found] == [("TRAD", 1200)]
+
+
+def test_substitutes_source_failure_is_a_port_error(shop):
+    with mock.patch("shopman.shop.services.substitutes.find", side_effect=RuntimeError("fora")), \
+            pytest.raises(PortError):
+        port().substitutes(CTX, SKU)
+
+
 def test_promise_without_ledger_is_unknown_never_unlimited(shop):
     """``available_qty=None`` no Stockman é "sem ledger": não se sabe, nunca "ilimitado"."""
     stock = {"approved": True, "sku": SKU, "available_qty": None, "orderable_ceiling": None, "is_tracked": False,
