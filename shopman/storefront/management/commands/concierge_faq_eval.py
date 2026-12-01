@@ -2,6 +2,8 @@
 
     manage.py concierge_faq_eval --arm faq                                   # de graça
     manage.py concierge_faq_eval --arm model --paid --budget-usd 0.2 --model deepseek-flash
+    manage.py concierge_faq_eval --arm engine                                # pelo motor, leitura do caso, de graça
+    manage.py concierge_faq_eval --arm engine --paid                         # pelo motor, com o leitor de verdade
 
 O braço ``model`` chama o provedor pelo propósito ``concierge`` (texto de cliente, só a
 conexão liberada para ele) e custa: sem ``--paid`` sai com erro antes de criar cliente. O
@@ -17,7 +19,8 @@ from shopman.storefront.concierge.reply_eval import Budget
 
 
 class Command(BaseCommand):
-    help = "Mede a resposta às perguntas frequentes: FAQ direta (faq) ou IA a partir das FAQs (model)."
+    help = ("Mede a resposta às perguntas frequentes: FAQ direta (faq), IA a partir das FAQs (model) ou o "
+            "motor com o molde que cita a FAQ publicada (engine).")
 
     def add_arguments(self, parser):
         parser.add_argument("--arm", choices=faq_eval.ARMS, default="faq")
@@ -42,7 +45,7 @@ class Command(BaseCommand):
         cases = faq_eval.load_golden(options["golden"] or None)
         client = model = None
         budget = None
-        if options["arm"] == "model":
+        if options["arm"] == "model" or (options["arm"] == "engine" and options["paid"]):
             if not options["paid"]:
                 raise CommandError(
                     "--arm model chama o provedor e custa dinheiro: rode de novo com --paid (e o teto "

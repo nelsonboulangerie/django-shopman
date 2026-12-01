@@ -295,7 +295,9 @@ class FakeCommerceRead(FakeBase):
         return self._fact("read_policy", POLICIES.get(policy_id), "fake-policies")
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple[Fact, ...]:
-        self._fault("knowledge")
+        # A fonte que falha é um fato desconhecido, nunca a lista vazia ("não há resposta"): contrato da porta.
+        if self._fault("knowledge") is Fault.SOURCE_FAILED:
+            return (Unknown(reason="source_failed"),)
         return tuple(
             Known(value={"topic": key, "text": text}, source="fake-knowledge", observed_at=self.clock.now())
             for key, text in KNOWLEDGE.items()

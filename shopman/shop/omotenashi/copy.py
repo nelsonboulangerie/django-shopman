@@ -1632,6 +1632,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
     },
+    # A pergunta frequente pelo motor (O5): a resposta publicada no Admin, inteira, sem texto da Nice em volta.
+    "CONCIERGE_ENGINE_FAQ": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{answer}")},
+    },
     "CONCIERGE_ENGINE_OFFER_TEAM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?")},
     },

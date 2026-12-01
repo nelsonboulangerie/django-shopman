@@ -6,7 +6,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from shopman.shop.models.faq import OPERATIONAL_QUESTIONS, normalized_question
+from shopman.shop.models.faq import OPERATIONAL_QUESTIONS, normalized_question, repeated_operational_question
 from shopman.shop.projections.channel_state import channel_capabilities
 from shopman.storefront.presentation.shop_status import _format_opening_hours, _shop_status
 
@@ -313,4 +313,27 @@ def search_public_faq(
     return tuple(item for _, _, item in ranked[:limit])
 
 
-__all__ = ["HOME_FAQ_LIMIT", "FAQItemProjection", "build_public_faq", "food_safety_notice", "search_public_faq"]
+def _is_hours(item: FAQItemProjection) -> bool:
+    """A resposta é do horário da loja (a operacional ou a curada que a repete, OC-31)."""
+    return item.ref == "hours" or repeated_operational_question(item.question) == OPERATIONAL_QUESTIONS["hours"]
+
+
+class PublicFAQKnowledge:
+    """As perguntas frequentes públicas como fonte de conhecimento da porta de leitura (``Knowledge``, O5).
+
+    A mesma busca e o mesmo conjunto que o site mostra; o texto vai inteiro, como foi publicado. O horário
+    fica de fora: horário e feriado se respondem pelo relógio da casa, que tem os feriados e as férias
+    cadastrados, nunca por texto guardado (#3709).
+    """
+
+    def __init__(self, items=None):
+        # ``items``: outro conjunto de perguntas (o placar com os rascunhos, só no teste). Sem ele, as públicas.
+        self.items = items
+
+    def answers(self, query: str, *, channel_ref: str, limit: int) -> tuple[tuple[str, str], ...]:
+        found = search_public_faq(query, channel_ref=channel_ref, limit=limit + 2, items=self.items)
+        return tuple((item.ref, item.answer) for item in found if item.answer and not _is_hours(item))[:limit]
+
+
+__all__ = ["HOME_FAQ_LIMIT", "FAQItemProjection", "PublicFAQKnowledge", "build_public_faq", "food_safety_notice",
+           "search_public_faq"]

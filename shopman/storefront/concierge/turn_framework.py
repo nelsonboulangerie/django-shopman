@@ -134,6 +134,9 @@ NICE_TEMPLATE_COPY = {
     "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
     "ask_clarification.which": "CONCIERGE_ENGINE_ASK_WHICH",
     "ask_clarification.which_of_three": "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE",
+    # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
+    # redação, nem da IA nem da Nice.
+    "inform.faq": "CONCIERGE_ENGINE_FAQ",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
@@ -743,6 +746,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     )
     from shopman.shop.conversational.outcomes import ShopmanOutcomes
     from shopman.shop.conversational.store import ShopmanStore
+    from shopman.storefront.presentation.public_information import PublicFAQKnowledge
 
     from .effect_site import ConciergeEffectSite
     from .model_reader import NiceReader
@@ -761,7 +765,8 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     channel_ref = conversation.channel_ref or "whatsapp"
     ports = Ports(
         channel=channel, model=NiceReader(),
-        commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership()),
+        commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
+                                          knowledge_source=PublicFAQKnowledge()),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())
