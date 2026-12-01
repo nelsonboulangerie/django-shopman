@@ -245,8 +245,18 @@ export function loadRuntimeConfig(env = process.env) {
   if (suiteOutput && !paths.pathByApp.size) {
     throw new ConfigError("OPERATOR_SUITE_OUTPUT sem OPERATOR_PATHS: não há app para ter gêmeo.");
   }
-  const mountedApp = ({ app, port, path, output, id, hostsOfChild }) => {
+  // Os links entre apps, vistos de dentro da suíte: o Django e o spec dizem o subdomínio
+  // (`https://pdv.boulangerie.com.br`), e segui-lo é SAIR da instalação única (o dono, no
+  // ar, voltou à Central pelo PDV e o telefone propôs instalar "Nelson · Central",
+  // 01/12/2026). O gêmeo recebe `host → caminho` de cada app montado; o kit troca o
+  // endereço (`suiteHref`, `operator-kit/app/presentation/appLaunch.ts`).
+  const suiteLinks = {};
+  for (const [id, path] of paths.pathByApp) {
+    for (const host of hosts.hostsByApp.get(id) || []) suiteLinks[host] = `${path}/`;
+  }
+  const mountedApp = ({ app, port, path, output, id, hostsOfChild, suite = false }) => {
     const childEnv = buildChildEnv({ app, group, groups, env, port });
+    if (suite) childEnv.NUXT_PUBLIC_OPERATOR_SUITE_LINKS = JSON.stringify(suiteLinks);
     if (path) {
       // O caminho do app é UM: o roteador o impõe ao filho, e um `<APP>__NUXT_APP_BASE_URL`
       // diferente seria o app gerando links para um lugar onde o roteador não o procura.
@@ -289,6 +299,7 @@ export function loadRuntimeConfig(env = process.env) {
         path: paths.pathByApp.get(app.id),
         output: suiteOutput,
         hostsOfChild: paths.suiteHosts,
+        suite: true,
       }));
     });
   }

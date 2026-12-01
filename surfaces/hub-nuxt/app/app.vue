@@ -60,7 +60,7 @@ onMounted(() => {
 
 // Como cada bloco abre depende de a Central estar instalada (janela própria por app)
 // ou ser uma aba comum. A leitura é reativa: instalar com a tela aberta já muda o link.
-const { installed } = useOperatorAppLink();
+const { installed, hrefFor } = useOperatorAppLink();
 const linkContext = computed(() => ({
   installed: mounted.value && installed.value,
   currentOrigin: mounted.value ? window.location.origin : "",
@@ -391,9 +391,9 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
                   >
                     <li v-for="tile in tiles" :key="tile.ref" data-hub-app-item>
                       <a
-                        :href="tile.url"
-                        :target="tileLinkAttrs(tile, linkContext).target"
-                        :rel="tileLinkAttrs(tile, linkContext).rel"
+                        :href="hrefFor(tile.url)"
+                        :target="tileLinkAttrs({ ...tile, url: hrefFor(tile.url) }, linkContext).target"
+                        :rel="tileLinkAttrs({ ...tile, url: hrefFor(tile.url) }, linkContext).rel"
                         :aria-label="tileAriaLabel(tile)"
                         class="group flex flex-col items-center gap-2.5 rounded-xl px-2 py-3 text-center transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:bg-elevated"
                         data-hub-app-link
@@ -419,7 +419,7 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
                               decoding="async"
                               @error="brokenTileIcons.add(tile.ref)"
                             >
-                            <NuxtIcon v-else :name="tileIcon(tile.icon)" class="size-9" />
+                            <NuxtIcon v-else :name="tileIcon(tile)" class="size-9" />
                           </span>
                         </NuxtChip>
                         <span class="text-sm leading-tight font-semibold text-highlighted" data-tile-title>{{ tile.label }}</span>

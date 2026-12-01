@@ -100,8 +100,10 @@ function groupStarts(index: number): string {
   return group && topSections.value[index - 1]?.group !== group ? group : "";
 }
 
-const { attrsFor } = useOperatorAppLink();
-const hubLink = computed(() => attrsFor(props.hubUrl || ""));
+const { attrsFor, hrefFor } = useOperatorAppLink();
+// Na suíte, a Central do mesmo hostname (`/central/`), e não o subdomínio dela.
+const hubHref = computed(() => hrefFor(props.hubUrl || ""));
+const hubLink = computed(() => attrsFor(hubHref.value));
 
 const { isCollapsed, set: setRail } = useRailState();
 const railShown = useSuiteRailShown();
@@ -151,7 +153,7 @@ useOperatorShortcutMap(
     <!-- Selo do app: identidade e caminho para a Central (o "trocar de app"). -->
     <component
       :is="hubUrl ? 'a' : 'div'"
-      :href="hubUrl"
+      :href="hubHref || undefined"
       :target="hubUrl ? hubLink.target : undefined"
       :rel="hubUrl ? hubLink.rel : undefined"
       :aria-label="hubUrl ? `${appLabel}: ${HUB_BACK_INLINE}` : appLabel"
