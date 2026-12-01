@@ -188,6 +188,22 @@ type OperatorWorkboxPlugin = NonNullable<NonNullable<OperatorRuntimeCaching["opt
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...source: string[]) => ShellPluginFn;
 
 /**
+ * Rota de cache de runtime presa a UM prefixo do app (`/img/products/`, `/fonts/`, ou
+ * `/pdv/img/products/` montado na suíte). Vira TEXTO no `sw.js` (workbox-build serializa
+ * por `toString()`), então o prefixo entra como literal, pelo `new Function`, igual ao
+ * casco sem conexão. `startsWith`, nunca `includes`: o gate de PWA reprova cache que
+ * pegue qualquer caminho que só CONTENHA o trecho.
+ */
+export function operatorRuntimeCachePattern(prefix: string): (context: { url: URL }) => boolean {
+  if (!prefix.startsWith("/") || !prefix.endsWith("/")) {
+    throw new TypeError("cache de runtime exige prefixo absoluto terminado em /");
+  }
+  return new Function("context", `
+    return context.url.origin === self.location.origin && context.url.pathname.startsWith(${JSON.stringify(prefix)});
+  `) as (context: { url: URL }) => boolean;
+}
+
+/**
  * A rota de runtime do casco sem conexão. As funções viram TEXTO dentro do `sw.js`
  * (o workbox-build serializa por `toString()`), então não podem fechar sobre
  * variável deste módulo: rotas, query aceita e `buildId` entram como literais no
@@ -390,14 +406,12 @@ const pwaCapabilityModule = defineNuxtModule<OperatorPwaCapabilityOptions>({
             options: { precacheFallback: { fallbackURL: at("/offline.html") } },
           },
           {
-            urlPattern: ({ url }: { url: URL }) => url.origin === self.location.origin
-              && url.pathname.includes("/img/products/"),
+            urlPattern: operatorRuntimeCachePattern(at("/img/products/")),
             handler: "CacheFirst",
             options: { cacheName: `${options.app}-product-images` },
           },
           {
-            urlPattern: ({ url }: { url: URL }) => url.origin === self.location.origin
-              && url.pathname.includes("/fonts/"),
+            urlPattern: operatorRuntimeCachePattern(at("/fonts/")),
             handler: "CacheFirst",
             options: { cacheName: `${options.app}-fonts` },
           },
