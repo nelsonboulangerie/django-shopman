@@ -76,8 +76,8 @@ def test_the_profile_validates_with_the_twenty_two_lines(shop):
     built = _profile()
     assert isinstance(built, DeploymentProfile) and built.environment == "shadow"
     assert built.tenant == "nelson-boulangerie"
-    # P22: #3380; P23 a P28: a auditoria das linhas que o motor lê (23/11).
-    assert [state.plan_id for state in profile_lines.LINES] == [f"P{n:02d}" for n in range(1, 29)]
+    # P22: #3380; P23 a P28: a auditoria das linhas que o motor lê (23/11); P29: o padrão da casa (O2, 30/11).
+    assert [state.plan_id for state in profile_lines.LINES] == [f"P{n:02d}" for n in range(1, 30)]
     assert {line.id for line in built.lines} == {state.line_id for state in profile_lines.LINES}
     for state in profile_lines.LINES:
         line = next(line for line in built.lines if line.id == state.line_id)

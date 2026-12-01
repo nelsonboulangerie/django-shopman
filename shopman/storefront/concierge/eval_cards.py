@@ -153,6 +153,25 @@ def _address_of(world):
     return resolve
 
 
+def _reference_reader(world):
+    """A referência do ensaio: o catálogo do ar pela porta do Shopman (O2), a sacola do mundo de memória."""
+    from conversational_commerce.ports import CartLine, PortError
+    from conversational_commerce.testing.fakes.commerce import FakeCommerceRead
+
+    from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
+
+    class Read(FakeCommerceRead):
+        def resolve_reference(self, ctx, mention, cart_ref):
+            if cart_ref and self.state.cart_owner.get(cart_ref) != ctx.subject and ctx.subject is not None:
+                raise PortError("object_forbidden", "sacola de outro sujeito")
+            found = ShopmanCommerceRead(channel_ref=CHANNEL).resolve_reference(ctx, mention, None)
+            cart = self.state.carts.get(cart_ref or "") or {}
+            return dataclasses.replace(found, cart=tuple(CartLine(ref=ref, quantity=qty)
+                                                         for ref, qty in cart.items() if Decimal(qty) > 0))
+
+    return Read(world.clock, world.faults, world.state)
+
+
 def _world():
     """O mundo de memória: as portas falsas do pacote, com o canal da Nice e a sacola vazia."""
     from conversational_commerce.testing.fakes import FakeWorld
@@ -193,6 +212,7 @@ def _world():
                 return default
 
     world.state.items = Catalogo(items)
+    world.commerce_read = _reference_reader(world)
     return world
 
 

@@ -25,6 +25,7 @@ def env(world, ctx) -> HarnessEnv:
         raw_message={"id": "provider-1", "from": "address-1", "content_ref": "text:hello"},
         item_ref="ITEM-A",
         cart_ref="cart-1",
+        mention="item a",
         other_subject="customer-2",
         policy_id="returns",
         fresh_terms=lambda: world.commerce_read.quote(ctx, "cart-1"),

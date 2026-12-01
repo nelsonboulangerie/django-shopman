@@ -9,12 +9,12 @@ A linha P04 do perfil (``model.reader``, aprovada pelo dono em D-040) diz a orde
    medidor de gasto da casa): os atos da lista fechada do motor, com produto, quantidade,
    o dia, o recebimento e a hora.
 
-A IA devolve o que o cliente DISSE; a casa resolve o resto sem modelo:
+A IA devolve o que o cliente DISSE, e o leitor não resolve produto (O2 da reconstrução):
 
-- o produto vira SKU pela MESMA busca do cardápio da sacola (``intents.read_cart_item``);
-  empate fica sem item, e o motor pergunta;
-- a quantidade sai ABSOLUTA: "mais 2" soma ao que já está na sacola, "tira 1" desconta,
-  "tira o croissant" é zero (o ``change_cart`` do motor só aceita o resultado);
+- o produto vai como o trecho dito (``mention``); qual item é, o motor decide pela porta de leitura, com a
+  conversa, a sacola e o padrão da casa (``engine.reference``), e pergunta "qual?" quando não sabe;
+- a quantidade vai como foi dita, com o jeito de mudar (``change``: pôr, somar, tirar, tirar tudo, trocar);
+  o resultado, o motor calcula pela sacola;
 - o dia ("amanhã", "sexta", "25/11") vira data pelo relógio da loja.
 
 Quando a IA não responde (sem conexão, freio, rede, resposta fora do esquema), vale o leitor
@@ -305,23 +305,6 @@ def close_word(word: str, said: list[str]) -> bool:
     return bool(get_close_matches(word, said, n=1, cutoff=SPELLING_CUTOFF))
 
 
-def spelled_name(product: str, names: list[str]) -> str:
-    """O nome do cardápio que o cliente quis dizer com erro de digitação, ou vazio (nenhum, ou mais de um).
-
-    Compara o nome inteiro, dobrado (sem acento e caixa): "croisants" acha "Croissant". Dois nomes perto
-    demais um do outro não escolhem: o produto fica sem item e a Nice pergunta.
-    """
-    from difflib import get_close_matches
-
-    from .intents import _fold
-
-    by_fold = {}
-    for name in names:
-        by_fold.setdefault(_fold(name), name)
-    found = get_close_matches(_fold(product), list(by_fold), n=2, cutoff=SPELLING_CUTOFF)
-    return by_fold[found[0]] if len(found) == 1 else ""
-
-
 def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
     """As partes da resposta, validadas. Levanta ``ValueError`` fora do esquema."""
     from .intents import _fold
@@ -490,95 +473,49 @@ def cart_note(lines: list[dict]) -> str:
                      if line.get("qty"))
 
 
-def absolute_quantity(reading: Reading, current: int) -> int | None:
-    """A quantidade que a sacola deve ter, ou ``None`` quando a fala não diz quanto."""
-    if reading.change == "remove_all":
-        return 0
-    if reading.change == "add":
-        return current + (reading.qty or 1)
-    if reading.change == "remove":
-        return max(current - (reading.qty or 1), 0)
-    return reading.qty or None
-
-
-def menu_names(channel_ref: str) -> list[str]:
-    """Os nomes do cardápio do canal, o MESMO que a busca lê (ler não é agir)."""
-    from shopman.storefront.presentation.catalog import build_catalog
-
-    from .tools import _catalog_channel_ref
-
-    return [item.name for item in build_catalog(channel_ref=_catalog_channel_ref(channel_ref)).items if item.name]
-
-
 #: "Troca por pain au chocolat", "troca o croissant pela baguete", "em vez do croissant", "no lugar do sonho".
 _SWAP_RE = re.compile(r"\b(?:troc\w*|substitu\w*)\b.*\bp(?:or|el[oa]s?)\b|\bem vez d|\bno lugar d")
 
 
 def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
-    """ "Troca por X": X entra no lugar do item da sacola, na MESMA quantidade, e o anterior sai.
+    """ "Troca por X": X entra no lugar do item que sai, na MESMA quantidade (``change: swap``), e o que sai vai a
+    zero (``remove_all``). Quantidade e item, o motor resolve pela sacola (``engine.reference``).
 
-    O anterior é o que a fala tirou ("troca o croissant por …", lido como tirar) ou, sem nome, o único item
-    da sacola. Sem saber qual sai (dois itens e nenhum nome), a fala fica como a IA leu.
+    O que sai é o que a fala tirou ("troca o croissant por …", lido como tirar) ou, sem nome, o único item da
+    sacola. Sem saber qual sai (dois itens e nenhum nome), a fala fica como a IA leu.
     """
     from .intents import _fold
 
     if not _SWAP_RE.search(_fold(text)):
         return acts
-    cart = {str(line.get("sku")): int(line.get("qty") or 0) for line in lines if line.get("qty")}
-    changes = [act for act in acts if act["act"] == "change_quantity" and act["fields"].get("item")]
-    new = [act for act in changes if act["fields"]["item"] not in cart]
-    leaving = [act["fields"]["item"] for act in changes
-               if act["fields"]["item"] in cart and act["fields"].get("quantity") == "0"]
+    changes = [act for act in acts if act["act"] == "change_quantity"]
+    leaving = [act for act in changes if act["fields"].get("change") == "remove_all"]
+    new = [act for act in changes if act["fields"].get("mention") and act not in leaving]
     if len(new) != 1 or len(leaving) > 1:
         return acts
-    old = leaving[0] if leaving else (next(iter(cart)) if len(cart) == 1 else "")
-    if not old:
-        return acts
-    new[0]["fields"].setdefault("quantity", str(cart[old]))
     if not leaving:
-        acts.insert(acts.index(new[0]), {"act": "change_quantity", "fields": {"item": old, "quantity": "0"},
+        if len({line.get("sku") for line in lines if line.get("qty")}) != 1:
+            return acts
+        acts.insert(acts.index(new[0]), {"act": "change_quantity", "fields": {"change": "remove_all"},
                                          "confidence": UNAVAILABLE})
+    fields = new[0]["fields"]
+    if "quantity" not in fields:
+        new[0]["fields"] = {"mention": fields["mention"], "change": "swap"}
     return acts
 
 
-def cart_fields(reading: Reading, conversation, lines: list[dict], text: str, said_before=None) -> dict:
-    """Produto (SKU) pela busca do cardápio da sacola e quantidade ABSOLUTA pela sacola.
-
-    ``said_before``: as falas recentes da conversa, para o nome curto ("baguete") achar a variante de que se
-    falava; ``None`` lê da conversa gravada. A sacola é ``lines``."""
-    from .intents import Act, read_cart_item
-    from .tools import ToolContext
-
-    fields: dict = {}
-    sku = ""
-    if conversation is not None:
-        def context(query: str) -> ToolContext:
-            return ToolContext(conversation=conversation, channel_ref=conversation.channel_ref or "whatsapp",
-                               customer_text=query or text)
-
-        if reading.product:
-            cart_skus = [str(line.get("sku")) for line in lines if line.get("qty")]
-            found = read_cart_item(Act("order", span=reading.span or text, product=reading.product, qty=reading.qty),
-                                   conversation=conversation, context=context, said_before=said_before,
-                                   cart_skus=cart_skus)
-            if found is None:
-                # "croisants": a busca do cardápio não tolera o erro de digitação; o nome parecido, sim.
-                name = spelled_name(reading.product, menu_names(conversation.channel_ref or "whatsapp"))
-                if name:
-                    found = read_cart_item(Act("order", span=reading.span or text, product=name, qty=reading.qty),
-                                           conversation=conversation, context=context, said_before=said_before,
-                                           cart_skus=cart_skus)
-            if found is not None and len(found.items) == 1 and found.items[0].get("sku"):
-                sku = str(found.items[0]["sku"])
-        elif len({line.get("sku") for line in lines if line.get("qty")}) == 1:
-            # "mais um", "tira um": sem nome, e a sacola tem um produto só. É dele que se fala.
-            sku = str(next(line.get("sku") for line in lines if line.get("qty")))
-    if sku:
-        fields["item"] = sku
-    current = next((int(line.get("qty") or 0) for line in lines if str(line.get("sku")) == sku), 0) if sku else 0
-    quantity = absolute_quantity(reading, current)
-    if quantity is not None:
-        fields["quantity"] = str(quantity)
+def cart_fields(reading: Reading) -> dict:
+    """O que o cliente disse da sacola, sem resolver nada: o trecho do produto (``mention``), o número dito e como
+    ele muda a sacola (``change``). Qual item é, e a quantidade que a sacola fica, o motor decide com a porta de
+    leitura e a sacola (``engine.reference``, O2): "mais 2" é ``add`` com 2, "tira o croissant" é ``remove_all``."""
+    change = reading.change or "set"
+    fields: dict = {"change": change}
+    if reading.product:
+        fields["mention"] = reading.product
+    if change in ("add", "remove"):
+        fields["quantity"] = str(reading.qty or 1)
+    elif change == "set" and reading.qty:
+        fields["quantity"] = str(reading.qty)
     return fields
 
 
@@ -719,19 +656,12 @@ class NiceReader:
         logger.info("concierge.model_reader.read acts=%s ms=%d", ",".join(r.act for r in readings),
                     (time.perf_counter() - started) * 1000)
         today = self._today or _store_today()
-        # O contexto do nome curto: as falas recentes que o motor já trouxe (ADR-051); sem elas, a conversa gravada.
-        said_before = tuple(
-            resolve_text(turn.content_ref) for turn in reversed(context.recent)
-            if turn.content_ref and turn.role == "customer"
-        ) if context is not None and context.recent else None
         acts = []
         for reading in readings:
             if reading.act == "change_quantity":
-                fields = cart_fields(reading, conversation, lines, text, said_before=said_before)
+                fields = cart_fields(reading)
             elif reading.act in {"ask_item", "ask_price"} and reading.product:
-                fields = {key: value for key, value in cart_fields(
-                    Reading(act=reading.act, span=reading.span, product=reading.product),
-                    conversation, [], text).items() if key == "item"}
+                fields = {"mention": reading.product}
             elif reading.act == FULFILLMENT_ACT:
                 fields = fulfillment_fields(reading, today, text)
             elif reading.act == PAYMENT_ACT:

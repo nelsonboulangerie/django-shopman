@@ -221,32 +221,28 @@ class NiceChannel:
         self.handoffs.append(str(request.reason or "customer_request"))
 
 
-def _cart_fields(act, conversation, text: str) -> dict:
-    """O que o ``change_cart`` do framework pede: o produto (SKU) e a quantidade, com a relatividade.
-
-    O produto sai da MESMA busca da sacola na conversa (``intents.read_cart_item``), sem modelo:
-    empate entre produtos fica sem ``item`` e o framework pergunta. A quantidade é a da fala;
-    "mais 2" vai como ``relative`` (o framework não trata relativa como absoluta), e "tira" é 0.
+def _cart_fields(act, text: str) -> dict:
+    """O que o ``change_cart`` do framework pede, como a regra local leu: o trecho do produto, o número dito e
+    como ele muda a sacola. Qual item é, e o resultado, o motor decide pela porta e pela sacola
+    (``engine.reference``, O2). A regra local é a queda quando a IA cai: as palavras dela ficam aqui, na borda.
     """
-    from .intents import _order_qty, read_cart_item
-    from .tools import ToolContext
+    from . import dialogue, order_closing
+    from .intents import _FULFILLMENT_WORDS, _ORDER_FILLER, _REMOVE_WORDS, _order_qty
 
+    tokens = dialogue.words(act.span or text)
     qty, relative = _order_qty(act)
-    fields: dict = {}
-    if conversation is not None:
-        def context(query: str) -> ToolContext:
-            return ToolContext(conversation=conversation, channel_ref=conversation.channel_ref or "whatsapp",
-                               customer_text=query or text)
-
-        reading = read_cart_item(act, conversation=conversation, context=context)
-        if reading is not None and len(reading.items) == 1 and reading.items[0].get("sku"):
-            fields["item"] = str(reading.items[0]["sku"])
-            if reading.removing:
-                return {**fields, "quantity": "0"}
-    if qty:
+    # "retirar" é tirar da sacola só sem dia, hora nem "para retirar" (WP-14, cartão 1).
+    removing = bool(set(tokens) & _REMOVE_WORDS) and not order_closing.fulfillment_cue(act.span or text)
+    mention = act.product or " ".join(
+        token for token in tokens
+        if token not in _ORDER_FILLER and token not in _FULFILLMENT_WORDS and token not in _REMOVE_WORDS
+        and token not in dialogue._NUMBER_WORDS and not any(ch.isdigit() for ch in token) and token != "mais")
+    change = "remove_all" if removing else "add" if relative else "set"
+    fields: dict = {"change": change}
+    if mention.strip():
+        fields["mention"] = mention.strip()
+    if qty and change != "remove_all":
         fields["quantity"] = str(qty)
-        if relative:
-            fields["relative"] = True
     return fields
 
 
@@ -267,12 +263,11 @@ class LocalReader:
         text = resolve_text(request.content_ref)
         allowed = set(request.allowed_acts)
         acts = []
-        conversation = _conversation(ctx)
         for act in local_acts(text):
             name = ACT_MAP.get(act.act, "unknown")
             if allowed and name not in allowed:
                 name = "unknown"
-            fields = _cart_fields(act, conversation, text) if name == "change_quantity" else {}
+            fields = _cart_fields(act, text) if name == "change_quantity" else {}
             acts.append({"act": name, "fields": fields, "confidence": UNAVAILABLE})
         now = instant(datetime.now(UTC))
         understanding = Understanding(

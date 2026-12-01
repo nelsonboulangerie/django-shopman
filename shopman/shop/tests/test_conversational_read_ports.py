@@ -69,7 +69,8 @@ def port(**kwargs) -> ShopmanCommerceRead:
 
 def test_the_framework_shape_check_passes_on_the_shopman_harness(shop):
     clock = FakeClock()
-    env = HarnessEnv(ctx=CTX, clock=clock, item_ref=SKU, cart_ref="sess-1", other_subject="cust-2", currency="BRL")
+    env = HarnessEnv(ctx=CTX, clock=clock, item_ref=SKU, cart_ref="sess-1", other_subject="cust-2", currency="BRL",
+                     mention="pão de teste")
     assert run_checks("commerce_read", port(), env) == []
 
 

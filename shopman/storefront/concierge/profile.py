@@ -102,6 +102,13 @@ def discount_cap_percent(ref: str | None = None) -> str:
     return format(value.normalize(), "f")
 
 
+def house_defaults() -> dict[str, str]:
+    """O padrão da casa para o nome curto (P29), pela porta do Shopman: a Nice não lê o catálogo."""
+    from shopman.shop.conversational.reference import house_defaults as from_catalog
+
+    return from_catalog()
+
+
 def house_rule_ids() -> tuple[str, ...]:
     from .house_rules import RULES
 
@@ -143,6 +150,7 @@ def values(config: Mapping[str, Any] | None = None, *, environment: str = "shado
         "grant.validity_seconds": profile_lines.GRANT_VALIDITY_SECONDS,
         "episode.inactivity_window_seconds": profile_lines.EPISODE_INACTIVITY_SECONDS,
         "effect.reconciliation_deadline_seconds": profile_lines.RECONCILIATION_DEADLINE_SECONDS,
+        "reference.house_defaults": house_defaults(),
         "privacy": {"text": "redacted", "sensitive_leaves": False,
                     "observation_retention_days": str(observation.get("retention_days") or "")},
         "live.mode": {"operation_mode": str(config.get("operation_mode") or "assist"),
