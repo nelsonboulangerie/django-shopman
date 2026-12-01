@@ -36,6 +36,7 @@ import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 
 from conversational_commerce.authority import (
@@ -672,8 +673,9 @@ class Engine:
     def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
         """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
 
-        ``stock`` é ``available`` (cabe uma unidade hoje), ``unavailable`` (não cabe) ou ``not_for_sale`` (o
-        item existe e não se vende agora). Item ou promessa desconhecidos dão ``Unknown``: "não sei" nunca vira
+        ``stock`` é ``available`` (há uma unidade em mãos), ``available_from`` (cabe uma unidade hoje, a partir da
+        hora em ``available_from``), ``unavailable`` (não cabe) ou ``not_for_sale`` (o item existe e não se vende
+        agora). Cabe hoje sem hora nem pronto em mãos é ``Unknown``: "disponível" sem hora sugeriria "agora". Item ou promessa desconhecidos dão ``Unknown``: "não sei" nunca vira
         "indisponível" (C6). A validade é a menor das duas leituras.
         """
         item = self.ports.commerce_read.read_item(ctx, ref)
@@ -691,9 +693,14 @@ class Engine:
         promisable = reading.promisable
         if not isinstance(promisable, Known) or not isinstance(promisable.value, bool):
             return promisable if isinstance(promisable, Unknown) else Unknown(reason="source_failed")
+        value = {**item.value, "stock": "unavailable"}
+        if promisable.value:
+            ready = _ready_hour(reading)
+            if isinstance(ready, Unknown):
+                return ready
+            value = {**value, "stock": "available_from" if ready.value else "available", "available_from": ready.value}
         limits = [t for t in (item.valid_until, promisable.valid_until) if t is not None]
-        return Known(value={**item.value, "stock": "available" if promisable.value else "unavailable"},
-                     source=f"{item.source}+{promisable.source}",
+        return Known(value=value, source=f"{item.source}+{promisable.source}",
                      observed_at=min(item.observed_at, promisable.observed_at),
                      valid_until=min(limits) if limits else None)
 
@@ -1631,3 +1638,20 @@ class Engine:
 
 def fact_value(fact: Any) -> Any:
     return fact.value if isinstance(fact, Known) else None
+
+
+def _ready_hour(reading) -> Fact:
+    """Em mãos (``Known(None)``) ou a hora de hoje a partir da qual sai (``Known("HH:MM")``), pela promessa.
+
+    A porta que não sabe a hora (``available_from`` desconhecido) ainda serve quando o pronto em mãos cobre a
+    quantidade (``factual``); pelo esperado, sem hora, não se afirma nada.
+    """
+    ready = reading.available_from
+    if isinstance(ready, Known) and (ready.value is None or isinstance(ready.value, str)):
+        return ready
+    factual = reading.factual
+    try:
+        in_hand = isinstance(factual, Known) and Decimal(str(factual.value)) >= Decimal(reading.quantity.value)
+    except (ArithmeticError, ValueError):
+        in_hand = False
+    return dataclasses.replace(factual, value=None) if in_hand else Unknown(reason="not_supported")

@@ -188,8 +188,37 @@ class ShopmanCommerceRead:
                 factual = self._known(_text(reading.available), "stockman:ready")
                 expected = self._known(_text(reading.expected), "stockman:expected")
                 planned = self._known(_text(reading.planned), "stockman:planned")
+        available_from = self._available_from(ref, when, source) if decision.get("approved") else Unknown(
+            reason="not_supported")
         return PromiseReading(ref=ref, quantity=quantity, factual=factual, expected=expected, planned=planned,
-                              promisable=promisable)
+                              promisable=promisable, available_from=available_from)
+
+    def _available_from(self, ref: str, when: str, source: str):
+        """Em mãos agora (``None``) ou a hora de hoje a partir da qual sai (``"HH:MM"``): a régua da Loja.
+
+        A mesma ``ready_window`` que escreve "Disponível agora" e "Disponível a partir das 15h" na Loja
+        (``storefront/presentation/promise.promise_for``): a Concierge e a Loja nunca divergem. Sem horário
+        hoje (a primeira janela cai noutro dia) ou sem leitura, não se sabe: ``Unknown``.
+        """
+        from django.utils import timezone
+
+        from shopman.shop.projections.ready_promise import read_promise_facts, ready_window
+
+        moment = _moment_of(when)
+        if moment is None:
+            return Unknown(reason="not_supported")
+        try:
+            facts = read_promise_facts([ref], channel_ref=self.channel_ref, now=moment)
+            window = ready_window(ref, facts, orderable=True)
+        except Exception:  # noqa: BLE001
+            logger.warning("conversational.promise: hora de pronto falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        if window is None or window.day != facts.today:
+            return Unknown(reason="not_supported")
+        now_clock = timezone.localtime(moment).time()
+        if window.target == facts.today and (window.ready_at is None or window.ready_at <= now_clock):
+            return self._known(None, source)
+        return self._known(window.start.strftime("%H:%M"), source)  # hora-ok: contrato HH:MM da porta
 
     def _stock_reading(self, ref: str, quantity: Quantity, target):
         """A ``PromiseDecision`` inteira, com o esperado e o planejado que o dict de ``decide`` não leva."""
@@ -540,6 +569,13 @@ def _text(value: Any) -> str | None:
         return None
     number = Decimal(str(value))
     return format(number.normalize(), "f") if number != number.to_integral_value() else str(int(number))
+
+
+def _moment_of(when: str):
+    try:
+        return datetime.strptime(when, FORMAT).replace(tzinfo=UTC)
+    except (TypeError, ValueError):
+        return None
 
 
 def _date_of(when: str):

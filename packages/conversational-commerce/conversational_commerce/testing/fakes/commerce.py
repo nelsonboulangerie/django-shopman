@@ -138,8 +138,13 @@ class FakeCommerceRead(FakeBase):
 
         wanted = Decimal(quantity.value)
         can = Decimal(item.on_hand) + Decimal(item.expected) >= wanted
+        # Em mãos, ou a hora do esperado de hoje; sem hora cadastrada, a porta não sabe (o motor lê o pronto).
+        if Decimal(item.on_hand) >= wanted:
+            ready = known(None)
+        else:
+            ready = known(item.ready_at) if item.ready_at else Unknown(reason="not_supported")
         return PromiseReading(ref=ref, quantity=quantity, factual=known(item.on_hand), expected=known(item.expected),
-                              planned=known(item.planned), promisable=known(can))
+                              planned=known(item.planned), promisable=known(can), available_from=ready)
 
     def quote(self, ctx: TrustedContext, cart_ref: str) -> TermsDocument:
         fault = self._fault("quote")

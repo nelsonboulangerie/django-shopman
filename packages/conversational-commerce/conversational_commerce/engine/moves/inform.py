@@ -30,11 +30,16 @@ TEMPLATES = (
     # que decidiu a frase (``fact:promisable``). Fato desconhecido deixa o espaço vazio e a resposta segura.
     # Indisponível não diz motivo nem oferece nada: oferecer é o ``recommend``, sob a restrição de conselheiro.
     Template("inform.item_available", "1", MOVE, "{name} is available today: {price}.", dict(_STOCK)),
+    # Cabe hoje, mas só a partir de uma hora (a fornada das 15h): a hora vai na frase, a mesma regra da loja.
+    # "Disponível hoje" sem hora sugeriria "agora"; e nunca "pronto".
+    Template("inform.item_available_from", "1", MOVE, "{name} is available today from {available_from}: {price}.",
+             {**_STOCK, "available_from": SlotSpec(("fact:promisable",), "available_from")}),
     Template("inform.item_unavailable", "1", MOVE, "{name} ({price}) is unavailable today.", dict(_STOCK)),
     Template("inform.item_not_for_sale", "1", MOVE, "{name} is not for sale right now.",
              {"name": _STOCK["name"]}),
 )
-STOCK_TEMPLATES = {"available": "inform.item_available", "unavailable": "inform.item_unavailable",
+STOCK_TEMPLATES = {"available": "inform.item_available", "available_from": "inform.item_available_from",
+                   "unavailable": "inform.item_unavailable",
                    "not_for_sale": "inform.item_not_for_sale"}
 
 
