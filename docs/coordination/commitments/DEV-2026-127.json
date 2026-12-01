@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-127",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "CodeQL derruba PR bom quando o grupo da fila é desmontado",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
