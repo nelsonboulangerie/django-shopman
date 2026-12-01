@@ -123,6 +123,14 @@ class ChannelConfig:
         # primeiro, a Concierge promete a resposta ao cliente e o cartão sobe a
         # urgente; no segundo, sem resposta, a conversa vai para a equipe. Vale o do
         # canal da Concierge (``whatsapp``) ou o de ``Shop.defaults``.
+        concierge_handoff_escalate_minutes: int = 10
+        concierge_handoff_return_minutes: int = 120
+        # Conversa da Concierge com a equipe (handoff), em minutos de loja aberta (dono,
+        # 24/11/2026: "X 10 min · Y 2 h (no horário da loja)", #3583). O primeiro: o
+        # cliente escreveu e ninguém da equipe pegou o cartão no sino; o aviso vai também
+        # ao bolso do dono (Web Push). O segundo: sem nenhuma atividade da equipe, a
+        # conversa volta sozinha à Concierge, com nota no histórico. Atividade da equipe é
+        # o cartão reconhecido ou resolvido: o Live Chat do provedor não chega aqui (D6).
 
         def acceptance_timeout_minutes(self, *, long_deadline: bool) -> int:
             """O prazo de aceite do pedido: o longo quando ninguém espera a resposta na hora.
@@ -663,6 +671,15 @@ class ChannelConfig:
         if nudge >= handoff:
             raise ValueError(
                 "confirmation.concierge_verify_nudge_minutes deve ser menor que concierge_verify_handoff_minutes"
+            )
+        escalate = self.confirmation.concierge_handoff_escalate_minutes
+        give_back = self.confirmation.concierge_handoff_return_minutes
+        for label, value in (("escalate", escalate), ("return", give_back)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"confirmation.concierge_handoff_{label}_minutes deve ser um inteiro maior que zero")
+        if escalate >= give_back:
+            raise ValueError(
+                "confirmation.concierge_handoff_escalate_minutes deve ser menor que concierge_handoff_return_minutes"
             )
         cap = self.pricing.concierge_discount_max_percent
         if isinstance(cap, bool) or not isinstance(cap, (int, float)) or not 0 <= cap <= 100:
