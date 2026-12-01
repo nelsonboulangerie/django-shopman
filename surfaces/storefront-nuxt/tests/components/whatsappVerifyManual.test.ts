@@ -149,4 +149,18 @@ describe('WhatsappVerifyPanel — envio manual', () => {
     await panel.find('button').trigger('click')
     expect(wrapper.emitted('useSms')).toHaveLength(1)
   })
+
+  it('no celular o botão abre o app na MESMA aba; no computador, o wa.me numa aba nova (DEV-2026-120)', async () => {
+    const phone = await mountSuspended(WhatsappVerifyPanel, {
+      props: { ...base, waiting: false, appLink: 'whatsapp://send?phone=554333231997&text=x' },
+    })
+    const open = phone.find('[data-login-whatsapp-open] a')
+    expect(open.attributes('href')).toBe('whatsapp://send?phone=554333231997&text=x')
+    expect(open.attributes('target')).toBeUndefined()
+
+    const computer = await mountSuspended(WhatsappVerifyPanel, { props: { ...base, waiting: false } })
+    const web = computer.find('[data-login-whatsapp-open] a')
+    expect(web.attributes('href')).toBe('https://wa.me/x')
+    expect(web.attributes('target')).toBe('_blank')
+  })
 })

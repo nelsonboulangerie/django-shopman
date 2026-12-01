@@ -129,6 +129,29 @@ def test_start_on_a_computer_keeps_the_origin_and_names_the_browser():
     assert state == {"origin_label": "Chrome / Windows"}
     assert body["return_mode"] == "other_device"
     assert body["return_button"] == "Liberar o Chrome"
+    # No computador o WhatsApp abre pelo wa.me (WhatsApp Web ou o app do computador).
+    assert body["app_link"] == ""
+
+
+IPHONE_SAFARI = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+)
+
+
+@override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS)
+def test_start_on_a_phone_opens_the_app_without_leaving_the_tab():
+    # DEV-2026-120: o wa.me abria noutra aba do Safari (no app instalado, numa folha por
+    # cima da loja), e era ELA que aparecia na volta do WhatsApp; a aba de /entrar, que
+    # entra sozinha, ficava escondida atrás. No celular o botão abre o app direto.
+    client = Client(HTTP_USER_AGENT=IPHONE_SAFARI)
+    body = _post_json(client, "/api/v1/auth/whatsapp/start/", {}).json()
+    assert body["return_mode"] == "same_device"
+    assert body["app_link"].startswith("whatsapp://send?phone=554333231997&text=")
+    assert "Quero%20entrar%20no%20site" in body["app_link"]
+    assert body["code"] in body["app_link"]
+    # O wa.me continua: é o plano B de quem não tem o app.
+    assert "wa.me/554333231997" in body["deep_link"]
 
 
 @override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS)

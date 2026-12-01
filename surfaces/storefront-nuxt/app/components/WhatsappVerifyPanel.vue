@@ -17,6 +17,7 @@ import type { WhatsappReturnState } from '~/composables/useWhatsappReturn'
 // Copy vem por props (configurável no Admin via OMOTENASHI_DEFAULTS).
 const props = withDefaults(defineProps<{
   deepLink?: string
+  appLink?: string
   code?: string
   message?: string
   waNumber?: string
@@ -38,6 +39,7 @@ const props = withDefaults(defineProps<{
   manualIntro?: string
 }>(), {
   deepLink: '',
+  appLink: '',
   code: '',
   message: '',
   waNumber: '',
@@ -66,6 +68,12 @@ const emit = defineEmits<{ regenerate: [], used: [], check: [], useSms: [] }>()
 const codeCopied = ref(false)
 const isStarting = computed(() => props.status === 'idle' || props.status === 'loading')
 const canOpenWhatsApp = computed(() => !!props.deepLink)
+// No celular o botão abre o APP (`whatsapp://`), na mesma aba: o `wa.me` com
+// `target=_blank` abria outra aba (no app instalado, uma folha do Safari por cima da loja),
+// e era ELA que aparecia na volta do WhatsApp, com esta tela, a que entra sozinha,
+// escondida atrás (DEV-2026-120). No computador segue o `wa.me` numa aba nova.
+const openHref = computed(() => props.appLink || props.deepLink || undefined)
+const openTarget = computed(() => props.appLink ? undefined : '_blank')
 const ctaText = computed(() => canOpenWhatsApp.value ? props.ctaLabel : 'Gerando link')
 const isWaiting = computed(() => props.waiting || ['waiting', 'slow', 'offline-or-error'].includes(props.returnState))
 // A mensagem chegou e falta o toque em "Liberar o Chrome" (só no computador): a tela diz
@@ -187,8 +195,8 @@ async function copyMessage () {
         </li>
       </ol>
       <UiButton
-        :href="deepLink || undefined"
-        target="_blank"
+        :href="openHref"
+        :target="openTarget"
         rel="noopener"
         size="lg"
         icon="lucide:message-circle"
@@ -262,8 +270,8 @@ async function copyMessage () {
         </div>
         <div class="flex flex-wrap items-center gap-x-4">
           <UiButton
-            :href="deepLink || undefined"
-            target="_blank"
+            :href="openHref"
+            :target="openTarget"
             rel="noopener"
             variant="link"
             size="sm"

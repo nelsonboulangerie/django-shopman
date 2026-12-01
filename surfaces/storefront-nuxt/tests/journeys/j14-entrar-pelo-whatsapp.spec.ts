@@ -89,7 +89,14 @@ async function goesToSignInFromBag (page: Page, testInfo: TestInfo, replyButton:
   await expect(steps.nth(2)).toContainText(replyButton)
   // UM botão, e ele só vale quando o link da mensagem está pronto.
   const open = panel.getByRole('link', { name: 'Abrir o WhatsApp' })
-  await expect(open).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=/)
+  if (isPhoneProject(testInfo)) {
+    // No celular o botão abre o APP, na mesma aba (DEV-2026-120): o wa.me abria outra aba
+    // do Safari, e era ela que aparecia na volta, com esta escondida atrás.
+    await expect(open).toHaveAttribute('href', /^whatsapp:\/\/send\?phone=\d+&text=/)
+    await expect(open).not.toHaveAttribute('target', /.+/)
+  } else {
+    await expect(open).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=/)
+  }
   await expect(panel.getByRole('link')).toHaveCount(1)
   await expect(panel.getByRole('button')).toHaveCount(0)
   // O SMS fica como alternativa discreta, fora do painel.
@@ -108,14 +115,37 @@ async function opensWhatsapp (page: Page, testInfo: TestInfo): Promise<string> {
   })
   const panel = page.locator('[data-login-whatsapp-open]')
   const href = await panel.getByRole('link', { name: 'Abrir o WhatsApp' }).getAttribute('href')
-  const popup = page.waitForEvent('popup')
-  await panel.getByRole('link', { name: 'Abrir o WhatsApp' }).click()
-  const whatsapp = await popup
-  await expect.poll(() => opened.length, { message: 'o toque abriu o link do WhatsApp' }).toBeGreaterThan(0)
-  expect(opened[0]).toBe(href)
-  await whatsapp.close()
-  await page.bringToFront()
+  if (isPhoneProject(testInfo)) {
+    // O endereço do app não tem página para interceptar: o toque é contido aqui, e o que
+    // importa é que a loja continua NESTA aba, sem abrir outra (DEV-2026-120).
+    const before = page.url()
+    await page.evaluate(() => {
+      document.addEventListener('click', (event) => {
+        const link = (event.target as Element | null)?.closest?.('a[href^="whatsapp:"]')
+        if (link) {
+          event.preventDefault()
+          ;(window as unknown as { __whatsappOpened?: string }).__whatsappOpened = link.getAttribute('href') ?? ''
+        }
+      }, { capture: true })
+    })
+    let popups = 0
+    page.context().on('page', () => { popups += 1 })
+    await panel.getByRole('link', { name: 'Abrir o WhatsApp' }).click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __whatsappOpened?: string }).__whatsappOpened ?? ''), { message: 'o toque abriu o app do WhatsApp' }).toBe(href)
+    expect(popups, 'nenhuma aba nova').toBe(0)
+    expect(page.url()).toBe(before)
+    opened.push(href ?? '')
+  } else {
+    const popup = page.waitForEvent('popup')
+    await panel.getByRole('link', { name: 'Abrir o WhatsApp' }).click()
+    const whatsapp = await popup
+    await expect.poll(() => opened.length, { message: 'o toque abriu o link do WhatsApp' }).toBeGreaterThan(0)
+    expect(opened[0]).toBe(href)
+    await whatsapp.close()
+    await page.bringToFront()
+  }
 
+  // `new URL` lê o `text` tanto do wa.me quanto do `whatsapp://send`.
   const message = new URL(opened[0]!).searchParams.get('text') ?? ''
   // Uma frase que a pessoa mandaria por conta própria, com a referência no fim.
   expect(message).toMatch(/^Olá! Quero entrar no site da .+ \(ref\. NB-\w+\)$/)

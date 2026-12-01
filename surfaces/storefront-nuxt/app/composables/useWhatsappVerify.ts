@@ -5,6 +5,9 @@ interface StartResponse {
   code: string
   message?: string
   deep_link: string
+  /** Celular: o envio direto pelo app (`whatsapp://`), que não tira esta aba do lugar.
+   *  Vazio no computador (DEV-2026-120). */
+  app_link?: string
   wa_number: string
   has_context?: boolean
   has_cart_context?: boolean
@@ -63,6 +66,7 @@ export function useWhatsappVerify () {
   const code = ref('')
   const message = ref('')
   const deepLink = ref('')
+  const appLink = ref('')
   const waNumber = ref('')
   const hasCartContext = ref(false)
   const returnMode = ref<WhatsappReturnMode>('same_device')
@@ -78,6 +82,7 @@ export function useWhatsappVerify () {
       code.value = stored.code
       message.value = stored.message || (stored.code ? `#menu ${stored.code}` : '')
       deepLink.value = stored.deep_link
+      appLink.value = stored.app_link || ''
       waNumber.value = stored.wa_number
       hasCartContext.value = Boolean(stored.has_cart_context || stored.has_context)
       returnMode.value = stored.return_mode || 'same_device'
@@ -90,6 +95,7 @@ export function useWhatsappVerify () {
     code.value = ''
     message.value = ''
     deepLink.value = ''
+    appLink.value = ''
     waNumber.value = ''
     hasCartContext.value = false
     returnMode.value = 'same_device'
@@ -123,6 +129,7 @@ export function useWhatsappVerify () {
       code.value = res.code
       message.value = res.message || (res.code ? `#menu ${res.code}` : '')
       deepLink.value = res.deep_link
+      appLink.value = res.app_link || ''
       waNumber.value = res.wa_number
       returnMode.value = res.return_mode || 'same_device'
       returnButton.value = res.return_button || ''
@@ -136,5 +143,5 @@ export function useWhatsappVerify () {
     }
   }
 
-  return { code, message, deepLink, waNumber, hasCartContext, returnMode, returnButton, status, start, clear }
+  return { code, message, deepLink, appLink, waNumber, hasCartContext, returnMode, returnButton, status, start, clear }
 }

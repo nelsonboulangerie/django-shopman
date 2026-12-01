@@ -112,6 +112,18 @@ def _access_deep_link(code: str, number: str) -> str:
     return f"https://wa.me/{number}?text={query}"
 
 
+def _access_app_link(code: str, number: str) -> str:
+    """O mesmo envio, direto pelo app do WhatsApp (celular, DEV-2026-120).
+
+    O ``wa.me`` é página: aberto do celular, o Safari o abre numa aba nova (no app
+    instalado, numa folha por cima da loja), e é ELA que aparece quando a pessoa volta do
+    WhatsApp. A aba de /entrar, que é quem entra sozinha, fica escondida atrás. O endereço
+    do app abre o WhatsApp sem a página sair do lugar.
+    """
+    query = urllib.parse.quote(_access_message_text(code))
+    return f"whatsapp://send?phone={number}&text={query}"
+
+
 def start_access_link(
     *, cart_session_key: str = "", next_path: str = "", origin: str = "", origin_label: str = "",
     from_phone: bool = True, return_via: str = "",
@@ -176,6 +188,9 @@ def start_access_link(
         "code": code,
         "message": _access_message_text(code),
         "deep_link": _access_deep_link(code, number),
+        # No celular o botão abre o app por este, sem trocar de aba; o ``deep_link`` fica
+        # como plano B (sem WhatsApp instalado) e para o computador.
+        "app_link": _access_app_link(code, number) if from_phone else "",
         "wa_number": number,
         "has_context": has_cart_context,
         "has_cart_context": has_cart_context,

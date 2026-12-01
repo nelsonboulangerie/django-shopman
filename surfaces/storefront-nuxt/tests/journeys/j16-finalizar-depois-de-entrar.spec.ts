@@ -53,19 +53,24 @@ async function finalizeAsksToSignIn (page: Page, testInfo: TestInfo) {
 /** Toca em "Abrir o WhatsApp"; o WhatsApp não abre de verdade, a mensagem pronta é lida do
  *  link. A aba passa a esperar a mensagem. */
 async function sendsTheReadyMessage (page: Page): Promise<string> {
-  const opened: string[] = []
-  await page.context().route(/^https:\/\/(wa\.me|api\.whatsapp\.com)\//, async (route) => {
-    opened.push(route.request().url())
-    await route.abort()
+  // No celular o botão abre o app do WhatsApp na mesma aba (DEV-2026-120): o endereço
+  // `whatsapp://` não tem página para interceptar, então o toque é contido aqui.
+  await page.evaluate(() => {
+    document.addEventListener('click', (event) => {
+      const link = (event.target as Element | null)?.closest?.('a[href^="whatsapp:"]')
+      if (link) {
+        event.preventDefault()
+        ;(window as unknown as { __whatsappOpened?: string }).__whatsappOpened = link.getAttribute('href') ?? ''
+      }
+    }, { capture: true })
   })
   const panel = page.locator('[data-login-whatsapp-open]')
-  const popup = page.waitForEvent('popup')
   await panel.getByRole('link', { name: 'Abrir o WhatsApp' }).click()
-  await (await popup).close()
-  await page.bringToFront()
-  await expect.poll(() => opened.length).toBeGreaterThan(0)
+  const openedHref = () => page.evaluate(() => (window as unknown as { __whatsappOpened?: string }).__whatsappOpened ?? '')
+  await expect.poll(openedHref).toMatch(/^whatsapp:\/\/send\?/)
+  const opened = await openedHref()
   await expect(page.locator('[data-login-whatsapp-waiting]')).toBeVisible()
-  return new URL(opened[0]!).searchParams.get('text') ?? ''
+  return new URL(opened).searchParams.get('text') ?? ''
 }
 
 interface AccessLinkCreated { access_url: string, handoff_expired: boolean, has_cart_context: boolean }

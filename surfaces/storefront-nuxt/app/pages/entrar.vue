@@ -35,6 +35,7 @@ const {
   code: waCode,
   message: waMessage,
   deepLink: waDeepLink,
+  appLink: waAppLink,
   waNumber: waNumber,
   status: waStatus,
   returnMode: waReturnMode,
@@ -736,6 +737,7 @@ useSeoMeta({
                a mesma área vira a espera, e o plano B (envio manual) mora lá. -->
           <WhatsappVerifyPanel
             :deep-link="waDeepLink"
+            :app-link="waAppLink"
             :code="waCode"
             :message="waMessage"
             :wa-number="waNumber"

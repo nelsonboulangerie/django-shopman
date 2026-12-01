@@ -19,9 +19,10 @@ Quem não usa WhatsApp cai no **fallback SMS** (Comtele), o fluxo OTP clássico
 ## Fluxo
 
 ```
-1. Site → POST /api/v1/auth/whatsapp/start/         → { code: "NB-XxXx", deep_link, wa_number }
+1. Site → POST /api/v1/auth/whatsapp/start/         → { code: "NB-XxXx", deep_link, app_link, wa_number }
    (guarda {cart_session_key, next} sob o código, no cache, uso único, TTL 10 min)
-2. Cliente toca "Abrir o WhatsApp" → wa.me abre `#menu NB-XxXx` → envia
+2. Cliente toca "Abrir o WhatsApp" → no celular, `whatsapp://send` (app_link) na MESMA aba;
+   no computador, wa.me numa aba nova → a mensagem pronta com `NB-XxXx` → envia
 3. ManyChat (Flow) → POST /api/auth/access/create/  (S2S, API key)
    body: { customer_id/subscriber, access_code: "<a mensagem inteira>", next: "/menu" }
    → o create extrai o NB-XxXx, resolve o contexto e dobra na metadata do token
@@ -417,8 +418,11 @@ POST /api/v1/auth/verify-code/   { "phone": "+55...", "code": "123456" }
 Uma tela só (`app/pages/entrar.vue`), WhatsApp como caminho primário:
 
 - **`app/components/WhatsappVerifyPanel.vue`** — antes do toque: a explicação
-  (`LOGIN_WA_WHY`), três passos (`LOGIN_WA_STEPS`) e um botão (deep link `wa.me`
-  pré-aquecido). Depois do toque: a espera (`LOGIN_WA_WAITING`) e, só aí, o plano B —
+  (`LOGIN_WA_WHY`), três passos (`LOGIN_WA_STEPS`) e um botão pré-aquecido. No celular
+  ele abre o app (`app_link`, `whatsapp://send`) sem sair da aba: com o `wa.me` em aba nova,
+  a volta do WhatsApp caía na aba do wa.me (no app instalado, numa folha do Safari por cima
+  da loja), e a aba de /entrar, que entra sozinha, ficava escondida (DEV-2026-120). No
+  computador, o `wa.me` numa aba nova. Depois do toque: a espera (`LOGIN_WA_WAITING`) e, só aí, o plano B —
   envio manual (mensagem + copiar + abrir de novo). O SMS é um link discreto abaixo.
 - **`app/composables/useWhatsappVerify.ts`** — `start(next)` leve: devolve
   `{code, deepLink, waNumber, status}` e preserva a mensagem preparada durante a
