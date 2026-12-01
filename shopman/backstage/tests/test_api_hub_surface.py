@@ -90,8 +90,16 @@ def test_hub_superuser_sees_all_tiles(client, db):
     # Contrato do tile.
     for tile in hub["tiles"]:
         assert set(tile) == {
-            "ref", "label", "description", "icon", "url", "kind", "status_attention", "attention_count",
-            "status_summary", "status_positive",
+            "ref",
+            "label",
+            "description",
+            "icon",
+            "url",
+            "kind",
+            "status_attention",
+            "attention_count",
+            "status_summary",
+            "status_positive",
         }
         assert tile["label"] and tile["url"]
 
@@ -124,9 +132,7 @@ def test_catalog_operator_sees_gestor_tile_without_receiving_order_or_customer_g
 
 
 @pytest.mark.django_db
-@override_settings(
-    SHOPMAN_SURFACE_URLS={k: v for k, v in SURFACE_URLS.items() if k != "marketing"}
-)
+@override_settings(SHOPMAN_SURFACE_URLS={k: v for k, v in SURFACE_URLS.items() if k != "marketing"})
 def test_hub_hides_surface_without_url(client, db):
     """Superfície sem URL configurada some do launcher — nunca link morto nem
     fallback 127.0.0.1 fora de DEBUG (foi o bug do tile Marketing no staging)."""
@@ -146,10 +152,7 @@ def test_hub_debug_falls_back_to_dev_urls(client, db):
     """Em DEBUG (dev local sem env), o launcher usa os defaults 127.0.0.1:PORT."""
     admin = User.objects.create_superuser("hub-debug", "a@b.c", "pw")
     client.force_login(admin)
-    by_ref = {
-        tile["ref"]: tile
-        for tile in client.get(reverse("api-backstage-hub")).json()["hub"]["tiles"]
-    }
+    by_ref = {tile["ref"]: tile for tile in client.get(reverse("api-backstage-hub")).json()["hub"]["tiles"]}
     assert by_ref["marketing"]["url"] == "http://127.0.0.1:3006/"
     assert by_ref["bi"]["url"] == "http://127.0.0.1:3007/"
     assert by_ref["purchase"]["url"] == "http://127.0.0.1:3008/"
@@ -285,3 +288,43 @@ def test_hoje_uma_fonte_que_quebra_nao_derruba_a_central(client, db, monkeypatch
     response = client.get(reverse("api-backstage-hub"))
     assert response.status_code == 200
     assert "store" not in {line["key"] for line in response.json()["hub"]["today"]}
+
+
+def _shop_with_calendar(closed_dates):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from shopman.shop.models import Shop
+
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    week = {
+        day: {"open": "07:00", "close": "19:00"}
+        for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    }
+    shop = Shop.objects.first() or Shop.objects.create(name="Casa")
+    shop.opening_hours = week
+    shop.defaults = {"closed_dates": [dict(entry, date=tomorrow.isoformat()) for entry in closed_dates]}
+    shop.save()
+    return shop
+
+
+@pytest.mark.django_db
+def test_hoje_nao_anuncia_o_dia_comum(client, db):
+    _shop_with_calendar([])
+    staff = User.objects.create_user("hub-hoje-comum", password="pw", is_staff=True)
+    assert "next_day" not in _today(client, staff)
+
+
+@pytest.mark.django_db
+def test_hoje_anuncia_amanha_fechado_pelo_calendario(client, db):
+    _shop_with_calendar([{"label": "Feriado municipal"}])
+    staff = User.objects.create_user("hub-hoje-feriado", password="pw", is_staff=True)
+    assert _today(client, staff)["next_day"]["text"] == "Amanhã, Feriado municipal: fechado"
+
+
+@pytest.mark.django_db
+def test_hoje_anuncia_amanha_com_horario_especial(client, db):
+    _shop_with_calendar([{"closed": False, "open": "09:00", "close": "13:00"}])
+    staff = User.objects.create_user("hub-hoje-especial", password="pw", is_staff=True)
+    assert _today(client, staff)["next_day"]["text"] == "Amanhã, horário especial: das 9h às 13h"

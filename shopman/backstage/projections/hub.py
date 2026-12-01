@@ -151,7 +151,9 @@ class _AppSpec:
 _REGISTRY: tuple[_AppSpec, ...] = (
     _AppSpec("pos", "PDV", "Vender no balcão", "shopping-basket", "launch", can_operate_pos),
     _AppSpec("kds", "Cozinha", "Preparo e saída", "chef-hat", "launch", can_operate_kds),
-    _AppSpec("gestor", "Gestor de pedidos", "Fila e acompanhamento", "square-kanban", "launch", can_access_gestor, "Gestor"),
+    _AppSpec(
+        "gestor", "Gestor de pedidos", "Fila e acompanhamento", "square-kanban", "launch", can_access_gestor, "Gestor"
+    ),
     # ⚠️ `can_operate_production`, e NÃO `can_access_production`: o tile tem de
     # perguntar a MESMA coisa que o app pergunta na porta. O `can_access_production`
     # exige `shop.manage_production` ou alguma permissão de COLUNA FINA do console
@@ -286,7 +288,7 @@ def _today(user) -> tuple[HubTodayLine, ...]:
 
 
 def _today_store(user) -> HubTodayLine | None:
-    """"Loja aberta até 19h" ou "Loja fechada, abre amanhã às 7h", pelo calendário vivo."""
+    """ "Loja aberta até 19h" ou "Loja fechada, abre amanhã às 7h", pelo calendário vivo."""
     from shopman.utils.formatting import format_clock
 
     from shopman.shop.services.business_calendar import current_business_state, format_next_opening
@@ -308,29 +310,39 @@ def _today_cash(user) -> HubTodayLine | None:
 
 
 def _today_next_day(user) -> HubTodayLine | None:
-    """O próximo dia: o fechamento cadastrado que vem pela frente ou, sem ele, o horário de amanhã."""
+    """O próximo dia, só quando ele foge do normal (dono, 01/12/2026: o padrão não se anuncia).
+
+    Amanhã fechado pelo calendário ("Amanhã, Feriado municipal: fechado"), amanhã com horário
+    especial ("Amanhã, horário especial: das 9h às 13h") ou um fechamento cadastrado nos
+    próximos dias ("Não abrimos de 24/12 a 26/12 (Férias coletivas)."). Dia comum, e o dia
+    fechado de toda semana, não aparecem.
+    """
     from datetime import timedelta
 
     from django.utils import timezone
     from shopman.utils.formatting import format_clock
 
     from shopman.shop.services.business_calendar import (
+        DAY_ORDER,
+        calendar_closure_on,
         closure_notice,
         has_regular_hours,
         selling_hours_for,
         shop_timezone,
+        weekly_windows,
     )
 
-    notice = closure_notice()
-    if notice:
-        return HubTodayLine("next_day", notice)
-    if not has_regular_hours():
-        return None
     tomorrow = timezone.localtime(timezone.now(), shop_timezone()).date() + timedelta(days=1)
-    hours = selling_hours_for(tomorrow)
-    if not hours:
-        return HubTodayLine("next_day", "Amanhã a loja não abre")
-    return HubTodayLine("next_day", f"Amanhã, das {format_clock(hours[0])} às {format_clock(hours[1])}")
+    closed, label = calendar_closure_on(tomorrow)
+    if closed:
+        return HubTodayLine("next_day", f"Amanhã, {label}: fechado" if label else "Amanhã: fechado")
+    if has_regular_hours():
+        hours = selling_hours_for(tomorrow)
+        if hours and hours != weekly_windows().get(DAY_ORDER[tomorrow.weekday()]):
+            opens, closes = format_clock(hours[0]), format_clock(hours[1])
+            return HubTodayLine("next_day", f"Amanhã, horário especial: das {opens} às {closes}")
+    notice = closure_notice()
+    return HubTodayLine("next_day", notice) if notice else None
 
 
 #: Os prefixos das permissões de modelo que põem algo no índice do Admin. Permissão de

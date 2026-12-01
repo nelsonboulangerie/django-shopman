@@ -105,6 +105,8 @@ existe sem número. Travas: `shopman/backstage/tests/test_hub_queue.py`
   `tone` `positive` leva o ponto verde). Loja e próximo dia saem do calendário vivo
   (`business_calendar`); o caixa, da mesma leitura do bloco do PDV (`cash_desk_line`), só
   para quem opera o PDV. Nunca valor em reais. Fonte que falha some da faixa.
+  `next_day` só aparece quando o próximo dia foge do normal (fechado pelo calendário,
+  horário especial, fechamento cadastrado nos próximos dias); o padrão não se anuncia.
 - `settings_url`: onde abre "Configurações" no pé da barra lateral. O Admin até o
   `/config` (ADR-052 §7, #3798), só para quem tem ficha de modelo no Admin; vazio, a
   entrada não aparece.
