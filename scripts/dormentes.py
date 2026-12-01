@@ -210,10 +210,10 @@ def _estado_worktree(b: dict) -> dict:
     if True:
         path = Path(b["worktree"])
         branch = b["branch"].removeprefix("refs/heads/")
-        dirty = [l for l in _run(["git", "status", "--porcelain"], cwd=path).splitlines() if not NOISE.match(l)]
+        dirty = [linha for linha in _run(["git", "status", "--porcelain"], cwd=path).splitlines() if not NOISE.match(linha)]
         mtime = None
-        for l in dirty:
-            arq = path / l[3:].split(" -> ")[-1].strip('"')
+        for linha in dirty:
+            arq = path / linha[3:].split(" -> ")[-1].strip('"')
             try:
                 m = dt.datetime.fromtimestamp(arq.stat().st_mtime, dt.UTC)
             except OSError:
