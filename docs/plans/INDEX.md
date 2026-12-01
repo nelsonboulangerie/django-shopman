@@ -176,6 +176,8 @@
 
 ## shopman-central/
 
+- [`shopman-central/ENSAIO-FISICO.md`](shopman-central/ENSAIO-FISICO.md)
+- [`shopman-central/MIGRACAO.md`](shopman-central/MIGRACAO.md)
 - [`shopman-central/PROMPT.md`](shopman-central/PROMPT.md)
 - [`shopman-central/Shopman-enderecos-e-identidade.md`](shopman-central/Shopman-enderecos-e-identidade.md)
 
