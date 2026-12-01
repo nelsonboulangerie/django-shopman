@@ -21,6 +21,15 @@
 > **Precedência.** Onde este documento e a v1 divergirem, vale este. Onde este e os documentos
 > externos divergirem, vale este, e a seção 14 registra a divergência.
 >
+> **Superada em um ponto pela palavra do dono** ([D-043](../coordination/DECISIONS.md), 30/11/2026:
+> "a regra de hoje vale sobre a v2!"). Item indisponível diz "indisponível" (sem motivo) e
+> oferece **uma** alternativa relevante, da mesma função, pelo movimento `recommend`; sem
+> alternativa relevante, só "indisponível". Isso substitui a ressalva do X5 (11.5) de que
+> "para o cliente é só Indisponível" e tira o substituto da lista de experimentos: é o
+> comportamento padrão. Pela [D-046](../coordination/DECISIONS.md), o X4 ("oferecer para separar")
+> também vira padrão: "tem X?" com X à venda confirma e oferece o próximo passo natural
+> (quantos, ou reservar).
+>
 > **Níveis de evidência**, marcados ao longo do texto:
 > **[E]** conhecimento científico estabelecido · **[I]** técnica comprovada na indústria ·
 > **[P]** abordagem emergente e promissora · **[H]** hipótese ainda não validada ·
@@ -1345,8 +1354,8 @@ sendo a verdade do negócio; o framework guarda referência e evidência.
 | **X1** | **Decisão em sombra.** Em cada turno, gravar snapshot, candidatas, bloqueios, plano e seleção; juntar com pedidos do cliente em 24 horas e 7 dias | Não | Linhas de base reais (conversa → pedido, recontato, transferência) e se o contrato da cintura basta | Sem modelo |
 | **X2** | **Calibração do leitor** nos 221 + 47 casos: diagrama de confiabilidade, conjunto conforme, e a regra de 4.2 avaliada offline contra o limiar fixo | Não | H3 em versão offline; se a confiança do leitor serve para decidir | Chamada paga: pede a palavra do dono |
 | **X3** | **Compromissos** sobre o "vou verificar" (WP-05): toda promessa com dono, prazo e desfecho | Indiretamente | Integridade de compromissos como métrica; base de H7 | Sem modelo |
-| **X4** | **Primeiro movimento aprendível: oferecer para separar** quando o cliente pergunta disponibilidade com quantidade ("teria 2 pães rústicos pra hoje?"). A/A primeiro; depois sorteio registrado entre "só responde" e "responde e oferece" | Sim | O mecanismo inteiro de D5 e D6 num caso de risco baixo. Com o volume atual só detecta efeito grande (7.1): serve para validar a máquina, não para concluir | Sem modelo |
-| **X5** | **Substituto na indisponibilidade**: sugerir um substituto ranqueado por aderência, disponibilidade e margem líquida do preço-sombra (a regra "para o cliente é só Indisponível" continua valendo) | Sim | H4; a ponte com Stockman e Craftsman | Sem modelo |
+| **X4** | **Primeiro movimento aprendível: oferecer para separar** (superado pela D-046: é o padrão) quando o cliente pergunta disponibilidade com quantidade ("teria 2 pães rústicos pra hoje?"). A/A primeiro; depois sorteio registrado entre "só responde" e "responde e oferece" | Sim | O mecanismo inteiro de D5 e D6 num caso de risco baixo. Com o volume atual só detecta efeito grande (7.1): serve para validar a máquina, não para concluir | Sem modelo |
+| **X5** | **Substituto na indisponibilidade**: sugerir um substituto ranqueado por aderência, disponibilidade e margem líquida do preço-sombra (superado pela D-043: o substituto relevante é o padrão, não experimento) | Sim | H4; a ponte com Stockman e Craftsman | Sem modelo |
 | **X6** | **Controle permanente** de 10% quando houver iniciativa comercial ligada | Não | O valor incremental do conjunto | |
 
 X1 é o primeiro passo recomendado no lado da Nice: não muda nada para o cliente, não gasta
