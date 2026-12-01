@@ -84,30 +84,49 @@ liberação mora sob a sessão de origem. O risco que sobra é o golpe da "mensa
 encomendada" (alguém convence a vítima a enviar a mensagem com o código DELE); a defesa
 escolhida pelo dono é avisar e deixar derrubar, sem toque extra para quem é honesto.
 
-### O botão de volta: celular e computador (23/10/2026, escada sem fricção)
+### A volta: celular e computador (23/10/2026; celular refeito em 30/11, DEV-2026-112)
 
-Decisão do dono (`docs/plans/COORDENACAO-GO-LIVE.md` §6): a resposta do WhatsApp traz o
-botão de volta, e ONDE a entrada acontece depende de onde o login começou
-(`access.site_origin_is_phone`, pelo agente de usuário; desconhecido conta como celular).
+O `/start` guarda sempre a origem (impressão digital da sessão) e o rótulo ("Safari /
+iPhone", "Chrome / iPhone", "Chrome / Windows", "app da loja / iPhone" quando a tela diz
+que está instalada). Quando a mensagem chega, o create deixa a liberação esperando por
+aquela sessão, e só ela a encontra pelo `claim`. A mensagem nunca leva o link de entrada.
 
 ```
-CELULAR  /start não guarda origem (estado `site_return: "phone"`). A mensagem é a
-         `access_link` com o botão "Voltar à loja" (o access link): a entrada acontece
-         no navegador que o botão abrir e NUNCA é liberada para outra aba. Se for o
-         mesmo navegador da aba que esperava, o `claim` dela percebe pelo cookie
-         (sessão autenticada com identidade forte → `done`).
-COMPUTADOR /start guarda a origem e o rótulo ("Chrome / Windows"). O create deixa a
-         liberação esperando como antes, mas o `claim` só a entrega depois do toque no
-         botão da mensagem, que NOMEIA o que libera: "Liberar o Chrome" (o WhatsApp
-         corta rótulo de botão em 20 caracteres; o corpo diz "com o Chrome no
-         Windows"). O botão abre `/liberar-acesso#<ref>` → `POST
-         /api/v1/auth/whatsapp/release/`; a referência de liberar é separada da de
-         encerrar. O "Não foi você?" continua na bolha de cima e derruba tudo.
+CELULAR    A MENSAGEM QUE CHEGA É A PROVA (dono, 30/11): o handler confirma a liberação na
+           chegada (`access.confirm_on_arrival`), e a aba de origem entra quando a pessoa
+           volta a ela (`visibilitychange`/`pageshow`/`focus` → `claim`; visível, poll com
+           recuo). A resposta é `access_link_site_phone`: "Volte à loja, você já entrou."
+           O botão "Voltar à loja" é conforto: abre `/liberar-acesso#<ref>`, que NÃO cria
+           sessão no navegador do WhatsApp e devolve a pessoa ao navegador de origem pelo
+           `return_via` guardado no start:
+             ios_safari     x-safari-https://<host>/entrar (iOS 17+)
+             ios_chrome     googlechromes://<host>/entrar
+             android_chrome intent://<host>/entrar#Intent;scheme=https;package=com.android.chrome;…
+             installed_app  nenhum endereço abre o app instalado do iPhone: só a linha
+                            "Volte ao app da loja, você já entrou."
+           A página tenta sozinha e deixa UM botão com o nome certo ("Voltar ao Safari").
+           Se a página abriu no MESMO navegador (Chrome do Android em aba própria), ela
+           entra ali mesmo pelo `claim`.
+COMPUTADOR A mensagem chega no celular e a aba está do outro lado da mesa: o botão NOMEIA o
+           que libera ("Liberar o Chrome"; o WhatsApp corta rótulo em 20 caracteres) e só
+           o toque nele solta a aba (`awaiting_release` até lá, #3271).
 ```
 
-O `/start` devolve `return_mode` (`message_button` | `release_this_tab`) e `return_button`
-(o rótulo do botão), e a tela de entrada usa o mesmo nome nos passos e na espera
-(`LOGIN_WA_STEPS`, `LOGIN_WA_WAITING`, `LOGIN_WA_WAITING_PHONE`, com `{button}`).
+Até 30/11 o celular não guardava origem: o botão era o próprio link de entrada e a
+entrada acontecia "no navegador que o botão abrir". No iPhone esse é o navegador embutido
+do WhatsApp, e o Safari ou o app instalado de onde a pessoa saiu nunca entrava. A defesa
+contra a "mensagem encomendada" (alguém convence a vítima a enviar a mensagem com o código
+dele) no celular passa a ser a mesma do aviso: "Encerrar acesso" na bolha de cima, que
+derruba tudo.
+
+O `/start` devolve `return_mode` (`same_device` | `other_device`: a resposta chega neste
+aparelho ou noutro) e `return_button`. A tela usa `LOGIN_WA_STEPS_PHONE` e
+`LOGIN_WA_WAITING_PHONE` no celular ("Volte para esta tela. Ela entra sozinha") e
+`LOGIN_WA_STEPS`/`LOGIN_WA_WAITING` no computador (com `{button}`). A espera mora no
+`localStorage`: o app instalado no iPhone pode ser encerrado enquanto a pessoa está no
+WhatsApp, e ao reabrir com uma espera no prazo ele volta a `/entrar`
+(`plugins/whatsappReturnResume.client.ts`). Reserva para qualquer falha: o código por SMS,
+digitado na própria tela.
 
 `#menu` digitado direto no WhatsApp não tem aba de origem e segue exatamente como antes.
 O checkout e a tela de Segurança (`useWhatsAppConfirm`) usam a mesma volta: a página
@@ -120,8 +139,8 @@ onde a pessoa tocou se confirma sozinha.
 | POST | `/api/v1/auth/whatsapp/start/` | pública (rate-limit 10/min) | Site: gera o código NB + deep link. Body opcional `{"next": "/checkout"}`; a sacola vem da sessão. |
 | POST | `/api/auth/access/create/` | **API key S2S** | ManyChat: gera o access link. Aceita `access_code` (a mensagem inteira; o código é extraído). |
 | POST | `/api/v1/auth/access/` | pública | Exchange do token → sessão logada + adoção de sacola + redirect. |
-| POST | `/api/v1/auth/whatsapp/claim/` | pública (CSRF, 40/min) | A aba de origem entra (`status: done`), espera o toque em "Liberar o Chrome" da resposta, com a mensagem já recebida (`awaiting_release`, só no computador), ou segue esperando a mensagem (`pending`). |
-| POST | `/api/v1/auth/whatsapp/release/` | pública (CSRF, 10/min) | "Liberar o Chrome": `{ref}` deixa a aba do computador entrar. |
+| POST | `/api/v1/auth/whatsapp/claim/` | pública (CSRF, 40/min) | A aba de origem entra (`status: done`), espera o toque em "Liberar o Chrome" com a mensagem já recebida (`awaiting_release`, só no computador), ou segue esperando a mensagem (`pending`). |
+| POST | `/api/v1/auth/whatsapp/release/` | pública (CSRF, 10/min) | O botão da resposta: no computador, `{ref}` deixa a aba de lá entrar; no celular, devolve `return_via` (a aba já entrou com a mensagem). |
 | POST | `/api/v1/auth/whatsapp/revoke/` | pública (CSRF, 10/min) | "Não foi você?": `{ref}` desfaz a entrada liberada pela mensagem. |
 
 O `create` autentica com a `DOORMAN_ACCESS_LINK_API_KEY` (header `Authorization: Bearer

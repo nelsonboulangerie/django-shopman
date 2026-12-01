@@ -365,7 +365,18 @@ de pedido, sacola ou preço mora aqui.
 
 Devolução da equipe à Concierge (OC-13, Etapa III omnicanal, 23/11/2026; `service.return_to_concierge`,
 atrás de `SHOPMAN_CONCIERGE["human_return_enabled"]`): a nota `kind=note` "Voltou para o concierge." tem
-`envelope` = `{version: 3, kind: "returned_from_team", turn_fence, domain, revoked_inbound_ids}`.
+`envelope` = `{version: 3, kind: "returned_from_team", turn_fence, domain, revoked_inbound_ids, reason?}`.
+`reason` só existe quando a volta não foi gesto de ninguém: `team_inactive` (`handoff_deadlines`, #3583) é o
+prazo `confirmation.concierge_handoff_return_minutes` sem atividade da equipe, e o texto da nota diz o prazo.
+
+`Conversation.flags["handoff_team_at"]` (ISO; #3583, `concierge/handoff_deadlines.py`, `TEAM_AT_FLAG`): o último
+Visto ou resolução do cartão `concierge_handoff`, guardado quando a mensagem nova do cliente reabre o cartão (a
+reabertura apaga o Visto). É atividade da equipe para os prazos do handoff; só vale se for posterior ao
+`handoff_at` da conversa, então a de um handoff antigo não conta. Lido por `handoff_deadlines.team_since`.
+O aviso no bolso do dono é o alerta pessoal `concierge_handoff_waiting` (`shop/services/concierge_handoff_alerts.py`;
+categoria `order`, severidade `critical`, para cada superusuário ativo), `source_ref = "conversation:<pk>"` e
+`source_version` = a primeira mensagem do cliente depois da última atividade da equipe: um por espera, o da espera
+nova substitui o anterior, e some quando a conversa sai da equipe ou o cartão é pego depois da mensagem.
 `domain` é o que a Concierge releu na hora: `{session_key, cart: [{sku, qty}], open_order: {ref, status}
 | null, notices: [{order_ref, template, at}]}`, com `notices` = as notas de aviso de pedido
 (`envelope.kind = "order_notice"`, OC-10) gravadas desde que a equipe assumiu (`handoff_at`).
@@ -1716,6 +1727,8 @@ Chave ausente no override = herda. Chave presente (mesmo None) = sobreescreve.
 | `external_sla_minutes` | `int` | `0` | Prazo que o MARKETPLACE impõe para confirmar, contado do `createdAt` dele. Vencido, quem cancela é o marketplace. Gravado no pedido como `ifood.confirm_by` e contado no card. `0` = sem SLA externo (todo canal da casa). iFood: 8 (documentado; medido a 8min10s em 19/09/2026) |
 | `concierge_verify_nudge_minutes` | `int` | `10` | "Vou verificar" da Concierge (WP-05; dono, 16/11/2026: "Sim. Configurável via admin."): o PRIMEIRO prazo, em minutos de loja aberta (`business_calendar.next_operational_deadline`), que a Concierge promete ao cliente ("te respondo por aqui em até 10 minutos"; com a casa fechada, "até amanhã às 7h10") e no qual o cartão `concierge_verify` sobe a urgente e o cliente recebe um aviso (WP-06). Inteiro > 0 e menor que o segundo. Vale o do canal da Concierge (`whatsapp`) ou o de `Shop.defaults` |
 | `concierge_verify_handoff_minutes` | `int` | `30` | O SEGUNDO prazo do "vou verificar", em minutos de loja aberta: sem resposta da equipe até ele, a conversa vai para a equipe (WP-06). É também o teto da promessa: se ele passa da janela de 24 horas do WhatsApp, nada é prometido. Inteiro > 0 e maior que o primeiro |
+| `concierge_handoff_escalate_minutes` | `int` | `10` | Conversa da Concierge com a equipe (handoff; dono, 24/11/2026: "X 10 min · Y 2 h (no horário da loja)", #3583): o cliente escreveu e, em tantos minutos de loja aberta (`business_calendar.next_operational_deadline`), ninguém da equipe reconheceu nem resolveu o cartão `concierge_handoff`. O aviso vai também ao bolso do dono: alerta pessoal `concierge_handoff_waiting` (Web Push crítico) para cada superusuário ativo, um por espera. Conta da primeira mensagem do cliente depois da última atividade da equipe. Inteiro > 0 e menor que o seguinte. Lido por `concierge.handoff_deadlines.sweep` (`maintenance_worker`) |
+| `concierge_handoff_return_minutes` | `int` | `120` | O prazo máximo do handoff sem atividade da equipe, em minutos de loja aberta, contado do maior entre `Conversation.handoff_at` e o último Visto ou resolução do cartão `concierge_handoff`: vencido, a conversa volta sozinha à Concierge pelo mesmo `service.return_to_concierge` do Admin (zera `concierge_handoff` no ManyChat e só grava com o aceite), com a nota `returned_from_team` dizendo o porquê. O que o cliente escreveu antes da volta não é reexecutado. Inteiro > 0 e maior que o anterior |
 
 Lido por: `hooks._on_order_created`, `ConfirmationTimeoutHandler`, `confirmation.py` helpers, `CheckoutView`, `TrackingView`.
 

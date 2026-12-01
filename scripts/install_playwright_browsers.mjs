@@ -17,14 +17,28 @@
 // 2. cada tentativa tem teto; estourou, mata o grupo de processos e tenta de
 //    novo, a partir da segunda com o archive.ubuntu.com à frente do espelho
 //    da Azure (lento não é falha para o apt, ele nunca troca sozinho);
-// 3. os navegadores (CDN do Playwright) com o mesmo teto e nova tentativa.
+// 3. os navegadores (CDN do Playwright) com o mesmo teto e nova tentativa, a
+//    partir da segunda pelo bucket do Google (ver "Chromium sem o CDN" abaixo).
 // Falha gritando depois da última tentativa: o job fica vermelho em minutos,
 // com a causa no log, em vez de cancelado aos 45.
+//
+// Chromium sem o CDN (30/11/2026): o Chromium do Playwright 1.6x é o Chrome for
+// Testing, e o `cdn.playwright.dev/builds/cft/<versão>/<arquivo>` é só um
+// redirecionador (307) para o bucket público do Google, o mesmo arquivo. Nesse
+// dia o redirecionador parou de responder da Ubicloud (onde o cache do workflow
+// nunca acerta: o cache de lá é outro) e a fila inteira parou. O Playwright só
+// tem esse espelho para o Chromium e só aceita trocar o HOST
+// (`PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST`), não o caminho, que no Google é outro.
+// Então, da segunda tentativa em diante, um servidor em 127.0.0.1 faz o mesmo
+// 307 para o Google, e o Playwright segue baixando, extraindo e validando como
+// sempre. `PLAYWRIGHT_CFT_FALLBACK_FIRST=1` começa já pelo Google (CDN fora do ar).
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const withDeps = args.includes("--with-deps");
@@ -37,20 +51,40 @@ const DEB_CACHE = process.env.PLAYWRIGHT_APT_CACHE ?? join(homedir(), ".cache", 
 const APT_ARCHIVES = "/var/cache/apt/archives";
 const APT_MIRRORS = "/etc/apt/apt-mirrors.txt";
 const FALLBACK_MIRROR = "http://archive.ubuntu.com/ubuntu/";
+const CFT_BUCKET = process.env.PLAYWRIGHT_CFT_BUCKET ?? "https://storage.googleapis.com/chrome-for-testing-public";
+const CFT_FALLBACK_FIRST = process.env.PLAYWRIGHT_CFT_FALLBACK_FIRST === "1";
 
 const log = (message) => console.log(`[playwright-install] ${message}`);
+
+// O mesmo 307 do cdn.playwright.dev, para o bucket do Google: /builds/cft/<resto> → <bucket>/<resto>.
+export function cftRedirect(url) {
+  const match = /^\/builds\/cft\/([^?#]+)/.exec(url ?? "");
+  return match ? `${CFT_BUCKET}/${match[1]}` : null;
+}
+
+function startCftRedirector() {
+  return new Promise((resolve, reject) => {
+    const server = createServer((req, res) => {
+      const location = cftRedirect(req.url);
+      res.writeHead(location ? 307 : 404, location ? { Location: location } : {});
+      res.end();
+    });
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
 
 function sh(command) {
   const result = spawnSync("bash", ["-c", command], { stdio: "inherit" });
   return result.status === 0;
 }
 
-function runWithTimeout(command, commandArgs, timeoutMs) {
+function runWithTimeout(command, commandArgs, timeoutMs, env = process.env) {
   return new Promise((resolve) => {
     const started = Date.now();
     // detached: o filho lidera um grupo de processos próprio, e o kill alcança
     // npx → playwright → sudo → apt-get de uma vez.
-    const child = spawn(command, commandArgs, { stdio: "inherit", detached: true });
+    const child = spawn(command, commandArgs, { stdio: "inherit", detached: true, env });
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -103,20 +137,36 @@ async function installSystemDeps() {
 }
 
 async function installBrowsers() {
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    log(`navegadores (${engines.join(", ")}), tentativa ${attempt}/${ATTEMPTS}`);
-    if (await runWithTimeout("npx", ["playwright", "install", ...engines], BROWSER_TIMEOUT_MS)) return true;
+  let redirector = null;
+  try {
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+      const viaGoogle = (CFT_FALLBACK_FIRST || attempt > 1) && !process.env.PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST;
+      let env = process.env;
+      if (viaGoogle) {
+        redirector ??= await startCftRedirector();
+        const host = `http://127.0.0.1:${redirector.address().port}`;
+        env = { ...process.env, PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST: host };
+      }
+      log(`navegadores (${engines.join(", ")}), tentativa ${attempt}/${ATTEMPTS}${viaGoogle ? `, Chromium pelo bucket do Google (${CFT_BUCKET})` : ""}`);
+      if (await runWithTimeout("npx", ["playwright", "install", ...engines], BROWSER_TIMEOUT_MS, env)) return true;
+    }
+    return false;
+  } finally {
+    redirector?.close();
   }
-  return false;
 }
 
-if (withDeps && platform() === "linux") {
-  if (!(await installSystemDeps())) {
-    console.error(`::error::dependências de sistema do Playwright não instalaram em ${ATTEMPTS} tentativas de ${DEPS_TIMEOUT_MS / 60_000} min (espelho apt lento ou fora do ar)`);
+async function main() {
+  if (withDeps && platform() === "linux") {
+    if (!(await installSystemDeps())) {
+      console.error(`::error::dependências de sistema do Playwright não instalaram em ${ATTEMPTS} tentativas de ${DEPS_TIMEOUT_MS / 60_000} min (espelho apt lento ou fora do ar)`);
+      process.exit(1);
+    }
+  }
+  if (!(await installBrowsers())) {
+    console.error(`::error::navegadores do Playwright (${engines.join(", ")}) não baixaram em ${ATTEMPTS} tentativas (CDN do Playwright e bucket do Google)`);
     process.exit(1);
   }
 }
-if (!(await installBrowsers())) {
-  console.error(`::error::navegadores do Playwright (${engines.join(", ")}) não baixaram em ${ATTEMPTS} tentativas`);
-  process.exit(1);
-}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

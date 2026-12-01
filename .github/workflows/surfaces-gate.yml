@@ -205,7 +205,7 @@ jobs:
   supply-chain:
     name: Supply chain — ${{ matrix.id }}
     needs: surface-contract
-    # Só na fila (não é check obrigatório): docs/reference/ci-escopo.md.
+    # Só na fila; quem barra é o agregador "Supply chain" (obrigatório), no fim do arquivo.
     if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
@@ -368,6 +368,7 @@ jobs:
           engines="$(echo "$ENGINES" | tr ' ' '-')"
           deps="$([ "$WITH_DEPS" = "true" ] && echo "-deps" || true)"
           echo "key=playwright-${ImageOS:-$RUNNER_OS}-${RUNNER_ARCH}-${version}-${engines}${deps}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright browsers
         id: playwright-cache
@@ -379,6 +380,29 @@ jobs:
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
             ~/.cache/playwright-apt
+
+      # Cache errou (na Ubicloud, sempre: o cache de lá é outro): os navegadores saem da
+      # imagem `ci-mirror/playwright-browsers:<versão>` no GHCR DESTE repositório, montada
+      # pelo ci-image-mirror.yml a partir da oficial do Playwright. São os mesmos binários
+      # do CDN, no SO do runner (retratos iguais). O `install` abaixo então só confere; o
+      # CDN do Playwright e o bucket do Google ficam como último recurso (30/11/2026: a
+      # fila inteira parou com o cdn.playwright.dev fora do ar na Ubicloud).
+      - name: Navegadores do espelho do repositório (GHCR)
+        if: steps.playwright.outputs.key && steps.playwright-cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/ci-mirror/playwright-browsers:${{ steps.playwright.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker pull --quiet "$IMAGE"
+          container="$(docker create "$IMAGE")"
+          mkdir -p ~/.cache/ms-playwright
+          docker cp "$container:/ms-playwright/." ~/.cache/ms-playwright/
+          docker rm "$container" >/dev/null
+          ls ~/.cache/ms-playwright
 
       - name: Install declared browser engines
         if: matrix.visual || matrix.geometry || matrix.browser || matrix.a11y || matrix.browser_suite
@@ -449,7 +473,7 @@ jobs:
   pwa-quality:
     name: PWA — ${{ matrix.id }}
     needs: surface-contract
-    # Só na fila (não é check obrigatório): docs/reference/ci-escopo.md.
+    # Só na fila; quem barra é o agregador "PWA" (obrigatório), no fim do arquivo.
     if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -533,3 +557,55 @@ jobs:
           --build-arg NODE_IMAGE=ghcr.io/nelsonboulangerie/ci-mirror/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
           --build-arg BUILDKIT_SYNTAX=ghcr.io/nelsonboulangerie/ci-mirror/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
           .
+
+  # Agregador obrigatório dos "PWA — <app>" (01/12/2026, DEV-2026-098). A matriz só
+  # roda na fila e nenhum dos seus nomes era obrigatório: desde o #3801 os 8 jobs
+  # reprovavam em TODO grupo e o PR entrava assim mesmo. Um nome só, sem matriz:
+  # no PR reporta verde (a matriz é pulada de propósito); na fila exige a matriz
+  # inteira verde, e app novo com PWA entra sozinho pelo contrato.
+  pwa-gate:
+    name: PWA
+    needs: [surface-contract, pwa-quality]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: A matriz PWA passou inteira
+        env:
+          EVENT: ${{ github.event_name }}
+          RESULT: ${{ needs.pwa-quality.result }}
+        run: |
+          echo "PWA — matriz: $RESULT ($EVENT)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = "pull_request" ] && [ "$RESULT" = "skipped" ]; then
+            echo "PWA só roda na fila (docs/reference/ci-escopo.md)."
+            exit 0
+          fi
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::PWA: a matriz terminou como '$RESULT'. Abra os jobs 'PWA — <app>' deste run."
+            exit 1
+          fi
+
+  # Agregador obrigatório dos "Supply chain — <app>" (01/12/2026, mesmo motivo do
+  # "PWA" acima): o `npm audit` de alta severidade só rodava na fila e não barrava.
+  # Vulnerabilidade aceita entra por escrito em surfaces/npm-audit-allowlist.json.
+  supply-chain-gate:
+    name: Supply chain
+    needs: [surface-contract, supply-chain]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: A matriz de supply chain passou inteira
+        env:
+          EVENT: ${{ github.event_name }}
+          RESULT: ${{ needs.supply-chain.result }}
+        run: |
+          echo "Supply chain — matriz: $RESULT ($EVENT)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = "pull_request" ] && [ "$RESULT" = "skipped" ]; then
+            echo "Supply chain só roda na fila (docs/reference/ci-escopo.md)."
+            exit 0
+          fi
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::Supply chain: a matriz terminou como '$RESULT'. Abra os jobs 'Supply chain — <app>' deste run."
+            exit 1
+          fi

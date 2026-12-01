@@ -21,16 +21,16 @@ function routeFetch (url: string) {
 
 const mounted: Array<{ unmount: () => void }> = []
 
-/** A aba volta do WhatsApp: a espera e a mensagem gerada estão guardadas na sessão. */
+/** A aba volta do WhatsApp: a espera e a mensagem gerada estão guardadas no localStorage. */
 async function openWaiting () {
   const now = Date.now()
-  sessionStorage.setItem('shopman:wa-return', JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
-  sessionStorage.setItem('shopman:wa-verify-start', JSON.stringify({
+  localStorage.setItem('shopman:wa-return', JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
+  localStorage.setItem('shopman:wa-verify-start', JSON.stringify({
     code: 'NB-HAKZKG',
     message: 'Olá! Quero entrar no site da Nelson Boulangerie (ref. NB-HAKZKG)',
     deep_link: 'https://wa.me/554333231997?text=x',
     wa_number: '554333231997',
-    return_mode: 'release_this_tab',
+    return_mode: 'other_device',
     return_button: 'Liberar o Chrome',
     saved_at: now
   }))
@@ -45,7 +45,7 @@ async function openWaiting () {
 describe('login: a pergunta da ajuda acompanha o que já aconteceu', () => {
   beforeEach(() => {
     document.cookie = 'csrftoken=synthetic'
-    sessionStorage.clear()
+    localStorage.clear()
     fetchMock.mockReset()
     fetchMock.mockImplementation(routeFetch)
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
@@ -57,7 +57,7 @@ describe('login: a pergunta da ajuda acompanha o que já aconteceu', () => {
   afterEach(() => {
     for (const page of mounted.splice(0)) page.unmount()
     useNuxtData('shopman-shell').data.value = null
-    sessionStorage.clear()
+    localStorage.clear()
   })
 
   it('a mensagem chegou e falta liberar: a ajuda pergunta pela resposta, não pelo envio', async () => {

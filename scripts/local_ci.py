@@ -352,18 +352,13 @@ def surface_steps(
                 npm_ci("operator-kit")
             npm_ci(e["dir"])
         first = len(steps)
-        concurrent = (e.get("concurrent") or "").split()
-        together = [p for p in phases if p in concurrent]
-        if len(together) >= 2:
-            # Como a fila (concurrentPhases no contracts.json): juntas, num passo só.
-            steps.append(Step(
-                f"{e['dir']} › {' + '.join(together)} (juntas)",
-                f"node ../../scripts/surface_contract.mjs run-many {shlex.quote(e['id'])} {' '.join(together)}",
-                cwd=f"surfaces/{e['dir']}", slot="browser", origin="surfaces-gate.yml#quality (concurrentPhases)",
-            ))
+        # `concurrentPhases` (contracts.json) NÃO vale aqui: cada fase é um passo, em
+        # série. Na fila elas rodam juntas para encurtar o relógio de um runner só
+        # delas; nesta máquina (8 GB, dividida com o preflight de outras sessões) as
+        # duas `nuxt build` + Chromium juntas estouravam os 240 s do webServer do PDV
+        # (#3804: 3 reprovações em 30/11, 2 no #3809; o PDV sozinho passa em 2,7 min).
+        # O resultado é o mesmo: a fase é a mesma, só não disputa memória com a irmã.
         for phase in phases:
-            if len(together) >= 2 and phase in together:
-                continue
             enabled = {
                 "unit": True, "lint": True, "typecheck": True,
                 "component": e.get("component"),

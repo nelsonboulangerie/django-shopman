@@ -331,31 +331,49 @@ def site_origin(request) -> str:
     return origin_fingerprint(session.session_key or "")
 
 
-def site_origin_label(request) -> str:
-    """"Safari / iPhone": o nome que a mensagem usa para dizer onde a pessoa entrou."""
+def site_origin_label(request, *, installed: bool = False) -> str:
+    """"Safari / iPhone": o nome que a mensagem usa para dizer onde a pessoa entrou.
+
+    O app instalado na tela de início (PWA) não se apresenta como Safari: no iPhone o
+    agente de usuário dele não traz o navegador, e "o navegador no iPhone" mandaria a
+    pessoa procurar o lugar errado. A própria tela diz que está instalada.
+    """
     from shopman.doorman.services.device_trust import describe_user_agent
 
-    return describe_user_agent(str(request.META.get("HTTP_USER_AGENT", "") or ""))[:60]
+    user_agent = str(request.META.get("HTTP_USER_AGENT", "") or "")
+    label = describe_user_agent(user_agent)
+    if "crios" in user_agent.lower():
+        # O Chrome do iPhone se apresenta como "CriOS", e o rótulo do Doorman o lia Safari.
+        _browser, system = _origin_parts(label)
+        label = " / ".join(part for part in ("Chrome", system) if part)
+    if installed:
+        _browser, system = _origin_parts(label)
+        label = " / ".join(part for part in (_INSTALLED_APP, system) if part)
+    return label[:60]
 
 
-# ⚠️ A escada sem fricção do Doorman (decisão do dono, 23/10): a resposta do WhatsApp traz
-# o botão de volta, e ONDE a entrada acontece depende de onde o login começou.
+# ⚠️ A escada sem fricção do Doorman (decisão do dono, 23/10; celular refeito no
+# DEV-2026-112, 30/11): a resposta do WhatsApp traz o botão de volta, e só o toque nele
+# deixa a aba que apertou "Abrir o WhatsApp" entrar.
 #
-# - No CELULAR, a entrada acontece no navegador que o botão "Voltar à loja" abrir, e nunca
-#   é liberada para outra aba. Liberar a aba de origem por conta própria era abrir uma
-#   porta que a pessoa não via: quem convence alguém a enviar a mensagem com o código dele
-#   entrava sem ela tocar em nada.
-# - No COMPUTADOR, a mensagem chega no celular e a aba fica do outro lado da mesa. O botão
-#   nomeia o que libera ("Liberar o Chrome no Windows"), e só o toque nele solta a aba.
+# - No CELULAR o botão é "Voltar à loja". Antes ele entrava no navegador que abrisse, e no
+#   iPhone esse é o navegador embutido do WhatsApp, sem nada em comum com o Safari ou o
+#   app instalado: a loja de origem nunca entrava (queixa do dono, 30/11). Agora o toque
+#   libera a aba de origem, que entra ao voltar ao primeiro plano.
+# - No COMPUTADOR a mensagem chega no celular e a aba fica do outro lado da mesa. O botão
+#   nomeia o que libera ("Liberar o Chrome no Windows").
 #
-# Agente de usuário desconhecido conta como celular: na dúvida, nada é liberado à distância.
+# Nada é liberado sem o toque: quem convence alguém a enviar a mensagem com o código dele
+# não entra só porque a mensagem chegou, e o "Não foi você?" vai junto, na bolha de cima.
+# Agente de usuário desconhecido conta como celular.
 _PHONE_USER_AGENT_MARKERS = ("iphone", "ipod", "mobi", "windows phone")
-_KNOWN_BROWSERS = ("Chrome", "Firefox", "Safari", "Edge")
+_INSTALLED_APP = "app da loja"
+_KNOWN_BROWSERS = ("Chrome", "Firefox", "Safari", "Edge", _INSTALLED_APP)
 _RELEASE_CONFIRM_KEY = "shopman:site-release-offer:{}"
 
 
 def site_origin_is_phone(request) -> bool:
-    """O login começou num celular? Decide se a mensagem libera a aba ou só a loja."""
+    """O login começou num celular? Decide o rótulo do botão da resposta."""
     user_agent = str(request.META.get("HTTP_USER_AGENT", "") or "").lower()
     if not user_agent:
         return True
@@ -378,7 +396,7 @@ def release_target(origin_label: str) -> str:
         return f"o {browser}"
     if system:
         return f"o navegador no {system}"
-    return "o navegador do computador"
+    return "o navegador onde você começou"
 
 
 def release_caption(origin_label: str) -> str:
@@ -397,11 +415,12 @@ def release_caption(origin_label: str) -> str:
     return ACCESS_BUTTON_COPY["release_fallback"]
 
 
-def offer_site_release(revoke_ref: str) -> str:
-    """A referência do botão "Liberar o Chrome no Windows" (vai no fragmento do link).
+def offer_site_release(revoke_ref: str, *, return_via: str = "") -> str:
+    """A referência do botão da resposta (vai no fragmento do link de ``/liberar-acesso``).
 
     É separada da referência do "Não foi você?": quem tem o link de liberar não ganha,
-    só por isso, o poder de derrubar a conta inteira, e vice-versa.
+    só por isso, o poder de derrubar a conta inteira, e vice-versa. Leva junto por onde
+    a pessoa volta ao navegador de origem (``origin_return_via``).
     """
     import secrets
 
@@ -413,35 +432,79 @@ def offer_site_release(revoke_ref: str) -> str:
     release_ref = secrets.token_urlsafe(24)
     cache.set(
         _RELEASE_CONFIRM_KEY.format(release_ref),
-        revoke_ref,
+        {"revoke_ref": revoke_ref, "return_via": return_via},
         timeout=get_doorman_settings().LINK_STATE_TTL_SECONDS,
     )
     return release_ref
 
 
-def confirm_site_release(release_ref: str) -> str | None:
-    """O toque no botão: a aba de origem pode entrar. Devolve o rótulo da origem
-    ("Chrome / Windows"), ou None se a oferta venceu ou foi encerrada.
-
-    Repetir o toque não estraga nada: a confirmação já está lá, e a resposta é a mesma.
-    """
-    from django.core.cache import cache
+def _confirm(revoke_ref: str) -> dict | None:
     from django.utils import timezone
     from shopman.doorman.services.link_state import get_revocation, store_revocation
 
-    if not release_ref:
-        return None
-    revoke_ref = cache.get(_RELEASE_CONFIRM_KEY.format(release_ref))
-    if not revoke_ref:
-        return None
-    record = get_revocation(str(revoke_ref))
+    record = get_revocation(revoke_ref) if revoke_ref else None
     if record is None:
         # O "Não foi você?" chegou antes: não há mais o que liberar.
         return None
     if not record.get("confirmed_at"):
         record["confirmed_at"] = timezone.now().isoformat()
-        store_revocation(str(revoke_ref), record)
-    return str(record.get("origin_label") or "")
+        store_revocation(revoke_ref, record)
+    return record
+
+
+def confirm_site_release(release_ref: str) -> dict | None:
+    """O toque no botão da resposta: ``{"origin_label", "return_via"}``, ou None se a
+    oferta venceu ou foi encerrada.
+
+    No computador é este toque que deixa a aba de lá entrar. No celular a aba já foi
+    liberada quando a mensagem chegou (``confirm_on_arrival``): o toque só mostra o
+    caminho de volta. Repetir não estraga nada.
+    """
+    from django.core.cache import cache
+
+    if not release_ref:
+        return None
+    offer = cache.get(_RELEASE_CONFIRM_KEY.format(release_ref))
+    if not isinstance(offer, dict) or not offer.get("revoke_ref"):
+        return None
+    record = _confirm(str(offer["revoke_ref"]))
+    if record is None:
+        return None
+    return {
+        "origin_label": str(record.get("origin_label") or ""),
+        "return_via": str(offer.get("return_via") or ""),
+    }
+
+
+def confirm_on_arrival(revoke_ref: str) -> bool:
+    """Login começado no CELULAR: a mensagem que chegou do WhatsApp dele É a prova de que
+    o número é dele, e a aba de origem fica liberada na hora (DEV-2026-112, dono 30/11).
+
+    No iPhone o botão da resposta abre o navegador embutido do WhatsApp, que não tem nada
+    em comum com o Safari, o Chrome ou o app instalado de onde a pessoa saiu. Pedir o toque
+    lá para liberar a aba de cá fazia a entrada depender de um navegador que não é o dela.
+    A defesa contra a "mensagem encomendada" continua: o "Encerrar acesso" vai na resposta.
+    """
+    return _confirm(revoke_ref) is not None
+
+
+def origin_return_via(request, *, installed: bool = False) -> str:
+    """De onde a pessoa veio, para a página do botão (no navegador do WhatsApp) a mandar
+    de volta para lá: ``ios_safari``, ``ios_chrome``, ``android_chrome`` ou
+    ``installed_app``. O app instalado no iPhone não tem endereço que o abra: ele entra
+    sozinho quando a pessoa volta a ele, e a página só diz isso."""
+    if installed:
+        return "installed_app"
+    user_agent = str(request.META.get("HTTP_USER_AGENT", "") or "").lower()
+    if "iphone" in user_agent or "ipad" in user_agent or "ipod" in user_agent:
+        if "crios" in user_agent:
+            return "ios_chrome"
+        if "fxios" in user_agent or "edgios" in user_agent:
+            return ""
+        return "ios_safari"
+    if "android" in user_agent and "chrome/" in user_agent and "samsungbrowser" not in user_agent:
+        return "android_chrome"
+    return ""
 
 
 def pop_site_release(request) -> dict | None:

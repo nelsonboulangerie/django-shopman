@@ -131,6 +131,12 @@ describe("OPERATOR_PATHS (ADR-052)", () => {
     assert.deepEqual(config.suiteHosts, []);
   });
 
+  test("o NUXT_APP_BASE_URL=/ do grupo (o spec vivo tem) não derruba o boot: o caminho vence", () => {
+    const config = loadRuntimeConfig(fakeGroup({ apps, extraEnv: { NUXT_APP_BASE_URL: "/", OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test" } }).env);
+    assert.equal(config.apps.find((a) => a.id === "pos").env.NUXT_APP_BASE_URL, "/pdv/");
+    assert.equal(config.apps.find((a) => a.id === "hub").env.NUXT_APP_BASE_URL, "/");
+  });
+
   test("com caminho, o filho recebe a base e as sondas ficam sob ela", () => {
     const config = loadRuntimeConfig(fakeGroup({ apps, extraEnv: { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "Sistema.Test:443" } }).env);
     const pos = config.apps.find((a) => a.id === "pos");
@@ -149,6 +155,8 @@ describe("OPERATOR_PATHS (ADR-052)", () => {
     ["entrada sem caminho", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test", OPERATOR_SUITE_ENTRY: "hub" }, /não tem caminho/],
     ["hostname da suíte é de um app", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "pdv.test" }, /já é host/],
     ["base contraditória", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test", POS__NUXT_APP_BASE_URL: "/" }, /contradiz/],
+    ["gêmeo sem caminhos", { OPERATOR_SUITE_OUTPUT: ".output-suite" }, /sem OPERATOR_PATHS/],
+    ["gêmeo fora de um diretório de build", { OPERATOR_PATHS: "pos=/pdv", OPERATOR_SUITE_HOSTS: "s.test", OPERATOR_SUITE_OUTPUT: "../x" }, /diretório de build/],
   ]) {
     test(`erro de boot: ${label}`, () => {
       assert.throws(() => loadRuntimeConfig(fakeGroup({ apps, extraEnv }).env), pattern);

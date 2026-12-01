@@ -233,38 +233,72 @@ export function loadRuntimeConfig(env = process.env) {
   }
   const appsDir = resolve(env.OPERATOR_APPS_DIR || DEFAULT_APPS_DIR);
   const portBase = intFrom(env, "OPERATOR_CHILD_PORT_BASE", 3100);
-  const apps = group.apps.map((app, index) => {
-    const port = portBase + 1 + index;
-    const path = paths.pathByApp.get(app.id) || null;
+  // Gêmeo (ADR-052, custo zero): com `OPERATOR_SUITE_OUTPUT=.output-suite`, o app montado
+  // num caminho NÃO troca o processo de hoje. O filho de sempre segue na raiz, atendendo o
+  // subdomínio como antes, e um SEGUNDO filho, do build com a base do caminho
+  // (`<surface>/.output-suite`), atende só o hostname da suíte. Sem a env, o app montado é
+  // um processo só, e o subdomínio antigo ganha o prefixo (o modo do protótipo).
+  const suiteOutput = String(env.OPERATOR_SUITE_OUTPUT || "").trim();
+  if (suiteOutput && !/^\.[a-z0-9][a-z0-9.-]*$/.test(suiteOutput)) {
+    throw new ConfigError(`OPERATOR_SUITE_OUTPUT=${suiteOutput} não é um diretório de build (ex.: .output-suite).`);
+  }
+  if (suiteOutput && !paths.pathByApp.size) {
+    throw new ConfigError("OPERATOR_SUITE_OUTPUT sem OPERATOR_PATHS: não há app para ter gêmeo.");
+  }
+  const mountedApp = ({ app, port, path, output, id, hostsOfChild }) => {
     const childEnv = buildChildEnv({ app, group, groups, env, port });
     if (path) {
       // O caminho do app é UM: o roteador o impõe ao filho, e um `<APP>__NUXT_APP_BASE_URL`
       // diferente seria o app gerando links para um lugar onde o roteador não o procura.
+      // Só o valor PRÓPRIO do app conta: o do grupo (o spec vivo tem `NUXT_APP_BASE_URL=/`
+      // para todos) é o default que o caminho substitui, e recusá-lo derrubaria o boot.
       const base = `${path}/`;
-      if (childEnv.NUXT_APP_BASE_URL && childEnv.NUXT_APP_BASE_URL !== base) {
-        throw new ConfigError(`${app.id}: NUXT_APP_BASE_URL=${childEnv.NUXT_APP_BASE_URL} contradiz OPERATOR_PATHS (${base}).`);
+      const own = env[`${envPrefix(app.id)}NUXT_APP_BASE_URL`];
+      if (own && own !== base) {
+        throw new ConfigError(`${app.id}: ${envPrefix(app.id)}NUXT_APP_BASE_URL=${own} contradiz OPERATOR_PATHS (${base}).`);
       }
       childEnv.NUXT_APP_BASE_URL = base;
     }
     return {
-      id: app.id,
+      id,
       surface: app.surface,
       port,
       path,
-      entry: join(appsDir, app.surface, ".output", "server", "index.mjs"),
+      entry: join(appsDir, app.surface, output, "server", "index.mjs"),
       // Montado num caminho, o Nitro serve até as sondas sob o prefixo.
       livePath: `${path || ""}${app.livePath || LIVE_PATH}`,
       readyPath: `${path || ""}${app.readyPath || app.livePath || LIVE_PATH}`,
-      hosts: hosts.hostsByApp.get(app.id),
+      hosts: hostsOfChild,
       env: childEnv,
     };
-  });
+  };
+  const apps = group.apps.map((app, index) => mountedApp({
+    app,
+    id: app.id,
+    port: portBase + 1 + index,
+    path: suiteOutput ? null : paths.pathByApp.get(app.id) || null,
+    output: ".output",
+    hostsOfChild: hosts.hostsByApp.get(app.id),
+  }));
+  if (suiteOutput) {
+    group.apps.filter((app) => paths.pathByApp.has(app.id)).forEach((app, index) => {
+      apps.push(mountedApp({
+        app,
+        id: `${app.id}-suite`,
+        port: portBase + 1 + group.apps.length + index,
+        path: paths.pathByApp.get(app.id),
+        output: suiteOutput,
+        hostsOfChild: paths.suiteHosts,
+      }));
+    });
+  }
+  const entryId = paths.entryId && suiteOutput ? `${paths.entryId}-suite` : paths.entryId;
   return {
     group: group.name,
     apps,
     byHost: hosts.byHost,
     suiteHosts: paths.suiteHosts,
-    entryId: paths.entryId,
+    entryId,
     listenPort: intFrom(env, "PORT", 3000),
     listenHost: env.HOST || "0.0.0.0",
     healthCacheMs: intFrom(env, "OPERATOR_HEALTH_CACHE_MS", 2000),

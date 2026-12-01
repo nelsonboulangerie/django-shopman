@@ -71,3 +71,4 @@ altera o status da sucessora nem cria uma relação circular.
 | [049](adr-049-comercio-conversacional-pacote-puro.md) | Comércio conversacional: pacote puro no monorepo, contratos em dataclass, conformidade como segunda implementação | Aceito | conversational-commerce | 2026-11-17 | Conversação |
 | [050](adr-050-autoridade-de-compra-sem-id-de-mensagem.md) | Autoridade de compra sem identificador de mensagem: sacola em valor absoluto, fechamento pelo código do orçamento | Aceito | Concierge | 2026-11-20 | Conversação |
 | [051](adr-051-leitura-com-contexto.md) | Leitura com contexto: o leitor vê a pergunta no ar, o motor confere a coerência, e um verificador decide o conflito | Aceito | conversational-commerce | 2026-11-24 | Conversação |
+| [052](adr-052-suite-numa-instalacao-caminhos-por-app.md) | A suíte numa instalação só: um endereço, um caminho por app, a federação por dentro | Aceito | Superfícies | 2026-11-30 | Topologia |
