@@ -11,7 +11,15 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from conversational_commerce.contracts import Money, Quantity, TermsDocument
-from conversational_commerce.contracts.common import CONTRACT_DATACLASS, Fact, Identifier, Prediction, Text, Value
+from conversational_commerce.contracts.common import (
+    CONTRACT_DATACLASS,
+    Fact,
+    Identifier,
+    Prediction,
+    Text,
+    Unknown,
+    Value,
+)
 
 from .common import Capabilities, TrustedContext
 
@@ -43,6 +51,12 @@ class PromiseReading(Value):
 
     ``promisable`` é ``Known(True|False)``: cabe a quantidade pedida na data, ou não. O porquê fica no sistema de
     registro; ao cliente, indisponível não tem motivo.
+
+    ``available_from`` separa o que há em mãos do que é esperado, quando ``promisable`` é ``Known(True)``:
+    ``Known(None)`` é "já está aqui", e ``Known("HH:MM")`` é a hora local, no mesmo dia, a partir da qual a casa
+    entrega o item (a fornada das 15h). "Disponível hoje" sem hora sugeriria "agora". Quem não sabe a hora deixa
+    ``Unknown(not_supported)``; aí o motor só diz "disponível" com o pronto em mãos (``factual``), nunca pelo
+    esperado.
     """
 
     ref: Identifier
@@ -51,6 +65,7 @@ class PromiseReading(Value):
     expected: Fact
     planned: Fact
     promisable: Fact
+    available_from: Fact = Unknown(reason="not_supported")
 
 
 @runtime_checkable

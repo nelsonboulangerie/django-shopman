@@ -456,6 +456,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "deadline": deadline_text,
             "date": date_text,
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
+            "available_from": clock_text,
             "mode": mode_text, "window": window_text, "time": time_text,
             "method": method_text, "payment_method": payment_options_text, "reading": reading_words,
             "delivery_address_details": address_words_text, "delivery_time_slot": pickup_slots_text(conversation),
