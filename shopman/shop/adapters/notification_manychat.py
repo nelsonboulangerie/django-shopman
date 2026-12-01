@@ -174,9 +174,9 @@ def _message_buttons(template: str, context: dict) -> list[dict[str, str]]:
     if template == PHONE_SITE_TEMPLATE:
         # Login começado no celular: a aba de origem já entrou, e a resposta não tem botão
         # de volta (no iPhone ele abria o navegador do WhatsApp por cima, DEV-2026-123).
-        # Fica só a defesa: "Encerrar acesso".
+        # Fica só a defesa: "Não fui eu".
         revoke_url = str(context.get("revoke_url") or "").strip()
-        return [{"type": "url", "caption": ACCESS_BUTTON_COPY["revoke"], "url": revoke_url}] if revoke_url else []
+        return [{"type": "url", "caption": ACCESS_BUTTON_COPY["not_me"], "url": revoke_url}] if revoke_url else []
 
     if template in SITE_TEMPLATES:
         # Login começado no computador: o botão principal LIBERA a aba de lá e diz qual
@@ -217,13 +217,13 @@ def _message_contents(
     dominant bubble. Both are still sent atomically in one SendContent call.
     """
     if template == PHONE_SITE_TEMPLATE and len(buttons) == 1:
-        # A defesa em cima, e a frase "você já entrou" por último, sem botão: o que fica à
-        # vista é a instrução, não um convite a tocar.
+        # Versão B do dono (01/12): a confirmação primeiro e sozinha, sem botão; a saída de
+        # fraude numa mensagem menor logo abaixo, com o único botão.
         from shopman.shop.notification_copy import ACCESS_BUTTON_COPY
 
         return [
-            {"type": "text", "text": ACCESS_BUTTON_COPY["revoke_lead"], "buttons": buttons},
             {"type": "text", "text": message},
+            {"type": "text", "text": ACCESS_BUTTON_COPY["not_me_lead"], "buttons": buttons},
         ]
 
     if template in SITE_TEMPLATES and len(buttons) == 2:

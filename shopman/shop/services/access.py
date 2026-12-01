@@ -413,6 +413,24 @@ def release_caption(origin_label: str) -> str:
     return ACCESS_BUTTON_COPY["release_fallback"]
 
 
+def phone_return_line(origin_label: str) -> str:
+    """Como voltar à loja, no celular, dito para o lugar de onde a pessoa veio.
+
+    "Safari / iPhone" → "toque em ◀ Safari, no alto da tela"; o app instalado e o Android
+    não têm esse atalho. Sem origem reconhecida, a frase genérica.
+    """
+    from shopman.shop.notification_copy import ACCESS_RETURN_COPY
+
+    browser, system = _origin_parts(origin_label)
+    if browser == _INSTALLED_APP:
+        return ACCESS_RETURN_COPY["installed_app"]
+    if browser and system in ("iPhone", "iPad"):
+        return ACCESS_RETURN_COPY["ios_browser"].format(browser=browser)
+    if browser:
+        return ACCESS_RETURN_COPY["browser"].format(browser=browser)
+    return ACCESS_RETURN_COPY["fallback"]
+
+
 def offer_site_release(revoke_ref: str) -> str:
     """A referência do botão da resposta (vai no fragmento do link de ``/liberar-acesso``).
 

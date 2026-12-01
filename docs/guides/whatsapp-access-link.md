@@ -99,8 +99,11 @@ CELULAR    A MENSAGEM QUE CHEGA É A PROVA (dono, 30/11): o handler confirma a l
            A resposta NÃO tem botão de volta (dono, 01/12, DEV-2026-123): no iPhone
            qualquer link dela abre o navegador embutido do WhatsApp por cima, e nenhum
            botão ou script fecha o WhatsApp. O caminho liso é o gesto de voltar ao Safari
-           ou ao app (no iPhone, a seta "◀ Safari" no canto de cima também volta). Fica só
-           "Encerrar acesso", na bolha de cima; a frase fecha a conversa, sem botão.
+           ou ao app. Versão B do dono: a confirmação vem sozinha ("✅ Pronto, X! Você já
+           entrou na loja." + `{return_line}`, como voltar para o lugar de onde ela veio:
+           "toque em ◀ Safari, no alto da tela", o app da loja, o Chrome), e logo abaixo
+           uma mensagem menor, "Se não foi você que pediu, encerre este acesso.", com o
+           único botão, "Não fui eu" (`access.phone_return_line`, `ACCESS_RETURN_COPY`).
 COMPUTADOR A mensagem chega no celular e a aba está do outro lado da mesa: o botão NOMEIA o
            que libera ("Liberar o Chrome"; o WhatsApp corta rótulo em 20 caracteres) e só
            o toque nele solta a aba (`awaiting_release` até lá, #3271).

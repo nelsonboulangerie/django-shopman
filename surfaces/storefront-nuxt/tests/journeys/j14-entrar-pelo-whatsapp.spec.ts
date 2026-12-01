@@ -21,7 +21,7 @@ import { capture, newCustomerPhone, settled, stack } from './support/stack'
 // - no CELULAR (375 px, agente de um iPhone), a mensagem que chega é a prova: a aba que
 //   esperava entra quando a cliente volta a ela, vinda do segundo plano, sem tocar em nada
 //   (DEV-2026-112: antes a entrada ficava no navegador embutido do WhatsApp e a aba nunca
-//   entrava). A resposta diz "Volte à loja, você já entrou", sem botão de volta
+//   entrava). A resposta diz "Você já entrou na loja" e como voltar, sem botão de volta
 //   (DEV-2026-123): no iPhone ele abria o navegador do WhatsApp por cima;
 // - no COMPUTADOR (1366 px), a resposta traz "Liberar o Chrome", e só o toque nesse botão,
 //   no celular, solta a aba. A mensagem sozinha não deixa ninguém entrar.
@@ -240,12 +240,12 @@ test.describe('no celular', () => {
       expect(link.released).toBe(true)
     })
 
-    await test.step('a resposta diz que ela já entrou, sem botão de volta: só o "Encerrar acesso"', async () => {
+    await test.step('a resposta diz que ela já entrou, sem botão de volta: só o "Não fui eu"', async () => {
       const buttons = await replyButtons(request, contact)
       // DEV-2026-123: no iPhone um botão de volta abria o navegador do WhatsApp por cima.
       // Nenhum botão abre a loja, e a mensagem não leva credencial.
-      expect(buttons.map(b => b.caption)).toEqual(['Encerrar acesso'])
-      expect(buttonNamed(buttons, /^Encerrar acesso$/).url).toMatch(new RegExp(`^${escapeRegExp(STORE)}/encerrar-acesso#.+`))
+      expect(buttons.map(b => b.caption)).toEqual(['Não fui eu'])
+      expect(buttonNamed(buttons, /^Não fui eu$/).url).toMatch(new RegExp(`^${escapeRegExp(STORE)}/encerrar-acesso#.+`))
       // Em segundo plano a aba não pergunta: ela segue esperando em /entrar.
       await expect(page).toHaveURL(/\/entrar/)
     })

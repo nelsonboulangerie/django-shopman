@@ -83,8 +83,10 @@ def on_access_link_created(sender, token=None, customer=None, url="", **kwargs) 
         if phone:
             # No celular a resposta só diz que ela já entrou, sem botão de volta
             # (DEV-2026-123): no iPhone o link abria o navegador do WhatsApp por cima, e
-            # nenhum botão fecha o WhatsApp. Voltar ao Safari ou ao app é o gesto.
+            # nenhum botão fecha o WhatsApp. Voltar ao Safari ou ao app é o gesto, e a
+            # mensagem diz qual, para o lugar de onde ela veio.
             event = EVENT_SITE_PHONE
+            context_extra["return_line"] = access_service.phone_return_line(origin_label)
         else:
             # No computador o botão nomeia o que libera ("Liberar o Chrome").
             event = EVENT_SITE

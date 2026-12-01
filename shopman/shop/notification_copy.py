@@ -298,7 +298,9 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
     # ele abre o navegador do WhatsApp, que nunca foi onde ela estava.
     "access_link_site_phone": {
         "subject": "Você já entrou na loja",
-        "body": "Pronto{customer_name_greeting}! {cart_note}Volte à loja, você já entrou.",
+        # Versão B escolhida pelo dono (01/12, DEV-2026-123): a confirmação sozinha, sem
+        # botão; a saída "Não fui eu" vem numa mensagem menor logo abaixo (adapter).
+        "body": "✅ *Pronto{customer_name_greeting}! Você já entrou na loja.*\n{cart_note}{return_line}",
     },
     # Telefone digitado pela equipe (D4, OC-08; ``services/phone_confirmation.py``).
     # Sem nome, de propósito: se o número foi digitado errado, quem o recebe não lê
@@ -357,6 +359,20 @@ ACCESS_BUTTON_COPY: dict[str, str] = {
     "release_fallback": "Liberar o computador",
     "revoke": "Encerrar acesso",
     "revoke_lead": "Não reconhece este acesso?",
+    # Celular (DEV-2026-123): a saída de fraude vem depois da confirmação, com pouco
+    # destaque, e o nome não parece um passo do login.
+    "not_me": "Não fui eu",
+    "not_me_lead": "Se não foi você que pediu, encerre este acesso.",
+}
+
+# Como voltar à loja depois do login começado no CELULAR, conforme de onde a pessoa veio
+# (``access.phone_return_line``). No iPhone o "◀ Safari" no alto da tela é do próprio
+# sistema: aparece porque o WhatsApp foi aberto por ele, e um toque volta à loja.
+ACCESS_RETURN_COPY: dict[str, str] = {
+    "ios_browser": "Pode voltar ao {browser}: toque em ◀ {browser}, no alto da tela. A loja já está aberta com a sua conta.",
+    "browser": "Pode voltar ao {browser}. A loja já está aberta com a sua conta.",
+    "installed_app": "Pode voltar ao app da loja. Ela já está aberta com a sua conta.",
+    "fallback": "Pode voltar à loja. Ela já está aberta com a sua conta.",
 }
 
 

@@ -293,7 +293,8 @@ class TestNoCelularAMensagemBasta:
         assert claimed["redirect"] == "/menu"
         assert _logado(aba)
 
-    def test_a_resposta_so_tem_o_encerrar_acesso_e_a_frase_fica_por_ultimo(self, joyce, notify):
+    def test_a_resposta_confirma_primeiro_e_a_saida_vem_depois_com_o_unico_botao(self, joyce, notify):
+        """Versão B do dono (01/12): a confirmação sozinha, e "Não fui eu" logo abaixo."""
         from shopman.shop.adapters.notification_manychat import _message_buttons, _message_contents
 
         aba = _celular()
@@ -303,11 +304,49 @@ class TestNoCelularAMensagemBasta:
         buttons = _message_buttons(kw["event"], kw["context"])
 
         # Nenhum botão abre a loja: nem o link de entrada (credencial), nem um de volta.
-        assert [button["caption"] for button in buttons] == ["Encerrar acesso"]
+        assert [button["caption"] for button in buttons] == ["Não fui eu"]
         assert "/encerrar-acesso#" in buttons[0]["url"]
-        contents = _message_contents(kw["event"], "Pronto, Joyce! Volte à loja, você já entrou.", buttons)
-        assert contents[0]["buttons"] == buttons
-        assert contents[-1] == {"type": "text", "text": "Pronto, Joyce! Volte à loja, você já entrou."}
+        contents = _message_contents(kw["event"], "Confirmação", buttons)
+        assert contents == [
+            {"type": "text", "text": "Confirmação"},
+            {"type": "text", "text": "Se não foi você que pediu, encerre este acesso.", "buttons": buttons},
+        ]
+
+    @pytest.mark.parametrize(
+        ("user_agent", "installed", "line"),
+        [
+            (IPHONE, False, "Pode voltar ao Safari: toque em ◀ Safari, no alto da tela. A loja já está aberta com a sua conta."),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
+                "(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+                False,
+                "Pode voltar ao Chrome: toque em ◀ Chrome, no alto da tela. A loja já está aberta com a sua conta.",
+            ),
+            (IPHONE_APP_INSTALADO, True, "Pode voltar ao app da loja. Ela já está aberta com a sua conta."),
+            (
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                False,
+                "Pode voltar ao Chrome. A loja já está aberta com a sua conta.",
+            ),
+            ("", False, "Pode voltar à loja. Ela já está aberta com a sua conta."),
+        ],
+    )
+    def test_a_resposta_diz_como_voltar_para_o_lugar_de_onde_ela_veio(self, joyce, notify, user_agent, installed, line):
+        from shopman.shop.notification_copy import CUSTOMER_COPY
+
+        aba = Client(HTTP_USER_AGENT=user_agent) if user_agent else Client()
+        response = aba.post(
+            START, data=json.dumps({"next": "/menu", "installed": installed}), content_type="application/json",
+        )
+        _mensagem_chega(response.json()["code"])
+        context = notify.call_args.kwargs["context"]
+        assert context["return_line"] == line
+        body = CUSTOMER_COPY["access_link_site_phone"]["body"].format(
+            customer_name_greeting=", Joyce", cart_note="", return_line=context["return_line"],
+        )
+        assert body == f"✅ *Pronto, Joyce! Você já entrou na loja.*\n{line}"
+        assert "—" not in body and "–" not in body
 
     def test_o_app_instalado_entra_quando_a_mensagem_chega(self, joyce, notify):
         app = Client(HTTP_USER_AGENT=IPHONE_APP_INSTALADO)
