@@ -115,6 +115,13 @@ usa a **mesma** `classify()` e executa os **mesmos** passos, lidos do YAML dos w
 | `make ci-local` | infraestrutura, dúvida | tudo o que esta máquina executa |
 | `make ready pr=<N>` | promover | exige árvore limpa, push, corpo do PR aprovado e preflight verde **da árvore do HEAD**; liga o auto com `--match-head-commit` |
 
+**Preflight na nuvem (01/12/2026, dono: "Nuvem grátis sim").** O preflight pesado roda no
+runner grátis do GitHub, não na máquina: `git push origin HEAD:refs/heads/ci-preflight/<nome>`
+ou `gh workflow run preflight-nuvem.yml --ref <branch>` (este depois que o workflow estiver
+no `main`). Sem preflight local, o `make ready` procura sozinho o run verde do HEAD exato
+(artefato `preflight-<sha>`); a evidência local, se existir, continua valendo. Detalhe e
+medição: [preflight-nuvem.md](preflight-nuvem.md).
+
 O que só a CI executa sai nomeado como remoto: retrato de pixel (navegador da CI),
 PostgreSQL + Redis reais, imagem Docker, Browser QA/E2E, cobertura agregada, PWA,
 supply chain, CodeQL. A fila continua sendo o portão: evidência local nunca pula check.

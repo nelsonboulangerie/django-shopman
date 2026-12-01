@@ -1048,6 +1048,27 @@ def find_evidence(tree: str) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def cloud_evidence(head: str, tree: str) -> dict | None:
+    """Evidência do `preflight-nuvem.yml` para o HEAD exato: run verde do commit, artefato
+    `preflight-<head>`, JSON cuja árvore e nível batem. Sem rede ou sem run, ``None``."""
+    import tempfile
+    try:
+        runs = json.loads(gh("run", "list", "-R", REPO_SLUG, "--workflow", "preflight-nuvem.yml",
+                             "--commit", head, "--status", "success", "--json", "databaseId", "--limit", "1"))
+        if not runs:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            gh("run", "download", str(runs[0]["databaseId"]), "-R", REPO_SLUG, "-n", f"preflight-{head}", "-D", tmp)
+            for path in Path(tmp).rglob(f"{tree}.json"):
+                data = json.loads(path.read_text())
+                if data.get("tree") == tree:
+                    data["cloud_run"] = runs[0]["databaseId"]
+                    return data
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        return None
+    return None
+
+
 def evidence_line(evidence: dict | None, tree: str) -> str:
     """O que a evidência É. Com a exceção declarada, nunca "verde" se não for (26/11:
     a mensagem antiga dizia "verde" para um preflight 44/45)."""
@@ -1083,6 +1104,10 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     if info["mergeable"] == "CONFLICTING":
         problems.append(f"o PR #{pr} conflita com {info['baseRefName']}: atualize o branch")
     evidence = find_evidence(tree)
+    if not evidence and not sem_preflight:
+        evidence = cloud_evidence(head, tree)
+        if evidence:
+            print(f"☁️ evidência do preflight na nuvem (run {evidence['cloud_run']})")
     if sem_preflight:
         print(f"⚠️ promovendo SEM preflight, por decisão explícita: {sem_preflight}")
     elif not evidence:
