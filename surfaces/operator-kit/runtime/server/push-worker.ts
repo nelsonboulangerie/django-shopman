@@ -1,15 +1,19 @@
 import { defineEventHandler, setResponseHeader } from "h3";
 
 export const OPERATOR_PUSH_WORKER = String.raw`
-const SHOPMAN_PUSH_API = "/api/v1/backstage/notifications/push/";
+// O escopo do SW é a raiz do app: "https://pdv.x/" no subdomínio, "https://sistema.x/pdv/"
+// na suíte (ADR-052). Tudo que é do app sai dele, nunca da raiz da origem, que na
+// suíte é de outro app.
+const SHOPMAN_APP_ROOT = self.registration.scope;
+const SHOPMAN_PUSH_API = new URL("api/v1/backstage/notifications/push/", SHOPMAN_APP_ROOT).href;
 
 function shopmanSafeActionUrl(value) {
-  if (typeof value !== "string") return self.location.origin + "/";
+  if (typeof value !== "string") return SHOPMAN_APP_ROOT;
   try {
-    const url = new URL(value, self.location.origin);
-    return url.protocol === "https:" || url.origin === self.location.origin ? url.href : self.location.origin + "/";
+    const url = new URL(value, SHOPMAN_APP_ROOT);
+    return url.protocol === "https:" || url.origin === self.location.origin ? url.href : SHOPMAN_APP_ROOT;
   } catch {
-    return self.location.origin + "/";
+    return SHOPMAN_APP_ROOT;
   }
 }
 
@@ -37,8 +41,11 @@ self.addEventListener("push", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const target = shopmanSafeActionUrl(event.notification.data && event.notification.data.action_url);
-  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async windows => {
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async all => {
     if (new URL(target).origin !== self.location.origin) return clients.openWindow(target);
+    // Só janela deste app: na suíte a origem é de todos, e o aviso da Cozinha não pode
+    // navegar o PDV no meio da venda.
+    const windows = all.filter(client => client.url.startsWith(SHOPMAN_APP_ROOT));
     const samePath = windows.find(client => {
       try { return new URL(client.url).pathname === new URL(target).pathname; } catch { return false; }
     });

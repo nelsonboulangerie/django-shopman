@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, readonly, shallowRef } from "vue";
 
+import { appScopedKey } from "../utils/appScopedKey";
 import { isInstalledDisplay } from "../utils/displayMode";
 import {
   ORIENTATION_LOCK_COPY,
@@ -43,6 +44,8 @@ export interface OrientationLockResult {
  * `fullscreenchange`.
  */
 export function useOrientationLock(options: { restore?: boolean } = {}) {
+  // A trava é do app: na suíte, o PDV em retrato não trava a Cozinha (ADR-052 §3).
+  const storageKey = appScopedKey(ORIENTATION_LOCK_STORAGE_KEY, useRuntimeConfig().app.baseURL);
   // Verdade compartilhada no app: o item do rail e o restore do runtime enxergam o
   // mesmo estado.
   const locked = useState<OrientationFamily | null>("operator-orientation-lock", () => null);
@@ -73,7 +76,7 @@ export function useOrientationLock(options: { restore?: boolean } = {}) {
 
   function readPreference(): OrientationFamily | null {
     try {
-      return parseStoredOrientation(localStorage.getItem(ORIENTATION_LOCK_STORAGE_KEY));
+      return parseStoredOrientation(localStorage.getItem(storageKey));
     } catch {
       return null;
     }
@@ -81,8 +84,8 @@ export function useOrientationLock(options: { restore?: boolean } = {}) {
 
   function writePreference(family: OrientationFamily | null) {
     try {
-      if (family) localStorage.setItem(ORIENTATION_LOCK_STORAGE_KEY, family);
-      else localStorage.removeItem(ORIENTATION_LOCK_STORAGE_KEY);
+      if (family) localStorage.setItem(storageKey, family);
+      else localStorage.removeItem(storageKey);
     } catch {
       // Storage bloqueado: a trava vale nesta sessão, só não volta sozinha no boot.
     }
