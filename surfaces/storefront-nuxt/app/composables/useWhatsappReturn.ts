@@ -20,13 +20,16 @@ interface StoredWait {
 // A espera pertence à aba onde o cliente começou. O registro completo (início +
 // expiração), e não apenas um booleano, sobrevive ao descarte da aba pelo Safari e
 // permite restaurar inclusive o estado "demorando" ou "expirou" sem inventar prazo.
+// Mora no localStorage: o app instalado no iPhone pode ser ENCERRADO enquanto a pessoa
+// está no WhatsApp, e o sessionStorage morre com ele (DEV-2026-112). A liberação em si
+// mora no servidor, sob a sessão deste navegador; aqui fica só a lembrança de perguntar.
 const STORAGE_KEY = 'shopman:wa-return'
 const WAIT_MS = 10 * 60 * 1000 // DOORMAN.LINK_STATE_TTL_SECONDS
 const SLOW_AFTER_MS = 45 * 1000
 
 function readWait (): StoredWait | null {
   try {
-    const value = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) || 'null') as Partial<StoredWait> | null
+    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null') as Partial<StoredWait> | null
     if (value?.version !== 1 || !Number.isFinite(value.startedAt) || !Number.isFinite(value.expiresAt)) return null
     return { version: 1, startedAt: Number(value.startedAt), expiresAt: Number(value.expiresAt) }
   } catch {
@@ -36,11 +39,17 @@ function readWait (): StoredWait | null {
 
 function writeWait (value: StoredWait | null) {
   try {
-    if (value) window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value))
-    else window.sessionStorage.removeItem(STORAGE_KEY)
+    if (value) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
+    else window.localStorage.removeItem(STORAGE_KEY)
   } catch {
     // Aba privada restrita: a espera continua válida enquanto a página viver.
   }
+}
+
+/** Há uma entrada pelo WhatsApp esperando por esta aba, ainda dentro do prazo. */
+export function hasPendingWhatsappReturn (now = Date.now()): boolean {
+  const wait = readWait()
+  return Boolean(wait && wait.expiresAt > now)
 }
 
 function pollDelay (elapsed: number, failures: number): number {

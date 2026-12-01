@@ -153,6 +153,11 @@ def _build_message(template: str, context: dict) -> str:
     return render_message(template, context, MESSAGE_TEMPLATES)
 
 
+# Login começado no site: no computador o botão libera a aba de lá; no celular ela já
+# entrou com a mensagem, e o botão só devolve ao navegador de origem (DEV-2026-112).
+SITE_TEMPLATES = frozenset({"access_link_site", "access_link_site_phone"})
+
+
 def _message_buttons(template: str, context: dict) -> list[dict[str, str]]:
     """Build native WhatsApp URL buttons for access messages.
 
@@ -162,10 +167,10 @@ def _message_buttons(template: str, context: dict) -> list[dict[str, str]]:
     """
     from shopman.shop.notification_copy import ACCESS_BUTTON_COPY
 
-    if template not in {"access_link", "access_link_site"}:
+    if template not in {"access_link", *SITE_TEMPLATES}:
         return []
 
-    if template == "access_link_site":
+    if template in SITE_TEMPLATES:
         # Login começado no computador: o botão principal LIBERA a aba de lá e diz qual
         # é ("Liberar o Chrome no Windows"). Sem o link de liberar não há o que mandar:
         # o link de entrada abriria a loja no celular, que não é o que a pessoa pediu.
@@ -203,7 +208,7 @@ def _message_contents(
     security action goes first and the primary action remains the final, visually
     dominant bubble. Both are still sent atomically in one SendContent call.
     """
-    if template == "access_link_site" and len(buttons) == 2:
+    if template in SITE_TEMPLATES and len(buttons) == 2:
         from shopman.shop.notification_copy import ACCESS_BUTTON_COPY
 
         primary, revoke = buttons

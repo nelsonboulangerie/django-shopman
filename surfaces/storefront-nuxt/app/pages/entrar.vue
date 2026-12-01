@@ -27,10 +27,10 @@ const phone = ref('')
 const phoneRegion = ref<AuthPhoneRegion>('BR')
 const requestedPhone = ref('')
 // Login por WhatsApp: o start leve vive no PAI para pré-aquecer o deep link e o botão
-// abrir o app num toque. A resposta traz um botão: no celular, "Voltar à loja" entra no
-// navegador que ele abrir (nunca noutra aba); no computador, "Liberar o Chrome no
-// Windows" solta ESTA aba, que percebe a entrada sozinha (useWhatsappReturn). Ver
-// useWhatsappVerify e WhatsAppVerifyClaimView.
+// abrir o app num toque. ESTA aba entra sozinha (useWhatsappReturn): no celular, assim
+// que a mensagem chega e a pessoa volta para cá (DEV-2026-112: o botão da resposta abre
+// o navegador do WhatsApp, que não é este); no computador, depois do toque em "Liberar o
+// Chrome no Windows" na resposta. Ver useWhatsappVerify e WhatsAppVerifyClaimView.
 const {
   code: waCode,
   message: waMessage,
@@ -180,24 +180,29 @@ const stepDescription = computed(() => {
 // Admin). Respondem às duas queixas de quem chega pelo site: "pra que eu tenho que
 // fazer isso?" e "o que eu tenho que fazer?".
 const waWhy = computed(() => copyMessage(authCopy.value?.wa_why, 'Sem senha e sem código. A mensagem pronta confirma que o número é seu.'))
-// A resposta do WhatsApp traz UM botão, e a tela o chama pelo mesmo nome: "Voltar à
-// loja" no celular (a entrada acontece no navegador que ele abrir) ou "Liberar o
-// Chrome" no computador (o toque solta esta aba). `{button}` marca o lugar na copy.
-const waButton = computed(() => waReturnButton.value || 'Voltar à loja')
+// No celular a mensagem que chega já é a prova: basta voltar para cá. No computador, a
+// resposta traz "Liberar o Chrome", e a tela o chama pelo mesmo nome (`{button}`).
+const waSameDevice = computed(() => waReturnMode.value !== 'other_device')
+const waButton = computed(() => waReturnButton.value || 'Liberar o computador')
 const withButton = (text: string) => text.replaceAll('{button}', waButton.value)
-const waSteps = computed(() => withButton(copyMessage(
-  authCopy.value?.wa_steps,
-  'Toque em “Abrir o WhatsApp”\nEnvie a mensagem que já está pronta\nNa resposta, toque em “{button}”'
-)).split('\n').map(step => step.trim()).filter(Boolean))
-const waWaitingCopy = computed(() => waReturnMode.value === 'release_this_tab'
-  ? authCopy.value?.wa_waiting
-  : authCopy.value?.wa_waiting_phone)
+const waSteps = computed(() => withButton(waSameDevice.value
+  ? copyMessage(
+    authCopy.value?.wa_steps_phone,
+    'Toque em “Abrir o WhatsApp”\nEnvie a mensagem que já está pronta\nVolte para esta tela. Ela entra sozinha'
+  )
+  : copyMessage(
+    authCopy.value?.wa_steps,
+    'Toque em “Abrir o WhatsApp”\nEnvie a mensagem que já está pronta\nNa resposta, toque em “{button}”'
+  )).split('\n').map(step => step.trim()).filter(Boolean))
+const waWaitingCopy = computed(() => waSameDevice.value
+  ? authCopy.value?.wa_waiting_phone
+  : authCopy.value?.wa_waiting)
 const waWaitingTitle = computed(() => copyTitle(waWaitingCopy.value, 'Mensagem enviada?'))
 const waWaitingMessage = computed(() => withButton(copyMessage(
   waWaitingCopy.value,
-  waReturnMode.value === 'release_this_tab'
-    ? 'Na resposta do WhatsApp, toque em “{button}”. Esta tela entra logo depois.'
-    : 'Na resposta do WhatsApp, toque em “{button}”. A loja abre com você dentro.'
+  waSameDevice.value
+    ? 'Volte para esta tela depois de enviar. Ela entra sozinha, assim que a mensagem chegar.'
+    : 'Na resposta do WhatsApp, toque em “{button}”. Esta tela entra logo depois.'
 )))
 // A mensagem chegou e falta o toque no botão da resposta (só no computador, #3271).
 const waArrivedMessage = computed(() => withButton('Agora, na resposta do WhatsApp, toque em “{button}”. Esta tela entra logo depois.'))

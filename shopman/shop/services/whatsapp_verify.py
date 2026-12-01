@@ -8,8 +8,8 @@ sessão e adota a sacola quando a mensagem também traz um código ``NB-*``. A i
 o número que ENVIA a mensagem (zero-telefone).
 
 O código também lembra QUAL navegador apertou o botão (impressão digital da sessão). Quando
-a mensagem chega, aquele navegador é liberado e entra sozinho assim que a pessoa volta
-para ele — o link da mensagem vira reserva. É isso que responde à queixa de "ir para o
+a mensagem chega, a liberação daquele navegador fica esperando o toque no botão da
+resposta; depois do toque, ele entra sozinho assim que a pessoa volta para ele. É isso que responde à queixa de "ir para o
 WhatsApp e depois sair de novo por um link": o caminho principal termina onde começou.
 """
 
@@ -114,7 +114,7 @@ def _access_deep_link(code: str, number: str) -> str:
 
 def start_access_link(
     *, cart_session_key: str = "", next_path: str = "", origin: str = "", origin_label: str = "",
-    from_phone: bool = True,
+    from_phone: bool = True, return_via: str = "",
 ) -> dict:
     """Guarda o contexto do site ({cart_session_key, next}) sob um código NB-XxXx
     (uso único, no cache) e devolve o deep link com o código pré-preenchido.
@@ -137,21 +137,28 @@ def start_access_link(
     from shopman.shop.services import access as access_service
 
     state: dict = {}
-    # A sessão que apertou o botão, só quando ela é um COMPUTADOR: a mensagem deixa a
-    # liberação esperando por ela (``doorman.services.site_context.release_origin``) e o botão
-    # "Liberar o Chrome no Windows" a solta. Impressão digital, nunca a chave. No
-    # celular não há origem a liberar: a entrada acontece no navegador que o botão
-    # "Voltar à loja" abrir (``site_return``), nunca noutra aba.
-    if origin and not from_phone:
+    # A sessão que apertou o botão (impressão digital, nunca a chave): a mensagem deixa a
+    # liberação esperando por ela (``doorman.services.site_context.release_origin``).
+    # - No CELULAR a mensagem que chega do WhatsApp dele já é a prova, e a aba entra assim
+    #   que a pessoa volta a ela (DEV-2026-112). No iPhone o botão da resposta abre o
+    #   navegador embutido do WhatsApp, que não é o Safari, o Chrome nem o app instalado:
+    #   a entrada nunca pode depender dele. ``return_via`` diz por onde a página do botão
+    #   devolve a pessoa ao navegador de onde ela veio.
+    # - No COMPUTADOR o botão da resposta nomeia o navegador que libera, e só o toque nele
+    #   o solta (decisão do dono, 23/10).
+    if origin:
         state["origin"] = origin
         if origin_label:
             state["origin_label"] = origin_label
-        return_mode = "release_this_tab"
-        return_button = access_service.release_caption(origin_label)
-    else:
+    if from_phone:
         state["site_return"] = "phone"
-        return_mode = "message_button"
+        # "phone": celular de navegador que nenhum endereço reabre; a página só diz para voltar.
+        state["return_via"] = return_via or "phone"
+        return_mode = "same_device"
         return_button = ACCESS_BUTTON_COPY["return_to_store"]
+    else:
+        return_mode = "other_device"
+        return_button = access_service.release_caption(origin_label)
     if cart_session_key:
         state["cart_session_key"] = str(cart_session_key)
     safe_next = _safe_next(next_path)
@@ -172,7 +179,8 @@ def start_access_link(
         "wa_number": number,
         "has_context": has_cart_context,
         "has_cart_context": has_cart_context,
-        # A tela diz qual botão da resposta tocar, com o mesmo rótulo da mensagem.
+        # A tela diz qual botão da resposta tocar, com o mesmo rótulo da mensagem, e se
+        # a resposta chega neste aparelho (é preciso voltar a esta tela) ou noutro.
         "return_mode": return_mode,
         "return_button": return_button,
     }

@@ -1504,12 +1504,22 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
             message="Na resposta do WhatsApp, toque em “{button}”. Esta tela entra logo depois.",
         )},
     },
-    # Depois do toque, no CELULAR: nada é liberado para esta aba; a loja abre no
-    # navegador do botão, já com a pessoa dentro.
+    # No CELULAR (DEV-2026-112): a mensagem que chega já é a prova, e esta tela entra
+    # quando a pessoa volta a ela. Nada a tocar na resposta: o botão de lá abre o
+    # navegador do WhatsApp, que não é este.
+    "LOGIN_WA_STEPS_PHONE": {
+        WILDCARD: {WILDCARD: CopyEntry(
+            message=(
+                "Toque em “Abrir o WhatsApp”\n"
+                "Envie a mensagem que já está pronta\n"
+                "Volte para esta tela. Ela entra sozinha"
+            ),
+        )},
+    },
     "LOGIN_WA_WAITING_PHONE": {
         WILDCARD: {WILDCARD: CopyEntry(
             title="Mensagem enviada?",
-            message="Na resposta do WhatsApp, toque em “{button}”. A loja abre com você dentro.",
+            message="Volte para esta tela depois de enviar. Ela entra sozinha, assim que a mensagem chegar.",
         )},
     },
     # Envio manual (plano B da espera): título + instrução. ``{phone}`` vira o número

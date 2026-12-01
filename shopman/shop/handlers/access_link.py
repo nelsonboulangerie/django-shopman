@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 EVENT = "access_link"
 EVENT_SITE = "access_link_site"
+EVENT_SITE_PHONE = "access_link_site_phone"
 
 
 def connect() -> None:
@@ -40,6 +41,15 @@ def on_access_link_created(sender, token=None, customer=None, url="", **kwargs) 
     mensagem nunca saiu", que foi exatamente o que não se conseguiu distinguir.
     """
     metadata = getattr(token, "metadata", None) or {}
+    revoke_ref = str(metadata.get("revoke_ref") or "")
+    phone = metadata.get("site_return") == "phone"
+    if metadata.get("released") and revoke_ref and phone:
+        # No CELULAR a mensagem que chegou é a prova: a aba de origem entra quando a pessoa
+        # volta a ela, sem toque (DEV-2026-112). Antes da entrega, e independente dela: a
+        # entrada não pode depender de a resposta sair.
+        from shopman.shop.services import access as access_service
+
+        access_service.confirm_on_arrival(revoke_ref)
     if metadata.get("deliver") != "manychat":
         return
 
@@ -61,27 +71,34 @@ def on_access_link_created(sender, token=None, customer=None, url="", **kwargs) 
 
     event = EVENT
     context_extra: dict = {}
-    revoke_ref = str(metadata.get("revoke_ref") or "")
     if metadata.get("released") and revoke_ref:
-        # O login começou no site de um COMPUTADOR: a liberação da aba de lá está
-        # esperando, e o botão da mensagem, que nomeia o navegador, é o que a solta.
+        # O login começou no site: a liberação da aba de lá está esperando. A mensagem não
+        # leva o link de entrada; quem entra é a aba que apertou "Abrir o WhatsApp".
         # Ver `doorman.services.site_context.release_origin` e `access.pop_site_release`.
         from shopman.shop.services import access as access_service
         from shopman.shop.services import storefront_links
 
         origin_label = str(metadata.get("origin_label") or "")
-        event = EVENT_SITE
+        # No celular a resposta diz que ela já entrou, e o botão só devolve ao navegador
+        # de onde ela veio.
+        event = EVENT_SITE_PHONE if phone else EVENT_SITE
         context_extra = {
             "revoke_url": storefront_links.login_revoke_url(revoke_ref),
             "release_url": storefront_links.login_release_url(
-                access_service.offer_site_release(revoke_ref)
+                access_service.offer_site_release(
+                    revoke_ref, return_via=str(metadata.get("return_via") or ""),
+                )
             ),
             "release_target": access_service.release_target(origin_label),
-            "release_caption": access_service.release_caption(origin_label),
+            # No computador o botão nomeia o que libera ("Liberar o Chrome").
+            "release_caption": (
+                ACCESS_BUTTON_COPY["return_to_store"]
+                if phone
+                else access_service.release_caption(origin_label)
+            ),
         }
     elif metadata.get("site_return") == "phone":
-        # O login começou no site do CELULAR: o botão entra no navegador que ele abrir,
-        # e nada é liberado para outra aba.
+        # Reserva: a liberação não pôde ser criada. O botão entra no navegador que abrir.
         context_extra = {"access_caption": ACCESS_BUTTON_COPY["return_to_store"]}
 
     context = {

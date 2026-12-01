@@ -283,14 +283,22 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
     # Login que começou no site de um COMPUTADOR (decisão do dono, 23/10): o botão da
     # resposta nomeia o que libera ("Liberar o Chrome no Windows") e só o toque nele
     # deixa a aba de lá entrar. ``{release_target}`` nunca vem vazio ("o Chrome no
-    # Windows", ou "o navegador do computador"). O "Não foi você?" vai na bolha de cima,
-    # a defesa contra quem pede a alguém que envie a mensagem com o código dele.
+    # Windows", ou "o navegador onde você começou"). O "Não foi você?" vai na bolha de
+    # cima, a defesa contra quem pede a alguém que envie a mensagem com o código dele.
     "access_link_site": {
         "subject": "Liberar a loja no computador",
         "body": (
             "Pronto{customer_name_greeting}! Toque abaixo para entrar na loja com {release_target}.\n"
             "{cart_note}Depois, é só voltar ao computador."
         ),
+    },
+    # Login que começou no site do CELULAR (DEV-2026-112, dono 30/11): a mensagem que
+    # chegou já é a prova, e a aba de onde a pessoa saiu entra sozinha quando ela volta.
+    # O botão "Voltar à loja" é só conforto: devolve ao navegador de origem. No iPhone
+    # ele abre o navegador do WhatsApp, que nunca foi onde ela estava.
+    "access_link_site_phone": {
+        "subject": "Você já entrou na loja",
+        "body": "Pronto{customer_name_greeting}! {cart_note}Volte à loja, você já entrou.",
     },
     # Telefone digitado pela equipe (D4, OC-08; ``services/phone_confirmation.py``).
     # Sem nome, de propósito: se o número foi digitado errado, quem o recebe não lê
@@ -338,7 +346,7 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
 # Chrome") e o corpo da mensagem diz o resto ("com o Chrome no Windows").
 ACCESS_BUTTON_MAX_CHARS = 20
 ACCESS_BUTTON_COPY: dict[str, str] = {
-    # Login começado no site do CELULAR: o botão entra no navegador que ele abrir.
+    # Login começado no site do CELULAR: o botão libera a aba de origem, no mesmo aparelho.
     "return_to_store": "Voltar à loja",
     # Login pedido direto no WhatsApp (sem site antes).
     "enter_store": "Entrar na loja",
