@@ -294,11 +294,18 @@ class LocalReader:
 
 
 def resolve_text(content_ref: str | None) -> str:
-    """A referência protegida do conteúdo: ``message:<pk>`` (a mensagem gravada) ou ``text:`` (teste)."""
+    """A referência protegida do conteúdo: ``message:<pk>`` (a mensagem gravada) ou ``text:`` (teste).
+
+    A rajada (``burst:``, várias bolhas numa fala) sai bolha a bolha pelo núcleo, uma por linha.
+    """
+    from conversational_commerce.workflow import burst
+
     from shopman.shop.models import ConversationMessage
 
     if not content_ref:
         return ""
+    if content_ref.startswith(burst.PREFIX):
+        return burst.read(content_ref, resolve_text)
     if content_ref.startswith(TEXT_PREFIX):
         return content_ref[len(TEXT_PREFIX):]
     if content_ref.startswith(MESSAGE_PREFIX):
