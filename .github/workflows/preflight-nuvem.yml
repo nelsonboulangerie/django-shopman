@@ -60,7 +60,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --no-tags origin main:refs/remotes/origin/main
-          /usr/bin/time -v python3 scripts/local_ci.py run preflight 2>&1 | tee preflight.log
+          set -o pipefail
+          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
       - name: Evidência
         if: always()
         uses: actions/upload-artifact@v5
