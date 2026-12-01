@@ -54,7 +54,9 @@ export function usePwaAutoUpdate(options: PwaAutoUpdateOptions) {
   const idleMs = Math.max(1_000, options.idleMs ?? PWA_UPDATE_IDLE_MS);
   const checkIntervalMs = Math.max(60_000, options.checkIntervalMs ?? PWA_UPDATE_CHECK_MS);
   const holdsOf = options.holds || (() => []);
-  const report = options.report || ((toVersion: string) => reportPwaUpdateApplied(toVersion));
+  // O caminho do app, lido no setup (depois de um await não há instância do Nuxt).
+  const baseURL = useRuntimeConfig().app.baseURL;
+  const report = options.report || ((toVersion: string) => reportPwaUpdateApplied(toVersion, undefined, baseURL));
 
   const pwa = usePwaUpdate();
   const applying = ref(false);
@@ -118,7 +120,10 @@ export function usePwaAutoUpdate(options: PwaAutoUpdateOptions) {
       applying.value = true;
       // A marca vai ao disco ANTES do reload: depois dele não existe mais este
       // processo para contar que a troca aconteceu.
-      markPwaUpdateApplied({ app: options.app, trigger: "idle", from_version: options.appVersion });
+      markPwaUpdateApplied(
+        { app: options.app, trigger: "idle", from_version: options.appVersion },
+        baseURL,
+      );
       const accepted = await pwa.update();
       if (!accepted) applying.value = false;
       return accepted;

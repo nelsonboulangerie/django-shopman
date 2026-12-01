@@ -31,11 +31,13 @@ export function useRailState() {
   const appDefault = normalize(useRuntimeConfig().public.railDefaultState);
 
   // Fonte persistida (por dispositivo). Um ano; sameSite lax (navegação normal do operador).
+  // O caminho do cookie é o do app: no subdomínio é `/`, como sempre; na suíte, numa
+  // origem só, cada app guarda o seu rail (ADR-052 §3).
   const cookie = useCookie<RailState>("operator-rail", {
     default: () => appDefault,
     sameSite: "lax",
     maxAge: 60 * 60 * 24 * 365,
-    path: "/",
+    path: useRuntimeConfig().app.baseURL || "/",
   });
 
   // Verdade reativa compartilhada no app (SSR-safe), semeada pelo cookie e higienizada
