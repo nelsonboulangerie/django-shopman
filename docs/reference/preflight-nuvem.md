@@ -52,3 +52,12 @@ vale como a local (mesma chave, a árvore). Um `make preflight-nuvem` faria o pu
 Nada foi instalado nem criado. O dono: (1) criar conta em ubicloud.com; (2) em
 Console › GitHub Runners, instalar o app da Ubicloud só neste repositório; (3) definir teto de
 gasto lá; (4) dizer o rótulo (ex. `ubicloud-standard-8`). Depois: `-f runner=<rótulo>`.
+
+## 5. Medição real (01/12/2026, runner padrão, US$ 0)
+
+Run [46711738044](https://github.com/nelsonboulangerie/django-shopman/actions/runs/46711738044),
+`ubuntu-latest` (4 vCPU), diff de infraestrutura (escopo inteiro, 39 passos): **todos verdes,
+1404,7 s (23,4 min)** de preflight, mais 53 s de instalação; o job inteiro ~28 min. O mesmo diff
+levou 26 min 45 s no Mac (§6 do plano #3634) e ~40 min com a máquina disputada. A evidência saiu
+no artefato `preflight-<sha>` (`.json` com `tree`, `level`, `status`). O primeiro run (2 s)
+reprovou por usar o `python3` do sistema, sem `yaml`; corrigido para a `.venv`.
