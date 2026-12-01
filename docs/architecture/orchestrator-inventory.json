@@ -7159,6 +7159,7 @@
           "symbols": [
             "ACCESS_BUTTON_COPY",
             "ACCESS_BUTTON_MAX_CHARS",
+            "ACCESS_RETURN_COPY",
             "CUSTOMER_COPY",
             "PROMISE_ITEMS_SITUATION",
             "PROMISE_ITEM_SITUATION",
