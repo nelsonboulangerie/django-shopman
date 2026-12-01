@@ -1048,6 +1048,10 @@ def find_evidence(tree: str) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def promotable(evidence: dict | None) -> bool:
+    return bool(evidence) and evidence["status"] == "pass" and evidence["level"] in PROMOTABLE
+
+
 def cloud_evidence(head: str, tree: str) -> dict | None:
     """Evidência do `preflight-nuvem.yml` para o HEAD exato: run verde do commit, artefato
     `preflight-<head>`, JSON cuja árvore e nível batem. Sem rede ou sem run, ``None``."""
@@ -1104,9 +1108,12 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     if info["mergeable"] == "CONFLICTING":
         problems.append(f"o PR #{pr} conflita com {info['baseRefName']}: atualize o branch")
     evidence = find_evidence(tree)
-    if not evidence and not sem_preflight:
-        evidence = cloud_evidence(head, tree)
-        if evidence:
+    if not sem_preflight and not promotable(evidence):
+        # Um `check-fast` local da mesma árvore (nível que não promove) não pode esconder
+        # o preflight verde da nuvem.
+        cloud = cloud_evidence(head, tree)
+        if cloud:
+            evidence = cloud
             print(f"☁️ evidência do preflight na nuvem (run {evidence['cloud_run']})")
     if sem_preflight:
         print(f"⚠️ promovendo SEM preflight, por decisão explícita: {sem_preflight}")
