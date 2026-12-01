@@ -17659,6 +17659,47 @@
       "out_of_extraction": false
     },
     {
+      "id": "shop.services-concierge-handoff-alerts",
+      "question": "Quando o cliente que espera a equipe no WhatsApp vira alerta pessoal crítico (Web Push) para o dono?",
+      "owner": "operator-notification.concierge-handoff",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.services.concierge_handoff_alerts:notify_waiting",
+      "authoritative_symbols": [
+        "shopman.shop.services.concierge_handoff_alerts:notify_waiting"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/concierge_handoff_alerts.py",
+          "symbols": [
+            "CONCIERGE_HANDOFF_WAITING",
+            "CONDITIONS",
+            "source_ref",
+            "conversation_pk_from_source",
+            "deep_link",
+            "already_sent",
+            "notify_waiting",
+            "resolve",
+            "reconcile"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/storefront/tests/test_concierge_handoff_deadlines.py::test_notify_waiting_reaches_only_the_active_owners"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
       "id": "shop.services-order-acceptance-alerts",
       "question": "Quando o pedido que espera aceite vira alerta pessoal crítico (Web Push) para quem atende?",
       "owner": "operator-notification.order-acceptance",

@@ -178,6 +178,7 @@
             "connect_saved",
             "create",
             "exists",
+            "handled_at",
             "handled_since",
             "oldest_open_created_at",
             "open_counts",
@@ -13360,6 +13361,31 @@
             "_origin",
             "_rp_id",
             "_unb64",
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/concierge_handoff_alerts.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-concierge-handoff-alerts"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CARD_TYPE",
+            "OWNER_ROLE",
+            "_first_name",
             "logger"
           ]
         }

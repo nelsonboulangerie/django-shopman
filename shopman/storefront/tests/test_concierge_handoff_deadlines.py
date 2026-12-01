@@ -247,3 +247,19 @@ def test_the_return_note_says_the_deadline():
     assert handoff_deadlines.return_note(120) == "Voltou para o concierge: 2 h sem atividade da equipe."
     assert handoff_deadlines.return_note(90) == "Voltou para o concierge: 1 h 30 min sem atividade da equipe."
     assert handoff_deadlines.return_note(45) == "Voltou para o concierge: 45 min sem atividade da equipe."
+
+
+@WITH_RETURN
+def test_notify_waiting_reaches_only_the_active_owners(conversation, outbox, owner, attendant):  # noqa: F811
+    from shopman.shop.services import concierge_handoff_alerts
+
+    get_user_model().objects.create_superuser("dono-inativo", password="x", is_active=False)
+    waiting = _customer_writes(conversation)
+
+    created = concierge_handoff_alerts.notify_waiting(
+        conversation, waiting_message_pk=waiting.pk, minutes=10, since=waiting.created_at
+    )
+
+    assert created == 1
+    assert list(_pushes().values_list("user__username", flat=True)) == ["dono-handoff"]
+    assert concierge_handoff_alerts.already_sent(conversation.pk, waiting_message_pk=waiting.pk)
