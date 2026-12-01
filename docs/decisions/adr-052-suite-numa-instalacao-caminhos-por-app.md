@@ -99,7 +99,7 @@ só, isso passa a ser responsabilidade nossa:
   (`storefront-nuxt/public/pwa/rota/`). Continua instalável à parte, porque o
   entregador não é operador.
 - Os manifestos por app (`hub`, `pos`...) deixam de ser oferecidos para instalação na
-  origem nova; continuam válidos nos subdomínios antigos até a desativação.
+  origem nova; os subdomínios antigos saem na virada (§6).
 
 ### 5. Preferência e permissão
 
@@ -112,19 +112,25 @@ só, isso passa a ser responsabilidade nossa:
 
 ### 6. Transição
 
-A migração é a parte que muda o ar. Ela não começa sem o ensaio físico (Android e
-iPhone) e sem a palavra do dono, e acontece em pista dupla:
+**Emenda de 01/12/2026, palavra do dono: sem legado.**
 
-1. o hostname `sistema.` sobe ao lado dos subdomínios antigos, que continuam atendendo;
-2. **PDV**: antes de desativar `pdv.`, cada terminal sincroniza a fila offline pela
-   origem antiga e a coordenação confere o recebimento no servidor (a fila de uma
-   origem não é visível na outra);
-3. **Rotas**: o link emitido continua no domínio onde foi emitido até expirar (a chave
-   do celular do entregador mora no armazenamento daquela origem, e o vínculo é o hash
-   dela, `shopman/shop/services/courier_links.py`). Só os links **novos** saem no
-   endereço novo. Os antigos morrem sozinhos, 2 h depois de a rota fechar;
-4. os subdomínios antigos passam a redirecionar para o caminho correspondente só depois
-   de não haver fila do PDV pendente nem corrida viva emitida neles.
+O dono escreveu: "melhor NÃO manter legado: isso sempre vira bagunça!!! Estamos em
+pré-go-live, lembra?!? Tudo começa limpo, do zer!"
+
+A transição em pista dupla que estava aqui foi trocada por uma virada só. Na virada:
+
+- o `sistema.` passa a ser o único endereço dos apps de operador;
+- os oito subdomínios de operador saem do DNS e do ingress;
+- não há build gêmeo nem redirect (a regra pré-go-live do CLAUDE.md);
+- o que mora no dispositivo recomeça do zero: o vínculo de posto, as escolhas locais e
+  o ícone instalado;
+- a fila offline do PDV é conferida vazia antes da virada.
+
+O Rotas segue na loja, onde já está; os links dele não mudam.
+
+A ordem, o que depende dos subdomínios e o spec da virada estão em
+[`docs/plans/shopman-central/MIGRACAO.md`](../plans/shopman-central/MIGRACAO.md). O ensaio
+físico é feito sobre o estado final.
 
 ### 7. `/config`: a casa de todo cadastro, reservada agora, entregue depois do go-live
 

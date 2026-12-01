@@ -26,7 +26,15 @@ from typing import Any, Protocol
 
 from conversational_commerce.contracts import Known, Quantity, TermsDocument, Unknown, seal
 from conversational_commerce.contracts.common import Unavailable
-from conversational_commerce.ports import Capabilities, ItemSummary, PortError, PromiseReading, TrustedContext
+from conversational_commerce.ports import (
+    Capabilities,
+    CartLine,
+    ItemSummary,
+    PortError,
+    PromiseReading,
+    ReferenceReading,
+    TrustedContext,
+)
 from conversational_commerce.ports.commerce_read import OPERATIONS
 
 from shopman.shop.policies.order_payment import conversation_payment_methods, sole_payment_method
@@ -145,6 +153,34 @@ class ShopmanCommerceRead:
             logger.warning("conversational.search_catalog: fonte falhou", exc_info=True)
             raise PortError("provider_unavailable", f"catálogo fora: {type(error).__name__}") from error
 
+    def resolve_reference(self, ctx: TrustedContext, mention: str, cart_ref: str | None) -> ReferenceReading:
+        """O que o trecho dito pode ser no catálogo (``conversational.reference``) e a sacola do sujeito.
+
+        Qual item o cliente quis, o motor decide; aqui só se lê. A sacola é só a do sujeito (a aberta ou a que
+        ainda vai nascer, vazia); de outro sujeito, ``object_forbidden``. A linha de taxa de entrega não é item.
+        """
+        from shopman.orderman.models import Session
+
+        from shopman.shop.modifiers import _is_non_merchandise_line
+
+        from . import reference
+
+        if cart_ref and cart_ref not in {self.ownership.cart(ctx), self.ownership.new_cart(ctx)}:
+            raise PortError("object_forbidden", "sacola inexistente ou de outro sujeito")
+        try:
+            found = reference.candidates(mention, reference.catalog_entries()) if mention.strip() else ()
+            session = (Session.objects.filter(session_key=cart_ref, channel_ref=self.channel_ref).first()
+                       if cart_ref else None)
+            lines = [line for line in (session.items or []) if not _is_non_merchandise_line(line)
+                     and Decimal(str(line.get("qty") or 0)) > 0] if session is not None else []
+        except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
+            logger.warning("conversational.resolve_reference: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", f"catálogo fora: {type(error).__name__}") from error
+        key = reference.mention_key(mention)
+        return ReferenceReading(mention=mention.strip() or None, key=key or None, candidates=found,
+                                cart=tuple(CartLine(ref=str(line.get("sku")), quantity=_text(line.get("qty")))
+                                           for line in lines))
+
     def read_item(self, ctx: TrustedContext, ref: str):
         from shopman.offerman.models import Product
 
@@ -188,8 +224,38 @@ class ShopmanCommerceRead:
                 factual = self._known(_text(reading.available), "stockman:ready")
                 expected = self._known(_text(reading.expected), "stockman:expected")
                 planned = self._known(_text(reading.planned), "stockman:planned")
+        available_from = self._available_from(ref, when, source) if decision.get("approved") else Unknown(
+            reason="not_supported")
         return PromiseReading(ref=ref, quantity=quantity, factual=factual, expected=expected, planned=planned,
-                              promisable=promisable)
+                              promisable=promisable, available_from=available_from)
+
+    def _available_from(self, ref: str, when: str, source: str):
+        """Em mãos agora (``None``) ou a hora de hoje a partir da qual sai (``"HH:MM"``): a régua da Loja.
+
+        A mesma ``ready_window`` que escreve "Disponível agora" e "Disponível a partir das 15h" na Loja
+        (``storefront/presentation/promise.promise_for``): a Concierge e a Loja nunca divergem. Sem horário
+        hoje (a primeira janela cai noutro dia) ou sem leitura, não se sabe: ``Unknown``.
+        """
+        from django.utils import timezone
+
+        from shopman.shop.projections.ready_promise import read_promise_facts, ready_window
+
+        try:
+            moment = datetime.strptime(when, FORMAT).replace(tzinfo=UTC)
+        except (TypeError, ValueError):
+            return Unknown(reason="not_supported")
+        try:
+            facts = read_promise_facts([ref], channel_ref=self.channel_ref, now=moment)
+            window = ready_window(ref, facts, orderable=True)
+        except Exception:  # noqa: BLE001
+            logger.warning("conversational.promise: hora de pronto falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        if window is None or window.day != facts.today:
+            return Unknown(reason="not_supported")
+        now_clock = timezone.localtime(moment).time()
+        if window.target == facts.today and (window.ready_at is None or window.ready_at <= now_clock):
+            return self._known(None, source)
+        return self._known(window.start.strftime("%H:%M"), source)  # hora-ok: contrato HH:MM da porta
 
     def _stock_reading(self, ref: str, quantity: Quantity, target):
         """A ``PromiseDecision`` inteira, com o esperado e o planejado que o dict de ``decide`` não leva."""

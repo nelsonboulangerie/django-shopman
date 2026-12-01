@@ -112,6 +112,12 @@ compromissos.
   de armazenamento **antes** de qualquer trabalho. Duplicata (`created = false`) nunca chega
   ao trabalho, logo não cria comando (K01). Texto igual com identidade diferente são duas
   entradas (K02), e entrada sem identidade estável nunca é deduplicada.
+- **A rajada é um evento** (`burst.py`): `receive` aceita a bolha ou a lista das bolhas que
+  chegaram juntas. Cada bolha é gravada e deduplicada pela identidade dela; as novas formam
+  **uma** fala (`utterance`), e a reentregue fica fora. A fala tem o conteúdo de todas, por
+  referência (`burst:` e a lista JSON das `content_ref`, resolvida bolha a bolha por `read`, uma
+  por linha), a garantia da bolha menos garantida e o instante da última. Só mensagens da mesma
+  conversa e do mesmo autor formam uma rajada. Sem bolha nova, é duplicata.
 - **Avançar** (`advance`): carrega o episódio, aplica a transição e confirma com a versão
   vista, gravando juntos o registro novo, os registros produzidos e a caixa de saída. Em
   `revision_conflict`, recarrega e tenta sobre o estado novo. Se lá o evento não se aplica
@@ -130,3 +136,4 @@ compromissos.
 | Necessidades | `test_needs.py` |
 | Correlação | `test_correlation.py` |
 | K01, K02 (`adapter`), K13 (`real_mechanism`, simulado), K29 (`core`) | `test_k_episode.py` |
+| A rajada é uma fala: lida, decidida e respondida uma vez; bolha reentregue fora; garantia da mais fraca | `tests/engine/test_burst.py` |

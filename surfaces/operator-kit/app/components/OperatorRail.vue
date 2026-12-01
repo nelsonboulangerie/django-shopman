@@ -59,8 +59,10 @@ const { state, isCollapsed, isExtended } = useRailState();
 
 // Voltar à Central é ir para OUTRA origem (`central.<zona>`). No app instalado isso
 // precisa acontecer na janela dele, não dentro desta — ver `presentation/appLaunch.ts`.
-const { attrsFor } = useOperatorAppLink();
-const hubLink = computed(() => attrsFor(props.hubUrl || ""));
+const { attrsFor, hrefFor } = useOperatorAppLink();
+// Na suíte, a Central do mesmo hostname (`/central/`), e não o subdomínio dela.
+const hubHref = computed(() => hrefFor(props.hubUrl || ""));
+const hubLink = computed(() => attrsFor(hubHref.value));
 
 const colorMode = useColorMode();
 function toggleTheme() {
@@ -86,7 +88,7 @@ async function toggleOrientation() {
 
 const appIconName = computed(() => {
   const icon = props.appIcon || identity?.icon || "layout-grid";
-  return icon.startsWith("lucide:") ? icon : `lucide:${icon}`;
+  return icon.includes(":") ? icon : `lucide:${icon}`;
 });
 
 // Imagem que não carregou (build sem a família, cache velho) cai no Lucide — o rail
@@ -110,7 +112,7 @@ const showAppImage = computed(() => Boolean(iconSrc.value) && !appIconBroken.val
          (sem hubUrl) é identidade pura, sem atalho. -->
     <component
       :is="hubUrl ? 'a' : 'div'"
-      :href="hubUrl"
+      :href="hubHref || undefined"
       :target="hubUrl ? hubLink.target : undefined"
       :rel="hubUrl ? hubLink.rel : undefined"
       :aria-label="hubUrl ? HUB_BACK : undefined"

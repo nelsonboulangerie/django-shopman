@@ -16,7 +16,7 @@ Os dez passos da v2 5.3:
 
 | # | Passo | O que o código faz |
 |---|---|---|
-| 1 | Receber | `workflow.receive`: grava e deduplica **antes** de qualquer trabalho (duplicata devolve `duplicate` e nada mais acontece). Liga ao episódio pela correlação (F4); sem episódio aberto, abre um |
+| 1 | Receber | `workflow.receive`: grava e deduplica **antes** de qualquer trabalho (duplicata devolve `duplicate` e nada mais acontece). A rajada (`raw` como lista de bolhas) é **uma** fala: o turno lê, decide e responde uma vez (spec 04, seção 7). Liga ao episódio pela correlação (F4); sem episódio aberto, abre um |
 | 2 | Portão sem modelo | Cortesia pura (regra local) não chama modelo. A regra local de risco já soma os atos dela |
 | 3 | Entender | A porta de modelo, se há orçamento e ela responde, com o contexto da conversa (`reading_context`: a pergunta do turno anterior, os atos que a respondem pelo `FULFILLS_CONDITIONS` dos movimentos, as condições abertas e as últimas falas até o teto `reading_context_turns` do perfil; ADR-051); senão, a regra local. Ato fora da lista fechada (`ACTS`) vira `unknown`, e a queda é registrada (K05). O risco local **soma** atos, e o modelo nunca os tira |
 | 4 | Montar o snapshot | Antes, a conferência de coerência (ADR-051), ligada pelo perfil (`max_adjudications_per_turn`): com uma pergunta no ar, a leitura que não a responde nem muda de assunto (`coherence`: `suspect`), e, com ou sem pergunta no ar, leitores que discordam em ato, vão ao verificador (`model.adjudicate`, `plan_conference`); na dúvida (`in_doubt`), a necessidade só pergunta "é isso?" (`ask_clarification.confirm_reading`: a candidata que responde à pergunta, ou a leitura do leitor sem pergunta no ar), e o "sim" seguinte aplica a leitura; com pergunta e sem leitura que a responda, os termos voltam e repetem a pergunta do fechamento. Necessidades (uma por ato), leituras alternativas, a pergunta no ar do turno anterior, fatos lidos ao vivo com teto de passos. Nada é gravado aqui: nenhuma transação fica aberta enquanto se chama modelo ou porta |
@@ -36,6 +36,15 @@ fim, com o recibo e a resposta.
 **A pergunta no ar** sai do snapshot gravado **depois** do turno (`dialogue_state`) e é lida no
 turno seguinte por `store.latest_record`. Um "sim" só se liga a ela na mesma época de posse
 (F4, K29).
+
+**Qual item o cliente quis** (O2 da reconstrução). O leitor devolve o trecho dito (`mention`) e, numa
+mudança de sacola, como ela muda (`change`: `set`, `add`, `remove`, `remove_all`, `swap`), nunca o item. No
+passo 4, antes dos fatos, o motor lê `commerce_read.resolve_reference` uma vez por trecho (um passo do teto
+cada) e decide em `engine.reference`, nesta ordem: um candidato só é ele; vários, o que a conversa já citou
+(na sacola, ou em `dialogue_state.recent_item_refs`); nenhum na conversa, o padrão da casa (linha
+`reference.house_defaults`, `{key: ref}`); senão, `ask_clarification.which` entre eles (até três; mais,
+`ask_clarification.more`). A diferença dita vira o resultado pela sacola da mesma leitura; sem ela, fica
+`relative`, e a mudança, inelegível. Fonte que falha deixa a necessidade sem item (`reference_failed:<código>`).
 
 ## 2. Tetos e queda sem modelo
 

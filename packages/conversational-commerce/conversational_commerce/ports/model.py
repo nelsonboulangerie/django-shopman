@@ -57,7 +57,8 @@ class Consumption(Value):
 
 #: O tipo da pergunta no ar (ADR-051): a condição que o fechamento pediu, a condição de sim ou não, a oferta dos
 #: termos ("Posso registrar?") ou o pedido de esclarecimento.
-PendingKind = Literal["condition", "condition_yes_no", "terms_offer", "clarification"]
+# ``quantity``: "quantos?" sobre o item que o cliente perguntou e está à venda (D-046); ``options`` traz o item.
+PendingKind = Literal["condition", "condition_yes_no", "terms_offer", "clarification", "quantity"]
 
 
 @dataclass(**CONTRACT_DATACLASS)
