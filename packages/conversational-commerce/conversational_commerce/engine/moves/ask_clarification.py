@@ -9,6 +9,10 @@ MOVE = "ask_clarification"
 TEMPLATES = (
     Template("ask_clarification.which", "1", MOVE, "Did you mean {option_a} or {option_b}?",
              {"option_a": SlotSpec(("fact",), "name"), "option_b": SlotSpec(("fact",), "name")}),
+    # O trecho dito é mais de um item (``engine.reference``): pergunta-se entre eles, pelo nome de cada um.
+    Template("ask_clarification.which_of_three", "1", MOVE, "Did you mean {option_a}, {option_b} or {option_c}?",
+             {"option_a": SlotSpec(("fact",), "name"), "option_b": SlotSpec(("fact",), "name"),
+              "option_c": SlotSpec(("fact",), "name")}),
     Template("ask_clarification.more", "1", MOVE, "Could you tell me a bit more about what you need?"),
     # A dúvida do verificador (ADR-051): a leitura que responde à pergunta no ar, repetida para o "sim" ou o
     # "não" do cliente. O lastro é a leitura (o que ele disse), não um fato da casa.
@@ -34,6 +38,15 @@ def reply(state, need):
     if need.confirm is not None:
         return PartSpec(MOVE, "ask_clarification.confirm_reading",
                         {"reading": ("reading", READING_REF.format(need_id=need.need_id))})
+    options = state.option_keys_for(need)
+    if 2 <= len(options) <= 3:
+        # Mais de três opções não cabem numa pergunta: pede-se mais, e o cliente diz qual.
+        template_id = "ask_clarification.which" if len(options) == 2 else "ask_clarification.which_of_three"
+        return PartSpec(MOVE, template_id, {slot: ("fact", key)
+                                            for slot, key in zip(("option_a", "option_b", "option_c"), options,
+                                                                 strict=False)})
+    if options:
+        return PartSpec(MOVE, "ask_clarification.more")
     keys = state.fact_keys_for(need)
     if len(keys) >= 2 and all(key in state.facts for key in keys[:2]):
         return PartSpec(MOVE, "ask_clarification.which", {"option_a": ("fact", keys[0]),

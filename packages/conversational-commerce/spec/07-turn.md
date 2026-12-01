@@ -37,6 +37,15 @@ fim, com o recibo e a resposta.
 turno seguinte por `store.latest_record`. Um "sim" só se liga a ela na mesma época de posse
 (F4, K29).
 
+**Qual item o cliente quis** (O2 da reconstrução). O leitor devolve o trecho dito (`mention`) e, numa
+mudança de sacola, como ela muda (`change`: `set`, `add`, `remove`, `remove_all`, `swap`), nunca o item. No
+passo 4, antes dos fatos, o motor lê `commerce_read.resolve_reference` uma vez por trecho (um passo do teto
+cada) e decide em `engine.reference`, nesta ordem: um candidato só é ele; vários, o que a conversa já citou
+(na sacola, ou em `dialogue_state.recent_item_refs`); nenhum na conversa, o padrão da casa (linha
+`reference.house_defaults`, `{key: ref}`); senão, `ask_clarification.which` entre eles (até três; mais,
+`ask_clarification.more`). A diferença dita vira o resultado pela sacola da mesma leitura; sem ela, fica
+`relative`, e a mudança, inelegível. Fonte que falha deixa a necessidade sem item (`reference_failed:<código>`).
+
 ## 2. Tetos e queda sem modelo
 
 `TurnBudget` vem de `profile.limits`: passos (cada leitura de porta e cada chamada de

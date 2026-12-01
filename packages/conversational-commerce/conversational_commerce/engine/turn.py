@@ -103,6 +103,7 @@ from conversational_commerce.ports import (
     PreparedMessage,
     ReadingContext,
     RecentTurn,
+    ReferenceReading,
     StaffQuestion,
     Transition,
     TrustedContext,
@@ -129,6 +130,7 @@ from .budget import TurnBudget
 from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
+from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
 from .state import NeedSpec, Subject, TurnState
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
@@ -209,6 +211,9 @@ def condition_in(dialogue: dict, cart_ref: str | None, epoch: int) -> dict | Non
 #: {"role": "agent", "template_ids": [...]}, …]``, da mais antiga à mais nova. O teto é do perfil
 #: (``limits.reading_context_turns``, em turnos: cada turno são duas falas); sem teto, a chave não existe.
 RECENT_KEY = "recent_turns"
+#: As referências de item que a conversa já citou (resolvidas ou oferecidas na pergunta "qual?"), da mais antiga à
+#: mais nova: o contexto do nome curto ("baguete" depois de "tem baguete de gergelim?"), O2 da reconstrução.
+REFS_KEY = "recent_item_refs"
 #: Os atos que respondem à oferta dos termos ("Posso registrar?"): o sim e o não.
 TERMS_OFFER_ACTS = ("affirm", "deny")
 #: A leitura que o verificador deixou em dúvida e o agente perguntou "é isso?" (ADR-051): ``{"epoch", "acts"}``.
@@ -658,9 +663,28 @@ class Engine:
             needs.append(NeedSpec(need_id, act.act, readings=tuple(readings)))
         return tuple(needs), answered_question
 
+    def _references(self, ctx: TrustedContext, needs: tuple[NeedSpec, ...], cart_ref: str | None,
+                    dialogue: Mapping[str, Any], budget: TurnBudget,
+                    fallbacks: list[str]) -> tuple[tuple[NeedSpec, ...], list[str]]:
+        """O trecho dito vira item, e a diferença dita, o resultado pela sacola (``engine.reference``). Cada trecho
+        é uma leitura da porta, contada no teto de passos; a fonte que falha deixa a necessidade sem item."""
+        line = read_line(self.profile, HOUSE_DEFAULTS_LINE)
+        defaults = dict(line.value) if line.usable and isinstance(line.value, Mapping) else {}
+
+        def read(mention: str) -> ReferenceReading | None:
+            if not budget.take_step(f"reference:{mention or 'cart'}"):
+                return None
+            try:
+                return self.ports.commerce_read.resolve_reference(ctx, mention, cart_ref)
+            except PortError as error:
+                fallbacks.append(f"reference_failed:{error.code.value}")
+                return None
+
+        return resolve_needs(needs, read, tuple(dialogue.get(REFS_KEY) or ()), defaults)
+
     def _read_facts(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
         for need in state.needs:
-            for key in state.fact_keys_for(need):
+            for key in (*state.fact_keys_for(need), *state.option_keys_for(need)):
                 if key in state.facts:
                     continue
                 if not budget.take_step(f"read:{key}"):
@@ -1177,6 +1201,7 @@ class Engine:
         understanding, conference = self._confer(ctx, event, understanding, context, previous_dialogue, epoch,
                                                  budget, fallbacks)
         needs, answered_question = self._needs(understanding, previous_dialogue, epoch)
+        needs, cited = self._references(ctx, needs, subject.cart_ref, previous_dialogue, budget, fallbacks)
         if conference is not None:
             # A conferência não aplicou leitura nenhuma: o turno só pergunta "é isso?", ou devolve a pergunta do
             # fechamento pelos termos (a mesma frase da casa, que pede o que ainda falta).
@@ -1312,6 +1337,8 @@ class Engine:
                 epoch=epoch).to_json()
             terms_wait = Wait(condition="the customer confirms the terms", owner="customer",
                               deadline=terms.valid_until)
+        if cited:
+            dialogue = {**dialogue, REFS_KEY: remember(dialogue.get(REFS_KEY) or (), cited)}
         if self.profile.limits.reading_context_turns or RECENT_KEY in dialogue:
             dialogue = with_recent(dialogue, event.content_ref, reply, self.profile.limits.reading_context_turns)
         after = None

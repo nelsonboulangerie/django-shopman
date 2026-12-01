@@ -26,7 +26,7 @@ from conversational_commerce.testing.fakes.clock import FakeClock
 
 from shopman.shop.models import Conversation
 from shopman.storefront.concierge import model_reader
-from shopman.storefront.concierge.model_reader import NiceReader, Reading, resolve_day
+from shopman.storefront.concierge.model_reader import NiceReader, resolve_day
 
 CTX = TrustedContext(tenant="nelson-boulangerie", environment="shadow", subject="conversation:1")
 TODAY = date(2026, 11, 23)  # segunda-feira
@@ -104,53 +104,66 @@ def test_the_reader_passes_the_framework_shape_check(db):
                       HarnessEnv(ctx=CTX, clock=FakeClock())) == []
 
 
-def test_two_products_become_two_cart_changes_with_sku_and_quantity(conversation, menu, cart):
+def test_two_products_become_two_cart_changes_with_what_was_said(conversation, menu, cart):
     ai = FakeAI([{"act": "change_quantity", "span": "2 croissants", "product": "croissants", "qty": 2,
                   "change": "set"},
                  {"act": "change_quantity", "span": "1 baguete", "product": "baguete", "qty": 1, "change": "set"}])
     understanding, consumption = _read("quero 2 croissants e 1 baguete", ai)
-    assert _fields(understanding) == [("change_quantity", {"item": "CROISSANT", "quantity": "2"}),
-                                      ("change_quantity", {"item": "BAGUETE", "quantity": "1"})]
+    # O leitor não resolve o produto (O2): o trecho vai ao motor, que decide pela porta de leitura.
+    assert _fields(understanding) == [("change_quantity", {"change": "set", "mention": "croissants", "quantity": "2"}),
+                                      ("change_quantity", {"change": "set", "mention": "baguete", "quantity": "1"})]
     assert understanding.reader.name == "concierge-model-reader"
     assert consumption.calls == 1 and consumption.cost.status == "unavailable"  # custo sem preço nunca é zero
 
 
 @pytest.mark.parametrize(("change", "qty", "expected"), [
-    ("add", 2, "4"),         # "mais 2" com 2 na sacola
-    ("remove", 1, "1"),      # "tira 1"
-    ("remove_all", 0, "0"),  # "tira o croissant"
-    ("set", 3, "3"),         # "muda para 3"
+    ("add", 2, {"change": "add", "quantity": "2"}),        # "mais 2": a diferença; o resultado é do motor
+    ("add", 0, {"change": "add", "quantity": "1"}),        # "mais um croissant"
+    ("remove", 1, {"change": "remove", "quantity": "1"}),  # "tira 1"
+    ("remove_all", 0, {"change": "remove_all"}),           # "tira o croissant"
+    ("set", 3, {"change": "set", "quantity": "3"}),        # "muda para 3"
+    ("set", 0, {"change": "set"}),                         # "quero croissant", sem quanto
 ])
-def test_the_quantity_is_absolute_by_the_cart(conversation, menu, cart, change, qty, expected):
+def test_the_quantity_goes_as_said_with_how_it_changes_the_cart(conversation, menu, cart, change, qty, expected):
     cart.append({"sku": "CROISSANT", "name": "Croissant", "qty": 2})
     ai = FakeAI([{"act": "change_quantity", "span": "croissant", "product": "croissant", "qty": qty,
                   "change": change}])
     [(act, fields)] = _fields(_read("croissant", ai)[0])
-    assert (act, fields) == ("change_quantity", {"item": "CROISSANT", "quantity": expected})
+    assert (act, fields) == ("change_quantity", {"mention": "croissant", **expected})
 
 
-def test_more_one_without_a_name_is_the_only_product_in_the_cart(conversation, menu, cart):
+def test_more_one_without_a_name_goes_without_a_mention(conversation, menu, cart):
+    """ "Mais um" sem nome: o motor lê a sacola, e com um item só é dele (``engine.reference``)."""
     cart.append({"sku": "BAGUETE", "name": "Baguete", "qty": 1})
     ai = FakeAI([{"act": "change_quantity", "span": "mais um", "qty": 1, "change": "add"}])
-    assert _fields(_read("mais um", ai)[0]) == [("change_quantity", {"item": "BAGUETE", "quantity": "2"})]
-
-
-def test_more_one_without_a_name_and_two_products_stays_without_item(conversation, menu, cart):
-    cart.extend([{"sku": "BAGUETE", "qty": 1}, {"sku": "CROISSANT", "qty": 2}])
-    ai = FakeAI([{"act": "change_quantity", "span": "mais um", "qty": 1, "change": "add"}])
-    assert _fields(_read("mais um", ai)[0]) == [("change_quantity", {"quantity": "1"})]  # o motor pergunta qual
+    assert _fields(_read("mais um", ai)[0]) == [("change_quantity", {"change": "add", "quantity": "1"})]
 
 
 def test_a_product_the_customer_did_not_write_never_comes_in(conversation, menu, cart):
     ai = FakeAI([{"act": "change_quantity", "span": "quero 2", "product": "baguete", "qty": 2, "change": "set"}])
-    assert _fields(_read("quero 2", ai)[0]) == [("change_quantity", {"quantity": "2"})]
+    assert _fields(_read("quero 2", ai)[0]) == [("change_quantity", {"change": "set", "quantity": "2"})]
 
 
-def test_a_question_about_a_product_carries_the_sku(conversation, menu, cart):
+def test_a_question_about_a_product_carries_what_was_said(conversation, menu, cart):
     ai = FakeAI([{"act": "ask_item", "span": "tem croissant hoje?", "product": "croissant"},
                  {"act": "change_quantity", "span": "queria 2", "product": "croissant", "qty": 2, "change": "set"}])
     assert _fields(_read("tem croissant hoje? queria 2", ai)[0]) == [
-        ("ask_item", {"item": "CROISSANT"}), ("change_quantity", {"item": "CROISSANT", "quantity": "2"})]
+        ("ask_item", {"mention": "croissant"}),
+        ("change_quantity", {"change": "set", "mention": "croissant", "quantity": "2"})]
+
+
+def test_the_reader_never_searches_the_menu(conversation, cart, monkeypatch):
+    """O2: o leitor deixa de chamar a busca da sacola (``intents.read_cart_item``); quem resolve é a porta."""
+    from shopman.storefront.concierge import intents, tools
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("o leitor buscou o cardápio")
+
+    monkeypatch.setattr(intents, "read_cart_item", refuse)
+    monkeypatch.setattr(tools, "execute", refuse)
+    ai = FakeAI([{"act": "change_quantity", "span": "2 baguetes", "product": "baguetes", "qty": 2, "change": "set"}])
+    assert _fields(_read("quero 2 baguetes", ai)[0]) == [
+        ("change_quantity", {"change": "set", "mention": "baguetes", "quantity": "2"})]
 
 
 # ── o dia, o recebimento e a hora ───────────────────────────────────────────────────────
@@ -163,7 +176,7 @@ def test_day_pickup_and_time_said_with_the_order(conversation, menu, cart):
                   "mode": "pickup", "time": "16:00"}])
     understanding, _ = _read("quero 2 croissants, amanhã às 16h vou aí buscar", ai, allowed=WITH_FULFILLMENT)
     assert _fields(understanding) == [
-        ("change_quantity", {"item": "CROISSANT", "quantity": "2"}),
+        ("change_quantity", {"change": "set", "mention": "croissants", "quantity": "2"}),
         ("choose_fulfillment", {"date": "2026-11-24", "mode": "pickup", "time": "16:00"})]
 
 
@@ -190,11 +203,6 @@ def test_an_hour_outside_the_clock_is_dropped():
     raw = json.dumps({"acts": [_act("choose_fulfillment", day="tomorrow", time="25:00", mode="drone")]})
     [reading] = model_reader.parse(raw, "amanhã", WITH_FULFILLMENT)
     assert (reading.time, reading.mode, reading.day) == ("", "", "tomorrow")
-
-
-def test_absolute_quantity_without_a_number_is_unknown():
-    assert model_reader.absolute_quantity(Reading(act="change_quantity", change="set"), 3) is None
-    assert model_reader.absolute_quantity(Reading(act="change_quantity", change="add"), 3) == 4
 
 
 # ── o portão do Jev ─────────────────────────────────────────────────────────────────────
@@ -363,60 +371,14 @@ def test_the_day_said_in_the_message_comes_in_when_the_ai_left_it(conversation, 
                                          {"date": "2026-11-25", "mode": "pickup", "time": "16:00"})
 
 
-@pytest.fixture
-def strict_menu(monkeypatch):
-    """A busca do cardápio como a do ar: o nome com erro de digitação não acha nada."""
-    from shopman.storefront.concierge import tools
-
-    def search(name, args, ctx):
-        query = (ctx.customer_text or "").lower()
-        return {"ok": True, "items": [i for i in (CROISSANT, BAGUETE) if i["name"].lower() in query]}
-
-    monkeypatch.setattr(tools, "execute", search)
-    monkeypatch.setattr(model_reader, "menu_names", lambda channel_ref: ["Croissant", "Baguete", "Brioche"])
-
-
-@pytest.mark.parametrize("product", ["croisants", "croissants"])  # como o cliente escreveu, ou corrigido pela IA
-def test_a_typo_in_the_product_name_still_finds_the_product(conversation, strict_menu, cart, product):
-    ai = FakeAI([{"act": "change_quantity", "span": "2 croisants", "product": product, "qty": 2, "change": "set"}])
-    understanding, _ = _read("quero 2 croisants pra amanhã, busco 16h", ai)
-    assert _fields(understanding) == [("change_quantity", {"item": "CROISSANT", "quantity": "2"})]
-
-
-def test_a_name_far_from_the_menu_does_not_become_a_product(conversation, strict_menu, cart):
-    ai = FakeAI([{"act": "change_quantity", "span": "2 empadas", "product": "empadas", "qty": 2, "change": "set"}])
-    assert _fields(_read("quero 2 empadas", ai)[0]) == [("change_quantity", {"quantity": "2"})]
-    assert model_reader.spelled_name("brioch", ["Brioche", "Brioches"]) == ""  # dois perto demais: ninguém escolhe
-
-
-BAGUETTES = [{"sku": "TRADI", "name": "Baguette de Tradition", "can_order": True},
-             {"sku": "BGL", "name": "Baguete Lanche", "can_order": True}]
-
-
-def test_two_close_names_never_become_a_silent_choice(conversation, cart, monkeypatch):
-    """Coordenação (24/11): "baguete" com "Baguette de Tradition" e "Baguete Lanche" no cardápio. A busca devolve
-    as duas, ou o erro de digitação ("bagete") não acha nenhuma: nos dois casos o item fica em aberto (o turno
-    pergunta qual), e nem a busca nem o nome parecido escolhem por ele."""
-    from shopman.storefront.concierge import tools
-
-    monkeypatch.setattr(tools, "execute", lambda name, args, ctx: {"ok": True, "items": list(BAGUETTES)})
-    monkeypatch.setattr(model_reader, "menu_names", lambda channel_ref: [b["name"] for b in BAGUETTES])
-    ai = FakeAI([{"act": "change_quantity", "span": "2 baguetes", "product": "baguetes", "qty": 2, "change": "set"}])
-    assert _fields(_read("quero 2 baguetes", ai)[0]) == [("change_quantity", {"quantity": "2"})]
-
-    monkeypatch.setattr(tools, "execute", lambda name, args, ctx: {"ok": True, "items": []})
-    ai = FakeAI([{"act": "change_quantity", "span": "2 bagetes", "product": "bagetes", "qty": 2, "change": "set"}])
-    assert _fields(_read("quero 2 bagetes", ai)[0]) == [("change_quantity", {"quantity": "2"})]
-    assert model_reader.spelled_name("bagete", [b["name"] for b in BAGUETTES]) == ""
-
-
 def test_swap_puts_the_new_product_in_the_same_quantity_and_takes_the_old_one_out(conversation, menu, cart):
     """ "troca por pain au chocolat" depois de 2 croissants: o croissant ficava e o novo vinha sem quantidade."""
     cart.append({"sku": "CROISSANT", "name": "Croissant", "qty": 2})
     ai = FakeAI([{"act": "change_quantity", "span": "troca por baguete", "product": "baguete", "change": "set"}])
+    # O que sai é o único item da sacola, e o novo entra na quantidade dele: o motor resolve os dois (O2).
     assert _fields(_read("troca por baguete", ai)[0]) == [
-        ("change_quantity", {"item": "CROISSANT", "quantity": "0"}),
-        ("change_quantity", {"item": "BAGUETE", "quantity": "2"})]
+        ("change_quantity", {"change": "remove_all"}),
+        ("change_quantity", {"mention": "baguete", "change": "swap"})]
 
 
 def test_swap_naming_the_old_one_with_two_in_the_cart(conversation, menu, cart):
@@ -425,18 +387,18 @@ def test_swap_naming_the_old_one_with_two_in_the_cart(conversation, menu, cart):
                   "change": "remove_all"},
                  {"act": "change_quantity", "span": "pela baguete", "product": "baguete", "change": "set"}])
     assert _fields(_read("troca o croissant pela baguete", ai)[0]) == [
-        ("change_quantity", {"item": "CROISSANT", "quantity": "0"}),
-        ("change_quantity", {"item": "BAGUETE", "quantity": "3"})]
+        ("change_quantity", {"change": "remove_all", "mention": "croissant"}),
+        ("change_quantity", {"mention": "baguete", "change": "swap"})]
 
 
 def test_without_knowing_what_leaves_the_swap_stays_as_read(conversation, menu, cart):
     cart.extend([{"sku": "CROISSANT", "qty": 3}, {"sku": "SONHO", "qty": 1}])
     ai = FakeAI([{"act": "change_quantity", "span": "troca por baguete", "product": "baguete", "change": "set"}])
-    assert _fields(_read("troca por baguete", ai)[0]) == [("change_quantity", {"item": "BAGUETE"})]
+    assert _fields(_read("troca por baguete", ai)[0]) == [("change_quantity", {"change": "set", "mention": "baguete"})]
     # Sem "troca", "quero baguete" não tira nada da sacola.
     cart[:] = [{"sku": "CROISSANT", "qty": 2}]
     ai = FakeAI([{"act": "change_quantity", "span": "quero baguete", "product": "baguete", "change": "set"}])
-    assert _fields(_read("quero baguete", ai)[0]) == [("change_quantity", {"item": "BAGUETE"})]
+    assert _fields(_read("quero baguete", ai)[0]) == [("change_quantity", {"change": "set", "mention": "baguete"})]
 
 
 def test_a_new_question_in_the_close_is_read_and_an_empty_ai_reading_takes_the_gate_one(conversation):

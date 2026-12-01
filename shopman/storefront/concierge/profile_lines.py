@@ -37,7 +37,8 @@ GRANT_DECIDED = "2026-11-23T00:00:00.000000Z"  # #3380: validade da concessão, 
 #: ("curta de propósito", K15). Sem a linha, nenhuma concessão nasce e o motor não executa efeito.
 GRANT_VALIDITY_SECONDS = 600
 
-LINES_AUDITED = "2026-11-23T00:00:00.000000Z"  # auditoria das linhas que o motor lê, coordenação em 23/11
+LINES_AUDITED = "2026-11-23T00:00:00.000000Z"
+TRADITION_DECIDED = "2026-11-30T00:00:00.000000Z"  # dono, 30/11: "baguete" sozinha é a Tradition  # auditoria das linhas que o motor lê, coordenação em 23/11
 
 #: A janela de inatividade do episódio (``engine.turn.INACTIVITY_LINE``): depois dela, a próxima mensagem abre
 #: episódio novo. Sem a linha, a janela é zero e CADA mensagem abria um episódio, perdendo a pergunta no ar, o
@@ -119,6 +120,10 @@ LINES: tuple[LineState, ...] = (
               absent_reason="a recomendação não existe na Nice (P13): nenhuma iniciativa comercial"),
     LineState("P28", "commerce.discount_cap_minor", OWNER, "absent", None, "auditoria de 23/11",
               absent_reason="o teto da casa é percentual (P09), conferido no desconto da casa"),
+    # O2 da reconstrução: o nome curto sem contexto na conversa é o padrão da casa. O valor é a marca do catálogo
+    # (``concierge_default_for``), lida pela porta do Shopman (``conversational.reference.house_defaults``).
+    LineState("P29", "reference.house_defaults", OWNER, "approved", TRADITION_DECIDED,
+              "dono, 30/11: \"Sim, Tradition\"; a marca concierge_default_for do catálogo"),
 )
 
 BY_PLAN_ID: dict[str, LineState] = {line.plan_id: line for line in LINES}

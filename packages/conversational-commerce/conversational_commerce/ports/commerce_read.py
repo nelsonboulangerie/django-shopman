@@ -13,6 +13,7 @@ from typing import Protocol, runtime_checkable
 from conversational_commerce.contracts import Money, Quantity, TermsDocument
 from conversational_commerce.contracts.common import (
     CONTRACT_DATACLASS,
+    DecimalText,
     Fact,
     Identifier,
     Prediction,
@@ -34,6 +35,7 @@ OPERATIONS = (
     "read_policy",
     "knowledge",
     "scarcity",
+    "resolve_reference",
 )
 
 
@@ -68,6 +70,32 @@ class PromiseReading(Value):
     available_from: Fact = Unknown(reason="not_supported")
 
 
+@dataclass(**CONTRACT_DATACLASS)
+class CartLine(Value):
+    ref: Identifier
+    quantity: DecimalText
+
+
+@dataclass(**CONTRACT_DATACLASS)
+class ReferenceReading(Value):
+    """O que o trecho dito ("baguete") pode ser no catálogo, e a sacola em volta (O2 da reconstrução).
+
+    É fato, não decisão: qual item o cliente quis, o motor decide (``engine.reference``), com a conversa e o
+    padrão da casa. A língua fica aqui, na borda: plural, acento e grafia são da porta, nunca do núcleo.
+
+    - ``mention``/``key``: o trecho, e ele na forma em que a casa guarda o padrão dela (linha
+      ``reference.house_defaults``). Sem trecho (só a sacola), os dois são ``None``.
+    - ``candidates``: os itens que o trecho nomeia, na ordem do catálogo. A porta já tirou o que o trecho
+      contradiz e, se o trecho diz um nome por inteiro, deixa só ele. Vazio: nada do catálogo é o que foi dito.
+    - ``cart``: a sacola do sujeito (só a dele, autorização por objeto); sem sacola, vazia.
+    """
+
+    mention: Text | None = None
+    key: Text | None = None
+    candidates: tuple[Identifier, ...] = ()
+    cart: tuple[CartLine, ...] = ()
+
+
 @runtime_checkable
 class CommerceReadPort(Protocol):
     def capabilities(self) -> Capabilities: ...
@@ -99,4 +127,12 @@ class CommerceReadPort(Protocol):
 
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         """Opcional; quem não sabe devolve ``Unavailable``."""
+        ...
+
+    def resolve_reference(self, ctx: TrustedContext, mention: str, cart_ref: str | None) -> ReferenceReading:
+        """O que o trecho dito pode ser no catálogo, e a sacola ``cart_ref`` (só a do sujeito).
+
+        ``mention`` vazio lê só a sacola ("mais um", sem nome). Fonte que falha levanta ``PortError``: o motor
+        não resolve, e a necessidade fica sem item (pergunta, nunca chute).
+        """
         ...

@@ -33,6 +33,9 @@ class NeedSpec:
     # A leitura que o verificador deixou em dúvida (ADR-051): ``{"acts": [{"act", "fields"}]}``. A necessidade só
     # pergunta "é isso?", e o "sim" do turno seguinte aplica a leitura.
     confirm: Mapping[str, Any] | None = None
+    # O trecho dito pode ser mais de um item, e nem a conversa nem o padrão da casa dizem qual
+    # (``engine.reference``): as referências entre as quais se pergunta. Vazio: nada a perguntar.
+    options: tuple[str, ...] = ()
 
     @property
     def request_kind(self) -> str:
@@ -147,6 +150,11 @@ class TurnState:
         # "Tem X?" é a pergunta da disponibilidade: o fato é o item com a promessa de hoje (``turn._availability``).
         prefix = "stock" if need.act == "ask_item" else "item"
         return tuple(f"{prefix}.{reading['item']}" for reading in need.readings if reading.get("item"))
+
+    @staticmethod
+    def option_keys_for(need: NeedSpec) -> tuple[str, ...]:
+        """Os fatos das opções da pergunta "qual?": o nome de cada item que o trecho pode ser."""
+        return tuple(f"item.{ref}" for ref in need.options)
 
     def answers_offer(self, need: NeedSpec) -> bool:
         """O "sim" desta necessidade é a resposta à pergunta que pede a confirmação dos termos."""
@@ -275,7 +283,8 @@ class TurnState:
             "reading_count": len(need.readings),
             "request_kind": need.request_kind,
             "missing_required_field": need.act == "unknown" or (need.is_query and need.act != "ask_hours"
-                                                                and not keys) or _without_required(need),
+                                                                and not keys) or _without_required(need)
+                                      or bool(need.options),
             "answer_changes_decision": True,
             "question_open_for_need": need.need_id in self.open_question_needs,
             "requested_move_ineligible": False,

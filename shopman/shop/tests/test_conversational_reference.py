@@ -1,0 +1,144 @@
+"""A referência pela porta do Shopman e pelo motor: os casos da bateria de 30/11 (O2 da reconstrução).
+
+A porta diz o que o trecho pode ser no catálogo e o que há na sacola; o motor decide qual
+(``conversational_commerce.engine.reference``), na ordem do dono: um só é ele; vários, o da conversa; nenhum na
+conversa, o padrão da casa (a linha ``reference.house_defaults``); senão, pergunta qual.
+"""
+
+from __future__ import annotations
+
+import pytest
+from conversational_commerce.engine.reference import resolve
+from conversational_commerce.ports import PortError, TrustedContext
+from shopman.offerman.models import Product
+from shopman.orderman.models import Session
+
+from shopman.shop.conversational import reference
+from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
+from shopman.shop.models import Channel, Shop
+
+pytestmark = pytest.mark.django_db
+
+CHANNEL = "whatsapp"
+CTX = TrustedContext(tenant="nelson-boulangerie", environment="test", subject="conversation:1")
+
+
+class Owns:
+    def __init__(self, cart="sess-1"):
+        self._cart = cart
+
+    def cart(self, ctx):
+        return self._cart if ctx.subject == CTX.subject else None
+
+    def new_cart(self, ctx):
+        return None
+
+    def customer(self, ctx):
+        return None
+
+    def owns_order(self, ctx, ref):
+        return False
+
+
+def _product(sku, name, *, sellable=True, keywords=(), default_for=()):
+    product = Product.objects.create(sku=sku, name=name, base_price_q=1000, is_published=True, is_sellable=sellable,
+                                     metadata={reference.DEFAULT_FOR_KEY: list(default_for)} if default_for else {})
+    for keyword in keywords:
+        product.keywords.add(keyword)
+    return product
+
+
+@pytest.fixture
+def house():
+    Shop.objects.create(name="Nelson Boulangerie")
+    Channel.objects.create(ref=CHANNEL, name="WhatsApp", config={})
+    _product("TRADI", "Baguette de Tradition", keywords=("baguete",), default_for=("baguete",))
+    _product("BGG", "Baguete Gergelim")
+    _product("MIB", "Mini Baguete")
+    _product("BRBB", "Brioche Burger Bun")
+    _product("BRNT", "Brioche Nanterre", sellable=False)  # fora de venda: o cliente fala dele
+    _product("CPG", "Pain de Campagne")
+    _product("CPR", "Campagne Redondo", sellable=False)
+    _product("CHA", "Chausson aux Pommes", keywords=("folhado", "folhado de maçã", "maçã"))
+    Session.objects.create(session_key="sess-1", channel_ref=CHANNEL, items=[])
+
+
+def _cart(lines):
+    session = Session.objects.get(session_key="sess-1")
+    session.items = lines
+    session.save()
+
+
+def _port():
+    return ShopmanCommerceRead(channel_ref=CHANNEL, ownership=Owns())
+
+
+def _decide(mention, *, recent=(), cart=None):
+    """O motor sobre a leitura da porta, com o padrão da casa que o perfil da Nice lê."""
+    if cart is not None:
+        _cart([{"sku": sku, "qty": qty, "unit_price_q": 1000} for sku, qty in cart.items()])
+    found = _port().resolve_reference(CTX, mention, "sess-1")
+    return resolve(found, recent, reference.house_defaults())
+
+
+def test_baguete_alone_with_no_context_is_the_tradition(house):
+    assert _decide("baguete").item == "TRADI"
+    assert _decide("baguetes").item == "TRADI"  # o plural é a mesma palavra
+
+
+def test_baguete_after_the_sesame_one_was_asked_is_the_sesame_one(house):
+    assert _decide("baguetes", recent=("BGG",)).item == "BGG"
+
+
+def test_baguete_with_two_variants_in_the_conversation_asks_between_them(house):
+    assert _decide("baguete", recent=("BGG", "MIB")).options == ("BGG", "MIB")
+
+
+def test_baguete_with_the_mini_in_the_cart_is_the_mini(house):
+    assert _decide("baguete", cart={"MIB": 1}).item == "MIB"
+
+
+def test_the_named_variant_wins_over_the_conversation(house):
+    assert _decide("baguete de gergelim", recent=("MIB",)).item == "BGG"
+
+
+def test_brioche_said_by_half_asks_which_brioche(house):
+    """O Burger Bun não é "o brioche" só por ser o único à venda: a casa tem o Nanterre, e pergunta."""
+    resolution = _decide("brioches")
+    assert resolution.item is None and set(resolution.options) == {"BRBB", "BRNT"}
+
+
+def test_campagne_in_the_singular_is_the_pain_de_campagne(house):
+    assert _decide("campagne").item == "CPG"
+    assert _decide("pão de campanha").item == "CPG"
+    assert _decide("pain de campagne").item == "CPG"
+
+
+def test_chausson_by_its_name_or_by_what_it_is(house):
+    assert _decide("chausson").item == "CHA"
+    assert _decide("folhado de maçã").item == "CHA"
+
+
+def test_nothing_in_the_catalog_is_nothing(house):
+    resolution = _decide("zepelim")
+    assert resolution.item is None and resolution.options == ()
+
+
+def test_the_cart_is_read_with_the_mention_and_without_it(house):
+    _cart([{"sku": "MIB", "qty": 2, "unit_price_q": 300}, {"sku": "__DELIVERY_FEE__", "qty": 1}])
+    bare = _port().resolve_reference(CTX, "", "sess-1")
+    assert bare.mention is None and bare.candidates == ()
+    assert [(line.ref, line.quantity) for line in bare.cart] == [("MIB", "2")]
+
+
+def test_another_subjects_cart_is_refused(house):
+    other = TrustedContext(tenant=CTX.tenant, environment="test", subject="conversation:2")
+    with pytest.raises(PortError) as refused:
+        _port().resolve_reference(other, "baguete", "sess-1")
+    assert refused.value.code.value == "object_forbidden"
+
+
+def test_two_products_marked_with_the_same_short_name_cancel_each_other(house):
+    Product.objects.filter(sku="BGG").update(metadata={reference.DEFAULT_FOR_KEY: ["baguete"]})
+    assert "baget" not in reference.house_defaults()
+    assert set(_decide("baguete").options) == {"TRADI", "BGG", "MIB"}
