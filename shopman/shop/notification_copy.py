@@ -346,7 +346,7 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
 # Chrome") e o corpo da mensagem diz o resto ("com o Chrome no Windows").
 ACCESS_BUTTON_MAX_CHARS = 20
 ACCESS_BUTTON_COPY: dict[str, str] = {
-    # Login começado no site do CELULAR: o botão libera a aba de origem, no mesmo aparelho.
+    # Login começado no site do CELULAR: a mensagem já liberou a aba de origem; o botão só devolve a ela.
     "return_to_store": "Voltar à loja",
     # Login pedido direto no WhatsApp (sem site antes).
     "enter_store": "Entrar na loja",

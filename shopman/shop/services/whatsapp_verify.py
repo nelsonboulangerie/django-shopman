@@ -180,7 +180,7 @@ def start_access_link(
         "has_context": has_cart_context,
         "has_cart_context": has_cart_context,
         # A tela diz qual botão da resposta tocar, com o mesmo rótulo da mensagem, e se
-        # a resposta chega neste aparelho (é preciso voltar a esta tela) ou noutro.
+        # a resposta chega neste celular (é preciso voltar a esta tela) ou noutro dispositivo.
         "return_mode": return_mode,
         "return_button": return_button,
     }

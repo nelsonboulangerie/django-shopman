@@ -488,14 +488,11 @@ def confirm_on_arrival(revoke_ref: str) -> bool:
     return _confirm(revoke_ref) is not None
 
 
-# Por onde a página do botão (no navegador do WhatsApp) devolve a pessoa ao navegador de
-# origem. O app instalado no iPhone não tem endereço que o abra: ele entra sozinho quando
-# a pessoa volta a ele, e a página só diz isso.
-RETURN_VIA = ("ios_safari", "ios_chrome", "android_chrome", "installed_app")
-
-
 def origin_return_via(request, *, installed: bool = False) -> str:
-    """De onde a pessoa veio, para a página do botão a mandar de volta para lá."""
+    """De onde a pessoa veio, para a página do botão (no navegador do WhatsApp) a mandar
+    de volta para lá: ``ios_safari``, ``ios_chrome``, ``android_chrome`` ou
+    ``installed_app``. O app instalado no iPhone não tem endereço que o abra: ele entra
+    sozinho quando a pessoa volta a ele, e a página só diz isso."""
     if installed:
         return "installed_app"
     user_agent = str(request.META.get("HTTP_USER_AGENT", "") or "").lower()
