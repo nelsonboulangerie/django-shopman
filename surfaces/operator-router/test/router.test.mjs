@@ -394,6 +394,12 @@ describe("gêmeo da suíte (ADR-052, custo zero): o subdomínio de hoje não mud
     assert.equal(config.entryId, "hub-suite");
   });
 
+  test("só os gêmeos recebem o mapa host → caminho, com os subdomínios de todo app montado", () => {
+    const links = config.apps.map((a) => [a.id, a.env.NUXT_PUBLIC_OPERATOR_SUITE_LINKS ?? null]);
+    const expected = JSON.stringify({ "central.test": "/central/", "pdv.test": "/pdv/" });
+    assert.deepEqual(links, [["hub", null], ["pos", null], ["hub-suite", expected], ["pos-suite", expected]]);
+  });
+
   test("o subdomínio antigo fala com o processo de hoje, na raiz, sem prefixo", async () => {
     const legacy = JSON.parse((await http({ port, host: "pdv.test", path: "/where" })).body);
     assert.deepEqual([legacy.base, legacy.url], [null, "/where"]);

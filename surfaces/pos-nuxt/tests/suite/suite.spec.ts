@@ -40,8 +40,9 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
     const hub = await manifestOf(page, "/central/manifest.webmanifest");
     const pos = await manifestOf(page, "/pdv/manifest.webmanifest");
     for (const manifest of [hub, pos]) {
-      expect(manifest).toMatchObject({ id: "/", scope: "/", start_url: "/?source=pwa", short_name: "Shopman", theme_color: "#34373B" });
+      expect(manifest).toMatchObject({ id: "/", scope: "/", start_url: "/?source=pwa", theme_color: "#34373B" });
       expect(String(manifest.name)).toMatch(/Shopman$/);
+      expect(manifest.short_name).toBe(manifest.name);
     }
     expect(pos).toEqual(hub);
     // Ícones relativos ao manifesto: cada app serve a cópia sob o próprio caminho.
@@ -77,23 +78,41 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
 
   test("a Central lança o PDV na mesma janela e a mesma origem guarda os cookies", async ({ page, context }) => {
     await page.goto("/central/");
-    const tile = page.locator('a[href*="/pdv/"]').first();
+    // O Django diz o subdomínio (`http://pdv.localhost`); dentro da suíte o tile leva ao
+    // caminho do PDV no MESMO hostname. Antes, o dono saía da suíte por aqui (01/12/2026).
+    const tile = page.locator("a[data-hub-app-link]").first();
+    await expect(tile).toHaveAttribute("href", `//sistema.localhost:${port}/pdv/`);
     await expect(tile).toBeVisible();
     const pages = context.pages().length;
     await tile.click();
-    await expect(page).toHaveURL(/\/pdv\//);
+    await expect(page).toHaveURL(`http://sistema.localhost:${port}/pdv/`);
     expect(context.pages().length).toBe(pages);
     // O cookie do operador gravado na Central (caminho `/`) é o mesmo que o PDV recebe.
     const cookies = await context.cookies(`http://sistema.localhost:${port}/pdv/`);
     expect(cookies.filter((cookie) => cookie.name.startsWith("shopman_operator_") && cookie.path === "/").length).toBeGreaterThan(0);
   });
 
-  test("subdomínio antigo segue atendendo o mesmo PDV, com os recursos sob /pdv/", async ({ page }) => {
+  test("voltar à Central pelo PDV fica na suíte: nenhum link para o subdomínio da Central", async ({ page }) => {
+    await page.goto("/pdv/");
+    const back = page.locator(`a[href="//sistema.localhost:${port}/central/"]`);
+    await expect(back.first()).toBeAttached();
+    await expect(page.locator('a[href^="http://central.localhost"]')).toHaveCount(0);
+    await page.goto(await back.first().evaluate((link) => (link as HTMLAnchorElement).href));
+    await expect(page).toHaveURL(`http://sistema.localhost:${port}/central/`);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/central/manifest.webmanifest");
+    expect((await manifestOf(page, "/central/manifest.webmanifest")).id).toBe("/");
+  });
+
+  test("subdomínio antigo segue igual: o PDV de hoje, na raiz, com o manifesto e os links dele", async ({ page }) => {
     await page.goto(`http://pdv.localhost:${port}/`);
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/pdv/manifest.webmanifest");
-    const favicon = await inPage(page, `http://pdv.localhost:${port}/pdv/favicon.svg?v=2`);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+    const manifest = await manifestOf(page, `http://pdv.localhost:${port}/manifest.webmanifest`);
+    expect(String(manifest.name)).toMatch(/PDV$/);
+    const favicon = await inPage(page, `http://pdv.localhost:${port}/favicon.svg?v=2`);
     expect(favicon.ok).toBe(true);
     expect(favicon.text).toContain("#A95032");
+    // Fora da suíte, a volta à Central é o subdomínio de sempre.
+    await expect(page.locator(`a[href="//sistema.localhost:${port}/central/"]`)).toHaveCount(0);
   });
 
   test("venda com a Central no meio e a rede caindo: fecha guardada e envia uma vez na volta", async ({ page, context }, info) => {

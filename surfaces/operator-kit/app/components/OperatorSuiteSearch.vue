@@ -93,7 +93,7 @@ function closeDialog() {
 const appLink = useOperatorAppLink();
 const baseURL = useRuntimeConfig().app?.baseURL || "/";
 function hrefFor(result: SuiteSearchResult) {
-  return suiteResultHref(result, appRef, baseURL);
+  return appLink.hrefFor(suiteResultHref(result, appRef, baseURL));
 }
 function linkFor(result: SuiteSearchResult) {
   return appLink.attrsFor(hrefFor(result));

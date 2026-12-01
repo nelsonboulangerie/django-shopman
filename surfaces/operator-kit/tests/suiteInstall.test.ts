@@ -63,7 +63,8 @@ describe("manifesto Nelson · Shopman", () => {
       scope: "/",
       start_url: "/?source=pwa",
       name: "Nelson · Shopman",
-      short_name: "Shopman",
+      // O curto é o nome inteiro: é ele que o telefone propõe ao instalar.
+      short_name: "Nelson · Shopman",
       theme_color: "#34373B",
     });
   });

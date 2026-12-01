@@ -72,7 +72,7 @@ def test_hub_superuser_sees_all_tiles(client, db):
     assert by_ref["pos"]["icon"] == "shopping-basket"
     assert by_ref["kds"]["icon"] == "chef-hat"
     assert by_ref["gestor"]["icon"] == "square-kanban"
-    assert by_ref["production"]["icon"] == "croissant"
+    assert by_ref["production"]["icon"] == "tabler:baguette"  # o símbolo da arte, não croissant
     assert by_ref["purchase"]["icon"] == "package"
     assert by_ref["marketing"]["icon"] == "megaphone"
     assert by_ref["bi"]["icon"] == "chart-no-axes-combined"

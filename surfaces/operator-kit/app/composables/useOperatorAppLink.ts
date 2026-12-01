@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, readonly, ref } from "vue";
 
-import { crossAppLinkAttrs, type CrossAppLinkAttrs } from "../presentation/appLaunch";
+import { crossAppLinkAttrs, parseSuiteLinks, suiteHref, type CrossAppLinkAttrs } from "../presentation/appLaunch";
 import { isInstalledDisplay } from "../utils/displayMode";
 
 /**
@@ -14,6 +14,14 @@ import { isInstalledDisplay } from "../utils/displayMode";
 export function useOperatorAppLink() {
   const installed = ref(false);
   let cleanup: (() => void) | null = null;
+  // Vazio fora da suíte: aí `hrefFor` devolve o endereço como veio.
+  const suiteLinks = parseSuiteLinks((useRuntimeConfig().public as { operatorSuiteLinks?: unknown }).operatorSuiteLinks);
+  const here = Object.keys(suiteLinks).length ? (import.meta.client ? window.location.host : useRequestURL().host) : "";
+
+  /** O endereço de outro app visto daqui: na suíte, o caminho dele em vez do subdomínio. */
+  function hrefFor(href: string): string {
+    return suiteHref(href, suiteLinks, here);
+  }
 
   function attrsFor(href: string): CrossAppLinkAttrs {
     return crossAppLinkAttrs({
@@ -35,5 +43,5 @@ export function useOperatorAppLink() {
 
   onBeforeUnmount(() => cleanup?.());
 
-  return { installed: readonly(installed), attrsFor };
+  return { installed: readonly(installed), attrsFor, hrefFor };
 }
