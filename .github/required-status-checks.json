@@ -5,7 +5,11 @@
     "scripts/check_canonical_docs.py reprova se algum contexto daqui deixar de ser produzido",
     "por um job de workflow que rode em pull_request E merge_group: check obrigatório AUSENTE",
     "trava todos os PRs para sempre, inclusive o que fez a troca.",
-    "Conferir contra o vivo: python scripts/check_canonical_docs.py --live-required-checks"
+    "Conferir contra o vivo: python scripts/check_canonical_docs.py --live-required-checks",
+    "01/12/2026 (DEV-2026-098): TODO job que roda no PR ou na fila aparece aqui, de um de três jeitos:",
+    "`contexts` (obrigatório), `covered_by` (padrão fnmatch → agregador obrigatório que reprova quando ele reprova)",
+    "ou `advisory` (padrão → por que não barra). scripts/check_canonical_docs.py (check_queue_jobs_gate) reprova",
+    "job sem classe e padrão morto. Consultivo vermelho em 3 grupos seguidos reprova o grupo (queue-guard.yml)."
   ],
   "branch": "main",
   "read_at": "2026-11-03T02:33:31Z",
@@ -41,6 +45,30 @@
     "Production Contract",
     "Operator Groups Contract",
     "Versões das superfícies",
-    "Ficou de fora declarado"
-  ]
+    "Ficou de fora declarado",
+    "PWA",
+    "Supply chain",
+    "status-nuxt",
+    "Camada declarada",
+    "Consultivos da fila sem vermelho seguido"
+  ],
+  "covered_by": {
+    "Backstage *": "Testes (test-backstage)",
+    "Shop *": "Testes (test-shop)",
+    "CodeQL (*)": "Security Gate",
+    "PWA — *": "PWA",
+    "Supply chain — *": "Supply chain",
+    "Contrato canônico das superfícies": "operator-kit",
+    "detectar escopo": "Operator Groups Contract",
+    "operator-router — testes": "Operator Groups Contract",
+    "imagem *": "Operator Groups Contract"
+  },
+  "advisory": {
+    "Escopo do PR": "só decide o que o PR pula; se falhar, os obrigatórios que dependem dele rodam inteiros (todos com !cancelled()), e na fila nada se pula",
+    "Preview interno — kitchensink-nuxt": "vitrine interna do operator-kit, não vai para produção; vermelho em 3 grupos seguidos reprova o grupo pela guarda da fila",
+    "Retratos*": "retrato de pixel preso ao macOS, só no PR que toca pos/marketing/kit (paths:); fora do caminho obrigatório por decisão (docs/reference/ci-escopo.md, macOS fora do caminho obrigatório)",
+    "Wheel limpo passa a própria suíte": "só no PR que toca packages/ (paths:), então não pode ser obrigatório como está; virar obrigatório pede rodar na fila e pular nos passos (#3818)",
+    "Cache*": "aquece o cache dos navegadores no main; no PR só roda quando o próprio workflow muda, e cache vermelho só faz o run seguinte baixar de novo",
+    "Combinações de navegador": "parte do aquecedor de cache do main (playwright-cache-main.yml): monta a matriz, não testa produto"
+  }
 }
