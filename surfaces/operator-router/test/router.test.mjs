@@ -343,3 +343,72 @@ describe("modo por caminho (ADR-052): a suíte num hostname só", () => {
     assert.deepEqual(Object.values(body.apps).map((a) => a.check), ["ok", "ok", "ok"]);
   });
 });
+
+describe("gêmeo da suíte (ADR-052, custo zero): o subdomínio de hoje não muda de processo", () => {
+  let config;
+  let supervisor;
+  let router;
+  let port;
+
+  before(async () => {
+    const base = await freePortBase(4);
+    const { env } = fakeGroup({
+      apps: [
+        { id: "hub", surface: "hub-nuxt", host: "central.test" },
+        { id: "pos", surface: "pos-nuxt", host: "pdv.test" },
+      ],
+      extraEnv: {
+        OPERATOR_CHILD_PORT_BASE: String(base),
+        OPERATOR_PATHS: "hub=/central,pos=/pdv",
+        OPERATOR_SUITE_HOSTS: "sistema.test",
+        OPERATOR_SUITE_ENTRY: "hub",
+        OPERATOR_SUITE_OUTPUT: ".output-suite",
+      },
+    });
+    config = loadRuntimeConfig(env);
+    supervisor = new Supervisor({ apps: config.apps, restartBaseMs: 100, restartMaxMs: 400, logger: quiet });
+    router = createRouter({
+      group: config.group, apps: config.apps, byHost: config.byHost,
+      suiteHosts: config.suiteHosts, entryId: config.entryId,
+      supervisor, healthCacheMs: 0, logger: quiet,
+    });
+    port = await freePort();
+    supervisor.start();
+    await new Promise((r) => router.server.listen(port, "127.0.0.1", r));
+    await waitFor(() => config.apps.every((app) => supervisor.state(app.id) === "up"));
+  });
+
+  after(async () => {
+    await new Promise((r) => router.server.close(r));
+    await supervisor.stopAll({ killAfterMs: 1000 });
+  });
+
+  test("quatro processos: os dois de hoje na raiz e os dois gêmeos sob o caminho", () => {
+    assert.deepEqual(config.apps.map((a) => [a.id, a.path, a.env.NUXT_APP_BASE_URL ?? null]), [
+      ["hub", null, null],
+      ["pos", null, null],
+      ["hub-suite", "/central", "/central/"],
+      ["pos-suite", "/pdv", "/pdv/"],
+    ]);
+    assert.match(config.apps[3].entry, /pos-nuxt\/\.output-suite\/server\/index\.mjs$/);
+    assert.equal(config.entryId, "hub-suite");
+  });
+
+  test("o subdomínio antigo fala com o processo de hoje, na raiz, sem prefixo", async () => {
+    const legacy = JSON.parse((await http({ port, host: "pdv.test", path: "/where" })).body);
+    assert.deepEqual([legacy.base, legacy.url], [null, "/where"]);
+  });
+
+  test("o hostname da suíte fala com o gêmeo, sob o caminho", async () => {
+    const suite = JSON.parse((await http({ port, host: "sistema.test", path: "/pdv/where" })).body);
+    assert.deepEqual([suite.base, suite.url], ["/pdv/", "/pdv/where"]);
+    const root = await http({ port, host: "sistema.test", path: "/" });
+    assert.equal(root.headers.location, "/central/");
+  });
+
+  test("as sondas do grupo cobrem os quatro", async () => {
+    const live = JSON.parse((await http({ port, host: "10.0.0.7:3000", path: "/health/live" })).body);
+    assert.deepEqual(Object.keys(live.apps).sort(), ["hub", "hub-suite", "pos", "pos-suite"]);
+    assert.ok(Object.values(live.apps).every((a) => a.check === "ok"));
+  });
+});
