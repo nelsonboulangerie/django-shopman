@@ -34,6 +34,13 @@ TEMPLATES = (
     # "Disponível hoje" sem hora sugeriria "agora"; e nunca "pronto".
     Template("inform.item_available_from", "1", MOVE, "{name} is available today from {available_from}: {price}.",
              {**_STOCK, "available_from": SlotSpec(("fact:promisable",), "available_from")}),
+    # À venda, com um item só na fala e uma sacola onde pôr: confirma e pergunta quantos (D-046). É o passo
+    # seguinte do que o cliente pediu, não iniciativa de outro produto; a resposta ("2") vai ao ``change_cart``.
+    Template("inform.item_available_ask", "1", MOVE, "Yes, {name} is available today: {price}. How many would you "
+             "like?", dict(_STOCK)),
+    Template("inform.item_available_from_ask", "1", MOVE, "Yes, {name} is available today from {available_from}: "
+             "{price}. How many should I set aside for you?",
+             {**_STOCK, "available_from": SlotSpec(("fact:promisable",), "available_from")}),
     Template("inform.item_unavailable", "1", MOVE, "{name} ({price}) is unavailable today.", dict(_STOCK)),
     Template("inform.item_not_for_sale", "1", MOVE, "{name} is not for sale right now.",
              {"name": _STOCK["name"]}),
@@ -72,10 +79,35 @@ def stock_template(fact) -> str:
     return STOCK_TEMPLATES.get(state, "inform.item_available")
 
 
+#: O molde que confirma e pergunta quantos, para cada molde de "à venda".
+ASK_QUANTITY = {"inform.item_available": "inform.item_available_ask",
+                "inform.item_available_from": "inform.item_available_from_ask"}
+
+
+def quantity_item(state) -> str | None:
+    """O item de que o agente pergunta "quantos?" neste turno, ou ``None`` (D-046).
+
+    Só quando a fala pergunta por UM item, ele está à venda, nada na fala já muda a sacola e o sujeito tem
+    sacola onde pôr: com dois itens, "2" não diria de qual; sem sacola, a resposta não teria efeito.
+    """
+    if state.subject.cart_ref is None or any(need.act == "change_quantity" for need in state.needs):
+        return None
+    keys = {key for need in state.needs if need.act == "ask_item" for key in state.fact_keys_for(need)}
+    if len(keys) != 1:
+        return None
+    key = next(iter(keys))
+    if stock_template(state.facts.get(key)) not in ASK_QUANTITY:
+        return None
+    fact = state.facts.get(key)
+    return key.split(".", 1)[1] if isinstance(fact, Known) else None
+
+
 def reply(state, need):
     if need.act == "ask_item":
         key = state.fact_keys_for(need)[0]
         template_id = stock_template(state.facts.get(key))
+        if quantity_item(state) == key.split(".", 1)[1]:
+            template_id = ASK_QUANTITY[template_id]
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots
         return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", key)))
     if need.act == "ask_hours":
