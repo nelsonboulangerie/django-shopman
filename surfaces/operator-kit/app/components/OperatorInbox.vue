@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { createReusableTemplate } from "@vueuse/core";
 import { computed, onBeforeUnmount, ref } from "vue";
 
 import { useNotifications } from "../composables/useNotifications";
 import { useOperatorAppLink } from "../composables/useOperatorAppLink";
 import { useOperatorCapacity } from "../composables/useOperatorCapacity";
+import { useScreen } from "../composables/useScreen";
 import {
   useOperatorInboxAlerts,
   useSharedCapacity,
@@ -43,6 +45,12 @@ const props = withDefaults(
   { placement: "header", labeled: false },
 );
 const source = useOperatorInboxAlerts();
+// O contêiner: `NuxtDrawer` de baixo no celular, `NuxtPopover` na mesa (a régua do kit,
+// como o `OperatorFilterPanel`). No celular o painel era um popover flutuante com a
+// própria rolagem por dentro: o toque no dedo rolava a tela de trás e a lista ficava
+// presa (dono, 01/12/2026, relato repetido). A gaveta trava a página e rola o corpo dela.
+const { belowSm } = useScreen();
+const [DefinePanel, ReusePanel] = createReusableTemplate();
 const {
   items,
   unread,
@@ -171,49 +179,14 @@ const alertColor = (tone: OperatorInboxAlert["tone"]) =>
 </script>
 
 <template>
-  <NuxtPopover
-    :open="open"
-    :content="{
-      side: props.placement === 'rail' ? 'right' : 'bottom',
-      align: 'end',
-    }"
-    @update:open="onOpen"
-  >
-    <RailSection
-      v-if="labeled"
-      icon="lucide:bell"
-      label="Avisos"
-      :badge="badge"
-      :aria-label="label"
-      data-operator-inbox-trigger
-      :data-placement="props.placement"
-    />
-    <NuxtChip
-      v-else
-      :show="Boolean(badge)"
-      color="warning"
-      :text="badge"
-      size="4xl"
-      inset
-    >
-      <NuxtButton
-        color="neutral"
-        variant="ghost"
-        icon="i-lucide-bell"
-        square
-        class="suite-page:size-control suite-page:justify-center"
-        :aria-label="label"
-        data-operator-inbox-trigger
-        :data-placement="props.placement"
-      />
-    </NuxtChip>
-
-    <template #content>
+  <!-- O painel é um só; o contêiner muda com a tela. -->
+  <DefinePanel>
       <div
-        class="grid max-h-[min(78dvh,40rem)] w-[23rem] max-w-[calc(100vw-1rem)] gap-3 overflow-y-auto p-3"
+        class="grid gap-3"
+        :class="belowSm ? '' : 'max-h-[min(78dvh,40rem)] w-[23rem] max-w-[calc(100vw-1rem)] overflow-y-auto p-3'"
         data-operator-inbox-panel
       >
-        <div class="flex items-center justify-between gap-2">
+        <div v-if="!belowSm" class="flex items-center justify-between gap-2">
           <h2 class="font-semibold">Avisos</h2>
           <NuxtButton
             color="neutral"
@@ -563,6 +536,86 @@ const alertColor = (tone: OperatorInboxAlert["tone"]) =>
           />
         </div>
       </div>
+  </DefinePanel>
+
+  <NuxtDrawer
+    v-if="belowSm"
+    :open="open"
+    title="Avisos"
+    description="Alertas da operação e avisos para você"
+    @update:open="onOpen"
+  >
+    <RailSection
+      v-if="labeled"
+      icon="lucide:bell"
+      label="Avisos"
+      :badge="badge"
+      :aria-label="label"
+      data-operator-inbox-trigger
+      :data-placement="props.placement"
+    />
+    <NuxtChip
+      v-else
+      :show="Boolean(badge)"
+      color="warning"
+      :text="badge"
+      size="4xl"
+      inset
+    >
+      <NuxtButton
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-bell"
+        square
+        class="suite-page:size-control suite-page:justify-center"
+        :aria-label="label"
+        data-operator-inbox-trigger
+        :data-placement="props.placement"
+      />
+    </NuxtChip>
+
+    <template #body><ReusePanel /></template>
+  </NuxtDrawer>
+  <NuxtPopover
+    v-else
+    :open="open"
+    :content="{
+      side: props.placement === 'rail' ? 'right' : 'bottom',
+      align: 'end',
+    }"
+    @update:open="onOpen"
+  >
+    <RailSection
+      v-if="labeled"
+      icon="lucide:bell"
+      label="Avisos"
+      :badge="badge"
+      :aria-label="label"
+      data-operator-inbox-trigger
+      :data-placement="props.placement"
+    />
+    <NuxtChip
+      v-else
+      :show="Boolean(badge)"
+      color="warning"
+      :text="badge"
+      size="4xl"
+      inset
+    >
+      <NuxtButton
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-bell"
+        square
+        class="suite-page:size-control suite-page:justify-center"
+        :aria-label="label"
+        data-operator-inbox-trigger
+        :data-placement="props.placement"
+      />
+    </NuxtChip>
+
+    <template #content>
+      <ReusePanel />
     </template>
   </NuxtPopover>
 </template>
