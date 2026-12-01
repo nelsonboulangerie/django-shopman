@@ -44,6 +44,15 @@ describe("operator-kit — borda HTTP segura", () => {
     expect(assetHeaders.Vary).toBeUndefined();
   });
 
+  it("na suíte (ADR-052) o ativo sob o caminho do app segue público; a tela não", () => {
+    const asset = operatorResponseHeaders({ pathname: "/pdv/_nuxt/app.hash.js", baseURL: "/pdv/", secure: true });
+    const page = operatorResponseHeaders({ pathname: "/pdv/", baseURL: "/pdv/", secure: true });
+    const otherApp = operatorResponseHeaders({ pathname: "/central/_nuxt/a.js", baseURL: "/pdv/", secure: true });
+    expect(asset["Cache-Control"]).toBeUndefined();
+    expect(page["Cache-Control"]).toBe("private, no-store, max-age=0");
+    expect(otherApp["Cache-Control"]).toBe("private, no-store, max-age=0");
+  });
+
   it("preserva e deduplica Vary do upstream sem enfraquecer Cookie", () => {
     expect(mergeVaryHeader("Accept-Encoding, Cookie", ["cookie", "Accept-Language"])).toBe(
       "Accept-Encoding, Cookie, Accept-Language",

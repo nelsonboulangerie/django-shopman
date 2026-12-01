@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-126",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "fila travada por alertas npm novos",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

@@ -207,6 +207,19 @@ def condition_in(dialogue: dict, cart_ref: str | None, epoch: int) -> dict | Non
     return dict(value)
 
 
+#: A pergunta "quantos?" sobre o item que o cliente perguntou e está à venda (D-046): ``{"item", "epoch"}``. Vale
+#: só para o turno seguinte e a mesma época; a resposta ("2") é a quantidade DESSE item (``Engine._needs``).
+QUANTITY_KEY = "item_quantity_question"
+
+
+def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
+    """O item da pergunta "quantos?" no ar, desta época, ou ``None``."""
+    value = dialogue.get(QUANTITY_KEY)
+    if not isinstance(value, Mapping) or value.get("epoch") != epoch or not value.get("item"):
+        return None
+    return str(value["item"])
+
+
 #: As últimas falas da conversa, por referência (ADR-051): ``[{"role": "customer", "content_ref": …},
 #: {"role": "agent", "template_ids": [...]}, …]``, da mais antiga à mais nova. O teto é do perfil
 #: (``limits.reading_context_turns``, em turnos: cada turno são duas falas); sem teto, a chave não existe.
@@ -311,6 +324,9 @@ def reading_context(dialogue: Mapping[str, Any], cart_ref: str | None, epoch: in
         expected = expected_acts(code)
     elif offer is not None:
         pending, expected = PendingQuestion(kind="terms_offer", code="terms"), TERMS_OFFER_ACTS
+    elif quantity_in(dialogue, epoch) is not None:
+        pending = PendingQuestion(kind="quantity", code="quantity", options=(quantity_in(dialogue, epoch),))
+        expected = ("change_quantity",)
     if closing is not None:
         open_conditions = tuple(str(code) for code in closing.get("open") or ())
     recent = tuple(RecentTurn(role=turn["role"], content_ref=turn.get("content_ref"),
@@ -656,6 +672,12 @@ class Engine:
                 needs.append(NeedSpec(need_id, act.act, answers_question=question))
                 continue
             readings = [dict(act.fields)]
+            asked_item = quantity_in(previous_dialogue, epoch)
+            if (act.act == "change_quantity" and not readings[0].get("item") and not readings[0].get("mention")
+                    and asked_item is not None):
+                # "2" depois de "quantos?": a quantidade é do item perguntado (D-046), pela pergunta no ar. Se o
+                # cliente disse qual, quem decide é a referência (``engine.reference``), não a pergunta.
+                readings[0]["item"] = asked_item
             for alternative in alternatives:
                 for alt_act in alternative.acts:
                     if alt_act.act == act.act and dict(alt_act.fields) != readings[0]:
@@ -1301,7 +1323,11 @@ class Engine:
         terms_wait = None
         if asked is not None:
             dialogue = ask(dialogue, question_id=clock.new_id("q"), need_id=asked.need_id, epoch=epoch)
-        dialogue = {key: value for key, value in dialogue.items() if key != CONFIRM_KEY}
+        dialogue = {key: value for key, value in dialogue.items() if key not in (CONFIRM_KEY, QUANTITY_KEY)}
+        inform = registry()["inform"]
+        if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
+            # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).
+            dialogue[QUANTITY_KEY] = {"item": inform.quantity_item(state), "epoch": epoch}
         confirming = next((need for need in needs if need.confirm is not None), None)
         if confirming is not None and asked is not None and asked.need_id == confirming.need_id and not held:
             dialogue[CONFIRM_KEY] = {"epoch": epoch, "acts": [dict(act) for act in confirming.confirm["acts"]]}

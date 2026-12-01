@@ -30,6 +30,11 @@ afterEach(() => {
 });
 
 describe("marca de troca de versão", () => {
+  it("a marca de atualização do PDV não é lida pelo boot da Central", () => {
+    markPwaUpdateApplied({ app: "pos", trigger: "idle", from_version: "v1" }, "/pdv/");
+    expect(takePwaUpdateMark("/central/")).toBeNull();
+    expect(takePwaUpdateMark("/pdv/")).toEqual({ app: "pos", trigger: "idle", from_version: "v1" });
+  });
   it("sobrevive ao reload e é lida UMA vez", () => {
     expect(markPwaUpdateApplied({ app: "pos", trigger: "idle", from_version: "abc1234" })).toBe(true);
     expect(takePwaUpdateMark()).toEqual({ app: "pos", trigger: "idle", from_version: "abc1234" });
