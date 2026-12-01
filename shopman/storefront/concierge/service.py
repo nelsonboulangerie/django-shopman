@@ -506,7 +506,14 @@ def _wrote_while_with_team(conversation: Conversation, binding: ConversationBind
         logger.warning(
             "concierge.handoff.reassert_unconfirmed conversation=%s binding=%s", conversation.pk, binding.pk
         )
+    from . import handoff_deadlines
     from .triage import customer_quote
+
+    # O cartão vai reabrir sem o Visto: a atividade da equipe até aqui conta para o prazo (#3583).
+    try:
+        handoff_deadlines.remember_team_activity(conversation)
+    except Exception:
+        logger.warning("concierge.handoff.team_activity_not_kept conversation=%s", conversation.pk, exc_info=True)
 
     # A fala nova, entre aspas: o título e o "há N min" saem da projeção, pela conversa.
     latest = (
@@ -1080,13 +1087,12 @@ def _site_passage_lead(conversation, binding) -> str:
 
 @_observed("turn")
 def _framework_turn(conversation, inbound):
-    """O turno pelo motor do framework (N9b), ou ``None``: só com UMA entrada e a chave da classe.
+    """O turno pelo motor do framework (N9b), ou ``None``: com a chave da classe.
 
+    As entradas que chegaram juntas (a rajada) vão juntas: o RECEBER do motor as lê como UMA fala (O3).
     ``interrupted``: a conversa mudou de dono no meio (a equipe assumiu, o turno foi revogado);
     o motor confere antes de enviar e, aí, não envia.
     """
-    if len(inbound) != 1:
-        return None
     from . import turn_framework
 
     fence = conversation.turn_fence
@@ -1096,7 +1102,7 @@ def _framework_turn(conversation, inbound):
             pk=conversation.pk, turn_fence=fence, state=Conversation.State.ACTIVE
         ).exists()
 
-    return turn_framework.run(conversation, inbound[0], interrupted=interrupted)
+    return turn_framework.run(conversation, inbound, interrupted=interrupted)
 
 
 #: A entrada que a varredura reingeriu (``inbound_sweep``): a resposta dela começa pela desculpa.
@@ -1951,7 +1957,9 @@ def mark_handoff(
 RETURN_NOTE = "returned_from_team"
 
 
-def return_to_concierge(conversation: Conversation, *, answer_waiting: bool = False) -> bool:
+def return_to_concierge(
+    conversation: Conversation, *, answer_waiting: bool = False, reason: str = "", note: str = ""
+) -> bool:
     """Reativa somente após aceite remoto em todos os vínculos ativos.
 
     A Concierge retoma relendo o domínio, não o diálogo (OC-13, J8 do plano omnicanal):
@@ -1968,6 +1976,9 @@ def return_to_concierge(conversation: Conversation, *, answer_waiting: bool = Fa
     o que o cliente escreveu até aqui foi lido e respondido pela equipe, e a Concierge
     não executa de novo (N19). ``True`` só na volta sozinha do "vou verificar" vencido
     (#2836): ninguém da equipe assumiu, e a mensagem que acabou de chegar é respondida.
+
+    ``reason`` e ``note``: a volta que não foi gesto de ninguém diz por que na nota do
+    histórico (``handoff_deadlines``: o prazo sem atividade da equipe, #3583).
     """
     if not config().get("human_return_enabled") or not is_enabled():
         return False
@@ -2062,13 +2073,14 @@ def return_to_concierge(conversation: Conversation, *, answer_waiting: bool = Fa
                 conversation=current,
                 role=ConversationMessage.Role.ASSISTANT,
                 kind=ConversationMessage.Kind.NOTE,
-                text="Voltou para o concierge.",
+                text=note or "Voltou para o concierge.",
                 envelope={
                     "version": 3,
                     "kind": RETURN_NOTE,
                     "turn_fence": current.turn_fence,
                     "domain": _domain_on_return(current, facts, team_since=team_since),
                     "revoked_inbound_ids": revoked,
+                    **({"reason": reason} if reason else {}),
                 },
             )
             for binding in bindings:
@@ -2087,7 +2099,18 @@ def return_to_concierge(conversation: Conversation, *, answer_waiting: bool = Fa
     if synced:
         # Voltou à Concierge: o cartão de atendimento humano desta conversa acabou.
         _close_card(conversation, "concierge_handoff", actor="concierge")
+        _close_waiting_push(conversation)
     return synced
+
+
+def _close_waiting_push(conversation: Conversation) -> None:
+    """O aviso no bolso do dono de cliente esperando a equipe (#3583) acabou junto com o cartão."""
+    from shopman.shop.services import concierge_handoff_alerts
+
+    try:
+        concierge_handoff_alerts.resolve(conversation.pk, outcome_code="returned_to_concierge")
+    except Exception:
+        logger.warning("concierge.waiting_push_close_failed conversation=%s", conversation.pk, exc_info=True)
 
 
 def give_back_by_alert(alert_pk: int, *, actor: str):

@@ -18,6 +18,7 @@
 - [`COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md`](COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md)
 - [`CONCIERGE-ARQUITETURA-ALVO-V2.md`](CONCIERGE-ARQUITETURA-ALVO-V2.md)
 - [`CONCIERGE-PLANO-DE-ACAO.md`](CONCIERGE-PLANO-DE-ACAO.md)
+- [`CONCIERGE-RECONSTRUCAO-PLANO.md`](CONCIERGE-RECONSTRUCAO-PLANO.md)
 - [`COORDENACAO-GO-LIVE.md`](COORDENACAO-GO-LIVE.md)
 - [`COORDENADOR-HANDOFF.md`](COORDENADOR-HANDOFF.md)
 - [`CORE-BOUNDARIES-AUDIT.md`](CORE-BOUNDARIES-AUDIT.md)
@@ -172,6 +173,13 @@
 - [`production-irrepressible-excellence-execution/codex-production-print-agent-tablet-20260910.md`](production-irrepressible-excellence-execution/codex-production-print-agent-tablet-20260910.md)
 - [`production-irrepressible-excellence-execution/codex-production-prod016-print-proof-20260914.md`](production-irrepressible-excellence-execution/codex-production-prod016-print-proof-20260914.md)
 - [`production-irrepressible-excellence-execution/codex-production-qc-correction-20260910.md`](production-irrepressible-excellence-execution/codex-production-qc-correction-20260910.md)
+
+## shopman-central/
+
+- [`shopman-central/ENSAIO-FISICO.md`](shopman-central/ENSAIO-FISICO.md)
+- [`shopman-central/MIGRACAO.md`](shopman-central/MIGRACAO.md)
+- [`shopman-central/PROMPT.md`](shopman-central/PROMPT.md)
+- [`shopman-central/Shopman-enderecos-e-identidade.md`](shopman-central/Shopman-enderecos-e-identidade.md)
 
 ## suite-ux-v2/
 

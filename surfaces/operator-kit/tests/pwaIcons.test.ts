@@ -125,6 +125,15 @@ describe.each(OPERATOR_APPS)("favicon de %s", (app) => {
     expect(await rgbaAt(image, (w) => Math.floor(w / 2), () => 0)).toEqual([...backgroundOf(app), 255]);
   });
 
+  // Arte aprovada pelo dono em 30/11/2026 (DEV-2026-110): a aba publica o SVG aprovado
+  // tal como está, e não um redesenho da fórmula do gerador.
+  it("favicon.svg é a arte aprovada da identidade (identity/favicons)", () => {
+    const approved = operatorAppIdentity(app.replace(/-nuxt$/, "")).favicon;
+    if (!approved) return;
+    const expected = readFileSync(resolve(surfacesDir, "operator-kit", approved), "utf8").trim();
+    expect(readFileSync(resolve(publicDir, "favicon.svg"), "utf8").trim()).toBe(expected);
+  });
+
   it("recebe os links de favicon da capability PWA, sem declarar outro", () => {
     const config = readFileSync(resolve(surfacesDir, app, "nuxt.config.ts"), "utf8");
     expect(config).toContain("definePwaCapability(");

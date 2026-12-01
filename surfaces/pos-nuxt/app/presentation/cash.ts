@@ -741,3 +741,11 @@ export function offlineReviewLine(sale: POSOfflineReviewSaleProjection): string 
   const who = [sale.operator, sale.captured_at_display].filter(Boolean).join(", ");
   return `${item}: cobrado ${sale.charged_price_display}, ${catalog}.${who ? ` ${who}.` : ""}`;
 }
+
+/**
+ * O título do aviso do pendurado no fechamento (WP-E11): "1 pendência no caixa",
+ * "3 pendências no caixa". O mesmo vocabulário da recusa do servidor.
+ */
+export function closePendenciesTitle(count: number): string {
+  return count === 1 ? "1 pendência no caixa" : `${count} pendências no caixa`;
+}

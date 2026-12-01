@@ -80,6 +80,8 @@ export function createRouter({
   group,
   apps,
   byHost,
+  suiteHosts = [],
+  entryId = null,
   supervisor,
   healthCacheMs = 2000,
   healthTimeoutMs = 2000,
@@ -96,11 +98,43 @@ export function createRouter({
   const lastStatus = new Map();
   let draining = false;
 
-  function appFor(req) {
-    const byHostHeader = byHost.get(normalizeHost(req.headers.host));
-    if (byHostHeader) return appById.get(byHostHeader);
-    return null;
+  const suiteHostSet = new Set(suiteHosts);
+  const mounted = apps.filter((app) => app.path);
+
+  /**
+   * Quem atende o pedido, e com que caminho. Três casos:
+   *
+   * - hostname de um app (o subdomínio de sempre): esse app. Se ele está montado num
+   *   caminho (ADR-052), o caminho ganha o prefixo que falta, para o mesmo processo
+   *   atender o endereço antigo e o novo durante a transição;
+   * - hostname da suíte: o prefixo decide (`/pdv/...` → PDV); `/pdv` sem barra vira
+   *   308 para `/pdv/`; a raiz `/` vira 302 para o app de entrada (a Central);
+   * - o resto: ninguém (404, ou as sondas do grupo).
+   */
+  function route(req) {
+    const host = normalizeHost(req.headers.host);
+    const url = req.url || "/";
+    const byHostHeader = byHost.get(host);
+    if (byHostHeader) {
+      const app = appById.get(byHostHeader);
+      if (!app.path || url === app.path || url.startsWith(`${app.path}/`) || url.startsWith(`${app.path}?`)) {
+        return { app, url };
+      }
+      return { app, url: `${app.path}${url.startsWith("/") ? url : `/${url}`}` };
+    }
+    if (!suiteHostSet.has(host)) return null;
+    const [pathname, query = ""] = url.split(/\?(.*)/s, 2);
+    const search = query ? `?${query}` : "";
+    if (pathname === "/" && entryId) {
+      return { redirect: `${appById.get(entryId).path}/${search}`, status: 302 };
+    }
+    for (const app of mounted) {
+      if (pathname === app.path) return { redirect: `${app.path}/${search}`, status: 308 };
+      if (pathname.startsWith(`${app.path}/`)) return { app, url };
+    }
+    return { unknownPath: true };
   }
+
 
   async function aggregate(kind) {
     const cached = healthCache.get(kind);
@@ -136,12 +170,12 @@ export function createRouter({
     }
   }
 
-  function forward(req, res, app) {
+  function forward(req, res, app, path = req.url) {
     const upstream = httpRequest({
       host: "127.0.0.1",
       port: app.port,
       method: req.method,
-      path: req.url,
+      path,
       headers: stripHopByHop(req.rawHeaders),
       agent,
     });
@@ -192,7 +226,12 @@ export function createRouter({
 
   const server = createServer((req, res) => {
     req.socket.setNoDelay(true);
-    const app = appFor(req);
+    const found = route(req);
+    if (found?.redirect) {
+      plain(res, found.status, "", { location: found.redirect });
+      return;
+    }
+    const app = found?.app || null;
     if (!app) {
       const path = (req.url || "").split("?")[0];
       if ((req.method === "GET" || req.method === "HEAD") && (path === LIVE_PATH || path === READY_PATH)) {
@@ -202,26 +241,27 @@ export function createRouter({
         });
         return;
       }
-      plain(res, 404, "host desconhecido");
+      plain(res, 404, found?.unknownPath ? "caminho desconhecido" : "host desconhecido");
       return;
     }
     if (supervisor.state(app.id) !== "up") {
       plain(res, 503, `${app.id} indisponível`, { "retry-after": "5" });
       return;
     }
-    forward(req, res, app);
+    forward(req, res, app, found.url);
   });
 
   // WebSocket/upgrade: nenhum app de operador usa hoje (conferido em 17/09),
   // mas um proxy que engole upgrade quebraria o primeiro que usar sem aviso.
   server.on("upgrade", (req, socket, head) => {
-    const app = appFor(req);
+    const found = route(req);
+    const app = found?.app || null;
     if (!app || supervisor.state(app.id) !== "up") {
       socket.end("HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
       return;
     }
     const upstream = connect({ host: "127.0.0.1", port: app.port }, () => {
-      let head0 = `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n`;
+      let head0 = `${req.method} ${found.url} HTTP/${req.httpVersion}\r\n`;
       for (let i = 0; i < req.rawHeaders.length; i += 2) head0 += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;
       upstream.write(`${head0}\r\n`);
       if (head?.length) upstream.write(head);

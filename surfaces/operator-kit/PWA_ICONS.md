@@ -108,8 +108,25 @@ Em 16 px o Gestor (`square-kanban`) e o B.I. (as barras do gráfico) viram manch
 miolo, mas o contorno e a cor seguem reconhecíveis.
 
 Os links saem da capability PWA (`OPERATOR_HEAD_LINKS` em `pwa.config.ts`), iguais nos
-oito apps: `favicon.svg?v=1` e `favicon.ico?v=1` com `sizes="48x48"` (com `sizes="any"`
+oito apps: `favicon.svg?v=2` e `favicon.ico?v=2` com `sizes="48x48"` (com `sizes="any"`
 o Chrome prefere o `.ico` ao SVG). Trocou o desenho do favicon? Suba `FAVICON_VERSION`.
+
+### Arte aprovada da aba (30/11/2026, DEV-2026-110)
+
+O dono aprovou a miniatura de cada app desenhada à mão, e ela vence a fórmula acima.
+Mora em `identity/favicons/<chave>.svg` e a identidade aponta para ela no campo
+`favicon`. Com o campo presente, `pwa:assets` publica o SVG como está e rasteriza o
+`.ico` dele (16, 32 e 48 px); o gerador recusa a arte se o fundo não for a cor da
+identidade. O B.I. é o caso que a fórmula não alcança: **quatro barras na aba, cinco no
+ícone grande**. A trava é `tests/pwaIcons.test.ts` ("favicon.svg é a arte aprovada").
+As artes de origem, com a referência de 16 px de cada app, ficam em
+`docs/plans/shopman-central/artes/`. `identity/config/` guarda a engrenagem de
+Configurações (menu e bloco da Central) e `identity/suite/` o ícone da instalação única
+**Nelson · Shopman** (✦), ainda sem consumidor até a instalação única existir.
+
+Rotas e Status têm instalação própria e arte própria, fora do gerador: Rotas em
+`storefront-nuxt/public/pwa/rota/` (o app do entregador deixou de usar o ícone da loja)
+e Status em `status-nuxt/public/pwa/`.
 
 Trocou a forma ou o desenho? Suba o `?v=` em todos os lugares da tabela abaixo. O
 SO só relê o ícone de um app **já instalado** quando o navegador revisita o
@@ -129,12 +146,12 @@ identidade. Era o caminho `?v=` que envelhecia num app só.
 | Lugar | Fonte | Fallback |
 | --- | --- | --- |
 | Manifesto / launcher do SO | `operatorAppIcons()` (`appIdentity.ts`); Storefront: `?v=6` em `server/utils/pwaManifest.ts` e `nuxt.config.ts` | — |
-| Central (tile) | `<origem do tile>` + `operatorShortcutIconSrc()` (`tileIconUrl`, hub-nuxt) | Lucide de `fallbackIcon`, vindo do Django (`backstage/projections/hub.py`) |
-| Rail de cada app (quadrado de identidade) | `identity.iconSrc` no `<OperatorRail>` (sem prop) | Lucide de `identity.fallbackIcon` |
-| Gate de login | `identity.iconSrc` no `<OperatorLogin>` (sem prop) | Lucide de `identity.fallbackIcon` |
+| Central (tile) | `<origem do tile>` + `operatorShortcutIconSrc()` (`tileIconUrl`, hub-nuxt) | `symbol` da identidade (`tileIcon`, hub-nuxt); o ícone do Django só vale para a Loja |
+| Rail de cada app (quadrado de identidade) | `identity.iconSrc` no `<OperatorRail>` (sem prop) | `symbol` da identidade (`identity.icon`) |
+| Gate de login | `identity.iconSrc` no `<OperatorLogin>` (sem prop) | `symbol` da identidade (`identity.icon`) |
 | Convite de instalação | título `"Instale {artigo} {rótulo}"` + a frase `install` do app | — |
 
-O fallback Lucide existe para a imagem que não carrega (app fora do ar, build
+O fallback (o mesmo símbolo da arte) existe para a imagem que não carrega (app fora do ar, build
 sem a família, CSP `img-src 'self'` no hub) — cai por `@error`, por tile/app, sem
 apagar os demais. Por isso os nomes Lucide de fallback seguem a tabela acima.
 Única exceção: **Produção** usa `tabler:baguette` no PNG e os apps só instalam

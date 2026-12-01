@@ -1,24 +1,25 @@
 """A conferência antes do envio: correta, útil e aceitável, ou sai a alternativa segura.
 
 A verificação de saída (``verify``) é estrutural: lastro por espaço, número sem fato, ação
-sem recibo, regras da casa. Ela não sabe se a resposta **atende ao que o cliente pediu**,
-nem se deixa o cliente com o próximo passo. A conferência junta três perguntas, todas antes
-de a resposta sair:
+sem recibo, regras da casa. A conferência junta três perguntas, todas antes de a resposta sair:
 
 - **aceitável**: a verificação de saída não segurou (voz e regras da casa);
 - **correta**: tem lastro e não inventa. A resposta montada por molde sobre o fato é correta
-  por construção; a redigida (por modelo) precisa da palavra de um juiz;
-- **útil**: deixa o próximo passo (o leitor de cada língua é do adaptador) e, quando há juiz,
-  atende ao que foi pedido.
+  por construção; a redigida (por modelo) não é, enquanto ninguém a conferir;
+- **útil**: cumpre o contrato estrutural da resposta (``contract``): toda necessidade lida tem
+  parte, nenhuma iniciativa comercial sem ``recommend`` elegível, nenhuma parte repete outra.
+  **Útil não exige próximo passo** (cláusulas pétreas, 30/11/2026): "Indisponível." sozinho é
+  resposta completa, e a oferta não pedida é defeito, não virtude. O contrato vale para TODA
+  resposta, de molde ou não.
 
-O juiz é uma porta (``ReplyJudge``): barato, opcional e falível. **À prova de falha**: juiz
-que cai é ``unavailable``, nunca "passou". Sem a palavra dele, a resposta por construção sai;
-a redigida não sai, porque ninguém conferiu. Qualquer reprovação leva à alternativa segura,
-que o adaptador escolhe (o texto literal das fontes, ou o "vou verificar" com dono e prazo),
-nunca ao erro.
+O juiz é uma porta (``ReplyJudge``): barato, opcional e falível. **Fica em sombra** por padrão
+(v2 2.6: juiz automático só depois de medido contra pessoa): a palavra dele é registrada e não
+decide nada. ``judge_mode="enforce"`` é para quando a medida existir. Valendo ou não, juiz que
+cai é sem palavra, nunca "passou". Qualquer reprovação leva à alternativa segura, que o
+adaptador escolhe, nunca ao erro.
 
-``mode="shadow"`` confere e registra sem mudar o envio: é como a conferência se mede antes
-de valer (régua antes do motor, v2 8.4).
+``mode="shadow"`` em ``conferred`` confere e registra sem mudar o envio: é como a conferência
+se mede antes de valer (régua antes do motor, v2 8.4).
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol
+
+from .contract import ReplyContract
 
 Check = Literal["acceptable", "correct", "useful"]
 Status = Literal["pass", "fail", "unavailable"]
@@ -60,6 +63,8 @@ class Conference:
     decision: Literal["send", "fallback"]
     checks: tuple[CheckResult, ...]
     judge: JudgeVerdict | None = None
+    contract: ReplyContract | None = None
+    judge_mode: Literal["shadow", "enforce"] = "shadow"
 
     @property
     def failed(self) -> tuple[str, ...]:
@@ -69,7 +74,9 @@ class Conference:
         return {
             "decision": self.decision,
             "checks": {c.check: {"status": c.status, **({"reason": c.reason} if c.reason else {})} for c in self.checks},
-            **({"judge": {"answer": self.judge.answer, "confidence": self.judge.confidence}} if self.judge else {}),
+            **({"contract": self.contract.as_record()} if self.contract and self.contract.findings else {}),
+            **({"judge": {"answer": self.judge.answer, "confidence": self.judge.confidence,
+                          "mode": self.judge_mode}} if self.judge else {}),
         }
 
 
@@ -79,16 +86,16 @@ def confer(
     reply: str,
     held: bool,
     by_construction: bool,
-    has_next_step: bool,
+    contract: ReplyContract,
     judge: ReplyJudge | None = None,
     previous: str = "",
-    next_step_needed: bool = True,
+    judge_mode: Literal["shadow", "enforce"] = "shadow",
 ) -> Conference:
     """Confere a candidata. Nunca levanta: o que cai vira ``unavailable`` e decide pelo lado seguro.
 
     ``held``: a verificação de saída segurou. ``by_construction``: todo fato da resposta saiu de
-    lastro por molde (nada redigido). ``has_next_step``: o leitor do adaptador achou o próximo
-    passo. ``next_step_needed``: falso quando o cliente só agradeceu ou se despediu.
+    lastro por molde (nada redigido). ``contract``: o contrato estrutural já conferido
+    (``check_reply``). ``judge_mode``: em sombra, o juiz é consultado e registrado, sem decidir.
     """
     verdict: JudgeVerdict | None = None
     judge_status: Status = "unavailable"
@@ -98,27 +105,30 @@ def confer(
             judge_status = "pass" if verdict.answer == "answers" else "fail"
         except Exception:  # noqa: BLE001 — juiz que cai é "sem palavra", nunca "passou"
             verdict, judge_status = None, "unavailable"
+    enforced = verdict if judge_mode == "enforce" else None
 
     acceptable = CheckResult("acceptable", "fail" if held else "pass", "held" if held else "")
-    if verdict is not None and verdict.answer == "contradicts":
+    if enforced is not None and enforced.answer == "contradicts":
         correct = CheckResult("correct", "fail", "judge_contradicts")
     elif by_construction:
         correct = CheckResult("correct", "pass")
-    elif judge_status == "pass":
+    elif judge_mode == "enforce" and judge_status == "pass":
         correct = CheckResult("correct", "pass", "judge")
+    elif judge_mode == "enforce" and judge_status == "fail":
+        correct = CheckResult("correct", "fail", "judge_rejected")
     else:
-        correct = CheckResult("correct", "fail" if judge_status == "fail" else "unavailable",
-                              "judge_rejected" if judge_status == "fail" else "unconferred")
-    if next_step_needed and not has_next_step:
-        useful = CheckResult("useful", "fail", "no_next_step")
-    elif verdict is not None and verdict.answer == "off_target":
+        correct = CheckResult("correct", "unavailable", "unconferred")
+    if not contract.holds:
+        # O motivo é o primeiro achado (necessidade, iniciativa, repetição); todos vão em ``contract``.
+        useful = CheckResult("useful", "fail", contract.codes[0])
+    elif enforced is not None and enforced.answer == "off_target":
         useful = CheckResult("useful", "fail", "judge_off_target")
     else:
         useful = CheckResult("useful", "pass")
 
     checks = (acceptable, correct, useful)
     decision: Literal["send", "fallback"] = "send" if all(c.status == "pass" for c in checks) else "fallback"
-    return Conference(decision, checks, verdict)
+    return Conference(decision, checks, verdict, contract, judge_mode)
 
 
 def conferred(conference: Conference, *, candidate: str, safe: Callable[[Conference], str],

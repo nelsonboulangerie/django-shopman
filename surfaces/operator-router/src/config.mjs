@@ -22,7 +22,7 @@ export const READY_PATH = "/health/ready";
 const RESERVED_CHILD_KEYS = new Set(["PORT", "HOST", "NITRO_PORT", "NITRO_HOST"]);
 
 // Configuração do próprio roteador. Não é da conta de app nenhum.
-const ROUTER_KEY = /^OPERATOR_(GROUP|GROUPS_FILE|HOSTS|APPS_DIR|CHILD_PORT_BASE|HEALTH_|SHUTDOWN_|RESTART_)/;
+const ROUTER_KEY = /^OPERATOR_(GROUP|GROUPS_FILE|HOSTS|APPS_DIR|CHILD_PORT_BASE|HEALTH_|SHUTDOWN_|RESTART_|PATHS|SUITE_)/;
 
 // `<APP>__<CHAVE>`: o prefixo é o id do app em maiúsculas.
 const PREFIXED = /^([A-Z][A-Z0-9]*)__(.+)$/;
@@ -110,6 +110,55 @@ export function parseHosts(raw, group) {
 }
 
 /**
+ * Modo por caminho (ADR-052): a suíte num hostname só, um caminho por app.
+ *
+ * `OPERATOR_PATHS="hub=/central,pos=/pdv"` monta cada app no seu caminho; o app recebe
+ * `NUXT_APP_BASE_URL=/<caminho>/` (e tem de ter sido construído com o mesmo valor).
+ * `OPERATOR_SUITE_HOSTS="sistema.boulangerie.com.br"` são os hostnames em que o caminho
+ * decide o app. `OPERATOR_SUITE_ENTRY=hub` é quem recebe a raiz `/`.
+ *
+ * Sem `OPERATOR_PATHS`, nada disto existe: o roteador é o de sempre, por Host. É assim
+ * que o protótipo vai ao `main` sem mudar o que está no ar.
+ */
+export function parsePaths(env, group) {
+  const raw = String(env.OPERATOR_PATHS || "").trim();
+  const suiteHosts = String(env.OPERATOR_SUITE_HOSTS || "")
+    .split(",")
+    .map((host) => normalizeHost(host))
+    .filter(Boolean);
+  const entryId = String(env.OPERATOR_SUITE_ENTRY || "").trim();
+  if (!raw) {
+    if (suiteHosts.length || entryId) {
+      throw new ConfigError("OPERATOR_SUITE_HOSTS/OPERATOR_SUITE_ENTRY sem OPERATOR_PATHS: o hostname da suíte não teria app nenhum.");
+    }
+    return { pathByApp: new Map(), suiteHosts: [], entryId: null };
+  }
+  const ids = new Set(group.apps.map((app) => app.id));
+  const pathByApp = new Map();
+  const appByPath = new Map();
+  for (const pair of raw.split(",").map((p) => p.trim()).filter(Boolean)) {
+    const eq = pair.indexOf("=");
+    if (eq <= 0) throw new ConfigError(`OPERATOR_PATHS: par sem "app=/caminho": ${pair}`);
+    const id = pair.slice(0, eq).trim();
+    const path = pair.slice(eq + 1).trim();
+    if (!ids.has(id)) throw new ConfigError(`OPERATOR_PATHS: app ${id} não pertence ao grupo ${group.name}.`);
+    if (!/^\/[a-z][a-z0-9-]*$/.test(path)) {
+      throw new ConfigError(`OPERATOR_PATHS: ${id}=${path} não é um caminho de um nível (ex.: /pdv).`);
+    }
+    if (path === "/health") throw new ConfigError("OPERATOR_PATHS: /health é das sondas do grupo.");
+    if (pathByApp.has(id)) throw new ConfigError(`OPERATOR_PATHS: ${id} com dois caminhos.`);
+    if (appByPath.has(path)) throw new ConfigError(`OPERATOR_PATHS: ${path} para ${appByPath.get(path)} e ${id}.`);
+    pathByApp.set(id, path);
+    appByPath.set(path, id);
+  }
+  if (!suiteHosts.length) throw new ConfigError("OPERATOR_PATHS sem OPERATOR_SUITE_HOSTS: em que hostname o caminho decide?");
+  if (entryId && !pathByApp.has(entryId)) {
+    throw new ConfigError(`OPERATOR_SUITE_ENTRY=${entryId} não tem caminho em OPERATOR_PATHS.`);
+  }
+  return { pathByApp, suiteHosts, entryId: entryId || null };
+}
+
+/**
  * O ambiente de UM filho. Regra (documentada na ADR-030 e no README):
  *
  * 1. `<APP>__<CHAVE>` chega a ESTE app como `<CHAVE>`, e a nenhum outro.
@@ -176,25 +225,91 @@ export function loadRuntimeConfig(env = process.env) {
   const groups = loadGroups(env.OPERATOR_GROUPS_FILE || DEFAULT_GROUPS_FILE);
   const group = resolveGroup(groups, env.OPERATOR_GROUP);
   const hosts = parseHosts(env.OPERATOR_HOSTS, group);
+  const paths = parsePaths(env, group);
+  for (const host of paths.suiteHosts) {
+    if (hosts.byHost.has(host)) {
+      throw new ConfigError(`OPERATOR_SUITE_HOSTS: ${host} já é host do app ${hosts.byHost.get(host)}.`);
+    }
+  }
   const appsDir = resolve(env.OPERATOR_APPS_DIR || DEFAULT_APPS_DIR);
   const portBase = intFrom(env, "OPERATOR_CHILD_PORT_BASE", 3100);
-  const apps = group.apps.map((app, index) => {
-    const port = portBase + 1 + index;
+  // Gêmeo (ADR-052, custo zero): com `OPERATOR_SUITE_OUTPUT=.output-suite`, o app montado
+  // num caminho NÃO troca o processo de hoje. O filho de sempre segue na raiz, atendendo o
+  // subdomínio como antes, e um SEGUNDO filho, do build com a base do caminho
+  // (`<surface>/.output-suite`), atende só o hostname da suíte. Sem a env, o app montado é
+  // um processo só, e o subdomínio antigo ganha o prefixo (o modo do protótipo).
+  const suiteOutput = String(env.OPERATOR_SUITE_OUTPUT || "").trim();
+  if (suiteOutput && !/^\.[a-z0-9][a-z0-9.-]*$/.test(suiteOutput)) {
+    throw new ConfigError(`OPERATOR_SUITE_OUTPUT=${suiteOutput} não é um diretório de build (ex.: .output-suite).`);
+  }
+  if (suiteOutput && !paths.pathByApp.size) {
+    throw new ConfigError("OPERATOR_SUITE_OUTPUT sem OPERATOR_PATHS: não há app para ter gêmeo.");
+  }
+  // Os links entre apps, vistos de dentro da suíte: o Django e o spec dizem o subdomínio
+  // (`https://pdv.boulangerie.com.br`), e segui-lo é SAIR da instalação única (o dono, no
+  // ar, voltou à Central pelo PDV e o telefone propôs instalar "Nelson · Central",
+  // 01/12/2026). O gêmeo recebe `host → caminho` de cada app montado; o kit troca o
+  // endereço (`suiteHref`, `operator-kit/app/presentation/appLaunch.ts`).
+  const suiteLinks = {};
+  for (const [id, path] of paths.pathByApp) {
+    for (const host of hosts.hostsByApp.get(id) || []) suiteLinks[host] = `${path}/`;
+  }
+  const mountedApp = ({ app, port, path, output, id, hostsOfChild, suite = false }) => {
+    const childEnv = buildChildEnv({ app, group, groups, env, port });
+    if (suite) childEnv.NUXT_PUBLIC_OPERATOR_SUITE_LINKS = JSON.stringify(suiteLinks);
+    if (path) {
+      // O caminho do app é UM: o roteador o impõe ao filho, e um `<APP>__NUXT_APP_BASE_URL`
+      // diferente seria o app gerando links para um lugar onde o roteador não o procura.
+      // Só o valor PRÓPRIO do app conta: o do grupo (o spec vivo tem `NUXT_APP_BASE_URL=/`
+      // para todos) é o default que o caminho substitui, e recusá-lo derrubaria o boot.
+      const base = `${path}/`;
+      const own = env[`${envPrefix(app.id)}NUXT_APP_BASE_URL`];
+      if (own && own !== base) {
+        throw new ConfigError(`${app.id}: ${envPrefix(app.id)}NUXT_APP_BASE_URL=${own} contradiz OPERATOR_PATHS (${base}).`);
+      }
+      childEnv.NUXT_APP_BASE_URL = base;
+    }
     return {
-      id: app.id,
+      id,
       surface: app.surface,
       port,
-      entry: join(appsDir, app.surface, ".output", "server", "index.mjs"),
-      livePath: app.livePath || LIVE_PATH,
-      readyPath: app.readyPath || app.livePath || LIVE_PATH,
-      hosts: hosts.hostsByApp.get(app.id),
-      env: buildChildEnv({ app, group, groups, env, port }),
+      path,
+      entry: join(appsDir, app.surface, output, "server", "index.mjs"),
+      // Montado num caminho, o Nitro serve até as sondas sob o prefixo.
+      livePath: `${path || ""}${app.livePath || LIVE_PATH}`,
+      readyPath: `${path || ""}${app.readyPath || app.livePath || LIVE_PATH}`,
+      hosts: hostsOfChild,
+      env: childEnv,
     };
-  });
+  };
+  const apps = group.apps.map((app, index) => mountedApp({
+    app,
+    id: app.id,
+    port: portBase + 1 + index,
+    path: suiteOutput ? null : paths.pathByApp.get(app.id) || null,
+    output: ".output",
+    hostsOfChild: hosts.hostsByApp.get(app.id),
+  }));
+  if (suiteOutput) {
+    group.apps.filter((app) => paths.pathByApp.has(app.id)).forEach((app, index) => {
+      apps.push(mountedApp({
+        app,
+        id: `${app.id}-suite`,
+        port: portBase + 1 + group.apps.length + index,
+        path: paths.pathByApp.get(app.id),
+        output: suiteOutput,
+        hostsOfChild: paths.suiteHosts,
+        suite: true,
+      }));
+    });
+  }
+  const entryId = paths.entryId && suiteOutput ? `${paths.entryId}-suite` : paths.entryId;
   return {
     group: group.name,
     apps,
     byHost: hosts.byHost,
+    suiteHosts: paths.suiteHosts,
+    entryId,
     listenPort: intFrom(env, "PORT", 3000),
     listenHost: env.HOST || "0.0.0.0",
     healthCacheMs: intFrom(env, "OPERATOR_HEALTH_CACHE_MS", 2000),

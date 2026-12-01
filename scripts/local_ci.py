@@ -352,18 +352,13 @@ def surface_steps(
                 npm_ci("operator-kit")
             npm_ci(e["dir"])
         first = len(steps)
-        concurrent = (e.get("concurrent") or "").split()
-        together = [p for p in phases if p in concurrent]
-        if len(together) >= 2:
-            # Como a fila (concurrentPhases no contracts.json): juntas, num passo só.
-            steps.append(Step(
-                f"{e['dir']} › {' + '.join(together)} (juntas)",
-                f"node ../../scripts/surface_contract.mjs run-many {shlex.quote(e['id'])} {' '.join(together)}",
-                cwd=f"surfaces/{e['dir']}", slot="browser", origin="surfaces-gate.yml#quality (concurrentPhases)",
-            ))
+        # `concurrentPhases` (contracts.json) NÃO vale aqui: cada fase é um passo, em
+        # série. Na fila elas rodam juntas para encurtar o relógio de um runner só
+        # delas; nesta máquina (8 GB, dividida com o preflight de outras sessões) as
+        # duas `nuxt build` + Chromium juntas estouravam os 240 s do webServer do PDV
+        # (#3804: 3 reprovações em 30/11, 2 no #3809; o PDV sozinho passa em 2,7 min).
+        # O resultado é o mesmo: a fase é a mesma, só não disputa memória com a irmã.
         for phase in phases:
-            if len(together) >= 2 and phase in together:
-                continue
             enabled = {
                 "unit": True, "lint": True, "typecheck": True,
                 "component": e.get("component"),
@@ -1053,6 +1048,27 @@ def find_evidence(tree: str) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def cloud_evidence(head: str, tree: str) -> dict | None:
+    """Evidência do `preflight-nuvem.yml` para o HEAD exato: run verde do commit, artefato
+    `preflight-<head>`, JSON cuja árvore e nível batem. Sem rede ou sem run, ``None``."""
+    import tempfile
+    try:
+        runs = json.loads(gh("run", "list", "-R", REPO_SLUG, "--workflow", "preflight-nuvem.yml",
+                             "--commit", head, "--status", "success", "--json", "databaseId", "--limit", "1"))
+        if not runs:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            gh("run", "download", str(runs[0]["databaseId"]), "-R", REPO_SLUG, "-n", f"preflight-{head}", "-D", tmp)
+            for path in Path(tmp).rglob(f"{tree}.json"):
+                data = json.loads(path.read_text())
+                if data.get("tree") == tree:
+                    data["cloud_run"] = runs[0]["databaseId"]
+                    return data
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        return None
+    return None
+
+
 def evidence_line(evidence: dict | None, tree: str) -> str:
     """O que a evidência É. Com a exceção declarada, nunca "verde" se não for (26/11:
     a mensagem antiga dizia "verde" para um preflight 44/45)."""
@@ -1088,6 +1104,10 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     if info["mergeable"] == "CONFLICTING":
         problems.append(f"o PR #{pr} conflita com {info['baseRefName']}: atualize o branch")
     evidence = find_evidence(tree)
+    if not evidence and not sem_preflight:
+        evidence = cloud_evidence(head, tree)
+        if evidence:
+            print(f"☁️ evidência do preflight na nuvem (run {evidence['cloud_run']})")
     if sem_preflight:
         print(f"⚠️ promovendo SEM preflight, por decisão explícita: {sem_preflight}")
     elif not evidence:
@@ -1098,6 +1118,8 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     env = {**os.environ, "PR_BODY": info["body"] or ""}
     for name, cmd in (
         ("Ficou de fora declarado", [str(py), "scripts/check_ficou_de_fora.py", "--pr", str(pr)]),
+        # A decisão de camada (dono, 30/11/2026): onde o problema mora e por que não é remendo.
+        ("Camada declarada", [str(py), "scripts/check_camada.py", "--pr", str(pr)]),
         # Os mesmos argumentos da CI (runtime-gate.yml): sem autor e data, o PR do
         # Dependabot, que a CI isenta, era barrado aqui (28/11, #3357).
         ("Compromissos", [str(py), "scripts/check_commitments.py", "--pr-body-env", "--no-fail-overdue", "--with-issues",

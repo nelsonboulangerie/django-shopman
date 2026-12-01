@@ -11,6 +11,7 @@ watch(pwa.needRefresh, (value) => {
 });
 watch(visible, (value) => emit("visibility", value), { immediate: true });
 const updating = ref(false);
+const baseURL = useRuntimeConfig().app.baseURL;
 const config = useRuntimeConfig().public as {
   operatorPwa?: { app?: string };
   appVersion?: string;
@@ -25,7 +26,7 @@ async function update() {
     app: String(config.operatorPwa?.app || "operator"),
     trigger: "prompt",
     from_version: String(config.appVersion || ""),
-  });
+  }, baseURL);
   const accepted = await pwa.update();
   if (!accepted) updating.value = false;
 }

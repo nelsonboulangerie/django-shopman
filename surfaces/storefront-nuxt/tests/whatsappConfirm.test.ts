@@ -147,7 +147,7 @@ describe('useWhatsappVerify', () => {
     await verify.start('/finalizar')
 
     expect(fetched?.url).toBe('/api/v1/auth/whatsapp/start/')
-    expect(fetched?.body).toEqual({ next: '/finalizar' })
+    expect(fetched?.body).toEqual({ next: '/finalizar', installed: false })
     expect(verify.code.value).toBe('NB-ABC123')
     expect(verify.message.value).toBe('#menu NB-ABC123')
   })

@@ -36,14 +36,12 @@ export interface OperatorAppIdentity {
   shortLabel?: string;
   /** Frase do manifesto. Sem o nome da casa — ela é dado do tenant. */
   description: string;
-  /** Símbolo Iconify do ícone gerado (`<coleção>:<nome>`) — ver PWA_ICONS.md. */
-  symbol: string;
   /**
-   * Nome Lucide que o rail e o tile da Central mostram quando o PNG não carrega.
-   * Igual ao `symbol` sem o prefixo, exceto na Produção: o `tabler:baguette` do PNG
-   * não existe no Lucide e o fallback fica em `croissant`.
+   * Símbolo Iconify do ícone gerado (`<coleção>:<nome>`) — ver PWA_ICONS.md. É também o
+   * que a tela desenha quando o PNG não carrega: um nome só, para a reserva nunca
+   * divergir da arte (a Produção mostrava um croissant onde a arte é a baguete).
    */
-  fallbackIcon: string;
+  symbol: string;
   /** Cor de fundo do ícone = cor da barra de título do app instalado. */
   color: string;
   /**
@@ -53,6 +51,11 @@ export interface OperatorAppIdentity {
   article: string;
   /** App escuro por padrão (só a Cozinha): muda a tela de abertura, não a cor do app. */
   dark?: boolean;
+  /**
+   * Arte aprovada da aba (SVG relativo ao `operator-kit`, DEV-2026-110). Presente, o
+   * gerador publica o SVG como está e rasteriza o `.ico` dele, em vez da fórmula.
+   */
+  favicon?: string;
 }
 
 export type OperatorAppRef = keyof typeof table.apps;
@@ -94,6 +97,18 @@ export function operatorAppIcons(version = OPERATOR_ASSET_VERSION) {
 /** O ícone que o rail e o gate de login mostram como identidade do app. */
 export function operatorAppIconSrc(version = OPERATOR_ASSET_VERSION): string {
   return `/pwa/pwa-64x64.png?v=${version}`;
+}
+
+/**
+ * A raiz do app que um link aponta, para achar os ícones que ELE publica: a origem
+ * (`https://pdv.boulangerie.com.br/session` → `https://pdv.boulangerie.com.br/`) ou, para
+ * um app montado num caminho da suíte (ADR-052), o caminho (`https://sistema.…/pdv/`).
+ * Só a forma exata `/<caminho>/` conta como montada; o resto é rota dentro do app.
+ */
+export function operatorAppRootUrl(url: string): string {
+  const parsed = new URL(url);
+  const mounted = /^\/[a-z][a-z0-9-]*\/$/.test(parsed.pathname) ? parsed.pathname : "/";
+  return `${parsed.origin}${mounted}`;
 }
 
 /** Ícone de 192 px dos atalhos do manifesto — a mesma arte, no tamanho que o SO pede. */

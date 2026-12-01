@@ -46,6 +46,7 @@ import {
   piecesLabel,
   productionRows,
   sanitizeQtyInput,
+  shiftReviewHeading,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
 import type { ClosingPendingProduction } from "~/types/closing";
@@ -179,7 +180,7 @@ const step = useState<"cash" | "count" | "day">(closingState("step"), () => (cas
 // A falha do fechamento mora no passo, junto da contagem (`cashFailure`, WP-E6):
 // o `closeCashShift` não abre toast para ela, e sem o aviso aqui o caixa não
 // fechava e a tela ficava muda (#2726).
-const { busy: cashBusy, closeCashShift, cashFailure, dismissCashFailure } = usePosCashSession({ pos, actions, refresh: refreshPos, action });
+const { busy: cashBusy, closeCashShift, closePendencies, cashFailure, dismissCashFailure } = usePosCashSession({ pos, actions, refresh: refreshPos, action });
 const drawerMode = useState<"denominations" | "total">(closingState("drawer-mode"), () => "denominations");
 // O contador guarda as cédulas no mesmo estado do app, por modo.
 const drawerCounterKey = computed(() => closingState(`drawer:${drawerMode.value}`));
@@ -257,6 +258,8 @@ const biggestLeftover = computed(() => {
   return best;
 });
 const hourlyShape = computed(() => closing.value?.hourly_shape ?? null);
+// Os turnos fechados hoje e o que o livro de cada um mostra (WP-E11).
+const cashReview = computed(() => closing.value?.cash_review ?? []);
 function goToReview() {
   if (!canSubmit.value) return;
   step.value = "day";
@@ -700,6 +703,8 @@ const discrepancyColumns = [
                 data-closing-drawer-mode
               />
             </div>
+            <!-- O pendurado, pelo nome, antes de contar (WP-E11). -->
+            <PosClosePendencies :pendencies="closePendencies" />
             <p class="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 op-body text-muted-foreground">
               <Icon name="lucide:eye-off" class="mt-0.5 size-4 shrink-0" />
               <span>Contagem cega: o esperado não aparece, nem depois. Conte o que está na gaveta.</span>
@@ -1081,6 +1086,42 @@ const discrepancyColumns = [
                     Fechamento às cegas: valores só na auditoria
                   </p>
                   <NuxtButton v-if="cashOpen" color="neutral" variant="outline" label="Fechar caixa" @click="goToCloseCash" />
+                </div>
+              </NuxtCard>
+              <!-- O que pode explicar diferença na gaveta (WP-E11): por turno fechado
+                   hoje, o que o livro mediu, um registro por linha com o valor dele.
+                   A diferença e o veredito do caixa vêm juntos, e só para quem a
+                   loja deixa ver (padrão: só o dono, 30/11/2026); para a gerência o
+                   servidor manda vazio: ela fecha às cegas e não confere. -->
+              <NuxtCard v-if="cashReview.length" class="md:col-span-2" data-closing-cash-review>
+                <div class="grid content-start gap-3">
+                  <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:search-check" class="size-3.5" />O que pode explicar diferença na gaveta</p>
+                  <section
+                    v-for="shiftReview in cashReview"
+                    :key="shiftReview.shift_id"
+                    class="grid gap-1.5"
+                    :data-closing-cash-review-shift="shiftReview.shift_id"
+                  >
+                    <p class="op-body font-medium">{{ shiftReviewHeading(shiftReview) }}</p>
+                    <p v-if="shiftReview.difference_display" class="op-body tnum" data-closing-cash-difference>
+                      Diferença: {{ shiftReview.difference_display }}<template v-if="shiftReview.verdict_display">.
+                        <span
+                          :class="shiftReview.verdict === 'outside' ? 'text-error' : 'text-success'"
+                          :data-closing-cash-verdict="shiftReview.verdict"
+                        >{{ shiftReview.verdict_display }}</span></template>
+                    </p>
+                    <ul v-if="shiftReview.causes.length" class="grid gap-1 op-body">
+                      <li
+                        v-for="(cause, index) in shiftReview.causes"
+                        :key="`${cause.kind}-${index}`"
+                        class="tnum"
+                        :data-closing-cash-cause="cause.kind"
+                      >
+                        <span class="font-medium">{{ cause.label }}:</span> {{ cause.detail }}
+                      </li>
+                    </ul>
+                    <p v-else class="op-micro text-muted-foreground">Nada no livro deste turno que costume explicar diferença.</p>
+                  </section>
                 </div>
               </NuxtCard>
               <NuxtCard data-closing-showcase>

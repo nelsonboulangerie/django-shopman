@@ -9,6 +9,7 @@ from typing import Any
 from conversational_commerce.contracts import Producer, Understanding
 from conversational_commerce.ports import Adjudication, Capabilities, Consumption, PortError, TrustedContext
 from conversational_commerce.ports.model import OPERATIONS
+from conversational_commerce.workflow import burst
 
 READER = Producer(name="scripted-reader", version="1")
 UNAVAILABLE = {"status": "unavailable", "reason": "scripted"}
@@ -34,7 +35,7 @@ class ScriptedModel:
 
     def interpret(self, ctx: TrustedContext, request):
         self.requests.append(request)
-        entry = self.script.get(request.content_ref)
+        entry = self.script.get(_said(request.content_ref))
         if entry is None:
             raise PortError("provider_unavailable", "fora do roteiro")
 
@@ -62,7 +63,7 @@ class ScriptedModel:
         """O verificador do roteiro: ``"adjudication"`` na entrada da fala (o índice da candidata); sem ela,
         dúvida. Guarda o pedido, para o teste ver o que o verificador recebeu."""
         self.adjudications.append(request)
-        choice = (self.script.get(request.content_ref) or {}).get("adjudication")
+        choice = (self.script.get(_said(request.content_ref)) or {}).get("adjudication")
         return Adjudication(choice=choice, consumption=Consumption(model=READER, calls=1, cost={
             "status": "unavailable", "reason": "no_price"}))
 
@@ -109,3 +110,10 @@ def run_journey(engine, ctx: TrustedContext, steps: Sequence[JourneyStep]) -> li
 def script_of(steps: Sequence[JourneyStep]) -> dict[str, Mapping[str, Any]]:
     return {step.message["content_ref"]: step.understanding for step in steps
             if step.understanding is not None and step.message is not None}
+
+
+def _said(content_ref: str | None) -> str | None:
+    """A chave do roteiro: a referência da bolha, ou ``text:`` com a fala inteira da rajada, uma bolha por linha."""
+    if not content_ref or not content_ref.startswith(burst.PREFIX):
+        return content_ref
+    return "text:" + burst.read(content_ref, lambda ref: ref[len("text:"):] if ref.startswith("text:") else "")

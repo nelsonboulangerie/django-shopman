@@ -39,7 +39,7 @@ surface depends on it.
 | Manager approval check | POST | `/api/v1/backstage/pos/manager-approval/check/` | `validate_manager_override` + `issue_sale_approval` (confere o PIN ou o crachá no próprio diálogo, com a mesma trava, e devolve `token`: o carimbo assinado preso a `scope` = operador, `tab_ref`, `discount_q` e `account_over_q` que o diálogo mostrou) |
 | Cancel recent sale | POST | `/api/v1/backstage/pos/sale/recent/cancel/` | `cancel_recent_order` / `reopen_recent_order_for_correction` |
 | Open cash shift | POST | `/api/v1/backstage/pos/cash/open/` | `open_cash_shift` |
-| Close cash shift | POST | `/api/v1/backstage/pos/cash/close/` | `close_cash_shift` |
+| Close cash shift | POST | `/api/v1/backstage/pos/cash/close/` | `close_cash_shift`. `acknowledged_pending[]` carries the `key` of each item of `cash_runtime.close_pendencies` the screen showed (fired tab not paid, change request not served, cash refund not made); an item the screen did not show is refused with 409 `cash_close_pending` and the list in `error.pendencies` (WP-E11). Outside the replay fingerprint, like `manager_approval` |
 | Cash movement | POST | `/api/v1/backstage/pos/cash/movement/` | `register_cash_movement` |
 | Customer lookup | POST (`phone`/`ref` no corpo, fora da URL) | `/api/v1/backstage/pos/customer/lookup/` | `build_pos_customer_lookup` |
 | Preorders (search · day · week) | GET | `/api/v1/backstage/pos/preorders/?date_from=&date_to=&q=` | `projections.preorders.build_preorder_list` |

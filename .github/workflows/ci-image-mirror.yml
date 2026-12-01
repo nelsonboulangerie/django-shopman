@@ -90,3 +90,78 @@ jobs:
           done
           echo "::error::nenhuma fonte respondeu para $TARGET"
           exit 1
+
+  # Navegadores do Playwright no GHCR deste repositório (30/11/2026: "não podemos ficar à
+  # mercê de um problema desse"). A fila inteira parou porque as pernas de navegador
+  # baixavam o Chromium do cdn.playwright.dev a cada corrida onde o cache não acertava
+  # (a Ubicloud tem cache próprio, sempre vazio). Esta imagem carrega SÓ a pasta
+  # /ms-playwright da imagem oficial (mcr.microsoft.com/playwright, na versão travada no
+  # lock das superfícies): os mesmos binários que o CDN serve, sem o SO da imagem. O
+  # surfaces-gate.yml copia daqui quando o cache erra; o CDN fica como último recurso.
+  playwright-browsers:
+    name: playwright-browsers (versão do lock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Versão do Playwright no lock
+        id: version
+        run: |
+          version="$(node -p "require('./surfaces/pos-nuxt/package-lock.json').packages['node_modules/playwright-core'].version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$MIRROR/playwright-browsers:$version" >> "$GITHUB_OUTPUT"
+
+      - name: Construir e publicar (só se a versão ainda não está no espelho)
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$TAG" >/dev/null 2>&1; then
+            echo "$TAG já está no espelho"
+            exit 0
+          fi
+          # Firefox fica de fora: nenhuma superfície declara (surfaces/contracts.json,
+          # browserEngines). CMD só para o `docker create` aceitar a imagem; nada roda.
+          for attempt in 1 2 3; do
+            if docker buildx build --platform linux/amd64 --push --tag "$TAG" - <<DOCKERFILE
+          FROM mcr.microsoft.com/playwright:v${VERSION}-noble AS oficial
+          RUN rm -rf /ms-playwright/firefox-*
+          FROM scratch
+          COPY --from=oficial /ms-playwright /ms-playwright
+          CMD ["/ms-playwright"]
+          DOCKERFILE
+            then
+              docker buildx imagetools inspect "$TAG" | head -12
+              exit 0
+            fi
+            sleep $((attempt * 30))
+          done
+          echo "::error::não consegui construir $TAG a partir de mcr.microsoft.com/playwright:v${VERSION}-noble"
+          exit 1
+
+      # Prova de que a imagem serve, do jeito que as pernas do surfaces-gate.yml usam:
+      # pull autenticado, `docker create` + `docker cp`, e os binários abrem neste SO.
+      - name: Conferir a imagem como as pernas a usam
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          docker pull --quiet "$TAG"
+          container="$(docker create "$TAG")"
+          mkdir -p /tmp/pw && docker cp "$container:/ms-playwright/." /tmp/pw/
+          docker rm "$container" >/dev/null
+          ls /tmp/pw
+          ls /tmp/pw/chromium-*/INSTALLATION_COMPLETE /tmp/pw/chromium_headless_shell-*/INSTALLATION_COMPLETE
+          /tmp/pw/chromium-*/chrome-linux64/chrome --version
+          /tmp/pw/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell --version
+          du -sh /tmp/pw

@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from conversational_commerce.reply import Draft, JudgeVerdict, LadderPolicy, climb, confer, numbers_outside
+from conversational_commerce.reply import (
+    Draft,
+    JudgeVerdict,
+    LadderPolicy,
+    ReplyPart,
+    check_reply,
+    climb,
+    confer,
+    numbers_outside,
+)
 
 
 class Judge:
@@ -26,26 +35,28 @@ class Drafter:
 
 
 HOUSE = "Croissant: R$ 12,00. Disponível."
-STEP = lambda text: "?" in text  # noqa: E731
+# A casa reprovada: o mesmo fato dito duas vezes (o contrato acha a repetição).
+REPEATED = check_reply(("n1",), (ReplyPart("inform", "n1", (("fact", "croissant"),)),
+                                 ReplyPart("inform", "n1", (("fact", "croissant"),))))
+OK = check_reply(("n1",), (ReplyPart("inform", "n1", (("fact", "croissant"),)),))
 
 
 def house_conference(**kw):
-    return confer(customer="tem croissant?", reply=HOUSE, held=False, by_construction=True,
-                  has_next_step=STEP(HOUSE), **kw)
+    return confer(customer="tem croissant?", reply=HOUSE, held=False, by_construction=True, contract=REPEATED, **kw)
 
 
-def run(drafters, *, judge=None, policy=None, estimate=lambda d: d.cost, **kw):
+def run(drafters, *, judge=None, policy=None, estimate=lambda d: d.cost, judge_mode="enforce", **kw):
     return climb(customer="tem croissant?", house_text=HOUSE, house_conference=house_conference(),
                  drafters=drafters, judge=judge or Judge(), policy=policy or LadderPolicy(), allowed_steps=("pedir quantas",),
-                 safe=lambda attempts: "Vou verificar e já te respondo.", has_next_step=STEP,
+                 safe=lambda attempts: "Vou verificar e já te respondo.", judge_mode=judge_mode,
                  estimate_usd=estimate, **kw)
 
 
 def test_house_reply_that_passes_does_not_climb():
     cheap = Drafter("cheap", "x")
-    ok = confer(customer="c", reply="Temos. Quer quantas?", held=False, by_construction=True, has_next_step=True)
-    result = climb(customer="c", house_text="Temos. Quer quantas?", house_conference=ok, drafters=[cheap],
-                   judge=Judge(), policy=LadderPolicy(), allowed_steps=(), safe=lambda a: "s", has_next_step=STEP,
+    ok = confer(customer="c", reply="Temos.", held=False, by_construction=True, contract=OK)
+    result = climb(customer="c", house_text="Temos.", house_conference=ok, drafters=[cheap],
+                   judge=Judge(), policy=LadderPolicy(), allowed_steps=(), safe=lambda a: "s",
                    estimate_usd=lambda d: 0.001)
     assert result.chosen == "house" and not cheap.seen and result.cost_usd == 0.0
 
@@ -54,7 +65,7 @@ def test_rejected_house_reply_is_redrafted_with_the_reason_and_only_the_facts():
     cheap = Drafter("cheap", "Croissant: R$ 12,00, disponível hoje. Quer que eu separe quantos?")
     result = run([cheap], policy=LadderPolicy(mode="enforce"))
     assert result.chosen == "cheap" and result.text.endswith("quantos?")
-    assert cheap.seen[0]["facts"] == HOUSE and cheap.seen[0]["rejection"] == ("useful:no_next_step",)
+    assert cheap.seen[0]["facts"] == HOUSE and cheap.seen[0]["rejection"] == ("useful:repeated_part",)
     assert cheap.seen[0]["steps"] == ("pedir quantas",)
 
 
@@ -83,9 +94,21 @@ def test_a_number_that_is_not_in_the_facts_is_never_sent():
 
 def test_exhausted_ladder_falls_to_the_safe_alternative_and_counts_reasons():
     cheap = Drafter("cheap", "Croissant disponível.")
-    result = run([cheap], policy=LadderPolicy(mode="enforce", max_attempts=3))
+    result = run([cheap], judge=Judge("off_target"), policy=LadderPolicy(mode="enforce", max_attempts=3))
     assert result.chosen == "safe" and result.stopped == "max_attempts" and len(result.attempts) == 3
-    assert result.rejections.count("useful:no_next_step") == 3
+    assert result.rejections[0] == "useful:repeated_part" and result.rejections.count("useful:judge_off_target") == 2
+
+
+def test_with_the_judge_in_shadow_no_rewrite_is_ever_chosen():
+    cheap = Drafter("cheap", "Croissant: R$ 12,00. Disponível.")
+    result = run([cheap], judge_mode="shadow", policy=LadderPolicy(mode="enforce", max_attempts=2))
+    assert result.chosen == "safe" and result.attempts[1].conference.failed == ("correct:unconferred",)
+
+
+def test_a_rewrite_that_repeats_itself_breaks_the_contract():
+    echo = Drafter("cheap", "Croissant: R$ 12,00.\n\nCroissant: R$ 12,00.")
+    result = run([echo], policy=LadderPolicy(mode="enforce", max_attempts=2))
+    assert result.chosen == "safe" and "useful:repeated_part" in result.attempts[1].conference.failed
 
 
 def test_a_fallen_rung_is_a_rejected_attempt_and_the_climb_goes_on():

@@ -1,0 +1,73 @@
+name: Preflight na nuvem
+
+# DEV-2026-122: o mesmo `make preflight` (scripts/local_ci.py run preflight) num runner
+# da nuvem, para tirar o teste pesado do Mac do dono. Não é check obrigatório, não roda
+# em pull_request nem na fila: só sob demanda.
+#
+# Disparo:
+#   gh workflow run preflight-nuvem.yml --ref <branch> [-f runner=<rótulo>]
+#   (workflow_dispatch exige o arquivo no main) ou push num branch `ci-preflight/**`,
+#   que usa o arquivo do próprio branch e mede antes de entrar no main.
+#
+# Saída: o artefato `preflight-<hash da árvore>` com a evidência JSON no formato que o
+# `make ready` já lê. O repositório é público: o runner padrão não gera cobrança.
+# Runner pago (ex. ubicloud-standard-8) só entra por `-f runner=`, com a palavra do dono.
+
+"on":
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Rótulo do runner (padrão ubuntu-latest, grátis)
+        default: ubuntu-latest
+  push:
+    branches: ["ci-preflight/**"]
+
+concurrency:
+  group: preflight-nuvem-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  preflight:
+    name: Preflight (${{ inputs.runner || 'ubuntu-latest' }})
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Instala dependências
+        run: |
+          python -m venv .venv
+          make install
+      - name: Preflight
+        id: preflight
+        env:
+          SHOPMAN_LOCAL_CI_HOME: ${{ runner.temp }}/local-ci
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          set -o pipefail
+          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
+      - name: Evidência
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: preflight-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/local-ci/evidence/*.json
+            preflight.log
+          if-no-files-found: warn

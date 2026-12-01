@@ -1,7 +1,7 @@
 """A casca durável: receber uma vez e avançar o episódio com comparar e gravar.
 
 Passo 1 do turno (plano 3.4): a entrada é gravada uma vez e deduplicada ANTES
-de qualquer trabalho. Duplicata não chama trabalho nenhum, logo não cria
+de qualquer trabalho; as bolhas que chegam juntas são uma fala só (``burst``). Duplicata não chama trabalho nenhum, logo não cria
 comando (K01); texto igual com identidade diferente são duas entradas (K02).
 
 Avançar o episódio: carrega, aplica a transição, confirma com a versão que viu.
@@ -14,7 +14,7 @@ concorrência de verdade é do adaptador, no mecanismo dele).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -30,6 +30,7 @@ from conversational_commerce.ports import (
     WorkItem,
 )
 
+from .burst import utterance
 from .errors import InvalidTransition
 from .machine import EpisodeEvent, transition
 
@@ -40,12 +41,26 @@ class Received:
     created: bool
 
 
-def receive(ctx: TrustedContext, raw: Mapping[str, Any], *, channel: ChannelPort, store: StorePort,
-            clock: ClockPort) -> Received:
-    """Normaliza e grava a entrada uma vez. ``created`` falso é duplicata: nada mais acontece."""
-    event = channel.normalize(ctx, raw, clock.now())
-    stored, created = store.record_event_once(ctx, event)
-    return Received(stored, created)
+def receive(ctx: TrustedContext, raw: Mapping[str, Any] | Sequence[Mapping[str, Any]], *, channel: ChannelPort,
+            store: StorePort, clock: ClockPort) -> Received:
+    """Normaliza e grava cada bolha uma vez; as novas são UMA fala (``burst``). ``created`` falso é duplicata.
+
+    ``raw``: a bolha, ou a rajada (as bolhas que chegaram juntas, na ordem). Cada uma é gravada e
+    deduplicada pela identidade dela; a reentregue fica fora da fala. Sem bolha nova, nada mais acontece.
+    """
+    raws = (raw,) if isinstance(raw, Mapping) else tuple(raw)
+    if not raws:
+        raise PortError(ErrorCode.INVALID_CONTENT, "a entrada não trouxe bolha nenhuma")
+    now = clock.now()
+    fresh: list[InteractionEvent] = []
+    stored = None
+    for one in raws:
+        stored, created = store.record_event_once(ctx, channel.normalize(ctx, one, now))
+        if created:
+            fresh.append(stored)
+    if not fresh:
+        return Received(stored, False)
+    return Received(utterance(fresh), True)
 
 
 def handle_inbound[T](ctx: TrustedContext, raw: Mapping[str, Any], work: Callable[[InteractionEvent], T], *,

@@ -29,6 +29,27 @@ A lista vive em [`groups.json`](groups.json) e é a mesma que o `deploy-images.y
 `<APP>` é o id em maiúsculas. Prefixo de app de outro grupo, prefixo desconhecido em
 chave `NUXT_`/`NITRO_`/`NODE_` e `<APP>__PORT`/`HOST` saem com código 78 e o motivo no log.
 
+## Suíte num hostname só (ADR-052)
+
+Opt-in, por env do grupo; sem elas o roteador é o de sempre, por `Host`.
+
+| Chave | O que faz |
+|---|---|
+| `OPERATOR_PATHS` | `app=/caminho` (ex.: `hub=/central,pos=/pdv`): o app montado num caminho |
+| `OPERATOR_SUITE_HOSTS` | hostnames em que o caminho decide o app (ex.: `sistema.boulangerie.com.br`) |
+| `OPERATOR_SUITE_ENTRY` | o app que recebe a raiz `/` (302 para o caminho dele) |
+| `OPERATOR_SUITE_OUTPUT` | **gêmeo**: o processo de hoje segue na raiz, atendendo o subdomínio sem mudança nenhuma, e um segundo processo do build `<surface>/<output>` (com a base do caminho) atende só a suíte. Sem esta chave, o app montado é um processo só e o subdomínio antigo ganha o prefixo. |
+
+No hostname da suíte, `/pdv` vira 308 para `/pdv/` e caminho desconhecido é 404. O
+build gêmeo sai do `Dockerfile.operator-group` (estágios `hub-suite` e `pos-suite`), e a
+base de lá tem de ser a de `OPERATOR_PATHS`. Bancada: `prototype/suite.mjs`.
+
+O gêmeo recebe `NUXT_PUBLIC_OPERATOR_SUITE_LINKS`, o mapa `subdomínio → caminho` de todo
+app montado (`{"pdv.boulangerie.com.br": "/pdv/", …}`). O Django e o spec seguem dizendo
+os subdomínios; o kit (`suiteHref`) troca o endereço para o link entre apps ficar na
+suíte. Sem isso, voltar do PDV à Central saía para o `central.`, e o telefone propunha
+instalar "Nelson · Central" (01/12/2026).
+
 ## Saúde
 
 Pedido com `Host` que não é de app (a sonda da plataforma):

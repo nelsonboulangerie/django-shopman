@@ -10,6 +10,8 @@
 // bloqueado) só significa uma prova a menos, nunca uma atualização a menos.
 
 export const PWA_UPDATE_STORAGE_KEY = "shopman:operator:pwa-update";
+import { appScopedKey } from "./appScopedKey";
+
 export const PWA_UPDATE_ENDPOINT = "/api/v1/backstage/client-pwa-update/";
 
 /** O gatilho da troca: o operador aceitou o aviso, ou a superfície aplicou sozinha. */
@@ -36,9 +38,13 @@ function storage(): Storage | null {
 }
 
 /** Grava a marca. Chamada imediatamente antes de `updateServiceWorker(true)`. */
-export function markPwaUpdateApplied(mark: PwaUpdateMark): boolean {
+/**
+ * `baseURL` é o caminho do app (`useRuntimeConfig().app.baseURL`): na suíte, numa origem
+ * só, a marca do PDV não pode ser lida pelo boot da Central (ADR-052 §3).
+ */
+export function markPwaUpdateApplied(mark: PwaUpdateMark, baseURL = "/"): boolean {
   try {
-    storage()?.setItem(PWA_UPDATE_STORAGE_KEY, JSON.stringify(mark));
+    storage()?.setItem(appScopedKey(PWA_UPDATE_STORAGE_KEY, baseURL), JSON.stringify(mark));
     return true;
   } catch {
     return false;
@@ -49,13 +55,14 @@ export function markPwaUpdateApplied(mark: PwaUpdateMark): boolean {
  * Lê e APAGA a marca. Apagar antes de enviar é deliberado: uma falha de rede no
  * relato não pode fazer o app repetir o mesmo relato a cada boot para sempre.
  */
-export function takePwaUpdateMark(): PwaUpdateMark | null {
+export function takePwaUpdateMark(baseURL = "/"): PwaUpdateMark | null {
+  const key = appScopedKey(PWA_UPDATE_STORAGE_KEY, baseURL);
   const store = storage();
   if (!store) return null;
   let raw: string | null;
   try {
-    raw = store.getItem(PWA_UPDATE_STORAGE_KEY);
-    store.removeItem(PWA_UPDATE_STORAGE_KEY);
+    raw = store.getItem(key);
+    store.removeItem(key);
   } catch {
     return null;
   }
@@ -90,8 +97,9 @@ async function postPwaUpdate(body: PwaUpdateReport): Promise<void> {
 export async function reportPwaUpdateApplied(
   toVersion: string,
   post: (body: PwaUpdateReport) => Promise<unknown> = postPwaUpdate,
+  baseURL = "/",
 ): Promise<PwaUpdateReport | null> {
-  const mark = takePwaUpdateMark();
+  const mark = takePwaUpdateMark(baseURL);
   if (!mark) return null;
   const report: PwaUpdateReport = { ...mark, to_version: toVersion };
   try {

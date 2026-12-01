@@ -27,15 +27,18 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import json
 import re
 import sys
+import time
+import urllib.parse
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ci_baseline import REPO, Cache, jobs_for_run, runs_for_day, ts  # noqa: E402
+from ci_baseline import REPO, Cache, gh_json, jobs_for_run, runs_for_day, runs_in_window, ts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = ROOT / ".github" / "required-status-checks.json"
@@ -85,10 +88,11 @@ def group_outcomes(jobs: Iterable[dict]) -> dict[str, str]:
 def collect(
     groups: list[dict],
     jobs_of_run: Callable[[dict], list[dict]],
-    required: frozenset[str],
+    required: frozenset[str] | Gating,
     *,
     streak: int = 3,
     max_groups: int = 40,
+    workflows: dict[str, set[str]] | None = None,
 ) -> tuple[dict[str, list[tuple[dict, str]]], int]:
     """Histórico por job não obrigatório, do grupo mais novo para o mais velho,
     e quantos grupos foram lidos.
@@ -103,7 +107,7 @@ def collect(
        começou e qual PR é o suspeito.
     """
     history: dict[str, list[tuple[dict, str]]] = {}
-    workflow_of: dict[str, set[str]] = {}
+    workflow_of: dict[str, set[str]] = {} if workflows is None else workflows
     seen = 0
 
     def only_red(name: str) -> bool:
@@ -188,6 +192,123 @@ def report(flags: list[dict], *, scanned: int, streak: int, run_url: str = "") -
     return "\n".join(lines) + "\n"
 
 
+class Gating:
+    """Nome de job que JÁ barra o PR: obrigatório ou coberto por agregador obrigatório.
+
+    Lê ``contexts`` e ``covered_by`` de ``.github/required-status-checks.json``; o
+    que sobra é consultivo (``advisory``) ou ainda não classificado, e é isso que
+    a vigia e a guarda da fila olham.
+    """
+
+    def __init__(self, path: Path = REQUIRED) -> None:
+        data = json.loads(path.read_text())
+        self.contexts = frozenset(data["contexts"])
+        self.covered = tuple(data.get("covered_by", {}))
+
+    def __contains__(self, name: object) -> bool:
+        return isinstance(name, str) and (
+            name in self.contexts or any(fnmatch.fnmatchcase(name, p) for p in self.covered)
+        )
+
+
+def current_outcomes(
+    current: str,
+    wanted: dict[str, set[str]],
+    *,
+    fetch: Callable[[str], dict] = gh_json,
+    wait_seconds: float = 20 * 60,
+    every: float = 30,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, str]:
+    """``{job: red|green|absent}`` no grupo ATUAL, esperando os jobs terminarem.
+
+    ``wanted``: job → workflows em que ele rodou nos grupos anteriores. Um job está
+    decidido quando terminou, ou quando todo run do workflow dele neste grupo
+    terminou sem ele (``absent``). Estourou a espera: o que não decidiu é ``absent``.
+    """
+    deadline = clock() + wait_seconds
+    while True:
+        runs = fetch(
+            f"repos/{REPO}/actions/runs?event=merge_group&branch={urllib.parse.quote(current, safe='')}&per_page=100"
+        ).get("workflow_runs", [])
+        jobs_by_workflow: dict[str, list[dict]] = {}
+        open_workflows: set[str] = set()
+        for run in runs:
+            if run.get("status") != "completed":
+                open_workflows.add(run.get("name"))
+            if run.get("name") in set().union(*wanted.values()):
+                data = fetch(f"repos/{REPO}/actions/runs/{run['id']}/jobs?per_page=100&filter=latest")
+                jobs_by_workflow.setdefault(run.get("name"), []).extend(data.get("jobs", []))
+        seen_workflows = {run.get("name") for run in runs}
+        out: dict[str, str] = {}
+        undecided = False
+        for name, workflows in wanted.items():
+            jobs = [j for wf in workflows for j in jobs_by_workflow.get(wf, []) if j.get("name") == name]
+            done = [j for j in jobs if j.get("status") == "completed"]
+            if done and len(done) == len(jobs):
+                out[name] = group_outcomes(done).get(name, "absent")
+            elif not jobs and workflows <= seen_workflows and not (workflows & open_workflows):
+                out[name] = "absent"
+            else:
+                undecided = True
+        if not undecided or clock() >= deadline:
+            return {name: out.get(name, "absent") for name in wanted}
+        sleep(every)
+
+
+def gate(
+    groups: list[dict],
+    current: str,
+    jobs_of_run: Callable[[dict], list[dict]],
+    gating: Gating | frozenset[str],
+    *,
+    streak: int = 3,
+    max_groups: int = 6,
+    now_outcomes: Callable[[dict[str, set[str]]], dict[str, str]],
+) -> tuple[list[dict], dict[str, str]]:
+    """Consultivos com ``streak`` grupos vermelhos seguidos e o resultado deles AGORA.
+
+    Barra (devolve em ``blocking``) só o que segue vermelho ou ausente no grupo
+    atual: o PR que conserta o job passa no próprio grupo, sem ficar preso ao
+    vermelho dos anteriores.
+    """
+    previous = [
+        g for g in groups
+        if g["key"] != current and all(r.get("status") == "completed" for r in g["runs"])
+    ]
+    workflows: dict[str, set[str]] = {}
+    history, _ = collect(previous, jobs_of_run, gating, streak=streak, max_groups=max_groups, workflows=workflows)
+    flags = flagged(history, streak=streak)
+    if not flags:
+        return [], {}
+    now = now_outcomes({f["job"]: workflows.get(f["job"], set()) for f in flags})
+    blocking = [f for f in flags if now.get(f["job"]) != "green"]
+    return blocking, now
+
+
+def gate_report(blocking: list[dict], now: dict[str, str], *, streak: int) -> str:
+    if not now:
+        return f"Nenhum job consultivo vermelho em {streak} grupos seguidos da fila.\n"
+    lines = [] if not blocking else [
+        "| Job consultivo | Vermelho nos últimos grupos | Primeiro vermelho (PR suspeito) | Neste grupo |",
+        "|---|---|---|---|",
+    ]
+    for f in sorted(blocking, key=lambda f: f["job"]):
+        lines.append(f"| {f['job']} | {f['reds']} | {_group_link(f['first_red'])} | {now.get(f['job'])} |")
+    passed = sorted(name for name, outcome in now.items() if outcome == "green")
+    text = "\n".join(lines) + "\n"
+    if passed:
+        text += f"\nVoltou a passar neste grupo (a sequência acaba aqui): {', '.join(passed)}.\n"
+    if blocking:
+        text += (
+            f"\n**Este grupo reprova:** job consultivo vermelho em {streak} grupos seguidos e ainda vermelho "
+            "(ou ausente) aqui. Conserte o job, ou torne-o obrigatório/consultivo com outro motivo em "
+            "`.github/required-status-checks.json` (DEV-2026-098).\n"
+        )
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--days", type=int, default=4, help="dias de grupos da fila lidos (padrão 4)")
@@ -196,7 +317,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", default=".ci-baseline")
     parser.add_argument("--out", default="-", help="arquivo do relatório (padrão: stdout)")
     parser.add_argument("--run-url", default="")
+    parser.add_argument(
+        "--gate", action="store_true",
+        help="modo guarda da fila: lê os grupos anteriores ao --current e reprova (saída 1) consultivo vermelho seguido",
+    )
+    parser.add_argument("--current", default="", help="branch do grupo atual (gh-readonly-queue/...), só com --gate")
     args = parser.parse_args(argv)
+    gating = Gating()
+
+    if args.gate:
+        since = (dt.datetime.now(dt.UTC) - dt.timedelta(days=2)).date().isoformat()
+        runs, _ = runs_in_window("merge_group", f">={since}")
+        groups = queue_groups(runs)
+        blocking, now = gate(
+            groups, args.current, lambda run: jobs_for_run(Cache(Path(args.cache)), run["id"]), gating,
+            streak=args.streak, max_groups=min(args.max_groups, 6),
+            now_outcomes=lambda wanted: current_outcomes(args.current, wanted),
+        )
+        text = gate_report(blocking, now, streak=args.streak)
+        sys.stdout.write(text)
+        if args.out != "-":
+            Path(args.out).write_text(text)
+        for f in blocking:
+            print(f"::error::{f['job']}: consultivo vermelho em {f['reds']} grupos seguidos e {now.get(f['job'])} neste grupo")
+        return 1 if blocking else 0
 
     cache = Cache(Path(args.cache))
     today = dt.datetime.now(dt.UTC).date()
@@ -210,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     history, scanned = collect(
         groups,
         lambda run: jobs_for_run(cache, run["id"]),
-        required_contexts(),
+        gating,
         streak=args.streak,
         max_groups=args.max_groups,
     )

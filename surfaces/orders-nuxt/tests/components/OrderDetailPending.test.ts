@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 
 import OrderDetailPending from "../../app/components/OrderDetailPending.vue";
@@ -10,6 +10,9 @@ import type {
 // WP-G05: a faixa "O que falta neste pedido". Quem decide o que falta, em que tom e com
 // qual gesto é o servidor; estes testes prendem o que a faixa faz com a lista: cada
 // linha com o fato, o motivo e o botão ao lado, e o toque subindo para a página.
+
+// O link entre apps (`useOperatorAppLink`) lê a config do Nuxt; fora da suíte não há links.
+vi.stubGlobal("useRuntimeConfig", () => ({ public: {} }));
 
 const stubs = {
   Icon: { props: ["name"], template: "<i :data-icon='name' />" },

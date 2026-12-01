@@ -18,8 +18,11 @@ import { capture, newCustomerPhone, settled, stack } from './support/stack'
 //
 // Onde a entrada acontece depende de onde o login começou (decisão do dono, 23/10;
 // shopman/shop/services/access.py), e a loja decide pelo agente de usuário:
-// - no CELULAR (375 px, agente de um Android), a resposta traz "Voltar à loja", e a entrada
-//   acontece no navegador que esse botão abrir; a aba que esperava percebe sozinha;
+// - no CELULAR (375 px, agente de um iPhone), a mensagem que chega é a prova: a aba que
+//   esperava entra quando a cliente volta a ela, vinda do segundo plano, sem tocar em nada
+//   (DEV-2026-112: antes a entrada ficava no navegador embutido do WhatsApp e a aba nunca
+//   entrava). A resposta diz "Volte à loja, você já entrou"; o botão dela abre o navegador
+//   do WhatsApp (outro contexto, sem o cookie da loja), que não entra e manda de volta;
 // - no COMPUTADOR (1366 px), a resposta traz "Liberar o Chrome", e só o toque nesse botão,
 //   no celular, solta a aba. A mensagem sozinha não deixa ninguém entrar.
 //
@@ -31,7 +34,9 @@ import { capture, newCustomerPhone, settled, stack } from './support/stack'
 //
 // Nenhum estado nasce por API, Admin ou banco além da mensagem que o ManyChat recebe.
 const PRODUCT = 'Croissant' // pronto agora no seed `--profile qa`
-const PHONE_USER_AGENT = devices['Pixel 7'].userAgent
+const PHONE_USER_AGENT = devices['iPhone 13'].userAgent
+// O navegador que o botão da resposta abre no iPhone: o embutido do WhatsApp.
+const WHATSAPP_IN_APP_USER_AGENT = `${devices['iPhone 13'].userAgent} WhatsApp/24.20.79`
 // O Django da pilha (scripts/run_storefront_journeys.sh): é ali que o ManyChat bate.
 const DJANGO = (process.env.JOURNEY_DJANGO_URL || `http://127.0.0.1:${process.env.JOURNEYS_DJANGO_PORT || '8090'}`).replace(/\/$/, '')
 // O ManyChat falso da pilha, onde a resposta da casa fica guardada para a jornada ler.
@@ -206,7 +211,7 @@ async function landsOnCheckoutWithBag (page: Page, testInfo: TestInfo, contact: 
 test.describe('no celular', () => {
   test.use({ userAgent: PHONE_USER_AGENT })
 
-  test('J14: no celular, a cliente nova entra pelo WhatsApp e volta à loja com a sacola', async ({ page, request }, testInfo) => {
+  test('J14: no celular, a cliente nova entra pelo WhatsApp e a aba de origem entra ao voltar', async ({ page, request, browser }, testInfo) => {
     test.skip(!isPhoneProject(testInfo), 'o caminho do celular roda na largura do celular')
     const contact = newContact()
 
@@ -215,12 +220,12 @@ test.describe('no celular', () => {
     })
 
     await test.step('vai finalizar, e a loja pede para entrar pelo WhatsApp', async () => {
-      await goesToSignInFromBag(page, testInfo, /Voltar à loja/)
+      await goesToSignInFromBag(page, testInfo, /Volte para esta tela/)
     })
 
     const message = await test.step('toca em "Abrir o WhatsApp" e a tela espera a mensagem', async () => {
       const sent = await opensWhatsapp(page, testInfo)
-      await expect(page.locator('[data-login-whatsapp-waiting]')).toContainText('A loja abre com você dentro.')
+      await expect(page.locator('[data-login-whatsapp-waiting]')).toContainText('Volte para esta tela depois de enviar.')
       return sent
     })
 
@@ -228,28 +233,59 @@ test.describe('no celular', () => {
       await checksBeforeTheMessageArrives(page, testInfo)
     })
 
-    const created = await test.step('envia a mensagem, e o ManyChat a recebe', async () => {
+    await test.step('vai para o WhatsApp: a aba da loja fica em segundo plano', async () => {
+      await setsVisibility(page, 'hidden')
+    })
+
+    await test.step('envia a mensagem, e o ManyChat a recebe: a aba de origem fica liberada', async () => {
       const link = await manychatReceives(request, contact, message)
-      // No celular nada é liberado à distância: a entrada é pelo botão da resposta.
-      expect(link.released).toBe(false)
-      return link
+      expect(link.released).toBe(true)
     })
 
-    await test.step('na resposta, toca em "Voltar à loja", e a loja abre com ela dentro', async () => {
-      // O botão abre o navegador do celular numa aba nova, com o link da resposta.
-      const store = await page.context().newPage()
-      await store.goto(created.access_url)
-      // Cliente nova, e o nome veio do WhatsApp: ela cai direto em finalizar, sem passo do nome.
-      await landsOnCheckoutWithBag(store, testInfo, contact, 'voltou-a-loja-dentro')
-      await store.close()
+    await test.step('a resposta diz que ela já entrou; o botão, no navegador do WhatsApp, só manda voltar', async () => {
+      const buttons = await replyButtons(request, contact)
+      expect(buttons.map(b => b.caption)).toEqual(['Encerrar acesso', 'Voltar à loja'])
+      // Nenhum botão é o link de entrada: a mensagem não leva credencial.
+      expect(buttonNamed(buttons, /^Voltar à loja$/).url).toMatch(new RegExp(`^${escapeRegExp(STORE)}/liberar-acesso#.+`))
+      const inApp = await browser.newContext({
+        ...devices['iPhone 13'], userAgent: WHATSAPP_IN_APP_USER_AGENT, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo'
+      })
+      try {
+        const tap = await inApp.newPage()
+        await tap.goto(buttonNamed(buttons, /^Voltar à loja$/).url)
+        await settled(tap)
+        await expect(tap.getByRole('heading', { name: 'Pronto, você já entrou', level: 1 })).toBeVisible()
+        await expect(tap.locator('[data-login-release-line]')).toHaveText('Volte ao Safari, você já entrou.')
+        await expect(tap.locator('[data-login-release-back]')).toHaveAttribute('href', /^x-safari-https:\/\/.+\/entrar$/)
+        await expect(tap.locator('[data-login-release-back]')).toHaveText(/Voltar ao Safari/)
+        await capture(tap, testInfo, 'no-whatsapp-manda-voltar-ao-safari')
+        // O navegador do WhatsApp não ganhou sessão escondida.
+        const inAppSession = await inApp.request.get(`${STORE}/api/v1/auth/session/`)
+        expect((await inAppSession.json()).is_authenticated).toBeFalsy()
+      } finally {
+        await inApp.close()
+      }
+      // Em segundo plano a aba não pergunta: ela segue esperando em /entrar.
+      await expect(page).toHaveURL(/\/entrar/)
     })
 
-    await test.step('a aba que esperava percebe sozinha e segue para finalizar', async () => {
+    await test.step('volta à aba da loja: ela entra sozinha e segue para finalizar', async () => {
       await page.bringToFront()
-      await landsOnCheckoutWithBag(page, testInfo, contact, 'a-aba-que-esperava-entrou')
+      await setsVisibility(page, 'visible')
+      await landsOnCheckoutWithBag(page, testInfo, contact, 'a-aba-de-origem-entrou')
     })
   })
 })
+
+/** O iPhone tira a aba da frente quando abre o WhatsApp e a devolve na volta: o Safari e o
+ *  app instalado avisam pelo `visibilitychange`, que é o que a espera escuta. */
+async function setsVisibility (page: Page, state: 'hidden' | 'visible') {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value === 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+}
 
 interface WhatsappButton { caption: string, url: string }
 
@@ -301,7 +337,7 @@ async function releasesFromPhone (browser: Browser, testInfo: TestInfo, buttons:
     const tap = await phone.newPage()
     await tap.goto(buttonNamed(buttons, /^Liberar o Chrome/).url)
     await settled(tap)
-    await expect(tap.getByRole('heading', { name: 'Pronto, pode voltar ao computador', level: 1 })).toBeVisible()
+    await expect(tap.getByRole('heading', { name: 'Pronto, pode voltar à loja', level: 1 })).toBeVisible()
     // A referência sai da barra de endereço assim que é lida.
     expect(new URL(tap.url()).hash).toBe('')
     await capture(tap, testInfo, 'no-celular-liberou-o-chrome')

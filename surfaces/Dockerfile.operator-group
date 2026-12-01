@@ -63,6 +63,18 @@ FROM kit AS hub
 COPY surfaces/hub-nuxt ./surfaces/hub-nuxt
 RUN cd surfaces/hub-nuxt && npm ci && npm run build
 
+# Gêmeos da suíte (ADR-052, custo zero): Central e PDV construídos de novo com a base do
+# caminho em `sistema.`. O processo de hoje (estágios `hub` e `pos`) NÃO muda e segue
+# atendendo os subdomínios; o gêmeo só sobe quando o spec liga `OPERATOR_SUITE_OUTPUT`.
+# A base daqui TEM de ser a de `OPERATOR_PATHS` no spec (o roteador confere em runtime).
+FROM kit AS hub-suite
+COPY surfaces/hub-nuxt ./surfaces/hub-nuxt
+RUN cd surfaces/hub-nuxt && npm ci && NUXT_APP_BASE_URL=/central/ npm run build
+
+FROM kit AS pos-suite
+COPY surfaces/pos-nuxt ./surfaces/pos-nuxt
+RUN cd surfaces/pos-nuxt && npm ci && NUXT_APP_BASE_URL=/pdv/ npm run build
+
 FROM kit AS marketing
 COPY surfaces/marketing-nuxt ./surfaces/marketing-nuxt
 RUN cd surfaces/marketing-nuxt && npm ci && npm run build
@@ -95,6 +107,8 @@ COPY --from=kds /repo/surfaces/kds-nuxt/.output ./apps/kds-nuxt/.output
 COPY --from=orders /repo/surfaces/orders-nuxt/.output ./apps/orders-nuxt/.output
 COPY --from=production /repo/surfaces/production-nuxt/.output ./apps/production-nuxt/.output
 COPY --from=hub /repo/surfaces/hub-nuxt/.output ./apps/hub-nuxt/.output
+COPY --from=hub-suite /repo/surfaces/hub-nuxt/.output ./apps/hub-nuxt/.output-suite
+COPY --from=pos-suite /repo/surfaces/pos-nuxt/.output ./apps/pos-nuxt/.output-suite
 
 FROM runtime AS operator-office
 ENV OPERATOR_GROUP=operator-office

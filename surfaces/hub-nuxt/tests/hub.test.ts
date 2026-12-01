@@ -40,8 +40,11 @@ const tile = (over: Partial<HubTileProjection> = {}): HubTileProjection => ({
 
 describe("presentation/hub", () => {
   it("tileIcon prefixa lucide: quando falta e preserva quando já tem", () => {
-    expect(tileIcon("shopping-basket")).toBe("lucide:shopping-basket");
-    expect(tileIcon("lucide:store")).toBe("lucide:store");
+    expect(tileIcon({ ref: "loja", icon: "store" })).toBe("lucide:store");
+    expect(tileIcon({ ref: "loja", icon: "lucide:store" })).toBe("lucide:store");
+    // App de operador: o símbolo da arte, nunca o nome do Django (croissant ≠ baguete).
+    expect(tileIcon({ ref: "production", icon: "croissant" })).toBe("tabler:baguette");
+    expect(tileIcon({ ref: "pos", icon: "shopping-basket" })).toBe("lucide:shopping-basket");
   });
 
   it("tileIconUrl aponta para o PNG da família PWA na origem do próprio tile", () => {
@@ -55,6 +58,10 @@ describe("presentation/hub", () => {
     // A Loja (external) publica a mesma família — mesma regra.
     expect(tileIconUrl(tile({ kind: "external", url: "https://boulangerie.com.br/" }))).toBe(
       "https://boulangerie.com.br/pwa/pwa-192x192.png?v=3",
+    );
+    // Na suíte (ADR-052) o app mora num caminho e publica os ícones sob ele.
+    expect(tileIconUrl(tile({ url: "https://sistema.boulangerie.com.br/pdv/" }))).toBe(
+      "https://sistema.boulangerie.com.br/pdv/pwa/pwa-192x192.png?v=3",
     );
   });
 

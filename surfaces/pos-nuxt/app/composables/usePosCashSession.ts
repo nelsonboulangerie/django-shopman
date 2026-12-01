@@ -145,6 +145,11 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       return true;
     } catch (error) {
       const code = httpErrorCode(error);
+      if (code === "cash_close_pending") {
+        // Apareceu pendurado depois da última leitura (WP-E11): relê a projeção
+        // para a lista nova aparecer pelo nome, e o aviso diz o que conferir.
+        await refresh();
+      }
       if (code === "manager_approval_required" || code === "manager_approval_invalid") {
         // Sem `saida` de propósito: aqui a saída É o diálogo de PIN que a página
         // abre em seguida. "Tente de novo" mandaria repetir o gesto que já está
@@ -155,6 +160,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // A saída vive FORA do `httpErrorMessage`: ele substitui o fallback pelo
       // `detail` do servidor, então gesto escrito dentro da causa some exatamente
       // quando o servidor explica o que houve — que é quando ele mais importa.
+      // O pendurado tem saída própria: a lista já está na tela, e repetir sem
+      // conferir daria a mesma recusa.
+      if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
       const message = `${httpErrorMessage(error, causa)} ${saida}`;
       if (gesture) {
         // Um aviso só: o do diálogo. O toast não aparece por trás do véu.
@@ -190,6 +198,12 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     () => pos.value?.cash_runtime?.offline_review_sales ?? [],
   );
 
+  // O pendurado que o fechamento confere (WP-E11): comanda que foi à cozinha e
+  // não foi paga, troco pedido e não atendido, devolução em dinheiro não feita.
+  // Lido do servidor; o fechamento devolve as chaves do que esta tela mostrou, e o
+  // servidor recusa (409 `cash_close_pending`) o que ela ainda não tinha mostrado.
+  const closePendencies = computed(() => pos.value?.cash_runtime?.close_pendencies ?? []);
+
   function closeCashShift(payload: {
     amount: string;
     notes: string;
@@ -202,7 +216,11 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       toast.error(blocked);
       return Promise.resolve(false);
     }
-    const body: Record<string, unknown> = { closing_amount: payload.amount || "0", notes: payload.notes };
+    const body: Record<string, unknown> = {
+      closing_amount: payload.amount || "0",
+      notes: payload.notes,
+      acknowledged_pending: closePendencies.value.map((item) => item.key),
+    };
     if (payload.managerApproval) body.manager_approval = payload.managerApproval;
     return run(
       actionHref(actions.value, "close_cash_shift", "/api/v1/backstage/pos/cash/close/"),
@@ -538,6 +556,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     dismissCashFailure,
     openCashShift,
     closeCashShift,
+    closePendencies,
     offlineReviewSales,
     registerCashMovement,
     // Segunda via do comprovante de movimento — a porta que a promessa

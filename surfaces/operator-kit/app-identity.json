@@ -10,73 +10,72 @@
       "label": "Central",
       "description": "Todos os aplicativos da operação, num lugar só.",
       "symbol": "lucide:layout-grid",
-      "fallbackIcon": "layout-grid",
       "color": "#34373B",
-      "article": "a"
+      "article": "a",
+      "favicon": "identity/favicons/hub.svg"
     },
     "pos": {
       "label": "PDV",
       "description": "Ponto de venda do balcão.",
       "symbol": "lucide:shopping-basket",
-      "fallbackIcon": "shopping-basket",
       "color": "#A95032",
-      "article": "o"
+      "article": "o",
+      "favicon": "identity/favicons/pos.svg"
     },
     "kds": {
       "label": "Cozinha",
       "description": "Painel de preparo e saída dos pedidos da cozinha.",
       "symbol": "lucide:chef-hat",
-      "fallbackIcon": "chef-hat",
       "color": "#2E7168",
       "article": "a",
-      "dark": true
+      "dark": true,
+      "favicon": "identity/favicons/kds.svg"
     },
     "orders": {
       "label": "Gestor de pedidos",
       "shortLabel": "Gestor",
       "description": "Fila e acompanhamento de pedidos.",
       "symbol": "lucide:square-kanban",
-      "fallbackIcon": "square-kanban",
       "color": "#8B2F4D",
-      "article": "o"
+      "article": "o",
+      "favicon": "identity/favicons/orders.svg"
     },
     "production": {
       "label": "Produção",
       "description": "Planejamento, preparo e lotes.",
       "symbol": "tabler:baguette",
-      "fallbackIcon": "croissant",
       "color": "#B9781B",
-      "article": "a"
+      "article": "a",
+      "favicon": "identity/favicons/production.svg"
     },
     "marketing": {
       "label": "Marketing",
       "description": "Campanhas e anúncios da operação.",
       "symbol": "lucide:megaphone",
-      "fallbackIcon": "megaphone",
       "color": "#7D4B88",
-      "article": "o"
+      "article": "o",
+      "favicon": "identity/favicons/marketing.svg"
     },
     "purchase": {
       "label": "Compras",
       "description": "Compras e recebimento de insumos.",
       "symbol": "lucide:package",
-      "fallbackIcon": "package",
       "color": "#386F9A",
-      "article": "as"
+      "article": "as",
+      "favicon": "identity/favicons/purchase.svg"
     },
     "bi": {
       "label": "B.I.",
       "description": "Leitura dos números da operação.",
       "symbol": "lucide:chart-no-axes-combined",
-      "fallbackIcon": "chart-no-axes-combined",
       "color": "#414F91",
-      "article": "o"
+      "article": "o",
+      "favicon": "identity/favicons/bi.svg"
     },
     "kitchensink": {
       "label": "Catálogo do operador",
       "description": "Catálogo do operador da operação.",
       "symbol": "lucide:panels-top-left",
-      "fallbackIcon": "panels-top-left",
       "color": "#44546F",
       "article": "o"
     }

@@ -27,6 +27,10 @@ class SyntheticItem:
     on_hand: str
     expected: str
     planned: str
+    #: O item existe no catálogo, mas não se vende agora (fora do cardápio).
+    sellable: bool = True
+    #: Hora local ("HH:MM") a partir da qual o esperado de hoje sai (a fornada). ``None``: sem hora conhecida.
+    ready_at: str | None = None
 
     @property
     def price(self) -> Money:
@@ -35,7 +39,7 @@ class SyntheticItem:
 
 ITEMS: tuple[SyntheticItem, ...] = (
     SyntheticItem("ITEM-A", "Item A", "unit", 450, on_hand="12", expected="4", planned="20"),
-    SyntheticItem("ITEM-B", "Item B", "unit", 1200, on_hand="0", expected="6", planned="6"),
+    SyntheticItem("ITEM-B", "Item B", "unit", 1200, on_hand="0", expected="6", planned="6", ready_at="15:00"),
     SyntheticItem("ITEM-C", "Item C (by weight)", "kg", 3990, on_hand="2.5", expected="0", planned="5"),
 )
 

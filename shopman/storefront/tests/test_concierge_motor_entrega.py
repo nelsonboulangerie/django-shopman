@@ -362,7 +362,7 @@ def test_a_mixed_answer_masks_the_address_for_the_ai_and_keeps_the_croissant(con
     assert "croissant" in sent.lower()  # o resto da fala, inteiro
     assert [a.act for a in understanding.acts] == ["give_address", "change_quantity"]
     assert dict(understanding.acts[0].fields) == {}  # o endereço, sem campo: o executor lê pela referência
-    assert dict(understanding.acts[1].fields)["item"] == "CROISSANT"  # o croissant entra pela sacola
+    assert dict(understanding.acts[1].fields)["mention"] == "croissant"  # o croissant: o motor resolve (O2)
     assert address_parts(address_of(text), FULL) == {"complement": "apto 12"}  # o executor grava só o endereço
 
 

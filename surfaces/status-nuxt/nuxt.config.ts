@@ -26,9 +26,9 @@ export default defineNuxtConfig({
         { name: "robots", content: "index, follow" },
       ],
       link: [
-        { rel: "manifest", href: "/manifest.webmanifest?v=1" },
-        { rel: "icon", href: "/pwa/favicon.svg?v=1", type: "image/svg+xml" },
-        { rel: "apple-touch-icon", href: "/pwa/apple-touch-icon-180x180.png?v=1" },
+        { rel: "manifest", href: "/manifest.webmanifest?v=2" },
+        { rel: "icon", href: "/pwa/favicon.svg?v=2", type: "image/svg+xml" },
+        { rel: "apple-touch-icon", href: "/pwa/apple-touch-icon-180x180.png?v=2" },
       ],
     },
   },

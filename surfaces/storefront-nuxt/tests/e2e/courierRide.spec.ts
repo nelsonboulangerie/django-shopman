@@ -414,6 +414,9 @@ test('o link manda o manifesto das rotas e não se indexa', async ({ page, reque
   await openRide(page, 'confirm', 'light')
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/rota/manifest.webmanifest')
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
+  // Ícone próprio de Rotas (DEV-2026-110), sem o da loja no mesmo <head>.
+  await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/pwa/rota/favicon.svg?v=1')
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/pwa/rota/apple-touch-icon-180x180.png?v=1')
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   const manifest = await request.get('/rota/manifest.webmanifest')
   expect(await manifest.json()).toMatchObject({ id: '/rota/', scope: '/rota/', name: 'Rotas · Nelson' })

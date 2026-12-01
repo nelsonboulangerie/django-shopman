@@ -168,6 +168,44 @@ class PendingEpisodeProjection:
 
 
 @dataclass(frozen=True)
+class CashCauseProjection:
+    """Um fato do turno que pode explicar diferença na gaveta (WP-E11, salto 4).
+
+    O sistema não sabe se houve diferença para quem não audita, e não diz: lista
+    o que mediu no livro e que costuma explicar uma. Cada linha é UM registro,
+    com o valor dele, nunca uma soma (regra do dono, 21/11/2026).
+
+    ``kind``: ``high_change`` (troco maior que a venda), ``cancelled_no_refund``
+    (venda em dinheiro cancelada e devolução ainda não registrada),
+    ``cash_out_no_receipt`` (saída de caixa sem comprovante impresso) ou
+    ``drawer_no_sale`` (gaveta aberta sem venda).
+    """
+
+    kind: str
+    label: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class ShiftCashReviewProjection:
+    """Um turno de caixa fechado hoje, como o fechamento do dia o lê."""
+
+    shift_id: int
+    terminal_label: str
+    closed_display: str  # "Fechado às 19:02 por joyce"
+    causes: tuple[CashCauseProjection, ...]
+    # Contado menos esperado e o veredito da tolerância, JUNTOS e só para quem a
+    # loja deixa (``permissions.can_see_cash_difference``; padrão: só o dono,
+    # decisão de 30/11/2026). Para o resto, vazios: a gerência fecha às cegas e
+    # não confere, nem depois de fechar.
+    difference_display: str = ""
+    #: ``within`` · ``outside`` · "" (sem veredito gravado ou sem permissão). O
+    #: veredito é o que ``services/cash_tolerance`` gravou no livro ao fechar.
+    verdict: str = ""
+    verdict_display: str = ""  # "Dentro da tolerância de R$ 2,00"
+
+
+@dataclass(frozen=True)
 class DayClosingProjection:
     """Top-level read model for the day closing page."""
 
@@ -198,13 +236,20 @@ class DayClosingProjection:
     # prontos (#3169). Avisos: nenhum segura o dia.
     pending_ready_orders: tuple[PendingReadyOrderProjection, ...] = ()
     pending_open_orders: tuple[PendingOpenOrderProjection, ...] = ()
+    # Os turnos de caixa fechados hoje, cada um com as causas prováveis de
+    # diferença que o livro mostra (WP-E11).
+    cash_review: tuple[ShiftCashReviewProjection, ...] = ()
 
 
 # ── Builder ────────────────────────────────────────────────────────────
 
 
-def build_day_closing() -> DayClosingProjection:
-    """Build the day closing projection for today."""
+def build_day_closing(*, operator=None) -> DayClosingProjection:
+    """Build the day closing projection for today.
+
+    ``operator`` decide só uma coisa: se a diferença e o veredito de cada turno
+    aparecem (``can_see_cash_difference``). Sem ele, nunca aparecem.
+    """
     today = timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
 
@@ -254,7 +299,156 @@ def build_day_closing() -> DayClosingProjection:
         hourly_shape=_hourly_shape(today),
         pending_ready_orders=pending_ready,
         pending_open_orders=pending_open,
+        cash_review=_cash_review(today, operator=operator),
     )
+
+
+def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjection, ...]:
+    """Os turnos fechados hoje e o que o livro de cada um mostra (WP-E11).
+
+    Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
+    """
+    from datetime import datetime, time
+
+    from shopman.backstage.permissions import can_see_cash_difference
+
+    try:
+        from shopman.cashman.models import Shift
+
+        start = timezone.make_aware(datetime.combine(today, time.min))
+        audita = bool(operator is not None and can_see_cash_difference(operator))
+        shifts = (
+            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__gte=start)
+            .select_related("terminal")
+            .order_by("closed_at", "pk")
+        )
+        return tuple(_shift_review(shift, audita=audita) for shift in shifts)
+    except Exception:
+        logger.warning("day_closing_cash_review_failed", exc_info=True)
+        return ()
+
+
+def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
+    from shopman.cashman import services as cash
+    from shopman.cashman.models import Entry
+    from shopman.utils.monetary import format_money
+
+    entries = list(Entry.objects.filter(shift=shift).select_related("operator").order_by("at", "pk"))
+    count = next((e for e in entries if e.kind == Entry.Kind.COUNT), None)
+    closer = count.operator.get_username() if count is not None and count.operator_id else ""
+    closed_display = f"Fechado às {format_clock(shift.closed_at)}" if shift.closed_at else "Fechado"
+    if closer:
+        closed_display += f" por {closer}"
+
+    difference_display = ""
+    verdict = verdict_display = ""
+    if audita:
+        diff = cash.difference(shift)
+        if diff is not None:
+            sign = "+" if diff > 0 else ("-" if diff < 0 else "")
+            difference_display = f"{sign}R$ {format_money(abs(diff))}"
+        verdict, verdict_display = _tolerance_verdict(entries)
+
+    return ShiftCashReviewProjection(
+        shift_id=shift.pk,
+        terminal_label=str(shift.terminal) if shift.terminal_id else "",
+        closed_display=closed_display,
+        causes=tuple(_shift_causes(shift, entries)),
+        difference_display=difference_display,
+        verdict=verdict,
+        verdict_display=verdict_display,
+    )
+
+
+def _tolerance_verdict(entries) -> tuple[str, str]:
+    """O último veredito gravado no livro do turno (``cash_tolerance``), ou vazio.
+
+    O último vale: a correção da contagem refaz o veredito, e a nota antiga fica
+    como história (``services/cash_tolerance.record_verdict``).
+    """
+    from shopman.backstage.services.cash_tolerance import TOLERANCE_EVENT
+
+    note = None
+    for entry in entries:
+        if (entry.payload or {}).get("event") == TOLERANCE_EVENT:
+            note = entry
+    if note is None:
+        return "", ""
+    payload = note.payload or {}
+    tolerance = _money(int(payload.get("tolerance_q") or 0))
+    if payload.get("within"):
+        return "within", f"Dentro da tolerância de {tolerance}"
+    return "outside", f"Fora da tolerância de {tolerance}"
+
+
+def _money(value_q: int) -> str:
+    from shopman.utils.monetary import format_money
+
+    return f"R$ {format_money(abs(int(value_q or 0)))}"
+
+
+def _shift_causes(shift, entries) -> list[CashCauseProjection]:
+    """O que o livro do turno mostra e que costuma explicar diferença, na ordem em que aconteceu."""
+    from shopman.cashman.models import Entry
+
+    from shopman.backstage.services.pos import receipt_result_for
+
+    refunds = _pending_refunds_by_order(shift)
+    causes: list[CashCauseProjection] = []
+    for entry in entries:
+        payload = entry.payload or {}
+        clock = format_clock(entry.at) if entry.at else ""
+        if entry.kind == Entry.Kind.SALE:
+            change_q = int(payload.get("change_q") or 0)
+            received_q = int(payload.get("received_q") or 0)
+            sale_q = abs(int(entry.amount_q or 0))
+            if change_q > 0 and change_q > sale_q:
+                causes.append(CashCauseProjection(
+                    kind="high_change",
+                    label="Troco maior que a venda",
+                    detail=(
+                        f"Venda {entry.order_ref} às {clock}: recebidos {_money(received_q)} "
+                        f"para {_money(sale_q)}, troco de {_money(change_q)}."
+                    ),
+                ))
+            if entry.order_ref in refunds:
+                causes.append(CashCauseProjection(
+                    kind="cancelled_no_refund",
+                    label="Venda em dinheiro cancelada sem devolução",
+                    detail=(
+                        f"Venda {entry.order_ref}: {_money(refunds[entry.order_ref])} do cliente não saíram "
+                        "pelo caixa. Se foram devolvidos na mão, faltam na gaveta."
+                    ),
+                ))
+        elif entry.kind == Entry.Kind.CASH_OUT:
+            result = receipt_result_for(entry)
+            if result is None or (result.payload or {}).get("status") != "printed":
+                reason = f" ({entry.reason})" if entry.reason else ""
+                causes.append(CashCauseProjection(
+                    kind="cash_out_no_receipt",
+                    label="Saída de caixa sem comprovante",
+                    detail=f"{_money(entry.amount_q)} às {clock}{reason}, sem comprovante impresso.",
+                ))
+        elif entry.kind == Entry.Kind.DRAWER_OPEN and payload.get("purpose") == "no_sale":
+            who = entry.operator.get_username() if entry.operator_id else ""
+            by = f" por {who}" if who else ""
+            reason = f": {entry.reason}" if entry.reason else ""
+            causes.append(CashCauseProjection(
+                kind="drawer_no_sale",
+                label="Gaveta aberta sem venda",
+                detail=f"Às {clock}{by}{reason}.",
+            ))
+    return causes
+
+
+def _pending_refunds_by_order(shift) -> dict[str, int]:
+    from shopman.shop.services import payment as payment_service
+
+    channel_ref = getattr(getattr(shift, "terminal", None), "channel_ref", None)
+    return {
+        item.order_ref: int(item.amount_q)
+        for item in payment_service.pending_cash_refunds(channel_ref=channel_ref)
+    }
 
 
 SHAPE_HOURS = tuple(range(7, 20))

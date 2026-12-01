@@ -703,7 +703,11 @@ def search_storefront(ctx: ToolContext, query: str = "") -> dict:
             items = [item for score, _named, _said, _extra, _, item in ranked_items if -score >= threshold]
         else:
             items = []
-    items.sort(key=lambda item: (0 if item.can_add_to_cart else 1))
+    else:
+        items.sort(key=lambda item: (0 if item.can_add_to_cart else 1))
+    # Com termo de busca, a ordem é a da relevância, e a disponibilidade só desempata (está na chave acima).
+    # Reordenar por disponibilidade por cima empurrava o item pedido e esgotado para fora da lista: no ar
+    # (30/11/2026), "pão campagne" com o Pain de Campagne esgotado listava Pão Francês e Pain Perdu sem ele.
 
     # Cada palavra responde uma vez: a que achou produto fica com o catálogo, e
     # só o resto vai às perguntas frequentes. Sem isso "tem croissant hoje?"

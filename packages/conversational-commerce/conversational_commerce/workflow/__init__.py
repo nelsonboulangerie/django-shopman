@@ -3,6 +3,7 @@
 Especificação: ``spec/04-episode.md``.
 """
 
+from .burst import burst_ref, utterance
 from .correlation import Correlation, correlate, subject_key
 from .dialogue import answer_refers_to, answered, ask, on_conversation_returned
 from .errors import InvalidTransition, StaleVersion
@@ -23,6 +24,7 @@ __all__ = [
     "answer_refers_to",
     "answered",
     "ask",
+    "burst_ref",
     "correlate",
     "handle_inbound",
     "held_by_blocked",
@@ -33,4 +35,5 @@ __all__ = [
     "subject_key",
     "transition",
     "update_need",
+    "utterance",
 ]

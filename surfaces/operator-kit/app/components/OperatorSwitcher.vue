@@ -12,7 +12,7 @@
 // Celular e tablet: folha de baixo. Computador: painel da esquerda, ao lado da barra.
 import { computed, reactive, resolveComponent, watch } from "vue";
 
-import { OPERATOR_APPS, OPERATOR_ICON_FOREGROUND, operatorAppForTile, operatorShortcutIconSrc } from "../../appIdentity";
+import { OPERATOR_APPS, OPERATOR_ICON_FOREGROUND, operatorAppForTile, operatorAppRootUrl, operatorShortcutIconSrc } from "../../appIdentity";
 import type { OperatorSection } from "../presentation/appBar";
 import { useScreen } from "../composables/useScreen";
 import { SUPPORT_ENTRY_ICON, SUPPORT_ENTRY_LABEL, useSupportEntry } from "../composables/useSupportEntry";
@@ -40,7 +40,7 @@ const config = useRuntimeConfig().public as {
 };
 const identity = config.operatorPwa?.identity;
 const hubUrl = config.operatorHubUrl || "";
-const { attrsFor } = useOperatorAppLink();
+const { attrsFor, hrefFor } = useOperatorAppLink();
 
 // O ícone de cada app é o da Central: o PNG que o próprio app publica na origem dele, num
 // quadrado de cantos arredondados; se não carregar, o símbolo Lucide do app no mesmo quadrado,
@@ -48,7 +48,8 @@ const { attrsFor } = useOperatorAppLink();
 const brokenIcons = reactive(new Set<string>());
 function iconUrl(url: string): string | null {
   try {
-    return new URL(operatorShortcutIconSrc(), url).toString();
+    // Relativo à raiz do app, que pode ser um subdomínio ou um caminho da suíte (`/pdv/`).
+    return new URL(operatorShortcutIconSrc().replace(/^\//, ""), operatorAppRootUrl(url)).toString();
   } catch {
     return null;
   }
@@ -73,17 +74,21 @@ const apps = computed(() =>
     .filter((tile) => tile.kind === "launch" && tile.label !== identity?.label)
     .map((tile) => {
       const app = operatorAppForTile(tile.ref);
+      // Na suíte, o caminho do app (`/pdv/`); o ícone segue lido da origem dele.
+      const href = hrefFor(tile.url);
       return {
         ...tile,
         short: app?.shortLabel || tile.label,
         color: app?.color || "var(--ui-primary)",
         iconSrc: brokenIcons.has(tile.ref) ? null : iconUrl(tile.url),
-        iconName: `lucide:${app?.fallbackIcon || tile.icon}`,
-        link: attrsFor(tile.url),
+        iconName: app?.symbol || `lucide:${tile.icon}`,
+        href,
+        link: attrsFor(href),
       };
     }),
 );
-const hubLink = computed(() => attrsFor(hubUrl));
+const hubHref = computed(() => hrefFor(hubUrl));
+const hubLink = computed(() => attrsFor(hubHref.value));
 const hubIconSrc = computed(() => (brokenIcons.has("hub") ? null : iconUrl(hubUrl)));
 
 function go(section: OperatorSection) {
@@ -151,7 +156,7 @@ function go(section: OperatorSection) {
             <NuxtButton
               v-for="app in apps"
               :key="app.ref"
-              :to="app.url"
+              :to="app.href"
               :target="app.link.target"
               :rel="app.link.rel"
               color="neutral"
@@ -171,7 +176,7 @@ function go(section: OperatorSection) {
             </NuxtButton>
             <NuxtButton
               v-if="hubUrl"
-              :to="hubUrl"
+              :to="hubHref"
               :target="hubLink.target"
               :rel="hubLink.rel"
               color="neutral"
@@ -181,7 +186,7 @@ function go(section: OperatorSection) {
             >
               <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg" :style="{ background: OPERATOR_APPS.hub.color, color: OPERATOR_ICON_FOREGROUND }" aria-hidden="true" data-switcher-app-icon>
                 <img v-if="hubIconSrc" :src="hubIconSrc" class="size-10 rounded-lg" alt="" loading="lazy" decoding="async" @error="brokenIcons.add('hub')" />
-                <NuxtIcon v-else :name="`lucide:${OPERATOR_APPS.hub.fallbackIcon}`" class="size-5" />
+                <NuxtIcon v-else :name="OPERATOR_APPS.hub.symbol" class="size-5" />
               </span>
               <span class="flex flex-col text-left leading-tight">
                 <span class="font-medium text-highlighted">Central</span>

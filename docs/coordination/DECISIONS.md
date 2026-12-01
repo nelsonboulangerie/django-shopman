@@ -1213,3 +1213,97 @@ recomendava:
 para preferência de quem está diante da tela (filtro, aba lembrada, seção recolhida).
 
 **Fonte.** Conversa de 23/11/2026; PR #3367.
+
+## D-043 · Concierge: item indisponível diz "indisponível" e oferece UMA alternativa relevante
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
+
+**Decisão do dono**, respondendo à pergunta da [meta-revisão](../research/2026-11-30-concierge-meta-revisao.md)
+(DEV-2026-103). Quando o cliente pergunta "tem X?" e X está indisponível, a resposta diz que
+está indisponível (sem motivo) e **oferece uma alternativa relevante**: *"Preferiria dar uma
+sugestão, pra mim era óbvio. Omotenashi. Na vida real, é melhor tentar oferecer algo
+(relevante, claro) do que simplesmente dizer 'não tem'."*
+
+**Vale sobre a v2** (dono, 30/11: "a regra de hoje (D-043) vale sobre a v2!"): supera a
+ressalva do experimento X5 da [v2](../research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md) (11.5,
+"para o cliente é só Indisponível") e a cláusula 5 das
+[cláusulas pétreas](../research/2026-11-30-concierge-clausulas-petreas.md). O substituto
+relevante é o comportamento padrão, não experimento. A v2 traz a nota de supersessão.
+
+Uma primeira transmissão desta resposta chegou invertida ("só indisponível, sem alternativa");
+o dono corrigiu na mesma conversa. Vale esta.
+
+**Como fica no framework.**
+1. **Relevante** quer dizer da mesma função do item pedido: pão por pão, nunca bebida por pão
+   (o suco do replay de 30/11). Quem escolhe é o motor de substitutos, com portão de natureza e
+   sabor e a regra da casa lida inteira (#3766). Sem alternativa relevante à venda agora, a
+   resposta é só "indisponível": oferecer algo irrelevante é pior que não oferecer.
+2. **Uma** alternativa, a melhor, e no máximo uma iniciativa não pedida por conversa
+   (v2 §4.1). Recusa do cliente vale até ele mudar de ideia.
+3. É o movimento `recommend`, elegível quando o item pedido está indisponível: o pedido do
+   cliente é a necessidade declarada que o substituto atende (v2 §4.3, substituto (i)). O
+   contrato da resposta (#3777) já aceita a iniciativa quando `recommend` é elegível; nenhum
+   outro caminho oferece produto.
+4. A próxima fornada continua só quando o cliente pergunta quando (decisão de 30/11, #3755).
+
+**Fonte.** Conversa de 30/11/2026.
+
+## D-044 · PDV: a diferença do caixa é só do dono, e o teto da tolerância cai para R$ 10
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
+
+**Decisão do dono**, respondendo à #3759 (WP-E11, #3765, DEV-2026-102), trazida pela coordenação:
+
+> "Fechamento às cegas, no nosso caso, é transparente APENAS para o dono OK. Gerente não vê,
+> não confere. [...] Só o dono vê esse tipo de coisa, por enquanto. Deve ser configuravel,
+> flexivel.. um dia poderemos alterar essa regra"
+
+E, sobre a tolerância, depois de reabrir a questão e comparar com a régua de 04/10: *"0,5%,
+teto R$ 10"*.
+
+1. **Quem vê.** A diferença de cada turno fechado e o veredito da tolerância aparecem juntos, e
+   só para o dono (`cashman.audit_shift`). A gerente não vê e não confere, nem depois de fechar.
+   É configuração da loja no Admin (`Shop.defaults["pos"]["cash_difference_audience"]`, "Quem vê
+   a diferença do caixa"): padrão "Só o dono"; a outra opção abre para quem fecha o dia. Soma,
+   período e ranking seguem só com o dono, qualquer que seja a escolha.
+2. **Tolerância.** Fica a régua de 04/10 (`Shop.defaults["pos"]["cash_tolerance"]`, em centavos):
+   0,5% do dinheiro do dia, com piso de R$ 2 (`min_q = 200`). **O teto padrão cai de R$ 20 para
+   R$ 10** (`max_q = 1000`). Os três números seguem editáveis no Admin.
+3. **Aprender o desvio saudável.** Não agora: issue `ficou-de-fora` #3785 (lembrando que hoje as
+   moedas não são contadas).
+
+**Atualiza** a decisão de 04/10/2026 (teto de R$ 20) e substitui a instrução de 30/11 de que a
+gerente veria a diferença (#3783, fechado sem merge).
+
+**Fonte.** Conversa de 30/11/2026, trazida pela coordenação.
+
+## D-045 · Concierge: o caminho antigo sai inteiro, sem sombra
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
+
+**Decisão do dono**, respondendo à pergunta do [plano da reconstrução](../plans/CONCIERGE-RECONSTRUCAO-PLANO.md)
+(1 ou 2: corte direto ou uma semana em sombra): *"Sim, óbvio! Só o novo!!!!!!!! Nada de velho,
+nada de confusão, nada de gambiarra!!!"*
+
+Quando o motor do framework passar na bateria e nos cartões, o caminho antigo da Nice é
+desligado de uma vez e o código dele é apagado (O7). Não há período em sombra nem queda para o
+caminho antigo.
+
+**Fonte.** Conversa de 30/11/2026, pela coordenação.
+
+## D-046 · Concierge: "tem X?" com X à venda confirma e oferece o próximo passo natural
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
+
+**Decisão do dono**, respondendo à pergunta do plano da reconstrução (com preço, ou só "tem"):
+*"No mundo real, a resposta mais adequada seria algo como 'Tem sim, você gostaria de quantos?'
+ou 'Tem, sim, quer que eu reserve (um) pra você?' ... É tranquilo dizer o preço também, mas só
+quis demonstrar que o gesto natural seria esse."*
+
+A resposta confirma ("Tem, sim") e oferece o próximo passo natural sobre **o item pedido**:
+quantos quer, ou reservar. O preço pode vir junto. Não é iniciativa comercial de outro produto
+(a regra de uma iniciativa por conversa vale para alternativa e complemento, não para o passo
+seguinte do que o cliente pediu). O experimento X4 da v2 ("oferecer para separar") vira
+comportamento padrão.
+
+**Fonte.** Conversa de 30/11/2026, pela coordenação.

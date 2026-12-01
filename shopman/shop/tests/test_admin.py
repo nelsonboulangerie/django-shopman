@@ -2030,6 +2030,44 @@ class TestCashTolerancePolicy:
         assert "cash_tolerance" not in (saved.defaults.get("pos") or {})
         assert cash_tolerance.shop_policy() == cash_tolerance.TolerancePolicy()
 
+
+class TestCashDifferenceAudience:
+    """Quem vê a diferença do caixa (dono, 30/11/2026): só o dono por padrão, configurável."""
+
+    def test_default_is_owner_only(self, shop):
+        from shopman.backstage.permissions import cash_difference_audience
+        from shopman.shop.admin.shop import ShopForm
+
+        form = ShopForm(instance=shop)
+        assert form.fields["defaults_pos_cash_difference_audience"].initial == "owner"
+        assert cash_difference_audience() == "owner"
+
+    def test_form_opens_to_closers_and_back(self, shop):
+        from shopman.backstage.permissions import cash_difference_audience
+        from shopman.shop.admin.shop import ShopForm
+
+        data = _shop_form_data(shop)
+        data["defaults_pos_cash_difference_audience"] = "owner_and_closers"
+        form = ShopForm(data=data, instance=shop)
+        assert form.is_valid(), form.errors
+        saved = form.save()
+        assert saved.defaults["pos"]["cash_difference_audience"] == "owner_and_closers"
+        assert cash_difference_audience() == "owner_and_closers"
+
+        data = _shop_form_data(saved)
+        data["defaults_pos_cash_difference_audience"] = "owner"
+        form = ShopForm(data=data, instance=saved)
+        assert form.is_valid(), form.errors
+        saved = form.save()
+        assert "cash_difference_audience" not in (saved.defaults.get("pos") or {})
+        assert cash_difference_audience() == "owner"
+
+    def test_field_lives_on_the_pos_page(self):
+        from shopman.shop.admin.shop import _POS_FIELDSETS
+
+        fields = [f for _, opts in _POS_FIELDSETS for f in opts["fields"]]
+        assert "defaults_pos_cash_difference_audience" in fields
+
     def test_fields_live_on_the_pos_page(self):
         from django.contrib.admin.utils import flatten_fieldsets
 

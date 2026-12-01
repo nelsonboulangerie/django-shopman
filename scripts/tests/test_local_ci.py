@@ -658,6 +658,17 @@ def test_motor_declarado_e_instalado_antes_da_fase_de_navegador(tmp_path):
     assert steps[install].slot == "none"  # sempre roda: estado da máquina, não da árvore
 
 
+def test_fases_concorrentes_da_fila_rodam_em_serie_no_local(tmp_path):
+    """#3804: `concurrentPhases` encurta o runner da fila; aqui, juntas, estouravam o webServer."""
+    (tmp_path / "surfaces" / "pos-nuxt" / "node_modules").mkdir(parents=True)
+    entry = {"id": "pos", "dir": "pos-nuxt", "geometry": True, "browser": True, "concurrent": "geometry browser"}
+    steps = local_ci.surface_steps(tmp_path, [entry], local_ci.BROWSER_PHASES, [], set(), install=False)
+    phases = [s for s in steps if s.name in ("pos-nuxt › geometry", "pos-nuxt › browser")]
+    assert [s.name for s in phases] == ["pos-nuxt › geometry", "pos-nuxt › browser"]
+    assert all(s.slot == "browser" and " run " in s.cmd and "run-many" not in s.cmd for s in phases)
+    assert not any("juntas" in s.name for s in steps)
+
+
 def test_sem_fase_de_navegador_nao_instala_motor(tmp_path):
     (tmp_path / "surfaces" / "pos-nuxt" / "node_modules").mkdir(parents=True)
     entry = {"id": "pos", "dir": "pos-nuxt", "browser_engines": "chromium"}
@@ -842,3 +853,134 @@ def test_watch_main_exit_codes(monkeypatch, tmp_path):
     runs[:] = _queue(_red(1), _green(2))[0]
     jobs.update(_queue(_red(1), _green(2))[1])
     assert watch.main(["--cache", str(tmp_path / "c"), "--out", str(out)]) == 0
+
+
+# ── Guarda da fila: consultivo vermelho seguido reprova o grupo (01/12) ──────
+
+
+def _gating(contexts=("Testes (test-shop)",), covered=()):
+    g = object.__new__(watch.Gating)
+    g.contexts, g.covered = frozenset(contexts), tuple(covered)
+    return g
+
+
+def _gate(groups, now, *, current="gh-readonly-queue/main/pr-99-x", gating=None):
+    runs, jobs = _queue(*groups)
+    asked = {}
+
+    def now_outcomes(wanted):
+        asked.update(wanted)
+        return dict.fromkeys(wanted, now)
+
+    blocking, seen_now = watch.gate(
+        watch.queue_groups(runs), current, lambda run: jobs[run["id"]], gating or _gating(), now_outcomes=now_outcomes
+    )
+    return blocking, seen_now, asked
+
+
+def test_gate_blocks_advisory_red_in_three_groups_and_still_red_here():
+    blocking, now, asked = _gate([_green(1), _red(2), _red(3), _red(4)], "red")
+    assert [(f["job"], f["first_red"]["pr"]) for f in blocking] == [("Preview kit", 2)]
+    assert asked == {"Preview kit": {"Surfaces"}}  # espera só o workflow dele no grupo atual
+    assert "**Este grupo reprova:**" in watch.gate_report(blocking, now, streak=3)
+
+
+def test_gate_lets_the_fix_through_when_the_job_is_green_in_this_group():
+    blocking, now, _ = _gate([_red(2), _red(3), _red(4)], "green")
+    assert blocking == [] and now == {"Preview kit": "green"}
+    assert "Voltou a passar neste grupo" in watch.gate_report(blocking, now, streak=3)
+
+
+def test_gate_treats_absent_here_as_still_red():
+    assert len(_gate([_red(2), _red(3), _red(4)], "absent")[0]) == 1
+
+
+def test_gate_ignores_jobs_covered_by_a_required_aggregator():
+    gating = _gating(covered=("Preview *",))
+    blocking, now, asked = _gate([_red(2), _red(3), _red(4)], "red", gating=gating)
+    assert (blocking, now, asked) == ([], {}, {})
+
+
+def test_gate_skips_the_current_and_unfinished_groups():
+    runs, jobs = _queue(_red(2), _red(3), _red(4))
+    runs[-1]["status"] = "in_progress"  # grupo do #4 ainda rodando: não conta
+    groups = watch.queue_groups(runs)
+    blocking, _ = watch.gate(groups, "x", lambda run: jobs[run["id"]], _gating(), now_outcomes=lambda w: {})
+    assert blocking == []
+    current = groups[0]["key"]
+    runs[-1]["status"] = "completed"
+    groups = watch.queue_groups(runs)
+    assert watch.gate(groups, current, lambda run: jobs[run["id"]], _gating(), now_outcomes=lambda w: {})[0] == []
+
+
+def test_current_outcomes_waits_for_the_job_and_reads_absent_from_a_finished_workflow():
+    pages = iter([
+        {"workflow_runs": [{"id": 7, "name": "Surfaces", "status": "in_progress"}]},
+        {"jobs": [{"name": "Preview kit", "status": "in_progress", "conclusion": None}]},
+        {"workflow_runs": [{"id": 7, "name": "Surfaces", "status": "completed"}]},
+        {"jobs": [{"name": "Preview kit", "status": "completed", "conclusion": "success"}]},
+    ])
+    slept = []
+    out = watch.current_outcomes(
+        "q", {"Preview kit": {"Surfaces"}}, fetch=lambda path: next(pages), sleep=slept.append, clock=lambda: 0
+    )
+    assert out == {"Preview kit": "green"} and slept == [30]
+    finished = iter([{"workflow_runs": [{"id": 7, "name": "Surfaces", "status": "completed"}]}, {"jobs": []}])
+    assert watch.current_outcomes("q", {"Preview kit": {"Surfaces"}}, fetch=lambda p: next(finished)) == {
+        "Preview kit": "absent"
+    }
+
+
+def test_gating_reads_contexts_and_covered_by_from_the_versioned_file():
+    g = watch.Gating()
+    assert "PWA" in g and "PWA — pos" in g and "Backstage seed-1" in g
+    assert "Preview interno — kitchensink-nuxt" not in g
+
+
+# ── Chromium sem o CDN do Playwright (scripts/install_playwright_browsers.mjs, 30/11) ──
+
+
+def test_cft_redirect_points_to_the_google_bucket_like_the_cdn_does():
+    import shutil
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("sem node")
+    code = (
+        'import("./scripts/install_playwright_browsers.mjs").then((m) => console.log(JSON.stringify(['
+        'm.cftRedirect("/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip"),'
+        'm.cftRedirect("/builds/cft/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip?x=1"),'
+        'm.cftRedirect("/builds/ffmpeg/1011/ffmpeg-linux.zip")])))'
+    )
+    out = subprocess.run([node, "-e", code], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    bucket = "https://storage.googleapis.com/chrome-for-testing-public"
+    assert json.loads(out) == [
+        f"{bucket}/153.0.8010.12/linux64/chrome-linux64.zip",
+        f"{bucket}/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+        None,  # só o Chromium (CfT) sai do CDN por esse caminho; o resto tem outros espelhos
+    ]
+
+
+# ── Evidência do preflight na nuvem (DEV-2026-122) ─────────────────────────
+def _fake_gh(monkeypatch, tree, payload, runs=True):
+    def fake(*args):
+        if args[0] == "run" and args[1] == "list":
+            return json.dumps([{"databaseId": 7}] if runs else [])
+        out = Path(args[args.index("-D") + 1])
+        (out / "x").mkdir()
+        (out / "x" / f"{tree}.json").write_text(json.dumps(payload))
+        return ""
+    monkeypatch.setattr(local_ci, "gh", fake)
+
+
+def test_evidencia_da_nuvem_aceita_a_arvore_exata(monkeypatch):
+    _fake_gh(monkeypatch, "t1", {"tree": "t1", "level": "preflight", "status": "pass"})
+    ev = local_ci.cloud_evidence("h1", "t1")
+    assert ev["status"] == "pass" and ev["cloud_run"] == 7
+
+
+def test_evidencia_da_nuvem_recusa_arvore_diferente_ou_sem_run(monkeypatch):
+    _fake_gh(monkeypatch, "t1", {"tree": "outra", "level": "preflight", "status": "pass"})
+    assert local_ci.cloud_evidence("h1", "t1") is None
+    _fake_gh(monkeypatch, "t1", {}, runs=False)
+    assert local_ci.cloud_evidence("h1", "t1") is None

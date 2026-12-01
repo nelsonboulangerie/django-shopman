@@ -1,7 +1,8 @@
 """A tolerância do caixa: a diferença que o gerente aceita sem ir atrás.
 
-Decisão do dono (04/10/2026): o padrão é **0,5% do dinheiro do dia**, com piso
-de **R$ 2** e teto de **R$ 20**, configurável por loja (``Shop.defaults["pos"]
+Decisão do dono (04/10/2026, atualizada em 30/11/2026 pela D-044: "0,5%, teto
+R$ 10"): o padrão é **0,5% do dinheiro do dia**, com piso de **R$ 2** e teto de
+**R$ 10** (era R$ 20 até 30/11), configurável por loja (``Shop.defaults["pos"]
 ["cash_tolerance"]``, no Admin da loja) e por terminal (``Terminal.metadata
 ["cash_tolerance"]``, no Admin do terminal; vale por cima da loja, chave a chave).
 
@@ -39,10 +40,11 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-#: Os padrões do dono: 0,5% do dinheiro do dia, entre R$ 2 e R$ 20.
+#: Os padrões do dono: 0,5% do dinheiro do dia, entre R$ 2 e R$ 10 (D-044, 30/11/2026:
+#: "0,5%, teto R$ 10"; o teto era R$ 20 desde 04/10).
 DEFAULT_PERCENT = Decimal("0.5")
 DEFAULT_MIN_Q = 200
-DEFAULT_MAX_Q = 2000
+DEFAULT_MAX_Q = 1000
 
 #: A chave nos dois JSONs (loja e terminal).
 CONFIG_KEY = "cash_tolerance"

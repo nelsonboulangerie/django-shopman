@@ -305,10 +305,11 @@ def test_bi_nao_conta_abertura_por_venda_como_abertura_sem_venda(shift, operator
 
 
 def test_regua_padrao_do_dono():
+    """D-044 (30/11/2026): "0,5%, teto R$ 10" (o teto era R$ 20 desde 04/10)."""
     policy = cash_tolerance.TolerancePolicy()
     assert policy.tolerance_q(0) == 200  # piso R$ 2
     assert policy.tolerance_q(100_000) == 500  # 0,5% de R$ 1.000
-    assert policy.tolerance_q(10_000_000) == 2000  # teto R$ 20
+    assert policy.tolerance_q(10_000_000) == 1000  # teto R$ 10
 
 
 def test_terminal_sobrescreve_a_loja_chave_a_chave(shift):
