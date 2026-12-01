@@ -116,16 +116,16 @@ export interface ResolvedOperatorPwa extends OperatorPwaCapabilityOptions {
  * relação com o ícone). `background_color` é o `--background` do tema do operador, o
  * mesmo que a primeira tela vai pintar.
  */
-export function resolveOperatorPwa(options: OperatorPwaCapabilityOptions): ResolvedOperatorPwa {
+export function resolveOperatorPwa(options: OperatorPwaCapabilityOptions, baseURL = "/"): ResolvedOperatorPwa {
   const identity = operatorAppIdentity(options.app);
-  const shortcutIcon = operatorShortcutIconSrc();
+  const shortcutIcon = withOperatorBase(operatorShortcutIconSrc(), baseURL);
   return {
     ...options,
     identity: {
       label: identity.label,
       article: identity.article,
       icon: identity.fallbackIcon,
-      iconSrc: operatorAppIconSrc(),
+      iconSrc: withOperatorBase(operatorAppIconSrc(), baseURL),
       color: identity.color,
     },
     manifest: {
@@ -134,7 +134,7 @@ export function resolveOperatorPwa(options: OperatorPwaCapabilityOptions): Resol
       themeColor: identity.color,
       backgroundColor: identity.dark ? OPERATOR_CANVAS.dark : OPERATOR_CANVAS.light,
       orientation: options.orientation || "any",
-      icons: operatorAppIcons(),
+      icons: operatorAppIcons().map((icon) => ({ ...icon, src: withOperatorBase(icon.src, baseURL) })),
       shortcuts: (options.shortcuts || []).map((shortcut) => ({ ...shortcut, icon: shortcut.icon || shortcutIcon })),
     },
   };
@@ -148,12 +148,34 @@ export const FAVICON_VERSION = "?v=2";
  * saem de `pwa:assets` (PWA_ICONS.md). O favicon `.ico` (16/32/48) declara tamanho em
  * vez de `sizes="any"`: com `any` o Chrome prefere o `.ico` ao SVG.
  */
-export const OPERATOR_HEAD_LINKS = [
-  { rel: "manifest", href: "/manifest.webmanifest" },
-  { rel: "apple-touch-icon", href: `/pwa/apple-touch-icon-180x180.png?v=${OPERATOR_ASSET_VERSION}` },
-  { rel: "icon", type: "image/svg+xml", href: `/favicon.svg${FAVICON_VERSION}` },
-  { rel: "icon", sizes: "48x48", href: `/favicon.ico${FAVICON_VERSION}` },
-] as const;
+export function operatorHeadLinks(baseURL = "/") {
+  const at = (path: string) => withOperatorBase(path, baseURL);
+  // Montado na suíte, o iPhone instala pelo `apple-touch-icon` (não lê o ícone do
+  // manifesto): o ✦ da instalação única, não o ícone deste app.
+  const touchIcon = baseURL && baseURL !== "/"
+    ? at("/suite/apple-touch-icon-180x180.png?v=1")
+    : at(`/pwa/apple-touch-icon-180x180.png?v=${OPERATOR_ASSET_VERSION}`);
+  return [
+    { rel: "manifest", href: at("/manifest.webmanifest") },
+    { rel: "apple-touch-icon", href: touchIcon },
+    { rel: "icon", type: "image/svg+xml", href: at(`/favicon.svg${FAVICON_VERSION}`) },
+    { rel: "icon", sizes: "48x48", href: at(`/favicon.ico${FAVICON_VERSION}`) },
+  ] as const;
+}
+
+/** Os links do app servido na raiz do próprio subdomínio (o caso de hoje). */
+export const OPERATOR_HEAD_LINKS = operatorHeadLinks("/");
+
+/**
+ * Caminho absoluto do app sob o `baseURL` com que ele foi construído. Na raiz (`/`) é o
+ * próprio caminho; montado na suíte (`/pdv/`, ADR-052) ganha o prefixo. Todo recurso que
+ * o kit publica passa por aqui: numa origem compartilhada, `/favicon.svg` seria o da
+ * Central, não o do PDV.
+ */
+export function withOperatorBase(path: string, baseURL = "/"): string {
+  const base = !baseURL || baseURL === "/" ? "" : baseURL.replace(/\/$/, "");
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
 
 /** Query que não muda a tela: a do ícone instalado (`start_url`). */
 const OFFLINE_SHELL_ALLOWED_QUERY = ["source"];
@@ -245,7 +267,10 @@ const pwaCapabilityModule = defineNuxtModule<OperatorPwaCapabilityOptions>({
     if (!String(options.app).trim()) throw new TypeError("operator PWA exige app");
     // `operatorAppIdentity` recusa app fora de `app-identity.json`: um erro de digitação
     // na chave para o build em vez de publicar um manifesto sem nome nem cor.
-    const resolved = resolveOperatorPwa(options);
+    // `baseURL` do build: `/` no subdomínio do app; `/pdv/` montado na suíte (ADR-052).
+    const baseURL = nuxt.options.app.baseURL || "/";
+    const at = (path: string) => withOperatorBase(path, baseURL);
+    const resolved = resolveOperatorPwa(options, baseURL);
     if (options.kiosk && !options.idleReloadPaths?.length) {
       throw new TypeError("operator PWA kiosk exige rotas explícitas para recarga ociosa");
     }
@@ -294,7 +319,8 @@ const pwaCapabilityModule = defineNuxtModule<OperatorPwaCapabilityOptions>({
       "apple-mobile-web-app-status-bar-style",
       "apple-mobile-web-app-title",
     ]);
-    const managedLinks = new Set<string>(OPERATOR_HEAD_LINKS.map((link) => link.rel));
+    const headLinks = operatorHeadLinks(baseURL);
+    const managedLinks = new Set<string>(headLinks.map((link) => link.rel));
     head.meta = [
       ...(head.meta || []).filter((entry) => !managedMeta.has(String(entry.name || ""))),
       { name: "theme-color", content: resolved.manifest.themeColor },
@@ -305,7 +331,7 @@ const pwaCapabilityModule = defineNuxtModule<OperatorPwaCapabilityOptions>({
     ];
     head.link = [
       ...(head.link || []).filter((entry) => !managedLinks.has(String(entry.rel || ""))),
-      ...OPERATOR_HEAD_LINKS.map((link) => ({ ...link })),
+      ...headLinks.map((link) => ({ ...link })),
     ];
 
     addServerHandler({
@@ -352,26 +378,26 @@ const pwaCapabilityModule = defineNuxtModule<OperatorPwaCapabilityOptions>({
         // `offline.html` into `offline`, while the navigation fallback must
         // address the committed static shell by its exact URL.
         manifestTransforms: [async entries => ({ manifest: entries, warnings: [] })],
-        importScripts: options.push ? ["/operator-push-sw.js"] : undefined,
+        importScripts: options.push ? [at("/operator-push-sw.js")] : undefined,
         runtimeCaching: [
           // Antes da regra geral de navegação: o workbox usa a primeira rota que casa.
           ...(options.offlineShellPaths?.length
-            ? [operatorOfflineShellCaching(String(options.app), options.offlineShellPaths, String(nuxt.options.buildId || ""))]
+            ? [operatorOfflineShellCaching(String(options.app), options.offlineShellPaths.map(at), String(nuxt.options.buildId || ""))]
             : []),
           {
             urlPattern: ({ request }: { request: Request }) => request.mode === "navigate",
             handler: "NetworkOnly",
-            options: { precacheFallback: { fallbackURL: "/offline.html" } },
+            options: { precacheFallback: { fallbackURL: at("/offline.html") } },
           },
           {
             urlPattern: ({ url }: { url: URL }) => url.origin === self.location.origin
-              && url.pathname.startsWith("/img/products/"),
+              && url.pathname.includes("/img/products/"),
             handler: "CacheFirst",
             options: { cacheName: `${options.app}-product-images` },
           },
           {
             urlPattern: ({ url }: { url: URL }) => url.origin === self.location.origin
-              && url.pathname.startsWith("/fonts/"),
+              && url.pathname.includes("/fonts/"),
             handler: "CacheFirst",
             options: { cacheName: `${options.app}-fonts` },
           },

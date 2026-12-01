@@ -56,6 +56,10 @@ describe("presentation/hub", () => {
     expect(tileIconUrl(tile({ kind: "external", url: "https://boulangerie.com.br/" }))).toBe(
       "https://boulangerie.com.br/pwa/pwa-192x192.png?v=3",
     );
+    // Na suíte (ADR-052) o app mora num caminho e publica os ícones sob ele.
+    expect(tileIconUrl(tile({ url: "https://sistema.boulangerie.com.br/pdv/" }))).toBe(
+      "https://sistema.boulangerie.com.br/pdv/pwa/pwa-192x192.png?v=3",
+    );
   });
 
   it("tileIconStyle desenha o ícone de reserva como o PNG: creme sobre a cor do app", () => {

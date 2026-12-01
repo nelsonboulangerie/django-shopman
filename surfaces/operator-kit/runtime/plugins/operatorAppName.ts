@@ -33,6 +33,8 @@ export default defineNuxtPlugin({
   async setup() {
     const config = (useRuntimeConfig().public.operatorPwa || {}) as OperatorPwaLabelConfig;
     const label = config.manifest?.label || "";
+    const baseURL = useRuntimeConfig().app?.baseURL || "/";
+    const suite = baseURL !== "/";
     const state = useState<OperatorAppName | null>(OPERATOR_APP_NAME_STATE, () => null);
 
     if (!state.value) {
@@ -47,7 +49,11 @@ export default defineNuxtPlugin({
 
     useHead({
       titleTemplate: (pageTitle?: string | null) => windowTitle(state.value || operatorAppName("", label), pageTitle),
-      meta: [{ name: "apple-mobile-web-app-title", content: () => state.value?.name || label }],
+      // Na suíte (ADR-052) o iPhone instala "<casa> · Shopman", seja qual for o app aberto.
+      meta: [{
+        name: "apple-mobile-web-app-title",
+        content: () => (suite ? operatorAppName(state.value?.prefix, "Shopman").name : state.value?.name || label),
+      }],
     });
   },
 });

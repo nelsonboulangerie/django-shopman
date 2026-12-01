@@ -260,3 +260,86 @@ describe("supervisor", () => {
     assert.equal(events.filter((e) => e.event === "child_spawned").length, delays.length, "parado não reinicia");
   });
 });
+
+describe("modo por caminho (ADR-052): a suíte num hostname só", () => {
+  let config;
+  let supervisor;
+  let router;
+  let port;
+
+  before(async () => {
+    const base = await freePortBase(3);
+    const { env } = fakeGroup({
+      apps: [
+        { id: "hub", surface: "hub-nuxt", host: "central.test" },
+        { id: "pos", surface: "pos-nuxt", host: "pdv.test" },
+        { id: "kds", surface: "kds-nuxt", host: "kds.test" },
+      ],
+      extraEnv: {
+        OPERATOR_CHILD_PORT_BASE: String(base),
+        OPERATOR_PATHS: "hub=/central,pos=/pdv",
+        OPERATOR_SUITE_HOSTS: "sistema.test",
+        OPERATOR_SUITE_ENTRY: "hub",
+      },
+    });
+    config = loadRuntimeConfig(env);
+    supervisor = new Supervisor({ apps: config.apps, restartBaseMs: 100, restartMaxMs: 400, logger: quiet });
+    router = createRouter({
+      group: config.group, apps: config.apps, byHost: config.byHost,
+      suiteHosts: config.suiteHosts, entryId: config.entryId,
+      supervisor, healthCacheMs: 0, logger: quiet,
+    });
+    port = await freePort();
+    supervisor.start();
+    await new Promise((r) => router.server.listen(port, "127.0.0.1", r));
+    await waitFor(() => ["hub", "pos", "kds"].every((id) => supervisor.state(id) === "up"));
+  });
+
+  after(async () => {
+    await new Promise((r) => router.server.close(r));
+    await supervisor.stopAll({ killAfterMs: 1000 });
+  });
+
+  test("o prefixo decide o app, e o app recebe o caminho inteiro (base /pdv/)", async () => {
+    const pos = JSON.parse((await http({ port, host: "sistema.test", path: "/pdv/where?x=1" })).body);
+    assert.deepEqual([pos.app, pos.base, pos.url], ["pos", "/pdv/", "/pdv/where?x=1"]);
+    const hub = JSON.parse((await http({ port, host: "sistema.test", path: "/central/where" })).body);
+    assert.deepEqual([hub.app, hub.base], ["hub", "/central/"]);
+  });
+
+  test("a raiz vai para a Central e o caminho sem barra ganha a barra, com a query", async () => {
+    const root = await http({ port, host: "sistema.test", path: "/?source=pwa" });
+    assert.equal(root.status, 302);
+    assert.equal(root.headers.location, "/central/?source=pwa");
+    const bare = await http({ port, host: "sistema.test", path: "/pdv?venda=1" });
+    assert.equal(bare.status, 308);
+    assert.equal(bare.headers.location, "/pdv/?venda=1");
+  });
+
+  test("caminho de app de outro grupo ou desconhecido: 404, sem cair na Central", async () => {
+    const res = await http({ port, host: "sistema.test", path: "/mkt/" });
+    assert.equal(res.status, 404);
+    assert.equal(res.body, "caminho desconhecido");
+    assert.equal((await http({ port, host: "sistema.test", path: "/pdvx/" })).status, 404);
+  });
+
+  test("o subdomínio antigo segue atendendo o mesmo processo, com o prefixo posto pelo roteador", async () => {
+    const legacy = JSON.parse((await http({ port, host: "pdv.test", path: "/where" })).body);
+    assert.deepEqual([legacy.app, legacy.url, legacy.host], ["pos", "/pdv/where", "pdv.test"]);
+    const already = JSON.parse((await http({ port, host: "pdv.test", path: "/pdv/where" })).body);
+    assert.equal(already.url, "/pdv/where");
+  });
+
+  test("app sem caminho segue só por Host, como sempre", async () => {
+    const kds = JSON.parse((await http({ port, host: "kds.test", path: "/where" })).body);
+    assert.deepEqual([kds.app, kds.base, kds.url], ["kds", null, "/where"]);
+    assert.equal((await http({ port, host: "sistema.test", path: "/kds/where" })).status, 404);
+  });
+
+  test("as sondas do grupo sondam cada app sob o próprio caminho", async () => {
+    const live = await http({ port, host: "10.0.0.7:3000", path: "/health/live" });
+    assert.equal(live.status, 200);
+    const body = JSON.parse(live.body);
+    assert.deepEqual(Object.values(body.apps).map((a) => a.check), ["ok", "ok", "ok"]);
+  });
+});
