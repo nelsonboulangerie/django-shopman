@@ -26,6 +26,15 @@
 #
 # Contrato: stdin JSON {cwd, stop_hook_active, ...}; exit 2 + stderr = bloqueia
 # e mostra o texto ao Claude. https://code.claude.com/docs/en/hooks
+#
+# Tempo (DEV-2026-118): o Claude Code mata o hook aos 60 s e, morto, ele não
+# confere nada ("A hook didn't answer in time"). Medido em 01/12/2026: 147 Stops
+# mortos em 16 dias, mediana 64 s; o `git fetch` sozinho leva 4 a 6 s com a
+# máquina calma (2,8 s de ssh + 2,7 s de conferência de conectividade). Por isso:
+#   - o fetch do origin/main é UM para todas as sessões: o ref é compartilhado
+#     entre as worktrees, e quem buscou há menos de FETCH_TTL segundos já serviu;
+#   - toda chamada de rede tem teto (`com_teto`), e as conferências locais
+#     (arquivo sujo, commit não empurrado) rodam antes e não dependem dela.
 
 set -uo pipefail
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
@@ -55,7 +64,16 @@ pend=""
 dirty="$(git -C "${cwd}" status --porcelain 2>/dev/null | grep -Ev "${NOISE}" | grep -c . || true)"
 [ "${dirty}" -gt 0 ] && pend+="  - ${dirty} arquivo(s) não commitados (git status --short)\n"
 
-git -C "${cwd}" fetch --quiet origin main 2>/dev/null || true
+# Teto de rede: SIGALRM atravessa o exec e mata o comando no prazo (macOS não
+# tem `timeout`). Estourou = conta como falha de rede, e a rede nunca bloqueia.
+com_teto() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
+FETCH_TTL="${SHOPMAN_STOP_FETCH_TTL:-300}"
+stamp="$(git -C "${cwd}" rev-parse --git-common-dir 2>/dev/null)"
+case "${stamp}" in /*) ;; *) stamp="${cwd}/${stamp}" ;; esac
+stamp="${stamp}/shopman-stop-fetch.stamp"
+if ! perl -e 'my @s = stat shift; exit(@s && time - $s[9] < shift ? 0 : 1)' "${stamp}" "${FETCH_TTL}"; then
+  com_teto 20 git -C "${cwd}" fetch --quiet origin main 2>/dev/null && touch "${stamp}" 2>/dev/null
+fi
 git -C "${cwd}" rev-parse --verify --quiet origin/main >/dev/null || exit 0
 ahead="$(git -C "${cwd}" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
 
@@ -67,7 +85,7 @@ elif [ "${ahead}" -gt 0 ]; then
 fi
 
 if [ "${ahead}" -gt 0 ] && command -v gh >/dev/null 2>&1; then
-  pr="$(gh pr list --head "${branch}" --state all --limit 5 \
+  pr="$(com_teto 15 gh pr list --head "${branch}" --state all --limit 5 \
     --json number,state,isDraft,mergeStateStatus,autoMergeRequest,statusCheckRollup \
     --jq '(map(select(.state=="OPEN"))[0]) // (map(select(.state=="MERGED"))[0]) // .[0] // empty' 2>/dev/null || true)"
   if [ -z "${pr}" ]; then
@@ -89,7 +107,7 @@ if [ "${ahead}" -gt 0 ] && command -v gh >/dev/null 2>&1; then
         # declarado"). Pergunta aqui para a sessão saber antes do CI reprovar.
         top="$(git -C "${cwd}" rev-parse --show-toplevel 2>/dev/null)"
         if [ "${draft}" != "true" ] && [ -f "${top}/scripts/check_ficou_de_fora.py" ] && \
-          ! python3 "${top}/scripts/check_ficou_de_fora.py" --pr "${prn}" >/dev/null 2>&1; then
+          ! com_teto 15 python3 "${top}/scripts/check_ficou_de_fora.py" --pr "${prn}" >/dev/null 2>&1; then
           pend+="  - PR #${prn} não declara o que ficou de fora: issue com label ficou-de-fora para cada item + seção '## Ficou de fora' (ou 'nada') no corpo (python3 scripts/check_ficou_de_fora.py --pr ${prn})\n"
         fi
         if [ "${draft}" != "true" ]; then
