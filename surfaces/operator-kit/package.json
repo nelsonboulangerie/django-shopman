@@ -51,6 +51,7 @@
     "vue-sonner": "^2.0.9"
   },
   "overrides": {
+    "tar": "^8.0.0",
     "@nuxt/schema": "4.6.4",
     "esbuild": "^0.28.1",
     "svgo": "^4.1.0",
