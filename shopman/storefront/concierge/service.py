@@ -1087,13 +1087,12 @@ def _site_passage_lead(conversation, binding) -> str:
 
 @_observed("turn")
 def _framework_turn(conversation, inbound):
-    """O turno pelo motor do framework (N9b), ou ``None``: só com UMA entrada e a chave da classe.
+    """O turno pelo motor do framework (N9b), ou ``None``: com a chave da classe.
 
+    As entradas que chegaram juntas (a rajada) vão juntas: o RECEBER do motor as lê como UMA fala (O3).
     ``interrupted``: a conversa mudou de dono no meio (a equipe assumiu, o turno foi revogado);
     o motor confere antes de enviar e, aí, não envia.
     """
-    if len(inbound) != 1:
-        return None
     from . import turn_framework
 
     fence = conversation.turn_fence
@@ -1103,7 +1102,7 @@ def _framework_turn(conversation, inbound):
             pk=conversation.pk, turn_fence=fence, state=Conversation.State.ACTIVE
         ).exists()
 
-    return turn_framework.run(conversation, inbound[0], interrupted=interrupted)
+    return turn_framework.run(conversation, inbound, interrupted=interrupted)
 
 
 #: A entrada que a varredura reingeriu (``inbound_sweep``): a resposta dela começa pela desculpa.

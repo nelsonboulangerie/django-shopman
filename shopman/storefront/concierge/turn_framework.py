@@ -947,8 +947,24 @@ def _raw(message) -> dict:
     return {**(message.envelope or {}), "message_ref": message.pk}
 
 
-def run(conversation, message, *, channel=None, interrupted=None):
+def _bubbles(conversation, inbound) -> list[dict]:
+    """As bolhas do turno, na ordem, para o RECEBER do motor, que as lê como UMA fala (a rajada, O3).
+
+    Sem identificador de mensagem (ADR-050), o reenvio técnico do provedor não se distingue da mesma frase
+    repetida: a repetição idêntica seguida entra uma vez, a mesma regra do caminho de hoje (``collapse_repeats``).
+    """
+    from .turn_outcome import collapse_repeats
+
+    messages = list(inbound) if isinstance(inbound, (list, tuple)) else [inbound]
+    kept = collapse_repeats(messages, limited=bool(getattr(conversation, "_limited_event_assurance", False)),
+                            text=lambda message: message.text or "")
+    return [_raw(message) for message in kept]
+
+
+def run(conversation, inbound, *, channel=None, interrupted=None):
     """O turno pelo motor, ou ``None`` (o caminho de hoje segue). Nunca levanta.
+
+    ``inbound``: a mensagem do turno, ou as que chegaram juntas (a rajada), que o motor lê como uma fala.
 
     Só conta como feito o turno que o motor respondeu E enviou (``answered`` com exposição).
     Segurado, revogado (``interrupted``: a conversa mudou de dono no meio) ou com o envio
@@ -961,8 +977,9 @@ def run(conversation, message, *, channel=None, interrupted=None):
         shadow = build_engine(conversation, environment="shadow", channel=channel)
         if shadow is None:
             return None
+        bubbles = _bubbles(conversation, inbound)
         rehearsal = shadow.turn(TrustedContext(tenant=shadow.profile.tenant, environment="shadow",
-                                               subject=shadow.ports.clock.ctx.subject), _raw(message))
+                                               subject=shadow.ports.clock.ctx.subject), bubbles)
         verdict = judge(rehearsal, enabled=enabled, approved=frozenset(shadow.house_templates))
         if not verdict.eligible:
             logger.info("concierge.turn_framework.legacy conversation=%s reason=%s", conversation.pk, verdict.reason)
@@ -970,7 +987,7 @@ def run(conversation, message, *, channel=None, interrupted=None):
         live = build_engine(conversation, environment=ENVIRONMENT, channel=channel)
         if live is None:
             return None
-        result = live.turn(live.ports.clock.ctx, _raw(message), interrupted=interrupted)
+        result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
         if result.outcome != "answered" or getattr(result, "exposure", None) is None:
             if any(receipt.status == "success" for receipt in result.receipts):
                 # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o

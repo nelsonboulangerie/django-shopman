@@ -17,6 +17,7 @@ from conversational_commerce.ports import (
     TrustedContext,
 )
 from conversational_commerce.ports.model import OPERATIONS
+from conversational_commerce.workflow import burst
 
 from .base import FakeBase
 from .faults import Fault
@@ -68,7 +69,7 @@ class FakeModel(FakeBase):
     def interpret(self, ctx: TrustedContext, request: InterpretRequest) -> tuple[Understanding, Consumption]:
         fault = self._common_faults("interpret", request.request)
         consumption = self._consume(request.request)
-        text = request.content_ref.split(":", 1)[-1].lower()
+        text = burst.read(request.content_ref, lambda ref: ref.split(":", 1)[-1]).lower()
         acts = [act for keyword, act in self.RULES if keyword in text]
         if fault is Fault.ACT_OUTSIDE_LIST:
             acts.append("transfer_all_funds")

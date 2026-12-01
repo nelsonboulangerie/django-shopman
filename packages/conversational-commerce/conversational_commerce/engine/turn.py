@@ -33,7 +33,7 @@ em pedido de modelo.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -114,6 +114,7 @@ from conversational_commerce.workflow import (
     answer_refers_to,
     answered,
     ask,
+    burst,
     correlate,
     next_state,
     open_episode,
@@ -440,10 +441,15 @@ class TurnResult:
 
 
 def text_of(content_ref: str | None) -> str:
-    """Resolve a referência do conteúdo. Convenção dos falsos: ``text:<texto>``; o adaptador troca."""
-    if content_ref and content_ref.startswith("text:"):
-        return content_ref[len("text:"):]
-    return ""
+    """Resolve a referência do conteúdo. Convenção dos falsos: ``text:<texto>``; o adaptador troca.
+
+    A rajada (``workflow.burst``) sai bolha a bolha, uma por linha.
+    """
+    return burst.read(content_ref, _text_part)
+
+
+def _text_part(content_ref: str) -> str:
+    return content_ref[len("text:"):] if content_ref.startswith("text:") else ""
 
 
 def _later(now: str, seconds: int) -> str:
@@ -522,7 +528,8 @@ class Engine:
     # ── passos 2 e 3 ────────────────────────────────────────────────────────
     def _understand(self, ctx: TrustedContext, event: InteractionEvent, episode: Episode, trace_id: str,
                     budget: TurnBudget, fallbacks: list[str], context: ReadingContext | None = None) -> Understanding:
-        text = self.resolve_content(event.content_ref)
+        # A fala inteira, bolha a bolha (a rajada é uma fala só): ``resolve_content`` resolve uma referência.
+        text = burst.read(event.content_ref, self.resolve_content)
         local = self.rules.read(text)
         risk = self.rules.risk_acts(text)
         understanding: Understanding | None = None
@@ -1135,8 +1142,9 @@ class Engine:
         return dataclasses.replace(current, version=episode.version + 1)
 
     # ── o turno ─────────────────────────────────────────────────────────────
-    def turn(self, ctx: TrustedContext, raw: Mapping[str, Any], *,
+    def turn(self, ctx: TrustedContext, raw: Mapping[str, Any] | Sequence[Mapping[str, Any]], *,
              interrupted: Callable[[], bool] | None = None) -> TurnResult:
+        """Um turno sobre a entrada: a bolha, ou a rajada (as bolhas que chegaram juntas), que é UMA fala."""
         clock, store = self.ports.clock, self.ports.store
         received = receive(ctx, raw, channel=self.ports.channel, store=store, clock=clock)
         event = received.event

@@ -47,21 +47,26 @@ class TurnOutcome:
     unclear: bool = False
 
 
-def collapse_repeats(texts, *, limited: bool) -> list[str]:
+def collapse_repeats(items, *, limited: bool, text=None) -> list:
     """As falas do turno, com a repetição idêntica seguida contada uma vez (ADR-050).
 
     Sem identificador de mensagem (ingresso "pelo menos uma vez"), um reenvio técnico do
     provedor é indistinguível de o cliente repetir a frase. As duas ficam na transcrição
     (nada é descartado), mas no mesmo lote valem como UM comando: "mais 2" reenviado não
     vira "mais 4". Com identificador verificado, cada mensagem conta.
+
+    ``text``: o texto de cada item, quando os itens são mensagens (o motor recebe as bolhas, não o
+    texto); aí o item sem texto (a localização, por exemplo) fica, e só se compara texto com texto.
     """
-    texts = [text for text in texts if text]
+    if text is None:
+        items, text = [item for item in items if item], (lambda item: item)
     if not limited:
-        return texts
-    out: list[str] = []
-    for text in texts:
-        if not out or " ".join(text.split()).casefold() != " ".join(out[-1].split()).casefold():
-            out.append(text)
+        return list(items)
+    out: list = []
+    for item in items:
+        said, before = text(item), (text(out[-1]) if out else "")
+        if not said or not before or " ".join(said.split()).casefold() != " ".join(before.split()).casefold():
+            out.append(item)
     return out
 
 
