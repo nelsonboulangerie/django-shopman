@@ -64,9 +64,7 @@ def house():
 
 
 def _cart(lines):
-    session = Session.objects.get(session_key="sess-1")
-    session.items = lines
-    session.save()
+    Session.objects.get(session_key="sess-1").update_items(lines)
 
 
 def _port():
