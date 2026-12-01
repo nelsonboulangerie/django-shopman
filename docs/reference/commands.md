@@ -96,6 +96,7 @@ DigitalOcean ou do Sentry.
 | [`run_intent_pilot`](#run_intent_pilot) | storefront | Concierge | Piloto de intenções: um ciclo (sorteia, pré-marca com IA, mede, sombra do Jev); roda no `maintenance_worker` |
 | [`concierge_triage_shadow`](#concierge_triage_shadow) | storefront | Concierge | O Jev decidindo a intenção em sombra: onde ele e a regra local discordam |
 | [`concierge_verification_sweep`](#concierge_verification_sweep) | storefront | Concierge | Os prazos do "vou verificar": aviso ao cliente no primeiro, conversa para a equipe no segundo (no `maintenance_worker`) |
+| [`concierge_handoff_sweep`](#concierge_handoff_sweep) | storefront | Concierge | Conversa com a equipe: aviso no bolso do dono aos 10 min sem ninguém pegar, volta à Concierge às 2 h sem atividade (no `maintenance_worker`) |
 | [`record_usd_brl_quotes`](#record_usd_brl_quotes) | shop | B.I. | Grava a PTAX de venda final dos dias com gasto de IA, para o B.I. dizer o gasto em reais (no `maintenance_worker`; só lê a API quando falta dia) |
 | [`concierge_shadow_decisions`](#concierge_shadow_decisions) | storefront | Concierge | A decisão em sombra: o que o framework conversacional faria com cada entrada, e os pedidos do cliente em 24 h e 7 dias; nunca envia nem escreve no comércio |
 | [`concierge_eval`](#concierge_eval) | storefront | Concierge | O ensaio do leitor da Nice no ar: a bateria de 56 pedidos pela IA da rota `intents`, com teto de chamadas, sem efeito e sem escrita no banco |
@@ -1737,6 +1738,19 @@ cliente recebe UM aviso ("Ainda estou confirmando com a equipe..."); no segundo
 handoff, e o cliente recebe "Alguém da equipe continua com você por aqui.". Os prazos contam só tempo de loja
 aberta, e com a casa fechada nada corre. Cada passo é reivindicado sob trava antes do envio: sai uma vez só.
 Custo zero, nenhuma chamada de modelo. Imprime as contagens do ciclo em JSON.
+
+### concierge_handoff_sweep
+
+**Propósito:** Os dois prazos da conversa que está com a equipe (handoff; dono, 24/11/2026: "X 10 min · Y 2 h
+(no horário da loja)", #3583). Roda no `maintenance_worker`, logo depois do `concierge_verification_sweep`.
+Atividade da equipe é o cartão `concierge_handoff` reconhecido (Visto) ou resolvido: o Live Chat do provedor não
+chega aqui. No primeiro prazo (`ChannelConfig.confirmation.concierge_handoff_escalate_minutes`, 10), contado da
+primeira mensagem do cliente depois da última atividade da equipe, o aviso vai também ao bolso do dono: alerta
+pessoal `concierge_handoff_waiting` (Web Push crítico) para cada superusuário ativo, um por espera. No segundo
+(`concierge_handoff_return_minutes`, 120), contado do handoff ou da última atividade, a conversa volta sozinha à
+Concierge pelo mesmo `return_to_concierge` do Admin, com a nota "Voltou para o concierge: 2 h sem atividade da
+equipe.". Os prazos contam só tempo de loja aberta, e com a casa fechada nada corre. Custo zero, nenhuma chamada
+de modelo. Imprime as contagens do ciclo em JSON.
 
 ### concierge_eval
 

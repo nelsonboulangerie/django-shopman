@@ -226,6 +226,17 @@ def handled_since(pk: int, since) -> bool:
     return any(moment is not None and (since is None or moment >= since) for moment in moments)
 
 
+def handled_at(pk: int):
+    """O último Visto ou resolução do aviso ``pk`` por alguém (``None``: ninguém pegou ainda)."""
+    from shopman.backstage.models import OperatorAlert
+
+    row = OperatorAlert.objects.filter(pk=pk).values("acknowledged", "acknowledged_at", "resolved_at").first()
+    if row is None:
+        return None
+    moments = [row["acknowledged_at"] if row["acknowledged"] else None, row["resolved_at"]]
+    return max((moment for moment in moments if moment is not None), default=None)
+
+
 def connect_saved(receiver, *, dispatch_uid: str, weak: bool = False) -> None:
     """Connect a receiver to OperatorAlert post-save without leaking imports."""
     from django.db.models.signals import post_save
