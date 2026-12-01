@@ -673,8 +673,10 @@ class Engine:
                 continue
             readings = [dict(act.fields)]
             asked_item = quantity_in(previous_dialogue, epoch)
-            if act.act == "change_quantity" and not readings[0].get("item") and asked_item is not None:
-                # "2" depois de "quantos?": a quantidade é do item perguntado (D-046), pela pergunta no ar.
+            if (act.act == "change_quantity" and not readings[0].get("item") and not readings[0].get("mention")
+                    and asked_item is not None):
+                # "2" depois de "quantos?": a quantidade é do item perguntado (D-046), pela pergunta no ar. Se o
+                # cliente disse qual, quem decide é a referência (``engine.reference``), não a pergunta.
                 readings[0]["item"] = asked_item
             for alternative in alternatives:
                 for alt_act in alternative.acts:
