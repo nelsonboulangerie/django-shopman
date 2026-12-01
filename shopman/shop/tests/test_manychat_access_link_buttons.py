@@ -258,7 +258,8 @@ def test_login_started_on_the_phone_offers_voltar_a_loja():
         ("Edge / Windows", "o Edge no Windows", "Liberar o Edge"),
         ("Firefox", "o Firefox", "Liberar o Firefox"),
         ("Linux", "o navegador no Linux", "Liberar o computador"),
-        ("", "o navegador do computador", "Liberar o computador"),
+        ("", "o navegador onde você começou", "Liberar o computador"),
+        ("app da loja / iPhone", "o app da loja no iPhone", "Liberar o computador"),
     ],
 )
 def test_release_button_names_what_it_releases_within_whatsapp_limit(origin_label, target, caption):
@@ -303,9 +304,19 @@ def test_new_login_copy_has_no_dashes_and_names_the_button():
     from shopman.shop.notification_copy import ACCESS_BUTTON_COPY, CUSTOMER_COPY
     from shopman.shop.omotenashi.copy import OMOTENASHI_DEFAULTS
 
-    texts = [CUSTOMER_COPY["access_link_site"]["body"], *ACCESS_BUTTON_COPY.values()]
-    for key in ("LOGIN_WA_STEPS", "LOGIN_WA_WAITING", "LOGIN_WA_WAITING_PHONE"):
+    texts = [
+        CUSTOMER_COPY["access_link_site"]["body"],
+        CUSTOMER_COPY["access_link_site_phone"]["body"],
+        *ACCESS_BUTTON_COPY.values(),
+    ]
+    for key in ("LOGIN_WA_STEPS", "LOGIN_WA_WAITING"):
         entry = OMOTENASHI_DEFAULTS[key]["*"]["*"]
         texts.extend([entry.title or "", entry.message or ""])
         assert "{button}" in entry.message
+    # No celular nada se toca na resposta (DEV-2026-112): a copy manda voltar à tela.
+    for key in ("LOGIN_WA_STEPS_PHONE", "LOGIN_WA_WAITING_PHONE"):
+        entry = OMOTENASHI_DEFAULTS[key]["*"]["*"]
+        texts.extend([entry.title or "", entry.message or ""])
+        assert "{button}" not in entry.message
+        assert "Volte para esta tela" in entry.message
     assert all("—" not in text and "–" not in text for text in texts)

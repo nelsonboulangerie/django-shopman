@@ -51,6 +51,8 @@ class WhatsAppVerifyStartView(APIView):
             )
         payload = request.data if hasattr(request, "data") else {}
         next_path = str((payload or {}).get("next") or "").strip()
+        # A tela diz se é o app instalado: no iPhone o agente de usuário dele não diz.
+        installed = (payload or {}).get("installed") is True
         cart_key = ""
         if hasattr(request, "session"):
             try:
@@ -76,8 +78,9 @@ class WhatsAppVerifyStartView(APIView):
                 cart_session_key=cart_key,
                 next_path=next_path,
                 origin=access_service.site_origin(request),
-                origin_label=access_service.site_origin_label(request),
+                origin_label=access_service.site_origin_label(request, installed=installed),
                 from_phone=access_service.site_origin_is_phone(request),
+                return_via=access_service.origin_return_via(request, installed=installed),
             )
         except wa.WhatsAppVerifyUnavailable:
             return Response(
@@ -110,7 +113,7 @@ class WhatsAppVerifyClaimView(APIView):
     - ``done``: entrou; vem o payload da sessão, igual ao do link;
     - ``awaiting_release``: a mensagem chegou (login começado no computador) e falta o
       toque no botão "Liberar o Chrome no Windows" da resposta. A tela diz isso, e não
-      que a mensagem ainda não chegou (#3271);
+      que a mensagem ainda não chegou (#3271). No celular a mensagem já libera;
     - ``pending``: nada chegou para este navegador ainda.
     """
 
@@ -130,9 +133,8 @@ class WhatsAppVerifyClaimView(APIView):
 
         release = access_service.pop_site_release(request)
         if not release or not release.get("confirmed"):
-            # No celular a mensagem não libera esta aba: o botão "Voltar à loja" entra no
-            # navegador que ele abre. Quando é este mesmo navegador, o cookie já é de
-            # quem entrou, e a aba que esperava só percebe: nada foi liberado à distância.
+            # Quando o link de entrada abriu neste mesmo navegador, o cookie já é de quem
+            # entrou, e a aba que esperava só percebe.
             # Sessão que só conhece o número (chegou por link de campanha e pediu para
             # confirmar) não conta: ela ainda espera a confirmação, não a tem.
             customer = get_authenticated_customer(request)
@@ -196,11 +198,13 @@ class WhatsAppVerifyRevokeView(APIView):
     ratelimit(key="ip", rate="10/m", method="POST", block=False), name="dispatch"
 )
 class WhatsAppVerifyReleaseView(APIView):
-    """POST /api/v1/auth/whatsapp/release/ — o botão "Liberar o Chrome no Windows".
+    """POST /api/v1/auth/whatsapp/release/ — o botão da resposta do WhatsApp.
 
-    Login começado num computador: a mensagem chega no celular e deixa a liberação
-    esperando. Este toque, de quem recebeu a mensagem, é o que deixa a aba do computador
-    entrar. A página que chama (``/liberar-acesso``) lê a referência do fragmento, que
+    "Liberar o Chrome no Windows" (login começado no computador): este toque, de quem
+    recebeu a mensagem, é o que deixa a aba do computador entrar. "Voltar à loja"
+    (começado no celular): a aba de origem já foi liberada quando a mensagem chegou, e o
+    toque só devolve a pessoa ao navegador de onde ela veio (``return_via``); no iPhone
+    ele abre o navegador embutido do WhatsApp, que não entra (DEV-2026-112). A página que chama (``/liberar-acesso``) lê a referência do fragmento, que
     nunca chega a log de HTTP; a prévia do link no WhatsApp não roda script e não libera.
     """
 
@@ -218,8 +222,8 @@ class WhatsAppVerifyReleaseView(APIView):
 
         payload = request.data if hasattr(request, "data") else {}
         ref = str((payload or {}).get("ref") or "").strip()
-        origin_label = access_service.confirm_site_release(ref) if ref else None
-        if origin_label is None:
+        confirmed = access_service.confirm_site_release(ref) if ref else None
+        if confirmed is None:
             return Response(
                 {"detail": "Este pedido de entrada já venceu ou foi encerrado."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -227,5 +231,7 @@ class WhatsAppVerifyReleaseView(APIView):
         logger.info("wa_access.release_confirmed")
         return Response({
             "released": True,
-            "release_target": access_service.release_target(origin_label),
+            "release_target": access_service.release_target(confirmed["origin_label"]),
+            # Por onde a página devolve a pessoa ao navegador de origem (celular).
+            "return_via": confirmed["return_via"],
         })

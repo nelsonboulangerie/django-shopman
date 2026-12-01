@@ -974,7 +974,8 @@
             "connect",
             "on_access_link_created",
             "EVENT",
-            "EVENT_SITE"
+            "EVENT_SITE",
+            "EVENT_SITE_PHONE"
           ]
         }
       ],

@@ -50,7 +50,7 @@ function routeFetch (url: string) {
       message: '#menu NB-AbCd',
       deep_link: 'https://wa.me/554333231997?text=x',
       wa_number: '554333231997',
-      return_mode: 'message_button',
+      return_mode: 'same_device',
       return_button: 'Voltar à loja'
     })
   }
@@ -189,11 +189,15 @@ describe('login — o botão da resposta do WhatsApp tem o mesmo nome na tela', 
     for (const page of mounted.splice(0)) page.unmount()
   })
 
-  it('no celular, o terceiro passo manda tocar em "Voltar à loja"', async () => {
+  it('no celular, o terceiro passo manda voltar à tela, sem tocar em nada na resposta', async () => {
     fetchMock.mockImplementation(routeFetch)
     const page = await openLogin()
 
-    expect(page.find('[data-login-whatsapp-steps]').text()).toContain('Na resposta, toque em “Voltar à loja”')
+    // DEV-2026-112: a mensagem que chega já é a prova; o botão da resposta abre o
+    // navegador do WhatsApp, que não é esta tela.
+    const steps = page.find('[data-login-whatsapp-steps]').text()
+    expect(steps).toContain('Volte para esta tela. Ela entra sozinha')
+    expect(steps).not.toContain('Na resposta, toque')
   })
 
   it('no computador, o passo nomeia o navegador que o botão libera', async () => {
@@ -203,7 +207,7 @@ describe('login — o botão da resposta do WhatsApp tem o mesmo nome na tela', 
         message: '#menu NB-AbCd',
         deep_link: 'https://wa.me/554333231997?text=x',
         wa_number: '554333231997',
-        return_mode: 'release_this_tab',
+        return_mode: 'other_device',
         return_button: 'Liberar o Chrome'
       })
       : Promise.resolve(null))

@@ -26,7 +26,7 @@ async function mountReturn (onDone = vi.fn()) {
 
 describe('useWhatsappReturn — recuperação da volta', () => {
   beforeEach(() => {
-    sessionStorage.clear()
+    localStorage.clear()
     claim = vi.fn(async () => ({ status: 'pending' }))
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
@@ -36,7 +36,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
     const first = await mountReturn()
     first.result.arm()
 
-    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '{}')
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
     expect(saved.version).toBe(1)
     expect(saved.expiresAt).toBeGreaterThan(saved.startedAt)
     await first.wrapper.unmount()
@@ -57,7 +57,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
 
     expect(mounted.result.state.value).toBe('offline-or-error')
     expect(mounted.result.waiting.value).toBe(true)
-    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull()
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
     await mounted.wrapper.unmount()
   })
 
@@ -100,7 +100,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
   it('a conferência automática também traz a notícia de que a mensagem chegou', async () => {
     claim = vi.fn(async () => ({ status: 'awaiting_release' }))
     const now = Date.now()
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
 
     const mounted = await mountReturn()
     await flushPromises()
@@ -113,7 +113,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
 
   it('a conferência automática que volta vazia não fala por cima da pessoa', async () => {
     const now = Date.now()
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
 
     const mounted = await mountReturn()
     await flushPromises()
@@ -125,7 +125,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
 
   it('restaura a demora sem pedir que a pessoa envie outra mensagem', async () => {
     const now = Date.now()
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
       version: 1,
       startedAt: now - 60_000,
       expiresAt: now + 60_000
@@ -152,7 +152,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
 
   it('restaura a expiração explicitamente, em vez de apagar o contexto', async () => {
     const now = Date.now()
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
       version: 1,
       startedAt: now - 11 * 60_000,
       expiresAt: now - 60_000
@@ -161,7 +161,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
     const mounted = await mountReturn()
 
     expect(mounted.result.state.value).toBe('expired')
-    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull()
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
     await mounted.wrapper.unmount()
   })
 
@@ -175,7 +175,7 @@ describe('useWhatsappReturn — recuperação da volta', () => {
     expect(claim).toHaveBeenCalledOnce()
     expect(mounted.onDone).toHaveBeenCalledOnce()
     expect(mounted.result.state.value).toBe('idle')
-    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     await mounted.wrapper.unmount()
   })
 })

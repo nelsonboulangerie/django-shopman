@@ -104,10 +104,11 @@ def test_start_stores_cart_and_next_under_code(client: Client):
     assert body["has_context"] is True
     assert body["has_cart_context"] is True
     state = pop_state(body["code"])
-    # Sem agente de usuário conta como celular: nenhuma aba de origem fica no estado, e a
-    # entrada acontece pelo botão "Voltar à loja" da resposta.
-    assert state == {"cart_session_key": cart_key, "next": "/checkout", "site_return": "phone"}
-    assert body["return_mode"] == "message_button"
+    # Sem agente de usuário conta como celular. A aba de origem fica no estado também no
+    # celular (DEV-2026-112): o botão "Voltar à loja" da resposta é que a libera.
+    assert len(state.pop("origin")) == 64
+    assert state == {"cart_session_key": cart_key, "next": "/checkout", "site_return": "phone", "return_via": "phone"}
+    assert body["return_mode"] == "same_device"
     assert body["return_button"] == "Voltar à loja"
 
 
@@ -126,7 +127,7 @@ def test_start_on_a_computer_keeps_the_origin_and_names_the_browser():
     state = pop_state(body["code"])
     assert len(state.pop("origin")) == 64
     assert state == {"origin_label": "Chrome / Windows"}
-    assert body["return_mode"] == "release_this_tab"
+    assert body["return_mode"] == "other_device"
     assert body["return_button"] == "Liberar o Chrome"
 
 
@@ -137,8 +138,8 @@ def test_start_without_context_still_issues_code(client: Client):
     assert body["code"].startswith("NB-")
     assert body["has_context"] is False
     assert body["has_cart_context"] is False
-    # Sem sacola/destino → o create degrada para o link genérico. Só o modo de volta fica.
-    assert set(pop_state(body["code"])) == {"site_return"}
+    # Sem sacola/destino: ficam só a aba de origem e o modo de volta.
+    assert set(pop_state(body["code"])) == {"origin", "return_via", "site_return"}
 
 
 @override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS)
@@ -146,7 +147,7 @@ def test_start_does_not_send_empty_checkout_context(client: Client):
     resp = _post_json(client, "/api/v1/auth/whatsapp/start/", {"next": "/finalizar"})
     body = resp.json()
     assert body["has_context"] is False
-    assert set(pop_state(body["code"])) == {"site_return"}
+    assert set(pop_state(body["code"])) == {"origin", "return_via", "site_return"}
 
 
 @override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS)
