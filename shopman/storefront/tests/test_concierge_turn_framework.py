@@ -225,8 +225,17 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "inform.hours_closed": "Fechado agora. Abrimos {next_open}.",
     "inform.hours_closed_for": "Fechado agora. Não abrimos {closure}. Abrimos {next_open}.",
     "inform.hours_closed_until": "Fechado agora. Não abrimos {closure}.",
+    # O6, aprovadas pelo dono em 01/12 ("Aprovo todas").
+    "inform.item_available": "“{name}” ({price}) está disponível hoje.",
+    "inform.item_available_from": "“{name}” ({price}) está disponível hoje a partir das {available_from}.",
+    "inform.item_available_ask": "Tem, sim: “{name}” ({price}). Quantas unidades você quer?",
+    "inform.item_available_from_ask": "Tem, sim: “{name}” ({price}), disponível hoje a partir das {available_from}. Quantas unidades separo para você?",
+    "inform.item_unavailable": "“{name}” ({price}) está indisponível hoje.",
+    "inform.item_not_for_sale": "“{name}” não está à venda no momento.",
+    "ask_clarification.which": "Qual deles: “{option_a}” ou “{option_b}”?",
+    "ask_clarification.which_of_three": "Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?",
 }
-REFUSED = ("ask_clarification.which", "inform.price", "cover_readings.prices")
+REFUSED = ("inform.price", "cover_readings.prices")
 
 
 def test_the_nice_templates_are_the_approved_phrases_and_a_broken_copy_drops_out(shop, monkeypatch):
