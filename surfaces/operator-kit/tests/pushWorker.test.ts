@@ -1,18 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { OPERATOR_PUSH_WORKER } from "../runtime/server/push-worker";
 
-function workerHarness() {
+function workerHarness(
+  scope = "https://central.example.test/",
+  windows: string[] = ["https://central.example.test/"],
+) {
   const listeners = new Map<string, (event: any) => void>();
   const navigate = vi.fn().mockResolvedValue(undefined);
   const focus = vi.fn().mockResolvedValue(undefined);
   const openWindow = vi.fn().mockResolvedValue(undefined);
   const clients = {
-    matchAll: vi.fn().mockResolvedValue([{ url: "https://central.example.test/", navigate, focus }]),
+    matchAll: vi.fn().mockResolvedValue(windows.map((url) => ({ url, navigate, focus }))),
     openWindow,
   };
   const self = {
-    location: { origin: "https://central.example.test" },
-    registration: { showNotification: vi.fn().mockResolvedValue(undefined) },
+    location: { origin: new URL(scope).origin },
+    registration: { scope, showNotification: vi.fn().mockResolvedValue(undefined) },
     addEventListener: (name: string, listener: (event: any) => void) => listeners.set(name, listener),
   };
   Function("self", "clients", OPERATOR_PUSH_WORKER)(self, clients);
@@ -20,6 +23,42 @@ function workerHarness() {
 }
 
 describe("operator push service worker", () => {
+  it("na suíte (ADR-052), o aviso da Cozinha não navega a janela do PDV", async () => {
+    const harness = workerHarness("https://sistema.example.test/cozinha/", ["https://sistema.example.test/pdv/"]);
+    let pending = Promise.resolve();
+    harness.listeners.get("notificationclick")!({
+      notification: { close: vi.fn(), data: { action_url: "https://sistema.example.test/cozinha/tickets/4" } },
+      waitUntil: (value: Promise<void>) => { pending = value; },
+    });
+    await pending;
+    expect(harness.navigate).not.toHaveBeenCalled();
+    expect(harness.openWindow).toHaveBeenCalledWith("https://sistema.example.test/cozinha/tickets/4");
+  });
+
+  it("na suíte, o aviso sem destino abre a raiz do app, e a assinatura fala com a API do app", async () => {
+    const harness = workerHarness("https://sistema.example.test/cozinha/", []);
+    let pending = Promise.resolve();
+    harness.listeners.get("notificationclick")!({
+      notification: { close: vi.fn(), data: {} },
+      waitUntil: (value: Promise<void>) => { pending = value; },
+    });
+    await pending;
+    expect(harness.openWindow).toHaveBeenCalledWith("https://sistema.example.test/cozinha/");
+
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      harness.listeners.get("pushsubscriptionchange")!({
+        oldSubscription: { endpoint: "https://push/1", options: { applicationServerKey: "k" } },
+        waitUntil: (value: Promise<void>) => { pending = value; },
+      });
+      await pending;
+      expect(fetchMock.mock.calls[0][0]).toBe("https://sistema.example.test/cozinha/api/v1/backstage/notifications/push/");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("mostra push, abre a action_url e reassina endpoints rotacionados", () => {
     expect(OPERATOR_PUSH_WORKER).toContain('addEventListener("push"');
     expect(OPERATOR_PUSH_WORKER).toContain('addEventListener("notificationclick"');
