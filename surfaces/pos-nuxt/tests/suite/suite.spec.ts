@@ -78,10 +78,10 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
 
   test("a Central lança o PDV na mesma janela e a mesma origem guarda os cookies", async ({ page, context }) => {
     await page.goto("/central/");
-    // O Django diz o subdomínio (`http://pdv.localhost`); dentro da suíte o tile leva ao
-    // caminho do PDV no MESMO hostname. Antes, o dono saía da suíte por aqui (01/12/2026).
+    // O Django diz o caminho do PDV no MESMO hostname (o spec da virada). Antes, com os
+    // subdomínios, o dono saía da suíte por aqui (01/12/2026).
     const tile = page.locator("a[data-hub-app-link]").first();
-    await expect(tile).toHaveAttribute("href", `//sistema.localhost:${port}/pdv/`);
+    await expect(tile).toHaveAttribute("href", `http://sistema.localhost:${port}/pdv/`);
     await expect(tile).toBeVisible();
     const pages = context.pages().length;
     await tile.click();
@@ -92,32 +92,19 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
     expect(cookies.filter((cookie) => cookie.name.startsWith("shopman_operator_") && cookie.path === "/").length).toBeGreaterThan(0);
   });
 
-  test("voltar à Central pelo PDV fica na suíte: nenhum link para o subdomínio da Central", async ({ page, context }) => {
+  test("voltar à Central pelo PDV fica na suíte", async ({ page, context }) => {
     // O caminho do dono no ar: no PDV, o selo abre o trocador, e dali a Central. Antes,
-    // esse link era `central.boulangerie.com.br`, e o telefone propunha "Nelson · Central".
+    // com os subdomínios, esse link era `central.`, e o telefone propunha "Nelson · Central".
     await context.addCookies([{ name: "pos_e2e", value: "offline-sale", url: `http://sistema.localhost:${port}/` }]);
     await page.goto("/pdv/");
     // Computador: o selo do rail; telefone: o selo compacto do topo. Os dois abrem o trocador.
     await page.locator('[aria-haspopup="dialog"][aria-label*="trocar de seção ou de app"], [data-compact-seal]').filter({ visible: true }).first().click();
     const back = page.locator('[data-switcher-app="hub"]');
-    await expect(back).toHaveAttribute("href", `//sistema.localhost:${port}/central/`);
-    await expect(page.locator('a[href*="central.localhost"]')).toHaveCount(0);
+    await expect(back).toHaveAttribute("href", `http://sistema.localhost:${port}/central/`);
     await back.click();
     await expect(page).toHaveURL(`http://sistema.localhost:${port}/central/`);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/central/manifest.webmanifest");
     expect((await manifestOf(page, "/central/manifest.webmanifest")).id).toBe("/");
-  });
-
-  test("subdomínio antigo segue igual: o PDV de hoje, na raiz, com o manifesto e os links dele", async ({ page }) => {
-    await page.goto(`http://pdv.localhost:${port}/`);
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-    const manifest = await manifestOf(page, `http://pdv.localhost:${port}/manifest.webmanifest`);
-    expect(String(manifest.name)).toMatch(/PDV$/);
-    const favicon = await inPage(page, `http://pdv.localhost:${port}/favicon.svg?v=2`);
-    expect(favicon.ok).toBe(true);
-    expect(favicon.text).toContain("#A95032");
-    // Fora da suíte, a volta à Central é o subdomínio de sempre.
-    await expect(page.locator(`a[href="//sistema.localhost:${port}/central/"]`)).toHaveCount(0);
   });
 
   test("venda com a Central no meio e a rede caindo: fecha guardada e envia uma vez na volta", async ({ page, context }, info) => {

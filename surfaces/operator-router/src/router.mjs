@@ -1,5 +1,6 @@
-// Roteador por Host: um servidor HTTP na porta do App Platform que encaminha
-// cada pedido, byte a byte, para o Nitro do app dono daquele hostname.
+// Roteador por caminho: um servidor HTTP na porta do App Platform que encaminha
+// cada pedido, byte a byte, para o Nitro do app dono daquele caminho (`/pdv/…` → PDV,
+// ADR-052). O Host não decide nada: o hostname é do spec e da DNS, não do roteador.
 //
 // O que ele NÃO faz, de propósito (ADR-038 e ADR-030):
 // - não reescreve cabeçalho de segurança, CSP/nonce, cookie nem corpo — cada
@@ -12,7 +13,7 @@
 
 import { Agent, createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
-import { LIVE_PATH, READY_PATH, normalizeHost } from "./config.mjs";
+import { LIVE_PATH, READY_PATH } from "./config.mjs";
 import { log } from "./supervisor.mjs";
 
 const HOP_BY_HOP = new Set([
@@ -79,8 +80,6 @@ function probe({ port, path, host, timeoutMs }) {
 export function createRouter({
   group,
   apps,
-  byHost,
-  suiteHosts = [],
   entryId = null,
   supervisor,
   healthCacheMs = 2000,
@@ -98,52 +97,36 @@ export function createRouter({
   const lastStatus = new Map();
   let draining = false;
 
-  const suiteHostSet = new Set(suiteHosts);
-  const mounted = apps.filter((app) => app.path);
-
   /**
-   * Quem atende o pedido, e com que caminho. Três casos:
+   * Quem atende o pedido, e com que caminho:
    *
-   * - hostname de um app (o subdomínio de sempre): esse app. Se ele está montado num
-   *   caminho (ADR-052), o caminho ganha o prefixo que falta, para o mesmo processo
-   *   atender o endereço antigo e o novo durante a transição;
-   * - hostname da suíte: o prefixo decide (`/pdv/...` → PDV); `/pdv` sem barra vira
-   *   308 para `/pdv/`; a raiz `/` vira 302 para o app de entrada (a Central);
-   * - o resto: ninguém (404, ou as sondas do grupo).
+   * - `/pdv/...` → o PDV, com o caminho inteiro (o Nitro foi construído com a base);
+   * - `/pdv` sem barra → 308 para `/pdv/`; a raiz `/` → 302 para o app de entrada (a
+   *   Central), se o grupo tem um;
+   * - o resto: ninguém (404, ou as sondas do grupo em `/health/*`).
    */
   function route(req) {
-    const host = normalizeHost(req.headers.host);
     const url = req.url || "/";
-    const byHostHeader = byHost.get(host);
-    if (byHostHeader) {
-      const app = appById.get(byHostHeader);
-      if (!app.path || url === app.path || url.startsWith(`${app.path}/`) || url.startsWith(`${app.path}?`)) {
-        return { app, url };
-      }
-      return { app, url: `${app.path}${url.startsWith("/") ? url : `/${url}`}` };
-    }
-    if (!suiteHostSet.has(host)) return null;
     const [pathname, query = ""] = url.split(/\?(.*)/s, 2);
     const search = query ? `?${query}` : "";
     if (pathname === "/" && entryId) {
       return { redirect: `${appById.get(entryId).path}/${search}`, status: 302 };
     }
-    for (const app of mounted) {
+    for (const app of apps) {
       if (pathname === app.path) return { redirect: `${app.path}/${search}`, status: 308 };
       if (pathname.startsWith(`${app.path}/`)) return { app, url };
     }
-    return { unknownPath: true };
+    return null;
   }
 
-
-  async function aggregate(kind) {
+  async function aggregate(kind, host) {
     const cached = healthCache.get(kind);
     if (cached && Date.now() - cached.at < healthCacheMs) return cached.result;
     const entries = await Promise.all(apps.map(async (app) => {
       const state = supervisor.state(app.id);
       if (state !== "up") return [app.id, { state, check: "fail" }];
       const path = kind === "ready" ? app.readyPath : app.livePath;
-      const status = await probe({ port: app.port, path, host: app.hosts[0], timeoutMs: healthTimeoutMs });
+      const status = await probe({ port: app.port, path, host, timeoutMs: healthTimeoutMs });
       // status < 0: respondeu, mas não com JSON (ver `probe`).
       return [app.id, { state, check: status === 200 ? "ok" : "fail", status: Math.abs(status), json: status > 0 }];
     }));
@@ -155,7 +138,7 @@ export function createRouter({
   }
 
   async function serveHealth(req, res, kind) {
-    const result = await aggregate(kind);
+    const result = await aggregate(kind, req.headers.host || "localhost");
     const body = req.method === "HEAD" ? undefined : JSON.stringify(result);
     res.writeHead(result.status === "ok" ? 200 : 503, {
       "content-type": "application/json; charset=utf-8",
@@ -241,7 +224,7 @@ export function createRouter({
         });
         return;
       }
-      plain(res, 404, found?.unknownPath ? "caminho desconhecido" : "host desconhecido");
+      plain(res, 404, "caminho desconhecido");
       return;
     }
     if (supervisor.state(app.id) !== "up") {

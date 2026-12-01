@@ -1,22 +1,25 @@
 # operator-router
 
-Launcher + roteador por `Host` dos contêineres de grupo de apps de operador
-([ADR-030](../../docs/decisions/adr-030-operator-nuxt-dois-servicos.md)). Node puro, zero
-dependências.
+Launcher + roteador por **caminho** dos contêineres de grupo de apps de operador
+([ADR-030](../../docs/decisions/adr-030-operator-nuxt-dois-servicos.md),
+[ADR-052](../../docs/decisions/adr-052-suite-numa-instalacao-caminhos-por-app.md)): todos os apps moram em `sistema.<zona>/<caminho>/`, e o
+`Host` não decide nada. Node puro, zero dependências.
 
-| Grupo (`OPERATOR_GROUP`) | Apps (id → surface) |
-|---|---|
-| `operator-floor` | `pos`, `kds`, `orders`, `production`, `hub` |
-| `operator-office` | `marketing`, `bi`, `purchase` |
+| Grupo (`OPERATOR_GROUP`) | Apps (id → caminho) | Raiz `/` |
+|---|---|---|
+| `operator-floor` | `pos` → `/pdv`, `kds` → `/cozinha`, `orders` → `/gestor`, `production` → `/prod`, `hub` → `/central` | 302 para `/central/` |
+| `operator-office` | `marketing` → `/mkt`, `bi` → `/bi`, `purchase` → `/compras` | 404 |
 
-A lista vive em [`groups.json`](groups.json) e é a mesma que o `deploy-images.yml` lê.
+A lista vive em [`groups.json`](groups.json) (com o `path` de cada app e a `entry` do grupo) e é
+a mesma que o `deploy-images.yml` lê. O caminho é também a base do build
+(`NUXT_APP_BASE_URL` no `Dockerfile.operator-group`) e o `path` do `surfaces/registry.json`;
+`make test-surface-registry` confere que os três batem.
 
 ## Variáveis
 
 | Chave | De quem | O que faz |
 |---|---|---|
 | `OPERATOR_GROUP` | roteador | grupo do contêiner (a imagem já traz) |
-| `OPERATOR_HOSTS` | roteador | `app=host,app=host`; todo app precisa de ≥ 1 host |
 | `<APP>__<CHAVE>` | só o app `<APP>` | chega a ele como `<CHAVE>` (ex.: `POS__NUXT_PUBLIC_ORDERS_URL`) |
 | qualquer outra | todos os apps do grupo | inclui as envs do nível do app na DO |
 | `SHOPMAN_CONTAINER_MEMORY_LIMIT_BYTES` / `_CPU_CORES` | todos os apps do grupo | tamanho do contêiner para o medidor de capacidade quando o cgroup não é legível; igual ao `instance_size_slug` (o teste de spec trava) |
@@ -29,37 +32,27 @@ A lista vive em [`groups.json`](groups.json) e é a mesma que o `deploy-images.y
 `<APP>` é o id em maiúsculas. Prefixo de app de outro grupo, prefixo desconhecido em
 chave `NUXT_`/`NITRO_`/`NODE_` e `<APP>__PORT`/`HOST` saem com código 78 e o motivo no log.
 
-## Suíte num hostname só (ADR-052)
+## Roteamento
 
-Opt-in, por env do grupo; sem elas o roteador é o de sempre, por `Host`.
+- `/pdv/...` → o PDV, com o caminho inteiro (o Nitro foi construído com a base `/pdv/` e o
+  roteador lhe entrega `NUXT_APP_BASE_URL=/pdv/`);
+- `/pdv` sem barra → 308 para `/pdv/`; `/` → 302 para a `entry` do grupo, se houver;
+- caminho desconhecido → 404.
 
-| Chave | O que faz |
-|---|---|
-| `OPERATOR_PATHS` | `app=/caminho` (ex.: `hub=/central,pos=/pdv`): o app montado num caminho |
-| `OPERATOR_SUITE_HOSTS` | hostnames em que o caminho decide o app (ex.: `sistema.boulangerie.com.br`) |
-| `OPERATOR_SUITE_ENTRY` | o app que recebe a raiz `/` (302 para o caminho dele) |
-| `OPERATOR_SUITE_OUTPUT` | **gêmeo**: o processo de hoje segue na raiz, atendendo o subdomínio sem mudança nenhuma, e um segundo processo do build `<surface>/<output>` (com a base do caminho) atende só a suíte. Sem esta chave, o app montado é um processo só e o subdomínio antigo ganha o prefixo. |
-
-No hostname da suíte, `/pdv` vira 308 para `/pdv/` e caminho desconhecido é 404. O
-build gêmeo sai do `Dockerfile.operator-group` (estágios `hub-suite` e `pos-suite`), e a
-base de lá tem de ser a de `OPERATOR_PATHS`. Bancada: `prototype/suite.mjs`.
-
-O gêmeo recebe `NUXT_PUBLIC_OPERATOR_SUITE_LINKS`, o mapa `subdomínio → caminho` de todo
-app montado (`{"pdv.boulangerie.com.br": "/pdv/", …}`). O Django e o spec seguem dizendo
-os subdomínios; o kit (`suiteHref`) troca o endereço para o link entre apps ficar na
-suíte. Sem isso, voltar do PDV à Central saía para o `central.`, e o telefone propunha
-instalar "Nelson · Central" (01/12/2026).
+`OPERATOR_HOSTS`, `OPERATOR_PATHS` e `OPERATOR_SUITE_*` saíram na virada (01/12/2026, sem
+legado): spec que ainda as traz derruba o boot (código 78), e a plataforma mantém o deploy
+anterior no ar. Bancada local: `prototype/suite.mjs`.
 
 ## Saúde
 
-Pedido com `Host` que não é de app (a sonda da plataforma):
+Pedido na raiz do grupo (a sonda da plataforma):
 
 - `GET /health/live` → 200 só se todos os filhos estão de pé e o `/health/live` de cada um
   responde 200 **em JSON**;
 - `GET /health/ready` → o mesmo, com o `readyPath` do app (Marketing: `/health/ready`).
   Serve diagnóstico; os probes da plataforma usam só `/health/live` (P1).
 
-O corpo diz qual app falhou. No hostname de um app, os mesmos caminhos são do app.
+O corpo diz qual app falhou. Sob o caminho de um app (`/pdv/health/live`), a sonda é do app.
 
 ## Rodar
 
@@ -67,8 +60,7 @@ O corpo diz qual app falhou. No hostname de um app, os mesmos caminhos são do a
 npm test                                   # node --test, sem instalar nada
 OPERATOR_GROUP=operator-office \
 OPERATOR_APPS_DIR=../ \
-OPERATOR_HOSTS=marketing=mkt.localhost,bi=bi.localhost,purchase=compras.localhost \
-PORT=3000 node src/main.mjs                # com os .output/ já construídos
+PORT=3000 node src/main.mjs                # com os .output/ construídos com a base de cada app
 ```
 
 Log: uma linha JSON por evento (`boot`, `child_up`, `child_exit`, `group_unhealthy`,

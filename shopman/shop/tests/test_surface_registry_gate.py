@@ -99,7 +99,8 @@ def test_a_new_registry_entry_lists_every_place_that_still_lacks_it(repo: Path):
         "uses_operator_kit": True,
         "dev_port": 3011,
         "service": "operator-office",
-        "subdomain": "fidelidade",
+        "subdomain": None,
+        "path": "/fidelidade",
         "base_url_env": "SHOPMAN_LOYALTY_BASE_URL",
         "hub_tile": "loyalty",
     }
@@ -131,17 +132,36 @@ def test_hub_dev_url_on_the_wrong_port_is_reported(repo: Path):
     assert "shopman/backstage/projections/hub.py (DEV_SURFACE_URLS): falta o tile ('bi', 3007)" in errors
 
 
-def test_operator_host_pointing_to_the_wrong_group_is_reported(repo: Path):
+def test_operator_path_falling_to_the_wrong_group_is_reported(repo: Path):
+    """Sem a regra do `/mkt`, o caminho do Marketing cai na raiz do `sistema.`, que é do chão."""
     edit(
         repo,
         ".do/app.alpha-subdomains.yaml",
-        "marketing=mkt.boulangerie.com.br,",
+        "  - component:\n      name: operator-office\n      preserve_path_prefix: true\n    match:\n"
+        "      authority:\n        exact: sistema.boulangerie.com.br\n      path:\n        prefix: /mkt\n",
         "",
     )
     errors = guard.run(repo)
     assert errors == [
-        ".do/app.alpha-subdomains.yaml (OPERATOR_HOSTS de operator-office): "
-        "falta o par ('marketing', 'mkt.boulangerie.com.br')",
+        ".do/app.alpha-subdomains.yaml: sistema.boulangerie.com.br/mkt/ deveria ir para operator-office "
+        "(vai para operator-floor)",
+    ]
+
+
+def test_a_subdomain_routed_to_an_operator_group_is_reported(repo: Path):
+    """Subdomínio de app de operador não volta pela porta dos fundos (sem legado, 01/12/2026)."""
+    edit(
+        repo,
+        ".do/app.alpha-subdomains.yaml",
+        "  - component:\n      name: web-operator\n    match:\n      authority:\n        exact: backup.boulangerie.com.br\n",
+        "  - component:\n      name: operator-floor\n    match:\n      authority:\n        exact: pdv.boulangerie.com.br\n"
+        "      path:\n        prefix: /\n"
+        "  - component:\n      name: web-operator\n    match:\n      authority:\n        exact: backup.boulangerie.com.br\n",
+    )
+    errors = guard.run(repo)
+    assert errors == [
+        ".do/app.alpha-subdomains.yaml: pdv.boulangerie.com.br vai para operator-floor; "
+        "app de operador só mora em sistema.boulangerie.com.br",
     ]
 
 

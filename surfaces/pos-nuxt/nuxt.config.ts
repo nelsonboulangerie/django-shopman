@@ -73,20 +73,6 @@ export default defineNuxtConfig({
     },
   },
 
-  // 301 das rotas antigas → a tela única das Encomendas (redesenho de 28/09/2026).
-  // Hoje, Semana e "Via Pedido – painel" eram páginas; viraram modos e filtros da
-  // mesma tela, e o estado vai na query. "Fichas de pedido" (`/tickets`) e o painel
-  // abrem a semana com "Falta imprimir" ligado — o kiosk do painel de parede tem
-  // bookmark das duas. Mesmo mecanismo das rotas pt-br antigas (PR #68):
-  // `routeRules` do Nitro, direto ao destino final (e o middleware de route rules
-  // do Nuxt faz o mesmo na navegação do cliente).
-  routeRules: {
-    "/tickets": { redirect: { to: "/preorders?mode=week&print=pending", statusCode: 301 } },
-    "/preorders/panel": { redirect: { to: "/preorders?mode=week&print=pending", statusCode: 301 } },
-    "/preorders/today": { redirect: { to: "/preorders?mode=day", statusCode: 301 } },
-    "/preorders/week": { redirect: { to: "/preorders?mode=week", statusCode: 301 } },
-  },
-
   modules: [
     definePwaCapability({
       app: "pos",

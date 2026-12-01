@@ -40,7 +40,7 @@ const config = useRuntimeConfig().public as {
 };
 const identity = config.operatorPwa?.identity;
 const hubUrl = config.operatorHubUrl || "";
-const { attrsFor, hrefFor } = useOperatorAppLink();
+const { attrsFor } = useOperatorAppLink();
 
 // O ícone de cada app é o da Central: o PNG que o próprio app publica na origem dele, num
 // quadrado de cantos arredondados; se não carregar, o símbolo Lucide do app no mesmo quadrado,
@@ -74,21 +74,17 @@ const apps = computed(() =>
     .filter((tile) => tile.kind === "launch" && tile.label !== identity?.label)
     .map((tile) => {
       const app = operatorAppForTile(tile.ref);
-      // Na suíte, o caminho do app (`/pdv/`); o ícone segue lido da origem dele.
-      const href = hrefFor(tile.url);
       return {
         ...tile,
         short: app?.shortLabel || tile.label,
         color: app?.color || "var(--ui-primary)",
         iconSrc: brokenIcons.has(tile.ref) ? null : iconUrl(tile.url),
         iconName: app?.symbol || `lucide:${tile.icon}`,
-        href,
-        link: attrsFor(href),
+        link: attrsFor(tile.url),
       };
     }),
 );
-const hubHref = computed(() => hrefFor(hubUrl));
-const hubLink = computed(() => attrsFor(hubHref.value));
+const hubLink = computed(() => attrsFor(hubUrl));
 const hubIconSrc = computed(() => (brokenIcons.has("hub") ? null : iconUrl(hubUrl)));
 
 function go(section: OperatorSection) {
@@ -156,7 +152,7 @@ function go(section: OperatorSection) {
             <NuxtButton
               v-for="app in apps"
               :key="app.ref"
-              :to="app.href"
+              :to="app.url"
               :target="app.link.target"
               :rel="app.link.rel"
               color="neutral"
@@ -176,7 +172,7 @@ function go(section: OperatorSection) {
             </NuxtButton>
             <NuxtButton
               v-if="hubUrl"
-              :to="hubHref"
+              :to="hubUrl"
               :target="hubLink.target"
               :rel="hubLink.rel"
               color="neutral"

@@ -170,10 +170,6 @@ export default defineNuxtConfig({
       // URL da Central (a home) — o ícone do app no topo do OperatorRail leva
       // pra cá (padrão Odoo). Dev: hub-nuxt em :3001; prod: central.<zona> via env.
       operatorHubUrl: process.env.NUXT_PUBLIC_OPERATOR_HUB_URL || "http://127.0.0.1:3001/",
-      // Suíte (ADR-052): `{"pdv.boulangerie.com.br": "/pdv/", …}`, os apps montados no
-      // hostname único. Só o roteador o preenche, no processo da suíte (`operator-router`,
-      // `src/config.mjs`); vazio, os links entre apps são os de sempre.
-      operatorSuiteLinks: "",
       // Estado inicial do rail (só quando não há cookie ainda). Padrão compacto em todos,
       // a Central inclusive desde a camada da suíte (o rail dela tem "Início" e Avisos).
       railDefaultState: process.env.NUXT_PUBLIC_RAIL_DEFAULT_STATE || "compact",

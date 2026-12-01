@@ -1,20 +1,21 @@
 {
   "operator-floor": {
     "description": "Chão da loja: PDV, cozinha, pedidos, produção e Central.",
+    "entry": "hub",
     "apps": [
-      { "id": "pos", "surface": "pos-nuxt" },
-      { "id": "kds", "surface": "kds-nuxt" },
-      { "id": "orders", "surface": "orders-nuxt" },
-      { "id": "production", "surface": "production-nuxt" },
-      { "id": "hub", "surface": "hub-nuxt" }
+      { "id": "pos", "surface": "pos-nuxt", "path": "/pdv" },
+      { "id": "kds", "surface": "kds-nuxt", "path": "/cozinha" },
+      { "id": "orders", "surface": "orders-nuxt", "path": "/gestor" },
+      { "id": "production", "surface": "production-nuxt", "path": "/prod" },
+      { "id": "hub", "surface": "hub-nuxt", "path": "/central" }
     ]
   },
   "operator-office": {
     "description": "Gestão: marketing, B.I. e compras.",
     "apps": [
-      { "id": "marketing", "surface": "marketing-nuxt", "readyPath": "/health/ready" },
-      { "id": "bi", "surface": "bi-nuxt" },
-      { "id": "purchase", "surface": "purchase-nuxt" }
+      { "id": "marketing", "surface": "marketing-nuxt", "path": "/mkt", "readyPath": "/health/ready" },
+      { "id": "bi", "surface": "bi-nuxt", "path": "/bi" },
+      { "id": "purchase", "surface": "purchase-nuxt", "path": "/compras" }
     ]
   }
 }

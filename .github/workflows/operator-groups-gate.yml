@@ -90,9 +90,9 @@ jobs:
       matrix:
         include:
           - group: operator-floor
-            hosts: "pos=pdv.gate.test,kds=kds.gate.test,orders=gestor.gate.test,production=prod.gate.test,hub=central.gate.test"
+            paths: "/pdv /cozinha /gestor /prod /central"
           - group: operator-office
-            hosts: "marketing=mkt.gate.test,bi=bi.gate.test,purchase=compras.gate.test"
+            paths: "/mkt /bi /compras"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -134,21 +134,20 @@ jobs:
           sbom: false
 
       # Upstream hermético (porta 1, recusada): os apps sobem sem Django, e o
-      # que se prova é o CONTÊINER — filhos de pé e hostname no app certo.
-      - name: Todos os filhos sobem e cada hostname chega ao seu app
+      # que se prova é o CONTÊINER — filhos de pé e cada caminho no app certo.
+      - name: Todos os filhos sobem e cada caminho chega ao seu app
         env:
           GROUP: ${{ matrix.group }}
-          HOSTS: ${{ matrix.hosts }}
+          PATHS: ${{ matrix.paths }}
         run: |
           docker run -d --name gate -p 3000:3000 \
-            -e OPERATOR_HOSTS="$HOSTS" \
             -e SHOPMAN_ENVIRONMENT=test \
             -e NUXT_SHOPMAN_ENVIRONMENT=test \
             -e SHOPMAN_ALLOW_INSECURE_TEST_UPSTREAM=1 \
             -e NUXT_DJANGO_BASE_URL=http://127.0.0.1:1 \
             -e NUXT_PUBLIC_DJANGO_BASE_URL=http://127.0.0.1:1 \
             "shopman-gate:$GROUP"
-          expected=$(echo "$HOSTS" | tr ',' '\n' | wc -l)
+          expected=$(echo "$PATHS" | wc -w)
           for i in $(seq 1 60); do
             up=$(docker logs gate 2>/dev/null | grep -c '"event":"child_up"' || true)
             [ "$up" -ge "$expected" ] && break
@@ -156,14 +155,17 @@ jobs:
           done
           docker logs gate 2>&1 | grep '"component":"operator-router"' || true
           test "$up" -ge "$expected"
-          for pair in $(echo "$HOSTS" | tr ',' ' '); do
-            host="${pair#*=}"
-            code=$(curl -s -o body.txt -w '%{http_code}' -H "Host: $host" http://127.0.0.1:3000/__gate__)
-            echo "$host => $code $(head -c 80 body.txt)"
+          for path in $PATHS; do
+            code=$(curl -s -o body.txt -w '%{http_code}' -H "Host: sistema.gate.test" "http://127.0.0.1:3000$path/__gate__")
+            echo "$path => $code $(head -c 80 body.txt)"
             # 503/502 aqui é o ROTEADOR dizendo que o app não respondeu.
             if [ "$code" = "503" ] || [ "$code" = "502" ]; then exit 1; fi
+            # A sonda do app mora sob o caminho dele (a base vem do build).
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: sistema.gate.test" "http://127.0.0.1:3000$path/health/live")
+            echo "$path/health/live => $code"
+            test "$code" = "200"
           done
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: nao-existe.gate.test" http://127.0.0.1:3000/)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: sistema.gate.test" http://127.0.0.1:3000/nao-existe/)
           test "$code" = "404"
 
       - name: SIGTERM encerra limpo

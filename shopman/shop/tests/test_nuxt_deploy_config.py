@@ -1,4 +1,4 @@
-"""Nuxt deploy config guardrails for the subdomain topology."""
+"""Nuxt deploy config guardrails: os apps de operador num hostname só, um caminho por app."""
 
 from __future__ import annotations
 
@@ -27,10 +27,23 @@ def _version_tuple(version: str) -> tuple[int, int, int]:
     return int(major), int(minor), int(patch)
 
 
-def test_operator_surfaces_default_to_subdomain_root_base_url():
+def test_operator_surfaces_take_the_base_url_from_the_build():
+    """O caminho do app (`/pdv/`) chega pelo `NUXT_APP_BASE_URL` do build; sem ele, a raiz (dev)."""
     for surface in ("pos-nuxt", "kds-nuxt", "hub-nuxt"):
         source = (ROOT / "surfaces" / surface / "nuxt.config.ts").read_text()
         assert 'baseURL: process.env.NUXT_APP_BASE_URL || "/"' in source
+
+
+def test_each_operator_app_is_built_with_the_path_the_router_mounts():
+    """A base é de BUILD (assets, manifesto, service worker) e o roteador a impõe em runtime:
+    as duas têm de ser o `path` do app no groups.json, senão o app gera links para onde o
+    roteador não o procura."""
+    source = (ROOT / "surfaces" / "Dockerfile.operator-group").read_text()
+    for apps in _operator_groups().values():
+        for app in apps:
+            stage = source.split(f"FROM kit AS {app['id']}\n", 1)[1].split("\nFROM ", 1)[0]
+            assert f"NUXT_APP_BASE_URL={app['path']}/" in stage, f"{app['surface']} não é construído com {app['path']}/"
+    assert "output-suite" not in source and "-suite" not in source, "o gêmeo da suíte saiu na virada"
 
 
 def test_nuxt_lockfiles_use_security_patched_runtime():
@@ -140,21 +153,26 @@ def test_alpha_app_platform_spec_routes_all_nuxt_apps():
     buildpack com ``source_dir``. O ``deploy_on_push`` fica DESLIGADO, como no
     spec vivo: o push da tag móvel não vira deploy sozinho; o deploy-images.yml
     cria UM deployment por run, depois de publicar todas as tags. Desde a
-    ADR-030 os apps de operador não têm service próprio: o ingress do hostname
-    aponta para o service do GRUPO (`operator-floor`/`operator-office`, tag de
-    mesmo nome) e o `OPERATOR_HOSTS` daquele service entrega o hostname ao app.
-    O storefront continua com service e tag próprios.
+    ADR-030 os apps de operador não têm service próprio, e desde a virada (ADR-052)
+    moram todos em `sistema.`: o ingress manda o caminho para o service do GRUPO
+    (`operator-floor`/`operator-office`, tag de mesmo nome) e o roteador entrega ao
+    app. O storefront continua com service e tag próprios.
     """
     import yaml
 
     spec = yaml.safe_load((ROOT / ".do" / "app.alpha-subdomains.yaml").read_text())
     services = {svc["name"]: svc for svc in spec.get("services") or []}
-    routes = {
-        (rule.get("match") or {}).get("authority", {}).get("exact"): rule["component"]["name"]
+    suite = sorted(
+        (
+            ((rule.get("match") or {}).get("path") or {}).get("prefix") or "/",
+            rule["component"]["name"],
+        )
         for rule in spec["ingress"]["rules"]
         # Regra de redirect (apex → www) não tem component.
-        if (rule.get("match") or {}).get("authority") and rule.get("component")
-    }
+        if ((rule.get("match") or {}).get("authority") or {}).get("exact") == "sistema.boulangerie.com.br"
+        and rule.get("component")
+    )
+    suite.sort(key=lambda rule: len(rule[0]), reverse=True)
 
     def assert_image(name: str, tag: str) -> None:
         assert name in services, f"{name} sem service no spec do alpha"
@@ -175,18 +193,12 @@ def test_alpha_app_platform_spec_routes_all_nuxt_apps():
         group = _group_of(surface)
         assert group, f"{surface} fora dos grupos de operador"
         assert_image(group, group)
-        app_id = surface.removesuffix("-nuxt")
-        hosts = [
-            pair.split("=", 1)[1]
-            for pair in _env_map(services[group])["OPERATOR_HOSTS"].split(",")
-            if pair.split("=", 1)[0] == app_id
-        ]
-        assert hosts, f"{surface} sem host em OPERATOR_HOSTS de {group}"
-        for host in hosts:
-            assert routes.get(host) == group, f"{host} ({surface}) não é roteado para {group}"
+        app_path = next(app["path"] for app in _operator_groups()[group] if app["surface"] == surface)
+        routed = next((name for prefix, name in suite if f"{app_path}/".startswith(prefix.rstrip("/") + "/")), None)
+        assert routed == group, f"sistema.boulangerie.com.br{app_path}/ ({surface}) não é roteado para {group}"
 
     source = (ROOT / ".do" / "app.alpha-subdomains.yaml").read_text()
-    assert "compras.boulangerie.com.br" in source
+    assert "'https://sistema.boulangerie.com.br/compras'" in source
     assert "SHOPMAN_PURCHASE_BASE_URL" in source
 
 
@@ -195,7 +207,7 @@ def test_preview_surfaces_are_isolated_from_operator_deployment():
         if surface.get("deployment") != "preview":
             continue
         assert _group_of(surface["dir"]) is None
-        for field in ("service", "subdomain", "base_url_env", "hub_tile"):
+        for field in ("service", "subdomain", "path", "base_url_env", "hub_tile"):
             assert surface.get(field) is None
         for spec in DEPLOY_SPECS:
             assert surface["dir"] not in spec.read_text()
@@ -241,8 +253,8 @@ def test_operator_group_env_prefixes_name_apps_of_that_group():
                 assert app_id in every_id, f"{path.name}: {key} tem prefixo que não é app"
                 assert app_id in ids, f"{path.name}: {key} é de app fora de {group}"
                 assert match.group(2) not in {"PORT", "HOST", "NITRO_PORT", "NITRO_HOST"}
-            declared = {pair.split("=", 1)[0] for pair in _env_map(services[group])["OPERATOR_HOSTS"].split(",")}
-            assert declared == ids, f"{path.name}: OPERATOR_HOSTS de {group} cobre {declared}, grupo é {ids}"
+            retired = {"OPERATOR_HOSTS", "OPERATOR_PATHS", "OPERATOR_SUITE_HOSTS", "OPERATOR_SUITE_ENTRY", "OPERATOR_SUITE_OUTPUT"}
+            assert not retired & set(_env_map(services[group])), f"{path.name}: {group} com chave que saiu na virada"
 
 
 def test_operator_groups_report_capacity_as_one_service():
@@ -370,5 +382,5 @@ def test_bi_cross_surface_links_use_the_deployment_hosts():
         office = next(service for service in spec["services"] if service["name"] == "operator-office")
         envs = _env_map(office)
         domain = "boulangerie.com.br" if path.name.startswith("app.alpha") else "STORE_DOMAIN"
-        assert envs["BI__NUXT_PUBLIC_PRODUCTION_URL"] == f"https://prod.{domain}/"
-        assert envs["BI__NUXT_PUBLIC_ORDERS_URL"] == f"https://gestor.{domain}/"
+        assert envs["BI__NUXT_PUBLIC_PRODUCTION_URL"] == f"https://sistema.{domain}/prod/"
+        assert envs["BI__NUXT_PUBLIC_ORDERS_URL"] == f"https://sistema.{domain}/gestor/"
