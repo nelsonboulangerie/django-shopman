@@ -37,6 +37,7 @@ money = _load("check_money_integer")
 lifecycle = _load("check_lifecycle_functional")
 readside = _load("check_read_side_immutability")
 guard_map = _load("check_guard_map")
+refusal = _load("check_refusal_has_detail")
 
 SECTIONS = {
     "decision_authority": decision,
@@ -47,6 +48,7 @@ SECTIONS = {
     "money_integer": money,
     "lifecycle_functional": lifecycle,
     "read_side_immutability": readside,
+    "refusal_has_detail": refusal,
 }
 
 
@@ -347,6 +349,42 @@ def test_integer_money_and_fractional_non_money_pass():
         "    value = models.FloatField()\n"
     )
     assert _money(source) == []
+
+
+# ── O1 (Omotenashi-first): toda recusa diz o que aconteceu ────────────────────
+
+
+def _refusal(source: str) -> list[str]:
+    return [f.key.rsplit("::", 1)[-1] for f in refusal.findings_for("shopman/x/api.py", _tree(source))]
+
+
+def test_refusal_without_detail_fails():
+    assert _refusal("def v():\n    return Response({'error': 'invalid'}, status=400)\n") == ["missing_detail"]
+    assert _refusal("def v():\n    return JsonResponse({'ok': False}, status=status.HTTP_409_CONFLICT)\n") == [
+        "missing_detail"
+    ]
+
+
+def test_generic_exception_text_as_detail_fails():
+    source = (
+        "def v():\n"
+        "    try:\n        x()\n"
+        "    except ValueError as exc:\n"
+        "        return Response({'detail': str(exc)}, status=400)\n"
+    )
+    assert _refusal(source) == ["exception_text"]
+
+
+def test_domain_refusal_and_success_and_spread_pass():
+    source = (
+        "def v():\n"
+        "    try:\n        x()\n"
+        "    except OrderRefundRefused as exc:\n"
+        "        return Response({'detail': str(exc), 'field': 'amount_q'}, status=400)\n"
+        "    if bad:\n        return Response({**base, 'x': 1}, status=400)\n"
+        "    return Response({'ok': True}, status=200)\n"
+    )
+    assert _refusal(source) == []
 
 
 # ── C7: lifecycle funcional ─────────────────────────────────────────────────

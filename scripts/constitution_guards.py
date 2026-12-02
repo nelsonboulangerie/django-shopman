@@ -25,6 +25,7 @@ GUARDS = (
     "check_read_side_immutability",
     "check_ledger_immutability",
     "check_signal_on_commit",
+    "check_refusal_has_detail",
 )
 
 

@@ -82,9 +82,15 @@ GUARDS: dict[str, list[str]] = {
         "scripts/check_ledger_immutability.py",
         "scripts/check_signal_on_commit.py",
     ],
+    "principios-do-produto": [
+        "scripts/check_refusal_has_detail.py",
+        "shopman/shop/tests/test_kaizen_fact_catalog.py",
+        "surfaces/operator-kit/tests/guardrails.alertHasAction.test.ts",
+    ],
 }
 
 UNCOVERED = [
+    "O3 beco sem saída e O4 não perguntar o que já sabe: trava humana na revisão de superfície; a de máquina nasce por fluxo, em cada WP (ADR-053)",
     "duplicação de autoridade de decisão GERAL: check_decision_authority cobre só as decisões registradas em CANONICAL/FORBIDDEN",
 ]
 
