@@ -103,6 +103,13 @@ e o sujeito tem carrinho, o `inform` confirma e pergunta a quantidade (`inform.i
 O `change_quantity` lido sem item no turno seguinte ("2") ganha o item da pergunta. Não é iniciativa
 comercial: é o passo seguinte do que o cliente pediu.
 
+**A oferta da equipe fica no ar um turno (O7, D-045).** Quando a resposta diz
+`inform_limitation.offer_team` ("posso chamar a equipe"), o estado de diálogo guarda a oferta
+(`team_offer_question`: a época), e o leitor a recebe como `PendingQuestion(kind="team_offer")`. O "sim"
+do turno seguinte vira `request_human` (quem atende é o `handoff`); o "não" é resposta
+(`acknowledge.got_it`). Outra fala descarta a oferta. A cortesia distingue o cumprimento
+(`acknowledge.greeting`) do agradecimento (`acknowledge.thanks`): "oi" nunca é respondido com "obrigado".
+
 **Indisponível oferece uma alternativa relevante (D-043).** Quando o item perguntado está indisponível e
 a porta declara `substitutes`, o motor confere a promessa da primeira alternativa que cabe hoje (nunca um
 item já perguntado na mesma fala) e deriva a necessidade `offer_substitute`, que só o `recommend` atende,

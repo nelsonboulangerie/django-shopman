@@ -10,6 +10,8 @@ from ..acts import ANSWER_ACTS, CHANGE_ACTS, COURTESY_ACTS, DECLARATION_ACTS
 MOVE = "acknowledge"
 TEMPLATES = (
     Template("acknowledge.thanks", "1", MOVE, "Thank you for your message."),
+    # O cumprimento ("oi", "bom dia") não é agradecimento: devolve e se põe à disposição.
+    Template("acknowledge.greeting", "1", MOVE, "Hello! How can I help you?"),
     Template("acknowledge.got_it", "1", MOVE, "Got it, thank you."),
     Template("acknowledge.declined_offers", "1", MOVE, "Understood. I won't make suggestions."),
     Template("acknowledge.accepted_offers", "1", MOVE, "Understood. I'll suggest things again when it helps."),
@@ -37,5 +39,6 @@ def reply(state, need):
                                "accept_offers": "acknowledge.accepted_offers"}[need.act])
     if state.declines_terms(need) and not state.effect_chosen:
         return PartSpec(MOVE, "acknowledge.terms_declined")
-    template = "acknowledge.got_it" if need.answers_question else "acknowledge.thanks"
-    return PartSpec(MOVE, template)
+    if need.answers_question:
+        return PartSpec(MOVE, "acknowledge.got_it")
+    return PartSpec(MOVE, "acknowledge.greeting" if need.act == "greet" else "acknowledge.thanks")
