@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-148",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Os grandes diferenciais do nosso sistema estão se consolidando como, primeiramente, Omotenashi-first, e agora, como BI-first! Absolutamente TUDO serve a alimentar o sistema para melhores tomadas de decisão, tudo! Nada é desperdiçado! ... TEM POTENCIAL ABSOLUTAMENTE REAL DE SE TORNAR UM PRODUTO!!! ... Omotenashi-first e BI-first (tem nome melhor?) devem ser princípios norteadores do projeto Django Shopman permeando absolutamente TUDO, desde o principio, de ponta a ponta, sem falhar em lugar algum. ... Em algum momento, vamos ter que revisar isso seriamente, alem de garantir que o desenvolvimento daqui pra frente obedeça esse princípio norteador essencial.",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "o dono escolhe o nome dos dois princípios; aí eles entram no CLAUDE.md §1 e no topo da Constituição da Suite (ADR de emenda), e a revisão séria do sistema segue pela issue ficou-de-fora",
+  "estado": "ABERTO",
+  "prova": "-"
+}
