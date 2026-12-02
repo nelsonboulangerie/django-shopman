@@ -80,7 +80,6 @@ class WhatsAppVerifyStartView(APIView):
                 origin=access_service.site_origin(request),
                 origin_label=access_service.site_origin_label(request, installed=installed),
                 from_phone=access_service.site_origin_is_phone(request),
-                return_via=access_service.origin_return_via(request, installed=installed),
             )
         except wa.WhatsAppVerifyUnavailable:
             return Response(
@@ -201,10 +200,9 @@ class WhatsAppVerifyReleaseView(APIView):
     """POST /api/v1/auth/whatsapp/release/ — o botão da resposta do WhatsApp.
 
     "Liberar o Chrome no Windows" (login começado no computador): este toque, de quem
-    recebeu a mensagem, é o que deixa a aba do computador entrar. "Voltar à loja"
-    (começado no celular): a aba de origem já foi liberada quando a mensagem chegou, e o
-    toque só devolve a pessoa ao navegador de onde ela veio (``return_via``); no iPhone
-    ele abre o navegador embutido do WhatsApp, que não entra (DEV-2026-112). A página que chama (``/liberar-acesso``) lê a referência do fragmento, que
+    recebeu a mensagem, é o que deixa a aba do computador entrar. No celular a resposta não
+    tem este botão: a aba de origem entra quando a mensagem chega (DEV-2026-112/123). A
+    página que chama (``/liberar-acesso``) lê a referência do fragmento, que
     nunca chega a log de HTTP; a prévia do link no WhatsApp não roda script e não libera.
     """
 
@@ -232,6 +230,4 @@ class WhatsAppVerifyReleaseView(APIView):
         return Response({
             "released": True,
             "release_target": access_service.release_target(confirmed["origin_label"]),
-            # Por onde a página devolve a pessoa ao navegador de origem (celular).
-            "return_via": confirmed["return_via"],
         })

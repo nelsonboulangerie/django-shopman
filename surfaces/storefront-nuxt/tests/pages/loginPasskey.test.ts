@@ -51,7 +51,7 @@ function routeFetch (url: string) {
       deep_link: 'https://wa.me/554333231997?text=x',
       wa_number: '554333231997',
       return_mode: 'same_device',
-      return_button: 'Voltar à loja'
+      return_button: ''
     })
   }
   return Promise.resolve(null)
