@@ -6,7 +6,7 @@
   "dono": "Engenharia",
   "criado": "2026-12-02",
   "revisar_em": "2026-12-09",
-  "gatilho": "o dono escolhe o canal (decisão 21 do DIRETRIZES-NO-BI-PLANO, seção 11.2; recomendado: chat numa tela só dele no app do B.I., com a rodada por notificação push); a construção entra na F2b",
+  "gatilho": "decidido em 02/12 (\"ótimo. Podemos começar tranquilamente como CLI até arredondar tudo.\"): primeiro a CLI no Mac do dono, sobre o endpoint do backstage, na F2b; o chat no app do B.I. na F2c (DIRETRIZES-NO-BI-PLANO, seção 9.1)",
   "estado": "ABERTO",
   "prova": "-"
 }

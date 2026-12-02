@@ -6,7 +6,7 @@
   "dono": "Engenharia",
   "criado": "2026-12-02",
   "revisar_em": "2026-12-09",
-  "gatilho": "o dono confirma a data de virada (proposta: ter 05/01/2027); na véspera, a grade da Shop.opening_hours passa a ter-sáb 9h-17h, e o horário do iFood (Portal, enquanto o Merchant não homologa) e do Perfil da Empresa no Google se troca à mão",
+  "gatilho": "data decidida pelo dono em 02/12: terça, 15/12/2026 (\"Vamos virar oficialmente dia 15 de dezembro (prazo legal é dia 16)\"); na noite de segunda, 14/12, depois do fechamento, a grade da Shop.opening_hours passa a ter-sáb 9h-17h, e o horário do iFood (Portal, enquanto o Merchant não homologa) e do Perfil da Empresa no Google se troca à mão",
   "estado": "ABERTO",
   "prova": "-"
 }
