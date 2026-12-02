@@ -207,6 +207,33 @@ def condition_in(dialogue: dict, cart_ref: str | None, epoch: int) -> dict | Non
     return dict(value)
 
 
+#: A oferta que o recibo de um efeito deixou no ar (``domain_refs["offers"]``, um ato da lista): ``{"act", "epoch"}``.
+#: O domínio oferece o próximo passo ("Se quiser, monto o mesmo pedido de novo"); o "sim" do turno seguinte, na
+#: mesma época, é esse ato. Vale um turno: qualquer outra fala a derruba.
+EFFECT_OFFER_KEY = "effect_offer"
+
+
+def effect_offer_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
+    """O ato oferecido pelo recibo do turno anterior, desta época, ou ``None``."""
+    value = dialogue.get(EFFECT_OFFER_KEY)
+    if not isinstance(value, Mapping) or value.get("epoch") != epoch or value.get("act") not in ACTS:
+        return None
+    return str(value["act"])
+
+
+def _without_settled_limits(state: TurnState, chosen: list, by_need) -> list:
+    """O que se diz, sem a limitação de um ato que o efeito do turno resolveu (``domain_refs["settles"]``).
+
+    "O pix não veio, manda outro" é pedido de pagar de novo e, pela regra de risco, reclamação. Se o domínio refez a
+    cobrança (ou achou a de pé), o recibo diz que a reclamação está resolvida, e o "não consigo, chamo a equipe?"
+    dela não se diz. Sem isso (o domínio recusou), a limitação fica. Só a limitação sai: caso aberto ou equipe
+    chamada já aconteceram, e se dizem.
+    """
+    settled = {receipt.domain_refs.get("settles") for receipt in state.receipts.values()
+               if receipt.status == "success"}
+    return [c for c in chosen if not (c.move == "inform_limitation" and by_need[c.need_id].act in settled)]
+
+
 #: A pergunta "quantos?" sobre o item que o cliente perguntou e está à venda (D-046): ``{"item", "epoch"}``. Vale
 #: só para o turno seguinte e a mesma época; a resposta ("2") é a quantidade DESSE item (``Engine._needs``).
 QUANTITY_KEY = "item_quantity_question"
@@ -696,6 +723,11 @@ class Engine:
             need_id = f"n{index + 1}"
             if act.act in ANSWER_ACTS:
                 question = answer_refers_to(previous_dialogue, epoch)
+                offered_act = effect_offer_in(previous_dialogue, epoch) if question is None else None
+                if offered_act is not None and act.act == "affirm":
+                    # O "sim" à oferta do recibo anterior é o ato oferecido (``EFFECT_OFFER_KEY``).
+                    needs.append(NeedSpec(need_id, offered_act))
+                    continue
                 if question is not None:
                     answered_question = question
                 elif team_offer_in(previous_dialogue, epoch) and act.act in TERMS_OFFER_ACTS:
@@ -922,7 +954,8 @@ class Engine:
             if receipt.status != "success":
                 continue
             action = actions.get(receipt.command_id)
-            if action == "change_cart":
+            if action in ("change_cart", "repeat_order"):
+                # O carrinho mudou (o remontado também): o sujeito de novo, e termos novos.
                 state.subject = self.subject_of(ctx, event)
                 self._quote(ctx, state, budget, refresh=True)
                 requoted = True
@@ -1433,8 +1466,9 @@ class Engine:
         moves = registry()
 
         # Passo 7: dizer e verificar.
+        said = _without_settled_limits(state, chosen, by_need)
         specs = _distinct(_summary_after_conditions(_with_change_receipts(
-            state, chosen, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in chosen])))
+            state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said])))
         reply = None
         if specs:
             receipts = {receipt.command_id: receipt for receipt in state.receipts.values()}
@@ -1455,7 +1489,12 @@ class Engine:
         if asked is not None:
             dialogue = ask(dialogue, question_id=clock.new_id("q"), need_id=asked.need_id, epoch=epoch)
         dialogue = {key: value for key, value in dialogue.items()
-                    if key not in (CONFIRM_KEY, QUANTITY_KEY, TEAM_OFFER_KEY)}
+                    if key not in (CONFIRM_KEY, QUANTITY_KEY, TEAM_OFFER_KEY, EFFECT_OFFER_KEY)}
+        offers = [receipt.domain_refs.get("offers") for receipt in state.receipts.values()
+                  if receipt.status == "success" and receipt.domain_refs.get("offers") in ACTS]
+        if offers and not held:
+            # O recibo ofereceu o próximo passo, e a resposta o disse: o "sim" do turno seguinte é esse ato.
+            dialogue[EFFECT_OFFER_KEY] = {"act": offers[0], "epoch": epoch}
         offered = sum(1 for c in chosen if c.move == "recommend" and by_need[c.need_id].act == SUBSTITUTE_ACT)
         if offered and not held:
             # O substituto dito conta no limite de iniciativa não pedida do episódio (v2 4.1).

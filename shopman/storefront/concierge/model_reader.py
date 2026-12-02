@@ -55,6 +55,10 @@ NO_PRICE = {"status": "unavailable", "reason": "no_price"}
 FULFILLMENT_ACT = "choose_fulfillment"
 #: O ato do motor que leva a forma de pagamento.
 PAYMENT_ACT = "choose_payment"
+#: Pagar de novo, ou de outra forma, o pedido já feito (OC-12): leva a forma pedida, quando o cliente a diz.
+REPAY_ACT = "pay_again"
+#: Montar de novo o pedido que venceu sem pagamento (OC-12).
+REPEAT_ACT = "repeat_order"
 #: O ato do motor que diz "esta fala traz o endereço". Sem campo: o endereço se lê na casa, no texto
 #: original, dentro do efeito (P17). A IA vê só o texto redigido ("[endereço omitido]").
 ADDRESS_ACT = "give_address"
@@ -83,6 +87,10 @@ DESCRIPTIONS = {
                        "(\"quero 2 croissants\", \"mais um\", \"troca por pain au chocolat\", \"tira a baguete\")",
     "place_order": "pedir para fechar, finalizar ou confirmar o pedido (\"pode fechar\", \"é só isso\")",
     "cancel_order": "cancelar um pedido já feito",
+    REPAY_ACT: "pagar de novo ou de outra forma um pedido já feito: o Pix venceu ou não chegou, o cartão não passou, "
+               "outro código, trocar a forma (\"o pix venceu, manda outro\", \"o cartão não passou, quero pagar "
+               "com pix\", \"tenta cobrar de novo\")",
+    REPEAT_ACT: "montar de novo o pedido que venceu sem pagamento (\"monta de novo\", \"repete o pedido\")",
     "complain": "reclamação de algo que deu errado",
     "request_human": "pedir para falar com uma pessoa da equipe",
     "ask_recommendation": "pedir sugestão do que levar",
@@ -169,8 +177,9 @@ def system_prompt(allowed: tuple[str, ...]) -> str:
             if fulfillment else "- day, mode, time: vazios.\n"
         )
         + (
-            f"- payment, só em {PAYMENT_ACT}: pix, card (cartão de crédito ou débito) ou cash (dinheiro).\n"
-            if PAYMENT_ACT in allowed else "- payment: vazio.\n"
+            f"- payment, só em {PAYMENT_ACT} e {REPAY_ACT}: pix, card (cartão de crédito ou débito) ou cash "
+            f"(dinheiro); em {REPAY_ACT}, só a forma que o cliente quer agora, ou vazio.\n"
+            if PAYMENT_ACT in allowed or REPAY_ACT in allowed else "- payment: vazio.\n"
         )
         + (
             "- topic, só em ask_info: o assunto da pergunta em uma a três palavras, sem \"vocês\" nem \"tem\" "
@@ -685,6 +694,8 @@ class NiceReader:
                 fields = fulfillment_fields(reading, today, text)
             elif reading.act == PAYMENT_ACT:
                 fields = {"method": reading.payment} if reading.payment else {}
+            elif reading.act == REPAY_ACT:
+                fields = {"method": reading.payment} if reading.payment in {"pix", "card"} else {}
             elif reading.act == INFO_ACT:
                 # O assunto, nunca a fala: a porta de conhecimento acha a resposta publicada para ele.
                 fields = {"topic": reading.topic} if reading.topic else {}

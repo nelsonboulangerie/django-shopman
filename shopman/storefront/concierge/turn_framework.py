@@ -39,7 +39,7 @@ ACTION_CLASSES = {
     "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification"),
     "handoff": ("handoff", "wait"),  # o aviso de prazo vencido é do compromisso com a equipe
     "order": ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-              "commit_order"),
+              "commit_order", "repay_order", "repeat_order"),
 }
 SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
                 "order": "conversational_live_order"}
@@ -138,6 +138,27 @@ NICE_TEMPLATE_COPY = {
     # a partir da hora de hoje.
     "recommend.substitute": "CONCIERGE_ENGINE_SUBSTITUTE",
     "recommend.substitute_from": "CONCIERGE_ENGINE_SUBSTITUTE_FROM",
+    # Pagar de novo e montar de novo o pedido vencido (OC-12, DEV-2026-136): as frases de hoje da conversa, um molde
+    # por desfecho do domínio, com o "Acompanhar" do pedido.
+    "repay_order.retried": "CONCIERGE_ENGINE_REPAY_RETRIED",
+    "repay_order.switched": "CONCIERGE_ENGINE_REPAY_SWITCHED",
+    "repay_order.unchanged": "CONCIERGE_ENGINE_REPAY_UNCHANGED",
+    "repay_order.still_failing": "CONCIERGE_ENGINE_REPAY_STILL_FAILING",
+    "repay_order.expired": "CONCIERGE_ENGINE_REPAY_EXPIRED",
+    "repay_order.expired_old_code": "CONCIERGE_ENGINE_REPAY_EXPIRED_OLD_CODE",
+    "repay_order.expired_cancelled": "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED",
+    "repay_order.expired_cancelled_old_code": "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED_OLD_CODE",
+    "repay_order.cancelled": "CONCIERGE_ENGINE_REPAY_CANCELLED",
+    "repay_order.already_paid": "CONCIERGE_ENGINE_REPAY_ALREADY_PAID",
+    "repay_order.authorized": "CONCIERGE_ENGINE_REPAY_AUTHORIZED",
+    "repay_order.not_awaiting_payment": "CONCIERGE_ENGINE_REPAY_NOT_AWAITING",
+    "repay_order.method_not_accepted": "CONCIERGE_ENGINE_REPAY_METHOD_NOT_ACCEPTED",
+    "repay_order.switch_refused": "CONCIERGE_ENGINE_REPAY_SWITCH_REFUSED",
+    "repay_order.switch_needs_decline": "CONCIERGE_ENGINE_REPAY_SWITCH_NEEDS_DECLINE",
+    "repeat_order.done": "CONCIERGE_ENGINE_REPEAT_DONE",
+    "repeat_order.done_skipped": "CONCIERGE_ENGINE_REPEAT_DONE_SKIPPED",
+    "repeat_order.done_receipt": "CONCIERGE_ENGINE_REPEAT_DONE_SHORT",
+    "repeat_order.nothing_available": "CONCIERGE_ENGINE_REPEAT_NOTHING",
     # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
     # redação, nem da IA nem da Nice.
     "inform.faq": "CONCIERGE_ENGINE_FAQ",
@@ -324,6 +345,26 @@ def orders_text(value) -> str:
         if order.get("order_url"):
             rows.append(f"Acompanhar: {order['order_url']}")
     return "\n".join(rows)
+
+
+def payment_form_text(value) -> str:
+    """A forma de pagar como entra na frase de pagar de novo: "Pix", "cartão" (``tools.PAYMENT_FORM_WORDS``)."""
+    from .tools import PAYMENT_FORM_WORDS
+
+    if str(value) not in PAYMENT_FORM_WORDS:
+        raise ValueError(f"forma sem palavra da casa: {value!r}")
+    return PAYMENT_FORM_WORDS[str(value)]
+
+
+def skipped_text(value) -> str:
+    """O que ficou de fora do pedido remontado, pelo nome do cardápio: "Croissant, Baguete"."""
+    from shopman.offerman.models import Product
+
+    from .tools import _display_name
+
+    skus = [sku for sku in str(value).split(",") if sku]
+    names = dict(Product.objects.filter(sku__in=skus).values_list("sku", "name"))
+    return ", ".join(_display_name(names.get(sku) or sku) for sku in skus)
 
 
 def method_text(value) -> str:
@@ -515,7 +556,8 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
             "available_from": clock_text,
             "mode": mode_text, "window": window_text, "time": time_text,
-            "method": method_text, "payment_method": payment_options_text, "reading": reading_words,
+            "method": method_text, "payment_method": payment_options_text,
+            "wanted": payment_form_text, "current": payment_form_text, "skipped": skipped_text, "reading": reading_words,
             "delivery_address_details": address_words_text, "delivery_time_slot": pickup_slots_text(conversation),
             "delivery_window": delivery_windows_text(conversation),
             **_address_formatters(conversation, partial, resolve_address)}

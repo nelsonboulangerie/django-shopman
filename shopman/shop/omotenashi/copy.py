@@ -1640,6 +1640,66 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_SUBSTITUTE_FROM": {
         WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
     },
+    # Pagar de novo e montar de novo o pedido vencido pelo motor (OC-12, DEV-2026-136): as frases de hoje da conversa
+    # (``tools.REPAY_DONE``, ``REPAY_REFUSED``, ``REPEAT_*``), com o pedido e o "Acompanhar" no fim. O código Pix vai
+    # sozinho na mensagem seguinte, como no pedido registrado pelo motor.
+    "CONCIERGE_ENGINE_REPAY_RETRIED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, gerei de novo a cobrança do pedido {order}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_SWITCHED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, troquei o pagamento do pedido {order} para {wanted}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_UNCHANGED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="A cobrança do pedido {order} continua valendo.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_STILL_FAILING": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Ainda não consegui gerar a cobrança do pedido {order}. Tente de novo daqui a pouco.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED_OLD_CODE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu. Não pague o código Pix antigo.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED_OLD_CODE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado. Não pague o código Pix antigo.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_CANCELLED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O pedido {order} foi cancelado.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_ALREADY_PAID": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O pedido {order} já está pago.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_AUTHORIZED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O cartão do pedido {order} já foi autorizado.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_NOT_AWAITING": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O pedido {order} não está esperando pagamento agora.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_METHOD_NOT_ACCEPTED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Por aqui, não aceitamos pagamento com {wanted}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_SWITCH_REFUSED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Neste pedido, não dá para trocar o {current} por {wanted}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_SWITCH_NEEDS_DECLINE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="A troca do {current} por {wanted} só vale se o {current} for recusado.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_DONE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_DONE_SKIPPED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nIndisponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_DONE_SHORT": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_NOTHING": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Nenhum item do pedido {order} está disponível agora.")},
+    },
     # A pergunta frequente pelo motor (O5): a resposta publicada no Admin, inteira, sem texto da Nice em volta.
     "CONCIERGE_ENGINE_FAQ": {
         WILDCARD: {WILDCARD: CopyEntry(message="{answer}")},

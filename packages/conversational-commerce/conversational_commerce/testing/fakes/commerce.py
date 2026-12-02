@@ -372,6 +372,23 @@ class FakeCommerceExecute(FakeBase):
             cart = self.state.carts.setdefault(command.targets[0], {})
             for line in command.parameters["lines"]:
                 cart[line["item"]] = line["quantity"]
+        if command.action == "repay_order":
+            # O pedido do sujeito que espera pagamento: a cobrança refeita. O que venceu sem pagamento não renasce, e
+            # o recibo oferece remontá-lo (``offers``).
+            order = self._due_order(command.targets[0])
+            if order["state"] == "payment_expired":
+                self.applied_refs[command.command_id] = {"order": order["ref"], "outcome": "expired_cancelled",
+                                                         "offers": "repeat_order"}
+            else:
+                order["payment"] = order.get("payment", 0) + 1
+                self.applied_refs[command.command_id] = {"order": order["ref"], "outcome": "retried",
+                                                         "settles": "complain"}
+            return order["ref"]
+        if command.action == "repeat_order":
+            # O pedido vencido do dono do carrinho, de novo no carrinho, com as quantidades dele.
+            order = self._due_order(self.state.cart_owner.get(command.targets[0], "unknown-subject"))
+            self.state.carts.setdefault(command.targets[0], {}).update(order.get("items") or {})
+            self.applied_refs[command.command_id] = {"order": order["ref"], "outcome": "repeated"}
         if command.action == "set_payment":
             self.state.payment[command.targets[0]] = command.parameters["method"]
             self.applied_refs[command.command_id] = {"method": command.parameters["method"]}
@@ -454,8 +471,19 @@ class FakeCommerceExecute(FakeBase):
             return text if _digest(text) == digest else ""  # o endereço mudou desde a oferta: não vale
         return _content(source)
 
+    def _due_order(self, subject: str) -> dict:
+        """O pedido mais recente do sujeito que espera pagamento ou venceu sem pagamento (``{}`` sem nenhum)."""
+        due = [order for order in self.state.orders.values()
+               if order.get("subject") == subject and order.get("state") in ("awaiting_payment", "payment_expired")]
+        return due[-1] if due else {}
+
     def _refusal(self, command: ActionCommand) -> ErrorCode | None:
         """O conteúdo do comando que o sistema de registro recusa, antes de qualquer efeito."""
+        if command.action == "repay_order":
+            return None if self._due_order(command.targets[0]) else ErrorCode.FACT_UNAVAILABLE
+        if command.action == "repeat_order":
+            order = self._due_order(self.state.cart_owner.get(command.targets[0], "unknown-subject"))
+            return None if order.get("state") == "payment_expired" else ErrorCode.FACT_UNAVAILABLE
         if command.action == "set_payment":
             method = command.parameters.get("method")
             return None if method in self.state.payment_methods else ErrorCode.INVALID_CONTENT

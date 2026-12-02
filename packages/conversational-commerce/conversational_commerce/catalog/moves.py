@@ -1,4 +1,4 @@
-"""O catálogo v1: os 19 movimentos, com família, nível e precondições.
+"""O catálogo v1: os 21 movimentos, com família, nível e precondições.
 
 Ordem das famílias (v2 4.1), da que vence para a que cede:
 ``protect_and_fulfill`` > ``resolve`` > ``clarify`` > ``commerce`` > ``follow_up``.
@@ -72,6 +72,10 @@ CATALOG: tuple[Move, ...] = (
          ("stable_event_identity", "address_by_reference", "change_is_reversible"), ("J4",)),
     Move("commit_order", "resolve", "A3",
          ("grant_bound_to_current_terms", "confirmation_after_terms", "ownership_epoch_current"), ("J4",)),
+    # O pedido já feito: pagar de novo (a cobrança que venceu ou falhou) e remontar o que venceu sem pagamento.
+    # O domínio escolhe o pedido e diz o que vale; o carrinho remontado pede o fechamento de sempre.
+    Move("repay_order", "resolve", "A2", ("stable_event_identity",), ("J4",)),
+    Move("repeat_order", "resolve", "A2", ("stable_event_identity",), ("J4",)),
     Move("cancel_order", "resolve", "A3", ("within_self_service_window", "confirmation_bound_to_target"), (),
          requires_line=True),
     Move("amend_order", "resolve", "A3", ("addition_only", "confirmation_bound_to_target"), (), requires_line=True),
