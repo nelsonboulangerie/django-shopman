@@ -89,7 +89,8 @@ class HubTodayLine:
 
     key: str  # store | cash | next_day
     text: str
-    #: ``positive`` leva o ponto verde (o estado bom e sabido); ``neutral``, nenhum.
+    #: ``positive`` leva o ponto verde (aberto); ``off``, o ponto apagado (fechado: dono,
+    #: 02/12/2026, "uma bolinha indicando Loja aberta/fechada"); ``neutral``, nenhum ponto.
     tone: str = "neutral"
 
 
@@ -296,7 +297,7 @@ def _today_store(user) -> HubTodayLine | None:
         closes = format_clock(state.closes_at or "")
         return HubTodayLine("store", f"Loja aberta até {closes}" if closes else "Loja aberta", "positive")
     reopens = format_next_opening(state.next_open_at)
-    return HubTodayLine("store", f"Loja fechada, abre {reopens}" if reopens else "Loja fechada")
+    return HubTodayLine("store", f"Loja fechada, abre {reopens}" if reopens else "Loja fechada", "off")
 
 
 def _today_cash(user) -> HubTodayLine | None:
@@ -304,7 +305,7 @@ def _today_cash(user) -> HubTodayLine | None:
     if not can_operate_pos(user):
         return None
     text, is_open = cash_desk_line()
-    return HubTodayLine("cash", text, "positive" if is_open else "neutral")
+    return HubTodayLine("cash", text, "positive" if is_open else "off")
 
 
 def _today_next_day(user) -> HubTodayLine | None:

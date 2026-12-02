@@ -116,30 +116,24 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_ALLERGY_ASK_WHICH": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/allergens.py", "WhatsApp", "Concierge: alergia e alérgenos"),
     ),
     "CONCIERGE_ALLERGY_PRODUCT_DECLARED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/allergens.py", "WhatsApp", "Concierge: alergia e alérgenos"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_ALLERGY_PRODUCT_UNDECLARED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/allergens.py", "WhatsApp", "Concierge: alergia e alérgenos"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_ALLERGY_TEAM_OFFER": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/allergens.py", "WhatsApp", "Concierge: alergia e alérgenos"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_ALTERNATIVES": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_ASKED_UNAVAILABLE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CANCEL_CONFIRM": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -158,7 +152,6 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_CART_ASK_QTY": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CART_FULFILLMENT_NOTED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -167,33 +160,26 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_CART_NEXT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_CART_NEXT_BATCH": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CART_NOW": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_CART_NO_BATCH_ON_DAY": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CART_REMOVED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CART_UNAVAILABLE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CART_UPDATED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_CLOSE_ASK_ADDRESS": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -252,11 +238,9 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_COMPLAINT_HEARD": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_DELIVERY_FEE_ASK_ADDRESS": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_DISCOUNT_ABOVE_CAP": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -281,10 +265,6 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     "CONCIERGE_DISCOUNT_NO_CART": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/discount.py", "WhatsApp", "Concierge: desconto da casa"),
-    ),
-    "CONCIERGE_DISCOUNT_OFFER": (
-        ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_ENGINE_ADDRESS_COMPLEMENT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -616,7 +596,6 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_IDENTITY": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/house_rules.py", "WhatsApp", "Concierge: regras da casa"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_LATE_REPLY": (
@@ -629,95 +608,73 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_MEMORY_ARRIVED_THANKS": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_NEW_AFTER_CLOSED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_ORDER_OR_NEW": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_PRODUCT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_QTY_PRODUCT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_WHAT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_WHICH": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_ASK_WHICH_EACH": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_DECLINED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_MEMORY_ORDER_THANKS": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_STILL_HERE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_MEMORY_STILL_HERE_HELP": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/dialogue.py", "WhatsApp", "Concierge: memória da conversa"),
     ),
     "CONCIERGE_NOT_FOR_SALE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_NOT_IN_MENU": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_NO_PHONE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
     ),
     "CONCIERGE_PARTS_NOT_FOUND": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PARTS_OFFER_TEAM": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PARTS_ORDER_WITH_TEAM": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PARTS_REPEAT_ASK": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PARTS_REPEAT_LEAD": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PARTS_TEAM": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PARTS_UNCLEAR": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/intents.py", "WhatsApp", "Concierge: várias perguntas numa mensagem"),
     ),
     "CONCIERGE_PRICE_NEGOTIATION": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/house_rules.py", "WhatsApp", "Concierge: regras da casa"),
     ),
     "CONCIERGE_SMALL_TALK_FAREWELL": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -734,6 +691,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     "CONCIERGE_SMALL_TALK_OFFER": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/small_talk.py", "WhatsApp", "Concierge: cumprimento e agradecimento"),
+        ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_SMALL_TALK_THANKS": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -746,7 +704,6 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_UNAVAILABLE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
-        ("shopman/storefront/concierge/service.py", "WhatsApp", "Concierge: respostas da casa"),
     ),
     "CONCIERGE_VERIFY_ANSWER": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -758,6 +715,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_VERIFY_ASKED_LATER": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
+        ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
         ("shopman/storefront/concierge/verification.py", "WhatsApp", "Concierge: vou verificar com a equipe"),
     ),
     "CONCIERGE_VERIFY_HANDOFF": (

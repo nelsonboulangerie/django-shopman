@@ -3,9 +3,7 @@ import {
   crossAppLinkAttrs,
   EXTERNAL_LINK_ATTRS,
   houseHref,
-  parseSuiteLinks,
   sameOrigin,
-  suiteHref,
 } from "../app/presentation/appLaunch";
 
 const PDV = "https://pdv.boulangerie";
@@ -117,34 +115,5 @@ describe("crossAppLinkAttrs: site de fora", () => {
     const currentOrigin = "https://gestor.boulangerie.com.br";
     expect(crossAppLinkAttrs({ installed: false, href, currentOrigin })).toEqual({ target: "_self" });
     expect(crossAppLinkAttrs({ installed: true, href, currentOrigin })).toEqual({ target: "_blank", rel: "noopener" });
-  });
-});
-
-describe("suíte (ADR-052): o link de outro app fica no hostname da suíte", () => {
-  const links = parseSuiteLinks(JSON.stringify({ "pdv.boulangerie.com.br": "/pdv/", "central.boulangerie.com.br": "/central/" }));
-  const here = "sistema.boulangerie.com.br";
-
-  it("subdomínio de app montado vira o caminho dele no mesmo host, sem esquema", () => {
-    expect(suiteHref("https://central.boulangerie.com.br", links, here)).toBe("//sistema.boulangerie.com.br/central/");
-    expect(suiteHref("https://pdv.boulangerie.com.br/session?x=1#y", links, here)).toBe("//sistema.boulangerie.com.br/pdv/session?x=1#y");
-  });
-
-  it("app fora da suíte, relativo, vazio ou fora da suíte: como veio", () => {
-    expect(suiteHref("https://gestor.boulangerie.com.br/pedido/1", links, here)).toBe("https://gestor.boulangerie.com.br/pedido/1");
-    expect(suiteHref("/catalog", links, here)).toBe("/catalog");
-    expect(suiteHref("", links, here)).toBe("");
-    expect(suiteHref("https://pdv.boulangerie.com.br/", {}, here)).toBe("https://pdv.boulangerie.com.br/");
-    expect(suiteHref("https://pdv.boulangerie.com.br/", links, "")).toBe("https://pdv.boulangerie.com.br/");
-  });
-
-  it("o endereço reescrito é da mesma origem: abre na mesma janela, instalado ou não", () => {
-    const href = suiteHref("https://central.boulangerie.com.br", links, here);
-    expect(crossAppLinkAttrs({ installed: true, href, currentOrigin: `https://${here}` })).toEqual({ target: "_self" });
-  });
-
-  it("o mapa aceita texto JSON ou objeto e descarta o que não é caminho de um nível", () => {
-    expect(parseSuiteLinks("")).toEqual({});
-    expect(parseSuiteLinks("{lixo")).toEqual({});
-    expect(parseSuiteLinks({ "PDV.x": "/pdv/", "y": "/a/b/", "z": 3 })).toEqual({ "pdv.x": "/pdv/" });
   });
 });

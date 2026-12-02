@@ -82,7 +82,7 @@ class Turno:
     ms: float
     erro: str = ""
     bloqueios: dict = field(default_factory=dict)  # movimento → por que não pôde (o perfil, a precondição)
-    caminho_de_hoje: str = ""  # no ar, este turno sairia pelo caminho de hoje (e por quê)
+    equipe: str = ""  # no ar, o motor não respondeu e a conversa iria para a equipe (e por quê)
 
 
 @dataclass
@@ -219,17 +219,18 @@ def _world():
 DECIDED_AT = "2026-11-23T00:00:00.000000Z"
 
 
-def _profile():
-    """O perfil da Nice, com a P08 aprovada SÓ aqui (o do ar não muda)."""
+def _profile(classes: frozenset[str] | None = None):
+    """O perfil da Nice, com a P08 aprovada SÓ aqui (o do ar não muda). ``classes``: as classes de ação ligadas
+    (todas, sem ela), como a chave da loja no ar (``profile.live_classes``)."""
     from .profile import build_profile
 
-    profile = build_profile(environment="live")
+    profile = build_profile(environment="live", classes=classes)
     lines = [dataclasses.replace(line, state="approved", decided_at=line.decided_at or DECIDED_AT)
              if line.id == ORDER_LINE else line for line in profile.lines]
     return dataclasses.replace(profile, lines=tuple(lines))
 
 
-def engine_for(reader: Callable, *, today: date):
+def engine_for(reader: Callable, *, today: date, classes: frozenset[str] | None = None):
     """O motor da Nice sobre o mundo de memória. ``reader(conversa, linhas)`` monta o leitor."""
     from conversational_commerce.contracts import IdentityEvidence
     from conversational_commerce.engine import Engine, Ports
@@ -253,7 +254,7 @@ def engine_for(reader: Callable, *, today: date):
     def subject_of(ctx, event):
         return Subject(subject_ref=SUBJECT, identity_evidence=(evidence,), cart_ref=CART)
 
-    engine = Engine(ports, _profile(), rules=NiceRules(), subject_of=subject_of,
+    engine = Engine(ports, _profile(classes), rules=NiceRules(), subject_of=subject_of,
                     house_templates=nice_templates(), formatters=nice_formatters(resolve_address=_address_of(world)))
     return engine, world
 
@@ -281,8 +282,8 @@ def _conferir(cartao: Cartao, world, today: date) -> list[str]:
 
 def rodar(reader_for: Callable, *, today: date, max_calls: int, max_usd: float, model: str = "",
           only: str = "", classes: frozenset[str] | None = None) -> tuple[list[Placar], dict]:
-    """Os cartões pelo motor. ``classes``: as classes ligadas que o juiz considera (todas, sem ela), para
-    ensaiar a config da loja ("informar" e "pedido", sem "encaminhar")."""
+    """Os cartões pelo motor. ``classes``: as classes ligadas no perfil (todas, sem ela), para ensaiar a config da
+    loja ("informar" e "pedido", sem "encaminhar")."""
     from .eval_battery import leitura_do_cardapio
 
     with leitura_do_cardapio():
@@ -297,8 +298,6 @@ def _rodar(reader_for: Callable, *, today: date, max_calls: int, max_usd: float,
 
     from shopman.shop import ai_governor
 
-    from .turn_framework import ACTION_CLASSES, judge, nice_templates
-
     totais = {"chamadas": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "interrompido": "", "erros": []}
     placares: list[Placar] = []
     for cartao in CARTOES:
@@ -311,7 +310,7 @@ def _rodar(reader_for: Callable, *, today: date, max_calls: int, max_usd: float,
             leitores.append(leitor)
             return leitor
 
-        engine, world = engine_for(reader, today=today)
+        engine, world = engine_for(reader, today=today, classes=classes)
         leitor = leitores[0]
         ctx = TrustedContext(tenant=engine.profile.tenant, environment="live", subject=SUBJECT)
         turnos: list[Turno] = []
@@ -350,13 +349,11 @@ def _rodar(reader_for: Callable, *, today: date, max_calls: int, max_usd: float,
                 resposta = "(sem resposta do motor)"
             bloqueios = {c.move: list(c.blocked_by) for c in (result.decision.candidates if result.decision else ())
                          if c.blocked_by and c.move not in result.chosen_moves}
-            # O mesmo juiz do turno vivo: com as classes ligadas, o turno sai pelo motor só se todo
-            # molde usado tem a frase da Nice. Senão, no ar, ele sairia pelo caminho de hoje.
-            veredito = judge(result, enabled=frozenset(ACTION_CLASSES) if classes is None else classes,
-                             approved=frozenset(nice_templates()))
+            # No ar, o turno em que o motor não disse nada vai para a equipe (``service.run_turn``, O7).
+            equipe = "" if result.text else (result.outcome or "sem resposta")
             turnos.append(Turno(fala, resposta, list(result.chosen_moves), atos,
                                 understanding.reader.name if understanding else "-", ms, leitor.last_error,
-                                bloqueios, "" if veredito.eligible else veredito.reason))
+                                bloqueios, equipe))
         erros = _conferir(cartao, world, today) if not totais["interrompido"] else ["não rodou inteiro"]
         placares.append(Placar(cartao, not erros, erros, turnos))
         if totais["interrompido"]:
@@ -381,8 +378,8 @@ def relatorio(placares: list[Placar], totais: dict) -> str:
             linhas.append("  Nice: " + turno.resposta.replace("\n", "\n        "))
             linhas.append(f"    leitura ({turno.leitor}, {turno.ms:.0f} ms): {atos or '-'}")
             linhas.append(f"    movimentos: {', '.join(turno.movimentos) or '-'}")
-            if turno.caminho_de_hoje:
-                linhas.append(f"    no ar: sairia pelo caminho de hoje ({turno.caminho_de_hoje})")
+            if turno.equipe:
+                linhas.append(f"    no ar: a equipe assume ({turno.equipe})")
             for movimento, motivos in turno.bloqueios.items():
                 linhas.append(f"    bloqueado: {movimento} ({', '.join(motivos)})")
             if turno.erro:

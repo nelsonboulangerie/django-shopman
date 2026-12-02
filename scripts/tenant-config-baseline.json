@@ -14,7 +14,7 @@
     "JEV"
   ],
   "totals": {
-    "settings": 309,
+    "settings": 307,
     "env": 24,
     "settings_env": 170
   },
@@ -486,14 +486,11 @@
     "shopman/storefront/checks.py": {
       "settings": 2
     },
-    "shopman/storefront/concierge/dialogue.py": {
+    "shopman/storefront/concierge/answer_reading.py": {
       "settings": 1
     },
     "shopman/storefront/concierge/intent_pilot.py": {
       "settings": 1
-    },
-    "shopman/storefront/concierge/reply_eval.py": {
-      "settings": 2
     },
     "shopman/storefront/concierge/service.py": {
       "settings": 1

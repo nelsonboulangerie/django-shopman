@@ -70,7 +70,9 @@ const profiles = {
   },
   // A venda do PDV abre sem conexão (`offlineShellPaths`, WP-PDV-SEM-CONEXAO §8).
   pos: { ...operatorProfile('pos'), offlineShell: ['/'] },
-  hub: operatorProfile('hub'),
+  // Desde a virada o hub serve o manifesto da instalação única (Nelson · Shopman), com os
+  // ícones da suíte: sobe junto com OPERATOR_SUITE_ICON_VERSION do operator-kit.
+  hub: { ...operatorProfile('hub'), suiteManifest: true },
   orders: operatorProfile('orders'),
   // Kiosks giram livres (tablets); quem trava é o operador, no rail (useOrientationLock).
   kds: operatorProfile('kds', { display: 'fullscreen', shortcuts: false }),
@@ -224,7 +226,8 @@ try {
   }
   // Sobe junto com a forma/desenho dos ícones (operator-kit/PWA_ICONS.md).
   const assetVersion = profile.storefront ? '7' : profile.publicStatus ? '2' : '3'
-  check(manifest.icons.every(icon => new URL(icon.src, baseUrl).searchParams.get('v') === assetVersion), `ícones do manifesto usam cache-busting v=${assetVersion}`)
+  const manifestIconVersion = profile.suiteManifest ? '1' : assetVersion
+  check(manifest.icons.every(icon => new URL(icon.src, baseUrl).searchParams.get('v') === manifestIconVersion), `ícones do manifesto usam cache-busting v=${manifestIconVersion}`)
   check(manifest.icons.some(icon => icon.purpose === 'maskable'), 'manifesto declara ícone maskable')
   if (profile.storefront) {
     const macResponse = await fetch(`${baseUrl}${profile.manifestUrl}`, {
@@ -250,7 +253,8 @@ try {
     check(manifest.background_color === (profile.identity.dark ? identity.canvas.dark : identity.canvas.light),
       'tela de abertura usa o fundo do tema do operador')
     // Sem casa configurada o BFF devolve só o rótulo; com ela, `"<casa> · <rótulo>"`.
-    check(manifest.name.endsWith(profile.identity.label) && manifest.short_name === profile.identity.label,
+    // A suíte leva o nome inteiro também no curto (dono, 01/12/2026): é o que o telefone propõe.
+    check(manifest.name.endsWith(profile.identity.label) && manifest.short_name === (profile.suiteManifest ? manifest.name : profile.identity.label),
       `manifesto se chama pelo rótulo canônico ("${profile.identity.label}")`)
     check(!/\s[-–—|]\s/.test(manifest.name), 'nome do app não tem hífen, meia-risca, travessão nem barra')
     check(manifest.description === profile.identity.description, 'descrição vem da identidade canônica')

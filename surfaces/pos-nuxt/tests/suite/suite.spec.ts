@@ -26,27 +26,29 @@ async function manifestOf(page: Page, path: string) {
   return JSON.parse(answer.text) as Record<string, unknown> & { icons: Array<{ src: string; sizes: string; purpose: string }> };
 }
 
-test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
-  test("a raiz abre a Central; /pdv sem barra chega ao PDV", async ({ page }) => {
+test.describe("Nelson · Shopman: a tela inicial e o PDV numa origem", () => {
+  test("a raiz é a tela inicial, sem redirecionamento; /pdv sem barra chega ao PDV", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveURL(/\/central\/$/);
+    await expect(page).toHaveURL(`http://sistema.localhost:${port}/`);
     await expect(page.getByText("PDV", { exact: true }).first()).toBeVisible();
     await page.goto("/pdv");
     await expect(page).toHaveURL(/\/pdv\/$/);
   });
 
-  test("um manifesto só: Central e PDV servem o mesmo app instalado, com o ✦", async ({ page }) => {
-    await page.goto("/central/");
-    const hub = await manifestOf(page, "/central/manifest.webmanifest");
+  test("um manifesto só: a tela inicial e o PDV servem o mesmo app instalado, com o ✦", async ({ page }) => {
+    await page.goto("/");
+    const hub = await manifestOf(page, "/manifest.webmanifest");
     const pos = await manifestOf(page, "/pdv/manifest.webmanifest");
     for (const manifest of [hub, pos]) {
       expect(manifest).toMatchObject({ id: "/", scope: "/", start_url: "/?source=pwa", theme_color: "#34373B" });
       expect(String(manifest.name)).toMatch(/Shopman$/);
       expect(manifest.short_name).toBe(manifest.name);
     }
-    expect(pos).toEqual(hub);
+    // Os atalhos são só da tela inicial: é o manifesto dela que o navegador relê.
+    expect({ ...pos, shortcuts: undefined }).toEqual({ ...hub, shortcuts: undefined });
+    expect(pos.shortcuts).toEqual([]);
     // Ícones relativos ao manifesto: cada app serve a cópia sob o próprio caminho.
-    for (const [base, manifest] of [["/central/", hub], ["/pdv/", pos]] as const) {
+    for (const [base, manifest] of [["/", hub], ["/pdv/", pos]] as const) {
       for (const icon of manifest.icons) {
         const answer = await inPage(page, new URL(icon.src, `http://sistema.localhost:${port}${base}`).toString());
         expect(answer.ok, `${base}${icon.src}`).toBe(true);
@@ -62,65 +64,76 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
     expect((await inPage(page, favicon!)).text).toContain("#A95032");
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/pdv/manifest.webmanifest");
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/pdv/suite/apple-touch-icon-180x180.png?v=1");
-    await page.goto("/central/");
-    expect(await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute("href")).toBe("/central/favicon.svg?v=2");
+    await page.goto("/");
+    const home = await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute("href");
+    expect(home).toBe("/favicon.svg?v=2");
+    expect((await inPage(page, home!)).text).toContain("#34373B");
   });
 
-  test("service workers: um por app, no escopo do próprio caminho, nenhum na raiz", async ({ page }) => {
-    await page.goto("/central/");
-    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistrations()).length >= 1, null, { timeout: 15_000 });
+  test("service workers: um por app, no escopo do próprio caminho; o da tela inicial na raiz", async ({ page }) => {
+    await page.goto("/");
+    await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     await page.goto("/pdv/");
-    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistrations()).length >= 2, null, { timeout: 15_000 });
+    await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
     const scopes = await page.evaluate(async () =>
       (await navigator.serviceWorker.getRegistrations()).map((registration) => new URL(registration.scope).pathname).sort());
-    expect(scopes).toEqual(["/central/", "/pdv/"]);
+    // O escopo mais longo vence: no /pdv/ quem responde é o service worker do PDV.
+    expect(scopes).toEqual(["/", "/pdv/"]);
   });
 
-  test("a Central lança o PDV na mesma janela e a mesma origem guarda os cookies", async ({ page, context }) => {
-    await page.goto("/central/");
-    // O Django diz o subdomínio (`http://pdv.localhost`); dentro da suíte o tile leva ao
-    // caminho do PDV no MESMO hostname. Antes, o dono saía da suíte por aqui (01/12/2026).
+  test("a tela inicial, ao ativar, não apaga o precache do PDV (escopo da raiz contém o /pdv/)", async ({ page }) => {
+    // Ordem do ar: o PDV já guardou a tela sem conexão, e a tela inicial (escopo `/`)
+    // instala ou atualiza depois. A limpeza do workbox apagaria o precache de `…/pdv/`.
+    const pdvCache = `workbox-precache-v2-http://sistema.localhost:${port}/pdv/`;
+    // `active` aparece já em "activating"; a limpeza roda no `activate` e acaba antes de
+    // "activated". (Poll pelo `evaluate`: o `waitForFunction` com função async recebe uma
+    // Promise, que é verdadeira, e não espera nada.)
+    const activated = (path: string) => expect.poll(() => page.evaluate(async (scopePath) => {
+      const registration = (await navigator.serviceWorker.getRegistrations()).find((r) => new URL(r.scope).pathname === scopePath);
+      return registration?.active?.state || null;
+    }, path), { timeout: 15_000 }).toBe("activated");
+    await page.goto("/pdv/");
+    await activated("/pdv/");
+    await expect.poll(() => page.evaluate(() => caches.keys()), { timeout: 10_000 }).toContain(pdvCache);
+    await page.goto("/");
+    await activated("/");
+    expect(await page.evaluate(() => caches.keys())).toContain(pdvCache);
+  });
+
+  test("a tela inicial lança o PDV na mesma janela e a mesma origem guarda os cookies", async ({ page, context }) => {
+    await page.goto("/");
+    // O Django diz o caminho do PDV no MESMO hostname (o spec da virada). Antes, com os
+    // subdomínios, o dono saía da suíte por aqui (01/12/2026).
     const tile = page.locator("a[data-hub-app-link]").first();
-    await expect(tile).toHaveAttribute("href", `//sistema.localhost:${port}/pdv/`);
+    await expect(tile).toHaveAttribute("href", `http://sistema.localhost:${port}/pdv/`);
     await expect(tile).toBeVisible();
     const pages = context.pages().length;
     await tile.click();
     await expect(page).toHaveURL(`http://sistema.localhost:${port}/pdv/`);
     expect(context.pages().length).toBe(pages);
-    // O cookie do operador gravado na Central (caminho `/`) é o mesmo que o PDV recebe.
+    // O cookie do operador gravado na tela inicial (caminho `/`) é o mesmo que o PDV recebe.
     const cookies = await context.cookies(`http://sistema.localhost:${port}/pdv/`);
     expect(cookies.filter((cookie) => cookie.name.startsWith("shopman_operator_") && cookie.path === "/").length).toBeGreaterThan(0);
   });
 
-  test("voltar à Central pelo PDV fica na suíte: nenhum link para o subdomínio da Central", async ({ page, context }) => {
-    // O caminho do dono no ar: no PDV, o selo abre o trocador, e dali a Central. Antes,
-    // esse link era `central.boulangerie.com.br`, e o telefone propunha "Nelson · Central".
+  test("voltar à tela inicial pelo PDV fica na suíte", async ({ page, context }) => {
+    // O caminho do dono no ar: no PDV, o selo abre o trocador, e dali o Shopman (a tela
+    // inicial). Antes, com os subdomínios, esse link era `central.`.
     await context.addCookies([{ name: "pos_e2e", value: "offline-sale", url: `http://sistema.localhost:${port}/` }]);
     await page.goto("/pdv/");
     // Computador: o selo do rail; telefone: o selo compacto do topo. Os dois abrem o trocador.
     await page.locator('[aria-haspopup="dialog"][aria-label*="trocar de seção ou de app"], [data-compact-seal]').filter({ visible: true }).first().click();
-    const back = page.locator('[data-switcher-app="hub"]');
-    await expect(back).toHaveAttribute("href", `//sistema.localhost:${port}/central/`);
-    await expect(page.locator('a[href*="central.localhost"]')).toHaveCount(0);
+    // A tela inicial não é um app entre os outros: não está em "Outros apps".
+    await expect(page.locator('[data-switcher-app="hub"]')).toHaveCount(0);
+    const back = page.locator("[data-switcher-home]");
+    await expect(back).toHaveAttribute("href", `http://sistema.localhost:${port}/`);
     await back.click();
-    await expect(page).toHaveURL(`http://sistema.localhost:${port}/central/`);
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/central/manifest.webmanifest");
-    expect((await manifestOf(page, "/central/manifest.webmanifest")).id).toBe("/");
-  });
-
-  test("subdomínio antigo segue igual: o PDV de hoje, na raiz, com o manifesto e os links dele", async ({ page }) => {
-    await page.goto(`http://pdv.localhost:${port}/`);
+    await expect(page).toHaveURL(`http://sistema.localhost:${port}/`);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-    const manifest = await manifestOf(page, `http://pdv.localhost:${port}/manifest.webmanifest`);
-    expect(String(manifest.name)).toMatch(/PDV$/);
-    const favicon = await inPage(page, `http://pdv.localhost:${port}/favicon.svg?v=2`);
-    expect(favicon.ok).toBe(true);
-    expect(favicon.text).toContain("#A95032");
-    // Fora da suíte, a volta à Central é o subdomínio de sempre.
-    await expect(page.locator(`a[href="//sistema.localhost:${port}/central/"]`)).toHaveCount(0);
+    expect((await manifestOf(page, "/manifest.webmanifest")).id).toBe("/");
   });
 
-  test("venda com a Central no meio e a rede caindo: fecha guardada e envia uma vez na volta", async ({ page, context }, info) => {
+  test("venda com a tela inicial no meio e a rede caindo: fecha guardada e envia uma vez na volta", async ({ page, context }, info) => {
     // O roteiro de toques da venda é o do balcão (desktop), o mesmo do `offline-sale.spec`;
     // no telefone o pagamento abre por outro caminho e o ensaio físico cobre (#3797).
     test.skip(info.project.name !== "chromium-desktop", "roteiro de toques do balcão");
@@ -131,8 +144,8 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
     await page.getByRole("button", { name: /Croissant R\$ 11,50/ }).first().click();
     await expect(page.getByRole("button", { name: /Pagamento/ })).toBeEnabled();
 
-    // Visita a Central e volta ao PDV, como o operador faria pelo seletor de apps.
-    await page.goto("/central/");
+    // Visita a tela inicial e volta ao PDV, como o operador faria pelo seletor de apps.
+    await page.goto("/");
     await page.goBack();
     await expect(page).toHaveURL(/\/pdv\//);
     await page.getByText("#15", { exact: true }).last().click();
@@ -156,7 +169,7 @@ test.describe("Nelson · Shopman: Central e PDV numa origem", () => {
   });
 
   test("inventário do armazenamento compartilhado (informativo, para o ADR-052 §3)", async ({ page }, info) => {
-    await page.goto("/central/");
+    await page.goto("/");
     await page.goto("/pdv/");
     const storage = await page.evaluate(async () => ({
       local: Object.keys(localStorage).sort(),

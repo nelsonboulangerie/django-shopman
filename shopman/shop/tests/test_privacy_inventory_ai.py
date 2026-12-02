@@ -13,8 +13,6 @@ código de fato monta (a segunda metade: montar o pedido real e conferir).
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 from shopman.shop.models import AIConnection, AIProtocol, Shop
@@ -307,18 +305,16 @@ def _jev_recebe(fala):
 
 
 def _leitura_recebe(fala, nota=""):
-    from shopman.storefront.concierge import intents
+    """O que a leitura do motor (``model_reader``) manda à IA: o texto pelo redator, no pedido de verdade.
 
-    pedidos = []
+    A leitura do motor não leva nota de estado com o pedido (só códigos e referências, ADR-051): ``nota`` fica
+    para o contrato dizer que ela não vaza nem se viesse.
+    """
+    from shopman.shop.models import Conversation
+    from shopman.storefront.concierge import model_reader
 
-    class Mensagens:
-        def create(self, **pedido):
-            pedidos.append(pedido)
-            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text='{"acts": []}')])
-
-    intents.read_with_model(fala, memory_note=nota, client=SimpleNamespace(messages=Mensagens()))
-    assert pedidos
-    return str(pedidos[0]["messages"])
+    redacted = model_reader.reading_text(Conversation(channel_ref="whatsapp"), fala)
+    return str(model_reader.build_request(redacted, allowed=("ask_item", "change_quantity"))["messages"])
 
 
 def _sem(trechos, enviado, quem):

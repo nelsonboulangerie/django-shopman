@@ -34,7 +34,7 @@ export interface HubTodayLine {
   key: "store" | "cash" | "next_day" | string;
   text: string;
   /** `positive` leva o ponto verde; `neutral`, nenhum. */
-  tone: "positive" | "neutral" | string;
+  tone: "positive" | "off" | "neutral" | string;
 }
 
 /** Um item de "Precisa de você" (a seção da barra lateral), com o gesto que o abre no app. */

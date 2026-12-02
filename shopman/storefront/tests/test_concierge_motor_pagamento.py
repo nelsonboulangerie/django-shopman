@@ -184,11 +184,11 @@ def test_a_method_the_house_does_not_know_never_leaks():
 
 
 def test_the_profile_turns_set_payment_on_with_the_order(db):
-    from shopman.storefront.concierge import profile, turn_framework
+    from shopman.storefront.concierge import profile
 
     assert "set_payment" in profile.ORDER_MOVES
     assert profile.LEVEL_OF_MOVE["set_payment"] == "A2"
-    assert turn_framework.CLASS_OF_MOVE["set_payment"] == "order"
+    assert profile.CLASS_OF_MOVE["set_payment"] == "order"
 
 
 def test_cash_is_said_with_today_no_cash_phrase_and_the_options(db):

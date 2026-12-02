@@ -21,7 +21,7 @@ CROISSANT = {"sku": "CROISSANT", "name": "Croissant", "can_order": True}
 
 
 class FakeAI:
-    """A IA da rota ``intents``: lê "croissant" com a quantidade, o dia e a hora da fala."""
+    """A IA da rota de leitura (``purpose="intents"``): lê "croissant" com a quantidade, o dia e a hora da fala."""
 
     def __init__(self, error=None):
         self.error, self.calls = error, 0
@@ -182,7 +182,7 @@ class ContextAI:
 def context_house(house, monkeypatch):
     """O leitor com o Jev ligado: ele lê "vou buscar às 16h" como o horário da loja (o ensaio no ar de 24/11)."""
     from shopman.shop.ai import FittedClient
-    from shopman.storefront.concierge import intents, triage
+    from shopman.storefront.concierge import local_reader, triage
 
     ai = ContextAI()
     metered = FittedClient(ai, frozenset(), purpose="intents", connection_ref="eval-test", default_model="deepseek-flash")
@@ -190,7 +190,8 @@ def context_house(house, monkeypatch):
     monkeypatch.setattr(triage, "jev_enabled", lambda: True)
     monkeypatch.setattr(triage, "classify_with_jev",
                         lambda text, **k: {"intent": "hours_delivery", "scores": {}} if "buscar" in text else None)
-    monkeypatch.setattr(intents, "gate", lambda t, **k: intents.GateDecision(True, "jev_certain", "hours_delivery"))
+    monkeypatch.setattr(local_reader, "gate",
+                        lambda t, **k: local_reader.GateDecision(True, "jev_certain", "hours_delivery"))
     return ai
 
 

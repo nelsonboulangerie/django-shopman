@@ -54,10 +54,10 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
  * O `href` é de um app DA CASA (o mesmo host, ou um irmão sob o mesmo domínio), e não
  * um site de fora (Portal do iFood, ManyChat, Google, WhatsApp, a loja do cliente)?
  *
- * Os apps de operador são subdomínios do domínio da loja (`surfaces/registry.json`,
- * `subdomain`: `pdv.` → `pdv.boulangerie.com.br`; no local, `pdv.boulangerie`), e em
- * dev mudam só de porta no mesmo host. Então: mesmo host é da casa; host sob o mesmo
- * domínio-pai do app atual também. Relativo ou inválido conta como da casa (não vira
+ * Os apps de operador moram num hostname só do domínio da loja (`sistema.<zona>/<caminho>`,
+ * ADR-052), os irmãos da casa (`admin.`, `api.`) sob o mesmo domínio-pai, e em dev
+ * os apps mudam só de porta no mesmo host. Então: mesmo host é da casa; host sob o
+ * mesmo domínio-pai do app atual também. Relativo ou inválido conta como da casa (não vira
  * navegação para fora).
  */
 export function houseHref(href: string, currentOrigin: string): boolean {
@@ -97,56 +97,4 @@ export function crossAppLinkAttrs(options: {
   if (sameOrigin(options.href, options.currentOrigin)) return SAME_WINDOW;
   if (!houseHref(options.href, options.currentOrigin)) return EXTERNAL_LINK_ATTRS;
   return options.installed ? OTHER_APP_WINDOW : SAME_WINDOW;
-}
-
-
-
-/**
- * Na suíte (ADR-052), os apps montados no hostname único têm, além do caminho dele, o
- * subdomínio de sempre: o Django e o spec seguem dizendo `https://pdv.boulangerie.com.br`.
- * Seguir esse endereço de dentro da suíte é SAIR dela: o operador cai no app antigo, com
- * o manifesto antigo, e "Adicionar à Tela de Início" propõe "Nelson · Central" (medido
- * no ar em 01/12/2026). O mapa `host → caminho` vem do roteador, que monta a suíte; quem
- * não está nele (Gestor, Cozinha…) segue no subdomínio.
- */
-export type OperatorSuiteLinks = Readonly<Record<string, string>>;
-
-/** O mapa do roteador: JSON em texto (env) ou objeto (o Nuxt já o leu); lixo vira vazio. */
-export function parseSuiteLinks(raw: unknown): OperatorSuiteLinks {
-  let value = raw;
-  if (typeof value === "string") {
-    if (!value.trim()) return {};
-    try {
-      value = JSON.parse(value);
-    } catch {
-      return {};
-    }
-  }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const links: Record<string, string> = {};
-  for (const [host, path] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof path === "string" && /^\/[a-z][a-z0-9-]*\/$/.test(path)) links[host.toLowerCase()] = path;
-  }
-  return links;
-}
-
-/**
- * O endereço de `href` DENTRO da suíte: `https://pdv.boulangerie.com.br/session` vira
- * `//sistema.boulangerie.com.br/pdv/session` (`here` é o host da página). Sem esquema de
- * propósito: o servidor e o navegador escrevem o mesmo `href` (o servidor, atrás do
- * proxy, não sabe se é https), e o `NuxtLink` trata `//` como link de fora, recarregando
- * a página no OUTRO app em vez de procurar a rota no app atual. Relativo, inválido ou de
- * app fora do mapa volta como veio.
- */
-export function suiteHref(href: string, links: OperatorSuiteLinks, here: string): string {
-  if (!href || !/^https?:\/\//i.test(href)) return href;
-  let target: URL;
-  try {
-    target = new URL(href);
-  } catch {
-    return href;
-  }
-  const path = links[target.hostname.toLowerCase()];
-  if (!path || !here) return href;
-  return `//${here}${path}${target.pathname.replace(/^\//, "")}${target.search}${target.hash}`;
 }

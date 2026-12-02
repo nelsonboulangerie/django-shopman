@@ -1,23 +1,13 @@
-"""Placar da resposta às perguntas frequentes: a FAQ direta contra a IA a partir das FAQs (WP-18).
+"""Placar da resposta às perguntas frequentes pelo motor da Nice (O5; o caminho antigo saiu no O7, D-045).
 
-Pedido do dono (20/11/2026): "podemos inclusive dar uma chance à IA para responder mesmo as
-perguntas frequentes, diretamente baseada nas nossas FAQs ... Vale o teste e comparar".
+A fala vai ao motor: o leitor dá os atos (``ask_info`` com o assunto, ``ask_hours``), a porta de
+conhecimento do Shopman devolve a pergunta frequente publicada, e o molde ``inform.faq`` cita o texto
+dela, inteiro; o horário sai do relógio da casa. Ninguém redige. Sem ``--paid``, a leitura é a do caso
+(``reading`` do golden), e nada chama a IA; com ``--paid``, o leitor de verdade (``NiceReader``) lê a fala.
 
-- **Braço A (``faq``)**: a resposta de hoje, a pergunta frequente que melhor casa com a fala
-  (a mesma busca da Concierge), servida como está.
-- **Braço B (``model``)**: a IA compõe a resposta usando SÓ as perguntas frequentes
-  publicadas, citando quais usou. Sem pergunta frequente que cubra, ela diz que vai
-  verificar e não inventa (a Concierge nunca afirma falso).
-- **Braço C (``engine``)**, o da reconstrução (O5): a fala pelo motor da Nice. O leitor dá os
-  atos (``ask_info`` com o assunto, ``ask_hours``), a porta de conhecimento do Shopman devolve a
-  pergunta frequente publicada e o molde ``inform.faq`` cita o texto dela, inteiro; o horário sai
-  do relógio da casa. Ninguém redige: nem ``answer_with_model``, nem a Nice. Sem ``--paid``, a
-  leitura é a do caso (``reading`` do golden), e nada chama a IA; com ``--paid``, o leitor de
-  verdade (``NiceReader``) lê a fala.
-
-O verificador é sem modelo: toda referência citada existe; todo número, hora, data e valor
-da resposta aparece nas respostas citadas; responder sem citar é invenção. Uma invenção
-reprova o braço. Ninguém julga o tom por código: o placar imprime as respostas para leitura.
+O placar confere as referências: cada parte da pergunta coberta pela pergunta frequente publicada que
+a responde, nada além disso, e o que se espera ver dito (``mentions``). Ninguém julga o tom por código:
+o placar imprime as respostas para leitura.
 """
 
 from __future__ import annotations
@@ -26,23 +16,28 @@ import json
 import logging
 import pathlib
 import time
+import unicodedata
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
 
-from .faq_answer import (  # noqa: E402,F401  (o motor mora em faq_answer; o placar o reexporta)
-    MAX_TOKENS,
-    Answer,
-    _fold,
-    answer_with_model,
-    build_request,
-    cited_verbatim,
-    held_by_jev,
-    inventions,
-)
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", str(text or "").casefold())
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
+
+
+@dataclass
+class Answer:
+    refs: list[str]
+    text: str = ""
+    uncovered: str = ""
+    error: str = ""
+    cost_usd: float | None = 0.0
+    ms: float = 0.0
+
 
 GOLDEN_FAQ_PATH = pathlib.Path(__file__).with_name("golden_faq.json")
-ARMS = ("faq", "model", "engine")
 READ_TIMEOUT_S = 20.0
 
 
@@ -60,7 +55,6 @@ class Scored:
     exact: bool
     covered: bool
     extra: list[str]
-    invented: list[str]
     #: O texto diz o que a pergunta pede (``mentions`` do caso)? ``None``: o caso não diz.
     says: bool | None = None
 
@@ -72,16 +66,12 @@ class Report:
     drafts: bool = False
     live_refs: list[str] = field(default_factory=list)
     rows: list[Scored] = field(default_factory=list)
-    stopped: str = ""
-    #: Com ``jev_check``: os casos em que o Jev reprovou a resposta da IA (e valeu o texto das FAQs citadas).
-    jev_held: list[str] | None = None
 
     def render(self, *, show: int = 30) -> str:
         total = len(self.rows)
         exact = sum(r.exact for r in self.rows)
         covered = sum(r.covered for r in self.rows)
         extra = sum(bool(r.extra) for r in self.rows)
-        invented = [r for r in self.rows if r.invented]
         none_cases = [r for r in self.rows if not any(r.expected)]
         verified = sum(not r.answer.refs for r in none_cases)
         lines = [
@@ -93,7 +83,6 @@ class Report:
             f"  Pergunta coberta por inteiro                           {covered}/{total}",
             f"  Texto vizinho (FAQ que não responde a pergunta)        {extra}",
             f"  Sem FAQ que cubra: disse que vai verificar             {verified}/{len(none_cases)}",
-            f"  INVENÇÃO (reprova o braço)                             {len(invented)}",
         ]
         timed = sorted(r.answer.ms for r in self.rows if r.answer.ms)
         if timed:
@@ -101,19 +90,11 @@ class Report:
             lines.append(f"  Tempo da resposta: p50 {timed[len(timed) // 2]:.0f} ms, p95 {p95:.0f} ms")
         errors = [r for r in self.rows if r.answer.error]
         if errors:
-            lines.append("  Falhas (a resposta caiu na FAQ direta): " + ", ".join(sorted({r.answer.error for r in errors})))
+            lines.append("  Falhas: " + ", ".join(sorted({r.answer.error for r in errors})))
         judged = [r for r in self.rows if r.says is not None]
         if judged:
             lines.append(f"  O texto diz o que foi perguntado (palavras do caso)     {sum(r.says for r in judged)}/{len(judged)}"
                          + "".join(f"\n    não disse: {r.case['ref']}" for r in judged if not r.says))
-        if self.jev_held is not None:
-            lines.append(f"  Conferência do Jev: reprovou {len(self.jev_held)} (valeu o texto das FAQs citadas; sem citação, a direta)"
-                         + (f": {', '.join(self.jev_held)}" if self.jev_held else ""))
-        if self.stopped:
-            lines.append(f"  ⚠ {self.stopped}")
-        if invented:
-            lines.append("Invenções:")
-            lines += [f"  {r.case['ref']}: {', '.join(r.invented)}" for r in invented]
         misses = [r for r in self.rows if not r.exact]
         if misses:
             lines.append(f"Erros ({len(misses)}):")
@@ -145,22 +126,6 @@ def live_faq(channel_ref: str, *, include_drafts: bool = False) -> list:
             if entry.question.strip() and entry.answer.strip()
         ]
     return items
-
-
-def answer_direct(text: str, *, channel_ref: str, faqs: list) -> Answer:
-    """Braço A: a pergunta frequente que melhor casa, servida como está (a busca de hoje)."""
-    from shopman.shop.models import Shop
-    from shopman.storefront.presentation.public_information import search_public_faq
-
-    from .tools import _public_search_terms
-
-    started = time.perf_counter()
-    query = " ".join(_public_search_terms(text))
-    found = search_public_faq(query, channel_ref=channel_ref, shop=Shop.load(), limit=1, items=faqs) if query else ()
-    elapsed = (time.perf_counter() - started) * 1000
-    if not found:
-        return Answer(refs=[], ms=elapsed)
-    return Answer(refs=[found[0].ref], text=found[0].answer, ms=elapsed)
 
 
 CHANNEL_TENANT = "faq-eval"
@@ -249,7 +214,7 @@ def answer_by_engine(case: dict, *, channel_ref: str, faqs: list, reader=None) -
                   error=f"segurada: {held}" if held else "", ms=elapsed)
 
 
-def score(case: dict, answer: Answer, *, live: set, faqs: list, check_invention: bool) -> Scored:
+def score(case: dict, answer: Answer, *, live: set) -> Scored:
     # A FAQ que não está publicada agora não responde nada: o certo é verificar.
     expected = [set(part) & live for part in case["parts"]]
     got = set(answer.refs)
@@ -266,52 +231,25 @@ def score(case: dict, answer: Answer, *, live: set, faqs: list, check_invention:
     says = all(_fold(m) in _fold(answer.text) for m in mentions) if mentions else None
     return Scored(
         case=case, answer=answer, expected=expected, exact=exact, covered=covered, extra=extra,
-        invented=inventions(answer, faqs) if check_invention else [], says=says,
+        says=says,
     )
 
 
-def run(
-    cases: list[dict], *, arm: str, channel_ref: str, client=None, model: str = "", budget=None,
-    include_drafts: bool = False, jev_check: bool = False,
-) -> Report:
-    from . import metrics
-
+def run(cases: list[dict], *, channel_ref: str, client=None, model: str = "", include_drafts: bool = False) -> Report:
     faqs = live_faq(channel_ref, include_drafts=include_drafts)
-    live = {f.ref for f in faqs}
-    if arm == "engine":
-        # Pelo motor, o horário responde pelo relógio da casa, nunca por pergunta frequente: vale sempre.
-        live.add("hours")
-    report = Report(arm=arm, model=model, live_refs=sorted(live), drafts=include_drafts,
-                    jev_held=[] if jev_check and arm == "model" else None)
-    for index, case in enumerate(cases):
-        if budget is not None and (reason := budget.stop_reason(measured=index, total=len(cases))):
-            report.stopped = reason
-            break
-        if arm == "faq":
-            answer = answer_direct(case["text"], channel_ref=channel_ref, faqs=faqs)
-        elif arm == "engine":
-            reader = None
-            if client is not None:
-                from shopman.shop.models import Conversation
+    # Pelo motor, o horário responde pelo relógio da casa, nunca por pergunta frequente: vale sempre.
+    live = {f.ref for f in faqs} | {"hours"}
+    report = Report(arm="engine", model=model, live_refs=sorted(live), drafts=include_drafts)
+    reader = None
+    if client is not None:
+        from shopman.shop.models import Conversation
 
-                from .model_reader import NiceReader
+        from .model_reader import NiceReader
 
-                # A conversa de memória, sem sacola: o leitor lê sem gravar nada (como o ``concierge_eval``).
-                reader = NiceReader(client=client, model=model, conversation=Conversation(channel_ref=channel_ref),
-                                    lines_of=lambda _conversation: [])
-            answer = answer_by_engine(case, channel_ref=channel_ref, faqs=faqs, reader=reader)
-        else:
-            meter = metrics.TurnMeter()
-            answer = answer_with_model(case["text"], faqs=faqs, client=meter.wrap(client, "faq"), model=model)
-            usage = meter.as_usage()
-            answer.cost_usd = usage.get("cost_usd")
-            if budget is not None:
-                budget.charge(usage.get("cost_usd"))
-            if report.jev_held is not None and not answer.error and held_by_jev(answer, faqs):
-                # O caminho vivo (``intents._faq_by_model``): reprovada, vale o texto das FAQs
-                # que a IA citou; sem nenhuma citada, a FAQ direta.
-                report.jev_held.append(case["ref"])
-                verbatim = cited_verbatim(answer, faqs)
-                answer = verbatim if verbatim.refs else answer_direct(case["text"], channel_ref=channel_ref, faqs=faqs)
-        report.rows.append(score(case, answer, live=live, faqs=faqs, check_invention=arm == "model"))
+        # A conversa de memória, sem sacola: o leitor lê sem gravar nada (como o ``concierge_eval``).
+        reader = NiceReader(client=client, model=model, conversation=Conversation(channel_ref=channel_ref),
+                            lines_of=lambda _conversation: [])
+    for case in cases:
+        answer = answer_by_engine(case, channel_ref=channel_ref, faqs=faqs, reader=reader)
+        report.rows.append(score(case, answer, live=live))
     return report

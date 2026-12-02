@@ -75,7 +75,7 @@ TEAM_CODES = frozenset({
 
 
 def _fold(text: str) -> str:
-    from .dialogue import _fold as fold
+    from .answer_reading import _fold as fold
 
     return " ".join(fold(text).split())
 
@@ -158,17 +158,17 @@ def _pickup_cue(folded: str) -> bool:
 
 
 def _item_said(folded: str, options: list) -> tuple[str, int]:
-    from . import dialogue
+    from . import answer_reading
 
-    tokens = dialogue.words(folded)
+    tokens = answer_reading.words(folded)
     if options:
-        pick = dialogue.selection(tokens, len(options))
+        pick = answer_reading.selection(tokens, len(options))
         if pick:
             return str(options[pick - 1].get("name") or ""), 0
     match = _REMOVE_RE.search(folded)
     rest = folded[match.end():] if match else folded
     rest = _FROM_ORDER_RE.sub("", rest)
-    words = dialogue.words(rest)
+    words = answer_reading.words(rest)
     qty = 0
     kept = []
     for index, word in enumerate(words):
@@ -369,7 +369,7 @@ def _lines_without(order, request: Request, options: list) -> tuple[list | None,
     """``(lista final, None)`` para o ``order_edit.plan``, ou a pergunta/recusa."""
     from shopman.shop.services import order_edit
 
-    from . import dialogue, tools
+    from . import answer_reading, tools
 
     lines = order_edit.product_lines(order)
     choices = [{"n": index, "name": line["name"], "line_id": line["line_id"],
@@ -380,7 +380,7 @@ def _lines_without(order, request: Request, options: list) -> tuple[list | None,
     if request.item:
         picked = [choice for choice in choices if _fold(choice["name"]) == _fold(request.item)]
         if not picked:
-            picked = dialogue.named_options(dialogue.words(request.item), choices)
+            picked = answer_reading.named_options(answer_reading.words(request.item), choices)
     if not request.item or len(picked) > 1:
         return None, _ask(order, REMOVE_ITEM, tools.AMEND_ASK[REMOVE_ITEM].format(ref=order.ref, options=listing),
                               options=[{"n": c["n"], "name": c["name"]} for c in choices])
@@ -828,7 +828,7 @@ def handle(conversation, text: str, *, binding, channel_ref: str, memory, decisi
     depois o pedido de alteração. Qualquer outra fala desfaz o que estava no ar: um
     "confirmo" de outro assunto nunca altera pedido.
     """
-    from .intents import _cart_authorized
+    from .local_reader import _cart_authorized
 
     if conversation is None or not _cart_authorized(conversation):
         return None

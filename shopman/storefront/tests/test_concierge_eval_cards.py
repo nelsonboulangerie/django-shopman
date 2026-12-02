@@ -96,13 +96,7 @@ def _run(*args):
     return out.getvalue(), error
 
 
-def test_the_five_cards_run_through_the_engine_and_write_nothing(house, monkeypatch):
-    from shopman.storefront.concierge import turn_framework
-
-    # Um molde sem frase aprovada, de propósito: a limitação ganhou frase (#3408), e o placar continua tendo de
-    # marcar o turno que, no ar, sairia pelo caminho de hoje.
-    without = {k: v for k, v in turn_framework.NICE_TEMPLATE_COPY.items() if k != "inform_limitation.offer_team"}
-    monkeypatch.setattr(turn_framework, "NICE_TEMPLATE_COPY", without)
+def test_the_five_cards_run_through_the_engine_and_write_nothing(house):
     before = _rows()
     out, error = _run()
     after = _rows()
@@ -111,8 +105,18 @@ def test_the_five_cards_run_through_the_engine_and_write_nothing(house, monkeypa
     assert out.startswith("cartões: ") and out.count("\n[") == 5
     assert "Cliente: quero 2 croissants\n  Nice: Pronto, sua sacola ficou assim:" in out
     assert "Posso registrar?" in out and "movimentos: change_cart" in out
-    # O turno com frase que a Nice não aprovou (a limitação do pacote) é marcado: no ar, caminho de hoje.
-    assert "no ar: sairia pelo caminho de hoje (no_nice_template:inform_limitation.offer_team)" in out
+
+
+def test_the_scoreboard_marks_the_turn_that_goes_to_the_team_on_the_air():
+    """O turno em que o motor não fala é marcado: no ar, a conversa vai à equipe (``service.run_turn``, O7)."""
+    from shopman.storefront.concierge import eval_cards
+
+    cartao = eval_cards.Cartao("cartao-equipe", "o motor cala", ("oi",), pedido=False)
+    turno = eval_cards.Turno(fala="oi", resposta="", movimentos=[], atos=[], leitor="roteiro", ms=0,
+                             equipe="held")
+    out = eval_cards.relatorio([eval_cards.Placar(cartao, True, [], [turno])], {"chamadas": 0, "tokens_in": 0,
+                                                                                 "tokens_out": 0})
+    assert "    no ar: a equipe assume (held)" in out
 
 
 def test_a_card_that_fails_says_what_the_engine_still_lacks(house, monkeypatch):
@@ -135,9 +139,9 @@ def test_the_ensaio_profile_never_changes_the_live_profile(house):
 
     live = {line.id: line.state for line in build_profile(environment="live").lines}
     ensaio = {line.id: line.state for line in eval_cards._profile().lines}
-    assert live[eval_cards.ORDER_LINE] != "approved" and ensaio[eval_cards.ORDER_LINE] == "approved"
-    assert {k: v for k, v in live.items() if k != eval_cards.ORDER_LINE} == \
-        {k: v for k, v in ensaio.items() if k != eval_cards.ORDER_LINE}  # só a P08 muda, e só no ensaio
+    # A P08 já está aprovada no ar (DEV-2026-113, 02/12): o ensaio é o perfil do ar, linha por linha.
+    assert ensaio[eval_cards.ORDER_LINE] == "approved"
+    assert live == ensaio
 
 
 

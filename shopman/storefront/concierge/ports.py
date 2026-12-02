@@ -289,17 +289,17 @@ def _cart_fields(act, text: str) -> dict:
     como ele muda a sacola. Qual item é, e o resultado, o motor decide pela porta e pela sacola
     (``engine.reference``, O2). A regra local é a queda quando a IA cai: as palavras dela ficam aqui, na borda.
     """
-    from . import dialogue, order_closing
-    from .intents import _FULFILLMENT_WORDS, _ORDER_FILLER, _REMOVE_WORDS, _order_qty
+    from . import answer_reading, order_closing
+    from .local_reader import _FULFILLMENT_WORDS, _ORDER_FILLER, _REMOVE_WORDS, _order_qty
 
-    tokens = dialogue.words(act.span or text)
+    tokens = answer_reading.words(act.span or text)
     qty, relative = _order_qty(act)
     # "retirar" é tirar da sacola só sem dia, hora nem "para retirar" (WP-14, cartão 1).
     removing = bool(set(tokens) & _REMOVE_WORDS) and not order_closing.fulfillment_cue(act.span or text)
     mention = act.product or " ".join(
         token for token in tokens
         if token not in _ORDER_FILLER and token not in _FULFILLMENT_WORDS and token not in _REMOVE_WORDS
-        and token not in dialogue._NUMBER_WORDS and not any(ch.isdigit() for ch in token) and token != "mais")
+        and token not in answer_reading._NUMBER_WORDS and not any(ch.isdigit() for ch in token) and token != "mais")
     change = "remove_all" if removing else "add" if relative else "set"
     fields: dict = {"change": change}
     if mention.strip():
@@ -325,6 +325,18 @@ def _repayment_acts(text: str, allowed: set) -> list[dict]:
     return []
 
 
+#: As palavras da pergunta "tem X?" que não são o produto (a queda sem modelo; as palavras ficam na borda).
+_ASK_FILLER = frozenset({"tem", "teria", "voces", "vcs", "vc", "ainda", "hoje", "agora", "ha", "algum", "alguma",
+                         "existe", "vende", "vendem", "sai", "saiu"})
+
+
+def _item_fields(act, text: str) -> dict:
+    """O que o ``ask_item`` pede, como a regra local leu: só o trecho do produto ("tem pão francês?"). Qual item é,
+    o motor decide pela porta (``engine.reference``, O2), como na leitura pela IA."""
+    mention = " ".join(word for word in _cart_fields(act, text).get("mention", "").split() if word not in _ASK_FILLER)
+    return {"mention": mention} if mention else {}
+
+
 class LocalReader:
     """``ModelPort`` pelo leitor local por regra da Concierge: sem modelo, sem custo inventado."""
 
@@ -336,7 +348,7 @@ class LocalReader:
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import channel_acts
-        from .intents import local_acts
+        from .local_reader import local_acts
 
         if request.request.data_class == "personal":
             raise PortError("object_forbidden", "dado pessoal não vai ao leitor")
@@ -347,7 +359,8 @@ class LocalReader:
             name = ACT_MAP.get(act.act, "unknown")
             if allowed and name not in allowed:
                 name = "unknown"
-            fields = _cart_fields(act, text) if name == "change_quantity" else {}
+            fields = _cart_fields(act, text) if name == "change_quantity" else _item_fields(act, text) if (
+                name == "ask_item") else {}
             acts.append({"act": name, "fields": fields, "confidence": UNAVAILABLE})
         passage = [act for act in channel_acts(text) if not allowed or act["act"] in allowed]
         if passage:

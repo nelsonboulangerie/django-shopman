@@ -2,7 +2,7 @@
 
 **[INFERÊNCIA] Recomendo testar C em sombra. Alto acerto a baixo custo é viável se o modelo interpretar o pedido e o código vincular cada resposta ao fato vivo.**
 
-**[MEDIDO] A já resolve produtos e feriados. Ainda pode oferecer a próxima fornada sem pedido, comportamento que o placar recompensa.** [Execução](../../shopman/storefront/concierge/intents.py) · [Placar](../../shopman/storefront/concierge/conversation_eval.py).
+**[MEDIDO] A já resolve produtos e feriados. Ainda pode oferecer a próxima fornada sem pedido, comportamento que o placar recompensa.** Execução (`shopman/storefront/concierge/intents.py`, apagado no corte O7) · [Placar](../../shopman/storefront/concierge/conversation_eval.py).
 
 **[INFERÊNCIA] A casa decide uma vez que “baguete” significa Tradition por padrão. Outra grafia, uma variante em contexto ou um feriado cadastrado dispensam nova decisão do dono.**
 
@@ -16,7 +16,7 @@
 | IA por mensagem e latência² | **[INFERÊNCIA]** US$ 0,00044. Uma leitura Flash e uma conferência Jev. | **[INFERÊNCIA]** US$ 0,00216. Acrescenta uma redação Pro em série antes da conferência. | **[INFERÊNCIA]** US$ 0,00078 se 20% exigirem segunda leitura Pro. Nos demais, C mantém as chamadas de A. Escalar só quando outro trecho ou candidato puder desfazer a dúvida. |
 | Como distinguir acerto de coincidência | **[INFERÊNCIA]** Repetir bateria e cartões com uma família nova. | **[INFERÊNCIA]** Na FAQ e no replay, inverter aberto/fechado, trocar preços e omitir a segunda pergunta. Contar falhas aceitas. | **[INFERÊNCIA]** Nos mesmos casos, trocar só o contexto, a data ou o estoque. Exigir que apenas a parte correspondente mude. |
 
-**[MEDIDO]** ¹ Na revisão `9d3147b86`, `pytest -q shopman/storefront/tests/test_concierge_{baguete_contexto,bateria_paga_30_11,fora_de_venda,horario_vivo}.py` retornou `48 passed`. A FAQ já admite redação por IA. No teste local de `faq_answer.inventions`, “Domingo a loja está aberta” passou com a fonte “Domingo a loja está fechada”. Há ainda conferência pelo Jev quando disponível. No replay, `has_next_step("Indisponível.")` deu falso. Acrescentar “Volta amanhã.” deu verdadeiro. [FAQ](../../shopman/storefront/concierge/faq_answer.py) · [Placar](../../shopman/storefront/concierge/conversation_eval.py).
+**[MEDIDO]** ¹ Na revisão `9d3147b86`, `pytest -q shopman/storefront/tests/test_concierge_{baguete_contexto,bateria_paga_30_11,fora_de_venda,horario_vivo}.py` retornou `48 passed`. A FAQ já admite redação por IA. No teste local de `faq_answer.inventions`, “Domingo a loja está aberta” passou com a fonte “Domingo a loja está fechada”. Há ainda conferência pelo Jev quando disponível. No replay, `has_next_step("Indisponível.")` deu falso. Acrescentar “Volta amanhã.” deu verdadeiro. FAQ (`shopman/storefront/concierge/faq_answer.py`, apagado no corte O7) · [Placar](../../shopman/storefront/concierge/conversation_eval.py).
 
 **[INFERÊNCIA]** ² Cenário para uma consulta, com 1.000 tokens de entrada e 100 de saída por chamada Flash ou Pro, mais 500 tokens Jev por conferência. Valores de IA pela tabela do projeto, sem cache, repetição, FAQ adicional ou tarifa do canal. **[MEDIDO]** Em 20/11, porteiro e leitura Flash custaram US$ 0,00009 por mensagem, com p95 de 1,22 s e notas Jev gravadas. A latência total dos três caminhos ainda precisa ser medida. [Preços](../../shopman/shop/services/ai_pricing.py) · [Medidor](../../shopman/storefront/concierge/metrics.py) · [Ensaio](../reports/concierge-ensaio.md).
 

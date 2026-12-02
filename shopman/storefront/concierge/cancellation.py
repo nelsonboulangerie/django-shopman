@@ -81,12 +81,6 @@ def _copy(key: str, **values) -> str:
     return text.strip()
 
 
-def asks_to_cancel(text: str) -> bool:
-    from .handoff import classify_handoff_request
-
-    return classify_handoff_request(text) == "order_cancel"
-
-
 # ── O pedido ──────────────────────────────────────────────────────────
 
 
@@ -202,12 +196,6 @@ def answer_kind(text: str) -> str:
     if folded in _NO:
         return "no"
     return ""
-
-
-def is_pending_answer(conversation, text: str) -> bool:
-    """A fala responde à pergunta de cancelamento ainda válida."""
-    state = pending(conversation)
-    return bool(state and not _expired(state) and answer_kind(text))
 
 
 def _expired(state: dict) -> bool:

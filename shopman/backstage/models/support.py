@@ -205,7 +205,7 @@ class SupportMessage(models.Model):
     CHANNEL_WHATSAPP = "whatsapp"
     CHANNEL_EMAIL = "email"
     CHANNEL_CHOICES = [
-        (CHANNEL_HUB, "Central"),
+        (CHANNEL_HUB, "Shopman"),
         (CHANNEL_TELEGRAM, "Telegram"),
         (CHANNEL_WHATSAPP, "WhatsApp"),
         (CHANNEL_EMAIL, "E-mail"),
