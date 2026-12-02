@@ -76,3 +76,15 @@ def test_a_faq_and_an_hours_question_in_one_message_get_one_part_each():
     assert result.chosen_moves == ["inform", "inform"]
     assert result.reply.template_ids[1] == "inform.faq"
     assert result.text.endswith(KNOWLEDGE["payment_methods"])
+
+
+def test_a_named_day_is_answered_with_the_hours_of_that_day_never_of_now():
+    world = FakeWorld()
+    # O relógio sintético começa numa segunda; o domingo seguinte não abre.
+    result = _ask(world, "are you open on sunday?", {"act": "ask_hours", "fields": {"date": "2026-01-11"}})
+    assert result.reply.template_ids == ("inform.hours_on_closed",)
+    assert "hours" not in result.snapshot.facts  # o expediente de agora nem se lê
+    assert "2026-01-11" in result.text and "We open" in result.text
+    weekday = _ask(FakeWorld(), "open on wednesday?", {"act": "ask_hours", "fields": {"date": "2026-01-07"}})
+    assert weekday.reply.template_ids == ("inform.hours_on",)
+    assert "2026-01-07" in weekday.text

@@ -11,6 +11,7 @@ from conversational_commerce.ports.clock import OPERATIONS
 from .synthetic_domain import CLOSING, OPENING, START
 
 FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+SUNDAY = 6  # o dia sem expediente do domínio sintético
 
 
 def parse_instant(text: str) -> datetime:
@@ -67,6 +68,18 @@ class FakeClock:
         """O que venceu até agora: prazo vencido vira trabalho reivindicável, não laço."""
         now = self.now()
         return [work for at, work in sorted(self.scheduled.values(), key=lambda pair: pair[0]) if at <= now]
+
+    def hours_on(self, day: str) -> Known:
+        """O expediente sintético num dia: abre todo dia, menos domingo (que abre na segunda)."""
+        target = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC)
+        if target.weekday() == SUNDAY:
+            reopening = (target + timedelta(days=1)).replace(hour=int(OPENING[:2]), minute=int(OPENING[3:]))
+            value = {"date": day, "open": False, "opens": None, "closes": None,
+                     "next_open": format_instant(reopening), "closure": None}
+        else:
+            value = {"date": day, "open": True, "opens": OPENING, "closes": CLOSING, "next_open": None,
+                     "closure": None}
+        return Known(value=value, source="fake-clock", observed_at=self.now(), valid_until=self.at(3600))
 
     def business_hours(self, at: str) -> Known:
         moment = parse_instant(at)

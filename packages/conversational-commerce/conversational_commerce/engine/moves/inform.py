@@ -15,6 +15,7 @@ MOVE = "inform"
 _HOURS = {"opens": SlotSpec(("fact",), "opens"), "closes": SlotSpec(("fact",), "closes")}
 _NEXT_OPEN = {"next_open": SlotSpec(("fact",), "next_open")}
 _CLOSURE = {"closure": SlotSpec(("fact",), "closure")}
+_DAY = {"day": SlotSpec(("fact",), "date")}
 _SAFETY = {"notice": SlotSpec(("fact",), "notice")}
 _STOCK = {"name": SlotSpec(("fact:promisable",), "name"), "price": SlotSpec(("fact:promisable",))}
 _ELSEWHERE = {"elsewhere": SlotSpec(("fact",), "channel"), "count": SlotSpec(("fact",), "count"),
@@ -31,6 +32,13 @@ TEMPLATES = (
     Template("inform.hours_closed_for", "1", MOVE, "We are closed now. Closed {closure}. We open {next_open}.",
              {**_CLOSURE, **_NEXT_OPEN}),
     Template("inform.hours_closed_until", "1", MOVE, "We are closed now. Closed {closure}.", dict(_CLOSURE)),
+    # O dia perguntado ("abrem domingo?"): o expediente DAQUELE dia (``ClockPort.hours_on``), nunca o de agora.
+    Template("inform.hours_on", "1", MOVE, "We open {day}, from {opens} to {closes}.", {**_DAY, **_HOURS}),
+    Template("inform.hours_on_closed", "1", MOVE, "We don't open {day}. We open {next_open}.",
+             {**_DAY, **_NEXT_OPEN}),
+    Template("inform.hours_on_closed_for", "1", MOVE, "Closed {closure}. We open {next_open}.",
+             {**_CLOSURE, **_NEXT_OPEN}),
+    Template("inform.hours_on_closed_only", "1", MOVE, "We don't open {day}.", dict(_DAY)),
     Template("inform.price", "1", MOVE, "{name} costs {price}.",
              {"name": SlotSpec(("fact",), "name"), "price": SlotSpec(("fact",))}),
     # "Tem X?": a frase sai da leitura de disponibilidade (``turn._availability``), e cada espaço aceita só o fato
@@ -141,6 +149,17 @@ def hours_template(fact) -> str:
     return "inform.hours_closed" if next_open else "inform.hours"
 
 
+def hours_on_template(fact) -> str:
+    """O molde do expediente de um dia perguntado. Fato que não se leu fica com ``inform.hours_on``: o espaço
+    sem lastro segura a resposta."""
+    value = fact.value if isinstance(fact, Known) else None
+    if not isinstance(value, Mapping) or value.get("open"):
+        return "inform.hours_on"
+    if value.get("closure") and value.get("next_open"):
+        return "inform.hours_on_closed_for"
+    return "inform.hours_on_closed" if value.get("next_open") else "inform.hours_on_closed_only"
+
+
 def stock_template(fact) -> str:
     """O molde da disponibilidade pelo que o fato diz. Fato que não se leu fica com ``inform.item_available``: o
     espaço sem lastro segura a resposta, nunca vira "indisponível"."""
@@ -243,9 +262,11 @@ def reply(state, need):
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots
         return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", key)))
     if need.act == "ask_hours":
-        template_id = hours_template(state.facts.get("hours"))
+        key = state.fact_keys_for(need)[0]
+        fact = state.facts.get(key)
+        template_id = hours_template(fact) if key == "hours" else hours_on_template(fact)
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots
-        return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", "hours")))
+        return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", key)))
     key = state.fact_keys_for(need)[0]
     return PartSpec(MOVE, "inform.price", {"name": ("fact", key), "price": ("fact", key)})
 

@@ -191,11 +191,14 @@ def system_prompt(allowed: tuple[str, ...]) -> str:
         "\"outro\"), remove (\"tira 1\"), remove_all (\"tira o croissant\", \"não quero mais a baguete\").\n"
         + (
             "- day: today, tomorrow, day_after_tomorrow, o dia da semana em inglês (monday … sunday), "
-            "DD/MM, ou só DD quando o cliente diz só o dia do mês (\"dia 25\" = 25).\n"
+            "DD/MM, ou só DD quando o cliente diz só o dia do mês (\"dia 25\" = 25). Em ask_hours, o dia "
+            "perguntado (\"abrem domingo?\" = sunday).\n"
             "- mode: pickup quando vai buscar ou retirar; delivery quando quer receber em casa.\n"
             "- time: HH:MM em 24 horas, quando diz a hora (\"às 4 da tarde\" = 16:00).\n"
             f"- Dia, recebimento e hora ditos junto com o pedido são uma parte {FULFILLMENT_ACT} à parte.\n"
-            if fulfillment else "- day, mode, time: vazios.\n"
+            if fulfillment else ("- day, só em ask_hours: o dia perguntado (\"abrem domingo?\" = sunday), em "
+                                 "today, tomorrow, day_after_tomorrow, o dia da semana em inglês ou DD/MM.\n"
+                                 "- mode, time: vazios.\n")
         )
         + (
             f"- payment, só em {PAYMENT_ACT} e {REPAY_ACT}: pix, card (cartão de crédito ou débito) ou cash "
@@ -742,6 +745,10 @@ class NiceReader:
                 fields = fulfillment_fields(reading, today, text)
             elif reading.act == PAYMENT_ACT:
                 fields = {"method": reading.payment} if reading.payment else {}
+            elif reading.act == "ask_hours":
+                # O dia perguntado ("abrem domingo?"): o motor lê o expediente DAQUELE dia, não o de agora.
+                day = resolve_day(reading.day, today)
+                fields = {"date": day} if day else {}
             elif reading.act == REPAY_ACT:
                 fields = {"method": reading.payment} if reading.payment in {"pix", "card"} else {}
             elif reading.act == INFO_ACT:

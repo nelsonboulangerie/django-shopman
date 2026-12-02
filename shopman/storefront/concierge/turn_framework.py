@@ -113,6 +113,10 @@ NICE_TEMPLATE_COPY = {
     "inform.hours_closed": "CONCIERGE_ENGINE_HOURS_CLOSED",
     "inform.hours_closed_for": "CONCIERGE_ENGINE_HOURS_CLOSED_FOR",
     "inform.hours_closed_until": "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL",
+    "inform.hours_on": "CONCIERGE_ENGINE_HOURS_ON",
+    "inform.hours_on_closed": "CONCIERGE_ENGINE_HOURS_ON_CLOSED",
+    "inform.hours_on_closed_for": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR",
+    "inform.hours_on_closed_only": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY",
     # "Tem X?" (O1, O1b, O1c) e "qual deles?" (O2), aprovados pelo dono em 01/12 (O6, "Aprovo todas"). O indisponível
     # e o fora de venda são as frases dele de 30/11 (``CONCIERGE_ASKED_UNAVAILABLE``, ``CONCIERGE_NOT_FOR_SALE``) nos
     # espaços do motor; "quantas unidades" é a pergunta de hoje da sacola; "Qual deles", a da escolha.
@@ -274,6 +278,18 @@ def date_text(value) -> str:
     from .order_closing import day_word
 
     return day_word(date.fromisoformat(str(value)))
+
+
+def weekday_text(value) -> str:
+    """O dia perguntado no expediente, como a loja diz: "hoje", "amanhã, quinta", "domingo, 06/12"."""
+    from datetime import date
+
+    from django.utils import timezone
+
+    from shopman.shop.projections.ready_promise import day_label_for
+    from shopman.shop.services.business_calendar import shop_timezone
+
+    return day_label_for(date.fromisoformat(str(value)), today=timezone.localtime(timezone=shop_timezone()).date())
 
 
 def mode_text(value) -> str:
@@ -692,7 +708,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,
-            "date": date_text,
+            "date": date_text, "day": weekday_text,
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
             "available_from": clock_text, "money": money_facts_text,
             "mode": mode_text, "window": window_text, "time": time_text,

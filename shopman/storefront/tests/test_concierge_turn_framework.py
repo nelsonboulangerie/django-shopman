@@ -257,7 +257,8 @@ def test_the_nice_templates_are_the_approved_phrases_and_a_broken_copy_drops_out
     found = turn_framework.nice_templates()
     renamed = {template_id for template_id, _key, _renames in turn_framework.RENAMED_TEMPLATES}
     assert set(found) == {"acknowledge.got_it", "acknowledge.thanks", "acknowledge.greeting", "verify_with_staff.promise",
-                          "inform_limitation.change_refused",
+                          "inform_limitation.change_refused", "inform.hours_on", "inform.hours_on_closed",
+                          "inform.hours_on_closed_for", "inform.hours_on_closed_only",
                           *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES, *renamed}
     # A recusa do domínio com motivo: o motivo dele no lugar do "não consigo" aprovado, a mesma oferta da equipe.
     assert found["inform_limitation.change_refused"].text == "{refusal} Quer que eu chame alguém da equipe?"

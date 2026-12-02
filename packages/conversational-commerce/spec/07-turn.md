@@ -163,7 +163,7 @@ fato é `knowledge.<assunto>` (a primeira resposta da `commerce_read.knowledge`)
 molde `inform.faq`, que cita o texto do fato inteiro (o modelo não redige, v2 4.6). Sem resposta aprovada
 (`not_found`) ou sem a operação (`not_supported`), a casa verifica com a equipe (`verify_with_staff`); a fonte
 fora (`source_failed`) é limitação. O horário e o fechamento excepcional nunca vêm de `knowledge`: são do
-relógio da casa (`clock.business_hours`, `ask_hours`).
+relógio da casa (`clock.business_hours`, `ask_hours`; com o dia perguntado no campo `date`, o expediente daquele dia, `clock.hours_on`, nunca o de agora). Na resposta, os termos e a pergunta deles fecham a mensagem: o que se combinou no turno (pagamento, recebimento) vem antes.
 
 A situação do pedido (`ask_order`: "saiu?", "falta pagar?", "cadê meu pedido?") é consulta de fato pessoal. O
 fato é `orders`: os pedidos do sujeito (`commerce_read.subject_orders`, o mais novo primeiro, titularidade da

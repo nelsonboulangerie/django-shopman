@@ -1606,6 +1606,19 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL": {
         WILDCARD: {WILDCARD: CopyEntry(message="Fechado agora. Não abrimos {closure}.")},
     },
+    # O dia perguntado ("abrem domingo?"): o expediente daquele dia, do calendário vivo (02/12/2026).
+    "CONCIERGE_ENGINE_HOURS_ON": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Abrimos {day}, das {opens} às {closes}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_ON_CLOSED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}. Abrimos {next_open}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {closure}. Abrimos {next_open}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}.")},
+    },
     # O "tem X?" e o "qual deles?" pelo motor (O6), aprovados pelo dono em 01/12 ("Aprovo todas"): o indisponível
     # e o fora de venda são as frases dele de 30/11; o nome entre aspas, sem artigo, e sem motivo.
     "CONCIERGE_ENGINE_ITEM_AVAILABLE": {
