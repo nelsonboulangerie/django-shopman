@@ -444,6 +444,9 @@ def test_when_the_ai_fails_the_local_rule_answers(conversation, ai, monkeypatch)
     understanding, consumption = _read("qual o horário de vocês?", ai)
     assert understanding.reader.name == "concierge-local-rules" and consumption.calls == 0
     assert "ask_hours" in [a.act for a in understanding.acts]
+    # Ao vivo, 02/12: a resposta ilegível contava como leitura boa (o "ok" saía antes de interpretar), e a queda da
+    # IA ficava invisível no aviso. Toda queda conta como falha, e nenhuma como sucesso.
+    assert failures == [False]
 
 
 def test_without_a_connection_the_local_rule_answers(conversation, monkeypatch):
