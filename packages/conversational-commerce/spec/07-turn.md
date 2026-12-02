@@ -149,7 +149,10 @@ fato é `orders`: os pedidos do sujeito (`commerce_read.subject_orders`, o mais 
 porta), cada um pelo `read_order`; com o código dito (`order`), só ele, e o código que não é do sujeito dá a lista
 vazia com `asked` (nunca o pedido de outro). Um pedido que não se lê faz o fato todo desconhecido, e a fonte fora
 nunca vira "nenhum pedido". O `inform` responde pelo molde `inform.orders` (a casa diz cada linha pelo formatador
-`orders`), no degrau da regra `inform.personal.order` do perfil.
+`orders`), no degrau da regra `inform.personal.order` do perfil. Com a sacola do sujeito aberta e com linha,
+sem código dito, a pergunta é a sacola de agora (`ask_order` cota a sacola antes de ler os pedidos, molde
+`inform.cart_now`), mas só no degrau da regra da sacola (`inform.personal.cart`, ou a geral): abaixo dele, a
+resposta é a dos pedidos.
 
 [DECIDIDO] A carga dos módulos não usa `import_module` com nome livre, que o K38 reprova. Ela
 carrega o arquivo `engine/moves/<nome>.py` pelo caminho e recusa qualquer arquivo fora desse

@@ -108,6 +108,8 @@ def _without_required(need: NeedSpec) -> bool:
 ORDERS_KEY = "orders"
 #: O tipo do fato pessoal do pedido, para a regra ``inform.personal.order`` do perfil.
 ORDER_FACT_KIND = "order"
+#: O tipo do fato pessoal da sacola de agora ("o que pedi?" com a sacola aberta).
+CART_FACT_KIND = "cart"
 
 
 def knowledge_key(topic: str) -> str:
@@ -167,7 +169,14 @@ class TurnState:
         if need.act == "ask_hours":
             return ("hours",)
         if need.act == "ask_order":
-            return (ORDERS_KEY,)
+            # Com a sacola aberta, "o que pedi?" é a sacola de agora (ensaio do dono, 21/11/2026: "as 2 baguettes que
+            # pedi" trouxe um pedido de 17/11); sem linha nela, os pedidos registrados.
+            # O código dito vence a sacola: "e o pedido R1?" é aquele pedido.
+            # A sacola só no degrau da regra dela (``inform.personal.cart``, ou a geral): abaixo dele, a resposta é a
+            # dos pedidos, como no caminho de hoje (a sacola só com a autoridade de sacola, ``_cart_authorized``).
+            asked = any(str(reading.get("order") or "").strip() for reading in need.readings)
+            cart = self.cart_has_lines() and not asked and self.personal_level_met(CART_FACT_KIND)
+            return (self.terms_key(self.subject.cart_ref),) if cart else (ORDERS_KEY,)
         if need.act == "ask_info":
             # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
             return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
@@ -259,13 +268,37 @@ class TurnState:
 
     def wants_terms(self, need: NeedSpec) -> bool:
         """Esta necessidade pede termos (novos): fechar o pedido, ou confirmação que não valeu mais."""
-        if need.act == "place_order" or self.changed_under_offer(need) or self.declines_condition(need) \
+        if need.act in ("place_order", "ask_order") or self.changed_under_offer(need) or self.declines_condition(need) \
                 or self.asks_condition_options(need):
             return True
         if not self.answers_offer(need):
             return False
         code = self.refused.get(need.need_id) or self.confirmation_problems.get(need.need_id)
         return code in RETERM
+
+    def personal_level_met(self, kind: str) -> bool:
+        """A identidade do turno alcança o degrau da regra do fato pessoal ``kind`` (ou da geral)."""
+        from conversational_commerce.catalog.levels import at_least_identity
+        from conversational_commerce.catalog.preconditions import PERSONAL_INFORM_RULE, personal_rule_id
+
+        rule = self.profile.actions.get(personal_rule_id(kind)) or self.profile.actions.get(PERSONAL_INFORM_RULE)
+        required = rule.min_identity.get(self.channel) if rule is not None else None
+        return required is not None and at_least_identity(self.identity, required)
+
+    def personal_kind(self, need: NeedSpec) -> str | None:
+        """O tipo do fato pessoal que a necessidade lê: a sacola ou o pedido; ``None``, fato que não é pessoal."""
+        if need.act != "ask_order":
+            return None
+        return ORDER_FACT_KIND if self.fact_keys_for(need) == (ORDERS_KEY,) else CART_FACT_KIND
+
+    def cart_has_lines(self) -> bool:
+        """Os termos da sacola do sujeito foram lidos e têm ao menos um item."""
+        from conversational_commerce.contracts import Known
+
+        target = self.subject.cart_ref
+        fact = self.facts.get(self.terms_key(target)) if target else None
+        value = fact.value if isinstance(fact, Known) else None
+        return bool(value.get("items")) if hasattr(value, "get") else False
 
     @staticmethod
     def terms_key(target: str) -> str:
@@ -320,7 +353,7 @@ class TurnState:
             "reply_only_courtesy": False,
             "facts_needed": {key: self.facts[key] for key in keys if key in self.facts} or None,
             "fact_is_personal": need.act == "ask_order",
-            "personal_fact_kind": ORDER_FACT_KIND if need.act == "ask_order" else None,
+            "personal_fact_kind": self.personal_kind(need),
         }
         base.update(fields)
         return Situation(**base)

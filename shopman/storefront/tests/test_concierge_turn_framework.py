@@ -239,6 +239,9 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
                                   "{available_from}. Quer?"),
     "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
     "inform.orders": "{orders}",  # a situação do pedido: as linhas da consulta de hoje (DEV-2026-137)
+    # "O que pedi?" com sacola aberta (#3876): as frases aprovadas da sacola de hoje, juntas.
+    "inform.cart_now": "Sua sacola de agora:\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só "
+                       "escrever “pode fechar”.",
 }
 REFUSED = ("inform.price", "cover_readings.prices")
 

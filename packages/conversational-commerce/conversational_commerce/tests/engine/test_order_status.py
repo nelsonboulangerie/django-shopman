@@ -28,8 +28,9 @@ def transported(ctx, event):
     return Subject(subject_ref=ctx.subject, identity_evidence=(TRANSPORTED,), cart_ref="cart-1")
 
 
-def _world(*orders):
+def _world(*orders, cart=None):
     world = FakeWorld()
+    world.state.carts["cart-1"] = dict(cart or {})  # sacola vazia: a pergunta é dos pedidos
     for ref, subject, status in orders:
         world.state.orders[ref] = {"ref": ref, "subject": subject, "status": status}
     return world
@@ -94,3 +95,22 @@ def test_a_failing_source_never_becomes_no_orders():
     result = _ask(world)
     assert "inform" not in result.chosen_moves
     assert "No orders" not in (result.text or "")
+
+
+def test_with_an_open_cart_what_i_ordered_is_the_cart_of_now():
+    """Ensaio do dono, 21/11/2026: "as 2 baguettes que pedi" trouxe um pedido de 17/11 com o total vazio."""
+    result = _ask(_world(("R1", ME, "completed"), cart={"ITEM-A": "2"}), subject_of=j4.subject)  # verificado
+    assert result.chosen_moves == ["inform"]
+    assert result.text == "Your cart now:\n2 × Item A: XTS 9.00\nTotal: XTS 9.00."
+
+
+def test_below_the_cart_rule_the_open_cart_never_shows_and_the_orders_answer():
+    """O caminho de hoje mostra a sacola só com a autoridade de sacola; abaixo dela, responde pelos pedidos."""
+    result = _ask(_world(("R1", ME, "completed"), cart={"ITEM-A": "2"}))  # telefone transportado
+    assert result.text == "Order R1: completed"
+
+
+def test_an_order_code_said_wins_over_the_open_cart():
+    result = _ask(_world(("R1", ME, "completed"), cart={"ITEM-A": "2"}),
+                  ({"act": "ask_order", "fields": {"order": "R1"}},))
+    assert result.text == "Order R1: completed"

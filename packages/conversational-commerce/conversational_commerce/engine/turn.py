@@ -739,6 +739,8 @@ class Engine:
         return resolve_needs(needs, read, tuple(dialogue.get(REFS_KEY) or ()), defaults)
 
     def _read_facts(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
+        if any(need.act == "ask_order" for need in state.needs):
+            self._quote(ctx, state, budget)  # a sacola aberta responde antes dos pedidos (``fact_keys_for``)
         for need in state.needs:
             for key in (*state.fact_keys_for(need), *state.option_keys_for(need)):
                 if key in state.facts:

@@ -170,6 +170,9 @@ FULFILLMENT_TEMPLATES = {
     "set_fulfillment.done_mode": ("{mode}", ""),
 }
 FULFILLMENT_COPY = "CONCIERGE_CART_FULFILLMENT_NOTED"
+#: A sacola de agora, como a consulta de hoje a mostra quando há sacola aberta (#3876).
+CART_TEMPLATE_ID = "inform.cart_now"
+CART_NOW_COPY, CART_NEXT_COPY = "CONCIERGE_CART_NOW", "CONCIERGE_CART_NEXT"
 
 #: Quem atende, dito ao cliente. O dono do compromisso é um papel interno ("operator_on_duty",
 #: a fila): o cliente lê só que pediu a alguém da equipe, nunca o nome do papel.
@@ -730,6 +733,16 @@ def _order_templates(package, copy_message) -> dict[str, Template]:
     import re
 
     found: dict[str, Template] = {}
+    # "O que pedi?" com a sacola aberta (#3876): a MESMA resposta de hoje (``intents``, STATUS com sacola), feita das
+    # frases aprovadas: "Sua sacola de agora:", as linhas e o total da sacola, e "Quer mais alguma coisa?…".
+    now, following = ((copy_message(key) or "").strip() for key in (CART_NOW_COPY, CART_NEXT_COPY))
+    if now and following and package.get(CART_TEMPLATE_ID) is not None:
+        try:
+            found[CART_TEMPLATE_ID] = Template(CART_TEMPLATE_ID, f"nice:{CART_NOW_COPY}", "inform",
+                                               f"{now}\n{{items}}\nTotal: {{total}}\n{following}",
+                                               dict(package[CART_TEMPLATE_ID].slots))
+        except ValueError:
+            logger.warning("concierge.turn_framework.template_refused template=%s key=%s", CART_TEMPLATE_ID, CART_NOW_COPY)
     noted = (copy_message(FULFILLMENT_COPY) or "").strip()
     for template_id, (how, when) in FULFILLMENT_TEMPLATES.items():
         base = package.get(template_id)

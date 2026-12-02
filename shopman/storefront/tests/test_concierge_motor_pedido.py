@@ -103,3 +103,21 @@ def test_the_house_template_says_the_rows_and_nothing_else():
     value = {"orders": [], "asked": None}
     assert template.text.replace("{orders}", nice_formatters()["orders"](value)) == \
         "Não encontrei pedidos para este acesso."
+
+
+@pytest.mark.django_db
+def test_the_open_cart_answer_is_the_same_as_today():
+    """#3876: "o que pedi?" com sacola aberta, a MESMA resposta do caminho de hoje (STATUS com sacola)."""
+    from shopman.storefront.concierge.service import copy_message
+    from shopman.storefront.concierge.turn_framework import nice_formatters, nice_templates
+
+    today = "\n".join((copy_message("CONCIERGE_CART_NOW"), tools.render_result("view_cart", {
+        "ok": True, "lines": [{"qty": 2, "name": "Croissant", "line_total": "R$ 24,00"}], "total": "R$ 24,00"}),
+        copy_message("CONCIERGE_CART_NEXT")))
+    formatters = nice_formatters()
+    text = nice_templates()["inform.cart_now"].text
+    lines = [{"ref": "CROISSANT", "quantity": "2", "name": "Croissant",
+              "line_total": {"price_minor": 2400, "currency": "BRL"}}]
+    motor = text.replace("{items}", formatters["items"](lines)).replace(
+        "{total}", formatters["total"]({"price_minor": 2400, "currency": "BRL"}))
+    assert motor == today
