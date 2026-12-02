@@ -491,14 +491,6 @@ def asks_identity(text: str) -> bool:
     return bool(_hits(_IDENTITY_PATTERNS, fold(text)))
 
 
-def answers_identity(text: str) -> bool:
-    """A R8 responde a fala: pergunta de quem atende, sem desconto (R7, que vem antes) e
-    sem pedido de atendimento humano junto ("você é robô? quero falar com alguém" é da equipe)."""
-    from .handoff import classify_handoff_request
-
-    return asks_identity(text) and not asks_negotiation(text) and not classify_handoff_request(text)
-
-
 def _check_denial(text: str, ctx: ReplyContext) -> list[str]:
     """Nunca negar ser automação."""
     return _hits(_DENIAL_PATTERNS, fold(text))
@@ -993,28 +985,6 @@ assert len(RULES) == len(RULES_BY_ID) == 14, "as 14 regras da v2, uma vez cada"
 
 
 # ── Entrada ───────────────────────────────────────────────────────────
-
-NEGOTIATION_COPY_KEY = "CONCIERGE_PRICE_NEGOTIATION"
-IDENTITY_COPY_KEY = "CONCIERGE_IDENTITY"
-
-
-def fixed_reply_for(customer_text: str, *, shop_name: str = "", copy=None) -> tuple[str, str]:
-    """(regra, frase) das regras de entrada com frase fixa (R7, R8); ou ("", "").
-
-    R7 vem antes: "você é robô? faz um desconto" é pedido de desconto.
-    """
-    if copy is None:
-        from .service import copy_message as copy
-
-    for rule_id, matches, key in (
-        ("R7", asks_negotiation, NEGOTIATION_COPY_KEY),
-        ("R8", answers_identity, IDENTITY_COPY_KEY),
-    ):
-        if matches(customer_text):
-            text = (copy(key) or "").replace("{shop_name}", shop_name or "a casa").strip()
-            if text:
-                return rule_id, text
-    return "", ""
 
 
 # ── Saída ─────────────────────────────────────────────────────────────

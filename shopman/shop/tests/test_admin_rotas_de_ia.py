@@ -173,25 +173,6 @@ def test_a_function_never_turned_on_is_not_a_warning(shop):
     assert ai_routes.warnings() == []
 
 
-def test_the_shadow_box_turns_on_and_off_and_the_history_says_who(admin_client, admin_user, shop):
-    assert "conversational_shadow_enabled" in _form(shop).fields
-
-    on = admin_client.post(_url(shop), _data(conversational_shadow_enabled="on"))
-    assert on.status_code == 302
-    shop.refresh_from_db()
-    assert shop.conversational_shadow_enabled is True
-    off = admin_client.post(_url(shop), _data())
-    assert off.status_code == 302
-    shop.refresh_from_db()
-    assert shop.conversational_shadow_enabled is False
-    admin_client.post(_url(shop), _data())  # salvar sem mudar não entra no histórico
-
-    history = ai_routes.shadow_history(shop)
-    assert [what for _when, _who, what in history] == [ai_routes.SHADOW_OFF, ai_routes.SHADOW_ON]
-    assert {who for _when, who, _what in history} == {admin_user.get_username()}
-    assert ai_routes.SHADOW_ON in admin_client.get(_url(shop)).content.decode()
-
-
 def test_the_manager_reads_the_page_without_raw_names(client, shop):
     call_command("setup_groups")
     user = User.objects.create_user("gerente-ia", password="pw", is_staff=True)

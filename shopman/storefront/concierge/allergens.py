@@ -57,16 +57,11 @@ MAX_PRODUCTS = 3
 
 #: O que a triagem grava em ``answered_by`` (``data-schemas.md``).
 NOTICE = "allergy_notice"
-NOTICE_AFTER_ASK = "allergy_notice_after_ask"
 ASK_WHICH = "allergy_ask_which"
-ANSWERED_BY = frozenset({NOTICE, NOTICE_AFTER_ASK, ASK_WHICH})
 
-#: A resposta do cliente que aceita a oferta da equipe vira ``escalated_by``.
-OFFER_ACCEPTED = "allergy_offer_accepted"
 
 #: Copy da casa (registro ``OmotenashiCopy``, editável no Admin).
 TEAM_OFFER_COPY_KEY = "CONCIERGE_ALLERGY_TEAM_OFFER"
-ASK_WHICH_COPY_KEY = "CONCIERGE_ALLERGY_ASK_WHICH"
 PRODUCT_DECLARED_COPY_KEY = "CONCIERGE_ALLERGY_PRODUCT_DECLARED"
 PRODUCT_UNDECLARED_COPY_KEY = "CONCIERGE_ALLERGY_PRODUCT_UNDECLARED"
 
@@ -183,27 +178,6 @@ def decision(text: str, *, channel_ref: str) -> str:
     return NOTICE if covered(text, notice=notice, products=products) else TEAM
 
 
-def decision_after_ask(text: str, *, earlier: str, channel_ref: str) -> str:
-    """A resposta à pergunta "a quê?": responde se agora disse; senão, equipe."""
-    combined = f"{earlier}\n{text}"
-    if not _named_allergens(_words(text))[0]:
-        return TEAM
-    found = decision(combined, channel_ref=channel_ref)
-    return NOTICE_AFTER_ASK if found == NOTICE else TEAM
-
-
-_ACCEPT_RE = (
-    r"(?:sim|s|quero|pode|claro|por\s+favor|pf|pfv|grave|e\s+grave|muito\s+grave|"
-    r"preciso|chama|chame)"
-)
-
-
-def accepts_team_offer(text: str) -> bool:
-    """"Sim", "quero", "pode chamar", "é grave": a resposta à oferta da equipe."""
-    words = _words(text)
-    return bool(words) and bool(
-        re.fullmatch(rf"(?:{_ACCEPT_RE})(?:\s+(?:{_ACCEPT_RE}|sim|chamar|alguem|equipe|obrigad\w*))*", words)
-    )
 
 
 def reply_for(text: str, *, channel_ref: str, notice: str | None = None, copy=None) -> str:
@@ -236,12 +210,3 @@ def reply_for(text: str, *, channel_ref: str, notice: str | None = None, copy=No
     return f"{salutation}!\n{reply}" if salutation else reply
 
 
-def ask_which(text: str, *, copy=None) -> str:
-    """A pergunta "a que é a alergia?", com o mesmo bom dia do cliente."""
-    from .small_talk import opening_salutation
-
-    if copy is None:
-        from .service import copy_message as copy
-    question = (copy(ASK_WHICH_COPY_KEY) or "").strip()
-    salutation = opening_salutation(text)
-    return f"{salutation}! {question}" if salutation and question else question

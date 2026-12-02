@@ -10,10 +10,11 @@ adaptador (seção 2) e a P22 (a validade da concessão, #3380), a partir dos va
 - o dono, a data e o estado de cada linha de ``profile_lines``.
 
 Nada aqui lê ``settings`` direto (ADR-042): o perfil passa pelos acessores que a
-Concierge já usa. Até o N9 o perfil não governa a Nice, que segue no caminho legado; ele
-governa só a decisão em sombra (N5). Linha sem decisão fica ausente, com motivo, e a
-ação que depende dela fica inelegível com o código da linha (K39); ``inform_limitation`` e
-``handoff`` seguem possíveis.
+Concierge já usa. O perfil governa a Nice inteira (O7, D-045: o turno é só o do motor). Linha
+sem decisão fica ausente, com motivo, e a ação que depende dela fica inelegível com o código da
+linha (K39); ``inform_limitation``, ``verify_with_staff`` e ``handoff`` seguem possíveis. As chaves
+de classe da loja (``Shop.conversational_live_*``) dizem quais movimentos entram no perfil: classe
+desligada, movimento ausente, e o motor se abstém pelo caminho nobre.
 """
 
 from __future__ import annotations
@@ -42,10 +43,10 @@ READING_CONTEXT_TURNS = 3
 #: ou o portão e a IA discordando. É a segunda chamada do turno, e só nesses turnos.
 ADJUDICATIONS_PER_TURN = 1
 
-# P07: o que a Nice faz hoje. ``verify_with_staff`` entra com o WP-05 da Concierge. ``wait`` é o aviso do prazo
+# P07: o que a Nice faz. ``verify_with_staff`` é o "vou verificar" com a equipe (WP-05). ``wait`` é o aviso do prazo
 # vencido de um compromisso com a equipe (K22, ``Engine.tick``): sem ele, o aviso nunca saía (#3417).
 ENABLED_MOVES = ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification", "handoff",
-                 "wait", "recommend")
+                 "wait", "recommend", "verify_with_staff")
 # P27: uma iniciativa comercial não pedida por conversa (D-043, v2 4.1): a alternativa ao item indisponível.
 UNSOLICITED_PER_EPISODE = 1
 # P08: o pedido na conversa, em validação até o WP-14 da Concierge.
@@ -68,9 +69,37 @@ LEVEL_OF_MOVE = {"acknowledge": "A0", "inform": "A0", "cover_readings": "A0", "i
                  "set_fulfillment": "A2", "set_delivery_address": "A2", "set_payment": "A2",
                  "commit_order": "A3", "repay_order": "A2", "repeat_order": "A2", "cancel_order": "A3",
                  "amend_order": "A3", "grant_discount": "A4", "send_link": "A1", "bring_cart": "A2",
-                 "recommend": "A0", "wait": "A0",
+                 "recommend": "A0", "wait": "A0", "verify_with_staff": "A0",
                  # A mudança num pedido já feito, cotada e perguntada antes (O7 (a)); quem executa é a linha dela.
                  "present_change": "A1"}
+#: Classe de ação → movimentos: o que cada chave da loja liga (``Shop.conversational_live_*``). Todo movimento do
+#: perfil tem classe; o de classe desligada não entra no perfil.
+ACTION_CLASSES = {
+    "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification", "recommend"),
+    # A equipe: encaminhar, verificar o fato que falta e o aviso de prazo vencido do compromisso com ela.
+    "handoff": ("handoff", "verify_with_staff", "wait"),
+    # O pedido e o que mexe em pedido feito ou em dinheiro.
+    "order": (*ORDER_MOVES, "repay_order", "repeat_order", "present_change", "cancel_order", "amend_order",
+              "grant_discount", "send_link", "bring_cart"),
+}
+SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
+                "order": "conversational_live_order"}
+CLASS_OF_MOVE = {move: name for name, moves in ACTION_CLASSES.items() for move in moves}
+
+
+def live_classes() -> frozenset[str]:
+    """As classes de ação ligadas na loja. Sem loja, nenhuma."""
+    from shopman.shop.models import Shop
+
+    shop = Shop.load()
+    if shop is None:
+        return frozenset()
+    return frozenset(name for name, field in SWITCH_FIELD.items() if getattr(shop, field, False))
+
+
+def _live(moves, classes: frozenset[str] | None) -> tuple[str, ...]:
+    """Os movimentos das classes ligadas; ``None`` liga todas (a bateria e os cartões)."""
+    return tuple(move for move in moves if classes is None or CLASS_OF_MOVE.get(move) in classes)
 # P03: o telefone do WhatsApp é identidade transportada. É com ela que a Nice atende,
 # cancela e acrescenta hoje (o cliente é o dono do número); o vínculo verificado
 # (``weak_verified``) é o que o fato pessoal pede, e está desligado no alpha.
@@ -125,7 +154,8 @@ def house_rule_ids() -> tuple[str, ...]:
     return tuple(rule.id for rule in RULES)
 
 
-def values(config: Mapping[str, Any] | None = None, *, environment: str = "shadow") -> dict[str, Any]:
+def values(config: Mapping[str, Any] | None = None, *, environment: str = "shadow",
+           classes: frozenset[str] | None = None) -> dict[str, Any]:
     """O valor de cada linha ``set``, lido de onde já vive. Uma chamada, uma fotografia."""
     from .handler import MAX_LOOPS
 
@@ -146,8 +176,8 @@ def values(config: Mapping[str, Any] | None = None, *, environment: str = "shado
                          "data_class": "redacted", "connection": "customer_text_approved"},
         "model.spend": {"governor": "shopman.shop.ai_governor"},
         "house_rules": list(house_rule_ids()),
-        "moves.enabled": list(ENABLED_MOVES),
-        "commerce.order_in_conversation": list(ORDER_MOVES),
+        "moves.enabled": list(_live(ENABLED_MOVES, classes)),
+        "commerce.order_in_conversation": list(_live(ORDER_MOVES, classes)),
         "commerce.discount_cap_percent": discount_cap_percent(str(config.get("channel_ref") or CHANNEL)),
         "commerce.cancel_order": "self_service_window",
         "commerce.amend_order": "addition_only",
@@ -193,16 +223,19 @@ def _action(move: str) -> dict[str, Any]:
 
 
 def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | None = None,
-                  occurred_at: str | None = None) -> DeploymentProfile:
-    """O perfil da Nice, validado pelo contrato estrito do framework."""
+                  occurred_at: str | None = None, classes: frozenset[str] | None = None) -> DeploymentProfile:
+    """O perfil da Nice, validado pelo contrato estrito do framework.
+
+    ``classes``: as classes de ação ligadas (``live_classes``); ``None`` liga todas.
+    """
     from django.utils import timezone
 
-    measured = values(config, environment=environment)
+    measured = values(config, environment=environment, classes=classes)
     from .service import transfer_bridge_channel
 
     passage = PASSAGE_MOVES if transfer_bridge_channel() else ("send_link",)
-    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "present_change", "cancel_order", "amend_order",
-             *passage)
+    moves = _live((*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "present_change", "cancel_order", "amend_order",
+                   *passage), classes)
     actions = {move: _action(move) for move in moves}
     # O fato do próprio cliente (pedido, endereço) pede o vínculo verificado, desligado no alpha.
     actions[PERSONAL_INFORM_RULE] = {"authority": "A1", "min_identity": {CHANNEL: "weak_verified"},

@@ -289,17 +289,17 @@ def _cart_fields(act, text: str) -> dict:
     como ele muda a sacola. Qual item é, e o resultado, o motor decide pela porta e pela sacola
     (``engine.reference``, O2). A regra local é a queda quando a IA cai: as palavras dela ficam aqui, na borda.
     """
-    from . import dialogue, order_closing
-    from .intents import _FULFILLMENT_WORDS, _ORDER_FILLER, _REMOVE_WORDS, _order_qty
+    from . import answer_reading, order_closing
+    from .local_reader import _FULFILLMENT_WORDS, _ORDER_FILLER, _REMOVE_WORDS, _order_qty
 
-    tokens = dialogue.words(act.span or text)
+    tokens = answer_reading.words(act.span or text)
     qty, relative = _order_qty(act)
     # "retirar" é tirar da sacola só sem dia, hora nem "para retirar" (WP-14, cartão 1).
     removing = bool(set(tokens) & _REMOVE_WORDS) and not order_closing.fulfillment_cue(act.span or text)
     mention = act.product or " ".join(
         token for token in tokens
         if token not in _ORDER_FILLER and token not in _FULFILLMENT_WORDS and token not in _REMOVE_WORDS
-        and token not in dialogue._NUMBER_WORDS and not any(ch.isdigit() for ch in token) and token != "mais")
+        and token not in answer_reading._NUMBER_WORDS and not any(ch.isdigit() for ch in token) and token != "mais")
     change = "remove_all" if removing else "add" if relative else "set"
     fields: dict = {"change": change}
     if mention.strip():
@@ -336,7 +336,7 @@ class LocalReader:
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import channel_acts
-        from .intents import local_acts
+        from .local_reader import local_acts
 
         if request.request.data_class == "personal":
             raise PortError("object_forbidden", "dado pessoal não vai ao leitor")

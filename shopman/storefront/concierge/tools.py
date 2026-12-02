@@ -464,27 +464,6 @@ def cart_day(ctx: ToolContext) -> date_type | None:
     return None if day is None or day <= timezone.localdate() else day
 
 
-#: Quantos dias depois do pedido se procura a próxima fornada. Mais longe que isso, a casa não promete.
-NEXT_BATCH_HORIZON_DAYS = 7
-
-
-def next_batch_day(ctx: ToolContext, sku: str, qty, after: date_type) -> date_type | None:
-    """O primeiro dia depois de ``after`` com fornada que cobre o pedido, pela mesma decisão da reserva."""
-    from datetime import timedelta
-
-    from shopman.shop.services import availability
-
-    for offset in range(1, NEXT_BATCH_HORIZON_DAYS + 1):
-        day = after + timedelta(days=offset)
-        try:
-            if availability.decide(sku, Decimal(str(qty or 1)), channel_ref=ctx.channel_ref, target_date=day)["approved"]:
-                return day
-        except Exception:  # noqa: BLE001 — sem decisão, não se promete dia nenhum
-            logger.warning("concierge.tools.next_batch_day_failed sku=%s day=%s", sku, day, exc_info=True)
-            return None
-    return None
-
-
 def orderable_on_cart_date(ctx: ToolContext, item, qty) -> bool:
     """O item entra na sacola na data dela? O cartão do catálogo mede AGORA.
 
@@ -2015,37 +1994,6 @@ def _pix_sent_at(conversation, order) -> str:
     return format_local(sent, "em %d/%m, às {clock}")
 
 
-#: Pagar de novo ou de outra forma, como o cliente pede (OC-12): um pedido de pagamento
-#: ("manda outro Pix", "o Pix venceu", "tenta de novo", "quero pagar com cartão") e a forma
-#: que ele quer, quando diz. Só lê a fala: quem decide o que dá para fazer é a projeção.
-_PAYMENT_NOUN = re.compile(r"\b(?:pix|cartao|cartoes|pagamento|pagar|cobranca|codigo|qr)\b")
-_PAYMENT_ASK = re.compile(
-    r"\b(?:manda|mande|mandar|envia|envie|enviar|reenvia|reenvie|gera|gere|gerar|outro|outra|novo|nova"
-    r"|de novo|novamente|troca|troque|trocar|muda|mude|mudar|tenta|tente|tentar|venceu|vencido|vencida"
-    r"|expirou|expirado|expirada|recusou|recusado|recusada|nao passou|nao chegou|nao veio"
-    r"|quero pagar|prefiro pagar|vou pagar|pagar com|pagar no|pagar por|pagar pelo|pagar pela)\b"
-)
-#: A forma pedida vem depois da preposição ("pagar COM Pix", "troca o Pix PELO cartão").
-_PAYMENT_TARGET = re.compile(r"\b(?:com|por|pelo|pela|para|pra|no|em)\s+(?:o\s+|a\s+|um\s+)?(pix|cartao)\b")
-_PAYMENT_FORMS = {"pix": "pix", "cartao": "card"}
-
-
-def payment_request(text: str) -> str | None:
-    """O que o cliente pede para pagar: ``None`` (não pede), ``""`` (a mesma forma) ou a forma.
-
-    A forma é ``"pix"`` ou ``"card"``: a que vem depois de "com/por/para" ("o cartão não
-    passou, quero pagar com Pix"), ou a única citada ("o Pix venceu, manda outro").
-    """
-    folded = _fold(text)
-    if not (_PAYMENT_NOUN.search(folded) and _PAYMENT_ASK.search(folded)):
-        return None
-    targets = _PAYMENT_TARGET.findall(folded)
-    if targets:
-        return _PAYMENT_FORMS[targets[-1]]
-    cited = {form for word, form in _PAYMENT_FORMS.items() if re.search(rf"\b{word}\b", folded)}
-    return cited.pop() if len(cited) == 1 else ""
-
-
 def _payment_entry(ctx: ToolContext, order_ref: str) -> tuple[dict, dict | None]:
     """A consulta (``order_status``) e o pedido de que se fala: o citado, ou o mais recente
     que espera pagamento ou cujo prazo de pagar venceu, ou o mais recente."""
@@ -2175,44 +2123,6 @@ def amend_order(ctx: ToolContext, kind: str = "", order_ref: str = "", code: str
     from . import order_amendment
 
     return order_amendment.run_tool(ctx, kind=kind, order_ref=order_ref, code=code, **said)
-
-
-#: "Monta de novo", "repete o pedido": o cliente aceita a oferta de remontar o pedido que
-#: venceu sem pagamento (OC-12, variante "oferecer"). Também vale o "sim" logo depois da oferta.
-_REPEAT_ASK = re.compile(
-    r"\b(?:monta|monte|montar|refaz|refaca|refazer|repete|repita|repetir)\b.{0,24}"
-    r"\b(?:de novo|novamente|outra vez|o pedido|mesmo pedido|o mesmo)\b"
-    r"|\bmesmo pedido de novo\b"
-)
-_REPEAT_YES = frozenset({
-    "sim", "s", "pode", "pode sim", "sim pode", "sim, pode", "quero", "quero sim", "isso", "por favor",
-    "sim por favor", "sim, por favor", "pode montar", "monta", "monte", "claro", "ok", "beleza",
-})
-
-
-def repeat_was_offered(conversation) -> bool:
-    """A última resposta da Nice nesta conversa ofereceu remontar o pedido vencido."""
-    from shopman.shop.models import ConversationMessage
-
-    if conversation is None or not conversation.pk:
-        return False
-    last = (
-        ConversationMessage.objects.filter(conversation=conversation, kind=ConversationMessage.Kind.REPLY)
-        .order_by("-pk").values_list("text", flat=True).first()
-    )
-    return REPEAT_OFFER in str(last or "")
-
-
-def asks_to_repeat(text: str, *, offered) -> bool:
-    """O cliente pede para remontar o pedido: pela frase, ou pelo "sim" à oferta da Nice.
-
-    ``offered`` é ``bool`` ou uma função sem argumento (``repeat_was_offered``), chamada
-    só quando a fala é um "sim": a conversa não paga a leitura da última resposta à toa.
-    """
-    folded = " ".join(_fold(text).replace("!", " ").replace(".", " ").split())
-    if _REPEAT_ASK.search(folded):
-        return True
-    return folded in _REPEAT_YES and bool(offered() if callable(offered) else offered)
 
 
 class _ConversationCart:
@@ -2493,109 +2403,8 @@ def _open_cart(ctx: ToolContext, session_key: str):
     return cart_service.get_open_session(session_key=session_key, channel_ref=ctx.channel_ref)
 
 
-def public_site_url(destination: str = "menu") -> str:
-    """O endereço público do site, sem acesso nem sacola: o que se manda sem autoridade comercial."""
-    return f"{_storefront_base_url()}{WEB_DESTINATIONS[destination]}"
-
-
 def _transfer_enabled() -> bool:
     return bool((getattr(settings, "SHOPMAN_CONCIERGE", {}) or {}).get("transfer_enabled", False))
-
-
-def cart_moved_away(ctx: ToolContext) -> dict | None:
-    """A sacola desta conversa que foi para outro canal (OC-18, §4.4), ou ``None``.
-
-    Lê a sacola que a conversa ainda aponta: abandonada pelo aceite da passagem, com
-    ``Session.data["transferred_to"]``. Esquece a chave (como ``_open_session`` faria),
-    então a conversa diz onde a sacola está UMA vez. ``open`` diz se a sacola do outro
-    lado ainda está aberta; fechada (virou pedido, venceu), não há o que dizer dela.
-    """
-    from shopman.orderman.models import Session
-
-    from shopman.shop.projections.cart import offered_cart
-
-    key = ctx.conversation.session_key
-    if not key:
-        return None
-    source = Session.objects.filter(session_key=key, channel_ref=ctx.channel_ref).exclude(state="open").first()
-    moved = (source.data or {}).get("transferred_to") if source is not None else None
-    if not isinstance(moved, dict) or not moved.get("channel_ref"):
-        return None
-    Conversation.objects.filter(pk=ctx.conversation.pk, session_key=key).update(session_key="")
-    ctx.conversation.session_key = ""
-    channel = str(moved["channel_ref"])
-    there = offered_cart(channel, str(moved.get("session_key") or ""))
-    site = channel == _storefront_ref()
-    found = {"channel": channel, "site": site, "where": "no site" if site else f"no canal {channel}", "open": False}
-    if there is not None:
-        found.update(open=True, **cart_elsewhere_summary(there))
-    return found
-
-
-def cart_elsewhere_summary(entry) -> dict:
-    """Quanto há numa sacola de outro canal, como a Nice diz: ``{"items": "2 itens", "subtotal": "R$ 1,80"}``."""
-    from shopman.shop.projections.cart import items_phrase
-
-    return {"items": items_phrase(entry), "subtotal": _money(entry.subtotal_q)}
-
-
-def site_cart(ctx: ToolContext):
-    """A sacola aberta, com itens, que o cliente desta conversa tem no site; ``None`` se não tem.
-
-    Leitura pura (``open_elsewhere``, OC-17): o dono é o ``customer_ref`` da conversa,
-    nunca o telefone (X7).
-    """
-    from shopman.orderman.models import Session
-
-    from shopman.shop.projections.cart import offered_cart, open_elsewhere
-
-    ref = ctx.conversation.customer_ref
-    if not ref:
-        return None
-    site = _storefront_ref()
-    found = next((entry for entry in open_elsewhere(ref, ctx.channel_ref) if entry.channel_ref == site), None)
-    if found is not None:
-        return found
-    # A sacola que ESTA conversa mandou ao site só com itens (#3529) chega sem dono, então
-    # não aparece pelo cliente: a conversa a acha pelo ``transferred_to`` da sacola dela.
-    sent = (
-        Session.objects.filter(
-            channel_ref=ctx.channel_ref, data__concierge__conversation_id=ctx.conversation.pk,
-            data__transferred_to__channel_ref=site,
-        )
-        .exclude(state="open")
-        .order_by("-pk")
-        .values_list("data", flat=True)
-        .first()
-    )
-    moved = (sent or {}).get("transferred_to") if isinstance(sent, dict) else None
-    return offered_cart(site, str(moved.get("session_key") or "")) if isinstance(moved, dict) else None
-
-
-def bring_site_cart(ctx: ToolContext) -> dict:
-    """A oferta inversa (OC-18, §4.4): a sacola que a cliente tem aberta no site vem para a conversa.
-
-    O mesmo gesto do "Trazer para cá" da loja, do lado da Nice: oferta e aceite no
-    mesmo turno, pelo serviço de transferência (``receive_site_cart`` →
-    ``session_transfer.accept``), que decide dono, revisão, conflito e reserva. Só a
-    sacola com o MESMO dono da conversa (``open_elsewhere`` lê pelo ``customer_ref``,
-    nunca pelo telefone, X7).
-    """
-    from shopman.shop.services import session_transfer
-
-    if not _transfer_enabled():
-        return _error("transfer_disabled", "Não consigo trazer a sacola do site agora.")
-    entry = site_cart(ctx)
-    if entry is None:
-        return _error("no_cart", session_transfer.REFUSAL_MESSAGES["no_cart"])
-    try:
-        carried = session_transfer.offer(
-            entry.channel_ref, entry.session_key, ctx.channel_ref, customer_ref=ctx.conversation.customer_ref,
-            actor="concierge",
-        )
-    except session_transfer.TransferRefused as refused:
-        return _error(refused.code, refused.message)
-    return receive_site_cart(ctx, carried.as_metadata())
 
 
 def _auth_customer_info(ctx: ToolContext):
@@ -2895,8 +2704,6 @@ REPAY_REFUSED = {
 OLD_PIX_CODE_WARNING = "Não pague o código Pix antigo."
 #: A forma de pagar como entra na frase ("não aceitamos pagamento com cartão").
 PAYMENT_FORM_WORDS = {"pix": "Pix", "card": "cartão"}
-#: Variante "oferecer" (OC-12): o pedido que venceu sem pagamento pode ser remontado na
-#: sacola, pela recompra da loja, com preço e disponibilidade de agora e confirmação nova.
 REPEAT_OFFER = "Se quiser, monto o mesmo pedido de novo, com os preços de agora."
 REPEAT_DONE = "Pronto, montei o pedido {ref} de novo na sacola, com os preços de agora."
 REPEAT_SKIPPED = "Indisponível agora: {items}."
@@ -2919,22 +2726,6 @@ def _opens_as_page(action: dict) -> bool:
         and action.get("kind") != "mutation"
         and not urlsplit(href).path.startswith("/api/")
     )
-
-
-def copy_texts(result: dict) -> list[str]:
-    """O que as ações de copiar da consulta copiam (o copia-e-cola do Pix), um por mensagem.
-
-    A conversa não tem botão de copiar: o texto da ação ``copy`` vai em mensagem própria,
-    e a linha de ``render_result`` só avisa. Nunca o ``href``: link com o rótulo
-    "Copiar código Pix" é rótulo que mente (X3).
-    """
-    texts: list[str] = []
-    for order in result.get("orders", []) if result.get("ok") else []:
-        for action in order.get("actions", []):
-            value = str(action.get("value") or "").strip()
-            if action.get("enabled") and action.get("kind") == "copy" and value and value not in texts:
-                texts.append(value)
-    return texts
 
 
 def _open_elsewhere_rows(result: dict) -> list[str]:

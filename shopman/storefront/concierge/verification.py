@@ -41,7 +41,6 @@ Nenhuma chamada de modelo.
 from __future__ import annotations
 
 import logging
-import re
 import uuid
 from datetime import datetime, timedelta
 
@@ -141,34 +140,6 @@ def current(conversation) -> dict | None:
     return None
 
 
-def memory_view(conversation) -> dict | None:
-    """O que a memória da conversa guarda como ``verifying``: as perguntas em espera."""
-    record = current(conversation)
-    if record is None:
-        return None
-    return {
-        "id": record.get("id", ""),
-        "questions": [q.get("text", "") for q in record.get("questions") or [] if isinstance(q, dict)],
-        "promise": (record.get("promise") or {}).get("kind", ""),
-    }
-
-
-def stored_view(conversation) -> dict | None:
-    """A resposta da equipe guardada (fora da janela) que a próxima mensagem do cliente recebe."""
-    record = (getattr(conversation, "flags", None) or {}).get(FLAG_KEY)
-    if isinstance(record, dict) and record.get("v") == VERSION and record.get("status") == STORED and record.get("reply"):
-        return {"id": record.get("id", ""), "reply": record["reply"]}
-    return None
-
-
-def deliver_stored(flags: dict, record_id: str) -> dict:
-    """``flags`` com a resposta guardada marcada como entregue (uma vez só)."""
-    record = flags.get(FLAG_KEY)
-    if isinstance(record, dict) and record.get("id") == record_id and record.get("status") == STORED:
-        flags = {**flags, FLAG_KEY: {**record, "status": ANSWERED, "delivered_at": _now().isoformat()}}
-    return flags
-
-
 def answer_template_ready() -> bool:
     """O modelo aprovado pela Meta está ligado (tem flow)? Sem ele, nada sai fora da janela."""
     try:
@@ -238,25 +209,6 @@ def promise_for(conversation, *, now: datetime | None = None) -> dict:
     }
 
 
-def promise_text(promise: dict, *, joined: bool = False) -> str:
-    """A frase do prazo, que fecha a resposta do turno."""
-    kind = promise.get("kind")
-    if kind == NO_PROMISE:
-        if promise.get("when"):
-            return _fill(_copy(NO_PROMISE_COPY_KEY), when=promise["when"])
-        return _copy(NO_PROMISE_UNKNOWN_COPY_KEY)
-    if joined:
-        return _copy(JOINED_COPY_KEY)
-    if kind == LATER and promise.get("when"):
-        return _fill(_copy(ASKED_LATER_COPY_KEY), when=promise["when"])
-    return _fill(_copy(ASKED_COPY_KEY), minutes=promise.get("minutes") or deadlines("")[0])
-
-
-def can_verify(conversation) -> bool:
-    """A conversa é real (tem banco e vínculo); fora disso, vale o "não tenho" de sempre."""
-    return bool(conversation is not None and getattr(conversation, "pk", None))
-
-
 def question_text(act) -> str:
     """A pergunta do cliente como vai para o cartão: redigida, sem a pontuação final."""
     from .triage import _redacted
@@ -269,36 +221,6 @@ def question_text(act) -> str:
 
 
 # ── "E aí?" durante a espera ──────────────────────────────────────────
-
-#: "e aí?", "alguma novidade?", "conseguiu ver?", "já confirmaram?": a cobrança da
-#: resposta que a casa prometeu. Só vale com uma verificação aberta e sem outra pergunta.
-_NEWS_RE = re.compile(
-    r"^(?:e\s+ai|e\s+entao|e\s+agora|entao|e\s+ai\s+moca|oi\s+e\s+ai)\W*$"
-    r"|\b(?:alguma|tem|teve|ha)\s+novidade\w*\b"
-    r"|\bnovidades?\b"
-    r"|\bconsegui\w*\s+(?:ver|saber|confirmar|descobrir|checar|verificar|resposta)\b"
-    r"|\b(?:ja|e)\s+(?:sabe|soube|confirmou|confirmaram|responderam|respondeu|tem\s+(?:a\s+)?resposta)\b"
-    r"|\b(?:a\s+)?equipe\s+(?:ja\s+)?(?:respondeu|confirmou|falou|disse)\b"
-)
-
-
-def asks_for_news(text: str) -> bool:
-    from . import dialogue
-
-    folded = dialogue._fold(text)
-    if not folded.strip():
-        return False
-    return bool(_NEWS_RE.search(folded.strip())) or (
-        dialogue.asks_again(text) and dialogue.without_nudge(text) == ""
-    )
-
-
-def waiting_reply(view: dict) -> str:
-    questions = [q for q in (view or {}).get("questions") or [] if q]
-    part = questions[-1] if questions else ""
-    if len(part) > 60:
-        part = part[:59].rstrip() + "…"
-    return _fill(_copy(WAITING_COPY_KEY), part=part or "a sua pergunta")
 
 
 # ── No turno: gravar e avisar a equipe ────────────────────────────────
