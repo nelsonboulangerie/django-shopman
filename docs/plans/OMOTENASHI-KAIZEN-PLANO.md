@@ -256,12 +256,12 @@ não cruza com as outras da mesma onda. Cada WP fecha com a sua linha apagada da
 | **WP-OK-K5K6** (#3914) Fato com leitor e ciclo do aviso | leitores do §2 K5; desconstrução do §3; `readers` declarados para auditoria; B.I. de avisos; Visto append-only; `BIAlertEvent` silenciado; série de leituras do alarme; `_ALERT_HOMES` completo + teste de catálogo de avisos | `K5-leitor` fora do catálogo; teste do catálogo de avisos |
 | **WP-OK-O3** (#3915) Loja e Concierge sem beco | `reorder` no Pix vencido; uma chave por gesto nas ações do pedido; "Avise-me" na Concierge (dentro do plano vigente da Concierge, `CONCIERGE-RECONSTRUCAO-PLANO.md`); turno do checklist do PDV vindo do caixa | testes por fluxo |
 
-### Onda 3 (depois da onda 2 e da decisão D1)
+### Onda 3 (depois da onda 2; D1 e D2 respondidas em 02/12)
 
 | WP | Escopo | Fecha |
 |---|---|---|
 | **WP-OK-K3a** (#3916) Motivo fechado em todo "não" do operador | listas fechadas (padrão `cancel_reasons.py`) para ajuste de estoque, saída de caixa, pagamento, produção, venda fechada, devolução, desconto, consentimento, pontos, fiscal, reserva vencida; `OperatorReasonDialog` em todo gesto; trava: o catálogo ganha `reason_field` com `choices` exigido nos fatos de recusa | dívida `K3` (nova no catálogo) zerada |
-| **WP-OK-K3b** (#3917) Procura não atendida | o fato único do §2 K3b no orquestrador, escrito pelos 11 "nãos" (conforme D1), lido pelo B.I. de Sobra e falta | o B.I. mostra a procura perdida por motivo |
+| **WP-OK-K3b** (#3917) Procura não atendida | o fato único do §2 K3b no orquestrador, escrito pelos 11 "nãos" (conforme D1 e D2, §5), lido pelo B.I. de Sobra e falta | o B.I. mostra a procura perdida por motivo |
 | **WP-OK-K2** (#3918) Nada se perde | 12 engolimentos; contribs do Core; ledger de fidelidade no merge; consentimento no merge; guarda de runtime dos eventos; `Directive.last_error` acumulado; inventário do silêncio regenerado | `make test-silent-swallow all=1` sem sítio mudo sem marcador |
 
 **Por que essa ordem:** a onda 1 é a que o operador e o cliente sentem amanhã (O1, O2) e a
@@ -272,19 +272,33 @@ em série é um PR cada.
 
 ## 5. Decisões do dono
 
-Levadas pela coordenação, prontas e com recomendação:
+Respondidas pelo dono em 02/12/2026, pela coordenação. Ambas viram escopo do WP-OK-K3b (#3917).
 
-- **D1. Procura que não virou venda: o que a casa guarda?** Para o B.I. aprender com o que
-  o cliente quis e não levou (esgotado, fora da área, cupom recusado, sacola e checkout
-  abandonados, busca sem resultado, pedido na Concierge do que não havia).
-  1. **Recomendado:** guardar o motivo, o produto, o canal e a hora; quem só quando o
-     cliente está identificado; o termo buscado só quando a busca não acha nada; tudo
-     apagado em 90 dias.
-  2. Guardar só contagens por dia, sem quem nem produto.
-  3. Não guardar.
-- **D2. Quando o cliente cancela um pedido, a loja pergunta por quê?**
-  1. **Recomendado:** um toque opcional, com 4 motivos fechados e "Pular".
-  2. Não perguntar.
+- **D1. Procura que não virou venda: o que a casa guarda?** Opção 1, **sem prazo de
+  descarte.** Palavras do dono: "Mais dados, melhor BI! Omotenashi não deveria prejudicar o
+  Kaizen e vice-versa".
+  - **O fato fica para sempre.** Ele guarda o motivo, o produto, o canal, a hora e o termo
+    da busca sem resultado.
+  - **O vínculo com o cliente identificado** fica enquanto a conta existir. Quando o
+    cliente pede a exclusão, só o vínculo se apaga; o fato continua, anônimo.
+  - **Por que fecha com a lei.** Dado anonimizado não é dado pessoal (LGPD, art. 12). A
+    lei permite conservá-lo para uso exclusivo do controlador (art. 16, IV). A LGPD não
+    fixa prazo máximo: o tratamento termina quando a finalidade se cumpre (art. 15, I), e a
+    finalidade aqui é contínua.
+  - **O que o WP inclui por causa disso:**
+    1. Um passo em `anonymize_customer` (`shop/services/account.py`) que desliga o cliente
+       do fato, no molde do `_anonymize_order_trail`.
+    2. A finalidade nova em `/privacidade` (`storefront-nuxt/app/pages/privacidade.vue`,
+       seção "Para que usa"), com a base legal do legítimo interesse (art. 7º, IX, e
+       art. 10). Hoje a página não tem essa finalidade.
+    3. O termo buscado entra sem dado pessoal: o mesmo filtro da cópia anonimizada da
+       Concierge (`storefront/concierge/corpus.py`).
+- **D2. Quando o cliente cancela um pedido, a loja pergunta por quê?** Opção 1, "sempre com
+  muita elegância".
+  - Um toque opcional, com 4 motivos fechados.
+  - "Pular" sempre à vista, sem culpa e sem insistência.
+  - Copy pela régua de [omotenashi-copy.md](../reference/omotenashi-copy.md).
+  - O motivo escolhido vira o fato do K3b. O `customer_requested` (`shop/services/customer_orders.py:671`) ganha o porquê.
 
 ## 6. O que este plano não faz
 
