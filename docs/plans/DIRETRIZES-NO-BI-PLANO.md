@@ -3,8 +3,8 @@
 > **Status: 📐 plano, sem código; decisões 1 a 19 e 21 (a numeração pulou a 20), o limite de metas, os nomes de
 > P-11, P-12 e M-06, a data da virada do horário (15/12/2026) e os números das quatro
 > diretrizes e de Salgados de volta, as pétreas e a página de aprovação da Constituição da casa
-> RESPONDIDOS em 02/12/2026 (§11.1). Volta ao dono: a redação reescrita de P-00 a P-04, M-05, M-07,
-> M-08, M-12, M-14 e M-16 (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
+> RESPONDIDOS em 02/12/2026 (§11.1). Volta ao dono: as interseções do P-01, M-07, M-08, M-14 e M-16
+> (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
 > com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
@@ -230,17 +230,17 @@ depende do expediente é **relativa ao calendário vivo** (seção 4.3.1), nunca
 | ↳ Reposição do folhado | área `production` | manter | mesma meta, por item | nudge: `{"at_most": 3, "bake": 6, "until": {"anchor": "close", "offset_minutes": -90}}`, com exceção por SKU |
 | **Sal da terra** | casa | manter | **≥ 3 opções salgadas à venda da abertura até fechamento − 1h, sempre com o Hot Dog Vienna e ao menos um folhado salgado** entre elas; medido pelo **estoque físico** (a leitura de `hours_without_stock`), não pelo `ShelfOutage`, que conta como disponível a fornada planejada com vaga (§5) | aumentar a oferta primeiro. **Em 4 semanas o B.I. revê o número por horário.** |
 | ↳ Salgados de volta | casa | melhorar | faturamento de salgados por mês contra o mesmo mês do ano anterior: **recuperar metade da queda até 30/06/2027** (o dono, 02/12). A queda de ago–nov e o valor da meta estão medidos, no B.I. do dono | só o dono vê (é dinheiro; regra do Gerente) |
-| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | **unidades recuperadas por dia**: o que sai na rota e é vendido, de uma sobra que iria para o lixo. Linha de base, medida antes: o que o "Ontem" já recupera no balcão e o que vai para o lixo depois dele. A rota leva só o que sobra **depois** do Ontem, e a venda do Ontem no balcão é guarda (não pode cair). Em dinheiro, só o dono vê. | rota pela lista do WhatsApp. **Calibração declarada antes (o dono, 02/12):** preço da rota a 50%, e 50% da venda da rota para quem faz a rota, como piloto ajustável. **A base dos 50% é o preço cheio do balcão** (o dono, 02/12, com o próprio exemplo: "Se o valor normal dos produtos fosse 200 reais, se ele vender tudo dá 100 reais e 50 fica pra ele"). **A comissão não é campo da diretriz:** é remuneração, mora no contrato com quem faz a rota (meta separada de remuneração, §2 e §8). **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
+| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | **unidades recuperadas por dia**: o que sai na rota e é vendido, de uma sobra que iria para o lixo. Linha de base, medida antes: o que o "Ontem" já recupera no balcão e o que vai para o lixo depois dele. A rota leva só o que sobra **depois** do Ontem, e a venda do Ontem no balcão é guarda (não pode cair). Em dinheiro, só o dono vê. | rota pela lista do WhatsApp. **Calibração declarada antes (o dono, 02/12):** preço da rota a 50% do **preço cheio do balcão**, como piloto ajustável. **A parte de quem faz a rota não é campo da diretriz nem deste documento:** é remuneração, mora no contrato com quem faz a rota (meta separada de remuneração, §2 e §8); o número está com o dono. **Espera o parecer do contador** (a parte de quem faz a rota e a NFC-e) antes de virar ativa. |
 
 **A conta do Tesouro esquecido, declarada antes de medir.** Com a rota a 50% do preço cheio do
-balcão e metade da venda para quem a faz, a casa **recupera 25% do preço de balcão** de cada item
-vendido na rota. Só cobre o custo direto dos itens cujo custo é **até 25% do preço de balcão**; acima disso, cada unidade vendida na rota
+balcão, a casa recupera, de cada item vendido na rota, o preço da rota menos a parte de quem a faz
+(a "fração recuperada", calculada com o número do contrato, só na tela do dono). Só cobre o custo direto dos itens cujo custo cabe nessa fração; acima disso, cada unidade vendida na rota
 ainda dá prejuízo sobre o custo direto, embora menor que o do lixo (que é o custo inteiro). A
 comparação honesta não é só com o lixo: é com o que o Ontem já recuperaria no balcão, e por isso a
-rota leva apenas a sobra depois do Ontem. Os 25% são estimativa; o custo real por item vem das fichas técnicas (custo por SKU do
-Craftsman/Stockman), e a F1 mede, por item que sai na rota, o custo direto contra os 25%. A tela
+rota leva apenas a sobra depois do Ontem. A fração é estimativa; o custo real por item vem das fichas técnicas (custo por SKU do
+Craftsman/Stockman), e a F1 mede, por item que sai na rota, o custo direto contra a fração recuperada. A tela
 separa os itens em "cobre o custo" e "reduz a perda" e não chama de lucro o que é perda menor. Ser
-piloto ajustável quer dizer: os dois 50% são calibração gravada antes; mudá-los é versão nova da
+piloto ajustável quer dizer: o preço da rota e a parte do contrato são calibração gravada antes; mudá-los é versão nova da
 diretriz, com o motivo (seção 4.4.3), nunca edição silenciosa.
 
 #### 4.3.1 Horário relativo ao calendário vivo (`DEV-2026-150`)
@@ -339,7 +339,7 @@ vereditos, não de cláusulas, e cada veredito cita as cláusulas que aplicou.
 
 **Título I, o que entra (o dono respondeu cláusula a cláusula em 02/12; rascunho, seção 6):**
 
-- **Omotenashi e Kaizen** (P-00, proposta nova, pétrea), acima de todas as cláusulas: o dono os
+- **Omotenashi e Kaizen** (P-00, pétreo, aprovado em 02/12), acima de todas as cláusulas: o dono os
   quer em tudo, não só na elegância. É o mesmo par dos princípios do produto (seção 4.5), agora
   para a casa.
 - **Simples, Robusto, Elegante**, cada um com os testes e os **modos de falha** do Conselho, porque
@@ -592,7 +592,7 @@ deles.
 | `ref` | Identificador estável entre versões, a numeração do rascunho (`P-02`, `P-11`, `M-05.4`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
 | `title_part` | `principle` (Título I) \| `method` (Título II). A jurisprudência mora no `HouseVerdict`. |
 | `kind` | `value` (valor que direciona) e `major_objective` (objetivo maior, de longo prazo), no Princípio · `decision_criterion` (critério de decisão, como os filtros), no Método. |
-| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. O dono as decidiu em 02/12, nas duas partes: P-05 a P-09, P-11 e P-12; M-01, M-04 e M-10; a M-16 depois da reescrita (rascunho, seção 6). |
+| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. O dono as decidiu em 02/12, nas duas partes: P-00, P-05 a P-09, P-11 e P-12; M-01, M-04, M-10 e M-16 (rascunho, seção 6). |
 | `statement` | O enunciado curto, que se entende sem explicação. |
 | `rationale` | O porquê, em poucas linhas. |
 | `tests`, `failure_modes` | Os testes que a fazem dizer não, e os modos de falha dos dois lados (o simplório e o barroco). |
@@ -1020,10 +1020,11 @@ têm volta. Nenhuma fase muda tabela que já existe.
 | 16 | O Filtro dos 80 entra no filtro de operação humana | Sim, com o nome **Prazer de fazer aos 80** e a explicação "sustentável por décadas" ("'Sustentável por décadas' ok. 'Prazer de fazer aos 80 anos' também é bom"). O teste é prazer e peso para o mestre; trabalho todo dia, com ajuda, pode passar ("Cabe a maquina de soft serve... Limpa-la pode precisar de mais ajuda, mas se ainda der prazer de fazer e nao for tão pesado, é algo que poderia passar, sim...") | rascunho M-05; o J-19 deixa de citá-lo como razão |
 | 21 | Por onde o dono conversa com a Anaïs | "ótimo. Podemos começar tranquilamente como CLI até arredondar tudo.": primeiro a CLI no Mac dele; o chat no app do B.I. depois, como a porta definitiva | §9.1, §10 (F2b, F2c) |
 | Nomes | P-11, P-12 e M-06 | **Apenas ser, sem anunciar que é** (P-11), **Comida de verdade, com prazer** (P-12) e **Investimento de marca a fundo perdido** (M-06) | rascunho P-11, P-12, M-06; §4.4 |
-| Tesouro | A base dos 50% | O exemplo dele: "Se o valor normal dos produtos fosse 200 reais, se ele vender tudo dá 100 reais e 50 fica pra ele": o preço cheio do balcão | §4.3 |
+| Tesouro | A base do preço da rota | O preço cheio do balcão (o dono deu o exemplo em reais; a parte de quem faz a rota fica no contrato) | §4.3 |
 | Salgados | Quanto e até quando | Recuperar metade da queda até 30/06/2027 | §4.3 |
 | Yooga | Quem exporta, e quando | O agente, toda segunda, junto com o bom-dia | §10 (F0) |
 | Aprovação | A página de aprovação da Constituição da casa (44 itens) | Aprovadas como estão: P-05 a P-13, M-01 a M-04, M-06, M-09 a M-13, M-15, M-17 a M-20 e as quatro necessidades; P-10 na opção "ambas". Pétreas: P-05 a P-09, P-11, P-12, M-01, M-04, M-10, e a M-16 depois da reescrita. Reescrever: P-01 a P-04, M-05, M-07, M-08, M-14 e M-16, e propor como Omotenashi e Kaizen ficam acima das cláusulas. Jurisprudência confirmada, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027 | rascunho, seção 6 |
+| Aprovação, 2ª rodada | As reescritas | P-00 aprovado como pétrea; P-02, P-03, P-04, M-05, M-07 e "semântica importa" na M-12 aprovados; M-16 aprovada e pétrea; P-01 aprovado com uma mudança: "falta declarar onde a robustez encontra a elegância e a simplicidade, que tal? proponha"; M-08 "Agora ficou muito seco" (volta mais falado, com exemplo); M-14 com nome provisório, "Preço por minuto de trabalho e por elasticidade" ("não considero o ideal ainda"; três nomes novos voltam a ele) | rascunho P-01, M-08, M-14 e seção 6 |
 | Virada | A data do horário novo | "Vamos virar oficialmente dia 15 de dezembro (prazo legal é dia 16)": terça, 15/12/2026, sem condição prévia | §4.3.1 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
@@ -1031,9 +1032,10 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 
 ### 11.2 Ainda com o dono
 
-1. **A redação reescrita da Constituição da casa** (rascunho, seção 6): o P-00 novo (Omotenashi e
-   Kaizen, proposto como pétreo), P-01 a P-04, M-05, M-07, M-08, o acréscimo da M-12, o nome da
-   M-14 (três propostas) e a M-16, "Crescer para durar", que vira pétrea quando ele a aprovar.
+1. **O resto da redação reescrita da Constituição da casa** (rascunho, seção 6): as interseções
+   do P-01 (proposta nova, pedida por ele), M-07, M-08, o nome da M-14 (três propostas) e a M-16,
+   "Crescer para durar", que vira pétrea quando ele a aprovar. A segunda rodada já aprovou o P-00
+   (pétreo), P-02, P-03, P-04, M-05 e "semântica importa" na M-12.
 2. **J-12 (Ciabatta × Italiano Rústico)**: em análise, com o fato novo dele; a coordenação mede no
    B.I. e leva a ele.
 
@@ -1043,7 +1045,7 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 até 31/03/2027, preparo ≤ 10 min em 9 de cada 10; Sal da terra ≥ 3 opções salgadas até
 fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 semanas; Folhado infinito
 "restam 3, assa 6" até a última fornada, revisão em 4 semanas; Salgados de volta: recuperar metade da queda até 30/06/2027;
-Tesouro esquecido a 50% do preço cheio do balcão, 50% da venda para quem faz a rota (no contrato, fora da diretriz), piloto ajustável, depois do
+Tesouro esquecido a 50% do preço cheio do balcão, a parte de quem faz a rota no contrato (fora da diretriz), piloto ajustável, depois do
 contador. O nome do segundo princípio:
 Kaizen-first (seção 4.5).
 

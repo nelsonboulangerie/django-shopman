@@ -2,9 +2,11 @@
 
 > **Status: ✏️ rascunho com a resposta do dono à página de aprovação (02/12/2026, 44 itens).**
 > Aprovadas como estão: P-05 a P-13 (P-10 na opção "ambas"), M-01 a M-04, M-06, M-09 a M-13,
-> M-15, M-17 a M-20 e as quatro necessidades do plano. Pétreas decididas: P-05 a P-09, P-11 e
-> P-12; M-01, M-04 e M-10; M-16 depois da reescrita aprovada. **Voltam a ele, reescritas:** P-00
-> (novo: Omotenashi e Kaizen), P-01 a P-04, M-05, M-07, M-08, M-12, M-14 e M-16 (seção 6).
+> M-15, M-17 a M-20 e as quatro necessidades do plano. Pétreas decididas: P-00, P-05 a P-09,
+> P-11 e P-12; M-01, M-04, M-10 e M-16. Na segunda rodada (02/12, fim da tarde) aprovou as
+> reescritas de P-00 (pétreo), P-02, P-03, P-04, M-05, M-07, M-16 (pétrea) e o acréscimo da M-12,
+> e deu à M-14 um nome provisório. **Voltam a ele:** as interseções do P-01, o M-08 mais falado e
+> três nomes novos para a M-14 (seção 6).
 > Jurisprudência: estados confirmados, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027.
 > Compromisso `DEV-2026-147`. Plano-mãe: [DIRETRIZES-NO-BI-PLANO](DIRETRIZES-NO-BI-PLANO.md), seção 4.4
 > (a forma das entidades `HouseClause`, `HouseNeed` e `HouseVerdict`).
@@ -55,8 +57,8 @@ ou o que?"):
   mudá-la (pode só apontar uma tensão). O dono decidiu as pétreas em 02/12/2026, nas duas
   partes: no Princípio, P-05 a P-09, P-11 e P-12 (a missão, Bom Bonito e Justo, o jogo longo, o
   sabor que não falha, nunca genérico, Apenas ser, Comida de verdade); no Método, M-01, M-04 e
-  M-10 (dizer não, calibração antes, Fato Novo). A M-16 vira pétrea depois que a reescrita dela
-  for aprovada, e o P-00, se ele o aprovar como pétreo. As demais são comuns. É o que a literatura também diz: as cláusulas pétreas da
+  M-10 (dizer não, calibração antes, Fato Novo). Na segunda rodada, o P-00 (Omotenashi e Kaizen)
+  e a M-16 (Crescer para durar) também viraram pétreas. As demais são comuns. É o que a literatura também diz: as cláusulas pétreas da
   Constituição de 1988 (art. 60, § 4º) incluem regras de estrutura e de procedimento, como a
   separação dos Poderes e o voto direto, e não só valores. Lá, nem emenda pode aboli-las; aqui, o
   dono é o poder constituinte, e a emenda declarada é a versão da casa disso.
@@ -93,7 +95,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 
 | ref | Nome | kind | Origem |
 |---|---|---|---|
-| P-00 | Omotenashi e Kaizen | `value` · pétrea (proposta) | o dono (02/12) · novo, proposta |
+| P-00 | Omotenashi e Kaizen | `value` · pétrea | o dono (02/12) · novo |
 | P-01 | Simples, Robusto, Elegante | `value` | Conselho §0 · reescrita |
 | P-02 | Simples | `value` | Conselho §0 · reescrita |
 | P-03 | Robusto | `value` | Conselho §0 · reescrita |
@@ -108,7 +110,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 | P-12 | Comida de verdade, com prazer | `value` · pétrea | Conselho (emenda de 25/07) · novo |
 | P-13 | Para quem a casa é, e para quem não é | `value` | Planejamento · novo |
 
-### P-00 · Omotenashi e Kaizen · `value` · pétrea (proposta) · casa inteira · o dono (02/12/2026), novo
+### P-00 · Omotenashi e Kaizen · `value` · pétrea · casa inteira · o dono (02/12/2026), novo
 
 - **Enunciado:** acima de todas as cláusulas, dois princípios atravessam tudo o que a casa faz:
   o pão, o balcão, o atendimento, a equipe, a compra, o sistema.
@@ -130,7 +132,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   Omotenashi e Kaizen permeia absolutamente TUDO no projeto." Por isso saem de dentro do P-04 e
   sobem para acima das cláusulas. É o mesmo par que a emenda dos princípios do produto (ADR-053,
   no #3919) põe no topo da Constituição da Suite, com as mesmas duas perguntas: lá vale para o
-  sistema, aqui para a casa. **Proposta nova, para o dono aprovar, e como pétrea.**
+  sistema, aqui para a casa. **Aprovado pelo dono em 02/12/2026, como pétrea.**
 
 ### P-01 · Simples, Robusto, Elegante · `value` · casa inteira · Conselho §0, reescrita
 
@@ -144,6 +146,15 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
     e a casa segue.
   - **Elegante** é a ética que se vê na forma e no trato (P-04).
   - A falta de um apodrece o conjunto.
+- **Onde os três se encontram** (proposta de 02/12/2026, para o dono aprovar):
+  - **Simples e elegante: ser.** Sem querer ser nem parecer ser. O que é, não precisa se
+    anunciar (P-11).
+  - **Simples e robusto: menos partes, menos falhas.** O que tem poucas peças quebra menos, e
+    quando quebra, quem usa entende o que houve e sabe o que fazer, sem manual.
+  - **Robusto e elegante: firmeza sem dureza.** No dia ruim, quem está diante da casa não paga
+    pela falha dela: a casa avisa antes, oferece a saída e engole o prejuízo sem alarde (P-04).
+  - **No centro, os três:** a casa funciona, é fácil e é gentil, inclusive no dia ruim, e
+    ninguém precisa reparar nisso.
 - **Testes:** quem usa faz sem parar para pensar? Sob estresse, degrada com graça ou colapsa? E
   nenhum dos três foi comprado com a falta de outro (simplicidade que quebra sob estresse não é
   simplicidade; robustez que humilha o cliente não é robustez).
@@ -151,7 +162,9 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   quem usa" com "simples de fazer".
 - **Cumpre:** o "restam 3, asse 6" do Folhado infinito: o forneiro entende de relance (simples
   para quem usa), a regra se calibra por item e pelo expediente do dia (robusta), e chega como
-  aviso, não como cobrança (elegante).
+  aviso, não como cobrança (elegante). Nas interseções: o "balcão que não para" (J-24) é simples e
+  robusto (quem está no caixa nem percebe que a internet caiu); a fornada esgotada que a casa
+  anuncia antes, com a alternativa (fila de espera, J-21), é robusta e elegante.
 - **Viola:** um cardápio de 166 itens "para não perder venda": barroco para a equipe, frágil sob
   estresse e deselegante com quem não dá conta.
 - **Regra tipada:** nenhuma (é o crivo de tudo o mais).
@@ -161,7 +174,10 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   absoluta e irrevogavelmente simples... 'deve ser ridiculamente fácil para o operador'...
   Simples também tem a ver com ser, não querer ser ou parecer ser... já até linka com a
   elegância." Saiu "o rosto voltado ao outro" ("não é copy boa"); robusto virou "comportamento
-  sob estresse".
+  sob estresse". Na segunda rodada (02/12) o dono aprovou com uma mudança: "Achei interessante
+  desenhar explicitamente as intersecções entre os 3... daí falta declarar onde a robustez
+  encontra a elegância e a simplicidade, que tal? proponha." As interseções acima são essa
+  proposta e voltam a ele.
 
 ### P-02 · Simples · `value` · casa inteira · Conselho §0, reescrita
 
@@ -403,16 +419,16 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 | M-04 | Estrutura fixa, calibração declarada antes | `decision_criterion` · pétrea | Conselho §2 · ficou |
 | M-05 | Os filtros, em ordem (M-05.1 a M-05.6) | `decision_criterion` | Conselho §3 · reescrita |
 | M-06 | Investimento de marca a fundo perdido | `decision_criterion` | Conselho F7 · mudou |
-| M-07 | Capacidade agregada | `decision_criterion` | Conselho §1 (nota) · reescrita |
+| M-07 | Capacidade agregada | `decision_criterion` | Conselho §1 (nota) · reescrita aprovada |
 | M-08 | Passos curtos, com corte antes | `decision_criterion` | Conselho §4 (小步快跑) · reescrita |
 | M-09 | O Rito de Saída | `decision_criterion` | Conselho §1 · ficou |
 | M-10 | A Cláusula do Fato Novo | `decision_criterion` · pétrea | Conselho §5 · mudou |
 | M-11 | A forma do veredito | `decision_criterion` | Conselho §5 · mudou |
 | M-12 | Clareza vence beleza | `decision_criterion` | Conselho §0 · acréscimo |
 | M-13 | A causa antes da consequência | `decision_criterion` | Mapa de Decisões · novo |
-| M-14 | Preço pelo trabalho, testado pela venda (nome proposto) | `decision_criterion` | Jurisprudência + backlog · nome novo |
+| M-14 | Preço por minuto de trabalho e por elasticidade (nome provisório) | `decision_criterion` | Jurisprudência + backlog · nome novo |
 | M-15 | O para-levar se desenha antes | `decision_criterion` | Conselho (J-22) · novo |
-| M-16 | Crescer para durar (nome proposto) | `decision_criterion` · pétrea depois da reescrita | Conselho §4 · reescrita |
+| M-16 | Crescer para durar | `decision_criterion` · pétrea | Conselho §4 · reescrita aprovada |
 | M-17 | Embasamento: história, jogo, sem romantismo | `value` | Conselho (linha editorial) · mudou |
 | M-18 | Cadência de revisão | `decision_criterion` | Conselho §6 (backlog) · novo |
 | M-19 | A Bússola: bebida > lanche > pão | `decision_criterion` | Conselho §1 + Kissaten · mudou de lugar |
@@ -579,8 +595,9 @@ Anaïs usa.
   (a) o antigo Filtro 7 dentro do financeiro, como investimento de marca a fundo perdido
   (decisão 15, M-06); (d) o Prazer de fazer aos 80 dentro do filtro 4,
   com o teste de prazer e peso (decisão 16).
-- **Reescrita de 02/12/2026** (o dono: "opera isto sem herói?" "não se sobrepõe com 'Ponto único
-  de falha e conformidade'?"). Sobrepunha. Agora o filtro 4 (a) olha a **carga** (a equipe dá
+- **Reescrita de 02/12/2026, aprovada no mesmo dia** ("Ponto único de falha e conformidade diz bem
+  também ok. A frase é boa."; antes, a pergunta: "opera isto sem herói?" "não se sobrepõe com
+  'Ponto único de falha e conformidade'?"). Sobrepunha. Agora o filtro 4 (a) olha a **carga** (a equipe dá
   conta?), e o filtro 6 olha o **conhecimento concentrado** (depende de uma pessoa só?) e a
   conformidade. O "sem herói" ficou só no 6. Fica comum, não pétrea.
 
@@ -632,7 +649,7 @@ Anaïs usa.
   auditava a carga agregada"). Uma regra que já evitou um erro não pode morar em nota de rodapé.
   A pergunta do dono, 02/12 ("Almoço rápido, Folhado infinito, Sal da terra e Tesouro esquecido
   seriam aprovadas separadamente, confere?"), virou a primeira frase do enunciado: sim, cada uma
-  sozinha; a M-07 confere a soma.
+  sozinha; a M-07 confere a soma. **Aprovada como está na segunda rodada (02/12/2026).**
 
 ### M-08 · Passos curtos, com corte antes · `decision_criterion` · lançamentos, metas de melhorar · Conselho §4 (小步快跑), reescrita
 
@@ -647,6 +664,13 @@ Anaïs usa.
 - **Por que assim:** o dono, 02/12: "parece super burocrático! tem como deixar algo mais pé no
   chão??" Ficou em duas frases, na língua do balcão. O que o texto anterior detalhava (a tiragem
   limitada, o protocolo) continua valendo pelo sistema: a diretriz guarda a data e o número.
+- **Proposta nova do enunciado** (o dono, segunda rodada: "Agora ficou muito seco"; o meio-termo
+  entre o texto antigo e a frase única, para o visto dele): "Todo lançamento começa com duas
+  coisas escritas antes: até quando vai o teste e quanto ele precisa vender. Chegou a data,
+  olha-se o número: vendeu, fica; não vendeu, sai pelo Rito, com aviso e uma última fornada digna.
+  Esticar o prazo é decisão nova, escrita com o motivo, nunca o teste que segue porque ninguém
+  olhou. Da casa: a forma fatiada (J-11) entrou com o corte escrito, menos de 80% vendido em 3
+  semanas e sai."
 
 ### M-09 · O Rito de Saída · `decision_criterion` · catálogo, diretrizes · Conselho §1, ficou
 
@@ -737,7 +761,7 @@ Anaïs usa.
 - **Por que assim:** é o método que o Mapa de Decisões da Reestruturação usou em agosto e que não
   estava no Conselho. Funcionou; vira regra.
 
-### M-14 · Preço pelo trabalho, testado pela venda (nome proposto) · `decision_criterion` · `pricing` · Jurisprudência + backlog, nome novo
+### M-14 · Preço por minuto de trabalho e por elasticidade (nome provisório) · `decision_criterion` · `pricing` · Jurisprudência + backlog, nome novo
 
 - **Enunciado:** (1) Quando o insumo é uma fração pequena do preço (o veredito das sodas mediu
   abaixo de 5%), o preço se defende por minutos de mão de obra e por forma, nunca por volume
@@ -760,14 +784,16 @@ Anaïs usa.
   individuais). Juntá-los é reconstruir com o que já foi decidido, sem inventar. O dono aprova se
   viram regra (lote 5). **Aprovado em 02/12/2026** ("blz, vamos ver"): vira regra, e a primeira
   releitura trimestral (M-18) confere se ela decidiu bem.
-- **O nome** (o dono, 02/12: "não diz bem o que está descrito"). Três propostas, pela M-12:
-  1. **Preço pelo trabalho, testado pela venda** (recomendado): diz as duas metades do
-     enunciado, o que defende o preço (minutos e forma) e o que o confere (a elasticidade, o
-     teste).
-  2. **O preço se defende pelo trabalho, não pelo volume**: diz bem a primeira regra, mas deixa a
-     elasticidade e o mesmo preço na linha de fora.
-  3. **Preço por minuto de trabalho e por elasticidade**: preciso, mas "elasticidade" pede
-     explicação a quem chegou agora.
+- **O nome** (o dono, 02/12: "não diz bem o que está descrito"). Na segunda rodada ele escolheu,
+  provisório, **Preço por minuto de trabalho e por elasticidade**: "Vou escolher um, mas não
+  considero o ideal ainda". Três nomes novos voltam a ele, pela M-12 (a palavra certa, sem jargão
+  que peça explicação):
+  1. **Preço pelo trabalho, confirmado pelo cliente** (recomendado): "trabalho" diz minutos e
+     forma; "confirmado pelo cliente" diz a elasticidade e o "preço nunca testado é hipótese" sem
+     a palavra técnica.
+  2. **O minuto faz o preço, a venda confere**: curto e de balcão, mas "a venda confere" lembra a
+     venda bruta, que a própria cláusula diz ser viciada pela exposição.
+  3. **Cobrar o trabalho, não o tamanho**: forte na primeira regra, mas perde o teste do preço.
 
 ### M-15 · O para-levar se desenha antes · `decision_criterion` · `catalog` · Conselho (J-22), novo
 
@@ -782,7 +808,7 @@ Anaïs usa.
 - **Por que assim:** o Conselho a chamou de "lei da casa" em 24/07 e a deixou "candidata a nota de
   escopo do §1". Uma lei que já decidiu um caso (o corte das bebidas) é cláusula.
 
-### M-16 · Crescer para durar (nome proposto) · `decision_criterion` · pétrea depois da reescrita · casa inteira · Conselho §4, reescrita
+### M-16 · Crescer para durar · `decision_criterion` · pétrea · casa inteira · Conselho §4, reescrita
 
 - **Enunciado:** a casa precisa crescer e criar riqueza, porque ficar parada também ameaça a
   durabilidade: o custo e a concorrência andam. Ela prefere durar a crescer a qualquer custo, e
@@ -819,7 +845,7 @@ Anaïs usa.
   jogos longos com gente de longo prazo; alavancagem sem permissão), por decisão dele, e o livro
   continua sendo embasamento dele, não regra (M-17). O antigo "O que a casa recusa" virou a
   última parte do enunciado: a recusa agora tem o porquê (a durabilidade) e o outro lado (não
-  crescer também ameaça). **Vira pétrea depois que o dono aprovar esta redação.**
+  crescer também ameaça). **Aprovada pelo dono em 02/12/2026, na segunda rodada, e virou pétrea.**
 
 ### M-17 · Embasamento: história, jogo, sem romantismo · `value` · análise estratégica · Conselho (linha editorial), mudou
 
@@ -1045,13 +1071,14 @@ O dono respondeu a página de aprovação inteira em 02/12/2026 (44 itens).
 
 | Parte | Aprovado como está | Pétrea | Volta a ele, reescrito |
 |---|---|---|---|
-| **Princípio** | P-05 a P-13 (P-10 na opção "ambas": o nome fica com a tríade, "brasileira" entra no texto) | P-05, P-06, P-07, P-08, P-09, P-11, P-12; P-10 e P-13 são comuns | **P-00** (novo: Omotenashi e Kaizen, proposto como pétreo), **P-01**, **P-02**, **P-03** e **P-04** |
-| **Método** | M-01 a M-04, M-06, M-09 a M-11, M-13, M-15, M-17 a M-20 | M-01, M-04, M-10; M-16 depois da reescrita aprovada; M-05 sem resposta, fica comum; as demais, comuns | **M-05** (filtros 4 e 6 separados), **M-07** (a soma), **M-08** (curta), **M-12** ("semântica importa", acréscimo), **M-14** (nome, três propostas) e **M-16** (Crescer para durar) |
+| **Princípio** | P-05 a P-13 (P-10 na opção "ambas": o nome fica com a tríade, "brasileira" entra no texto); na segunda rodada, **P-00**, **P-02**, **P-03** e **P-04** reescritos | P-00, P-05, P-06, P-07, P-08, P-09, P-11, P-12; P-10 e P-13 são comuns | **P-01**: aprovado com uma mudança, as interseções entre os três, que voltam como proposta |
+| **Método** | M-01 a M-04, M-06, M-09 a M-11, M-13, M-15, M-17 a M-20; na segunda rodada, **M-05** (filtros 4 e 6 separados), **M-07** (a soma), **M-12** (com "semântica importa") e **M-16** (Crescer para durar) | M-01, M-04, M-10, M-16; M-05 comum; as demais, comuns | **M-08** ("ficou muito seco": proposta com duas ou três frases e um exemplo) e **M-14** (nome provisório escolhido; três nomes novos) |
 | **Mapa** | as quatro necessidades do plano (seção 4.4.2 dele) | | |
 | **Jurisprudência** | os estados de hoje, confirmados | | J-07 pendente; J-12 em análise, com fato novo do dono; J-14 no Natal de 2027 |
 
-A M-12 foi aprovada como está e ganhou só a frase "semântica importa", que o próprio dono pediu;
-volta a ele para ver o lugar.
+A segunda rodada (02/12/2026, fim da tarde) aprovou o P-00 como pétreo, as reescritas de P-02,
+P-03, P-04, M-05 e M-07, a M-16 como pétrea, e "semântica importa" na M-12. Na M-14 o dono
+escolheu um nome provisório ("não considero o ideal ainda").
 
 ## 7. Fontes
 
