@@ -5,8 +5,8 @@
 > M-15, M-17 a M-20 e as quatro necessidades do plano. Pétreas decididas: P-00, P-05 a P-09,
 > P-11 e P-12; M-01, M-04, M-10 e M-16. Na segunda rodada (02/12, fim da tarde) aprovou as
 > reescritas de P-00 (pétreo), P-02, P-03, P-04, M-05, M-07, M-08 (a versão "nem burocrática,
-> nem seca"), M-16 (pétrea), o nome da M-14 e o acréscimo da M-12. **Volta a ele:** a linha
-> "Robusto e elegante" das interseções do P-01, reescrita (seção 6).
+> nem seca"), M-16 (pétrea), o nome da M-14, o acréscimo da M-12 e as interseções do P-01. Nada
+> volta a ele.
 > Jurisprudência: estados confirmados, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027.
 > Compromisso `DEV-2026-147`. Plano-mãe: [DIRETRIZES-NO-BI-PLANO](DIRETRIZES-NO-BI-PLANO.md), seção 4.4
 > (a forma das entidades `HouseClause`, `HouseNeed` e `HouseVerdict`).
@@ -146,18 +146,14 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
     e a casa segue.
   - **Elegante** é a ética que se vê na forma e no trato (P-04).
   - A falta de um apodrece o conjunto.
-- **Onde os três se encontram** (proposta de 02/12/2026; o dono aprovou com uma mudança, a linha
-  "Robusto e elegante", que volta a ele reescrita):
+- **Onde os três se encontram** (o dono, 02/12/2026: aprovadas; a linha "Robusto e elegante"
+  com a mudança que ele pediu, genérica e elegante em si):
   - **Simples e elegante: ser.** Sem querer ser nem parecer ser. O que é, não precisa se
     anunciar (P-11).
   - **Simples e robusto: menos partes, menos falhas.** O que tem poucas peças quebra menos, e
     quando quebra, quem usa entende o que houve e sabe o que fazer, sem manual.
-  - **Robusto e elegante: elegante em qualquer dia.** A elegância não pode depender de tudo dar
-    certo. O dia ruim é desenhado com o mesmo cuidado do dia bom: quando falta, atrasa ou quebra,
-    a casa avisa antes, oferece a saída e assume o custo da falha, sem que o cliente pague por ela
-    (P-04). (Reescrita depois da nota do dono, 02/12: "esse ainda está ruim... talvez incorporando
-    algo que represente que a elegancia não pode depender de situação favoravel, jamais"; as
-    outras linhas foram aprovadas.)
+  - **Robusto e elegante: graça sob pressão.** Elegância que só existe quando tudo dá certo é
+    sorte, não elegância.
   - **No centro, os três:** a casa funciona, é fácil e é gentil, inclusive no dia ruim, e
     ninguém precisa reparar nisso.
 - **Testes:** quem usa faz sem parar para pensar? Sob estresse, degrada com graça ou colapsa? E
@@ -1069,15 +1065,16 @@ O dono respondeu a página de aprovação inteira em 02/12/2026 (44 itens).
 
 | Parte | Aprovado como está | Pétrea | Volta a ele, reescrito |
 |---|---|---|---|
-| **Princípio** | P-05 a P-13 (P-10 na opção "ambas": o nome fica com a tríade, "brasileira" entra no texto); na segunda rodada, **P-00**, **P-02**, **P-03** e **P-04** reescritos | P-00, P-05, P-06, P-07, P-08, P-09, P-11, P-12; P-10 e P-13 são comuns | **P-01**: as interseções aprovadas com uma mudança; a linha "Robusto e elegante" volta reescrita |
+| **Princípio** | P-05 a P-13 (P-10 na opção "ambas": o nome fica com a tríade, "brasileira" entra no texto); na segunda rodada, **P-00**, **P-02**, **P-03** e **P-04** reescritos | P-00, P-05, P-06, P-07, P-08, P-09, P-11, P-12; P-10 e P-13 são comuns | nada; as interseções do P-01 passaram, com a linha "Robusto e elegante" reescrita como ele pediu |
 | **Método** | M-01 a M-04, M-06, M-09 a M-11, M-13, M-15, M-17 a M-20; na segunda rodada, **M-05** (filtros 4 e 6 separados), **M-07** (a soma), **M-08** ("nem burocrática, nem seca"), **M-12** (com "semântica importa"), **M-14** (O minuto faz o preço, a venda confere) e **M-16** (Crescer para durar) | M-01, M-04, M-10, M-16; M-05 comum; as demais, comuns | nada |
 | **Mapa** | as quatro necessidades do plano (seção 4.4.2 dele) | | |
 | **Jurisprudência** | os estados de hoje, confirmados | | J-07 pendente; J-12 em análise, com fato novo do dono; J-14 no Natal de 2027 |
 
 A segunda rodada (02/12/2026, fim da tarde) aprovou o P-00 como pétreo, as reescritas de P-02,
 P-03, P-04, M-05, M-07 e M-08, a M-16 como pétrea, "semântica importa" na M-12 e o nome da M-14
-(O minuto faz o preço, a venda confere). As interseções do P-01 passaram com uma mudança: a linha "Robusto e elegante" volta
-reescrita.
+(O minuto faz o preço, a venda confere). As interseções do P-01 passaram; a linha "Robusto e
+elegante" ganhou a mudança que ele pediu ("não é generico (robusto) o suficiente. tampouco é um
+texto elegante, em si!"): graça sob pressão.
 
 ## 7. Fontes
 
