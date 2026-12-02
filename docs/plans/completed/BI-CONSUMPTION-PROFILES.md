@@ -51,7 +51,7 @@ errada.**
 
 ### 1.2 Três achados que mudam a resposta (e cabem no plano)
 
-1. **"Combo Cola + Hotdog" e irmãos: 9.255 linhas, R$ 233 mil, em 5.527 vendas (jul/24 → jul/25),
+1. **"Combo Cola + Hotdog" e irmãos: 9.255 linhas (o valor, medido no B.I. do dono), em 5.527 vendas (jul/24 → jul/25),
    sem SKU e sem categoria.** Hoje são invisíveis para a regra → essas vendas saem "sem etiqueta"
    (~7% do total). São recuperáveis **pelo nome**. Proposta: a etiqueta aceita chave `nome:<produto>`
    para linha sem SKU (a mesma convenção que o explorador já usa em `_sales_item_rows`), e as quatro
@@ -107,7 +107,7 @@ tipo de bebida junto (`Cafés`/`Festival Chai` → preparada; `Bebidas` → pron
 - **período anterior** (mesmo padrão F7 do `bi_sales`) para comparar anos/meses.
 - **quatro consultas**: receita por categoria (histórico: `category`; nativo: coleção do produto;
   bebida pronta destacada; declara a diferença item×cabeçalho — desconto/acréscimo de venda,
-  R$ 39 mil nos 2 anos); strike rate de bebida por dia da semana × faixa; bebidas/pedido nos pedidos
+  o valor, no B.I. do dono); strike rate de bebida por dia da semana × faixa; bebidas/pedido nos pedidos
   com item local; RevPASH por faixa = receita dos pedidos com item local ÷ (assentos oficiais ×
   horas da faixa × dias com venda no recorte).
 
@@ -151,7 +151,7 @@ então `setup_bi_reference` num ambiente novo instala tudo já revisado. Nunca `
    na tela (`REVPASH_SEATS`).
 3. **Combos** Cola/Citrus + Hotdog/Donut → `consome-aqui`, pelo NOME (`nome:<produto>`), como
    **proposta** (`reviewed=False`) para confirmar no Admin. **Não** entram como bebida: a linha é o
-   combo inteiro, e contá-la como refrigerante jogaria R$ 140 mil de hotdog na receita de bebida pronta.
+   combo inteiro, e contá-la como refrigerante jogaria a venda inteira de hotdog na receita de bebida pronta.
 4. **Três colunas** lado a lado.
 
 ## 6. O que foi construído
@@ -180,7 +180,7 @@ então `setup_bi_reference` num ambiente novo instala tudo já revisado. Nunca `
 
 | | Piso | **Vigente** | Teto |
 |---|---|---|---|
-| A · só pra levar | 56,5% · R$ 1.126 mil | **56,5%** · ticket R$ 52,67 | 13,8% |
+| A · só pra levar | 56,5% | **56,5%** · ticket R$ 52,67 | 13,8% |
 | B · local + levar | 31,1% | **10,2%** · ticket R$ 82,62 | 32,9% |
 | C · só local | 12,3% | **33,2%** · ticket R$ 53,88 | 53,3% |
 | sem etiqueta | 0,0% (1 pedido) | | |
@@ -197,14 +197,14 @@ madeleine, híbridos de propósito.
 `bebida-preparada`; croques/queijo quente/jambon/pain perdu → `consome-aqui`; pães rústicos,
 chás Kãnfa e SKUs iFood → `leva`; **ciabatta, tabatière, fendu e mini baguete → `hibrido`**
 (como no cardápio 2027, embora só 14–18% das vendas levem bebida) e mini focaccias → `hibrido`.
-Zero propostas restantes. Efeito 2025: mudam piso→teto **64,9%** (a ciabatta, R$ 171 mil, voltou
+Zero propostas restantes. Efeito 2025: mudam piso→teto **64,9%** (a ciabatta voltou
 para a classe ambígua); vigente A 56,5% · B 9,8% · C 33,7%.
 
 **Conciliação:** balcão R$ 2.124.088,85 + entrega R$ 178.064,20 = **R$ 2.302.153,05 = `bi_sales`** ✓
 (testado e conferido na aba Vendas). **63,6% dos pedidos mudam de perfil entre piso e teto** — a
 faixa é larga porque "Pães Finos" (55% da receita, 61 SKUs, todos etiquetados híbrido por proposta
 automática) está em quase toda cesta. Revisar essas 61 propostas no Admin (ex.: "Forma Artesanal - 6
-Fatias", R$ 82 mil, é claramente de levar) estreita a faixa sem tocar em código.
+Fatias", é claramente de levar) estreita a faixa sem tocar em código.
 
 **Sanidade contra a amostra:** 35,6% com bebida (ref 37%) · 29,4% com café/chá preparado (ref 32%)
 · café 9,7% da receita por linhas (ref 9%) · 3,1 produtos distintos/pedido no vigente (ref 3,1) ·

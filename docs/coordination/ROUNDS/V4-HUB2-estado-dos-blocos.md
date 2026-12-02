@@ -18,7 +18,7 @@ ainda não dizia, lido das fontes reais, sem número inventado.
 - Marketing: "N decisões" (a fila do app, `marketing_decisions.build_decision_queue`, #1420) e
   "N campanhas ligadas". Vale para quem abre o Marketing; o item "Anúncio para decidir" na fila
   segue só para quem pode aprovar.
-- B.I.: "28D: R$ 208,6 mil (−11%)", o faturamento conciliado da série diária na janela padrão do
+- B.I.: "28D:" com o valor e a variação (o número, no B.I. do dono), o faturamento conciliado da série diária na janela padrão do
   app contra a anterior, guardado 5 min no cache (a Central relê a cada 30 s). Nada de caixa.
 - Loja: "Aberta" (horário do `Shop` e canal da loja ligado), "Aberta, pedidos online desligados"
   ou "Fechada · abre amanhã às 9h", e "N pedidos hoje" (canal da loja, sem cancelado/devolvido).

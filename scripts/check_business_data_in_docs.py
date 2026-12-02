@@ -26,8 +26,9 @@ linhas que o PR ACRESCENTA em Markdown e em ``docs/``, e reprova quatro coisas:
 
 O lugar desses números é o B.I. do dono e a carga no banco; no documento,
 escreva "medido, no B.I. do dono". Se a linha é dado público de verdade (a
-tabela de preço publicada de um fornecedor, por exemplo), marque-a com
-``<!-- dado-publico: motivo -->`` na própria linha.
+tabela de preço publicada de um fornecedor, por exemplo) ou número fictício (o
+de um protótipo), marque-a com ``<!-- dado-publico: motivo -->`` na própria
+linha.
 
 Base do diff: ``check_adr015.resolve_diff_base`` (PR, fila e local). Base não
 resolvida reprova: "não sei o que mudou" nunca vira "nada mudou".
@@ -90,7 +91,7 @@ WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 RULE = (
     "O repositório é público: faturamento, dívida, comissão e nome de parceiro não entram em docs.\n"
     'Escreva "medido, no B.I. do dono" (o número mora no B.I. e na carga do banco). Dado público de\n'
-    "verdade: marque a linha com <!-- dado-publico: motivo -->."
+    "verdade ou número fictício: marque a linha com <!-- dado-publico: motivo -->."
 )
 
 

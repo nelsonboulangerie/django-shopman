@@ -134,8 +134,8 @@ dropdown escolhe sozinho (`useBiExplore.ts:42` cai em `dimensions[0]`). Por isso
 
 ### C2 — P1: alerta de faturamento entrega R$ ao balconista
 
-`bi/alerts.py:216-218` monta *"14/08 (sexta) faturou R$ 3.412,00, 48% do esperado
-(R$ 7.100,00 na média de 4 sextas)"*. `_fire` (`:126-130`) só redige quando
+`bi/alerts.py:216-218` monta *"14/08 (sexta) faturou R$ X, 48% do esperado
+(R$ Y na média de 4 sextas)"*. `_fire` (`:126-130`) só redige quando
 `rule.metric in AUDIT_ONLY_METRICS`, e esse conjunto é `{"cash_variance_by_drawer"}`
 (`models/bi_alerts.py:56`). A mensagem íntegra vira `OperatorAlert`, servido por
 `api/alerts.py:45-59` sob `CanViewOperatorAlerts` → `permissions.py:120-129`: qualquer staff com
