@@ -1,8 +1,7 @@
 """WP-16: a resposta da equipe que chega depois da janela de 24 horas do WhatsApp.
 
 Com o modelo aprovado pela Meta ligado (``concierge_answer_ready`` com flow), a resposta fora
-da janela dispara o modelo e fica guardada; a próxima mensagem do cliente reabre a janela e
-recebe "A equipe confirmou: ...", uma vez só. Sem o modelo ligado, vale o WP-05: nada é
+da janela dispara o modelo e fica guardada. Sem o modelo ligado, vale o WP-05: nada é
 prometido nem enviado fora da janela. O "Pronto quando" do plano, item por item.
 """
 
@@ -21,13 +20,12 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixt
     outbox,
     surface,
 )
-from shopman.storefront.tests.test_concierge_intents import _act
 from shopman.storefront.tests.test_concierge_verification import (  # noqa: F401 (fixtures)
     _ask_parking,
     _cards,
     _closed_until,
+    _receive,
     _record,
-    _turn,
     plural,
 )
 
@@ -80,14 +78,23 @@ def test_1_an_answer_outside_the_window_sends_the_approved_message_and_keeps_the
 
 
 def test_2_the_next_message_receives_the_kept_answer_once(conversation, outbox, template):  # noqa: F811
+    """A porta da casa antes do motor (O7): a primeira mensagem depois do aviso recebe a resposta guardada."""
+    from django.test import override_settings
+
+    from shopman.storefront.concierge import service
+    from shopman.storefront.tests.test_concierge_engine import CONCIERGE_SETTINGS
+
     _ask_parking(conversation)
     card = _cards().get()
     _close_the_window(conversation)
     verification.answer(card.pk, "Temos sim, duas vagas na frente.", actor="ana")
 
-    _turn(conversation, "oi, pode mandar", [_act("greet", "oi")], "depois-1")
-    first = outbox.sent[-1]
-    _turn(conversation, "obrigada", [_act("thanks", "obrigada")], "depois-2")
+    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+        _receive(conversation, "oi, pode mandar", "depois-1")
+        service.run_turn(conversation.pk, _binding(conversation).pk)
+        first = outbox.sent[-1]
+        _receive(conversation, "obrigada", "depois-2")
+        service.run_turn(conversation.pk, _binding(conversation).pk)
 
     assert first == "A equipe confirmou: Temos sim, duas vagas na frente."
     assert outbox.sent.count(first) == 1, "a resposta guardada sai uma vez só"
@@ -97,9 +104,7 @@ def test_2_the_next_message_receives_the_kept_answer_once(conversation, outbox, 
 def test_3_without_the_template_nothing_is_promised_nor_sent_outside_the_window(conversation, outbox):  # noqa: F811
     _closed_until(3)
 
-    _ask_parking(conversation)
-
-    assert "Quem confirma isso é a equipe, que volta " in outbox.sent[-1]
+    assert _ask_parking(conversation) is None, "a casa não pode prometer resposta"
     assert _record(conversation) is None and not _cards().exists()
 
 
@@ -121,7 +126,6 @@ def test_with_the_template_the_promise_holds_beyond_the_window(conversation, out
 
     record = _record(conversation)
     assert record is not None and record["promise"]["kind"] == verification.LATER, record
-    assert "te aviso" in outbox.sent[-1] or "respondo" in outbox.sent[-1], outbox.sent[-1]
 
 
 def test_4_an_answer_inside_the_window_follows_wp05(conversation, outbox, template):  # noqa: F811

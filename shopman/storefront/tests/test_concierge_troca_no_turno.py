@@ -1,9 +1,9 @@
 # ruff: noqa: F401, F811
-"""N9b: o turno vivo passa pelo motor do framework só com a chave ligada (#3299).
+"""N9b e O7: o turno vivo é só o motor do framework, e as chaves da loja dizem que movimentos ele tem (#3299).
 
-Com as chaves desligadas, o turno é o de hoje, e o motor nem é montado. Com a classe "informar"
-ligada, o agradecimento sai pelo motor, na frase de hoje e pelo mesmo envio, uma vez só. O que o
-motor não sabe dizer com frase da Nice continua no caminho de hoje.
+Com as chaves desligadas, o motor não tem movimento e a conversa vai à equipe. Com a classe "informar"
+ligada, o agradecimento sai pelo motor, na frase da casa e pelo mesmo envio, uma vez só. O que o
+motor não sabe dizer com frase da Nice vai à equipe (D-045: não há mais caminho antigo).
 """
 
 from __future__ import annotations
@@ -37,13 +37,20 @@ def _replies(conversation):
     return list(ConversationMessage.objects.filter(conversation=conversation, kind="reply").order_by("pk"))
 
 
-def test_with_the_switches_off_the_turn_is_today_and_the_engine_is_not_built(conversation, outbox, monkeypatch):
-    monkeypatch.setattr(turn_framework, "build_engine", lambda *a, **k: pytest.fail("o motor não deveria ser montado"))
+def _with_the_team(conversation) -> bool:
+    from shopman.shop.models import Conversation
+
+    conversation.refresh_from_db()
+    return (conversation.state == Conversation.State.HANDOFF
+            and conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON)
+
+
+def test_with_the_switches_off_the_engine_has_no_move_and_the_team_takes_over(conversation, outbox):
     with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
         _receive(conversation, "obrigada!", "troca-off-1")
         result = service.run_turn(conversation.pk, _binding(conversation).pk)
-    assert result.fallback == "" and len(outbox.sent) == 1
-    assert all("send_key" not in (reply.envelope or {}) for reply in _replies(conversation))
+    assert result.handoff and _with_the_team(conversation)
+    assert all("send_key" not in (reply.envelope or {}) for reply in _replies(conversation))  # o motor não falou
 
 
 def test_a_thank_you_goes_through_the_engine_once_in_today_phrase(conversation, outbox):
@@ -52,7 +59,7 @@ def test_a_thank_you_goes_through_the_engine_once_in_today_phrase(conversation, 
         _receive(conversation, "obrigada!", "troca-on-1")
         result = service.run_turn(conversation.pk, _binding(conversation).pk)
     thanks = service.copy_message("CONCIERGE_SMALL_TALK_THANKS").strip()
-    assert outbox.sent == [thanks]  # uma vez só: o motor enviou, o caminho de hoje não repete
+    assert outbox.sent == [thanks]  # uma vez só, pelo motor
     assert result.replies == [thanks] and result.processed_message_ids
     (reply,) = _replies(conversation)
     assert reply.envelope["send_key"].startswith("send:")  # saiu pelo motor
@@ -60,9 +67,10 @@ def test_a_thank_you_goes_through_the_engine_once_in_today_phrase(conversation, 
     assert all(m.consumed_by is not None for m in ConversationMessage.objects.filter(pk__in=result.processed_message_ids))
 
 
-def test_a_greeting_is_answered_with_today_greeting_not_with_the_thanks(conversation, outbox):
-    """Calibragem do básico (23/11): pelo motor, "oi" saía "Nós que agradecemos!". O cumprimento é o de hoje."""
-    from shopman.storefront.concierge.small_talk import INTRO_COPY_KEY
+def test_a_greeting_is_answered_with_the_greeting_not_with_the_thanks(conversation, outbox):
+    """Calibragem do básico (23/11): pelo motor, "oi" saía "Nós que agradecemos!". O cumprimento é
+    ``acknowledge.greeting``, na frase da casa (O7)."""
+    from shopman.storefront.concierge.small_talk import OFFER_COPY_KEY
 
     _inform_on()
     with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
@@ -70,18 +78,18 @@ def test_a_greeting_is_answered_with_today_greeting_not_with_the_thanks(conversa
         service.run_turn(conversation.pk, _binding(conversation).pk)
     thanks = service.copy_message("CONCIERGE_SMALL_TALK_THANKS").strip()
     assert len(outbox.sent) == 1 and outbox.sent[0] != thanks
-    intro = service.copy_message(INTRO_COPY_KEY).split("{", 1)[0].strip()
-    assert intro in outbox.sent[0]  # a apresentação de hoje ("Aqui é a concierge da …")
-    assert all("send_key" not in (reply.envelope or {}) for reply in _replies(conversation))  # o caminho de hoje
+    assert service.copy_message(OFFER_COPY_KEY).strip() in outbox.sent[0], outbox.sent
+    (reply,) = _replies(conversation)
+    assert reply.envelope["send_key"].startswith("send:")  # saiu pelo motor
 
 
-def test_what_the_engine_cannot_say_in_the_nice_voice_stays_on_today_path(conversation, outbox):
+def test_what_the_engine_cannot_say_in_the_nice_voice_goes_to_the_team(conversation, outbox):
     _inform_on()
     with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
         _receive(conversation, "qual o horário de vocês?", "troca-on-2")
         result = service.run_turn(conversation.pk, _binding(conversation).pk)
-    assert result.fallback == "" and len(outbox.sent) == 1
-    assert all("send_key" not in (reply.envelope or {}) for reply in _replies(conversation))  # o caminho de hoje
+    assert result.handoff and _with_the_team(conversation)
+    assert all("send_key" not in (reply.envelope or {}) for reply in _replies(conversation))  # o motor não falou
 
 
 def test_an_interrupted_turn_sends_nothing_through_the_engine(conversation, outbox):
@@ -90,7 +98,7 @@ def test_an_interrupted_turn_sends_nothing_through_the_engine(conversation, outb
         _receive(conversation, "obrigada!", "troca-on-3")
         message = ConversationMessage.objects.filter(conversation=conversation, kind="inbound").latest("pk")
         assert turn_framework.run(conversation, message, interrupted=lambda: True) is None
-    assert outbox.sent == []  # a conversa mudou de dono: o motor não envia, e o caminho de hoje decide
+    assert outbox.sent == []  # a conversa mudou de dono: o motor não envia
 
 
 # ── #3410: o turno com efeito pelo motor no ar, pelo serviço de verdade ─────────────────────────
@@ -156,7 +164,7 @@ def _pix_turn(conversation, event_id):
 
 @pytest.mark.django_db(transaction=True)  # o executor é a transação de fora (commerce_execute)
 def test_a_payment_goes_out_through_the_engine_on_air(order_on_air, outbox):
-    """O turno com efeito passa da sombra (julgada pelos moldes) e sai pelo motor no ar, uma vez só."""
+    """O turno com efeito sai pelo motor no ar, uma vez só."""
     from shopman.orderman.models import Session
 
     _pix_turn(order_on_air, "pix-on-1")
@@ -192,9 +200,9 @@ def _held_on_air(kind):
 
     build = turn_framework.build_engine
 
-    def held(conversation, *, environment=turn_framework.ENVIRONMENT, channel=None):
-        engine = build(conversation, environment=environment, channel=channel)
-        if engine is None or environment == "shadow":
+    def held(conversation, *, environment=turn_framework.ENVIRONMENT, channel=None, classes=None):
+        engine = build(conversation, environment=environment, channel=channel, classes=classes)
+        if engine is None:
             return engine
         if kind == "template_not_in_voice":
             house = {k: v for k, v in engine.house_templates.items() if k != "set_payment.done"}
@@ -211,7 +219,7 @@ def _held_on_air(kind):
 @pytest.mark.django_db(transaction=True)  # o executor é a transação de fora (commerce_execute)
 @pytest.mark.parametrize("kind", ["template_not_in_voice", "reference_unresolved"])
 def test_after_the_effect_a_held_answer_never_ends_in_silence(order_on_air, outbox, monkeypatch, kind):
-    """#3413: o efeito aconteceu e a resposta segurou. O caminho de hoje não responde (refaria o efeito), o
+    """#3413: o efeito aconteceu e a resposta segurou. Nada refaz o efeito, o
     cliente ouve o recuo da casa, lastreado só no recibo, e a equipe recebe o cartão com prazo para confirmar."""
     from shopman.orderman.models import Session
 
@@ -223,8 +231,8 @@ def test_after_the_effect_a_held_answer_never_ends_in_silence(order_on_air, outb
                         lambda conversation, held: seen.append(turn_framework._findings(held)) or answer(conversation, held))
     result = _pix_turn(order_on_air, f"pix-held-{kind}")
     assert len(seen) == 1 and kind in seen[0]  # segurou pelo motivo que se quis provar
-    assert outbox.sent == [HELD]  # nunca silêncio, nunca a voz do pacote, nunca o caminho de hoje
-    assert result.processed_message_ids  # a entrada foi consumida: o caminho de hoje não a pega de novo
+    assert outbox.sent == [HELD]  # nunca silêncio, nunca a voz do pacote
+    assert result.processed_message_ids  # a entrada foi consumida: nenhum turno a pega de novo
     order_on_air.refresh_from_db()
     assert Session.objects.get(session_key=order_on_air.session_key).data["payment"] == {"method": "pix"}
     card = OperatorAlert.objects.get(type=turn_framework.EFFECT_HELD_ALERT)
@@ -583,12 +591,14 @@ def test_asking_twice_for_a_person_is_one_card_and_one_phrase(order_on_air, outb
 
 
 @pytest.mark.django_db(transaction=True)
-def test_with_the_handoff_class_off_nothing_changes(order_on_air, outbox, monkeypatch):
-    """A configuração de teste do dono: "encaminhar" desligado. O pedido de pessoa segue o caminho de hoje."""
-    seen = _human_on_air(order_on_air, monkeypatch, handoff=False)
-    assert seen == [None]  # o motor não respondeu
-    assert outbox.sent and not outbox.sent[0].startswith("Solicitei atendimento a alguém da equipe")
-    assert all("send_key" not in (reply.envelope or {}) for reply in _replies(order_on_air))
+def test_with_the_handoff_class_off_the_person_still_reaches_the_team(order_on_air, outbox, monkeypatch):
+    """A configuração de teste do dono: "encaminhar" desligado. Sem caminho antigo (O7), o pedido de pessoa
+    não fica sem resposta: a conversa vai à equipe, com um cartão só."""
+    from shopman.shop.models import Conversation
+
+    _human_on_air(order_on_air, monkeypatch, handoff=False)
+    assert Conversation.objects.get(pk=order_on_air.pk).state == Conversation.State.HANDOFF
+    assert len(outbox.sent) <= 1 and _cards("concierge_handoff") == 1
 
 
 @pytest.mark.django_db(transaction=True)

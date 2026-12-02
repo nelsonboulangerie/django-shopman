@@ -325,6 +325,18 @@ def _repayment_acts(text: str, allowed: set) -> list[dict]:
     return []
 
 
+#: As palavras da pergunta "tem X?" que não são o produto (a queda sem modelo; as palavras ficam na borda).
+_ASK_FILLER = frozenset({"tem", "teria", "voces", "vcs", "vc", "ainda", "hoje", "agora", "ha", "algum", "alguma",
+                         "existe", "vende", "vendem", "sai", "saiu"})
+
+
+def _item_fields(act, text: str) -> dict:
+    """O que o ``ask_item`` pede, como a regra local leu: só o trecho do produto ("tem pão francês?"). Qual item é,
+    o motor decide pela porta (``engine.reference``, O2), como na leitura pela IA."""
+    mention = " ".join(word for word in _cart_fields(act, text).get("mention", "").split() if word not in _ASK_FILLER)
+    return {"mention": mention} if mention else {}
+
+
 class LocalReader:
     """``ModelPort`` pelo leitor local por regra da Concierge: sem modelo, sem custo inventado."""
 
@@ -347,7 +359,8 @@ class LocalReader:
             name = ACT_MAP.get(act.act, "unknown")
             if allowed and name not in allowed:
                 name = "unknown"
-            fields = _cart_fields(act, text) if name == "change_quantity" else {}
+            fields = _cart_fields(act, text) if name == "change_quantity" else _item_fields(act, text) if (
+                name == "ask_item") else {}
             acts.append({"act": name, "fields": fields, "confidence": UNAVAILABLE})
         passage = [act for act in channel_acts(text) if not allowed or act["act"] in allowed]
         if passage:

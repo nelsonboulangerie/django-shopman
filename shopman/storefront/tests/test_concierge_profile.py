@@ -4,8 +4,9 @@ O que estes testes seguram:
 
 - o perfil valida pelo contrato estrito do framework (``DeploymentProfile``), com as 21
   linhas do plano do adaptador, cada uma com dono, data e estado;
-- K39 no perfil real: linha ausente (P12) ou fora de ``approved`` (P08) torna a ação
-  inelegível com o código da linha, e linha que perde o valor (P09 a P11, P13) também;
+- K39 no perfil real: linha ausente (P12) ou fora de ``approved`` (a P08 posta de volta em
+  validação, no teste) torna a ação inelegível com o código da linha, e linha que perde o valor
+  (P09 a P11, P13) também;
   ``inform_limitation`` e ``handoff`` seguem admissíveis;
 - o teto do desconto vem do ``ChannelConfig`` do canal da Concierge, nunca de constante;
 - nenhuma linha nova lê ``settings`` direto (ADR-042): os valores passam pelos acessores.
@@ -117,9 +118,12 @@ def test_the_live_mode_and_channel_are_measured_not_assumed(shop):
     ("commit_order", "commerce.order_in_conversation", IneligibilityCode.PROFILE_LINE_NOT_APPROVED),
 ])
 def test_k39_on_the_real_profile_lines_without_decision_keep_the_action_ineligible(shop, move, line_id, code):
+    """A P08 foi aprovada (DEV-2026-113, 02/12); fora de ``approved`` só no teste, a ação cai com o código."""
     built = _profile()
     assert built.actions[move].line_ref == line_id
-    evaluation = evaluate_move(move, _situation(), built)
+    assert code not in evaluate_move(move, _situation(), built).blocked_by  # aprovada, a linha não barra
+    lines = tuple(dataclasses.replace(line, state="validating") if line.id == line_id else line for line in built.lines)
+    evaluation = evaluate_move(move, _situation(), dataclasses.replace(built, lines=lines))
     assert not evaluation.eligible and code in evaluation.blocked_by
     for always in ALWAYS:
         assert evaluate_move(always, _situation(), built).eligible, always
@@ -140,11 +144,15 @@ def test_k39_the_approved_mandates_fall_with_their_line(shop, move, line_id):
         assert evaluate_move(always, _situation(), _without(built, line_id)).eligible
 
 
-def test_compensation_has_no_mandate_and_verify_waits_for_the_concierge(shop):
+def test_compensation_has_no_mandate_and_verify_is_a_handoff_move(shop):
     built = _profile()
     assert read_line(built, "commerce.compensation").code == IneligibilityCode.PROFILE_LINE_ABSENT  # P12
-    assert "verify_with_staff" not in built.actions  # entra com o WP-05 da Concierge
-    assert evaluate_move("verify_with_staff", _situation(), built).blocked_by[0] == \
+    # O "vou verificar" entrou no perfil (O7) e é da classe da equipe: com ela desligada, sai do perfil.
+    assert "verify_with_staff" in built.actions
+    assert profile.CLASS_OF_MOVE["verify_with_staff"] == "handoff"
+    without_team = _profile(classes=frozenset({"inform", "order"}))
+    assert "verify_with_staff" not in without_team.actions
+    assert evaluate_move("verify_with_staff", _situation(), without_team).blocked_by[0] == \
         IneligibilityCode.PROFILE_ACTION_ABSENT
 
 

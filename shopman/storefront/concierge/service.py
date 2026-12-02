@@ -1134,7 +1134,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 limited=bool(getattr(conversation, "_limited_event_assurance", False)),
             )
         )
-        from . import login_door
+        from . import login_door, verification
 
         # O pedido de entrada no site não é conversa (dono, 25/11/2026): é atendido abaixo, sem modelo.
         login_message = login_door.is_login(turn_text)
@@ -1151,6 +1151,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
             conversation._commercial_authority = verified and not limited
             conversation._cart_authority = conversation._cart_authority or (verified and not _read_only(binding))
         assert_turn_authority(conversation, for_mutation=False)
+        stored = None
         if all(
             (message.envelope or {}).get("message_type", "text") not in CONVERSATIONAL_MESSAGE_TYPES
             for message in inbound
@@ -1175,12 +1176,22 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 result.replies = []
                 return result
             outcome = TurnOutcome(reply_text=login, layer=metrics.LAYER_CONTEXT)
+        elif (stored := verification.stored_view(conversation)) is not None:
+            # A resposta da equipe que chegou fora da janela (WP-16): a primeira mensagem do cliente depois do
+            # aviso aprovado a recebe, uma vez só, gravada como entregue junto com a resposta.
+            outcome = TurnOutcome(reply_text=stored["reply"], layer=metrics.LAYER_CONTEXT)
         elif (arrival := _cart_arrival(conversation, binding, turn_text)) is not None:
             # A sacola da loja pelo código NB de "Continuar pelo WhatsApp" (OC-16): o
             # aceite é do serviço de transferência, e a frase é da casa, sem modelo.
             outcome = arrival
         else:
             # O turno é o do motor: a resposta já saiu pelo mesmo caminho do envio; aqui só se fecha o turno.
+            if any((message.envelope or {}).get("correlation_ref") == LATE_SOURCE for message in inbound):
+                # A mensagem chegou pela varredura (o webhook a perdeu): a resposta sai atrasada, e a casa diz,
+                # numa frase, antes da resposta do motor (dono, 24/11/2026). A chave de envio a faz sair uma vez.
+                apology = (copy_message(LATE_REPLY_COPY_KEY) or "").strip()
+                if apology:
+                    send_out_of_turn(conversation, apology, send_key=f"late:{ids[-1]}")
             framework = _framework_turn(conversation, inbound)
             assert_turn_authority(conversation, for_mutation=False)
             if framework is None:
@@ -1304,6 +1315,10 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                     state=Conversation.State.HANDOFF
                 )
                 return result
+            if stored is not None:
+                flags = dict(Conversation.objects.get(pk=conversation.pk).flags or {})
+                Conversation.objects.filter(pk=conversation.pk).update(
+                    flags=verification.deliver_stored(flags, stored["id"]))
             ConversationMessage.objects.filter(
                 pk__in=ids, binding=binding, consumed_by__isnull=True
             ).update(consumed_by=conversation.turn_fence)
@@ -1684,6 +1699,11 @@ def mark_handoff(
         current.claim_until = None
         current.handoff_reason = (reason or "")[:200]
         current.handoff_at = timezone.now()
+        if triage is not None:
+            # O motivo da equipe (``flags["triage"]``): é o que o título do cartão lê
+            # (``backstage.projections.alerts.handoff_cards``).
+            current.flags = {**(current.flags or {}),
+                             "triage": {**triage.as_dict(), "at": current.handoff_at.isoformat()}}
         current.save(
             update_fields=[
                 "state",
@@ -1691,6 +1711,7 @@ def mark_handoff(
                 "claim_until",
                 "handoff_reason",
                 "handoff_at",
+                "flags",
                 "updated_at",
             ]
         )

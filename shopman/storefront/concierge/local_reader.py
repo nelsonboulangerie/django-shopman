@@ -297,16 +297,16 @@ def _cart_authorized(conversation) -> bool:
 
 def _order_qty(act: Act) -> tuple[int, bool]:
     """(quantidade, relativa) da parte: o que a leitura deu, ou o número da fala."""
-    from . import dialogue
+    from . import answer_reading
 
-    tokens = dialogue.words(act.span)
+    tokens = answer_reading.words(act.span)
     relative = "mais" in tokens
     if act.qty:
         return int(act.qty), relative
     for token in tokens:
         if token.isdigit() and len(token) <= 3:
             return int(token), relative
-        if token in dialogue._NUMBER_WORDS:
-            return dialogue._NUMBER_WORDS[token], relative
+        if token in answer_reading._NUMBER_WORDS:
+            return answer_reading._NUMBER_WORDS[token], relative
     return 0, relative
 

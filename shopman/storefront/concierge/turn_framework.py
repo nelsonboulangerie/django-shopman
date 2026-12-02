@@ -921,10 +921,17 @@ def _safety_templates(package, copy_message) -> dict[str, Template]:
 
 
 def handoff_triage(reason: str | None):
-    """A triagem do encaminhamento de outra mesa (``desk_<mesa>``), para o cartão ir ao lugar certo; ``None`` nos
-    outros motivos, que seguem o cartão de "cliente esperando atendente"."""
+    """A triagem do encaminhamento, para o cartão ir ao lugar certo: outra mesa (``desk_<mesa>``) ou o pedido de pessoa
+    (``customer_request``, o título dele); ``None`` nos outros motivos, que seguem o cartão de "cliente esperando
+    atendente"."""
     from .triage import DEFAULT_LABELS, ROUTES, Triage
 
+    if str(reason or "") == "customer_request":
+        # O pedido de pessoa: o cartão diz que ela pediu a equipe (o título por intenção, ``handoff_cards``).
+        from .triage import NOW, TEAM
+
+        return Triage(intent="human", urgency=NOW, destination=TEAM,
+                      summary="Cliente pediu para falar com alguém da equipe", source="framework")
     intent = DESK_INTENTS.get(str(reason or ""))
     if intent is None:
         return None

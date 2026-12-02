@@ -18,17 +18,15 @@ from shopman.shop.models import (
     OutboundAttempt,
 )
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import service, transport
+from shopman.storefront.concierge import service, transport, turn_framework
 from shopman.storefront.concierge.contracts import HandoffOutcome, SendOutcome, WindowEvidence
 from shopman.storefront.concierge.handler import ConciergeTurnHandler
-from shopman.storefront.concierge.turn_outcome import TurnOutcome, current_customer_text
 from shopman.storefront.tests.support.concierge_transport_v3 import (
     adapter_class as _adapter_class,
 )
 from shopman.storefront.tests.support.concierge_transport_v3 import connection as _connection
 from shopman.storefront.tests.support.concierge_transport_v3 import event as _event
 from shopman.storefront.tests.support.concierge_transport_v3 import reset_adapter
-from shopman.storefront.tests.support.concierge_turn import stub_turn
 
 pytestmark = pytest.mark.django_db
 
@@ -59,6 +57,23 @@ def concierge_v3(settings, monkeypatch):
     }
     reset_adapter()
     monkeypatch.setattr(service, "_alert", lambda *args, **kwargs: None)
+
+
+def stub_turn(monkeypatch, respond) -> None:
+    """O motor trocado por um dublê que fala pelo mesmo caminho dele (O7, D-045).
+
+    ``respond(conversation=..., inbound=...)`` devolve o texto do turno. Como o motor, o dublê confere
+    ``interrupted`` antes de enviar e envia pelo canal da Nice (``service.send_out_of_turn``).
+    """
+
+    def run(conversation, inbound, *, channel=None, interrupted=None):
+        text = respond(conversation=conversation, inbound=inbound)
+        if not text or (interrupted is not None and interrupted()):
+            return None
+        service.send_out_of_turn(conversation, text, send_key=f"send:{conversation.turn_fence}")
+        return SimpleNamespace(text=text)
+
+    monkeypatch.setattr(turn_framework, "run", run)
 
 
 def _intake(event=None):
@@ -117,7 +132,7 @@ def test_tiktok_shaped_connection_uses_same_core_and_causal_binding(monkeypatch)
     )
     stub_turn(
         monkeypatch,
-        lambda **kwargs: TurnOutcome(reply_text="Resposta no mesmo canal."),
+        lambda **kwargs: "Resposta no mesmo canal.",
     )
 
     turn = service.run_turn(result.conversation_id, binding.pk)
@@ -134,7 +149,7 @@ def test_tiktok_shaped_connection_uses_same_core_and_causal_binding(monkeypatch)
 def test_unverified_event_runs_the_agent_with_read_only_authority(monkeypatch):
     first, binding = _intake(_event(event_id="synthetic", assurance="unverified"))
     second = service.receive_inbound(_event(event_id="synthetic", assurance="unverified"))
-    model = Mock(return_value=TurnOutcome(reply_text="Consultei os dados atuais da casa."))
+    model = Mock(return_value="Consultei os dados atuais da casa.")
     stub_turn(monkeypatch, model)
 
     turn = service.run_turn(first.conversation_id, binding.pk)
@@ -242,7 +257,7 @@ def test_late_input_revokes_the_turn_that_was_already_running(monkeypatch):
 
     def respond(**kwargs):
         late.append(service.receive_inbound(_event(event_id="event-2", text="Na verdade, três")))
-        return TurnOutcome(reply_text="Sacola consultada.")
+        return "Sacola consultada."
 
     stub_turn(monkeypatch, respond)
     turn = service.run_turn(first.conversation_id, binding.pk)
@@ -280,7 +295,7 @@ def test_message_type_drives_media_handling_instead_of_url_shape(monkeypatch):
     first, binding = _intake(_event(text="https://cdn.example/menu.jpg"))
     stub_turn(
         monkeypatch,
-        lambda **kwargs: TurnOutcome(reply_text="Link entendido como texto."),
+        lambda **kwargs: "Link entendido como texto.",
     )
     text_turn = service.run_turn(first.conversation_id, binding.pk)
     assert text_turn.fallback == ""
@@ -300,14 +315,17 @@ def test_kill_switch_during_model_revokes_output_and_preserves_input(monkeypatch
 
     def respond(**kwargs):
         settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "enabled": False}
-        return TurnOutcome(reply_text="Não pode sair")
+        return "Não pode sair"
 
     stub_turn(monkeypatch, respond)
     turn = service.run_turn(result.conversation_id, binding.pk)
     inbound = ConversationMessage.objects.get(pk=result.message_id)
     assert turn.fallback == "revoked"
     assert inbound.consumed_by is None
-    assert not ConversationMessage.objects.filter(kind=ConversationMessage.Kind.REPLY).exists()
+    # O canal da Nice grava a fala, mas a contenção a segura antes do provedor.
+    assert set(
+        ConversationMessage.objects.filter(kind=ConversationMessage.Kind.REPLY).values_list("transport_state", flat=True)
+    ) <= {"not_applied"}
     assert _adapter_class().sent == []
 
 
@@ -338,8 +356,8 @@ def test_claimed_batch_reaches_the_turn_whole_and_caps_at_twenty(monkeypatch, se
 
     def respond(**kwargs):
         # O turno lê o que o claim cobriu, inteiro: é o texto que as partes recebem.
-        captured.extend(current_customer_text(kwargs["conversation"]).split("\n"))
-        return TurnOutcome(reply_text="Entradas preservadas")
+        captured.extend(message.text for message in kwargs["inbound"])
+        return "Entradas preservadas"
 
     stub_turn(monkeypatch, respond)
     turn = service.run_turn(first.conversation_id, binding.pk)
@@ -361,7 +379,7 @@ def test_turn_counter_resets_on_new_local_day_without_losing_input(monkeypatch):
     conversation.save(update_fields=["turns_day", "turns_today"])
     stub_turn(
         monkeypatch,
-        lambda **kwargs: TurnOutcome(reply_text="Escolhas preservadas"),
+        lambda **kwargs: "Escolhas preservadas",
     )
     turn = service.run_turn(result.conversation_id, binding.pk)
     conversation.refresh_from_db()
@@ -375,7 +393,7 @@ def test_not_applied_retry_appends_attempt_and_unknown_is_never_retried(monkeypa
     result, binding = _intake()
     stub_turn(
         monkeypatch,
-        lambda **kwargs: TurnOutcome(reply_text="Resposta factual."),
+        lambda **kwargs: "Resposta factual.",
     )
     _adapter_class().send_outcomes["manychat-wa"] = [
         SendOutcome("not_applied", "provider_rejected"),
@@ -410,7 +428,7 @@ def test_delivery_receipts_are_monotonic_and_scoped_to_binding(monkeypatch):
     result, binding = _intake()
     stub_turn(
         monkeypatch,
-        lambda **kwargs: TurnOutcome(reply_text="Acompanhe por aqui."),
+        lambda **kwargs: "Acompanhe por aqui.",
     )
     _adapter_class().send_outcomes["manychat-wa"] = [SendOutcome("accepted", "accepted", "provider-receipt-1")]
     service.run_turn(result.conversation_id, binding.pk)

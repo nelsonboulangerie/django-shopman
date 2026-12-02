@@ -25,9 +25,7 @@ from django.utils import timezone
 
 from shopman.storefront.concierge import eval_battery
 from shopman.storefront.concierge.eval_battery import Caso
-from shopman.storefront.concierge.intents import Act, read_cart_item
 from shopman.storefront.concierge.model_reader import NiceReader
-from shopman.storefront.concierge.tools import ToolContext
 from shopman.storefront.tests.test_concierge_engine import _listed, conversation, customer, surface
 
 pytestmark = pytest.mark.django_db
@@ -121,35 +119,3 @@ def test_the_named_variant_wins_over_the_conversation(baguettes, monkeypatch):
     result = _battery(monkeypatch, "nomeada", ["quero 1 mini baguete", "quero uma baguete de gergelim"],
                       {MINI: 1, SESAME: 1})
     assert result.passou, result.erros
-
-
-def test_the_question_lists_only_the_variants_of_the_conversation(baguettes, conversation):
-    """O caminho de hoje: a mesma leitura devolve as duas da conversa, e a casa pergunta "qual" entre elas."""
-    from shopman.storefront.concierge.eval_battery import leitura_do_cardapio
-
-    def context(query: str) -> ToolContext:
-        return ToolContext(conversation=conversation, channel_ref=conversation.channel_ref, customer_text=query)
-
-    with leitura_do_cardapio():
-        reading = read_cart_item(Act("order", span="quero baguete", product="baguete", qty=1),
-                                 conversation=conversation, context=context,
-                                 said_before=("e mini baguete?", "tem baguete de gergelim?"), cart_skus=())
-    assert sorted(item["sku"] for item in reading.items) == ["BGG", "MIB"]
-
-
-def test_a_full_product_name_does_not_read_the_conversation(surface, conversation):
-    """"croissant" é o Croissant, mesmo depois de falar do croissant de chocolate."""
-    from shopman.storefront.concierge.eval_battery import leitura_do_cardapio
-
-    _listed("CRO", "Croissant", stock="10")
-    chocolate = _listed("PCHOC", "Pain au Chocolat", stock="10")
-    chocolate.keywords.add("croissant de chocolate")
-
-    def context(query: str) -> ToolContext:
-        return ToolContext(conversation=conversation, channel_ref=conversation.channel_ref, customer_text=query)
-
-    with leitura_do_cardapio():
-        reading = read_cart_item(Act("order", span="quero 2 croissants", product="croissants", qty=2),
-                                 conversation=conversation, context=context,
-                                 said_before=("tem croissant de chocolate?",), cart_skus=())
-    assert [item["sku"] for item in reading.items] == ["CRO"]

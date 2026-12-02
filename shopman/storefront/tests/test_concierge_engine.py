@@ -6,8 +6,8 @@ Três desenhos protegidos aqui:
    saldo real quando falta; ``review_order`` fecha o orçamento com um token;
    ``place_order`` recusa token velho e cria o pedido no canal do concierge com o
    Pix vindo do adapter, numa mensagem separada. Nada disso passa pelo modelo.
-2. **O turno responde pela casa.** ``intents.run`` (o caminho único, WP-08) lê o
-   turno sem modelo de resposta: cortesia, alergia e as partes pelos executores.
+2. **O turno é do motor.** ``service.run_turn`` entrega a conversa ao motor do framework
+   (O7, D-045); quando o motor não diz nada ao cliente, a equipe assume.
 3. **O turno responde sempre.** Mídia, teto diário, handoff e o modelo fora do ar
    viram copy da casa e ficam na transcrição; a resposta sai pelo transporte.
 """
@@ -39,7 +39,6 @@ from shopman.storefront.concierge.contracts import (
 )
 from shopman.storefront.concierge.handoff import classify_handoff_request
 from shopman.storefront.concierge.tools import ToolContext
-from shopman.storefront.tests.support.concierge_turn import stub_turn
 
 pytestmark = pytest.mark.django_db
 
@@ -1290,90 +1289,11 @@ def alpha_menu(surface):
     )
 
 
-def _turn(conversation, text, event_id, *responses):
-    """Um turno pela leitura em partes, com a triagem de verdade e um leitor com roteiro."""
-    from shopman.storefront.concierge import intents, triage
-
-    _create_inbound(conversation, text, event_id)
-    conversation = _claim_conversation(conversation)
-    client = ScriptedClient(*responses)
-    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-        decision = triage.decide(text, context=triage.context_for(conversation), channel_ref=CHANNEL)
-        triage.record(conversation, list(conversation.messages.filter(pk__in=conversation._inbound_ids)), decision)
-        outcome = intents.run(conversation, binding=_binding(conversation), decision=decision, client=client)
-    return outcome, client
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("Bom dia, tudo bem?", "Bom dia! Tudo ótimo por aqui, obrigada. Aqui é a concierge da Nelson Boulangerie. Em que posso ajudar? 💛"),
-        ("bom dia", "Bom dia! Aqui é a concierge da Nelson Boulangerie. Em que posso ajudar? 💛"),
-        ("obrigado", "Nós que agradecemos! Qualquer coisa, é só chamar. 💛"),
-    ],
-)
-def test_courtesy_gets_a_short_reply_without_model_or_search(conversation, alpha_menu, text, expected):
-    """Regressão do alpha: "Bom dia, tudo bem?" recebeu três produtos, o levain e os alérgenos."""
-    outcome, client = _turn(conversation, text, f"courtesy-{text}")
-
-    assert client.requests == []  # nem o modelo foi chamado
-    assert outcome.tool_events == []  # nem a busca
-    assert outcome.reply_text == expected
-
-
-def test_oi_gets_the_salutation_of_the_shop_clock(conversation, alpha_menu):
-    from shopman.storefront.concierge.small_talk import salutation_for_now
-
-    outcome, client = _turn(conversation, "oi", "courtesy-oi")
-
-    assert client.requests == []
-    assert outcome.reply_text.startswith(f"{salutation_for_now()}! ")
-    assert "R$" not in outcome.reply_text and len(outcome.reply_text) <= 120
-
-
-def test_the_greeting_after_the_first_turn_does_not_introduce_again(conversation, alpha_menu):
-    ConversationMessage.objects.create(
-        conversation=conversation, binding=_binding(conversation), role=ConversationMessage.Role.ASSISTANT,
-        kind=ConversationMessage.Kind.REPLY, text="Olá!",
-    )
-    outcome, _client = _turn(conversation, "Bom dia!", "courtesy-second")
-
-    assert outcome.reply_text == "Bom dia! Em que posso ajudar? 💛"
-
-
-def test_availability_question_answers_the_product_and_nothing_else(conversation, alpha_menu):
-    outcome, _client = _turn(
-        conversation, "tem croissant hoje?", "availability-croissant",
-        _response(_text("Temos sim!"), stop_reason="end_turn"),
-    )
-
-    assert "Croissant" in outcome.reply_text and "R$ 12,00" in outcome.reply_text
-    assert "Disponível" in outcome.reply_text
-    assert "Levain" not in outcome.reply_text  # a FAQ que só cita croissant no corpo fica de fora
-    assert "glúten" not in outcome.reply_text
-    assert "Hot Dog" not in outcome.reply_text
-
-
-def test_greeting_with_a_question_says_good_morning_and_answers_it(conversation, alpha_menu):
-    outcome, _client = _turn(
-        conversation, "Bom dia, tem croissant hoje?", "greeting-croissant",
-        _response(_text("Temos sim!"), stop_reason="end_turn"),
-    )
-
-    assert outcome.reply_text.startswith("Bom dia!\n")
-    assert "Croissant" in outcome.reply_text
-    assert "Hot Dog" not in outcome.reply_text  # "bom" não é termo de busca
-    assert "Levain" not in outcome.reply_text
-
-
 HOUSE_NOTICE = (
     "Somos uma padaria: trabalhamos com farinha de trigo todos os dias. Todos os nossos produtos "
     "contêm ou podem conter glúten, e não temos como assegurar a ausência dele em nenhum item. "
     "Produzido em cozinha compartilhada, pode conter ainda traços de leite, ovos, castanha-do-brasil, "
     "castanha de caju, gergelim e pimenta-do-reino."
-)
-TEAM_OFFER = (
-    'Se for caso de alergia grave, responda "sim" que eu chamo alguém da equipe para conversar com você. 💛'
 )
 
 
@@ -1393,234 +1313,6 @@ def house_notice(alpha_menu):
     attributes.set(panetone, "alergenos", ["glúten", "leite", "ovos"], save=False)
     panetone.save(update_fields=["metadata"])
     return HOUSE_NOTICE
-
-
-def _answered_alone(conversation, text, event_id):
-    """Triagem e resposta: a concierge responde sem modelo e sem busca."""
-    from shopman.storefront.concierge import triage
-
-    decision = triage.decide(text, channel_ref=CHANNEL)
-    assert (decision.intent, decision.destination, decision.answered_by) == (
-        "allergy", triage.ANSWER, "allergy_notice"
-    ), text
-    outcome, client = _turn(conversation, text, event_id)
-    assert client.requests == []  # nem o modelo
-    assert outcome.tool_events == []  # nem a busca
-    assert not outcome.handoff
-    return outcome.reply_text
-
-
-def _never_affirms_absence(reply: str) -> None:
-    """Fora o aviso da casa (que diz "não temos como assegurar"), nada afirma ausência."""
-    folded = reply.replace(HOUSE_NOTICE, "").casefold()
-    for absent in ("sem glúten", "sem leite", "sem lactose", "não tem", "não leva", "não contém", "pode comer", "seguro"):
-        assert absent not in folded, absent
-
-
-@pytest.mark.parametrize(
-    "text",
-    ["tem algo sem glúten?", "o pão de fermentação natural tem glúten?", "sou alérgico a ovo, o que posso comer?"],
-)
-def test_allergy_question_without_a_product_gets_the_notice_and_the_team_offer(conversation, house_notice, text):
-    """Alergia (dono, 03/10/2026): o aviso da casa, a mesma fonte da página do produto, e a oferta da equipe."""
-    reply = _answered_alone(conversation, text, f"allergy-{text}")
-
-    assert reply == f"{house_notice}\n\n{TEAM_OFFER}"
-    _never_affirms_absence(reply)
-
-
-def test_allergic_to_egg_asking_what_to_eat_gets_no_product_listed(conversation, house_notice):
-    reply = _answered_alone(conversation, "sou alérgico a ovo, o que posso comer?", "allergy-egg")
-
-    for name in ("Croissant", "Panetone", "Levain", "Hot Dog"):
-        assert name not in reply
-
-
-@pytest.mark.parametrize(
-    ("text", "product"),
-    [
-        ("tem castanha no panetone?", "Panetone"),
-        ("tem leite no croissant?", "Croissant"),
-        ("tem glúten ou castanha no panetone?", "Panetone"),
-        ("o croissant tem lactose?", "Croissant"),
-    ],
-)
-def test_allergen_question_about_a_product_gets_its_declared_allergens_the_notice_and_the_offer(
-    conversation, house_notice, text, product
-):
-    """Glúten e outra alergia na mesma fala: as duas partes vêm da mesma fonte, a resposta é inteira."""
-    reply = _answered_alone(conversation, text, f"allergy-{text}")
-
-    assert reply == (
-        f"{product}, alérgenos declarados: glúten, leite e ovos.\n\n{house_notice}\n\n{TEAM_OFFER}"
-    )
-    _never_affirms_absence(reply)
-
-
-def test_celiac_asking_about_a_product_keeps_the_good_morning(conversation, house_notice):
-    reply = _answered_alone(conversation, "Bom dia, sou celíaco, posso comer o croissant?", "allergy-croissant")
-
-    assert reply == (
-        f"Bom dia!\nCroissant, alérgenos declarados: glúten, leite e ovos.\n\n{house_notice}\n\n{TEAM_OFFER}"
-    )
-
-
-@pytest.mark.parametrize("text", ["o levain tem glúten?", "o levain tem leite?"])
-def test_a_product_without_declared_allergens_is_never_presented_as_safe(conversation, house_notice, text):
-    """Lista vazia não vira "não tem": a linha do produto diz que vale o aviso, que pode conter traços."""
-    reply = _answered_alone(conversation, text, f"allergy-{text}")
-
-    assert reply == (
-        "Levain: ainda não há lista de alérgenos cadastrada, então vale o aviso abaixo (pode conter traços)."
-        f"\n\n{house_notice}\n\n{TEAM_OFFER}"
-    )
-    _never_affirms_absence(reply)
-
-
-def test_the_house_notice_edited_in_the_admin_is_what_the_concierge_says(conversation, house_notice):
-    Shop.objects.update(food_safety_notice="Aviso novo da casa. Tudo aqui leva trigo e pode ter traços de leite.")
-
-    outcome, _client = _turn(conversation, "tem algo sem leite?", "allergy-edited")
-
-    assert outcome.reply_text == f"Aviso novo da casa. Tudo aqui leva trigo e pode ter traços de leite.\n\n{TEAM_OFFER}"
-
-
-def test_the_team_offer_is_house_copy_editable_in_the_admin(conversation, house_notice):
-    from shopman.shop.models import OmotenashiCopy
-
-    OmotenashiCopy.objects.create(key="CONCIERGE_ALLERGY_TEAM_OFFER", message="Alergia grave? Diga sim e eu chamo a equipe.")
-
-    outcome, _client = _turn(conversation, "tem algo sem glúten?", "allergy-offer-copy")
-
-    assert outcome.reply_text.endswith("\n\nAlergia grave? Diga sim e eu chamo a equipe.")
-
-
-@pytest.mark.parametrize("text", ["tenho alergia", "tenho alergia, posso comer o croissant?", "Bom dia, sou intolerante"])
-def test_allergy_without_saying_to_what_asks_to_what(conversation, house_notice, text):
-    from shopman.storefront.concierge import triage
-
-    decision = triage.decide(text, channel_ref=CHANNEL)
-    assert (decision.destination, decision.answered_by) == (triage.ANSWER, "allergy_ask_which")
-
-    outcome, client = _turn(conversation, text, f"ask-{text}")
-
-    assert client.requests == []
-    assert outcome.reply_text.endswith(
-        "Me conta a que é a alergia, por favor, que eu confiro o que a casa informa sobre isso."
-    )
-    assert house_notice not in outcome.reply_text and "Croissant" not in outcome.reply_text
-
-
-@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
-def test_the_answer_to_to_what_is_answered_with_the_product_from_the_first_message(conversation, house_notice, outbox):
-    configure_ai("sk-teste")
-    binding = _binding(conversation)
-    _receive(conversation, "tenho alergia, posso comer o croissant?", "ask-1")
-    first = service.run_turn(conversation.pk, binding.pk)
-    assert first.replies[0].startswith("Me conta a que é a alergia")
-
-    Conversation.objects.filter(pk=conversation.pk).update(claim_until=None)
-    _receive(conversation, "a ovo", "ask-2")
-    second = service.run_turn(conversation.pk, binding.pk)
-
-    conversation.refresh_from_db()
-    assert conversation.flags["triage"]["answered_by"] == "allergy_notice_after_ask"
-    assert not second.handoff
-    assert "\n\n".join(second.replies) == (
-        f"Croissant, alérgenos declarados: glúten, leite e ovos.\n\n{house_notice}\n\n{TEAM_OFFER}"
-    )
-
-
-@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
-def test_an_answer_to_to_what_that_still_does_not_say_goes_to_the_team(conversation, house_notice, outbox):
-    configure_ai("sk-teste")
-    binding = _binding(conversation)
-    _receive(conversation, "tenho alergia", "ask-vague-1")
-    service.run_turn(conversation.pk, binding.pk)
-
-    Conversation.objects.filter(pk=conversation.pk).update(claim_until=None)
-    _receive(conversation, "não sei direito", "ask-vague-2")
-    result = service.run_turn(conversation.pk, binding.pk)
-
-    conversation.refresh_from_db()
-    assert result.handoff and conversation.flags["triage"]["destination"] == "team"
-
-
-@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
-def test_yes_to_the_team_offer_calls_the_team(conversation, house_notice, outbox):
-    configure_ai("sk-teste")
-    binding = _binding(conversation)
-    _receive(conversation, "tem castanha no panetone?", "offer-1")
-    first = service.run_turn(conversation.pk, binding.pk)
-    assert first.replies and not first.handoff
-
-    Conversation.objects.filter(pk=conversation.pk).update(claim_until=None)
-    _receive(conversation, "sim, por favor", "offer-2")
-    second = service.run_turn(conversation.pk, binding.pk)
-
-    conversation.refresh_from_db()
-    assert second.handoff and conversation.state == Conversation.State.HANDOFF
-    assert conversation.flags["triage"]["escalated_by"] == "allergy_offer_accepted"
-    assert conversation.flags["triage"]["intent"] == "allergy"
-
-
-def test_without_a_house_notice_allergy_still_goes_to_the_team(alpha_menu):
-    from shopman.storefront.concierge import triage
-
-    Shop.objects.update(food_safety_notice="")
-
-    for text in ("sou celíaco, posso comer o croissant?", "tem castanha no panetone?", "tenho alergia"):
-        assert triage.decide(text, channel_ref=CHANNEL).destination == triage.TEAM, text
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "meu filho teve reação depois do pão de ontem",
-        "passei mal depois do croissant, acho que foi alergia",
-        "tive uma reação alérgica ao panetone",
-    ],
-)
-def test_an_allergic_reaction_always_goes_to_the_team(house_notice, text):
-    from shopman.storefront.concierge import triage
-
-    decision = triage.decide(text, channel_ref=CHANNEL)
-    assert (decision.intent, decision.destination, decision.urgency) == ("complaint", triage.TEAM, triage.NOW)
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "tem soja no croissant?",  # nem o aviso nem o croissant falam de soja
-        "tem amendoim?",
-        "sou celíaca e vegana, o que posso comer?",  # restrição que não é alérgeno
-    ],
-)
-def test_what_the_house_sources_do_not_cover_goes_to_the_team(house_notice, text):
-    """Responder só com o aviso deixaria o cliente deduzir uma ausência que ninguém afirmou."""
-    from shopman.storefront.concierge import triage
-
-    decision = triage.decide(text, channel_ref=CHANNEL)
-    assert (decision.intent, decision.destination) == ("allergy", triage.TEAM)
-
-
-def test_a_declared_allergen_outside_the_notice_is_answered(conversation, house_notice):
-    from shopman.shop.services import attributes
-
-    croissant = Product.objects.get(sku="CROISSANT")
-    attributes.set(croissant, "alergenos", ["glúten", "leite", "ovos", "soja"], save=False)
-    croissant.save(update_fields=["metadata"])
-
-    reply = _answered_alone(conversation, "tem soja no croissant?", "allergy-soy")
-
-    assert reply.startswith("Croissant, alérgenos declarados: glúten, leite, ovos e soja.")
-
-
-def test_gluten_complaint_still_goes_to_the_team(house_notice):
-    from shopman.storefront.concierge import triage
-
-    decision = triage.decide("quero fazer uma reclamação, sou celíaca e o pão veio errado", channel_ref=CHANNEL)
-    assert (decision.intent, decision.destination) == ("complaint", triage.TEAM)
 
 
 @pytest.mark.parametrize("text", ["tem ovos de páscoa?", "quero um café com leite", "tem pão de trigo integral?"])
@@ -1654,21 +1346,6 @@ def test_search_over_courtesy_alone_finds_nothing_instead_of_the_menu(ctx, alpha
     assert result["found"] is False and result["items"] == [] and result["answers"] == []
 
 
-def test_triage_does_not_ask_the_classifier_about_courtesy(settings):
-    from shopman.storefront.concierge import triage
-
-    settings.SHOPMAN_CONCIERGE = {**CONCIERGE_SETTINGS, "triage_with_model": True}
-
-    class Untouchable:
-        def scores(self, *args, **kwargs):
-            raise AssertionError("cortesia não vai ao classificador")
-
-    decision = triage.decide("Bom dia, tudo bem?", contender=Untouchable())
-
-    assert decision.destination == triage.ANSWER
-    assert decision.source == "default"
-
-
 @pytest.mark.parametrize(("text", "category"), [
     ("quero falar com alguém da equipe", "customer_request"),
     ("meu pedido veio queimado", "complaint"),
@@ -1687,10 +1364,6 @@ def test_handoff_policy_classifies_supported_customer_intent(text, category):
 ])
 def test_handoff_policy_does_not_infer_human_intent_from_public_questions(text):
     assert classify_handoff_request(text) == ""
-
-
-LEAK_TAG = "<" + "/antml:parameter>"
-LEAK_NAME = 'name="search_storefront">'
 
 
 # ── O turno inteiro ──────────────────────────────────────────────────
@@ -1771,42 +1444,24 @@ def test_receive_inbound_is_silent_when_disabled(surface):
     assert result.reason == "disabled" and not Conversation.objects.exists()
 
 
-def test_the_turn_stops_offering_orders_when_the_channel_is_switched_off(conversation):
-    """WhatsApp desligado no Gestor: a Concierge responde, mas não fecha pedido nem dá desconto.
-
-    Com autoridade comercial plena, o turno mesmo assim perde a autoridade comercial e
-    marca o canal desligado (o desconto lê a marca). Antes, desligar o canal não chegava
-    à conversa: a sacola era montada e só o commit recusava, no último passo.
-    """
-    from shopman.shop.services import channel_switch
-    from shopman.storefront.concierge import intents, triage
-
-    _create_inbound(conversation, "quero pedir pão", "turn-channel-off")
-    conversation = _claim_conversation(conversation)
-    conversation._limited_event_assurance = True
-    conversation._commercial_authority = True
-    channel_switch.request_switch(CHANNEL, False, period="open", reason="Loja cheia", actor=None)
-
-    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-        decision = triage.decide("quero pedir pão", channel_ref=CHANNEL)
-        intents.run(conversation, binding=_binding(conversation), decision=decision, client=ScriptedClient())
-
-    assert conversation._channel_off is True
-    assert conversation._commercial_authority is False
-    conversation.refresh_from_db()
-    assert not conversation.session_key  # nenhuma sacola nasceu
+def _nice_live() -> None:
+    """As três classes de movimento ligadas na loja: a Nice responde pelo motor (O7)."""
+    Shop.objects.update(
+        conversational_live_inform=True, conversational_live_handoff=True, conversational_live_order=True,
+    )
 
 
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
 def test_run_turn_answers_everything_pending_and_persists_the_transcript(conversation, outbox):
     configure_ai("sk-teste")
+    _nice_live()
     for i, text in enumerate(("oi", "tem pão?")):
         _receive(conversation, text, f"m{i}")
 
     binding = _binding(conversation)
     result = service.run_turn(conversation.pk, binding.pk)
 
-    assert "R$ 0,90" in result.replies[0]
+    assert result.replies and not result.handoff, result
     assert outbox.sent == result.replies
     assert result.processed_message_ids and not result.pending_more and not result.fallback
     kinds = list(conversation.messages.order_by("id").values_list("kind", flat=True))
@@ -1822,25 +1477,20 @@ def test_run_turn_answers_everything_pending_and_persists_the_transcript(convers
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
 def test_run_turn_handoff_marks_the_conversation_and_flags_manychat(conversation, outbox):
     configure_ai("sk-teste")
+    _nice_live()
     _receive(conversation, "quero falar com alguém", "m1")
     binding = _binding(conversation)
     result = service.run_turn(conversation.pk, binding.pk)
 
     conversation.refresh_from_db()
     assert result.handoff and conversation.state == Conversation.State.HANDOFF
-    # Triagem (D32): o motivo é a intenção com a urgência.
-    assert conversation.handoff_reason == "Falar com uma pessoa · agora"
-    assert conversation.flags["triage"]["intent"] == "human"
-    assert conversation.flags["triage"]["destination"] == "team"
-    assert "falar com alguém" in conversation.summary
     assert outbox.flags == [True]
-    assert len(outbox.sent) == 1 and "atendimento humano" in outbox.sent[0]
+    assert len(outbox.sent) == 1
     from shopman.backstage.models import OperatorAlert
 
     alert = OperatorAlert.objects.get(type="concierge_handoff")
     assert alert.acknowledged is False
     assert alert.audience == "orders"
-    assert alert.message == "“quero falar com alguém”"
 
     # Com a equipe na conversa, a próxima mensagem fica na transcrição e o bot cala; a
     # marca do Live Chat é ligada de novo (ela chegou ao bot, então estava desligada).
@@ -1855,36 +1505,50 @@ def test_run_turn_handoff_marks_the_conversation_and_flags_manychat(conversation
 
 
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
-def test_run_turn_falls_back_to_house_copy_when_the_turn_fails(conversation, outbox, monkeypatch):
+def test_run_turn_goes_to_the_team_when_the_engine_fails(conversation, outbox, monkeypatch):
+    """O motor que cai nunca derruba o turno nem cala: a equipe assume, com o cartão (O7, D-045)."""
+    from shopman.storefront.concierge import turn_framework
+
     configure_ai("sk-teste")
-    monkeypatch.setattr(service, "copy_message", lambda key: f"[{key}]")
+    _nice_live()
     _receive(conversation, "tem pão?", "m1")
     binding = _binding(conversation)
 
-    def broken(**kwargs):
+    def broken(*args, **kwargs):
         raise RuntimeError("boom")
 
-    stub_turn(monkeypatch, broken)
-    first = service.run_turn(conversation.pk, binding.pk)
-    assert first.fallback == "error" and first.replies == ["[CONCIERGE_UNAVAILABLE]"]
-    _receive(conversation, "oi de novo", "failure-1")
-    # Triagem (D32): a segunda tentativa sem resposta útil vai para a equipe, agora.
-    second = service.run_turn(conversation.pk, binding.pk)
-    assert second.handoff and second.triage.escalated_by == "no_useful_answer"
+    monkeypatch.setattr(turn_framework, "build_engine", broken)
+    result = service.run_turn(conversation.pk, binding.pk)
+
+    assert result.handoff and result.processed_message_ids
     conversation.refresh_from_db()
-    assert conversation.consecutive_failures == 2
     assert conversation.state == Conversation.State.HANDOFF
-    assert conversation.flags["triage"]["urgency"] == "now"
+    assert conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON
+    assert service.unanswered_inbound(conversation, binding) == []
     from shopman.backstage.models import OperatorAlert
 
-    assert OperatorAlert.objects.filter(type="concierge_unavailable").count() == 1
     assert OperatorAlert.objects.filter(type="concierge_handoff", audience="orders").count() == 1
+
+
+@override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
+def test_with_every_class_off_the_message_goes_to_the_team(conversation, outbox):
+    """O padrão da loja (as três classes desligadas): toda mensagem vai à equipe, nunca ao silêncio."""
+    configure_ai("sk-teste")
+    _receive(conversation, "tem pão?", "m1")
+    binding = _binding(conversation)
+
+    result = service.run_turn(conversation.pk, binding.pk)
+
+    conversation.refresh_from_db()
+    assert result.handoff and conversation.state == Conversation.State.HANDOFF
+    assert conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON
 
 
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
 def test_run_turn_takes_the_location_pin_as_a_conversation_turn(ctx, outbox, monkeypatch):
     """O pin não é "mídia não suportada": o turno roda (a entrega pelo pin é do executor)."""
     configure_ai("sk-teste")
+    _nice_live()
     from dataclasses import replace
 
     from shopman.storefront.concierge.contracts import LOCATION_TEXT

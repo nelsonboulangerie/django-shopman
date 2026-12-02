@@ -140,6 +140,22 @@ def current(conversation) -> dict | None:
     return None
 
 
+def stored_view(conversation) -> dict | None:
+    """A resposta da equipe guardada (fora da janela) que a próxima mensagem do cliente recebe."""
+    record = (getattr(conversation, "flags", None) or {}).get(FLAG_KEY)
+    if isinstance(record, dict) and record.get("v") == VERSION and record.get("status") == STORED and record.get("reply"):
+        return {"id": record.get("id", ""), "reply": record["reply"]}
+    return None
+
+
+def deliver_stored(flags: dict, record_id: str) -> dict:
+    """``flags`` com a resposta guardada marcada como entregue (uma vez só)."""
+    record = flags.get(FLAG_KEY)
+    if isinstance(record, dict) and record.get("id") == record_id and record.get("status") == STORED:
+        flags = {**flags, FLAG_KEY: {**record, "status": ANSWERED, "delivered_at": _now().isoformat()}}
+    return flags
+
+
 def answer_template_ready() -> bool:
     """O modelo aprovado pela Meta está ligado (tem flow)? Sem ele, nada sai fora da janela."""
     try:
