@@ -50,9 +50,10 @@ PRODUCER_NAME = "shopman-commerce-read"
 # Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1);
 # ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``); ``safety`` quando
 # ela não dá a língua dos alérgenos (``SafetyLanguage``); ``quote_change`` sem a fonte das mudanças em pedido
-# (``OrderChanges``). Devolvem vazio, ``Unknown`` e ``Unavailable``, nunca um
+# (``OrderChanges``); ``cart_elsewhere`` sem a fonte da
+# sacola no outro canal (``CartsElsewhere``). Devolvem vazio, ``Unknown`` e ``Unavailable``, nunca um
 # valor inventado.
-UNSUPPORTED = ("knowledge", "safety", "scarcity", "quote_change")
+UNSUPPORTED = ("knowledge", "safety", "scarcity", "quote_change", "cart_elsewhere")
 #: Quantas respostas a porta devolve por pergunta, em ordem de relevância. O motor cita só a primeira.
 KNOWLEDGE_LIMIT = 3
 
@@ -154,6 +155,16 @@ def order_version(order) -> int:
     return int(digest[:8], 16) % 2_000_000_000 + 1
 
 
+class CartsElsewhere(Protocol):
+    """A sacola do sujeito em outro canal da casa (OC-18). Mora com a superfície que faz a passagem (a Concierge).
+
+    ``cart_elsewhere`` devolve ``None`` sem sacola aberta lá, ou o dicionário do contrato da porta
+    (``ref``, ``channel``, ``count``, ``subtotal``, ``can_bring``, ``moved_from_here``), só do sujeito.
+    """
+
+    def cart_elsewhere(self, ctx: TrustedContext) -> dict | None: ...
+
+
 class DenyAll:
     """Sem superfície que resolva o sujeito: nada pessoal se lê (o padrão seguro)."""
 
@@ -186,6 +197,8 @@ class ShopmanCommerceRead:
     safety_language: SafetyLanguage | None = None
     # Sem fonte, ``quote_change`` é declarada e não suportada: o motor diz a limitação, com a equipe.
     order_changes: OrderChanges | None = None
+    # Sem fonte, ``cart_elsewhere`` não é suportada: a casa sem passagem entre canais.
+    elsewhere_source: CartsElsewhere | None = None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     fact_validity_seconds: int = FACT_VALIDITY_SECONDS
     new_id: Callable[[str], str] | None = None
@@ -199,10 +212,9 @@ class ShopmanCommerceRead:
 
     # ── comum ────────────────────────────────────────────────────────────────
     def capabilities(self) -> Capabilities:
-        given = {"knowledge": self.knowledge_source, "safety": self.safety_language}
+        given = {"knowledge": self.knowledge_source, "safety": self.safety_language,
+                 "quote_change": self.order_changes, "cart_elsewhere": self.elsewhere_source}
         unsupported = tuple(o for o in UNSUPPORTED if given.get(o) is None)
-        unsupported = tuple(o for o in UNSUPPORTED if not (o == "knowledge" and self.knowledge_source is not None)
-                            and not (o == "quote_change" and self.order_changes is not None))
         return Capabilities(port=PORT, operations=OPERATIONS, unsupported=unsupported, guarantees={
             "fact_validity_seconds": self.fact_validity_seconds, "object_authorization": True,
             "promise_is_not_reservation": True, "source_failure_is_unknown": True})
@@ -672,6 +684,21 @@ class ShopmanCommerceRead:
             logger.warning("conversational.knowledge: fonte falhou", exc_info=True)
             return (Unknown(reason="source_failed"),)
         return tuple(self._known({"topic": ref, "text": text}, f"shop:faq:{ref}") for ref, text in found if text)
+
+    def cart_elsewhere(self, ctx: TrustedContext, cart_ref: str | None):
+        """A sacola do sujeito no outro canal da casa (OC-18), ``Known(None)`` sem sacola lá.
+
+        Quem lê é a superfície que faz a passagem (``elsewhere_source``); a fonte que falha levanta ``PortError``
+        (nunca vira "não há sacola").
+        """
+        if self.elsewhere_source is None:
+            raise PortError("capability_missing", "sem passagem entre canais")
+        try:
+            found = self.elsewhere_source.cart_elsewhere(ctx)
+        except Exception as error:  # noqa: BLE001 - K04: a fonte que falha vira erro tipado, nunca "não há"
+            logger.warning("conversational.cart_elsewhere: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", "a sacola do outro canal não se lê") from error
+        return self._known(found, "shop:cart_elsewhere")
 
     def scarcity(self, ctx: TrustedContext, ref: str):
         return Unavailable(reason="not_supported")

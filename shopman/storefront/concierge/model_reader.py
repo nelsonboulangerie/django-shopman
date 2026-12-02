@@ -117,6 +117,11 @@ DESCRIPTIONS = {
     PAYMENT_ACT: "dizer como quer pagar (\"no pix\", \"pago no cartão\", \"pode ser pix\")",
     ADDRESS_ACT: "dar o endereço da entrega ou uma parte dele (rua, número, bairro, CEP, complemento, "
                  "\"sem complemento\"; no texto aparece como [endereço omitido])",
+    "ask_other_channel": "pedir para ver, abrir ou terminar o pedido no site, ou o link do site (\"quero ver no "
+                         "site\", \"manda o link do cardápio\"); não é problema no site nem acompanhar pedido",
+    "ask_this_channel": "querer seguir o pedido aqui na conversa, ou trazer para cá a sacola do site (\"traz a "
+                        "sacola pra cá\", \"prefiro pedir por aqui\"); \"traz 2 pães\" é change_quantity",
+    "decline_other_channel": "só dizer que não quer o site (\"não quero o site\"), sem pedir outra coisa",
     "unknown": "nada disso",
 }
 
@@ -656,6 +661,7 @@ class NiceReader:
                             guarantees={"priced": False, "calls_model": True, "falls_back_to": "local_rules"})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        from .channel_reading import names_the_cart
         from .ports import LocalReader, _conversation, resolve_text
         from .reading_health import record_read
 
@@ -746,6 +752,9 @@ class NiceReader:
                           if value}
             elif reading.act == INQUIRY_ACT:
                 fields = {"desk": reading.desk} if reading.desk else {}
+            elif reading.act == "ask_this_channel":
+                # A sacola nomeada no trecho ("traz a sacola"): a frase diz que ela já está aqui, ou que não há.
+                fields = {"cart": True} if names_the_cart(reading.span or text) else {}
             else:
                 fields = {}
             acts.append({"act": reading.act, "fields": fields, "confidence": UNAVAILABLE})

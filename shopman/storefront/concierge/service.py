@@ -1229,19 +1229,13 @@ def run_turn(conversation_id: int, binding_id: int, *, triage_client=None, inten
             # A sacola da loja pelo código NB de "Continuar pelo WhatsApp" (OC-16): o
             # aceite é do serviço de transferência, e a frase é da casa, sem modelo.
             outcome = arrival
-        elif (passage := _site_passage(conversation, binding, turn_text, decision)) is not None:
-            # A cliente pediu o site ou a sacola de volta (OC-18): o link pela ferramenta, a
-            # passagem pelo serviço de transferência, e a frase da casa, sem modelo.
-            outcome = passage
         else:
-            # A sacola desta conversa foi aceita no site (OC-18, §4.4): o turno responde como
-            # sempre e diz, uma vez, onde ela está. Com o aviso, o turno vai pelo caminho de
-            # hoje, que é o que leva o aviso junto da resposta.
-            passage_lead = _site_passage_lead(conversation, binding)
             # N9b: o turno pelo motor do framework, só onde a loja ligou a classe e a casa tem a
             # frase de hoje (``turn_framework``). Com as chaves desligadas, nada muda. Feito pelo
             # motor, a resposta já saiu pelo mesmo caminho do envio; aqui só se fecha o turno.
-            framework = None if passage_lead else _framework_turn(conversation, inbound)
+            # A passagem entre a conversa e o site (OC-18) é do motor: o link, a sacola trazida e o
+            # aviso de onde ela está, pelos atos do framework (DEV-2026-139).
+            framework = _framework_turn(conversation, inbound)
             if framework is not None:
                 meter.layer = metrics.LAYER_FRAMEWORK
                 with transaction.atomic():
@@ -1267,11 +1261,18 @@ def run_turn(conversation_id: int, binding_id: int, *, triage_client=None, inten
                     return result
                 result.pending_more = bool(unanswered_inbound(conversation, binding))
                 return result
+            # O caminho antigo, enquanto existir (sai no corte, O7), mantém a passagem dele: a cliente pediu o
+            # site ou a sacola de volta, ou a sacola foi aceita no site e o turno diz, uma vez, onde ela está.
+            passage = _site_passage(conversation, binding, turn_text, decision)
+            passage_lead = "" if passage is not None else _site_passage_lead(conversation, binding)
             try:
-                outcome = intents_module.run(
-                    conversation, binding=binding, decision=decision, client=intents_client
-                )
-                meter.intents = getattr(outcome, "intents", {}) or {}
+                if passage is not None:
+                    outcome = passage
+                else:
+                    outcome = intents_module.run(
+                        conversation, binding=binding, decision=decision, client=intents_client
+                    )
+                    meter.intents = getattr(outcome, "intents", {}) or {}
                 if passage_lead:
                     from . import site_passage
 

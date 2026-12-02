@@ -40,6 +40,7 @@ OPERATIONS = (
     "resolve_reference",
     "substitutes",
     "quote_change",
+    "cart_elsewhere",
 )
 
 
@@ -176,6 +177,15 @@ class CommerceReadPort(Protocol):
         ``Unknown(source_failed)``. Nada aqui afirma ausência: quem responde cita o aviso, e o que ele não cobre vai
         à equipe.
         """
+    def cart_elsewhere(self, ctx: TrustedContext, cart_ref: str | None) -> Fact:
+        """A sacola aberta, com itens, que o sujeito tem em OUTRO canal da casa (o site), lida de lá (OC-18).
+
+        ``Known(None)``: não há. ``Known({...})`` com ``ref`` (a sacola de lá), ``channel`` (o canal dela),
+        ``count`` (``{"items": n | None, "lines": m}``: unidades, ou ``None`` com item de peso, e linhas),
+        ``subtotal`` (dinheiro), ``can_bring`` (a casa deixa trazê-la para cá agora: a passagem ligada e o sujeito
+        com a prova que a passagem pede) e ``moved_from_here`` (é a sacola que ESTA conversa mandou para lá e que lá
+        foi aceita). Titularidade é da porta (a sacola de outro sujeito nunca se lê). Fonte que falha levanta
+        ``PortError``. Opcional: quem não declara a operação não tem passagem entre canais."""
         ...
 
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:

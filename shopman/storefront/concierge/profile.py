@@ -51,6 +51,10 @@ UNSOLICITED_PER_EPISODE = 1
 # P08: o pedido na conversa, em validação até o WP-14 da Concierge.
 ORDER_MOVES = ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
                "commit_order", "repay_order", "repeat_order")
+# A passagem entre a conversa e o site (OC-18). O link pedido sai sempre (sem a ponte, só o endereço público,
+# sem acesso nem sacola); trazer a sacola do site, só com a ponte da casa ligada (``service.transfer_bridge_channel``,
+# a decisão do OC-18), a mesma chave que a loja consulta (X1).
+PASSAGE_MOVES = ("send_link", "bring_cart")
 # Movimento → a linha de que depende (P08 a P13).
 LINE_OF_MOVE = {
     **dict.fromkeys(ORDER_MOVES, "commerce.order_in_conversation"),
@@ -193,7 +197,11 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
     from django.utils import timezone
 
     measured = values(config, environment=environment)
-    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "present_change", "cancel_order", "amend_order")
+    from .service import transfer_bridge_channel
+
+    passage = PASSAGE_MOVES if transfer_bridge_channel() else ("send_link",)
+    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "present_change", "cancel_order", "amend_order",
+             *passage)
     actions = {move: _action(move) for move in moves}
     # O fato do próprio cliente (pedido, endereço) pede o vínculo verificado, desligado no alpha.
     actions[PERSONAL_INFORM_RULE] = {"authority": "A1", "min_identity": {CHANNEL: "weak_verified"},

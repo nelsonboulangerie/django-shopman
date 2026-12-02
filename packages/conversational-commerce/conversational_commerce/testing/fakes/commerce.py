@@ -43,7 +43,7 @@ from conversational_commerce.ports import commerce_read as read_port
 
 from .base import FakeBase
 from .faults import Fault
-from .synthetic_domain import CLOSING, CUSTOMERS, DAY_WINDOW, KNOWLEDGE, OPENING, POLICIES, SyntheticState
+from .synthetic_domain import CLOSING, CURRENCY, CUSTOMERS, DAY_WINDOW, KNOWLEDGE, OPENING, POLICIES, SyntheticState
 
 FACT_VALIDITY_SECONDS = 300
 TERMS_VALIDITY_SECONDS = 1800
@@ -98,7 +98,7 @@ class FakeCommerceRead(FakeBase):
         return Capabilities(port="commerce_read", operations=read_port.OPERATIONS,
                             guarantees={"fact_validity_seconds": FACT_VALIDITY_SECONDS, "object_authorization": True,
                                         "promise_is_not_reservation": True},
-                            unsupported=("scarcity",))
+                            unsupported=("scarcity",) if self.state.passage else ("scarcity", "cart_elsewhere"))
 
     def _fact(self, operation: str, value, source: str) -> Fact:
         fault = self._fault(operation)
@@ -397,6 +397,22 @@ class FakeCommerceRead(FakeBase):
                      if item.ref != ref and item.function == wanted.function and item.sellable
                      and Decimal(item.on_hand) + Decimal(item.expected) > 0)
 
+    def cart_elsewhere(self, ctx: TrustedContext, cart_ref: str | None) -> Fact:
+        """A sacola do sujeito no outro canal (``state.elsewhere``), só a dele; ``Known(None)`` sem sacola lá."""
+        if self._fault("cart_elsewhere") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "o outro canal está fora")
+        there = self.state.elsewhere.get(ctx.subject)
+        if not there or not there.get("items"):
+            return Known(value=None, source="fake-elsewhere", observed_at=self.clock.now())
+        items = there["items"]
+        subtotal = sum(self.state.items[ref].price.amount_minor * int(qty) for ref, qty in items.items())
+        return Known(value={"ref": there["ref"], "channel": there["channel"],
+                            "count": {"items": sum(int(qty) for qty in items.values()), "lines": len(items)},
+                            "subtotal": {"price_minor": subtotal, "currency": CURRENCY},
+                            "can_bring": bool(there.get("can_bring")),
+                            "moved_from_here": bool(there.get("moved_from_here"))},
+                     source="fake-elsewhere", observed_at=self.clock.now())
+
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         from conversational_commerce.contracts import Unavailable
 
@@ -492,6 +508,21 @@ class FakeCommerceExecute(FakeBase):
             self.state.address[cart] = {"text": text, "ref": ref,
                                         "missing": [] if any(ch.isdigit() for ch in text) else ["number"]}
             self.applied_refs[command.command_id] = {"address_ref": ref}
+        if command.action == "send_link":
+            # O convite: o link e o que acontece com a sacola. Oferecer não tira a sacola daqui.
+            cart = self.state.carts.get(command.targets[0]) or {}
+            subject = self.state.cart_owner.get(command.targets[0], "")
+            there = "there" if (self.state.elsewhere.get(subject) or {}).get("items") else "none"
+            self.applied_refs[command.command_id] = {"url": f"https://shop.example/l/{self.effects:04d}",
+                                                     "cart": "carried" if cart else there}
+        if command.action == "bring_cart":
+            # A sacola de lá entra na daqui (o mesmo item soma) e se fecha lá; trazer de novo não traz nada.
+            subject = self.state.cart_owner.get(command.targets[0], "")
+            there = self.state.elsewhere.pop(subject, None) or {}
+            cart = self.state.carts.setdefault(command.targets[0], {})
+            for item, qty in (there.get("items") or {}).items():
+                cart[item] = str(int(cart.get(item, "0")) + int(qty))
+            self.applied_refs[command.command_id] = {"arrived": "1"}
         if command.action == "set_fulfillment":
             current = self.state.fulfillment.setdefault(command.targets[0], {})
             current.update(command.parameters)
@@ -589,6 +620,12 @@ class FakeCommerceExecute(FakeBase):
             if "nowhere" in text:
                 return ErrorCode.INVALID_CONTENT  # não se localiza (sintético)
             return ErrorCode.FULFILLMENT_UNAVAILABLE if "far away" in text else None  # fora da área (sintético)
+        if command.action == "bring_cart":
+            subject = self.state.cart_owner.get(command.targets[0], "")
+            there = self.state.elsewhere.get(subject) or {}
+            if there.get("ref") != command.parameters.get("from"):
+                return ErrorCode.REVISION_CONFLICT  # a sacola de lá mudou ou já veio
+            return None if there.get("can_bring") else ErrorCode.IDENTITY_INSUFFICIENT
         if command.action == "change_cart":
             lines = command.parameters.get("lines")
             good = isinstance(lines, (list, tuple)) and lines and all(

@@ -129,6 +129,8 @@ from .acts import (
     ACTS,
     ANSWER_ACTS,
     CHANGE_ACTS,
+    CHANNEL_ACTS,
+    COURTESY_ACTS,
     DECLARATION_ACTS,
     ORDER_CHANGE_ACTS,
     TEST_RULES,
@@ -141,7 +143,7 @@ from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
 from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
-from .state import ORDERS_KEY, SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
+from .state import CART_ELSEWHERE_KEY, CART_NOTICE_ACT, ORDERS_KEY, SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
 LOCAL_READER = Producer(name="local-rules", version="1")
@@ -294,6 +296,9 @@ def team_offer_in(dialogue: Mapping[str, Any], epoch: int) -> bool:
 #: Quantas iniciativas comerciais não pedidas o agente já fez neste episódio (D-043, v2 4.1):
 #: ``{"epoch": <época>, "count": <n>}``. A conversa que muda de dono recomeça a conta.
 UNSOLICITED_KEY = "unsolicited_initiatives"
+#: A sacola desta conversa que foi aceita no outro canal e cujo paradeiro já se disse (OC-18): ``{"ref": <a de lá>}``.
+#: O aviso sai uma vez por sacola; a pergunta do cliente sobre ela ("não quero o site") responde sempre.
+CART_TOLD_KEY = "cart_elsewhere_told"
 
 
 def unsolicited_in(dialogue: Mapping[str, Any], epoch: int) -> int:
@@ -446,7 +451,8 @@ def closing_in(dialogue: dict, cart_ref: str | None, epoch: int) -> bool:
 #: Quantas vezes o tick tenta o aviso de um prazo vencido que não saiu (segurado ou falhado) antes de desistir.
 NOTIFY_ATTEMPTS = 3
 #: As mudanças materiais do carrinho (v2 4.7, propriedade 2): depois de uma delas, os termos de antes não valem.
-MATERIAL_CHANGES = frozenset(EFFECT_SEQUENCE)
+#: Trazer a sacola do outro canal (OC-18) também muda o carrinho daqui: os termos de antes não valem.
+MATERIAL_CHANGES = frozenset((*EFFECT_SEQUENCE, "bring_cart"))
 
 
 #: A mudança da sacola com uma pergunta do fechamento no ar (#3488): os termos respondem a necessidade com a
@@ -496,6 +502,17 @@ def _summary_after_conditions(specs):
     if not agreed:
         return specs
     return [*specs[:at], *agreed, specs[at], *(spec for spec in after if spec.move not in CONDITION_MOVES)]
+
+
+def _notice_in_place(chosen, by_need):
+    """O aviso de onde a sacola está vem antes da resposta do turno; depois dela quando o turno é só cortesia ("oi")."""
+    notice = [c for c in chosen if by_need[c.need_id].act == CART_NOTICE_ACT]
+    rest = [c for c in chosen if by_need[c.need_id].act != CART_NOTICE_ACT]
+    if not notice or not rest:
+        return chosen
+    if all(by_need[c.need_id].act in COURTESY_ACTS for c in rest):
+        return [*rest, *notice]
+    return [*notice, *rest]
 
 
 def _distinct(specs):
@@ -803,8 +820,8 @@ class Engine:
     def _read_facts(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
         for need in state.needs:
             for key in (*state.fact_keys_for(need), *state.option_keys_for(need)):
-                if key in state.facts:
-                    continue
+                if key in state.facts or key == CART_ELSEWHERE_KEY:
+                    continue  # a sacola do outro canal se lê uma vez por turno, em ``_cart_elsewhere``
                 if not budget.take_step(f"read:{key}"):
                     state.facts[key] = Unknown(reason="source_failed")
                     continue
@@ -857,6 +874,34 @@ class Engine:
                      source="+".join(sorted({fact.source for fact in orders})) or "subject_orders",
                      observed_at=min((fact.observed_at for fact in orders), default=self.ports.clock.now()),
                      valid_until=min(limits) if limits else None)
+    def _cart_elsewhere(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget,
+                        previous_dialogue: Mapping[str, Any]) -> None:
+        """A sacola do sujeito no outro canal da casa (OC-18), lida uma vez por turno, e o aviso dito uma vez.
+
+        O fato responde o pedido de passagem (``CHANNEL_ACTS``). Sem pedido, quando a sacola é a que ESTA conversa
+        mandou e ela foi aceita lá (``moved_from_here``), o motor deriva a necessidade de dizer onde ela está
+        (``CART_NOTICE_ACT``), uma vez por sacola (``CART_TOLD_KEY``). A porta que não declara a operação não tem
+        passagem: nenhum aviso, e o pedido de passagem fica sem fato.
+        """
+        port = self.ports.commerce_read
+        asked = any(need.act in CHANNEL_ACTS for need in state.needs)
+        if not port.capabilities().supports("cart_elsewhere"):
+            if asked:
+                state.facts[CART_ELSEWHERE_KEY] = Unknown(reason="not_supported")
+            return
+        if not budget.take_step(f"read:{CART_ELSEWHERE_KEY}"):
+            state.facts[CART_ELSEWHERE_KEY] = Unknown(reason="source_failed")
+            return
+        try:
+            fact = port.cart_elsewhere(ctx, state.subject.cart_ref)
+        except PortError:
+            fact = Unknown(reason="source_failed")
+        state.facts[CART_ELSEWHERE_KEY] = fact
+        there = fact.value if isinstance(fact, Known) and isinstance(fact.value, Mapping) else None
+        told = (previous_dialogue.get(CART_TOLD_KEY) or {}).get("ref")
+        if asked or there is None or not there.get("moved_from_here") or str(there.get("ref")) == told:
+            return
+        state.needs = (*state.needs, NeedSpec("cart-notice", CART_NOTICE_ACT))
 
     def _knowledge(self, ctx: TrustedContext, topic: str) -> Fact:
         """A resposta aprovada da casa para a pergunta frequente, como fato: a primeira que a porta devolve.
@@ -935,7 +980,8 @@ class Engine:
         target = state.subject.cart_ref
         if target is None:
             return
-        if not refresh and (target in state.terms or not any(state.wants_terms(n) for n in state.needs)):
+        if not refresh and (target in state.terms or not any(state.wants_terms(n) or state.shows_cart(n)
+                                                             for n in state.needs)):
             return
         key = state.terms_key(target)
         if refresh:
@@ -1052,7 +1098,7 @@ class Engine:
             if receipt.status != "success":
                 continue
             action = actions.get(receipt.command_id)
-            if action in ("change_cart", "repeat_order"):
+            if action in ("change_cart", "repeat_order", "bring_cart"):
                 # O carrinho mudou (o remontado também): o sujeito de novo, e termos novos.
                 state.subject = self.subject_of(ctx, event)
                 self._quote(ctx, state, budget, refresh=True)
@@ -1502,7 +1548,7 @@ class Engine:
                           offer=offer if offer is None or offer.action == CART_OFFER_ACTION else None,
                           change_offer=offer if offer is not None and offer.action != CART_OFFER_ACTION else None,
                           closing=closing_in(previous_dialogue, subject.cart_ref, epoch),
-                          content_ref=event.content_ref)
+                          content_ref=event.content_ref, event_id=event.id)
         if state.closing:
             state.condition_question = condition_in(previous_dialogue, subject.cart_ref, epoch)
         for need in needs:
@@ -1511,6 +1557,7 @@ class Engine:
                     offer, self._confirmation(ctx, event, subject, epoch), state.now)
         self._read_facts(ctx, state, budget)
         self._quote_changes(ctx, state, budget)
+        self._cart_elsewhere(ctx, state, budget, previous_dialogue)
         self._commercial_context(ctx, state, episode, understanding, budget)
         state.unsolicited_in_episode = unsolicited_in(previous_dialogue, epoch)
         self._substitutes(ctx, state, budget)
@@ -1566,7 +1613,7 @@ class Engine:
             snapshots.append(snapshot)
             unwritten.extend((snapshot, decision))
         decision_id = decision.decision_id
-        chosen = [decision.candidates[i] for i in decision.chosen]
+        chosen = _notice_in_place([decision.candidates[i] for i in decision.chosen], by_need)
         moves = registry()
 
         # Passo 7: dizer e verificar.
@@ -1663,6 +1710,11 @@ class Engine:
                 parameters=_offer_parameters(quote, names)).to_json()
             terms_wait = Wait(condition="the customer confirms the change", owner="customer",
                               deadline=quote.terms.valid_until)
+        elsewhere = fact_value(state.facts.get(CART_ELSEWHERE_KEY))
+        if not held and isinstance(elsewhere, Mapping) and elsewhere.get("moved_from_here") and any(
+                by_need[c.need_id].act in (*CHANNEL_ACTS, CART_NOTICE_ACT) for c in chosen):
+            # Onde a sacola está já foi dito: o aviso não se repete para a mesma sacola (OC-18).
+            dialogue = {**dialogue, CART_TOLD_KEY: {"ref": str(elsewhere.get("ref"))}}
         if cited:
             dialogue = {**dialogue, REFS_KEY: remember(dialogue.get(REFS_KEY) or (), cited)}
         if self.profile.limits.reading_context_turns or RECENT_KEY in dialogue:

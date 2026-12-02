@@ -3102,6 +3102,7 @@
           "symbols": [
             "ADDRESS_CODES",
             "CURRENCY",
+            "CartsElsewhere",
             "DenyAll",
             "FACT_VALIDITY_SECONDS",
             "FORMAT",

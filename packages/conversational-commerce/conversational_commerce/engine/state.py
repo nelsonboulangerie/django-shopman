@@ -11,7 +11,7 @@ from conversational_commerce.catalog import Situation
 from conversational_commerce.contracts import ActionReceipt, Commitment, DeploymentProfile, IdentityEvidence
 from conversational_commerce.contracts.common import Fact
 
-from .acts import CHANGE_ACTS, QUERY_ACTS
+from .acts import CHANGE_ACTS, CHANNEL_ACTS, QUERY_ACTS
 
 # Recusas no ponto de efeito (ou da confirmação) que pedem termos novos e confirmação nova.
 RETERM = frozenset({"terms_changed", "terms_expired", "grant_expired", "confirmation_before_terms",
@@ -26,6 +26,13 @@ MATERIAL_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_paym
 #: pedido do cliente é a necessidade declarada que o substituto atende (v2 4.3, substituto (i)); quem a atende é só
 #: o ``recommend``, sob a restrição de conselheiro. Nunca vem do leitor: não é ato do catálogo de atos.
 SUBSTITUTE_ACT = "offer_substitute"
+
+#: O fato da sacola do sujeito em outro canal da casa (``commerce_read.cart_elsewhere``, OC-18): ``Known(None)`` sem
+#: sacola lá; ``Known({...})`` com a sacola aberta lá (``turn._cart_elsewhere``).
+CART_ELSEWHERE_KEY = "cart_elsewhere"
+#: A necessidade que o motor deriva quando a sacola DESTA conversa foi aceita no outro canal: dizer, uma vez, onde
+#: ela está (``turn._cart_elsewhere``). Nunca vem do leitor: não é ato do catálogo de atos.
+CART_NOTICE_ACT = "cart_elsewhere_notice"
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +150,8 @@ class TurnState:
     closing: bool = False
     # A referência protegida do conteúdo do evento (spec 01): o endereço se lê por ela, nunca pelo texto.
     content_ref: str | None = None
+    # O evento do turno (``InteractionEvent.id``): o pedido que cada efeito atende, quando o efeito é por pedido.
+    event_id: str | None = None
     # A pergunta da condição de sim ou não que o fechamento fez (``turn.CONDITION_KEY``): a pergunta, o código e a
     # opção oferecida. Só deste carrinho e desta época.
     condition_question: dict | None = None
@@ -181,6 +190,8 @@ class TurnState:
         if need.act == "ask_allergen":
             # O aviso da casa, do item citado ou da casa toda (``turn._safety``): uma chave por leitura.
             return tuple(f"safety.{reading.get('item') or 'house'}" for reading in need.readings)
+        if need.act in CHANNEL_ACTS or need.act == CART_NOTICE_ACT:
+            return (CART_ELSEWHERE_KEY,)
         if need.act == "ask_info":
             # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
             return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
@@ -300,6 +311,11 @@ class TurnState:
             return False
         code = self.refused.get(need.need_id) or self.confirmation_problems.get(need.need_id)
         return code in RETERM
+
+    @staticmethod
+    def shows_cart(need: NeedSpec) -> bool:
+        """Seguir aqui mostra a sacola daqui, quando há uma (OC-18): a cotação é só para dizê-la, não termos."""
+        return need.act in ("ask_this_channel", "decline_other_channel")
 
     @staticmethod
     def terms_key(target: str) -> str:

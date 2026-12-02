@@ -59,6 +59,8 @@ estável. `wait` serve a qualquer família e fica por último na ordem.
 | `set_fulfillment` | resolve | A2 | `stable_event_identity`, `absolute_fulfillment`, `change_is_reversible` | | J4 (o recebimento antes dos termos) |
 | `set_payment` | resolve | A2 | `stable_event_identity`, `conditions_known`, `payment_method_offered`, `change_is_reversible` | | J4 (a forma antes dos termos) |
 | `set_delivery_address` | resolve | A2 | `stable_event_identity`, `address_by_reference`, `change_is_reversible` | | J4 (o endereço da entrega, por referência) |
+| `send_link` | resolve | A1 | `change_is_reversible` (sem identidade estável do evento: a reentrega não dobra) | | J4 (o link do outro canal da casa, OC-18) |
+| `bring_cart` | resolve | A2 | `change_is_reversible` (idem: trazer de novo não acha o que trazer) | | J4 (a sacola do outro canal, OC-18) |
 | `commit_order` | resolve | A3 | `grant_bound_to_current_terms`, `confirmation_after_terms`, `ownership_epoch_current` | | J4 |
 | `repay_order` | resolve | A2 | `stable_event_identity` | | J4 (pagar de novo o pedido já feito: o domínio escolhe o pedido e diz o que vale) |
 | `repeat_order` | resolve | A2 | `stable_event_identity` | | J4 (o pedido vencido sem pagamento, remontado no carrinho; o fechamento é o de sempre) |
