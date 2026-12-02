@@ -157,13 +157,13 @@ PAYMENT_TEMPLATES = (
 
 #: As frases de hoje do cancelamento e do acréscimo (O7 (a)), com os espaços do motor no lugar dos de hoje. O "não"
 #: à mudança diz a MESMA frase do "não" ao cancelamento ("o pedido X segue como está"), que vale para o acréscimo.
-#: A do acréscimo feito é a de hoje sem o ``{money}`` (o recibo não traz o valor): vai à coordenação.
+#: A do acréscimo feito é a de hoje inteira: o ``{money}`` sai do recibo (``money_facts_text``).
 RENAMED_TEMPLATES = (
     ("present_change.cancel_order", "CONCIERGE_CANCEL_CONFIRM", {"{order_ref}": "{order}", "{items}": "{order_items}"}),
     ("cancel_order.done", "CONCIERGE_CANCEL_DONE", {"{order_ref}": "{order}"}),
     ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
     ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
-    ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}", " {money}": ""}),
+    ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}"}),
     # O desconto (R7): as duas frases esperam a aprovação do dono (pendências, 02/12/2026).
     ("present_change.grant_discount", "CONCIERGE_DISCOUNT_OFFER", {}),
     ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
@@ -471,6 +471,15 @@ def conditions_text(value, resolve=_no_address) -> str:
     return text
 
 
+def money_facts_text(value) -> str:
+    """O dinheiro do acréscimo feito, na frase do balcão (``order_edit.money_phrase``), a partir dos fatos que o
+    recibo leva (``total=…,kind=…``)."""
+    from shopman.shop.services.order_edit import money_phrase
+
+    facts = dict(part.split("=", 1) for part in str(value).split(",") if "=" in part)
+    return money_phrase(facts) if "total" in facts else ""
+
+
 def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
     """Os formatadores da Nice. Com a conversa, os de referência resolvem o endereço DELA (e só dela).
 
@@ -488,7 +497,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "deadline": deadline_text,
             "date": date_text,
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
-            "available_from": clock_text,
+            "available_from": clock_text, "money": money_facts_text,
             "mode": mode_text, "window": window_text, "time": time_text,
             "method": method_text, "payment_method": payment_options_text, "reading": reading_words,
             "delivery_address_details": address_words_text, "delivery_time_slot": pickup_slots_text(conversation),

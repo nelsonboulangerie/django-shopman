@@ -32,7 +32,7 @@ existe: pedido do dia → um pedido novo; encomenda → a equipe.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -92,6 +92,8 @@ class Outcome:
     #: equipe"), e ``handoff_reason`` é o que a equipe lê.
     handoff: bool = False
     handoff_reason: str = ""
+    #: Os fatos da frase do dinheiro do acréscimo feito (``order_edit.money_facts``): o recibo do motor os leva.
+    money: dict = field(default_factory=dict)
 
     @property
     def memo(self) -> dict:
@@ -378,4 +380,4 @@ def apply(conversation, pending: dict) -> Outcome:
         order_ref=order.ref,
         money=order_edit.money_for_customer(plan),
     )
-    return Outcome("added", text, order.ref, pending=None)
+    return Outcome("added", text, order.ref, pending=None, money=order_edit.money_facts(plan))

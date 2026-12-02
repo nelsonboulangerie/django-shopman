@@ -478,7 +478,11 @@ class ConciergeEffectSite:
                    "total_q": parameters.get("total_minor", parameters.get("total_q"))}
         outcome = order_addition.apply(self.tool_context.conversation, pending)
         if outcome.code == "added" and outcome.order_ref:
-            return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref})
+            # O dinheiro do acréscimo vai no recibo, em fatos sem espaço (o contrato é de identificadores); a frase
+            # é a do balcão (``order_edit.money_phrase``), dita pela Nice (``turn_framework.money_facts_text``).
+            money = ",".join(f"{key}={value}" for key, value in (getattr(outcome, "money", None) or {}).items())
+            return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref,
+                                           **({"money": money} if money else {})})
         # ``asked`` é a cotação de agora, diferente da confirmada: os termos mudaram.
         code = ErrorCode.TERMS_CHANGED if outcome.code == "asked" else ErrorCode.REVISION_CONFLICT
         return Done(False, refusal=code.value)

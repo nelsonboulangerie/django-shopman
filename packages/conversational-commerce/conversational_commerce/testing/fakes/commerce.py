@@ -251,6 +251,7 @@ class FakeCommerceRead(FakeBase):
             valid_until=self.clock.at(TERMS_VALIDITY_SECONDS)))
         self.quotes[terms.hash] = terms
         self.state.current_terms[order["ref"]] = terms.hash
+        self.state.change_totals[terms.hash] = (terms.total.amount_minor, terms.total.currency)
         balance = Money(amount_minor=extra, currency=base.total.currency) if action == "amend_order" else None
         return ChangeQuote(action=action, target=order["ref"], terms=terms, balance=balance, added=tuple(added))
 
@@ -438,6 +439,8 @@ class FakeCommerceExecute(FakeBase):
         if command.action == "amend_order":
             order = self.state.orders[command.targets[0]]
             order["terms_hash"] = command.terms_hash  # o pedido é o dos termos confirmados, com o acréscimo
+            amount, currency = self.state.change_totals[command.terms_hash]
+            self.applied_refs[command.command_id] = {"money": f"total={amount},currency={currency}"}
             self.state.versions[order["ref"]] = self.state.versions.get(order["ref"], 1) + 1
             self.state.current_terms.pop(order["ref"], None)
             return order["ref"]

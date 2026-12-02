@@ -17,8 +17,10 @@ from ._effects import SHARED, receipt_part
 MOVE = "amend_order"
 EFFECT = True
 TEMPLATES = (
-    Template("amend_order.done", "1", MOVE, "Done, I added {added_items} to your order {order}.",
-             {"added_items": SlotSpec(("fact",), "added"), "order": SlotSpec(("receipt:success",), "effect")}),
+    # O dinheiro (o total novo e o destino da diferença) é o que o recibo diz (``domain_refs["money"]``).
+    Template("amend_order.done", "1", MOVE, "Done, I added {added_items} to your order {order}. {money}",
+             {"added_items": SlotSpec(("fact",), "added"), "order": SlotSpec(("receipt:success",), "effect"),
+              "money": SlotSpec(("receipt:success",), "money")}),
     *SHARED,
 )
 
@@ -48,4 +50,6 @@ def reply(state, need) -> PartSpec:
     from .acknowledge import CHANGE_OFFER_FACT
 
     return receipt_part(state, need, MOVE, "amend_order.done", "order",
-                        also=lambda _: {"added_items": ("fact", CHANGE_OFFER_FACT)})
+                        also=lambda receipt: {"added_items": ("fact", CHANGE_OFFER_FACT),
+                                              "money": ("receipt", receipt.command_id if receipt is not None
+                                                        else f"none.{need.need_id}")})

@@ -250,3 +250,19 @@ def test_a_command_whose_episode_cannot_be_read_is_revoked(site):
     with transaction.atomic(), pytest.raises(PortError) as refused:
         site.lock(CTX, lost)
     assert refused.value.code == ErrorCode.AUTHORITY_REVOKED
+
+
+def test_the_amendment_receipt_carries_the_money_of_the_counter(site, monkeypatch):
+    """O7 (a): o recibo do acréscimo leva os fatos do dinheiro, e a Nice diz a MESMA frase do balcão."""
+    from shopman.shop.services.order_edit import money_phrase
+    from shopman.storefront.concierge import order_addition, turn_framework
+
+    facts = {"total": "5120", "previous": "4800", "kind": "collect", "amount": "320", "method": "",
+             "fulfillment": "pickup", "balance_before": "0", "items_changed": "1"}
+    monkeypatch.setattr(order_addition, "apply",
+                        lambda conv, pending: SimpleNamespace(code="added", order_ref="ORD-1", money=facts))
+    done = site.apply(CTX, command("amend_order", "ORD-1", add=[{"item": "SKU-1", "quantity": "2"}],
+                                   total_minor=5120))
+    assert done.applied and done.domain_refs["effect"] == "ORD-1"
+    assert turn_framework.money_facts_text(done.domain_refs["money"]) == money_phrase(facts)
+    assert money_phrase(facts) == "O novo total é R$ 51,20. A diferença de R$ 3,20 fica para a retirada."

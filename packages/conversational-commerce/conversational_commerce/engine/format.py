@@ -35,6 +35,14 @@ def listed_items_text(value: Any) -> str:
     return ", ".join(f"{line['quantity']} × {line.get('name') or line['ref']}" for line in value)
 
 
+def money_facts_text(value: Any) -> str:
+    """O dinheiro que o recibo diz em fatos (``total=1500,…``): ``New total: XTS 15.00.`` (a casa diz na dela)."""
+    facts = dict(part.split("=", 1) for part in str(value).split(",") if "=" in part)
+    if "total" not in facts:
+        raise ValueError("dinheiro sem total")
+    return f"New total: {money_text({'price_minor': int(facts['total']), 'currency': facts.get('currency', 'XTS')})}."
+
+
 def fulfillment_text(value: Any) -> str:
     """O recebimento dos termos: o modo e, quando há, o começo da janela (instante canônico)."""
     if not isinstance(value, Mapping) or "mode" not in value:
@@ -73,4 +81,4 @@ DEFAULT_FORMATTERS = {"price": money_text, "price_a": money_text, "price_b": mon
                       "conditions": conditions_text, "reading": reading_text, "payment_method": options_text, "missing": options_text,
                       "delivery_address_details": options_text, "order_items": listed_items_text,
                       "added_items": listed_items_text, "balance": money_text, "before": money_text,
-                      "after": money_text}
+                      "after": money_text, "money": money_facts_text}
