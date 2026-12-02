@@ -116,8 +116,11 @@ export function ifoodWidgetLift(obstruction: number, panelOpen: boolean): number
  * dispara o `mouseenter` e nunca o `mouseleave`: o iframe transparente fica por cima de
  * tudo e a lista deixa de receber o dedo. Medido no `widget.js` (a regra é dele).
  *
- * Num dispositivo de toque, depois de alguns ciclos com a camada em foco e sem conversa
- * aberta, o Gestor solta o foco. Com a conversa aberta, nada muda.
+ * O mesmo vale para o modo `with-fallback` do widget (quando o iframe não responde "v2"):
+ * a camada e o iframe ficam interativos na tela inteira, para sempre.
+ *
+ * Num dispositivo de toque, depois de alguns ciclos com o meio da tela caindo na camada
+ * do widget e sem conversa aberta, o Gestor solta o foco. Com a conversa aberta, nada muda.
  */
 export const IFOOD_WIDGET_STUCK_FOCUS_TICKS = 4;
 
@@ -127,9 +130,9 @@ export function stuckWidgetFocus(focusedTicks: number, panelOpen: boolean): bool
 
 /** Solta o foco da camada: o iframe volta a deixar o toque passar. */
 export function releaseWidgetFocus(layer: {
-  classList: { remove(name: string): void };
+  classList: { remove(...names: string[]): void };
   querySelectorAll(selector: string): ArrayLike<{ style: { pointerEvents: string } }>;
 }): void {
-  layer.classList.remove("focused");
+  layer.classList.remove("focused", "with-fallback");
   for (const frame of Array.from(layer.querySelectorAll("iframe"))) frame.style.pointerEvents = "none";
 }

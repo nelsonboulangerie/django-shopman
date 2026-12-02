@@ -17,7 +17,9 @@ window.iFoodWidget = {
     const style = document.createElement("style");
     style.textContent = ".click-rect{position:fixed;pointer-events:all}"
       + ".embeddables-focus-wrapper{position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483641}"
-      + ".embeddables-focus-wrapper iframe{position:fixed;top:0;left:0;width:100%;height:100vh;pointer-events:none}";
+      + ".embeddables-focus-wrapper iframe{position:fixed;top:0;left:0;width:100%;height:100vh;pointer-events:none}"
+      + ".embeddables-focus-wrapper.with-fallback{pointer-events:initial}"
+      + ".embeddables-focus-wrapper.with-fallback iframe{position:initial;width:100%;height:100%;pointer-events:initial}";
     document.head.appendChild(style);
     const wrapper = document.createElement("div");
     wrapper.className = "embeddables-focus-wrapper";
@@ -32,6 +34,28 @@ window.iFoodWidget = {
     document.body.appendChild(wrapper);
   },
 };`;
+
+async function stubWidget(page: import("@playwright/test").Page) {
+  await page.route("**/api/v1/backstage/ifood/widget/**", (route) =>
+    route.fulfill({ json: { widget_id: "w-test", merchant_ids: ["m-1"], has_order_in_progress: true } }),
+  );
+  await page.route("https://widgets.ifood.com.br/widget.js", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: WIDGET_STUB }),
+  );
+}
+
+test("celular: o modo with-fallback do widget (iframe sempre interativo) não cobre a lista", async ({ page }) => {
+  await stubWidget(page);
+  await page.goto("/");
+  const layer = page.locator(".embeddables-focus-wrapper");
+  await expect(layer).toHaveCount(1, { timeout: 15_000 });
+  // O que o `widget.js` faz quando o iframe não responde "v2": `setFallbackEnabled(true)`.
+  await layer.evaluate((el) => el.classList.add("with-fallback"));
+  const coverer = () => page.evaluate(() => document.elementFromPoint(120, 400)?.tagName ?? "");
+  expect(await coverer(), "no modo fallback o iframe pega o toque").toBe("IFRAME");
+  await expect.poll(coverer, { timeout: 8_000 }).not.toBe("IFRAME");
+  await expect(layer).not.toHaveClass(/with-fallback/);
+});
 
 test("celular: o toque no botão do iFood não deixa o iframe de tela cheia por cima da lista", async ({ page }) => {
   await page.route("**/api/v1/backstage/ifood/widget/**", (route) =>

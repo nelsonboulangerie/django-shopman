@@ -85,13 +85,14 @@ describe("foco preso do widget no toque", () => {
 
   it("soltar tira o foco da camada e devolve o toque à página", async () => {
     const { releaseWidgetFocus } = await import("~/presentation/ifoodWidget");
-    const classes = new Set(["embeddables-focus-wrapper", "focused"]);
+    const classes = new Set(["embeddables-focus-wrapper", "focused", "with-fallback"]);
     const frame = { style: { pointerEvents: "all" } };
     releaseWidgetFocus({
-      classList: { remove: (name: string) => void classes.delete(name) },
+      classList: { remove: (...names: string[]) => names.forEach((name) => classes.delete(name)) },
       querySelectorAll: () => [frame],
     });
     expect(classes.has("focused")).toBe(false);
+    expect(classes.has("with-fallback")).toBe(false);
     expect(frame.style.pointerEvents).toBe("none");
   });
 });

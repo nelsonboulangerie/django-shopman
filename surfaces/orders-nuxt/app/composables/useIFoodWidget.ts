@@ -48,6 +48,11 @@ let started: Promise<void> | null = null;
 // continua no lugar do desenho. A medida da base é a mesma do próximo foco
 // (`data-focus-obstruction`).
 const LIFT_EVERY_MS = 400;
+/** O meio da tela cai na camada do widget, fora das regiões do botão e do painel. */
+function layerCoversTheScreen(layer: HTMLElement): boolean {
+  const hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+  return Boolean(hit && layer.contains(hit) && !hit.closest(".click-rect"));
+}
 function keepAboveTheBase(): void {
   let last = -1;
   let focusedTicks = 0;
@@ -59,8 +64,10 @@ function keepAboveTheBase(): void {
       (rect) => rect.offsetHeight > IFOOD_WIDGET_PANEL_MIN_HEIGHT,
     );
     // No toque o widget nunca vê o `mouseleave` e o iframe de tela cheia ficaria por
-    // cima da lista: solta o foco preso (ver `stuckWidgetFocus`).
-    focusedTicks = touch.matches && layer.classList.contains("focused") ? focusedTicks + 1 : 0;
+    // cima da lista (foco preso, ou o modo `with-fallback` do widget, que o deixa sempre
+    // interativo): o sintoma é o que o dedo acharia no meio da tela. Solta (ver
+    // `stuckWidgetFocus`).
+    focusedTicks = touch.matches && layerCoversTheScreen(layer) ? focusedTicks + 1 : 0;
     if (stuckWidgetFocus(focusedTicks, panelOpen)) {
       releaseWidgetFocus(layer);
       focusedTicks = 0;
