@@ -1653,7 +1653,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Você quis dizer “{option_a}”, confere?")},
     },
     "CONCIERGE_ENGINE_NOT_ON_MENU_OFFER": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio. Temos “{option_a}”. Quer?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio. Temos “{option_a}” ({price}). Quer?")},
     },
     "CONCIERGE_ENGINE_ASK_WHICH": {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}” ou “{option_b}”?")},
@@ -1662,7 +1662,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
     },
     # A alternativa ao indisponível pelo motor (O8), linhas 6 e 7 da prévia da O6 aprovadas pelo dono em 01/12: UMA só,
-    # da mesma função, na frase que o dono aprovou em 02/12 ("Temos “Y”. Quer?": uma forma só para o gesto); sem hora
+    # da mesma função, na frase que o dono aprovou em 02/12 ("Temos “Y” (preço). Quer?": uma forma só para o gesto, igual no "não temos"); sem hora
     # quando já está em mãos.
     "CONCIERGE_ENGINE_SUBSTITUTE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Temos “{name}” ({price}). Quer?")},

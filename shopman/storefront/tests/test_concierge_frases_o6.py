@@ -117,6 +117,17 @@ def test_an_archived_item_is_not_on_the_menu(conversation, acts):
     assert _say(conversation, "chausson!").text == "Não temos “chausson” no cardápio."
 
 
+def test_what_the_house_lacks_offers_one_of_the_same_kind_with_the_price(conversation, acts):
+    """O mesmo gesto, a mesma forma (par, 02/12): a alternativa ao que a casa não tem leva o preço, como a do
+    indisponível. O qualificador que a casa não tem ("de amêndoas") não se joga fora."""
+    from shopman.offerman.models import Product
+
+    Product.objects.get(pk=_listed("CRO", "Croissant").pk).keywords.add("folhado")
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "croissant de amêndoas"}}]
+    assert _say(conversation, "tem croissant de amêndoas?").text == (
+        "Não temos “croissant de amêndoas” no cardápio. Temos “Croissant” (R$ 12,00). Quer?")
+
+
 def test_a_mention_of_two_items_asks_which_one(conversation, acts):
     _listed("BTR", "Baguete Tradition")
     _listed("BGG", "Baguete de Gergelim")

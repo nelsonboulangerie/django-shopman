@@ -141,7 +141,7 @@ def test_a_mention_the_house_does_not_have_offers_one_of_the_same_kind():
     world.state.suggestions["banana loaf"] = ("alternative", SEEDED)
     [result] = _talk(world, ("banana loaf?", [ask("banana loaf")]))
     assert result.reply.template_ids == ("ask_clarification.not_on_menu_offer",)
-    assert result.reply.text == "We don't have banana loaf on our menu. We have Long Loaf Seeded. Would you like it?"
+    assert result.reply.text == "We don't have banana loaf on our menu. We have Long Loaf Seeded (XTS 8.00). Would you like it?"
 
 
 def test_one_more_without_a_name_is_the_only_item_in_the_cart():
