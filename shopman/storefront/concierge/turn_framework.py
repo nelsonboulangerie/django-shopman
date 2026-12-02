@@ -165,7 +165,26 @@ NICE_TEMPLATE_COPY = {
     # A situação do pedido ("saiu?", "falta pagar?"): as linhas da consulta de hoje (``tools.render_result``), pelo
     # formatador ``orders``; o pré-requisito do corte O7 (DEV-2026-137, "Não regrida!!!").
     "inform.orders": "CONCIERGE_ENGINE_ORDERS",
+    # "Com quem eu falo?" (R8): a frase aprovada de hoje, com o nome da casa lido pela porta (política ``identity``).
+    "inform.identity": "CONCIERGE_IDENTITY",
 }
+
+#: A alergia (R3): as frases aprovadas de hoje (``allergens.reply_for``), na mesma ordem e com a mesma linha em
+#: branco: a linha do produto citado (com os alérgenos declarados, ou a falta de lista), o aviso da casa (citado
+#: do fato, inteiro) e a oferta da equipe. Os espaços de hoje viram os do motor.
+SAFETY_OFFER_COPY = "CONCIERGE_ALLERGY_TEAM_OFFER"
+SAFETY_TEMPLATES = {
+    "inform.safety": (None, {}),
+    "inform.safety_declared": ("CONCIERGE_ALLERGY_PRODUCT_DECLARED",
+                               {"{product}": "{item_name}", "{allergens}": "{item_allergens}"}),
+    "inform.safety_undeclared": ("CONCIERGE_ALLERGY_PRODUCT_UNDECLARED", {"{product}": "{item_name}"}),
+}
+
+#: O motivo do encaminhamento que é de outra mesa da casa (``handoff.reason``) → a intenção da triagem de hoje, que
+#: diz o destino e a urgência (``triage.ROUTES``): vaga, parceria e fornecedor vão ao Admin sem acordar o balcão;
+#: a encomenda especial, à equipe.
+DESK_INTENTS = {"desk_special_order": "special_order", "desk_job": "job", "desk_partnership": "partnership",
+                "desk_supplier": "supplier_offer"}
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
 #: opções do canal) no lugar de ``{options}``. A pergunta (``CONCIERGE_CLOSE_ASK_PAYMENT``) e a forma que
@@ -750,6 +769,7 @@ def nice_templates() -> dict[str, Template]:
         except ValueError:
             logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     found.update(_order_templates(package, copy_message))
+    found.update(_safety_templates(package, copy_message))
     for template_id, key, today_slot, slot in PAYMENT_TEMPLATES:
         text = (copy_message(key) or "").strip()
         if today_slot not in text:
@@ -761,6 +781,39 @@ def nice_templates() -> dict[str, Template]:
         except (KeyError, ValueError):
             logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     return found
+
+
+def _safety_templates(package, copy_message) -> dict[str, Template]:
+    """Os moldes da alergia com as frases aprovadas de hoje. Frase que perdeu um espaço fica fora (o turno segura)."""
+    offer = (copy_message(SAFETY_OFFER_COPY) or "").strip()
+    found: dict[str, Template] = {}
+    for template_id, (line_key, slots) in SAFETY_TEMPLATES.items():
+        line = (copy_message(line_key) or "").strip() if line_key else ""
+        if not offer or (line_key and not all(today in line for today in slots)):
+            continue
+        for today, slot in slots.items():
+            line = line.replace(today, slot)
+        text = "\n\n".join(part for part in (line, "{notice}", offer) if part)
+        base = package[template_id]
+        try:
+            found[template_id] = Template(template_id, f"nice:{line_key or SAFETY_OFFER_COPY}", base.move, text,
+                                          dict(base.slots))
+        except ValueError:
+            logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, line_key)
+    return found
+
+
+def handoff_triage(reason: str | None):
+    """A triagem do encaminhamento de outra mesa (``desk_<mesa>``), para o cartão ir ao lugar certo; ``None`` nos
+    outros motivos, que seguem o cartão de "cliente esperando atendente"."""
+    from .triage import DEFAULT_LABELS, ROUTES, Triage
+
+    intent = DESK_INTENTS.get(str(reason or ""))
+    if intent is None:
+        return None
+    destination, urgency = ROUTES[intent]
+    return Triage(intent=intent, urgency=urgency, destination=destination,
+                  summary=f"A Concierge encaminhou: {DEFAULT_LABELS.get(intent, intent)}.", source="framework")
 
 
 def _order_templates(package, copy_message) -> dict[str, Template]:
@@ -831,6 +884,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     )
     from shopman.shop.conversational.outcomes import ShopmanOutcomes
     from shopman.shop.conversational.store import ShopmanStore
+    from shopman.storefront.presentation.allergen_language import AllergenLanguage
     from shopman.storefront.presentation.public_information import PublicFAQKnowledge
 
     from .effect_site import ConciergeEffectSite
@@ -851,7 +905,8 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     ports = Ports(
         channel=channel, model=NiceReader(),
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
-                                          knowledge_source=PublicFAQKnowledge(), order_presenter=present_order),
+                                          knowledge_source=PublicFAQKnowledge(), order_presenter=present_order,
+                                          safety_language=AllergenLanguage()),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

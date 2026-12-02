@@ -258,6 +258,13 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "repeat_order.done_skipped": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nIndisponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.",
     "repeat_order.done_receipt": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.",
     "repeat_order.nothing_available": "Nenhum item do pedido {order} está disponível agora.",
+    # O7, as frases de hoje do caminho antigo (``house_rules`` R8 e ``allergens.reply_for``), sem frase nova.
+    "inform.identity": "Sou a assistente virtual da {shop_name}: ajudo com cardápio, horários e pedidos. Se preferir "
+                       "falar com alguém da equipe, é só pedir.",
+    "inform.safety": "{notice}\n\nSe for caso de alergia grave, responda \"sim\" que eu chamo alguém da equipe para conversar com você. 💛",
+    "inform.safety_declared": "{item_name}, alérgenos declarados: {item_allergens}.\n\n{notice}\n\nSe for caso de alergia grave, responda \"sim\" que eu chamo alguém da equipe para conversar com você. 💛",
+    "inform.safety_undeclared": "{item_name}: ainda não há lista de alérgenos cadastrada, então vale o aviso abaixo "
+                                "(pode conter traços).\n\n{notice}\n\nSe for caso de alergia grave, responda \"sim\" que eu chamo alguém da equipe para conversar com você. 💛",
 }
 REFUSED = ("inform.price", "cover_readings.prices")
 

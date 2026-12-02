@@ -19,6 +19,9 @@ ACTS: tuple[str, ...] = (
     "ask_price",
     "ask_item",
     "ask_info",
+    "ask_identity",
+    "ask_allergen",
+    "business_inquiry",
     "change_quantity",
     "choose_fulfillment",
     "choose_payment",
@@ -48,7 +51,15 @@ DECLARATION_ACTS = frozenset({"decline_offers", "accept_offers"})
 # ``ask_order`` é a situação do pedido do próprio cliente ("saiu?", "falta pagar?", "cadê meu pedido?"); o campo
 # ``order`` (opcional) é o código dito. O fato é pessoal: o degrau de identidade é o da regra do perfil
 # ``inform.personal.order`` (``catalog.preconditions``).
-QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info", "ask_order"})
+# ``ask_identity`` é "com quem eu falo?": a resposta é a política de identidade da casa (``read_policy("identity")``),
+# nunca "sou uma pessoa". ``ask_allergen`` é a pergunta de saúde sobre o item ou a casa ("o croissant tem castanha?"):
+# o leitor devolve o trecho do item (``mention``) e a preocupação como dita (``concern``), e a porta diz o aviso da
+# casa e se ele cobre a preocupação (``commerce_read.safety``). Nada disso afirma ausência de alérgeno.
+QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info", "ask_order", "ask_identity",
+                        "ask_allergen"})
+# ``business_inquiry`` é o assunto de outra mesa da casa (vaga, parceria, fornecedor, encomenda especial): o leitor
+# diz qual (``desk``, identificador do perfil), e quem responde é a equipe (``handoff``), não a automação.
+INQUIRY_ACTS = frozenset({"business_inquiry"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
                          "cancel_order", "pay_again", "repeat_order"})
 # ``pay_again``: pagar de novo o pedido já feito, ou de outra forma (``{"method"}`` opcional, a forma pedida); quem

@@ -252,7 +252,10 @@ def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
 TEAM_OFFER_KEY = "team_offer_question"
 #: A pergunta a que o "não" à oferta da equipe responde (``NeedSpec.answers_question``).
 TEAM_OFFER_QUESTION = "team_offer"
-TEAM_OFFER_TEMPLATE = "inform_limitation.offer_team"
+#: Os moldes que oferecem a equipe: a limitação ("Quer que eu chame alguém?") e o aviso de alergia ("Se for caso de
+#: alergia grave, responda \"sim\""). O "sim" do turno seguinte a qualquer um deles chama a equipe.
+TEAM_OFFER_TEMPLATES = frozenset({"inform_limitation.offer_team", "inform.safety", "inform.safety_declared",
+                                  "inform.safety_undeclared"})
 
 
 def team_offer_in(dialogue: Mapping[str, Any], epoch: int) -> bool:
@@ -788,6 +791,10 @@ class Engine:
                         state.facts[key] = self._orders(ctx, need, budget)
                     elif key.startswith("knowledge."):
                         state.facts[key] = self._knowledge(ctx, state.knowledge_topic(need, key) or "")
+                    elif key.startswith("policy."):
+                        state.facts[key] = self.ports.commerce_read.read_policy(ctx, key.split(".", 1)[1])
+                    elif key.startswith("safety."):
+                        state.facts[key] = self._safety(ctx, key.split(".", 1)[1], state.safety_concern(need, key))
                     else:
                         state.facts[key] = self.ports.commerce_read.read_item(ctx, key.split(".", 1)[1])
                 except PortError:
@@ -840,6 +847,23 @@ class Engine:
             if isinstance(fact, Known) and isinstance(fact.value, Mapping) and str(fact.value.get("text") or "").strip():
                 return fact
         return Unknown(reason="not_found")
+
+    def _safety(self, ctx: TrustedContext, ref: str, concern: str | None) -> Fact:
+        """O que a casa declara sobre a preocupação de saúde, do item ou da casa (``ref == "house"``), como fato.
+
+        ``Known({"notice", "covered", "item_name", "item_allergens"})``: o aviso da casa, inteiro; se ele (ou a lista
+        do item) cobre a preocupação dita; e o item com os alérgenos declarados (``None``: sem lista cadastrada, o
+        que nunca quer dizer "sem alérgeno"). A porta que não sabe é ``Unknown(not_supported)``, e a casa sem aviso é
+        ``Unknown(not_found)``: as duas vão à equipe, nunca a um palpite (``moves.handoff``).
+        """
+        port = self.ports.commerce_read
+        if not port.capabilities().supports("safety"):
+            return Unknown(reason="not_supported")
+        fact = port.safety(ctx, None if ref == "house" else ref, concern)
+        if isinstance(fact, Known) and not (isinstance(fact.value, Mapping)
+                                            and str(fact.value.get("notice") or "").strip()):
+            return Unknown(reason="not_found")
+        return fact
 
     def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
         """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
@@ -1331,7 +1355,7 @@ class Engine:
                 elif not shadow:
                     try:
                         self.ports.channel.request_handoff(ctx, HandoffRequest(
-                            binding=event.channel_binding, reason="customer_request", requested_at=now))
+                            binding=event.channel_binding, reason=plan.handoff_reason, requested_at=now))
                     except PortError as error:
                         fallbacks.append(f"channel_handoff_failed:{error.code.value}")
         return steps
@@ -1503,7 +1527,7 @@ class Engine:
         if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
             # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).
             dialogue[QUANTITY_KEY] = {"item": inform.quantity_item(state), "epoch": epoch}
-        if not held and TEAM_OFFER_TEMPLATE in reply.template_ids:
+        if not held and TEAM_OFFER_TEMPLATES & set(reply.template_ids):
             # A resposta ofereceu a equipe ("Quer que eu chame alguém?"): o "sim" do turno seguinte chama.
             dialogue[TEAM_OFFER_KEY] = {"epoch": epoch}
         confirming = next((need for need in needs if need.confirm is not None), None)

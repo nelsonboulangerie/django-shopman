@@ -159,6 +159,15 @@ porta), cada um pelo `read_order`; com o código dito (`order`), só ele, e o c�
 vazia com `asked` (nunca o pedido de outro). Um pedido que não se lê faz o fato todo desconhecido, e a fonte fora
 nunca vira "nenhum pedido". O `inform` responde pelo molde `inform.orders` (a casa diz cada linha pelo formatador
 `orders`), no degrau da regra `inform.personal.order` do perfil.
+Três consultas que protegem antes de vender (pré-requisito do O7). "Com quem eu falo?" (`ask_identity`) lê a
+política `identity` e responde por `inform.identity`: a automação da casa, pelo nome dela, nunca uma pessoa. A
+pergunta de alergia (`ask_allergen`) lê `safety.<item|house>` pela `commerce_read.safety`, com a preocupação
+como foi dita (`concern`) e o item resolvido pelo trecho (`engine.reference`); o aviso que cobre a preocupação
+responde por `inform.safety*` (o aviso inteiro e a oferta da equipe, com os alérgenos declarados do item antes,
+ou a falta de lista; nunca "sem alérgeno"), e a oferta fica no ar como a da limitação (`TEAM_OFFER_TEMPLATES`): o "sim" seguinte chama a equipe. O que o aviso não cobre, a casa sem aviso e a fonte fora vão a uma
+pessoa (`handoff`, motivo `risk`), nunca à promessa de verificar depois. O assunto de outra mesa
+(`business_inquiry`, com a mesa em `desk`) vai à equipe pelo `handoff`, com o motivo `desk_<mesa>` no
+`HandoffRequest`, e o canal o leva ao lugar certo.
 
 [DECIDIDO] A carga dos módulos não usa `import_module` com nome livre, que o K38 reprova. Ela
 carrega o arquivo `engine/moves/<nome>.py` pelo caminho e recusa qualquer arquivo fora desse

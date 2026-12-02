@@ -1,0 +1,116 @@
+"""A língua dos alérgenos na borda: como o cliente fala e como as fontes da casa escrevem.
+
+Serve à porta de leitura do comércio conversacional (``commerce_read.safety``): ela recebe a preocupação como o
+cliente a disse ("castanha", "lactose") e diz se o aviso da casa (``Shop.food_safety_notice``) ou os alérgenos
+declarados do item a nomeiam. É língua, não decisão: quem decide responder ou chamar a equipe é o motor.
+
+A regra é a do dono (03/10/2026, OBS0310-I): o que nenhuma das fontes nomeia não é coberto. Responder só com o
+aviso deixaria o cliente deduzir uma ausência que ninguém afirmou; o mesmo para restrição que não é alérgeno
+(vegano, diabetes, kosher). Preocupação que a tabela não conhece também não é coberta.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable
+
+
+def words(text: str) -> str:
+    """O texto sem acento, sem pontuação e em minúsculas, para casar padrão."""
+    folded = "".join(
+        char for char in unicodedata.normalize("NFKD", str(text or "").casefold())
+        if not unicodedata.combining(char)
+    )
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", folded).split())
+
+
+#: (alérgeno, como o cliente fala, como as fontes escrevem). A ordem importa: o
+#: específico ("castanha de caju") sai da fala antes do genérico ("castanha").
+#: "Como as fontes escrevem" casa no aviso da casa e nos alérgenos declarados
+#: do produto citado (o vocabulário de ``attribute_defaults.ALERGENOS_CANONICOS``).
+ALLERGENS: tuple[tuple[str, str, str], ...] = (
+    ("glúten", r"gluten\w*|celiac\w*|trigo|farinha", r"gluten|trigo"),
+    ("centeio", r"centeio", r"centeio"),
+    ("cevada", r"cevada|malte", r"cevada"),
+    ("aveia", r"aveia", r"aveia"),
+    ("leite", r"leites?|lactose|laticini\w*|lacte\w*|aplv|caseina", r"leite|lactose"),
+    ("ovos", r"ovos?", r"ovo"),
+    ("castanha-do-brasil", r"castanhas?\s+do\s+(?:brasil|para)", r"castanha\s+do\s+(?:brasil|para)"),
+    ("castanha de caju", r"(?:castanhas?\s+de\s+)?caju", r"caju"),
+    ("amendoim", r"amendoi\w*", r"amendoim"),
+    ("amêndoa", r"amendoas?", r"amendoa"),
+    ("avelã", r"avelas?", r"avela"),
+    ("nozes", r"noz|nozes", r"noz"),
+    ("pistache", r"pistaches?", r"pistache"),
+    ("macadâmia", r"macadamias?", r"macadamia"),
+    ("pecã", r"nozes?\s+peca|pecan", r"peca|pecan"),
+    ("pinoli", r"pinoli|pinhao|pinhoes", r"pinoli"),
+    ("castanhas", r"castanh\w*|oleaginos\w*", r"castanh"),
+    ("gergelim", r"gergelim|sesamo|tahine|tahini", r"gergelim|sesamo"),
+    ("soja", r"soja", r"soja"),
+    ("peixes", r"peixes?", r"peixe"),
+    ("crustáceos", r"crustace\w*|camar\w*|frutos?\s+do\s+mar|marisco\w*", r"crustace|camarao|frutos do mar"),
+    ("mostarda", r"mostarda", r"mostarda"),
+    ("sulfitos", r"sulfit\w*", r"sulfit"),
+    ("pimenta-do-reino", r"pimenta(?:\s+do\s+reino)?", r"pimenta"),
+    ("látex", r"latex", r"latex"),
+)
+
+#: Nome de produto que contém a palavra de um alérgeno sem perguntar dele:
+#: "tem ovos de Páscoa?" é pergunta de produto. Sai da fala antes da leitura.
+PRODUCT_NAMES_RE = (
+    r"\bovos?\s+de\s+pascoa\b|\bpao\s+de\s+leite\b|\bdoce\s+de\s+leite\b|"
+    r"\bleite\s+condensado\b|\bcafe\s+com\s+leite\b|\bsuco\s+de\s+caju\b"
+)
+
+#: Restrição que não é alérgeno: nenhuma das duas fontes responde, vai para a equipe.
+OTHER_RESTRICTION_RE = (
+    r"\b(?:vegan\w*|vegetarian\w*|diabet\w*|fodmap|kosher|halal|corante\w*|conservante\w*)\b"
+)
+
+
+def named_allergens(folded: str) -> tuple[list[tuple[str, str]], str]:
+    """Os alérgenos citados ((nome, como as fontes escrevem)) e a fala que sobrou. ``folded`` já passou por
+    ``words``."""
+    found = []
+    rest = f" {folded} "
+    for name, spoken, written in ALLERGENS:
+        rest, count = re.subn(rf"\b(?:{spoken})\b", " ", rest)
+        if count:
+            found.append((name, written))
+    return found, rest
+
+
+def covered(text: str, sources: Iterable[str]) -> bool:
+    """Cada alérgeno citado em ``text`` aparece em alguma das fontes (o aviso, os alérgenos declarados)."""
+    named, _rest = named_allergens(re.sub(PRODUCT_NAMES_RE, " ", words(text)))
+    written = " ".join(words(source) for source in sources)
+    return all(re.search(rf"\b(?:{pattern})", written) for _name, pattern in named)
+
+
+def concern_covered(concern: str, sources: Iterable[str]) -> bool:
+    """A preocupação dita é um alérgeno que a tabela conhece e que as fontes nomeiam.
+
+    Restrição que não é alérgeno, ou preocupação que a tabela não reconhece, não é coberta: a equipe responde.
+    """
+    folded = re.sub(PRODUCT_NAMES_RE, " ", words(concern))
+    if re.search(OTHER_RESTRICTION_RE, folded) or not named_allergens(folded)[0]:
+        return False
+    return covered(concern, sources)
+
+
+def join_names(values) -> str:
+    """A lista como se diz: "glúten, leite e ovos"."""
+    values = [str(value).strip() for value in values if str(value).strip()]
+    return values[0] if len(values) == 1 else ", ".join(values[:-1]) + " e " + values[-1]
+
+
+class AllergenLanguage:
+    """A língua dos alérgenos para a porta de leitura do comércio (``commerce_read.SafetyLanguage``)."""
+
+    def covers(self, concern: str, sources: tuple[str, ...]) -> bool:
+        return concern_covered(concern, sources)
+
+    def join(self, names: tuple[str, ...]) -> str:
+        return join_names(names)

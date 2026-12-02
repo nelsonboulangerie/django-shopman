@@ -94,6 +94,9 @@ class CommitmentPlan:
     problem_code: str | None = None
     requested_resolution: str | None = None
     handoff: bool = False
+    # O motivo que o canal recebe com o encaminhamento (``HandoffRequest.reason``): ``customer_request``, ``risk``,
+    # ``rule`` ou ``desk_<mesa>`` (o assunto de outra mesa da casa, que o canal leva ao lugar certo).
+    handoff_reason: str = "customer_request"
 
 
 def _without_required(need: NeedSpec) -> bool:
@@ -168,6 +171,11 @@ class TurnState:
             return ("hours",)
         if need.act == "ask_order":
             return (ORDERS_KEY,)
+        if need.act == "ask_identity":
+            return ("policy.identity",)
+        if need.act == "ask_allergen":
+            # O aviso da casa, do item citado ou da casa toda (``turn._safety``): uma chave por leitura.
+            return tuple(f"safety.{reading.get('item') or 'house'}" for reading in need.readings)
         if need.act == "ask_info":
             # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
             return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
@@ -179,6 +187,12 @@ class TurnState:
     def option_keys_for(need: NeedSpec) -> tuple[str, ...]:
         """Os fatos das opções da pergunta "qual?": o nome de cada item que o trecho pode ser."""
         return tuple(f"item.{ref}" for ref in need.options)
+
+    @staticmethod
+    def safety_concern(need: NeedSpec, key: str) -> str | None:
+        """A preocupação como o leitor a deu ("castanha"), para a consulta da chave ``safety.<item|house>``."""
+        return next((str(r["concern"]) for r in need.readings
+                     if r.get("concern") and f"safety.{r.get('item') or 'house'}" == key), None)
 
     def knowledge_topic(self, need: NeedSpec, key: str) -> str | None:
         """O assunto como o leitor o deu, para a consulta da chave ``knowledge.<assunto>`` desta necessidade."""
