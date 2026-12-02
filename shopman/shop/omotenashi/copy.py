@@ -1606,6 +1606,32 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL": {
         WILDCARD: {WILDCARD: CopyEntry(message="Fechado agora. Não abrimos {closure}.")},
     },
+    # O "tem X?" e o "qual deles?" pelo motor (O6), aprovados pelo dono em 01/12 ("Aprovo todas"): o indisponível
+    # e o fora de venda são as frases dele de 30/11; o nome entre aspas, sem artigo, e sem motivo.
+    "CONCIERGE_ENGINE_ITEM_AVAILABLE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” ({price}) está disponível hoje.")},
+    },
+    "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM": {
+        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” ({price}) está disponível hoje a partir das {available_from}.")},
+    },
+    "CONCIERGE_ENGINE_ITEM_AVAILABLE_ASK": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Tem, sim: “{name}” ({price}). Quantas unidades você quer?")},
+    },
+    "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM_ASK": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Tem, sim: “{name}” ({price}), disponível hoje a partir das {available_from}. Quantas unidades separo para você?")},
+    },
+    "CONCIERGE_ENGINE_ITEM_UNAVAILABLE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” ({price}) está indisponível hoje.")},
+    },
+    "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” não está à venda no momento.")},
+    },
+    "CONCIERGE_ENGINE_ASK_WHICH": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}” ou “{option_b}”?")},
+    },
+    "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
+    },
     "CONCIERGE_ENGINE_OFFER_TEAM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?")},
     },

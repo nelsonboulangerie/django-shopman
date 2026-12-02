@@ -123,6 +123,17 @@ NICE_TEMPLATE_COPY = {
     "inform.hours_closed": "CONCIERGE_ENGINE_HOURS_CLOSED",
     "inform.hours_closed_for": "CONCIERGE_ENGINE_HOURS_CLOSED_FOR",
     "inform.hours_closed_until": "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL",
+    # "Tem X?" (O1, O1b, O1c) e "qual deles?" (O2), aprovados pelo dono em 01/12 (O6, "Aprovo todas"). O indisponível
+    # e o fora de venda são as frases dele de 30/11 (``CONCIERGE_ASKED_UNAVAILABLE``, ``CONCIERGE_NOT_FOR_SALE``) nos
+    # espaços do motor; "quantas unidades" é a pergunta de hoje da sacola; "Qual deles", a da escolha.
+    "inform.item_available": "CONCIERGE_ENGINE_ITEM_AVAILABLE",
+    "inform.item_available_from": "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM",
+    "inform.item_available_ask": "CONCIERGE_ENGINE_ITEM_AVAILABLE_ASK",
+    "inform.item_available_from_ask": "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM_ASK",
+    "inform.item_unavailable": "CONCIERGE_ENGINE_ITEM_UNAVAILABLE",
+    "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
+    "ask_clarification.which": "CONCIERGE_ENGINE_ASK_WHICH",
+    "ask_clarification.which_of_three": "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
