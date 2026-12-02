@@ -843,11 +843,12 @@ RULES: tuple[HouseRule, ...] = (
         demands=(
             "até o teto do Admin (pricing.concierge_discount_max_percent, % do subtotal; 0 desliga), "
             "a Concierge concede um arredondamento, uma vez por pedido, como cupom de uso único pelo "
-            "mesmo caminho do cupom do site, com o valor calculado pelo sistema; acima do teto, sem "
+            "mesmo caminho do cupom do site, com o valor calculado pelo sistema; aplica e anuncia, nunca "
+            "pergunta, e sempre antes da instrução de pagamento (dono, 02/12/2026); acima do teto, sem "
             "sacola ou com cupom já aplicado, frase fixa: quem decide é a equipe, a uma frase de distância"
         ),
         on_violation={HOUSE: Effect.FIXED_REPLY},
-        enforced_by="o motor: ask_discount → present_change (discount.plan, até o teto) → grant_discount no \"sim\"",
+        enforced_by="o motor: ask_discount → grant_discount no mesmo turno (discount.plan, até o teto), sem pergunta",
         entry_flag=(
             "Faz um desconto pra mim?",
             "Consegue fazer um preço melhor nos 10 croissants?",

@@ -217,8 +217,7 @@ RENAMED_TEMPLATES = (
     ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
     ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
     ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}"}),
-    # O desconto (R7): as duas frases esperam a aprovação do dono (pendências, 02/12/2026).
-    ("present_change.grant_discount", "CONCIERGE_DISCOUNT_OFFER", {}),
+    # O desconto (R7): só se anuncia, nunca se pergunta (dono, 02/12/2026: "desconto só se comunica").
     ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
 )
 
@@ -682,7 +681,9 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
 
     from conversational_commerce.engine.format import DEFAULT_FORMATTERS
 
-    money = dict.fromkeys(("price", "price_a", "price_b", "total"), money_text)  # o dinheiro do pacote, em reais
+    # O dinheiro do pacote, em reais ("before" e "after": o total de antes e o de agora do desconto).
+    money = dict.fromkeys(("price", "price_a", "price_b", "total", "before", "after", "balance"),
+                          money_text)
     return {**DEFAULT_FORMATTERS, **money, "track": track_text, "done": done_text, "noted": noted_text,
             "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,

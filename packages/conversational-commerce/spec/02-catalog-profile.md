@@ -126,7 +126,7 @@ cada bloqueio, não só o primeiro (N17).
 | A1 | leitura personalizada | estado do pedido, endereço salvo | não |
 | A2 | mudança reversível | sacola | não |
 | A3 | compromisso vinculante | registrar, cancelar, alterar pedido | sim, presa ao alvo |
-| A4 | exceção | desconto, compensação | sim, e teto do perfil |
+| A4 | exceção | desconto, compensação | sim, e teto do perfil; o que só favorece o cliente (o desconto) se concede pela linha do teto e se anuncia, sem pergunta |
 | A5 | proibido à automação | o que o perfil vedar | não se aplica |
 
 Escada de identidade: `anonymous` < `transported` < `weak_verified` < `strong_verified`. O
