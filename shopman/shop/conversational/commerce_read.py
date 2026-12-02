@@ -323,6 +323,10 @@ class ShopmanCommerceRead:
             logger.warning("conversational.resolve_reference: fonte falhou", exc_info=True)
             raise PortError("provider_unavailable", f"catálogo fora: {type(error).__name__}") from error
         key = reference.mention_key(mention)
+        near = reference.corrected(mention, entries) if mention.strip() and not found else None
+        if near is not None and len(near[1]) > 1:
+            # A palavra quase certa que é de vários itens ("bagete"): o mesmo caminho da palavra certa.
+            key, found = near
         suggested = reference.suggestion(mention, entries) if mention.strip() and not found else None
         return ReferenceReading(mention=mention.strip() or None, key=key or None, candidates=found,
                                 cart=tuple(CartLine(ref=str(line.get("sku")), quantity=_text(line.get("qty")))

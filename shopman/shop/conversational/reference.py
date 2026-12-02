@@ -11,9 +11,11 @@ com a conversa, a sacola e o padrão da casa. Aqui só se lê:
   levam a palavra, o único sem palavra a mais no nome (o Pain de Campagne diante do Campagne Redondo) é ele;
 - **a descrição:** quando nome e palavras-chave não acham nada, a descrição do cadastro ("folhado de maçã" é o
   item cuja descrição diz folhado e maçã). Pedido pela descrição É o item (dono, 02/12/2026);
-- **a sugestão, sem candidato** (``suggestion``): o nome quase igual ("champagne" a uma letra do som de
-  "campagne") ou, se nada se parece, UM item da mesma espécie (a primeira palavra dita: "folhado de banana" e o
-  folhado da casa). Só se sugere; quem pergunta é o motor.
+- **o nome quase igual** (``corrected``): cada palavra a uma letra do som ("champagne" e "campagne"), ou partida
+  ("melon pan"); um item só vira sugestão ("quis dizer?"), vários seguem como a palavra certa;
+- **a sugestão, sem candidato** (``suggestion``): o nome quase igual ou, se nada se parece, UM item da mesma
+  espécie (a primeira palavra dita: "folhado de banana" e o folhado da casa; "pão de queijo", espécie genérica,
+  nenhum). Só se sugere; quem pergunta é o motor.
 
 Palavra aqui é língua da borda, nunca decisão de turno: nenhuma lista diz o que o cliente quis.
 """
@@ -129,38 +131,71 @@ def _one_apart(said: str, known: str) -> bool:
     return any(longer[:i] + longer[i + 1:] == shorter for i in range(len(longer)))
 
 
-def suggestion(mention: str, entries: Iterable[Entry]) -> tuple[str, str] | None:
-    """Sem candidato, o que sugerir: ``("spelling", ref)`` (o nome quase igual) ou ``("alternative", ref)`` (UM da
-    mesma espécie). ``None``: nada parecido, e a casa só diz que não tem.
+#: O tamanho, que vem antes da espécie e não a diz ("mini croissant" é croissant), como se ouve.
+_SIZES = frozenset(heard(word) for word in ("mini", "grande", "pequeno", "pequena", "medio", "media", "meio", "meia"))
 
-    Quase igual: cada palavra dita está no item, igual ou a uma letra de som; só vale se der um item só. Mesma
-    espécie: o item que leva a primeira palavra dita que distingue ("folhado" em "folhado de banana"), pelo nome e
-    palavras-chave e, sem nenhum, pela descrição; o que leva mais palavras ditas vem antes, e o nome desempata.
+
+def _hearings(mention: str) -> list[tuple[str, ...]]:
+    """O que foi dito e o que pode ter sido dito com uma palavra partida ou colada ("melon pan" é "melonpan")."""
+    words = [word for word in re.findall(r"[a-z0-9]+", fold(mention)) if not word.isdigit() and word not in _LINKS]
+    found = [terms(mention)]
+    for at in range(len(words) - 1):
+        found.append(terms(" ".join((*words[:at], words[at] + words[at + 1], *words[at + 2:]))))
+    return [said for said in dict.fromkeys(found) if said]
+
+
+def corrected(mention: str, entries: Iterable[Entry]) -> tuple[str, tuple[str, ...]] | None:
+    """O trecho que o catálogo não acha, ouvido como o cliente quis dizer: ``(chave, itens)``. ``None``: nada perto.
+
+    Cada palavra dita é a do catálogo igual ou a uma letra de som (troca, falta ou sobra), ou duas palavras são uma
+    só partida. A palavra do NOME do item vale antes da que só está nas palavras-chave ("crosant" é o Croissant, não
+    o "crocante" de outro pão). Só vale UMA correção: se os itens perto pedem correções diferentes, nada. Os itens
+    saem pelo mesmo estreitamento do nome dito (``_narrowed``): um só é "quis dizer?"; vários são o mesmo caminho da
+    palavra certa (o padrão da casa, ou "qual deles?").
+    """
+    entries = list(entries)
+    original = frozenset(terms(mention))
+    for said in _hearings(mention):
+        for known_terms in (lambda entry: entry.name_terms, lambda entry: entry.all_terms):
+            near: dict[str, frozenset[str]] = {}
+            for entry in entries:
+                heard_as = {next((known for known in known_terms(entry) if known == word or _one_apart(word, known)),
+                                 None) for word in said}
+                if None not in heard_as and frozenset(heard_as) != original:
+                    near[entry.ref] = frozenset(heard_as)
+            if len(set(near.values())) == 1:
+                heard_as = next(iter(near.values()))
+                found = [entry for entry in entries if heard_as <= entry.all_terms]
+                return " ".join(sorted(heard_as)), _narrowed(heard_as, found)
+            if near:
+                return None  # correções diferentes: não se adivinha qual
+    return None
+
+
+def suggestion(mention: str, entries: Iterable[Entry]) -> tuple[str, str] | None:
+    """Sem candidato, o que sugerir: ``("spelling", ref)`` (o nome quase igual, um item só: ``corrected``) ou
+    ``("alternative", ref)`` (UM da mesma espécie). ``None``: nada parecido, e a casa só diz que não tem.
+
+    Mesma espécie: a espécie é a PRIMEIRA palavra dita, a que diz o que a coisa é ("folhado" em "folhado de banana",
+    "croissant" em "croissant de amêndoas"); o resto diz de quê. Espécie genérica ("pão de queijo") ou que nenhum
+    item à venda leva no nome ou nas palavras-chave ("bolo de cenoura", "torta de limão") não tem alternativa boa,
+    e nenhuma se oferece. A descrição não conta aqui: ela acha o item pedido, mas é larga demais para dizer espécie.
     """
     said = terms(mention)
     if not said:
         return None
     entries = list(entries)
-    near: dict[str, frozenset[str]] = {}
-    for entry in entries:
-        heard_as = {next((known for known in entry.all_terms if known == word or _one_apart(word, known)), None)
-                    for word in said}
-        if None not in heard_as and heard_as != set(said):
-            near[entry.ref] = frozenset(heard_as)
-    if near:
-        refs = [entry for entry in entries if entry.ref in near]
-        narrowed = _narrowed(near[refs[0].ref], refs) if len({near[e.ref] for e in refs}) == 1 else ()
-        if len(narrowed) == 1:
-            return ("spelling", narrowed[0])
-    head = next((word for word in said if word not in _GENERIC), None)
-    if head is None:
+    near = corrected(mention, entries)
+    if near is not None and len(near[1]) == 1:
+        return ("spelling", near[1][0])
+    head = next((word for word in said if word not in _SIZES), None)
+    if head is None or head in _GENERIC:
         return None
-    for known_terms in (lambda entry: entry.all_terms, lambda entry: entry.described_terms):
-        kind = [entry for entry in entries if entry.offered and head in known_terms(entry)]
-        if kind:
-            best = min(kind, key=lambda entry: (-len(set(said) & known_terms(entry)), fold(entry.name)))
-            return ("alternative", best.ref)
-    return None
+    kind = [entry for entry in entries if entry.offered and head in entry.all_terms]
+    if not kind:
+        return None
+    best = min(kind, key=lambda entry: (-len(set(said) & entry.all_terms), fold(entry.name)))
+    return ("alternative", best.ref)
 
 
 def catalog_entries() -> list[Entry]:

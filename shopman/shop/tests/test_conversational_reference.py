@@ -188,3 +188,44 @@ def test_the_alternative_offered_is_only_one_on_sale_now(house):
     """O oculto ou pausado é o item quando o cliente fala dele, mas nunca é a alternativa oferecida."""
     Product.objects.filter(sku="CHA").update(is_published=False)
     assert _suggest("folhado de banana") == ((), None, None)
+
+
+def test_a_letter_in_the_name_beats_a_keyword_of_another_item(house):
+    """Bateria fora da amostra, 02/12: "crosant" está a uma letra de "croissant" (nome) e de "crocante" (palavra-
+    chave de outro pão); o nome vale antes, e é "quis dizer?" pelo Croissant."""
+    _product("CRO", "Croissant", keywords=("folhado",))
+    _product("RUST", "Baguete Rústica", keywords=("crocante",))
+    assert _suggest("crosant") == ((), "spelling", "CRO")
+
+
+def test_two_names_one_letter_away_are_not_guessed(house):
+    """A uma letra de dois NOMES ("Croissant" e "Pão Crocante"), não se adivinha: a casa diz que não tem."""
+    _product("CRO", "Croissant")
+    _product("PAO-CROC", "Pão Crocante")
+    assert _suggest("crosant") == ((), None, None)
+
+
+def test_a_word_split_in_two_is_the_name(house):
+    _product("MELON", "Melonpan")
+    assert _suggest("melon pan") == ((), "spelling", "MELON")
+
+
+def test_a_misspelled_word_of_several_items_follows_the_right_word(house):
+    """"bagete" é "baguete": o mesmo caminho da palavra certa (o padrão da casa, ou "qual deles?")."""
+    found = _port().resolve_reference(CTX, "bagete", "sess-1")
+    assert found.candidates == _port().resolve_reference(CTX, "baguete", "sess-1").candidates
+    assert found.key == reference.mention_key("baguete")
+    assert _decide("bagete").item == "TRADI"  # o padrão da casa para "baguete"
+
+
+@pytest.mark.parametrize("mention", ["pão de queijo", "pão de banana", "bolo de cenoura", "torta de limão"])
+def test_no_good_alternative_offers_none(house, mention):
+    """A espécie é a primeira palavra dita; genérica ("pão") ou que a casa não tem ("bolo", "torta"): nenhuma."""
+    _product("CAM", "Camembert", keywords=("queijo",))
+    _product("BAN", "Banana Split", keywords=("banana",))
+    assert _suggest(mention) == ((), None, None)
+
+
+def test_a_size_word_is_not_the_kind(house):
+    _product("CRO", "Croissant", keywords=("folhado",))
+    assert _suggest("mini croissant") == ((), "alternative", "CRO")
