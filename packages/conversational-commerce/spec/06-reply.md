@@ -93,6 +93,12 @@ parte. O resultado é um `ReplyPlan` com:
 - a verificação gravada;
 - o texto, que é `None` quando a verificação segurou a mensagem.
 
+A parte com `separate=True` vai em mensagem própria, depois da principal (`Composed.follow_ups`, na ordem): é o
+texto que o cliente copia (o código Pix, OC-05), que não se mistura à frase porque a conversa não tem botão de
+copiar. Ela é verificada com as outras, no mesmo plano; segura uma, seguram todas. O motor envia cada uma com a
+chave `send:<decisão>:<n>`, depois da principal; a primeira falha para as seguintes e fica registrada
+(`send_failed:follow_up:<código>`).
+
 ## 4. Verificação de saída (`verify.py`)
 
 `verify(partes, evidência, regras) -> pass | repair | hold`. Vale para **toda** mensagem,

@@ -221,7 +221,8 @@ def test_without_ownership_nothing_personal_is_read(shop):
 
 def test_declared_but_unsupported_operations_answer_honestly(shop):
     reader = port()
-    assert set(reader.capabilities().unsupported) == {"knowledge", "scarcity"}
+    assert set(reader.capabilities().unsupported) == {"knowledge", "safety", "scarcity", "quote_change",
+                                                      "cart_elsewhere"}
     assert reader.knowledge(CTX, "anything") == ()
     assert isinstance(reader.scarcity(CTX, SKU), Unavailable)
     assert reader.read_policy(CTX, "returns") == Unknown(reason="not_found")
@@ -257,13 +258,83 @@ def test_knowledge_from_a_failing_source_is_unknown(shop):
     assert reader.knowledge(CTX, "pet") == (Unknown(reason="source_failed"),)
 
 
+def test_read_policy_says_who_answers_by_the_house_name(shop):
+    """"Com quem eu falo?": a automação da casa, pelo nome da ``Shop`` (R8). Casa sem nome não vira frase."""
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL)
+    fact = reader.read_policy(CTX, "identity")
+    assert isinstance(fact, Known) and fact.value == {"shop_name": "Nelson Boulangerie"}
+    house = Shop.objects.get()
+    house.name = ""
+    house.save()  # o ``save`` esvazia o cache da ``Shop.load``
+    assert reader.read_policy(CTX, "identity") == Unknown(reason="not_found")
+
+
+class Language:
+    """A língua dos alérgenos de mentira: a preocupação casa por palavra inteira, como a da superfície."""
+
+    def covers(self, concern, sources):
+        return any(concern.lower() in source.lower() for source in sources)
+
+    def join(self, names):
+        return " + ".join(names)
+
+
+NOTICE = "Produção compartilhada: pode conter traços de leite, ovos e castanhas."
+
+
+def _notice():
+    house = Shop.objects.get()
+    house.food_safety_notice = NOTICE
+    house.save()  # o ``save`` esvazia o cache da ``Shop.load``
+
+
+def test_safety_without_the_language_is_declared_and_not_supported(shop):
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL)
+    assert "safety" in reader.capabilities().unsupported
+    assert reader.safety(CTX, None, "castanha") == Unknown(reason="not_supported")
+
+
+def test_safety_cites_the_house_notice_and_says_what_it_covers(shop):
+    _notice()
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL, safety_language=Language())
+    assert "safety" not in reader.capabilities().unsupported
+    fact = reader.safety(CTX, None, "castanhas")
+    assert isinstance(fact, Known) and fact.source == "shop:food_safety"
+    assert fact.value == {"notice": NOTICE, "covered": True, "item_name": None, "item_allergens": None}
+    assert reader.safety(CTX, None, "soja").value["covered"] is False  # o aviso não fala de soja: não cobre
+    assert reader.safety(CTX, None, None).value["covered"] is True  # sem preocupação dita, o aviso responde
+
+
+def test_safety_of_an_item_lists_what_it_declares_and_never_says_free_of(shop):
+    from shopman.shop.services import attributes
+
+    _notice()
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL, safety_language=Language())
+    undeclared = reader.safety(CTX, SKU, "gergelim")
+    assert undeclared.value["item_name"] == "Pão de teste"
+    assert undeclared.value["item_allergens"] is None  # sem lista cadastrada, nunca "sem alérgeno"
+    assert undeclared.value["covered"] is False
+    product = Product.objects.get(sku=SKU)
+    attributes.set(product, "alergenos", ["glúten", "gergelim"], source="recipe", save=False)
+    product.save(update_fields=["metadata"])
+    declared = reader.safety(CTX, SKU, "gergelim")
+    assert declared.value["item_allergens"] == "glúten + gergelim" and declared.value["covered"] is True
+    assert reader.safety(CTX, "NAO-EXISTE", "leite") == Unknown(reason="not_found")
+
+
+def test_safety_from_a_failing_source_is_unknown(shop):
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL, safety_language=Language())
+    with mock.patch("shopman.shop.models.Shop.load", side_effect=RuntimeError("fora")):
+        assert reader.safety(CTX, None, "leite") == Unknown(reason="source_failed")
+
+
 def test_read_policy_states_only_the_house_hours(shop):
     """A política que a porta sabe afirmar é o horário, lido do calendário da casa; o resto não se sabe."""
     reader = ShopmanCommerceRead(channel_ref=CHANNEL)
     fact = ShopmanCommerceRead.read_policy(reader, CTX, "hours")
     assert isinstance(fact, Known) and fact.source == "shop:business_calendar"
     assert set(fact.value) == {"open", "opens", "closes"}
-    for unknown in ("returns", "delivery_fee", ""):
+    for unknown in ("returns", "delivery_fee", ""):  # ``identity`` tem teste próprio
         assert ShopmanCommerceRead.read_policy(reader, CTX, unknown) == Unknown(reason="not_found")
 
 

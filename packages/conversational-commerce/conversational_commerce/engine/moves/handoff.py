@@ -32,17 +32,40 @@ TEMPLATES = (
 )
 
 
+def reason(state, need) -> str | None:
+    """Por que esta necessidade vai a uma pessoa, ou ``None``.
+
+    - ``customer_request``: o cliente pediu uma pessoa;
+    - ``desk_<mesa>``: o assunto é de outra mesa da casa (vaga, parceria, fornecedor, encomenda especial), que o
+      canal leva ao lugar certo; sem a mesa dita, ``rule``;
+    - ``risk``: a preocupação de saúde que o aviso da casa não cobre, ou a casa sem aviso. Nunca se supõe.
+    """
+    if need.act == "request_human":
+        return "customer_request"
+    if need.act == "business_inquiry":
+        desk = "_".join(str(need.readings[0].get("desk") or "").split())
+        return f"desk_{desk}" if desk else "rule"
+    if need.act == "ask_allergen":
+        from .inform import safety_covered
+
+        return None if safety_covered(state, need) else "risk"
+    return None
+
+
 def propose(state, need):
-    if need.act != "request_human" or need.need_id in state.refused:
+    why = reason(state, need)
+    if why is None or need.need_id in state.refused:
         return None
+    situation_reason = why if why in ("customer_request", "risk") else "rule"
     return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE, content={},
-                    situation=state.situation(need, handoff_reason="customer_request"))
+                    situation=state.situation(need, handoff_reason=situation_reason))
 
 
 def commitment(state, need) -> CommitmentPlan:
     return CommitmentPlan(type="promise", obligation="a person takes over the conversation",
                           criterion="a person accepts the conversation, by name", operation="ask", window="accept",
-                          question="take over the conversation", handoff=True)
+                          question="take over the conversation", handoff=True,
+                          handoff_reason=reason(state, need) or "customer_request")
 
 
 def reply(state, need):

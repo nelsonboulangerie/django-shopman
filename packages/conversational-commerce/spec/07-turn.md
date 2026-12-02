@@ -146,6 +146,18 @@ nenhum movimento elegível faz, a reclamação sem caso possível, o pedido de p
 consulta cujo fato está desconhecido sem verificação possível (desconhecido não vira frase). Numa mudança
 ambígua ele não é proposto: pergunta-se antes, porque ainda não se sabe o que foi pedido.
 
+**A passagem entre os canais da casa (OC-18).** O leitor dá o ato: `ask_other_channel` (ver ou seguir no
+outro canal, "quero ver no site"), `ask_this_channel` (seguir aqui, trazendo a sacola de lá; `cart: true`
+quando a fala nomeia a sacola) ou `decline_other_channel` (só recusa o outro canal). Nenhuma lista de palavras
+decide no meio do turno: as palavras da casa são só a leitura de queda. O fato `cart_elsewhere` é lido uma vez por
+turno (`commerce_read.cart_elsewhere`, um passo do teto), só quando a porta declara a operação. O link é o
+`send_link`; trazer é o `bring_cart`, só com `can_bring`; recusar o outro canal nunca traz nada, e o `inform`
+diz onde a sacola está ou mostra a daqui (os termos cotados para dizê-la, não termos a confirmar). Sem pedido,
+quando a sacola é a que ESTA conversa mandou e foi aceita lá (`moved_from_here`), o motor deriva a necessidade
+`cart_elsewhere_notice`, que o `inform` responde uma vez por sacola (`cart_elsewhere_told`: a referência dela, no
+estado de diálogo), antes da resposta do turno, ou depois dela quando o turno é só cortesia. A sacola que o cliente
+montou lá sozinho não se anuncia sem pedido.
+
 A pergunta frequente (`ask_info`, O5) é consulta como as outras: o leitor devolve o assunto (`topic`), o
 fato é `knowledge.<assunto>` (a primeira resposta da `commerce_read.knowledge`) e o `inform` responde pelo
 molde `inform.faq`, que cita o texto do fato inteiro (o modelo não redige, v2 4.6). Sem resposta aprovada
@@ -158,7 +170,19 @@ fato é `orders`: os pedidos do sujeito (`commerce_read.subject_orders`, o mais 
 porta), cada um pelo `read_order`; com o código dito (`order`), só ele, e o código que não é do sujeito dá a lista
 vazia com `asked` (nunca o pedido de outro). Um pedido que não se lê faz o fato todo desconhecido, e a fonte fora
 nunca vira "nenhum pedido". O `inform` responde pelo molde `inform.orders` (a casa diz cada linha pelo formatador
-`orders`), no degrau da regra `inform.personal.order` do perfil.
+`orders`), no degrau da regra `inform.personal.order` do perfil. Com a sacola do sujeito aberta e com linha,
+sem código dito, a pergunta é a sacola de agora (`ask_order` cota a sacola antes de ler os pedidos, molde
+`inform.cart_now`), mas só no degrau da regra da sacola (`inform.personal.cart`, ou a geral): abaixo dele, a
+resposta é a dos pedidos.
+Três consultas que protegem antes de vender (pré-requisito do O7). "Com quem eu falo?" (`ask_identity`) lê a
+política `identity` e responde por `inform.identity`: a automação da casa, pelo nome dela, nunca uma pessoa. A
+pergunta de alergia (`ask_allergen`) lê `safety.<item|house>` pela `commerce_read.safety`, com a preocupação
+como foi dita (`concern`) e o item resolvido pelo trecho (`engine.reference`); o aviso que cobre a preocupação
+responde por `inform.safety*` (o aviso inteiro e a oferta da equipe, com os alérgenos declarados do item antes,
+ou a falta de lista; nunca "sem alérgeno"), e a oferta fica no ar como a da limitação (`TEAM_OFFER_TEMPLATES`): o "sim" seguinte chama a equipe. O que o aviso não cobre, a casa sem aviso e a fonte fora vão a uma
+pessoa (`handoff`, motivo `risk`), nunca à promessa de verificar depois. O assunto de outra mesa
+(`business_inquiry`, com a mesa em `desk`) vai à equipe pelo `handoff`, com o motivo `desk_<mesa>` no
+`HandoffRequest`, e o canal o leva ao lugar certo.
 
 [DECIDIDO] A carga dos módulos não usa `import_module` com nome livre, que o K38 reprova. Ela
 carrega o arquivo `engine/moves/<nome>.py` pelo caminho e recusa qualquer arquivo fora desse

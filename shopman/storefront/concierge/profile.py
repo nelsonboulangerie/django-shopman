@@ -51,6 +51,10 @@ UNSOLICITED_PER_EPISODE = 1
 # P08: o pedido na conversa, em validação até o WP-14 da Concierge.
 ORDER_MOVES = ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
                "commit_order", "repay_order", "repeat_order")
+# A passagem entre a conversa e o site (OC-18). O link pedido sai sempre (sem a ponte, só o endereço público,
+# sem acesso nem sacola); trazer a sacola do site, só com a ponte da casa ligada (``service.transfer_bridge_channel``,
+# a decisão do OC-18), a mesma chave que a loja consulta (X1).
+PASSAGE_MOVES = ("send_link", "bring_cart")
 # Movimento → a linha de que depende (P08 a P13).
 LINE_OF_MOVE = {
     **dict.fromkeys(ORDER_MOVES, "commerce.order_in_conversation"),
@@ -62,8 +66,11 @@ LINE_OF_MOVE = {
 LEVEL_OF_MOVE = {"acknowledge": "A0", "inform": "A0", "cover_readings": "A0", "inform_limitation": "A0",
                  "ask_clarification": "A0", "handoff": "A0", "present_terms": "A1", "change_cart": "A2",
                  "set_fulfillment": "A2", "set_delivery_address": "A2", "set_payment": "A2",
-                 "commit_order": "A3", "repay_order": "A2", "repeat_order": "A2", "cancel_order": "A3", "amend_order": "A3", "grant_discount": "A4",
-                 "recommend": "A0", "wait": "A0"}
+                 "commit_order": "A3", "repay_order": "A2", "repeat_order": "A2", "cancel_order": "A3",
+                 "amend_order": "A3", "grant_discount": "A4", "send_link": "A1", "bring_cart": "A2",
+                 "recommend": "A0", "wait": "A0",
+                 # A mudança num pedido já feito, cotada e perguntada antes (O7 (a)); quem executa é a linha dela.
+                 "present_change": "A1"}
 # P03: o telefone do WhatsApp é identidade transportada. É com ela que a Nice atende,
 # cancela e acrescenta hoje (o cliente é o dono do número); o vínculo verificado
 # (``weak_verified``) é o que o fato pessoal pede, e está desligado no alpha.
@@ -191,7 +198,11 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
     from django.utils import timezone
 
     measured = values(config, environment=environment)
-    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "cancel_order", "amend_order")
+    from .service import transfer_bridge_channel
+
+    passage = PASSAGE_MOVES if transfer_bridge_channel() else ("send_link",)
+    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "present_change", "cancel_order", "amend_order",
+             *passage)
     actions = {move: _action(move) for move in moves}
     # O fato do próprio cliente (pedido, endereço) pede o vínculo verificado, desligado no alpha.
     actions[PERSONAL_INFORM_RULE] = {"authority": "A1", "min_identity": {CHANNEL: "weak_verified"},
@@ -207,7 +218,7 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
         id=f"profile-nice-{environment}", tenant=tenant, environment=environment,
         trace_id=f"trace-profile-nice-{environment}", occurred_at=at, producer=PRODUCER,
         version=PROFILE_VERSION,
-        adapters={"commerce": ("search", "read_item", "promise", "quote", "substitutes"),
+        adapters={"commerce": ("search", "read_item", "promise", "quote", "substitutes", "quote_change"),
                   "channel": ("normalize", "send", "delivery_status", "request_handoff"),
                   # A porta de equipe da Nice (``staff_port.NiceStaff``): perguntar e encaminhar (``ask``), o
                   # compromisso (``open_or_update``) e a devolução (``return_conversation``). Sem elas, o motor não

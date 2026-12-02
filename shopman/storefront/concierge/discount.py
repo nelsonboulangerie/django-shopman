@@ -122,6 +122,38 @@ def _copy(key: str, **values) -> str:
     return text.strip()
 
 
+def plan(*, conversation, channel_ref: str):
+    """O arredondamento que cabe agora, sem conceder nada: ``(sacola, total antes, desconto)``, ou o código da
+    recusa (``unavailable``, ``no_cart``, ``already_given``, ``coupon_in_use``). A MESMA régua do
+    ``handle_request``, que concede depois do "sim" (O7 (a): o motor pergunta antes, A4)."""
+    percent = max_percent(channel_ref)
+    if percent <= 0 or not channel_ref:
+        return "unavailable"
+    if getattr(conversation, "_channel_off", False) or not getattr(conversation, "_commercial_authority", False):
+        return "unavailable"
+
+    from shopman.shop.projections.cart import build_cart
+    from shopman.shop.services import cart as cart_service
+
+    session = (
+        cart_service.get_open_session(session_key=conversation.session_key, channel_ref=channel_ref)
+        if conversation.session_key
+        else None
+    )
+    if session is None or not (session.items or []):
+        return "no_cart"
+    data = session.data or {}
+    if data.get(SESSION_KEY):
+        return "already_given"
+    if data.get("coupon_code"):
+        return "coupon_in_use"
+    before = build_cart(session.session_key, channel_ref)
+    discount_q = amount_for(total_q=int(before.grand_total_q), subtotal_q=int(before.subtotal_q), percent=percent)
+    if discount_q <= 0:
+        return "unavailable"
+    return session, int(before.grand_total_q), discount_q
+
+
 def handle_request(*, conversation, channel_ref: str, customer_text: str) -> Outcome:
     """O cliente pediu desconto (regra R7). Concede até o teto, ou diz por que não.
 

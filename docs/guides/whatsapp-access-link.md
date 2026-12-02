@@ -297,10 +297,17 @@ ignora a chave `conversation_cart_transfer`, e a sacola continua na loja.
 
 ## A Nice manda o site e diz onde a sacola está (OC-18)
 
-O caminho inverso, pela conversa (§4.4 do plano da Etapa II omnicanal). Tudo em
-`storefront/concierge/site_passage.py`, chamado em `service.run_turn` logo depois da
-chegada pelo código `NB-` e antes do motor; frase da casa, sem modelo. Com a ponte
-desligada, nada disto responde e o turno segue como antes.
+O caminho inverso, pela conversa (§4.4 do plano da Etapa II omnicanal). Quem decide é o
+motor do framework (DEV-2026-139): os atos `ask_other_channel`, `ask_this_channel` e
+`decline_other_channel`, o fato `cart_elsewhere` (a sacola no site, lida pela
+`ConversationCartsElsewhere` de `storefront/concierge/ports.py`) e os efeitos `send_link` e
+`bring_cart` do `effect_site`, sobre as mesmas ferramentas (`send_web_link`,
+`bring_site_cart`). As frases são as mesmas de antes (`CONCIERGE_ENGINE_SITE_*`,
+`CONCIERGE_ENGINE_CART_*`, `CONCIERGE_ENGINE_STAY_HERE*`). As palavras de
+`storefront/concierge/channel_reading.py` são só a leitura de queda, sem a IA. Sem a ponte, o
+link pedido é o endereço público (nada se cunha nem passa) e a sacola não vem. Enquanto o
+caminho antigo existir (até o corte, O7), o turno que o motor não toma segue pelo
+`site_passage.py` de antes.
 
 ```
 1. "quero ver as fotos no site" / "manda o link do site" / "prefiro terminar pelo site"
