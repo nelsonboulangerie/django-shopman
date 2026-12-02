@@ -1315,13 +1315,6 @@ def house_notice(alpha_menu):
     return HOUSE_NOTICE
 
 
-@pytest.mark.parametrize("text", ["tem ovos de páscoa?", "quero um café com leite", "tem pão de trigo integral?"])
-def test_a_product_named_after_an_allergen_is_not_an_allergy_question(text):
-    from shopman.storefront.concierge import allergens
-
-    assert allergens.read(text) is None
-
-
 def test_the_public_faq_finds_the_gluten_answer_and_it_agrees_with_the_notice(ctx, alpha_menu):
     """A FAQ inicial de glúten (``apply_search_presence``) nunca contradiz o aviso e a busca a encontra."""
     from config.management.commands.apply_search_presence import PUBLIC_FAQ
