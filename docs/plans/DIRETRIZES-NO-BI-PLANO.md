@@ -1,11 +1,13 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
-> **Status: 📐 plano, sem código; decisões 1 a 11 e os números das quatro diretrizes RESPONDIDOS em
-> 02/12/2026 (§11); 12, 13 e o teto de metas com o dono.** O rascunho v1 da Constituição da casa,
+> **Status: 📐 plano, sem código; decisões 1 a 11, 13, 14, 17, 18 e 19, o teto de metas e os números
+> das quatro diretrizes RESPONDIDOS em 02/12/2026 (§11); 12, 15, 16, 21 e os nomes de P-11 e P-12
+> com o dono.** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
-> com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5) e
-> `DEV-2026-150` (o horário novo, ter a sáb das 9h às 17h, seção 4.3.1). F0 + F1
+> com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
+> `DEV-2026-150` (o horário novo, ter a sáb das 9h às 17h, seção 4.3.1) e `DEV-2026-152` (o canal
+> de conversa com a Anaïs, seção 9.1). F0 + F1
 > aprovadas ("1 já"). Base auditada:
 > `origin/main @ fa0c53277` (02/12/2026). Irmão de [BI-DATA-FOUNDATION-PLAN](completed/BI-DATA-FOUNDATION-PLAN.md) e de
 > [BI-JEV-PILOT](BI-JEV-PILOT.md); liga ao `DEV-2026-067` (IA usada com juízo e com conta).
@@ -46,6 +48,12 @@
    estrutura..."
 8. Sobre o horário: "ja em janeiro deveremos alterar os horarios da loja para ter-sáb das 9h às
    17h ok! Isso afeta as regras!"
+9. Sobre o rascunho v1 da Constituição da casa: "fique a vontade! A hora de modelar bem a coisa
+   toda é agora! Sem dó!!!"; e a pergunta que virou o caminho da tensão (M-20 do rascunho):
+   "Eventualmente teriam casos que correriam o percurso 'todo' ao ponto de eventualmente sugerir
+   reavaliação de uma clausula superior/anterior?"
+10. Sobre a Anaïs (`DEV-2026-152`): "precisamos definir o padrão de interação com Anaïs... Chat?
+    CLI inicialmente ou o que? Claro que ela em si deve ser agnóstica."
 
 O primeiro caso de uso são as quatro diretrizes de 2027 (Notion, "Diretrizes 2027", versão 1 de
 02/12/2026): **Almoço rápido**, **Folhado infinito**, **Tesouro esquecido** e **Sal da terra**.
@@ -100,6 +108,7 @@ sucede.
 | **Cláusula** | `HouseClause` | A unidade em que o Princípio e o Método se escrevem, como o artigo numa constituição: tipo, enunciado curto, onde se aplica, teste, falha. |
 | **Cláusula pétrea** | `HouseClause.entrenched` | Propriedade, não tipo: a cláusula que só muda por emenda declarada do dono, nunca na revisão normal nem por proposta da Anaïs. |
 | **Veredito** | `HouseVerdict` | A unidade da Jurisprudência: uma decisão do dono, com a razão dominante, a calibração e as cláusulas que aplicou. Só fato novo o revisa. |
+| **Tensão** | `HouseVerdict.tensions` | O caso que esbarra numa cláusula que os fatos põem em dúvida. Registra-se no veredito e o dono escolhe a saída: versão nova, emenda, exceção declarada ou ajuste do caso (rascunho, M-20). |
 | **Diretriz** | `Guideline` | O que a casa decidiu perseguir: uma meta com as suas medidas. |
 | **Meta** | campos `target_*` da `Guideline` | Objetivo + valor + prazo: o indicador, o número e, se for de melhorar, a data. |
 | **Meta de manter** | `kind="maintain"` | Um padrão que vale todo dia, sem prazo (Folhado infinito). |
@@ -396,7 +405,8 @@ carga agregada sobre a equipe": o mapa é aprovado como sistema, e a soma das re
 de caber na equipe real. Vale igual para o conjunto das diretrizes vigentes. Cada medida declara a
 carga estimada (`measures[].load_minutes_day`, por área); a tela de ativação mostra a soma por área
 contra a capacidade declarada; e a Constituição da casa traz uma cláusula tipada com o teto de
-metas de **melhorar** ativas ao mesmo tempo por área (o número é calibração do dono, seção 11.3; recomendado: 1 por área, no máximo 3 na casa).
+metas de **melhorar** ativas ao mesmo tempo: **1 por área, no máximo 3 na casa**, a calibração
+inicial que o dono aprovou em 02/12 ("avaliar depois"), revista na primeira releitura trimestral.
 Passar do teto exige encerrar outra ou rotular a exceção. Os minutos são estimativa até existir a
 tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela diz "estimado". A
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
@@ -427,6 +437,7 @@ de qualquer assunto que passe pelo Conselho):
 | `conditions`, `falsifiable_by` | As condições, e o que derrubaria o veredito ("sell-through abaixo de 80% em 3 semanas"). |
 | `cites` | As cláusulas e os vereditos anteriores que pesaram (precedentes). |
 | `revises`, `new_fact` | Se revisa outro veredito: qual, e **o fato novo** que o permite. |
+| `tensions` | JSON: as cláusulas em tensão com o caso, cada uma com a saída escolhida (`version`, `amendment`, `exception`, `adjust`) e, na exceção, o limite escrito. Vazio na maioria dos vereditos. |
 | `needs`, `guideline`, `clause` | A que necessidade, diretriz ou cláusula o veredito se refere. |
 
 Append-only, como o `BIScenarioReport`. A diretriz aprovada ou recusada aponta para o seu
@@ -445,6 +456,21 @@ condenados pelo rótulo e revertidos pela execução) e a pendulação. No siste
    Reestruturação já faz: ⚖️ já tem veredito; 🆕 é fato novo e pede diligência.
 3. Quando o próprio dono quer rever um veredito, o sistema pede o fato novo por escrito e o
    registra (decisão 12 em aberto: pedir e registrar, ou impedir sem ele).
+
+**O caminho da tensão** (resposta à pergunta 9 do §0; cláusula M-20 do rascunho). O fato novo
+revisa veredito, nunca cláusula. Mas um caso pode atravessar o método inteiro e esbarrar numa
+cláusula que os próprios fatos põem em dúvida. Aí ninguém passa por cima da cláusula: o veredito
+registra a **tensão** (`tensions`), e o dono escolhe uma de quatro saídas.
+
+1. **Versão nova**, se a cláusula é comum: a Anaïs propõe a redação em rascunho.
+2. **Emenda declarada**, se é pétrea: a Anaïs só aponta a tensão.
+3. **Exceção declarada**: a cláusula fica intacta, e o veredito escreve o limite. A exceção é
+   rotulada como decisão de marca, com teto, e não vale como precedente: a conferência recusa
+   proposta que a cite para abrir outra.
+4. **Ajuste do caso**: muda a execução, ou o item sai pelo Rito.
+
+Toda tensão aberta volta na releitura trimestral até ter saída. O primeiro caso real é a Coffee
+Cola (decisão 19): exceção declarada contra a P-12, sem mudar a Constituição.
 
 A carga inicial do Título III são os vereditos do Conselho, como já foram decididos (não se
 reaprova o que o dono já decidiu): moagem própria, equipamentos próprios, Identidade Sonora,
@@ -467,6 +493,9 @@ vira comportamento da Anaïs (seção 9) e uma medida de saúde do próprio mét
   legítima quanto criar outra;
 - a seção de revisão mostra quantas propostas a conferência e o dono recusaram. Um método em que
   tudo passa está quebrado, e o número diz isso.
+- vale também para as diretrizes que o **dono** escreve (decisão 13, "Sim, claro."): uma vez, ao
+  ativar, a Anaïs devolve a refutação e o filtro que poderia reprová-la, dentro do teto de custo.
+  Não impede a ativação; fica registrada no veredito.
 
 #### 4.4.8 As referências e o que foi rejeitado
 
@@ -803,6 +832,47 @@ esses números na evidência e citando as cláusulas certas, dentro do teto. Se 
 estão no quadro, o quadro está errado; se estão e a análise não os vê, troca-se a instrução ou o
 modelo, com o mesmo teto, e a comparação fica registrada.
 
+### 9.1 O canal: como o dono conversa com a Anaïs (decisão 21, `DEV-2026-152`)
+
+O dono: "precisamos definir o padrão de interação com Anaïs... Chat? CLI inicialmente ou o que?
+Claro que ela em si deve ser agnóstica."
+
+**O núcleo é agnóstico; o canal é só a porta.** É o mesmo desenho da Nice. A Anaïs é um serviço
+do backstage com duas entradas:
+
+- **a rodada da semana**, que roda sozinha;
+- **a pergunta do dono**, que recebe o texto e devolve a resposta conferida.
+
+Nenhuma das duas sabe por onde a conversa chegou. O canal só leva a pergunta, mostra a resposta e
+avisa que a rodada saiu. Sem interface de canal (`Protocol`) por enquanto: a regra da casa
+(ADR-001) só abre essa costura quando existe uma segunda implementação real. A primeira tela
+chama o serviço direto pela API do backstage.
+
+**O que já existe no main (conferido):**
+
+| Peça | Onde | Serve para |
+|---|---|---|
+| Web Push com assinatura por pessoa e por app, inclusive o B.I. | `shopman/shop/models/push_subscription.py` (`PushSurface.BI`, categoria `report`); entrega por `Directive` em `shopman/shop/handlers/notification_push.py`; convite e permissão no `operator-kit` (`useWebPush`, `OperatorPushInvite`) | Avisar no celular que a rodada da semana saiu. A categoria `report` já é tratada como sensível: a notificação leva só o título, sem o corpo, e abre a tela do B.I. |
+| O app do B.I., instalável no celular (PWA do `operator-kit`), com o login do dono | `surfaces/bi-nuxt` (já tem a página de rodadas, `scenarios.vue`, sobre o `BIScenarioReport`) | Morada da tela da Anaïs, só do dono. |
+| `BIScenarioReport` | backstage | Guardar cada rodada e cada resposta com o que a IA viu (hash), o que devolveu, o modelo e o custo. |
+| `Conversation`, `ConversationBinding`, `ConversationMessage` | `shopman/shop/models/concierge.py` | São da Concierge e têm a forma da venda: telefone, cliente, sacola, orçamento, passagem para atendimento humano. **O padrão serve** (a conversa lógica separada do endereço de transporte); **a tabela não**: nada disso faz sentido numa conversa do dono com a conselheira. Se um dia a Anaïs ganhar um segundo canal (abaixo), ela copia o padrão, não a tabela. |
+
+Não há servidor MCP nem CLI de IA no Shopman hoje.
+
+**As três opções.** O custo de IA é o mesmo nas três: o teto de US$ 5 por mês da decisão 3. O que
+muda é o custo de construir e o risco.
+
+| Opção | O dono usa como | Custo de construir (estimado) | Risco |
+|---|---|---|---|
+| **Chat dentro do Shopman** (recomendada) | No celular, no app do B.I., com o login dele: a rodada da semana chega por notificação; ele abre, lê e pergunta ali | Médio: uma página no `bi-nuxt`, um endpoint no backstage (perguntar e listar), o registro das trocas, testes de permissão (403 para todos menos o dono). Quase tudo reaproveita o que já existe; cabe na F2b | Baixo: o dado de estratégia não sai do sistema, a conferência determinística roda em toda resposta, e o freio de custo (`ai_governor`) vê tudo |
+| **CLI** (comando `manage.py`) | Não usa: só roda onde há terminal com acesso ao banco de produção, isto é, na engenharia | Baixo: horas | Nenhum para o dono, porque ele não chega lá. Serve como **bancada de teste**: é por onde a engenharia roda o primeiro teste da Anaïs (o critério de aceite do §9) antes da tela existir |
+| **Servidor MCP** (conversar com ela de dentro dos apps do Claude) | No app do Claude, no celular, como uma conversa comum | Alto: um servidor MCP remoto exposto pelo Shopman, autenticação OAuth, auditoria de cada chamada | Alto: a análise passa a acontecer no modelo do app do Claude, fora do contrato e da conferência da Anaïs; o gasto sai da conta do dono no Claude, e o freio do Shopman não o vê; e o dado de estratégia ganha uma porta pública nova. Faz sentido só como **segundo canal**, depois que o chat provar o núcleo, e aí sim com a costura de canal |
+
+**Recomendação:** chat dentro do Shopman, numa tela só do dono no app do B.I., que abre no
+celular com o login dele; a rodada da semana chega por notificação push. Na F2b, a CLI entra só
+como bancada de teste da engenharia. O MCP fica como segundo canal possível, se o dono pedir
+depois.
+
 ## 10. Fases
 
 | Fase | Entrega | Valor | Depende de |
@@ -821,7 +891,7 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 
 ## 11. Decisões do dono
 
-### 11.1 Respondidas em 02/12/2026 (todas)
+### 11.1 Respondidas em 02/12/2026
 
 | # | Pergunta | Resposta (palavras dele) | Onde aplicada |
 |---|---|---|---|
@@ -836,20 +906,26 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 | 9 | A Anaïs e a Constituição da casa | "1": propõe cláusula nova ou ajuste em rascunho; só o dono aprova | §9 |
 | 10 | Espelho no Notion | "2 já, mas podemos planejar 1 ok": agora o agente atualiza pelo conector; o automático fica para a F6, sem pedir a chave agora | §4.4, §10 |
 | 11 | O Consultor e a Anaïs | "Sim, é a Anaïs! Sutilmente, será uma agente Conselheira Estratégica & Financeira, nessa ordem, com exatamente as atribuições e características que determinamos hoje! O que for útil das conversas antigas de setembro, aproveitamos. Mas, em geral, as decisões de hoje devem se sobrepor." | §3, §9 |
+| 13 | A Anaïs tenta derrubar as diretrizes do dono? | "Sim, claro.": uma vez, ao ativar, dentro do teto | §4.4.7, §9 |
+| Teto | Metas de melhorar ativas ao mesmo tempo | Aceita a recomendação (1 por área, no máximo 3 na casa), "avaliar depois": calibração inicial, revista na primeira releitura trimestral | §4.4.4; rascunho M-07 |
+| 14 | A ordem dos filtros (aderência primeiro) | Sim. E a pergunta dele, que virou o caminho da tensão: "Eventualmente teriam casos que correriam o percurso 'todo' ao ponto de eventualmente sugerir reavaliação de uma clausula superior/anterior?" | §4.4.6; rascunho M-05 e M-20 |
+| 17 | A precificação vira regra | "blz, vamos ver" | rascunho M-14 |
+| 18 | Revisão trimestral com a Anaïs | ok | rascunho M-18 |
+| Pétrea | A pétrea como propriedade (`entrenched`), nas duas partes | "fique a vontade! A hora de modelar bem a coisa toda é agora! Sem dó!!!" | §3, §4.4; rascunho §0 |
+| 19 | Coffee Cola | "pode continuar em regime de exceção, por demanda, sem alterar nada na constituição. Tudo bem?": a Constituição não muda; exceção declarada, rotulada como decisão de marca, com a tensão com a P-12 no veredito | rascunho J-25 e M-20 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
 calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira e no §9.
 
-### 11.2 Novas, com o dono (do método do Conselho)
+### 11.2 Ainda com o dono
 
 | # | Pergunta | Opções | Recomendo |
 |---|---|---|---|
 | 12 | Quando **você mesmo** quiser rever um veredito já dado, o que o sistema faz? | **1.** Pede o fato novo por escrito e registra junto, sem impedir. **2.** Impede a revisão sem fato novo escrito. | **1**: a Cláusula do Fato Novo é sua; o sistema guarda a memória e não tira a palavra de quem decide. |
-| 13 | A Anaïs também tenta derrubar as diretrizes que **você** escreve? | **1.** Sim, uma vez, ao ativar: ela devolve a refutação e o filtro que poderia reprovar, dentro do teto de US$ 5. **2.** Só quando você pedir. | **1**: "toda avaliação deve ser capaz de dizer não" vale para todas as propostas, inclusive as do dono. |
-
-As mudanças de substância da reconstrução do Conselho (a nova ordem dos filtros, o Filtro 7 como
-rótulo, o Filtro dos 80, as regras novas de precificação, para-levar, ordem causal e cadência) se
-decidem nos lotes de aprovação do rascunho v1 (seção 6 dele), cláusula a cláusula.
+| 15 | O antigo Filtro 7 ("narrativa ≠ economia") vira rótulo com teto dentro do filtro financeiro? Hoje ele é o último filtro, mas a regra "reprovou, para ali" faz a proposta de marca morrer no financeiro antes de chegar a ele. | **1.** Vira rótulo: a decisão de marca passa no financeiro pelo teto (horas, dinheiro), não pelo retorno. **2.** Segue como sétimo filtro, e a regra da ordem ganha uma exceção para ele. | **1** (rascunho M-06): uma regra sem exceção é mais simples, e o rótulo obriga a dizer "isto é marca" com teto. |
+| 16 | O Filtro dos 80 ("isto ainda me dará prazer de fazer aos 70–80 anos?", da página do Kissaten) entra no filtro de operação humana como segunda pergunta? A primeira olha a equipe; esta olha o corpo do mestre, por décadas: passa o que só pede o olho dele ou um lote de vez em quando (o purin); reprova o que cobra corpo todo dia (o soft serve). | **1.** Entra no filtro 4, como segunda pergunta. **2.** Vira filtro próprio. **3.** Fica fora do método. | **1** (rascunho M-05): já era aplicado ali nos vereditos de julho; como filtro próprio repetiria a pergunta do 4. |
+| Nomes | P-11 ("Regra do Sotaque") e P-12 ("Lente da Despensa") ganham nomes melhores | As propostas estão com a coordenação | O `ref` não muda; o rascunho troca o nome quando ele escolher. |
+| 21 | Por onde você conversa com a Anaïs? | **1.** Chat dentro do Shopman, numa tela só sua no app do B.I., no celular, e a rodada da semana chega por notificação. **2.** CLI. **3.** Servidor MCP, para conversar com ela de dentro dos apps do Claude. | **1** (§9.1): reaproveita o login, o app e o Web Push que já existem, e o dado de estratégia não sai do sistema. A CLI entra só como bancada de teste; o MCP, como segundo canal, se você pedir. |
 
 ### 11.3 Números
 
@@ -860,10 +936,9 @@ fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 seman
 50% da venda de comissão, piloto ajustável, depois do contador. O nome do segundo princípio:
 Kaizen-first (seção 4.5).
 
-**Ainda com o dono:** o teto de metas de melhorar ativas ao mesmo tempo (seção 4.4.4; a
-coordenação recomendou 1 por área e no máximo 3 na casa) e a data da virada do horário (proposta:
-terça, 05/01/2027, seção 4.3.1). Fora destes e das decisões 12 e 13, não há decisão de desenho em
-aberto neste plano.
+O teto de metas de melhorar foi aprovado em 02/12 (seção 11.1). **Ainda com o dono:** a data da
+virada do horário (proposta: terça, 05/01/2027, seção 4.3.1). Fora dela e da seção 11.2, não há
+decisão de desenho em aberto neste plano.
 
 ## 12. Fontes
 

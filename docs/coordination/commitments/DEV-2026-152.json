@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-152",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "precisamos definir o padrão de interação com Anaïs... Chat? CLI inicialmente ou o que? Claro que ela em si deve ser agnóstica.",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "o dono escolhe o canal (decisão 21 do DIRETRIZES-NO-BI-PLANO, seção 11.2; recomendado: chat numa tela só dele no app do B.I., com a rodada por notificação push); a construção entra na F2b",
+  "estado": "ABERTO",
+  "prova": "-"
+}
