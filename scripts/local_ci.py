@@ -1057,16 +1057,19 @@ def cloud_evidence(head: str, tree: str) -> dict | None:
     `preflight-<head>`, JSON cuja árvore e nível batem. Sem rede ou sem run, ``None``."""
     import tempfile
     try:
+        # Sem ``--status success``: o filtro de status da API deixou de listar o run verde do commit (#3907,
+        # run 46917762165, 02/12/2026). O verde se escolhe pela ``conclusion`` que o próprio gh devolve.
         runs = json.loads(gh("run", "list", "-R", REPO_SLUG, "--workflow", "preflight-nuvem.yml",
-                             "--commit", head, "--status", "success", "--json", "databaseId", "--limit", "1"))
-        if not runs:
+                             "--commit", head, "--json", "databaseId,conclusion", "--limit", "5"))
+        green = next((run for run in runs if run.get("conclusion") == "success"), None)
+        if green is None:
             return None
         with tempfile.TemporaryDirectory() as tmp:
-            gh("run", "download", str(runs[0]["databaseId"]), "-R", REPO_SLUG, "-n", f"preflight-{head}", "-D", tmp)
+            gh("run", "download", str(green["databaseId"]), "-R", REPO_SLUG, "-n", f"preflight-{head}", "-D", tmp)
             for path in Path(tmp).rglob(f"{tree}.json"):
                 data = json.loads(path.read_text())
                 if data.get("tree") == tree:
-                    data["cloud_run"] = runs[0]["databaseId"]
+                    data["cloud_run"] = green["databaseId"]
                     return data
     except (subprocess.CalledProcessError, OSError, ValueError):
         return None
