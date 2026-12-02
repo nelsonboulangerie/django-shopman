@@ -1,8 +1,11 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
-> **Status: 📐 plano, sem código; decisões 1 a 11 RESPONDIDAS em 02/12/2026 (§11); 12 e 13 com o dono.**
+> **Status: 📐 plano, sem código; decisões 1 a 11 e os números das quatro diretrizes RESPONDIDOS em
+> 02/12/2026 (§11); 12, 13 e o teto de metas com o dono.** O rascunho v1 da Constituição da casa,
+> reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
-> com o método do Conselho Estratégico) e `DEV-2026-148` (os princípios do produto, seção 4.5). F0 + F1
+> com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5) e
+> `DEV-2026-150` (o horário novo, ter a sáb das 9h às 17h, seção 4.3.1). F0 + F1
 > aprovadas ("1 já"). Base auditada:
 > `origin/main @ fa0c53277` (02/12/2026). Irmão de [BI-DATA-FOUNDATION-PLAN](completed/BI-DATA-FOUNDATION-PLAN.md) e de
 > [BI-JEV-PILOT](BI-JEV-PILOT.md); liga ao `DEV-2026-067` (IA usada com juízo e com conta).
@@ -37,6 +40,12 @@
    atrás... Tinha uma bela discussão a respeito!!! Tem algo de lá que enriqueceria a questão da
    Constituição aqui??? Veja com atenção, recupere princípios e referências usadas à época, etc.
    É sério, e deve ser muito bem feito desde o princípio!"
+7. Sobre reconstruir o Conselho: "Aproveite para aprimorar tudo que tinhamos desenvolvido à época!
+   Desconstrua tudo sem dó, para reconstruir melhor! A melhor hora é agora! Simples, robusto e
+   elegante!!! 'Constituição > Princípio > Método > Jurisprudência' parece interessante como
+   estrutura..."
+8. Sobre o horário: "ja em janeiro deveremos alterar os horarios da loja para ter-sáb das 9h às
+   17h ok! Isso afeta as regras!"
 
 O primeiro caso de uso são as quatro diretrizes de 2027 (Notion, "Diretrizes 2027", versão 1 de
 02/12/2026): **Almoço rápido**, **Folhado infinito**, **Tesouro esquecido** e **Sal da terra**.
@@ -137,7 +146,7 @@ campo em `packages/`). É dado de loja editado no Admin/Unfold, não `settings` 
 | `area` | as audiências do `OperatorAlert` (`production`, `orders`, `finance`, `operations`) | O setor dono da meta (vazio na casa). |
 | `assignee` | FK `User`, só em `person` | De quem é a meta individual. Quem a vê: a pessoa, o gerente da loja dela e o dono (decisão 5, §8). |
 | `owner` | FK `User` | Quem responde pela diretriz e faz a revisão. |
-| `window` | JSON | Dias da semana e horário em que a meta vale (`{"weekdays": [1..6], "from": "11:00", "to": "14:00"}`). |
+| `window` | JSON | Quando a meta vale, **relativo ao calendário vivo** (seção 4.3.1): os dias abertos da `Shop.opening_hours` e, no dia, hora fixa só quando a regra é fixa (`"from": "11:00"`) ou âncora no expediente (`{"anchor": "close", "offset_minutes": -60}`). Nunca dia da semana nem hora de expediente gravados na diretriz. |
 | `collection_refs`, `skus`, `channel_refs` | listas de ref | O recorte de produto e de canal. Reusa as coleções do offerman (`folhados`, `salgados` já existem na taxonomia do Cardápio 2027; a do almoço nasce como coleção). |
 | `indicator` | JSON | Qual leitura do B.I. mede a meta (§5): `{"metric": "unavailable_minutes", "per": "day"}`. Vocabulário fechado, validado pela mesma gramática do explorador. |
 | `target_comparator`, `target_value`, `target_unit` | texto, decimal, texto | O número: "≤ 0 minutos", "≥ 3 opções", "≥ 40 almoços". **Unidade em dinheiro (ou indicador da família de dinheiro) torna a diretriz, a leitura e o cartão só do dono, sem exceção** (decisão 6): a regra é derivada do indicador, não um campo que alguém possa desmarcar. |
@@ -169,15 +178,67 @@ leitura manual do dia, com quem registrou.
 
 ### 4.3 As quatro diretrizes de 2027 modeladas
 
+Números aprovados pelo dono em 02/12/2026 (relayados pela coordenação). Toda hora abaixo que
+depende do expediente é **relativa ao calendário vivo** (seção 4.3.1), nunca hora fixa.
+
 | Diretriz | Nível | Tipo | Meta | Medidas (as com número viram filhas) |
 |---|---|---|---|---|
-| **Almoço rápido** | casa | melhorar | almoços por dia, 11h a 14h, seg a sáb: linha de base ~30 (fev–jun 2026, medido) → +10 até a data que o dono fixar | cardápio curto (coleção `almoco`); aviso diário ~10h30 no App Mkt; **serviço em até 10 min** (filha) |
-| ↳ Serviço do almoço | área `production` | manter | mediana do pedido ao pronto ≤ 10 min na janela, itens da coleção `almoco` | o almoço cabe em uma pessoa (Filtro 4 do Conselho) |
-| **Folhado infinito** | casa | manter | 0 minuto de vitrine vazia por item da coleção `folhados`, da abertura ao horário de corte | "quando restarem 3, asse 6", calibrado por item (nudge da filha) |
-| ↳ Reposição do folhado | área `production` | manter | mesma meta, por item | nudge: `{"at_most": 3, "bake": 6, "until": "16:00"}` com exceção por SKU |
-| **Sal da terra** | casa | manter | ≥ N opções salgadas à venda em cada hora do expediente (N a fixar) | aumentar a oferta primeiro; depois calibrar pelo B.I. |
+| **Almoço rápido** | casa | melhorar, em dois passos curtos | vendas por dia na janela 11h a 14h, nos dias abertos: linha de base **~30 por dia, 7 delas no salão** (fev–jun 2026, Yooga, medido). **Passo 1: +5 por dia até 31/01/2027. Passo 2: +10 por dia até 31/03/2027.** O passo 2 nasce como versão seguinte do passo 1, com a calibração do passo 1 registrada. | cardápio curto (coleção `almoco`); aviso diário ~10h30 no App Mkt; **serviço em até 10 min** (filha) |
+| ↳ Serviço do almoço | área `production` | manter | do pedido ao pronto **≤ 10 min em 9 de cada 10 pedidos** (percentil 90) na janela, itens da coleção `almoco`, pelo KDS | o almoço cabe em uma pessoa (Filtro 4) |
+| **Folhado infinito** | casa | manter | 0 minuto de vitrine vazia por item da coleção `folhados`, da abertura até a **última fornada = fechamento − 1h30** | "quando restarem 3, asse 6" (nudge da filha). **Revisão em 4 semanas pela sobra medida** (`leftover`). |
+| ↳ Reposição do folhado | área `production` | manter | mesma meta, por item | nudge: `{"at_most": 3, "bake": 6, "until": {"anchor": "close", "offset_minutes": -90}}`, com exceção por SKU |
+| **Sal da terra** | casa | manter | **≥ 3 opções salgadas à venda da abertura até fechamento − 1h, sempre com o Hot Dog Vienna e ao menos um folhado salgado** entre elas; medido por `ShelfOutage` | aumentar a oferta primeiro. **Em 4 semanas o B.I. revê o número por horário.** |
 | ↳ Salgados de volta | casa | melhorar | faturamento de salgados por mês contra o mesmo mês de 2025 (ago–nov: R$ 136 mil em 2025, R$ 86 mil em 2026, medido no Yooga) | só o dono vê (é dinheiro; regra do Gerente) |
-| **Tesouro esquecido** | casa | melhorar | sobra final do dia (`leftover`) em unidades e em R$; % do que saiu na rota que foi vendido | rota pela lista do WhatsApp; preço = custo direto ÷ (1 − comissão). **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa |
+| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | sobra final do dia (`leftover`) em unidades e em R$; % do que saiu na rota que foi vendido | rota pela lista do WhatsApp. **Calibração declarada antes (palavras do dono):** "proponho preço 50%, e 50% da venda vira comissão para o Diofer, como piloto ajustavel". Preço da rota = 50% do balcão; comissão = 50% da venda da rota. **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
+
+**A conta do Tesouro esquecido, declarada antes de medir.** A casa recebe 50% do preço da rota,
+que é 50% do balcão: **recupera 25% do preço de balcão** de cada item vendido na rota. Só cobre o
+custo direto dos itens cujo custo é **até 25% do preço de balcão**; acima disso, cada unidade
+vendida na rota ainda dá prejuízo sobre o custo direto, embora menor que o do lixo (que é o custo
+inteiro). Os 25% são estimativa; o custo real por item vem das fichas técnicas (custo por SKU do
+Craftsman/Stockman), e a F1 mede, por item que sai na rota, o custo direto contra os 25%. A tela
+separa os itens em "cobre o custo" e "reduz a perda" e não chama de lucro o que é perda menor. Ser
+piloto ajustável quer dizer: os dois 50% são calibração gravada antes; mudá-los é versão nova da
+diretriz, com o motivo (seção 4.4.3), nunca edição silenciosa.
+
+#### 4.3.1 Horário relativo ao calendário vivo (`DEV-2026-150`)
+
+O horário da loja vai mudar: hoje é **seg a sáb, 9h às 18h**; a partir de janeiro, **ter a sáb, 9h
+às 17h**. Uma regra com hora fixa ("até as 16h") quebraria na virada e mentiria em feriado. Por
+isso nenhuma diretriz guarda hora do expediente: a `window` e o `nudge` se escrevem **relativos ao
+calendário vivo** (`Shop.opening_hours` + `closed_dates` + feriados, lidos pelo
+`business_calendar`), pela regra do dono de que dado dinâmico sai da fonte viva.
+
+| Regra | Escrita | Hoje (seg a sáb, 9h às 18h) | A partir da virada (ter a sáb, 9h às 17h) |
+|---|---|---|---|
+| Última fornada do folhado | fechamento − 1h30 | 16h30 | 15h30 |
+| Sal da terra vale até | fechamento − 1h | 17h | 16h |
+| Janela do almoço | 11h a 14h, fixa, porque cabe no expediente de qualquer jeito | 11h a 14h | 11h a 14h |
+| Dias medidos | os dias abertos do calendário | seg a sáb | ter a sáb: **a segunda some das medidas** |
+
+A `window` aceita âncora: `{"from": {"anchor": "open"}, "to": {"anchor": "close",
+"offset_minutes": -60}}`; hora fixa só quando a regra é de fato fixa (`"from": "11:00"`). Dia
+fechado no calendário não gera `GuidelineDay` (não é "sem medição", é dia que não existe para a
+meta), e a linha de base da meta compara só dias abertos. Uma janela relativa que, num dia de
+horário curto, termina antes de começar, não gera leitura naquele dia e o log diz por quê.
+
+**A data da virada.** Proponho **terça, 05/01/2027**: é a primeira terça do ano e deixa o sábado
+02/01 como último dia no horário velho. A virada é um gesto só, com três partes:
+
+1. **Trocar a grade da `Shop.opening_hours`** no Admin (segunda fechada; ter a sáb, 9h às 17h). A
+   loja online segue sozinha: o Storefront lê a grade (`storefront/presentation`, cabeçalho e
+   rodapé, o estado "aberto/fechado", a janela de retirada e o JSON-LD `openingHoursSpecification`
+   do site). As diretrizes seguem sozinhas pelas âncoras acima.
+2. **iFood: não segue sozinho hoje.** O código manda a grade para o iFood (`ifood_merchant.sync_store`,
+   disparado ao salvar o horário no Admin), mas atrás de `IFOOD_MERCHANT_SYNC` e do módulo Merchant,
+   que estava **não homologado** (403) no plano `IFOOD-MODULOS-OPCIONAIS-HOMOLOGACAO.md`
+   (`DEV-2026-044`); não conferi o estado de hoje do chamado. Enquanto não homologar, o horário do
+   iFood se troca à mão no Portal do Parceiro, no mesmo dia.
+3. **Google: não segue.** O Shopman só publica posts no Perfil da Empresa
+   (`marketing_delivery_google.py`, `localPosts`); o horário do perfil não é escrito pelo sistema.
+   O JSON-LD do site muda sozinho, mas o horário que aparece no Maps e na busca se troca à mão no
+   Perfil da Empresa, no mesmo dia. Escrever o horário do perfil pelo sistema seria frente nova
+   (a mesma API, outro recurso), fora deste plano.
 
 ### 4.4 A Constituição: o andar de cima (`DEV-2026-147`)
 
@@ -195,7 +256,11 @@ traduzido para dado; o conteúdo entra como carga inicial, cláusula a cláusula
 #### 4.4.1 Três títulos, como uma constituição de verdade
 
 O Conselho já tem a forma: um princípio que fica acima de tudo, um método que se aplica sempre do
-mesmo jeito e uma jurisprudência que se acumula. A Constituição da casa copia essa forma.
+mesmo jeito e uma jurisprudência que se acumula. A Constituição da casa copia essa forma, com o
+nome que o dono aprovou: **Constituição > Princípio > Método > Jurisprudência**. O conteúdo não é
+cópia: o rascunho v1 ([CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md))
+reconstrói o Conselho v0.5 parte por parte ("Desconstrua tudo sem dó, para reconstruir melhor!"),
+dizendo o que ficou, o que mudou, o que caiu e por quê.
 
 | Título | O que é | De onde vem a carga inicial | Muda como |
 |---|---|---|---|
@@ -328,7 +393,7 @@ carga agregada sobre a equipe": o mapa é aprovado como sistema, e a soma das re
 de caber na equipe real. Vale igual para o conjunto das diretrizes vigentes. Cada medida declara a
 carga estimada (`measures[].load_minutes_day`, por área); a tela de ativação mostra a soma por área
 contra a capacidade declarada; e a Constituição da casa traz uma cláusula tipada com o teto de
-metas de **melhorar** ativas ao mesmo tempo por área (o número é calibração do dono, seção 11.3).
+metas de **melhorar** ativas ao mesmo tempo por área (o número é calibração do dono, seção 11.3; recomendado: 1 por área, no máximo 3 na casa).
 Passar do teto exige encerrar outra ou rotular a exceção. Os minutos são estimativa até existir a
 tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela diz "estimado". A
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
@@ -405,7 +470,7 @@ vira comportamento da Anaïs (seção 9) e uma medida de saúde do próprio mét
 O Título II registra a **linha editorial** do Conselho, "predictive history + game theory, sem
 romantismo", e os mecanismos importados de fora, com o seu status: integração vertical seletiva
 (BYD: verticalizar só onde o mercado falha), **operação orientada a dados** (Luckin: o mix decidido
-por números antes do gosto; é a semente do BI-first, seção 4.5), passos curtos (小步快跑) e guanxi
+por números antes do gosto; é a semente do Kaizen-first, seção 4.5), passos curtos (小步快跑) e guanxi
 (dois ou três fornecedores-âncora). E o **rejeitado explicitamente**, como cláusulas
 `non_negotiable`: alavancagem para capacidade ("no Brasil-Selic é servidão voluntária"),
 escala-ou-morte e guerra de preço deflacionária ("incompatíveis com Shinise"). A Anaïs nunca
@@ -512,19 +577,22 @@ dela:
 
 Este plano é, ele mesmo, um caso dos dois: a diretriz serve a pessoa que está no chão de loja
 (omotenashi: o aviso certo na hora certa, sem constranger) e transforma cada venda, cada vitrine
-vazia e cada sobra em leitura que alimenta a próxima decisão (BI-first). A semente do segundo já
+vazia e cada sobra em leitura que alimenta a próxima decisão. A semente do segundo já
 estava no Conselho em julho: "operação orientada a dados (Luckin): mix decidido por números antes
 do gosto", marcada "em construção".
 
-O que fica para depois, e por quê:
+**O nome: Kaizen-first** (o dono, 02/12, respondendo ao "tem nome melhor?"): "BI é o motor e
+alimenta o sistema Kaizen, que no fim das contas, é o real objetivo. Além de casar com a ideia do
+Omotenashi". O B.I. não é o fim; é o motor da melhoria contínua, e as diretrizes deste plano são
+exatamente isso: a meta de melhorar que, cumprida, vira o padrão a manter (seção 2). Os dois
+princípios, então, são **Omotenashi-first** e **Kaizen-first**.
 
-- **O nome** do segundo princípio está com o dono ("tem nome melhor?"); a coordenação leva a
-  escolha a ele.
-- **Entrar no topo da Constituição da Suite** pede um ADR que declare a emenda constitucional (a
-  regra da própria `docs/constitution.md`), e entrar no `CLAUDE.md` §1 espera o nome. Nenhum dos
-  dois é editado neste plano.
-- **A revisão séria do sistema** contra os dois princípios (cada app e fluxo: serve a pessoa? o
-  que gera alimenta decisão, ou se perde?) é trabalho próprio: #3905.
+O que fica fora deste plano, e com quem:
+
+- **A emenda dos dois princípios no topo da Constituição da Suite** (um ADR que a declare, pela
+  regra da própria `docs/constitution.md`) e a revisão séria do sistema contra eles são da frente
+  "Omotenashi-first e Kaizen-first em todo o sistema", issue #3905. Este plano não as duplica e
+  não edita o `CLAUDE.md`.
 
 ## 5. Os indicadores que já existem no main (conferidos, um a um)
 
@@ -651,6 +719,11 @@ repositório; não as conferi).
 | "Acesso: tudo", inclusive o Notion inteiro | **substituído** | Ela lê só a camada de leitura do B.I., a Constituição da casa e as diretrizes (abaixo). |
 | Agentes como orquestração entre os apps ("o agente pensa" no lugar do código) | **fora** | Contraria a v2 (decisão no núcleo tipado; efeito por comando autorizado) e o ADR-001; a Anaïs propõe, quem decide é o dono e quem executa é o sistema. |
 
+**O embasamento do dono.** Na conversa com o dono, e só nela, a Anaïs usa também *O Almanaque de
+Naval Ravikant* (julgamento, conhecimento específico, alavancagem de código e de conteúdo, jogos
+longos com gente de longo prazo), que o dono pediu "mais para mim mesmo, pra Anais me ajudar".
+Nunca vira regra para a equipe nem aparece numa diretriz (rascunho v1, M-17).
+
 **O que ela lê.** A Constituição da casa vigente (seção 4.4), que é a instrução macro do que
 observar, com o mapa de necessidades e a jurisprudência; a camada de leitura do B.I. (agregados com unidade, nunca `Order` nem nome de cliente); as
 diretrizes e o histórico das revisões. Tudo de dentro do sistema (decisão 4: o sistema é a fonte,
@@ -768,12 +841,23 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 | 12 | Quando **você mesmo** quiser rever um veredito já dado, o que o sistema faz? | **1.** Pede o fato novo por escrito e registra junto, sem impedir. **2.** Impede a revisão sem fato novo escrito. | **1**: a Cláusula do Fato Novo é sua; o sistema guarda a memória e não tira a palavra de quem decide. |
 | 13 | A Anaïs também tenta derrubar as diretrizes que **você** escreve? | **1.** Sim, uma vez, ao ativar: ela devolve a refutação e o filtro que poderia reprovar, dentro do teto de US$ 5. **2.** Só quando você pedir. | **1**: "toda avaliação deve ser capaz de dizer não" vale para todas as propostas, inclusive as do dono. |
 
-### 11.3 Números ainda com o dono (fora do desenho)
+As mudanças de substância da reconstrução do Conselho (a nova ordem dos filtros, o Filtro 7 como
+rótulo, o Filtro dos 80, as regras novas de precificação, para-levar, ordem causal e cadência) se
+decidem nos lotes de aprovação do rascunho v1 (seção 6 dele), cláusula a cláusula.
 
-A meta de almoços e a data, o N de opções salgadas, o horário de corte do folhado, a comissão do
-Diofer e o teto de metas de melhorar ativas ao mesmo tempo por área (seção 4.4.4). Fora destes e
-das decisões 12 e 13, não há decisão de desenho em aberto neste plano. O nome do segundo princípio
-do produto (seção 4.5) é com a coordenação.
+### 11.3 Números
+
+**Aprovados em 02/12/2026** (aplicados na seção 4.3): Almoço rápido +5 por dia até 31/01/2027 e +10
+até 31/03/2027, preparo ≤ 10 min em 9 de cada 10; Sal da terra ≥ 3 opções salgadas até
+fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 semanas; Folhado infinito
+"restam 3, assa 6" até a última fornada, revisão em 4 semanas; Tesouro esquecido a 50% do preço,
+50% da venda de comissão, piloto ajustável, depois do contador. O nome do segundo princípio:
+Kaizen-first (seção 4.5).
+
+**Ainda com o dono:** o teto de metas de melhorar ativas ao mesmo tempo (seção 4.4.4; a
+coordenação recomendou 1 por área e no máximo 3 na casa) e a data da virada do horário (proposta:
+terça, 05/01/2027, seção 4.3.1). Fora destes e das decisões 12 e 13, não há decisão de desenho em
+aberto neste plano.
 
 ## 12. Fontes
 
