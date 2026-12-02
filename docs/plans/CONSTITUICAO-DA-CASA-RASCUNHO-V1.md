@@ -1,6 +1,10 @@
 # Constituição da casa, rascunho v1 (Nelson Boulangerie)
 
-> **Status: ✏️ rascunho para o dono aprovar cláusula a cláusula, em lotes (seção 6).**
+> **Status: ✏️ rascunho para o dono aprovar cláusula a cláusula, em lotes (seção 6).** Respostas
+> de 02/12/2026 já aplicadas: a pétrea como propriedade, a nova ordem dos filtros, a precificação
+> (M-14), a cadência trimestral (M-18), o teto de metas de melhorar (M-07), o caminho da tensão
+> (M-20) e a Coffee Cola (J-25). Em aberto com o dono: o Filtro 7 como rótulo, o Filtro dos 80, a
+> revisão de veredito pelo próprio dono e os nomes de P-11 e P-12 (seção 6).
 > Compromisso `DEV-2026-147`. Plano-mãe: [DIRETRIZES-NO-BI-PLANO](DIRETRIZES-NO-BI-PLANO.md), seção 4.4
 > (a forma das entidades `HouseClause`, `HouseNeed` e `HouseVerdict`).
 > Este arquivo é o **rascunho da carga inicial**, não a fonte: aprovada, a versão vira dado da loja
@@ -57,6 +61,11 @@ ou o que?"):
   cláusulas que aplicou.
 - **Fato novo** revisa **veredito**, nunca cláusula (M-10). Cláusula muda por versão ou por
   emenda.
+- **Tensão**: o caso que esbarra numa cláusula que os fatos põem em dúvida. Não se resolve
+  passando por cima da cláusula: registra-se, e o dono decide (M-20).
+
+O dono aprovou a pétrea como propriedade, nas duas partes, em 02/12/2026: "fique a vontade! A
+hora de modelar bem a coisa toda é agora! Sem dó!!!"
 
 **A forma de cada cláusula** (legível por pessoa e por IA; é a forma da `HouseClause` do plano):
 
@@ -271,6 +280,8 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 
 ### P-11 · A Regra do Sotaque · `value` · pétrea · `brand`, `catalog`, `marketing`, storefront, Concierge · Kissaten, novo
 
+- **Nome em revisão** (o dono, 02/12: "'Sotaque' também... quer dizer o que mesmo? Conseguimos
+  melhorar isso tudo?"). A coordenação levou propostas a ele; o `ref` P-11 não muda com o nome.
 - **Enunciado:** três leis. (1) O sotaque japonês e francês aparece no método, na intenção e na
   contenção, nunca no estereótipo de ingrediente. (2) A casa não entra em moda no auge: se todos
   fazem, deixou de ser distinção. (3) **Apenas ser, não falar que se é**: a casa não anuncia o
@@ -290,6 +301,9 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 
 ### P-12 · A Lente da Despensa, sem fitness · `value` · pétrea · `catalog`, `production`, `purchasing` · Conselho (emenda de 25/07), novo
 
+- **Nome em revisão** (o dono, 02/12: "'Lente' já é meio ruim como nome.. 'Lente da Despensa'
+  não comunica muito bem o conceito"). A coordenação levou propostas a ele; o `ref` P-12 não muda
+  com o nome.
 - **Enunciado:** comida gostosa primeiro, o mais natural possível, sem neura, sem terror
   alimentar e sem chatice fitness. O teste é a despensa: ingrediente que existe numa cozinha de
   verdade passa (leite, ovo, açúcar, manteiga, fruta, chá, sal); aditivo que só existe em fábrica
@@ -302,6 +316,8 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   que entrou porque "nada natural dava a cor").
 - **Cumpre:** a soda de laranja: fruta, açúcar, cenoura, especiaria.
 - **Viola:** caramelo classe IV (E150d) na Coffee Cola, declarado não conforme pelo próprio dono.
+  Ela segue só em regime de exceção, por demanda, com a tensão declarada no veredito (J-25, M-20):
+  a exceção não muda esta cláusula.
 - **Regra tipada:** candidata: uma lista de aditivos proibidos conferida contra os ingredientes das
   fichas técnicas (Craftsman), quando houver consumidor real.
 - **Por que assim:** o Conselho a adotou em 25/07 mas a deixou como "proposta: incremento para
@@ -350,6 +366,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 | M-17 | Embasamento: história, jogo, sem romantismo | `value` | Conselho (linha editorial) · mudou |
 | M-18 | Cadência de revisão | `decision_criterion` | Conselho §6 (backlog) · novo |
 | M-19 | A Bússola: bebida > lanche > pão | `decision_criterion` | Conselho §1 + Kissaten · mudou de lugar |
+| M-20 | O caminho da tensão | `decision_criterion` | Pergunta do dono (02/12) · novo |
 
 E um anexo que não é cláusula: os **instrumentos de medida** (seção 2.1), que o B.I. calcula e a
 Anaïs usa.
@@ -441,15 +458,30 @@ Anaïs usa.
   3. **Fazer ou comprar.** Internalizar só onde o insumo ou a capacidade define a qualidade
      percebida **e** o mercado não entrega (ou entrega mediocridade cara). Se existe fornecedor
      competente, comprar. "O mercado falha, ou eu só quero fazer?"
-  4. **Operação humana.** A equipe real (a que é sustentável contratar, treinar e reter) opera
-     isto sem herói? E: "isto ainda dará prazer de fazer aos 70 a 80 anos?" Construir só o que
-     não existe à venda.
+  4. **Operação humana.** Duas perguntas. (a) A equipe real (a que é sustentável contratar,
+     treinar e reter) opera isto sem herói? (b) **O Filtro dos 80:** "isto ainda me dará prazer de
+     fazer aos 70–80 anos?" (definição abaixo). Construir só o que não existe à venda.
   5. **Disciplina financeira.** Dívida total até 1× o faturamento mensal; serviço da dívida até
      15% da margem operacional (acima de 30% é cativo do credor); o retorno ou o prazo de
      retorno dentro do limiar da categoria (calibração, M-04). Uma decisão de marca passa aqui
      pelo teto (M-06), não pelo retorno.
   6. **Ponto único de falha e conformidade.** O que só uma pessoa domina está documentado?
      Equipamento próprio tem laudo antes de energizar?
+- **O Filtro dos 80, definido** (fonte: *Kissaten & a Casa de Chás*, Notion, 22 a 25/07/2026).
+  A marca se descreve como "operada por um mestre que quer estar atrás do balcão aos 80", e a
+  página propõe o filtro com essas palavras: "Isto ainda me dará prazer de fazer aos 70–80 anos?
+  Se não, é provavelmente industrial disfarçado de artesanal → sai." O teste prático vem da seção
+  *Nelson aos 80*, que divide o trabalho em quatro baldes: **A**, o time faz sob o padrão do dono
+  (pães, viennoiserie); **B**, o dono faz em lote, de vez em quando (mostarda, bacon, antepastos,
+  purin); **C**, monta-se na hora, leve (lanches, balcão doce); **D**, vende-se sozinho
+  (despensa, torneira). **Passa** o que põe o corpo do dono só como olho (A) ou como ato
+  ocasional de lote (B), e o resto em C ou D. **Reprova** o que cobra corpo todo dia. A pergunta
+  (a) olha a equipe; esta olha o mestre, por décadas. "Reduzir esforço não é economia nem
+  preguiça: é a única forma de um padrão alto sobreviver ao tempo" (a mesma página).
+  - Passa: o purin (lote frio, guarda dias, zero minuto no serviço); o kougelhopf (pão de forma,
+    sem laminação); a fatiadora (comprada, poupa o braço).
+  - Reprova: o soft serve (30 a 45 minutos de sanitização todo dia: "cobra corpo todo dia",
+    J-19); o cardápio de 166 itens correndo.
 - **Testes:** a resposta foi filtro por filtro, na ordem, e parou no primeiro "não"?
 - **Falha:** começar pelo filtro em que a proposta brilha; compensar uma reprovação com outra
   nota.
@@ -477,6 +509,8 @@ Anaïs usa.
   (d) **O Filtro dos 80 entrou no filtro 4**, como segunda pergunta. Ele já era usado ali nos
   vereditos de julho ("passa no Filtro dos 80"), mas a página do Kissaten deixou a promoção "a
   avaliar". É o dono quem decide (lote 3).
+- **Aprovado em 02/12/2026:** a nova ordem, com a aderência primeiro (decisão 14 do plano). Seguem
+  com o dono (a) e (d): o Filtro 7 como rótulo e o Filtro dos 80 dentro do filtro 4.
 
 ### M-06 · Decisão de marca: rótulo e teto · `decision_criterion` · casa inteira · Conselho F7, mudou
 
@@ -505,9 +539,10 @@ Anaïs usa.
   rotação pela física (J-17).
 - **Viola:** ativar Almoço rápido, Folhado infinito, Sal da terra e Tesouro esquecido como metas de
   melhorar, todas na Produção, no mesmo mês.
-- **Regra tipada:** teto de metas de melhorar ativas ao mesmo tempo (recomendado à coordenação: 1
-  por área, no máximo 3 na casa; o número é do dono). A soma de `load_minutes_day` por área
-  aparece na ativação (estimada até existir a tabela SKU × minutos).
+- **Regra tipada:** teto de metas de melhorar ativas ao mesmo tempo: **1 por área, no máximo 3 na
+  casa**. É a calibração inicial, aprovada pelo dono em 02/12/2026 ("avaliar depois"), e se revê
+  na primeira releitura trimestral (M-18) com a carga medida. A soma de `load_minutes_day` por
+  área aparece na ativação (estimada até existir a tabela SKU × minutos).
 - **Por que assim:** no Conselho era uma nota de escopo, nascida em 17/07 de um furo real ("nada
   auditava a carga agregada"). Uma regra que já evitou um erro não pode morar em nota de rodapé.
 
@@ -627,7 +662,8 @@ Anaïs usa.
 - **Por que assim:** o backlog do Conselho dizia "princípios de precificação: o framework não os
   contempla". Eles existiam, espalhados em três vereditos (sodas, seis heróis, casting dos
   individuais). Juntá-los é reconstruir com o que já foi decidido, sem inventar. O dono aprova se
-  viram regra (lote 5).
+  viram regra (lote 5). **Aprovado em 02/12/2026** ("blz, vamos ver"): vira regra, e a primeira
+  releitura trimestral (M-18) confere se ela decidiu bem.
 
 ### M-15 · O para-levar se desenha antes · `decision_criterion` · `catalog` · Conselho (J-22), novo
 
@@ -697,7 +733,8 @@ Anaïs usa.
 - **Viola:** um veredito com "falsificável por: 3 semanas" que ninguém conferiu em 3 meses.
 - **Regra tipada:** a releitura gera um lembrete pelo bus do `OperatorAlert`, só ao dono.
 - **Por que assim:** era item aberto do backlog do Conselho ("o mapa é relido em ritmo definido,
-  não ad hoc"). A estação é proposta minha; o ritmo é do dono (lote 5).
+  não ad hoc"). **Aprovado em 02/12/2026:** trimestral, numa sessão do dono com a Anaïs. A
+  releitura também traz as tensões abertas (M-20).
 
 ### M-19 · A Bússola: bebida > lanche > pão · `decision_criterion` · `catalog`, `production`, `pricing` · Conselho §1 + Kissaten, mudou de lugar
 
@@ -716,6 +753,50 @@ Anaïs usa.
   chama de "princípio-mestre do novo cardápio"; mas o que ela faz é ordenar decisões (o que se
   projeta, se precifica e recebe tempo primeiro), e critério de decisão mora no Método. A
   identidade que ela protege (o pão como âncora) segue no Princípio (P-05, P-06).
+
+### M-20 · O caminho da tensão · `decision_criterion` · toda a Constituição · pergunta do dono (02/12), novo
+
+- **Enunciado:** quando um caso atravessa o método e esbarra numa cláusula que os fatos põem em
+  dúvida, ninguém passa por cima da cláusula: a **tensão se registra, e o dono decide**. Há quatro
+  saídas, e só o dono escolhe entre elas.
+  1. **Versão nova**, se a cláusula é comum. A Anaïs propõe a redação nova em rascunho, com o
+     caso que a motivou.
+  2. **Emenda declarada**, se a cláusula é pétrea. A Anaïs não propõe a mudança; só aponta a
+     tensão e os fatos.
+  3. **Exceção declarada**, com a cláusula intacta. O veredito diz o que fica de fora da regra,
+     até onde (rotulado como decisão de marca, com teto, M-06), e cita a cláusula em tensão.
+     Exceção não é precedente: uma proposta que a cita para abrir outra não passa na
+     conferência.
+  4. **O caso se ajusta**: muda a execução para caber na cláusula, ou sai pelo Rito (M-09).
+- **Toda tensão aberta volta** na releitura trimestral (M-18) até ter uma das quatro saídas.
+- **Testes:**
+  - Qual cláusula está em tensão, e qual fato a põe em dúvida?
+  - É comum ou pétrea?
+  - A exceção tem limite escrito?
+- **Falha:**
+  - A exceção silenciosa: o item fica, ninguém escreve por quê, e a cláusula perde força sem que
+    ninguém a tenha mudado.
+  - O lado oposto: reescrever a cláusula para caber um caso só.
+- **Cumpre:** a Coffee Cola (J-25). Ela leva caramelo classe IV (E150d), e a P-12, que é pétrea,
+  reprova aditivo de fábrica. O dono decidiu: "pode continuar em regime de exceção, por demanda,
+  sem alterar nada na constituição". É a saída 3: a P-12 fica intacta; a Coffee Cola fica fora
+  dela, só por demanda, rotulada como decisão de marca, e a tensão volta a cada releitura.
+  - Caminho para fechar a tensão, quando o dono quiser: o caramelo feito na casa. Caramelizar é
+    processo de cozinha, e a própria P-12 o declara natural; é a saída 4.
+- **Viola:**
+  - Manter a Coffee Cola sem registro.
+  - Ou propor "abrir uma exceção de aditivo para bebidas autorais" citando a Coffee Cola como
+    precedente.
+- **Regra tipada:** o veredito tem `tensions` (as cláusulas em tensão, cada uma com a saída
+  escolhida); a conferência recusa proposta que cita uma exceção como precedente; a releitura
+  lista as tensões abertas.
+- **Por que assim:** a pergunta do dono, 02/12: "Eventualmente teriam casos que correriam o
+  percurso 'todo' ao ponto de eventualmente sugerir reavaliação de uma clausula
+  superior/anterior?" Sim. Sem um caminho escrito, sobram dois erros: a cláusula que ninguém
+  questiona, mesmo quando os fatos mudaram (dogma), e a cláusula que cede, caso a caso, sem
+  ninguém a mudar (erosão). O caminho mantém o que M-10 já diz (fato novo revisa veredito, não
+  cláusula) e dá ao fato que põe uma cláusula em dúvida um lugar para ir: a tensão, e dela a
+  versão, a emenda, a exceção ou o ajuste.
 
 ### 2.1 Anexo: os instrumentos de medida (não são cláusulas)
 
@@ -751,7 +832,7 @@ que o dono confere neste lote: vigente, cumprido, superado (por qual) ou parado.
 | J-02 | 07/2026 | Equipamentos próprios (Síntese Shokunin) | Aprovados com condições (documentação, laudo, só o que não existe à venda) | Mercado ausente; moat físico | – | M-05 (3), P-07 | vigente |
 | J-03 | 07/2026 | Identidade Sonora | Aprovada como marca, com teto; receita reprovada como justificativa | Narrativa ≠ economia | Clareza no litígio sobre IA musical (publicação congelada) | M-06 | vigente |
 | J-04 | 17/07 | Enxugamento do mix | "Maximizar necessidades por item"; "parece rede" reprovado como critério | Julgava rótulo, não execução | – | M-02, M-03 | vigente (virou M-02) |
-| J-05 | 17/07 | Coffee Cola | Aprovada como assinatura autoral | Caso BYD aplicado a bebida; origem do Fato Novo | – | P-09, M-10 | **a conferir**: produção esporádica (J-17) e E150d não conforme (P-12); o dono se inclina a descontinuar |
+| J-05 | 17/07 | Coffee Cola | Aprovada como assinatura autoral | Caso BYD aplicado a bebida; origem do Fato Novo | – | P-09, M-10 | revisto pelo J-25 (02/12/2026) |
 | J-06 | 17/07 | Queijo quente | Mantido; croque sem presunto rejeitado | Anti-rótulo; Teste da Ausência passa | – | P-09, M-03 | vigente |
 | J-07 | 17/07 | Catálogo de pães 40 → ~28–30 | Colapso de formato e rotação em vaga fixa | Redundância real | Testes da Ausência no balcão | M-02, M-07 | **parcial**: os cinco Testes da Ausência no balcão estavam pendentes |
 | J-08 | 17/07 | Princípio da equipe real | Emenda ao Filtro 4 + capacidade agregada | Nada auditava a carga agregada | – | M-07, M-05 (4) | cumprido (M-07) |
@@ -771,6 +852,7 @@ que o dono confere neste lote: vigente, cumprido, superado (por qual) ou parado.
 | J-22 | 24/07 | Regra do para-levar | Lei da casa | Delivery estagnado; costura aparente | – | M-15 | cumprido (virou M-15) |
 | J-23 | 17/08 | Corte das bebidas prontas | Corte total reprovado; corte estreito com condições, rotulado como marca | Lente da Despensa; o delivery reprova o corte total | Soda da casa com formato para levar | P-12, M-06, M-15 | vigente |
 | J-24 | 10/10 | Servidor local | Reprovado; viável só como "balcão que não para" | Fazer ou comprar: o mercado entrega link e nobreak | Fibra e 4G caindo juntos, com failover | M-05 (3), M-11 | vigente |
+| J-25 | 02/12/2026 | Coffee Cola (revisa o J-05) | Mantida em regime de exceção, por demanda, rotulada como decisão de marca (teto: só sob pedido, sem lote programado); a Constituição não muda | Fato novo: produção esporádica (J-17) e o E150d, não conforme à P-12. Tensão declarada com a P-12, que é pétrea; saída 3 de M-20 | O caramelo feito na casa no lugar do E150d (fecha a tensão), ou a demanda sumir (Rito, M-09) | P-12, M-06, M-10, M-20 | vigente, com a tensão aberta |
 
 **Uma nota que é dever do método (M-01) dizer, sobre J-10 e o horário novo.** O Mapa de Decisões
 da Reestruturação (13/08) pôs condições à "virada única" (fechar a segunda e cortar a última hora
@@ -797,8 +879,8 @@ do Yooga (até 20/07) e é a primeira pergunta que a Anaïs, ou o B.I. antes del
 | Curadoria da baunilha | Segue aberto, operacional (J-19) |
 | Tarte au fromage blanc (Käskueche) | Segue aberto, diligência própria |
 | Promover a Regra do para-levar | Feito: M-15 |
-| Princípios de precificação | Feito como rascunho: M-14 (o dono aprova) |
-| Cadência de revisão do mapa | Feito como rascunho: M-18 (o ritmo é do dono) |
+| Princípios de precificação | Feito: M-14 (aprovado em 02/12/2026) |
+| Cadência de revisão do mapa | Feito: M-18, trimestral (aprovado em 02/12/2026) |
 | Thresholds de ROI/payback por categoria | Vira calibração do filtro 5 (M-05); a Anaïs propõe os números pelos dados, o dono fixa |
 | Métrica padrão de densidade com baseline | Instrumento (seção 2.1); linha de base na F0 |
 | Contratos-âncora (guanxi) no Buyman | Segue aberto (M-17 diz onde o guanxi mora) |
@@ -818,7 +900,7 @@ do Yooga (até 20/07) e é a primeira pergunta que a Anaïs, ou o B.I. antes del
 | "Franco-nipo-brasileira" repetida no Filtro 3 | O filtro agora lê o Princípio inteiro (M-05). |
 | Excepcionalidade e Legitimidade dentro do Mapa | Subiram para o Princípio (P-08, P-09); o Mapa só as cita. |
 | O Filtro 7 como filtro | Virou rótulo dentro do filtro financeiro (M-06); como filtro, contradizia a regra da ordem. |
-| O "Filtro dos 80" como filtro próprio | Entra como segunda pergunta do filtro de operação humana (M-05, 4), onde já era usado; o dono decide (lote 3). |
+| O "Filtro dos 80" como filtro próprio | Entra como segunda pergunta do filtro de operação humana (M-05, 4), onde já era usado, agora com a definição e a fonte (o Kissaten); o dono decide (lote 3). |
 | "Alavancagem" como nome | Virou "dívida para ganhar capacidade" (M-12, M-16). |
 | Técnica de cozinha nos vereditos (fórmulas, temperaturas, "gordura é o veículo do aroma") | É conhecimento de ofício, valioso, mas não decide estratégia: fica na ficha técnica (Craftsman) e na jurisprudência como registro, não como cláusula. |
 
@@ -831,11 +913,11 @@ hoje.
 | Lote | Cláusulas | O que ele decide de fato |
 |---|---|---|
 | **1. O princípio reitor** | P-01 a P-04 | Se a redação dos três (e do omotenashi da casa) é a dele. Quase igual ao Conselho. |
-| **2. A identidade** | P-05 a P-13 | A redação da tríade (P-10: "franco-nipo-brasileira" e/ou a tríade com a Alsácia); quais entram como **pétreas** (proposta: P-08, P-09, P-11 e P-12). |
-| **3. O núcleo do método** | M-01 a M-07 | **A nova ordem dos filtros** (aderência primeiro, gargalo antes de fazer ou comprar); **o Filtro 7 virando rótulo**; **o Filtro dos 80** dentro do filtro 4. São as três mudanças de substância. E quais do Método são pétreas (proposta: M-01, M-04, M-10). |
+| **2. A identidade** | P-05 a P-13 | A redação da tríade (P-10: "franco-nipo-brasileira" e/ou a tríade com a Alsácia); quais entram como **pétreas** (proposta: P-08, P-09, P-11 e P-12; a pétrea como propriedade já está aprovada); **os nomes novos de P-11 e P-12** (pedido do dono, propostas com ele). |
+| **3. O núcleo do método** | M-01 a M-07 | ✅ **A nova ordem dos filtros** e ✅ o **teto de metas de melhorar** (1 por área, no máximo 3; calibração inicial), aprovados em 02/12. Faltam **o Filtro 7 virando rótulo** e **o Filtro dos 80** dentro do filtro 4, e quais do Método são pétreas (proposta: M-01, M-04, M-10). |
 | **4. O mapa de necessidades** | o conteúdo de `HouseNeed` | A lista de pessoa + momento + papel, que a engenharia monta do Cardápio 2027 (o rascunho das quatro diretrizes está no plano, seção 4.4.2). |
-| **5. As regras novas** | M-08 a M-19 | **Precificação** (M-14), **para-levar** (M-15), **a causa antes da consequência** (M-13), **a cadência** (M-18, o ritmo) e o **Naval como embasamento só dele** (M-17). |
-| **6. A jurisprudência** | J-01 a J-24 | O estado de hoje dos marcados "a conferir" (J-05 Coffee Cola, J-07, J-12, J-14) e a nota sobre J-10 e o horário novo. |
+| **5. As regras novas** | M-08 a M-20 | ✅ **Precificação** (M-14) e ✅ **a cadência trimestral** (M-18), aprovadas em 02/12. Faltam **para-levar** (M-15), **a causa antes da consequência** (M-13), o **Naval como embasamento só dele** (M-17) e a redação do **caminho da tensão** (M-20), que responde à pergunta dele. |
+| **6. A jurisprudência** | J-01 a J-25 | O estado de hoje dos marcados "a conferir" (J-07, J-12, J-14) e a nota sobre J-10 e o horário novo. A Coffee Cola já está decidida (J-25). |
 
 ## 7. Fontes
 
