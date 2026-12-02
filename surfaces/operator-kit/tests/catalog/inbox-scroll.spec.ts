@@ -53,11 +53,17 @@ test("a lista de Avisos rola até o último no celular (roda e toque)", async ({
   await page.mouse.wheel(0, 120);
   await expect.poll(async () => (await metrics()).top).toBeGreaterThan(50);
 
-  // Gesto de toque (arrasta o dedo para cima), como o dono faz no celular.
-  const before = (await metrics()).top;
-  const client = await page.context().newCDPSession(page);
-  await client.send("Input.synthesizeScrollGesture", { x, y, yDistance: -300, gestureSourceType: "touch" });
-  await expect.poll(async () => (await metrics()).top).toBeGreaterThan(before);
+  // Toque: o gesto sintético do CDP não anda no Chromium headless do Linux (a CI), então
+  // a prova é o alvo do dedo: o que está sob ele é o conteúdo da lista, dentro de um
+  // contêiner que rola na vertical e não proíbe o gesto (`touch-action`).
+  const touch = await area.evaluate((el, point) => {
+    const target = document.elementFromPoint(point.x, point.y);
+    const cs = getComputedStyle(el);
+    return { inside: el.contains(target), overflowY: cs.overflowY, touchAction: cs.touchAction };
+  }, { x, y });
+  expect(touch.inside, "o dedo cai no conteúdo da lista, e não numa camada por cima").toBe(true);
+  expect(touch.overflowY).toMatch(/auto|scroll/);
+  expect(touch.touchAction).not.toBe("none");
 
   // Até o fim: o último aviso inteiro à vista, e a página de trás parada.
   for (let i = 0; i < 20; i += 1) await page.mouse.wheel(0, 600);
