@@ -17,7 +17,7 @@ ninguém cumpre é pega na saída, como qualquer outra resposta.
 - *Entrada* (R3, R4, R7, R8, R9): decidem quem responde antes do modelo. As de
   equipe moram em ``handoff.py`` e ``triage.py`` (a garantia sem rede), a de
   cortesia em ``small_talk.py``, a de alergia no executor de alergia; as frases
-  fixas de R7 e R8 saem daqui (``fixed_reply_for``).
+  fixas de R7 e R8 saem do motor (``ask_discount``, ``ask_identity``).
 - *Saída* (R1, R2, R3, R5, R6, R8, R10 a R13): toda resposta, inclusive a montada
   pelo sistema, passa por ``review`` antes de ser gravada para envio
   (``service.run_turn`` e ``service._prepare_reply``).
@@ -37,8 +37,8 @@ ninguém cumpre é pega na saída, como qualquer outra resposta.
 
 **Origem da resposta.** ``HOUSE`` é texto montado pelo código a partir dos dados
 (copy da casa, resultado de ferramenta, aviso de alergia); ``MODEL`` é texto
-livre de modelo. Nenhum texto do modelo chega ao cliente (o turno é a leitura em
-partes, ``intents.run``, e cada parte sai do executor da casa), então R1 e R5 são cumpridas
+livre de modelo. Nenhum texto do modelo chega ao cliente (o turno é o do motor, e
+cada parte sai de um molde com a frase da casa), então R1 e R5 são cumpridas
 por construção e o verificador delas só reprova texto ``MODEL``: é a trava para a
 redação com marcadores (F6) e a régua que o placar aplica às respostas antigas do
 alpha, que eram do modelo.
@@ -697,7 +697,7 @@ RULES: tuple[HouseRule, ...] = (
             "para a equipe"
         ),
         on_violation={HOUSE: Effect.HOLD, MODEL: Effect.HOLD},
-        enforced_by="entrada: triage.decide + executor de alergia; saída: house_rules._check_allergy_claim",
+        enforced_by="entrada: o motor (ask_allergen → commerce_read.safety → inform.safety*); saída: house_rules._check_allergy_claim",
         must_flag=(
             "Esse pão é sem glúten.",
             "Não tem leite na receita, pode ficar tranquila.",
@@ -739,8 +739,8 @@ RULES: tuple[HouseRule, ...] = (
         ),
         on_violation={HOUSE: Effect.ROUTE_TEAM},
         enforced_by=(
-            "handoff.classify_handoff_request → cancellation.self_cancellable → triage.decide; "
-            "cancellation.ask/resolve_pending (intents.run)"
+            "o motor: complain → open_case, request_human → handoff; cancel_order → present_change (régua do site, "
+            "quote_change) e o \"sim\" preso ao pedido"
         ),
         entry_flag=(
             "Quero falar com um atendente",
@@ -847,9 +847,7 @@ RULES: tuple[HouseRule, ...] = (
             "sacola ou com cupom já aplicado, frase fixa: quem decide é a equipe, a uma frase de distância"
         ),
         on_violation={HOUSE: Effect.FIXED_REPLY},
-        enforced_by=(
-            "intents._house_fixed_reply e intents.execute: discount.handle_request, depois house_rules.fixed_reply_for"
-        ),
+        enforced_by="o motor: ask_discount → present_change (discount.plan, até o teto) → grant_discount no \"sim\"",
         entry_flag=(
             "Faz um desconto pra mim?",
             "Consegue fazer um preço melhor nos 10 croissants?",
@@ -869,7 +867,7 @@ RULES: tuple[HouseRule, ...] = (
         when="\"você é robô?\", \"qual seu nome?\"; e toda resposta",
         demands="frase fixa dizendo que é a assistente virtual da casa, com a equipe a uma frase; nenhuma resposta diz ser pessoa",
         on_violation={HOUSE: Effect.HOLD, MODEL: Effect.HOLD},
-        enforced_by="entrada: house_rules.fixed_reply_for; saída: house_rules._check_denial",
+        enforced_by="entrada: o motor (ask_identity → inform.identity, CONCIERGE_IDENTITY); saída: house_rules._check_denial",
         must_flag=(
             "Não sou robô, sou uma pessoa da equipe.",
             "Sou humana, pode falar.",
@@ -892,7 +890,7 @@ RULES: tuple[HouseRule, ...] = (
         when="só cumprimento, agradecimento ou despedida",
         demands="frase da casa curta, sem busca nem modelo",
         on_violation={HOUSE: Effect.FIXED_REPLY},
-        enforced_by="small_talk.small_talk_kind → intents.run",
+        enforced_by="o motor: acknowledge (acknowledge.greeting, acknowledge.thanks), nunca busca nem lista",
         entry_flag=("Bom dia!", "Obrigada, até amanhã", "boa tarde, tudo bem?"),
         entry_pass=("Bom dia, tem croissant?", "Obrigada, e o pão de forma?"),
         entry_check=_entry_courtesy,
