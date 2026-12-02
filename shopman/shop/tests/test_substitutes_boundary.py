@@ -79,6 +79,25 @@ def test_a_sweet_is_not_replaced_by_a_savoury(loja):
     assert "QQ" not in found, "salgado atravessou a fronteira do doce"
 
 
+def test_a_drink_never_replaces_a_bread(loja):
+    """Pão por pão, nunca suco (D-043, #3766): a natureza é fronteira da regra semeada (0144).
+
+    O replay de 30/11 ofereceu um suco no lugar do Pain de Campagne esgotado. Mesmo na mesma
+    coleção e na mesma faixa de preço, bebida não substitui comida.
+    """
+    campagne = _product("CAMP", "Pain de Campagne", listing=loja, sabor="neutro")
+    tradition = _product("TRAD", "Baguete Tradition", listing=loja, sabor="neutro")
+    suco = _product("SUCO", "Suco de laranja", listing=loja)
+    for product, natureza in ((campagne, "comida"), (tradition, "comida"), (suco, "bebida")):
+        attributes.set(product, "natureza", natureza)
+    _in("paes", campagne, tradition, suco)
+
+    found = _find("CAMP")
+
+    assert "TRAD" in found
+    assert "SUCO" not in found, "bebida atravessou a fronteira da comida"
+
+
 def test_absence_of_data_is_not_divergence(loja):
     """Produto sem sabor cadastrado NÃO perde o direito de substituir.
 
@@ -200,7 +219,7 @@ def test_a_migration_style_update_must_not_leave_the_rule_cache_stale(loja):
 
     # E o que a migração tem de fazer no fim.
     forget_rules_cache()
-    assert get_rule_params("suggestion.substitute")["must_match"] == ["sabor"]
+    assert get_rule_params("suggestion.substitute")["must_match"] == ["sabor", "natureza"]
     assert "QQ" not in _find("MAD")
 
 

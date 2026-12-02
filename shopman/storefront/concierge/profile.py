@@ -44,7 +44,9 @@ ADJUDICATIONS_PER_TURN = 1
 # P07: o que a Nice faz hoje. ``verify_with_staff`` entra com o WP-05 da Concierge. ``wait`` é o aviso do prazo
 # vencido de um compromisso com a equipe (K22, ``Engine.tick``): sem ele, o aviso nunca saía (#3417).
 ENABLED_MOVES = ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification", "handoff",
-                 "wait")
+                 "wait", "recommend")
+# P27: uma iniciativa comercial não pedida por conversa (D-043, v2 4.1): a alternativa ao item indisponível.
+UNSOLICITED_PER_EPISODE = 1
 # P08: o pedido na conversa, em validação até o WP-14 da Concierge.
 ORDER_MOVES = ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
                "commit_order")
@@ -141,6 +143,9 @@ def values(config: Mapping[str, Any] | None = None, *, environment: str = "shado
         "commerce.discount_cap_percent": discount_cap_percent(str(config.get("channel_ref") or CHANNEL)),
         "commerce.cancel_order": "self_service_window",
         "commerce.amend_order": "addition_only",
+        # D-043: a alternativa ao indisponível, pelo motor de substitutos da loja (regra suggestion.substitute).
+        "commerce.recommend": "substitute_when_unavailable",
+        "commerce.unsolicited_initiatives_per_episode": UNSOLICITED_PER_EPISODE,
         "facts.sources": {"price": "offerman", "promise": "stockman", "order": "orderman",
                           "hours": "shop", "allergens": "concierge.allergens"},
         "staff.queue": {"queue": "operator_alert", "nominal_acceptance": True,
@@ -185,7 +190,7 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
     from django.utils import timezone
 
     measured = values(config, environment=environment)
-    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "cancel_order", "amend_order", "recommend")
+    moves = (*ENABLED_MOVES, *ORDER_MOVES, "grant_discount", "cancel_order", "amend_order")
     actions = {move: _action(move) for move in moves}
     # O fato do próprio cliente (pedido, endereço) pede o vínculo verificado, desligado no alpha.
     actions[PERSONAL_INFORM_RULE] = {"authority": "A1", "min_identity": {CHANNEL: "weak_verified"},
@@ -196,7 +201,7 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
         id=f"profile-nice-{environment}", tenant=tenant, environment=environment,
         trace_id=f"trace-profile-nice-{environment}", occurred_at=at, producer=PRODUCER,
         version=PROFILE_VERSION,
-        adapters={"commerce": ("search", "read_item", "promise", "quote"),
+        adapters={"commerce": ("search", "read_item", "promise", "quote", "substitutes"),
                   "channel": ("normalize", "send", "delivery_status", "request_handoff"),
                   # A porta de equipe da Nice (``staff_port.NiceStaff``): perguntar e encaminhar (``ask``), o
                   # compromisso (``open_or_update``) e a devolução (``return_conversation``). Sem elas, o motor não

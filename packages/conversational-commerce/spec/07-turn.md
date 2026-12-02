@@ -96,6 +96,20 @@ novo, como a mudança com termos no ar (`changed_under_offer`): o `present_terms
 condição ou apresenta os termos, sem o cliente repetir "pode fechar". Termos apresentados com a
 pergunta de confirmação tiram o fechamento pendente do ar.
 
+**"Tem X?" à venda pergunta quantos (D-046).** Quando a fala pergunta por um item só, ele está à venda
+e o sujeito tem carrinho, o `inform` confirma e pergunta a quantidade (`inform.item_available_ask`,
+`inform.item_available_from_ask`). O estado de diálogo guarda a pergunta por um turno
+(`item_quantity_question`: o item e a época), e o leitor a recebe como `PendingQuestion(kind="quantity")`.
+O `change_quantity` lido sem item no turno seguinte ("2") ganha o item da pergunta. Não é iniciativa
+comercial: é o passo seguinte do que o cliente pediu.
+
+**Indisponível oferece uma alternativa relevante (D-043).** Quando o item perguntado está indisponível e
+a porta declara `substitutes`, o motor confere a promessa da primeira alternativa que cabe hoje (nunca um
+item já perguntado na mesma fala) e deriva a necessidade `offer_substitute`, que só o `recommend` atende,
+sob a restrição de conselheiro. O substituto dito conta no limite do episódio
+(`unsolicited_initiatives`: a época e a contagem). Sem alternativa relevante, a resposta é só
+"indisponível".
+
 **A condição que se responde com sim ou não.** O movimento que cumpre uma condição pode declará-la
 respondível por sim ou não (`ANSWERS_CONDITIONS`; hoje `set_delivery_address` declara
 `delivery_address_saved`, "entregamos no endereço do cadastro?"). Quando o `present_terms` faz essa

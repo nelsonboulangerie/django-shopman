@@ -304,6 +304,18 @@ class FakeCommerceRead(FakeBase):
             if query.lower() in key or query.lower() in text.lower()
         )
 
+    def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
+        """Os itens da mesma função, à venda e com o que prometer hoje, na ordem do catálogo."""
+        if self._fault("substitutes") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "substitutos fora")
+        wanted = self.state.items.get(ref)
+        if wanted is None or wanted.function is None:
+            return ()
+        return tuple(ItemSummary(ref=item.ref, name=item.name, unit=item.unit, price=item.price)
+                     for item in self.state.items.values()
+                     if item.ref != ref and item.function == wanted.function and item.sellable
+                     and Decimal(item.on_hand) + Decimal(item.expected) > 0)
+
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         from conversational_commerce.contracts import Unavailable
 

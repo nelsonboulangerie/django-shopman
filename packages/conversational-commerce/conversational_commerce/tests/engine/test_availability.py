@@ -1,7 +1,8 @@
-"""'Tem X?': o motor responde a disponibilidade pela promessa de hoje, sem motivo e sem oferecer nada.
+"""'Tem X?': o motor responde a disponibilidade pela promessa de hoje, sem motivo.
 
 Cláusulas da v2 que isto prova: a consulta é movimento do catálogo (C1), a frase sai do fato que a decidiu
-(4.6), "não sei" nunca vira "indisponível" (C6) e indisponível não abre iniciativa comercial (4.1, 4.3).
+(4.6) e "não sei" nunca vira "indisponível" (C6). A alternativa ao indisponível é do ``recommend`` (D-043,
+``test_substitute.py``); aqui os itens de outra função não têm alternativa.
 """
 
 from __future__ import annotations
@@ -32,12 +33,12 @@ def test_available_item_says_name_and_price():
     assert result.text == "Item A is available today: XTS 4.50."
 
 
-def test_sold_out_item_is_unavailable_without_reason_or_offer():
+def test_sold_out_item_is_unavailable_without_reason():
     world = FakeWorld()
-    _set(world, "ITEM-A", on_hand="0", expected="0")
-    result = _ask(world, "do you have a?", "ITEM-A")
-    assert result.chosen_moves == ["inform"]  # nenhum recommend: indisponível não abre oferta
-    assert result.text == "Item A (XTS 4.50) is unavailable today."
+    _set(world, "ITEM-C", on_hand="0", expected="0")
+    result = _ask(world, "do you have c?", "ITEM-C")
+    assert result.chosen_moves == ["inform"]  # nada da mesma função à venda: só "indisponível"
+    assert result.text == "Item C (by weight) (XTS 39.90) is unavailable today."
 
 
 def test_item_out_of_the_menu_is_not_for_sale_and_promise_is_not_read():
@@ -66,9 +67,9 @@ def test_two_items_in_one_message_get_one_part_each():
 
 def test_the_same_item_asked_twice_is_said_once():
     world = FakeWorld()
-    _set(world, "ITEM-A", on_hand="0", expected="0")
-    result = _ask(world, "a? do you still have a?", "ITEM-A", "ITEM-A")
-    assert result.text == "Item A (XTS 4.50) is unavailable today."
+    _set(world, "ITEM-C", on_hand="0", expected="0")
+    result = _ask(world, "c? do you still have c?", "ITEM-C", "ITEM-C")
+    assert result.text == "Item C (by weight) (XTS 39.90) is unavailable today."
 
 
 def test_item_that_comes_out_later_today_says_from_what_hour():

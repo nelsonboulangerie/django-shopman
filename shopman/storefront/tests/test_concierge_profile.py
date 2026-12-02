@@ -4,8 +4,8 @@ O que estes testes seguram:
 
 - o perfil valida pelo contrato estrito do framework (``DeploymentProfile``), com as 21
   linhas do plano do adaptador, cada uma com dono, data e estado;
-- K39 no perfil real: linha ausente (P12, P13) ou fora de ``approved`` (P08) torna a ação
-  inelegível com o código da linha, e linha que perde o valor (P09 a P11) também;
+- K39 no perfil real: linha ausente (P12) ou fora de ``approved`` (P08) torna a ação
+  inelegível com o código da linha, e linha que perde o valor (P09 a P11, P13) também;
   ``inform_limitation`` e ``handoff`` seguem admissíveis;
 - o teto do desconto vem do ``ChannelConfig`` do canal da Concierge, nunca de constante;
 - nenhuma linha nova lê ``settings`` direto (ADR-042): os valores passam pelos acessores.
@@ -111,7 +111,6 @@ def test_the_live_mode_and_channel_are_measured_not_assumed(shop):
 
 @conformance("K39", scope="adapter")
 @pytest.mark.parametrize(("move", "line_id", "code"), [
-    ("recommend", "commerce.recommend", IneligibilityCode.PROFILE_LINE_ABSENT),  # P13 ausente
     ("present_terms", "commerce.order_in_conversation", IneligibilityCode.PROFILE_LINE_NOT_APPROVED),  # P08
     ("change_cart", "commerce.order_in_conversation", IneligibilityCode.PROFILE_LINE_NOT_APPROVED),
     ("set_fulfillment", "commerce.order_in_conversation", IneligibilityCode.PROFILE_LINE_NOT_APPROVED),
@@ -128,9 +127,11 @@ def test_k39_on_the_real_profile_lines_without_decision_keep_the_action_ineligib
 
 @pytest.mark.parametrize(("move", "line_id"), [("grant_discount", "commerce.discount_cap_percent"),
                                                ("cancel_order", "commerce.cancel_order"),
-                                               ("amend_order", "commerce.amend_order")])
-def test_k39_the_three_approved_mandates_fall_with_their_line(shop, move, line_id):
-    """P09 a P11 estão aprovadas (dono, 18/11); sem a linha, a ação cai com o código dela."""
+                                               ("amend_order", "commerce.amend_order"),
+                                               ("recommend", "commerce.recommend")])
+def test_k39_the_approved_mandates_fall_with_their_line(shop, move, line_id):
+    """P09 a P11 estão aprovadas (dono, 18/11) e P13 também (D-043, a alternativa ao indisponível); sem a linha, a
+    ação cai com o código dela."""
     built = _profile()
     assert read_line(built, line_id).usable
     evaluation = evaluate_move(move, _situation(), _without(built, line_id))

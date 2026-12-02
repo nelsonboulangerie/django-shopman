@@ -31,6 +31,7 @@ D040 = "2026-11-16T00:00:00.000000Z"  # D-040: leitura por Jev e DeepSeek, só t
 OBS0310 = "2026-10-03T00:00:00.000000Z"  # OBS0310-M, O e P: regras da casa e as três alçadas
 DECISION_1_AND_2 = "2026-11-18T00:00:00.000000Z"  # as três alçadas no framework; aceite pelo sino
 GRANT_DECIDED = "2026-11-23T00:00:00.000000Z"  # #3380: validade da concessão, decisão da coordenação
+D043 = "2026-11-30T00:00:00.000000Z"  # D-043: indisponível oferece UMA alternativa relevante
 
 #: Quanto tempo uma concessão vale entre a decisão e o efeito (``authority.grants.GRANT_VALIDITY_LINE``).
 #: Mecânica de autorização, não negócio: a coordenação decidiu 600 s, o valor do perfil de teste do pacote
@@ -87,8 +88,8 @@ LINES: tuple[LineState, ...] = (
               "OBS0310-P (#1450): order_edit do balcão, só aumento"),
     LineState("P12", "commerce.compensation", OWNER, "absent", None, "Q4",
               absent_reason="nenhuma alçada de compensação: só com pessoa"),
-    LineState("P13", "commerce.recommend", OWNER, "absent", None, "v2 15.5",
-              absent_reason="a recomendação não existe na Nice: a sombra calcula a candidata, nada sai"),
+    LineState("P13", "commerce.recommend", OWNER, "approved", D043,
+              "D-043: o item pedido indisponível ganha UMA alternativa relevante, da mesma função"),
     LineState("P14", "facts.sources", ENGINEERING, "approved", RECHECKED,
               "Offerman, Stockman, Orderman, Shop e concierge/allergens.py, lidos ao vivo"),
     LineState("P15", "staff.queue", OWNER, "approved", DECISION_1_AND_2,
@@ -116,8 +117,8 @@ LINES: tuple[LineState, ...] = (
               absent_reason="vale a retenção que o executor da casa declara (remote_mutations)"),
     LineState("P26", "commitment.escalation", OWNER, "absent", None, "auditoria de 23/11, #3419",
               absent_reason="o motor não escala prazo vencido até a porta de equipe da Nice existir (#3419)"),
-    LineState("P27", "commerce.unsolicited_initiatives_per_episode", OWNER, "absent", None, "auditoria de 23/11",
-              absent_reason="a recomendação não existe na Nice (P13): nenhuma iniciativa comercial"),
+    LineState("P27", "commerce.unsolicited_initiatives_per_episode", OWNER, "approved", D043,
+              "D-043 e v2 4.1: no máximo uma iniciativa não pedida por conversa"),
     LineState("P28", "commerce.discount_cap_minor", OWNER, "absent", None, "auditoria de 23/11",
               absent_reason="o teto da casa é percentual (P09), conferido no desconto da casa"),
     # O2 da reconstrução: o nome curto sem contexto na conversa é o padrão da casa. O valor é a marca do catálogo
