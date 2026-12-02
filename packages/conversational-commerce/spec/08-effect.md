@@ -210,7 +210,7 @@ pergunta no ar citam o MESMO documento.
 | `set_delivery_address` | A2 | executa: o endereço da entrega, lido pelo executor no texto original (`address_by_reference`); só a referência viaja; sobe a versão do carrinho |
 | `set_fulfillment` | A2 | executa: o recebimento (dia, retirada ou entrega, hora) dito em forma absoluta, evento com identidade estável, reversível |
 | `commit_order` | A3 | executa: só o "sim" que responde à pergunta dos termos, na mesma época |
-| `cancel_order`, `amend_order` | A3 | só precondição; com a linha do perfil; nenhuma jornada os executa |
+| `cancel_order`, `amend_order` | A3 | com a linha do perfil; o pedido de mudar é cotado (`commerce_read.quote_change`) e apresentado (`present_change`): a pergunta fica no ar presa ao hash dos termos do pedido como a mudança o deixa (`Offer.action`, `Offer.parameters`); o "sim" do turno seguinte, à mesma pergunta, na mesma época e do mesmo sujeito, é a concessão por confirmação (`issue_grant`); o "não" mantém (`acknowledge.change_declined`); o pedido mudado entre a pergunta e o "sim" tem outra versão, e o guarda recusa o efeito |
 | `grant_discount` | A4 | só precondição; teto da linha `commerce.discount_cap_minor` (`within_cap`) |
 
 `set_fulfillment` (`engine/moves/set_fulfillment.py`) responde ao ato `choose_fulfillment`

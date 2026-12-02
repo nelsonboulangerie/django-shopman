@@ -54,13 +54,14 @@ estável. `wait` serve a qualquer família e fica por último na ordem.
 | `handoff` | protect_and_fulfill | A0 | `handoff_reason`, `staff_rule_declared` (fora do perfil) | | J3, J5 |
 | `wait` | qualquer | A0 | `wait_is_defined` | | J3 |
 | `present_terms` | resolve | A1 | `commerce_can_quote`, `conditions_known` | termos | J4 |
+| `present_change` | resolve | A1 | `commerce_can_quote_change` | termos da mudança | |
 | `change_cart` | resolve | A2 | `stable_event_identity`, `absolute_quantity`, `change_is_reversible` | | J4 |
 | `set_fulfillment` | resolve | A2 | `stable_event_identity`, `absolute_fulfillment`, `change_is_reversible` | | J4 (o recebimento antes dos termos) |
 | `set_payment` | resolve | A2 | `stable_event_identity`, `conditions_known`, `payment_method_offered`, `change_is_reversible` | | J4 (a forma antes dos termos) |
 | `set_delivery_address` | resolve | A2 | `stable_event_identity`, `address_by_reference`, `change_is_reversible` | | J4 (o endereço da entrega, por referência) |
 | `commit_order` | resolve | A3 | `grant_bound_to_current_terms`, `confirmation_after_terms`, `ownership_epoch_current` | | J4 |
-| `cancel_order` | resolve | A3 | `within_self_service_window`, `confirmation_bound_to_target`; exige linha | | só precondição |
-| `amend_order` | resolve | A3 | `addition_only`, `confirmation_bound_to_target`; exige linha | | só precondição |
+| `cancel_order` | resolve | A3 | `within_self_service_window`, `confirmation_bound_to_target`; exige linha | | o "sim" à mudança apresentada |
+| `amend_order` | resolve | A3 | `addition_only`, `confirmation_bound_to_target`; exige linha | | o "sim" à mudança apresentada |
 | `grant_discount` | commerce | A4 | `one_discount_per_order`, `no_open_problem`; exige linha (o teto) | | só precondição |
 | `recommend` | commerce | A0 | `explicit_need`, `advisor_constraint`, `unsolicited_within_limit`, `commercial_context_clear`, `refusal_respected` | | J6 |
 
