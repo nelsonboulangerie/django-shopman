@@ -17,8 +17,8 @@ from ._effects import SHARED, receipt_part
 MOVE = "amend_order"
 EFFECT = True
 TEMPLATES = (
-    Template("amend_order.done", "1", MOVE, "Done, I added it to your order {order}.",
-             {"order": SlotSpec(("receipt:success",), "effect")}),
+    Template("amend_order.done", "1", MOVE, "Done, I added {added_items} to your order {order}.",
+             {"added_items": SlotSpec(("fact",), "added"), "order": SlotSpec(("receipt:success",), "effect")}),
     *SHARED,
 )
 
@@ -45,4 +45,7 @@ def effect(state, need) -> EffectPlan:
 
 
 def reply(state, need) -> PartSpec:
-    return receipt_part(state, need, MOVE, "amend_order.done", "order")
+    from .acknowledge import CHANGE_OFFER_FACT
+
+    return receipt_part(state, need, MOVE, "amend_order.done", "order",
+                        also=lambda _: {"added_items": ("fact", CHANGE_OFFER_FACT)})

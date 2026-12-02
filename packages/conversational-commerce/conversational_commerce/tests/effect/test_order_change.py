@@ -98,6 +98,7 @@ def test_add_to_order_asks_with_the_new_total_then_yes_adds(answer):
     asked, done = _talk(world, "add 2 b to my order", answer)
     assert asked.reply.template_ids == ("present_change.amend_order",)
     assert done.chosen_moves == ["amend_order"]
+    assert "2 × Item B" in done.text and "ord-1" in done.text
     order = world.state.orders["ord-1"]
     terms = Ports.from_world(world).commerce_read.quotes[order["terms_hash"]]
     assert {item.ref: item.quantity.value for item in terms.items} == {"ITEM-A": "2", "ITEM-B": "2"}

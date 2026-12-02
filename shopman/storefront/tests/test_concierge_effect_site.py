@@ -154,9 +154,15 @@ def test_lock_refuses_an_order_of_someone_else(site, monkeypatch):
     with transaction.atomic(), pytest.raises(PortError) as refused:
         site.lock(CTX, command("cancel_order", "ORD-9"))
     assert refused.value.code == ErrorCode.OBJECT_FORBIDDEN
-    monkeypatch.setattr("shopman.storefront.concierge.order_addition.own_order", lambda conv, ref: object())
+    order = SimpleNamespace(status="new", total_q=0, items=SimpleNamespace(all=lambda: []))
+    monkeypatch.setattr("shopman.storefront.concierge.order_addition.own_order", lambda conv, ref: order)
     with transaction.atomic():
-        assert site.lock(CTX, command("amend_order", "ORD-1")).ownership_epoch == 0
+        reading = site.lock(CTX, command("amend_order", "ORD-1"))
+    assert reading.ownership_epoch == 0
+    # A versão do pedido que os termos da mudança citam (``order_version``): o efeito a confere.
+    from shopman.shop.conversational.commerce_read import order_version
+
+    assert reading.versions == {"ORD-1": order_version(order)}
 
 
 @pytest.mark.parametrize(("result", "applied", "code"), [

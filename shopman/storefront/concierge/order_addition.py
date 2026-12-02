@@ -293,6 +293,9 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
         "order_ref": order.ref,
         "add": entries,
         "total_q": plan.total_q,
+        # A cotação da mudança pelo motor (``order_changes``): as linhas finais e o saldo, como o plano os calculou.
+        "lines": [dict(line) for line in plan.items],
+        "balance_q": plan.balance_after_q,
         "item": items_text(entries),
         "day": _today_iso(),
     }

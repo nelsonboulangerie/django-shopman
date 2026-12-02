@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
-from conversational_commerce.contracts import Known, Quantity, TermsDocument, Unknown, seal
+from conversational_commerce.contracts import Known, Money, Quantity, TermsDocument, Unknown, seal
 from conversational_commerce.contracts.common import Unavailable
 from conversational_commerce.ports import (
     Capabilities,
@@ -50,7 +50,7 @@ PRODUCER_NAME = "shopman-commerce-read"
 # Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1), e
 # ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``). Devolvem
 # vazio e ``Unavailable``, nunca um valor inventado.
-UNSUPPORTED = ("knowledge", "scarcity")
+UNSUPPORTED = ("knowledge", "scarcity", "quote_change")
 #: Quantas respostas a porta devolve por pergunta, em ordem de relevância. O motor cita só a primeira.
 KNOWLEDGE_LIMIT = 3
 
@@ -84,6 +84,42 @@ class Knowledge(Protocol):
     def answers(self, query: str, *, channel_ref: str, limit: int) -> tuple[tuple[str, str], ...]: ...
 
 
+@dataclass(frozen=True)
+class OrderChange:
+    """O que o domínio diz da mudança que o sujeito pede num pedido: qual pedido, e ele como a mudança o deixa.
+
+    ``lines``: ``[{"sku", "qty", "unit_price_q", "line_total_q"}]`` do pedido depois da mudança; ``added``: as que a
+    mudança acrescenta (``[{"sku", "qty"}]``, vazio no cancelamento); ``total_q`` e ``balance_q`` (o que falta pagar
+    depois dela, ``None`` quando o domínio não sabe); ``mode``, o recebimento do pedido."""
+
+    order_ref: str
+    lines: tuple[dict, ...]
+    total_q: int
+    mode: str
+    version: int
+    added: tuple[dict, ...] = ()
+    balance_q: int | None = None
+
+
+class OrderChanges(Protocol):
+    """A mudança num pedido já feito do sujeito, pela régua da casa. Mora com a superfície que a executa.
+
+    ``find`` devolve a mudança, ou o código da recusa: ``not_found`` (nenhum pedido do sujeito aceita a mudança) ou
+    ``forbidden`` (há o pedido, e a regra da casa não deixa)."""
+
+    def find(self, ctx: TrustedContext, action: str, parameters: dict) -> OrderChange | str: ...
+
+
+def order_version(order) -> int:
+    """A versão do pedido que os termos da mudança citam e que o efeito confere: o estado dele (situação, linhas,
+    total) num número. O pedido não tem revisão; qualquer mudança nele, entre a pergunta e o "sim", muda a versão."""
+    import hashlib
+
+    items = sorted((str(item.sku), str(item.qty), int(item.line_total_q or 0)) for item in order.items.all())
+    digest = hashlib.sha256(repr((order.status, items, int(order.total_q or 0))).encode()).hexdigest()
+    return int(digest[:8], 16) % 2_000_000_000 + 1
+
+
 class DenyAll:
     """Sem superfície que resolva o sujeito: nada pessoal se lê (o padrão seguro)."""
 
@@ -108,6 +144,8 @@ class ShopmanCommerceRead:
     ownership: Ownership = None  # type: ignore[assignment]
     # Sem fonte, ``knowledge`` é declarada e não suportada: o motor verifica com a equipe.
     knowledge_source: Knowledge | None = None
+    # Sem fonte, ``quote_change`` é declarada e não suportada: o motor diz a limitação, com a equipe.
+    order_changes: OrderChanges | None = None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     fact_validity_seconds: int = FACT_VALIDITY_SECONDS
     new_id: Callable[[str], str] | None = None
@@ -121,7 +159,8 @@ class ShopmanCommerceRead:
 
     # ── comum ────────────────────────────────────────────────────────────────
     def capabilities(self) -> Capabilities:
-        unsupported = UNSUPPORTED if self.knowledge_source is None else tuple(o for o in UNSUPPORTED if o != "knowledge")
+        unsupported = tuple(o for o in UNSUPPORTED if not (o == "knowledge" and self.knowledge_source is not None)
+                            and not (o == "quote_change" and self.order_changes is not None))
         return Capabilities(port=PORT, operations=OPERATIONS, unsupported=unsupported, guarantees={
             "fact_validity_seconds": self.fact_validity_seconds, "object_authorization": True,
             "promise_is_not_reservation": True, "source_failure_is_unknown": True})
@@ -348,6 +387,43 @@ class ShopmanCommerceRead:
             fulfillment=_fulfillment(data, cart_ref), conditions=_fulfillment_conditions(data, self.channel_ref, cart_ref),
             valid_until=instant(now + timedelta(minutes=self._hold_minutes())),
         ))
+
+    def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str, parameters: dict):
+        """A mudança num pedido do sujeito, cotada e selada (v2 4.7): o pedido que a casa escolhe e ele como a
+        mudança o deixa. A recusa da casa é ``Unknown`` (``not_found``, ``forbidden``); a fonte que falha, também."""
+        from conversational_commerce.ports import CartLine, ChangeQuote
+
+        if self.order_changes is None:
+            raise PortError("capability_missing", "sem fonte de mudança em pedido")
+        if ctx.subject is not None and subject_ref != ctx.subject:
+            raise PortError("object_forbidden", "pedido de outro sujeito")
+        try:
+            found = self.order_changes.find(ctx, action, dict(parameters))
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.quote_change: fonte falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        if isinstance(found, str):
+            return Unknown(reason="forbidden" if found == "forbidden" else "not_found")
+        items = [{"ref": str(line["sku"]), "quantity": {"value": _text(line["qty"]), "unit": "unit"},
+                  "unit_price": {"amount_minor": int(line.get("unit_price_q") or 0), "currency": CURRENCY},
+                  "line_total": {"amount_minor": int(line.get("line_total_q") or 0), "currency": CURRENCY}}
+                 for line in found.lines]
+        lines_total = sum(item["line_total"]["amount_minor"] for item in items)
+        adjustments = ([{"code": "order_adjustments", "amount": {"amount_minor": found.total_q - lines_total,
+                                                                 "currency": CURRENCY}}]
+                       if found.total_q != lines_total else [])
+        now = self.now()
+        terms = seal(TermsDocument(
+            id=self._id("terms"), tenant=ctx.tenant, environment=ctx.environment, trace_id=self._id("trace"),
+            occurred_at=instant(now), producer={"name": PRODUCER_NAME, "version": "1"},
+            terms_id=f"{found.order_ref}-{action}-v{found.version}", version=found.version, items=items,
+            adjustments=adjustments, total={"amount_minor": found.total_q, "currency": CURRENCY},
+            recipient={"subject_ref": subject_ref}, fulfillment={"mode": found.mode or "pickup"},
+            valid_until=instant(now + timedelta(minutes=self._hold_minutes()))))
+        balance = (Money(amount_minor=found.balance_q, currency=CURRENCY) if found.balance_q is not None else None)
+        return ChangeQuote(action=action, target=found.order_ref, terms=terms, balance=balance,
+                           added=tuple(CartLine(ref=str(line["sku"]), quantity=_text(line["qty"]))
+                                       for line in found.added))
 
     def requirements(self, ctx: TrustedContext, cart_ref: str):
         """O que os termos da sacola ainda exigem do cliente, e as opções do canal para cada condição.

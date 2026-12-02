@@ -29,7 +29,7 @@ TEMPLATES = (
 def propose(state, need):
     action = ORDER_CHANGE_ACTS.get(need.act)
     quote = state.change_quotes.get(need.need_id)
-    if action is None or quote is None or need.need_id in state.refused \
+    if action is None or quote is None or need.need_id in state.refused or action not in state.profile.actions \
             or not isinstance(state.facts.get(state.change_key(need.need_id)), Known):
         return None
     return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE,

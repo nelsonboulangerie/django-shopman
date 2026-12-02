@@ -867,8 +867,9 @@ class Engine:
         """
         if state.change_offer is not None:
             # O pedido da mudança no ar: o "não" diz qual pedido ficou como está (``acknowledge.change_declined``).
-            state.facts[CHANGE_OFFER_FACT] = Known(value={"order": state.change_offer.target}, source="change-offer",
-                                                   observed_at=state.now)
+            state.facts[CHANGE_OFFER_FACT] = Known(
+                value={"order": state.change_offer.target, "added": list(state.change_offer.parameters.get("add", ()))},
+                source="change-offer", observed_at=state.now)
         if not self.ports.commerce_read.capabilities().supports("quote_change") or state.subject.subject_ref is None:
             return
         for need in state.needs:
@@ -1535,6 +1536,9 @@ class Engine:
         changing = next((c for c in chosen if c.move == "present_change"), None)
         quote = state.change_quotes.get(changing.need_id) if changing is not None else None
         if quote is not None and not held:
+            names = {line["ref"]: line["name"] for line in
+                     getattr(state.facts.get(state.change_key(changing.need_id)), "value", {}).get("added", ())
+                     if line.get("name")}
             # A mudança no pedido apresentada: a pergunta fica no ar, presa ao hash dos termos do pedido como a
             # mudança o deixa, e aos parâmetros que o cliente viu (``confirmation_bound_to_target``).
             question_id = clock.new_id("q")
@@ -1544,8 +1548,9 @@ class Engine:
                 target=quote.target, subject_ref=quote.terms.recipient.subject_ref, tenant=ctx.tenant,
                 environment=ctx.environment, presented_at=clock.now(), valid_until=quote.terms.valid_until,
                 question_id=question_id, epoch=epoch, action=quote.action,
-                parameters={"add": [{"item": line.ref, "quantity": line.quantity} for line in quote.added]}
-                if quote.added else {}).to_json()
+                parameters={"add": [{"item": line.ref, "quantity": line.quantity,
+                                     **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added],
+                            "total_minor": quote.terms.total.amount_minor} if quote.added else {}).to_json()
             terms_wait = Wait(condition="the customer confirms the change", owner="customer",
                               deadline=quote.terms.valid_until)
         if cited:

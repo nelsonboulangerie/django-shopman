@@ -132,9 +132,14 @@ class ConciergeEffectSite:
             # o efeito cai nela, a mesma sacola presa ao telefone.
             return Reading(ownership_epoch=epoch, versions={target: 0})
         if not cart:
-            if own_order(conversation, target) is None:
+            order = own_order(conversation, target)
+            if order is None:
                 raise PortError(ErrorCode.OBJECT_FORBIDDEN, "pedido que não é do cliente da conversa")
-            return Reading(ownership_epoch=epoch)
+            # A versão que os termos da mudança citam (``commerce_read.quote_change``): o pedido mudado entre a
+            # pergunta e o "sim" tem outra, e o "sim" não autoriza (v2 4.7, propriedade 4).
+            from shopman.shop.conversational.commerce_read import order_version
+
+            return Reading(ownership_epoch=epoch, versions={target: order_version(order)})
         if not current.session_key or target != current.session_key:
             raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sacola que não é a da conversa")
         session = (
@@ -456,18 +461,21 @@ class ConciergeEffectSite:
         state = {"order_ref": command.targets[0], "request": str(command.parameters.get("request") or "")}
         outcome = cancellation._execute(self.tool_context.conversation, state)
         if outcome.code == "cancelled" and outcome.order_ref:
-            return Done(True, domain_refs={"order": outcome.order_ref})
+            return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref})
         return Done(False, refusal=ErrorCode.REVISION_CONFLICT.value)
 
     def _amend_order(self, command: ActionCommand) -> Done:
         from . import order_addition
 
         parameters = command.parameters
-        pending = {"order_ref": command.targets[0], "add": list(parameters.get("add") or ()),
-                   "total_q": parameters.get("total_q")}
+        # O que o cliente viu e confirmou (``Offer.parameters`` do motor): as linhas e o total novo cotado.
+        pending = {"order_ref": command.targets[0],
+                   "add": [{"sku": entry.get("item") or entry.get("sku"), "qty": entry.get("quantity") or entry.get("qty"),
+                            "name": entry.get("name") or ""} for entry in parameters.get("add") or ()],
+                   "total_q": parameters.get("total_minor", parameters.get("total_q"))}
         outcome = order_addition.apply(self.tool_context.conversation, pending)
         if outcome.code == "added" and outcome.order_ref:
-            return Done(True, domain_refs={"order": outcome.order_ref})
+            return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref})
         # ``asked`` é a cotação de agora, diferente da confirmada: os termos mudaram.
         code = ErrorCode.TERMS_CHANGED if outcome.code == "asked" else ErrorCode.REVISION_CONFLICT
         return Done(False, refusal=code.value)
