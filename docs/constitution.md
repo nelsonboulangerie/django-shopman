@@ -2,10 +2,34 @@
 
 **Status:** Canônico
 **Escopo:** toda a suite Shopman
-**Origem:** consolidada em 2026-04-11; reformulada como Constituição em 2026-10-16
+**Origem:** consolidada em 2026-04-11; reformulada como Constituição em 2026-10-16; §0
+acrescentada em 2026-12-02 ([ADR-053](decisions/adr-053-emenda-omotenashi-first-e-kaizen-first.md))
 
 > Esta Constituição contém somente invariantes estáveis. As decisões detalhadas vivem nas
 > ADRs; operação e implementação corrente vivem em guias e referências.
+
+## 0. Princípios do produto
+
+Acima de toda cláusula, dois princípios regem cada linha de código, fluxo, dado e tela. Eles
+não são tema nem acabamento: são o critério que diz **não** a uma mudança.
+
+- **Omotenashi-first.** Quem está diante do sistema (cliente, operador, gerente, dono)
+  entende na hora, sem parar para pensar, sabe o que fazer a seguir e nunca é pego de
+  surpresa nem deixado sem saída.
+- **Kaizen-first.** Todo gesto deixa um fato que alimenta uma decisão melhor. Nada do que o
+  sistema vê se perde; toda regra se calibra pelo que se mediu. O B.I. é o motor; a melhoria
+  contínua é o objetivo.
+
+Toda mudança responde, antes de qualquer outra pergunta:
+
+1. A pessoa que está ali, naquele momento, entende na hora, sabe o que fazer e nunca fica
+   sem saída?
+2. O que este gesto gerou vira fato que alimenta uma decisão melhor, ou se perde?
+
+As invariantes verificáveis (O1 a O6, K1 a K6), com trava, modo de falha e exemplo, estão
+em [principios-omotenashi-kaizen.md](reference/principios-omotenashi-kaizen.md); as travas
+de máquina, no [mapa de guardas](reference/guard-map.md). Detalhe:
+[ADR-053](decisions/adr-053-emenda-omotenashi-first-e-kaizen-first.md).
 
 ## 1. Hierarquia normativa
 
@@ -170,6 +194,7 @@ services do outro kernel. Bridges opt-in continuam permitidas somente nos termos
 
 Uma mudança está em conformidade quando:
 
+0. responde às duas perguntas da §0 e não cria lacuna nova nas invariantes O1 a O6 e K1 a K6;
 1. identifica a decisão e seu único dono;
 2. preserva as setas de dependência e as exceções nomeadas;
 3. não cria segunda implementação em API, projection, superfície ou orquestrador;

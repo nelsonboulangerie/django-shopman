@@ -1,0 +1,762 @@
+{
+  "_doc": "Catálogo de fatos (Kaizen-first, Constituição §0, ADR-053). Todo modelo do shopman.* tem uma classe (fact, state, rule, reference, derived, infra, part). O teste shopman/shop/tests/test_kaizen_fact_catalog.py mede K1 (fato com quem e quando), K4 (regra com história) e K5 (fato com leitor no B.I./projection/alarme) e compara com 'debt': lacuna nova reprova, dívida resolvida ainda declarada reprova. 'actor': 'sistema: <por quê>' declara fato de autoria do próprio sistema. 'readers' declara leitor que não cita o modelo pelo nome.",
+  "models": {
+    "backstage.AdminTwoFactorEnrollment": {
+      "kind": "infra"
+    },
+    "backstage.AliasBenchmarkReport": {
+      "kind": "derived"
+    },
+    "backstage.BIAlertEvent": {
+      "kind": "fact",
+      "actor": "sistema: o alarme dispara sozinho, avaliado pela regra"
+    },
+    "backstage.BIAlertRule": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "backstage.BIScenarioReport": {
+      "kind": "derived"
+    },
+    "backstage.BlindPrepCode": {
+      "kind": "infra"
+    },
+    "backstage.CategoryAlias": {
+      "kind": "reference"
+    },
+    "backstage.ConsumptionRole": {
+      "kind": "reference"
+    },
+    "backstage.DailySalesFact": {
+      "kind": "derived"
+    },
+    "backstage.DayClosing": {
+      "kind": "fact"
+    },
+    "backstage.DayContext": {
+      "kind": "state"
+    },
+    "backstage.DeliveryDevice": {
+      "kind": "reference"
+    },
+    "backstage.HistoricalSale": {
+      "kind": "fact",
+      "actor": "sistema: venda importada do PDV anterior; o lote de importação (ImportBatch) diz quem importou"
+    },
+    "backstage.HistoricalSaleItem": {
+      "kind": "part",
+      "of": "backstage.HistoricalSale"
+    },
+    "backstage.ImportBatch": {
+      "kind": "fact"
+    },
+    "backstage.IncidentAction": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.IncidentReaderCredential": {
+      "kind": "infra"
+    },
+    "backstage.KDSInstance": {
+      "kind": "reference"
+    },
+    "backstage.KDSTicket": {
+      "kind": "fact"
+    },
+    "backstage.OperationChecklistRun": {
+      "kind": "fact"
+    },
+    "backstage.OperationChecklistTemplate": {
+      "kind": "reference"
+    },
+    "backstage.OperationChecklistTemplateTask": {
+      "kind": "part",
+      "of": "backstage.OperationChecklistTemplate"
+    },
+    "backstage.OperationEpisode": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.OperationEpisodeKind": {
+      "kind": "reference"
+    },
+    "backstage.OperationTaskRun": {
+      "kind": "fact"
+    },
+    "backstage.OperationTaskTemplate": {
+      "kind": "reference"
+    },
+    "backstage.OperatorAlert": {
+      "kind": "fact",
+      "actor": "sistema: o aviso nasce da falha que o sistema viu; quem age fica em acknowledged_by/resolved_by"
+    },
+    "backstage.OperatorRecipeFavorite": {
+      "kind": "state"
+    },
+    "backstage.OvenRun": {
+      "kind": "fact"
+    },
+    "backstage.POSTab": {
+      "kind": "state"
+    },
+    "backstage.PaymentMethodAlias": {
+      "kind": "reference"
+    },
+    "backstage.PlanCarryNote": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.PrepChecklistMark": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.PrintAgentCredential": {
+      "kind": "infra"
+    },
+    "backstage.PrintAttempt": {
+      "kind": "infra"
+    },
+    "backstage.PrintJob": {
+      "kind": "infra"
+    },
+    "backstage.ProductAlias": {
+      "kind": "reference"
+    },
+    "backstage.ProductConsumptionTag": {
+      "kind": "reference"
+    },
+    "backstage.RecipeRatingCriterion": {
+      "kind": "reference"
+    },
+    "backstage.RecipeVersionRating": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.RecipeVersionRatingScore": {
+      "kind": "part",
+      "of": "backstage.RecipeVersionRating"
+    },
+    "backstage.SavedView": {
+      "kind": "state"
+    },
+    "backstage.SeatingFixture": {
+      "kind": "reference"
+    },
+    "backstage.SeatingSpot": {
+      "kind": "reference"
+    },
+    "backstage.ShelfOutage": {
+      "kind": "fact",
+      "debt": {
+        "K1-ator": "WP-OK-K1"
+      }
+    },
+    "backstage.SignInEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.SupportDecision": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.SupportMessage": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "backstage.SupportTicket": {
+      "kind": "state"
+    },
+    "backstage.TimerTag": {
+      "kind": "reference"
+    },
+    "backstage.Workstation": {
+      "kind": "reference"
+    },
+    "buyman.Material": {
+      "kind": "reference"
+    },
+    "buyman.MaterialConversion": {
+      "kind": "reference"
+    },
+    "buyman.Supplier": {
+      "kind": "reference"
+    },
+    "buyman.SupplierContact": {
+      "kind": "reference"
+    },
+    "buyman.SupplierMaterialCost": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "cashman.Entry": {
+      "kind": "fact"
+    },
+    "cashman.Shift": {
+      "kind": "state"
+    },
+    "cashman.Terminal": {
+      "kind": "reference"
+    },
+    "craftsman.Recipe": {
+      "kind": "reference"
+    },
+    "craftsman.RecipeEntry": {
+      "kind": "reference"
+    },
+    "craftsman.RecipeItem": {
+      "kind": "part",
+      "of": "craftsman.Recipe"
+    },
+    "craftsman.RecipeVersion": {
+      "kind": "reference"
+    },
+    "craftsman.RefSequence": {
+      "kind": "infra"
+    },
+    "craftsman.WorkOrder": {
+      "kind": "state"
+    },
+    "craftsman.WorkOrderEvent": {
+      "kind": "fact"
+    },
+    "craftsman.WorkOrderItem": {
+      "kind": "fact"
+    },
+    "customer_consent.CommunicationConsent": {
+      "kind": "state"
+    },
+    "customer_consent.CommunicationConsentEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "customer_identifiers.CustomerIdentifier": {
+      "kind": "reference"
+    },
+    "customer_insights.CustomerInsight": {
+      "kind": "derived"
+    },
+    "customer_loyalty.LoyaltyAccount": {
+      "kind": "state"
+    },
+    "customer_loyalty.LoyaltyTransaction": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "customer_merge.MergeAudit": {
+      "kind": "fact"
+    },
+    "customer_preferences.CustomerPreference": {
+      "kind": "state"
+    },
+    "customer_timeline.TimelineEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "doorman.AccessLink": {
+      "kind": "infra"
+    },
+    "doorman.CustomerUser": {
+      "kind": "infra"
+    },
+    "doorman.Passkey": {
+      "kind": "infra"
+    },
+    "doorman.PinCredential": {
+      "kind": "infra"
+    },
+    "doorman.TrustedDevice": {
+      "kind": "infra"
+    },
+    "doorman.VerificationCode": {
+      "kind": "infra"
+    },
+    "fiscalman.FiscalDocument": {
+      "kind": "state"
+    },
+    "guestman.ContactPoint": {
+      "kind": "reference"
+    },
+    "guestman.Customer": {
+      "kind": "reference"
+    },
+    "guestman.CustomerAddress": {
+      "kind": "reference"
+    },
+    "guestman.CustomerTag": {
+      "kind": "reference"
+    },
+    "guestman.ExternalIdentity": {
+      "kind": "reference"
+    },
+    "guestman.PriceTier": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "guestman.PriceTierAdvantage": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "guestman.ProcessedEvent": {
+      "kind": "infra"
+    },
+    "guestman.ProviderErasureTombstone": {
+      "kind": "infra"
+    },
+    "guestman.TaggedCustomer": {
+      "kind": "part",
+      "of": "guestman.CustomerTag"
+    },
+    "offerman.Collection": {
+      "kind": "reference"
+    },
+    "offerman.CollectionItem": {
+      "kind": "part",
+      "of": "offerman.Collection"
+    },
+    "offerman.Listing": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "offerman.ListingItem": {
+      "kind": "rule"
+    },
+    "offerman.Product": {
+      "kind": "reference"
+    },
+    "offerman.ProductComponent": {
+      "kind": "part",
+      "of": "offerman.Product"
+    },
+    "orderman.Directive": {
+      "kind": "infra"
+    },
+    "orderman.Fulfillment": {
+      "kind": "state"
+    },
+    "orderman.FulfillmentItem": {
+      "kind": "part",
+      "of": "orderman.Fulfillment"
+    },
+    "orderman.IdempotencyKey": {
+      "kind": "infra"
+    },
+    "orderman.Order": {
+      "kind": "state"
+    },
+    "orderman.OrderEvent": {
+      "kind": "fact"
+    },
+    "orderman.OrderItem": {
+      "kind": "part",
+      "of": "orderman.Order"
+    },
+    "orderman.Session": {
+      "kind": "state"
+    },
+    "orderman.SessionEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "orderman.SessionItem": {
+      "kind": "part",
+      "of": "orderman.Session"
+    },
+    "payman.PaymentIntent": {
+      "kind": "state"
+    },
+    "payman.PaymentTransaction": {
+      "kind": "fact",
+      "debt": {
+        "K1-ator": "WP-OK-K1"
+      }
+    },
+    "refs.Ref": {
+      "kind": "reference"
+    },
+    "refs.RefSequence": {
+      "kind": "infra"
+    },
+    "shop.AIConnection": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.AiInvocation": {
+      "kind": "fact",
+      "debt": {
+        "K1-ator": "WP-OK-K1"
+      }
+    },
+    "shop.AiSpendDay": {
+      "kind": "derived"
+    },
+    "shop.Announcement": {
+      "kind": "state"
+    },
+    "shop.AnnouncementTemplate": {
+      "kind": "reference"
+    },
+    "shop.AttributeDefinition": {
+      "kind": "reference"
+    },
+    "shop.AudienceSnapshot": {
+      "kind": "derived"
+    },
+    "shop.AudienceSnapshotMember": {
+      "kind": "part",
+      "of": "shop.AudienceSnapshot"
+    },
+    "shop.Campaign": {
+      "kind": "state"
+    },
+    "shop.CatalogBinding": {
+      "kind": "reference"
+    },
+    "shop.CatalogImageUpload": {
+      "kind": "infra"
+    },
+    "shop.CatalogSnapshot": {
+      "kind": "fact"
+    },
+    "shop.CatalogSyncState": {
+      "kind": "infra"
+    },
+    "shop.Channel": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.ChannelAddon": {
+      "kind": "reference"
+    },
+    "shop.ChannelAddonGroup": {
+      "kind": "reference"
+    },
+    "shop.ContactRelease": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.Conversation": {
+      "kind": "state"
+    },
+    "shop.ConversationBinding": {
+      "kind": "state"
+    },
+    "shop.ConversationMessage": {
+      "kind": "fact"
+    },
+    "shop.ConversationalCommitment": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.ConversationalDecision": {
+      "kind": "fact",
+      "actor": "customer_ref",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.ConversationalEpisode": {
+      "kind": "fact",
+      "actor": "subject",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.ConversationalOutcome": {
+      "kind": "fact",
+      "actor": "sistema: o motor mede o resultado da decisão (decision diz de quem foi)",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.ConversationalRecord": {
+      "kind": "fact",
+      "debt": {
+        "K1-ator": "WP-OK-K1",
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.ConversationalWork": {
+      "kind": "infra"
+    },
+    "shop.Coupon": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.Courier": {
+      "kind": "reference"
+    },
+    "shop.CourierLink": {
+      "kind": "infra"
+    },
+    "shop.CourierRate": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.DeliveryAttempt": {
+      "kind": "infra"
+    },
+    "shop.DeliveryDistanceBand": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.DeliveryReconciliation": {
+      "kind": "infra"
+    },
+    "shop.DeliveryService": {
+      "kind": "reference"
+    },
+    "shop.DeliveryTarget": {
+      "kind": "infra"
+    },
+    "shop.DeliveryZone": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.FAQEntry": {
+      "kind": "reference"
+    },
+    "shop.IFoodInterruption": {
+      "kind": "fact"
+    },
+    "shop.IFoodStoreStatus": {
+      "kind": "state"
+    },
+    "shop.InstanceApplyRecord": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.KitchenNoteTag": {
+      "kind": "reference"
+    },
+    "shop.MarketingAISuggestion": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingAISuggestionEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingAuditEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingCommandReceipt": {
+      "kind": "fact"
+    },
+    "shop.MarketingConfirmation": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingContentArtifact": {
+      "kind": "infra"
+    },
+    "shop.MarketingOutbox": {
+      "kind": "infra"
+    },
+    "shop.MarketingPlatformAuditEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingQuotaUsage": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingSafetyState": {
+      "kind": "state"
+    },
+    "shop.MarketingSecurityEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.MarketingTestReceipt": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.NotificationTemplate": {
+      "kind": "reference"
+    },
+    "shop.OmotenashiCopy": {
+      "kind": "reference"
+    },
+    "shop.OperatorPasskey": {
+      "kind": "infra"
+    },
+    "shop.OutboundAttempt": {
+      "kind": "infra"
+    },
+    "shop.PaidApiCall": {
+      "kind": "fact",
+      "actor": "sistema: chamada paga da integração; purpose diz qual gesto a pediu",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.PrivacyRequestReceipt": {
+      "kind": "fact",
+      "actor": "subject_digest",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "shop.ProductAffinity": {
+      "kind": "derived"
+    },
+    "shop.Promotion": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.PushSubscription": {
+      "kind": "infra"
+    },
+    "shop.QualityDefect": {
+      "kind": "reference"
+    },
+    "shop.QualityGrade": {
+      "kind": "reference"
+    },
+    "shop.RuleConfig": {
+      "kind": "rule"
+    },
+    "shop.Shop": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "shop.UsdBrlQuote": {
+      "kind": "reference"
+    },
+    "shop.UserNotification": {
+      "kind": "state"
+    },
+    "shop.UserNotificationEvent": {
+      "kind": "fact",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "stockman.Batch": {
+      "kind": "state"
+    },
+    "stockman.Hold": {
+      "kind": "state"
+    },
+    "stockman.Move": {
+      "kind": "fact"
+    },
+    "stockman.Position": {
+      "kind": "reference"
+    },
+    "stockman.Quant": {
+      "kind": "state"
+    },
+    "stockman.StockAlert": {
+      "kind": "rule",
+      "debt": {
+        "K4-historia": "WP-OK-K4"
+      }
+    },
+    "storefront.CatalogStructureHead": {
+      "kind": "derived"
+    },
+    "storefront.ConversationCorpusEntry": {
+      "kind": "reference"
+    },
+    "storefront.CustomerFavorite": {
+      "kind": "state"
+    },
+    "storefront.IntentCategory": {
+      "kind": "reference"
+    },
+    "storefront.IntentPilotReport": {
+      "kind": "derived"
+    },
+    "storefront.MessageIntentSample": {
+      "kind": "reference"
+    },
+    "storefront.StockAlertDelivery": {
+      "kind": "infra"
+    },
+    "storefront.StockAlertOccurrence": {
+      "kind": "fact",
+      "actor": "sistema: nasce do evento de estoque (source_ref)",
+      "debt": {
+        "K5-leitor": "WP-OK-K5"
+      }
+    },
+    "storefront.StockAlertSubscription": {
+      "kind": "fact",
+      "actor": "customer_ref"
+    }
+  }
+}

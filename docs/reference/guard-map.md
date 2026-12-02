@@ -103,12 +103,27 @@ As guardas das cláusulas pétreas (C2, C3, C5, C6, C7, C10, C11 e ADR-025) são
 | Chamada a modelo de IA só pela porta, que freia e mede (ID3A, D-039) | check_ai_port.py | make ai-port |
 | Experimento de versão tem prazo: anotação ou regra vencida reprova (R4, OC-20) | check_experiments.py | make experiments |
 
+## 8b. Princípios do produto ([Constituição §0](../constitution.md#0-princípios-do-produto), ADR-053)
+
+As invariantes moram em [principios-omotenashi-kaizen.md](principios-omotenashi-kaizen.md). A trava de cada uma, quando a máquina alcança:
+
+| Porta | Guarda | Comando |
+|---|---|---|
+| O1: resposta de erro leva `detail`; texto de exceção genérica nunca vira `detail` (baseline `refusal_has_detail`) | check_refusal_has_detail.py | make constitution-guards |
+| O2: aviso `warning`/`error` traz a ação que o resolve, ou declara onde ela está | surfaces/operator-kit/tests/guardrails.alertHasAction.test.ts | make test-operator-ux (vitest do kit) |
+| O5: língua inequívoca | as travas de vocabulário e copy da seção 6 | make test-backstage / make test-operator-ux |
+| K1, K4, K5: todo modelo classificado no catálogo de fatos; fato com quem e quando; regra com história; fato com leitor (dívida declarada no catálogo, nomeando o WP) | shopman/shop/tests/test_kaizen_fact_catalog.py | make test-framework |
+| K2: nada se perde | check_silent_swallow.py e check_ledger_immutability.py | make test-silent-swallow / make constitution-guards |
+
+O3 (beco sem saída), O4 (não perguntar o que já sabe), O6 (idempotência), K3 (motivo estruturado do "não") e K6 (o ciclo fecha) ainda são trava humana ou por fluxo; a seção 9 diz isso.
+
 ## 9. ÁREAS NÃO COBERTAS (sem guarda explícita): o ponto de decisão
 
 Estas portas têm lei (Constituição/ADR), mas ainda não têm check dedicado. É aqui que a decisão de travar ou assumir precisa ser tomada.
 
 | Porta | Evidência de que está aberta | Risco se morder |
 |---|---|---|
+| O3, O4, O6, K3, K6 (ADR-053) | sem varredura de máquina que distinga beco sem saída, pergunta redundante, gesto sem idempotência, "não" sem motivo e aviso sem dono; a auditoria de 02/12/2026 e o plano `docs/plans/OMOTENASHI-KAIZEN-PLANO.md` listam cada caso com prova, e cada WP escreve a trava do seu fluxo | o cliente para no "esgotado" e o B.I. nunca sabe que houve procura |
 | Duplicação de autoridade de decisão (geral) | a promessa de estoque já tem autoridade única (`promise_for_sku`/`decision_from_availability` no Stockman; `_stock_decision` apagado, caracterização em `shopman/shop/tests/test_promise_for_sku_characterization.py`), travada por check_decision_authority.py, que também reprova comparar a política de oferta fora do Stockman ("pode pedir" em selo, substituto, anúncio, post social e falta na prateleira pergunta a `decision_from_availability`, caracterização em `shopman/shop/tests/test_pode_pedir_pergunta_a_promessa.py`); fora a promessa e o preço de lista, a guarda só conhece o que está registrado em `CANONICAL`/`FORBIDDEN`, e duplicação nova com outro nome passa | outra decisão duplicada diverge em produção |
 
 O que as guardas da seção 2 ainda não enxergam, por limite do AST e não por decisão: escrita de ledger por related manager (`order.events.create`) ou por `instancia.save()` (C11; valem as travas de runtime dos próprios modelos); FK de modelo do orquestrador para kernel (C3 vale entre kernels; o orquestrador é o encontro, C4); `send` de signal sem `sender=` (ADR-025).

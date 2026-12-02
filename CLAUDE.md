@@ -5,6 +5,13 @@ arquivo. Cada regra aqui é curta; o detalhe mora no documento citado.
 
 ## 1. Princípios do dono (valem acima de tudo)
 
+0. **Omotenashi-first e Kaizen-first, em toda linha** ([Constituição §0](docs/constitution.md#0-princípios-do-produto), ADR-053). Antes de
+   qualquer edit, responda: a pessoa que está ali entende na hora, sabe o que fazer e nunca
+   fica sem saída? O que este gesto gera vira fato (quem, quando, por quê) que alimenta uma
+   decisão melhor, ou se perde? Não é roupa nem copy: são as invariantes O1 a O6 e K1 a K6 de
+   `docs/reference/principios-omotenashi-kaizen.md`, travadas por `make constitution-guards`,
+   pelo catálogo de fatos (`docs/reference/fact-catalog.json`, modelo novo nasce
+   classificado) e pelos guardrails do operator-kit. Lacuna nova reprova; dívida só encolhe.
 1. **Sem gambiarra.** Solução super simples, robusta e elegante. Core enxuto, agnóstico e
    flexível. Mínimo por desenho, nunca por preguiça.
 2. **Conserte na camada certa, não onde o sintoma apareceu.** Antes do primeiro edit de código,
