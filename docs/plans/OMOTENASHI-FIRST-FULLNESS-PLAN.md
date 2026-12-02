@@ -1,7 +1,7 @@
 # OMOTENASHI-FIRST-FULLNESS-PLAN
 
 > **Substituído em 2026-12-02** por [OMOTENASHI-KAIZEN-PLANO.md](OMOTENASHI-KAIZEN-PLANO.md)
-> (Constituição §0, ADR-053). A "definição de pronto" abaixo virou as invariantes O1 a O6
+> ([Constituição §0](../constitution.md#0-princípios-do-produto), ADR-053). A "definição de pronto" abaixo virou as invariantes O1 a O6
 > de `docs/reference/principios-omotenashi-kaizen.md`. Fica como histórico.
 
 Data: 2026-05-02

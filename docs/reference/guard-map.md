@@ -103,7 +103,7 @@ As guardas das cláusulas pétreas (C2, C3, C5, C6, C7, C10, C11 e ADR-025) são
 | Chamada a modelo de IA só pela porta, que freia e mede (ID3A, D-039) | check_ai_port.py | make ai-port |
 | Experimento de versão tem prazo: anotação ou regra vencida reprova (R4, OC-20) | check_experiments.py | make experiments |
 
-## 8b. Princípios do produto (Constituição §0, ADR-053)
+## 8b. Princípios do produto ([Constituição §0](../constitution.md#0-princípios-do-produto), ADR-053)
 
 As invariantes moram em [principios-omotenashi-kaizen.md](principios-omotenashi-kaizen.md). A trava de cada uma, quando a máquina alcança:
 
