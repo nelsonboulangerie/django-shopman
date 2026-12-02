@@ -1,0 +1,36 @@
+name: Vigia do audit npm
+
+# DEV-2026-132: o mesmo audit do `Supply chain` (obrigatório na fila), a cada hora, no `main`.
+# Alerta novo abre UMA issue fixa antes de pegar a fila dos outros PRs; audit verde fecha.
+# Só lê o repositório e escreve a issue: não corrige, não atribui e não mexe na allowlist.
+
+"on":
+  schedule:
+    - cron: "11 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: npm-audit-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    name: Audit do main
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Audit das superfícies e issue fixa
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/npm_audit_watch.py
