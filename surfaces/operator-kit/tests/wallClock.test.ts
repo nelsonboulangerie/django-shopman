@@ -28,4 +28,11 @@ describe("o relógio de parede", () => {
     expect(kds).toContain("<OperatorClock");
     expect(kds).not.toMatch(/clockTimer|clockTime/);
   });
+
+  it("mostra uma parte só para quem monta a linha em volta: a hora herda a letra, o dia é miúdo", () => {
+    const clock = readFileSync(new URL("../app/components/OperatorClock.vue", import.meta.url), "utf8");
+    expect(clock).toMatch(/part\?: "time" \| "day"/);
+    expect(clock).toMatch(/part === 'time'[^>]*class="tabular-nums"/);
+    expect(clock).toMatch(/part === 'day'[\s\S]{0,40}class="op-micro whitespace-nowrap text-muted"/);
+  });
 });

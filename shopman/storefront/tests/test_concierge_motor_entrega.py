@@ -554,7 +554,7 @@ def test_the_profile_turns_the_address_on_with_the_order(db):
     from shopman.storefront.concierge import profile
 
     assert "set_delivery_address" in profile.ORDER_MOVES and profile.LEVEL_OF_MOVE["set_delivery_address"] == "A2"
-    assert turn_framework.CLASS_OF_MOVE["set_delivery_address"] == "order"
+    assert profile.CLASS_OF_MOVE["set_delivery_address"] == "order"
 
 
 def test_the_refusals_are_today_phrases(conversation):

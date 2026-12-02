@@ -32,6 +32,7 @@ OBS0310 = "2026-10-03T00:00:00.000000Z"  # OBS0310-M, O e P: regras da casa e as
 DECISION_1_AND_2 = "2026-11-18T00:00:00.000000Z"  # as três alçadas no framework; aceite pelo sino
 GRANT_DECIDED = "2026-11-23T00:00:00.000000Z"  # #3380: validade da concessão, decisão da coordenação
 D043 = "2026-11-30T00:00:00.000000Z"  # D-043: indisponível oferece UMA alternativa relevante
+NO_REGRESSION = "2026-12-02T00:00:00.000000Z"  # DEV-2026-113 ("Não regrida!!!"), coordenação em 02/12: o corte O7
 
 #: Quanto tempo uma concessão vale entre a decisão e o efeito (``authority.grants.GRANT_VALIDITY_LINE``).
 #: Mecânica de autorização, não negócio: a coordenação decidiu 600 s, o valor do perfil de teste do pacote
@@ -78,8 +79,9 @@ LINES: tuple[LineState, ...] = (
     LineState("P05", "model.spend", OWNER, "approved", D039, "D-039, item 5: shopman.shop.ai_governor"),
     LineState("P06", "house_rules", OWNER, "approved", OBS0310, "OBS0310-M (#1442): house_rules.RULES"),
     LineState("P07", "moves.enabled", OWNER, "approved", RECHECKED, "comportamento atual da Nice"),
-    LineState("P08", "commerce.order_in_conversation", OWNER, "validating", D040,
-              "DEV-2026-027; construído nos WP-11 a WP-14 da Concierge"),
+    LineState("P08", "commerce.order_in_conversation", OWNER, "approved", NO_REGRESSION,
+              "DEV-2026-027; approved pela regra de não regressão (DEV-2026-113), coordenação em 02/12: a Nice "
+              "já montava a sacola e fechava o pedido na conversa pelo caminho antigo"),
     LineState("P09", "commerce.discount_cap_percent", OWNER, "approved", DECISION_1_AND_2,
               "OBS0310-O (#1444): ChannelConfig.pricing.concierge_discount_max_percent"),
     LineState("P10", "commerce.cancel_order", OWNER, "approved", DECISION_1_AND_2,
@@ -91,7 +93,7 @@ LINES: tuple[LineState, ...] = (
     LineState("P13", "commerce.recommend", OWNER, "approved", D043,
               "D-043: o item pedido indisponível ganha UMA alternativa relevante, da mesma função"),
     LineState("P14", "facts.sources", ENGINEERING, "approved", RECHECKED,
-              "Offerman, Stockman, Orderman, Shop e concierge/allergens.py, lidos ao vivo"),
+              "Offerman, Stockman, Orderman e Shop (o aviso de alergia pela porta), lidos ao vivo"),
     LineState("P15", "staff.queue", OWNER, "approved", DECISION_1_AND_2,
               "sino do Gestor (OperatorAlert); aceite nominal de quem está com o Gestor aberto"),
     LineState("P16", "turn.limits", ENGINEERING, "approved", RECHECKED,

@@ -418,7 +418,7 @@ def replay_turns(*, days: int = 7, channel_ref: str = "whatsapp", conversation_i
                     shop.ai_limits = {**(shop.ai_limits or {}), "enabled": False}
                     shop.save(update_fields=["ai_limits"])
             if framework:
-                from .turn_framework import SWITCH_FIELD
+                from .profile import SWITCH_FIELD
 
                 shop = Shop.load()
                 if shop is not None:

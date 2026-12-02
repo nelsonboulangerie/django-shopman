@@ -4,9 +4,6 @@
 troca o campo JSON por duas listas por função, a conexão e o modelo, e mostra ao lado se a
 função está pronta, com o motivo que ``ai.explain`` daria. Rota que aponta para conexão
 inativa, sem chave ou não liberada vira aviso no topo, com o botão que resolve.
-
-Também mora aqui o histórico da decisão em sombra (``Shop.conversational_shadow_enabled``,
-#2842): quem ligou e quem desligou, pelo registro do próprio Admin (``LogEntry``).
 """
 
 from __future__ import annotations
@@ -33,8 +30,6 @@ ROUTE_LABELS = {DEFAULT_ROUTE: "Padrão: as funções sem rota própria", **ai.P
 #: conexão do outro. O nome é o do domínio do provedor; o endereço mesmo só a porta conhece.
 MODEL_VENDORS = {"claude-": "anthropic", "deepseek-": "deepseek"}
 
-SHADOW_ON = "Ligou a decisão em sombra"
-SHADOW_OFF = "Desligou a decisão em sombra"
 
 
 def connection_field(key: str) -> str:
@@ -387,42 +382,4 @@ def warnings() -> list[dict]:
             ),
         }
         for (reason, label, url), functions in grouped.items()
-    ]
-
-
-# ── A decisão em sombra: quem ligou ─────────────────────────────────────────
-
-
-def record_shadow_change(request, obj, enabled: bool) -> None:
-    from django.contrib.admin.models import CHANGE, LogEntry
-
-    LogEntry.objects.log_actions(
-        request.user.pk,
-        [obj],
-        CHANGE,
-        change_message=SHADOW_ON if enabled else SHADOW_OFF,
-        single_object=True,
-    )
-
-
-def shadow_history(obj, limit: int = 10) -> list[tuple[str, str, str]]:
-    """``(quando, quem, o quê)`` das últimas mudanças da decisão em sombra pelo Admin."""
-    from django.contrib.admin.models import LogEntry
-    from django.utils import timezone
-    from shopman.utils.formatting import format_local
-
-    entries = (
-        LogEntry.objects.filter(
-            object_id=str(obj.pk), content_type__app_label="shop", change_message__in=(SHADOW_ON, SHADOW_OFF)
-        )
-        .select_related("user")
-        .order_by("-action_time")[:limit]
-    )
-    return [
-        (
-            format_local(timezone.localtime(entry.action_time), "%d/%m/%Y {clock}"),
-            entry.user.get_full_name() or entry.user.get_username(),
-            entry.change_message,
-        )
-        for entry in entries
     ]

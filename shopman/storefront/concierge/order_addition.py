@@ -288,7 +288,7 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
     if missing:
         return _refused(order, entries, _STOCK_REASON.format(items=items_text(missing)))
 
-    from .dialogue import order_label
+    from .answer_reading import order_label
 
     pending = {
         "kind": "confirm_add",

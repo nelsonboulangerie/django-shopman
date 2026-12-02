@@ -66,18 +66,3 @@ def test_the_jev_receives_the_house_line_in_the_state_only_when_there_is_one():
     assert set(sent[0]["state"]) == {"customer_message", "previous_store_message"}
     assert "Ana" not in sent[0]["state"]["previous_store_message"]
     assert set(sent[1]["state"]) == {"customer_message"}
-
-
-def test_the_triage_hands_the_house_line_to_the_jev(monkeypatch):
-    seen = {}
-
-    def classify(text, *, contender=None, with_parts=False, house=""):
-        seen["house"] = house
-        return None
-
-    monkeypatch.setattr(triage, "classify_with_jev", classify)
-    monkeypatch.setattr(triage, "jev_enabled", lambda: True)
-
-    triage.decide("na verdade eu não queria pagar não", context=[("Casa", SUMMARY)], channel_ref="whatsapp")
-
-    assert "Baguette de Tradition" in seen["house"] and "Ana" not in seen["house"]

@@ -165,7 +165,12 @@ def test_the_card_says_who_and_what_she_wrote_and_nothing_else(conversation, out
     "Cliente: Ana" ou "Responda pelo Live Chat"."""
     from shopman.backstage.projections.alerts import build_operator_alerts_projection
     from shopman.backstage.services import alerts as alert_service
+    from shopman.shop.models import Shop
 
+    # O pedido de pessoa é lido pelo motor (O7): as classes da Nice ligadas, como no ar.
+    shop = Shop.load()
+    shop.conversational_live_inform = shop.conversational_live_handoff = shop.conversational_live_order = True
+    shop.save()
     _to_team(conversation, "Quero falar com um humano", "h9")
 
     [row] = build_operator_alerts_projection(

@@ -1,16 +1,17 @@
-"""C08: o mesmo núcleo funciona com bindings de canais diferentes."""
+"""C08: o mesmo núcleo funciona com bindings de canais diferentes.
+
+O turno é o do motor (O7, D-045): a loja do teste liga as três classes de ação, e a Nice responde.
+"""
 
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 from django.utils import timezone
 
-from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, OutboundAttempt
+from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, OutboundAttempt, Shop
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import intents, service, transport
+from shopman.storefront.concierge import service, transport
 from shopman.storefront.concierge.contracts import WindowEvidence
-from shopman.storefront.concierge.turn_outcome import TurnOutcome
 from shopman.storefront.tests.support.concierge_transport_v3 import (
     ADAPTER_PATH,
     adapter_class,
@@ -18,7 +19,6 @@ from shopman.storefront.tests.support.concierge_transport_v3 import (
     event,
     reset_adapter,
 )
-from shopman.storefront.tests.support.concierge_turn import stub_turn
 
 pytestmark = pytest.mark.django_db
 
@@ -46,6 +46,12 @@ def channel(request, settings, monkeypatch):
     }
     reset_adapter()
     monkeypatch.setattr(service, "_alert", lambda *args, **kwargs: None)
+    Shop.objects.create(
+        name="Casa",
+        conversational_live_inform=True,
+        conversational_live_handoff=True,
+        conversational_live_order=True,
+    )
     return SimpleNamespace(
         key=key,
         provider=provider,
@@ -71,12 +77,8 @@ def intake(channel, text="Olá", event_id="event-1"):
     return binding.conversation, binding, result.message_id
 
 
-def test_core_turn_preserves_causal_inbound_and_acceptance_evidence(channel, monkeypatch):
+def test_core_turn_preserves_causal_inbound_and_acceptance_evidence(channel):
     conversation, binding, inbound_id = intake(channel)
-    stub_turn(
-        monkeypatch,
-        lambda **kwargs: TurnOutcome(reply_text="Como posso ajudar?"),
-    )
     result = service.run_turn(conversation.pk, binding.pk)
     inbound = ConversationMessage.objects.get(pk=inbound_id)
     reply = conversation.messages.get(kind=ConversationMessage.Kind.REPLY)
@@ -86,7 +88,7 @@ def test_core_turn_preserves_causal_inbound_and_acceptance_evidence(channel, mon
     assert inbound.consumed_by is not None
     assert reply.binding == binding
     assert reply.transport_state == attempt.state == "accepted"
-    assert adapter_class().sent == [(channel.key, channel.subject, "Como posso ajudar?")]
+    assert adapter_class().sent == [(channel.key, channel.subject, reply.text)]
     conversation.refresh_from_db()
     assert conversation.phone == conversation.customer_ref == ""
 
@@ -170,10 +172,8 @@ def test_same_subject_in_another_account_has_separate_context(channel, settings)
     assert first.customer_ref == second.customer_ref == ""
 
 
-def test_human_escape_skips_model_and_acks_on_causal_binding(channel, monkeypatch):
+def test_human_escape_acks_on_causal_binding(channel):
     conversation, binding, _ = intake(channel, text="Quero falar com alguém")
-    model = Mock(side_effect=AssertionError("human escape used model"))
-    monkeypatch.setattr(intents, "read_with_model", model)
     result = service.run_turn(conversation.pk, binding.pk)
     conversation.refresh_from_db()
     ack = conversation.messages.get(kind=ConversationMessage.Kind.REPLY)
@@ -182,7 +182,6 @@ def test_human_escape_skips_model_and_acks_on_causal_binding(channel, monkeypatc
     assert ack.envelope["purpose"] == "handoff_ack"
     assert ack.transport_state == "accepted"
     assert adapter_class().sent == [(channel.key, channel.subject, service.copy_message("CONCIERGE_HANDOFF_ACK"))]
-    model.assert_not_called()
 
 
 def test_identity_gate_is_closed_even_when_profile_claims_phone(channel, settings):

@@ -32,17 +32,13 @@ TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache
 #: US$ por milhão de tokens de entrada do Jev (preço anunciado; saída grátis).
 JEV_PRICE_IN_PER_M = 0.042
 
-#: Quem respondeu o turno, no vocabulário das camadas do estudo (seção 6).
-LAYER_COURTESY = "courtesy"  # C1: cortesia, frase da casa, sem modelo
-LAYER_CONTEXT = "context"  # memória: a casa resolveu ou perguntou pela conversa, sem modelo
+LAYER_CONTEXT = "context"  # a porta da casa, sem modelo: a entrada no site, a sacola da loja pelo código NB
 LAYER_MEDIA = "media"  # C1: mídia sem texto, mensagem fixa
 LAYER_TURN_LIMIT = "turn_limit"  # teto diário de turnos
-LAYER_ERROR = "error"  # o turno falhou; mensagem de indisponível
-LAYER_TEAM = "team"  # C7: a triagem mandou para a equipe ou outra mesa
-LAYER_HANDOFF = "handoff"  # um caminho da casa chamou a equipe (memória, cancelamento, acréscimo)
+LAYER_TEAM = "team"  # o motor não respondeu: a equipe assume, com aviso e cartão (O7)
+LAYER_HANDOFF = "handoff"  # uma porta da casa chamou a equipe
 LAYER_HOUSE_RULE = "house_rule"  # regra da casa: frase fixa (R7, R8) ou resposta segurada (equipe)
-LAYER_INTENTS = "intents"  # intenções no plural: cada parte pelo executor da casa, uma resposta
-LAYER_FRAMEWORK = "framework"  # N9: o turno saiu pelo motor do framework, com molde da Nice
+LAYER_FRAMEWORK = "framework"  # o turno do motor do framework, com molde da Nice (O7: o único)
 
 
 def _int(value) -> int:
@@ -209,21 +205,3 @@ def stage_of(conversation, name: str):
     return meter.stage(name) if meter is not None else nullcontext()
 
 
-def triage_contender_for(meter: TurnMeter, contender=None):
-    """O Jev da triagem, medido. ``None`` quando a chave ``triage_with_model`` está
-    desligada ou o Jev não está aprovado nesta loja: aí a regra local responde sem rede.
-    Contender injetado (teste, comando) é só embrulhado.
-    """
-    from . import triage
-
-    meter.triage_classifier = "jev"
-    if contender is None:
-        if not triage.jev_enabled():
-            return None
-        from .intent_benchmark import ContenderNotConfigured, JevContender
-
-        try:
-            contender = JevContender(timeout=10.0)
-        except ContenderNotConfigured:
-            return None
-    return meter.wrap_jev(contender)

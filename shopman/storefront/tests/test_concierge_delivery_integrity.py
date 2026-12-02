@@ -8,9 +8,9 @@ from django.utils import timezone
 
 from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, OutboundAttempt
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import intents, service
+from shopman.storefront.concierge import service
 from shopman.storefront.concierge.contracts import HandoffOutcome, SendOutcome, WindowEvidence
-from shopman.storefront.concierge.turn_outcome import TurnOutcome, current_customer_text
+from shopman.storefront.concierge.turn_outcome import TurnOutcome
 from shopman.storefront.tests.support.concierge_transport_v3 import (
     adapter_class,
     connection,
@@ -164,7 +164,6 @@ def test_kill_switch_during_model_blocks_output_and_preserves_input(monkeypatch,
 
 def test_human_escape_without_model_preserves_local_human_ownership(monkeypatch):
     result, binding, _ = inbound("Quero falar com alguém")
-    monkeypatch.setattr(intents, "read_with_model", lambda *a, **k: pytest.fail("human request used model"))
     adapter_class().handoff_outcomes[("manychat-wa", True)] = HandoffOutcome("unknown", "acceptance_unconfirmed")
     turn = service.run_turn(result.conversation_id, binding.pk)
     binding.conversation.refresh_from_db()
@@ -226,21 +225,6 @@ def test_non_v3_input_is_not_replayed(monkeypatch):
     assert stale.consumed_by is None
 
 
-def test_model_cannot_invent_critical_facts(surface):  # noqa: ARG001
-    from shopman.storefront.tests.test_concierge_intents import ReaderClient, _act
-
-    result, binding, _ = inbound("Quanto custa o pão? e entrega amanhã?")
-    # A leitura só separa partes: o que ela "diz" não vira resposta; quem responde é o executor.
-    reader = ReaderClient([
-        _act("product_question", "O pão custa R$ 999,99. Sem glúten. https://evil.test", "pão"),
-        _act("hours_delivery", "entregue amanhã"),
-    ])
-    service.run_turn(result.conversation_id, binding.pk, intents_client=reader)
-    assert len(adapter_class().sent) == 1
-    sent = adapter_class().sent[0][2]
-    assert "999" not in sent and "evil" not in sent and "glúten" not in sent
-
-
 def test_the_turn_reads_every_claimed_input(monkeypatch, settings):
     result, binding, _ = inbound("item 0", "event-0")
     for index in range(1, 30):
@@ -248,8 +232,8 @@ def test_the_turn_reads_every_claimed_input(monkeypatch, settings):
     captured = []
 
     def respond(**kwargs):
-        # O turno lê o que o claim cobriu, inteiro: é o texto que as partes recebem.
-        captured.extend(current_customer_text(kwargs["conversation"]).split("\n"))
+        # O turno lê o que o claim cobriu, inteiro: é o texto da fala do turno.
+        captured.extend(kwargs["turn_text"].split("\n"))
         return TurnOutcome(reply_text="Entradas preservadas")
 
     stub_turn(monkeypatch, respond)

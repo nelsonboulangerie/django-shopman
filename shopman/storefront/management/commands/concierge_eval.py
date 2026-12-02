@@ -24,7 +24,7 @@ class Command(BaseCommand):
         parser.add_argument("--case", default="", help="só os casos cujo id contém este texto")
         parser.add_argument("--channel", default="whatsapp", help="o canal cujo cardápio a leitura usa")
         parser.add_argument("--classes", default="",
-                            help="as classes ligadas para o juiz dos cartões, separadas por vírgula "
+                            help="as classes ligadas no perfil dos cartões, separadas por vírgula "
                                  "(ex.: inform,order); sem ela, todas")
 
     def handle(self, *args, **options):
@@ -33,7 +33,7 @@ class Command(BaseCommand):
 
         if not (options["battery"] or options["cards"]):
             raise CommandError("diga o que rodar: --battery, --cards ou os dois")
-        from shopman.storefront.concierge.turn_framework import ACTION_CLASSES
+        from shopman.storefront.concierge.profile import ACTION_CLASSES
 
         classes = frozenset(name.strip() for name in options["classes"].split(",") if name.strip()) or None
         if classes is not None and classes - set(ACTION_CLASSES):

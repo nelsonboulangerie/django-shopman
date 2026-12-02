@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-147",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "gosto da ideia de formular/determinar essas 'Supra' Diretrizes, ou seja, o que instrui a 'inteligência' a sugerir diretrizes práticas (maiores e menores)... são como a constituição da empresa, valores que direcionam, objetivos maiores, questões inegociáveis, etc... precisa ser tabulado de forma inteligente e robusta. precisa ser inteligivel por uma IA. precisa se passivel de tradução prática em diversoss dominios/apps/fluxos/situações/etc. Eventualmente, até a Concierge poderia/deveria obedecer essas 'clausulas petreas'/constituição/supra-diretrizes... Seria basicamente o primeiro passo em um onboarding, eventualmente...",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "o dono aprova o desenho da Constituição (cláusulas tabuladas acima das diretrizes) em docs/plans/DIRETRIZES-NO-BI-PLANO.md",
+  "estado": "ABERTO",
+  "prova": "-"
+}

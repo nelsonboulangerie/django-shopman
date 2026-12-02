@@ -122,7 +122,7 @@ class Step:
 
 
 def _fold(text: str) -> str:
-    from .dialogue import _fold as fold
+    from .answer_reading import _fold as fold
 
     return fold(text)
 
@@ -189,11 +189,11 @@ def _parse_day(folded: str, today: date) -> str:
 
 def read(text: str, pending: dict) -> Said:
     """A fala lida contra a pergunta no ar: escolha numerada, sim/não, dia, hora, endereço."""
-    from . import dialogue
+    from . import answer_reading
 
     folded = _fold(text)
-    tokens = dialogue.words(text)
-    said = Said(answer=dialogue.answer_kind(tokens), start=bool(_START_RE.search(folded)), question="?" in str(text or ""))
+    tokens = answer_reading.words(text)
+    said = Said(answer=answer_reading.answer_kind(tokens), start=bool(_START_RE.search(folded)), question="?" in str(text or ""))
     said.day = _parse_day(folded, timezone.localdate())
     if _PICKUP_RE.search(folded):
         said.kind = "pickup"
@@ -215,7 +215,7 @@ def read(text: str, pending: dict) -> Said:
     kind = pending.get("kind", "")
     options = pending.get("options") or []
     if options:
-        said.pick = dialogue.selection(tokens, len(options))
+        said.pick = answer_reading.selection(tokens, len(options))
         if not said.pick and said.answer in {"yes", "weak_yes"} and len(options) == 1:
             said.pick = 1
     if kind == "ask_address":
@@ -370,7 +370,7 @@ def _options(rows: list[dict]) -> list[dict]:
 
 
 def _options_text(options: list[dict]) -> str:
-    from .dialogue import _options_text as text
+    from .answer_reading import _options_text as text
 
     return text(options)
 
@@ -661,7 +661,7 @@ def split_start(text: str) -> str | None:
 
 def handle(conversation, text: str, *, binding, channel_ref: str, memory, memos=(), copy=None):
     """O turno do fechamento, ou ``None`` quando a fala não é dele (segue para as partes)."""
-    from .intents import _cart_authorized
+    from .local_reader import _cart_authorized
 
     if conversation is None or not _cart_authorized(conversation):
         return None
@@ -701,7 +701,7 @@ def handle(conversation, text: str, *, binding, channel_ref: str, memory, memos=
 
 def resume(conversation, outcome, *, binding, channel_ref: str, memory, copy=None):
     """Troca de assunto no meio do fechamento: a resposta das partes termina com a pergunta no ar."""
-    from .intents import _cart_authorized
+    from .local_reader import _cart_authorized
 
     closing = memory.state.get("closing")
     if closing is None and conversation is not None and getattr(conversation, "_closing_after_parts", None):

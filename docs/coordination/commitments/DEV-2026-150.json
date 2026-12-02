@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-150",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "ja em janeiro deveremos alterar os horarios da loja para ter-sáb das 9h às 17h ok! Isso afeta as regras!",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "o dono confirma a data de virada (proposta: ter 05/01/2027); na véspera, a grade da Shop.opening_hours passa a ter-sáb 9h-17h, e o horário do iFood (Portal, enquanto o Merchant não homologa) e do Perfil da Empresa no Google se troca à mão",
+  "estado": "ABERTO",
+  "prova": "-"
+}

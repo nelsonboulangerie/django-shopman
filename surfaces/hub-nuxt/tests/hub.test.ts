@@ -52,8 +52,8 @@ describe("presentation/hub", () => {
     expect(tileIconUrl(tile({ url: "http://127.0.0.1:3002/" }))).toBe(
       "http://127.0.0.1:3002/pwa/pwa-192x192.png?v=3",
     );
-    // Em produção o tile é o subdomínio; caminho/query do tile não vazam no ícone.
-    expect(tileIconUrl(tile({ url: "https://pdv.boulangerie.com.br/session?x=1" }))).toBe(
+    // A query do tile não vaza no ícone.
+    expect(tileIconUrl(tile({ url: "https://pdv.boulangerie.com.br/?x=1" }))).toBe(
       "https://pdv.boulangerie.com.br/pwa/pwa-192x192.png?v=3",
     );
     // A Loja (external) publica a mesma família — mesma regra.
@@ -63,6 +63,10 @@ describe("presentation/hub", () => {
     // Na suíte (ADR-052) o app mora num caminho e publica os ícones sob ele.
     expect(tileIconUrl(tile({ url: "https://sistema.boulangerie.com.br/pdv/" }))).toBe(
       "https://sistema.boulangerie.com.br/pdv/pwa/pwa-192x192.png?v=3",
+    );
+    // Como o servidor manda a base: sem a barra final (02/12/2026, todo tile mostrava o ✦).
+    expect(tileIconUrl(tile({ url: "https://sistema.boulangerie.com.br/pos" }))).toBe(
+      "https://sistema.boulangerie.com.br/pos/pwa/pwa-192x192.png?v=3",
     );
   });
 
@@ -242,7 +246,13 @@ describe("camada da suíte (prévia v4)", () => {
 
   it("a hora em destaque, com o dia embaixo, é a peça do kit (a do KDS), na mesa e no celular", () => {
     const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
-    expect(app).toMatch(/<OperatorClock with-date :offset-ms="clockOffset" class="max-md:hidden" data-hub-clock \/>/);
+    // Dono, 02/12/2026: a hora no mesmo peso da saudação, à direita; o dia embaixo.
+    expect(app).toMatch(/data-hub-clock>\s*<OperatorClock part="time" :offset-ms="clockOffset" class="font-semibold text-highlighted" \/>/);
+    expect(app).toContain('<OperatorClock part="day" :offset-ms="clockOffset" class="absolute top-full right-0 mt-1" />');
+    expect(app).toMatch(/data-hub-phone-greeting[\s\S]{0,120}<\/h1>\s*<OperatorClock\s+part="time"[\s\S]{0,120}text-xl font-semibold text-highlighted/);
+    expect(app).toMatch(/text-right[^"]*" data-hub-clock-phone-day>\s*<OperatorClock part="day"/);
+    // A bolinha: aberto verde, fechado apagado, para a loja e para o caixa.
+    expect(app).toContain("line.tone === 'positive' || line.tone === 'off'");
     expect(app).toContain("data-hub-clock-phone");
   });
 

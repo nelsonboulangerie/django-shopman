@@ -107,13 +107,14 @@ export function operatorAppIconSrc(version = OPERATOR_ASSET_VERSION): string {
 /**
  * A raiz do app que um link aponta, para achar os ícones que ELE publica: o caminho do
  * app na suíte (`https://sistema.…/pdv/` → `https://sistema.…/pdv/`, ADR-052) ou, fora
- * dela (dev, uma porta por app), a origem. Só a forma exata `/<caminho>/` conta como
- * montada; o resto é rota dentro do app.
+ * dela (dev, uma porta por app), a origem. O caminho de um segmento só conta como
+ * montado, com ou sem a barra final: o servidor manda a base sem ela (`…/pdv`, o
+ * `rstrip("/")` dos settings). Caminho mais fundo é rota dentro do app.
  */
 export function operatorAppRootUrl(url: string): string {
   const parsed = new URL(url);
-  const mounted = /^\/[a-z][a-z0-9-]*\/$/.test(parsed.pathname) ? parsed.pathname : "/";
-  return `${parsed.origin}${mounted}`;
+  const segment = /^\/([a-z][a-z0-9-]*)\/?$/.exec(parsed.pathname)?.[1];
+  return `${parsed.origin}/${segment ? `${segment}/` : ""}`;
 }
 
 /** Ícone de 192 px dos atalhos do manifesto — a mesma arte, no tamanho que o SO pede. */

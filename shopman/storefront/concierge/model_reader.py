@@ -245,6 +245,7 @@ PENDING_TEXT = {
     # D-046: "Tem, sim. Quantos você quer?" sobre o item que o cliente perguntou. "2" é change_quantity com a
     # quantidade; o item é o da pergunta (o motor o completa).
     "quantity": "quantas unidades o cliente quer do item que ele acabou de perguntar",
+    "team_offer": "se o cliente quer que a casa chame alguém da equipe",
 }
 
 
@@ -367,7 +368,7 @@ def close_word(word: str, said: list[str]) -> bool:
 
 def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
     """As partes da resposta, validadas. Levanta ``ValueError`` fora do esquema."""
-    from .intents import _fold
+    from .local_reader import _fold
 
     data = json.loads(raw)
     items = data.get("acts") if isinstance(data, dict) else None
@@ -399,7 +400,7 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
 
 def _said(value: str, folded: str) -> str:
     """O nome que está na fala, ou vazio: a IA não acrescenta produto nem alérgeno que o cliente não disse."""
-    from .intents import _fold
+    from .local_reader import _fold
 
     if not value or _fold(value) in folded:
         return value
@@ -554,7 +555,7 @@ def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
     O que sai é o que a fala tirou ("troca o croissant por …", lido como tirar) ou, sem nome, o único item da
     sacola. Sem saber qual sai (dois itens e nenhum nome), a fala fica como a IA leu.
     """
-    from .intents import _fold
+    from .local_reader import _fold
 
     if not _SWAP_RE.search(_fold(text)):
         return acts
@@ -590,7 +591,7 @@ def cart_fields(reading: Reading) -> dict:
 
 
 def fulfillment_fields(reading: Reading, today: date, text: str = "") -> dict:
-    from .intents import _fold
+    from .local_reader import _fold
 
     fields = {}
     day = resolve_day(reading.day, today)
@@ -624,7 +625,7 @@ def build_client():
 def jev_gate(text: str) -> str:
     """O ato do motor que o Jev entrega sem a IA, ou vazio (o portão hesita, ou o ato pede campo)."""
     from . import triage
-    from .intents import gate
+    from .local_reader import gate
     from .ports import ACT_MAP
 
     if not triage.jev_enabled():

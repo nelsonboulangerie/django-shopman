@@ -113,7 +113,7 @@ def test_no_keeps_the_order(placed, conversation, outbox, order_class_on):  # no
     assert outbox.sent[-1] == f"Combinado, o pedido {placed.ref} segue como está."
 
 
-# ── o desconto (R7): A4, perguntado antes; a frase espera a aprovação do dono ────────────────────────
+# ── o desconto (R7): só se comunica, nunca se pergunta, e antes da instrução de pagamento (dono, 02/12) ──
 
 
 def test_the_port_quotes_the_rounding_without_granting_it(conversation, ctx, monkeypatch):  # noqa: F811
@@ -133,3 +133,44 @@ def test_the_port_quotes_the_rounding_without_granting_it(conversation, ctx, mon
     assert isinstance(quote, ChangeQuote)
     assert (quote.previous_total.amount_minor, quote.terms.total.amount_minor) == (5120, 5000)
     assert not (_session(ctx).data or {}).get(discount.SESSION_KEY), "cotar não concede"
+
+
+def _discount_cart(ctx):  # noqa: F811
+    """A sacola do exemplo do dono: 2 unidades, R$ 51,20, que o teto de 2,5% arredonda para R$ 50,00."""
+    from shopman.offerman.models import ListingItem, Product
+
+    from shopman.storefront.concierge import tools
+    from shopman.storefront.tests.test_concierge_discount import PRICE_Q, SKU, _set_cap
+
+    Product.objects.filter(sku=SKU).update(base_price_q=PRICE_Q)
+    ListingItem.objects.filter(product__sku=SKU).update(price_q=PRICE_Q)
+    _set_cap(2.5)
+    assert tools.set_item(ctx, SKU, 2)["ok"]
+    from shopman.shop.models import Conversation, ConversationMessage
+
+    ConversationMessage.objects.filter(conversation=ctx.conversation).update(consumed_by=1)
+    Conversation.objects.filter(pk=ctx.conversation.pk).update(claim_until=None)
+
+
+@pytest.mark.django_db(transaction=True)  # o executor é a transação de fora (commerce_execute)
+def test_the_discount_is_applied_and_announced_in_the_same_turn_never_asked(ctx, outbox, order_class_on):  # noqa: F811
+    from shopman.storefront.concierge import discount
+    from shopman.storefront.tests.test_concierge_discount import _session
+
+    _discount_cart(ctx)
+    _turn(ctx.conversation, order_class_on, "ask_discount", "faz um desconto pra mim?", "desc-1")
+    assert outbox.sent[-1] == "Pronto, o total passa de R$ 51,20 para R$ 50,00. 💛", outbox.sent
+    assert "?" not in outbox.sent[-1], "desconto não se pergunta"
+    assert _session(ctx).data[discount.SESSION_KEY]["discount_q"] == 120
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_discount_is_never_announced_after_the_payment_instruction(placed, conversation, outbox,  # noqa: F811
+                                                                     order_class_on):
+    """O desconto mora na sacola: com o pedido feito (o Pix já pedido), não há o que arredondar nem o que anunciar."""
+    from shopman.shop.models import Coupon
+
+    _turn(conversation, order_class_on, "ask_discount", "faz um desconto?", "desc-2")
+    assert not Coupon.objects.filter(code__startswith="CONCIERGE-").exists()
+    assert Order.objects.get(pk=placed.pk).total_q == placed.total_q
+    assert not any("o total passa de" in sent for sent in outbox.sent), outbox.sent

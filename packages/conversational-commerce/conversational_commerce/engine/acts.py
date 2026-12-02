@@ -72,6 +72,7 @@ CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_paymen
 # pagamento, com o preço de agora.
 # As mudanças num pedido já feito: cotadas pela porta (``commerce_read.quote_change``) e apresentadas antes da
 # confirmação (``present_change``), como a sacola antes de fechar. O "sim" executa (``cancel_order``, ``amend_order``).
+# O desconto se cota igual, mas não se pergunta: se aplica e se anuncia no mesmo turno (``grant_discount``).
 ORDER_CHANGE_ACTS = {"cancel_order": "cancel_order", "add_to_order": "amend_order", "ask_discount": "grant_discount"}
 # A passagem entre os canais da casa (OC-18): o cliente pede para ver ou seguir no outro canal da casa (o site), pede
 # para seguir aqui, trazendo para cá a sacola que tem lá (``cart``: a fala nomeia a sacola, "traz a sacola"), ou só
