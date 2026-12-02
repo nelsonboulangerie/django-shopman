@@ -133,6 +133,19 @@ def test_expired_fact_does_not_back_a_claim():
     assert composed.text is None and composed.verification.findings[0].code == "fact_expired"
 
 
+def test_a_field_the_fact_does_not_say_holds_the_reply_never_prints_none():
+    """A loja sem horário cadastrado: o fato conhecido não diz a hora, e a frase não sai com "None" (O5)."""
+    hours = Known(value={"open": True, "opens": None, "closes": None}, source="calendar", observed_at=NOW,
+                  valid_until=LATER)
+    template = Template("inform.hours", "1", "inform", "Open from {opens} to {closes}.",
+                        {"opens": SlotSpec(("fact",), "opens"), "closes": SlotSpec(("fact",), "closes")})
+    composed = compose(specs=[PartSpec("inform", "inform.hours", {"opens": ("fact", "hours"),
+                                                                  "closes": ("fact", "hours")})],
+                       templates={"inform.hours": template}, evidence=_evidence(facts={"hours": hours}),
+                       decision_id="dec-1", record=ENVELOPE)
+    assert composed.text is None and composed.verification.result == "hold"
+
+
 def test_unbound_slot_is_an_error_not_an_empty_claim():
     with pytest.raises(ValueError, match="sem lastro"):
         _compose(PartSpec("inform", "inform.fact"))

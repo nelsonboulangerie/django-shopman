@@ -1,5 +1,5 @@
 {
- "about": "Perguntas que batem (ou não) numa pergunta frequente, para o placar da resposta pela IA a partir das FAQs (WP-18). 'parts': uma lista por parte da pergunta, com as referências que a respondem (qualquer uma serve); lista vazia = nenhuma FAQ cobre, e o certo é 'vou verificar'. 'source': real (mensagem de cliente) ou escrita pela sessão, a conferir. Referências: as operacionais (delivery, hours, location, payment, preorder, allergens, contact) e as curadas (curated-<ref> de FAQEntry). No placar, a referência que não está publicada na hora conta como 'nenhuma'. Rótulos revistos em 21/11/2026 contra as FAQs de produção (as novas com sufixo -2 e as que nasceram para pets, estacionamento, mesa e onde). 'mentions': palavras que o TEXTO da resposta tem de trazer (o assunto perguntado), conferidas sem acento e sem caixa; mede se o cliente recebeu a resposta, além dos refs.",
+ "about": "Perguntas que batem (ou não) numa pergunta frequente, para o placar da resposta pela IA a partir das FAQs (WP-18). 'parts': uma lista por parte da pergunta, com as referências que a respondem (qualquer uma serve); lista vazia = nenhuma FAQ cobre, e o certo é 'vou verificar'. 'source': real (mensagem de cliente) ou escrita pela sessão, a conferir. Referências: as operacionais (delivery, hours, location, payment, preorder, allergens, contact) e as curadas (curated-<ref> de FAQEntry). No placar, a referência que não está publicada na hora conta como 'nenhuma'. Rótulos revistos em 21/11/2026 contra as FAQs de produção (as novas com sufixo -2 e as que nasceram para pets, estacionamento, mesa e onde). 'mentions': palavras que o TEXTO da resposta tem de trazer (o assunto perguntado), conferidas sem acento e sem caixa; mede se o cliente recebeu a resposta, além dos refs. 'reading': a leitura da fala em atos do motor (ask_hours; ask_info com o assunto em 'topic'), escrita pela sessão do O5 (01/12/2026) no formato do leitor da Nice; o braço engine a usa sem chamar IA, e com --paid o leitor de verdade lê a fala no lugar dela.",
  "cases": [
   {
    "ref": "msg-645",
@@ -13,6 +13,12 @@
    "source": "real",
    "mentions": [
     "entreg"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "entrega"
+    }
    ]
   },
   {
@@ -27,6 +33,11 @@
    "source": "real",
    "mentions": [
     "18h"
+   ],
+   "reading": [
+    {
+     "act": "ask_hours"
+    }
    ]
   },
   {
@@ -42,6 +53,11 @@
    "source": "real",
    "mentions": [
     "domingo"
+   ],
+   "reading": [
+    {
+     "act": "ask_hours"
+    }
    ]
   },
   {
@@ -53,7 +69,12 @@
      "curated-qual-o-horario-de-funcionamento"
     ]
    ],
-   "source": "real"
+   "source": "real",
+   "reading": [
+    {
+     "act": "ask_hours"
+    }
+   ]
   },
   {
    "ref": "msg-59",
@@ -64,7 +85,13 @@
      "curated-voces-entregam-quanto-custa"
     ]
    ],
-   "source": "real"
+   "source": "real",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "taxa de entrega"
+    }
+   ]
   },
   {
    "ref": "campo-9",
@@ -77,7 +104,16 @@
      "curated-tem-estacionamento"
     ]
    ],
-   "source": "real"
+   "source": "real",
+   "reading": [
+    {
+     "act": "ask_hours"
+    },
+    {
+     "act": "ask_info",
+     "topic": "estacionamento"
+    }
+   ]
   },
   {
    "ref": "conversa-2011-pets",
@@ -90,6 +126,12 @@
    "source": "real",
    "mentions": [
     "pet"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "pet"
+    }
    ]
   },
   {
@@ -105,6 +147,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "pix"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "pix"
+    }
    ]
   },
   {
@@ -116,7 +164,13 @@
      "curated-voces-entregam-quanto-custa"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "taxa de entrega"
+    }
+   ]
   },
   {
    "ref": "faq-onde",
@@ -130,6 +184,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "Madre Leônia"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "onde ficam"
+    }
    ]
   },
   {
@@ -145,6 +205,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "encomend"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "encomenda"
+    }
    ]
   },
   {
@@ -155,7 +221,13 @@
      "curated-como-faco-um-pedido-pelo-site"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "pedido pelo site"
+    }
+   ]
   },
   {
    "ref": "faq-conta",
@@ -165,7 +237,13 @@
      "curated-preciso-criar-uma-conta"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "criar conta"
+    }
+   ]
   },
   {
    "ref": "faq-levain",
@@ -175,7 +253,13 @@
      "curated-o-que-e-fermentacao-natural"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "levain"
+    }
+   ]
   },
   {
    "ref": "faq-ifood",
@@ -189,6 +273,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "ifood"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "ifood"
+    }
    ]
   },
   {
@@ -200,7 +290,13 @@
      "curated-voces-tem-programa-de-fidelidade-2"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "programa de fidelidade"
+    }
+   ]
   },
   {
    "ref": "faq-estacionamento",
@@ -213,6 +309,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "estacionamento"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "estacionamento"
+    }
    ]
   },
   {
@@ -221,7 +323,13 @@
    "parts": [
     []
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "wi-fi"
+    }
+   ]
   },
   {
    "ref": "faq-telefone",
@@ -234,6 +342,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "3323-1997"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "telefone"
+    }
    ]
   },
   {
@@ -249,6 +363,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "pix"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "pagar na entrega"
+    }
    ]
   },
   {
@@ -259,7 +379,13 @@
      "curated-por-que-um-produto-aparece-como-indisponivel"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "produto indisponível no site"
+    }
+   ]
   },
   {
    "ref": "faq-me-avise",
@@ -269,7 +395,13 @@
      "curated-como-funciona-o-me-avise"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "me avise"
+    }
+   ]
   },
   {
    "ref": "faq-cpf",
@@ -283,6 +415,12 @@
    "source": "sessão (a conferir)",
    "mentions": [
     "cpf"
+   ],
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "cpf na nota"
+    }
    ]
   },
   {
@@ -294,7 +432,13 @@
      "curated-preciso-reservar-mesa"
     ]
    ],
-   "source": "sessão (a conferir)"
+   "source": "sessão (a conferir)",
+   "reading": [
+    {
+     "act": "ask_info",
+     "topic": "mesa"
+    }
+   ]
   }
  ]
 }

@@ -8,6 +8,12 @@ perguntas frequentes, diretamente baseada nas nossas FAQs ... Vale o teste e com
 - **Braço B (``model``)**: a IA compõe a resposta usando SÓ as perguntas frequentes
   publicadas, citando quais usou. Sem pergunta frequente que cubra, ela diz que vai
   verificar e não inventa (a Concierge nunca afirma falso).
+- **Braço C (``engine``)**, o da reconstrução (O5): a fala pelo motor da Nice. O leitor dá os
+  atos (``ask_info`` com o assunto, ``ask_hours``), a porta de conhecimento do Shopman devolve a
+  pergunta frequente publicada e o molde ``inform.faq`` cita o texto dela, inteiro; o horário sai
+  do relógio da casa. Ninguém redige: nem ``answer_with_model``, nem a Nice. Sem ``--paid``, a
+  leitura é a do caso (``reading`` do golden), e nada chama a IA; com ``--paid``, o leitor de
+  verdade (``NiceReader``) lê a fala.
 
 O verificador é sem modelo: toda referência citada existe; todo número, hora, data e valor
 da resposta aparece nas respostas citadas; responder sem citar é invenção. Uma invenção
@@ -36,7 +42,7 @@ from .faq_answer import (  # noqa: E402,F401  (o motor mora em faq_answer; o pla
 )
 
 GOLDEN_FAQ_PATH = pathlib.Path(__file__).with_name("golden_faq.json")
-ARMS = ("faq", "model")
+ARMS = ("faq", "model", "engine")
 READ_TIMEOUT_S = 20.0
 
 
@@ -157,6 +163,92 @@ def answer_direct(text: str, *, channel_ref: str, faqs: list) -> Answer:
     return Answer(refs=[found[0].ref], text=found[0].answer, ms=elapsed)
 
 
+CHANNEL_TENANT = "faq-eval"
+
+
+def _scripted(case: dict):
+    """O leitor do caso: os atos de ``reading`` no formato do motor, sem IA."""
+    from conversational_commerce.testing.journeys.runner import ScriptedModel
+
+    from shopman.shop.conversational.clock import ShopmanClock
+
+    acts = [{"act": act["act"], "fields": {"topic": act["topic"]} if act.get("topic") else {}}
+            for act in case.get("reading") or ()]
+    clock = ShopmanClock(_ctx())
+    return ScriptedModel(clock, {f"text:{case['text']}": {"acts": acts or [{"act": "unknown", "fields": {}}]}})
+
+
+def _ctx():
+    from conversational_commerce.ports import TrustedContext
+
+    return TrustedContext(tenant=CHANNEL_TENANT, environment="live", subject="customer-faq-eval")
+
+
+def engine_for(channel_ref: str, faqs: list, model_port):
+    """O motor da Nice em memória: as portas falsas do pacote, com a LEITURA do Shopman (a porta de
+    conhecimento sobre as FAQs da rodada) e o relógio da casa. Nada é gravado e nenhuma mensagem sai."""
+    from conversational_commerce.contracts import IdentityEvidence
+    from conversational_commerce.engine import Engine, Ports
+    from conversational_commerce.engine.state import Subject
+    from conversational_commerce.testing.fakes import FakeWorld
+
+    from shopman.shop.conversational.clock import ShopmanClock
+    from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
+    from shopman.storefront.presentation.public_information import PublicFAQKnowledge
+
+    from .profile import build_profile
+    from .turn_framework import NiceRules, nice_templates
+
+    world = FakeWorld()
+    world.channel.name = channel_ref
+    ports = Ports.from_world(world)
+    ports.commerce_read = ShopmanCommerceRead(channel_ref=channel_ref, knowledge_source=PublicFAQKnowledge(faqs))
+    ports.clock = ShopmanClock(_ctx())
+    ports.model = model_port
+
+    evidence = IdentityEvidence(kind="transport_subject", ref=_ctx().subject, assurance="transported")
+
+    def subject_of(ctx, event):
+        return Subject(subject_ref=ctx.subject, identity_evidence=(evidence,))
+
+    return Engine(ports, build_profile(environment="live"), rules=NiceRules(), subject_of=subject_of,
+                  house_templates=nice_templates(), house_voice_only=True)
+
+
+#: O molde do horário pelo relógio responde a parte do horário (a referência ``hours`` do golden).
+HOURS_TEMPLATE_PREFIX = "inform.hours"
+
+
+def answer_by_engine(case: dict, *, channel_ref: str, faqs: list, reader=None) -> Answer:
+    """Braço C: a fala pelo motor. As referências são as perguntas frequentes que o molde citou (o fato de
+    conhecimento de cada parte ``inform.faq``) e ``hours`` quando o relógio respondeu."""
+    from conversational_commerce.contracts import Known
+
+    started = time.perf_counter()
+    engine = engine_for(channel_ref, faqs, reader or _scripted(case))
+    message = {"id": f"faq-{case['ref']}", "from": "addr-faq-eval", "conversation": f"conv-{case['ref']}",
+               "content_ref": f"text:{case['text']}"}
+    try:
+        result = engine.turn(_ctx(), message)
+    except Exception as exc:  # noqa: BLE001 - o placar mede; a queda vira linha do relatório
+        logger.warning("concierge.faq_eval.engine_failed case=%s", case["ref"], exc_info=True)
+        return Answer(refs=[], error=type(exc).__name__, ms=(time.perf_counter() - started) * 1000)
+    elapsed = (time.perf_counter() - started) * 1000
+    template_ids = tuple(result.reply.template_ids) if result.reply is not None else ()
+    facts = result.snapshot.facts if result.snapshot is not None else {}
+    refs = []
+    if "inform.faq" in template_ids:
+        refs += [str(fact.value.get("topic")) for key, fact in facts.items()
+                 if key.startswith("knowledge.") and isinstance(fact, Known)]
+    if any(str(t).startswith(HOURS_TEMPLATE_PREFIX) for t in template_ids):
+        refs.append("hours")
+    text = result.text or ""
+    held = "" if text else ",".join(f.code for f in result.reply.verification.findings) if result.reply else "sem resposta"
+    uncovered = text if "verify_with_staff" in result.chosen_moves else ""
+    return Answer(refs=list(dict.fromkeys(refs)), text=text, uncovered=uncovered,
+                  error=f"segurada: {held}" if held else "", ms=elapsed)
+
+
 def score(case: dict, answer: Answer, *, live: set, faqs: list, check_invention: bool) -> Scored:
     # A FAQ que não está publicada agora não responde nada: o certo é verificar.
     expected = [set(part) & live for part in case["parts"]]
@@ -186,6 +278,9 @@ def run(
 
     faqs = live_faq(channel_ref, include_drafts=include_drafts)
     live = {f.ref for f in faqs}
+    if arm == "engine":
+        # Pelo motor, o horário responde pelo relógio da casa, nunca por pergunta frequente: vale sempre.
+        live.add("hours")
     report = Report(arm=arm, model=model, live_refs=sorted(live), drafts=include_drafts,
                     jev_held=[] if jev_check and arm == "model" else None)
     for index, case in enumerate(cases):
@@ -194,6 +289,17 @@ def run(
             break
         if arm == "faq":
             answer = answer_direct(case["text"], channel_ref=channel_ref, faqs=faqs)
+        elif arm == "engine":
+            reader = None
+            if client is not None:
+                from shopman.shop.models import Conversation
+
+                from .model_reader import NiceReader
+
+                # A conversa de memória, sem sacola: o leitor lê sem gravar nada (como o ``concierge_eval``).
+                reader = NiceReader(client=client, model=model, conversation=Conversation(channel_ref=channel_ref),
+                                    lines_of=lambda _conversation: [])
+            answer = answer_by_engine(case, channel_ref=channel_ref, faqs=faqs, reader=reader)
         else:
             meter = metrics.TurnMeter()
             answer = answer_with_model(case["text"], faqs=faqs, client=meter.wrap(client, "faq"), model=model)

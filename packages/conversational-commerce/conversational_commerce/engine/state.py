@@ -98,6 +98,11 @@ def _without_required(need: NeedSpec) -> bool:
     return field is not None and not any(dict(reading).get(field) for reading in need.readings)
 
 
+def knowledge_key(topic: str) -> str:
+    """A chave do fato da pergunta frequente. É identificador (sem espaço); a consulta usa o assunto original."""
+    return "knowledge." + "_".join(str(topic).split())
+
+
 @dataclass
 class TurnState:
     now: str
@@ -147,6 +152,9 @@ class TurnState:
     def fact_keys_for(self, need: NeedSpec) -> tuple[str, ...]:
         if need.act == "ask_hours":
             return ("hours",)
+        if need.act == "ask_info":
+            # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
+            return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
         # "Tem X?" é a pergunta da disponibilidade: o fato é o item com a promessa de hoje (``turn._availability``).
         prefix = "stock" if need.act == "ask_item" else "item"
         return tuple(f"{prefix}.{reading['item']}" for reading in need.readings if reading.get("item"))
@@ -155,6 +163,11 @@ class TurnState:
     def option_keys_for(need: NeedSpec) -> tuple[str, ...]:
         """Os fatos das opções da pergunta "qual?": o nome de cada item que o trecho pode ser."""
         return tuple(f"item.{ref}" for ref in need.options)
+
+    def knowledge_topic(self, need: NeedSpec, key: str) -> str | None:
+        """O assunto como o leitor o deu, para a consulta da chave ``knowledge.<assunto>`` desta necessidade."""
+        return next((str(r["topic"]) for r in need.readings if r.get("topic") and knowledge_key(r["topic"]) == key),
+                    None)
 
     def answers_offer(self, need: NeedSpec) -> bool:
         """O "sim" desta necessidade é a resposta à pergunta que pede a confirmação dos termos."""

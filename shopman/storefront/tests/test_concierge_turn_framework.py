@@ -234,6 +234,7 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "inform.item_not_for_sale": "“{name}” não está à venda no momento.",
     "ask_clarification.which": "Qual deles: “{option_a}” ou “{option_b}”?",
     "ask_clarification.which_of_three": "Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?",
+    "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
 }
 REFUSED = ("inform.price", "cover_readings.prices")
 
