@@ -3173,30 +3173,6 @@
       ]
     },
     {
-      "path": "shopman/shop/conversational/decision_store.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "FORMAT",
-            "_moment",
-            "_value",
-            "current_outcome",
-            "record_decision",
-            "record_outcome"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/conversational/outcomes.py",
       "touchpoints": [
         "outro"

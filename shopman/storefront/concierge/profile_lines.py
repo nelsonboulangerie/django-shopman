@@ -93,7 +93,7 @@ LINES: tuple[LineState, ...] = (
     LineState("P13", "commerce.recommend", OWNER, "approved", D043,
               "D-043: o item pedido indisponível ganha UMA alternativa relevante, da mesma função"),
     LineState("P14", "facts.sources", ENGINEERING, "approved", RECHECKED,
-              "Offerman, Stockman, Orderman, Shop e concierge/allergens.py, lidos ao vivo"),
+              "Offerman, Stockman, Orderman e Shop (o aviso de alergia pela porta), lidos ao vivo"),
     LineState("P15", "staff.queue", OWNER, "approved", DECISION_1_AND_2,
               "sino do Gestor (OperatorAlert); aceite nominal de quem está com o Gestor aberto"),
     LineState("P16", "turn.limits", ENGINEERING, "approved", RECHECKED,
