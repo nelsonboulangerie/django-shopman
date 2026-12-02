@@ -37,6 +37,6 @@ def backwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("shop", "0143_login_celular_volta_a_aba")]
+    dependencies = [("shop", "0144_login_celular_resposta_sem_botao")]
 
     operations = [migrations.RunPython(forwards, backwards)]
