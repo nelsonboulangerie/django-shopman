@@ -220,6 +220,20 @@ def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
     return str(value["item"])
 
 
+#: A oferta "Quer que eu chame alguém da equipe?" (``inform_limitation.offer_team``): ``{"epoch": <época>}``. Vale só
+#: para o turno seguinte e a mesma época: o "sim" a ela é pedir a equipe (``request_human``), o "não", resposta.
+TEAM_OFFER_KEY = "team_offer_question"
+#: A pergunta a que o "não" à oferta da equipe responde (``NeedSpec.answers_question``).
+TEAM_OFFER_QUESTION = "team_offer"
+TEAM_OFFER_TEMPLATE = "inform_limitation.offer_team"
+
+
+def team_offer_in(dialogue: Mapping[str, Any], epoch: int) -> bool:
+    """A oferta da equipe está no ar, desta época."""
+    value = dialogue.get(TEAM_OFFER_KEY)
+    return isinstance(value, Mapping) and value.get("epoch") == epoch
+
+
 #: Quantas iniciativas comerciais não pedidas o agente já fez neste episódio (D-043, v2 4.1):
 #: ``{"epoch": <época>, "count": <n>}``. A conversa que muda de dono recomeça a conta.
 UNSOLICITED_KEY = "unsolicited_initiatives"
@@ -340,6 +354,8 @@ def reading_context(dialogue: Mapping[str, Any], cart_ref: str | None, epoch: in
     elif quantity_in(dialogue, epoch) is not None:
         pending = PendingQuestion(kind="quantity", code="quantity", options=(quantity_in(dialogue, epoch),))
         expected = ("change_quantity",)
+    elif team_offer_in(dialogue, epoch):
+        pending, expected = PendingQuestion(kind="team_offer", code=TEAM_OFFER_QUESTION), TERMS_OFFER_ACTS
     if closing is not None:
         open_conditions = tuple(str(code) for code in closing.get("open") or ())
     recent = tuple(RecentTurn(role=turn["role"], content_ref=turn.get("content_ref"),
@@ -682,6 +698,11 @@ class Engine:
                 question = answer_refers_to(previous_dialogue, epoch)
                 if question is not None:
                     answered_question = question
+                elif team_offer_in(previous_dialogue, epoch) and act.act in TERMS_OFFER_ACTS:
+                    # A resposta à oferta da equipe: o "sim" é pedir a equipe, o "não" é resposta, e a oferta cai.
+                    needs.append(NeedSpec(need_id, "request_human") if act.act == "affirm"
+                                 else NeedSpec(need_id, act.act, answers_question=TEAM_OFFER_QUESTION))
+                    continue
                 needs.append(NeedSpec(need_id, act.act, answers_question=question))
                 continue
             readings = [dict(act.fields)]
@@ -1400,7 +1421,8 @@ class Engine:
         terms_wait = None
         if asked is not None:
             dialogue = ask(dialogue, question_id=clock.new_id("q"), need_id=asked.need_id, epoch=epoch)
-        dialogue = {key: value for key, value in dialogue.items() if key not in (CONFIRM_KEY, QUANTITY_KEY)}
+        dialogue = {key: value for key, value in dialogue.items()
+                    if key not in (CONFIRM_KEY, QUANTITY_KEY, TEAM_OFFER_KEY)}
         offered = sum(1 for c in chosen if c.move == "recommend" and by_need[c.need_id].act == SUBSTITUTE_ACT)
         if offered and not held:
             # O substituto dito conta no limite de iniciativa não pedida do episódio (v2 4.1).
@@ -1409,6 +1431,9 @@ class Engine:
         if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
             # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).
             dialogue[QUANTITY_KEY] = {"item": inform.quantity_item(state), "epoch": epoch}
+        if not held and TEAM_OFFER_TEMPLATE in reply.template_ids:
+            # A resposta ofereceu a equipe ("Quer que eu chame alguém?"): o "sim" do turno seguinte chama.
+            dialogue[TEAM_OFFER_KEY] = {"epoch": epoch}
         confirming = next((need for need in needs if need.confirm is not None), None)
         if confirming is not None and asked is not None and asked.need_id == confirming.need_id and not held:
             dialogue[CONFIRM_KEY] = {"epoch": epoch, "acts": [dict(act) for act in confirming.confirm["acts"]]}
