@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-135",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Só o novo! (D-045): O7 da reconstrução da Concierge; service.run_turn chama só o motor do framework e o caminho antigo sai do repositório",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
