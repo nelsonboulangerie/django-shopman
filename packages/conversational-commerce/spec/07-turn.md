@@ -110,6 +110,15 @@ do turno seguinte vira `request_human` (quem atende é o `handoff`); o "não" é
 (`acknowledge.got_it`). Outra fala descarta a oferta. A cortesia distingue o cumprimento
 (`acknowledge.greeting`) do agradecimento (`acknowledge.thanks`): "oi" nunca é respondido com "obrigado".
 
+**Pagar de novo e remontar o pedido vencido (OC-12).** `pay_again` vira `repay_order` (A2), com o sujeito
+como alvo: o domínio escolhe o pedido que espera pagamento e diz o desfecho no recibo (`outcome`, um da lista
+do movimento, com o pedido e as formas citadas). Cada desfecho tem o seu molde; desfecho fora da lista é a
+limitação. O recibo pode oferecer o próximo ato (`offers`): o estado de diálogo guarda a oferta por um turno
+(`effect_offer`: o ato e a época), e o "sim" seguinte é esse ato. O pedido vencido sem pagamento oferece
+`repeat_order` (A2), que remonta o pedido no carrinho e não faz pedido: o fechamento é o de sempre. O recibo
+também pode dizer que o efeito resolveu um ato da mesma fala (`settles`): "o pix não veio, manda outro" é
+pedido e, pela regra de risco, reclamação; com a cobrança refeita, a limitação da reclamação não se diz.
+
 **Indisponível oferece uma alternativa relevante (D-043).** Quando o item perguntado está indisponível e
 a porta declara `substitutes`, o motor confere a promessa da primeira alternativa que cabe hoje (nunca um
 item já perguntado na mesma fala) e deriva a necessidade `offer_substitute`, que só o `recommend` atende,

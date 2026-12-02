@@ -36,7 +36,7 @@ movimento passa por quatro precondições comuns antes das suas.
 nível de uma ação, nunca o desce. [DECIDIDO] Um perfil que marca `commit_order` como A1 sem
 confirmação não afrouxa nada: a ação fica inelegível com `confirmation_weaker_than_level`.
 
-## 3. Os 19 movimentos
+## 3. Os 21 movimentos
 
 Famílias, da que vence para a que cede (v2 4.1): `protect_and_fulfill` > `resolve` >
 `clarify` > `commerce` > `follow_up`. Dentro da família, a ordem desta tabela é o desempate
@@ -59,6 +59,8 @@ estável. `wait` serve a qualquer família e fica por último na ordem.
 | `set_payment` | resolve | A2 | `stable_event_identity`, `conditions_known`, `payment_method_offered`, `change_is_reversible` | | J4 (a forma antes dos termos) |
 | `set_delivery_address` | resolve | A2 | `stable_event_identity`, `address_by_reference`, `change_is_reversible` | | J4 (o endereço da entrega, por referência) |
 | `commit_order` | resolve | A3 | `grant_bound_to_current_terms`, `confirmation_after_terms`, `ownership_epoch_current` | | J4 |
+| `repay_order` | resolve | A2 | `stable_event_identity` | | J4 (pagar de novo o pedido já feito: o domínio escolhe o pedido e diz o que vale) |
+| `repeat_order` | resolve | A2 | `stable_event_identity` | | J4 (o pedido vencido sem pagamento, remontado no carrinho; o fechamento é o de sempre) |
 | `cancel_order` | resolve | A3 | `within_self_service_window`, `confirmation_bound_to_target`; exige linha | | só precondição |
 | `amend_order` | resolve | A3 | `addition_only`, `confirmation_bound_to_target`; exige linha | | só precondição |
 | `grant_discount` | commerce | A4 | `one_discount_per_order`, `no_open_problem`; exige linha (o teto) | | só precondição |

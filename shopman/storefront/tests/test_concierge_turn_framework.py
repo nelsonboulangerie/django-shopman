@@ -239,6 +239,25 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
                                   "{available_from}. Quer?"),
     "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
     "inform.orders": "{orders}",  # a situação do pedido: as linhas da consulta de hoje (DEV-2026-137)
+    "repay_order.retried": "Pronto, gerei de novo a cobrança do pedido {order}.\nAcompanhar: {track}",
+    "repay_order.switched": "Pronto, troquei o pagamento do pedido {order} para {wanted}.\nAcompanhar: {track}",
+    "repay_order.unchanged": "A cobrança do pedido {order} continua valendo.\nAcompanhar: {track}",
+    "repay_order.still_failing": "Ainda não consegui gerar a cobrança do pedido {order}. Tente de novo daqui a pouco.\nAcompanhar: {track}",
+    "repay_order.expired": "O prazo para pagar o pedido {order} venceu.\nAcompanhar: {track}",
+    "repay_order.expired_old_code": "O prazo para pagar o pedido {order} venceu. Não pague o código Pix antigo.\nAcompanhar: {track}",
+    "repay_order.expired_cancelled": "O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}",
+    "repay_order.expired_cancelled_old_code": "O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado. Não pague o código Pix antigo.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}",
+    "repay_order.cancelled": "O pedido {order} foi cancelado.\nAcompanhar: {track}",
+    "repay_order.already_paid": "O pedido {order} já está pago.\nAcompanhar: {track}",
+    "repay_order.authorized": "O cartão do pedido {order} já foi autorizado.\nAcompanhar: {track}",
+    "repay_order.not_awaiting_payment": "O pedido {order} não está esperando pagamento agora.\nAcompanhar: {track}",
+    "repay_order.method_not_accepted": "Por aqui, não aceitamos pagamento com {wanted}.\nAcompanhar: {track}",
+    "repay_order.switch_refused": "Neste pedido, não dá para trocar o {current} por {wanted}.\nAcompanhar: {track}",
+    "repay_order.switch_needs_decline": "A troca do {current} por {wanted} só vale se o {current} for recusado.\nAcompanhar: {track}",
+    "repeat_order.done": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.",
+    "repeat_order.done_skipped": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nIndisponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.",
+    "repeat_order.done_receipt": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.",
+    "repeat_order.nothing_available": "Nenhum item do pedido {order} está disponível agora.",
 }
 REFUSED = ("inform.price", "cover_readings.prices")
 

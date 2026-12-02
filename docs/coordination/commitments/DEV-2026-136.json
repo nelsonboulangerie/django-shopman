@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-136",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Leve ao motor do framework e ao adaptador da Nice duas capacidades que hoje só o caminho antigo cumpre: pagar de novo (OC-12, o link de pagamento que venceu ou falhou) e repetir um pedido vencido. Não regrida!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

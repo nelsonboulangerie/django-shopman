@@ -25,6 +25,8 @@ ACTS: tuple[str, ...] = (
     "give_address",
     "place_order",
     "cancel_order",
+    "pay_again",
+    "repeat_order",
     "complain",
     "request_human",
     "ask_recommendation",
@@ -48,7 +50,10 @@ DECLARATION_ACTS = frozenset({"decline_offers", "accept_offers"})
 # ``inform.personal.order`` (``catalog.preconditions``).
 QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info", "ask_order"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
-                         "cancel_order"})
+                         "cancel_order", "pay_again", "repeat_order"})
+# ``pay_again``: pagar de novo o pedido já feito, ou de outra forma (``{"method"}`` opcional, a forma pedida); quem
+# decide qual pedido e o que dá para fazer é o domínio. ``repeat_order``: remontar no carrinho o pedido que venceu sem
+# pagamento, com o preço de agora.
 # ``give_address`` não tem campo: quem lê marca só que a fala traz o endereço. O endereço se lê do texto
 # original, pela referência protegida do evento, dentro do efeito (P17: o texto pessoal nunca vai a contrato).
 #: O campo sem o qual o ato não se cumpre: lido sem ele, o motor pergunta (``ask_clarification``), nunca
@@ -98,6 +103,8 @@ TEST_RULES = LocalRules(
         "give_address": (r"\b(deliver to|my address is)\b",),
         "place_order": (r"\bplace (the |my )?order\b", r"\bcheck ?out\b"),
         "cancel_order": (r"\bcancel\b",),
+        "pay_again": (r"\bpay again\b", r"\bnew payment link\b"),
+        "repeat_order": (r"\b(repeat|redo) (the |my )?order\b",),
         "affirm": (r"^\s*(yes|yeah|ok)\b",),
         "deny": (r"^\s*no\b",),
         "ask_options": (r"^\s*(another( one)?|which ones)\s*\??\s*$",),

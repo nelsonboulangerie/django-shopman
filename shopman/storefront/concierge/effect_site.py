@@ -44,11 +44,23 @@ from .ports import new_cart_ref
 from .tools import ToolContext
 
 ACTIONS = ("change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "commit_order",
-           "grant_discount", "cancel_order", "amend_order")
+           "grant_discount", "cancel_order", "amend_order", "repay_order", "repeat_order")
 CART_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "commit_order",
-                          "grant_discount"})
+                          "grant_discount", "repeat_order"})
 #: As ações que podem cair na sacola nova da conversa (as outras pedem sacola com item).
-NEW_CART_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_payment"})
+NEW_CART_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_payment", "repeat_order"})
+#: As ações cujo alvo é o próprio sujeito da conversa: o domínio escolhe o pedido dele (pagar de novo, OC-12).
+SUBJECT_ACTIONS = frozenset({"repay_order"})
+#: O desfecho do ``tools.repay_order`` (OC-12) no vocabulário do movimento ``repay_order`` do framework.
+REPAY_OUTCOMES = {
+    "ready": "unchanged", "retried": "retried", "switched_to_pix": "switched", "refused": "switch_refused",
+    "payment_expired_cancelled": "expired_cancelled", "payment_expired": "expired", "order_cancelled": "cancelled",
+    "already_paid": "already_paid", "card_authorized": "authorized", "not_awaiting_payment": "not_awaiting_payment",
+    "method_not_accepted": "method_not_accepted", "pix_to_card": "switch_refused", "card_to_pix": "switch_refused",
+    "card_to_pix_after_decline": "switch_needs_decline",
+}
+#: Com o Pix, o prazo vencido avisa que o código antigo não se paga (o aviso da página).
+OLD_CODE_OUTCOMES = frozenset({"expired", "expired_cancelled"})
 #: O uso único da concessão do motor no registro (ADR-050, emenda de 24/11): a chave é a concessão.
 ENGINE_GRANT_SCOPE = "concierge.engine_grant"
 #: O que o comando ``set_fulfillment`` aceita: só o que o cliente disse.
@@ -131,6 +143,12 @@ class ConciergeEffectSite:
             # A sacola nova desta conversa: nasce no efeito. Se outra parte do turno já a criou,
             # o efeito cai nela, a mesma sacola presa ao telefone.
             return Reading(ownership_epoch=epoch, versions={target: 0})
+        if command.action in SUBJECT_ACTIONS:
+            from .ports import subject_of
+
+            if target != subject_of(conversation.pk):
+                raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sujeito que não é o da conversa")
+            return Reading(ownership_epoch=epoch)
         if not cart:
             if own_order(conversation, target) is None:
                 raise PortError(ErrorCode.OBJECT_FORBIDDEN, "pedido que não é do cliente da conversa")
@@ -471,6 +489,87 @@ class ConciergeEffectSite:
         # ``asked`` é a cotação de agora, diferente da confirmada: os termos mudaram.
         code = ErrorCode.TERMS_CHANGED if outcome.code == "asked" else ErrorCode.REVISION_CONFLICT
         return Done(False, refusal=code.value)
+
+
+    def _repay_order(self, command: ActionCommand) -> Done:
+        """Pagar de novo ou de outra forma (OC-12), pelo mesmo serviço da página do pedido (``tools.repay_order``).
+
+        O recibo diz o desfecho e o pedido; o código Pix que vale (refeito ou o mesmo) vai numa mensagem própria,
+        como no pedido registrado pelo motor. O pedido vencido e cancelado oferece remontá-lo (``offers``).
+        """
+        from shopman.orderman.models import Order
+
+        from . import tools
+
+        method = str(command.parameters.get("method") or "")
+        result = tools.repay_order(self.tool_context, method=method)
+        ref = str(result.get("order_ref") or "")
+        code = str(result.get("code") or "")
+        if not result.get("ok") or not ref or code not in REPAY_OUTCOMES:
+            return Done(False, refusal=ErrorCode.FACT_UNAVAILABLE.value)
+        outcome = REPAY_OUTCOMES[code]
+        if outcome in {"retried", "switched"} and not result.get("payable"):
+            outcome = "still_failing"  # a cobrança não nasceu de novo: o cliente tenta daqui a pouco
+        order = Order.objects.filter(ref=ref).first()
+        current = str((((order.data or {}) if order is not None else {}).get("payment") or {}).get("method") or "")
+        current = current.lower()
+        if outcome in OLD_CODE_OUTCOMES and current == "pix":
+            outcome = f"{outcome}_old_code"
+        wanted = "pix" if outcome == "switched" else method
+        if outcome in {"switch_refused", "switch_needs_decline"}:
+            wanted = wanted or ("pix" if current != "pix" else "card")
+        refs = {"order": ref, "outcome": outcome,
+                **({"wanted": wanted} if wanted else {}), **({"current": current} if current else {}),
+                **({"offers": "repeat_order"} if outcome.startswith("expired_cancelled") else {}),
+                # A cobrança de pé (refeita, trocada ou a mesma): a reclamação de pagamento da fala está resolvida,
+                # como no caminho de hoje; recusada, ela segue com a oferta da equipe.
+                **({"settles": "complain"} if result.get("payable") else {})}
+        self.tool_context.extra_replies.extend([*tools.copy_texts(result), *_card_links(result)])
+        return Done(True, domain_refs=refs)
+
+    def _repeat_order(self, command: ActionCommand) -> Done:
+        """Remontar na sacola o pedido vencido sem pagamento (OC-12), pela recompra da loja (``tools.repeat_order``).
+
+        Só o pedido que a Nice ofereceu (o mais recente cancelado pelo prazo de pagar); o que não se vende mais fica
+        de fora, pela referência (``skipped``), e o nome sai na frase.
+        """
+        from shopman.orderman.models import Order
+
+        from . import tools
+
+        result = tools.repeat_order(self.tool_context)
+        ref = str(result.get("order_ref") or "")
+        if not result.get("ok") or not ref or result.get("code") not in {"repeated", "nothing_available"}:
+            return Done(False, refusal=ErrorCode.FACT_UNAVAILABLE.value)
+        session = tools._open_session(self.tool_context)
+        cart = str(session.session_key) if session is not None else command.targets[0]
+        if result["code"] == "nothing_available":
+            return Done(True, domain_refs={"order": ref, "outcome": "nothing_available", "cart": cart})
+        order = Order.objects.filter(ref=ref).first()
+        asked = [str(item.sku) for item in order.items.all()] if order is not None else []
+        in_cart = {str(line.get("sku")) for line in (session.items or [])} if session is not None else set()
+        skipped = ",".join(dict.fromkeys(sku for sku in asked if sku not in in_cart))
+        return Done(True, domain_refs={"order": ref, "outcome": "repeated", "cart": cart,
+                                       **({"skipped": skipped} if skipped else {})})
+
+
+def _card_links(result: dict) -> list[str]:
+    """O link do cartão que vale ("Pagar com cartão: <link>"), como a consulta o mostra, numa mensagem própria.
+
+    A frase do desfecho diz o que aconteceu e onde acompanhar; o caminho de pagar com cartão é a página do gateway,
+    a mesma linha da consulta de hoje (``tools.render_result``), nunca um endereço de API (X3).
+    """
+    from . import tools
+
+    lines = []
+    for entry in result.get("orders") or []:
+        for action in entry.get("actions") or []:
+            if action.get("enabled") and action.get("ref") == "pay_card" and tools._opens_as_page(action):
+                href = str(action["href"])
+                if href.startswith("/") and not href.startswith("//"):
+                    href = tools._storefront_base_url() + href
+                lines.append(f"{action['label']}: {href}")
+    return lines
 
 
 #: A referência opaca de um endereço do cadastro (``commerce_read.saved_address_ref``).

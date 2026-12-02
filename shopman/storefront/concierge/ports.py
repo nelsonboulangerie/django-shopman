@@ -270,6 +270,22 @@ def _cart_fields(act, text: str) -> dict:
     return fields
 
 
+def _repayment_acts(text: str, allowed: set) -> list[dict]:
+    """Pagar de novo ("o pix venceu, manda outro") e montar de novo ("monta de novo") pela regra local (OC-12).
+
+    As mesmas réguas da conversa de hoje (``tools.payment_request``, ``tools.asks_to_repeat``): sem modelo, o
+    pedido de pagar ou de remontar não cai em ``unknown``.
+    """
+    from . import tools
+
+    method = tools.payment_request(text)
+    if method is not None and (not allowed or "pay_again" in allowed):
+        return [{"act": "pay_again", "fields": {"method": method} if method else {}, "confidence": UNAVAILABLE}]
+    if (not allowed or "repeat_order" in allowed) and tools.asks_to_repeat(text, offered=False):
+        return [{"act": "repeat_order", "fields": {}, "confidence": UNAVAILABLE}]
+    return []
+
+
 class LocalReader:
     """``ModelPort`` pelo leitor local por regra da Concierge: sem modelo, sem custo inventado."""
 
@@ -286,8 +302,8 @@ class LocalReader:
             raise PortError("object_forbidden", "dado pessoal não vai ao leitor")
         text = resolve_text(request.content_ref)
         allowed = set(request.allowed_acts)
-        acts = []
-        for act in local_acts(text):
+        acts = _repayment_acts(text, allowed)
+        for act in () if acts else local_acts(text):
             name = ACT_MAP.get(act.act, "unknown")
             if allowed and name not in allowed:
                 name = "unknown"
