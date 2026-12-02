@@ -13975,6 +13975,8 @@
             "SETTLE_REFUND_CASH",
             "SETTLE_REFUND_CARD_MACHINE",
             "SETTLE_NEW_PIX",
+            "SETTLE_CHARGE_LATER",
+            "_CHARGED_LATER_METHODS",
             "_OPEN_CHARGE_KEYS",
             "_open_charge_is_pending_pix",
             "_retire_open_pix",
