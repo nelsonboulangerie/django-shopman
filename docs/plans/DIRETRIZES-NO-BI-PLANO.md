@@ -1,8 +1,10 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
-> **Status: 📐 plano, sem código; decisões 1 a 21, o limite de metas, os nomes de P-11, P-12 e M-06,
-> a data da virada do horário (15/12/2026) e os números das quatro diretrizes RESPONDIDOS em
-> 02/12/2026 (§11); nenhuma decisão de desenho em aberto.** O rascunho v1 da Constituição da casa,
+> **Status: 📐 plano, sem código; decisões 1 a 19 e 21 (a numeração pulou a 20), o limite de metas, os nomes de
+> P-11, P-12 e M-06, a data da virada do horário (15/12/2026) e os números de três das quatro
+> diretrizes RESPONDIDOS em 02/12/2026 (§11.1). Em aberto com o dono: as pétreas, cláusula a
+> cláusula, o valor e o prazo de Salgados de volta, a base do preço do Tesouro esquecido e quem
+> exporta o Yooga (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
 > com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
@@ -118,7 +120,7 @@ sucede.
 | **Desdobramento** | `parent` | A medida de cima que tem número vira a meta de uma diretriz de baixo. |
 | **Leitura do dia** | `GuidelineDay` | Cumpriu, não cumpriu ou sem medição, com o valor e a origem. |
 | **Revisão** | `review_*` | O dono olha a diretriz no ritmo combinado: manter, ajustar (nova versão) ou encerrar. |
-| **Anaïs** (persona do tenant; decisão 11) | tipo `strategy_finance`; propósito de IA `strategy` | A Conselheira Estratégica & Financeira: lê o B.I. e a Constituição da casa e propõe diretrizes e cláusulas. |
+| **Anaïs** (persona do tenant; decisão 11) | propósito de IA `strategy` e permissão `backstage.use_strategy_tools` (sem tipo em código ainda, §9) | A Conselheira Estratégica & Financeira: lê o B.I. e a Constituição da casa e propõe diretrizes e cláusulas. |
 
 Por que não os outros nomes: **Objetivo** é só uma parte da meta (falta valor e prazo).
 **Missão** é a razão de ser da casa, não algo que se mede por dia. **Insight** é o que o
@@ -156,37 +158,64 @@ campo em `packages/`). É dado de loja editado no Admin/Unfold, não `settings` 
 | `parent` | FK para `Guideline` | Desdobramento. A filha diz qual medida da mãe realiza (`parent_measure`). |
 | `scope_level` | `house` \| `area` \| `person` | Casa, setor, pessoa. **App não é nível**: app é onde a diretriz aparece, e quem responde por uma meta é uma área ou uma pessoa. |
 | `area` | as audiências do `OperatorAlert` (`production`, `orders`, `finance`, `operations`) | O setor dono da meta (vazio na casa). |
-| `assignee` | FK `User`, só em `person` | De quem é a meta individual. Quem a vê: a pessoa, o gerente da loja dela e o dono (decisão 5, §8). |
+| `assignee` | FK `User`, só em `person` | De quem é a meta individual. Quem a vê: a pessoa, quem tem `backstage.view_team_guidelines` (o grupo Gerente) e o dono (decisão 5, §8). |
 | `owner` | FK `User` | Quem responde pela diretriz e faz a revisão. |
-| `window` | JSON | Quando a meta vale, **relativo ao calendário vivo** (seção 4.3.1): os dias abertos da `Shop.opening_hours` e, no dia, hora fixa só quando a regra é fixa (`"from": "11:00"`) ou âncora no expediente (`{"anchor": "close", "offset_minutes": -60}`). Nunca dia da semana nem hora de expediente gravados na diretriz. |
+| `window` | JSON | Quando a meta vale, **relativo ao expediente de cada dia** (seção 4.3.1): os dias em que a loja abriu e, no dia, hora fixa só quando a regra é fixa (`"from": "11:00"`) ou âncora no expediente daquele dia (`{"anchor": "close", "offset_minutes": -60}`), lido do `DayContext`, nunca da grade de hoje. Nunca dia da semana nem hora de expediente gravados na diretriz. |
 | `collection_refs`, `skus`, `channel_refs` | listas de ref | O recorte de produto e de canal. Reusa as coleções do offerman (`folhados`, `salgados` já existem na taxonomia do Cardápio 2027; a do almoço nasce como coleção). |
-| `indicator` | JSON | Qual leitura do B.I. mede a meta (§5): `{"metric": "unavailable_minutes", "per": "day"}`. Vocabulário fechado, validado pela mesma gramática do explorador. |
-| `target_comparator`, `target_value`, `target_unit` | texto, decimal, texto | O número: "≤ 0 minutos", "≥ 3 opções", "≥ 40 almoços". **Unidade em dinheiro (ou indicador da família de dinheiro) torna a diretriz, a leitura e o cartão só do dono, sem exceção** (decisão 6): a regra é derivada do indicador, não um campo que alguém possa desmarcar. |
-| `baseline_value`, `baseline_note` | decimal, texto | A linha de base **medida e gravada antes**, com a janela e a fonte. |
-| `calibration` | JSON | A calibração declarada antes de ativar (seção 4.4.3): linha de base, meta, janela e, na de melhorar, a métrica de corte dos passos curtos. Congelada ao ativar. |
-| `measures` | JSON | As medidas: `[{"ref", "text", "area", "load_minutes_day"}]`. A que tem número vira filha; a carga estimada entra na soma por área (capacidade agregada, seção 4.4.4). |
-| `brand_investment`, `brand_limit` | booleano, JSON | Investimento de marca a fundo perdido: a diretriz que vale pela marca, e não se paga, é declarada assim e tem limite próprio (horas e dinheiro; dinheiro só o dono vê). |
+| `indicator` | JSON | Qual leitura do B.I. mede a meta (§5): `{"metric": "hours_without_stock", "per": "day"}`. Vocabulário fechado, validado pela mesma gramática do explorador (as métricas são as dele: `hours_without_stock`, `unavailable_hours`, `orders`…). |
+| `target_comparator`, `target_value`, `target_unit` | texto, decimal, texto | O número que não é dinheiro: "≤ 0 minutos", "≥ 3 opções", "≥ 40 almoços". |
+| `target_q` | inteiro (centavos) | **Dinheiro mora só aqui**, em centavos inteiros, como em todo o Shopman. Indicador da família de dinheiro torna a diretriz, a leitura e o cartão só do dono, sem exceção (decisão 6): a regra é derivada do indicador, não um campo que alguém possa desmarcar. |
+| `baseline_value`, `baseline_q`, `baseline_note`, `baseline_days` | decimal, centavos, texto, lista de datas | A linha de base **medida e gravada antes**, com a janela, a fonte e **os dias usados** (os dias em que a loja abriu, pelo `DayContext`). Guardar os dias impede que a troca da grade reescreva a base. |
+| `calibration` | JSON | A calibração declarada antes de ativar (seção 4.4.3): linha de base, meta, janela, a folga do início (quando houver), a amostra mínima do dia e, na de melhorar, a métrica de corte. Congelada ao ativar: depois disso, meta e calibração são só leitura, inclusive no Admin. |
+| `measures` | JSON | As medidas: `[{"ref", "text", "area", "load_minutes_day"}]`. A que tem número vira filha; a carga estimada entra na soma por área (capacidade agregada, seção 4.4.4). O `text` chega à área, por isso **não aceita valor em dinheiro** (validação ao salvar, com teste). |
+| `brand_investment`, `brand_limit` | booleano, JSON | Investimento de marca a fundo perdido: a diretriz que vale pela marca, e não se paga, é declarada assim e tem limite próprio (`{"hours_month", "money_q"}`; o dinheiro só o dono vê). |
 | `exit` | JSON | O Rito de Saída (seção 4.4.5): data, o que acontece com cada medida, quem é avisado, a sucessora. Exigido para passar a `ending`. |
 | `verdict` | FK `HouseVerdict` | A decisão do dono que a ativou, recusou ou encerrou, com a razão dominante e a calibração (seção 4.4.6). |
 | `nudge` | JSON | A medida que o sistema executa sozinho: o aviso ao operador (§6). |
 | `evidence` | JSON | O que justificou a diretriz (da Anaïs ou da análise do dono): números, janelas, fontes. |
-| `advisor_report` | FK `BIScenarioReport` | A rodada da Anaïs que a propôs, para reproduzir o que ela viu. |
-| `supersedes` | FK para `Guideline` | Versão. Diretriz ativa não tem meta editável: mudar indicador, valor, prazo ou recorte cria a próxima versão e encerra a anterior como `superseded`. Texto (`title`, `why`, `measures`) se edita livremente. |
+| `advisor_round` | FK `StrategyRound` | A rodada da Anaïs que a propôs, para reproduzir o que ela viu (§9). |
+| `supersedes` | FK para `Guideline` | Versão. Diretriz ativa não tem meta editável: mudar indicador, valor, prazo, recorte, `window`, `nudge` ou a carga de uma medida (`measures[].load_minutes_day`) cria a próxima versão e encerra a anterior como `superseded`. Texto (`title`, `why`, `measures[].text`) se edita livremente. |
 | `review_every_days`, `last_reviewed_at` | inteiro, data | O ritmo do PDCA (padrão sete dias). |
-| `decided_by`, `decided_at` | FK `User`, data | Quem ativou ou recusou, e quando. |
+| `decided_by`, `decided_at` | FK `User`, data | Quem ativou ou recusou, e quando. Ativar é permissão própria (`backstage.activate_guideline`), que só o dono tem; quem só tem `change_guideline` edita o rascunho e não ativa. |
 
-Chaves novas de JSON (`window`, `indicator`, `calibration`, `measures`, `brand_limit`, `nudge`,
+**Histórico.** `Guideline`, `HouseConstitution`, `HouseClause` e `HouseNeed` levam
+`HistoricalRecords`, como o `RuleConfig` (`shopman/shop/models/rules.py`): toda edição, de quem e
+quando, inclusive a de quem é superusuário.
+
+**O que quem não é o dono recebe.** A projection de diretriz para a área e para o Gerente monta uma
+**lista fechada** de campos: `ref`, `title`, `kind`, o nome do indicador, `target_comparator`,
+`target_value`, `target_unit`, `starts_on`, `ends_on`, `measures[].text` e a leitura do dia
+(`result`, `value`). Nunca `why`, `evidence`, `baseline_note`, `calibration`, `brand_limit`, a
+rodada da Anaïs, nem campo `_q`; diretriz com indicador de dinheiro nem aparece. Teste com o Sal
+da terra: o `why` dele nasce da queda do faturamento de salgados, e o cartão do Gerente chega sem
+ela.
+
+Chaves novas de JSON (`window`, `indicator`, `calibration`, `measures`, `brand_limit` com `money_q`, `nudge`,
 `exit`, `evidence`, e as de `HouseVerdict` e `HouseClause`) entram antes em
 `docs/reference/data-schemas.md` (regra 6.3).
 
 ### 4.2 `GuidelineDay` (a leitura do dia)
 
-Uma linha por diretriz ativa por dia: `value`, `target_value` daquele dia, `result`
-(`met` \| `missed` \| `no_data`), `source` (`shopman`, `yooga`, `manual`), `coverage_note`
-("balcão no Yooga: vitrine não medida"). Recomputável do zero, como o `DailySalesFact`: nada
-aqui é fonte de verdade. `source="manual"` existe porque o próprio Notion decidiu que o tempo do
-almoço se mede "por amostra registrada à mão" até o KDS entrar no balcão; a amostra entra como
-leitura manual do dia, com quem registrou.
+Uma linha por diretriz ativa por dia **em que a loja abriu** (pelo `DayContext` daquele dia):
+`value` (ou `value_q`, se é dinheiro), `target_value` daquele dia, `result` (`met` \| `missed` \|
+`no_data`), `source` (`shopman`, `yooga`, `manual`), `sample_size`, `coverage_note` ("balcão no
+Yooga: vitrine não medida") e `final_at`.
+
+- **Enquanto o período está aberto, recalcula-se** do dado de baixo, como o `DailySalesFact`.
+- **Quando o período fecha, a leitura vira final** (`final_at`): o dia, na de manter; o prazo, na
+  de melhorar. Daí em diante nada a reescreve: nem o `ingest_yooga --rebuild`, nem a curadoria do
+  de-para, nem o dia nativo que vence o histórico. Dado que muda depois aparece na revisão como
+  nota, nunca como leitura nova. É o que torna a M-04 (calibração antes) verdade no sistema, e não
+  só disciplina.
+- **Amostra mínima.** Abaixo da amostra declarada na calibração, a leitura é `no_data` (exemplo:
+  o preparo do almoço num dia com menos de 20 pedidos; o percentil 90 de sete pedidos é ruído).
+- **A leitura manual nunca é recalculada.** `source="manual"` existe porque o próprio Notion
+  decidiu que o tempo do almoço se mede "por amostra registrada à mão" até o KDS entrar no balcão;
+  a amostra entra com quem registrou, e o recálculo só toca as linhas que não são manuais.
+- **Meta de pessoa é dado pessoal de colaborador.** A `GuidelineDay` de diretriz `person` tem base
+  legal e prazo de guarda declarados antes da F4 (proposta de partida: execução do contrato de
+  trabalho, LGPD art. 7º, V, e guarda de 12 meses depois do fim da meta, com expurgo), e nunca vai
+  ao quadro da Anaïs (§8).
 
 ### 4.3 As quatro diretrizes de 2027 modeladas
 
@@ -195,19 +224,20 @@ depende do expediente é **relativa ao calendário vivo** (seção 4.3.1), nunca
 
 | Diretriz | Nível | Tipo | Meta | Medidas (as com número viram filhas) |
 |---|---|---|---|---|
-| **Almoço rápido** | casa | melhorar, em dois passos curtos | vendas por dia na janela 11h a 14h, nos dias abertos: linha de base **~30 por dia, 7 delas no salão** (fev–jun 2026, Yooga, medido). **Passo 1: +5 por dia até 31/01/2027. Passo 2: +10 por dia até 31/03/2027.** O passo 2 nasce como versão seguinte do passo 1, com a calibração do passo 1 registrada. | cardápio curto (coleção `almoco`); aviso diário ~10h30 no App Mkt; **serviço em até 10 min** (filha) |
-| ↳ Serviço do almoço | área `production` | manter | do pedido ao pronto **≤ 10 min em 9 de cada 10 pedidos** (percentil 90) na janela, itens da coleção `almoco`, pelo KDS | o almoço cabe em uma pessoa (Filtro 4) |
-| **Folhado infinito** | casa | manter | 0 minuto de vitrine vazia por item da coleção `folhados`, da abertura até a **última fornada = fechamento − 1h30** | "quando restarem 3, asse 6" (nudge da filha). **Revisão em 4 semanas pela sobra medida** (`leftover`). |
+| **Almoço rápido** | casa | melhorar, em dois passos curtos | **vendas por dia na janela 11h a 14h, todas as vendas da janela** (o mesmo recorte da linha de base; a coleção `almoco` é medida, não recorte), média das últimas 4 semanas, só nos dias em que a loja abriu (`DayContext`). Linha de base de referência: **~30 por dia, 7 delas no salão** (fev–jun 2026, Yooga, seg a sáb, medido); **remedida só de ter a sáb** antes de ativar, porque desde 15/12 a segunda não abre. **Passo 1: +5 por dia até 31/01/2027. Passo 2: +10 por dia até 31/03/2027.** O passo 2 é **diretriz nova**, que só nasce depois que o passo 1 termina `met` (M-08: cumpriu, vira o padrão; não cumpriu, sai pelo Rito); o passo 1 fica no histórico com o seu resultado. | cardápio curto (coleção `almoco`); aviso diário ~10h30 no App Mkt; **serviço em até 10 min** (filha) |
+| ↳ Serviço do almoço | área `production` | manter | do pedido ao pronto **≤ 10 min em 9 de cada 10 pedidos** (percentil 90) na janela, itens da coleção `almoco`, pelo KDS; **amostra mínima de 20 pedidos no dia**, abaixo dela "sem medição" | o almoço cabe em uma pessoa (Filtro 4) |
+| **Folhado infinito** | casa | manter | 0 minuto de **vitrine vazia** (`hours_without_stock`: estoque físico, canal balcão) por SKU da coleção `folhados` **que está no plano de produção do dia**, de **abertura + a folga declarada na calibração** (a primeira fornada não sai às 9h) até a **última fornada = fechamento − 1h30** do expediente do dia | "quando restarem 3, asse 6" (nudge da filha). **Revisão em 4 semanas pela sobra medida** (`leftover`). |
 | ↳ Reposição do folhado | área `production` | manter | mesma meta, por item | nudge: `{"at_most": 3, "bake": 6, "until": {"anchor": "close", "offset_minutes": -90}}`, com exceção por SKU |
-| **Sal da terra** | casa | manter | **≥ 3 opções salgadas à venda da abertura até fechamento − 1h, sempre com o Hot Dog Vienna e ao menos um folhado salgado** entre elas; medido por `ShelfOutage` | aumentar a oferta primeiro. **Em 4 semanas o B.I. revê o número por horário.** |
-| ↳ Salgados de volta | casa | melhorar | faturamento de salgados por mês contra o mesmo mês de 2025 (ago–nov: R$ 136 mil em 2025, R$ 86 mil em 2026, medido no Yooga) | só o dono vê (é dinheiro; regra do Gerente) |
-| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | sobra final do dia (`leftover`) em unidades e em R$; % do que saiu na rota que foi vendido | rota pela lista do WhatsApp. **Calibração declarada antes (palavras do dono):** "proponho preço 50%, e 50% da venda vira comissão para o Diofer, como piloto ajustavel". Preço da rota = 50% do balcão; comissão = 50% da venda da rota. **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
+| **Sal da terra** | casa | manter | **≥ 3 opções salgadas à venda da abertura até fechamento − 1h, sempre com o Hot Dog Vienna e ao menos um folhado salgado** entre elas; medido pelo **estoque físico** (a leitura de `hours_without_stock`), não pelo `ShelfOutage`, que conta como disponível a fornada planejada com vaga (§5) | aumentar a oferta primeiro. **Em 4 semanas o B.I. revê o número por horário.** |
+| ↳ Salgados de volta | casa | melhorar, **rascunho** | faturamento de salgados por mês contra o mesmo mês do ano anterior (a queda de ago–nov está medida, no B.I. do dono). **Sem valor nem prazo ainda: fica em rascunho, fora do limite de metas de melhorar, até o dono dizer quanto e até quando** (§11.2) | só o dono vê (é dinheiro; regra do Gerente) |
+| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | **unidades recuperadas por dia**: o que sai na rota e é vendido, de uma sobra que iria para o lixo. Linha de base, medida antes: o que o "Ontem" já recupera no balcão e o que vai para o lixo depois dele. A rota leva só o que sobra **depois** do Ontem, e a venda do Ontem no balcão é guarda (não pode cair). Em dinheiro, só o dono vê. | rota pela lista do WhatsApp. **Calibração declarada antes (o dono, 02/12):** preço da rota a 50%, e 50% da venda da rota para quem faz a rota, como piloto ajustável. **A base dos 50%** (o preço cheio do balcão ou o do Ontem) **espera o dono** (§11.2). **A comissão não é campo da diretriz:** é remuneração, mora no contrato com quem faz a rota (meta separada de remuneração, §2 e §8). **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
 
-**A conta do Tesouro esquecido, declarada antes de medir.** A casa recebe 50% do preço da rota,
-que é 50% do balcão: **recupera 25% do preço de balcão** de cada item vendido na rota. Só cobre o
-custo direto dos itens cujo custo é **até 25% do preço de balcão**; acima disso, cada unidade
-vendida na rota ainda dá prejuízo sobre o custo direto, embora menor que o do lixo (que é o custo
-inteiro). Os 25% são estimativa; o custo real por item vem das fichas técnicas (custo por SKU do
+**A conta do Tesouro esquecido, declarada antes de medir.** Com a rota a 50% da base e metade da
+venda para quem a faz, a casa **recupera 25% da base** de cada item vendido na rota. Só cobre o
+custo direto dos itens cujo custo é **até 25% da base**; acima disso, cada unidade vendida na rota
+ainda dá prejuízo sobre o custo direto, embora menor que o do lixo (que é o custo inteiro). A
+comparação honesta não é só com o lixo: é com o que o Ontem já recuperaria no balcão, e por isso a
+rota leva apenas a sobra depois do Ontem. Os 25% são estimativa; o custo real por item vem das fichas técnicas (custo por SKU do
 Craftsman/Stockman), e a F1 mede, por item que sai na rota, o custo direto contra os 25%. A tela
 separa os itens em "cobre o custo" e "reduz a perda" e não chama de lucro o que é perda menor. Ser
 piloto ajustável quer dizer: os dois 50% são calibração gravada antes; mudá-los é versão nova da
@@ -218,20 +248,40 @@ diretriz, com o motivo (seção 4.4.3), nunca edição silenciosa.
 O horário da loja vai mudar: hoje é **seg a sáb, 9h às 18h**; a partir de **terça, 15/12/2026**,
 **ter a sáb, 9h às 17h**. Uma regra com hora fixa ("até as 16h") quebraria na virada e mentiria em feriado. Por
 isso nenhuma diretriz guarda hora do expediente: a `window` e o `nudge` se escrevem **relativos ao
-calendário vivo** (`Shop.opening_hours` + `closed_dates` + feriados, lidos pelo
-`business_calendar`), pela regra do dono de que dado dinâmico sai da fonte viva.
+expediente**, pela regra do dono de que dado dinâmico sai da fonte viva.
+
+**Mas a grade não tem vigência.** `Shop.opening_hours` é a grade de hoje; lida para um dia passado,
+ela reescreve o passado (depois de 14/12, a segunda de ontem pareceria fechada, e a linha de base
+perderia as segundas). Por isso há duas fontes, cada uma no seu tempo:
+
+- **o dia de hoje e o futuro** (o aviso que dispara agora, o `nudge`) leem o calendário vivo
+  (`Shop.opening_hours` + `closed_dates` + turnos, pelo `business_calendar`);
+- **todo dia passado** (a leitura do dia, a linha de base, a revisão) lê o **`DayContext`** daquele
+  dia: `open_minutes`, `opens_at` e `closes_at`, carimbados no próprio dia. Dia aberto é
+  `open_minutes > 0`.
+
+**Defeito no main hoje, a corrigir antes de 14/12 (issue #3925).** O `stamp_day` sobrescreve o dia
+já carimbado, e o `stamp_recent_days` (diário, pelo `maintenance_worker`) recarimba os últimos 7
+dias com a grade do momento: na troca de 14/12, a semana anterior ficaria com a grade nova, e o
+B.I. que já existe (que lê o carimbo) mentiria. A correção é do `stamp_day`, não deste plano.
+
+**Feriado, dia curto e turno.** Feriado não fecha a loja sozinho (`holiday_calendar`): 25/12 e
+01/01 caem numa sexta; se a loja não abrir, o fechamento entra em `closed_dates` e o `DayContext`
+o registra, e o dia não gera leitura. Num dia curto, a janela fixa (11h a 14h) se corta pelo
+expediente do dia. Com turnos (`business_calendar.shifts_for`), "fechamento" é o fim do último
+turno do dia.
 
 | Regra | Escrita | Até seg 14/12 (seg a sáb, 9h às 18h) | Desde ter 15/12/2026 (ter a sáb, 9h às 17h) |
 |---|---|---|---|
 | Última fornada do folhado | fechamento − 1h30 | 16h30 | 15h30 |
 | Sal da terra vale até | fechamento − 1h | 17h | 16h |
 | Janela do almoço | 11h a 14h, fixa, porque cabe no expediente de qualquer jeito | 11h a 14h | 11h a 14h |
-| Dias medidos | os dias abertos do calendário | seg a sáb | ter a sáb: **a segunda some das medidas** |
+| Dias medidos | os dias em que a loja abriu (`DayContext`) | seg a sáb | ter a sáb: **a segunda some das medidas** |
 
 A `window` aceita âncora: `{"from": {"anchor": "open"}, "to": {"anchor": "close",
 "offset_minutes": -60}}`; hora fixa só quando a regra é de fato fixa (`"from": "11:00"`). Dia
-fechado no calendário não gera `GuidelineDay` (não é "sem medição", é dia que não existe para a
-meta), e a linha de base da meta compara só dias abertos. Uma janela relativa que, num dia de
+fechado não gera `GuidelineDay` (não é "sem medição", é dia que não existe para a meta), e a linha
+de base compara só dias abertos, com a lista deles gravada (`baseline_days`). Uma janela relativa que, num dia de
 horário curto, termina antes de começar, não gera leitura naquele dia e o log diz por quê.
 
 **A data da virada: terça, 15/12/2026** (o dono, 02/12: "Vamos virar oficialmente dia 15 de
@@ -367,25 +417,26 @@ resultado.**
 No sistema, isso vira três regras de construção:
 
 1. A diretriz grava, ao ativar, a **calibração** (`Guideline.calibration`): a linha de base, a meta,
-   a janela e, na meta de melhorar, a **métrica de corte** dos passos curtos ("+10 almoços por dia
-   em 8 semanas, ou a diretriz se encerra como `missed`"). Ativa, ela não se edita; muda por
+   a janela e, na meta de melhorar, a **métrica de corte** dos passos curtos ("+5 almoços por dia
+   até 31/01/2027, ou a diretriz se encerra como `missed`"). Ativa, ela não se edita; muda por
    versão nova, com o motivo (seção 4.1).
 2. A rodada da Anaïs grava, **antes** de montar o quadro, as réguas que vai usar (o que conta como
-   "mudou", os recortes, as janelas), no próprio `BIScenarioReport`. A conferência recusa uma
+   "mudou", os recortes, as janelas), na própria rodada (`StrategyRound`, §9). A conferência recusa uma
    rodada cujas réguas não estavam gravadas antes do quadro.
 3. O veredito grava a calibração usada (`HouseVerdict.calibration`, seção 4.4.6), no formato do
    Conselho: escopo, papel mínimo, lógica (E ou OU), corte, desempate.
 
 #### 4.4.4 Os filtros, em ordem estrita
 
-O Título II traz os filtros como cláusulas `decision_criterion`, com `order`, na forma que o dono
-aprovou em 02/12 (decisões 14, 15 e 16; rascunho M-05 e M-06): **seis filtros**.
+O Título II traz os filtros como cláusulas `decision_criterion`, uma por filtro, com `order` (no
+rascunho, M-05.1 a M-05.6), na forma que o dono aprovou em 02/12 (decisões 14, 15 e 16; rascunho
+M-05 e M-06): **seis filtros**.
 (1) aderência ao Princípio, como gradiente, julgada pela execução e nunca pelo rótulo ("isso ainda
 faz sentido em 2040?"); (2) gargalo correto; (3) fazer ou comprar ("o mercado falha ou eu só
 quero fazer?"); (4) operação humana, com a equipe real e o **Prazer de fazer aos 80**
 (sustentável por décadas: prazer e peso para o mestre); (5) disciplina financeira, com os
-limiares (dívida até 1× o faturamento mensal; serviço da dívida até 15% da margem operacional,
-acima de 30% é cativo do credor; crescer por densidade, não por metragem); (6) ponto único de
+limiares de dívida e de serviço da dívida (os números moram na carga, no banco, só do dono) e o
+crescer por densidade, não por metragem; (6) ponto único de
 falha e conformidade. O antigo sétimo filtro deixou de ser filtro: no filtro 5, a ideia passa se
 **se paga**, ou se é **investimento de marca a fundo perdido**, declarado assim e com limite de
 dinheiro e de horas. Passou do limite, volta ao dono.
@@ -406,9 +457,9 @@ que sustenta cada resposta).
 Uma diretriz que vale pela marca e não se paga é permitida, mas **declarada assim**
 (`Guideline.brand_investment`) e com **limite próprio** (`brand_limit`: horas e dinheiro; o
 limite em dinheiro é só do dono, decisão 6). Passou do limite, volta ao dono. "Autoengano é o
-inimigo." Precedentes: Identidade Sonora (receita orçada em R$ 0) e o corte das bebidas prontas
-(declarado assim, porque R$ 10 mil por ano não paga a decisão; a coerência com Comida de verdade
-paga). Aprovado pelo dono em 02/12 (decisão 15): não é filtro, é a segunda forma de passar no
+inimigo." Precedentes: Identidade Sonora (sem receita orçada) e o corte das bebidas prontas
+(declarado assim, porque o ganho, medido, no B.I. do dono, não paga a decisão; a coerência com
+Comida de verdade paga). Aprovado pelo dono em 02/12 (decisão 15): não é filtro, é a segunda forma de passar no
 filtro financeiro.
 
 **Restrição de capacidade agregada.** O Conselho a acrescentou em 17/07 porque "nada auditava a
@@ -418,7 +469,8 @@ carga estimada (`measures[].load_minutes_day`, por área); a tela de ativação 
 contra a capacidade declarada; e a Constituição da casa traz uma cláusula tipada com o limite de
 metas de **melhorar** ativas ao mesmo tempo: **1 por área, no máximo 3 na casa**, a calibração
 inicial que o dono aprovou em 02/12 ("avaliar depois"), revista na primeira releitura trimestral.
-Passar do limite exige encerrar outra ou declarar a exceção. Os minutos são estimativa até existir a
+Passar do limite exige encerrar outra ou declarar a exceção. Diretriz em rascunho (Salgados de
+volta, hoje) não conta. Os minutos são estimativa até existir a
 tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela diz "estimado". A
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
 sem multiplicar carga.
@@ -445,10 +497,11 @@ de qualquer assunto que passe pelo Conselho):
 | `outcome` | `approved` \| `approved_with_conditions` \| `rejected` \| `kept` \| `parked` (estacionado, não reprovado). |
 | `dominant_reason` | A razão dominante, em uma frase (o filtro que decidiu, ou a necessidade). |
 | `calibration` | A calibração usada, declarada antes (seção 4.4.3). |
-| `conditions`, `falsifiable_by` | As condições, e o que derrubaria o veredito ("sell-through abaixo de 80% em 3 semanas"). |
+| `conditions`, `falsifiable_by` | As condições, e o que derrubaria o veredito, que é também o fato novo que o reverteria ("sell-through abaixo de 80% em 3 semanas"). Um campo só para as duas perguntas do Conselho (rascunho M-11). |
 | `cites` | As cláusulas e os vereditos anteriores que pesaram (precedentes). |
 | `revises`, `new_fact` | Se revisa outro veredito: qual, e **o fato novo** que o permite. Vazio só quando o dono revê sem fato novo, e então o histórico mostra "revisto sem fato novo" (decisão 12). |
-| `tensions` | JSON: as cláusulas em tensão com o caso, cada uma com a saída escolhida (`version`, `amendment`, `exception`, `adjust`) e, na exceção, o limite escrito. Vazio na maioria dos vereditos. |
+| `tensions` | JSON: as cláusulas em tensão com o caso, cada uma com a saída escolhida (`version`, `amendment`, `exception`, `adjust`). Vazio na maioria dos vereditos. |
+| `exception` | JSON, só na saída `exception`: a **exceção declarada**, com campos próprios: `scope` (o que fica de fora da cláusula), `limit` (até onde) e `review_on` (quando volta ao dono). Não é a M-06: investimento de marca a fundo perdido é a forma de passar no filtro financeiro sem se pagar; exceção é o caso que fica fora de uma cláusula. |
 | `needs`, `guideline`, `clause` | A que necessidade, diretriz ou cláusula o veredito se refere. |
 
 Append-only, como o `BIScenarioReport`. A diretriz aprovada ou recusada aponta para o seu
@@ -476,13 +529,14 @@ registra a **tensão** (`tensions`), e o dono escolhe uma de quatro saídas.
 
 1. **Versão nova**, se a cláusula é comum: a Anaïs propõe a redação em rascunho.
 2. **Emenda declarada**, se é pétrea: a Anaïs só aponta a tensão.
-3. **Exceção declarada**: a cláusula fica intacta, e o veredito escreve o limite. A exceção é
-   declarada investimento de marca a fundo perdido, com limite, e não vale como precedente: a conferência recusa
-   proposta que a cite para abrir outra.
+3. **Exceção declarada**: a cláusula fica intacta, e o veredito escreve a exceção nos campos
+   próprios (`exception`: escopo, limite, data de revisão). Não vale como precedente: a
+   conferência recusa proposta que a cite para abrir outra.
 4. **Ajuste do caso**: muda a execução, ou o item sai pelo Rito.
 
 Toda tensão aberta volta na releitura trimestral até ter saída. O primeiro caso real é a Coffee
-Cola (decisão 19): exceção declarada contra a P-12, sem mudar a Constituição.
+Cola (decisão 19): exceção declarada contra a P-12 (escopo: só sob pedido, sem lote programado),
+sem mudar a Constituição.
 
 A carga inicial do Título III são os vereditos do Conselho, como já foram decididos (não se
 reaprova o que o dono já decidiu): moagem própria, equipamentos próprios, Identidade Sonora,
@@ -529,10 +583,10 @@ propõe diretriz que dependa de um deles.
 
 | Campo | Para quê |
 |---|---|
-| `ref` | Identificador estável entre versões (`C-SIMPLES`, `C-APENAS-SER`, `C-F4-OPERACAO-HUMANA`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
+| `ref` | Identificador estável entre versões, a numeração do rascunho (`P-02`, `P-11`, `M-05.4`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
 | `title_part` | `principle` (Título I) \| `method` (Título II). A jurisprudência mora no `HouseVerdict`. |
 | `kind` | `value` (valor que direciona) e `major_objective` (objetivo maior, de longo prazo), no Princípio · `decision_criterion` (critério de decisão, como os filtros), no Método. |
-| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. Há pétreas nas duas partes (no Método: dizer não, calibração antes, Fato Novo, o que a casa recusa). |
+| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. As propostas estão nas duas partes (no Método: dizer não, calibração antes, Fato Novo, o que a casa recusa); cada uma só é pétrea depois que o dono a aprova como tal, no lote dela. |
 | `statement` | O enunciado curto, que se entende sem explicação. |
 | `rationale` | O porquê, em poucas linhas. |
 | `tests`, `failure_modes` | Os testes que a fazem dizer não, e os modos de falha dos dois lados (o simplório e o barroco). |
@@ -573,14 +627,17 @@ condições de um veredito do Conselho.
 2. **A diretriz** cita as cláusulas e as necessidades que serve (`clauses`, `needs`). Na revisão, o
    dono vê as diretrizes agrupadas por cláusula e por necessidade: cláusula ou necessidade sem
    diretriz é objetivo esquecido; diretriz sem nenhuma das duas não ativa.
-3. **A Concierge** obedece por dado, não por prosa. O framework (`packages/conversational-commerce`,
-   só stdlib, K38) não importa o shop e não muda: o perfil de implantação dele já tem as
-   `lines` (cada uma com dono, data e estado proposta, em validação, aprovada) e o
-   `house_rules_ref`. O adaptador da Nice (`shopman/storefront/concierge/profile.py`) monta essas
-   linhas a partir das cláusulas cujo `applies_to` inclui a Concierge **e** que têm `typed_rule`,
-   e grava em `house_rules_ref` a versão da Constituição da casa. Cláusula sem tradução tipada não
-   vale para a Concierge e aparece como "sem efeito na Concierge", nunca como texto enviado ao
-   modelo: a cláusula pétrea 2 ("a língua só nas bordas") e a 7 ("o modelo não redige") proíbem
+3. **A Concierge** obedece por regra tipada, não por prosa. O framework
+   (`packages/conversational-commerce`, só stdlib, K38) não muda, e nada muda de sentido nele: o
+   perfil de implantação lê as `lines` por id fixo (`catalog/preconditions.py`, `read_line`), e o
+   `house_rules_ref` é o caminho das regras da casa da Nice em código
+   (`shopman.storefront.concierge.house_rules.RULES`). Por isso a cláusula com `typed_rule` e
+   `applies_to` da Concierge entra **do lado do shop**, como uma regra da casa da Nice em
+   `house_rules.py`, com o teste dela e citando o `ref` da cláusula: a regra é código (o próprio
+   `house_rules.py` explica por quê: regra de segurança precisa de versão, revisão e teste antes de
+   valer), e o conteúdo que ela confere (por exemplo, a lista do que a P-11 proíbe declarar) é dado
+   da Constituição. Cláusula sem tradução tipada não vale para a Concierge e aparece como "sem
+   efeito na Concierge", nunca como texto enviado ao modelo: a cláusula pétrea 2 ("a língua só nas bordas") e a 7 ("o modelo não redige") proíbem
    esse atalho. A terceira lei de Apenas ser, sem anunciar que é (P-11) é a candidata natural (uma lista de declarações que a
    Concierge nunca faz sobre a casa). Isso entra depois da reconstrução da Concierge
    (`CONCIERGE-RECONSTRUCAO-PLANO.md`), não antes.
@@ -644,17 +701,17 @@ O que fica fora deste plano, e com quem:
 
 | Peça (arquivo) | O que mede de fato | Serve a | O que falta |
 |---|---|---|---|
-| `ShelfOutage` (`backstage/models/shelf_outage.py`) | De que hora a que hora um SKU ficou sem poder vender, por canal, com o motivo (esgotado ou pausado). Aberto por evento de estoque/reserva (`services/shelf_outages.observe`) e por reconciliação periódica. | Folhado infinito, Sal da terra | Recorte por **coleção** e por **janela de horário**; a leitura "opções disponíveis por hora" (derivada: itens ativos da coleção menos os em falta). **Só diz a verdade do balcão quando o balcão vender pelo Shopman** (§7). |
+| `ShelfOutage` (`backstage/models/shelf_outage.py`) | De que hora a que hora um SKU ficou **sem poder ser pedido**, por canal, com o motivo (esgotado ou pausado). Aberto por evento de estoque/reserva (`services/shelf_outages.observe`) e por reconciliação periódica. Fornada planejada com vaga conta como disponível (`_is_offerable`, pela promessa), então ele **não mede vitrine vazia**. | A pergunta "não ter o que oferecer" (`unavailable_hours`); não as diretrizes da vitrine | Nada para elas. A vitrine é o estoque físico, a linha do explorador abaixo. |
 | `KDSTicket` (`backstage/models/kds.py`) | `created_at`, `started_at`, `completed_at`, `cancelled_at` por estação. A projection `bi_delivery_timing` já calcula o preparo real (início no KDS até `Order.ready_at`) por SKU e hora. | Almoço rápido (10 min) | "Do pedido à entrega" pede `Order.created_at` até o pronto, recortado pela coleção `almoco` e pela janela. É uma métrica nova sobre dado que existe. |
 | `BIAlertRule` + `BIAlertEvent` (`backstage/models/bi_alerts.py`) | Cinco métricas enumeradas, parâmetros explícitos, cooldown obrigatório, dispara `OperatorAlert`. `import_silence` é exatamente o alarme que falta ligar para o Yooga. | Aviso de "diretriz não cumprida ontem" (fase 3) e a F0 | Nada para a F1. Na F3, uma métrica `guideline_missed` (a leitura de ontem falhou), com o mesmo cooldown. |
 | `DailySalesFact` (`daily_sales.py`) | Faturamento e vendas por dia, conciliado (o dia nativo vence o histórico). | Contexto e linha de base | Não tem produto nem hora: as metas por coleção leem o explorador, não esta série. |
-| `HistoricalSale` + `HistoricalSaleItem` (`historical_sale.py`) | Venda do Yooga com hora, itens, SKU pelo de-para, categoria crua. `modality`/mesa do Yooga não são confiáveis; o modo de consumo é inferido (regra "âncora de bebida"). | Almoço rápido (contagem 11h–14h), Sal da terra (R$ de salgados) | **Dados só até 20/07/2026** (medido 28/11): a importação parou. O de-para precisa estar curado para as coleções `salgados` e `folhados` (o alarme `curation_pending` mede isso). |
-| Explorador (`projections/bi_explore.py`) | Gramática fechada métrica × dimensão: `orders`, `qty_sold`, `revenue`, `unavailable_hours`, `hours_without_stock`, `leftover`, `room_*`, por `hour`, `sku`, `channel`, `weekday`… | O **vocabulário** do `indicator` | Hoje não aceita **filtro** (coleção, janela de horário, canal). O caminho é estender a gramática com filtros, não criar outro motor. |
+| `HistoricalSale` + `HistoricalSaleItem` (`historical_sale.py`) | Venda do Yooga com hora, itens, SKU pelo de-para, categoria crua. `modality`/mesa do Yooga não são confiáveis; o modo de consumo é inferido (regra "âncora de bebida"). | Almoço rápido (contagem 11h–14h), Salgados de volta (faturamento de salgados, só do dono) | **Dados só até 20/07/2026** (medido 28/11): a importação parou. O de-para precisa estar curado para as coleções `salgados` e `folhados` (o alarme `curation_pending` mede isso). |
+| Explorador (`projections/bi_explore.py`) | Gramática fechada métrica × dimensão: `orders`, `qty_sold`, `revenue`, `unavailable_hours`, `hours_without_stock`, `leftover`, `room_*`, por `hour`, `sku`, `channel`, `weekday`… `hours_without_stock` é o **estoque físico**: do esgotamento ao fim do expediente. | O **vocabulário** do `indicator`; `hours_without_stock` mede a vitrine do Folhado infinito e do Sal da terra | Hoje não aceita **filtro** (coleção, janela de horário, canal), e o `hours_without_stock` lê o expediente da grade de hoje (`selling_hours_for`), não o do `DayContext` daquele dia. O caminho é estender a gramática com filtros e com o expediente do dia, não criar outro motor. |
 | Coleções do offerman | `folhados`, `salgados` (taxonomia do Cardápio 2027, no seed). | Recorte de produto | Coleção `almoco` não existe. Conferir no alpha que as coleções reais são as do seed. Folhado salgado está nas duas, de propósito. |
-| "Ontem" | Não é um campo: é a linha de **lote** do dia anterior, com desconto, só no balcão (`shop/policies/promise_expiry_margin.py`, `services/cart.py`). | Tesouro esquecido | Uma rota é um canal novo (config, sem código) e depende do parecer fiscal. A métrica `leftover` já existe. |
+| "Ontem" | Não é um campo: é a linha de **lote** do dia anterior, com desconto, só no balcão (`shop/policies/promise_expiry_margin.py`, `services/cart.py`). | Tesouro esquecido: a linha de base é o que o Ontem já recupera | Uma rota é um canal novo (config, sem código) e depende do parecer fiscal. A métrica `leftover` já existe. |
 | `OperatorAlert` | O bus de avisos com reconhecimento, por audiência. O tipo `stock_low` ("Estoque baixo", público Produção) **existe e nada o emite hoje** (conferido). | O aviso "restam 3, asse 6" | O emissor (§6). |
-| `AiInvocation`, `AiSpendDay`, `ai_governor` | Toda chamada de IA medida; limite por dia na loja e **por função** (`Shop.ai_limits["purposes"]`); 80% avisa, 100% para. | Trava de custo da Anaïs | Um propósito novo `strategy` em `shopman/shop/ai.py::PURPOSES`. |
-| `BIScenarioReport` | "O B.I. propõe, versionado; nunca executa": guarda o que a IA viu (com hash), o que devolveu, quem pediu, com que modelo. | A rodada da Anaïs | Um foco novo (`guidelines`) em vez de um pipeline novo. |
+| `AiInvocation`, `AiSpendDay`, `ai_governor` | Toda chamada de IA medida; limite por dia na loja e **por função** (`Shop.ai_limits["purposes"]`); 80% avisa, 100% para. | Trava de custo da Anaïs | Um propósito novo `strategy` em `shopman/shop/ai.py::PURPOSES`, e um **limite mensal** da função (a soma dos `AiSpendDay` do mês): o freio de hoje é só diário (§9). |
+| `BIScenarioReport` | "O B.I. propõe, versionado; nunca executa": guarda o que a IA viu (com hash), o que devolveu, quem pediu, com que modelo. | O **molde** da rodada da Anaïs, não a tabela | Um foco novo ali vazaria a estratégia: o `GET` de `/bi/scenarios` lista todo relatório sem filtro de foco (`projections/bi_scenarios.py`), o `POST` aceita qualquer foco com `backstage.view_bi` (`api/bi.py`), e o Admin o mostra a quem tem `view_biscenarioreport`. A Anaïs ganha modelos próprios (§9). |
 
 ## 6. Onde a diretriz aparece
 
@@ -664,28 +721,32 @@ O que fica fora deste plano, e com quem:
    área só do dono.
 2. **Central** (hub-nuxt): um cartão por diretriz ativa visível ao público da tela, com o estado
    do dia ("Folhado: 0 min de vitrine vazia até agora"; "Almoço: mediana 8 min, 22 pedidos").
-   A área vê as metas em minutos e unidades; **meta em R$ é só do dono, em toda tela, sem
+   A área vê as metas em minutos e unidades; **meta em dinheiro é só do dono, em toda tela, sem
    exceção** (decisão 6: "segurança absoluta sobre valores"). A projection nem monta o cartão em
    dinheiro para quem não é o dono, e há teste de que o gerente não o recebe.
 3. **Aviso no momento certo** pelo bus do `OperatorAlert`, sem canal novo. O nudge da diretriz de
    reposição pendura no mesmo observador que já abre o `ShelfOutage` (evento de estoque): item da
-   coleção, dentro da janela, com disponível ≤ `at_most`, emite `stock_low` para a Produção:
+   coleção, dentro da janela, com estoque físico ≤ `at_most`, emite `stock_low` para a Produção:
    "Restam 3 Folhados de frango. Asse 6." Um aviso aberto por SKU; depois do horário de corte, nada.
-   Conferir a copy pelo omotenashi antes do PR.
+   Conferir a copy pelo omotenashi antes do PR. O alarme `guideline_missed` de diretriz em
+   dinheiro **não passa pelo bus**: as audiências do `OperatorAlert` são Produção, Pedidos,
+   Financeiro e Operação, e nenhuma é só do dono. Ele chega ao dono pela tela "Diretrizes" e pelo
+   Web Push do B.I. (categoria `report`, que leva só o título).
 4. **Admin/Unfold**: cadastro e edição (é backstage novo, nasce no Admin, regra 8).
 
 ## 7. Limite honesto: o que funciona em cada momento
 
 O balcão ainda vende pelo Yooga. Enquanto for assim, o estoque do Shopman não baixa na venda de
-balcão, então `ShelfOutage` e KDS **não descrevem a vitrine nem o tempo do balcão**.
+balcão, então o estoque físico, o `ShelfOutage` e o KDS **não descrevem a vitrine nem o tempo do
+balcão**.
 
 | Diretriz | Hoje (balcão no Yooga) | Com o balcão no Shopman |
 |---|---|---|
 | Almoço rápido: almoços por dia | Mede, **se a importação do Yooga voltar** (hoje parada desde 20/07) | Mede ao vivo |
 | Almoço rápido: 10 min | Leitura manual (amostra) ou "sem medição" | KDS, ao vivo |
-| Folhado infinito | "Sem medição" (aviso "restam 3" não funciona: o estoque não baixa) | `ShelfOutage` + aviso à Produção |
-| Sal da terra: opções por hora | "Sem medição" | `ShelfOutage` |
-| Sal da terra: R$ de salgados | Mede, se a importação voltar e o de-para estiver curado | Mede ao vivo |
+| Folhado infinito | "Sem medição" (aviso "restam 3" não funciona: o estoque não baixa) | Estoque físico (`hours_without_stock`) + aviso à Produção |
+| Sal da terra: opções por hora | "Sem medição" | Estoque físico |
+| Salgados de volta (dinheiro, só do dono) | Mede, se a importação voltar e o de-para estiver curado | Mede ao vivo |
 | Tesouro esquecido | Espera o contador e o canal da rota | `leftover` + canal da rota |
 
 A tela diz "sem medição" e o porquê. Um zero nessas linhas seria mentira.
@@ -696,17 +757,21 @@ O dono decidiu que pode existir e que não precisa constranger. O desenho segue 
 vêm das fontes do §2 e da jurisprudência trabalhista (o TST e os TRTs não condenam a meta em si;
 condenam a exposição: ranking com nomes, comparação pública, cobrança vexatória):
 
-1. **Nada de ranking nem placar público.** A meta da pessoa aparece para ela, para o **gerente da
-   loja dela** e para o dono (decisão 5: "gerente da loja vê do pessoal da loja, apenas"). O
-   escopo é a loja: hoje a `Shop` é singleton e cada implantação é uma loja, então o gerente de
-   uma loja nunca enxerga a equipe de outra por construção; se um dia uma implantação tiver mais de
-   uma loja, a regra já está escrita por loja e o teste a protege. Nenhuma tela lista pessoas por
-   desempenho nem compara uma com outra (a mesma família de regra do caixa às cegas e do "Gerente
-   vê o valor de um registro, nunca o agregado"); o gerente vê a meta de cada pessoa, uma por vez,
-   e meta individual em R$ continua só do dono.
+1. **Nada de ranking nem placar público.** A meta da pessoa aparece para ela, para quem tem
+   **`backstage.view_team_guidelines`** (o grupo Gerente) e para o dono (decisão 5: "gerente da
+   loja vê do pessoal da loja, apenas"). Hoje a `Shop` é singleton e cada implantação é uma loja,
+   então o gerente vê a equipe da implantação dele. **Mais de uma loja por implantação pediria a
+   loja na diretriz e a relação entre usuário e loja, que não existem**; este plano não promete
+   isso. Nenhuma tela lista pessoas por desempenho nem compara uma com outra (a mesma família de
+   regra do caixa às cegas e do "Gerente vê o valor de um registro, nunca o agregado"): o gerente
+   escolhe a pessoa numa lista de nomes em ordem alfabética, sem resultado ao lado, e abre a meta
+   dela. Meta individual em dinheiro continua só do dono.
 2. **Só o que a pessoa controla** (métrica de entrada, Deming e North Star): "repor o folhado
    quando o aviso chega" sim; "vender mais" não.
 3. **Desdobrada de uma diretriz de área**, com medida própria e combinada com a pessoa (o catchball).
+4. **A Anaïs não vê pessoa.** O quadro dela exclui toda diretriz `person`, e as leituras de área
+   entram sem nome. Nenhum dado pessoal de colaborador vai ao modelo, a mesma regra do
+   `BIScenarioReport` ("nunca dado pessoal").
 
 Nota: o resumo da coordenação citava que o Conselho prefere "prêmio do time". Procurei no texto
 do Conselho Estratégico e não achei essa regra; ela não foi usada como fonte aqui. A **métrica de
@@ -722,23 +787,20 @@ propor diretrizes e cláusulas), **finanças depois** (o financeiro do dia a dia
 conhece o negócio e a estratégia. Não é uma instância do framework de comércio conversacional:
 aquele fala com cliente e vende; a Anaïs fala com a casa e não vende.
 
-**Persona e tipo.** A persona (nome, tom, apresentação) é dado do tenant; o tipo é código, em
-inglês. O tipo proposto é **`strategy_finance`**: diz o papel na ordem que o dono deu.
-O `finance` de setembro descreve só a segunda metade e por isso sai.
+**Persona, e nada de tipo em código agora.** A persona (nome, tom, apresentação) é dado do
+tenant. Não há no Shopman um registro de tipos de agente, e a parte financeira não tem código;
+então o que entra agora é só o que tem consumidor: o propósito de IA `strategy` e a permissão
+`backstage.use_strategy_tools`. O tipo (com o nome em inglês dele), o grupo do BPO e as
+permissões financeiras nascem quando o financeiro tiver código, com a mesma regra: cada
+ferramenta declara a sua permissão, e a conversa de um usuário só monta contexto com o que as
+ferramentas dele devolvem.
 
-**Permissões: por ferramenta, sem nível de acesso novo.** Cada ferramenta declara a sua permissão
-Django.
-
-| Ferramentas | Permissão | Quem tem |
-|---|---|---|
-| Estratégia e Constituição: ler a Constituição da casa, a rodada semanal, propor diretriz, propor cláusula, as perguntas do dono sobre estratégia | `backstage.use_strategy_tools` | só o dono |
-| Financeiro: as ferramentas do BPO | as permissões financeiras de cada ferramenta | o dono e o grupo "BPO Financeiro" |
-
-O BPO Financeiro conversa com a Anaïs só sobre o financeiro e não alcança nenhuma ferramenta de
-estratégia, nem o que elas devolveram. A garantia é de construção e tem teste: a conversa de um
-usuário só monta contexto com o que as ferramentas dele devolvem, e uma proposta, uma cláusula ou
-uma rodada da Anaïs nunca aparece numa conversa do BPO. Teste de 403 em toda rota e listagem de
-estratégia para qualquer usuário que não seja o dono, inclusive o Gerente.
+**Só o dono, de verdade.** Todas as rotas e listagens de estratégia exigem
+`backstage.use_strategy_tools`. O `has_perm` do Django devolve tudo ao superusuário, e o Shopman
+tem superusuário de suporte (`api/operations.py`); o `can_view_bi` tem esse atalho
+(`backstage/permissions.py`). A estratégia não o herda: confere a permissão **atribuída** ao
+usuário ou a um grupo dele, sem o atalho. Testes: superusuário sem a permissão recebe 403; o
+Gerente recebe 403; o dono recebe 200.
 
 **Também propõe cláusula** (decisão 9). Quando o quadro mostra algo que nenhuma cláusula cobre
 (uma diretriz necessária sem cláusula a que servir, ou duas cláusulas que se contradizem na
@@ -756,12 +818,12 @@ repositório; não as conferi).
 
 | De setembro | Destino | Por quê |
 |---|---|---|
-| Persona é dado do tenant; tipo é código em inglês | **aproveitado** | Não conflita; só o tipo muda de `finance` para `strategy_finance`. |
+| Persona é dado do tenant; tipo é código em inglês | **aproveitado** na regra | O tipo em código espera o financeiro (acima). |
 | Sem níveis de acesso extras; cada ferramenta declara a permissão Django | **aproveitado** | É a regra da tabela acima. |
-| O grupo "BPO Financeiro" fala com a Anaïs | **aproveitado**, limitado ao financeiro | O dono pôs a estratégia só para ele. |
+| O grupo do BPO Financeiro fala com a Anaïs | **adiado** | O grupo não existe no código; nasce com o financeiro, limitado a ele. O dono pôs a estratégia só para ele. |
 | Nice e Pierre não acessam a Anaïs | **aproveitado** | Não conflita; nenhum agente de operador chama ferramenta de estratégia. |
 | Funções financeiras (compromissos vindos de compras, gastos recorrentes, saúde financeira, relatórios) | **aproveitado como a parte "finanças"** do papel, fora deste plano | São do financeiro; este plano cuida da parte estratégica. |
-| Público "Pablo e Laís" | **substituído** | Hoje é só o dono (a Laís saiu). |
+| O público de setembro (duas pessoas) | **substituído** | Hoje é só o dono. |
 | "A única que lê o Notion" e "propõe a v0.6 do Conselho" no Notion | **substituído** | O sistema é a fonte e o Notion é espelho (decisão 4); ela lê a Constituição da casa no sistema e propõe cláusula em rascunho no sistema (decisão 9). |
 | "Acesso: tudo", inclusive o Notion inteiro | **substituído** | Ela lê só a camada de leitura do B.I., a Constituição da casa e as diretrizes (abaixo). |
 | Agentes como orquestração entre os apps ("o agente pensa" no lugar do código) | **fora** | Contraria a v2 (decisão no núcleo tipado; efeito por comando autorizado) e o ADR-001; a Anaïs propõe, quem decide é o dono e quem executa é o sistema. |
@@ -773,7 +835,7 @@ Nunca vira regra para a equipe nem aparece numa diretriz (rascunho v1, M-17).
 
 **O que ela lê.** A Constituição da casa vigente (seção 4.4), que é a instrução macro do que
 observar, com o mapa de necessidades e a jurisprudência; a camada de leitura do B.I. (agregados com unidade, nunca `Order` nem nome de cliente); as
-diretrizes e o histórico das revisões. Tudo de dentro do sistema (decisão 4: o sistema é a fonte,
+diretrizes e o histórico das revisões, **sem nenhuma diretriz de pessoa** (§8). Tudo de dentro do sistema (decisão 4: o sistema é a fonte,
 o Notion é espelho).
 
 **Como trabalha: a IA analisa e propõe; o B.I. faz a conta** (correção do dono, 02/12: "IA não
@@ -824,12 +886,14 @@ seria para apenas para redigir... seria sobretudo para analisar").
 **Trava de custo (o piloto gastou cerca de US$ 1.180 em loop entre 28/10 e 11/11).** Quatro
 travas, todas obrigatórias:
 
-- propósito próprio `strategy` com limite em `Shop.ai_limits["purposes"]` (o freio já para a
-  função no limite e avisa a 80%), dimensionado para **US$ 5 por mês** (decisão 3; valor estimado,
-  a medir na primeira rodada). O freio hoje é por dia: o limite do dia sai do mensal, e a soma do
-  mês aparece na seção IA do B.I.;
-- **uma rodada por semana**, guardada no banco (se já existe rodada da semana, não roda), mais as
-  perguntas que o dono fizer, cada uma com limite por pergunta;
+- propósito próprio `strategy` com **limite mensal de US$ 5** (decisão 3; valor estimado, a medir
+  na primeira rodada). O freio de hoje (`ai_governor`) é **só diário**, por loja e por função, e um
+  limite diário de 5/30 recusaria a própria rodada. A F2b soma os `AiSpendDay` do mês da função
+  `strategy` (no `shopman/shop`, onde o freio mora), para ao chegar no limite do mês e avisa a 80%;
+- **uma rodada por semana**, guardada no banco (se já existe rodada **concluída** da semana, não
+  roda), mais as perguntas que o dono fizer, cada uma com limite por pergunta. Rodada que o freio
+  recusa (o limite do dia da loja, que a Concierge também gasta, ou o do mês) **não conta**: tenta
+  de novo no dia seguinte, e o B.I. diz "rodada adiada pelo limite";
 - uma chamada de análise por rodada (o quadro inteiro de uma vez), no máximo três propostas por
   rodada, **sem novo envio automático** quando falha;
 - a mesma evidência (mesmo hash) não paga duas vezes.
@@ -839,9 +903,11 @@ rodada é **estimado pela tabela de preços, não medido**; a primeira rodada me
 
 **O primeiro teste da Anaïs (é o critério de aceite).** Rodar com o B.I. cortado em
 30/11/2026, com o Yooga importado até lá. Ela tem de achar, sozinha, os dois sinais da análise
-manual de 02/12: salgados de ago–nov caindo de R$ 136 mil (2025) para R$ 86 mil (2026), e o salão
-das 12h caindo 37% em fev–jun; e propor algo equivalente ao Sal da terra e ao Almoço rápido, com
-esses números na evidência e citando as cláusulas certas, dentro do limite. Se os dois sinais não
+manual de 02/12 (a queda do faturamento de salgados em ago–nov contra 2025 e a queda do salão das
+12h em fev–jun, os dois medidos, no B.I. do dono), com esses números na evidência, **e citar as
+cláusulas certas**, dentro do limite. Como Sal da terra e Almoço rápido já estarão cadastradas na
+F1, a regra de redundância recusaria propô-las de novo: o critério é achar os dois sinais, citar
+as cláusulas e ligá-los às diretrizes que já os atacam, não repropô-las. Se os dois sinais não
 estão no quadro, o quadro está errado; se estão e a análise não os vê, troca-se a instrução ou o
 modelo, com o mesmo limite, e a comparação fica registrada.
 
@@ -858,7 +924,11 @@ do backstage com duas entradas:
 
 Nenhuma das duas sabe por onde a conversa chegou. **A costura é a API do backstage**: um endpoint
 para perguntar, um para ler a rodada e um para listar as trocas, todos com
-`backstage.use_strategy_tools`, ou seja, só o dono. Toda porta é cliente desse endpoint, então
+`backstage.use_strategy_tools`, ou seja, só o dono. Perguntar é **assíncrono**: o endpoint grava a
+troca e devolve o id na hora; a análise roda em segundo plano por `Directive` (ADR-003), e a porta
+lê a resposta pelo id. Nenhuma requisição espera o modelo. Rodadas e trocas moram em modelos
+próprios (`StrategyRound`, `StrategyExchange`), no molde append-only do `BIScenarioReport` (o que
+a IA viu, com hash; o que devolveu; o modelo; o custo), e fora dele (§5). Toda porta é cliente desse endpoint, então
 nenhuma precisa de interface de canal (`Protocol`): a regra da casa (ADR-001) só abriria essa
 costura com duas implementações reais por trás, e aqui as portas ficam na frente.
 
@@ -871,9 +941,8 @@ arredondar tudo." A primeira porta é uma **CLI no Mac dele**, enquanto o desenh
 | Peça | Onde | Serve para |
 |---|---|---|
 | Web Push com assinatura por pessoa e por app, inclusive o B.I. | `shopman/shop/models/push_subscription.py` (`PushSurface.BI`, categoria `report`); entrega por `Directive` em `shopman/shop/handlers/notification_push.py`; convite e permissão no `operator-kit` (`useWebPush`, `OperatorPushInvite`) | Avisar no celular que a rodada da semana saiu, já na fase da CLI. A categoria `report` já é tratada como sensível: a notificação leva só o título, sem o corpo. |
-| Credencial de dispositivo, revogável no Admin, para o que não é navegador | `TrustedDevice` (`shopman/shop/menuboard_access.py`, a TV do menuboard) e a credencial do agente do balcão (`PrintAgentCredential`, `tools/pos-counter-agent`) | O molde da credencial da CLI. A API do backstage hoje só aceita sessão de navegador (`SessionAuthentication` em `config/settings.py`), então a CLI precisa de uma credencial própria. |
+| Credencial revogável no Admin, para o que não é navegador | a do agente do balcão (`PrintAgentCredential`, backstage, `tools/pos-counter-agent`) | O molde da credencial da CLI: **modelo próprio do backstage** (hash, usuário, expiração, último uso, revogação). Não o `TrustedDevice` do Doorman: ele não tem sujeito de operador e não dá permissão nenhuma, e usá-lo pediria mudar o Core. A API do backstage hoje só aceita sessão de navegador (`SessionAuthentication` em `config/settings.py`). |
 | O app do B.I., instalável no celular (PWA do `operator-kit`), com o login do dono | `surfaces/bi-nuxt` (já tem a página de rodadas, `scenarios.vue`, sobre o `BIScenarioReport`) | Morada do chat, na fase seguinte. |
-| `BIScenarioReport` | backstage | Guardar cada rodada e cada resposta com o que a IA viu (hash), o que devolveu, o modelo e o custo. |
 | `Conversation`, `ConversationBinding`, `ConversationMessage` | `shopman/shop/models/concierge.py` | São da Concierge e têm a forma da venda: telefone, cliente, sacola, orçamento, passagem para atendimento humano. **O padrão serve** (a conversa lógica separada do endereço de transporte); **a tabela não**: nada disso faz sentido numa conversa do dono com a conselheira. |
 
 Não há servidor MCP nem CLI de IA no Shopman hoje.
@@ -883,7 +952,7 @@ análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 
 | Porta | O dono usa como | Custo de construir (estimado) | Risco |
 |---|---|---|---|
-| **1. CLI no Mac do dono** (decidida, primeira) | No terminal do Mac: pergunta, lê a rodada da semana, vê o histórico. O aviso da rodada pode chegar pelo Web Push do celular | Baixo a médio: o endpoint (que o chat também usa), a credencial pessoal no molde do `TrustedDevice` (escopo só estratégia, revogável no Admin, guardada no Porta-Chaves do Mac, com último uso para auditoria) e um cliente pequeno em `tools/`, onde moram os outros agentes locais. Teste de 403 para qualquer outra credencial | Baixo: a análise, o freio de custo e a conferência ficam no servidor; o Mac só guarda a credencial, que se revoga se ele se perder |
+| **1. CLI no Mac do dono** (decidida, primeira) | No terminal do Mac: pergunta, lê a rodada da semana, vê o histórico. O aviso da rodada pode chegar pelo Web Push do celular | Baixo a médio: o endpoint (que o chat também usa), a credencial pessoal (modelo próprio do backstage, revogável no Admin, guardada no Porta-Chaves do Mac, com último uso para auditoria), aceita **só** nas views de estratégia, e um cliente pequeno em `tools/`, onde moram os outros agentes locais. Testes: 401 dessa credencial em qualquer outra rota; 403 de qualquer outra credencial na estratégia | Baixo: a análise, o freio de custo e a conferência ficam no servidor; o Mac só guarda a credencial, que se revoga se ele se perder |
 | **2. Chat no app do B.I.** (a porta definitiva, depois) | No celular, com o login dele: a rodada chega por notificação; ele abre, lê e pergunta ali | Médio: uma página no `bi-nuxt` sobre o mesmo endpoint, com sessão de navegador; testes de permissão | Baixo, pelo mesmo motivo |
 | `manage.py` no servidor | Não usa: só roda onde há terminal com acesso ao banco de produção | Baixo: horas | Serve só como **bancada de teste** da engenharia (o primeiro teste da Anaïs, critério de aceite do §9) |
 | Servidor MCP (de dentro dos apps do Claude) | No app do Claude, como uma conversa comum | Alto: um servidor MCP remoto exposto pelo Shopman, autenticação OAuth, auditoria de cada chamada | Alto: a análise passa a acontecer no modelo do app do Claude, fora do contrato e da conferência da Anaïs; o gasto sai da conta do dono no Claude, e o freio do Shopman não o vê; e o dado de estratégia ganha uma porta pública nova. Fica fora, salvo pedido dele |
@@ -892,18 +961,29 @@ análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 
 | Fase | Entrega | Valor | Depende de |
 |---|---|---|---|
-| **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
-| **F1** (o menor passo que entrega valor) | `Guideline` + `GuidelineDay` + Admin; as quatro diretrizes cadastradas como dado, com linha de base; leitura diária do que já dá para medir (almoços por dia e R$ de salgados pelo Yooga; o resto declara "sem medição"); filtros de coleção e janela no explorador; tela "Diretrizes" no B.I., só do dono. | O dono vê, todo dia, se as diretrizes andam. | F0. |
+| **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. Hoje o Yooga entra por planilha exportada à mão e carregada por `ingest_yooga --file`: a F0 nomeia quem exporta e a cada quantos dias (§11.2), e o `import_silence` cobra o atraso. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
+| **F1** (o menor passo que entrega valor) | `Guideline` + `GuidelineDay` + Admin; as quatro diretrizes cadastradas como dado, com linha de base; leitura diária do que já dá para medir (almoços por dia pelo Yooga, e o faturamento de salgados para o dono; o resto declara "sem medição"); filtros de coleção e janela no explorador; tela "Diretrizes" no B.I., só do dono. | O dono vê, todo dia, se as diretrizes andam. | F0. |
 | **F2a** | A Constituição da casa com o método do Conselho: `HouseConstitution` + `HouseClause` (Títulos I e II) + `HouseNeed` (o mapa) + `HouseVerdict` (a jurisprudência) + Admin; carga inicial do Notion (Conselho e vizinhas) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula e o mapa; os vereditos entram como já decididos; `Guideline.clauses` e `Guideline.needs` passam a ser exigidas para ativar; calibração congelada, Rito de Saída e limite de capacidade por área valendo; espelho no Notion atualizado pelo agente, pelo conector. | A Anaïs ganha a instrução macro e o método; as quatro diretrizes passam a dizer a que necessidade e a que cláusula servem. | F1. |
-| **F2b** | A Anaïs, parte estratégica: tipo `strategy_finance`, propósito `strategy` com limite, ferramentas com `backstage.use_strategy_tools`, teste de que nada vaza para o BPO, calibração gravada antes, quadro determinístico, análise e proposta por LLM com o método na ordem (necessidade, filtros, refutação, precedentes), conferência determinística com o Fato Novo, foco `guidelines` no `BIScenarioReport`, propostas como rascunho só para o dono. A primeira porta: o endpoint do backstage e a CLI no Mac do dono, com credencial pessoal revogável (§9.1). Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
+| **F2b** | A Anaïs, parte estratégica: propósito `strategy` com limite mensal, ferramentas com `backstage.use_strategy_tools` sem o atalho do superusuário (testes de 403 para o superusuário sem a permissão e para o Gerente), calibração gravada antes, quadro determinístico sem pessoa, análise e proposta por LLM com o método na ordem (necessidade, filtros, refutação, precedentes), conferência determinística com o Fato Novo, `StrategyRound` e `StrategyExchange` próprios, propostas como rascunho só para o dono. A primeira porta: o endpoint do backstage e a CLI no Mac do dono, com credencial pessoal revogável (§9.1). Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
 | **F2c** | A porta definitiva: o chat da Anaïs no app do B.I., numa tela só do dono, sobre o mesmo endpoint da CLI; a rodada da semana abre ali pela notificação. A CLI continua valendo. | O dono conversa com ela no celular. | F2b, e o dono dizer que o desenho "arredondou". |
-| **F3** | Com o balcão no Shopman: cartão na Central, aviso "restam 3, asse 6", leitura por `ShelfOutage` e KDS, alarme `guideline_missed`. | A diretriz vira gesto no chão de loja. | Balcão no Shopman. |
+| **F3** | Com o balcão no Shopman: cartão na Central, aviso "restam 3, asse 6", leitura pelo estoque físico e pelo KDS, alarme `guideline_missed` (o de dinheiro, só ao dono, §6). | A diretriz vira gesto no chão de loja. | Balcão no Shopman. |
 | **F4** | Desdobramento com catchball: a área propõe a filha em rascunho, o dono ativa; meta individual com as travas do §8. | Macro e micro. | F1. |
-| **F5** | A Concierge obedece à Constituição: o adaptador da Nice monta as `lines` do perfil a partir das cláusulas com `typed_rule` e `applies_to` da Concierge (§4.4). | A mesma lei da casa no atendimento. | F2a; reconstrução da Concierge. |
+| **F5** | A Concierge obedece à Constituição: cada cláusula com `typed_rule` e `applies_to` da Concierge vira regra da casa da Nice em `house_rules.py`, com teste, lendo o conteúdo da cláusula; o framework e o `house_rules_ref` não mudam (§4.4.10). | A mesma lei da casa no atendimento. | F2a; reconstrução da Concierge. |
 | **F6** | Espelho automático: o sistema reescreve a página da Constituição no Notion a cada versão aprovada, com chave de integração no cofre. | O espelho deixa de depender do agente. | F2a; a chave, pedida só quando a F6 abrir. |
 | Horizonte | Onboarding de tenant novo começando pela Constituição. | | Não desenhado. |
 
-Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador.
+Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador e da
+base do preço; Salgados de volta, como rascunho até o dono dar valor e prazo.
+
+**Quem dispara o quê.** A leitura diária das diretrizes é uma tarefa do `maintenance_worker`,
+logo depois do `stamp_business_days` (que carimba o dia), no laço que já roda as tarefas diárias;
+fechar a leitura (`final_at`) é a mesma tarefa. A rodada semanal da Anaïs é outra tarefa desse
+laço, com a guarda "já existe rodada concluída da semana". A pergunta do dono vira `Directive`. O
+espelho no Notion, até a F6, é do agente da engenharia, a cada versão aprovada.
+
+**Como se desfaz uma fase.** Toda fase é aditiva: modelos novos, dados e tarefas. Desfazer é
+desligar a tarefa e voltar as diretrizes a rascunho, sem apagar leitura nem veredito; as migrações
+têm volta. Nenhuma fase muda tabela que já existe.
 
 ## 11. Decisões do dono
 
@@ -928,7 +1008,7 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 | 17 | A precificação vira regra | "blz, vamos ver" | rascunho M-14 |
 | 18 | Revisão trimestral com a Anaïs | ok | rascunho M-18 |
 | Pétrea | A pétrea como propriedade (`entrenched`), nas duas partes | "fique a vontade! A hora de modelar bem a coisa toda é agora! Sem dó!!!" | §3, §4.4; rascunho §0 |
-| 19 | Coffee Cola | "pode continuar em regime de exceção, por demanda, sem alterar nada na constituição. Tudo bem?": a Constituição não muda; exceção declarada como investimento de marca a fundo perdido, com a tensão com a P-12 no veredito | rascunho J-25 e M-20 |
+| 19 | Coffee Cola | "pode continuar em regime de exceção, por demanda, sem alterar nada na constituição. Tudo bem?": a Constituição não muda; exceção declarada, com campos próprios (escopo: só sob pedido; limite; data de revisão), separada da M-06, e a tensão com a P-12 no veredito | rascunho J-25 e M-20 |
 
 | 12 | Rever veredito pelo próprio dono | Opção 1: registra sem impedir; "revisto sem fato novo" fica visível no histórico | §4.4.6; rascunho M-10 |
 | 15 | O antigo Filtro 7 deixa de ser filtro | Opção 1: no filtro financeiro, a ideia passa se se paga, ou se é investimento de marca a fundo perdido, declarado assim e com limite; passou do limite, volta ao dono. Os relatórios a mostram à parte | §4.4.4; rascunho M-05 e M-06 |
@@ -942,7 +1022,11 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 
 ### 11.2 Ainda com o dono
 
-Nenhuma decisão de desenho. Seguem com o dono os lotes de aprovação do rascunho v1 (seção 6 dele).
+1. **As pétreas, cláusula a cláusula**, nos lotes do rascunho v1 (seção 6 dele): a propriedade está
+   aprovada; quais cláusulas a têm, não. Até lá, toda pétrea do rascunho é "pétrea (proposta)".
+2. **Salgados de volta: quanto e até quando.** Sem isso, fica em rascunho.
+3. **Tesouro esquecido: a base dos 50%**, o preço cheio do balcão ou o preço do Ontem.
+4. **F0: quem exporta o Yooga e a cada quantos dias.**
 
 ### 11.3 Números
 
@@ -950,12 +1034,12 @@ Nenhuma decisão de desenho. Seguem com o dono os lotes de aprovação do rascun
 até 31/03/2027, preparo ≤ 10 min em 9 de cada 10; Sal da terra ≥ 3 opções salgadas até
 fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 semanas; Folhado infinito
 "restam 3, assa 6" até a última fornada, revisão em 4 semanas; Tesouro esquecido a 50% do preço,
-50% da venda de comissão, piloto ajustável, depois do contador. O nome do segundo princípio:
+50% da venda para quem faz a rota (no contrato, fora da diretriz), piloto ajustável, depois do
+contador. O nome do segundo princípio:
 Kaizen-first (seção 4.5).
 
 O limite de metas de melhorar e a data da virada do horário (terça, 15/12/2026, seção 4.3.1) foram
-decididos em 02/12 (seção 11.1). Não há decisão de desenho em aberto neste
-plano.
+decididos em 02/12 (seção 11.1). O que segue em aberto está na seção 11.2.
 
 ## 12. Fontes
 
