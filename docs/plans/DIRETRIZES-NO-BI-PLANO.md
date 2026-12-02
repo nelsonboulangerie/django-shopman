@@ -3,8 +3,8 @@
 > **Status: 📐 plano, sem código; decisões 1 a 19 e 21 (a numeração pulou a 20), o limite de metas, os nomes de
 > P-11, P-12 e M-06, a data da virada do horário (15/12/2026) e os números das quatro
 > diretrizes e de Salgados de volta, as pétreas e a página de aprovação da Constituição da casa
-> RESPONDIDOS em 02/12/2026 (§11.1). Volta ao dono: a redação reescrita de P-00 a P-04, M-05, M-07,
-> M-08, M-12, M-14 e M-16 (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
+> RESPONDIDOS em 02/12/2026 (§11.1). Volta ao dono: as interseções do P-01, M-07, M-08, M-14 e M-16
+> (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
 > com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
@@ -339,7 +339,7 @@ vereditos, não de cláusulas, e cada veredito cita as cláusulas que aplicou.
 
 **Título I, o que entra (o dono respondeu cláusula a cláusula em 02/12; rascunho, seção 6):**
 
-- **Omotenashi e Kaizen** (P-00, proposta nova, pétrea), acima de todas as cláusulas: o dono os
+- **Omotenashi e Kaizen** (P-00, pétreo, aprovado em 02/12), acima de todas as cláusulas: o dono os
   quer em tudo, não só na elegância. É o mesmo par dos princípios do produto (seção 4.5), agora
   para a casa.
 - **Simples, Robusto, Elegante**, cada um com os testes e os **modos de falha** do Conselho, porque
@@ -1024,6 +1024,7 @@ têm volta. Nenhuma fase muda tabela que já existe.
 | Salgados | Quanto e até quando | Recuperar metade da queda até 30/06/2027 | §4.3 |
 | Yooga | Quem exporta, e quando | O agente, toda segunda, junto com o bom-dia | §10 (F0) |
 | Aprovação | A página de aprovação da Constituição da casa (44 itens) | Aprovadas como estão: P-05 a P-13, M-01 a M-04, M-06, M-09 a M-13, M-15, M-17 a M-20 e as quatro necessidades; P-10 na opção "ambas". Pétreas: P-05 a P-09, P-11, P-12, M-01, M-04, M-10, e a M-16 depois da reescrita. Reescrever: P-01 a P-04, M-05, M-07, M-08, M-14 e M-16, e propor como Omotenashi e Kaizen ficam acima das cláusulas. Jurisprudência confirmada, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027 | rascunho, seção 6 |
+| Aprovação, 2ª rodada | As reescritas | P-00 aprovado como pétrea; P-02, P-03, P-04, M-05 e "semântica importa" na M-12 aprovados; P-01 aprovado com uma mudança: "falta declarar onde a robustez encontra a elegância e a simplicidade, que tal? proponha" | rascunho P-01 e seção 6 |
 | Virada | A data do horário novo | "Vamos virar oficialmente dia 15 de dezembro (prazo legal é dia 16)": terça, 15/12/2026, sem condição prévia | §4.3.1 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
@@ -1031,9 +1032,10 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 
 ### 11.2 Ainda com o dono
 
-1. **A redação reescrita da Constituição da casa** (rascunho, seção 6): o P-00 novo (Omotenashi e
-   Kaizen, proposto como pétreo), P-01 a P-04, M-05, M-07, M-08, o acréscimo da M-12, o nome da
-   M-14 (três propostas) e a M-16, "Crescer para durar", que vira pétrea quando ele a aprovar.
+1. **O resto da redação reescrita da Constituição da casa** (rascunho, seção 6): as interseções
+   do P-01 (proposta nova, pedida por ele), M-07, M-08, o nome da M-14 (três propostas) e a M-16,
+   "Crescer para durar", que vira pétrea quando ele a aprovar. A segunda rodada já aprovou o P-00
+   (pétreo), P-02, P-03, P-04, M-05 e "semântica importa" na M-12.
 2. **J-12 (Ciabatta × Italiano Rústico)**: em análise, com o fato novo dele; a coordenação mede no
    B.I. e leva a ele.
 

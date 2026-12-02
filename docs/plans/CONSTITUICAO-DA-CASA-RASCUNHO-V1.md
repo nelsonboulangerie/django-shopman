@@ -3,8 +3,9 @@
 > **Status: ✏️ rascunho com a resposta do dono à página de aprovação (02/12/2026, 44 itens).**
 > Aprovadas como estão: P-05 a P-13 (P-10 na opção "ambas"), M-01 a M-04, M-06, M-09 a M-13,
 > M-15, M-17 a M-20 e as quatro necessidades do plano. Pétreas decididas: P-05 a P-09, P-11 e
-> P-12; M-01, M-04 e M-10; M-16 depois da reescrita aprovada. **Voltam a ele, reescritas:** P-00
-> (novo: Omotenashi e Kaizen), P-01 a P-04, M-05, M-07, M-08, M-12, M-14 e M-16 (seção 6).
+> P-12; M-01, M-04 e M-10; M-16 depois da reescrita aprovada. Na segunda rodada (02/12, fim da
+> tarde) aprovou as reescritas de P-00 (pétreo), P-02, P-03, P-04, M-05 e o acréscimo da M-12.
+> **Voltam a ele:** as interseções do P-01 (proposta nova), M-07, M-08, M-14 e M-16 (seção 6).
 > Jurisprudência: estados confirmados, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027.
 > Compromisso `DEV-2026-147`. Plano-mãe: [DIRETRIZES-NO-BI-PLANO](DIRETRIZES-NO-BI-PLANO.md), seção 4.4
 > (a forma das entidades `HouseClause`, `HouseNeed` e `HouseVerdict`).
@@ -93,7 +94,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 
 | ref | Nome | kind | Origem |
 |---|---|---|---|
-| P-00 | Omotenashi e Kaizen | `value` · pétrea (proposta) | o dono (02/12) · novo, proposta |
+| P-00 | Omotenashi e Kaizen | `value` · pétrea | o dono (02/12) · novo |
 | P-01 | Simples, Robusto, Elegante | `value` | Conselho §0 · reescrita |
 | P-02 | Simples | `value` | Conselho §0 · reescrita |
 | P-03 | Robusto | `value` | Conselho §0 · reescrita |
@@ -108,7 +109,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
 | P-12 | Comida de verdade, com prazer | `value` · pétrea | Conselho (emenda de 25/07) · novo |
 | P-13 | Para quem a casa é, e para quem não é | `value` | Planejamento · novo |
 
-### P-00 · Omotenashi e Kaizen · `value` · pétrea (proposta) · casa inteira · o dono (02/12/2026), novo
+### P-00 · Omotenashi e Kaizen · `value` · pétrea · casa inteira · o dono (02/12/2026), novo
 
 - **Enunciado:** acima de todas as cláusulas, dois princípios atravessam tudo o que a casa faz:
   o pão, o balcão, o atendimento, a equipe, a compra, o sistema.
@@ -130,7 +131,7 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   Omotenashi e Kaizen permeia absolutamente TUDO no projeto." Por isso saem de dentro do P-04 e
   sobem para acima das cláusulas. É o mesmo par que a emenda dos princípios do produto (ADR-053,
   no #3919) põe no topo da Constituição da Suite, com as mesmas duas perguntas: lá vale para o
-  sistema, aqui para a casa. **Proposta nova, para o dono aprovar, e como pétrea.**
+  sistema, aqui para a casa. **Aprovado pelo dono em 02/12/2026, como pétrea.**
 
 ### P-01 · Simples, Robusto, Elegante · `value` · casa inteira · Conselho §0, reescrita
 
@@ -144,6 +145,15 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
     e a casa segue.
   - **Elegante** é a ética que se vê na forma e no trato (P-04).
   - A falta de um apodrece o conjunto.
+- **Onde os três se encontram** (proposta de 02/12/2026, para o dono aprovar):
+  - **Simples e elegante: ser.** Sem querer ser nem parecer ser. O que é, não precisa se
+    anunciar (P-11).
+  - **Simples e robusto: menos partes, menos falhas.** O que tem poucas peças quebra menos, e
+    quando quebra, quem usa entende o que houve e sabe o que fazer, sem manual.
+  - **Robusto e elegante: firmeza sem dureza.** No dia ruim, quem está diante da casa não paga
+    pela falha dela: a casa avisa antes, oferece a saída e engole o prejuízo sem alarde (P-04).
+  - **No centro, os três:** a casa funciona, é fácil e é gentil, inclusive no dia ruim, e
+    ninguém precisa reparar nisso.
 - **Testes:** quem usa faz sem parar para pensar? Sob estresse, degrada com graça ou colapsa? E
   nenhum dos três foi comprado com a falta de outro (simplicidade que quebra sob estresse não é
   simplicidade; robustez que humilha o cliente não é robustez).
@@ -151,7 +161,9 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   quem usa" com "simples de fazer".
 - **Cumpre:** o "restam 3, asse 6" do Folhado infinito: o forneiro entende de relance (simples
   para quem usa), a regra se calibra por item e pelo expediente do dia (robusta), e chega como
-  aviso, não como cobrança (elegante).
+  aviso, não como cobrança (elegante). Nas interseções: o "balcão que não para" (J-24) é simples e
+  robusto (quem está no caixa nem percebe que a internet caiu); a fornada esgotada que a casa
+  anuncia antes, com a alternativa (fila de espera, J-21), é robusta e elegante.
 - **Viola:** um cardápio de 166 itens "para não perder venda": barroco para a equipe, frágil sob
   estresse e deselegante com quem não dá conta.
 - **Regra tipada:** nenhuma (é o crivo de tudo o mais).
@@ -161,7 +173,10 @@ número aparece, ele traz a origem; onde é estimativa, diz "estimado".
   absoluta e irrevogavelmente simples... 'deve ser ridiculamente fácil para o operador'...
   Simples também tem a ver com ser, não querer ser ou parecer ser... já até linka com a
   elegância." Saiu "o rosto voltado ao outro" ("não é copy boa"); robusto virou "comportamento
-  sob estresse".
+  sob estresse". Na segunda rodada (02/12) o dono aprovou com uma mudança: "Achei interessante
+  desenhar explicitamente as intersecções entre os 3... daí falta declarar onde a robustez
+  encontra a elegância e a simplicidade, que tal? proponha." As interseções acima são essa
+  proposta e voltam a ele.
 
 ### P-02 · Simples · `value` · casa inteira · Conselho §0, reescrita
 
@@ -579,8 +594,9 @@ Anaïs usa.
   (a) o antigo Filtro 7 dentro do financeiro, como investimento de marca a fundo perdido
   (decisão 15, M-06); (d) o Prazer de fazer aos 80 dentro do filtro 4,
   com o teste de prazer e peso (decisão 16).
-- **Reescrita de 02/12/2026** (o dono: "opera isto sem herói?" "não se sobrepõe com 'Ponto único
-  de falha e conformidade'?"). Sobrepunha. Agora o filtro 4 (a) olha a **carga** (a equipe dá
+- **Reescrita de 02/12/2026, aprovada no mesmo dia** ("Ponto único de falha e conformidade diz bem
+  também ok. A frase é boa."; antes, a pergunta: "opera isto sem herói?" "não se sobrepõe com
+  'Ponto único de falha e conformidade'?"). Sobrepunha. Agora o filtro 4 (a) olha a **carga** (a equipe dá
   conta?), e o filtro 6 olha o **conhecimento concentrado** (depende de uma pessoa só?) e a
   conformidade. O "sem herói" ficou só no 6. Fica comum, não pétrea.
 
@@ -1045,13 +1061,13 @@ O dono respondeu a página de aprovação inteira em 02/12/2026 (44 itens).
 
 | Parte | Aprovado como está | Pétrea | Volta a ele, reescrito |
 |---|---|---|---|
-| **Princípio** | P-05 a P-13 (P-10 na opção "ambas": o nome fica com a tríade, "brasileira" entra no texto) | P-05, P-06, P-07, P-08, P-09, P-11, P-12; P-10 e P-13 são comuns | **P-00** (novo: Omotenashi e Kaizen, proposto como pétreo), **P-01**, **P-02**, **P-03** e **P-04** |
-| **Método** | M-01 a M-04, M-06, M-09 a M-11, M-13, M-15, M-17 a M-20 | M-01, M-04, M-10; M-16 depois da reescrita aprovada; M-05 sem resposta, fica comum; as demais, comuns | **M-05** (filtros 4 e 6 separados), **M-07** (a soma), **M-08** (curta), **M-12** ("semântica importa", acréscimo), **M-14** (nome, três propostas) e **M-16** (Crescer para durar) |
+| **Princípio** | P-05 a P-13 (P-10 na opção "ambas": o nome fica com a tríade, "brasileira" entra no texto); na segunda rodada, **P-00**, **P-02**, **P-03** e **P-04** reescritos | P-00, P-05, P-06, P-07, P-08, P-09, P-11, P-12; P-10 e P-13 são comuns | **P-01**: aprovado com uma mudança, as interseções entre os três, que voltam como proposta |
+| **Método** | M-01 a M-04, M-06, M-09 a M-11, M-13, M-15, M-17 a M-20; na segunda rodada, **M-05** (filtros 4 e 6 separados) e **M-12** (com "semântica importa") | M-01, M-04, M-10; M-16 depois da reescrita aprovada; M-05 comum; as demais, comuns | **M-07** (a soma), **M-08** (curta), **M-14** (nome, três propostas) e **M-16** (Crescer para durar) |
 | **Mapa** | as quatro necessidades do plano (seção 4.4.2 dele) | | |
 | **Jurisprudência** | os estados de hoje, confirmados | | J-07 pendente; J-12 em análise, com fato novo do dono; J-14 no Natal de 2027 |
 
-A M-12 foi aprovada como está e ganhou só a frase "semântica importa", que o próprio dono pediu;
-volta a ele para ver o lugar.
+A segunda rodada (02/12/2026, fim da tarde) aprovou o P-00 como pétreo, as reescritas de P-02,
+P-03, P-04 e M-05, e "semântica importa" na M-12.
 
 ## 7. Fontes
 
