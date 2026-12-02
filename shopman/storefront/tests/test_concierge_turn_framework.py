@@ -397,3 +397,25 @@ def test_the_questions_say_the_grid_after_the_question_mark(db):
     labels = ["A partir das 9h", "A partir das 15h"]
     assert turn_framework.pickup_slots_text(None)(labels) == "A partir das 9h ou a partir das 15h."
     assert turn_framework.delivery_windows_text(None)(labels) == "A partir das 9h ou a partir das 15h."
+
+
+@pytest.mark.django_db
+def test_the_turn_stops_offering_orders_when_the_channel_is_switched_off(shop):
+    """WhatsApp desligado no Gestor: a Nice responde, mas não monta pedido, não fecha nem dá desconto (O7).
+
+    A classe "pedido" sai do perfil do motor; com o canal ligado, ela volta. Antes, a regra era uma marca na
+    conversa que o turno antigo punha (``_channel_off``); agora é o próprio perfil que não oferece o movimento.
+    """
+    from shopman.shop.services import channel_switch
+    from shopman.storefront.concierge.profile import ACTION_CLASSES
+
+    conversation, _message = _inbound("quero pedir pão")
+    on = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                     classes=frozenset(ACTION_CLASSES))
+    assert {"commit_order", "change_cart", "grant_discount"} <= set(on.profile.actions)
+    channel_switch.request_switch(conversation.channel_ref or "whatsapp", False, period="open", reason="Loja cheia",
+                                  actor=None)
+    off = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                      classes=frozenset(ACTION_CLASSES))
+    assert not {"commit_order", "change_cart", "grant_discount", "cancel_order"} & set(off.profile.actions)
+    assert {"inform", "handoff"} <= set(off.profile.actions)

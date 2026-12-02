@@ -1022,6 +1022,16 @@ def subject_for(conversation):
     return subject
 
 
+def _sells_now(conversation) -> bool:
+    """O canal da conversa está ligado no Gestor (``channel_switch``); sem canal conhecido, vale a regra de sempre."""
+    from shopman.shop.services.channel_switch import is_channel_active
+
+    from .service import config
+
+    channel_ref = str(getattr(conversation, "channel_ref", "") or config().get("channel_ref") or "")
+    return not channel_ref or is_channel_active(channel_ref)
+
+
 def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
                  classes: frozenset[str] | None = None) -> Engine | None:
     """O motor com as portas e os livros duráveis do Shopman para esta conversa, ou ``None``.
@@ -1060,7 +1070,13 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
     channel = channel or nice_channel()
     if channel is None:
         return None
-    profile = build_profile(environment=environment, classes=live_classes() if classes is None else classes)
+    classes = live_classes() if classes is None else classes
+    if not _sells_now(conversation):
+        # O canal desligado no Gestor: a Nice segue respondendo, mas não monta pedido, não fecha, não dá desconto e
+        # não mexe em pedido feito (a classe "pedido" sai do perfil; o motor diz a limitação). O commit recusaria
+        # de qualquer jeito; aqui a conversa não chega a prometer.
+        classes = frozenset(classes) - {"order"}
+    profile = build_profile(environment=environment, classes=classes)
     ctx = TrustedContext(tenant=profile.tenant, environment=environment, subject=subject_of(conversation.pk))
     bodies: dict[str, str] = {}
     channel = replace(channel, bodies=bodies, handoffs=[])
