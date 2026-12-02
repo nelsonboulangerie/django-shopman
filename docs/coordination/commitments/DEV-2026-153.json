@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-153",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Em scripts/local_ci.py (cloud_evidence, ~linha 1060), tire o --status success, peça --json databaseId,conclusion com limit pequeno e escolha o primeiro com conclusion == success. Inclua um teste em scripts/tests/test_local_ci.py.",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
