@@ -221,7 +221,7 @@ def test_without_ownership_nothing_personal_is_read(shop):
 
 def test_declared_but_unsupported_operations_answer_honestly(shop):
     reader = port()
-    assert set(reader.capabilities().unsupported) == {"knowledge", "scarcity"}
+    assert set(reader.capabilities().unsupported) == {"knowledge", "scarcity", "cart_elsewhere"}
     assert reader.knowledge(CTX, "anything") == ()
     assert isinstance(reader.scarcity(CTX, SKU), Unavailable)
     assert reader.read_policy(CTX, "returns") == Unknown(reason="not_found")

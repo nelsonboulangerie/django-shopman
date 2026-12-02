@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-139",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(e) A Nice e o site (OC-18): quero ver no site responde com o link; traz a sacola pra cá traz a sacola de volta; depois do aceite, a Nice diz onde a sacola está. Hoje o site_passage.py faz isso por lista de palavras no meio do turno (fere a regra 2) e sai no corte: leve ao motor do framework um ato próprio, com o efeito pelo executor que já existe. Não regrida!!! (DEV-2026-113)",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

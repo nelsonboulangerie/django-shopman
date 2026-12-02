@@ -33,6 +33,9 @@ ACTS: tuple[str, ...] = (
     "affirm",
     "deny",
     "ask_options",
+    "ask_other_channel",
+    "ask_this_channel",
+    "decline_other_channel",
     "unknown",
 )
 COURTESY_ACTS = frozenset({"greet", "thank"})
@@ -45,6 +48,11 @@ DECLARATION_ACTS = frozenset({"decline_offers", "accept_offers"})
 QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
                          "cancel_order"})
+# A passagem entre os canais da casa (OC-18): o cliente pede para ver ou seguir no outro canal da casa (o site), pede
+# para seguir aqui, trazendo para cá a sacola que tem lá (``cart``: a fala nomeia a sacola, "traz a sacola"), ou só
+# recusa o outro canal ("não quero o site"). Recusar não traz nada: diz onde a sacola está. Pedido de produto com
+# "pra cá" ("traz 2 pães pra cá") é ``change_quantity``, nunca passagem.
+CHANNEL_ACTS = frozenset({"ask_other_channel", "ask_this_channel", "decline_other_channel"})
 # ``give_address`` não tem campo: quem lê marca só que a fala traz o endereço. O endereço se lê do texto
 # original, pela referência protegida do evento, dentro do efeito (P17: o texto pessoal nunca vai a contrato).
 #: O campo sem o qual o ato não se cumpre: lido sem ele, o motor pergunta (``ask_clarification``), nunca
@@ -101,6 +109,9 @@ TEST_RULES = LocalRules(
         "ask_recommendation": (r"\bcan you (suggest|recommend)\b", r"\bwhat do you recommend\b"),
         "decline_offers": (r"\bno (more )?suggestions\b", r"\bstop suggesting\b"),
         "accept_offers": (r"\byou can suggest\b",),
+        "ask_other_channel": (r"\b(send|open|see)\b.*\bwebsite\b",),
+        "ask_this_channel": (r"\bbring (my|the) cart here\b", r"\brather order here\b"),
+        "decline_other_channel": (r"\bno website\b",),
     },
     risk={"complain": (r"\bcomplain", r"\bwrong order\b", r"\brefund\b")},
 )

@@ -8,11 +8,17 @@ from conversational_commerce.contracts import Known
 from conversational_commerce.policy import Proposal
 from conversational_commerce.reply import PartSpec, SlotSpec, Template
 
+from ..acts import CHANNEL_ACTS
+from ..state import CART_ELSEWHERE_KEY, CART_NOTICE_ACT
+
 MOVE = "inform"
 _HOURS = {"opens": SlotSpec(("fact",), "opens"), "closes": SlotSpec(("fact",), "closes")}
 _NEXT_OPEN = {"next_open": SlotSpec(("fact",), "next_open")}
 _CLOSURE = {"closure": SlotSpec(("fact",), "closure")}
 _STOCK = {"name": SlotSpec(("fact:promisable",), "name"), "price": SlotSpec(("fact:promisable",))}
+_ELSEWHERE = {"elsewhere": SlotSpec(("fact",), "channel"), "count": SlotSpec(("fact",), "count"),
+              "subtotal": SlotSpec(("fact",), "subtotal")}
+_HERE = {"items": SlotSpec(("fact",), "items"), "total": SlotSpec(("fact",), "total")}
 TEMPLATES = (
     # O expediente é o fato do relógio da casa (``ClockPort.business_hours``): aberta ou não agora, o
     # horário do dia, a próxima abertura e o fechamento excepcional cadastrado (feriado, férias). O molde
@@ -47,6 +53,24 @@ TEMPLATES = (
     # A pergunta frequente: a resposta é o texto que a casa aprovou, citado do fato da porta de conhecimento
     # (``turn._knowledge``), nunca redigido por modelo. Horário e feriado não passam por aqui: saem do relógio.
     Template("inform.faq", "1", MOVE, "{answer}", {"answer": SlotSpec(("fact",), "text")}),
+    # A passagem entre canais (OC-18): onde a sacola está, e seguir aqui (``_channel_template``). Os números (itens,
+    # subtotal, total) entram pelos espaços, do fato da sacola de lá ou dos termos da sacola daqui.
+    Template("inform.cart_elsewhere", "1", MOVE, "Your cart is {elsewhere}, with {count} ({subtotal}).",
+             dict(_ELSEWHERE)),
+    Template("inform.cart_elsewhere_offer", "1", MOVE,
+             "Your cart is {elsewhere}, with {count} ({subtotal}). I can bring the items here if you like.",
+             dict(_ELSEWHERE)),
+    Template("inform.stay_here_cart_elsewhere", "1", MOVE,
+             "Sure, let's continue here.\nYour cart is {elsewhere}, with {count} ({subtotal}).", dict(_ELSEWHERE)),
+    Template("inform.stay_here_cart_elsewhere_offer", "1", MOVE,
+             "Sure, let's continue here.\nYour cart is {elsewhere}, with {count} ({subtotal}). I can bring the "
+             "items here if you like.", dict(_ELSEWHERE)),
+    Template("inform.stay_here_cart", "1", MOVE, "Sure, let's continue here.\n{items}\nTotal: {total}", dict(_HERE)),
+    Template("inform.cart_already_here", "1", MOVE, "Your cart is already here.\n{items}\nTotal: {total}",
+             dict(_HERE)),
+    Template("inform.stay_here_ask", "1", MOVE, "Sure, let's continue here. What would you like to order?"),
+    Template("inform.no_cart_elsewhere", "1", MOVE,
+             "I couldn't find an open cart on the website. What would you like to order?"),
 )
 STOCK_TEMPLATES = {"available": "inform.item_available", "available_from": "inform.item_available_from",
                    "unavailable": "inform.item_unavailable",
@@ -54,6 +78,8 @@ STOCK_TEMPLATES = {"available": "inform.item_available", "available_from": "info
 
 
 def propose(state, need):
+    if need.act in CHANNEL_ACTS or need.act == CART_NOTICE_ACT:
+        return _propose_channel(state, need)
     if not need.is_query or len(need.readings) != 1:
         return None
     return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE,
@@ -105,7 +131,55 @@ def quantity_item(state) -> str | None:
     return key.split(".", 1)[1] if isinstance(fact, Known) else None
 
 
+def _propose_channel(state, need):
+    """Onde a sacola está, ou seguir aqui. O link pedido é do ``send_link``; trazer a sacola, do ``bring_cart``: com
+    eles elegíveis, este não se propõe (venceria o empate pela ordem do catálogo)."""
+    from conversational_commerce.catalog import evaluate_move
+
+    from . import registry
+
+    if need.act == "ask_other_channel":
+        return None
+    if need.act == CART_NOTICE_ACT and _elsewhere(state) is None:
+        return None
+    if need.act == "ask_this_channel":
+        bring = registry()["bring_cart"].propose(state, need)
+        if bring is not None and evaluate_move("bring_cart", bring.situation, state.profile).eligible:
+            return None
+    return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE,
+                    content={"facts": list(state.fact_keys_for(need))}, situation=state.situation(need))
+
+
+def _elsewhere(state) -> Mapping | None:
+    fact = state.facts.get(CART_ELSEWHERE_KEY)
+    value = fact.value if isinstance(fact, Known) else None
+    return value if isinstance(value, Mapping) else None
+
+
+def _channel_reply(state, need) -> PartSpec:
+    """A frase da passagem: o aviso (uma vez), ou seguir aqui com a sacola daqui, a de lá, ou nenhuma."""
+    there, offer = _elsewhere(state), False
+    if there is not None:
+        offer = bool(there.get("can_bring"))
+    where = dict.fromkeys(_ELSEWHERE, ("fact", CART_ELSEWHERE_KEY))
+    if need.act == CART_NOTICE_ACT:
+        return PartSpec(MOVE, "inform.cart_elsewhere_offer" if offer else "inform.cart_elsewhere", where)
+    key = state.terms_key(state.subject.cart_ref or "")
+    fact = state.facts.get(key)
+    here = fact.value if isinstance(fact, Known) and isinstance(fact.value, Mapping) else None
+    named = need.act == "ask_this_channel" and any(reading.get("cart") for reading in need.readings)
+    if here is not None and here.get("items"):
+        template = "inform.cart_already_here" if named else "inform.stay_here_cart"
+        return PartSpec(MOVE, template, dict.fromkeys(_HERE, ("fact", key)))
+    if there is not None:
+        return PartSpec(MOVE, "inform.stay_here_cart_elsewhere_offer" if offer else "inform.stay_here_cart_elsewhere",
+                        where)
+    return PartSpec(MOVE, "inform.no_cart_elsewhere" if named else "inform.stay_here_ask")
+
+
 def reply(state, need):
+    if need.act in CHANNEL_ACTS or need.act == CART_NOTICE_ACT:
+        return _channel_reply(state, need)
     if need.act == "ask_item":
         key = state.fact_keys_for(need)[0]
         template_id = stock_template(state.facts.get(key))

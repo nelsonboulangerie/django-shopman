@@ -94,6 +94,11 @@ class SyntheticState:
     address: dict[str, dict] = field(default_factory=dict)
     # Os endereços do cadastro do sujeito, por carrinho (o texto; o padrão primeiro).
     saved_addresses: dict[str, list[str]] = field(default_factory=dict)
+    # sujeito → a sacola dele no outro canal da casa (OC-18): ``{"ref", "channel", "items": {item: qtd},
+    # "can_bring", "moved_from_here"}``. Trazer move os itens para o carrinho daqui e a fecha lá.
+    elsewhere: dict[str, dict] = field(default_factory=dict)
+    # A casa tem a passagem entre canais: só então a porta declara ``cart_elsewhere`` (e o turno a lê).
+    passage: bool = False
     # Os horários de retirada do canal. Com eles, o canal exige o quando (dia, modo, horário) antes dos
     # termos, como o fechamento da casa; sem eles (o padrão), o falso não exige.
     pickup_slots: tuple[str, ...] = ()

@@ -209,6 +209,8 @@ pergunta no ar citam o MESMO documento.
 | `set_payment` | A2 | executa: a forma de pagamento, uma das do canal (`payment_method_offered`); sobe a versão do carrinho |
 | `set_delivery_address` | A2 | executa: o endereço da entrega, lido pelo executor no texto original (`address_by_reference`); só a referência viaja; sobe a versão do carrinho |
 | `set_fulfillment` | A2 | executa: o recebimento (dia, retirada ou entrega, hora) dito em forma absoluta, evento com identidade estável, reversível |
+| `send_link` | A1 | executa: o convite ao outro canal da casa (o link, e a oferta da sacola quando há uma; oferecer não a tira daqui); um comando por evento (`asked_in`), porque o link é de uso único; o recibo diz `url` e o que houve com a sacola (`cart`: `carried`, `stays`, `there`, `none`) |
+| `bring_cart` | A2 | executa: a sacola do outro canal vem para cá (oferta e aceite no mesmo turno, pelo serviço de passagem da casa, que decide dono, revisão e reserva; o mesmo item soma); só com `can_bring` no fato; o recibo diz `arrived` (`1` ou `again`) e, quando houve, o que mudou (`changes`, referência opaca); sobe a sacola daqui como a mudança de sacola |
 | `commit_order` | A3 | executa: só o "sim" que responde à pergunta dos termos, na mesma época |
 | `cancel_order`, `amend_order` | A3 | só precondição; com a linha do perfil; nenhuma jornada os executa |
 | `grant_discount` | A4 | só precondição; teto da linha `commerce.discount_cap_minor` (`within_cap`) |

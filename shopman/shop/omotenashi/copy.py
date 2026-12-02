@@ -1636,6 +1636,53 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_FAQ": {
         WILDCARD: {WILDCARD: CopyEntry(message="{answer}")},
     },
+    # A passagem entre a conversa e o site pelo motor (OC-18): as MESMAS frases do caminho de antes
+    # (``site_passage``, ``tools.render_result``, ``cart_arrival``), com os espaços do motor.
+    "CONCIERGE_ENGINE_SITE_LINK": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}')},
+    },
+    "CONCIERGE_ENGINE_SITE_LINK_WITH_CART": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}\nSua sacola vai junto.')},
+    },
+    "CONCIERGE_ENGINE_SITE_LINK_CART_STAYS": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}\nSua sacola continua aqui na conversa.')},
+    },
+    "CONCIERGE_ENGINE_SITE_LINK_CART_THERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}\nSua sacola já está no site.')},
+    },
+    "CONCIERGE_ENGINE_CART_BROUGHT": {
+        WILDCARD: {WILDCARD: CopyEntry(message='{arrived}\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_CART_BROUGHT_CHANGED": {
+        WILDCARD: {WILDCARD: CopyEntry(message='{arrived}\n\nO que mudou:\n{changes}\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_CART_BROUGHT_SHORT": {
+        WILDCARD: {WILDCARD: CopyEntry(message='{arrived}')},
+    },
+    "CONCIERGE_ENGINE_CART_ELSEWHERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Sua sacola está {elsewhere}, com {count} ({subtotal}).')},
+    },
+    "CONCIERGE_ENGINE_CART_ELSEWHERE_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Sua sacola está {elsewhere}, com {count} ({subtotal}). Posso trazer os itens para cá, se quiser.')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} ({subtotal}).')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} ({subtotal}). Posso trazer os itens para cá, se quiser.')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_CART": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui.\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_CART_ALREADY_HERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Sua sacola já está aqui na conversa.\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_ASK": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui. O que você quer pedir?')},
+    },
+    "CONCIERGE_ENGINE_NO_SITE_CART": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Não encontrei sacola aberta no site. O que você quer pedir?')},
+    },
     "CONCIERGE_ENGINE_OFFER_TEAM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?")},
     },

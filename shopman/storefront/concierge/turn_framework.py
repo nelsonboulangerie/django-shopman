@@ -39,7 +39,7 @@ ACTION_CLASSES = {
     "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification"),
     "handoff": ("handoff", "wait"),  # o aviso de prazo vencido é do compromisso com a equipe
     "order": ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-              "commit_order"),
+              "commit_order", "send_link", "bring_cart"),
 }
 SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
                 "order": "conversational_live_order"}
@@ -137,6 +137,22 @@ NICE_TEMPLATE_COPY = {
     # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
     # redação, nem da IA nem da Nice.
     "inform.faq": "CONCIERGE_ENGINE_FAQ",
+    # A passagem entre a conversa e o site (OC-18): as frases de antes do motor, com os espaços dele.
+    "send_link.sent": "CONCIERGE_ENGINE_SITE_LINK",
+    "send_link.sent_with_cart": "CONCIERGE_ENGINE_SITE_LINK_WITH_CART",
+    "send_link.sent_cart_stays": "CONCIERGE_ENGINE_SITE_LINK_CART_STAYS",
+    "send_link.sent_cart_there": "CONCIERGE_ENGINE_SITE_LINK_CART_THERE",
+    "bring_cart.done": "CONCIERGE_ENGINE_CART_BROUGHT",
+    "bring_cart.done_changed": "CONCIERGE_ENGINE_CART_BROUGHT_CHANGED",
+    "bring_cart.done_receipt": "CONCIERGE_ENGINE_CART_BROUGHT_SHORT",
+    "inform.cart_elsewhere": "CONCIERGE_ENGINE_CART_ELSEWHERE",
+    "inform.cart_elsewhere_offer": "CONCIERGE_ENGINE_CART_ELSEWHERE_OFFER",
+    "inform.stay_here_cart_elsewhere": "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE",
+    "inform.stay_here_cart_elsewhere_offer": "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE_OFFER",
+    "inform.stay_here_cart": "CONCIERGE_ENGINE_STAY_HERE_CART",
+    "inform.cart_already_here": "CONCIERGE_ENGINE_CART_ALREADY_HERE",
+    "inform.stay_here_ask": "CONCIERGE_ENGINE_STAY_HERE_ASK",
+    "inform.no_cart_elsewhere": "CONCIERGE_ENGINE_NO_SITE_CART",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
@@ -362,6 +378,38 @@ def items_text(value) -> str:
     return "\n".join(rows)
 
 
+def elsewhere_text(value) -> str:
+    """Onde a sacola está, como a Nice dizia (``tools.cart_moved_away``): "no site", ou "no canal X"."""
+    from .tools import _storefront_ref
+
+    return "no site" if str(value) == _storefront_ref() else f"no canal {value}"
+
+
+def count_text(value) -> str:
+    """Quanto há na sacola de lá, como a cliente conta: "2 itens", "1 item", "2 produtos" (``items_phrase``)."""
+    from types import SimpleNamespace
+
+    from shopman.shop.projections.cart import items_phrase
+
+    return items_phrase(SimpleNamespace(items_count=value.get("items"), lines_count=value.get("lines")))
+
+
+def arrived_text(value) -> str:
+    """A sacola do site chegou: a frase de chegada de sempre (``cart_arrival``)."""
+    from .cart_arrival import ARRIVED, ARRIVED_AGAIN
+
+    return ARRIVED_AGAIN if str(value) == "again" else ARRIVED
+
+
+def changes_text(value) -> str:
+    """O que mudou na passagem, uma linha por diferença, como a chegada de sempre (``cart_arrival``)."""
+    from shopman.storefront.presentation.cart import transfer_difference_lines
+
+    from .effect_site import changes_of
+
+    return "\n".join(f"• {line}" for line in transfer_difference_lines(changes_of(value)))
+
+
 def fulfillment_text(value) -> str:
     """O começo da linha do recebimento: "Retirada" ou "Entrega" (o dia e a janela vêm das condições)."""
     from collections.abc import Mapping
@@ -475,6 +523,8 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "method": method_text, "payment_method": payment_options_text, "reading": reading_words,
             "delivery_address_details": address_words_text, "delivery_time_slot": pickup_slots_text(conversation),
             "delivery_window": delivery_windows_text(conversation),
+            "elsewhere": elsewhere_text, "count": count_text, "subtotal": money_text, "arrived": arrived_text,
+            "changes": changes_text,
             **_address_formatters(conversation, partial, resolve_address)}
 
 
@@ -710,14 +760,29 @@ class NiceRules:
     """
 
     def read(self, text: str) -> tuple[str, ...]:
+        from .channel_reading import channel_acts
         from .intents import local_acts
         from .ports import ACT_MAP
 
+        passage = tuple(act["act"] for act in channel_acts(text or ""))
+        if passage:
+            return passage  # a passagem lida responde sozinha (OC-18), como o leitor local
         found = tuple(dict.fromkeys(ACT_MAP.get(act.act, "unknown") for act in local_acts(text or "")))
         return tuple(act for act in found if act != "unknown")
 
     def risk_acts(self, text: str) -> tuple[str, ...]:
         return tuple(act for act in self.read(text) if act == "complain")
+
+
+def _open_cart_key(conversation) -> str:
+    """A sacola da conversa, se ela ainda está aberta; vazio quando fechou (OC-18: aceita no site)."""
+    from shopman.shop.services import cart as cart_service
+
+    key = conversation.session_key
+    if not key:
+        return ""
+    open_cart = cart_service.get_open_session(session_key=key, channel_ref=conversation.channel_ref or "whatsapp")
+    return key if open_cart is not None else ""
 
 
 def subject_for(conversation):
@@ -727,8 +792,10 @@ def subject_for(conversation):
     def subject(ctx: TrustedContext, event) -> Subject:
         # Sem sacola ainda, o alvo é a sacola nova da conversa: o primeiro pedido pelo motor tem
         # onde cair, e ela só nasce no efeito (nunca na leitura nem na sombra).
+        # A sacola fechada (aceita no site, virou pedido, venceu) não é mais o alvo: o próximo pedido cai na sacola
+        # nova. Só se lê aqui; quem esquece o ponteiro é a ferramenta da sacola (``tools._open_session``).
         return Subject(subject_ref=subject_of(conversation.pk), identity_evidence=tuple(event.identity_evidence),
-                       cart_ref=conversation.session_key or new_cart_ref(conversation.pk))
+                       cart_ref=_open_cart_key(conversation) or new_cart_ref(conversation.pk))
 
     return subject
 
@@ -750,7 +817,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
 
     from .effect_site import ConciergeEffectSite
     from .model_reader import NiceReader
-    from .ports import ConversationOwnership, nice_channel, resolve_text, subject_of
+    from .ports import ConversationCartsElsewhere, ConversationOwnership, nice_channel, resolve_text, subject_of
     from .profile import build_profile
     from .staff_port import NiceStaff
     from .tools import ToolContext
@@ -766,7 +833,8 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     ports = Ports(
         channel=channel, model=NiceReader(),
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
-                                          knowledge_source=PublicFAQKnowledge()),
+                                          knowledge_source=PublicFAQKnowledge(),
+                                          elsewhere_source=ConversationCartsElsewhere(conversation, channel_ref)),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

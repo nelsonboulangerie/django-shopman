@@ -130,6 +130,18 @@ nenhum movimento elegível faz, a reclamação sem caso possível, o pedido de p
 consulta cujo fato está desconhecido sem verificação possível (desconhecido não vira frase). Numa mudança
 ambígua ele não é proposto: pergunta-se antes, porque ainda não se sabe o que foi pedido.
 
+**A passagem entre os canais da casa (OC-18).** O leitor dá o ato: `ask_other_channel` (ver ou seguir no
+outro canal, "quero ver no site"), `ask_this_channel` (seguir aqui, trazendo a sacola de lá; `cart: true`
+quando a fala nomeia a sacola) ou `decline_other_channel` (só recusa o outro canal). Nenhuma lista de palavras
+decide no meio do turno: as palavras da casa são só a leitura de queda. O fato `cart_elsewhere` é lido uma vez por
+turno (`commerce_read.cart_elsewhere`, um passo do teto), só quando a porta declara a operação. O link é o
+`send_link`; trazer é o `bring_cart`, só com `can_bring`; recusar o outro canal nunca traz nada, e o `inform`
+diz onde a sacola está ou mostra a daqui (os termos cotados para dizê-la, não termos a confirmar). Sem pedido,
+quando a sacola é a que ESTA conversa mandou e foi aceita lá (`moved_from_here`), o motor deriva a necessidade
+`cart_elsewhere_notice`, que o `inform` responde uma vez por sacola (`cart_elsewhere_told`: a referência dela, no
+estado de diálogo), antes da resposta do turno, ou depois dela quando o turno é só cortesia. A sacola que o cliente
+montou lá sozinho não se anuncia sem pedido.
+
 A pergunta frequente (`ask_info`, O5) é consulta como as outras: o leitor devolve o assunto (`topic`), o
 fato é `knowledge.<assunto>` (a primeira resposta da `commerce_read.knowledge`) e o `inform` responde pelo
 molde `inform.faq`, que cita o texto do fato inteiro (o modelo não redige, v2 4.6). Sem resposta aprovada

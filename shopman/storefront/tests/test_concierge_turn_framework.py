@@ -235,6 +235,24 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "ask_clarification.which": "Qual deles: “{option_a}” ou “{option_b}”?",
     "ask_clarification.which_of_three": "Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?",
     "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
+    # A passagem entre a conversa e o site pelo motor (OC-18, DEV-2026-139): as frases de antes do motor.
+    "send_link.sent": "Continue no site: {url}",
+    "send_link.sent_with_cart": "Continue no site: {url}\nSua sacola vai junto.",
+    "send_link.sent_cart_stays": "Continue no site: {url}\nSua sacola continua aqui na conversa.",
+    "send_link.sent_cart_there": "Continue no site: {url}\nSua sacola já está no site.",
+    "bring_cart.done": "{arrived}\n\n{items}\nTotal: {total}",
+    "bring_cart.done_changed": "{arrived}\n\nO que mudou:\n{changes}\n\n{items}\nTotal: {total}",
+    "bring_cart.done_receipt": "{arrived}",
+    "inform.cart_elsewhere": "Sua sacola está {elsewhere}, com {count} ({subtotal}).",
+    "inform.cart_elsewhere_offer": ("Sua sacola está {elsewhere}, com {count} ({subtotal}). "
+                                    "Posso trazer os itens para cá, se quiser."),
+    "inform.stay_here_cart_elsewhere": "Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} ({subtotal}).",
+    "inform.stay_here_cart_elsewhere_offer": ("Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} "
+                                              "({subtotal}). Posso trazer os itens para cá, se quiser."),
+    "inform.stay_here_cart": "Claro, seguimos por aqui.\n\n{items}\nTotal: {total}",
+    "inform.cart_already_here": "Sua sacola já está aqui na conversa.\n\n{items}\nTotal: {total}",
+    "inform.stay_here_ask": "Claro, seguimos por aqui. O que você quer pedir?",
+    "inform.no_cart_elsewhere": "Não encontrei sacola aberta no site. O que você quer pedir?",
 }
 REFUSED = ("inform.price", "cover_readings.prices")
 

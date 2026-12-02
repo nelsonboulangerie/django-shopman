@@ -83,7 +83,8 @@ def site(monkeypatch):
 
 def test_the_site_declares_the_existing_effects(site):
     assert site.actions == ACTIONS == ("change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-                                      "commit_order", "grant_discount", "cancel_order", "amend_order")
+                                      "commit_order", "grant_discount", "cancel_order", "amend_order",
+                                      "send_link", "bring_cart")
 
 
 def test_change_cart_locks_the_cart_without_terms(site):

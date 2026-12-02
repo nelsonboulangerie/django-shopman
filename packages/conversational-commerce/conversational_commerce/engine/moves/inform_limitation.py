@@ -15,7 +15,7 @@ from conversational_commerce.catalog import evaluate_move
 from conversational_commerce.policy import Proposal
 from conversational_commerce.reply import PartSpec, Template
 
-from ..acts import CHANGE_ACTS
+from ..acts import CHANGE_ACTS, CHANNEL_ACTS
 
 MOVE = "inform_limitation"
 TEMPLATES = (
@@ -31,13 +31,14 @@ TEMPLATES = (
     Template("inform_limitation.offers_declined", "1", MOVE,
              "You asked me not to make suggestions. Tell me if you'd like them again."),
 )
-LIMITED_ACTS = CHANGE_ACTS | {"complain", "request_human", "ask_recommendation"}
+LIMITED_ACTS = CHANGE_ACTS | CHANNEL_ACTS | {"complain", "request_human", "ask_recommendation"}
 # O movimento que faz cada pedido de mudança.
 HANDLED_BY = {"change_quantity": ("change_cart",), "choose_fulfillment": ("set_fulfillment",),
               "choose_payment": ("set_payment",), "give_address": ("set_delivery_address",),
               "place_order": ("present_terms",),
               "cancel_order": ("cancel_order",), "complain": ("open_case",), "request_human": ("handoff",),
-              "ask_recommendation": ("recommend",)}
+              "ask_recommendation": ("recommend",), "ask_other_channel": ("send_link",),
+              "ask_this_channel": ("bring_cart", "inform"), "decline_other_channel": ("inform",)}
 
 
 def _fact_missing(state, need) -> bool:
