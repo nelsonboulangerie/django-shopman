@@ -22,6 +22,7 @@ SCRIPT = {
     "text:yes": {"acts": [{"act": "affirm", "fields": {}}]},
     "text:no": {"acts": [{"act": "deny", "fields": {}}]},
     "text:hours?": {"acts": [{"act": "ask_hours", "fields": {}}]},
+    "text:hmm": {"acts": [{"act": "unknown", "fields": {}}]},
 }
 
 
@@ -62,3 +63,12 @@ def test_no_to_the_team_offer_is_an_answer_and_calls_no_one():
 def test_the_offer_lasts_one_turn_only():
     *_, late = _talk("cancel it", "hours?", "yes")
     assert late.chosen_moves != ["handoff"]
+
+
+def test_yes_to_the_team_offer_after_an_earlier_question_still_calls_the_team():
+    """Ao vivo, 02/12: "não entendi" (pergunta no ar), a oferta da equipe, e o "quero" respondia à pergunta velha
+    ("Combinado") sem chamar ninguém. A pergunta no ar é a ÚLTIMA feita."""
+    asked, offer, answer = _talk("hmm", "cancel it", "yes")
+    assert asked.reply.template_ids == ("ask_clarification.more",)
+    assert offer.reply.template_ids == ("inform_limitation.offer_team",)
+    assert answer.chosen_moves == ["handoff"]

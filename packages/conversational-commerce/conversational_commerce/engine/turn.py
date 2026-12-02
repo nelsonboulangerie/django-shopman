@@ -1714,7 +1714,12 @@ class Engine:
         if not held and TEAM_OFFER_TEMPLATES & set(reply.template_ids):
             # A resposta ofereceu a equipe ("Quer que eu chame alguém?"): o "sim" do turno seguinte chama.
             dialogue[TEAM_OFFER_KEY] = {"epoch": epoch}
-        confirming = next((need for need in needs if need.confirm is not None), None)
+        if asked is None and any(key in dialogue for key in (TEAM_OFFER_KEY, QUANTITY_KEY, EFFECT_OFFER_KEY)):
+            # A resposta fez outra pergunta (a oferta da equipe, "quantos?", o próximo passo): a pergunta no ar é a
+            # ÚLTIMA feita. Ao vivo, 02/12: o "não entendi" de antes seguia no ar, e o "quero" à oferta da equipe
+            # respondia a ele ("Combinado") em vez de chamar a equipe.
+            dialogue = answered(dialogue)
+        confirming =next((need for need in needs if need.confirm is not None), None)
         if confirming is not None and asked is not None and asked.need_id == confirming.need_id and not held:
             dialogue[CONFIRM_KEY] = {"epoch": epoch, "acts": [dict(act) for act in confirming.confirm["acts"]]}
         if presented is not None and not held and state.missing_conditions():
