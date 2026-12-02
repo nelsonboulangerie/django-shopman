@@ -249,3 +249,41 @@ def test_toda_excecao_do_repositorio_tem_motivo() -> None:
     for key, reason in exceptions.items():
         assert reason.strip(), f"EXCEPTIONS[{key!r}] está sem motivo"
         assert len(reason) > 40, f"EXCEPTIONS[{key!r}]: motivo curto demais para valer"
+
+
+def _stub_with_quarantine(root: Path, entry: str) -> Path:
+    stub = root / "scripts" / "check_surface_versions.py"
+    stub.parent.mkdir(parents=True, exist_ok=True)
+    source = SCRIPT.read_text(encoding="utf-8")
+    marker = "QUARANTINE: dict[tuple[str, str], str] = {"
+    assert marker in source
+    stub.write_text(source.replace(marker, marker + "\n    " + entry), encoding="utf-8")
+    return stub
+
+
+def test_quarentena_com_issue_deixa_o_app_atras(root: Path) -> None:
+    """Subida que reprova um app só: os irmãos sobem e ele espera, com issue."""
+    build_surface(root, "a-nuxt", {"vue-router": "^5.5.3"}, {"vue-router": "5.5.3"})
+    build_surface(root, "b-nuxt", {"vue-router": "^5.5.1"}, {"vue-router": "5.5.1"})
+    stub = _stub_with_quarantine(root, '("b-nuxt", "vue-router"): "#1: WebKit reprova",')
+
+    result = subprocess.run(
+        [sys.executable, str(stub), "--json"], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert findings_of(result) == []
+
+
+def test_quarentena_sem_issue_o_script_recusa(root: Path) -> None:
+    """Atrás sem issue aberta é deriva sem prazo."""
+    build_surface(root, "a-nuxt", {"vue": "^3.5.42"}, {"vue": "3.5.42"})
+    build_surface(root, "b-nuxt", {"vue": "^3.5.42"}, {"vue": "3.5.42"})
+    stub = _stub_with_quarantine(root, '("b-nuxt", "vue"): "um dia a gente vê",')
+
+    result = subprocess.run(
+        [sys.executable, str(stub)], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 2
+    assert "sem o #issue" in result.stderr

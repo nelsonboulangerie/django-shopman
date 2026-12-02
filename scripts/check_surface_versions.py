@@ -101,6 +101,24 @@ EXCEPTIONS: dict[tuple[str, str], str] = {
     ),
 }
 
+# ── Quarentena: app que fica ATRÁS dos irmãos, com issue aberta ─────────────
+#
+# `EXCEPTIONS` autoriza divergir, nunca ficar para trás. Quando uma subida
+# reprova um app só (o teste dele cai com a versão nova) e os irmãos sobem sem
+# ele, o app fica atrás de propósito, por prazo: até a issue `ficou-de-fora`
+# achar a causa. Chave: (app, pacote). Valor: o motivo com o `#issue`; sem o
+# número, o script para. Resolvida a issue, a entrada sai e o app sobe.
+_QUARANTINE_3920 = (
+    "#3920: o grupo build-tooling na production-nuxt reprova o WebKit tablet "
+    "no preflight (runs 46857851524, 46872456828, 46887466993); os irmãos "
+    "sobem no #3892 e a Produção espera achar o pacote culpado."
+)
+QUARANTINE: dict[tuple[str, str], str] = {
+    ("production-nuxt", "vue-router"): _QUARANTINE_3920,
+    ("production-nuxt", "@iconify-json/lucide"): _QUARANTINE_3920,
+    ("production-nuxt", "eslint-config-prettier"): _QUARANTINE_3920,
+}
+
 
 def missing_reason_message(key: tuple[str, str]) -> str:
     return (
@@ -196,13 +214,14 @@ def audit(surfaces: dict[str, dict]) -> list[dict]:
                 name: version
                 for name, version in versions.items()
                 if (name, package) not in EXCEPTIONS
+                and (name, package) not in QUARANTINE
             }
             if not regular:
                 continue
 
             expected = reference_version(regular)
             for name, version in sorted(versions.items()):
-                if version == expected:
+                if version == expected or (name, package) in QUARANTINE:
                     continue
 
                 # Exceção autoriza DIVERGIR, não FICAR PARA TRÁS. Um app
@@ -348,6 +367,14 @@ def main() -> int:
         if not (reason or "").strip():
             print(missing_reason_message(key), file=sys.stderr)
             return 2
+    for key, reason in QUARANTINE.items():
+        if not re.search(r"#\d+", reason or ""):
+            print(
+                f"QUARANTINE[{key!r}] está sem o #issue que a encerra.\n"
+                f"    App atrás dos irmãos só com issue ficou-de-fora aberta.",
+                file=sys.stderr,
+            )
+            return 2
 
     tracked = tracked_nuxtrc()
     if tracked:
@@ -387,6 +414,7 @@ def main() -> int:
             f"✓ Versões das superfícies: {len(shared)} pacotes compartilhados "
             f"por {len(surfaces)} apps, faixa e lock concordando"
             + (f" ({len(EXCEPTIONS)} exceção declarada)" if EXCEPTIONS else "")
+            + (f" ({len(QUARANTINE)} em quarentena)" if QUARANTINE else "")
         )
         return 0
 
