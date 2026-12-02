@@ -116,7 +116,7 @@ export function ifoodWidgetLift(obstruction: number, panelOpen: boolean): number
  * dispara o `mouseenter` e nunca o `mouseleave`: o iframe transparente fica por cima de
  * tudo e a lista deixa de receber o dedo. Medido no `widget.js` (a regra é dele).
  *
- * Num aparelho de toque, depois de alguns ciclos com a camada em foco e sem conversa
+ * Num dispositivo de toque, depois de alguns ciclos com a camada em foco e sem conversa
  * aberta, o Gestor solta o foco. Com a conversa aberta, nada muda.
  */
 export const IFOOD_WIDGET_STUCK_FOCUS_TICKS = 4;

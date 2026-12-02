@@ -6,7 +6,8 @@ import { test, expect, devices } from "@playwright/test";
 // liga `pointer-events: all` no iframe, que só desliga no `mouseleave`. No toque o
 // `mouseleave` não vem: o iframe fica por cima da lista. Aqui o script é uma cópia fiel
 // dessa fiação (o real exige o Portal do Parceiro), e a trava mede o alvo do dedo.
-test.use({ ...devices["iPhone 13"] });
+// Chromium emulando o celular: a CI não instala o WebKit. O que se mede é o alvo do dedo.
+test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, userAgent: devices["iPhone 13"].userAgent });
 
 const WIDGET_STUB = `
 window.iFoodWidget = {
