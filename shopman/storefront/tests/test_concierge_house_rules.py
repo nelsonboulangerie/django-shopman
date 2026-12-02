@@ -104,9 +104,9 @@ def test_entry_rule_lets_its_counterexamples_pass(rule, text):
 @pytest.mark.parametrize(
     ("before", "after"),
     [
-        ("O croissant está esgotado.", "O croissant está indisponível."),
-        ("Os pães de queijo acabaram.", "Os pães de queijo estão indisponíveis."),
-        ("Esgotados hoje: brioche.", "Indisponíveis hoje: brioche."),
+        ("O croissant está esgotado.", "O croissant não está disponível agora."),
+        ("Os pães de queijo acabaram.", "Os pães de queijo não estão disponíveis agora."),
+        ("Esgotados hoje: brioche.", "Não estão disponíveis agora: brioche."),
         ("Obrigado pela preferência!", "Obrigada pela preferência!"),
         ("Nosso concierge está fora do ar.", "Nossa concierge está fora do ar."),
         ("Croissant — R$ 13,00", "Croissant: R$ 13,00"),
@@ -136,7 +136,7 @@ def test_r2_never_rewrites_a_house_state_phrase(state):
 def test_r2_still_repairs_a_product_in_the_same_reply_as_a_house_state_phrase():
     """Controle negativo: a frase da casa passa intacta, e a de produto na mesma resposta segue consertada."""
     reviewed = house_rules.review(["O prazo para pagar acabou e cancelamos o pedido. O croissant acabou."])
-    assert reviewed.texts == ["O prazo para pagar acabou e cancelamos o pedido. O croissant está indisponível."]
+    assert reviewed.texts == ["O prazo para pagar acabou e cancelamos o pedido. O croissant não está disponível agora."]
 
 
 @pytest.mark.django_db
@@ -147,7 +147,7 @@ def test_r2_leaves_alone_the_state_phrase_the_house_edited_in_the_admin():
                                   message="Seu prazo de pagamento acabou, e o pedido foi cancelado.")
     text = "Seu prazo de pagamento acabou, e o pedido foi cancelado."
     assert house_rules.review([text]).texts == [text]
-    assert house_rules.review(["O pão de queijo acabou."]).texts == ["O pão de queijo está indisponível."]
+    assert house_rules.review(["O pão de queijo acabou."]).texts == ["O pão de queijo não está disponível agora."]
 
 
 def test_r1_and_r5_hold_model_text_and_trust_house_text():

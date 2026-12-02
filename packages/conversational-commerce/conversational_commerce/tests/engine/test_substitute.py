@@ -31,7 +31,17 @@ def test_unavailable_item_offers_one_alternative_of_the_same_function():
     _set(world, "ITEM-A", on_hand="0", expected="0")
     (result,) = _turns(world, "ITEM-A?")
     assert result.chosen_moves == ["inform", "recommend"]
-    assert result.text == ("Item A (XTS 4.50) is unavailable today.\n\n"
+    assert result.text == ("Item A isn't available right now.\n\n"
+                           "Instead, I can offer Item B, available today from 15:00: XTS 12.00.")
+
+
+def test_an_item_not_for_sale_now_offers_the_alternative_too():
+    """Dono, 02/12/2026: o motivo não muda nada para o cliente; nem a frase, nem a oferta de UMA alternativa."""
+    world = FakeWorld()
+    _set(world, "ITEM-A", sellable=False)
+    (result,) = _turns(world, "ITEM-A?")
+    assert result.chosen_moves == ["inform", "recommend"]
+    assert result.text == ("Item A isn't available right now.\n\n"
                            "Instead, I can offer Item B, available today from 15:00: XTS 12.00.")
 
 
@@ -42,7 +52,7 @@ def test_without_a_relevant_alternative_it_is_only_unavailable():
     _set(world, "ITEM-B", on_hand="0", expected="0")
     (result,) = _turns(world, "ITEM-A?")
     assert result.chosen_moves == ["inform"]
-    assert result.text == "Item A (XTS 4.50) is unavailable today."
+    assert result.text == "Item A isn't available right now."
 
 
 def test_one_unsolicited_offer_per_conversation():

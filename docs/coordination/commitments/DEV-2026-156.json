@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-156",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "para o cliente é SEMPRE 'não está disponível agora', não importa o motivo! Já tinha solicitado isso, mas se perdeu...",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

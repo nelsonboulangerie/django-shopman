@@ -323,6 +323,10 @@ class ShopmanCommerceRead:
             logger.warning("conversational.resolve_reference: fonte falhou", exc_info=True)
             raise PortError("provider_unavailable", f"catálogo fora: {type(error).__name__}") from error
         key = reference.mention_key(mention)
+        near = reference.corrected(mention, entries) if mention.strip() and not found else None
+        if near is not None and len(near[1]) > 1:
+            # A palavra quase certa que é de vários itens ("bagete"): o mesmo caminho da palavra certa.
+            key, found = near
         suggested = reference.suggestion(mention, entries) if mention.strip() and not found else None
         return ReferenceReading(mention=mention.strip() or None, key=key or None, candidates=found,
                                 cart=tuple(CartLine(ref=str(line.get("sku")), quantity=_text(line.get("qty")))
@@ -334,14 +338,21 @@ class ShopmanCommerceRead:
         """O que a casa oferece no lugar de ``ref``: o motor de substitutos da loja (``services.substitutes.find``).
 
         A relevância é a regra da casa ``suggestion.substitute`` (a fronteira de ``must_match``: sabor e natureza,
-        pão por pão, nunca bebida por pão), e só sai o que cabe agora (``can_order``). Vazio quando não há.
+        pão por pão, nunca bebida por pão), e só sai o que cabe agora (``can_order``) e não se parece
+        só pelo tamanho (``reference.alike_only_in_size``: a geleia "mini" não é alternativa ao croissant mini). Vazio quando não há.
         """
         from shopman.offerman.models import Product
 
         from shopman.shop.services import substitutes
 
+        from . import reference
+
         try:
             found = [row for row in substitutes.find(ref, channel=self.channel_ref) if row.get("can_order")]
+            entries = {entry.ref: entry for entry in reference.catalog_entries([ref, *(row["sku"] for row in found)])}
+            if ref in entries:
+                found = [row for row in found if row["sku"] in entries
+                         and not reference.alike_only_in_size(entries[ref], entries[row["sku"]])]
             units = dict(Product.objects.filter(sku__in=[row["sku"] for row in found]).values_list("sku", "unit"))
         except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
             logger.warning("conversational.substitutes: fonte falhou", exc_info=True)
@@ -354,12 +365,13 @@ class ShopmanCommerceRead:
         from shopman.offerman.models import Product
 
         try:
-            product = Product.objects.filter(sku=ref).first()
-            if product is None or not product.is_published:
+            product = Product.objects.active().filter(sku=ref).first()
+            if product is None:
                 return Unknown(reason="not_found")
+            # Oculto ou pausado é o item da casa fora de venda agora: "não está disponível agora", sem o motivo.
             value = {"ref": product.sku, "name": product.name, "unit": product.unit or "unit",
                      "price_minor": self._price_q(product), "currency": CURRENCY,
-                     "sellable": bool(product.is_sellable)}
+                     "sellable": bool(product.is_published and product.is_sellable)}
         except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
             logger.warning("conversational.read_item: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")

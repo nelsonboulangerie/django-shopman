@@ -150,6 +150,7 @@ from .state import (
     HOURS_ON_PREFIX,
     ORDERS_KEY,
     SUBSTITUTE_ACT,
+    UNAVAILABLE_STOCK,
     NeedSpec,
     Subject,
     TurnState,
@@ -1376,7 +1377,8 @@ class Engine:
                 state.recommendations[need.need_id] = match.ref
 
     def _substitutes(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
-        """O item pedido está indisponível: a alternativa relevante, se a casa tiver uma (D-043).
+        """O item pedido não está disponível agora (não cabe hoje, ou não se vende agora): a alternativa relevante, se
+        a casa tiver uma (D-043). Para o cliente o motivo não muda nada, e a oferta também não (dono, 02/12/2026).
 
         A porta diz o que é da mesma função e está à venda (``commerce_read.substitutes``); o motor confere a
         promessa da primeira que cabe hoje e deriva a necessidade de oferecê-la (``SUBSTITUTE_ACT``), que só o
@@ -1386,6 +1388,10 @@ class Engine:
         port = self.ports.commerce_read
         if not port.capabilities().supports("substitutes"):
             return
+        if any(need.confirm is not None for need in state.needs):
+            # A fala já pergunta ("quis dizer?", "não temos; temos Y, quer?"): a mensagem faz UMA pergunta, a última
+            # (#3907), e a oferta não pedida fica para a volta seguinte.
+            return
         derived = []
         # O item que o cliente já perguntou nesta fala não é alternativa: a resposta já fala dele.
         asked_now = {key for need in state.needs if need.act == "ask_item" for key in state.fact_keys_for(need)}
@@ -1394,7 +1400,7 @@ class Engine:
                 continue
             asked = [key for key in state.fact_keys_for(need)
                      if (fact := state.facts.get(key)) is not None and isinstance(fact, Known)
-                     and isinstance(fact.value, Mapping) and fact.value.get("stock") == "unavailable"]
+                     and isinstance(fact.value, Mapping) and fact.value.get("stock") in UNAVAILABLE_STOCK]
             if len(asked) != 1 or not budget.take_step(f"substitutes:{asked[0]}"):
                 continue
             try:
@@ -1708,7 +1714,12 @@ class Engine:
         if not held and TEAM_OFFER_TEMPLATES & set(reply.template_ids):
             # A resposta ofereceu a equipe ("Quer que eu chame alguém?"): o "sim" do turno seguinte chama.
             dialogue[TEAM_OFFER_KEY] = {"epoch": epoch}
-        confirming = next((need for need in needs if need.confirm is not None), None)
+        if asked is None and any(key in dialogue for key in (TEAM_OFFER_KEY, QUANTITY_KEY, EFFECT_OFFER_KEY)):
+            # A resposta fez outra pergunta (a oferta da equipe, "quantos?", o próximo passo): a pergunta no ar é a
+            # ÚLTIMA feita. Ao vivo, 02/12: o "não entendi" de antes seguia no ar, e o "quero" à oferta da equipe
+            # respondia a ele ("Combinado") em vez de chamar a equipe.
+            dialogue = answered(dialogue)
+        confirming =next((need for need in needs if need.confirm is not None), None)
         if confirming is not None and asked is not None and asked.need_id == confirming.need_id and not held:
             dialogue[CONFIRM_KEY] = {"epoch": epoch, "acts": [dict(act) for act in confirming.confirm["acts"]]}
         if presented is not None and not held and state.missing_conditions():

@@ -11,7 +11,7 @@ from conversational_commerce.reply import ReplyPart, check_reply, confer, text_o
 AVAIL = ("fact", "availability:pain-de-campagne")
 JUICE = ("fact", "item:suco-laranja")
 LINE = "“Pain de Campagne” (R$ 22,00): Indisponível."
-OWNER_WANTS = "“Pain de Campagne” (R$ 22,00) está indisponível hoje."
+OWNER_WANTS = "“Pain de Campagne” não está disponível agora."
 
 # O replay de 30/11: a linha do Pain de Campagne saiu duas vezes, e a segunda trazia o suco.
 REPLAY = (

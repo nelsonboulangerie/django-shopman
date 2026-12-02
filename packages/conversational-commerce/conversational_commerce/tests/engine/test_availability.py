@@ -38,14 +38,15 @@ def test_sold_out_item_is_unavailable_without_reason():
     _set(world, "ITEM-C", on_hand="0", expected="0")
     result = _ask(world, "do you have c?", "ITEM-C")
     assert result.chosen_moves == ["inform"]  # nada da mesma função à venda: só "indisponível"
-    assert result.text == "Item C (by weight) (XTS 39.90) is unavailable today."
+    assert result.text == "Item C (by weight) isn't available right now."
 
 
 def test_item_out_of_the_menu_is_not_for_sale_and_promise_is_not_read():
     world = FakeWorld()
     _set(world, "ITEM-A", sellable=False)
+    _set(world, "ITEM-B", sellable=False)  # a alternativa também fora: a promessa de ninguém se lê
     result = _ask(world, "do you have a?", "ITEM-A")
-    assert result.text == "Item A is not for sale right now."
+    assert result.text == "Item A isn't available right now."
     assert "read_item" in world.commerce_read.calls and "promise" not in world.commerce_read.calls
 
 
@@ -62,14 +63,14 @@ def test_two_items_in_one_message_get_one_part_each():
     world = FakeWorld()
     _set(world, "ITEM-B", on_hand="0", expected="0")
     result = _ask(world, "do you have a and b?", "ITEM-A", "ITEM-B")
-    assert result.text == "Item A is available today: XTS 4.50.\n\nItem B (XTS 12.00) is unavailable today."
+    assert result.text == "Item A is available today: XTS 4.50.\n\nItem B isn't available right now."
 
 
 def test_the_same_item_asked_twice_is_said_once():
     world = FakeWorld()
     _set(world, "ITEM-C", on_hand="0", expected="0")
     result = _ask(world, "c? do you still have c?", "ITEM-C", "ITEM-C")
-    assert result.text == "Item C (by weight) (XTS 39.90) is unavailable today."
+    assert result.text == "Item C (by weight) isn't available right now."
 
 
 def test_item_that_comes_out_later_today_says_from_what_hour():

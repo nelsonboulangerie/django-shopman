@@ -85,18 +85,47 @@ def test_two_items_asked_together_are_said_each_without_the_question(conversatio
         "“Pain de Campagne” (R$ 12,00) está disponível hoje.\n\n“Croissant” (R$ 12,00) está disponível hoje.")
 
 
-def test_sold_out_is_the_owner_phrase_of_30_11_without_reason(conversation, acts):
+def test_sold_out_is_not_available_now_without_reason(conversation, acts):
     _sold_out("CPG", "Pain de Campagne")
     acts[:] = _ask("CPG")
-    assert _say(conversation, "tem pain de campagne?").text == "“Pain de Campagne” (R$ 12,00) está indisponível hoje."
+    assert _say(conversation, "tem pain de campagne?").text == "“Pain de Campagne” não está disponível agora."
 
 
-def test_a_house_item_off_sale_is_not_for_sale_right_now(conversation, acts):
+def test_a_house_item_off_sale_is_not_available_now(conversation, acts):
+    """Dono, 02/12/2026: "para o cliente é SEMPRE 'não está disponível agora', não importa o motivo!"."""
     from shopman.offerman.models import Product
 
     Product.objects.filter(pk=_listed("CHA", "Chausson aux Pommes").pk).update(is_sellable=False)
     acts[:] = _ask("CHA")
-    assert _say(conversation, "tem folhado de maçã?").text == "“Chausson aux Pommes” não está à venda no momento."
+    assert _say(conversation, "tem folhado de maçã?").text == "“Chausson aux Pommes” não está disponível agora."
+
+
+def test_a_hidden_house_item_is_not_available_now_never_not_on_menu(conversation, acts):
+    """Ao vivo, 02/12: o Chausson oculto no cadastro saía "não entendi"; é o item, e não está disponível agora."""
+    from shopman.offerman.models import Product
+
+    Product.objects.filter(pk=_listed("CN", "Chausson").pk).update(is_published=False)
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "chausson"}}]
+    assert _say(conversation, "chausson!").text == "“Chausson” não está disponível agora."
+
+
+def test_an_archived_item_is_not_on_the_menu(conversation, acts):
+    from shopman.offerman.models import Product
+
+    Product.objects.filter(pk=_listed("CN", "Chausson").pk).update(is_active=False)
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "chausson"}}]
+    assert _say(conversation, "chausson!").text == "Não temos “chausson” no cardápio."
+
+
+def test_what_the_house_lacks_offers_one_of_the_same_kind_with_the_price(conversation, acts):
+    """O mesmo gesto, a mesma forma (par, 02/12): a alternativa ao que a casa não tem leva o preço, como a do
+    indisponível. O qualificador que a casa não tem ("de amêndoas") não se joga fora."""
+    from shopman.offerman.models import Product
+
+    Product.objects.get(pk=_listed("CRO", "Croissant").pk).keywords.add("folhado")
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "croissant de amêndoas"}}]
+    assert _say(conversation, "tem croissant de amêndoas?").text == (
+        "Não temos “croissant de amêndoas” no cardápio. Temos “Croissant” (R$ 12,00). Quer?")
 
 
 def test_a_mention_of_two_items_asks_which_one(conversation, acts):
@@ -120,8 +149,33 @@ def test_sold_out_offers_one_alternative_of_the_same_function(conversation, acts
     _listed("LEV", "Pain au Levain")
     acts[:] = _ask("CPG")
     assert _say(conversation, "tem pain de campagne?").text == (
-        "“Pain de Campagne” (R$ 12,00) está indisponível hoje.\n\n"
-        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00). Quer?")
+        "“Pain de Campagne” não está disponível agora.\n\n"
+        "Temos “Pain au Levain” (R$ 12,00). Quer?")
+
+
+def test_a_hidden_item_offers_one_alternative_too(conversation, acts, alternative):
+    from shopman.offerman.models import Product
+
+    Product.objects.filter(pk=_listed("CPG", "Pain de Campagne").pk).update(is_published=False)
+    _listed("LEV", "Pain au Levain")
+    acts[:] = _ask("CPG")
+    assert _say(conversation, "tem pain de campagne?").text == (
+        "“Pain de Campagne” não está disponível agora.\n\n"
+        "Temos “Pain au Levain” (R$ 12,00). Quer?")
+
+
+def test_the_owner_s_line_in_the_live_state_asks_one_question_the_last(conversation, acts, alternative):
+    """Ao vivo, 02/12, com o Chausson oculto: "Ainda tem pão champagne e folhado de maçã?". O indisponível e o "quis
+    dizer?" na mesma mensagem: a alternativa também perguntaria, e a mensagem faz UMA pergunta, a última (#3907)."""
+    from shopman.offerman.models import Product
+
+    _listed("CPG", "Pain de Campagne")
+    Product.objects.filter(pk=_listed("CN", "Chausson").pk).update(is_published=False)
+    _listed("LEV", "Pain au Levain")
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "pão champagne"}},
+               {"act": "ask_item", "fields": {"mention": "chausson"}}]
+    assert _say(conversation, "Ainda tem pão champagne e chausson?").text == (
+        "“Chausson” não está disponível agora.\n\nVocê quis dizer “Pain de Campagne”, confere?")
 
 
 def test_an_alternative_that_comes_out_later_says_the_hour(conversation, acts, alternative, monkeypatch):
@@ -134,5 +188,5 @@ def test_an_alternative_that_comes_out_later_says_the_hour(conversation, acts, a
     _listed("LEV", "Pain au Levain")
     acts[:] = _ask("CPG")
     assert _say(conversation, "tem pain de campagne?").text == (
-        "“Pain de Campagne” (R$ 12,00) está indisponível hoje.\n\n"
-        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00), disponível hoje a partir das 15h. Quer?")
+        "“Pain de Campagne” não está disponível agora.\n\n"
+        "Temos “Pain au Levain” (R$ 12,00), disponível hoje a partir das 15h. Quer?")

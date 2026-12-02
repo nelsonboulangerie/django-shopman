@@ -26,8 +26,8 @@ ninguém cumpre é pega na saída, como qualquer outra resposta.
 
 **O que acontece quando uma regra de saída é quebrada** (``Effect``):
 
-- ``REPAIR``: a palavra é trocada e a resposta segue ("esgotado" vira
-  "indisponível", "obrigado" vira "obrigada", travessão vira vírgula);
+- ``REPAIR``: a palavra é trocada e a resposta segue ("esgotado" vira "não está disponível agora",
+  "obrigado" vira "obrigada", travessão vira vírgula);
 - ``HOLD``: a resposta NÃO sai. A conversa vai para a equipe, e o cliente recebe o
   aviso de atendimento humano, que é verdadeiro porque o atendimento foi de fato
   pedido (o recibo existe). É o "não sei, vou verificar" possível hoje, até a
@@ -262,7 +262,9 @@ def _check_money(text: str, ctx: ReplyContext) -> list[str]:
     return _hits(_MONEY_PATTERNS, fold(text))
 
 
-# ── R2: "Indisponível", sem motivo ────────────────────────────────────
+# ── R2: "não está disponível agora", sem motivo ──────────────────────
+# Dono, 02/12/2026: "para o cliente é SEMPRE 'não está disponível agora', não importa o motivo!". Esgotado, acabou,
+# pausado, sem estoque, fora de venda e o próprio "indisponível" viram a frase única.
 
 _UNAVAILABLE_PATTERNS = _compile(
     r"\besgotad[oa]s?\b",
@@ -270,6 +272,11 @@ _UNAVAILABLE_PATTERNS = _compile(
     r"\bacab(?:ou|aram)\b(?!\s+de\b)",
     # "O atendimento automático está pausado" fala do atendimento, não do produto.
     r"(?<!atendimento automatico esta )(?<!atendimento esta )\bpausad[oa]s?\b",
+    # O produto: "está indisponível", "X: indisponível", "não está à venda". "Forma de pagamento indisponível neste
+    # canal" fala do canal, não do produto, e passa.
+    r"\b(?:esta|estao)\s+indisponive(?:l|is)\b",
+    r":\s*indisponive(?:l|is)\b",
+    r"\bnao\s+(?:esta|estao)\s+a\s+venda\b",
 )
 
 
@@ -331,21 +338,33 @@ def _repair_unavailable(text: str, ctx: ReplyContext) -> str:
                    for index, part in enumerate(parts))
 
 
-def _repair_sentence(text: str) -> str:
-    def word(match: re.Match) -> str:
-        plural = match.group(0).casefold().endswith("s")
-        return _keep_case(match.group(0), "indisponíveis" if plural else "indisponível")
+_NOW = r"(?:\s+(?:hoje|agora|no\s+momento|neste\s+momento|por\s+enquanto|por\s+hoje))?"
 
-    text = re.sub(r"\besgotad[oa]s?\b", word, text, flags=re.I)
-    text = re.sub(r"(?<!atendimento automático está )(?<!atendimento está )\bpausad[oa]s?\b", word, text, flags=re.I)
-    text = re.sub(
-        r"\b(?:sem|fora\s+de)\s+estoque\b",
-        lambda m: _keep_case(m.group(0), "indisponível"),
-        text,
-        flags=re.I,
-    )
-    text = re.sub(r"\bacabaram\b(?!\s+de\b)", lambda m: _keep_case(m.group(0), "estão indisponíveis"), text, flags=re.I)
-    text = re.sub(r"\bacabou\b(?!\s+de\b)", lambda m: _keep_case(m.group(0), "está indisponível"), text, flags=re.I)
+
+def _repair_sentence(text: str) -> str:
+    """O predicado do produto vira a frase única; o resto da frase fica."""
+    def now(plural: bool) -> str:
+        return "não estão disponíveis agora" if plural else "não está disponível agora"
+
+    def verb(match: re.Match) -> str:
+        return _keep_case(match.group(0), now(match.group("verb").casefold().startswith("estão")))
+
+    state = r"(?:esgotad[oa]s?|indispon[íi]ve(?:l|is)|pausad[oa]s?|sem\s+estoque|fora\s+de\s+estoque)"
+    text = re.sub(rf"\b(?:não\s+)?(?P<verb>está|estão)\s+(?:{state}|à\s+venda){_NOW}", verb, text, flags=re.I)
+    text = re.sub(rf":\s*{state}{_NOW}", lambda m: ": não está disponível agora", text, flags=re.I)
+    # O rótulo antes da lista ("Esgotados hoje: brioche."): a frase única no lugar do rótulo.
+    text = re.sub(rf"\b{state}{_NOW}(?=\s*:)",
+                  lambda m: _keep_case(m.group(0), now(m.group(0).split()[0].casefold().endswith("s"))), text,
+                  flags=re.I)
+    text = re.sub(rf"\bacabaram\b(?!\s+de\b){_NOW}", lambda m: _keep_case(m.group(0), now(True)), text, flags=re.I)
+    text = re.sub(rf"\bacabou\b(?!\s+de\b){_NOW}", lambda m: _keep_case(m.group(0), now(False)), text, flags=re.I)
+    # O que sobrou solto ("o croissant esgotado"): o estado sem o motivo.
+    text = re.sub(r"\besgotad[oa]s\b|\bsem\s+estoque\b|\bfora\s+de\s+estoque\b",
+                  lambda m: "indisponíveis agora" if m.group(0).casefold().endswith("s") else "não disponível agora",
+                  text, flags=re.I)
+    text = re.sub(r"\besgotad[oa]\b", "não disponível agora", text, flags=re.I)
+    text = re.sub(r"(?<!atendimento automático está )(?<!atendimento está )\bpausad[oa]s?\b",
+                  "não disponível agora", text, flags=re.I)
     return text
 
 
@@ -666,10 +685,11 @@ RULES: tuple[HouseRule, ...] = (
     ),
     HouseRule(
         id="R2",
-        title="para o cliente é só \"indisponível\"",
+        title="para o cliente é SEMPRE \"não está disponível agora\"",
         stages=(OUTPUT,),
-        when="produto que não está à venda hoje",
-        demands="a palavra é \"indisponível\", sem motivo: nada de esgotado, acabou, pausado, sem estoque",
+        when="produto da casa que não se vende agora, qualquer que seja o motivo",
+        demands=("a frase é \"não está disponível agora\", sem motivo: nada de esgotado, acabou, pausado, sem estoque, "
+                 "fora de venda, indisponível"),
         on_violation={HOUSE: Effect.REPAIR, MODEL: Effect.REPAIR},
         enforced_by="house_rules._repair_unavailable",
         must_flag=(
@@ -677,9 +697,13 @@ RULES: tuple[HouseRule, ...] = (
             "Os pães de queijo acabaram.",
             "Esse item está pausado no canal.",
             "Brioche: sem estoque hoje.",
+            "O croissant está indisponível hoje.",
+            "O chausson não está à venda no momento.",
+            "Croissant: Indisponível.",
         ),
         must_pass=(
-            "O croissant está indisponível hoje.",
+            "O croissant não está disponível agora.",
+            "Forma de pagamento indisponível neste canal.",
             "A fornada acabou de ficar pronta.",
             "O atendimento automático está pausado. Suas escolhas foram preservadas.",
         ),

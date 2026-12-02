@@ -60,9 +60,11 @@ TEMPLATES = (
     Template("inform.item_available_from_ask", "1", MOVE, "Yes, {name} is available today from {available_from}: "
              "{price}. How many should I set aside for you?",
              {**_STOCK, "available_from": SlotSpec(("fact:promisable",), "available_from")}),
-    Template("inform.item_unavailable", "1", MOVE, "{name} ({price}) is unavailable today.", dict(_STOCK)),
-    Template("inform.item_not_for_sale", "1", MOVE, "{name} is not for sale right now.",
-             {"name": _STOCK["name"]}),
+    # Não cabe hoje, ou não se vende agora: para o cliente é a mesma frase, sem motivo e sem preço (dono, 02/12/2026:
+    # "para o cliente é SEMPRE 'não está disponível agora', não importa o motivo!"). Dois moldes, uma frase: o
+    # registro guarda qual leitura decidiu.
+    Template("inform.item_unavailable", "1", MOVE, "{name} isn't available right now.", {"name": _STOCK["name"]}),
+    Template("inform.item_not_for_sale", "1", MOVE, "{name} isn't available right now.", {"name": _STOCK["name"]}),
     # A pergunta frequente: a resposta é o texto que a casa aprovou, citado do fato da porta de conhecimento
     # (``turn._knowledge``), nunca redigido por modelo. Horário e feriado não passam por aqui: saem do relógio.
     Template("inform.faq", "1", MOVE, "{answer}", {"answer": SlotSpec(("fact",), "text")}),

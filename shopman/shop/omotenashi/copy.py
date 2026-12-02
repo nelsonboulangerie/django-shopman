@@ -1624,8 +1624,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_NOT_ON_MENU": {
         WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio.")},
     },
-    # O "tem X?" e o "qual deles?" pelo motor (O6), aprovados pelo dono em 01/12 ("Aprovo todas"): o indisponível
-    # e o fora de venda são as frases dele de 30/11; o nome entre aspas, sem artigo, e sem motivo.
+    # O "tem X?" e o "qual deles?" pelo motor (O6), aprovados pelo dono em 01/12 ("Aprovo todas"); o nome entre aspas,
+    # sem artigo. Item da casa que não se vende agora, qualquer que seja o motivo (não cabe hoje, pausado, oculto),
+    # é SEMPRE "não está disponível agora", sem preço e sem motivo (dono, 02/12/2026; trava em
+    # ``storefront/tests/test_concierge_nao_disponivel_agora.py``).
     "CONCIERGE_ENGINE_ITEM_AVAILABLE": {
         WILDCARD: {WILDCARD: CopyEntry(message="“{name}” ({price}) está disponível hoje.")},
     },
@@ -1639,10 +1641,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Tem, sim: “{name}” ({price}), disponível hoje a partir das {available_from}. Quantas unidades separo para você?")},
     },
     "CONCIERGE_ENGINE_ITEM_UNAVAILABLE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” ({price}) está indisponível hoje.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” não está disponível agora.")},
     },
     "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” não está à venda no momento.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="“{name}” não está disponível agora.")},
     },
     # O item que o cardápio não tem, com a sugestão da porta (dono, 02/12, "1, claro"): o nome quase igual vira
     # pergunta; sem nada parecido no nome, UMA alternativa da mesma espécie, e o "sim" responde por ela. O "confere?"
@@ -1651,7 +1653,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Você quis dizer “{option_a}”, confere?")},
     },
     "CONCIERGE_ENGINE_NOT_ON_MENU_OFFER": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio. Temos “{option_a}”. Quer?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio. Temos “{option_a}” ({price}). Quer?")},
     },
     "CONCIERGE_ENGINE_ASK_WHICH": {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}” ou “{option_b}”?")},
@@ -1660,12 +1662,13 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
     },
     # A alternativa ao indisponível pelo motor (O8), linhas 6 e 7 da prévia da O6 aprovadas pelo dono em 01/12: UMA só,
-    # da mesma função, com o "No lugar, posso oferecer" de hoje; sem hora quando já está em mãos.
+    # da mesma função, na frase que o dono aprovou em 02/12 ("Temos “Y” (preço). Quer?": uma forma só para o gesto, igual no "não temos"); sem hora
+    # quando já está em mãos.
     "CONCIERGE_ENGINE_SUBSTITUTE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}). Quer?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Temos “{name}” ({price}). Quer?")},
     },
     "CONCIERGE_ENGINE_SUBSTITUTE_FROM": {
-        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Temos “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
     },
     # Pagar de novo e montar de novo o pedido vencido pelo motor (OC-12, DEV-2026-136): as frases de hoje da conversa
     # (``tools.REPAY_DONE``, ``REPAY_REFUSED``, ``REPEAT_*``), com o pedido e o "Acompanhar" no fim. O código Pix vai
@@ -1719,7 +1722,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
     },
     "CONCIERGE_ENGINE_REPEAT_DONE_SKIPPED": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nIndisponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nNão está disponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
     },
     "CONCIERGE_ENGINE_REPEAT_DONE_SHORT": {
         WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.")},
@@ -1910,23 +1913,23 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Não encontrei “{part}” no cardápio de hoje. O que temos agora:")},
     },
     # O produto da casa que existe mas não está à venda agora (despublicado, ou fora do canal): "não encontrei"
-    # negaria o que a casa faz (replay pago no ar, 30/11/2026).
+    # negaria o que a casa faz (replay pago no ar, 30/11/2026). Ao cliente, a frase única (dono, 02/12/2026).
     "CONCIERGE_NOT_FOR_SALE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="{item} não está à venda no momento.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="{item} não está disponível agora.")},
     },
-    # O item pedido numa pergunta, no cardápio mas indisponível agora: frase de conversa, não a ficha do cardápio.
-    # Só "indisponível", sem motivo (R2 da tabela de regras da casa).
+    # O item pedido numa pergunta, no cardápio mas fora de venda agora: frase de conversa, não a ficha do cardápio.
+    # Só "não está disponível agora", sem motivo (R2 da tabela de regras da casa).
     "CONCIERGE_ASKED_UNAVAILABLE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="{item} está indisponível hoje.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="{item} não está disponível agora.")},
     },
     "CONCIERGE_LATE_REPLY": {
         WILDCARD: {WILDCARD: CopyEntry(message="Desculpe a demora para responder.")},
     },
     "CONCIERGE_CART_UNAVAILABLE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="{item}: Indisponível.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="{item}: não está disponível agora.")},
     },
     "CONCIERGE_ALTERNATIVES": {
-        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer {options}. Quer algum?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Temos {options}. Quer algum?")},
     },
     "CONCIERGE_CLOSE_ASK_DATE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Para quando é o pedido? Hoje, amanhã ou outro dia (dia/mês)?")},

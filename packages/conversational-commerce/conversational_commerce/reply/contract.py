@@ -13,8 +13,8 @@ a estrutura que a compôs, nunca sobre palavras:
 - ``repeated_part``: nenhuma parte repete outra, seja afirmando o mesmo lastro (o mesmo fato
   dito duas vezes, a linha do Pain de Campagne no replay de 30/11), seja com o mesmo texto.
 
-O que a resposta NÃO precisa ter: próximo passo. "“Pain de Campagne” está indisponível hoje."
-sozinho é útil (v2 11.5: "para o cliente é só Indisponível").
+O que a resposta NÃO precisa ter: próximo passo. "“Pain de Campagne” não está disponível agora."
+sozinho é útil (v2 11.5, e o dono em 02/12/2026: "para o cliente é SEMPRE 'não está disponível agora'").
 
 Função pura sobre (necessidades, partes, elegibilidade): nenhuma porta, nenhum modelo.
 """
