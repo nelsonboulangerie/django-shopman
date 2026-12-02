@@ -1,8 +1,7 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
-> **Status: 📐 plano, sem código; decisões 1 a 10 RESPONDIDAS em 02/12/2026 (§11.1); a 11
-> (o Consultor e a Anaïs) está com o dono.**
-> Compromissos `DEV-2026-146` (diretrizes) e `DEV-2026-147` (a Constituição, §4.4). F0 + F1
+> **Status: 📐 plano, sem código; decisões 1 a 11 RESPONDIDAS em 02/12/2026 (§11).**
+> Compromissos `DEV-2026-146` (diretrizes) e `DEV-2026-147` (a Constituição da casa, seção 4.4). F0 + F1
 > aprovadas ("1 já"); as decisões novas do §11 ficam com o dono. Base auditada:
 > `origin/main @ fa0c53277` (02/12/2026). Irmão de [BI-DATA-FOUNDATION-PLAN](completed/BI-DATA-FOUNDATION-PLAN.md) e de
 > [BI-JEV-PILOT](BI-JEV-PILOT.md); liga ao `DEV-2026-067` (IA usada com juízo e com conta).
@@ -48,8 +47,8 @@ um indicador que o B.I. já sabe ler) mais as **medidas** (o que a casa faz para
 meta é de **manter** (um padrão que vale todo dia) ou de **melhorar** (um salto com prazo).
 Uma medida que tem número próprio vira a meta de uma diretriz de baixo: esse é o
 **desdobramento** da casa ao setor e à pessoa. Todo dia o B.I. lê cada diretriz ativa e diz
-"cumpriu", "não cumpriu" ou "sem medição" (nunca um zero inventado). O **Consultor**, um agente
-só do dono, recebe uma vez por semana o quadro que o B.I. calculou, **analisa** esse quadro à luz
+"cumpriu", "não cumpriu" ou "sem medição" (nunca um zero inventado). A **Anaïs**, Conselheira Estratégica & Financeira,
+na parte de estratégia só do dono, recebe uma vez por semana o quadro que o B.I. calculou, **analisa** esse quadro à luz
 da Constituição e **propõe** as diretrizes que julga necessárias, cada uma citando a cláusula que
 serve e os números do quadro; o dono aprova. A IA analisa e propõe; a conta é do B.I. Nada aqui
 toca `packages/`.
@@ -80,8 +79,8 @@ sucede.
 
 | Na tela (português) | No código (inglês) | Definição, em uma frase |
 |---|---|---|
-| **Constituição** (decisão 7: "por falta de um melhor, Constituição diz o que é") | `Constitution` | O que a casa não negocia e de onde as diretrizes derivam; versionada inteira. |
-| **Cláusula** | `ConstitutionClause` | Uma linha da Constituição: tipo, enunciado curto, onde se aplica, precedente. |
+| **Constituição** (decisão 7: "por falta de um melhor, Constituição diz o que é") | `HouseConstitution` | O que a casa não negocia e de onde as diretrizes derivam; versionada inteira. |
+| **Cláusula** | `HouseClause` | Uma linha da Constituição: tipo, enunciado curto, onde se aplica, precedente. |
 | **Diretriz** | `Guideline` | O que a casa decidiu perseguir: uma meta com as suas medidas. |
 | **Meta** | campos `target_*` da `Guideline` | Objetivo + valor + prazo: o indicador, o número e, se for de melhorar, a data. |
 | **Meta de manter** | `kind="maintain"` | Um padrão que vale todo dia, sem prazo (Folhado infinito). |
@@ -90,13 +89,21 @@ sucede.
 | **Desdobramento** | `parent` | A medida de cima que tem número vira a meta de uma diretriz de baixo. |
 | **Leitura do dia** | `GuidelineDay` | Cumpriu, não cumpriu ou sem medição, com o valor e a origem. |
 | **Revisão** | `review_*` | O dono olha a diretriz no ritmo combinado: manter, ajustar (nova versão) ou encerrar. |
-| **Consultor** (nome próprio a escolher pelo dono) | `consultant` (propósito de IA) | O agente do dono que lê o B.I. e a estratégia e propõe diretrizes. |
+| **Anaïs** (persona do tenant; decisão 11) | tipo `strategy_finance`; propósito de IA `strategy` | A Conselheira Estratégica & Financeira: lê o B.I. e a Constituição da casa e propõe diretrizes e cláusulas. |
 
 Por que não os outros nomes: **Objetivo** é só uma parte da meta (falta valor e prazo).
 **Missão** é a razão de ser da casa, não algo que se mede por dia. **Insight** é o que o
-Consultor encontra, não o que a casa decide. **`Directive`** já é o comando assíncrono do
+a Anaïs encontra, não o que a casa decide. **`Directive`** já é o comando assíncrono do
 orderman (ADR-003) e não pode ser usado. **`Policy`** colide com `shopman/shop/policies/`.
 `Guideline` entrega o conceito sem explicação e não colide com nada (conferido no main).
+
+**Duas Constituições, sem confusão.** O repositório já tem a *Constituição da Suite Shopman*
+(`docs/constitution.md`): as invariantes de engenharia do código, que a trava
+`scripts/check_semantic_docs.py` protege. A deste plano é a **Constituição da casa**: dado do
+tenant, que o dono escreve e aprova. Na tela, para o dono, o nome é só "Constituição" (decisão 7);
+no código e na documentação, a da casa leva o prefixo `House` (`HouseConstitution`,
+`HouseClause`, na mesma família de `house_rules`) e o texto diz "Constituição da casa", para que
+nenhum agente confunda uma com a outra.
 
 ## 4. As entidades
 
@@ -110,9 +117,9 @@ campo em `packages/`). É dado de loja editado no Admin/Unfold, não `settings` 
 |---|---|---|
 | `ref`, `title`, `why` | slug, texto | Nome que entrega o conceito ("Folhado infinito") e o porquê, com o número que o motivou. |
 | `kind` | `maintain` \| `improve` | Meta de manter ou de melhorar. |
-| `clauses` | M2M `ConstitutionClause` | As cláusulas que a diretriz serve (§4.4). Obrigatória para ativar: diretriz que não serve a nenhuma cláusula é sinal de que falta cláusula, ou de que a diretriz não deveria existir. |
-| `status` | `draft` \| `active` \| `ended` | Rascunho (do dono, da área ou do Consultor), ativa, encerrada. |
-| `origin` | `owner` \| `area` \| `consultant` | Quem propôs. Só o dono ativa. |
+| `clauses` | M2M `HouseClause` | As cláusulas que a diretriz serve (§4.4). Obrigatória para ativar: diretriz que não serve a nenhuma cláusula é sinal de que falta cláusula, ou de que a diretriz não deveria existir. |
+| `status` | `draft` \| `active` \| `ended` | Rascunho (do dono, da área ou da Anaïs), ativa, encerrada. |
+| `origin` | `owner` \| `area` \| `advisor` | Quem propôs. Só o dono ativa. |
 | `end_reason` | `met` \| `missed` \| `declined` \| `superseded` \| `dropped` | Por que acabou. Sugestão recusada é `declined`, nunca apagada. |
 | `starts_on`, `ends_on` | data | Vigência. `improve` exige `ends_on` (o prazo da meta). |
 | `parent` | FK para `Guideline` | Desdobramento. A filha diz qual medida da mãe realiza (`parent_measure`). |
@@ -127,8 +134,8 @@ campo em `packages/`). É dado de loja editado no Admin/Unfold, não `settings` 
 | `baseline_value`, `baseline_note` | decimal, texto | A linha de base **medida e gravada antes** (Conselho §2), com a janela e a fonte. |
 | `measures` | JSON | As medidas: `[{"ref", "text", "area"}]`. A que tem número vira filha. |
 | `nudge` | JSON | A medida que o sistema executa sozinho: o aviso ao operador (§6). |
-| `evidence` | JSON | O que justificou a diretriz (do Consultor ou da análise do dono): números, janelas, fontes. |
-| `consultant_report` | FK `BIScenarioReport` | A rodada do Consultor que a propôs, para reproduzir o que ele viu. |
+| `evidence` | JSON | O que justificou a diretriz (da Anaïs ou da análise do dono): números, janelas, fontes. |
+| `advisor_report` | FK `BIScenarioReport` | A rodada da Anaïs que a propôs, para reproduzir o que ela viu. |
 | `supersedes` | FK para `Guideline` | Versão. Diretriz ativa não tem meta editável: mudar indicador, valor, prazo ou recorte cria a próxima versão e encerra a anterior como `superseded`. Texto (`title`, `why`, `measures`) se edita livremente. |
 | `review_every_days`, `last_reviewed_at` | inteiro, data | O ritmo do PDCA (padrão sete dias). |
 | `decided_by`, `decided_at` | FK `User`, data | Quem ativou ou recusou, e quando. |
@@ -161,16 +168,16 @@ leitura manual do dia, com quem registrou.
 
 O que instrui a inteligência a propor diretrizes, e o que nenhuma diretriz pode contrariar.
 
-**`Constitution`** é a versão inteira (`version`, `status` rascunho, vigente ou substituída,
+**`HouseConstitution`** é a versão inteira (`version`, `status` rascunho, vigente ou substituída,
 `decided_at`, `decided_by`, `notes`). Muda por versão nova, aprovada pelo dono, como a v2 manda
 para regra da casa: nunca edição silenciosa de uma cláusula vigente. Uma só vigente por
 implantação.
 
-**`ConstitutionClause`** é uma linha:
+**`HouseClause`** é uma linha:
 
 | Campo | Para quê |
 |---|---|
-| `ref` | Identificador estável entre versões (`C-FIM-SIMPLES`, `C-ALMOCO-UMA-PESSOA`). Diretriz, Consultor e Concierge citam pelo `ref`. |
+| `ref` | Identificador estável entre versões (`C-FIM-SIMPLES`, `C-ALMOCO-UMA-PESSOA`). Diretriz, Anaïs e Concierge citam pelo `ref`. |
 | `kind` | `value` (valor que direciona) · `non_negotiable` (inegociável) · `major_objective` (objetivo maior, de longo prazo) · `decision_criterion` (critério de decisão, como os filtros do Conselho). |
 | `statement` | O enunciado curto, que se entende sem explicação (regra de nomenclatura). |
 | `rationale` | O porquê, em poucas linhas. |
@@ -186,7 +193,7 @@ das regras da casa da Concierge (`house_rules.py`) e do perfil de implantação 
 
 **Como cada andar usa a Constituição.**
 
-1. **O Consultor** lê a Constituição vigente inteira como a instrução macro do que observar e do
+1. **A Anaïs** lê a Constituição da casa vigente inteira como a instrução macro do que observar e do
    que nunca propor. Toda proposta cita as cláusulas que serve; proposta que contraria uma
    cláusula `non_negotiable` é descartada antes de chegar ao dono (§9).
 2. **A diretriz** cita as cláusulas que serve (`Guideline.clauses`). Na revisão, o dono vê as
@@ -239,14 +246,14 @@ qualquer diretriz. Fica registrado como horizonte; a tela de onboarding não é 
 | Coleções do offerman | `folhados`, `salgados` (taxonomia do Cardápio 2027, no seed). | Recorte de produto | Coleção `almoco` não existe. Conferir no alpha que as coleções reais são as do seed. Folhado salgado está nas duas, de propósito. |
 | "Ontem" | Não é um campo: é a linha de **lote** do dia anterior, com desconto, só no balcão (`shop/policies/promise_expiry_margin.py`, `services/cart.py`). | Tesouro esquecido | Uma rota é um canal novo (config, sem código) e depende do parecer fiscal. A métrica `leftover` já existe. |
 | `OperatorAlert` | O bus de avisos com reconhecimento, por audiência. O tipo `stock_low` ("Estoque baixo", público Produção) **existe e nada o emite hoje** (conferido). | O aviso "restam 3, asse 6" | O emissor (§6). |
-| `AiInvocation`, `AiSpendDay`, `ai_governor` | Toda chamada de IA medida; teto por dia na loja e **por função** (`Shop.ai_limits["purposes"]`); 80% avisa, 100% para. | Trava de custo do Consultor | Um propósito novo `consultant` em `shopman/shop/ai.py::PURPOSES`. |
-| `BIScenarioReport` | "O B.I. propõe, versionado; nunca executa": guarda o que a IA viu (com hash), o que devolveu, quem pediu, com que modelo. | A rodada do Consultor | Um foco novo (`guidelines`) em vez de um pipeline novo. |
+| `AiInvocation`, `AiSpendDay`, `ai_governor` | Toda chamada de IA medida; teto por dia na loja e **por função** (`Shop.ai_limits["purposes"]`); 80% avisa, 100% para. | Trava de custo da Anaïs | Um propósito novo `strategy` em `shopman/shop/ai.py::PURPOSES`. |
+| `BIScenarioReport` | "O B.I. propõe, versionado; nunca executa": guarda o que a IA viu (com hash), o que devolveu, quem pediu, com que modelo. | A rodada da Anaïs | Um foco novo (`guidelines`) em vez de um pipeline novo. |
 
 ## 6. Onde a diretriz aparece
 
 1. **B.I., tela "Diretrizes"** (bi-nuxt, por uma projection registrada): a lista das ativas com a
    leitura de hoje e da semana, a árvore do desdobramento, o histórico de versões e a fila de
-   **revisão** (manter, ajustar como nova versão, encerrar). As propostas do Consultor ficam numa
+   **revisão** (manter, ajustar como nova versão, encerrar). As propostas da Anaïs ficam numa
    área só do dono.
 2. **Central** (hub-nuxt): um cartão por diretriz ativa visível ao público da tela, com o estado
    do dia ("Folhado: 0 min de vitrine vazia até agora"; "Almoço: mediana 8 min, 22 pedidos").
@@ -298,49 +305,58 @@ Nota: o resumo da coordenação citava que o Conselho prefere "prêmio do time".
 do Conselho Estratégico e não achei essa regra; ela não foi usada como fonte aqui. A **métrica de
 avaliação dos colaboradores** é assunto adjacente e ficou de fora deste plano (#3898).
 
-## 9. O Consultor (o sugeridor do B.I.)
+## 9. A Anaïs, Conselheira Estratégica & Financeira (o sugeridor do B.I.)
 
-**O que é.** Um agente com nome próprio (a escolher pelo dono; aqui, "Consultor"), que conhece o
-negócio e a estratégia e propõe diretrizes. Não é uma instância do framework de comércio
-conversacional: aquele é para falar com cliente; o Consultor fala só com o dono e não vende.
+**Quem é** (decisão 11, 02/12: "Sim, é a Anaïs! Sutilmente, será uma agente Conselheira
+Estratégica & Financeira, nessa ordem, com exatamente as atribuições e características que
+determinamos hoje!"). O "sugeridor" e depois "Consultor" deste plano é a **Anaïs**. O papel tem
+duas partes, nesta ordem: **estratégia primeiro** (ler a Constituição da casa e o B.I., analisar,
+propor diretrizes e cláusulas), **finanças depois** (o financeiro do dia a dia, com o BPO). Ela
+conhece o negócio e a estratégia. Não é uma instância do framework de comércio conversacional:
+aquele fala com cliente e vende; a Anaïs fala com a casa e não vende.
 
-**Permissão.** Só o dono. Uma permissão própria (`backstage.use_consultant`) que nenhum grupo
-recebe; as propostas, a evidência e as rodadas ficam invisíveis para qualquer outro usuário,
-inclusive o Gerente. Teste de 403 em toda rota e listagem.
+**Persona e tipo.** A persona (nome, tom, apresentação) é dado do tenant; o tipo é código, em
+inglês. O tipo proposto é **`strategy_finance`**: diz o papel na ordem que o dono deu.
+O `finance` de setembro descreve só a segunda metade e por isso sai.
+
+**Permissões: por ferramenta, sem nível de acesso novo.** Cada ferramenta declara a sua permissão
+Django.
+
+| Ferramentas | Permissão | Quem tem |
+|---|---|---|
+| Estratégia e Constituição: ler a Constituição da casa, a rodada semanal, propor diretriz, propor cláusula, as perguntas do dono sobre estratégia | `backstage.use_strategy_tools` | só o dono |
+| Financeiro: as ferramentas do BPO | as permissões financeiras de cada ferramenta | o dono e o grupo "BPO Financeiro" |
+
+O BPO Financeiro conversa com a Anaïs só sobre o financeiro e não alcança nenhuma ferramenta de
+estratégia, nem o que elas devolveram. A garantia é de construção e tem teste: a conversa de um
+usuário só monta contexto com o que as ferramentas dele devolvem, e uma proposta, uma cláusula ou
+uma rodada da Anaïs nunca aparece numa conversa do BPO. Teste de 403 em toda rota e listagem de
+estratégia para qualquer usuário que não seja o dono, inclusive o Gerente.
 
 **Também propõe cláusula** (decisão 9). Quando o quadro mostra algo que nenhuma cláusula cobre
 (uma diretriz necessária sem cláusula a que servir, ou duas cláusulas que se contradizem na
-prática), o Consultor propõe a cláusula nova ou o ajuste em rascunho, com o precedente que a
-motivou. Só o dono aprova, e a aprovação gera a versão seguinte da Constituição.
+prática), a Anaïs propõe a cláusula nova ou o ajuste em rascunho, com o precedente que a motivou.
+Só o dono aprova, e a aprovação gera a versão seguinte da Constituição da casa.
 
-**Relação com a Anaïs (decisão 11, com o dono).** Já existe um desenho de agentes de operador
-(Notion, "Agentes IA: Nice, Pierre, Étienne & Anaïs", versão de 11/03/2026, conferida): Nice no
-atendimento, Pierre na produção, Étienne em estoque e compras, e **Anaïs**, "Agente Financeiro &
-Estratégico", com "análise estratégica (cruzar dados de vendas, custos, avaliações)", público
-restrito à direção, e Nice e Pierre sem acesso a ela. Segundo a coordenação, as decisões de 14/09
-acrescentaram: a persona é dado do tenant e o tipo é código em inglês (`finance`); não há níveis
-de acesso extras, cada ferramenta declara a sua permissão Django; o grupo "BPO Financeiro" fala
-com a Anaïs; a Anaïs é a única que lê os Parâmetros de Decisão e pode propor a versão seguinte
-do Conselho (essas decisões não estão no repositório; não as conferi). O Consultor se sobrepõe à
-Anaïs no que importa aqui: ler a estratégia, analisar e propor. Dois caminhos:
+**O que vem de setembro, e o que vale hoje.** Precedência do dono: "o que for útil das conversas
+antigas de setembro, aproveitamos. Mas, em geral, as decisões de hoje devem se sobrepor." As
+fontes de setembro são a página "Agentes IA: Nice, Pierre, Étienne & Anaïs" (Notion, versão de
+11/03/2026, conferida) e as decisões de 14/09 relatadas pela coordenação (não estão no
+repositório; não as conferi).
 
-- **(a) O Consultor é a Anaïs.** Um agente só para finanças e estratégia. As ferramentas deste
-  plano (ler a Constituição, a rodada semanal, propor diretriz, propor cláusula) declaram
-  `backstage.use_consultant`, que só o dono tem; o BPO Financeiro conversa com a Anaïs sobre o
-  financeiro e não alcança nenhuma dessas ferramentas, nem o que elas devolveram. É o desenho de
-  14/09 aplicado: uma persona, permissão por ferramenta, nada de nível de acesso novo. O cuidado
-  é o contexto: a conversa de um usuário só monta contexto com o que as ferramentas dele
-  devolvem, e há teste de que uma proposta do Consultor nunca aparece numa conversa do BPO.
-  O público "Pablo e Laís" da página de março fica superado pelo "só o dono" de 02/12.
-- **(b) Um agente à parte, só do dono.** A Anaïs fica no financeiro do dia a dia (com o BPO) e o
-  Consultor é outro agente, com nome próprio. A permissão é mais simples de provar (o agente
-  inteiro é do dono), ao preço de dois agentes lendo o mesmo B.I. e duas personas para manter.
+| De setembro | Destino | Por quê |
+|---|---|---|
+| Persona é dado do tenant; tipo é código em inglês | **aproveitado** | Não conflita; só o tipo muda de `finance` para `strategy_finance`. |
+| Sem níveis de acesso extras; cada ferramenta declara a permissão Django | **aproveitado** | É a regra da tabela acima. |
+| O grupo "BPO Financeiro" fala com a Anaïs | **aproveitado**, limitado ao financeiro | O dono pôs a estratégia só para ele. |
+| Nice e Pierre não acessam a Anaïs | **aproveitado** | Não conflita; nenhum agente de operador chama ferramenta de estratégia. |
+| Funções financeiras (compromissos vindos de compras, gastos recorrentes, saúde financeira, relatórios) | **aproveitado como a parte "finanças"** do papel, fora deste plano | São do financeiro; este plano cuida da parte estratégica. |
+| Público "Pablo e Laís" | **substituído** | Hoje é só o dono (a Laís saiu). |
+| "A única que lê o Notion" e "propõe a v0.6 do Conselho" no Notion | **substituído** | O sistema é a fonte e o Notion é espelho (decisão 4); ela lê a Constituição da casa no sistema e propõe cláusula em rascunho no sistema (decisão 9). |
+| "Acesso: tudo", inclusive o Notion inteiro | **substituído** | Ela lê só a camada de leitura do B.I., a Constituição da casa e as diretrizes (abaixo). |
+| Agentes como orquestração entre os apps ("o agente pensa" no lugar do código) | **fora** | Contraria a v2 (decisão no núcleo tipado; efeito por comando autorizado) e o ADR-001; a Anaïs propõe, quem decide é o dono e quem executa é o sistema. |
 
-Recomendação da engenharia: **(a)**. É a regra que a casa já escolheu (permissão por ferramenta,
-persona como dado), evita duas inteligências sobre os mesmos números e mantém a promessa do
-desenho de março, em que a estratégia mora num agente só. A decisão é do dono, junto com o nome.
-
-**O que ele lê.** A Constituição vigente (§4.4), que é a instrução macro do que observar; a
+**O que ela lê.** A Constituição da casa vigente (seção 4.4), que é a instrução macro do que observar; a
 camada de leitura do B.I. (agregados com unidade, nunca `Order` nem nome de cliente); as
 diretrizes e o histórico das revisões. Tudo de dentro do sistema (decisão 4: o sistema é a fonte,
 o Notion é espelho).
@@ -375,7 +391,7 @@ seria para apenas para redigir... seria sobretudo para analisar").
 **Trava de custo (o piloto gastou cerca de US$ 1.180 em loop entre 28/10 e 11/11).** Quatro
 travas, todas obrigatórias:
 
-- propósito próprio `consultant` com teto em `Shop.ai_limits["purposes"]` (o freio já para a
+- propósito próprio `strategy` com teto em `Shop.ai_limits["purposes"]` (o freio já para a
   função no teto e avisa a 80%), dimensionado para **US$ 5 por mês** (decisão 3; valor estimado,
   a medir na primeira rodada). O freio hoje é por dia: o teto do dia sai do mensal, e a soma do
   mês aparece na seção IA do B.I.;
@@ -385,11 +401,11 @@ travas, todas obrigatórias:
   rodada, **sem novo envio automático** quando falha;
 - a mesma evidência (mesmo hash) não paga duas vezes.
 
-O gasto aparece na seção IA do B.I. (`DEV-2026-067`) como uma linha "Consultor". O custo por
+O gasto aparece na seção IA do B.I. (`DEV-2026-067`) como uma linha "Anaïs: estratégia". O custo por
 rodada é **estimado pela tabela de preços, não medido**; a primeira rodada mede.
 
-**O primeiro teste do Consultor (é o critério de aceite).** Rodar com o B.I. cortado em
-30/11/2026, com o Yooga importado até lá. Ele tem de achar, sozinho, os dois sinais da análise
+**O primeiro teste da Anaïs (é o critério de aceite).** Rodar com o B.I. cortado em
+30/11/2026, com o Yooga importado até lá. Ela tem de achar, sozinho, os dois sinais da análise
 manual de 02/12: salgados de ago–nov caindo de R$ 136 mil (2025) para R$ 86 mil (2026), e o salão
 das 12h caindo 37% em fev–jun; e propor algo equivalente ao Sal da terra e ao Almoço rápido, com
 esses números na evidência e citando as cláusulas certas, dentro do teto. Se os dois sinais não
@@ -402,8 +418,8 @@ modelo, com o mesmo teto, e a comparação fica registrada.
 |---|---|---|---|
 | **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
 | **F1** (o menor passo que entrega valor) | `Guideline` + `GuidelineDay` + Admin; as quatro diretrizes cadastradas como dado, com linha de base; leitura diária do que já dá para medir (almoços por dia e R$ de salgados pelo Yooga; o resto declara "sem medição"); filtros de coleção e janela no explorador; tela "Diretrizes" no B.I., só do dono. | O dono vê, todo dia, se as diretrizes andam. | F0. |
-| **F2a** | A Constituição: `Constitution` + `ConstitutionClause` + Admin; carga inicial do Notion (Conselho) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula; `Guideline.clauses` passa a ser exigida para ativar; espelho no Notion atualizado pelo agente, pelo conector. | O Consultor ganha a instrução macro; as quatro diretrizes passam a dizer a que servem. | F1. |
-| **F2b** | O Consultor: propósito `consultant` com teto, quadro determinístico, análise e proposta por LLM, conferência determinística, foco `guidelines` no `BIScenarioReport`, propostas como rascunho só para o dono. Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
+| **F2a** | A Constituição: `HouseConstitution` + `HouseClause` + Admin; carga inicial do Notion (Conselho) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula; `Guideline.clauses` passa a ser exigida para ativar; espelho no Notion atualizado pelo agente, pelo conector. | A Anaïs ganha a instrução macro; as quatro diretrizes passam a dizer a que servem. | F1. |
+| **F2b** | A Anaïs, parte estratégica: tipo `strategy_finance`, propósito `strategy` com teto, ferramentas com `backstage.use_strategy_tools`, teste de que nada vaza para o BPO, quadro determinístico, análise e proposta por LLM, conferência determinística, foco `guidelines` no `BIScenarioReport`, propostas como rascunho só para o dono. Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
 | **F3** | Com o balcão no Shopman: cartão na Central, aviso "restam 3, asse 6", leitura por `ShelfOutage` e KDS, alarme `guideline_missed`. | A diretriz vira gesto no chão de loja. | Balcão no Shopman. |
 | **F4** | Desdobramento com catchball: a área propõe a filha em rascunho, o dono ativa; meta individual com as travas do §8. | Macro e micro. | F1. |
 | **F5** | A Concierge obedece à Constituição: o adaptador da Nice monta as `lines` do perfil a partir das cláusulas com `typed_rule` e `applies_to` da Concierge (§4.4). | A mesma lei da casa no atendimento. | F2a; reconstrução da Concierge. |
@@ -414,32 +430,29 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 
 ## 11. Decisões do dono
 
-### 11.1 Respondidas em 02/12/2026
+### 11.1 Respondidas em 02/12/2026 (todas)
 
 | # | Pergunta | Resposta (palavras dele) | Onde aplicada |
 |---|---|---|---|
 | 1 | Vocabulário | "1 sim": Diretriz (meta + medidas), manter ou melhorar, desdobramento | §3 |
 | 2 | Primeiro passo | "1 já": F0 + F1 agora | §10 |
-| 3 | Ritmo do Consultor | "1": uma rodada por semana sozinho + as perguntas dele, teto de US$ 5 por mês (estimado) | §9 |
-| 4 | Estratégia que o Consultor lê | "1 (Notion é espelho, ok! Pode usar de base agora se for util, porque tem mais informações inicialmente, mas no fluxo ideal será o espelho do sistema)" | §4.4, §9 |
+| 3 | Ritmo da Anaïs (então "Consultor") | "1": uma rodada por semana sozinho + as perguntas dele, teto de US$ 5 por mês (estimado) | §9 |
+| 4 | Estratégia que a Anaïs lê | "1 (Notion é espelho, ok! Pode usar de base agora se for util, porque tem mais informações inicialmente, mas no fluxo ideal será o espelho do sistema)" | §4.4, §9 |
 | 5 | Quem vê a meta individual | "2 (gerente da loja vê do pessoal da loja, apenas)" | §8 |
 | 6 | Quem vê as diretrizes de área | "1 (segurança absoluta sobre valores)" | §4.1, §6 |
 | 7 | Nome do andar de cima | "por falta de um melhor, Constituição diz o que é" | §3, §4.4 |
 | 8 | Primeira versão da Constituição | "1, claro!": a engenharia monta o rascunho a partir do Conselho e das cláusulas pétreas; ele aprova cláusula a cláusula ("eu decido, você faz, eu só autorizo") | §4.4 |
-| 9 | O Consultor e a Constituição | "1": propõe cláusula nova ou ajuste em rascunho; só o dono aprova | §9 |
+| 9 | A Anaïs e a Constituição da casa | "1": propõe cláusula nova ou ajuste em rascunho; só o dono aprova | §9 |
 | 10 | Espelho no Notion | "2 já, mas podemos planejar 1 ok": agora o agente atualiza pelo conector; o automático fica para a F6, sem pedir a chave agora | §4.4, §10 |
+| 11 | O Consultor e a Anaïs | "Sim, é a Anaïs! Sutilmente, será uma agente Conselheira Estratégica & Financeira, nessa ordem, com exatamente as atribuições e características que determinamos hoje! O que for útil das conversas antigas de setembro, aproveitamos. Mas, em geral, as decisões de hoje devem se sobrepor." | §3, §9 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
 calcula.
 
-### 11.2 Com o dono (a coordenação leva)
+### 11.2 Ainda com o dono (fora do desenho)
 
-11. **O Consultor e a Anaïs** (§9). **(a)** o Consultor é a Anaïs, com as ferramentas de
-    estratégia e de Constituição permitidas só ao dono · **(b)** um agente à parte, só do dono.
-    Recomendação da engenharia: (a).
-
-Também com o dono: o nome do Consultor (ou da Anaïs, se for (a)), a meta de almoços e a data, o N de opções salgadas, o
-horário de corte do folhado e a comissão do Diofer.
+A meta de almoços e a data, o N de opções salgadas, o horário de corte do folhado e a comissão
+do Diofer. Não há decisão de desenho em aberto neste plano.
 
 ## 12. Fontes
 
