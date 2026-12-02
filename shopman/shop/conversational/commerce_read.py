@@ -564,13 +564,28 @@ class ShopmanCommerceRead:
         if order is None:
             return Unknown(reason="not_found")
         try:
-            moment = self._order_moment(order)
+            moment = self._order_moment(self._due(order))
         except Exception:  # noqa: BLE001 - K04: a frase do momento que não se lê vira Unknown, nunca outra
             logger.warning("conversational.read_order: frase do momento falhou order=%s", order.ref, exc_info=True)
             return Unknown(reason="source_failed")
         return self._known({"ref": order.ref, "status": order.status,
                             "total": {"price_minor": int(order.total_q), "currency": CURRENCY},
                             "created_at": instant(order.created_at), **moment}, "orderman")
+
+    @staticmethod
+    def _due(order):
+        """O pedido no estado que o prazo já decidiu, como a página do pedido o mostra ao abrir.
+
+        O Pix vencido sai cancelado, a confirmação otimista vencida sai confirmada e a entrega vencida sai concluída
+        (``customer_orders.resolve_*_if_due``, as MESMAS transições, idempotentes, que a página e a consulta de hoje
+        fazem). Sem isso, "falta pagar?" diria "falta" de um pedido que o prazo já cancelou (#3878)."""
+        from shopman.shop.services import customer_orders
+
+        customer_orders.resolve_confirmation_timeout_if_due(order)
+        customer_orders.resolve_payment_timeout_if_due(order)
+        customer_orders.resolve_delivery_auto_complete_if_due(order)
+        order.refresh_from_db()
+        return order
 
     def _order_moment(self, order) -> dict:
         """A frase do momento do pedido (``title``, ``message``) e o endereço da página dele (``order_url``)."""

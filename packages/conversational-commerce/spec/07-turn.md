@@ -170,7 +170,10 @@ fato é `orders`: os pedidos do sujeito (`commerce_read.subject_orders`, o mais 
 porta), cada um pelo `read_order`; com o código dito (`order`), só ele, e o código que não é do sujeito dá a lista
 vazia com `asked` (nunca o pedido de outro). Um pedido que não se lê faz o fato todo desconhecido, e a fonte fora
 nunca vira "nenhum pedido". O `inform` responde pelo molde `inform.orders` (a casa diz cada linha pelo formatador
-`orders`), no degrau da regra `inform.personal.order` do perfil.
+`orders`), no degrau da regra `inform.personal.order` do perfil. Com a sacola do sujeito aberta e com linha,
+sem código dito, a pergunta é a sacola de agora (`ask_order` cota a sacola antes de ler os pedidos, molde
+`inform.cart_now`), mas só no degrau da regra da sacola (`inform.personal.cart`, ou a geral): abaixo dele, a
+resposta é a dos pedidos.
 Três consultas que protegem antes de vender (pré-requisito do O7). "Com quem eu falo?" (`ask_identity`) lê a
 política `identity` e responde por `inform.identity`: a automação da casa, pelo nome dela, nunca uma pessoa. A
 pergunta de alergia (`ask_allergen`) lê `safety.<item|house>` pela `commerce_read.safety`, com a preocupação

@@ -9,7 +9,7 @@ from conversational_commerce.policy import Proposal
 from conversational_commerce.reply import PartSpec, SlotSpec, Template
 
 from ..acts import CHANNEL_ACTS
-from ..state import CART_ELSEWHERE_KEY, CART_NOTICE_ACT
+from ..state import CART_ELSEWHERE_KEY, CART_NOTICE_ACT, ORDERS_KEY
 
 MOVE = "inform"
 _HOURS = {"opens": SlotSpec(("fact",), "opens"), "closes": SlotSpec(("fact",), "closes")}
@@ -90,6 +90,9 @@ TEMPLATES = (
     Template("inform.stay_here_ask", "1", MOVE, "Sure, let's continue here. What would you like to order?"),
     Template("inform.no_cart_elsewhere", "1", MOVE,
              "I couldn't find an open cart on the website. What would you like to order?"),
+    # A mesma pergunta com a sacola aberta: a sacola de agora, pelos termos cotados (nunca um pedido antigo).
+    Template("inform.cart_now", "1", MOVE, "Your cart now:\n{items}\nTotal: {total}.",
+             {"items": SlotSpec(("fact",), "items"), "total": SlotSpec(("fact",), "total")}),
 )
 STOCK_TEMPLATES = {"available": "inform.item_available", "available_from": "inform.item_available_from",
                    "unavailable": "inform.item_unavailable",
@@ -224,7 +227,10 @@ def reply(state, need):
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots
         return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", key)))
     if need.act == "ask_order":
-        return PartSpec(MOVE, "inform.orders", {"orders": ("fact", state.fact_keys_for(need)[0])})
+        key = state.fact_keys_for(need)[0]
+        if key != ORDERS_KEY:
+            return PartSpec(MOVE, "inform.cart_now", {"items": ("fact", key), "total": ("fact", key)})
+        return PartSpec(MOVE, "inform.orders", {"orders": ("fact", key)})
     if need.act == "ask_info":
         return PartSpec(MOVE, "inform.faq", {"answer": ("fact", state.fact_keys_for(need)[0])})
     if need.act == "ask_identity":

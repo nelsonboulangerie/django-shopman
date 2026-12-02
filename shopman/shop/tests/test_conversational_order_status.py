@@ -141,3 +141,30 @@ def test_a_failing_source_raises_never_an_empty_list(shop):
             pytest.raises(PortError) as error:
         port().subject_orders(CTX)
     assert error.value.code == "provider_unavailable"
+
+
+def test_the_deadline_already_due_is_resolved_before_the_order_is_said(shop):
+    """#3878: o Pix vencido sai cancelado, como a página do pedido o mostra ao abrir; nunca "falta pagar"."""
+    order("ORD-1", status="new")
+    calls = []
+
+    def expire(found):
+        calls.append(("payment", found.ref))
+        Order.objects.filter(pk=found.pk).update(status="cancelled")
+        return True
+
+    with mock.patch("shopman.shop.services.customer_orders.resolve_payment_timeout_if_due", side_effect=expire), \
+            mock.patch("shopman.shop.services.customer_orders.resolve_confirmation_timeout_if_due",
+                       side_effect=lambda found: calls.append(("confirmation", found.ref)) or False), \
+            mock.patch("shopman.shop.services.customer_orders.resolve_delivery_auto_complete_if_due",
+                       side_effect=lambda found: calls.append(("delivery", found.ref)) or False):
+        fact = port().read_order(CTX, "ORD-1")
+    assert fact.value["status"] == "cancelled" and fact.value["title"] == "Pedido cancelled"
+    assert sorted(calls) == [("confirmation", "ORD-1"), ("delivery", "ORD-1"), ("payment", "ORD-1")]
+
+
+def test_a_deadline_that_fails_to_resolve_is_unknown_never_the_stale_order(shop):
+    order("ORD-1")
+    with mock.patch("shopman.shop.services.customer_orders.resolve_payment_timeout_if_due",
+                    side_effect=RuntimeError("fora")):
+        assert port().read_order(CTX, "ORD-1") == Unknown(reason="source_failed")
