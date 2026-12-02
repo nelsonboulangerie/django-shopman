@@ -67,7 +67,8 @@ LEVEL_OF_MOVE = {"acknowledge": "A0", "inform": "A0", "cover_readings": "A0", "i
                  "ask_clarification": "A0", "handoff": "A0", "present_terms": "A1", "change_cart": "A2",
                  "set_fulfillment": "A2", "set_delivery_address": "A2", "set_payment": "A2",
                  "commit_order": "A3", "repay_order": "A2", "repeat_order": "A2", "cancel_order": "A3",
-                 "amend_order": "A3", "grant_discount": "A4", "recommend": "A0", "wait": "A0",
+                 "amend_order": "A3", "grant_discount": "A4", "send_link": "A1", "bring_cart": "A2",
+                 "recommend": "A0", "wait": "A0",
                  # A mudança num pedido já feito, cotada e perguntada antes (O7 (a)); quem executa é a linha dela.
                  "present_change": "A1"}
 # P03: o telefone do WhatsApp é identidade transportada. É com ela que a Nice atende,
