@@ -1632,6 +1632,14 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
     },
+    # A alternativa ao indisponível pelo motor (O8), linhas 6 e 7 da prévia da O6 aprovadas pelo dono em 01/12: UMA só,
+    # da mesma função, com o "No lugar, posso oferecer" de hoje; sem hora quando já está em mãos.
+    "CONCIERGE_ENGINE_SUBSTITUTE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}). Quer?")},
+    },
+    "CONCIERGE_ENGINE_SUBSTITUTE_FROM": {
+        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
+    },
     # A pergunta frequente pelo motor (O5): a resposta publicada no Admin, inteira, sem texto da Nice em volta.
     "CONCIERGE_ENGINE_FAQ": {
         WILDCARD: {WILDCARD: CopyEntry(message="{answer}")},

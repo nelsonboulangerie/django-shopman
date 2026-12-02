@@ -102,3 +102,35 @@ def test_a_mention_of_two_items_asks_which_one(conversation, acts):
     _listed("BGG", "Baguete de Gergelim")
     acts[:] = [{"act": "ask_item", "fields": {"mention": "baguete"}}]
     assert _say(conversation, "tem baguete?").text == "Qual deles: “Baguete Tradition” ou “Baguete de Gergelim”?"
+
+
+@pytest.fixture
+def alternative(monkeypatch):
+    """A alternativa que o motor de substitutos da casa devolve ao item esgotado (a regra mora noutros testes)."""
+    from shopman.shop.services import substitutes
+
+    monkeypatch.setattr(substitutes, "find", lambda sku, **kwargs: [
+        {"sku": "LEV", "name": "Pain au Levain", "price_q": 2000, "can_order": True}])
+
+
+def test_sold_out_offers_one_alternative_of_the_same_function(conversation, acts, alternative):
+    _sold_out("CPG", "Pain de Campagne")
+    _listed("LEV", "Pain au Levain")
+    acts[:] = _ask("CPG")
+    assert _say(conversation, "tem pain de campagne?").text == (
+        "“Pain de Campagne” (R$ 12,00) está indisponível hoje.\n\n"
+        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00). Quer?")
+
+
+def test_an_alternative_that_comes_out_later_says_the_hour(conversation, acts, alternative, monkeypatch):
+    from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
+
+    real = ShopmanCommerceRead._available_from
+    monkeypatch.setattr(ShopmanCommerceRead, "_available_from", lambda self, ref, when, source: (
+        self._known("15:00", source) if ref == "LEV" else real(self, ref, when, source)))
+    _sold_out("CPG", "Pain de Campagne")
+    _listed("LEV", "Pain au Levain")
+    acts[:] = _ask("CPG")
+    assert _say(conversation, "tem pain de campagne?").text == (
+        "“Pain de Campagne” (R$ 12,00) está indisponível hoje.\n\n"
+        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00), disponível hoje a partir das 15h. Quer?")
