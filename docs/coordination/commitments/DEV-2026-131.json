@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-131",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "make ready deve consultar a nuvem quando a evidência local não promove",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
