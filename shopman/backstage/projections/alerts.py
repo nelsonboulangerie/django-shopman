@@ -309,7 +309,7 @@ def _no_model_home(cause: str) -> tuple[str, str]:
     return reverse("admin:shop_aiconnection_changelist"), "Abrir conexões de IA"
 
 
-def _admin_link(path: str) -> str:
+def admin_link(path: str) -> str:
     """O endereço absoluto de ``path`` no Admin, que mora noutro host que os apps.
 
     Sem ``SHOPMAN_ADMIN_HOST``, cai no host da API do operador, onde /admin/ também
@@ -552,7 +552,7 @@ def alert_context_href(alert, *, surface: str, target_date: str = "") -> tuple[s
         # Fora da casa (o Portal do Parceiro do iFood): o endereço é o próprio.
         return (path, label)
     if home_surface == "admin":
-        href = _admin_link(path)
+        href = admin_link(path)
         return (href, label) if href else ("", "")
     if not surface or surface == home_surface:
         return (path, label)
@@ -697,7 +697,7 @@ def _live_chat_link(alert, live_chat: str) -> ProductionActionProjection:
             reverse("admin:shop_shopintegrations_change", args=[shop.pk])
             if shop is not None else reverse("admin:shop_shopintegrations_changelist")
         )
-        kind, label, href, reason = "configure_live_chat", LIVE_CHAT_CONFIGURE_LABEL, _admin_link(path), LIVE_CHAT_MISSING
+        kind, label, href, reason = "configure_live_chat", LIVE_CHAT_CONFIGURE_LABEL, admin_link(path), LIVE_CHAT_MISSING
     return ProductionActionProjection(
         ref=f"{kind}:{alert.pk}",
         kind=kind,

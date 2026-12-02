@@ -140,13 +140,20 @@ class ReorderContextTests(TestCase):
         self.assertIsNotNone(ref)
         self.assertFalse(items)
 
-    # ── Só pedido concluído é oferecido (#3560) ──────────────────────────
+    # ── Só pedido concluído, e nada com pedido em andamento (#3560, dono 01/12) ───────────────────────────
 
-    def test_pedido_saiu_para_entrega_nao_e_oferecido_e_o_concluido_anterior_e(self):
-        concluido = self._create_order(days_ago=3, ref="ORD-RO-CONCLUIDO")
-        self._create_order(days_ago=0, status=Order.Status.DISPATCHED, ref="ORD-RO-A-CAMINHO")
+    def test_com_pedido_em_andamento_a_recompra_some(self):
+        # Dono, 01/12: "Some." A barra dourada já mostra o pedido em andamento; a
+        # recompra do concluído anterior volta quando ele terminar.
+        self._create_order(days_ago=3, ref="ORD-RO-CONCLUIDO")
+        a_caminho = self._create_order(days_ago=0, status=Order.Status.DISPATCHED, ref="ORD-RO-A-CAMINHO")
         ref, items = _reorder_context(_make_request(customer_uuid=self.customer.uuid))
-        self.assertEqual(ref, concluido.ref)
+        self.assertIsNone(ref)
+        self.assertFalse(items)
+
+        Order.objects.filter(pk=a_caminho.pk).update(status=Order.Status.COMPLETED)
+        ref, items = _reorder_context(_make_request(customer_uuid=self.customer.uuid))
+        self.assertEqual(ref, "ORD-RO-A-CAMINHO")
         self.assertEqual(len(items), len(ITEMS))
 
     def test_sem_pedido_concluido_nada_e_oferecido(self):
@@ -160,7 +167,7 @@ class ReorderContextTests(TestCase):
 
     def test_entregue_conta_como_concluido(self):
         entregue = self._create_order(days_ago=1, status=Order.Status.DELIVERED, ref="ORD-RO-ENTREGUE")
-        self._create_order(days_ago=0, status=Order.Status.PREPARING, ref="ORD-RO-PREPARO")
+        self._create_order(days_ago=0, status=Order.Status.CANCELLED, ref="ORD-RO-CANCELADO")
         ref, _ = _reorder_context(_make_request(customer_uuid=self.customer.uuid))
         self.assertEqual(ref, entregue.ref)
 

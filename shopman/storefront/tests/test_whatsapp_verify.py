@@ -105,11 +105,12 @@ def test_start_stores_cart_and_next_under_code(client: Client):
     assert body["has_cart_context"] is True
     state = pop_state(body["code"])
     # Sem agente de usuário conta como celular. A aba de origem fica no estado também no
-    # celular (DEV-2026-112): o botão "Voltar à loja" da resposta é que a libera.
+    # celular (DEV-2026-112): a mensagem que chega a libera.
     assert len(state.pop("origin")) == 64
-    assert state == {"cart_session_key": cart_key, "next": "/checkout", "site_return": "phone", "return_via": "phone"}
+    assert state == {"cart_session_key": cart_key, "next": "/checkout", "site_return": "phone"}
     assert body["return_mode"] == "same_device"
-    assert body["return_button"] == "Voltar à loja"
+    # No celular a resposta não tem botão de volta (DEV-2026-123).
+    assert body["return_button"] == ""
 
 
 WINDOWS_CHROME = (
@@ -138,8 +139,8 @@ def test_start_without_context_still_issues_code(client: Client):
     assert body["code"].startswith("NB-")
     assert body["has_context"] is False
     assert body["has_cart_context"] is False
-    # Sem sacola/destino: ficam só a aba de origem e o modo de volta.
-    assert set(pop_state(body["code"])) == {"origin", "return_via", "site_return"}
+    # Sem sacola/destino: ficam só a aba de origem e a marca de celular.
+    assert set(pop_state(body["code"])) == {"origin", "site_return"}
 
 
 @override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS)
@@ -147,7 +148,7 @@ def test_start_does_not_send_empty_checkout_context(client: Client):
     resp = _post_json(client, "/api/v1/auth/whatsapp/start/", {"next": "/finalizar"})
     body = resp.json()
     assert body["has_context"] is False
-    assert set(pop_state(body["code"])) == {"origin", "return_via", "site_return"}
+    assert set(pop_state(body["code"])) == {"origin", "site_return"}
 
 
 @override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS)

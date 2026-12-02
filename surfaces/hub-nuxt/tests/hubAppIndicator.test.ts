@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   hubPushAlert,
   hubPushState,
+  hubFooterParts,
   hubVersionLabel,
   serverClockOffset,
   tileAriaLabel,
@@ -64,7 +65,7 @@ describe("a grade de apps", () => {
     expect(template.match(/data-hub-apps\b/g)?.length).toBe(1);
     expect(template).toContain("<NuxtChip");
     expect(template).toContain('position="top-right"');
-    expect(template).toContain("countChipProps(");
+    expect(template).toContain("appIconCountChipProps(");
   });
 
   it("nada do que saiu volta: linha de estado, ponto, pendência, contador de apps, nota", () => {
@@ -84,8 +85,10 @@ describe("a grade de apps", () => {
   });
 });
 
-// O rodapé saiu (dono, 04/11/2026: "esse rodapé horroroso"). O estado dos avisos do
-// dispositivo só aparece quando pede um gesto, como aviso da tela; a versão vai no ⋮.
+// O rodapé de 04/11 saiu ("esse rodapé horroroso"): ele carregava o estado dos avisos.
+// O estado dos avisos do dispositivo só aparece quando pede um gesto, como aviso da tela.
+// Em 01/12/2026 o dono escolheu a opção B da prévia: um rodapé fino de uma linha, só com
+// o posto deste dispositivo e a versão (nada de aviso nele).
 describe("avisos neste dispositivo", () => {
   const base = { read: true, supported: true, active: false, permission: "default", unavailableReason: "" };
 
@@ -111,13 +114,21 @@ describe("avisos neste dispositivo", () => {
     expect(hubPushAlert("")).toBeNull();
   });
 
-  it("a versão vai no ⋮, com o nome do app", () => {
+  it("o rodapé é o posto e a versão, com o nome do app; sem posto, só a versão", () => {
     expect(hubVersionLabel("20261104-1800-abc1234")).toBe("Versão da Central: 20261104-1800-abc1234");
     expect(hubVersionLabel("")).toBe("Versão da Central: local");
+    expect(hubFooterParts({ stationLabel: "Posto Balcão", version: "x1" })).toEqual([
+      "Posto Balcão",
+      "Versão da Central: x1",
+    ]);
+    expect(hubFooterParts({ stationLabel: "", version: "x1" })).toEqual(["Versão da Central: x1"]);
   });
 
-  it("a tela é só a saudação e a grade: sem rodapé, e os avisos pelo cabeçalho", () => {
-    expect(template).not.toContain("<footer");
+  it("os avisos pelo cabeçalho, nunca no rodapé; o ⋮ sem Atualizar (a tela se atualiza sozinha)", () => {
+    const footer = template.slice(template.indexOf("<footer"), template.indexOf("</footer>"));
+    expect(footer).toContain("footerParts");
+    expect(footer).not.toMatch(/push|alert/i);
+    expect(app).not.toMatch(/label: "Atualizar"/);
     expect(template).not.toContain('variant="line"');
     expect(template).toContain(':alerts="alerts"');
     expect(app).toContain("hubPushAlert(");

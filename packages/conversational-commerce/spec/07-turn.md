@@ -116,6 +116,13 @@ nenhum movimento elegível faz, a reclamação sem caso possível, o pedido de p
 consulta cujo fato está desconhecido sem verificação possível (desconhecido não vira frase). Numa mudança
 ambígua ele não é proposto: pergunta-se antes, porque ainda não se sabe o que foi pedido.
 
+A pergunta frequente (`ask_info`, O5) é consulta como as outras: o leitor devolve o assunto (`topic`), o
+fato é `knowledge.<assunto>` (a primeira resposta da `commerce_read.knowledge`) e o `inform` responde pelo
+molde `inform.faq`, que cita o texto do fato inteiro (o modelo não redige, v2 4.6). Sem resposta aprovada
+(`not_found`) ou sem a operação (`not_supported`), a casa verifica com a equipe (`verify_with_staff`); a fonte
+fora (`source_failed`) é limitação. O horário e o fechamento excepcional nunca vêm de `knowledge`: são do
+relógio da casa (`clock.business_hours`, `ask_hours`).
+
 [DECIDIDO] A carga dos módulos não usa `import_module` com nome livre, que o K38 reprova. Ela
 carrega o arquivo `engine/moves/<nome>.py` pelo caminho e recusa qualquer arquivo fora desse
 diretório. Todo arquivo ali é do pacote e passa pelo AST do K38.

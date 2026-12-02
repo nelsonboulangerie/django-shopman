@@ -1,0 +1,104 @@
+# ruff: noqa: F401, F811
+"""As frases da Nice para os moldes novos (O6), aprovadas pelo dono em 01/12 ("Aprovo todas").
+
+O motor decide a parte ("tem", "tem mais tarde", "indisponível", "fora de venda", "qual deles"); a Nice só diz,
+com a frase aprovada. Cada caso roda o motor da Nice no ensaio, com o leitor roteirizado, e confere a frase
+inteira, letra por letra.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from conversational_commerce.contracts import Understanding
+from conversational_commerce.ports import Consumption, TrustedContext
+
+from shopman.storefront.concierge import turn_framework
+from shopman.storefront.concierge.model_reader import NiceReader
+from shopman.storefront.tests.test_concierge_engine import (
+    _create_inbound,
+    _listed,
+    conversation,
+    customer,
+    surface,
+)
+from shopman.storefront.tests.test_concierge_turn_framework import _channel
+
+pytestmark = pytest.mark.django_db
+
+UNREAD = {"status": "unavailable", "reason": "rule_reader"}
+
+
+@pytest.fixture
+def acts(monkeypatch):
+    """O leitor da Nice com os atos do roteiro: cada teste diz o que o cliente perguntou."""
+    script: list[dict] = []
+
+    def interpret(self, ctx, request):
+        understanding = Understanding(
+            id="und-o6", tenant=ctx.tenant, environment=ctx.environment, trace_id="trace-o6",
+            occurred_at="2026-12-01T15:00:00.000000Z", producer={"name": "roteiro", "version": "1"},
+            event_id=request.event_id, acts=[{**act, "confidence": UNREAD} for act in script],
+            signals={"friction": "unknown", "risk": "unknown"}, reader={"name": "roteiro", "version": "1"})
+        return understanding, Consumption(model={"name": "roteiro", "version": "1"}, calls=1,
+                                          cost={"status": "unavailable", "reason": "no_price"})
+
+    monkeypatch.setattr(NiceReader, "interpret", interpret)
+    return script
+
+
+def _say(conversation, text):
+    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel())
+    ctx = TrustedContext(tenant=engine.profile.tenant, environment="shadow", subject=engine.ports.clock.ctx.subject)
+    inbound = [_create_inbound(conversation, text, f"o6-{conversation.pk}-{len(text)}")]
+    return engine.turn(ctx, turn_framework._bubbles(conversation, inbound))
+
+
+def _ask(*refs):
+    return [{"act": "ask_item", "fields": {"item": ref}} for ref in refs]
+
+
+def _sold_out(sku: str, name: str):
+    """Esgotado de verdade: a casa recebeu e vendeu tudo. Sem ledger, o Stockman diz "não sei", nunca "acabou"."""
+    from shopman.stockman import stock
+    from shopman.stockman.models import Quant
+
+    _listed(sku, name, stock="1")
+    stock.issue(Decimal("1"), Quant.objects.get(sku=sku), reason="teste: vendeu tudo")
+
+
+def test_a_single_item_on_sale_is_confirmed_with_the_quantity_question(conversation, acts):
+    _listed("CPG", "Pain de Campagne")
+    acts[:] = _ask("CPG")
+    assert _say(conversation, "tem pain de campagne?").text == (
+        "Tem, sim: “Pain de Campagne” (R$ 12,00). Quantas unidades você quer?")
+
+
+def test_two_items_asked_together_are_said_each_without_the_question(conversation, acts):
+    _listed("CPG", "Pain de Campagne")
+    _listed("CRO", "Croissant")
+    acts[:] = _ask("CPG", "CRO")
+    assert _say(conversation, "tem campagne e croissant?").text == (
+        "“Pain de Campagne” (R$ 12,00) está disponível hoje.\n\n“Croissant” (R$ 12,00) está disponível hoje.")
+
+
+def test_sold_out_is_the_owner_phrase_of_30_11_without_reason(conversation, acts):
+    _sold_out("CPG", "Pain de Campagne")
+    acts[:] = _ask("CPG")
+    assert _say(conversation, "tem pain de campagne?").text == "“Pain de Campagne” (R$ 12,00) está indisponível hoje."
+
+
+def test_a_house_item_off_sale_is_not_for_sale_right_now(conversation, acts):
+    from shopman.offerman.models import Product
+
+    Product.objects.filter(pk=_listed("CHA", "Chausson aux Pommes").pk).update(is_sellable=False)
+    acts[:] = _ask("CHA")
+    assert _say(conversation, "tem folhado de maçã?").text == "“Chausson aux Pommes” não está à venda no momento."
+
+
+def test_a_mention_of_two_items_asks_which_one(conversation, acts):
+    _listed("BTR", "Baguete Tradition")
+    _listed("BGG", "Baguete de Gergelim")
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "baguete"}}]
+    assert _say(conversation, "tem baguete?").text == "Qual deles: “Baguete Tradition” ou “Baguete de Gergelim”?"

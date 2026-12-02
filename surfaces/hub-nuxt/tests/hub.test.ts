@@ -7,14 +7,15 @@ import { OPERATOR_APPS } from "../../operator-kit/appIdentity";
 import {
   HUB_NAME,
   HUB_NAMED_OF,
-  HUB_SECTIONS,
+  hubSections,
+  needTimeText,
   hubBrandLine,
-  hubDateLine,
   hubFailure,
   hubFailureCopy,
   hubGreeting,
   hubIsEmpty,
   HUB_REFRESH_LABEL,
+  HUB_REFRESH_SHORT_LABEL,
   readClockLabel,
   staleQueueAlert,
   tileIcon,
@@ -225,14 +226,33 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("camada da suíte (prévia v4)", () => {
-  it("hubDateLine: hora e dia por extenso, com o dia da semana em maiúscula", () => {
-    const nowMs = Date.parse("2026-10-03T13:03:00Z");
-    expect(hubDateLine(nowMs, "America/Sao_Paulo")).toBe("10h03 · Sábado, 3 de outubro");
-    expect(hubDateLine(Number.NaN)).toBe("");
+  it("Precisa de você: o tempo de cada item na frase da fila, pela hora do servidor", () => {
+    const now = Date.parse("2026-12-01T15:00:00-03:00");
+    const item = {
+      key: "k", app: "gestor", app_label: "Gestor", kind: "order_to_accept", title: "Pedido K7Q2 para aceitar",
+      detail: "", waiting_since: "2026-12-01T14:48:00-03:00", due_at: "2026-12-01T15:04:00-03:00",
+      due_label: "aceita sozinho em", due_style: "countdown", due_clock: "", time_mode: "until",
+      attention: true, action_label: "Aceitar", url: "https://x.test/",
+    };
+    expect(needTimeText(item, now)).toBe("aceita sozinho em 4 min");
+    expect(needTimeText({ ...item, due_style: "clock", due_clock: "15:30", due_label: "retira às" }, now)).toBe("retira às 15h30");
+    expect(needTimeText({ ...item, due_label: "", due_style: "" }, now)).toBe("espera há 12 min");
+    expect(needTimeText({ ...item, due_at: "2026-12-01T14:59:00-03:00" }, now)).toBe("passou do prazo");
   });
 
-  it("Início é a única seção da Central no rail", () => {
-    expect(HUB_SECTIONS.map(section => section.label)).toEqual(["Início"]);
+  it("a hora em destaque, com o dia embaixo, é a peça do kit (a do KDS), na mesa e no celular", () => {
+    const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
+    expect(app).toMatch(/<OperatorClock with-date :offset-ms="clockOffset" class="max-md:hidden" data-hub-clock \/>/);
+    expect(app).toContain("data-hub-clock-phone");
+  });
+
+  it("Início e Precisa de você no topo da barra lateral; Configurações só com o endereço", () => {
+    expect(hubSections().map(section => section.label)).toEqual(["Início", "Precisa de você"]);
+    expect(hubSections({ settingsUrl: "https://admin.example.test/admin/" }).map(section => section.label)).toEqual([
+      "Início",
+      "Precisa de você",
+      "Configurações",
+    ]);
   });
 });
 
@@ -267,7 +287,7 @@ describe("a Central no shell da suíte (fase 2)", () => {
 
   it("veste o shell e o cabeçalho do kit, com aviso e ⋯ nos lugares declarados", () => {
     expect(template).toContain("<OperatorSuiteShell");
-    expect(template).toContain(':sections="HUB_SECTIONS"');
+    expect(template).toContain(':sections="sections"');
     expect(template).toContain("<OperatorPageHeader");
     expect(template).toContain(':alerts="alerts"');
     expect(template).toContain(':actions="headerActions"');
@@ -286,8 +306,12 @@ describe("a Central no shell da suíte (fase 2)", () => {
 });
 
 describe("selo, aviso e nome acessível do bloco", () => {
-  it("o selo diz a cadência pela voz aprovada", () => {
+  it("o selo diz a cadência pela voz aprovada, só no curto (dono, 01/12/2026)", () => {
     expect(HUB_REFRESH_LABEL).toBe("Atualiza sozinho a cada 30 s");
+    expect(HUB_REFRESH_SHORT_LABEL).toBe("A cada 30 s");
+    const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
+    expect(app).toContain(':label="HUB_REFRESH_SHORT_LABEL"');
+    expect(app).not.toContain(':label="HUB_REFRESH_LABEL"');
   });
 
   it("a releitura que falha diz de quando é a tela, e nunca usa travessão", () => {

@@ -123,6 +123,20 @@ NICE_TEMPLATE_COPY = {
     "inform.hours_closed": "CONCIERGE_ENGINE_HOURS_CLOSED",
     "inform.hours_closed_for": "CONCIERGE_ENGINE_HOURS_CLOSED_FOR",
     "inform.hours_closed_until": "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL",
+    # "Tem X?" (O1, O1b, O1c) e "qual deles?" (O2), aprovados pelo dono em 01/12 (O6, "Aprovo todas"). O indisponível
+    # e o fora de venda são as frases dele de 30/11 (``CONCIERGE_ASKED_UNAVAILABLE``, ``CONCIERGE_NOT_FOR_SALE``) nos
+    # espaços do motor; "quantas unidades" é a pergunta de hoje da sacola; "Qual deles", a da escolha.
+    "inform.item_available": "CONCIERGE_ENGINE_ITEM_AVAILABLE",
+    "inform.item_available_from": "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM",
+    "inform.item_available_ask": "CONCIERGE_ENGINE_ITEM_AVAILABLE_ASK",
+    "inform.item_available_from_ask": "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM_ASK",
+    "inform.item_unavailable": "CONCIERGE_ENGINE_ITEM_UNAVAILABLE",
+    "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
+    "ask_clarification.which": "CONCIERGE_ENGINE_ASK_WHICH",
+    "ask_clarification.which_of_three": "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE",
+    # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
+    # redação, nem da IA nem da Nice.
+    "inform.faq": "CONCIERGE_ENGINE_FAQ",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
@@ -732,6 +746,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     )
     from shopman.shop.conversational.outcomes import ShopmanOutcomes
     from shopman.shop.conversational.store import ShopmanStore
+    from shopman.storefront.presentation.public_information import PublicFAQKnowledge
 
     from .effect_site import ConciergeEffectSite
     from .model_reader import NiceReader
@@ -750,7 +765,8 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     channel_ref = conversation.channel_ref or "whatsapp"
     ports = Ports(
         channel=channel, model=NiceReader(),
-        commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership()),
+        commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
+                                          knowledge_source=PublicFAQKnowledge()),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

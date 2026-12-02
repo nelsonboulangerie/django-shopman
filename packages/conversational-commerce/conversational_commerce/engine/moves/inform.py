@@ -44,6 +44,9 @@ TEMPLATES = (
     Template("inform.item_unavailable", "1", MOVE, "{name} ({price}) is unavailable today.", dict(_STOCK)),
     Template("inform.item_not_for_sale", "1", MOVE, "{name} is not for sale right now.",
              {"name": _STOCK["name"]}),
+    # A pergunta frequente: a resposta é o texto que a casa aprovou, citado do fato da porta de conhecimento
+    # (``turn._knowledge``), nunca redigido por modelo. Horário e feriado não passam por aqui: saem do relógio.
+    Template("inform.faq", "1", MOVE, "{answer}", {"answer": SlotSpec(("fact",), "text")}),
 )
 STOCK_TEMPLATES = {"available": "inform.item_available", "available_from": "inform.item_available_from",
                    "unavailable": "inform.item_unavailable",
@@ -110,6 +113,8 @@ def reply(state, need):
             template_id = ASK_QUANTITY[template_id]
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots
         return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", key)))
+    if need.act == "ask_info":
+        return PartSpec(MOVE, "inform.faq", {"answer": ("fact", state.fact_keys_for(need)[0])})
     if need.act == "ask_hours":
         template_id = hours_template(state.facts.get("hours"))
         slots = next(t for t in TEMPLATES if t.template_id == template_id).slots

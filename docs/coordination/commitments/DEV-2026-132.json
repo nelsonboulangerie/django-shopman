@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-132",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "vigia horária do audit npm no main (issue fixa)",
+  "dono": "Engenharia",
+  "criado": "2026-12-01",
+  "revisar_em": "2026-12-08",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

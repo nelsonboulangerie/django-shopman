@@ -945,6 +945,10 @@ def _reorder_context(request: HttpRequest) -> tuple[str | None, tuple[LastOrderI
     try:
         from shopman.storefront.services import orders as order_service
 
+        # Com pedido em andamento, a recompra some (dono, 01/12): a barra dourada já
+        # mostra o pedido, e "repetir" ao lado dele confunde.
+        if _has_active_order(request, order_service):
+            return None, ()
         ref, items = order_service.last_reorder_context(
             customer_uuid=customer_info.subject_id,
             min_days=0,
@@ -962,6 +966,15 @@ def _reorder_context(request: HttpRequest) -> tuple[str | None, tuple[LastOrderI
     except Exception:
         logger.debug("home.reorder_context_failed", exc_info=True)
         return None, ()
+
+
+def _has_active_order(request: HttpRequest, order_service) -> bool:
+    from shopman.storefront.identity import get_authenticated_customer
+
+    customer = get_authenticated_customer(request)
+    if customer is None:
+        return False
+    return order_service.active_order_count_for_customer(customer_ref=customer.ref, phone=customer.phone) > 0
 
 
 def _empty_shop() -> ShopProjection:

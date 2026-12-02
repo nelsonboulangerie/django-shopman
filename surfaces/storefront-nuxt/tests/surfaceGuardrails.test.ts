@@ -274,9 +274,11 @@ describe('surface UX guardrails', () => {
     expect(hero).toContain('const slides = computed<HeroSlide[]>')
     expect(hero).toContain("ref: 'birthday'")
     expect(hero).toContain("ref: 'order'")
-    // A recompra mora só no cartão da home (OC-32): slide de recompra repetia a
-    // mesma pergunta na mesma tela.
-    expect(hero).not.toContain("ref: 'reorder'")
+    // A recompra mora num lugar só por vez: o slide dela só existe com a prop
+    // `reorder`, que a home passa só quando NÃO mostra o cartão (dono, 01/12).
+    expect(hero).toContain("ref: 'reorder'")
+    expect(hero).toContain('reorder?: HeroReorder | null')
+    expect(home).not.toContain('data-home-reorder-top')
     expect(hero).toContain("ref: 'handmade'")
     expect(hero).toMatch(/ref: 'greeting',\n\s+titleLines: \[greetingTitle\],\n\s+image/)
     // Saudação uma vez só: o slide que a repetia saiu com as fotos dele (#3496).

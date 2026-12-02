@@ -718,10 +718,29 @@ class Engine:
                     elif key.startswith("stock."):
                         state.facts[key] = self._availability(ctx, key.split(".", 1)[1], state, budget)
                         state.fact_facets[key] = "promisable"
+                    elif key.startswith("knowledge."):
+                        state.facts[key] = self._knowledge(ctx, state.knowledge_topic(need, key) or "")
                     else:
                         state.facts[key] = self.ports.commerce_read.read_item(ctx, key.split(".", 1)[1])
                 except PortError:
                     state.facts[key] = Unknown(reason="source_failed")
+
+    def _knowledge(self, ctx: TrustedContext, topic: str) -> Fact:
+        """A resposta aprovada da casa para a pergunta frequente, como fato: a primeira que a porta devolve.
+
+        A porta devolve as respostas em ordem de relevância (``commerce_read.knowledge``); a resposta cita o texto
+        dela, sem redação. Sem resposta aprovada é ``Unknown(not_found)``, e a porta que não tem conhecimento é
+        ``Unknown(not_supported)``: os dois são pergunta para a equipe (``verify_with_staff``), nunca um palpite.
+        """
+        port = self.ports.commerce_read
+        if not port.capabilities().supports("knowledge"):
+            return Unknown(reason="not_supported")
+        for fact in port.knowledge(ctx, topic):
+            if isinstance(fact, Unknown):
+                return fact
+            if isinstance(fact, Known) and isinstance(fact.value, Mapping) and str(fact.value.get("text") or "").strip():
+                return fact
+        return Unknown(reason="not_found")
 
     def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
         """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
