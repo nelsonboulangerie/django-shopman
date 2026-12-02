@@ -46,6 +46,8 @@ class Situation(Value):
     facts_needed: Mapping[str, Fact] | None = None
     # Algum desses fatos é do cliente (pedido, endereço): leitura personalizada.
     fact_is_personal: bool | None = None
+    # O tipo do fato pessoal ("order"): escolhe a regra ``inform.personal.<tipo>`` do perfil, quando houver.
+    personal_fact_kind: str | None = None
 
     # Leituras plausíveis do pedido e o tipo dele.
     reading_count: NonNegativeInt | None = None

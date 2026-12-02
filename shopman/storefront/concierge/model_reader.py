@@ -64,7 +64,7 @@ INFO_ACT = "ask_info"
 OPTIONS_ACT = "ask_options"
 
 #: Atos que o portão do Jev pode entregar sem a IA: nenhum pede campo.
-FIELDLESS = frozenset({"greet", "thank", "ask_hours", "request_human", "cancel_order", "affirm", "deny",
+FIELDLESS = frozenset({"greet", "thank", "ask_hours", "ask_order", "request_human", "cancel_order", "affirm", "deny",
                        "decline_offers", "accept_offers"})
 
 #: O que cada ato do motor quer dizer, para a IA. Ato sem descrição não vai ao modelo.
@@ -75,6 +75,8 @@ DESCRIPTIONS = {
                  "num feriado",
     "ask_info": "outra pergunta sobre a loja, que não é de produto, preço nem horário (estacionamento, pet, "
                 "entrega, formas de pagamento, encomenda, iFood, fidelidade, nota fiscal, mesa)",
+    "ask_order": "pergunta sobre um pedido já feito: se saiu, se está pronto, quando chega, se falta pagar, onde "
+                 "está (\"cadê meu pedido?\")",
     "ask_price": "pergunta de preço de um produto",
     "ask_item": "pergunta sobre um produto: se tem, como é, ingredientes, tamanho",
     "change_quantity": "pôr, trocar a quantidade, trocar um produto por outro ou tirar um produto do pedido "

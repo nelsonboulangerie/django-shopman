@@ -61,7 +61,17 @@ def reading_text(value: Any) -> str:
                      for act in acts)
 
 
+def orders_text(value: Any) -> str:
+    """A situação do pedido em texto neutro: ``Order R1: status``, um por linha; nenhum, ``No orders found.``."""
+    orders = value.get("orders") if isinstance(value, Mapping) else None
+    if not isinstance(orders, (list, tuple)):
+        raise ValueError("situação sem a lista de pedidos")
+    if not orders:
+        return f"No order {value['asked']} found." if value.get("asked") else "No orders found."
+    return "\n".join(f"Order {order['ref']}: {order.get('status', '')}" for order in orders)
+
+
 DEFAULT_FORMATTERS = {"price": money_text, "price_a": money_text, "price_b": money_text, "total": money_text,
                       "done": done_text, "noted": done_text, "items": items_text, "fulfillment": fulfillment_text,
                       "conditions": conditions_text, "reading": reading_text, "payment_method": options_text, "missing": options_text,
-                      "delivery_address_details": options_text}
+                      "delivery_address_details": options_text, "orders": orders_text}

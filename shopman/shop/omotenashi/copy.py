@@ -1644,6 +1644,11 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_FAQ": {
         WILDCARD: {WILDCARD: CopyEntry(message="{answer}")},
     },
+    # A situação do pedido pelo motor: as linhas são as MESMAS da consulta de hoje (``order_status``), montadas pelo
+    # formatador ``orders`` da Nice a partir do fato da porta; o molde não acrescenta palavra.
+    "CONCIERGE_ENGINE_ORDERS": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{orders}")},
+    },
     "CONCIERGE_ENGINE_OFFER_TEAM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?")},
     },

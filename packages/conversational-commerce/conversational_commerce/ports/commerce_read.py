@@ -31,6 +31,7 @@ OPERATIONS = (
     "quote",
     "requirements",
     "read_order",
+    "subject_orders",
     "read_customer",
     "read_policy",
     "knowledge",
@@ -119,6 +120,15 @@ class CommerceReadPort(Protocol):
         ...
 
     def read_order(self, ctx: TrustedContext, ref: str) -> Fact: ...
+
+    def subject_orders(self, ctx: TrustedContext) -> tuple[Identifier, ...]:
+        """Os pedidos do sujeito do contexto confiável, o mais novo primeiro, quantos a casa mostra.
+
+        Titularidade é da porta (a mesma regra com que ``read_order`` autoriza): nunca pedido de outro sujeito.
+        Sem sujeito que a porta resolva, vazio. Fonte que falha levanta ``PortError``. O degrau de identidade com
+        que se diz o pedido ao cliente é do perfil (``inform.personal.order``), nunca da porta.
+        """
+        ...
 
     def read_customer(self, ctx: TrustedContext, ref: str) -> Fact: ...
 
