@@ -227,5 +227,23 @@ def test_no_good_alternative_offers_none(house, mention):
 
 
 def test_a_size_word_is_not_the_kind(house):
+    """Sem "Croissant Mini" na casa, "mini" só não escolhe a espécie da alternativa: é o Croissant."""
     _product("CRO", "Croissant", keywords=("folhado",))
     assert _suggest("mini croissant") == ((), "alternative", "CRO")
+
+
+def test_the_size_said_decides_the_item(house):
+    """Par, 02/12: no ar há "Croissant Mini" (oculto); "mini croissant" é ELE, nunca o Croissant."""
+    _product("CRO", "Croissant", keywords=("folhado",))
+    _product("CRP", "Croissant Mini", keywords=("croissant", "mini", "folhado"))
+    Product.objects.filter(sku="CRP").update(is_published=False)
+    assert _decide("mini croissant").item == "CRP"
+    assert _decide("croissant mini").item == "CRP"
+    assert _decide("croissant").item == "CRO"
+
+
+def test_a_qualifier_the_house_lacks_is_not_dropped(house):
+    """"croissant de amêndoas" não é o Croissant: a casa não tem, e o Croissant é só a alternativa."""
+    _product("CRO", "Croissant", keywords=("folhado",))
+    assert _suggest("croissant de amêndoas") == ((), "alternative", "CRO")
+    assert _suggest("croissant integral") == ((), "alternative", "CRO")

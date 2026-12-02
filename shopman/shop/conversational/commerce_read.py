@@ -338,14 +338,21 @@ class ShopmanCommerceRead:
         """O que a casa oferece no lugar de ``ref``: o motor de substitutos da loja (``services.substitutes.find``).
 
         A relevância é a regra da casa ``suggestion.substitute`` (a fronteira de ``must_match``: sabor e natureza,
-        pão por pão, nunca bebida por pão), e só sai o que cabe agora (``can_order``). Vazio quando não há.
+        pão por pão, nunca bebida por pão), e só sai o que cabe agora (``can_order``) e não se parece
+        só pelo tamanho (``reference.alike_only_in_size``: a geleia "mini" não é alternativa ao croissant mini). Vazio quando não há.
         """
         from shopman.offerman.models import Product
 
         from shopman.shop.services import substitutes
 
+        from . import reference
+
         try:
             found = [row for row in substitutes.find(ref, channel=self.channel_ref) if row.get("can_order")]
+            entries = {entry.ref: entry for entry in reference.catalog_entries([ref, *(row["sku"] for row in found)])}
+            if ref in entries:
+                found = [row for row in found if row["sku"] in entries
+                         and not reference.alike_only_in_size(entries[ref], entries[row["sku"]])]
             units = dict(Product.objects.filter(sku__in=[row["sku"] for row in found]).values_list("sku", "unit"))
         except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
             logger.warning("conversational.substitutes: fonte falhou", exc_info=True)

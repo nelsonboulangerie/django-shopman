@@ -198,18 +198,33 @@ def suggestion(mention: str, entries: Iterable[Entry]) -> tuple[str, str] | None
     return ("alternative", best.ref)
 
 
-def catalog_entries() -> list[Entry]:
-    """Os itens da casa (ativos: ocultos e pausados também, o cliente fala deles), com as palavras-chave, por nome.
+def alike_only_in_size(item: Entry, other: Entry) -> bool:
+    """``other`` se parece com ``item`` só pelo tamanho: as palavras que dividem, no nome ou nas palavras-chave, são
+    todas de tamanho ("mini", "grande"). Isso não faz da geleia "mini" alternativa ao croissant mini (bateria,
+    02/12). O gênero vale ("pão" por pão: o Levain no lugar do Campagne), e sem palavra em comum também não é isto:
+    o Core acha pela coleção, e lá a espécie é a mesma."""
+    shared = item.all_terms & other.all_terms
+    return bool(shared) and not (shared - _SIZES)
+
+
+def _entry(p) -> Entry:
+    return Entry(ref=p.sku, name=p.name, keywords=tuple(tag.name for tag in p.keywords.all()),
+                 description=" ".join(filter(None, (p.short_description, p.long_description))),
+                 offered=bool(p.is_published and p.is_sellable))
+
+
+def catalog_entries(refs: Iterable[str] | None = None) -> list[Entry]:
+    """Os itens da casa (ativos: ocultos e pausados também, o cliente fala deles), com as palavras-chave, por nome;
+    ``refs``: só esses.
 
     O arquivado não é da casa: o que o cliente diz dele é "não temos". O oculto ou pausado é o item, e a resposta é
     "não está disponível agora" (dono, 02/12/2026: o motivo nunca aparece ao cliente)."""
     from shopman.offerman.models import Product
 
-    products = Product.objects.active().prefetch_related("keywords").order_by("name", "sku")
-    return [Entry(ref=p.sku, name=p.name, keywords=tuple(tag.name for tag in p.keywords.all()),
-                  description=" ".join(filter(None, (p.short_description, p.long_description))),
-                  offered=bool(p.is_published and p.is_sellable))
-            for p in products]
+    products = Product.objects.active()
+    if refs is not None:
+        products = products.filter(sku__in=list(refs))
+    return [_entry(p) for p in products.prefetch_related("keywords").order_by("name", "sku")]
 
 
 def house_defaults() -> dict[str, str]:

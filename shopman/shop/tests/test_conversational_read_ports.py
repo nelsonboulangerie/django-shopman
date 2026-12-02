@@ -150,6 +150,21 @@ def test_substitutes_are_the_shop_engine_only_what_can_be_ordered(shop):
     assert [(item.ref, item.price.amount_minor) for item in found] == [("TRAD", 1200)]
 
 
+def test_a_substitute_alike_only_in_size_is_not_offered(shop):
+    """Bateria, 02/12: o Croissant Mini oculto e, sem croissant com estoque, a geleia "mini" (só o tamanho em comum)
+    não é alternativa; o que o Core acha pela espécie, ou pela coleção sem palavra em comum, segue."""
+    crp = Product.objects.create(sku="CRP", name="Croissant Mini", base_price_q=700, is_published=False)
+    crp.keywords.add("croissant", "mini", "folhado")
+    jam = Product.objects.create(sku="GEL", name="Geleia (mini)", base_price_q=1600, is_published=True)
+    jam.keywords.add("geleia", "mini")
+    pain = Product.objects.create(sku="PAC", name="Pain au Chocolat", base_price_q=1400, is_published=True)
+    pain.keywords.add("croissant", "folhado", "chocolate")
+    Product.objects.create(sku="BOLO", name="Bolo do dia", base_price_q=900, is_published=True)
+    rows = [{"sku": sku, "name": sku, "price_q": 100, "can_order": True} for sku in ("GEL", "PAC", "BOLO")]
+    with mock.patch("shopman.shop.services.substitutes.find", return_value=rows):
+        assert [item.ref for item in port().substitutes(CTX, "CRP")] == ["PAC", "BOLO"]
+
+
 def test_substitutes_source_failure_is_a_port_error(shop):
     with mock.patch("shopman.shop.services.substitutes.find", side_effect=RuntimeError("fora")), \
             pytest.raises(PortError):
