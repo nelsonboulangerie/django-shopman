@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-157",
+  "tipo": "solicitacao",
+  "origem": "Pablo, 02/12/2026, issue #3941",
+  "compromisso": "Tinoapp deve entrar como benchmark a ser analisado oportunamente. Anote. Acessivel ao Claude.",
+  "dono": "Produto",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "Próxima rodada de benchmark de produto. Comparar os mesmos fluxos no Tinoapp e no Shopman e publicar as evidências na issue #3941.",
+  "estado": "ABERTO",
+  "prova": "-"
+}
