@@ -428,10 +428,21 @@ def test_the_turn_stops_offering_orders_when_the_channel_is_switched_off(shop):
     assert {"inform", "handoff"} <= set(off.profile.actions)
 
 
-def test_the_inbound_records_which_reader_read_it(shop):
-    """Ao vivo, 02/12: "campagne!" saiu "não entendi bem" sem rastro; a entrada agora diz o leitor e o motivo."""
+def test_the_inbound_records_what_the_turn_read_and_decided(shop):
+    """Ao vivo, 02/12: "campagne!" saiu "não entendi bem" com a IA lendo "ok", e nada dizia o que ela leu."""
+    from types import SimpleNamespace
+
     _conversation, message = _inbound("campagne!")
-    turn_framework._record_reader_path(message, "regra_local:AIBudgetExceeded")
+    reader = SimpleNamespace(last_path="ia", last_gate="ask_menu")
+    result = SimpleNamespace(
+        understanding=SimpleNamespace(acts=[SimpleNamespace(act="ask_item", fields={"mention": "campagne"})],
+                                      alternatives=[SimpleNamespace(acts=[SimpleNamespace(act="ask_menu", fields={})])]),
+        fallbacks=("conference:free:disagreement",), decision=None,
+        reply=SimpleNamespace(template_ids=("ask_clarification.more",)))
+    turn_framework._record_reading(message, reader, result)
     message.refresh_from_db()
-    assert message.envelope["reader"] == "regra_local:AIBudgetExceeded"
+    assert message.envelope["reader"] == {
+        "path": "ia", "gate": "ask_menu", "acts": [{"act": "ask_item", "fields": {"mention": "campagne"}}],
+        "alternatives": [[{"act": "ask_menu", "fields": {}}]], "fallbacks": ["conference:free:disagreement"],
+        "moves": [], "templates": ["ask_clarification.more"]}
     assert message.envelope["provider"] == "manychat"  # o resto do envelope fica

@@ -672,6 +672,7 @@ class NiceReader:
         #: Por onde a última leitura passou: ``ia``, ``portao`` ou ``regra_local:<motivo>`` (a queda que antes só
         #: aparecia no log; o turno grava em ``ConversationMessage.envelope["reader"]``).
         self.last_path = ""
+        self.last_gate = ""
 
     def capabilities(self) -> Capabilities:
         return Capabilities(port="model", operations=MODEL_OPERATIONS, unsupported=("draft", "score"),
@@ -684,7 +685,7 @@ class NiceReader:
 
         if request.request.data_class == "personal":
             raise PortError("object_forbidden", "dado pessoal não vai ao leitor")
-        self.last_path = "portao"  # os caminhos sem IA abaixo; a IA e a queda sobrescrevem
+        self.last_path, self.last_gate = "portao", ""  # os caminhos sem IA abaixo; a IA e a queda sobrescrevem
         text = resolve_text(request.content_ref)
         allowed = tuple(act for act in (request.allowed_acts or ()) if act in DESCRIPTIONS) or ("unknown",)
         from .ports import shared_location_of
@@ -697,6 +698,7 @@ class NiceReader:
         expected = set(context.expected_acts) if context is not None else set()
         pending = context.pending if context is not None else None
         gated = self._gate(text) if text else ""
+        self.last_gate = gated  # o que o portão leu, mesmo fora dos atos permitidos (diagnóstico do turno)
         gated = gated if gated in allowed else ""
         # O portão decide sozinho quando a frase sozinha basta: no começo da conversa, num cumprimento ou num
         # agradecimento, ou quando o ato dele responde à pergunta no ar ("sim" à pergunta de sim ou não). Com a
