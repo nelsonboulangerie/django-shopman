@@ -113,6 +113,26 @@ def test_the_item_found_is_answered_and_the_one_not_found_is_said_apart():
     assert "ask_clarification.more" not in result.reply.template_ids
 
 
+def test_a_mention_spelled_almost_like_an_item_asks_if_it_is_that_one_and_yes_answers_it():
+    """Ao vivo, 02/12: "pão champagne" é o Pain de Campagne; pergunta-se, nunca se troca sozinho (dono)."""
+    world = _world()
+    world.state.suggestions["loaf clasic"] = ("spelling", CLASSIC)
+    asked, answered = _talk(world, ("loaf clasic?", [ask("loaf clasic")]), ("yes", [{"act": "affirm", "fields": {}}]))
+    assert asked.reply.template_ids == ("ask_clarification.did_you_mean",)
+    assert asked.reply.text == "Did you mean Long Loaf Classic?"
+    assert "Long Loaf Classic" in answered.reply.text
+    assert not any(t.startswith("ask_clarification") for t in answered.reply.template_ids)
+
+
+def test_a_mention_the_house_does_not_have_offers_one_of_the_same_kind():
+    """"folhado de banana" → "Não temos. Temos o Chausson. Quer?" (dono, 02/12: UMA alternativa da mesma função)."""
+    world = _world()
+    world.state.suggestions["banana loaf"] = ("alternative", SEEDED)
+    [result] = _talk(world, ("banana loaf?", [ask("banana loaf")]))
+    assert result.reply.template_ids == ("ask_clarification.not_on_menu_offer",)
+    assert result.reply.text == "We don't have banana loaf on our menu. We have Long Loaf Seeded. Would you like it?"
+
+
 def test_one_more_without_a_name_is_the_only_item_in_the_cart():
     world = _world()  # cart-1 tem 2 × ITEM-A
     _talk(world, ("one more", [change(quantity="1", change="add")]))

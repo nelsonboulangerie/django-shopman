@@ -134,10 +134,12 @@ class FakeCommerceRead(FakeBase):
         cart = self.state.carts.get(cart_ref or "") or {}
         if cart_ref and ctx.subject is not None and self.state.cart_owner.get(cart_ref) != ctx.subject:
             cart = {}
+        kind, suggested = (self.state.suggestions.get(key) or (None, None)) if not found else (None, None)
         return ReferenceReading(mention=mention or None, key=key or None,
                                 candidates=tuple(item.ref for item in exact or found),
                                 cart=tuple(CartLine(ref=ref, quantity=qty) for ref, qty in sorted(cart.items())
-                                           if Decimal(qty) > 0))
+                                           if Decimal(qty) > 0),
+                                suggestion=suggested, suggestion_kind=kind)
 
     def read_item(self, ctx: TrustedContext, ref: str) -> Fact:
         item = self.state.items.get(ref)

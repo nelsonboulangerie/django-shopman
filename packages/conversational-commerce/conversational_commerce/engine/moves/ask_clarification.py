@@ -14,6 +14,14 @@ TEMPLATES = (
              {"option_a": SlotSpec(("fact",), "name"), "option_b": SlotSpec(("fact",), "name"),
               "option_c": SlotSpec(("fact",), "name")}),
     Template("ask_clarification.more", "1", MOVE, "Could you tell me a bit more about what you need?"),
+    # O trecho que o catálogo não tem, com a sugestão da porta (``engine.reference``): pergunta-se por ela, e o
+    # "sim" aplica o mesmo ato com o item sugerido. Quase o nome ("champagne"): "quis dizer?".
+    Template("ask_clarification.did_you_mean", "1", MOVE, "Did you mean {option_a}?",
+             {"option_a": SlotSpec(("fact",), "name")}),
+    # Não há o que foi dito, e a casa tem um da mesma espécie: diz que não tem e oferece UM.
+    Template("ask_clarification.not_on_menu_offer", "1", MOVE,
+             "We don't have {mention} on our menu. We have {option_a}. Would you like it?",
+             {"mention": SlotSpec(("fact",), "mention"), "option_a": SlotSpec(("fact",), "name")}),
     # A dúvida do verificador (ADR-051): a leitura que responde à pergunta no ar, repetida para o "sim" ou o
     # "não" do cliente. O lastro é a leitura (o que ele disse), não um fato da casa.
     Template("ask_clarification.confirm_reading", "1", MOVE, "Just to confirm: {reading}?",
@@ -37,6 +45,13 @@ def propose(state, need):
 
 
 def reply(state, need):
+    suggested = state.suggestion(need)
+    if suggested is not None and need.confirm is not None:
+        kind, ref = suggested
+        if kind == "spelling":
+            return PartSpec(MOVE, "ask_clarification.did_you_mean", {"option_a": ("fact", f"item.{ref}")})
+        return PartSpec(MOVE, "ask_clarification.not_on_menu_offer",
+                        {"mention": ("fact", state.unmatched_key(need.need_id)), "option_a": ("fact", f"item.{ref}")})
     if need.confirm is not None:
         return PartSpec(MOVE, "ask_clarification.confirm_reading",
                         {"reading": ("reading", READING_REF.format(need_id=need.need_id))})

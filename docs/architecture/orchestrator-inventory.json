@@ -3159,12 +3159,15 @@
             "_LINKS",
             "_SOUND_RULES",
             "_SPOKEN_AS",
+            "_narrowed",
+            "_one_apart",
             "candidates",
             "catalog_entries",
             "fold",
             "heard",
             "house_defaults",
             "mention_key",
+            "suggestion",
             "terms"
           ]
         }

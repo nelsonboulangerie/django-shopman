@@ -313,7 +313,8 @@ class ShopmanCommerceRead:
         if cart_ref and cart_ref not in {self.ownership.cart(ctx), self.ownership.new_cart(ctx)}:
             raise PortError("object_forbidden", "sacola inexistente ou de outro sujeito")
         try:
-            found = reference.candidates(mention, reference.catalog_entries()) if mention.strip() else ()
+            entries = reference.catalog_entries() if mention.strip() else []
+            found = reference.candidates(mention, entries) if mention.strip() else ()
             session = (Session.objects.filter(session_key=cart_ref, channel_ref=self.channel_ref).first()
                        if cart_ref else None)
             lines = [line for line in (session.items or []) if not _is_non_merchandise_line(line)
@@ -322,9 +323,12 @@ class ShopmanCommerceRead:
             logger.warning("conversational.resolve_reference: fonte falhou", exc_info=True)
             raise PortError("provider_unavailable", f"catálogo fora: {type(error).__name__}") from error
         key = reference.mention_key(mention)
+        suggested = reference.suggestion(mention, entries) if mention.strip() and not found else None
         return ReferenceReading(mention=mention.strip() or None, key=key or None, candidates=found,
                                 cart=tuple(CartLine(ref=str(line.get("sku")), quantity=_text(line.get("qty")))
-                                           for line in lines))
+                                           for line in lines),
+                                suggestion=suggested[1] if suggested else None,
+                                suggestion_kind=suggested[0] if suggested else None)
 
     def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
         """O que a casa oferece no lugar de ``ref``: o motor de substitutos da loja (``services.substitutes.find``).

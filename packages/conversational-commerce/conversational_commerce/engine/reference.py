@@ -37,8 +37,12 @@ HOUSE_DEFAULTS_LINE = "reference.house_defaults"
 CHANGES = ("set", "add", "remove", "remove_all", "swap")
 #: Quantas referências da conversa o motor guarda para o passo 2 (as mais novas ficam).
 RECENT_REFS = 8
-#: O campo da leitura com o trecho que a porta leu e não achou no catálogo ("folhado de maçã").
+#: O campo da leitura com o trecho que a porta leu e não achou no catálogo ("folhado de banana").
 UNMATCHED = "unmatched"
+#: A sugestão da porta para esse trecho (``ReferenceReading.suggestion``) e a espécie dela (``spelling``,
+#: ``alternative``): o motor pergunta por ela, e o "sim" aplica o mesmo ato com o item sugerido.
+SUGGESTED, SUGGESTION_KIND = "suggested", "suggestion"
+SUGGESTION_KINDS = ("spelling", "alternative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,8 +136,12 @@ def resolve_needs(needs: Sequence[NeedSpec], read: Callable[[str], ReferenceRead
                     item, options = resolution.item, resolution.options
                     if not item and not options:
                         # A porta leu o trecho e não achou nada no catálogo: não é dúvida de leitura, é item que a
-                        # casa não tem. Guarda-se o que foi dito, para dizer que não tem (``inform_limitation``).
+                        # casa não tem. Guarda-se o que foi dito, para dizer que não tem (``inform_limitation``), e
+                        # a sugestão da porta, se houver, para perguntar por ela (``ask_clarification``).
                         reading[UNMATCHED] = mention
+                        if found.suggestion and found.suggestion_kind in SUGGESTION_KINDS:
+                            reading[SUGGESTED], reading[SUGGESTION_KIND] = found.suggestion, found.suggestion_kind
+                            cited.append(found.suggestion)
                 elif len(found.cart) == 1:
                     item = found.cart[0].ref  # "mais um", "quero 3" sem nome, e a sacola tem um item só: é dele
             if item:
@@ -143,7 +151,12 @@ def resolve_needs(needs: Sequence[NeedSpec], read: Callable[[str], ReferenceRead
         if len(fields) != 1:
             options = ()  # duas leituras já perguntam pelas leituras, não pelos itens
         cited.extend(options)
-        resolved.append(dataclasses.replace(need, readings=tuple(fields), options=options))
+        confirm = need.confirm
+        if confirm is None and len(fields) == 1 and fields[0].get(SUGGESTED):
+            # "Você quis dizer X?": a leitura a confirmar é o mesmo ato com o item sugerido.
+            said = {key: value for key, value in fields[0].items() if key not in (UNMATCHED, SUGGESTED, SUGGESTION_KIND)}
+            confirm = {"acts": [{"act": need.act, "fields": {**said, "item": fields[0][SUGGESTED]}}]}
+        resolved.append(dataclasses.replace(need, readings=tuple(fields), options=options, confirm=confirm))
     cart = next((found for found in readings.values() if found is not None), None)
     return tuple(_absolute_quantities(resolved, cart)), cited
 

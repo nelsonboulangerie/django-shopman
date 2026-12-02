@@ -86,6 +86,8 @@ class SyntheticState:
     # carrinho → item → quantidade (decimal em texto)
     carts: dict[str, dict[str, str]] = field(default_factory=lambda: {"cart-1": {"ITEM-A": "2"}})
     cart_owner: dict[str, str] = field(default_factory=lambda: {"cart-1": "customer-1"})
+    # A sugestão da porta para o trecho que o catálogo não tem: trecho → (espécie, item) (``ReferenceReading``).
+    suggestions: dict[str, tuple[str, str]] = field(default_factory=dict)
     orders: dict[str, dict] = field(default_factory=dict)
     # As sacolas que já ganharam o desconto (um por sacola, ``grant_discount``).
     discounted: set[str] = field(default_factory=set)

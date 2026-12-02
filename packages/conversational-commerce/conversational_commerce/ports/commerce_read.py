@@ -93,12 +93,18 @@ class ReferenceReading(Value):
     - ``candidates``: os itens que o trecho nomeia, na ordem do catálogo. A porta já tirou o que o trecho
       contradiz e, se o trecho diz um nome por inteiro, deixa só ele. Vazio: nada do catálogo é o que foi dito.
     - ``cart``: a sacola do sujeito (só a dele, autorização por objeto); sem sacola, vazia.
+    - ``suggestion``/``suggestion_kind``: sem candidato, o item que a porta sugere no lugar, e por quê:
+      ``spelling`` (o trecho é quase o nome dele: "champagne" e "campagne") ou ``alternative`` (a casa não tem o
+      que foi dito, e este é da mesma espécie: "folhado de banana" e o folhado da casa). Sugestão é fato da
+      língua, da borda; o motor só a oferece como pergunta, nunca a troca sozinho.
     """
 
     mention: Text | None = None
     key: Text | None = None
     candidates: tuple[Identifier, ...] = ()
     cart: tuple[CartLine, ...] = ()
+    suggestion: Identifier | None = None
+    suggestion_kind: Text | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

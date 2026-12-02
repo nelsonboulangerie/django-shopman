@@ -8,7 +8,12 @@ com a conversa, a sacola e o padrão da casa. Aqui só se lê:
   "baguette" são a mesma; "campanha" e "campagne" também);
 - **o que o trecho nomeia:** os itens publicados que levam cada palavra dita, no nome ou nas palavras-chave;
 - **o nome por inteiro:** o item cujo nome é o que foi dito ("pain de campagne") fica sozinho; e, entre os que
-  levam a palavra, o único sem palavra a mais no nome (o Pain de Campagne diante do Campagne Redondo) é ele.
+  levam a palavra, o único sem palavra a mais no nome (o Pain de Campagne diante do Campagne Redondo) é ele;
+- **a descrição:** quando nome e palavras-chave não acham nada, a descrição do cadastro ("folhado de maçã" é o
+  item cuja descrição diz folhado e maçã). Pedido pela descrição É o item (dono, 02/12/2026);
+- **a sugestão, sem candidato** (``suggestion``): o nome quase igual ("champagne" a uma letra do som de
+  "campagne") ou, se nada se parece, UM item da mesma espécie (a primeira palavra dita: "folhado de banana" e o
+  folhado da casa). Só se sugere; quem pergunta é o motor.
 
 Palavra aqui é língua da borda, nunca decisão de turno: nenhuma lista diz o que o cliente quis.
 """
@@ -72,6 +77,7 @@ class Entry:
     ref: str
     name: str
     keywords: tuple[str, ...] = ()
+    description: str = ""
 
     @property
     def name_terms(self) -> frozenset[str]:
@@ -81,13 +87,13 @@ class Entry:
     def all_terms(self) -> frozenset[str]:
         return self.name_terms | frozenset(term for keyword in self.keywords for term in terms(keyword))
 
+    @property
+    def described_terms(self) -> frozenset[str]:
+        return self.all_terms | frozenset(terms(self.description))
 
-def candidates(mention: str, entries: Iterable[Entry]) -> tuple[str, ...]:
-    """Os itens que o trecho nomeia (vazio: nenhum), já sem o que o nome dito por inteiro afasta."""
-    said = frozenset(terms(mention))
-    if not said:
-        return ()
-    found = [entry for entry in entries if said <= entry.all_terms]
+
+def _narrowed(said: frozenset[str], found: list[Entry]) -> tuple[str, ...]:
+    """Entre os achados, o nome dito por inteiro; senão o único sem palavra a mais no nome; senão todos."""
     exact = [entry for entry in found if entry.name_terms == said]
     if exact:
         return tuple(entry.ref for entry in exact)
@@ -97,12 +103,71 @@ def candidates(mention: str, entries: Iterable[Entry]) -> tuple[str, ...]:
     return tuple(entry.ref for entry in found)
 
 
+def candidates(mention: str, entries: Iterable[Entry]) -> tuple[str, ...]:
+    """Os itens que o trecho nomeia (vazio: nenhum), já sem o que o nome dito por inteiro afasta. Pelo nome e pelas
+    palavras-chave; sem nenhum, pela descrição do cadastro."""
+    said = frozenset(terms(mention))
+    if not said:
+        return ()
+    entries = list(entries)
+    found = [entry for entry in entries if said <= entry.all_terms]
+    if not found:
+        found = [entry for entry in entries if said <= entry.described_terms]
+    return _narrowed(said, found)
+
+
+def _one_apart(said: str, known: str) -> bool:
+    """Uma letra de som de diferença (troca, falta ou sobra), só em palavra de cinco letras para cima."""
+    if said == known or min(len(said), len(known)) < 5 or abs(len(said) - len(known)) > 1:
+        return False
+    if len(said) == len(known):
+        return sum(a != b for a, b in zip(said, known, strict=True)) == 1
+    shorter, longer = sorted((said, known), key=len)
+    return any(longer[:i] + longer[i + 1:] == shorter for i in range(len(longer)))
+
+
+def suggestion(mention: str, entries: Iterable[Entry]) -> tuple[str, str] | None:
+    """Sem candidato, o que sugerir: ``("spelling", ref)`` (o nome quase igual) ou ``("alternative", ref)`` (UM da
+    mesma espécie). ``None``: nada parecido, e a casa só diz que não tem.
+
+    Quase igual: cada palavra dita está no item, igual ou a uma letra de som; só vale se der um item só. Mesma
+    espécie: o item que leva a primeira palavra dita que distingue ("folhado" em "folhado de banana"), pelo nome e
+    palavras-chave e, sem nenhum, pela descrição; o que leva mais palavras ditas vem antes, e o nome desempata.
+    """
+    said = terms(mention)
+    if not said:
+        return None
+    entries = list(entries)
+    near: dict[str, frozenset[str]] = {}
+    for entry in entries:
+        heard_as = {next((known for known in entry.all_terms if known == word or _one_apart(word, known)), None)
+                    for word in said}
+        if None not in heard_as and heard_as != set(said):
+            near[entry.ref] = frozenset(heard_as)
+    if near:
+        refs = [entry for entry in entries if entry.ref in near]
+        narrowed = _narrowed(near[refs[0].ref], refs) if len({near[e.ref] for e in refs}) == 1 else ()
+        if len(narrowed) == 1:
+            return ("spelling", narrowed[0])
+    head = next((word for word in said if word not in _GENERIC), None)
+    if head is None:
+        return None
+    for known_terms in (lambda entry: entry.all_terms, lambda entry: entry.described_terms):
+        kind = [entry for entry in entries if head in known_terms(entry)]
+        if kind:
+            best = min(kind, key=lambda entry: (-len(set(said) & known_terms(entry)), fold(entry.name)))
+            return ("alternative", best.ref)
+    return None
+
+
 def catalog_entries() -> list[Entry]:
     """Os itens publicados (vendáveis ou não: o cliente fala dos dois), com as palavras-chave, por nome."""
     from shopman.offerman.models import Product
 
     products = Product.objects.filter(is_published=True).prefetch_related("keywords").order_by("name", "sku")
-    return [Entry(ref=p.sku, name=p.name, keywords=tuple(tag.name for tag in p.keywords.all())) for p in products]
+    return [Entry(ref=p.sku, name=p.name, keywords=tuple(tag.name for tag in p.keywords.all()),
+                  description=" ".join(filter(None, (p.short_description, p.long_description))))
+            for p in products]
 
 
 def house_defaults() -> dict[str, str]:

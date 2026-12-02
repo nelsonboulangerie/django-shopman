@@ -260,6 +260,7 @@ def test_the_nice_templates_are_the_approved_phrases_and_a_broken_copy_drops_out
                           "inform_limitation.change_refused", "inform.hours_on", "inform.hours_on_closed",
                           "inform.hours_on_closed_for", "inform.hours_on_closed_only",
                           "inform_limitation.not_on_menu",
+                          "ask_clarification.did_you_mean", "ask_clarification.not_on_menu_offer",
                           *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES, *renamed}
     # O item que o cardápio não tem (teste ao vivo de 02/12): as palavras do cliente entre aspas.
     assert found["inform_limitation.not_on_menu"].text == "Não temos “{mention}” no cardápio."

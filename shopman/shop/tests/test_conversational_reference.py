@@ -140,3 +140,32 @@ def test_two_products_marked_with_the_same_short_name_cancel_each_other(house):
     Product.objects.filter(sku="BGG").update(metadata={reference.DEFAULT_FOR_KEY: ["baguete"]})
     assert "baget" not in reference.house_defaults()
     assert set(_decide("baguete").options) == {"TRADI", "BGG", "MIB"}
+
+
+def _suggest(mention):
+    found = _port().resolve_reference(CTX, mention, "sess-1")
+    return found.candidates, found.suggestion_kind, found.suggestion
+
+
+def test_asked_by_the_description_is_the_item(house):
+    """Pedido pela descrição É o item (dono, 02/12): sem palavra-chave, a descrição do cadastro diz."""
+    croissant = _product("CRO", "Croissant")
+    croissant.short_description = "Folhado amanteigado, massa laminada"
+    croissant.save()
+    assert _decide("folhado amanteigado").item == "CRO"
+
+
+def test_almost_the_name_suggests_it_by_spelling(house):
+    """Ao vivo, 02/12: "pão champagne" → "Você quis dizer Pain de Campagne?"."""
+    assert _suggest("pão champagne") == ((), "spelling", "CPG")
+    assert _suggest("champagne") == ((), "spelling", "CPG")
+
+
+def test_what_the_house_does_not_have_suggests_one_of_the_same_kind(house):
+    """"folhado de banana" → o folhado da casa (dono, 02/12: UMA alternativa da mesma função)."""
+    assert _suggest("folhado de banana") == ((), "alternative", "CHA")
+
+
+def test_nothing_alike_suggests_nothing(house):
+    assert _suggest("zepelim") == ((), None, None)
+    assert _suggest("pão de banana") == ((), None, None)  # "pão" é gênero, não espécie
