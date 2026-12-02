@@ -1,8 +1,8 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
-> **Status: 📐 plano, sem código; decisões 1 a 21, o teto de metas, os nomes de P-11 e P-12, a data
-> da virada do horário (15/12/2026) e os números das quatro diretrizes RESPONDIDOS em 02/12/2026
-> (§11); com o dono só o nome novo de "narrativa ≠ economia".** O rascunho v1 da Constituição da casa,
+> **Status: 📐 plano, sem código; decisões 1 a 21, o limite de metas, os nomes de P-11, P-12 e M-06,
+> a data da virada do horário (15/12/2026) e os números das quatro diretrizes RESPONDIDOS em
+> 02/12/2026 (§11); nenhuma decisão de desenho em aberto.** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
 > com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
@@ -91,7 +91,7 @@ toca `packages/`.
 | **Deming** (ponto 11) e **lei de Goodhart** | Meta numérica imposta sem meio vira número fabricado; indicador que vira alvo perde a informação. | Toda meta nasce com medidas (o "como"); a meta individual só sobre o que a pessoa controla; nada de ranking (§8). |
 | **O topo do hoshin** ("true north", visão e valores) | As diretrizes da alta direção não nascem soltas: derivam da direção de longo prazo e dos valores da casa, que mudam pouco. | O andar de cima, a Constituição (§4.4). |
 | **Regras da casa como constituição** (v2 da Concierge, §9.1, e o perfil de implantação, §5.8) | Tabela declarativa e versionada; cada regra com identificador, gatilho, efeito e exemplos que são testes. Regra de segurança não se edita em painel: muda por revisão e teste. Linha do perfil tem dono, data e estado (proposta, em validação, aprovada). | A forma da cláusula e o caminho pelo qual a Concierge a obedece, sem prosa no meio do turno. |
-| **Conselho Estratégico** (Notion, v0.5; o método inteiro) | Princípio reitor com testes e modos de falha; a **necessidade** como objeto da decisão; **a calibração se declara ANTES**; filtros em ordem estrita; passos curtos com métrica de corte antes; Rito de Saída; Cláusula do Fato Novo; narrativa ≠ economia; capacidade agregada; "toda avaliação deve ser capaz de dizer não". | A forma inteira da Constituição da casa (seção 4.4): três títulos, o mapa, a jurisprudência, a Anaïs adversarial. |
+| **Conselho Estratégico** (Notion, v0.5; o método inteiro) | Princípio reitor com testes e modos de falha; a **necessidade** como objeto da decisão; **a calibração se declara ANTES**; filtros em ordem estrita; passos curtos com métrica de corte antes; Rito de Saída; Cláusula do Fato Novo; o Filtro 7 (hoje o Investimento de marca a fundo perdido); capacidade agregada; "toda avaliação deve ser capaz de dizer não". | A forma inteira da Constituição da casa (seção 4.4): três títulos, o mapa, a jurisprudência, a Anaïs adversarial. |
 
 **A distinção central se confirma.** Diretriz de **manter** (Folhado infinito, Sal da terra: um
 padrão contínuo, sem prazo) é o que o lean chama de gestão diária e o OKR chama de métrica de
@@ -165,7 +165,7 @@ campo em `packages/`). É dado de loja editado no Admin/Unfold, não `settings` 
 | `baseline_value`, `baseline_note` | decimal, texto | A linha de base **medida e gravada antes**, com a janela e a fonte. |
 | `calibration` | JSON | A calibração declarada antes de ativar (seção 4.4.3): linha de base, meta, janela e, na de melhorar, a métrica de corte dos passos curtos. Congelada ao ativar. |
 | `measures` | JSON | As medidas: `[{"ref", "text", "area", "load_minutes_day"}]`. A que tem número vira filha; a carga estimada entra na soma por área (capacidade agregada, seção 4.4.4). |
-| `brand_decision`, `brand_cap` | booleano, JSON | Narrativa ≠ economia: a diretriz justificada por marca e não por retorno é rotulada e tem teto próprio (horas ou dinheiro; dinheiro só o dono vê). |
+| `brand_investment`, `brand_limit` | booleano, JSON | Investimento de marca a fundo perdido: a diretriz que vale pela marca, e não se paga, é declarada assim e tem limite próprio (horas e dinheiro; dinheiro só o dono vê). |
 | `exit` | JSON | O Rito de Saída (seção 4.4.5): data, o que acontece com cada medida, quem é avisado, a sucessora. Exigido para passar a `ending`. |
 | `verdict` | FK `HouseVerdict` | A decisão do dono que a ativou, recusou ou encerrou, com a razão dominante e a calibração (seção 4.4.6). |
 | `nudge` | JSON | A medida que o sistema executa sozinho: o aviso ao operador (§6). |
@@ -175,7 +175,7 @@ campo em `packages/`). É dado de loja editado no Admin/Unfold, não `settings` 
 | `review_every_days`, `last_reviewed_at` | inteiro, data | O ritmo do PDCA (padrão sete dias). |
 | `decided_by`, `decided_at` | FK `User`, data | Quem ativou ou recusou, e quando. |
 
-Chaves novas de JSON (`window`, `indicator`, `calibration`, `measures`, `brand_cap`, `nudge`,
+Chaves novas de JSON (`window`, `indicator`, `calibration`, `measures`, `brand_limit`, `nudge`,
 `exit`, `evidence`, e as de `HouseVerdict` e `HouseClause`) entram antes em
 `docs/reference/data-schemas.md` (regra 6.3).
 
@@ -265,7 +265,7 @@ mas a forma como foi feito, o que considera, é absolutamente enriquecedor e mer
 discussão desde já." Fontes lidas por inteiro (Notion): *Conselho Estratégico, Parâmetros de
 Decisão* (v0.5, de 24/07, com vereditos até 10/10/2026) e as vizinhas em Planejamento
 Estratégico: a própria página (missão, crenças, públicos), *Kissaten & a Casa de Chás* (as leis
-da Identidade discreta), *Reestruturação, Mapa de Decisões* e *Identidade Sonora*. O que segue é o método
+de Apenas ser, sem anunciar que é), *Reestruturação, Mapa de Decisões* e *Identidade Sonora*. O que segue é o método
 traduzido para dado; o conteúdo entra como carga inicial, cláusula a cláusula (decisão 8).
 
 #### 4.4.1 Três títulos, como uma constituição de verdade
@@ -279,7 +279,7 @@ dizendo o que ficou, o que mudou, o que caiu e por quê.
 
 | Título | O que é | De onde vem a carga inicial | Muda como |
 |---|---|---|---|
-| **I. Princípio e identidade** (o que a casa é) | O princípio reitor e a identidade, com os testes que os tornam capazes de reprovar. | Conselho (princípio reitor, a cláusula da despensa natural); Planejamento (missão, crenças, públicos); Kissaten (Identidade discreta, Bússola). | Raramente, por versão nova. |
+| **I. Princípio e identidade** (o que a casa é) | O princípio reitor e a identidade, com os testes que os tornam capazes de reprovar. | Conselho (princípio reitor, a cláusula da despensa natural); Planejamento (missão, crenças, públicos); Kissaten (Apenas ser, sem anunciar que é, Bússola). | Raramente, por versão nova. |
 | **II. Método** (como a casa decide) | O objeto da decisão, a calibração, os filtros em ordem, as regras de entrada e de saída, as referências aceitas e as rejeitadas. | Conselho (Mapa de Necessidades, calibração, os sete filtros, mecanismos, Fato Novo, Rito de Saída). | Por versão nova, quando um filtro muda de **substância**. |
 | **III. Jurisprudência** (o que a casa já decidiu) | Os vereditos, que são precedentes: veredito, razão dominante, calibração usada, condições, o que o reverteria. | Os vereditos do Conselho (moagem, equipamentos, Coffee Cola, fila de espera, servidor local e os demais). | Cresce a cada decisão; um veredito só se revisa por fato novo. |
 
@@ -301,11 +301,11 @@ vereditos, não de cláusulas, e cada veredito cita as cláusulas que aplicou.
 - **A identidade**: *Bom, Bonito e Justo; sem pressa e sem culpa*; Shinise e shokunin ("rosto
   discreto, voz orgulhosa"); a casa franco-nipo-brasileira, com a tríade França (o refinamento),
   Japão (a contenção) e Alsácia (o calor).
-- **A Identidade discreta** ("rosto discreto, voz orgulhosa"), com as três leis: a influência
+- **Apenas ser, sem anunciar que é**, com as três leis: a influência
   japonesa e francesa aparece no método, nunca no estereótipo de ingrediente; a casa não entra em moda no auge; e **"apenas ser, não falar que se é"** (o
   posicionamento é bússola interna, nunca slogan). A terceira lei vale para a copy, o Storefront
   e a Concierge.
-- **Comida de verdade, sem neura**, com a **cláusula anti-fitness**: o teste é a despensa, não o
+- **Comida de verdade, com prazer**, com a **cláusula anti-fitness**: o teste é a despensa, não o
   nome do processo (ingrediente de cozinha passa; aditivo que só existe em fábrica reprova), e a
   casa nunca faz "versão fit", "proteica" ou "zero".
 - **Os públicos**: o primário, e os **descrentes**, que não são o público da casa (vítimas do FAST e
@@ -379,15 +379,16 @@ No sistema, isso vira três regras de construção:
 #### 4.4.4 Os filtros, em ordem estrita
 
 O Título II traz os filtros como cláusulas `decision_criterion`, com `order`, na forma que o dono
-aprovou em 02/12 (decisões 14, 15 e 16; rascunho M-05 e M-06): **seis filtros e um rótulo**.
+aprovou em 02/12 (decisões 14, 15 e 16; rascunho M-05 e M-06): **seis filtros**.
 (1) aderência ao Princípio, como gradiente, julgada pela execução e nunca pelo rótulo ("isso ainda
 faz sentido em 2040?"); (2) gargalo correto; (3) fazer ou comprar ("o mercado falha ou eu só
 quero fazer?"); (4) operação humana, com a equipe real e o **Prazer de fazer aos 80**
 (sustentável por décadas: prazer e peso para o mestre); (5) disciplina financeira, com os
 limiares (dívida até 1× o faturamento mensal; serviço da dívida até 15% da margem operacional,
 acima de 30% é cativo do credor; crescer por densidade, não por metragem); (6) ponto único de
-falha e conformidade. O antigo sétimo filtro (narrativa ≠ economia) virou **rótulo**: a decisão
-de marca passa no filtro 5 pelo teto, não pelo retorno.
+falha e conformidade. O antigo sétimo filtro deixou de ser filtro: no filtro 5, a ideia passa se
+**se paga**, ou se é **investimento de marca a fundo perdido**, declarado assim e com limite de
+dinheiro e de horas. Passou do limite, volta ao dono.
 
 **Reprovou em um, para ali**: nota alta num filtro posterior não compensa a reprovação anterior. E
 a ordem completa de uma proposta é: primeiro o **mapa** (que necessidade serve; Teste da
@@ -401,22 +402,23 @@ demais são julgamento: quem os aplica é a análise da Anaïs, e a conferência
 (respondeu filtro por filtro, na ordem, parou no primeiro que reprovou, citou o número do quadro
 que sustenta cada resposta).
 
-**Narrativa ≠ economia (Filtro 7) vira campo.** Uma diretriz justificada por marca e não por
-retorno é permitida, mas **rotulada** (`Guideline.brand_decision`) e com **teto próprio**
-(`brand_cap`: horas ou dinheiro; o teto em dinheiro é só do dono, decisão 6). "Autoengano é o
+**O Investimento de marca a fundo perdido vira campo** (o antigo Filtro 7; nome do dono, 02/12).
+Uma diretriz que vale pela marca e não se paga é permitida, mas **declarada assim**
+(`Guideline.brand_investment`) e com **limite próprio** (`brand_limit`: horas e dinheiro; o
+limite em dinheiro é só do dono, decisão 6). Passou do limite, volta ao dono. "Autoengano é o
 inimigo." Precedentes: Identidade Sonora (receita orçada em R$ 0) e o corte das bebidas prontas
-(rotulado como decisão de marca, porque R$ 10 mil por ano não paga a decisão; a coerência com
-Comida de verdade paga). Aprovado pelo dono em 02/12 (decisão 15): rótulo, não filtro. O nome
-"narrativa ≠ economia" muda quando ele escolher o novo (proposta com ele).
+(declarado assim, porque R$ 10 mil por ano não paga a decisão; a coerência com Comida de verdade
+paga). Aprovado pelo dono em 02/12 (decisão 15): não é filtro, é a segunda forma de passar no
+filtro financeiro.
 
 **Restrição de capacidade agregada.** O Conselho a acrescentou em 17/07 porque "nada auditava a
 carga agregada sobre a equipe": o mapa é aprovado como sistema, e a soma das respostas ativas tem
 de caber na equipe real. Vale igual para o conjunto das diretrizes vigentes. Cada medida declara a
 carga estimada (`measures[].load_minutes_day`, por área); a tela de ativação mostra a soma por área
-contra a capacidade declarada; e a Constituição da casa traz uma cláusula tipada com o teto de
+contra a capacidade declarada; e a Constituição da casa traz uma cláusula tipada com o limite de
 metas de **melhorar** ativas ao mesmo tempo: **1 por área, no máximo 3 na casa**, a calibração
 inicial que o dono aprovou em 02/12 ("avaliar depois"), revista na primeira releitura trimestral.
-Passar do teto exige encerrar outra ou rotular a exceção. Os minutos são estimativa até existir a
+Passar do limite exige encerrar outra ou declarar a exceção. Os minutos são estimativa até existir a
 tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela diz "estimado". A
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
 sem multiplicar carga.
@@ -475,7 +477,7 @@ registra a **tensão** (`tensions`), e o dono escolhe uma de quatro saídas.
 1. **Versão nova**, se a cláusula é comum: a Anaïs propõe a redação em rascunho.
 2. **Emenda declarada**, se é pétrea: a Anaïs só aponta a tensão.
 3. **Exceção declarada**: a cláusula fica intacta, e o veredito escreve o limite. A exceção é
-   rotulada como decisão de marca, com teto, e não vale como precedente: a conferência recusa
+   declarada investimento de marca a fundo perdido, com limite, e não vale como precedente: a conferência recusa
    proposta que a cite para abrir outra.
 4. **Ajuste do caso**: muda a execução, ou o item sai pelo Rito.
 
@@ -504,7 +506,7 @@ vira comportamento da Anaïs (seção 9) e uma medida de saúde do próprio mét
 - a seção de revisão mostra quantas propostas a conferência e o dono recusaram. Um método em que
   tudo passa está quebrado, e o número diz isso.
 - vale também para as diretrizes que o **dono** escreve (decisão 13, "Sim, claro."): uma vez, ao
-  ativar, a Anaïs devolve a refutação e o filtro que poderia reprová-la, dentro do teto de custo.
+  ativar, a Anaïs devolve a refutação e o filtro que poderia reprová-la, dentro do limite de custo.
   Não impede a ativação; fica registrada no veredito.
 
 #### 4.4.8 As referências e o que foi rejeitado
@@ -527,7 +529,7 @@ propõe diretriz que dependa de um deles.
 
 | Campo | Para quê |
 |---|---|
-| `ref` | Identificador estável entre versões (`C-SIMPLES`, `C-IDENTIDADE-DISCRETA`, `C-F4-OPERACAO-HUMANA`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
+| `ref` | Identificador estável entre versões (`C-SIMPLES`, `C-APENAS-SER`, `C-F4-OPERACAO-HUMANA`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
 | `title_part` | `principle` (Título I) \| `method` (Título II). A jurisprudência mora no `HouseVerdict`. |
 | `kind` | `value` (valor que direciona) e `major_objective` (objetivo maior, de longo prazo), no Princípio · `decision_criterion` (critério de decisão, como os filtros), no Método. |
 | `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. Há pétreas nas duas partes (no Método: dizer não, calibração antes, Fato Novo, o que a casa recusa). |
@@ -536,7 +538,7 @@ propõe diretriz que dependa de um deles.
 | `tests`, `failure_modes` | Os testes que a fazem dizer não, e os modos de falha dos dois lados (o simplório e o barroco). |
 | `applies_to` | Onde vale: domínios (`catalog`, `production`, `sales`, `service`, `people`, `finance`, `brand`) e, quando estreita, as superfícies do `surfaces/registry.json` e a Concierge. Vazio é a casa inteira. |
 | `examples` | Exemplos que são testes, como na v2 §9.1: casos que a cumprem e casos que a violam. |
-| `typed_rule` | Opcional: a tradução para uma regra que o código confere (uma precondição, um teto, uma proibição), com o seu teste. Só cláusula com `typed_rule` barra algo automaticamente. |
+| `typed_rule` | Opcional: a tradução para uma regra que o código confere (uma precondição, um limite, uma proibição), com o seu teste. Só cláusula com `typed_rule` barra algo automaticamente. |
 | `order` | A ordem de leitura e de aplicação (a dos filtros é estrita). |
 
 **Manutenção**, pela regra do próprio Conselho ("versão incrementa quando um filtro muda de
@@ -579,7 +581,7 @@ condições de um veredito do Conselho.
    e grava em `house_rules_ref` a versão da Constituição da casa. Cláusula sem tradução tipada não
    vale para a Concierge e aparece como "sem efeito na Concierge", nunca como texto enviado ao
    modelo: a cláusula pétrea 2 ("a língua só nas bordas") e a 7 ("o modelo não redige") proíbem
-   esse atalho. A terceira lei da Identidade discreta é a candidata natural (uma lista de declarações que a
+   esse atalho. A terceira lei de Apenas ser, sem anunciar que é (P-11) é a candidata natural (uma lista de declarações que a
    Concierge nunca faz sobre a casa). Isso entra depois da reconstrução da Concierge
    (`CONCIERGE-RECONSTRUCAO-PLANO.md`), não antes.
 4. **Outras superfícies** leem a cláusula pelo mesmo `applies_to` quando houver consumidor real
@@ -651,7 +653,7 @@ O que fica fora deste plano, e com quem:
 | Coleções do offerman | `folhados`, `salgados` (taxonomia do Cardápio 2027, no seed). | Recorte de produto | Coleção `almoco` não existe. Conferir no alpha que as coleções reais são as do seed. Folhado salgado está nas duas, de propósito. |
 | "Ontem" | Não é um campo: é a linha de **lote** do dia anterior, com desconto, só no balcão (`shop/policies/promise_expiry_margin.py`, `services/cart.py`). | Tesouro esquecido | Uma rota é um canal novo (config, sem código) e depende do parecer fiscal. A métrica `leftover` já existe. |
 | `OperatorAlert` | O bus de avisos com reconhecimento, por audiência. O tipo `stock_low` ("Estoque baixo", público Produção) **existe e nada o emite hoje** (conferido). | O aviso "restam 3, asse 6" | O emissor (§6). |
-| `AiInvocation`, `AiSpendDay`, `ai_governor` | Toda chamada de IA medida; teto por dia na loja e **por função** (`Shop.ai_limits["purposes"]`); 80% avisa, 100% para. | Trava de custo da Anaïs | Um propósito novo `strategy` em `shopman/shop/ai.py::PURPOSES`. |
+| `AiInvocation`, `AiSpendDay`, `ai_governor` | Toda chamada de IA medida; limite por dia na loja e **por função** (`Shop.ai_limits["purposes"]`); 80% avisa, 100% para. | Trava de custo da Anaïs | Um propósito novo `strategy` em `shopman/shop/ai.py::PURPOSES`. |
 | `BIScenarioReport` | "O B.I. propõe, versionado; nunca executa": guarda o que a IA viu (com hash), o que devolveu, quem pediu, com que modelo. | A rodada da Anaïs | Um foco novo (`guidelines`) em vez de um pipeline novo. |
 
 ## 6. Onde a diretriz aparece
@@ -796,8 +798,9 @@ seria para apenas para redigir... seria sobretudo para analisar").
    ordem**, parando no primeiro que reprova, quando a proposta pede investimento ou tempo
    relevante; (c) a **refutação**: o argumento mais forte contra a própria proposta e o que a
    falsificaria, escrito antes do argumento a favor (crítica antes de elogio); (d) os
-   **precedentes** considerados, marcados ⚖️ (já tem veredito) ou 🆕 (fato novo); (e) o rótulo
-   **decisão de marca**, com teto, quando é narrativa e não economia; (f) a carga estimada de cada
+   **precedentes** considerados, marcados ⚖️ (já tem veredito) ou 🆕 (fato novo); (e) a declaração de
+   **investimento de marca a fundo perdido**, com limite, quando a proposta vale pela marca e não
+   se paga; (f) a carga estimada de cada
    medida. Zero proposta é resposta válida.
 3. **A conferência (determinística).** Toda proposta passa por estes portões antes de chegar ao
    dono, no espírito da "resposta com prova" da v2 §4.6: (a) todo número citado aponta para um id
@@ -807,7 +810,7 @@ seria para apenas para redigir... seria sobretudo para analisar").
    necessidade do mapa e traz a refutação; (e) os filtros foram respondidos na ordem e pararam no
    primeiro que reprovou; (f) **Cláusula do Fato Novo**: proposta que casa com um veredito
    `rejected` ou `parked` (mesma necessidade, recorte e indicador) só passa com `new_fact`; (g) a
-   soma da carga das diretrizes ativas mais a proposta cabe no teto por área, ou a proposta diz
+   soma da carga das diretrizes ativas mais a proposta cabe no limite por área, ou a proposta diz
    qual diretriz sai. Reprovada, a proposta é guardada
    na rodada com o motivo e não aparece como sugestão. Resposta fora do contrato vira rodada
    `failed`, nunca uma diretriz inventada (o padrão do `BIScenarioReport`).
@@ -816,17 +819,17 @@ seria para apenas para redigir... seria sobretudo para analisar").
    primeiro candidato é conferir a proposta contra as cláusulas que **não** têm `typed_rule` ("esta
    proposta contraria C-X?", com probabilidade e confiança), no lugar de mandar a pergunta a um
    segundo LLM. Entra quando um placar provar que acerta e custa menos. Escalar para um modelo mais
-   capaz só por pergunta do dono que peça, com teto próprio.
+   capaz só por pergunta do dono que peça, com limite próprio.
 
 **Trava de custo (o piloto gastou cerca de US$ 1.180 em loop entre 28/10 e 11/11).** Quatro
 travas, todas obrigatórias:
 
-- propósito próprio `strategy` com teto em `Shop.ai_limits["purposes"]` (o freio já para a
-  função no teto e avisa a 80%), dimensionado para **US$ 5 por mês** (decisão 3; valor estimado,
-  a medir na primeira rodada). O freio hoje é por dia: o teto do dia sai do mensal, e a soma do
+- propósito próprio `strategy` com limite em `Shop.ai_limits["purposes"]` (o freio já para a
+  função no limite e avisa a 80%), dimensionado para **US$ 5 por mês** (decisão 3; valor estimado,
+  a medir na primeira rodada). O freio hoje é por dia: o limite do dia sai do mensal, e a soma do
   mês aparece na seção IA do B.I.;
 - **uma rodada por semana**, guardada no banco (se já existe rodada da semana, não roda), mais as
-  perguntas que o dono fizer, cada uma com teto por pergunta;
+  perguntas que o dono fizer, cada uma com limite por pergunta;
 - uma chamada de análise por rodada (o quadro inteiro de uma vez), no máximo três propostas por
   rodada, **sem novo envio automático** quando falha;
 - a mesma evidência (mesmo hash) não paga duas vezes.
@@ -838,9 +841,9 @@ rodada é **estimado pela tabela de preços, não medido**; a primeira rodada me
 30/11/2026, com o Yooga importado até lá. Ela tem de achar, sozinha, os dois sinais da análise
 manual de 02/12: salgados de ago–nov caindo de R$ 136 mil (2025) para R$ 86 mil (2026), e o salão
 das 12h caindo 37% em fev–jun; e propor algo equivalente ao Sal da terra e ao Almoço rápido, com
-esses números na evidência e citando as cláusulas certas, dentro do teto. Se os dois sinais não
+esses números na evidência e citando as cláusulas certas, dentro do limite. Se os dois sinais não
 estão no quadro, o quadro está errado; se estão e a análise não os vê, troca-se a instrução ou o
-modelo, com o mesmo teto, e a comparação fica registrada.
+modelo, com o mesmo limite, e a comparação fica registrada.
 
 ### 9.1 O canal: como o dono conversa com a Anaïs (decisão 21, `DEV-2026-152`)
 
@@ -875,7 +878,7 @@ arredondar tudo." A primeira porta é uma **CLI no Mac dele**, enquanto o desenh
 
 Não há servidor MCP nem CLI de IA no Shopman hoje.
 
-**As portas.** O custo de IA é o mesmo em todas: o teto de US$ 5 por mês da decisão 3, porque a
+**As portas.** O custo de IA é o mesmo em todas: o limite de US$ 5 por mês da decisão 3, porque a
 análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 
 | Porta | O dono usa como | Custo de construir (estimado) | Risco |
@@ -891,8 +894,8 @@ análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 |---|---|---|---|
 | **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
 | **F1** (o menor passo que entrega valor) | `Guideline` + `GuidelineDay` + Admin; as quatro diretrizes cadastradas como dado, com linha de base; leitura diária do que já dá para medir (almoços por dia e R$ de salgados pelo Yooga; o resto declara "sem medição"); filtros de coleção e janela no explorador; tela "Diretrizes" no B.I., só do dono. | O dono vê, todo dia, se as diretrizes andam. | F0. |
-| **F2a** | A Constituição da casa com o método do Conselho: `HouseConstitution` + `HouseClause` (Títulos I e II) + `HouseNeed` (o mapa) + `HouseVerdict` (a jurisprudência) + Admin; carga inicial do Notion (Conselho e vizinhas) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula e o mapa; os vereditos entram como já decididos; `Guideline.clauses` e `Guideline.needs` passam a ser exigidas para ativar; calibração congelada, Rito de Saída e teto de capacidade por área valendo; espelho no Notion atualizado pelo agente, pelo conector. | A Anaïs ganha a instrução macro e o método; as quatro diretrizes passam a dizer a que necessidade e a que cláusula servem. | F1. |
-| **F2b** | A Anaïs, parte estratégica: tipo `strategy_finance`, propósito `strategy` com teto, ferramentas com `backstage.use_strategy_tools`, teste de que nada vaza para o BPO, calibração gravada antes, quadro determinístico, análise e proposta por LLM com o método na ordem (necessidade, filtros, refutação, precedentes), conferência determinística com o Fato Novo, foco `guidelines` no `BIScenarioReport`, propostas como rascunho só para o dono. A primeira porta: o endpoint do backstage e a CLI no Mac do dono, com credencial pessoal revogável (§9.1). Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
+| **F2a** | A Constituição da casa com o método do Conselho: `HouseConstitution` + `HouseClause` (Títulos I e II) + `HouseNeed` (o mapa) + `HouseVerdict` (a jurisprudência) + Admin; carga inicial do Notion (Conselho e vizinhas) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula e o mapa; os vereditos entram como já decididos; `Guideline.clauses` e `Guideline.needs` passam a ser exigidas para ativar; calibração congelada, Rito de Saída e limite de capacidade por área valendo; espelho no Notion atualizado pelo agente, pelo conector. | A Anaïs ganha a instrução macro e o método; as quatro diretrizes passam a dizer a que necessidade e a que cláusula servem. | F1. |
+| **F2b** | A Anaïs, parte estratégica: tipo `strategy_finance`, propósito `strategy` com limite, ferramentas com `backstage.use_strategy_tools`, teste de que nada vaza para o BPO, calibração gravada antes, quadro determinístico, análise e proposta por LLM com o método na ordem (necessidade, filtros, refutação, precedentes), conferência determinística com o Fato Novo, foco `guidelines` no `BIScenarioReport`, propostas como rascunho só para o dono. A primeira porta: o endpoint do backstage e a CLI no Mac do dono, com credencial pessoal revogável (§9.1). Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
 | **F2c** | A porta definitiva: o chat da Anaïs no app do B.I., numa tela só do dono, sobre o mesmo endpoint da CLI; a rodada da semana abre ali pela notificação. A CLI continua valendo. | O dono conversa com ela no celular. | F2b, e o dono dizer que o desenho "arredondou". |
 | **F3** | Com o balcão no Shopman: cartão na Central, aviso "restam 3, asse 6", leitura por `ShelfOutage` e KDS, alarme `guideline_missed`. | A diretriz vira gesto no chão de loja. | Balcão no Shopman. |
 | **F4** | Desdobramento com catchball: a área propõe a filha em rascunho, o dono ativa; meta individual com as travas do §8. | Macro e micro. | F1. |
@@ -910,7 +913,7 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 |---|---|---|---|
 | 1 | Vocabulário | "1 sim": Diretriz (meta + medidas), manter ou melhorar, desdobramento | §3 |
 | 2 | Primeiro passo | "1 já": F0 + F1 agora | §10 |
-| 3 | Ritmo da Anaïs (então "Consultor") | "1": uma rodada por semana sozinho + as perguntas dele, teto de US$ 5 por mês (estimado) | §9 |
+| 3 | Ritmo da Anaïs (então "Consultor") | "1": uma rodada por semana sozinho + as perguntas dele, limite de US$ 5 por mês (estimado) | §9 |
 | 4 | Estratégia que a Anaïs lê | "1 (Notion é espelho, ok! Pode usar de base agora se for util, porque tem mais informações inicialmente, mas no fluxo ideal será o espelho do sistema)" | §4.4, §9 |
 | 5 | Quem vê a meta individual | "2 (gerente da loja vê do pessoal da loja, apenas)" | §8 |
 | 6 | Quem vê as diretrizes de área | "1 (segurança absoluta sobre valores)" | §4.1, §6 |
@@ -919,19 +922,19 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 | 9 | A Anaïs e a Constituição da casa | "1": propõe cláusula nova ou ajuste em rascunho; só o dono aprova | §9 |
 | 10 | Espelho no Notion | "2 já, mas podemos planejar 1 ok": agora o agente atualiza pelo conector; o automático fica para a F6, sem pedir a chave agora | §4.4, §10 |
 | 11 | O Consultor e a Anaïs | "Sim, é a Anaïs! Sutilmente, será uma agente Conselheira Estratégica & Financeira, nessa ordem, com exatamente as atribuições e características que determinamos hoje! O que for útil das conversas antigas de setembro, aproveitamos. Mas, em geral, as decisões de hoje devem se sobrepor." | §3, §9 |
-| 13 | A Anaïs tenta derrubar as diretrizes do dono? | "Sim, claro.": uma vez, ao ativar, dentro do teto | §4.4.7, §9 |
-| Teto | Metas de melhorar ativas ao mesmo tempo | Aceita a recomendação (1 por área, no máximo 3 na casa), "avaliar depois": calibração inicial, revista na primeira releitura trimestral | §4.4.4; rascunho M-07 |
+| 13 | A Anaïs tenta derrubar as diretrizes do dono? | "Sim, claro.": uma vez, ao ativar, dentro do limite | §4.4.7, §9 |
+| Limite | Metas de melhorar ativas ao mesmo tempo | Aceita a recomendação (1 por área, no máximo 3 na casa), "avaliar depois": calibração inicial, revista na primeira releitura trimestral | §4.4.4; rascunho M-07 |
 | 14 | A ordem dos filtros (aderência primeiro) | Sim. E a pergunta dele, que virou o caminho da tensão: "Eventualmente teriam casos que correriam o percurso 'todo' ao ponto de eventualmente sugerir reavaliação de uma clausula superior/anterior?" | §4.4.6; rascunho M-05 e M-20 |
 | 17 | A precificação vira regra | "blz, vamos ver" | rascunho M-14 |
 | 18 | Revisão trimestral com a Anaïs | ok | rascunho M-18 |
 | Pétrea | A pétrea como propriedade (`entrenched`), nas duas partes | "fique a vontade! A hora de modelar bem a coisa toda é agora! Sem dó!!!" | §3, §4.4; rascunho §0 |
-| 19 | Coffee Cola | "pode continuar em regime de exceção, por demanda, sem alterar nada na constituição. Tudo bem?": a Constituição não muda; exceção declarada, rotulada como decisão de marca, com a tensão com a P-12 no veredito | rascunho J-25 e M-20 |
+| 19 | Coffee Cola | "pode continuar em regime de exceção, por demanda, sem alterar nada na constituição. Tudo bem?": a Constituição não muda; exceção declarada como investimento de marca a fundo perdido, com a tensão com a P-12 no veredito | rascunho J-25 e M-20 |
 
 | 12 | Rever veredito pelo próprio dono | Opção 1: registra sem impedir; "revisto sem fato novo" fica visível no histórico | §4.4.6; rascunho M-10 |
-| 15 | O antigo Filtro 7 vira rótulo com teto dentro do filtro financeiro | Opção 1. Filtro é portão que reprova e para a análise; rótulo não para: marca a decisão como de marca, com teto, e a deixa visível nos relatórios | §4.4.4; rascunho M-05 e M-06 |
+| 15 | O antigo Filtro 7 deixa de ser filtro | Opção 1: no filtro financeiro, a ideia passa se se paga, ou se é investimento de marca a fundo perdido, declarado assim e com limite; passou do limite, volta ao dono. Os relatórios a mostram à parte | §4.4.4; rascunho M-05 e M-06 |
 | 16 | O Filtro dos 80 entra no filtro de operação humana | Sim, com o nome **Prazer de fazer aos 80** e a explicação "sustentável por décadas" ("'Sustentável por décadas' ok. 'Prazer de fazer aos 80 anos' também é bom"). O teste é prazer e peso para o mestre; trabalho todo dia, com ajuda, pode passar ("Cabe a maquina de soft serve... Limpa-la pode precisar de mais ajuda, mas se ainda der prazer de fazer e nao for tão pesado, é algo que poderia passar, sim...") | rascunho M-05; o J-19 deixa de citá-lo como razão |
 | 21 | Por onde o dono conversa com a Anaïs | "ótimo. Podemos começar tranquilamente como CLI até arredondar tudo.": primeiro a CLI no Mac dele; o chat no app do B.I. depois, como a porta definitiva | §9.1, §10 (F2b, F2c) |
-| Nomes | P-11 e P-12 | **Identidade discreta** (P-11) e **Comida de verdade, sem neura** (P-12) | rascunho P-11, P-12; §4.4 |
+| Nomes | P-11, P-12 e M-06 | **Apenas ser, sem anunciar que é** (P-11), **Comida de verdade, com prazer** (P-12) e **Investimento de marca a fundo perdido** (M-06) | rascunho P-11, P-12, M-06; §4.4 |
 | Virada | A data do horário novo | "Vamos virar oficialmente dia 15 de dezembro (prazo legal é dia 16)": terça, 15/12/2026, sem condição prévia | §4.3.1 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
@@ -939,9 +942,7 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 
 ### 11.2 Ainda com o dono
 
-| # | Pergunta | Proposta (da coordenação, com ele) |
-|---|---|---|
-| Nome | O nome novo de "narrativa ≠ economia" (o dono: "Outra copy que merece melhorar semanticamente tambem") | "Decisão de marca se declara, com teto". O `ref` M-06 não muda; o texto troca quando ele escolher. |
+Nenhuma decisão de desenho. Seguem com o dono os lotes de aprovação do rascunho v1 (seção 6 dele).
 
 ### 11.3 Números
 
@@ -952,8 +953,8 @@ fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 seman
 50% da venda de comissão, piloto ajustável, depois do contador. O nome do segundo princípio:
 Kaizen-first (seção 4.5).
 
-O teto de metas de melhorar e a data da virada do horário (terça, 15/12/2026, seção 4.3.1) foram
-decididos em 02/12 (seção 11.1). Fora da seção 11.2, não há decisão de desenho em aberto neste
+O limite de metas de melhorar e a data da virada do horário (terça, 15/12/2026, seção 4.3.1) foram
+decididos em 02/12 (seção 11.1). Não há decisão de desenho em aberto neste
 plano.
 
 ## 12. Fontes
@@ -984,7 +985,7 @@ plano.
   regra de manutenção, a cláusula da despensa natural); Diretrizes 2027 (Notion, versão 1, 02/12/2026).
 - Vizinhas em Planejamento Estratégico (Notion, lidas em 02/12/2026): a própria página (missão,
   sistema de crenças, públicos e descrentes); *Kissaten & a Casa de Chás* (a Bússola, as três
-  leis da Identidade discreta, a tríade, o filtro candidato "aos 70 a 80 anos"); *Reestruturação, Mapa
+  leis de Apenas ser, sem anunciar que é, a tríade, o filtro candidato "aos 70 a 80 anos"); *Reestruturação, Mapa
   de Decisões* (sequência obrigatória, ⚖️ × 🆕, dados que destravam decisões); *Identidade
   Sonora* (a Constituição Sonora como base fixa calibrada por álbum).
 - Internas: [v2 do comércio conversacional](../research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md)
