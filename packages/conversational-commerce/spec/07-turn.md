@@ -43,7 +43,9 @@ passo 4, antes dos fatos, o motor lê `commerce_read.resolve_reference` uma vez 
 cada) e decide em `engine.reference`, nesta ordem: um candidato só é ele; vários, o que a conversa já citou
 (na sacola, ou em `dialogue_state.recent_item_refs`); nenhum na conversa, o padrão da casa (linha
 `reference.house_defaults`, `{key: ref}`); senão, `ask_clarification.which` entre eles (até três; mais,
-`ask_clarification.more`). A diferença dita vira o resultado pela sacola da mesma leitura; sem ela, fica
+`ask_clarification.more`). Nenhum candidato não é dúvida de leitura: o catálogo não tem o que foi dito, e o
+`inform_limitation.not_on_menu` diz isso com as palavras do cliente (fato `unmatched.<need_id>`), sem
+perguntar de novo. A diferença dita vira o resultado pela sacola da mesma leitura; sem ela, fica
 `relative`, e a mudança, inelegível. Fonte que falha deixa a necessidade sem item (`reference_failed:<código>`).
 
 ## 2. Tetos e queda sem modelo

@@ -27,6 +27,7 @@ import json
 import logging
 import re
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -611,16 +612,25 @@ def fulfillment_fields(reading: Reading, today: date, text: str = "") -> dict:
     return fields
 
 
+#: Por que o último ``build_client`` deste contexto não deu cliente (o freio, o teto, sem conexão): a via de leitura
+#: do turno diz o motivo (``NiceReader.last_path``) sem mudar o que ``build_client`` devolve.
+_NO_CLIENT: ContextVar[str] = ContextVar("concierge_reader_no_client", default="")
+
+
 def build_client():
     """O cliente da rota ``intents`` (freado e medido), ou ``None`` sem conexão utilizável."""
     from shopman.shop import ai
 
+    _NO_CLIENT.set("")
     try:
         # Uma tentativa a mais (bateria paga no ar, 30/11/2026): um timeout isolado do provedor (8,9 s) jogava a
         # leitura na regra local. O SDK só repete o que é passageiro (tempo, conexão, 429, 5xx).
         client, model = ai.anthropic_client(PURPOSE, timeout=READ_TIMEOUT_S, max_retries=READ_RETRIES)
     except ai.AINotConfigured as exc:
-        logger.info("concierge.model_reader.no_client code=%s", getattr(exc, "code", ""))
+        # WARNING, não INFO: sem a IA, a Nice lê pela regra local, que não entende "campagne!" (ao vivo, 02/12).
+        reason = type(exc).__name__  # AIBudgetExceeded, AIDisabled, AINotConfigured
+        logger.warning("concierge.model_reader.no_client reason=%s code=%s", reason, getattr(exc, "code", ""))
+        _NO_CLIENT.set(reason)
         return None, ""
     return client, model
 
@@ -659,6 +669,10 @@ class NiceReader:
         #: O consumo da última chamada à IA (tokens) e o erro verdadeiro dela, para o relatório do ensaio.
         self.last_usage = None
         self.last_error = ""
+        #: Por onde a última leitura passou: ``ia``, ``portao`` ou ``regra_local:<motivo>`` (a queda que antes só
+        #: aparecia no log; o turno grava em ``ConversationMessage.envelope["reader"]``).
+        self.last_path = ""
+        self.last_gate = ""
 
     def capabilities(self) -> Capabilities:
         return Capabilities(port="model", operations=MODEL_OPERATIONS, unsupported=("draft", "score"),
@@ -671,6 +685,7 @@ class NiceReader:
 
         if request.request.data_class == "personal":
             raise PortError("object_forbidden", "dado pessoal não vai ao leitor")
+        self.last_path, self.last_gate = "portao", ""  # os caminhos sem IA abaixo; a IA e a queda sobrescrevem
         text = resolve_text(request.content_ref)
         allowed = tuple(act for act in (request.allowed_acts or ()) if act in DESCRIPTIONS) or ("unknown",)
         from .ports import shared_location_of
@@ -683,6 +698,7 @@ class NiceReader:
         expected = set(context.expected_acts) if context is not None else set()
         pending = context.pending if context is not None else None
         gated = self._gate(text) if text else ""
+        self.last_gate = gated  # o que o portão leu, mesmo fora dos atos permitidos (diagnóstico do turno)
         gated = gated if gated in allowed else ""
         # O portão decide sozinho quando a frase sozinha basta: no começo da conversa, num cumprimento ou num
         # agradecimento, ou quando o ato dele responde à pergunta no ar ("sim" à pergunta de sim ou não). Com a
@@ -703,6 +719,7 @@ class NiceReader:
                                        GATE_READER), Consumption(model=GATE_READER, calls=0, cost=NO_PRICE)
         client, model = (self._client, self._model) if self._client is not None else build_client()
         if client is None or not text:
+            self.last_path = f"regra_local:{_NO_CLIENT.get() or 'sem_conexao'}" if text else "regra_local:sem_texto"
             return LocalReader().interpret(ctx, request)
         lines = self._lines_of(conversation)
         redacted = reading_text(conversation, text)
@@ -714,6 +731,7 @@ class NiceReader:
         except Exception as exc:  # rede, cota, chave, freio, tempo: vale a regra local
             logger.warning("concierge.model_reader.read_failed exception_type=%s", type(exc).__name__)
             self.last_error = f"{type(exc).__name__}: {exc}"[:300]
+            self.last_path = f"regra_local:{type(exc).__name__}"
             record_read(ok=False)
             return LocalReader().interpret(ctx, request)
         record_read(ok=True)
@@ -727,7 +745,9 @@ class NiceReader:
         except (ValueError, json.JSONDecodeError) as exc:
             logger.warning("concierge.model_reader.unreadable reason=%s", str(exc)[:40])
             self.last_error = f"resposta ilegível: {exc}"[:300]
+            self.last_path = "regra_local:resposta_ilegivel"
             return LocalReader().interpret(ctx, request)
+        self.last_path = "ia"
         logger.info("concierge.model_reader.read acts=%s ms=%d", ",".join(r.act for r in readings),
                     (time.perf_counter() - started) * 1000)
         today = self._today or _store_today()

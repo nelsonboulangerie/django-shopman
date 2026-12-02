@@ -117,6 +117,8 @@ NICE_TEMPLATE_COPY = {
     "inform.hours_on_closed": "CONCIERGE_ENGINE_HOURS_ON_CLOSED",
     "inform.hours_on_closed_for": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR",
     "inform.hours_on_closed_only": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY",
+    # O item dito que o cardápio não tem: diz que não tem, nunca "não entendi" (teste ao vivo de 02/12).
+    "inform_limitation.not_on_menu": "CONCIERGE_ENGINE_NOT_ON_MENU",
     # "Tem X?" (O1, O1b, O1c) e "qual deles?" (O2), aprovados pelo dono em 01/12 (O6, "Aprovo todas"). O indisponível
     # e o fora de venda são as frases dele de 30/11 (``CONCIERGE_ASKED_UNAVAILABLE``, ``CONCIERGE_NOT_FOR_SALE``) nos
     # espaços do motor; "quantas unidades" é a pergunta de hoje da sacola; "Qual deles", a da escolha.
@@ -1272,6 +1274,49 @@ def _bubbles(conversation, inbound) -> list[dict]:
     return [_raw(message) for message in kept]
 
 
+def _reading_record(reader, result) -> dict:
+    """O que o turno leu e decidiu, sem redação: por qual leitor (``ia``, ``portao``, ``regra_local:<motivo>``), o
+    ato do portão do Jev, os atos lidos (com os campos), as leituras alternativas, as quedas do motor, os
+    movimentos escolhidos e os moldes da resposta."""
+    understanding = getattr(result, "understanding", None)
+    reply = getattr(result, "reply", None)
+
+    def field(obj, name):
+        return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+
+    def acts_of(acts) -> list[dict]:
+        return [{"act": field(act, "act"), "fields": dict(field(act, "fields") or {})} for act in acts or ()]
+
+    return {
+        "path": getattr(reader, "last_path", "") or "",
+        "gate": getattr(reader, "last_gate", "") or "",
+        "acts": acts_of(getattr(understanding, "acts", None)),
+        "alternatives": [acts_of(field(alt, "acts")) for alt in getattr(understanding, "alternatives", None) or ()],
+        "fallbacks": list(getattr(result, "fallbacks", ()) or ()),
+        "moves": list(result.chosen_moves) if getattr(result, "decision", None) is not None else [],
+        "templates": list(getattr(reply, "template_ids", ()) or ()),
+    }
+
+
+def _record_reading(inbound, reader, result) -> None:
+    """Grava na entrada o que o turno leu e decidiu (``envelope["reader"]``).
+
+    Ao vivo, 02/12: "campagne!" e "croissant, ainda tem??" saíram "não entendi bem" com a IA lendo "ok", e nada na
+    conversa dizia o que ela leu nem por que o motor perguntou. Diagnóstico: nunca derruba o turno.
+    """
+    from shopman.shop.models import ConversationMessage
+
+    try:
+        record = _reading_record(reader, result)
+        messages = list(inbound) if isinstance(inbound, (list, tuple)) else [inbound]
+        for message in messages:
+            envelope = {**(message.envelope or {}), "reader": record}
+            message.envelope = envelope
+            ConversationMessage.objects.filter(pk=message.pk).update(envelope=envelope)
+    except Exception:  # noqa: BLE001 - o registro é diagnóstico; o turno segue
+        logger.warning("concierge.turn_framework.reading_record_failed", exc_info=True)
+
+
 def run(conversation, inbound, *, channel=None, interrupted=None):
     """O turno da Nice pelo motor (O7, D-045: só o novo), ou ``None`` quando nada chegou ao cliente. Nunca levanta.
 
@@ -1287,6 +1332,7 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
         if live is None:
             return None
         result = live.turn(live.ports.clock.ctx, _bubbles(conversation, inbound), interrupted=interrupted)
+        _record_reading(inbound, live.ports.model, result)
         if result.outcome != "answered" or getattr(result, "exposure", None) is None:
             if any(receipt.status == "success" for receipt in result.receipts):
                 # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o

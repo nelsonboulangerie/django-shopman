@@ -28,6 +28,8 @@ from shopman.shop.models import Conversation
 from shopman.storefront.concierge import model_reader
 from shopman.storefront.concierge.model_reader import NiceReader, resolve_day
 
+#: O ``build_client`` de verdade, antes da troca do conftest (que o deixa sem rede em todo teste da Concierge).
+REAL_BUILD_CLIENT = model_reader.build_client
 CTX = TrustedContext(tenant="nelson-boulangerie", environment="shadow", subject="conversation:1")
 TODAY = date(2026, 11, 23)  # segunda-feira
 WITH_FULFILLMENT = tuple(dict.fromkeys((*ACTS, model_reader.FULFILLMENT_ACT)))
@@ -449,6 +451,29 @@ def test_without_a_connection_the_local_rule_answers(conversation, monkeypatch):
     reader = NiceReader(gate=lambda text: "", today=TODAY)
     understanding, consumption = reader.interpret(CTX, _request("qual o horário de vocês?"))
     assert understanding.reader.name == "concierge-local-rules" and consumption.calls == 0
+
+
+def test_the_brake_that_stops_the_ai_says_why_the_local_rule_read(conversation, monkeypatch):
+    """Ao vivo, 02/12: a queda para a regra local só ia ao log; agora a leitura diz por onde passou."""
+    from shopman.shop import ai, ai_governor
+
+    def braked(*args, **kwargs):
+        raise ai_governor.AIBudgetExceeded("teto do dia")
+
+    monkeypatch.setattr(model_reader, "build_client", REAL_BUILD_CLIENT)  # o conftest troca; aqui vale o real
+    monkeypatch.setattr(ai, "anthropic_client", braked)
+    reader = NiceReader(gate=lambda text: "", today=TODAY)
+    reader.interpret(CTX, _request("campagne!"))
+    assert reader.last_path == "regra_local:AIBudgetExceeded"
+    reader.interpret(CTX, _request("croissant, ainda tem??"))
+    assert reader.last_path.startswith("regra_local:AIBudgetExceeded")
+
+
+def test_the_ai_reading_says_it_came_from_the_ai(conversation, menu):
+    reader = NiceReader(client=FakeAI([{"act": "ask_item", "span": "campagne!", "product": "campagne"}]),
+                        model="deepseek-flash", gate=lambda text: "", today=TODAY)
+    reader.interpret(CTX, _request("campagne!"))
+    assert reader.last_path == "ia"
 
 
 def test_the_text_sent_to_the_ai_is_redacted_and_carries_the_cart(conversation, menu, cart):

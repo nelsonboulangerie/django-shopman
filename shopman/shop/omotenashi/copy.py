@@ -1619,6 +1619,11 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY": {
         WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}.")},
     },
+    # O item dito que o cardápio não tem (teste ao vivo de 02/12: "folhado de maçã" saía "não entendi bem"): as
+    # palavras do cliente entre aspas, como o nome do item nas outras frases.
+    "CONCIERGE_ENGINE_NOT_ON_MENU": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio.")},
+    },
     # O "tem X?" e o "qual deles?" pelo motor (O6), aprovados pelo dono em 01/12 ("Aprovo todas"): o indisponível
     # e o fora de venda são as frases dele de 30/11; o nome entre aspas, sem artigo, e sem motivo.
     "CONCIERGE_ENGINE_ITEM_AVAILABLE": {

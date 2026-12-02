@@ -259,7 +259,10 @@ def test_the_nice_templates_are_the_approved_phrases_and_a_broken_copy_drops_out
     assert set(found) == {"acknowledge.got_it", "acknowledge.thanks", "acknowledge.greeting", "verify_with_staff.promise",
                           "inform_limitation.change_refused", "inform.hours_on", "inform.hours_on_closed",
                           "inform.hours_on_closed_for", "inform.hours_on_closed_only",
+                          "inform_limitation.not_on_menu",
                           *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES, *renamed}
+    # O item que o cardápio não tem (teste ao vivo de 02/12): as palavras do cliente entre aspas.
+    assert found["inform_limitation.not_on_menu"].text == "Não temos “{mention}” no cardápio."
     # A recusa do domínio com motivo: o motivo dele no lugar do "não consigo" aprovado, a mesma oferta da equipe.
     assert found["inform_limitation.change_refused"].text == "{refusal} Quer que eu chame alguém da equipe?"
     # O cancelamento e o acréscimo (O7 (a)): a frase de hoje, com os espaços do motor.
@@ -423,3 +426,23 @@ def test_the_turn_stops_offering_orders_when_the_channel_is_switched_off(shop):
                                       classes=frozenset(ACTION_CLASSES))
     assert not {"commit_order", "change_cart", "grant_discount", "cancel_order"} & set(off.profile.actions)
     assert {"inform", "handoff"} <= set(off.profile.actions)
+
+
+def test_the_inbound_records_what_the_turn_read_and_decided(shop):
+    """Ao vivo, 02/12: "campagne!" saiu "não entendi bem" com a IA lendo "ok", e nada dizia o que ela leu."""
+    from types import SimpleNamespace
+
+    _conversation, message = _inbound("campagne!")
+    reader = SimpleNamespace(last_path="ia", last_gate="ask_menu")
+    result = SimpleNamespace(
+        understanding=SimpleNamespace(acts=[SimpleNamespace(act="ask_item", fields={"mention": "campagne"})],
+                                      alternatives=[SimpleNamespace(acts=[SimpleNamespace(act="ask_menu", fields={})])]),
+        fallbacks=("conference:free:disagreement",), decision=None,
+        reply=SimpleNamespace(template_ids=("ask_clarification.more",)))
+    turn_framework._record_reading(message, reader, result)
+    message.refresh_from_db()
+    assert message.envelope["reader"] == {
+        "path": "ia", "gate": "ask_menu", "acts": [{"act": "ask_item", "fields": {"mention": "campagne"}}],
+        "alternatives": [[{"act": "ask_menu", "fields": {}}]], "fallbacks": ["conference:free:disagreement"],
+        "moves": [], "templates": ["ask_clarification.more"]}
+    assert message.envelope["provider"] == "manychat"  # o resto do envelope fica

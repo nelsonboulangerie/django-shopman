@@ -264,6 +264,15 @@ model, at}`: `rules`/`rules_source` como `triage.classify_rules`; `jev` é a int
 acima de 0,5 (vazio se nenhuma); `jev_scores` é `{ref: probabilidade}` das 12; `latency_ms`
 inteiro; `at` ISO 8601. Escrita só pelo ciclo do piloto, lida por `shadow_report`. Não muda a
 decisão; vence com a mensagem (retenção da observação).
+Leitura do turno pelo motor (02/12/2026; `turn_framework._record_reading`): cada mensagem de entrada lida
+ganha `ConversationMessage.envelope["reader"]` = `{path, gate, acts, alternatives, fallbacks, moves,
+templates}`. `path`: `ia` (a IA da rota `intents` leu), `portao` (o Jev ou outro caminho sem IA decidiu) ou
+`regra_local:<motivo>` (a IA não leu e valeu a regra local; motivo = a classe do erro, `AIBudgetExceeded`/
+`AIDisabled` do freio, `resposta_ilegivel`, `sem_conexao`); `gate`: o ato do portão do Jev (vazio sem ele);
+`acts`: `[{act, fields}]` lidos (os campos podem trazer o trecho dito, `mention`); `alternatives`: as
+outras leituras (o portão que discordou); `fallbacks`: as quedas do motor (`conference:*`,
+`reference_failed:*`); `moves` e `templates`: o que o motor escolheu e disse. Escrita só pelo turno vivo;
+diagnóstico, não muda a decisão; vence com a mensagem.
 Régua da Concierge (OBS0310-K, fatia 1 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO.md`;
 `shopman/storefront/concierge/metrics.py`): o PRIMEIRO bloco de resposta de cada turno (`kind=reply`,
 inclusive o aviso de handoff `purpose=handoff_ack`) grava em `ConversationMessage.usage` =

@@ -100,9 +100,17 @@ def test_a_named_variant_wins_over_the_conversation():
     assert world.state.carts["cart-1"] == {MINI: "1", SEEDED: "1"}
 
 
-def test_a_mention_that_is_nothing_in_the_catalog_asks_for_more():
+def test_a_mention_that_is_nothing_in_the_catalog_says_the_house_does_not_have_it():
+    """Não é dúvida de leitura: a porta leu e o catálogo não tem (teste ao vivo de 02/12, "folhado de maçã")."""
     [result] = _talk(_world(), ("do you have zeppelins?", [ask("zeppelins")]))
-    assert result.reply.template_ids == ("ask_clarification.more",)
+    assert result.reply.template_ids == ("inform_limitation.not_on_menu",)
+    assert result.reply.text == "We don't have zeppelins on our menu."
+
+
+def test_the_item_found_is_answered_and_the_one_not_found_is_said_apart():
+    [result] = _talk(_world(), ("mini long loaf and zeppelins?", [ask("mini long loaf"), ask("zeppelins")]))
+    assert "inform_limitation.not_on_menu" in result.reply.template_ids
+    assert "ask_clarification.more" not in result.reply.template_ids
 
 
 def test_one_more_without_a_name_is_the_only_item_in_the_cart():

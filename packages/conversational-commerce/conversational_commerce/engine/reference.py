@@ -37,6 +37,8 @@ HOUSE_DEFAULTS_LINE = "reference.house_defaults"
 CHANGES = ("set", "add", "remove", "remove_all", "swap")
 #: Quantas referências da conversa o motor guarda para o passo 2 (as mais novas ficam).
 RECENT_REFS = 8
+#: O campo da leitura com o trecho que a porta leu e não achou no catálogo ("folhado de maçã").
+UNMATCHED = "unmatched"
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +130,10 @@ def resolve_needs(needs: Sequence[NeedSpec], read: Callable[[str], ReferenceRead
                 if mention:
                     resolution = resolve(found, recent, house_defaults)
                     item, options = resolution.item, resolution.options
+                    if not item and not options:
+                        # A porta leu o trecho e não achou nada no catálogo: não é dúvida de leitura, é item que a
+                        # casa não tem. Guarda-se o que foi dito, para dizer que não tem (``inform_limitation``).
+                        reading[UNMATCHED] = mention
                 elif len(found.cart) == 1:
                     item = found.cart[0].ref  # "mais um", "quero 3" sem nome, e a sacola tem um item só: é dele
             if item:

@@ -843,6 +843,13 @@ class Engine:
         if any(need.act == "ask_order" for need in state.needs):
             self._quote(ctx, state, budget)  # a sacola aberta responde antes dos pedidos (``fact_keys_for``)
         for need in state.needs:
+            mention = state.unmatched(need)
+            if mention is not None:
+                # O que o cliente disse e o catálogo não tem: fato da leitura da porta, para "não temos {item}".
+                state.facts[state.unmatched_key(need.need_id)] = Known(value={"mention": mention},
+                                                                       source="commerce-reference",
+                                                                       observed_at=state.now)
+        for need in state.needs:
             for key in (*state.fact_keys_for(need), *state.option_keys_for(need)):
                 if key in state.facts or key == CART_ELSEWHERE_KEY:
                     continue  # a sacola do outro canal se lê uma vez por turno, em ``_cart_elsewhere``
