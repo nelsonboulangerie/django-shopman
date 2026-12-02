@@ -526,6 +526,15 @@ def _terms_last(specs):
     return [*(spec for spec in specs if spec.move != "present_terms"), *terms]
 
 
+def _question_last(specs):
+    """A pergunta de dúvida ("quis dizer?", "qual deles?", "não temos; temos Y, quer?") fecha a mensagem: o que se
+    respondeu na mesma fala vem antes, e a pergunta é a última coisa que o cliente lê (#3907)."""
+    asks = [spec for spec in specs if spec.move == "ask_clarification"]
+    if not asks or specs[-len(asks):] == asks:
+        return specs
+    return [*(spec for spec in specs if spec.move != "ask_clarification"), *asks]
+
+
 def _notice_in_place(chosen, by_need):
     """O aviso de onde a sacola está vem antes da resposta do turno; depois dela quando o turno é só cortesia ("oi")."""
     notice = [c for c in chosen if by_need[c.need_id].act == CART_NOTICE_ACT]
@@ -1658,8 +1667,8 @@ class Engine:
 
         # Passo 7: dizer e verificar.
         said = _without_settled_limits(state, chosen, by_need)
-        specs = _distinct(_terms_last(_summary_after_conditions(_with_change_receipts(
-            state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said]))))
+        specs = _distinct(_terms_last(_question_last(_summary_after_conditions(_with_change_receipts(
+            state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said])))))
         # O que o cliente copia (o código Pix), em mensagem própria depois da situação do pedido que o informou.
         specs += [part for c in said if c.move == "inform" for part in moves["inform"].copy_parts(state, by_need[c.need_id])]
         reply = None

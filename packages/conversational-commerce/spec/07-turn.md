@@ -45,7 +45,9 @@ cada) e decide em `engine.reference`, nesta ordem: um candidato só é ele; vár
 `reference.house_defaults`, `{key: ref}`); senão, `ask_clarification.which` entre eles (até três; mais,
 `ask_clarification.more`). Nenhum candidato não é dúvida de leitura: o catálogo não tem o que foi dito, e o
 `inform_limitation.not_on_menu` diz isso com as palavras do cliente (fato `unmatched.<need_id>`), sem
-perguntar de novo. A diferença dita vira o resultado pela sacola da mesma leitura; sem ela, fica
+perguntar de novo. Com a sugestão da porta, a pergunta é a confirmação da leitura com o item sugerido
+(`ask_clarification.did_you_mean`, "Você quis dizer X?", ou `ask_clarification.not_on_menu_offer`, "não temos;
+temos X, quer?"): o "sim" aplica o mesmo ato com o item, e o motor nunca troca sozinho. A diferença dita vira o resultado pela sacola da mesma leitura; sem ela, fica
 `relative`, e a mudança, inelegível. Fonte que falha deixa a necessidade sem item (`reference_failed:<código>`).
 
 ## 2. Tetos e queda sem modelo

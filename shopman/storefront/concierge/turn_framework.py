@@ -130,6 +130,9 @@ NICE_TEMPLATE_COPY = {
     "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
     "ask_clarification.which": "CONCIERGE_ENGINE_ASK_WHICH",
     "ask_clarification.which_of_three": "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE",
+    # O item que o cardápio não tem, com a sugestão (dono, 02/12): "quis dizer?" ou "não temos; temos X, quer?".
+    "ask_clarification.did_you_mean": "CONCIERGE_ENGINE_DID_YOU_MEAN",
+    "ask_clarification.not_on_menu_offer": "CONCIERGE_ENGINE_NOT_ON_MENU_OFFER",
     # A alternativa ao indisponível (O8, D-043), linhas 6 e 7 da mesma prévia: UMA, da mesma função, em mãos ou
     # a partir da hora de hoje.
     "recommend.substitute": "CONCIERGE_ENGINE_SUBSTITUTE",

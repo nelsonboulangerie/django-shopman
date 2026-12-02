@@ -86,6 +86,8 @@ def _handled(state, need) -> bool:
 
 
 def propose(state, need):
+    if state.unmatched(need) is not None and state.suggestion(need) is not None:
+        return None  # há sugestão: quem fala é a pergunta por ela (``ask_clarification``), que já diz que não tem
     if state.unmatched(need) is not None:
         # O item dito não está no catálogo: a casa não tem, e diz isso (nunca "não entendi").
         return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE, content={},

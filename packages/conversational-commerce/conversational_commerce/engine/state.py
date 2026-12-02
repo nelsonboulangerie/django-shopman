@@ -212,10 +212,19 @@ class TurnState:
         prefix = "stock" if need.act in ("ask_item", SUBSTITUTE_ACT) else "item"
         return tuple(f"{prefix}.{reading['item']}" for reading in need.readings if reading.get("item"))
 
-    @staticmethod
-    def option_keys_for(need: NeedSpec) -> tuple[str, ...]:
-        """Os fatos das opções da pergunta "qual?": o nome de cada item que o trecho pode ser."""
-        return tuple(f"item.{ref}" for ref in need.options)
+    def option_keys_for(self, need: NeedSpec) -> tuple[str, ...]:
+        """Os fatos das opções da pergunta "qual?": o nome de cada item que o trecho pode ser; ou o do item que a
+        porta sugeriu no lugar do que o catálogo não tem ("Você quis dizer X?")."""
+        suggested = self.suggestion(need)
+        refs = need.options or ((suggested[1],) if suggested else ())
+        return tuple(f"item.{ref}" for ref in refs)
+
+    def suggestion(self, need: NeedSpec) -> tuple[str, str] | None:
+        """A sugestão da porta para o trecho que o catálogo não tem: ``(espécie, item)``, ou ``None``."""
+        if self.unmatched(need) is None:
+            return None
+        return next(((str(r["suggestion"]), str(r["suggested"])) for r in need.readings
+                     if r.get("suggested") and r.get("suggestion")), None)
 
     @staticmethod
     def safety_concern(need: NeedSpec, key: str) -> str | None:

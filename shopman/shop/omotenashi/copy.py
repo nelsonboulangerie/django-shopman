@@ -1644,6 +1644,15 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE": {
         WILDCARD: {WILDCARD: CopyEntry(message="“{name}” não está à venda no momento.")},
     },
+    # O item que o cardápio não tem, com a sugestão da porta (dono, 02/12, "1, claro"): o nome quase igual vira
+    # pergunta; sem nada parecido no nome, UMA alternativa da mesma espécie, e o "sim" responde por ela. O "confere?"
+    # é do dono, 02/12: "mais educada, menos arrogante!".
+    "CONCIERGE_ENGINE_DID_YOU_MEAN": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Você quis dizer “{option_a}”, confere?")},
+    },
+    "CONCIERGE_ENGINE_NOT_ON_MENU_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não temos “{mention}” no cardápio. Temos “{option_a}”. Quer?")},
+    },
     "CONCIERGE_ENGINE_ASK_WHICH": {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}” ou “{option_b}”?")},
     },

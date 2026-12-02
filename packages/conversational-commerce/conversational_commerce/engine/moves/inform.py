@@ -181,9 +181,13 @@ def quantity_item(state) -> str | None:
     """O item de que o agente pergunta "quantos?" neste turno, ou ``None`` (D-046).
 
     Só quando a fala pergunta por UM item, ele está à venda, nada na fala já muda a sacola e o sujeito tem
-    sacola onde pôr: com dois itens, "2" não diria de qual; sem sacola, a resposta não teria efeito.
+    sacola onde pôr: com dois itens, "2" não diria de qual; sem sacola, a resposta não teria efeito. A fala que
+    menciona dois (um deles sem item, que vira "quis dizer?" ou "não temos") também não pergunta quantos: a
+    mensagem faz UMA pergunta só, a última (#3907).
     """
     if state.subject.cart_ref is None or any(need.act == "change_quantity" for need in state.needs):
+        return None
+    if sum(1 for need in state.needs if need.act == "ask_item") != 1:
         return None
     keys = {key for need in state.needs if need.act == "ask_item" for key in state.fact_keys_for(need)}
     if len(keys) != 1:
