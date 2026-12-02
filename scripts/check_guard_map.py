@@ -33,6 +33,7 @@ GUARDS: dict[str, list[str]] = {
     "governanca-docs": [
         "scripts/check_adr_governance.py",
         "scripts/check_docs_governance.py",
+        "scripts/check_business_data_in_docs.py",
         "scripts/check_canonical_docs.py",
         "scripts/check_semantic_docs.py",
         "scripts/check_legal_archive.py",

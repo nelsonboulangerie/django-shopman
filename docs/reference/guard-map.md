@@ -56,6 +56,7 @@ As guardas das cláusulas pétreas (C2, C3, C5, C6, C7, C10, C11 e ADR-025) são
 |---|---|---|
 | ADR: número, status e índice únicos | check_adr_governance.py | make adr-governance |
 | Links vivos, teto histórico, índice de planos | check_docs_governance.py | make docs-governance |
+| Repositório público: faturamento, dívida, comissão e nome de parceiro fora das linhas novas de docs | check_business_data_in_docs.py | make docs-governance |
 | Docs canônicas de go-live acompanham código e tag ADR-015 | check_canonical_docs.py | make canonical-docs |
 | Mapa semântico dos pacotes + referências da Constituição | check_semantic_docs.py | make canonical-docs |
 | Versão legal arquivada é imutável | check_legal_archive.py | make docs-governance |

@@ -142,11 +142,17 @@ jobs:
       # (A12-1) achou o de docs, o teste puro das políticas de promoção e o de
       # descritores de Instância rodando só na máquina de quem lembrava. Todo
       # alvo stdlib-only de `make canonical-docs` mora aqui também.
+      #
+      # O repositório é público: dado de negócio (faturamento, dívida,
+      # comissão, nome de parceiro preso a acordo) não entra nas linhas que o
+      # PR acrescenta em docs (decisão do dono, 02/12/2026).
       - name: Canonical go-live docs have no drift
         run: |
           .venv/bin/python scripts/check_adr_governance.py
           .venv/bin/python scripts/check_docs_governance.py
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_docs_governance.py -q
+          .venv/bin/python scripts/check_business_data_in_docs.py
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_business_data_in_docs.py -q
           .venv/bin/python scripts/check_orchestrator_units.py
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_orchestrator_units.py scripts/tests/test_promotion_minimum_policy.py scripts/tests/test_promotion_eligibility_policy.py -q
           .venv/bin/python scripts/check_instance_descriptors.py
