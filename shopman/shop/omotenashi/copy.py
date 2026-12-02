@@ -1606,6 +1606,19 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL": {
         WILDCARD: {WILDCARD: CopyEntry(message="Fechado agora. Não abrimos {closure}.")},
     },
+    # O dia perguntado ("abrem domingo?"): o expediente daquele dia, do calendário vivo (02/12/2026).
+    "CONCIERGE_ENGINE_HOURS_ON": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Abrimos {day}, das {opens} às {closes}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_ON_CLOSED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}. Abrimos {reopens}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {closed}. Abrimos {reopens}.")},
+    },
+    "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}.")},
+    },
     # O "tem X?" e o "qual deles?" pelo motor (O6), aprovados pelo dono em 01/12 ("Aprovo todas"): o indisponível
     # e o fora de venda são as frases dele de 30/11; o nome entre aspas, sem artigo, e sem motivo.
     "CONCIERGE_ENGINE_ITEM_AVAILABLE": {
@@ -1979,6 +1992,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     # nesse caso não é enviado) e ``{reason}`` saem do sistema.
     "CONCIERGE_ADD_CONFIRM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Acrescento {items} ao {order}? Total novo {total}, saldo a pagar {balance}. Responda sim ou não.")},
+    },
+    # Nada pago ainda: o saldo é o próprio total novo, e a frase não repete o número (coordenação, 02/12/2026).
+    "CONCIERGE_ADD_CONFIRM_TOTAL": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Acrescento {items} ao {order}? Total novo {total}. Responda sim ou não.")},
     },
     "CONCIERGE_ADD_DONE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Pronto, acrescentei {items} ao pedido {order_ref}. {money} 💛")},

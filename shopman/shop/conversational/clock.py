@@ -75,3 +75,47 @@ class ShopmanClock:
                             "next_open": next_open.isoformat() if next_open else None, "closure": closure},
                      source="shop:business_calendar", observed_at=at,
                      valid_until=instant(now + timedelta(seconds=FACT_VALIDITY_SECONDS)))
+
+    def hours_on(self, day: str):
+        """O expediente do dia ``day`` (data ISO) que o cliente perguntou ("abrem domingo?"), do mesmo
+        calendário vivo (``business_calendar``): se abre, das quantas às quantas, e, quando não abre, o
+        fechamento cadastrado que o fecha (o intervalo dele, a partir do dia) e a próxima abertura depois
+        do dia. Fonte que falha: ``Unknown``.
+        """
+        from datetime import date, time, timedelta
+
+        from shopman.shop.services.business_calendar import (
+            calendar_closure_on,
+            current_business_state,
+            is_open_on,
+            selling_hours_for,
+            shop_timezone,
+        )
+
+        try:
+            target = date.fromisoformat(day)
+            opens = is_open_on(target)
+            window = selling_hours_for(target) if opens else None
+            closure = None
+            next_open = None
+            if not opens:
+                closed, label = calendar_closure_on(target)
+                if closed:
+                    end = target
+                    while calendar_closure_on(end + timedelta(days=1))[0]:
+                        end += timedelta(days=1)
+                    closure = {"from": target.isoformat(), "to": end.isoformat(), "label": label}
+                end_of_day = datetime.combine(target, time(23, 59), tzinfo=shop_timezone())
+                next_open = current_business_state(now=end_of_day).next_open_at
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            import logging
+
+            logging.getLogger(__name__).warning("conversational.clock: calendário do dia falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        at = self.now()
+        return Known(value={"date": target.isoformat(), "open": bool(opens),
+                            "opens": window[0].strftime("%H:%M") if window else None,  # hora-ok: contrato HH:MM
+                            "closes": window[1].strftime("%H:%M") if window else None,  # hora-ok: contrato HH:MM
+                            "next_open": next_open.isoformat() if next_open else None, "closure": closure},
+                     source="shop:business_calendar", observed_at=at,
+                     valid_until=instant(datetime.now(UTC) + timedelta(seconds=FACT_VALIDITY_SECONDS)))

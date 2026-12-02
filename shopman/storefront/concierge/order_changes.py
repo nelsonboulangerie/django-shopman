@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from shopman.shop.conversational.commerce_read import OrderChange, order_version
+from shopman.shop.conversational.commerce_read import OrderChange, OrderRefusal, order_version
 
 from .ports import subject_of
 
@@ -21,7 +21,7 @@ class NiceOrderChanges:
     conversation: object
     channel_ref: str = "whatsapp"
 
-    def find(self, ctx, action: str, parameters: dict) -> OrderChange | str:
+    def find(self, ctx, action: str, parameters: dict) -> OrderChange | OrderRefusal | str:
         from . import cancellation, order_addition
 
         conversation = self.conversation
@@ -40,6 +40,9 @@ class NiceOrderChanges:
             additions = [{"sku": parameters.get("item"), "qty": parameters.get("quantity")}]
             outcome = order_addition.propose(conversation, order_ref=order.ref, additions=additions)
             pending = outcome.pending or {}
+            if outcome.code == "refused" and outcome.reason:
+                # O motivo do domínio, como o caminho antigo dizia ("tem um Pix esperando..."): o motor o diz.
+                return OrderRefusal(reason=outcome.reason)
             if outcome.code != "asked" or not pending.get("lines"):
                 return "forbidden"
             return _change(order, pending["lines"], int(pending["total_q"]), balance_q=pending.get("balance_q"),

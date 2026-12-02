@@ -113,6 +113,10 @@ NICE_TEMPLATE_COPY = {
     "inform.hours_closed": "CONCIERGE_ENGINE_HOURS_CLOSED",
     "inform.hours_closed_for": "CONCIERGE_ENGINE_HOURS_CLOSED_FOR",
     "inform.hours_closed_until": "CONCIERGE_ENGINE_HOURS_CLOSED_UNTIL",
+    "inform.hours_on": "CONCIERGE_ENGINE_HOURS_ON",
+    "inform.hours_on_closed": "CONCIERGE_ENGINE_HOURS_ON_CLOSED",
+    "inform.hours_on_closed_for": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR",
+    "inform.hours_on_closed_only": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY",
     # "Tem X?" (O1, O1b, O1c) e "qual deles?" (O2), aprovados pelo dono em 01/12 (O6, "Aprovo todas"). O indisponível
     # e o fora de venda são as frases dele de 30/11 (``CONCIERGE_ASKED_UNAVAILABLE``, ``CONCIERGE_NOT_FOR_SALE``) nos
     # espaços do motor; "quantas unidades" é a pergunta de hoje da sacola; "Qual deles", a da escolha.
@@ -206,6 +210,10 @@ PAYMENT_TEMPLATES = (
     ("present_terms.needs_delivery_time_slot", "CONCIERGE_CLOSE_ASK_SLOT", "{options}", "{delivery_time_slot}"),
     # O "vou verificar" com a equipe (O7): a frase de hoje do WP-05, com o prazo do motor no lugar de ``{when}``.
     ("verify_with_staff.promise", "CONCIERGE_VERIFY_ASKED_LATER", "{when}", "{deadline}"),
+    # A mudança no pedido que o domínio recusou com motivo ("tem um Pix esperando..."): o motivo dele, como o
+    # caminho antigo dizia, no lugar do "não consigo" da limitação aprovada, e a mesma oferta da equipe.
+    ("inform_limitation.change_refused", "CONCIERGE_ENGINE_OFFER_TEAM", "Isso eu não consigo fazer por aqui.",
+     "{refusal}"),
 )
 
 #: As frases de hoje do cancelamento e do acréscimo (O7 (a)), com os espaços do motor no lugar dos de hoje. O "não"
@@ -216,6 +224,8 @@ RENAMED_TEMPLATES = (
     ("cancel_order.done", "CONCIERGE_CANCEL_DONE", {"{order_ref}": "{order}"}),
     ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
     ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
+    ("present_change.amend_order_total", "CONCIERGE_ADD_CONFIRM_TOTAL",
+     {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
     ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}"}),
     # O desconto (R7): só se anuncia, nunca se pergunta (dono, 02/12/2026: "desconto só se comunica").
     ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
@@ -270,6 +280,63 @@ def date_text(value) -> str:
     from .order_closing import day_word
 
     return day_word(date.fromisoformat(str(value)))
+
+
+#: O dia da semana por extenso, com o artigo da frase ("no domingo", "na segunda").
+_WEEKDAY_SPOKEN = ("na segunda", "na terça", "na quarta", "na quinta", "na sexta", "no sábado", "no domingo")
+
+
+def _spoken_day(day) -> str:
+    """O dia do expediente perguntado: "hoje, 2/12", "amanhã, 3/12", "no domingo, 6/12". Sem abreviação, e a data
+    sempre igual (dia/mês sem zero), para a frase dizer as duas partes do mesmo jeito (coordenação, 02/12/2026)."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from shopman.shop.services.business_calendar import shop_timezone
+
+    today = timezone.localtime(timezone=shop_timezone()).date()
+    label = "hoje" if day == today else "amanhã" if day == today + timedelta(days=1) else _WEEKDAY_SPOKEN[day.weekday()]
+    return f"{label}, {day.day}/{day.month}"
+
+
+def weekday_text(value) -> str:
+    """O dia perguntado no expediente: "no domingo, 6/12"."""
+    from datetime import date
+
+    return _spoken_day(date.fromisoformat(str(value)))
+
+
+def reopens_text(value) -> str:
+    """A próxima abertura depois do dia perguntado, do mesmo jeito do dia: "na segunda, 7/12, às 9h"."""
+    from datetime import datetime
+
+    from conversational_commerce.reply import UnresolvedReference
+    from django.utils import timezone
+    from shopman.utils.formatting import format_clock
+
+    from shopman.shop.services.business_calendar import shop_timezone
+
+    if not value:
+        raise UnresolvedReference("reopens")
+    moment = timezone.localtime(datetime.fromisoformat(str(value)), timezone=shop_timezone())
+    return f"{_spoken_day(moment.date())}, às {format_clock(moment.strftime('%H:%M'))}"  # hora-ok: contrato HH:MM
+
+
+def closed_day_text(value) -> str:
+    """O fechamento cadastrado que fecha o dia perguntado: "na quinta, 3/12 (Feriado municipal)", "de 7/12 a 12/12
+    (Férias coletivas)"."""
+    from collections.abc import Mapping
+    from datetime import date
+
+    from conversational_commerce.reply import UnresolvedReference
+
+    if not isinstance(value, Mapping) or not value.get("from") or not value.get("to"):
+        raise UnresolvedReference("closed")
+    starts, ends = date.fromisoformat(str(value["from"])), date.fromisoformat(str(value["to"]))
+    when = _spoken_day(starts) if starts == ends else f"de {starts.day}/{starts.month} a {ends.day}/{ends.month}"
+    label = str(value.get("label") or "").strip()
+    return f"{when} ({label})" if label else when
 
 
 def mode_text(value) -> str:
@@ -688,7 +755,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,
-            "date": date_text,
+            "date": date_text, "day": weekday_text, "reopens": reopens_text, "closed": closed_day_text,
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
             "available_from": clock_text, "money": money_facts_text,
             "mode": mode_text, "window": window_text, "time": time_text,

@@ -30,6 +30,8 @@ SUBSTITUTE_ACT = "offer_substitute"
 #: O fato da sacola do sujeito em outro canal da casa (``commerce_read.cart_elsewhere``, OC-18): ``Known(None)`` sem
 #: sacola lá; ``Known({...})`` com a sacola aberta lá (``turn._cart_elsewhere``).
 CART_ELSEWHERE_KEY = "cart_elsewhere"
+# O expediente de um dia perguntado: ``hours_on.<data ISO>`` (``clock.hours_on``); sem dia, ``hours`` (agora).
+HOURS_ON_PREFIX = "hours_on."
 #: A necessidade que o motor deriva quando a sacola DESTA conversa foi aceita no outro canal: dizer, uma vez, onde
 #: ela está (``turn._cart_elsewhere``). Nunca vem do leitor: não é ato do catálogo de atos.
 CART_NOTICE_ACT = "cart_elsewhere_notice"
@@ -184,7 +186,9 @@ class TurnState:
 
     def fact_keys_for(self, need: NeedSpec) -> tuple[str, ...]:
         if need.act == "ask_hours":
-            return ("hours",)
+            # O dia perguntado ("abrem domingo?") é outro fato: o expediente DAQUELE dia (``clock.hours_on``).
+            asked_day = next((str(r["date"]) for r in need.readings if r.get("date")), "")
+            return (f"{HOURS_ON_PREFIX}{asked_day}",) if asked_day else ("hours",)
         if need.act == "ask_order":
             # Com a sacola aberta, "o que pedi?" é a sacola de agora (ensaio do dono, 21/11/2026: "as 2 baguettes que
             # pedi" trouxe um pedido de 17/11); sem linha nela, os pedidos registrados.

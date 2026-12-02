@@ -124,3 +124,12 @@ def test_a_method_the_channel_does_not_offer_says_so_with_the_options():
     result = turn_engine.turn(CTX, cash.message)
     assert result.reply.template_ids == ("set_payment.not_offered",)
     assert result.text == "We don't take that payment method here. How would you like to pay? pix, card"
+
+
+def test_closing_and_choosing_in_one_message_says_the_payment_first_and_asks_last():
+    # "pode fechar, pago no pix": o combinado do pagamento vem antes dos termos; a pergunta fecha a mensagem.
+    both = _step("close-pix", {"act": "place_order"}, {"act": "choose_payment", "fields": {"method": "pix"}})
+    turn_engine, world = engine(steps=(both,), world=_world())
+    result = turn_engine.turn(CTX, both.message)
+    assert result.reply.template_ids[-1].startswith("present_terms")
+    assert any(t.startswith("set_payment") for t in result.reply.template_ids[:-1])

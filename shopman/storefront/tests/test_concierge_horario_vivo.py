@@ -208,3 +208,45 @@ def test_other_questions_with_hours_words_are_another_subject(shop, monkeypatch,
     assert entry.repeated_operational_question == ""
     monkeypatch.setattr("django.utils.timezone.now", lambda: _at(2, 10))
     assert f"curated-{entry.ref}" in {item.ref for item in build_public_faq(channel_ref="whatsapp", shop=Shop.load())}
+
+
+# ── O dia perguntado ("abrem domingo?") ─────────────────────────────────────────────────────────────────
+# Coordenação, 02/12/2026: "Estamos abertos agora, das 9h às 18h." não diz se abre domingo. O dia perguntado
+# é outro fato do mesmo calendário vivo (``ShopmanClock.hours_on``), com moldes próprios.
+
+
+def _nice_says_on(monkeypatch, when: datetime, day: str) -> tuple[str, str]:
+    """A Nice, no instante ``when``, responde "abrem <day>?": (molde, frase)."""
+    from conversational_commerce.engine.moves.inform import hours_on_template
+
+    monkeypatch.setattr("django.utils.timezone.now", lambda: when)
+    at = instant(when)
+    key = f"hours_on.{day}"
+    fact = ShopmanClock(CTX).hours_on(day)
+    template_id = hours_on_template(fact)
+    templates = turn_framework.nice_templates()
+    slots = templates[template_id].slots
+    composed = compose(specs=[PartSpec("inform", template_id, dict.fromkeys(slots, ("fact", key)))],
+                       templates=templates, evidence=Evidence(now=at, facts={key: fact}),
+                       formatters=turn_framework.nice_formatters(), decision_id="d-1",
+                       record={"id": "rec-1", "tenant": "t", "environment": "test", "trace_id": "trace-1",
+                               "occurred_at": at, "episode_id": "ep-1"},
+                       voice=frozenset(templates))
+    assert composed.text is not None, composed.verification.findings
+    return template_id, composed.text
+
+
+def test_asked_about_sunday_on_a_wednesday_the_shop_says_it_does_not_open_and_when_it_does(shop, monkeypatch):
+    assert _nice_says_on(monkeypatch, _at(2, 10), "2026-12-06") == (
+        "inform.hours_on_closed", "Não abrimos no domingo, 6/12. Abrimos na segunda, 7/12, às 9h.")
+
+
+def test_asked_about_a_working_day_the_shop_says_the_hours_of_that_day(shop, monkeypatch):
+    assert _nice_says_on(monkeypatch, _at(2, 10), "2026-12-04") == (
+        "inform.hours_on", "Abrimos na sexta, 4/12, das 9h às 18h.")
+
+
+def test_asked_about_a_registered_holiday_the_shop_says_why_and_when_it_opens(shop, monkeypatch):
+    _register(shop, HOLIDAY)
+    assert _nice_says_on(monkeypatch, _at(2, 10), "2026-12-03") == (
+        "inform.hours_on_closed_for", "Não abrimos amanhã, 3/12 (Feriado municipal). Abrimos na sexta, 4/12, às 9h.")

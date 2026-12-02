@@ -13,7 +13,7 @@ from conversational_commerce.contracts.common import Fact
 from .common import Capabilities
 from .store import WorkItem
 
-OPERATIONS = ("now", "new_id", "schedule", "cancel", "business_hours")
+OPERATIONS = ("now", "new_id", "schedule", "cancel", "business_hours", "hours_on")
 
 
 @runtime_checkable
@@ -29,3 +29,12 @@ class ClockPort(Protocol):
     def cancel(self, handle: str) -> bool: ...
 
     def business_hours(self, at: str) -> Fact: ...
+
+    def hours_on(self, day: str) -> Fact:
+        """O expediente do dia ``day`` (data ISO) que o cliente perguntou ("abrem domingo?").
+
+        ``{"date", "open", "opens", "closes", "next_open", "closure"}``: se abre nesse dia e das quantas às
+        quantas; quando não abre, a próxima abertura depois dele e o fechamento cadastrado que o fecha
+        (feriado, férias), se é ele. Fonte que falha: ``Unknown``.
+        """
+        ...

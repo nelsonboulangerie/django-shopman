@@ -24,7 +24,7 @@ from typing import Any
 
 from conversational_commerce.catalog.preconditions import PERSONAL_INFORM_RULE, personal_rule_id
 from conversational_commerce.contracts import DeploymentProfile, Producer
-from conversational_commerce.engine.state import ORDER_FACT_KIND
+from conversational_commerce.engine.state import CART_FACT_KIND, ORDER_FACT_KIND
 
 from . import profile_lines
 from .profile_lines import LINES, LineState
@@ -245,6 +245,11 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
     # convidado). Explícito e só para o pedido: endereço e o resto seguem no degrau verificado acima (DEV-2026-137).
     actions[personal_rule_id(ORDER_FACT_KIND)] = {"authority": "A1", "min_identity": {CHANNEL: "transported"},
                                                   "confirmation": False}
+    # A sacola que a própria conversa montou ("o que pedi?"): legível no MESMO degrau em que se monta
+    # (``change_cart``), nunca acima dele. Quem a montou pelo número lê de volta pelo número.
+    actions[personal_rule_id(CART_FACT_KIND)] = {"authority": "A1",
+                                                 "min_identity": dict(_action("change_cart")["min_identity"]),
+                                                 "confirmation": False}
     at = occurred_at or timezone.now().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     tenant = measured["deployment.tenant_environment"]["tenant"]
     return DeploymentProfile(

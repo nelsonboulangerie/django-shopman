@@ -133,3 +133,17 @@ def test_a_second_discount_is_never_offered():
     [result] = _talk(world, "a discount?")
     assert "present_change" not in result.chosen_moves
     assert result.reply.template_ids == ("inform_limitation.offer_team",)
+
+
+def test_a_refusal_with_the_domain_reason_says_that_reason_and_offers_the_team(monkeypatch):
+    """O domínio recusa com motivo ("tem um Pix esperando"): a Nice diz o motivo, não só "não consigo"."""
+    from conversational_commerce.ports import ChangeRefusal
+    from conversational_commerce.testing.fakes.commerce import FakeCommerceRead
+
+    reason = "This order has a payment waiting with the current amount."
+    monkeypatch.setattr(FakeCommerceRead, "quote_change",
+                        lambda self, ctx, action, subject, parameters: ChangeRefusal(action=action, reason=reason))
+    [refused] = _talk(_world(), "add 2 b to my order")
+    assert refused.chosen_moves == ["inform_limitation"]
+    assert refused.reply.template_ids == ("inform_limitation.change_refused",)
+    assert refused.text.startswith(reason)

@@ -44,10 +44,11 @@ ACTOR = "concierge"
 MAX_QTY = 99
 
 CONFIRM_COPY_KEY = "CONCIERGE_ADD_CONFIRM"
+CONFIRM_TOTAL_COPY_KEY = "CONCIERGE_ADD_CONFIRM_TOTAL"
 DONE_COPY_KEY = "CONCIERGE_ADD_DONE"
 REFUSED_NEW_COPY_KEY = "CONCIERGE_ADD_REFUSED_NEW"
 REFUSED_TEAM_COPY_KEY = "CONCIERGE_ADD_REFUSED_TEAM"
-COPY_KEYS = (CONFIRM_COPY_KEY, DONE_COPY_KEY, REFUSED_NEW_COPY_KEY, REFUSED_TEAM_COPY_KEY)
+COPY_KEYS = (CONFIRM_COPY_KEY, CONFIRM_TOTAL_COPY_KEY, DONE_COPY_KEY, REFUSED_NEW_COPY_KEY, REFUSED_TEAM_COPY_KEY)
 
 HISTORY_NOTE = "Itens acrescentados pela Concierge a pedido do cliente"
 
@@ -57,9 +58,9 @@ _REASONS = {
     "marketplace_order": "Esse pedido é do iFood, e item novo nele se pede pelo próprio iFood.",
     "test_order": "Esse pedido é de teste e não recebe itens.",
     "fiscal_authorized": "A nota fiscal desse pedido já foi emitida, e aí não dá mais para acrescentar itens nele.",
+    # A cobrança aberta pela forma que o sistema sabe (``_charge_name``), nunca as duas.
     "open_digital_charge": (
-        "Esse pedido tem um pagamento (Pix ou link) esperando com o valor de agora, "
-        "e aí não dá para mudar o valor dele por aqui."
+        "O {charge} deste pedido já foi gerado com o valor de agora, então não consigo mudar o pedido por aqui."
     ),
     "on_account_total_locked": "Esse pedido está na conta da casa, e o valor dele não muda por aqui.",
     "weight_entry_required": "Esse item é vendido por peso, e só a equipe acrescenta com a etiqueta.",
@@ -94,6 +95,8 @@ class Outcome:
     handoff_reason: str = ""
     #: Os fatos da frase do dinheiro do acréscimo feito (``order_edit.money_facts``): o recibo do motor os leva.
     money: dict = field(default_factory=dict)
+    #: O motivo da recusa, só ele (sem o caminho que se oferece): o que o motor diz ao cliente (``order_changes``).
+    reason: str = ""
 
     @property
     def memo(self) -> dict:
@@ -235,16 +238,27 @@ def _refused(order, additions: list[dict], reason: str, *, order_ref: str = "") 
             ref,
             handoff=True,
             handoff_reason=f"Cliente pediu para {what} ao pedido {ref}: {reason}"[:200],
+            reason=reason,
         )
     return Outcome(
         "refused",
         _copy(REFUSED_NEW_COPY_KEY, reason=reason, items=items),
         ref,
         pending={"kind": "confirm_new", "order_ref": ref, "item": items},
+        reason=reason,
     )
 
 
+def _charge_name(order) -> str:
+    """A cobrança aberta do pedido como o cliente a conhece: "Pix" ou "link de pagamento"."""
+    payment = (order.data or {}).get("payment") or {}
+    method = str(payment.get("method") or "").strip().lower()
+    return "Pix" if method == "pix" and not payment.get("checkout_url") else "link de pagamento"
+
+
 def _reason_for(order, code: str) -> str:
+    if code == "open_digital_charge":
+        return _REASONS[code].format(charge=_charge_name(order))
     if code == "order_not_editable":
         template = _STATUS_REASONS.get(str(order.status))
         if template:
@@ -279,10 +293,13 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
     except Exception:
         logger.warning("concierge.add: timeout resolution failed order=%s", order.ref, exc_info=True)
     try:
-        plan = order_edit.plan(order, lines=_lines(order, entries), source=order_edit.CONCIERGE_SOURCE)
+        # O Pix escolhido, ainda não gerado, segue Pix pelo total novo (coordenação, 02/12/2026).
+        plan = order_edit.plan(order, lines=_lines(order, entries), source=order_edit.CONCIERGE_SOURCE,
+                               keep_payment_method=True)
     except order_edit.EditRefused as exc:
         return _refused(order, entries, _reason_for(order, exc.code))
-    if not _only_adds(plan) or plan.settlement.kind not in {order_edit.SETTLE_COLLECT, order_edit.SETTLE_NONE}:
+    if not _only_adds(plan) or plan.settlement.kind not in {
+            order_edit.SETTLE_COLLECT, order_edit.SETTLE_NONE, order_edit.SETTLE_CHARGE_LATER}:
         return _refused(order, entries, _GENERIC_REASON.format(ref=order.ref))
     missing = _out_of_stock(order, entries)
     if missing:
@@ -302,7 +319,7 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
         "day": _today_iso(),
     }
     text = _copy(
-        CONFIRM_COPY_KEY,
+        CONFIRM_TOTAL_COPY_KEY if plan.balance_after_q == plan.total_q else CONFIRM_COPY_KEY,
         items=items_text(entries),
         order=order_label(order, now=timezone.now()),
         total=_brl(plan.total_q),
@@ -359,7 +376,7 @@ def apply(conversation, pending: dict) -> Outcome:
             # ``order_updated`` diria (total novo, saldo e destino da diferença).
             result = order_edit.edit(
                 order, lines=_lines(order, entries), actor=ACTOR, source=order_edit.CONCIERGE_SOURCE,
-                notify_customer=False,
+                notify_customer=False, keep_payment_method=True,
             )
             ConversationMessage.objects.create(
                 conversation=conversation,

@@ -34,6 +34,8 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixt
 
 pytestmark = pytest.mark.django_db
 
+PIX_OPEN = "O Pix deste pedido já foi gerado com o valor de agora, então não consigo mudar o pedido por aqui."
+
 
 def _port(conversation):  # noqa: F811
     conversation._commercial_authority = True
@@ -174,3 +176,71 @@ def test_the_discount_is_never_announced_after_the_payment_instruction(placed, c
     assert not Coupon.objects.filter(code__startswith="CONCIERGE-").exists()
     assert Order.objects.get(pk=placed.pk).total_q == placed.total_q
     assert not any("o total passa de" in sent for sent in outbox.sent), outbox.sent
+
+
+# ── o roteiro de 02/12: o mesmo item, o motivo da recusa e a sacola no degrau em que se monta ─────────────
+
+
+def test_adding_an_item_the_order_already_has_quotes_one_line_with_the_sum(conversation):  # noqa: F811
+    """"Acrescenta mais 1" do que o pedido já tem: um item só nos termos, com a quantidade e o total somados (o
+    contrato do framework pede um item por referência; antes, a cotação caía e a conversa ia para a equipe)."""
+    from shopman.shop.conversational.commerce_read import OrderChange
+
+    class Changes:
+        def find(self, _ctx, action, parameters):
+            return OrderChange(order_ref="NB-1", mode="pickup", version=1, total_q=3900,
+                               lines=({"sku": "CRO", "qty": 2, "unit_price_q": 1300, "line_total_q": 2600},
+                                      {"sku": "CRO", "qty": "1", "unit_price_q": 1300, "line_total_q": 1300}),
+                               added=({"sku": "CRO", "qty": "1"},), balance_q=1300)
+
+    read = ShopmanCommerceRead(channel_ref="whatsapp", ownership=ConversationOwnership(), order_changes=Changes())
+    trusted = TrustedContext(tenant="t", environment="test", subject=subject_of(conversation.pk))
+    quote = read.quote_change(trusted, "amend_order", trusted.subject, {"item": "CRO", "quantity": "1"})
+    [line] = quote.terms.items
+    assert (line.ref, line.quantity.value, line.unit_price.amount_minor, line.line_total.amount_minor) == (
+        "CRO", "3", 1300, 3900)
+    assert [(added.ref, added.quantity) for added in quote.added] == [("CRO", "1")]
+
+
+def test_adding_to_an_order_with_a_pix_waiting_carries_the_domain_reason(placed, conversation):  # noqa: F811
+    """O pedido com Pix esperando não muda de valor por aqui: a porta devolve o motivo do domínio, não só "não"."""
+    from conversational_commerce.ports import ChangeRefusal
+
+    from shopman.storefront.tests.test_concierge_engine import SKU
+
+    read, trusted = _port(conversation)
+    quote = read.quote_change(trusted, "amend_order", trusted.subject, {"item": SKU, "quantity": "1"})
+    assert quote == ChangeRefusal(action="amend_order", reason=PIX_OPEN)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_she_says_the_domain_reason_when_the_addition_is_refused(placed, conversation, outbox,  # noqa: F811
+                                                                 order_class_on):
+    from shopman.offerman.models import Product
+
+    from shopman.storefront.tests.test_concierge_engine import SKU
+
+    reason = PIX_OPEN  # o Pix do pedido registrado está esperando: a forma que o sistema sabe
+    name = Product.objects.get(sku=SKU).name
+    text = f"acrescenta mais 1 {name}"
+    order_class_on["acts"] = [{"act": "add_to_order", "span": text, "product": name, "qty": 1, "change": "",
+                               "day": "", "mode": "", "time": "", "payment": ""}]
+    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+        _receive(conversation, text, "mud-add-1")
+        service.run_turn(conversation.pk, _binding(conversation).pk)
+    assert outbox.sent[-1] == f"{reason} Quer que eu chame alguém da equipe?", outbox.sent
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_transported_customer_reads_back_the_cart_she_built(ctx, outbox, order_class_on):  # noqa: F811
+    """A sacola que a conversa montou pelo número se lê pelo número ("o que pedi?"), sem subir o degrau."""
+    from shopman.storefront.concierge import turn_framework
+    from shopman.storefront.concierge.profile import ACTION_CLASSES
+
+    _discount_cart(ctx)
+    engine = turn_framework.build_engine(ctx.conversation, environment="shadow", classes=frozenset(ACTION_CLASSES))
+    assert engine.profile.actions["inform.personal.cart"].min_identity == \
+        engine.profile.actions["change_cart"].min_identity
+    _turn(ctx.conversation, order_class_on, "ask_order", "o que pedi?", "sacola-1")
+    assert "Não encontrei pedidos" not in outbox.sent[-1], outbox.sent
+    assert "R$ 51,20" in outbox.sent[-1], outbox.sent

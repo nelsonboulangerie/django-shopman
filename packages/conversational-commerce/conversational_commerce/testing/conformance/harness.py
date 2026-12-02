@@ -433,6 +433,7 @@ def check_clock(port: Any, env: HarnessEnv) -> None:
     handle = port.schedule(first, WorkItem(work_id="harness-timer", kind="harness", payload={}, due_at=first))
     _expect(port.cancel(handle) is True, "cancel não achou o agendamento")
     _expect(isinstance(port.business_hours(first), Known | Unknown), "business_hours não devolve Fact")
+    _expect(isinstance(port.hours_on(first[:10]), Known | Unknown), "hours_on não devolve Fact")
 
 
 def check_outcomes(port: Any, env: HarnessEnv) -> None:

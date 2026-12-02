@@ -95,6 +95,7 @@ from conversational_commerce.policy.advisor import adheres_to_declared_need
 from conversational_commerce.ports import (
     AdjudicateRequest,
     Budget,
+    ChangeRefusal,
     HandoffRequest,
     InterpretRequest,
     ModelRequest,
@@ -143,7 +144,16 @@ from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
 from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
-from .state import CART_ELSEWHERE_KEY, CART_NOTICE_ACT, ORDERS_KEY, SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
+from .state import (
+    CART_ELSEWHERE_KEY,
+    CART_NOTICE_ACT,
+    HOURS_ON_PREFIX,
+    ORDERS_KEY,
+    SUBSTITUTE_ACT,
+    NeedSpec,
+    Subject,
+    TurnState,
+)
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
 LOCAL_READER = Producer(name="local-rules", version="1")
@@ -504,6 +514,18 @@ def _summary_after_conditions(specs):
     return [*specs[:at], *agreed, specs[at], *(spec for spec in after if spec.move not in CONDITION_MOVES)]
 
 
+def _terms_last(specs):
+    """Os termos (e a pergunta deles) fecham a mensagem: o que se combinou no turno vem antes.
+
+    "pode fechar, pago no pix" saía "... Posso registrar?" e só depois "Combinado: Pix." (coordenação, 02/12/2026):
+    a confirmação do pagamento entra antes dos termos, e a pergunta é a última coisa que o cliente lê.
+    """
+    terms = [spec for spec in specs if spec.move == "present_terms"]
+    if not terms or specs[-len(terms):] == terms:
+        return specs
+    return [*(spec for spec in specs if spec.move != "present_terms"), *terms]
+
+
 def _notice_in_place(chosen, by_need):
     """O aviso de onde a sacola está vem antes da resposta do turno; depois dela quando o turno é só cortesia ("oi")."""
     notice = [c for c in chosen if by_need[c.need_id].act == CART_NOTICE_ACT]
@@ -830,6 +852,8 @@ class Engine:
                 try:
                     if key == "hours":
                         state.facts[key] = self.ports.clock.business_hours(state.now)
+                    elif key.startswith(HOURS_ON_PREFIX):
+                        state.facts[key] = self.ports.clock.hours_on(key[len(HOURS_ON_PREFIX):])
                     elif key.startswith("stock."):
                         state.facts[key] = self._availability(ctx, key.split(".", 1)[1], state, budget)
                         state.fact_facets[key] = "promisable"
@@ -1040,6 +1064,11 @@ class Engine:
                 continue
             if isinstance(quote, Unknown):
                 state.facts[key] = quote
+                continue
+            if isinstance(quote, ChangeRefusal):
+                # A recusa com o motivo do domínio: a limitação o diz (``inform_limitation.change_refused``).
+                state.facts[key] = Known(value={"refusal": quote.reason}, source="commerce-quote-change",
+                                         observed_at=state.now)
                 continue
             state.change_quotes[need.need_id] = quote
             names = self._item_names(ctx, state, budget, quote.terms)
@@ -1622,8 +1651,8 @@ class Engine:
 
         # Passo 7: dizer e verificar.
         said = _without_settled_limits(state, chosen, by_need)
-        specs = _distinct(_summary_after_conditions(_with_change_receipts(
-            state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said])))
+        specs = _distinct(_terms_last(_summary_after_conditions(_with_change_receipts(
+            state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said]))))
         # O que o cliente copia (o código Pix), em mensagem própria depois da situação do pedido que o informou.
         specs += [part for c in said if c.move == "inform" for part in moves["inform"].copy_parts(state, by_need[c.need_id])]
         reply = None
