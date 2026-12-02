@@ -2,10 +2,8 @@
 
 Duas metades, sem rede (o Jev é um transporte falso):
 
-1. **O Jev decide.** Com ``triage_with_model`` ligado a intenção é a mais provável do
-   Jev acima do corte (é o único classificador desde o WP-08); o sensível da regra local continua vencendo; falha, chave
-   ausente ou nenhuma intenção acima do corte devolvem a decisão à regra; o texto
-   sai redigido.
+1. **A chave do Jev.** ``triage_with_model`` vem ligada e o Jev é o único classificador;
+   desligada, o Jev fica de fora.
 2. **A sombra.** O ciclo do piloto grava, em cada mensagem nova, a decisão da
    regra e a do Jev, e o relatório conta onde discordam. Nada muda para o cliente.
 """
@@ -46,56 +44,7 @@ class FakeJev:
         )
 
 
-@pytest.fixture
-def jev_on(settings):
-    settings.SHOPMAN_CONCIERGE = {
-        **CONCIERGE_SETTINGS,
-        "triage_with_model": True,
-    }
-
-
-# ── 1. O Jev decide ────────────────────────────────────────────────────
-
-
-def test_jev_decides_the_intent_when_chosen(jev_on):
-    jev = FakeJev({"partnership": 0.93, "hours_delivery": 0.4})
-
-    decision = triage.decide("vocês abrem domingo? queria gravar um vídeo", contender=jev)
-
-    assert (decision.intent, decision.source, decision.destination) == ("partnership", "jev", "other_desk")
-    assert decision.urgency == "can_wait"  # o Jev não dá urgência: vale a da tabela
-
-
-def test_sensitive_from_the_rules_still_wins_over_jev(jev_on):
-    jev = FakeJev({"order": 0.99})
-
-    decision = triage.decide("quero falar com um atendente", contender=jev)
-
-    assert (decision.intent, decision.source, decision.destination) == ("human", "rules", "team")
-
-
-@pytest.mark.parametrize(
-    "jev",
-    [
-        FakeJev(error=RuntimeError("rede caiu")),
-        FakeJev(error=ContenderNotConfigured("sem chave")),
-        FakeJev({"order": 0.3}),  # nenhuma acima do corte
-    ],
-    ids=["falha", "sem-chave", "abaixo-do-corte"],
-)
-def test_without_a_useful_answer_from_jev_the_rules_decide(jev_on, jev):
-    decision = triage.decide("que horas vocês abrem?", contender=jev)
-
-    assert (decision.intent, decision.source) == ("hours_delivery", "rules")
-
-
-def test_the_text_goes_to_jev_redacted(jev_on):
-    jev = FakeJev({"order": 0.9})
-
-    triage.decide("quero 2 pães, meu cpf é 123.456.789-09", contender=jev)
-
-    assert "123.456.789-09" not in jev.texts[0]
-    assert "2 pães" in jev.texts[0]
+# ── 1. A chave do Jev ──────────────────────────────────────────────────
 
 
 def test_the_switch_is_on_by_default_and_jev_is_the_only_classifier():
@@ -109,11 +58,8 @@ def test_the_switch_is_on_by_default_and_jev_is_the_only_classifier():
 
 def test_model_switch_off_keeps_jev_out(settings):
     settings.SHOPMAN_CONCIERGE = {**CONCIERGE_SETTINGS, "triage_with_model": False}
-    jev = FakeJev({"partnership": 0.99})
 
-    decision = triage.decide("que horas vocês abrem?", contender=jev)
-
-    assert decision.source == "rules" and jev.texts == []
+    assert not triage.jev_enabled()
 
 
 # ── 2. A sombra ──────────────────────────────────────────────────────

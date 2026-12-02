@@ -2,14 +2,13 @@
 
 Cada padrão de linguagem novo tem a frase que dispara e a frase parecida que não pode
 disparar. As mesmas frases de reclamação e pedido de pessoa estão nos exemplos da R4
-(``house_rules.py``); aqui elas são medidas uma a uma, junto com o placar do conjunto.
+(``house_rules.py``); aqui elas são medidas uma a uma.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from shopman.storefront.concierge import reply_eval
 from shopman.storefront.concierge.handoff import TEAM_CATEGORIES, classify_handoff_request
 from shopman.storefront.concierge.house_rules import RULES
 from shopman.storefront.concierge.triage import classify_rules
@@ -78,18 +77,3 @@ def test_every_team_phrase_here_is_also_an_r4_example():
     assert {pattern for pattern, *_ in _TEAM} == set(patterns_in_r4)
     assert set(patterns_in_r4.values()) <= lowered
 
-
-def test_the_golden_set_team_is_found_without_the_model():
-    report = reply_eval.run(reply_eval.load_golden(), classifier="rules")
-    sensitive = [r for r in report.results if r.expected["destination"] != "answer"]
-    plain = [r for r in report.results if r.expected["destination"] == "answer"]
-    assert sum(r.destination_ok for r in sensitive) >= 10, f"equipe achada {sum(r.destination_ok for r in sensitive)}/13"
-    assert sum(not r.destination_ok for r in plain) <= 3
-
-
-def test_the_golden_set_team_is_found_by_the_local_parts_reading():
-    report = reply_eval.run_plural(reply_eval.load_golden(), reader="local")
-    sensitive = [r for r in report.results if r.case["expected"]["destination"] != "answer"]
-    plain = [r for r in report.results if r.case["expected"]["destination"] == "answer"]
-    assert sum(r.team_after for r in sensitive) >= 10
-    assert sum(r.team_after for r in plain) <= 4

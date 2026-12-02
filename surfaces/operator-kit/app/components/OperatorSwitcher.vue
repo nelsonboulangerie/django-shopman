@@ -5,8 +5,10 @@
 //      das teclas Alt+N: na Produção, do Planejamento à Qualidade, dono 03/11/2026). A
 //      forma decide a barra de baixo, não reordena nem vira título: "no posto" e
 //      "escritório" são palavras de quem desenha, não de quem opera (dono, 02/11/2026);
-//   2. Outros apps: cada um com a pendência mais urgente (a mesma da Central), e a Central;
+//   2. Outros apps: cada um com a pendência mais urgente (a mesma da tela inicial);
 //   3. Quem opera: o nome, e Trocar ou bloquear.
+// Acima de tudo, o selo do Shopman leva à tela inicial do sistema (a raiz). Ela não é um
+// app entre os outros: é o próprio sistema (dono, 01/12/2026, "a Central é obsoleta").
 // O Suporte entra entre as seções e os outros apps: no celular precisa aparecer sem rolar
 // (prévia de 17/11/2026), e no fim da folha só aparecia rolando a 844 px.
 // Celular e tablet: folha de baixo. Computador: painel da esquerda, ao lado da barra.
@@ -40,7 +42,7 @@ const config = useRuntimeConfig().public as {
 };
 const identity = config.operatorPwa?.identity;
 const hubUrl = config.operatorHubUrl || "";
-const { attrsFor, hrefFor } = useOperatorAppLink();
+const { attrsFor } = useOperatorAppLink();
 
 // O ícone de cada app é o da Central: o PNG que o próprio app publica na origem dele, num
 // quadrado de cantos arredondados; se não carregar, o símbolo Lucide do app no mesmo quadrado,
@@ -74,21 +76,17 @@ const apps = computed(() =>
     .filter((tile) => tile.kind === "launch" && tile.label !== identity?.label)
     .map((tile) => {
       const app = operatorAppForTile(tile.ref);
-      // Na suíte, o caminho do app (`/pdv/`); o ícone segue lido da origem dele.
-      const href = hrefFor(tile.url);
       return {
         ...tile,
         short: app?.shortLabel || tile.label,
         color: app?.color || "var(--ui-primary)",
         iconSrc: brokenIcons.has(tile.ref) ? null : iconUrl(tile.url),
         iconName: app?.symbol || `lucide:${tile.icon}`,
-        href,
-        link: attrsFor(href),
+        link: attrsFor(tile.url),
       };
     }),
 );
-const hubHref = computed(() => hrefFor(hubUrl));
-const hubLink = computed(() => attrsFor(hubHref.value));
+const hubLink = computed(() => attrsFor(hubUrl));
 const hubIconSrc = computed(() => (brokenIcons.has("hub") ? null : iconUrl(hubUrl)));
 
 function go(section: OperatorSection) {
@@ -112,6 +110,26 @@ function go(section: OperatorSection) {
   >
     <template #body>
       <div class="flex flex-col gap-5 pb-2">
+        <NuxtButton
+          v-if="hubUrl"
+          :to="hubUrl"
+          :target="hubLink.target"
+          :rel="hubLink.rel"
+          color="neutral"
+          variant="ghost"
+          class="min-h-12 w-full justify-start gap-3"
+          data-switcher-home
+        >
+          <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg" :style="{ background: OPERATOR_APPS.hub.color, color: OPERATOR_ICON_FOREGROUND }" aria-hidden="true" data-switcher-app-icon>
+            <img v-if="hubIconSrc" :src="hubIconSrc" class="size-10 rounded-lg" alt="" loading="lazy" decoding="async" @error="brokenIcons.add('hub')" />
+            <NuxtIcon v-else :name="OPERATOR_APPS.hub.symbol" class="size-5" />
+          </span>
+          <span class="flex flex-col text-left leading-tight">
+            <span class="font-medium text-highlighted">{{ OPERATOR_APPS.hub.label }}</span>
+            <span class="text-xs text-muted">Tela inicial</span>
+          </span>
+        </NuxtButton>
+
         <section :aria-label="`Seções: ${identity?.label || 'este app'}`">
           <!-- Mais de três: duas colunas, para os outros apps caberem na primeira tela. -->
           <div class="grid gap-1" :class="sections.length > 3 ? 'grid-cols-2' : 'grid-cols-1'">
@@ -148,7 +166,7 @@ function go(section: OperatorSection) {
         <section aria-label="Outros apps">
           <h3 class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Outros apps</h3>
           <p v-if="hubError && !apps.length" class="text-sm text-muted">
-            Não deu para ler os outros apps agora. A Central continua a um toque.
+            Não deu para ler os outros apps agora. A tela inicial continua a um toque.
           </p>
           <p v-else-if="hubStatus === 'pending' && !apps.length" class="text-sm text-muted">Lendo os apps…</p>
           <!-- Uma coluna: a pendência de cada app se lê inteira (em duas, cortava). -->
@@ -156,7 +174,7 @@ function go(section: OperatorSection) {
             <NuxtButton
               v-for="app in apps"
               :key="app.ref"
-              :to="app.href"
+              :to="app.url"
               :target="app.link.target"
               :rel="app.link.rel"
               color="neutral"
@@ -172,25 +190,6 @@ function go(section: OperatorSection) {
                 <span class="font-medium text-highlighted">{{ app.short }}</span>
                 <span v-if="app.status_attention" class="truncate text-xs font-semibold text-warning">{{ app.status_attention }}</span>
                 <span v-else-if="app.status_summary" class="truncate text-xs text-muted">{{ app.status_summary }}</span>
-              </span>
-            </NuxtButton>
-            <NuxtButton
-              v-if="hubUrl"
-              :to="hubHref"
-              :target="hubLink.target"
-              :rel="hubLink.rel"
-              color="neutral"
-              variant="ghost"
-              class="min-h-12 w-full justify-start gap-3"
-              data-switcher-app="hub"
-            >
-              <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg" :style="{ background: OPERATOR_APPS.hub.color, color: OPERATOR_ICON_FOREGROUND }" aria-hidden="true" data-switcher-app-icon>
-                <img v-if="hubIconSrc" :src="hubIconSrc" class="size-10 rounded-lg" alt="" loading="lazy" decoding="async" @error="brokenIcons.add('hub')" />
-                <NuxtIcon v-else :name="OPERATOR_APPS.hub.symbol" class="size-5" />
-              </span>
-              <span class="flex flex-col text-left leading-tight">
-                <span class="font-medium text-highlighted">Central</span>
-                <span class="text-xs text-muted">Todos os apps, a tela inicial</span>
               </span>
             </NuxtButton>
           </div>

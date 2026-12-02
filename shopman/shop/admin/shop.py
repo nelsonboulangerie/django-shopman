@@ -3199,18 +3199,12 @@ _INTEGRATIONS_FIELDSETS = (
         },
     ),
     (
-        "Decisão em sombra da Concierge",
-        {
-            "fields": ("conversational_shadow_enabled", "conversational_shadow_history"),
-        },
-    ),
-    (
         "Concierge pelo motor do framework",
         {
             "fields": ("conversational_live_inform", "conversational_live_handoff", "conversational_live_order"),
             "description": (
-                "Cada classe passa a sair pelo motor do framework conversacional só onde a casa tem a frase "
-                "de hoje; o resto do turno segue como hoje. Desligar \"pedido na conversa\" é o freio da escrita."
+                "O que a Concierge pode fazer, por classe. Com a classe desligada, ela não faz aquilo e chama a "
+                "equipe. Desligar \"pedido na conversa\" é o freio da escrita."
             ),
         },
     ),
@@ -3289,7 +3283,7 @@ _INTEGRATIONS_FIELDSETS = (
                 "defaults_operator_capacity_sustain_minutes",
             ),
             "description": (
-                "Cada app de operação (PDV, Cozinha, Pedidos, Produção, Central, Marketing, "
+                "Cada app de operação (PDV, Cozinha, Pedidos, Produção, Marketing, "
                 "B.I., Compras) mede a memória e a CPU do serviço em que roda e mostra no "
                 "indicador de capacidade do rail. Estes limites decidem quando o indicador "
                 "muda de cor e quando o gestor é avisado. Quem mudou e quando fica no "
@@ -3796,7 +3790,6 @@ class ShopIntegrationsAdmin(_ShopSingletonAdmin):
         "channel_refs_display",
         "marketing_ceremony_display",
         "google_merchant_display",
-        "conversational_shadow_history",
     )
     actions_detail = ("set_google_merchant", "register_google_merchant")
     # Rota de IA parada vira aviso no topo, com o botão que resolve (#2843).
@@ -3805,23 +3798,6 @@ class ShopIntegrationsAdmin(_ShopSingletonAdmin):
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         extra_context = {**(extra_context or {}), "ai_route_warnings": ai_routes.warnings()}
         return super().changeform_view(request, object_id, form_url, extra_context)
-
-    def save_model(self, request, obj, form, change):
-        """Ligar ou desligar a decisão em sombra fica no histórico, com quem fez (#2842)."""
-        shadow_changed = "conversational_shadow_enabled" in form.changed_data
-        super().save_model(request, obj, form, change)
-        if shadow_changed:
-            ai_routes.record_shadow_change(request, obj, obj.conversational_shadow_enabled)
-
-    @admin.display(description="Quem ligou e desligou")
-    def conversational_shadow_history(self, obj):
-        rows = ai_routes.shadow_history(obj) if obj else []
-        if not rows:
-            return "Nenhuma mudança por esta tela ainda."
-        return unfold_component(
-            "unfold/components/table.html",
-            table={"headers": ["Quando", "Quem", "O quê"], "rows": [list(row) for row in rows]},
-        )
 
     @admin.display(description="Conta gravada")
     def google_merchant_display(self, obj):

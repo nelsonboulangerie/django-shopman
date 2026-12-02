@@ -15,6 +15,8 @@ import {
   ifoodWidgetInit,
   ifoodWidgetVisible,
   ifoodWidgetLift,
+  releaseWidgetFocus,
+  stuckWidgetFocus,
   type IFoodWidgetState,
 } from "~/presentation/ifoodWidget";
 import type { IFoodWidgetProjection } from "~/types/ifoodWidget";
@@ -48,12 +50,21 @@ let started: Promise<void> | null = null;
 const LIFT_EVERY_MS = 400;
 function keepAboveTheBase(): void {
   let last = -1;
+  let focusedTicks = 0;
+  const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
   window.setInterval(() => {
     const layer = document.querySelector<HTMLElement>(".embeddables-focus-wrapper");
     if (!layer) return;
     const panelOpen = [...layer.querySelectorAll<HTMLElement>(".click-rect")].some(
       (rect) => rect.offsetHeight > IFOOD_WIDGET_PANEL_MIN_HEIGHT,
     );
+    // No toque o widget nunca vê o `mouseleave` e o iframe de tela cheia ficaria por
+    // cima da lista: solta o foco preso (ver `stuckWidgetFocus`).
+    focusedTicks = touch.matches && layer.classList.contains("focused") ? focusedTicks + 1 : 0;
+    if (stuckWidgetFocus(focusedTicks, panelOpen)) {
+      releaseWidgetFocus(layer);
+      focusedTicks = 0;
+    }
     const lift = ifoodWidgetLift(measureBottomObstruction(), panelOpen);
     if (lift === last) return;
     last = lift;

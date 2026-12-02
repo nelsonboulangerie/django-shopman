@@ -3,13 +3,13 @@
  * "Seu acesso não inclui o PDV": a recusa de app, uma só na suíte.
  *
  * Cada `app.vue` desenhava a sua (beta 05/11, CEN-04, PDV2-15, CEN-11): Produção, B.I.,
- * Compras e Gestor sem nenhum botão, o Marketing só com "Voltar à Central", e três
+ * Compras e Gestor sem nenhum botão, o Marketing só com "Voltar ao Shopman", e três
  * redações diferentes. Num dispositivo instalado (sem barra de endereço) a pessoa ficava
  * presa na tela. Aqui a recusa sempre tem saída:
  *
  * - "Trocar operador": o dispositivo é compartilhado, e quem tem o acesso pode estar
  *   do lado. Trava a tela e sobe a identificação, a mesma do resto da suíte.
- * - "Voltar à Central", quando há Central para onde voltar.
+ * - "Voltar ao Shopman" (a tela inicial do sistema), quando há para onde voltar.
  *
  * O nome do app vem com o artigo da identidade canônica (`app-identity.json`): "as
  * Compras", nunca "o Compras". O convite de instalar fica calado enquanto a recusa
@@ -17,6 +17,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
+import { operatorAppNamed } from "../../appIdentity";
 import { useOperatorAppLink } from "../composables/useOperatorAppLink";
 
 interface ForbiddenIdentity {
@@ -55,10 +56,8 @@ async function switchOperator() {
 }
 
 const hubUrl = config.operatorHubUrl || "";
-const { attrsFor, hrefFor } = useOperatorAppLink();
-// Na suíte, a Central do mesmo hostname (`/central/`), e não o subdomínio dela.
-const hubHref = hrefFor(hubUrl);
-const hubLink = computed(() => attrsFor(hubHref));
+const { attrsFor } = useOperatorAppLink();
+const hubLink = computed(() => attrsFor(hubUrl));
 
 const description = computed(() => {
   const who = operator.value?.name ? `Você entrou como ${operator.value.name}. ` : "";
@@ -78,11 +77,11 @@ const actions = computed(() => [
   ...(hubUrl
     ? [
         {
-          label: "Voltar à Central",
+          label: `Voltar ${operatorAppNamed("hub", "a")}`,
           icon: "i-lucide-layout-grid",
           color: "neutral" as const,
           variant: "outline" as const,
-          href: hubHref,
+          href: hubUrl,
           target: hubLink.value.target,
           rel: hubLink.value.rel,
           "data-forbidden-hub": "",

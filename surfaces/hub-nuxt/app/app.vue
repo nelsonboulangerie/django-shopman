@@ -61,7 +61,7 @@ onMounted(() => {
 
 // Como cada bloco abre depende de a Central estar instalada (janela própria por app)
 // ou ser uma aba comum. A leitura é reativa: instalar com a tela aberta já muda o link.
-const { installed, hrefFor } = useOperatorAppLink();
+const { installed } = useOperatorAppLink();
 const linkContext = computed(() => ({
   installed: mounted.value && installed.value,
   currentOrigin: mounted.value ? window.location.origin : "",
@@ -368,10 +368,16 @@ const footerParts = computed(() =>
                 :detail="`${HUB_REFRESH_LABEL}. ${brandLine}`"
               />
             </template>
-            <!-- A hora em destaque, com o dia embaixo (dono, 01/12/2026: "como no KDS").
-                 Na mesa, na barra do topo; no celular, ao lado da saudação. -->
+            <!-- A hora, com o dia embaixo, à direita (dono, 01/12/2026: "como no KDS"); no
+                 mesmo peso da saudação (dono, 02/12/2026). Na mesa, na barra do topo; no
+                 celular, na linha da saudação. -->
             <template #actions>
-              <OperatorClock with-date :offset-ms="clockOffset" class="max-md:hidden" data-hub-clock />
+              <!-- A hora fica no fluxo e centra na linha da saudação; o dia pende embaixo,
+                   à direita, dentro da barra (64 px). -->
+              <span class="relative inline-flex leading-none max-md:hidden" data-hub-clock>
+                <OperatorClock part="time" :offset-ms="clockOffset" class="font-semibold text-highlighted" />
+                <OperatorClock part="day" :offset-ms="clockOffset" class="absolute top-full right-0 mt-1" />
+              </span>
             </template>
           </OperatorPageHeader>
 
@@ -390,11 +396,23 @@ const footerParts = computed(() =>
               <template v-else>
                 <!-- No celular, a saudação é o título da página (dono, 04/11/2026): o selo da
                      linha do chão diz só "Central". Na mesa ela já é o título do cabeçalho. -->
-                <div class="-mb-2 flex items-end justify-between gap-3 md:hidden">
-                  <h1 class="text-xl font-semibold text-highlighted" data-hub-phone-greeting>
-                    {{ hubGreeting(operatorName) }}
-                  </h1>
-                  <OperatorClock with-date :offset-ms="clockOffset" data-hub-clock-phone />
+                <!-- A saudação e a hora na mesma linha e no mesmo peso, a hora à direita; o dia
+                     por extenso na linha de baixo, à direita, com a largura toda (dono, 02/12/2026). -->
+                <div class="md:hidden" data-hub-phone-head>
+                  <div class="flex items-baseline justify-between gap-3">
+                    <h1 class="text-xl font-semibold text-highlighted" data-hub-phone-greeting>
+                      {{ hubGreeting(operatorName) }}
+                    </h1>
+                    <OperatorClock
+                      part="time"
+                      :offset-ms="clockOffset"
+                      class="shrink-0 text-xl font-semibold text-highlighted"
+                      data-hub-clock-phone
+                    />
+                  </div>
+                  <p class="text-right leading-none" data-hub-clock-phone-day>
+                    <OperatorClock part="day" :offset-ms="clockOffset" />
+                  </p>
                 </div>
                 <!-- Os apps: grade de ícones, duas colunas no celular e mais na mesa, ícone
                      grande na cor do app e o nome embaixo (dono, 04/11/2026: "Simplifique",
@@ -412,10 +430,14 @@ const footerParts = computed(() =>
                   data-hub-today
                 >
                   <span v-for="line in today" :key="line.key" class="inline-flex items-center gap-2" :data-today="line.key">
+                    <!-- Aberto em verde, fechado apagado (dono, 02/12/2026: "uma bolinha
+                         indicando Loja aberta/fechada"), como o caixa. -->
                     <span
-                      v-if="line.tone === 'positive'"
-                      class="size-2 shrink-0 rounded-full bg-success"
+                      v-if="line.tone === 'positive' || line.tone === 'off'"
+                      class="size-2 shrink-0 rounded-full"
+                      :class="line.tone === 'positive' ? 'bg-success' : 'bg-(--ui-text-dimmed)'"
                       aria-hidden="true"
+                      :data-today-dot="line.tone"
                     />
                     {{ line.text }}
                   </span>
@@ -428,9 +450,9 @@ const footerParts = computed(() =>
                   >
                     <li v-for="tile in tiles" :key="tile.ref" data-hub-app-item>
                       <a
-                        :href="hrefFor(tile.url)"
-                        :target="tileLinkAttrs({ ...tile, url: hrefFor(tile.url) }, linkContext).target"
-                        :rel="tileLinkAttrs({ ...tile, url: hrefFor(tile.url) }, linkContext).rel"
+                        :href="tile.url"
+                        :target="tileLinkAttrs(tile, linkContext).target"
+                        :rel="tileLinkAttrs(tile, linkContext).rel"
                         :aria-label="tileAriaLabel(tile)"
                         class="group flex flex-col items-center gap-2.5 rounded-xl px-2 py-3 text-center transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:bg-elevated"
                         data-hub-app-link

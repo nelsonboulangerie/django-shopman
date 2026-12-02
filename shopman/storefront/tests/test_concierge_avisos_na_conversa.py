@@ -3,12 +3,11 @@
 
 O laudo da Etapa II (T4) mediu: o aviso de pedido com o código Pix saía pelo pipeline de
 notificação, fora da transcrição, e a Nice, perguntada "cadê o Pix?", não sabia que o
-cliente já o tinha recebido. Aqui, pela conversa inteira (pedido feito na conversa, aviso
-entregue pela notificação de verdade, turno de consulta):
+cliente já o tinha recebido. Aqui, pelo executor da consulta (``tools.order_status``) sobre um
+pedido feito pelo executor do pedido (``tools.execute("place_order")``):
 
-- X15: o aviso entregue vira nota na conversa, e o turno de consulta a enxerga;
-- nada é reenviado: a leitura não cria aviso nem cobrança;
-- código Pix regenerado não conta o aviso do código velho.
+- código Pix regenerado não conta o aviso do código velho;
+- sem o campo, a consulta sai como sempre.
 """
 
 from __future__ import annotations
@@ -18,38 +17,31 @@ from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
-from shopman.orderman.models import Directive, Order
-from shopman.payman.models import PaymentIntent
+from shopman.orderman.models import Order
 
 from shopman.shop.models import ConversationMessage
 from shopman.shop.services import notification
 from shopman.storefront.concierge import tools
 from shopman.storefront.tests import test_concierge_engine as fixtures
-from shopman.storefront.tests import test_concierge_fechar_pedido as closing
 from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
-    _listed,
     conversation,
     customer,
     surface,
 )
-from shopman.storefront.tests.test_concierge_intents import _act
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-WHERE_IS_PIX = [_act("order_status", "cadê o Pix?")]
 SENT_LINE = "Já te mandei o código Pix por aqui às 14h12."
 
 
 @pytest.fixture
 def shop(conversation, settings, monkeypatch):
     settings.SHOPMAN_CONCIERGE = CONCIERGE_SETTINGS
-    monkeypatch.setattr("shopman.storefront.concierge.intents._model", lambda: "modelo-de-teste")
     monkeypatch.setattr(
         "shopman.storefront.concierge.transport.send_for",
         lambda binding, text: fixtures.SendOutcome("accepted", "accepted", f"test:{binding.subject}:{text[:8]}"),
     )
-    _listed("CROISSANT", "Croissant", description="Folhado amanteigado", stock="50")
     return conversation
 
 
@@ -70,13 +62,14 @@ def whatsapp(monkeypatch):
 
 
 def _pix_order(conversation) -> Order:
-    closing._bag(conversation)
-    closing._say(conversation, "pode fechar")
-    closing._say(conversation, "amanhã")
-    closing._say(conversation, "vou retirar")
-    closing._say(conversation, "às 13h")
-    summary = closing._say(conversation, "pix")
-    closing._turn(conversation, f"confirmo {closing._code(summary)}")
+    """O pedido com Pix pelo executor do pedido, como o motor o chama."""
+    ctx = tools.ToolContext(conversation=conversation, channel_ref="whatsapp")
+    fixtures._create_inbound(conversation, "quero dois pães, amanhã ao meio-dia, Pix", "oc10-pedido")
+    fixtures._reclaim(ctx)
+    review = fixtures._pickup_ready(ctx)
+    fixtures._accept_review(ctx, review)
+    placed = tools.execute("place_order", {"quote_token": review["quote_token"], "payment_method": "pix"}, ctx)
+    assert placed["ok"], placed
     order = Order.objects.get()
     assert order.data["payment"]["copy_paste"]
     return order
@@ -100,45 +93,6 @@ def _notice_at_1412(conversation, order) -> ConversationMessage:
     return note
 
 
-def test_x15_cade_o_pix_enxerga_o_aviso_ja_enviado(shop, whatsapp):
-    order = _pix_order(shop)
-    code = order.data["payment"]["copy_paste"]
-    _reply_with_code_never_left(shop, code)
-
-    # O pedido feito na conversa já dispara avisos pela esteira de sempre (o "recebemos
-    # seu pedido" vira nota aqui); o de pagamento, com o código, sai pela mesma entrega.
-    assert ConversationMessage.objects.filter(
-        conversation=shop, envelope__kind="order_notice", envelope__template="order_received"
-    ).exists()
-    assert notification.deliver_order_notification(order, "payment_requested", {"order_ref": order.ref}) == (True, None)
-    note = _notice_at_1412(shop, order)
-    assert code in note.text and note.envelope["kind"] == "order_notice"
-    sent_before = list(whatsapp)
-    notices = Directive.objects.filter(topic=notification.TOPIC).count()
-    charges = PaymentIntent.objects.filter(order_ref=order.ref).count()
-
-    reply = closing._turn(shop, "cadê o Pix?", WHERE_IS_PIX)
-
-    assert reply[0].startswith(f"Pedido {order.ref}"), reply
-    # O código vai de novo na mensagem seguinte: as duas coisas numa linha só.
-    assert tools.PIX_SENT_AGAIN.format(when="às 14h12") in reply[0].splitlines(), reply
-    assert whatsapp == sent_before, "a consulta não reenvia o aviso"
-    assert Directive.objects.filter(topic=notification.TOPIC).count() == notices, "nem agenda outro"
-    assert PaymentIntent.objects.filter(order_ref=order.ref).count() == charges, "nem cria outra cobrança"
-
-
-def test_sem_aviso_e_sem_resposta_enviada_a_nice_nao_diz_que_mandou(shop):
-    """Sem o WhatsApp de mentira, os avisos não saem (adapter inerte em teste): nada a lembrar."""
-    order = _pix_order(shop)
-    _reply_with_code_never_left(shop, order.data["payment"]["copy_paste"])
-    assert not ConversationMessage.objects.filter(kind=ConversationMessage.Kind.NOTE, envelope__kind="order_notice").exists()
-
-    reply = closing._turn(shop, "cadê o Pix?", WHERE_IS_PIX)
-
-    assert reply[0].startswith(f"Pedido {order.ref}"), reply
-    assert "Já te mandei" not in reply[0], reply
-
-
 def test_codigo_regenerado_nao_conta_o_aviso_do_codigo_velho(shop, whatsapp):
     order = _pix_order(shop)
     _reply_with_code_never_left(shop, order.data["payment"]["copy_paste"])
@@ -154,16 +108,6 @@ def test_codigo_regenerado_nao_conta_o_aviso_do_codigo_velho(shop, whatsapp):
 
     assert result["orders"][0]["pix_sent_at"] == ""
     assert "Já te mandei" not in tools.render_result("order_status", result)
-
-
-def test_a_resposta_da_nice_que_saiu_tambem_conta(shop, whatsapp):
-    """O código que a própria Nice mandou no pedido (bloco separado, aceito) também é "já mandei"."""
-    order = _pix_order(shop)
-
-    reply = closing._turn(shop, "cadê o Pix?", WHERE_IS_PIX)
-
-    assert reply[0].startswith(f"Pedido {order.ref}"), reply
-    assert any(line.startswith("Já te mandei o código Pix por aqui ") for line in reply[0].splitlines()), reply
 
 
 def test_render_sem_o_campo_nao_muda_a_consulta():

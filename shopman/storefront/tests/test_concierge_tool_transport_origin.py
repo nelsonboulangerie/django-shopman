@@ -27,31 +27,18 @@ def causal_conversation():
     return conversation
 
 
-def test_the_turn_loads_the_causal_binding_into_the_tool_context(causal_conversation, monkeypatch):
-    """A leitura em partes monta o contexto do executor com a origem causal, e o canal comercial à parte."""
-    from shopman.storefront.concierge import intents
+def test_the_engine_tool_context_reads_the_causal_binding(causal_conversation):
+    """O contexto do executor que o motor monta (só conversa e canal) lê a origem causal do vínculo
+    da conversa, e o canal comercial fica à parte."""
+    context = tools.ToolContext(conversation=causal_conversation, channel_ref="web")
 
-    captured = []
-
-    def execute(name, arguments, context):
-        captured.append(context)
-        return {"ok": True, "message": "Cardápio consultado."}
-
-    monkeypatch.setattr(tools, "execute", execute)
-    # Só o contexto interessa aqui: a parte sem achado não abre "vou verificar".
-    from shopman.storefront.concierge import verification
-
-    monkeypatch.setattr(verification, "can_verify", lambda conversation: False)
-    found = intents.Plan(acts=[intents.Act("product_question", span="tem croissant?")], source="gate")
-    intents.execute(found, conversation=causal_conversation, channel_ref="web", binding=causal_conversation._binding)
-    context = captured[0]
     assert context.channel_ref == "web"
-    assert (
-        context.provider,
-        context.account,
-        context.transport_channel,
-        context.connection_key,
-    ) == ("future-provider", "tiktok-business", "tiktok", "tiktok-primary")
+    assert tools._transport_scope(context) == {
+        "provider": "future-provider",
+        "account": "tiktok-business",
+        "transport_channel": "tiktok",
+        "connection_key": "tiktok-primary",
+    }
 
 
 def test_new_commercial_session_records_transport_channel_as_origin(causal_conversation, monkeypatch):

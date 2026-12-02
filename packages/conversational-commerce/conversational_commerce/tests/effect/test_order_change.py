@@ -104,7 +104,7 @@ def test_add_to_order_asks_with_the_new_total_then_yes_adds(answer):
     assert {item.ref: item.quantity.value for item in terms.items} == {"ITEM-A": "2", "ITEM-B": "2"}
 
 
-# ── o desconto (R7): A4, perguntado antes, um por sacola ─────────────────────────────────────────────
+# ── o desconto (R7): A4 pela linha do teto, aplicado e anunciado sem pergunta, um por sacola ──────────
 
 DISCOUNT = {"text:a discount?": {"acts": [{"act": "ask_discount", "fields": {}}]}}
 
@@ -115,16 +115,15 @@ def _cart_world():
     return world
 
 
-def test_a_discount_is_offered_with_before_and_after_then_yes_applies_it():
+def test_a_discount_is_applied_and_announced_with_before_and_after_never_asked():
+    """Desconto só favorece o cliente: se comunica, não se pergunta (dono, 02/12/2026)."""
     SCRIPT.update(DISCOUNT)
     world = _cart_world()
-    [asked] = _talk(world, "a discount?")
-    assert asked.reply.template_ids == ("present_change.grant_discount",)
-    assert "cart-1" not in world.state.discounted, "perguntar não concede"
-    [done] = _talk(world, "yes")
+    [done] = _talk(world, "a discount?")
     assert done.chosen_moves == ["grant_discount"]
     assert done.reply.template_ids == ("grant_discount.done",)
     assert "cart-1" in world.state.discounted
+    assert not done.text.rstrip().endswith("?"), "nada a confirmar"
 
 
 def test_a_second_discount_is_never_offered():

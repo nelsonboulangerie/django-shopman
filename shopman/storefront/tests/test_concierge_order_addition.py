@@ -13,7 +13,6 @@ Concierge não poderia fazer?" O que se prova aqui:
 - fora da etapa, NFC-e autorizada, iFood, sem estoque: nada muda, o motivo é o
   verdadeiro; no pedido do dia, a oferta de pedido novo; na encomenda, a equipe
   já chamada na mesma mensagem (handoff de verdade);
-- "não": nada muda;
 - pedido de outra pessoa: não é achado;
 - o valor mudou entre a pergunta e o "sim": pergunta de novo.
 """
@@ -29,24 +28,13 @@ from shopman.payman import PaymentService
 
 from shopman.shop.models import ConversationMessage
 from shopman.shop.services import order_composition, order_edit, payment, stock
-from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import dialogue, order_addition, service
-from shopman.storefront.concierge.dialogue import Facts, OrderFact
-from shopman.storefront.concierge.dialogue_eval import registry_copy
+from shopman.storefront.concierge import order_addition
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401  (fixtures)
     CHANNEL,
-    CONCIERGE_SETTINGS,
     SKU,
-    ScriptedClient,
-    _binding,
-    _create_inbound,
-    _receive,
-    _reclaim,
-    _seed_stock,
     conversation,
     ctx,
     customer,
-    outbox,
     surface,
 )
 
@@ -117,7 +105,7 @@ def test_inside_the_stage_asks_with_system_data_and_applies_only_on_yes(ctx, cus
         "Acrescento 2 Pão Francês ao pedido NB-ADD-1, retirada hoje a partir das 9h? "
         "Total novo R$ 3,60, saldo a pagar R$ 1,80. Responda sim ou não."
     )
-    assert asked.pending["kind"] == dialogue.CONFIRM_ADD and asked.pending["total_q"] == 360
+    assert asked.pending["kind"] == "confirm_add" and asked.pending["total_q"] == 360
     # A pergunta não muda nada.
     assert _unchanged(order)
 
@@ -176,7 +164,7 @@ def test_ready_order_refuses_with_the_true_reason_and_offers_a_new_order(ctx, cu
         "O pedido NB-ADD-3 já está pronto, e aí não dá mais para acrescentar itens nele. "
         "Quer que eu faça um pedido novo com 2 Pão Francês? Responda sim ou não."
     )
-    assert refused.pending == {"kind": dialogue.CONFIRM_NEW, "order_ref": order.ref, "item": "2 Pão Francês"}
+    assert refused.pending == {"kind": "confirm_new", "order_ref": order.ref, "item": "2 Pão Francês"}
     assert _unchanged(order)
 
 
@@ -235,7 +223,7 @@ def test_someone_elses_order_is_not_found(ctx, customer):
     assert "NB-ADD-8" not in refused.text.split("?")[0].replace("Não achei esse pedido", "")
     assert _unchanged(order)
     # Nem com o "sim" forjado na memória.
-    forged = {"kind": dialogue.CONFIRM_ADD, "order_ref": order.ref, "add": [{"sku": SKU, "qty": 1}], "total_q": 270}
+    forged = {"kind": "confirm_add", "order_ref": order.ref, "add": [{"sku": SKU, "qty": 1}], "total_q": 270}
     assert order_addition.apply(ctx.conversation, forged).code == "refused"
     assert _unchanged(order)
 
@@ -248,165 +236,3 @@ def test_without_commercial_authority_nothing_changes(ctx, customer):
 
     assert refused.code == "refused" and refused.handoff
     assert _unchanged(order)
-
-
-# ── A memória: "1", "sim" e "não" ─────────────────────────────────────
-
-NOW = timezone.now()
-
-
-def _state(*memos):
-    return dialogue.next_state({}, list(memos), now=NOW, fence=1, until=NOW + timedelta(days=1))
-
-
-def _resolve(text, state, facts):
-    return dialogue.resolve(text, dialogue.effective(state, facts), facts, copy=registry_copy)
-
-
-def test_choosing_1_with_the_product_known_goes_to_the_question_without_the_model():
-    order = OrderFact("P7", "accepted", "pedido P7, retirada hoje", "pickup")
-    facts = Facts(now=NOW, open_order=order, order_status={"P7": "accepted"})
-    state = _state({"tool": "set_item", "ref": "CROISSANT", "name": "Croissant", "qty": 2})
-    asked = _resolve("mais 4", state, facts)
-    assert asked.reason == "ask_order_or_new"
-    state = dialogue.next_state(state, [asked.memo], now=NOW, fence=2, until=NOW + timedelta(days=1))
-
-    add = _resolve("1", state, facts)
-
-    assert add.outcome == "add_preview" and add.answers_without_model
-    assert add.request == {"order_ref": "P7", "add": [{"sku": "CROISSANT", "qty": 4}], "item": "4 Croissant"}
-
-
-def test_yes_applies_and_no_keeps_the_order_as_it_is():
-    facts = Facts(now=NOW, order_status={"P7": "accepted"})
-    pending = {"kind": dialogue.CONFIRM_ADD, "order_ref": "P7", "add": [{"sku": "CROISSANT", "qty": 4}],
-               "total_q": 1000, "item": "4 Croissant", "day": NOW.date().isoformat()}
-    state = _state({"pending": pending})
-
-    yes = _resolve("sim", state, facts)
-    assert yes.outcome == "add_apply" and yes.request["order_ref"] == "P7"
-    no = _resolve("não", state, facts)
-    assert no.outcome == "ask" and no.reason == "declined" and no.memo == {"pending": None}
-    # Pedido que fechou não recebe o "sim".
-    closed = Facts(now=NOW, order_status={"P7": "delivered"})
-    assert _resolve("sim", state, closed).outcome != "add_apply"
-
-
-# ── O turno de verdade ────────────────────────────────────────────────
-
-
-@pytest.mark.django_db(transaction=True)
-def test_turn_one_then_yes_adds_through_the_same_service(conversation, customer, outbox, settings):
-    from shopman.shop.models import Conversation
-
-    settings.SHOPMAN_CONCIERGE = CONCIERGE_SETTINGS
-    configure_ai("sk-teste")
-    order = _order("NB-ADD-T", customer.ref)
-    now = timezone.now()
-    pending = {"kind": dialogue.CHOOSE_ORDER, "order_ref": order.ref, "item": "2 Pão Francês", "sku": SKU, "qty": 2}
-    state = dialogue.next_state({}, [{"pending": pending}], now=now, fence=1, until=now + timedelta(days=1))
-    Conversation.objects.filter(pk=conversation.pk).update(flags={"dialogue": state})
-
-    _receive(conversation, "1", "add-1")
-    asked = service.run_turn(conversation.pk, _binding(conversation).pk)
-    assert asked.replies[0].startswith("Acrescento 2 Pão Francês ao pedido NB-ADD-T")
-    assert _unchanged(order)
-
-    _receive(conversation, "sim", "add-2")
-    done = service.run_turn(conversation.pk, _binding(conversation).pk)
-    assert done.replies[0].startswith("Pronto, acrescentei 2 Pão Francês ao pedido NB-ADD-T")
-    order.refresh_from_db()
-    assert order_composition.effective_total_q(order) == 360
-    assert order.events.get(type="order_edited").payload["source"] == "concierge:add"
-
-
-@pytest.mark.django_db(transaction=True)
-def test_turn_refused_preorder_says_why_and_the_team_is_really_called(conversation, customer, outbox, settings):
-    from shopman.shop.models import Conversation
-
-    settings.SHOPMAN_CONCIERGE = CONCIERGE_SETTINGS
-    configure_ai("sk-teste")
-    order = _order("NB-ADD-E", customer.ref, offset=3, nfce_access_key="4126" + "0" * 40)
-    now = timezone.now()
-    pending = {"kind": dialogue.CHOOSE_ORDER, "order_ref": order.ref, "item": "2 Pão Francês", "sku": SKU, "qty": 2}
-    state = dialogue.next_state({}, [{"pending": pending}], now=now, fence=1, until=now + timedelta(days=1))
-    Conversation.objects.filter(pk=conversation.pk).update(flags={"dialogue": state})
-
-    _receive(conversation, "1", "add-e1")
-    result = service.run_turn(conversation.pk, _binding(conversation).pk)
-
-    assert result.handoff
-    conversation.refresh_from_db()
-    assert conversation.state == Conversation.State.HANDOFF
-    assert "NB-ADD-E" in conversation.handoff_reason
-    # Uma mensagem: o motivo verdadeiro e a equipe já chamada (a R6 deixa sair: há o recibo).
-    assert outbox.sent == [
-        "A nota fiscal desse pedido já foi emitida, e aí não dá mais para acrescentar itens nele. "
-        "Já chamei a equipe para ver isso com você."
-    ]
-    assert _unchanged(order)
-
-
-# ── Intenções no plural: o acréscimo no meio de outras partes ─────────
-
-
-def test_compose_puts_the_addition_confirmation_last_as_the_only_question():
-    from shopman.storefront.concierge import intents
-    from shopman.storefront.concierge.intents import Act, Execution, PartReply
-
-    confirm = "Acrescento 2 Pão Francês ao pedido P7? Total novo R$ 3,60, saldo a pagar R$ 1,80. Responda sim ou não."
-    run = Execution(replies=[
-        PartReply(Act("order"), text=confirm, keeps_question=True),
-        PartReply(Act("product_question"), text="“Croissant”: R$ 13,00.\n“Brioche”: R$ 9,00.\nQual deles você prefere?"),
-        PartReply(Act("hours_delivery"), text="Abrimos de segunda a sábado, das 7h às 20h."),
-    ])
-
-    text = intents.compose(run)
-
-    assert text.endswith(confirm)
-    assert "Qual deles" not in text and text.count("?") == 1
-
-
-def test_addition_part_is_recognised_only_with_an_order_mention():
-    from shopman.storefront.concierge.intents import asks_to_add_to_order
-
-    assert asks_to_add_to_order("acrescenta 2 croissants no meu pedido")
-    assert asks_to_add_to_order("coloca mais um pão no pedido M63")
-    assert not asks_to_add_to_order("quero 2 croissants por favor")
-    assert not asks_to_add_to_order("meu pedido já saiu?")
-
-
-@pytest.mark.django_db(transaction=True)
-def test_plural_turn_adds_through_the_same_path_with_the_confirmation_last(conversation, customer, outbox, settings):
-    from django.test import override_settings
-
-    from shopman.storefront.tests.test_concierge_intents import ReaderClient, _act
-
-    configure_ai("sk-teste")
-    order = _order("NB-ADD-M", customer.ref)
-    reader = ReaderClient([
-        _act("order", "acrescenta 2 pães franceses no meu pedido", "pão francês", 2),
-        _act("house_info", "vocês aceitam vale refeição?"),
-    ])
-
-    _receive(conversation, "acrescenta 2 pães franceses no meu pedido, e vocês aceitam vale refeição?", "plural-add-1")
-    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-        asked = service.run_turn(conversation.pk, _binding(conversation).pk,
-                                 intents_client=reader)
-    assert not asked.handoff and len(outbox.sent) == 1
-    reply = outbox.sent[0]
-    assert "vale refeição" in reply  # a outra parte também recebe resposta
-    assert reply.endswith(
-        "Acrescento 2 Pão Francês ao pedido NB-ADD-M, retirada hoje a partir das 9h? "
-        "Total novo R$ 3,60, saldo a pagar R$ 3,60. Responda sim ou não."
-    )
-    assert reply.count("?") == 1
-    assert _unchanged(order)
-
-    _receive(conversation, "sim", "plural-add-2")
-    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-        done = service.run_turn(conversation.pk, _binding(conversation).pk,
-                                intents_client=ReaderClient())
-    assert done.replies[0].startswith("Pronto, acrescentei 2 Pão Francês ao pedido NB-ADD-M.")
-    order.refresh_from_db()
-    assert order_composition.effective_total_q(order) == 360

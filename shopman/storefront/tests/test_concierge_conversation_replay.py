@@ -13,14 +13,19 @@ from shopman.storefront.concierge import conversation_eval, transport
 from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
     _binding,
+    _listed,
     conversation,
     customer,
     outbox,
     surface,
 )
-from shopman.storefront.tests.test_concierge_sacola import menu
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def menu(surface):
+    _listed("CROISSANT", "Croissant", description="Folhado amanteigado", stock="50")
 
 
 @pytest.fixture
@@ -78,7 +83,7 @@ def test_replay_with_the_engine_on_answers_through_it_and_leaves_nothing(thanks_
     [on], info = conversation_eval.replay_turns(days=1, framework=("inform",))
     assert info["framework"] == ("inform",)
     assert on.reply == copy_message("CONCIERGE_SMALL_TALK_THANKS").strip()  # a frase de hoje, pelo motor
-    assert off.reply  # sem a chave, o caminho de hoje responde
+    assert off.reply  # sem a chave, o motor se abstém e a equipe assume com o aviso da casa
     assert Message.objects.count() == before and outbox.sent == []
     # A chave da loja não mudou: nem no banco, nem no cache que os trabalhadores leem.
     assert not Shop.objects.get().conversational_live_inform

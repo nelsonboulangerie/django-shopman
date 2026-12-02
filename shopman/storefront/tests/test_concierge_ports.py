@@ -161,9 +161,8 @@ def test_more_is_a_difference_and_removing_is_remove_all(conversation, monkeypat
 
 
 def test_the_reader_never_searches_nor_calls_a_model(conversation, monkeypatch):
-    from shopman.storefront.concierge import intents, tools
+    from shopman.storefront.concierge import tools
 
-    monkeypatch.setattr(intents, "_jev_picks_sku", lambda *a, **k: pytest.fail("o leitor não chama modelo"))
     monkeypatch.setattr(tools, "execute", lambda *a, **k: pytest.fail("o leitor não busca o cardápio"))
     [act] = _read("quero 2 pao")
     assert dict(act.fields) == {"change": "set", "mention": "pao", "quantity": "2"}  # o motor pergunta qual

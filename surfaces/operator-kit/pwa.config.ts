@@ -385,7 +385,12 @@ const pwaCapabilityModule = defineNuxtModule<OperatorPwaCapabilityOptions>({
       workbox: {
         navigateFallback: null,
         navigationPreload: false,
-        cleanupOutdatedCaches: true,
+        // A limpeza do workbox apaga todo precache cujo nome CONTÉM o escopo do SW. Na
+        // raiz (a tela inicial, escopo `https://sistema.<zona>/`) isso pega o precache de
+        // todo app do sistema (`…/pdv/`): cada atualização dela apagaria a tela sem
+        // conexão do PDV. Na raiz, então, não limpa: o nome do precache dela é estável
+        // entre versões, e a revisão de cada arquivo já se renova dentro dele.
+        cleanupOutdatedCaches: baseURL !== "/",
         clientsClaim: false,
         skipWaiting: false,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],

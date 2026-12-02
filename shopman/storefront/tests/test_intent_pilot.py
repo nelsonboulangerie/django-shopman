@@ -292,7 +292,7 @@ def test_jev_asks_one_choice_among_the_intents_and_reads_probabilities_and_confi
 @pytest.mark.django_db
 def test_jev_keeps_the_multiple_parts_question_as_noul_in_the_same_call():
     from shopman.storefront.concierge.intent_benchmark import Category
-    from shopman.storefront.concierge.intents import MULTIPLE_PARTS
+    from shopman.storefront.concierge.local_reader import MULTIPLE_PARTS
 
     configure_jev("k")
     session = _FakeSession({

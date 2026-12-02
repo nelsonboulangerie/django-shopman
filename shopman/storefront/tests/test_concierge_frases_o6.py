@@ -16,6 +16,7 @@ from conversational_commerce.ports import Consumption, TrustedContext
 
 from shopman.storefront.concierge import turn_framework
 from shopman.storefront.concierge.model_reader import NiceReader
+from shopman.storefront.concierge.profile import ACTION_CLASSES
 from shopman.storefront.tests.test_concierge_engine import (
     _create_inbound,
     _listed,
@@ -49,7 +50,8 @@ def acts(monkeypatch):
 
 
 def _say(conversation, text):
-    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel())
+    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                         classes=frozenset(ACTION_CLASSES))
     ctx = TrustedContext(tenant=engine.profile.tenant, environment="shadow", subject=engine.ports.clock.ctx.subject)
     inbound = [_create_inbound(conversation, text, f"o6-{conversation.pk}-{len(text)}")]
     return engine.turn(ctx, turn_framework._bubbles(conversation, inbound))
