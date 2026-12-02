@@ -238,15 +238,15 @@ def _nice_says_on(monkeypatch, when: datetime, day: str) -> tuple[str, str]:
 
 def test_asked_about_sunday_on_a_wednesday_the_shop_says_it_does_not_open_and_when_it_does(shop, monkeypatch):
     assert _nice_says_on(monkeypatch, _at(2, 10), "2026-12-06") == (
-        "inform.hours_on_closed", "Não abrimos domingo, 06/12. Abrimos seg. 7/12 às 9h.")
+        "inform.hours_on_closed", "Não abrimos no domingo, 6/12. Abrimos na segunda, 7/12, às 9h.")
 
 
 def test_asked_about_a_working_day_the_shop_says_the_hours_of_that_day(shop, monkeypatch):
     assert _nice_says_on(monkeypatch, _at(2, 10), "2026-12-04") == (
-        "inform.hours_on", "Abrimos sexta, 04/12, das 9h às 18h.")
+        "inform.hours_on", "Abrimos na sexta, 4/12, das 9h às 18h.")
 
 
 def test_asked_about_a_registered_holiday_the_shop_says_why_and_when_it_opens(shop, monkeypatch):
     _register(shop, HOLIDAY)
     assert _nice_says_on(monkeypatch, _at(2, 10), "2026-12-03") == (
-        "inform.hours_on_closed_for", "Não abrimos amanhã, 03/12 (Feriado municipal). Abrimos sex. 4/12 às 9h.")
+        "inform.hours_on_closed_for", "Não abrimos amanhã, 3/12 (Feriado municipal). Abrimos na sexta, 4/12, às 9h.")

@@ -755,3 +755,22 @@ def test_peca_que_ja_estava_fica_e_nao_muda_de_peso(vitrine, queijo):
             lines=[{"line_id": "L1", "sku": BAGUETE, "qty": 2}, {"line_id": "L2", "sku": QUEIJO, "qty": 1}],
         )
     assert refused.value.code == "weighed_line_changed"
+
+
+def test_pix_ainda_nao_gerado_segue_pix_pelo_total_novo_so_quando_quem_edita_pede(vitrine):
+    """Coordenação, 02/12/2026: o acréscimo pela Concierge num pedido novo, com Pix escolhido e ainda não gerado,
+    trocava em silêncio para "a pagar na retirada". Com ``keep_payment_method``, a forma segue Pix e o Pix sai pelo
+    total novo quando a loja aceitar; sem ele (o balcão), o saldo segue a receber, como sempre."""
+    _plan(BAGUETE, 3, 10, vitrine)
+    order = _encomenda("ED-PIX", status=Order.Status.NEW, payment_data={"method": "pix"})
+    plan = order_edit.plan(order, lines=[{"line_id": "L1", "sku": BAGUETE, "qty": 3}])
+    assert plan.settlement.kind == order_edit.SETTLE_COLLECT  # o balcão não muda
+
+    result = order_edit.edit(order, lines=[{"line_id": "L1", "sku": BAGUETE, "qty": 3}], actor="concierge",
+                             keep_payment_method=True)
+
+    order.refresh_from_db()
+    assert result.plan.settlement.kind == order_edit.SETTLE_CHARGE_LATER
+    assert order.data["payment"]["method"] == "pix" and not order.data["payment"].get("tenders")
+    assert order_composition.effective_total_q(order) == 3600
+    assert order_edit.money_for_customer(result.plan) == "O novo total é R$ 36,00."

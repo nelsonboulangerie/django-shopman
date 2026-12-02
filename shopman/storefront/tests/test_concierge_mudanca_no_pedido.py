@@ -34,6 +34,8 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixt
 
 pytestmark = pytest.mark.django_db
 
+PIX_OPEN = "O Pix deste pedido já foi gerado com o valor de agora, então não consigo mudar o pedido por aqui."
+
 
 def _port(conversation):  # noqa: F811
     conversation._commercial_authority = True
@@ -204,12 +206,11 @@ def test_adding_to_an_order_with_a_pix_waiting_carries_the_domain_reason(placed,
     """O pedido com Pix esperando não muda de valor por aqui: a porta devolve o motivo do domínio, não só "não"."""
     from conversational_commerce.ports import ChangeRefusal
 
-    from shopman.storefront.concierge import order_addition
     from shopman.storefront.tests.test_concierge_engine import SKU
 
     read, trusted = _port(conversation)
     quote = read.quote_change(trusted, "amend_order", trusted.subject, {"item": SKU, "quantity": "1"})
-    assert quote == ChangeRefusal(action="amend_order", reason=order_addition._REASONS["open_digital_charge"])
+    assert quote == ChangeRefusal(action="amend_order", reason=PIX_OPEN)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -217,10 +218,9 @@ def test_she_says_the_domain_reason_when_the_addition_is_refused(placed, convers
                                                                  order_class_on):
     from shopman.offerman.models import Product
 
-    from shopman.storefront.concierge import order_addition
     from shopman.storefront.tests.test_concierge_engine import SKU
 
-    reason = order_addition._REASONS["open_digital_charge"]  # o Pix do pedido registrado está esperando
+    reason = PIX_OPEN  # o Pix do pedido registrado está esperando: a forma que o sistema sabe
     name = Product.objects.get(sku=SKU).name
     text = f"acrescenta mais 1 {name}"
     order_class_on["acts"] = [{"act": "add_to_order", "span": text, "product": name, "qty": 1, "change": "",

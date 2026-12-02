@@ -16,6 +16,10 @@ _HOURS = {"opens": SlotSpec(("fact",), "opens"), "closes": SlotSpec(("fact",), "
 _NEXT_OPEN = {"next_open": SlotSpec(("fact",), "next_open")}
 _CLOSURE = {"closure": SlotSpec(("fact",), "closure")}
 _DAY = {"day": SlotSpec(("fact",), "date")}
+# O dia perguntado tem a próxima abertura e o fechamento com o MESMO jeito de dizer o dia da frase (a casa formata
+# ``reopens`` e ``closed`` à parte de ``next_open`` e ``closure``, que dizem o agora).
+_REOPENS = {"reopens": SlotSpec(("fact",), "next_open")}
+_CLOSED = {"closed": SlotSpec(("fact",), "closure")}
 _SAFETY = {"notice": SlotSpec(("fact",), "notice")}
 _STOCK = {"name": SlotSpec(("fact:promisable",), "name"), "price": SlotSpec(("fact:promisable",))}
 _ELSEWHERE = {"elsewhere": SlotSpec(("fact",), "channel"), "count": SlotSpec(("fact",), "count"),
@@ -34,10 +38,10 @@ TEMPLATES = (
     Template("inform.hours_closed_until", "1", MOVE, "We are closed now. Closed {closure}.", dict(_CLOSURE)),
     # O dia perguntado ("abrem domingo?"): o expediente DAQUELE dia (``ClockPort.hours_on``), nunca o de agora.
     Template("inform.hours_on", "1", MOVE, "We open {day}, from {opens} to {closes}.", {**_DAY, **_HOURS}),
-    Template("inform.hours_on_closed", "1", MOVE, "We don't open {day}. We open {next_open}.",
-             {**_DAY, **_NEXT_OPEN}),
-    Template("inform.hours_on_closed_for", "1", MOVE, "Closed {closure}. We open {next_open}.",
-             {**_CLOSURE, **_NEXT_OPEN}),
+    Template("inform.hours_on_closed", "1", MOVE, "We don't open {day}. We open {reopens}.",
+             {**_DAY, **_REOPENS}),
+    Template("inform.hours_on_closed_for", "1", MOVE, "Closed {closed}. We open {reopens}.",
+             {**_CLOSED, **_REOPENS}),
     Template("inform.hours_on_closed_only", "1", MOVE, "We don't open {day}.", dict(_DAY)),
     Template("inform.price", "1", MOVE, "{name} costs {price}.",
              {"name": SlotSpec(("fact",), "name"), "price": SlotSpec(("fact",))}),

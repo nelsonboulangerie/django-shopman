@@ -1611,10 +1611,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Abrimos {day}, das {opens} às {closes}.")},
     },
     "CONCIERGE_ENGINE_HOURS_ON_CLOSED": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}. Abrimos {next_open}.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}. Abrimos {reopens}.")},
     },
     "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {closure}. Abrimos {next_open}.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {closed}. Abrimos {reopens}.")},
     },
     "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY": {
         WILDCARD: {WILDCARD: CopyEntry(message="Não abrimos {day}.")},
@@ -1992,6 +1992,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     # nesse caso não é enviado) e ``{reason}`` saem do sistema.
     "CONCIERGE_ADD_CONFIRM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Acrescento {items} ao {order}? Total novo {total}, saldo a pagar {balance}. Responda sim ou não.")},
+    },
+    # Nada pago ainda: o saldo é o próprio total novo, e a frase não repete o número (coordenação, 02/12/2026).
+    "CONCIERGE_ADD_CONFIRM_TOTAL": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Acrescento {items} ao {order}? Total novo {total}. Responda sim ou não.")},
     },
     "CONCIERGE_ADD_DONE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Pronto, acrescentei {items} ao pedido {order_ref}. {money} 💛")},

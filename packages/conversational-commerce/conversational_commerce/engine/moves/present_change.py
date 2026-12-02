@@ -23,6 +23,11 @@ TEMPLATES = (
              "balance due {balance}. Reply yes or no.",
              {"added_items": SlotSpec(("fact",), "added"), "order": SlotSpec(("fact",), "order"),
               "total": SlotSpec(("fact",), "total"), "balance": SlotSpec(("fact",), "balance")}),
+    # Nada pago ainda: o saldo é o próprio total novo, e dizer os dois repetiria o número.
+    Template("present_change.amend_order_total", "1", MOVE, "Shall I add {added_items} to order {order}? New total "
+             "{total}. Reply yes or no.",
+             {"added_items": SlotSpec(("fact",), "added"), "order": SlotSpec(("fact",), "order"),
+              "total": SlotSpec(("fact",), "total")}),
 )
 
 
@@ -41,4 +46,7 @@ def reply(state, need):
     key = ("fact", state.change_key(need.need_id))
     if action == "cancel_order":
         return PartSpec(MOVE, "present_change.cancel_order", {"order": key, "order_items": key})
+    quote = state.change_quotes.get(need.need_id)
+    if quote is None or quote.balance is None or quote.balance.amount_minor == quote.terms.total.amount_minor:
+        return PartSpec(MOVE, "present_change.amend_order_total", dict.fromkeys(("added_items", "order", "total"), key))
     return PartSpec(MOVE, "present_change.amend_order", dict.fromkeys(("added_items", "order", "total", "balance"), key))
