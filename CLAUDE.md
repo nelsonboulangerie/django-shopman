@@ -52,7 +52,7 @@ Várias sessões trabalham ao mesmo tempo. O checkout principal é chão comum.
 de agente externo costuma morar numa worktree sem PR: liste os arquivos dele antes de dividir.
 O checkout principal pode estar muito atrás do `main`: pergunte ao ref, não ao arquivo. Uma
 frente = um branch = um PR; paralelismo é bem-vindo (diga no relatório como dividiu), dois
-trabalhos no mesmo branch não. Confira se o `main` já resolveu. Conflito se resolve no seu branch. Branch na fila recusa push: ajuste é PR
+trabalhos no mesmo branch não. Confira se o `main` já resolveu. Conflito se resolve no seu branch. PRs da mesma frente que tocam os mesmos arquivos e entrariam em série (Dependabot incluído) se juntam num PR só ou se empilham, com o conflito resolvido na hora; quem coordena acha isso a cada ronda e não pergunta ao dono. Branch na fila recusa push: ajuste é PR
 de seguimento. Sessão sugerida (chip) só para o que não tem dono: antes de sugerir ou aceitar,
 confira PR aberto e sessão viva; se já tem dono, não sugira (escreva no PR dele) e dispense o
 chip que duplica; sugestão obsoleta se retira. Retrato/baseline visual só regera
