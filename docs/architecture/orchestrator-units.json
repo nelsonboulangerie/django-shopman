@@ -13957,6 +13957,8 @@
             "refund_route",
             "customer_note",
             "money_for_customer",
+            "money_facts",
+            "money_phrase",
             "product_lines",
             "SOURCE",
             "CONCIERGE_SOURCE",

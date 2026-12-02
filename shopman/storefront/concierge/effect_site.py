@@ -44,7 +44,19 @@ from .ports import new_cart_ref
 from .tools import ToolContext
 
 ACTIONS = ("change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "commit_order",
-           "grant_discount", "cancel_order", "amend_order", "repay_order", "repeat_order")
+           "grant_discount", "cancel_order", "amend_order", "repay_order", "repeat_order", "send_link",
+           "bring_cart")
+#: A passagem entre a conversa e o site (OC-18): o alvo é a sacola da conversa, que o efeito lê e o serviço de
+#: passagem (``session_transfer``) confere; nenhuma versão a travar aqui (a revisão é do serviço).
+PASSAGE_ACTIONS = frozenset({"send_link", "bring_cart"})
+#: A recusa da passagem no vocabulário do framework.
+BRING_REFUSALS = {
+    "not_authorized": ErrorCode.IDENTITY_INSUFFICIENT,
+    "source_changed": ErrorCode.REVISION_CONFLICT,
+    "nothing_available": ErrorCode.FACT_UNAVAILABLE,
+    "no_cart": ErrorCode.FACT_UNAVAILABLE,
+    "transfer_disabled": ErrorCode.CAPABILITY_MISSING,
+}
 CART_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "commit_order",
                           "grant_discount", "repeat_order"})
 #: As ações que podem cair na sacola nova da conversa (as outras pedem sacola com item).
@@ -132,6 +144,16 @@ class ConciergeEffectSite:
         from .service import TurnRevoked
 
         conversation = self.tool_context.conversation
+        if command.action in PASSAGE_ACTIONS:
+            from .tools import CART_LEVEL
+
+            try:
+                # A passagem pede a autoridade de sacola (ADR-050, #3529): a ferramenta confere o resto (o link
+                # de conta só com a autoridade comercial completa; a sacola trazida, pelo serviço de passagem).
+                lock_turn_authority(conversation, channel_ref=None, level=CART_LEVEL)
+            except TurnRevoked as revoked:
+                raise PortError(ErrorCode.AUTHORITY_REVOKED, f"a posse da conversa mudou ({revoked})") from revoked
+            return Reading(ownership_epoch=_current_epoch(ctx, command))
         cart = command.action in CART_ACTIONS
         try:
             current = lock_turn_authority(conversation, channel_ref=self.tool_context.channel_ref if cart else None)
@@ -150,9 +172,14 @@ class ConciergeEffectSite:
                 raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sujeito que não é o da conversa")
             return Reading(ownership_epoch=epoch)
         if not cart:
-            if own_order(conversation, target) is None:
+            order = own_order(conversation, target)
+            if order is None:
                 raise PortError(ErrorCode.OBJECT_FORBIDDEN, "pedido que não é do cliente da conversa")
-            return Reading(ownership_epoch=epoch)
+            # A versão que os termos da mudança citam (``commerce_read.quote_change``): o pedido mudado entre a
+            # pergunta e o "sim" tem outra, e o "sim" não autoriza (v2 4.7, propriedade 4).
+            from shopman.shop.conversational.commerce_read import order_version
+
+            return Reading(ownership_epoch=epoch, versions={target: order_version(order)})
         if not current.session_key or target != current.session_key:
             raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sacola que não é a da conversa")
         session = (
@@ -164,6 +191,9 @@ class ConciergeEffectSite:
             raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sacola que não é a da conversa")
         terms_ref = str((current.quote or {}).get("token") or "") or None if command.action == "commit_order" else None
         rev = self._repriced_rev(session) if command.action == "commit_order" else session.rev
+        if command.action == "grant_discount":
+            # A versão que os termos do desconto citam (``quote_change``): positiva, como a do contrato.
+            rev = max(1, int(rev or 0))
         return Reading(ownership_epoch=epoch, versions={target: rev}, terms_ref=terms_ref)
 
     def _repriced_rev(self, session) -> int:
@@ -468,24 +498,79 @@ class ConciergeEffectSite:
             return Done(True, domain_refs={"coupon": outcome.coupon_code, "cart": command.targets[0]})
         return Done(False, refusal=DISCOUNT_REFUSALS.get(outcome.code, ErrorCode.CAPABILITY_MISSING).value)
 
+    def _send_link(self, command: ActionCommand) -> Done:
+        """O link do site que a cliente pediu (OC-18), pela ferramenta de sempre (``send_web_link``).
+
+        Com sacola aqui, o link leva a OFERTA dela (oferecer não a tira daqui: quem a leva é a troca do link).
+        Sem sacola e sem a autoridade comercial completa, o link seria um acesso à conta: vai o endereço público
+        (ADR-050, #3529). O recibo diz o link e o que aconteceu com a sacola (``send_link`` do framework).
+        """
+        from . import tools
+        from .service import transfer_bridge_channel
+
+        ctx = self.tool_context
+        cart = tools.view_cart(ctx)
+        has_cart = bool(cart.get("ok") and not cart.get("empty") and cart.get("lines"))
+        there = tools.site_cart(ctx) is not None
+        if not transfer_bridge_channel():
+            # Sem a ponte, nada passa nem se cunha: o endereço público, e a sacola segue aqui.
+            url = tools.public_site_url()
+            return Done(True, domain_refs={"effect": url, "url": url, "cart": "stays" if has_cart else "none"})
+        if not has_cart and not getattr(ctx.conversation, "_commercial_authority", False):
+            url = tools.public_site_url()
+            return Done(True, domain_refs={"effect": url, "url": url, "cart": "there" if there else "none"})
+        result = tools.execute("send_web_link", {"destination": "checkout" if has_cart else "menu"}, ctx)
+        if not result.get("ok"):
+            code = BRING_REFUSALS.get(str(result.get("error") or ""), ErrorCode.PROVIDER_UNAVAILABLE)
+            return Done(False, refusal=code.value)
+        carried = "carried" if result.get("cart_carried") else "stays" if has_cart else "there" if there else "none"
+        return Done(True, domain_refs={"effect": str(result["url"]), "url": str(result["url"]), "cart": carried})
+
+    def _bring_cart(self, command: ActionCommand) -> Done:
+        """A sacola do site vem para a conversa (a oferta inversa, OC-18), pelo serviço de passagem.
+
+        Oferta e aceite no mesmo turno (``tools.bring_site_cart``): o serviço decide dono, revisão e reserva, e
+        com sacola aqui os itens entram nela. O que mudou na passagem vai no recibo como referência opaca
+        (``changes``), que a casa diz pelo formatador dela.
+        """
+        from . import tools
+
+        result = tools.bring_site_cart(self.tool_context)
+        if not result.get("ok"):
+            code = BRING_REFUSALS.get(str(result.get("error") or ""), ErrorCode.PROVIDER_UNAVAILABLE)
+            return Done(False, refusal=code.value)
+        session = tools._open_session(self.tool_context)
+        cart = str(session.session_key) if session is not None else command.targets[0]
+        refs = {"effect": cart, "cart": cart, "arrived": "again" if result.get("replayed") else "1"}
+        if result.get("differences") and not result.get("replayed"):
+            refs["changes"] = changes_ref(result["differences"])
+        return Done(True, domain_refs=refs)
+
     def _cancel_order(self, command: ActionCommand) -> Done:
         from . import cancellation
 
         state = {"order_ref": command.targets[0], "request": str(command.parameters.get("request") or "")}
         outcome = cancellation._execute(self.tool_context.conversation, state)
         if outcome.code == "cancelled" and outcome.order_ref:
-            return Done(True, domain_refs={"order": outcome.order_ref})
+            return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref})
         return Done(False, refusal=ErrorCode.REVISION_CONFLICT.value)
 
     def _amend_order(self, command: ActionCommand) -> Done:
         from . import order_addition
 
         parameters = command.parameters
-        pending = {"order_ref": command.targets[0], "add": list(parameters.get("add") or ()),
-                   "total_q": parameters.get("total_q")}
+        # O que o cliente viu e confirmou (``Offer.parameters`` do motor): as linhas e o total novo cotado.
+        pending = {"order_ref": command.targets[0],
+                   "add": [{"sku": entry.get("item") or entry.get("sku"), "qty": entry.get("quantity") or entry.get("qty"),
+                            "name": entry.get("name") or ""} for entry in parameters.get("add") or ()],
+                   "total_q": parameters.get("total_minor", parameters.get("total_q"))}
         outcome = order_addition.apply(self.tool_context.conversation, pending)
         if outcome.code == "added" and outcome.order_ref:
-            return Done(True, domain_refs={"order": outcome.order_ref})
+            # O dinheiro do acréscimo vai no recibo, em fatos sem espaço (o contrato é de identificadores); a frase
+            # é a do balcão (``order_edit.money_phrase``), dita pela Nice (``turn_framework.money_facts_text``).
+            money = ",".join(f"{key}={value}" for key, value in (getattr(outcome, "money", None) or {}).items())
+            return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref,
+                                           **({"money": money} if money else {})})
         # ``asked`` é a cotação de agora, diferente da confirmada: os termos mudaram.
         code = ErrorCode.TERMS_CHANGED if outcome.code == "asked" else ErrorCode.REVISION_CONFLICT
         return Done(False, refusal=code.value)
@@ -592,6 +677,27 @@ _OTHER_CUE = re.compile(
     r"\b(?:poe|ponha|coloca|coloque|bota|adiciona|acrescenta|inclui|mais|menos|tira|remove|troca|quero|queria|"
     r"gostaria|manda|traz|vou querer|obrigad\w*|valeu)\b")
 MASK = "[endereço omitido]"
+
+
+def changes_ref(differences) -> str:
+    """O que mudou na passagem como referência opaca do recibo (sem espaço): JSON em base64 de URL."""
+    import base64
+    import json
+
+    raw = json.dumps(list(differences), ensure_ascii=False, separators=(",", ":"), default=str)
+    return base64.urlsafe_b64encode(raw.encode()).decode()
+
+
+def changes_of(ref) -> list:
+    """O inverso de ``changes_ref``; a referência que não se lê não vira linha nenhuma."""
+    import base64
+    import json
+
+    try:
+        found = json.loads(base64.urlsafe_b64decode(str(ref).encode()).decode())
+    except (ValueError, TypeError):
+        return []
+    return found if isinstance(found, list) else []
 
 
 def _product_words() -> frozenset[str]:

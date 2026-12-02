@@ -1276,26 +1276,48 @@ def _describe_for_customer(difference: dict) -> str:
 
 def money_for_customer(result: EditPlan) -> str:
     """O total novo e o destino da diferença, na frase que o cliente lê."""
-    total = _brl(result.total_q)
-    where = "na entrega" if result.fulfillment_after == "delivery" else "na retirada"
+    return money_phrase(money_facts(result))
+
+
+def money_facts(result: EditPlan) -> dict[str, str]:
+    """Os fatos da frase do dinheiro, em texto curto e sem espaço: o que o recibo de um efeito leva (O7 (a)) para a
+    resposta dizer a MESMA frase do balcão (``money_phrase``), sem a frase pronta viajar no contrato."""
     settlement = result.settlement
-    if settlement.kind == SETTLE_NEW_PIX:
+    return {
+        "total": str(int(result.total_q)),
+        "previous": str(int(result.previous_total_q)),
+        "kind": str(settlement.kind or ""),
+        "amount": str(int(settlement.amount_q or 0)),
+        "method": str(getattr(settlement, "method", "") or ""),
+        "fulfillment": "delivery" if result.fulfillment_after == "delivery" else "pickup",
+        "balance_before": str(int(result.balance_before_q or 0)),
+        "items_changed": "1" if result.items_changed else "0",
+    }
+
+
+def money_phrase(facts: dict[str, str]) -> str:
+    """A frase do dinheiro a partir dos fatos (``money_facts``)."""
+    total_q, kind, amount_q = int(facts["total"]), facts.get("kind", ""), int(facts.get("amount") or 0)
+    total = _brl(total_q)
+    delivery = facts.get("fulfillment") == "delivery"
+    where = "na entrega" if delivery else "na retirada"
+    if kind == SETTLE_NEW_PIX:
         return f"O novo total é {total}. O código Pix muda para o novo valor."
-    if settlement.kind in REFUND_KINDS:
-        amount = _brl(settlement.amount_q)
-        if settlement.kind == SETTLE_REFUND_CASH:
+    if kind in REFUND_KINDS:
+        amount = _brl(amount_q)
+        if kind == SETTLE_REFUND_CASH:
             how = f"Devolvemos {amount} em dinheiro {where}."
-        elif settlement.method == "pix":
+        elif facts.get("method") == "pix":
             how = f"Devolvemos {amount} pelo Pix."
         else:
             how = f"Devolvemos {amount} no seu cartão."
         return f"O novo total é {total}. {how}"
-    if result.total_q == result.previous_total_q:
-        return f"O total continua {total}." if result.items_changed else ""
-    if settlement.kind == SETTLE_COLLECT:
-        if result.balance_before_q == 0:
-            moment = "a entrega" if result.fulfillment_after == "delivery" else "a retirada"
-            return f"O novo total é {total}. A diferença de {_brl(settlement.amount_q)} fica para {moment}."
+    if total_q == int(facts.get("previous") or 0):
+        return f"O total continua {total}." if facts.get("items_changed") == "1" else ""
+    if kind == SETTLE_COLLECT:
+        if int(facts.get("balance_before") or 0) == 0:
+            moment = "a entrega" if delivery else "a retirada"
+            return f"O novo total é {total}. A diferença de {_brl(amount_q)} fica para {moment}."
         return f"O novo total é {total}, a pagar {where}."
     return f"O novo total é {total}."
 

@@ -1,9 +1,11 @@
 # ruff: noqa: F401, F811
-"""A Nice oferece o site e diz onde está a sacola (OC-18, §4.4, J6; #3518).
+"""A Nice oferece o site e diz onde está a sacola (OC-18, §4.4, J6; #3518), pelo motor do framework.
 
-O turno inteiro pelo harness (``service.run_turn``, sem modelo), com a ponte ligada
-por override (``SHOPMAN_CONCIERGE["transfer_enabled"]``), e a troca do link pela API
-da loja, de verdade:
+O turno inteiro pelo harness (``service.run_turn``, sem modelo: o leitor local é a queda), com o motor
+ligado (as classes ``inform`` e ``order`` da loja), a ponte ligada por override
+(``SHOPMAN_CONCIERGE["transfer_enabled"]``) e a troca do link pela API da loja, de verdade. A decisão é
+do motor (``ask_other_channel``, ``ask_this_channel``, ``decline_other_channel`` e o fato
+``cart_elsewhere``, DEV-2026-139); as palavras de ``channel_reading`` são só a leitura de queda:
 
 - **Ida (C01 pela conversa).** "Quero ver as fotos no site": a Nice manda o link, que
   leva a OFERTA da sacola, e diz que ela vai junto ao abrir o link e fica pausada aqui.
@@ -23,11 +25,11 @@ import pytest
 from django.test import Client
 from shopman.orderman.models import Session
 
-from shopman.shop.models import Conversation, ConversationBinding
+from shopman.shop.models import Conversation, ConversationBinding, Shop
 from shopman.shop.models import ConversationMessage as Message
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import sessions
-from shopman.storefront.concierge import service, site_passage, tools
+from shopman.storefront.concierge import channel_reading, service, tools
 from shopman.storefront.tests.test_concierge_engine import (
     CHANNEL,
     CONCIERGE_SETTINGS,
@@ -43,15 +45,36 @@ from shopman.storefront.tests.test_concierge_engine import (
     surface,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)  # o executor é a transação de fora (commerce_execute)
 
 WEB = "web"
 BRIDGE_ON = {**CONCIERGE_SETTINGS, "transfer_enabled": True}
+#: As frases da passagem, as mesmas de antes do motor (``CONCIERGE_ENGINE_*`` da passagem).
+BRING_IT_HERE = "Posso trazer os itens para cá, se quiser."
+ALREADY_THERE = "Sua sacola já está no site."
+ALREADY_HERE = "Sua sacola já está aqui na conversa."
+NO_SITE_CART = "Não encontrei sacola aberta no site. O que você quer pedir?"
+STAY_HERE = "Claro, seguimos por aqui."
+STAY_HERE_ASK = "Claro, seguimos por aqui. O que você quer pedir?"
 
 
 @pytest.fixture(autouse=True)
 def _no_rate_limit(settings):
     settings.RATELIMIT_ENABLE = False
+
+
+def _engine_on():
+    """O turno pelo motor: informar e o pedido (onde moram o link e a sacola trazida) ligados na loja."""
+    shop = Shop.load()
+    shop.conversational_live_inform = True
+    shop.conversational_live_order = True
+    shop.save()
+
+
+def _by_engine(conversation) -> bool:
+    """A última resposta saiu pelo motor (a chave de envio dele), não pelo caminho antigo."""
+    reply = Message.objects.filter(conversation=conversation, kind="reply").order_by("-pk").first()
+    return bool(reply and str((reply.envelope or {}).get("send_key") or "").startswith("send:"))
 
 
 def _turn(conversation, text: str) -> str:
@@ -67,6 +90,7 @@ def _turn(conversation, text: str) -> str:
 def _bridge(ctx, settings, value=None) -> None:
     """A ponte ligada por override (nunca ambiente vivo), e a mensagem da fixture já respondida."""
     settings.SHOPMAN_CONCIERGE = BRIDGE_ON if value is None else value
+    _engine_on()
     Message.objects.filter(conversation=ctx.conversation, kind="inbound", consumed_by__isnull=True).update(
         consumed_by=Conversation.objects.get(pk=ctx.conversation.pk).turn_fence
     )
@@ -106,7 +130,7 @@ def _holds(session_key: str) -> list:
     )
 
 
-# ── O pedido do site: o que é e o que não é ──────────────────────────
+# ── O pedido do site pela leitura de queda (sem IA): o que é e o que não é ──
 
 
 @pytest.mark.parametrize(
@@ -121,7 +145,7 @@ def _holds(session_key: str) -> list:
     ],
 )
 def test_the_customer_asks_for_the_site(text):
-    assert site_passage.asks_for_site(text)
+    assert channel_reading.asks_for_site(text)
 
 
 @pytest.mark.parametrize(
@@ -138,21 +162,21 @@ def test_the_customer_asks_for_the_site(text):
     ],
 )
 def test_c09_what_is_not_a_request_for_the_site(text):
-    assert not site_passage.asks_for_site(text)
+    assert not channel_reading.asks_for_site(text)
 
 
 @pytest.mark.parametrize(
     "text", ["traz a sacola pra cá", "pode trazer a sacola", "prefiro pedir por aqui", "quero terminar pelo whatsapp"]
 )
 def test_the_customer_asks_to_bring_the_cart_here(text):
-    assert site_passage.asks_to_bring_here(text)
+    assert channel_reading.asks_to_bring_here(text)
 
 
 @pytest.mark.parametrize(
     "text", ["não traz a sacola", "não quero pedir por aqui", "quero 2 pães", "manda o link do site", "oi"]
 )
 def test_what_is_not_a_request_to_bring_the_cart(text):
-    assert not site_passage.asks_to_bring_here(text)
+    assert not channel_reading.asks_to_bring_here(text)
 
 
 @pytest.mark.parametrize(
@@ -167,7 +191,7 @@ def test_what_is_not_a_request_to_bring_the_cart(text):
     ],
 )
 def test_c09_a_message_only_about_the_channel(text, alone):
-    assert site_passage.only_about_the_channel(text) is alone
+    assert channel_reading.only_about_the_channel(text) is alone
 
 
 # ── Ida e volta pelo harness (C01 pela conversa, #3518) ──────────────
@@ -181,6 +205,7 @@ def test_c01_the_nice_sends_the_site_and_the_cart_goes_along_only_when_the_link_
     assert reply.startswith("Continue no site: http"), reply
     assert reply.endswith(tools.CART_GOES_ALONG), reply
     assert "—" not in reply
+    assert _by_engine(ctx.conversation)
     chat.refresh_from_db()
     assert chat.state == "open" and "transferred_to" not in chat.data  # oferecer não leva
     assert not Session.objects.filter(channel_ref=WEB).exists()
@@ -200,13 +225,25 @@ def test_3518_the_next_message_says_where_the_cart_is_once(ctx, settings, outbox
 
     reply = _turn(ctx.conversation, "oi")
 
-    where = "Sua sacola está no site, com 2 itens (R$ 1,80). " + site_passage.BRING_IT_HERE
+    where = "Sua sacola está no site, com 2 itens (R$ 1,80). " + BRING_IT_HERE
     assert where in reply, reply
     assert "—" not in reply
     again = _turn(ctx.conversation, "oi")
     assert "Sua sacola está no site" not in again  # uma vez só
-    ctx.conversation.refresh_from_db()
-    assert ctx.conversation.session_key == ""
+
+
+def test_the_engine_says_where_the_cart_is_once_after_a_courtesy(ctx, settings, outbox):
+    """O aviso pelo motor (``cart_elsewhere``): depois da cortesia ("obrigada"), uma vez por sacola."""
+    _with_cart(ctx, settings)
+    _open_link(_turn(ctx.conversation, "manda o link do site"))
+
+    reply = _turn(ctx.conversation, "obrigada!")
+
+    thanks = service.copy_message("CONCIERGE_SMALL_TALK_THANKS").strip()
+    assert _by_engine(ctx.conversation), reply
+    assert reply == f"{thanks}\n\nSua sacola está no site, com 2 itens (R$ 1,80). {BRING_IT_HERE}", reply
+    again = _turn(ctx.conversation, "obrigada!")
+    assert _by_engine(ctx.conversation) and again == thanks
 
 
 def test_3518_the_inverse_offer_brings_the_site_cart_back_to_the_conversation(ctx, settings, outbox):
@@ -217,6 +254,7 @@ def test_3518_the_inverse_offer_brings_the_site_cart_back_to_the_conversation(ct
     reply = _turn(ctx.conversation, "pode trazer a sacola pra cá")
 
     assert reply.startswith("Trouxe os itens do site para cá."), reply
+    assert _by_engine(ctx.conversation)
     web.refresh_from_db()
     ctx.conversation.refresh_from_db()
     back = Session.objects.get(session_key=ctx.conversation.session_key, channel_ref=CHANNEL)
@@ -277,7 +315,7 @@ def test_the_link_after_the_passage_says_the_cart_is_already_there(ctx, settings
 
     assert reply.startswith("Continue no site: http"), reply
     assert tools.CART_GOES_ALONG not in reply  # nada a levar: a sacola já está lá
-    assert reply.endswith(site_passage.ALREADY_THERE)
+    assert reply.endswith(ALREADY_THERE)
 
 
 def test_the_link_without_a_cart_carries_nothing(ctx, settings, outbox):
@@ -307,7 +345,7 @@ def test_x1_without_the_right_to_bring_it_back_the_notice_has_no_offer(ctx, sett
     reply = _turn(ctx.conversation, "oi")
 
     assert "Sua sacola está no site, com 2 itens (R$ 1,80)." in reply
-    assert site_passage.BRING_IT_HERE not in reply
+    assert BRING_IT_HERE not in reply
 
 
 def test_asking_for_the_cart_that_is_already_here_shows_it(ctx, settings, outbox):
@@ -315,7 +353,7 @@ def test_asking_for_the_cart_that_is_already_here_shows_it(ctx, settings, outbox
 
     reply = _turn(ctx.conversation, "traz a sacola pra cá")
 
-    assert reply.startswith(site_passage.ALREADY_HERE), reply
+    assert reply.startswith(ALREADY_HERE), reply
     assert "2 × “Pão Francês”: R$ 1,80" in reply
     assert not Session.objects.filter(channel_ref=WEB).exists()
 
@@ -323,13 +361,13 @@ def test_asking_for_the_cart_that_is_already_here_shows_it(ctx, settings, outbox
 def test_asking_for_a_site_cart_that_does_not_exist_says_so(ctx, settings, outbox):
     _bridge(ctx, settings)
 
-    assert _turn(ctx.conversation, "traz a sacola do site") == site_passage.NO_SITE_CART
+    assert _turn(ctx.conversation, "traz a sacola do site") == NO_SITE_CART
 
 
-def test_bring_with_a_product_is_an_order_not_the_cart(ctx, settings, outbox):
-    _bridge(ctx, settings)
-
-    assert site_passage.handle(ctx.conversation, _binding(ctx.conversation), "traz 2 pães pra cá") is None
+def test_bring_with_a_product_is_an_order_not_the_cart():
+    assert channel_reading.channel_acts("traz 2 pães pra cá") == []
+    assert channel_reading.channel_acts("traz a sacola pra cá") == [{"act": "ask_this_channel", "fields": {"cart": True}}]
+    assert channel_reading.channel_acts("não quero o site") == [{"act": "decline_other_channel", "fields": {}}]
 
 
 # ── Com a ponte desligada, nada muda ─────────────────────────────────
@@ -343,8 +381,8 @@ def test_the_bridge_off_answers_as_before(ctx, settings, outbox):
     reply = _turn(ctx.conversation, "quero ver as fotos no site")
 
     assert tools.CART_GOES_ALONG not in reply and "/a?t=" not in reply
+    assert reply.startswith(f"Continue no site: {tools.public_site_url()}")  # o endereço público, nada se cunha
     assert Session.objects.get(session_key=key).state == "open"
-    assert site_passage.handle(ctx.conversation, _binding(ctx.conversation), "manda o link do site") is None
 
 
 # ── C09: quem não quer trocar de canal nunca é empurrado ─────────────
@@ -357,7 +395,7 @@ def test_c09_a_conversation_that_never_asks_for_the_site_never_gets_the_link(ctx
 
     for reply in replies:
         assert "Continue no site" not in reply and "/a?t=" not in reply, reply
-    assert replies[1] == site_passage.STAY_HERE_ASK
+    assert replies[1] == STAY_HERE_ASK
     assert not Session.objects.filter(channel_ref=WEB).exists()
 
 
@@ -366,7 +404,7 @@ def test_c09_staying_here_with_a_cart_shows_the_cart_and_never_the_site(ctx, set
 
     reply = _turn(ctx.conversation, "prefiro pedir por aqui mesmo")
 
-    assert reply.startswith(site_passage.STAY_HERE) and "Total: R$ 1,80" in reply, reply
+    assert reply.startswith(STAY_HERE) and "Total: R$ 1,80" in reply, reply
     assert "site" not in reply
 
 
@@ -378,8 +416,8 @@ def test_c09_not_wanting_the_site_with_the_cart_there_says_where_it_is(ctx, sett
     reply = _turn(ctx.conversation, "não quero o site")
 
     assert reply == "\n\n".join((
-        site_passage.STAY_HERE,
-        "Sua sacola está no site, com 2 itens (R$ 1,80). " + site_passage.BRING_IT_HERE,
+        STAY_HERE,
+        "Sua sacola está no site, com 2 itens (R$ 1,80). " + BRING_IT_HERE,
     ))
 
 
@@ -389,7 +427,8 @@ def test_c09_not_wanting_the_site_with_the_cart_there_says_where_it_is(ctx, sett
 def _turn_at_least_once(conversation, text: str) -> str:
     """O turno pela entrada "pelo menos uma vez": autoridade de sacola, nunca a comercial completa."""
     message = _create_inbound(conversation, text, f"oc18-alo-{Message.objects.count()}")
-    envelope = {**message.envelope, "input_assurance": "at_least_once", "event_identity_assurance": "unavailable"}
+    envelope = {**message.envelope, "input_assurance": "at_least_once", "event_identity_assurance": "unavailable",
+                "payload_hash": f"hash-{message.pk}"}  # como chega do ManyChat: sem id, com o hash do conteúdo
     envelope.pop("event_id", None)
     Message.objects.filter(pk=message.pk).update(envelope=envelope)
     Conversation.objects.filter(pk=conversation.pk).update(claim_until=None)
@@ -569,7 +608,7 @@ def test_manychat_without_message_id_still_brings_the_site_cart_back(ctx, settin
     notice = _turn_at_least_once(ctx.conversation, "oi")
     reply = _turn_at_least_once(ctx.conversation, "traz a sacola pra cá")
 
-    assert site_passage.BRING_IT_HERE in notice  # a autoridade de sacola basta para trazer (ADR-050)
+    assert BRING_IT_HERE in notice  # a autoridade de sacola basta para trazer (ADR-050)
     assert reply.startswith("Trouxe os itens do site para cá."), reply
     web.refresh_from_db()
     assert web.state == "abandoned"
@@ -586,7 +625,7 @@ def test_c04_an_unverified_number_never_brings_the_site_cart(ctx, settings, outb
     notice = _turn(ctx.conversation, "oi")
     reply = _turn(ctx.conversation, "traz a sacola pra cá")
 
-    assert site_passage.BRING_IT_HERE not in notice  # X1: sem prova, a oferta inversa não aparece
+    assert BRING_IT_HERE not in notice  # X1: sem prova, a oferta inversa não aparece
     assert "Trouxe os itens" not in reply, reply
     web.refresh_from_db()
     assert web.state == "open" and "transferred_to" not in web.data

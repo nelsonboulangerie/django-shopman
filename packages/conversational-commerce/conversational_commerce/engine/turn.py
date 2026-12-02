@@ -125,13 +125,25 @@ from conversational_commerce.workflow import (
     transition,
 )
 
-from .acts import ACTS, ANSWER_ACTS, CHANGE_ACTS, DECLARATION_ACTS, TEST_RULES, LocalRules, only_courtesy, validate
+from .acts import (
+    ACTS,
+    ANSWER_ACTS,
+    CHANGE_ACTS,
+    CHANNEL_ACTS,
+    COURTESY_ACTS,
+    DECLARATION_ACTS,
+    ORDER_CHANGE_ACTS,
+    TEST_RULES,
+    LocalRules,
+    only_courtesy,
+    validate,
+)
 from .budget import TurnBudget
 from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
 from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
-from .state import ORDERS_KEY, SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
+from .state import CART_ELSEWHERE_KEY, CART_NOTICE_ACT, ORDERS_KEY, SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
 LOCAL_READER = Producer(name="local-rules", version="1")
@@ -232,6 +244,23 @@ def _without_settled_limits(state: TurnState, chosen: list, by_need) -> list:
     settled = {receipt.domain_refs.get("settles") for receipt in state.receipts.values()
                if receipt.status == "success"}
     return [c for c in chosen if not (c.move == "inform_limitation" and by_need[c.need_id].act in settled)]
+#: A ação da oferta dos termos da sacola (``Offer.action``): o "sim" fecha o pedido. A oferta de outra ação é a de
+#: uma mudança num pedido já feito (``present_change``), e só os movimentos dela a leem (``TurnState.change_offer``).
+CART_OFFER_ACTION = "commit_order"
+#: O fato do pedido da mudança no ar (o "não" à mudança diz qual pedido ficou como está).
+CHANGE_OFFER_FACT = "change.offer"
+
+
+def _offer_parameters(quote, names: Mapping[str, str]) -> dict[str, Any]:
+    """O que a mudança apresentada faz, como o cliente viu: o que entra, o total novo e o de antes (o desconto)."""
+    parameters: dict[str, Any] = {"total_minor": quote.terms.total.amount_minor,
+                                  "currency": quote.terms.total.currency}
+    if quote.added:
+        parameters["add"] = [{"item": line.ref, "quantity": line.quantity,
+                              **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added]
+    if quote.previous_total is not None:
+        parameters["before_minor"] = quote.previous_total.amount_minor
+    return parameters
 
 
 #: A pergunta "quantos?" sobre o item que o cliente perguntou e está à venda (D-046): ``{"item", "epoch"}``. Vale
@@ -252,7 +281,10 @@ def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
 TEAM_OFFER_KEY = "team_offer_question"
 #: A pergunta a que o "não" à oferta da equipe responde (``NeedSpec.answers_question``).
 TEAM_OFFER_QUESTION = "team_offer"
-TEAM_OFFER_TEMPLATE = "inform_limitation.offer_team"
+#: Os moldes que oferecem a equipe: a limitação ("Quer que eu chame alguém?") e o aviso de alergia ("Se for caso de
+#: alergia grave, responda \"sim\""). O "sim" do turno seguinte a qualquer um deles chama a equipe.
+TEAM_OFFER_TEMPLATES = frozenset({"inform_limitation.offer_team", "inform.safety", "inform.safety_declared",
+                                  "inform.safety_undeclared"})
 
 
 def team_offer_in(dialogue: Mapping[str, Any], epoch: int) -> bool:
@@ -264,6 +296,9 @@ def team_offer_in(dialogue: Mapping[str, Any], epoch: int) -> bool:
 #: Quantas iniciativas comerciais não pedidas o agente já fez neste episódio (D-043, v2 4.1):
 #: ``{"epoch": <época>, "count": <n>}``. A conversa que muda de dono recomeça a conta.
 UNSOLICITED_KEY = "unsolicited_initiatives"
+#: A sacola desta conversa que foi aceita no outro canal e cujo paradeiro já se disse (OC-18): ``{"ref": <a de lá>}``.
+#: O aviso sai uma vez por sacola; a pergunta do cliente sobre ela ("não quero o site") responde sempre.
+CART_TOLD_KEY = "cart_elsewhere_told"
 
 
 def unsolicited_in(dialogue: Mapping[str, Any], epoch: int) -> int:
@@ -416,7 +451,8 @@ def closing_in(dialogue: dict, cart_ref: str | None, epoch: int) -> bool:
 #: Quantas vezes o tick tenta o aviso de um prazo vencido que não saiu (segurado ou falhado) antes de desistir.
 NOTIFY_ATTEMPTS = 3
 #: As mudanças materiais do carrinho (v2 4.7, propriedade 2): depois de uma delas, os termos de antes não valem.
-MATERIAL_CHANGES = frozenset(EFFECT_SEQUENCE)
+#: Trazer a sacola do outro canal (OC-18) também muda o carrinho daqui: os termos de antes não valem.
+MATERIAL_CHANGES = frozenset((*EFFECT_SEQUENCE, "bring_cart"))
 
 
 #: A mudança da sacola com uma pergunta do fechamento no ar (#3488): os termos respondem a necessidade com a
@@ -466,6 +502,17 @@ def _summary_after_conditions(specs):
     if not agreed:
         return specs
     return [*specs[:at], *agreed, specs[at], *(spec for spec in after if spec.move not in CONDITION_MOVES)]
+
+
+def _notice_in_place(chosen, by_need):
+    """O aviso de onde a sacola está vem antes da resposta do turno; depois dela quando o turno é só cortesia ("oi")."""
+    notice = [c for c in chosen if by_need[c.need_id].act == CART_NOTICE_ACT]
+    rest = [c for c in chosen if by_need[c.need_id].act != CART_NOTICE_ACT]
+    if not notice or not rest:
+        return chosen
+    if all(by_need[c.need_id].act in COURTESY_ACTS for c in rest):
+        return [*rest, *notice]
+    return [*notice, *rest]
 
 
 def _distinct(specs):
@@ -771,10 +818,12 @@ class Engine:
         return resolve_needs(needs, read, tuple(dialogue.get(REFS_KEY) or ()), defaults)
 
     def _read_facts(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
+        if any(need.act == "ask_order" for need in state.needs):
+            self._quote(ctx, state, budget)  # a sacola aberta responde antes dos pedidos (``fact_keys_for``)
         for need in state.needs:
             for key in (*state.fact_keys_for(need), *state.option_keys_for(need)):
-                if key in state.facts:
-                    continue
+                if key in state.facts or key == CART_ELSEWHERE_KEY:
+                    continue  # a sacola do outro canal se lê uma vez por turno, em ``_cart_elsewhere``
                 if not budget.take_step(f"read:{key}"):
                     state.facts[key] = Unknown(reason="source_failed")
                     continue
@@ -785,15 +834,19 @@ class Engine:
                         state.facts[key] = self._availability(ctx, key.split(".", 1)[1], state, budget)
                         state.fact_facets[key] = "promisable"
                     elif key == ORDERS_KEY:
-                        state.facts[key] = self._orders(ctx, need, budget)
+                        state.facts[key] = self._orders(ctx, need, budget, state)
                     elif key.startswith("knowledge."):
                         state.facts[key] = self._knowledge(ctx, state.knowledge_topic(need, key) or "")
+                    elif key.startswith("policy."):
+                        state.facts[key] = self.ports.commerce_read.read_policy(ctx, key.split(".", 1)[1])
+                    elif key.startswith("safety."):
+                        state.facts[key] = self._safety(ctx, key.split(".", 1)[1], state.safety_concern(need, key))
                     else:
                         state.facts[key] = self.ports.commerce_read.read_item(ctx, key.split(".", 1)[1])
                 except PortError:
                     state.facts[key] = Unknown(reason="source_failed")
 
-    def _orders(self, ctx: TrustedContext, need: NeedSpec, budget: TurnBudget) -> Fact:
+    def _orders(self, ctx: TrustedContext, need: NeedSpec, budget: TurnBudget, state: TurnState) -> Fact:
         """A situação do pedido como fato: ``{"orders": [pedido, ...], "asked": código | None}``.
 
         Os pedidos do sujeito (``commerce_read.subject_orders``, o mais novo primeiro), cada um pelo ``read_order``.
@@ -818,11 +871,41 @@ class Engine:
         unknown = next((fact for fact in orders if not isinstance(fact, Known)), None)
         if unknown is not None:
             return unknown
+        for fact in orders:  # cada pedido também pela chave dele: o que se copia (o código Pix) vai à parte
+            state.facts[state.order_key(str(fact.value["ref"]))] = fact
         limits = [fact.valid_until for fact in orders if fact.valid_until is not None]
         return Known(value={"orders": [dict(fact.value) for fact in orders], "asked": asked},
                      source="+".join(sorted({fact.source for fact in orders})) or "subject_orders",
                      observed_at=min((fact.observed_at for fact in orders), default=self.ports.clock.now()),
                      valid_until=min(limits) if limits else None)
+    def _cart_elsewhere(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget,
+                        previous_dialogue: Mapping[str, Any]) -> None:
+        """A sacola do sujeito no outro canal da casa (OC-18), lida uma vez por turno, e o aviso dito uma vez.
+
+        O fato responde o pedido de passagem (``CHANNEL_ACTS``). Sem pedido, quando a sacola é a que ESTA conversa
+        mandou e ela foi aceita lá (``moved_from_here``), o motor deriva a necessidade de dizer onde ela está
+        (``CART_NOTICE_ACT``), uma vez por sacola (``CART_TOLD_KEY``). A porta que não declara a operação não tem
+        passagem: nenhum aviso, e o pedido de passagem fica sem fato.
+        """
+        port = self.ports.commerce_read
+        asked = any(need.act in CHANNEL_ACTS for need in state.needs)
+        if not port.capabilities().supports("cart_elsewhere"):
+            if asked:
+                state.facts[CART_ELSEWHERE_KEY] = Unknown(reason="not_supported")
+            return
+        if not budget.take_step(f"read:{CART_ELSEWHERE_KEY}"):
+            state.facts[CART_ELSEWHERE_KEY] = Unknown(reason="source_failed")
+            return
+        try:
+            fact = port.cart_elsewhere(ctx, state.subject.cart_ref)
+        except PortError:
+            fact = Unknown(reason="source_failed")
+        state.facts[CART_ELSEWHERE_KEY] = fact
+        there = fact.value if isinstance(fact, Known) and isinstance(fact.value, Mapping) else None
+        told = (previous_dialogue.get(CART_TOLD_KEY) or {}).get("ref")
+        if asked or there is None or not there.get("moved_from_here") or str(there.get("ref")) == told:
+            return
+        state.needs = (*state.needs, NeedSpec("cart-notice", CART_NOTICE_ACT))
 
     def _knowledge(self, ctx: TrustedContext, topic: str) -> Fact:
         """A resposta aprovada da casa para a pergunta frequente, como fato: a primeira que a porta devolve.
@@ -840,6 +923,23 @@ class Engine:
             if isinstance(fact, Known) and isinstance(fact.value, Mapping) and str(fact.value.get("text") or "").strip():
                 return fact
         return Unknown(reason="not_found")
+
+    def _safety(self, ctx: TrustedContext, ref: str, concern: str | None) -> Fact:
+        """O que a casa declara sobre a preocupação de saúde, do item ou da casa (``ref == "house"``), como fato.
+
+        ``Known({"notice", "covered", "item_name", "item_allergens"})``: o aviso da casa, inteiro; se ele (ou a lista
+        do item) cobre a preocupação dita; e o item com os alérgenos declarados (``None``: sem lista cadastrada, o
+        que nunca quer dizer "sem alérgeno"). A porta que não sabe é ``Unknown(not_supported)``, e a casa sem aviso é
+        ``Unknown(not_found)``: as duas vão à equipe, nunca a um palpite (``moves.handoff``).
+        """
+        port = self.ports.commerce_read
+        if not port.capabilities().supports("safety"):
+            return Unknown(reason="not_supported")
+        fact = port.safety(ctx, None if ref == "house" else ref, concern)
+        if isinstance(fact, Known) and not (isinstance(fact.value, Mapping)
+                                            and str(fact.value.get("notice") or "").strip()):
+            return Unknown(reason="not_found")
+        return fact
 
     def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
         """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
@@ -884,7 +984,8 @@ class Engine:
         target = state.subject.cart_ref
         if target is None:
             return
-        if not refresh and (target in state.terms or not any(state.wants_terms(n) for n in state.needs)):
+        if not refresh and (target in state.terms or not any(state.wants_terms(n) or state.shows_cart(n)
+                                                             for n in state.needs)):
             return
         key = state.terms_key(target)
         if refresh:
@@ -905,6 +1006,53 @@ class Engine:
         names = self._item_names(ctx, state, budget, terms)
         state.facts[key] = Known(value=terms_fact(terms, names), source="commerce-quote", observed_at=state.now,
                                  valid_until=terms.valid_until, source_version=terms.hash)
+
+    def _quote_changes(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
+        """Cota a mudança num pedido já feito que a fala pede (``commerce_read.quote_change``), uma por necessidade.
+
+        Só para o pedido novo, nunca para o "sim" ou o "não" à mudança já apresentada (esses respondem à oferta).
+        A cotação é leitura, com passo do teto. A recusa do domínio é ``Unknown`` (``not_found``, ``forbidden``):
+        quem responde é a limitação, nunca a apresentação.
+        """
+        if state.change_offer is not None:
+            # O pedido da mudança no ar: o "não" diz qual pedido ficou como está (``acknowledge.change_declined``).
+            parameters = state.change_offer.parameters
+            money = {name: {"price_minor": parameters[f"{name}_minor"], "currency": parameters["currency"]}
+                     for name in ("before", "total") if f"{name}_minor" in parameters and "currency" in parameters}
+            state.facts[CHANGE_OFFER_FACT] = Known(
+                value={"order": state.change_offer.target, "added": list(parameters.get("add", ())), **money},
+                source="change-offer", observed_at=state.now)
+        if not self.ports.commerce_read.capabilities().supports("quote_change") or state.subject.subject_ref is None:
+            return
+        for need in state.needs:
+            action = ORDER_CHANGE_ACTS.get(need.act)
+            if action is None or len(need.readings) != 1:
+                continue
+            key = state.change_key(need.need_id)
+            if not budget.take_step(f"read:{key}"):
+                state.facts[key] = Unknown(reason="source_failed")
+                continue
+            parameters = {name: value for name, value in dict(need.readings[0]).items() if name != "mention"}
+            try:
+                quote = self.ports.commerce_read.quote_change(ctx, action, state.subject.subject_ref, parameters)
+            except PortError:
+                state.facts[key] = Unknown(reason="source_failed")
+                continue
+            if isinstance(quote, Unknown):
+                state.facts[key] = quote
+                continue
+            state.change_quotes[need.need_id] = quote
+            names = self._item_names(ctx, state, budget, quote.terms)
+            value = {**terms_fact(quote.terms, names), "order": quote.target,
+                     "added": [{"ref": line.ref, "quantity": line.quantity,
+                                **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added]}
+            if quote.balance is not None:
+                value["balance"] = {"price_minor": quote.balance.amount_minor, "currency": quote.balance.currency}
+            if quote.previous_total is not None:
+                value["before"] = {"price_minor": quote.previous_total.amount_minor,
+                                   "currency": quote.previous_total.currency}
+            state.facts[key] = Known(value=value, source="commerce-quote-change", observed_at=state.now,
+                                     valid_until=quote.terms.valid_until, source_version=quote.terms.hash)
 
     def _requirements(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
         """O que os termos do carrinho ainda exigem (``commerce_read.requirements``), lido com passo do teto."""
@@ -954,7 +1102,7 @@ class Engine:
             if receipt.status != "success":
                 continue
             action = actions.get(receipt.command_id)
-            if action in ("change_cart", "repeat_order"):
+            if action in ("change_cart", "repeat_order", "bring_cart"):
                 # O carrinho mudou (o remontado também): o sujeito de novo, e termos novos.
                 state.subject = self.subject_of(ctx, event)
                 self._quote(ctx, state, budget, refresh=True)
@@ -1067,7 +1215,10 @@ class Engine:
         record = self._envelope(ctx, "grant", episode.episode_id, trace_id, decision.id)
         try:
             if plan.basis == "confirmation":
-                grant = issue_grant(record=record, grant_id=clock.new_id("grantid"), offer=state.offer,
+                # O "sim" à mudança no pedido se prende à oferta dela; o da sacola, à dos termos da sacola.
+                offer = state.change_offer if state.change_offer is not None and \
+                    state.change_offer.action == plan.action else state.offer
+                grant = issue_grant(record=record, grant_id=clock.new_id("grantid"), offer=offer,
                                     confirmation=self._confirmation(ctx, event, state.subject, epoch),
                                     action=plan.action, profile=self.profile, now=now)
             else:
@@ -1331,7 +1482,7 @@ class Engine:
                 elif not shadow:
                     try:
                         self.ports.channel.request_handoff(ctx, HandoffRequest(
-                            binding=event.channel_binding, reason="customer_request", requested_at=now))
+                            binding=event.channel_binding, reason=plan.handoff_reason, requested_at=now))
                     except PortError as error:
                         fallbacks.append(f"channel_handoff_failed:{error.code.value}")
         return steps
@@ -1397,16 +1548,20 @@ class Engine:
             answered_question = answer_refers_to(previous_dialogue, epoch)
         state = TurnState(now=clock.now(), channel=event.channel_binding.channel,
                           identity=strongest_identity(subject.identity_evidence), profile=self.profile,
-                          needs=needs, event_assurance=event.event_identity.assurance, subject=subject, offer=offer,
+                          needs=needs, event_assurance=event.event_identity.assurance, subject=subject,
+                          offer=offer if offer is None or offer.action == CART_OFFER_ACTION else None,
+                          change_offer=offer if offer is not None and offer.action != CART_OFFER_ACTION else None,
                           closing=closing_in(previous_dialogue, subject.cart_ref, epoch),
-                          content_ref=event.content_ref)
+                          content_ref=event.content_ref, event_id=event.id)
         if state.closing:
             state.condition_question = condition_in(previous_dialogue, subject.cart_ref, epoch)
         for need in needs:
-            if state.answers_offer(need):
+            if state.answers_offer(need) or state.answers_change(need):
                 state.confirmation_problems[need.need_id] = confirmation_problem(
                     offer, self._confirmation(ctx, event, subject, epoch), state.now)
         self._read_facts(ctx, state, budget)
+        self._quote_changes(ctx, state, budget)
+        self._cart_elsewhere(ctx, state, budget, previous_dialogue)
         self._commercial_context(ctx, state, episode, understanding, budget)
         state.unsolicited_in_episode = unsolicited_in(previous_dialogue, epoch)
         self._substitutes(ctx, state, budget)
@@ -1462,13 +1617,15 @@ class Engine:
             snapshots.append(snapshot)
             unwritten.extend((snapshot, decision))
         decision_id = decision.decision_id
-        chosen = [decision.candidates[i] for i in decision.chosen]
+        chosen = _notice_in_place([decision.candidates[i] for i in decision.chosen], by_need)
         moves = registry()
 
         # Passo 7: dizer e verificar.
         said = _without_settled_limits(state, chosen, by_need)
         specs = _distinct(_summary_after_conditions(_with_change_receipts(
             state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said])))
+        # O que o cliente copia (o código Pix), em mensagem própria depois da situação do pedido que o informou.
+        specs += [part for c in said if c.move == "inform" for part in moves["inform"].copy_parts(state, by_need[c.need_id])]
         reply = None
         if specs:
             receipts = {receipt.command_id: receipt for receipt in state.receipts.values()}
@@ -1503,7 +1660,7 @@ class Engine:
         if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
             # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).
             dialogue[QUANTITY_KEY] = {"item": inform.quantity_item(state), "epoch": epoch}
-        if not held and TEAM_OFFER_TEMPLATE in reply.template_ids:
+        if not held and TEAM_OFFER_TEMPLATES & set(reply.template_ids):
             # A resposta ofereceu a equipe ("Quer que eu chame alguém?"): o "sim" do turno seguinte chama.
             dialogue[TEAM_OFFER_KEY] = {"epoch": epoch}
         confirming = next((need for need in needs if need.confirm is not None), None)
@@ -1541,6 +1698,29 @@ class Engine:
                 epoch=epoch).to_json()
             terms_wait = Wait(condition="the customer confirms the terms", owner="customer",
                               deadline=terms.valid_until)
+        changing = next((c for c in chosen if c.move == "present_change"), None)
+        quote = state.change_quotes.get(changing.need_id) if changing is not None else None
+        if quote is not None and not held:
+            names = {line["ref"]: line["name"] for line in
+                     getattr(state.facts.get(state.change_key(changing.need_id)), "value", {}).get("added", ())
+                     if line.get("name")}
+            # A mudança no pedido apresentada: a pergunta fica no ar, presa ao hash dos termos do pedido como a
+            # mudança o deixa, e aos parâmetros que o cliente viu (``confirmation_bound_to_target``).
+            question_id = clock.new_id("q")
+            dialogue = ask(dialogue, question_id=question_id, need_id=changing.need_id, epoch=epoch)
+            dialogue[OFFER_KEY] = Offer(
+                terms_hash=quote.terms.hash, terms_id=quote.terms.terms_id, terms_version=quote.terms.version,
+                target=quote.target, subject_ref=quote.terms.recipient.subject_ref, tenant=ctx.tenant,
+                environment=ctx.environment, presented_at=clock.now(), valid_until=quote.terms.valid_until,
+                question_id=question_id, epoch=epoch, action=quote.action,
+                parameters=_offer_parameters(quote, names)).to_json()
+            terms_wait = Wait(condition="the customer confirms the change", owner="customer",
+                              deadline=quote.terms.valid_until)
+        elsewhere = fact_value(state.facts.get(CART_ELSEWHERE_KEY))
+        if not held and isinstance(elsewhere, Mapping) and elsewhere.get("moved_from_here") and any(
+                by_need[c.need_id].act in (*CHANNEL_ACTS, CART_NOTICE_ACT) for c in chosen):
+            # Onde a sacola está já foi dito: o aviso não se repete para a mesma sacola (OC-18).
+            dialogue = {**dialogue, CART_TOLD_KEY: {"ref": str(elsewhere.get("ref"))}}
         if cited:
             dialogue = {**dialogue, REFS_KEY: remember(dialogue.get(REFS_KEY) or (), cited)}
         if self.profile.limits.reading_context_turns or RECENT_KEY in dialogue:
@@ -1599,7 +1779,27 @@ class Engine:
                                                                      f"send_failed:{error.code.value}")})
         finally:
             self.bodies.pop(prepared.body_ref, None)  # o texto vive só durante o envio
+        failed = self._send_follow_ups(ctx, prepared, reply)
+        if failed:
+            result = {**result, "fallbacks": (*result["fallbacks"], *failed)}
         return TurnResult("answered", exposure=exposure, **result)
+
+    def _send_follow_ups(self, ctx: TrustedContext, main: PreparedMessage, reply: Composed) -> tuple[str, ...]:
+        """As partes em mensagem própria (``Composed.follow_ups``), depois da principal, cada uma com a sua chave.
+
+        Mesma garantia da principal: o envio é na hora, com chave estável (``send:<decisão>:<n>``), e a falha fica
+        registrada, nunca some. A primeira falha para as seguintes: a ordem das mensagens é parte do que se diz."""
+        for number, text in enumerate(reply.follow_ups, 1):
+            prepared = dataclasses.replace(main, content_hash=sha256_hash({"text": text}),
+                                           body_ref=f"{main.body_ref}:{number}")
+            self.bodies[prepared.body_ref] = text
+            try:
+                self.exposures.record(self.ports.channel.send(ctx, prepared, f"send:{main.decision_id}:{number}"))
+            except PortError as error:
+                return (f"send_failed:follow_up:{error.code.value}",)
+            finally:
+                self.bodies.pop(prepared.body_ref, None)
+        return ()
 
     def _snapshot(self, ctx: TrustedContext, episode: Episode, trace_id: str, cause_id: str, state: TurnState,
                   dialogue: Mapping[str, Any]) -> ContextSnapshot:
@@ -1743,7 +1943,8 @@ class Engine:
             return TurnResult("answered", fallbacks=(f"send_failed:{error.code.value}",), **result)
         finally:
             self.bodies.pop(prepared.body_ref, None)  # o texto vive só durante o envio
-        return TurnResult("answered", exposure=exposure, **result)
+        failed = self._send_follow_ups(ctx, prepared, reply)
+        return TurnResult("answered", exposure=exposure, **({**result, "fallbacks": failed} if failed else result))
 
     def _advance(self, ctx: TrustedContext, entry, cause_id: str, **changes) -> Commitment:
         clock = self.ports.clock

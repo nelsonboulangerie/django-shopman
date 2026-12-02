@@ -28,6 +28,21 @@ def items_text(value: Any) -> str:
                      for line in value)
 
 
+def listed_items_text(value: Any) -> str:
+    """As linhas numa frase, sem preço: ``2 × Item A, 1 × Item B`` (o pedido que se cancela, o que se acrescenta)."""
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("itens sem lista")
+    return ", ".join(f"{line['quantity']} × {line.get('name') or line['ref']}" for line in value)
+
+
+def money_facts_text(value: Any) -> str:
+    """O dinheiro que o recibo diz em fatos (``total=1500,…``): ``New total: XTS 15.00.`` (a casa diz na dela)."""
+    facts = dict(part.split("=", 1) for part in str(value).split(",") if "=" in part)
+    if "total" not in facts:
+        raise ValueError("dinheiro sem total")
+    return f"New total: {money_text({'price_minor': int(facts['total']), 'currency': facts.get('currency', 'XTS')})}."
+
+
 def fulfillment_text(value: Any) -> str:
     """O recebimento dos termos: o modo e, quando há, o começo da janela (instante canônico)."""
     if not isinstance(value, Mapping) or "mode" not in value:
@@ -71,7 +86,31 @@ def orders_text(value: Any) -> str:
     return "\n".join(f"Order {order['ref']}: {order.get('status', '')}" for order in orders)
 
 
+def elsewhere_text(value: Any) -> str:
+    """O outro canal onde a sacola está: ``web`` → ``on web`` (a casa diz o nome do canal na língua dela)."""
+    return f"on {value}"
+
+
+def count_text(value: Any) -> str:
+    """Quanto há na sacola do outro canal: ``{"items": 3}`` → ``3 items``; com item de peso, as linhas."""
+    if not isinstance(value, Mapping) or "lines" not in value:
+        raise ValueError("contagem sem linhas")
+    items = value.get("items")
+    if isinstance(items, int):
+        return f"{items} item" if items == 1 else f"{items} items"
+    return f"{value['lines']} product" if value["lines"] == 1 else f"{value['lines']} products"
+
+
+def arrived_text(value: Any) -> str:
+    """A sacola do outro canal chegou: ``1`` agora, ``again`` já tinha chegado (a casa diz na língua dela)."""
+    return "The items are already here." if str(value) == "again" else "I brought the items here."
+
+
 DEFAULT_FORMATTERS = {"price": money_text, "price_a": money_text, "price_b": money_text, "total": money_text,
                       "done": done_text, "noted": done_text, "items": items_text, "fulfillment": fulfillment_text,
                       "conditions": conditions_text, "reading": reading_text, "payment_method": options_text, "missing": options_text,
-                      "delivery_address_details": options_text, "orders": orders_text}
+                      "delivery_address_details": options_text, "orders": orders_text, "order_items": listed_items_text,
+                      "added_items": listed_items_text, "balance": money_text, "before": money_text,
+                      "after": money_text, "money": money_facts_text,
+                      "elsewhere": elsewhere_text, "count": count_text, "subtotal": money_text,
+                      "arrived": arrived_text}

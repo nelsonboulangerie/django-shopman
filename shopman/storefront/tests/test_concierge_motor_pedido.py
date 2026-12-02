@@ -103,3 +103,49 @@ def test_the_house_template_says_the_rows_and_nothing_else():
     value = {"orders": [], "asked": None}
     assert template.text.replace("{orders}", nice_formatters()["orders"](value)) == \
         "Não encontrei pedidos para este acesso."
+
+
+@pytest.mark.django_db
+def test_the_open_cart_answer_is_the_same_as_today():
+    """#3876: "o que pedi?" com sacola aberta, a MESMA resposta do caminho de hoje (STATUS com sacola)."""
+    from shopman.storefront.concierge.service import copy_message
+    from shopman.storefront.concierge.turn_framework import nice_formatters, nice_templates
+
+    today = "\n".join((copy_message("CONCIERGE_CART_NOW"), tools.render_result("view_cart", {
+        "ok": True, "lines": [{"qty": 2, "name": "Croissant", "line_total": "R$ 24,00"}], "total": "R$ 24,00"}),
+        copy_message("CONCIERGE_CART_NEXT")))
+    formatters = nice_formatters()
+    text = nice_templates()["inform.cart_now"].text
+    lines = [{"ref": "CROISSANT", "quantity": "2", "name": "Croissant",
+              "line_total": {"price_minor": 2400, "currency": "BRL"}}]
+    motor = text.replace("{items}", formatters["items"](lines)).replace(
+        "{total}", formatters["total"]({"price_minor": 2400, "currency": "BRL"}))
+    assert motor == today
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("sent", [None, "2026-11-17T12:12:00.000000Z"])
+def test_the_pix_and_the_actions_are_the_same_as_today(settings, sent):
+    """#3877: o aviso do código (ou "já te mandei… mando de novo"), a página de pagar e o "Posso cancelar", nas
+    linhas da consulta de hoje; o código sai à parte, na mensagem seguinte (``inform.copy_text``)."""
+    settings.SHOPMAN_STOREFRONT_BASE_URL = "https://loja.test"
+    created = datetime.fromisoformat(CREATED.replace("Z", "+00:00"))
+    code = "00020126PIX"
+    actions = [{"ref": "pay_card", "kind": "link", "label": "Pagar com cartão", "href": "/pedido/ORD-1/pagar",
+                "method": "GET"},
+               {"ref": "cancel_order", "kind": "mutation", "label": "Cancelar", "href": "/api/x", "method": "POST"}]
+    with timezone.override("America/Sao_Paulo"):
+        when = format_local(datetime.fromisoformat(sent.replace("Z", "+00:00")), "em %d/%m, às {clock}") if sent else ""
+        old = tools.render_result("order_status", {"ok": True, "orders": [{
+            "order_ref": "ORD-1", "created_at": format_local(created, "%d/%m {clock}"), "title": "Falta pagar",
+            "message": "Pague para confirmar", "total": "R$ 24,00", "pix_sent_at": when,
+            "actions": [{"ref": "copy_pix", "kind": "copy", "label": "Copiar código Pix", "value": code,
+                         "enabled": True}, *({**a, "enabled": True} for a in actions)],
+            "tracking_url": "https://loja.test/pedido/ORD-1"}]})
+        new = orders_text({"orders": [{
+            "ref": "ORD-1", "status": "new", "created_at": CREATED, "title": "Falta pagar",
+            "message": "Pague para confirmar", "total": {"price_minor": 2400, "currency": "BRL"},
+            "order_url": "https://loja.test/pedido/ORD-1", "pix_code": code, "pix_sent_at": sent,
+            "actions": actions}], "asked": None})
+    assert new == old
+    assert ("Mando o código Pix copia e cola na próxima mensagem." in new) is (sent is None)

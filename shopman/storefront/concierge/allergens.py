@@ -39,8 +39,16 @@ from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 from dataclasses import dataclass, field
+
+# A língua dos alérgenos mora na borda (``presentation.allergen_language``), com a porta de leitura do motor.
+from shopman.storefront.presentation.allergen_language import ALLERGENS as _ALLERGENS
+from shopman.storefront.presentation.allergen_language import OTHER_RESTRICTION_RE as _OTHER_RESTRICTION_RE
+from shopman.storefront.presentation.allergen_language import PRODUCT_NAMES_RE as _PRODUCT_NAMES_RE
+from shopman.storefront.presentation.allergen_language import covered as _covered
+from shopman.storefront.presentation.allergen_language import join_names as _join
+from shopman.storefront.presentation.allergen_language import named_allergens as _named_allergens
+from shopman.storefront.presentation.allergen_language import words as _words
 
 logger = logging.getLogger(__name__)
 
@@ -68,58 +76,6 @@ ASK = "ask_which"  # pergunta a que é a alergia
 TEAM = "team"  # a equipe responde (alérgeno fora das fontes, restrição)
 
 
-def _words(text: str) -> str:
-    folded = "".join(
-        char for char in unicodedata.normalize("NFKD", str(text or "").casefold())
-        if not unicodedata.combining(char)
-    )
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", folded).split())
-
-
-#: (alérgeno, como o cliente fala, como as fontes escrevem). A ordem importa: o
-#: específico ("castanha de caju") sai da fala antes do genérico ("castanha").
-#: "Como as fontes escrevem" casa no aviso da casa e nos alérgenos declarados
-#: do produto citado (o vocabulário de ``attribute_defaults.ALERGENOS_CANONICOS``).
-_ALLERGENS: tuple[tuple[str, str, str], ...] = (
-    ("glúten", r"gluten\w*|celiac\w*|trigo|farinha", r"gluten|trigo"),
-    ("centeio", r"centeio", r"centeio"),
-    ("cevada", r"cevada|malte", r"cevada"),
-    ("aveia", r"aveia", r"aveia"),
-    ("leite", r"leites?|lactose|laticini\w*|lacte\w*|aplv|caseina", r"leite|lactose"),
-    ("ovos", r"ovos?", r"ovo"),
-    ("castanha-do-brasil", r"castanhas?\s+do\s+(?:brasil|para)", r"castanha\s+do\s+(?:brasil|para)"),
-    ("castanha de caju", r"(?:castanhas?\s+de\s+)?caju", r"caju"),
-    ("amendoim", r"amendoi\w*", r"amendoim"),
-    ("amêndoa", r"amendoas?", r"amendoa"),
-    ("avelã", r"avelas?", r"avela"),
-    ("nozes", r"noz|nozes", r"noz"),
-    ("pistache", r"pistaches?", r"pistache"),
-    ("macadâmia", r"macadamias?", r"macadamia"),
-    ("pecã", r"nozes?\s+peca|pecan", r"peca|pecan"),
-    ("pinoli", r"pinoli|pinhao|pinhoes", r"pinoli"),
-    ("castanhas", r"castanh\w*|oleaginos\w*", r"castanh"),
-    ("gergelim", r"gergelim|sesamo|tahine|tahini", r"gergelim|sesamo"),
-    ("soja", r"soja", r"soja"),
-    ("peixes", r"peixes?", r"peixe"),
-    ("crustáceos", r"crustace\w*|camar\w*|frutos?\s+do\s+mar|marisco\w*", r"crustace|camarao|frutos do mar"),
-    ("mostarda", r"mostarda", r"mostarda"),
-    ("sulfitos", r"sulfit\w*", r"sulfit"),
-    ("pimenta-do-reino", r"pimenta(?:\s+do\s+reino)?", r"pimenta"),
-    ("látex", r"latex", r"latex"),
-)
-
-#: Nome de produto que contém a palavra de um alérgeno sem perguntar dele:
-#: "tem ovos de Páscoa?" é pergunta de produto. Sai da fala antes da leitura.
-_PRODUCT_NAMES_RE = (
-    r"\bovos?\s+de\s+pascoa\b|\bpao\s+de\s+leite\b|\bdoce\s+de\s+leite\b|"
-    r"\bleite\s+condensado\b|\bcafe\s+com\s+leite\b|\bsuco\s+de\s+caju\b"
-)
-
-#: Restrição que não é alérgeno: nenhuma das duas fontes responde, vai para a equipe.
-_OTHER_RESTRICTION_RE = (
-    r"\b(?:vegan\w*|vegetarian\w*|diabet\w*|fodmap|kosher|halal|corante\w*|conservante\w*)\b"
-)
-
 #: A alergia da PESSOA ("tenho alergia", "sou intolerante"): sem dizer a quê,
 #: a concierge pergunta.
 _PERSONAL_ALLERGY_RE = r"\b(?:alergi\w*|alergic\w*|intoleran\w*|restric\w*)\b"
@@ -143,17 +99,6 @@ class Reading:
 
     kind: str
     allergens: tuple[str, ...] = field(default_factory=tuple)
-
-
-def _named_allergens(words: str) -> tuple[list[tuple[str, str]], str]:
-    """Os alérgenos citados ((nome, como as fontes escrevem)) e a fala que sobrou."""
-    found = []
-    rest = f" {words} "
-    for name, spoken, written in _ALLERGENS:
-        rest, count = re.subn(rf"\b(?:{spoken})\b", " ", rest)
-        if count:
-            found.append((name, written))
-    return found, rest
 
 
 def read(text: str) -> Reading | None:
@@ -186,11 +131,7 @@ def read(text: str) -> Reading | None:
 
 def covered(text: str, *, notice: str, products=()) -> bool:
     """Cada alérgeno citado aparece no aviso ou nos alérgenos declarados citados."""
-    named, _rest = _named_allergens(re.sub(_PRODUCT_NAMES_RE, " ", _words(text)))
-    sources = " ".join(
-        [_words(notice), *(_words(allergen) for item in products for allergen in item.allergens)]
-    )
-    return all(re.search(rf"\b(?:{written})", sources) for _name, written in named)
+    return _covered(text, [notice, *(allergen for item in products for allergen in item.allergens)])
 
 
 def house_notice() -> str:
@@ -263,11 +204,6 @@ def accepts_team_offer(text: str) -> bool:
     return bool(words) and bool(
         re.fullmatch(rf"(?:{_ACCEPT_RE})(?:\s+(?:{_ACCEPT_RE}|sim|chamar|alguem|equipe|obrigad\w*))*", words)
     )
-
-
-def _join(values) -> str:
-    values = [str(value).strip() for value in values if str(value).strip()]
-    return values[0] if len(values) == 1 else ", ".join(values[:-1]) + " e " + values[-1]
 
 
 def reply_for(text: str, *, channel_ref: str, notice: str | None = None, copy=None) -> str:
