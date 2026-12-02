@@ -82,6 +82,11 @@ Ela devolve **uma** candidata, ou **dúvida**.
 - Ela é registrada no registro da decisão: as candidatas, a escolha e o motivo, como as candidatas da
   política.
 - Sem porta, sem orçamento, ou com a porta falhando, o resultado é **dúvida**. Nunca é chute.
+- **Emenda de 02/12/2026 (#3944):** sem verificador (porta sem a operação, sem orçamento ou falhando) e com **uma
+  leitura só**, não há entre o que escolher: a leitura segue, como sem pergunta no ar (`conference:unverified_single_reading`).
+  A dúvida fica para quando o verificador olhou e duvidou, ou para leitores que discordam. Medido no harness, com a IA
+  fora e a regra local lendo: "chausson!" depois de "Quantas unidades?" caía na dúvida e saía "não entendi" ou a
+  oferta da equipe; a confirmação não tinha candidata que respondesse, e a pergunta de quantidade não volta sozinha.
 
 **Dúvida → uma pergunta curta de confirmação**, em vez de agir. O motor escolhe o movimento
 `ask_clarification` com o molde `ask_clarification.confirm_reading`, sobre a candidata que responde à

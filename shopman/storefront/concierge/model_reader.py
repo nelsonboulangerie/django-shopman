@@ -734,7 +734,6 @@ class NiceReader:
             self.last_path = f"regra_local:{type(exc).__name__}"
             record_read(ok=False)
             return LocalReader().interpret(ctx, request)
-        record_read(ok=True)
         self.last_usage = getattr(response, "usage", None)
         raw = "".join(getattr(block, "text", "") for block in getattr(response, "content", []) or []
                       if getattr(block, "type", "") == "text")
@@ -743,10 +742,15 @@ class NiceReader:
                 raise ValueError(str(response.stop_reason))
             readings = parse(raw, redacted, allowed)
         except (ValueError, json.JSONDecodeError) as exc:
+            # A leitura falhou: o provedor respondeu (e cobrou: o ``AiInvocation`` é o medidor da chamada), mas a
+            # resposta ilegível ou recusada não é leitura. Conta como queda da IA no aviso (``reading_health``).
             logger.warning("concierge.model_reader.unreadable reason=%s", str(exc)[:40])
+            record_read(ok=False)
             self.last_error = f"resposta ilegível: {exc}"[:300]
             self.last_path = "regra_local:resposta_ilegivel"
             return LocalReader().interpret(ctx, request)
+        # Só agora a leitura deu certo: antes, o "ok" saía antes de interpretar a resposta (ao vivo, 02/12).
+        record_read(ok=True)
         self.last_path = "ia"
         logger.info("concierge.model_reader.read acts=%s ms=%d", ",".join(r.act for r in readings),
                     (time.perf_counter() - started) * 1000)

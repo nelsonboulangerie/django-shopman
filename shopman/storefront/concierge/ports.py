@@ -19,6 +19,7 @@ leitor resolve a referência do lado do Shopman (N23).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -337,6 +338,30 @@ def _item_fields(act, text: str) -> dict:
     return {"mention": mention} if mention else {}
 
 
+#: O "e" entre dois nomes: "pão de campagne e o folhado de maçã" são dois itens.
+_AND_SPLIT = r"\s+e\s+(?:(?:o|a|os|as|um|uma)\s+)?"
+
+
+def _named_items(span: str, entries) -> list[str]:
+    """Os trechos da fala que nomeiam o catálogo, na ordem; vazio: nenhum.
+
+    Ao vivo, 02/12: quando a IA cai, a regra local não lia o nome solto ("campagne!", "chausson!", "pão de campagne e
+    o folhado de maçã") e a Nice dizia "não entendi". O trecho nomeia o catálogo quando a porta de leitura o acha pelo
+    nome, pelas palavras-chave ou pela descrição (``reference.candidates``), ou o ouve como quase o nome
+    (``reference.corrected``): a mesma leitura da via pela IA, sem lista de palavras aqui."""
+    from shopman.shop.conversational import reference
+
+    from . import answer_reading
+
+    found = []
+    for part in re.split(_AND_SPLIT, span or ""):
+        part = re.sub(r"^(?:o|a|os|as|um|uma)\s+", "", part.strip())
+        mention =" ".join(word for word in answer_reading.words(part) if word not in _ASK_FILLER)
+        if mention and (reference.candidates(mention, entries) or reference.corrected(mention, entries)):
+            found.append(mention)
+    return found
+
+
 class LocalReader:
     """``ModelPort`` pelo leitor local por regra da Concierge: sem modelo, sem custo inventado."""
 
@@ -355,10 +380,22 @@ class LocalReader:
         text = resolve_text(request.content_ref)
         allowed = set(request.allowed_acts)
         acts = _repayment_acts(text, allowed)
+        entries = None
         for act in () if acts else local_acts(text):
             name = ACT_MAP.get(act.act, "unknown")
             if allowed and name not in allowed:
                 name = "unknown"
+            if name in {"unknown", "ask_item"} and (not allowed or "ask_item" in allowed):
+                # O trecho que nomeia o catálogo é pergunta pelo item, um por nome ("X e Y" são dois).
+                if entries is None:
+                    from shopman.shop.conversational.reference import catalog_entries
+
+                    entries = catalog_entries()
+                named = _named_items(act.span or text, entries)
+                if named:
+                    acts.extend({"act": "ask_item", "fields": {"mention": mention}, "confidence": UNAVAILABLE}
+                                for mention in named)
+                    continue
             fields = _cart_fields(act, text) if name == "change_quantity" else _item_fields(act, text) if (
                 name == "ask_item") else {}
             acts.append({"act": name, "fields": fields, "confidence": UNAVAILABLE})

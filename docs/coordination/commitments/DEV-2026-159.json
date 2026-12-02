@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-159",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Causa do 'não entendi' nas 5 falas do dono (19:57): o leitor não chega ao catálogo; as 5 falas precisam passar antes do reteste",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

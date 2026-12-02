@@ -96,6 +96,41 @@ def test_the_local_reader_maps_into_the_closed_list(text, act):
     assert consumption.calls == 0 and consumption.cost.status == "unavailable"
 
 
+def _local_asks(text):
+    request = InterpretRequest(request=ModelRequest(purpose="interpret", data_class="redacted",
+                                                    budget={"max_calls": 0, "max_spend": {
+                                                        "amount_minor": 0, "currency": "BRL"}}),
+                               event_id="evt-name", content_ref=f"text:{text}", allowed_acts=ACTS)
+    understanding, _ = LocalReader().interpret(CTX, request)
+    return [(a.act, dict(a.fields).get("mention")) for a in understanding.acts]
+
+
+@pytest.mark.parametrize(("text", "asks"), [
+    ("campagne!", ["campagne"]),
+    ("chausson!", ["chausson"]),
+    ("pão de campagne e o folhado de maçã", ["pao de campagne", "folhado de maca"]),
+    ("Ainda tem pão champagne e folhado de maçã?", ["pao champagne", "folhado de maca"]),
+])
+@pytest.mark.django_db
+def test_the_local_reader_reads_a_bare_name_of_the_menu(text, asks):
+    """Ao vivo, 02/12: com a IA fora, o nome solto ("campagne!") saía "não entendi". O trecho que a porta de leitura
+    acha no catálogo (pelo nome, palavra-chave, descrição, ou quase o nome) é pergunta pelo item, um por nome."""
+    from shopman.offerman.models import Product
+
+    Product.objects.create(sku="CPG", name="Pain de Campagne", base_price_q=2200, is_published=True)
+    chausson = Product.objects.create(sku="CN", name="Chausson", base_price_q=1800, is_published=False)
+    chausson.keywords.add("folhado de maçã", "folhado", "maca")
+    assert _local_asks(text) == [("ask_item", mention) for mention in asks]
+
+
+@pytest.mark.django_db
+def test_what_names_nothing_on_the_menu_stays_unread():
+    from shopman.offerman.models import Product
+
+    Product.objects.create(sku="CPG", name="Pain de Campagne", base_price_q=2200, is_published=True)
+    assert {act for act, _ in _local_asks("vix, bem burrinha ainda... que coisa, tsc!")} == {"unknown"}
+
+
 @pytest.mark.django_db
 def test_ownership_is_the_conversation_of_the_trusted_context():
     mine = Conversation.objects.create(session_key="sess-1", customer_ref="cust-1", phone="5543999990000")

@@ -148,3 +148,37 @@ def test_without_a_close_the_second_doubt_asks_to_say_it_another_way():
     assert time.reply.template_ids == ("ask_clarification.confirm_reading",)
     assert again.reply.template_ids == ("ask_clarification.more",)  # nem confirma de novo, nem abre o fechamento
     assert "time" not in world.state.fulfillment["cart-1"]
+
+
+def _run_without_verifier(*steps):
+    """O verificador fora (a IA caiu): a porta falha na verificação."""
+    from conversational_commerce.ports import PortError
+
+    world = FakeWorld()
+    world.state.payment_methods = ("card",)
+    world.state.pickup_slots = ("9h às 12h", "15h às 18h")
+    turn_engine, world = engine(steps=steps, world=world, profile_overrides=CONFERENCE)
+
+    def down(ctx, request):
+        raise PortError("provider_unavailable", "verificador fora")
+
+    turn_engine.ports.model.adjudicate = down
+    return [r.result for r in run_journey(turn_engine, CTX, list(steps))]
+
+
+def test_without_a_verifier_a_single_reading_goes_on():
+    """Emenda de 02/12 ao ADR-051: com a IA fora, uma leitura só não tem entre o que escolher, e segue. Ao vivo, com
+    a regra local, "chausson!" depois de "quantas unidades?" morria em "não entendi"."""
+    hours = _step("hours", [HOURS])
+    *_, asked = _run_without_verifier(*ASKED_TIME, hours)
+    assert "adjudicate_failed:provider_unavailable" in asked.fallbacks
+    assert "conference:unverified_single_reading" in asked.fallbacks
+    assert asked.reply.template_ids[0] != "ask_clarification.confirm_reading"
+
+
+def test_without_a_verifier_readers_that_disagree_stay_in_doubt():
+    """Dois leitores discordando seguem em dúvida sem verificador: aí escolher seria chute."""
+    four = _step("four", [HOURS], alternatives=[[AT_FOUR]])
+    *_, time = _run_without_verifier(*ASKED_TIME, four)
+    assert time.reply.template_ids == ("ask_clarification.confirm_reading",)
+    assert "conference:unverified_single_reading" not in time.fallbacks

@@ -759,23 +759,30 @@ class Engine:
             return understanding, None
         fallbacks.append(f"conference:{conference.found}")
         candidates = list(conference.candidates)
-        choice = self._adjudicate(ctx, event, context, candidates, budget, fallbacks)
+        choice, verified = self._adjudicate(ctx, event, context, candidates, budget, fallbacks)
         if choice is not None:
             return dataclasses.replace(understanding, acts=list(candidates[choice].acts), alternatives=()), None
+        if not verified and len(candidates) == 1:
+            # Sem verificador (porta fora, sem a operação ou sem orçamento) e com UMA leitura só, não há entre o que
+            # escolher: a leitura segue, como sem pergunta no ar (emenda de 02/12 ao ADR-051). Com a IA fora, o
+            # "chausson!" depois de "quantas unidades?" morria em "não entendi". A dúvida fica para quando o
+            # verificador olhou e duvidou, ou para leitores que discordam.
+            fallbacks.append("conference:unverified_single_reading")
+            return understanding, None
         closing = bool(context.open_conditions) or OFFER_KEY in dialogue
         return understanding, in_doubt(conference, confirmed_before=confirming is not None, closing=closing)
 
     def _adjudicate(self, ctx: TrustedContext, event: InteractionEvent, context: ReadingContext, candidates: list,
-                    budget: TurnBudget, fallbacks: list[str]) -> int | None:
-        """O verificador com o contexto escolhe uma candidata; sem porta, sem orçamento, com falha ou na dúvida,
-        ``None``: nunca um chute."""
+                    budget: TurnBudget, fallbacks: list[str]) -> tuple[int | None, bool]:
+        """O verificador com o contexto escolhe uma candidata: ``(escolha, verificou)``. Sem porta, sem orçamento ou
+        com falha, ``(None, False)``: não houve verificação; na dúvida, ``(None, True)``. Nunca um chute."""
         port = self.ports.model
         if not port.capabilities().supports("adjudicate"):
             fallbacks.append("adjudicate:unsupported")
-            return None
+            return None, False
         if not budget.may_call_model():
             fallbacks.append("adjudicate:budget")
-            return None
+            return None, False
         request = AdjudicateRequest(
             request=ModelRequest(purpose="adjudicate", data_class="redacted",
                                  budget=Budget(max_calls=1, max_spend=self.profile.limits.max_spend)),
@@ -784,14 +791,14 @@ class Engine:
             adjudication = port.adjudicate(ctx, request)
         except PortError as error:
             fallbacks.append(f"adjudicate_failed:{error.code.value}")
-            return None
+            return None, False
         cost = adjudication.consumption.cost
         budget.record_model_call(cost.amount.amount_minor if getattr(cost, "status", "") == "known" else None)
         if adjudication.choice is None or adjudication.choice >= len(candidates):
             fallbacks.append("adjudicate:doubt")
-            return None
+            return None, True
         fallbacks.append(f"adjudicate:chose:{adjudication.choice}")
-        return adjudication.choice
+        return adjudication.choice, True
 
     # ── passo 4 ─────────────────────────────────────────────────────────────
     def _needs(self, understanding: Understanding, previous_dialogue: Mapping[str, Any],
