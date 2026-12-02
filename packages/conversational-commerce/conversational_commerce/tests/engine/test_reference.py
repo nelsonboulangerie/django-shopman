@@ -124,6 +124,17 @@ def test_a_mention_spelled_almost_like_an_item_asks_if_it_is_that_one_and_yes_an
     assert not any(t.startswith("ask_clarification") for t in answered.reply.template_ids)
 
 
+def test_two_mentions_and_one_in_doubt_make_one_question_the_last():
+    """Ao vivo, 02/12: "pão champagne e folhado de maçã" saía com "quis dizer?" e "quantas unidades?" juntos. A
+    mensagem faz UMA pergunta, a última (#3907): o item achado é dito, e a dúvida pergunta."""
+    world = _world()
+    world.state.suggestions["loaf clasic"] = ("spelling", CLASSIC)
+    [result] = _talk(world, ("loaf clasic and seeded?", [ask("loaf clasic"), ask("seeded")]))
+    assert result.reply.text.count("?") == 1
+    assert result.reply.text.endswith("Did you mean Long Loaf Classic?")
+    assert "inform.item_available_ask" not in result.reply.template_ids
+
+
 def test_a_mention_the_house_does_not_have_offers_one_of_the_same_kind():
     """"folhado de banana" → "Não temos. Temos o Chausson. Quer?" (dono, 02/12: UMA alternativa da mesma função)."""
     world = _world()
