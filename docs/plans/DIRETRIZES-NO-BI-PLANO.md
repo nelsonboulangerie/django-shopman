@@ -1,7 +1,7 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
 > **Status: 📐 plano, sem código; as seis decisões da v1 RESPONDIDAS em 02/12/2026 (§11).**
-> Compromissos `DEV-2026-146` (diretrizes) e `DEV-2026-147` (a Constituição, §4.4). F0 + F1
+> Compromissos `DEV-2026-146` (diretrizes) e `DEV-2026-147` (a Constituição da casa, seção 4.4). F0 + F1
 > aprovadas ("1 já"); as decisões novas do §11 ficam com o dono. Base auditada:
 > `origin/main @ fa0c53277` (02/12/2026). Irmão de [BI-DATA-FOUNDATION-PLAN](completed/BI-DATA-FOUNDATION-PLAN.md) e de
 > [BI-JEV-PILOT](BI-JEV-PILOT.md); liga ao `DEV-2026-067` (IA usada com juízo e com conta).
