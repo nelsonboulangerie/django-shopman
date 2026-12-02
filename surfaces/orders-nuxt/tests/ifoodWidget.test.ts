@@ -74,3 +74,24 @@ describe("o botão do iFood não tampa a base", () => {
     expect(ifoodWidgetLift(160, true)).toBe(0);
   });
 });
+
+describe("foco preso do widget no toque", () => {
+  it("solta só depois de alguns ciclos e nunca com a conversa aberta", async () => {
+    const { stuckWidgetFocus, IFOOD_WIDGET_STUCK_FOCUS_TICKS: N } = await import("~/presentation/ifoodWidget");
+    expect(stuckWidgetFocus(N - 1, false)).toBe(false);
+    expect(stuckWidgetFocus(N, false)).toBe(true);
+    expect(stuckWidgetFocus(N + 5, true)).toBe(false);
+  });
+
+  it("soltar tira o foco da camada e devolve o toque à página", async () => {
+    const { releaseWidgetFocus } = await import("~/presentation/ifoodWidget");
+    const classes = new Set(["embeddables-focus-wrapper", "focused"]);
+    const frame = { style: { pointerEvents: "all" } };
+    releaseWidgetFocus({
+      classList: { remove: (name: string) => void classes.delete(name) },
+      querySelectorAll: () => [frame],
+    });
+    expect(classes.has("focused")).toBe(false);
+    expect(frame.style.pointerEvents).toBe("none");
+  });
+});
