@@ -144,6 +144,8 @@ NICE_TEMPLATE_COPY = {
     # A situação do pedido ("saiu?", "falta pagar?"): as linhas da consulta de hoje (``tools.render_result``), pelo
     # formatador ``orders``; o pré-requisito do corte O7 (DEV-2026-137, "Não regrida!!!").
     "inform.orders": "CONCIERGE_ENGINE_ORDERS",
+    # O código Pix, sozinho na mensagem seguinte (OC-05): a mensagem É o código, sem palavra da casa.
+    "inform.copy_text": "CONCIERGE_ENGINE_COPY_TEXT",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
@@ -324,9 +326,57 @@ def orders_text(value) -> str:
         if isinstance(order.get("total"), Mapping):
             parts.append(f"Total: {money_text(order['total'])}.")
         rows.append(f"Pedido {order['ref']}{when}: " + " ".join(part for part in parts if part))
+        rows.extend(_conduct_rows(order))
         if order.get("order_url"):
             rows.append(f"Acompanhar: {order['order_url']}")
     return "\n".join(rows)
+
+
+def _conduct_rows(order) -> list[str]:
+    """O Pix e as ações do pedido, nas linhas da consulta de hoje (OC-05, OC-10, X3): o aviso do código (que vai
+    sozinho na mensagem seguinte, ``inform.copy_text``), a página que se abre e o que a Nice faz pela conversa."""
+    from datetime import datetime
+
+    from django.utils import timezone
+    from shopman.utils.formatting import format_local
+
+    from .tools import (
+        AMEND_OFFER,
+        CONVERSATION_EQUIVALENTS,
+        OFFER_GESTURES,
+        PIX_CODE_FOLLOWS,
+        PIX_SENT_AGAIN,
+        _opens_as_page,
+        _storefront_base_url,
+    )
+
+    rows = []
+    sent = str(order.get("pix_sent_at") or "")
+    if sent and order.get("pix_code"):
+        moment = datetime.fromisoformat(sent.replace("Z", "+00:00"))
+        when = (format_local(moment, "às {clock}") if timezone.localdate(moment) == timezone.localdate()
+                else format_local(moment, "em %d/%m, às {clock}"))
+        rows.append(PIX_SENT_AGAIN.format(when=when))
+    elif order.get("pix_code"):
+        rows.append(PIX_CODE_FOLLOWS)
+    actions = [dict(action) for action in order.get("actions") or ()]
+    for action in actions:
+        if action.get("ref") in OFFER_GESTURES:
+            continue  # cancelar sai junto das alterações, numa linha só (abaixo)
+        if _opens_as_page(action):
+            href = str(action["href"])
+            if href.startswith("/") and not href.startswith("//"):
+                href = _storefront_base_url() + href
+            rows.append(f"{action['label']}: {href}")
+        elif CONVERSATION_EQUIVALENTS.get(action.get("ref")):
+            rows.append(CONVERSATION_EQUIVALENTS[action["ref"]])
+    offers = sorted((a["ref"] for a in actions if a.get("ref") in OFFER_GESTURES), key=lambda ref: ref == "cancel_order")
+    if len(offers) == 1:
+        rows.append(CONVERSATION_EQUIVALENTS[offers[0]])
+    elif offers:
+        gestures = [OFFER_GESTURES[ref] for ref in offers]
+        rows.append(AMEND_OFFER.format(gestures=", ".join(gestures[:-1]) + " ou " + gestures[-1]))
+    return rows
 
 
 def method_text(value) -> str:

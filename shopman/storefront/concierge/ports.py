@@ -117,7 +117,8 @@ class ConversationOwnership:
         conversation = _conversation(ctx)
         if conversation is None or not (conversation.customer_ref or conversation.phone):
             return None
-        return OrderOwner(customer_ref=conversation.customer_ref or None, phone=conversation.phone or None)
+        return OrderOwner(customer_ref=conversation.customer_ref or None, phone=conversation.phone or None,
+                          conversation_id=conversation.pk)
 
 
 def present_order(order) -> dict:

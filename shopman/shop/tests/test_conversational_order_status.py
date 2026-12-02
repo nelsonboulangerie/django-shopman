@@ -33,8 +33,8 @@ CTX = TrustedContext(tenant="nelson-boulangerie", environment="test", subject="c
 class Owns:
     """A conversa 1 fala pelo telefone ``PHONE`` (e, se houver, pelo cliente ``customer``)."""
 
-    def __init__(self, customer=None, phone=PHONE):
-        self._customer, self._phone = customer, phone
+    def __init__(self, customer=None, phone=PHONE, conversation_id=None):
+        self._customer, self._phone, self._conversation = customer, phone, conversation_id
 
     def cart(self, ctx):
         return "sess-1" if ctx.subject == CTX.subject else None
@@ -52,7 +52,7 @@ class Owns:
     def order_owner(self, ctx):
         if ctx.subject != CTX.subject:
             return None
-        return OrderOwner(customer_ref=self._customer, phone=self._phone)
+        return OrderOwner(customer_ref=self._customer, phone=self._phone, conversation_id=self._conversation)
 
 
 def present(order):
@@ -168,3 +168,47 @@ def test_a_deadline_that_fails_to_resolve_is_unknown_never_the_stale_order(shop)
     with mock.patch("shopman.shop.services.customer_orders.resolve_payment_timeout_if_due",
                     side_effect=RuntimeError("fora")):
         assert port().read_order(CTX, "ORD-1") == Unknown(reason="source_failed")
+
+
+CODE = "00020126580014BR.GOV.BCB.PIX"
+
+
+def _pending_pix(order_ref, *, page="/pedido/x/pagar"):
+    """A projeção de conversa de um pedido com Pix por pagar: copiar, pagar na página, cancelar (e uma desligada)."""
+    from shopman.shop.projections.types import Action
+
+    actions = (Action(ref="copy_pix", kind="copy", label="Copiar código Pix", value=CODE),
+               Action(ref="pay_card", kind="link", label="Pagar com cartão", href=page, method="GET"),
+               Action(ref="cancel_order", kind="mutation", label="Cancelar", href="/api/x", method="POST"),
+               Action(ref="retry_payment", kind="mutation", label="Tentar de novo", enabled=False))
+    return mock.Mock(title="Falta pagar", message="Pague para confirmar", tracking_url=f"/pedido/{order_ref}",
+                     actions=actions)
+
+
+def test_the_pending_pix_carries_the_code_and_the_enabled_actions(shop):
+    """#3877: o código vai à parte (``pix_code``); as ações habilitadas, na ordem, sem o que se copia."""
+    order("ORD-1")
+    with mock.patch("shopman.shop.services.conversation.build_order_conversation",
+                    return_value=_pending_pix("ORD-1")):
+        fact = port().read_order(CTX, "ORD-1")
+    assert fact.value["pix_code"] == CODE
+    assert [action["ref"] for action in fact.value["actions"]] == ["pay_card", "cancel_order"]
+    assert fact.value["pix_sent_at"] is None  # sem conversa, nada se afirma do que ela recebeu
+
+
+def test_when_the_chat_got_the_current_pix_code(shop):
+    """OC-10: o aviso do pedido gravado na conversa, com o código vigente; código de outro pedido não conta."""
+    from shopman.shop.models import Conversation, ConversationMessage
+    from shopman.shop.services.notification import ORDER_NOTICE_NOTE
+
+    order("ORD-1")
+    conversation = Conversation.objects.create()
+    note = {"conversation": conversation, "role": ConversationMessage.Role.ASSISTANT,
+            "kind": ConversationMessage.Kind.NOTE, "text": f"Seu Pix: {CODE}"}
+    ConversationMessage.objects.create(**note, envelope={"kind": ORDER_NOTICE_NOTE, "order_ref": "ORD-OUTRO"})
+    with mock.patch("shopman.shop.services.conversation.build_order_conversation",
+                    return_value=_pending_pix("ORD-1")):
+        reader = port(ownership=Owns(conversation_id=conversation.pk))
+        assert reader.read_order(CTX, "ORD-1").value["pix_sent_at"] is None
+        ConversationMessage.objects.create(**note, envelope={"kind": ORDER_NOTICE_NOTE, "order_ref": "ORD-1"})
+        assert reader.read_order(CTX, "ORD-1").value["pix_sent_at"].endswith("Z")

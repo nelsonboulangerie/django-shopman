@@ -3112,6 +3112,7 @@
             "OrderOwner",
             "OrderPresenter",
             "Ownership",
+            "PIX_SENT_STATES",
             "PORT",
             "PRODUCER_NAME",
             "UNSUPPORTED",

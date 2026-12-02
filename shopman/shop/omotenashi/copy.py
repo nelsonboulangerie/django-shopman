@@ -1646,6 +1646,10 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     },
     # A situação do pedido pelo motor: as linhas são as MESMAS da consulta de hoje (``order_status``), montadas pelo
     # formatador ``orders`` da Nice a partir do fato da porta; o molde não acrescenta palavra.
+    # O que o cliente copia (o código Pix do pedido), sozinho em mensagem própria (OC-05).
+    "CONCIERGE_ENGINE_COPY_TEXT": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{text}")},
+    },
     "CONCIERGE_ENGINE_ORDERS": {
         WILDCARD: {WILDCARD: CopyEntry(message="{orders}")},
     },

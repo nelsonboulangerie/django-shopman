@@ -114,3 +114,26 @@ def test_an_order_code_said_wins_over_the_open_cart():
     result = _ask(_world(("R1", ME, "completed"), cart={"ITEM-A": "2"}),
                   ({"act": "ask_order", "fields": {"order": "R1"}},))
     assert result.text == "Order R1: completed"
+
+
+def _engine(world, acts=(ASK,)):
+    ports = Ports.from_world(world)
+    ports.model = ScriptedModel(world.clock, {"text:where is my order?": {"acts": list(acts)}})
+    return Engine(ports, _profile(), subject_of=transported)
+
+
+def test_the_pix_code_goes_in_a_message_of_its_own_after_the_status():
+    """OC-05: a conversa não tem botão de copiar; o código vai sozinho, na mensagem seguinte."""
+    world = _world(("R1", ME, "new"))
+    world.state.orders["R1"]["pix_code"] = "00020126PIX"
+    engine = _engine(world)
+    result = engine.turn(j4.CTX, j4.message("m1", "where is my order?"))
+    assert result.text == "Order R1: new"
+    assert result.reply.follow_ups == ("00020126PIX",)
+    assert list(world.channel.outbox) == [f"send:{result.decision.decision_id}",
+                                          f"send:{result.decision.decision_id}:1"]
+
+
+def test_without_a_code_there_is_one_message():
+    result = _engine(_world(("R1", ME, "ready"))).turn(j4.CTX, j4.message("m1", "where is my order?"))
+    assert result.reply.follow_ups == ()

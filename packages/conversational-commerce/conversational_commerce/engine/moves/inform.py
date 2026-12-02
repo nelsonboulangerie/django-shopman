@@ -53,6 +53,8 @@ TEMPLATES = (
     # do momento que a porta leu. A casa diz cada linha na língua dela (formatador ``orders``); sem pedido, também.
     Template("inform.orders", "1", MOVE, "{orders}", {"orders": SlotSpec(("fact",))}),
     # A mesma pergunta com a sacola aberta: a sacola de agora, pelos termos cotados (nunca um pedido antigo).
+    # O que o cliente copia (o código Pix do pedido), sozinho em mensagem própria (``PartSpec.separate``).
+    Template("inform.copy_text", "1", MOVE, "{text}", {"text": SlotSpec(("fact",), "pix_code")}),
     Template("inform.cart_now", "1", MOVE, "Your cart now:\n{items}\nTotal: {total}.",
              {"items": SlotSpec(("fact",), "items"), "total": SlotSpec(("fact",), "total")}),
 )
@@ -134,3 +136,19 @@ def reply(state, need):
         return PartSpec(MOVE, template_id, dict.fromkeys(slots, ("fact", "hours")))
     key = state.fact_keys_for(need)[0]
     return PartSpec(MOVE, "inform.price", {"name": ("fact", key), "price": ("fact", key)})
+
+
+def copy_parts(state, need) -> list[PartSpec]:
+    """O código Pix de cada pedido da situação, cada um em mensagem própria, na ordem dos pedidos (OC-05)."""
+    fact = state.facts.get(ORDERS_KEY) if need.act == "ask_order" else None
+    orders = fact.value.get("orders") if isinstance(fact, Known) and isinstance(fact.value, Mapping) else ()
+    if state.fact_keys_for(need) != (ORDERS_KEY,):
+        return []
+    seen, parts = set(), []
+    for order in orders or ():
+        code = str(order.get("pix_code") or "").strip()
+        if code and code not in seen:
+            seen.add(code)
+            parts.append(PartSpec(MOVE, "inform.copy_text", {"text": ("fact", state.order_key(str(order["ref"])))},
+                                  separate=True))
+    return parts
