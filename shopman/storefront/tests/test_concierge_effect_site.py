@@ -83,7 +83,8 @@ def site(monkeypatch):
 
 def test_the_site_declares_the_existing_effects(site):
     assert site.actions == ACTIONS == ("change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-                                      "commit_order", "grant_discount", "cancel_order", "amend_order")
+                                      "commit_order", "grant_discount", "cancel_order", "amend_order",
+                                      "repay_order", "repeat_order", "send_link", "bring_cart")
 
 
 def test_change_cart_locks_the_cart_without_terms(site):
@@ -154,9 +155,15 @@ def test_lock_refuses_an_order_of_someone_else(site, monkeypatch):
     with transaction.atomic(), pytest.raises(PortError) as refused:
         site.lock(CTX, command("cancel_order", "ORD-9"))
     assert refused.value.code == ErrorCode.OBJECT_FORBIDDEN
-    monkeypatch.setattr("shopman.storefront.concierge.order_addition.own_order", lambda conv, ref: object())
+    order = SimpleNamespace(status="new", total_q=0, items=SimpleNamespace(all=lambda: []))
+    monkeypatch.setattr("shopman.storefront.concierge.order_addition.own_order", lambda conv, ref: order)
     with transaction.atomic():
-        assert site.lock(CTX, command("amend_order", "ORD-1")).ownership_epoch == 0
+        reading = site.lock(CTX, command("amend_order", "ORD-1"))
+    assert reading.ownership_epoch == 0
+    # A versão do pedido que os termos da mudança citam (``order_version``): o efeito a confere.
+    from shopman.shop.conversational.commerce_read import order_version
+
+    assert reading.versions == {"ORD-1": order_version(order)}
 
 
 @pytest.mark.parametrize(("result", "applied", "code"), [
@@ -244,3 +251,19 @@ def test_a_command_whose_episode_cannot_be_read_is_revoked(site):
     with transaction.atomic(), pytest.raises(PortError) as refused:
         site.lock(CTX, lost)
     assert refused.value.code == ErrorCode.AUTHORITY_REVOKED
+
+
+def test_the_amendment_receipt_carries_the_money_of_the_counter(site, monkeypatch):
+    """O7 (a): o recibo do acréscimo leva os fatos do dinheiro, e a Nice diz a MESMA frase do balcão."""
+    from shopman.shop.services.order_edit import money_phrase
+    from shopman.storefront.concierge import order_addition, turn_framework
+
+    facts = {"total": "5120", "previous": "4800", "kind": "collect", "amount": "320", "method": "",
+             "fulfillment": "pickup", "balance_before": "0", "items_changed": "1"}
+    monkeypatch.setattr(order_addition, "apply",
+                        lambda conv, pending: SimpleNamespace(code="added", order_ref="ORD-1", money=facts))
+    done = site.apply(CTX, command("amend_order", "ORD-1", add=[{"item": "SKU-1", "quantity": "2"}],
+                                   total_minor=5120))
+    assert done.applied and done.domain_refs["effect"] == "ORD-1"
+    assert turn_framework.money_facts_text(done.domain_refs["money"]) == money_phrase(facts)
+    assert money_phrase(facts) == "O novo total é R$ 51,20. A diferença de R$ 3,20 fica para a retirada."

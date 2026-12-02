@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-137",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Leve ao motor a situação do pedido pelo telefone transportado (saiu?, falta pagar?, cadê meu pedido?), sem afrouxar a verificação de identidade além do que o caminho antigo fazia; pré-requisito do corte O7, Não regrida!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

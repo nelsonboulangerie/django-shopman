@@ -96,6 +96,36 @@ novo, como a mudança com termos no ar (`changed_under_offer`): o `present_terms
 condição ou apresenta os termos, sem o cliente repetir "pode fechar". Termos apresentados com a
 pergunta de confirmação tiram o fechamento pendente do ar.
 
+**"Tem X?" à venda pergunta quantos (D-046).** Quando a fala pergunta por um item só, ele está à venda
+e o sujeito tem carrinho, o `inform` confirma e pergunta a quantidade (`inform.item_available_ask`,
+`inform.item_available_from_ask`). O estado de diálogo guarda a pergunta por um turno
+(`item_quantity_question`: o item e a época), e o leitor a recebe como `PendingQuestion(kind="quantity")`.
+O `change_quantity` lido sem item no turno seguinte ("2") ganha o item da pergunta. Não é iniciativa
+comercial: é o passo seguinte do que o cliente pediu.
+
+**A oferta da equipe fica no ar um turno (O7, D-045).** Quando a resposta diz
+`inform_limitation.offer_team` ("posso chamar a equipe"), o estado de diálogo guarda a oferta
+(`team_offer_question`: a época), e o leitor a recebe como `PendingQuestion(kind="team_offer")`. O "sim"
+do turno seguinte vira `request_human` (quem atende é o `handoff`); o "não" é resposta
+(`acknowledge.got_it`). Outra fala descarta a oferta. A cortesia distingue o cumprimento
+(`acknowledge.greeting`) do agradecimento (`acknowledge.thanks`): "oi" nunca é respondido com "obrigado".
+
+**Pagar de novo e remontar o pedido vencido (OC-12).** `pay_again` vira `repay_order` (A2), com o sujeito
+como alvo: o domínio escolhe o pedido que espera pagamento e diz o desfecho no recibo (`outcome`, um da lista
+do movimento, com o pedido e as formas citadas). Cada desfecho tem o seu molde; desfecho fora da lista é a
+limitação. O recibo pode oferecer o próximo ato (`offers`): o estado de diálogo guarda a oferta por um turno
+(`effect_offer`: o ato e a época), e o "sim" seguinte é esse ato. O pedido vencido sem pagamento oferece
+`repeat_order` (A2), que remonta o pedido no carrinho e não faz pedido: o fechamento é o de sempre. O recibo
+também pode dizer que o efeito resolveu um ato da mesma fala (`settles`): "o pix não veio, manda outro" é
+pedido e, pela regra de risco, reclamação; com a cobrança refeita, a limitação da reclamação não se diz.
+
+**Indisponível oferece uma alternativa relevante (D-043).** Quando o item perguntado está indisponível e
+a porta declara `substitutes`, o motor confere a promessa da primeira alternativa que cabe hoje (nunca um
+item já perguntado na mesma fala) e deriva a necessidade `offer_substitute`, que só o `recommend` atende,
+sob a restrição de conselheiro. O substituto dito conta no limite do episódio
+(`unsolicited_initiatives`: a época e a contagem). Sem alternativa relevante, a resposta é só
+"indisponível".
+
 **A condição que se responde com sim ou não.** O movimento que cumpre uma condição pode declará-la
 respondível por sim ou não (`ANSWERS_CONDITIONS`; hoje `set_delivery_address` declara
 `delivery_address_saved`, "entregamos no endereço do cadastro?"). Quando o `present_terms` faz essa
@@ -116,12 +146,43 @@ nenhum movimento elegível faz, a reclamação sem caso possível, o pedido de p
 consulta cujo fato está desconhecido sem verificação possível (desconhecido não vira frase). Numa mudança
 ambígua ele não é proposto: pergunta-se antes, porque ainda não se sabe o que foi pedido.
 
+**A passagem entre os canais da casa (OC-18).** O leitor dá o ato: `ask_other_channel` (ver ou seguir no
+outro canal, "quero ver no site"), `ask_this_channel` (seguir aqui, trazendo a sacola de lá; `cart: true`
+quando a fala nomeia a sacola) ou `decline_other_channel` (só recusa o outro canal). Nenhuma lista de palavras
+decide no meio do turno: as palavras da casa são só a leitura de queda. O fato `cart_elsewhere` é lido uma vez por
+turno (`commerce_read.cart_elsewhere`, um passo do teto), só quando a porta declara a operação. O link é o
+`send_link`; trazer é o `bring_cart`, só com `can_bring`; recusar o outro canal nunca traz nada, e o `inform`
+diz onde a sacola está ou mostra a daqui (os termos cotados para dizê-la, não termos a confirmar). Sem pedido,
+quando a sacola é a que ESTA conversa mandou e foi aceita lá (`moved_from_here`), o motor deriva a necessidade
+`cart_elsewhere_notice`, que o `inform` responde uma vez por sacola (`cart_elsewhere_told`: a referência dela, no
+estado de diálogo), antes da resposta do turno, ou depois dela quando o turno é só cortesia. A sacola que o cliente
+montou lá sozinho não se anuncia sem pedido.
+
 A pergunta frequente (`ask_info`, O5) é consulta como as outras: o leitor devolve o assunto (`topic`), o
 fato é `knowledge.<assunto>` (a primeira resposta da `commerce_read.knowledge`) e o `inform` responde pelo
 molde `inform.faq`, que cita o texto do fato inteiro (o modelo não redige, v2 4.6). Sem resposta aprovada
 (`not_found`) ou sem a operação (`not_supported`), a casa verifica com a equipe (`verify_with_staff`); a fonte
 fora (`source_failed`) é limitação. O horário e o fechamento excepcional nunca vêm de `knowledge`: são do
 relógio da casa (`clock.business_hours`, `ask_hours`).
+
+A situação do pedido (`ask_order`: "saiu?", "falta pagar?", "cadê meu pedido?") é consulta de fato pessoal. O
+fato é `orders`: os pedidos do sujeito (`commerce_read.subject_orders`, o mais novo primeiro, titularidade da
+porta), cada um pelo `read_order`; com o código dito (`order`), só ele, e o código que não é do sujeito dá a lista
+vazia com `asked` (nunca o pedido de outro). Um pedido que não se lê faz o fato todo desconhecido, e a fonte fora
+nunca vira "nenhum pedido". O `inform` responde pelo molde `inform.orders` (a casa diz cada linha pelo formatador
+`orders`), no degrau da regra `inform.personal.order` do perfil. Com a sacola do sujeito aberta e com linha,
+sem código dito, a pergunta é a sacola de agora (`ask_order` cota a sacola antes de ler os pedidos, molde
+`inform.cart_now`), mas só no degrau da regra da sacola (`inform.personal.cart`, ou a geral): abaixo dele, a
+resposta é a dos pedidos.
+Três consultas que protegem antes de vender (pré-requisito do O7). "Com quem eu falo?" (`ask_identity`) lê a
+política `identity` e responde por `inform.identity`: a automação da casa, pelo nome dela, nunca uma pessoa. A
+pergunta de alergia (`ask_allergen`) lê `safety.<item|house>` pela `commerce_read.safety`, com a preocupação
+como foi dita (`concern`) e o item resolvido pelo trecho (`engine.reference`); o aviso que cobre a preocupação
+responde por `inform.safety*` (o aviso inteiro e a oferta da equipe, com os alérgenos declarados do item antes,
+ou a falta de lista; nunca "sem alérgeno"), e a oferta fica no ar como a da limitação (`TEAM_OFFER_TEMPLATES`): o "sim" seguinte chama a equipe. O que o aviso não cobre, a casa sem aviso e a fonte fora vão a uma
+pessoa (`handoff`, motivo `risk`), nunca à promessa de verificar depois. O assunto de outra mesa
+(`business_inquiry`, com a mesa em `desk`) vai à equipe pelo `handoff`, com o motivo `desk_<mesa>` no
+`HandoffRequest`, e o canal o leva ao lugar certo.
 
 [DECIDIDO] A carga dos módulos não usa `import_module` com nome livre, que o K38 reprova. Ela
 carrega o arquivo `engine/moves/<nome>.py` pelo caminho e recusa qualquer arquivo fora desse

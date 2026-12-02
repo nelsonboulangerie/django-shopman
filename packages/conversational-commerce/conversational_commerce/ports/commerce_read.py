@@ -31,11 +31,16 @@ OPERATIONS = (
     "quote",
     "requirements",
     "read_order",
+    "subject_orders",
     "read_customer",
     "read_policy",
     "knowledge",
+    "safety",
     "scarcity",
     "resolve_reference",
+    "substitutes",
+    "quote_change",
+    "cart_elsewhere",
 )
 
 
@@ -96,6 +101,26 @@ class ReferenceReading(Value):
     cart: tuple[CartLine, ...] = ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeQuote:
+    """A mudança num pedido já feito, cotada pelo sistema de registro (v2 4.7: termos antes da confirmação).
+
+    ``action`` é o movimento que a executa (``cancel_order``, ``amend_order``, ``grant_discount``); ``target``, o
+    pedido (ou, no desconto, a sacola) que o domínio escolheu para o sujeito (o cliente não diz o número); ``terms``, o documento selado do pedido como a mudança o
+    deixa (o pedido como está, para cancelar; com o acréscimo, para acrescentar), e é ao hash dele que o "sim" se
+    prende (``confirmation_bound_to_target``); ``balance``, o que falta pagar depois da mudança, quando o
+    domínio sabe; ``added``, as linhas que a mudança acrescenta (vazio no cancelamento).
+    """
+
+    action: Identifier
+    target: Identifier
+    terms: TermsDocument
+    balance: Money | None = None
+    added: tuple[CartLine, ...] = ()
+    #: O total antes da mudança, quando ela muda o total sem mudar as linhas (o desconto na sacola).
+    previous_total: Money | None = None
+
+
 @runtime_checkable
 class CommerceReadPort(Protocol):
     def capabilities(self) -> Capabilities: ...
@@ -119,14 +144,61 @@ class CommerceReadPort(Protocol):
 
     def read_order(self, ctx: TrustedContext, ref: str) -> Fact: ...
 
+    def subject_orders(self, ctx: TrustedContext) -> tuple[Identifier, ...]:
+        """Os pedidos do sujeito do contexto confiável, o mais novo primeiro, quantos a casa mostra.
+
+        Titularidade é da porta (a mesma regra com que ``read_order`` autoriza): nunca pedido de outro sujeito.
+        Sem sujeito que a porta resolva, vazio. Fonte que falha levanta ``PortError``. O degrau de identidade com
+        que se diz o pedido ao cliente é do perfil (``inform.personal.order``), nunca da porta.
+        """
+        ...
+
     def read_customer(self, ctx: TrustedContext, ref: str) -> Fact: ...
 
     def read_policy(self, ctx: TrustedContext, policy_id: str) -> Fact: ...
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple[Fact, ...]: ...
 
+    def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
+        """O que a casa oferece no lugar de ``ref`` indisponível: da mesma função, à venda agora, o melhor
+        primeiro (D-043). A relevância é da casa (pão por pão, nunca bebida por pão); sem alternativa relevante,
+        vazio: oferecer algo irrelevante é pior que não oferecer. Opcional: quem não sabe não declara a
+        operação, e o motor diz só "indisponível"."""
+        ...
+
+    def safety(self, ctx: TrustedContext, ref: str | None, concern: str | None) -> Fact:
+        """Opcional. O que a casa declara sobre uma preocupação de saúde (alergia, intolerância), do item ``ref`` ou
+        da casa toda (``ref`` ``None``), e se isso cobre a ``concern`` dita (como o cliente a disse: a língua é da porta).
+
+        ``Known(value={"notice": texto, "covered": bool, "item_name": nome | None, "item_allergens": texto | None})``:
+        ``notice`` é o aviso da casa, inteiro, para citar; ``covered`` diz se o aviso ou a lista do item nomeiam a
+        preocupação (sem preocupação dita, ``True``); ``item_allergens`` ``None`` é item sem lista cadastrada, que
+        nunca quer dizer "sem alérgeno". Casa sem aviso: ``Known`` com ``notice`` vazio. Fonte que falha:
+        ``Unknown(source_failed)``. Nada aqui afirma ausência: quem responde cita o aviso, e o que ele não cobre vai
+        à equipe.
+        """
+    def cart_elsewhere(self, ctx: TrustedContext, cart_ref: str | None) -> Fact:
+        """A sacola aberta, com itens, que o sujeito tem em OUTRO canal da casa (o site), lida de lá (OC-18).
+
+        ``Known(None)``: não há. ``Known({...})`` com ``ref`` (a sacola de lá), ``channel`` (o canal dela),
+        ``count`` (``{"items": n | None, "lines": m}``: unidades, ou ``None`` com item de peso, e linhas),
+        ``subtotal`` (dinheiro), ``can_bring`` (a casa deixa trazê-la para cá agora: a passagem ligada e o sujeito
+        com a prova que a passagem pede) e ``moved_from_here`` (é a sacola que ESTA conversa mandou para lá e que lá
+        foi aceita). Titularidade é da porta (a sacola de outro sujeito nunca se lê). Fonte que falha levanta
+        ``PortError``. Opcional: quem não declara a operação não tem passagem entre canais."""
+        ...
+
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         """Opcional; quem não sabe devolve ``Unavailable``."""
+        ...
+
+    def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str,
+                     parameters: dict) -> ChangeQuote | Unknown:
+        """A mudança que o sujeito pede num pedido já feito, cotada: o pedido que o domínio escolhe e os termos
+        selados dele depois da mudança. A recusa do domínio é ``Unknown``: ``not_found`` (nenhum pedido do sujeito
+        aceita a mudança) ou ``forbidden`` (há o pedido, e a regra da casa não deixa: fora da janela de
+        autoatendimento, ou a alteração não é só acréscimo). Consulta não é reserva: no efeito, o domínio confere
+        de novo. Opcional: quem não declara a operação deixa o motor dizer a limitação."""
         ...
 
     def resolve_reference(self, ctx: TrustedContext, mention: str, cart_ref: str | None) -> ReferenceReading:

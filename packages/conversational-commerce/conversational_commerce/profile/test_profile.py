@@ -80,7 +80,7 @@ def build_test_profile(*, tenant: str = "tenant-test", **overrides: Any) -> Depl
         "producer": Producer(name="conversational-commerce", version="test-profile"),
         "version": "1",
         "adapters": {
-            "commerce": ("search", "read_item", "promise", "quote", "execute", "locate", "reconcile"),
+            "commerce": ("search", "read_item", "promise", "quote", "quote_change", "execute", "locate", "reconcile"),
             "channel": ("send", "delivery_status", "request_handoff"),
             "staff": ("ask", "open_or_update", "assign", "record_acceptance", "record_fulfillment",
                       "promote_answer"),

@@ -174,5 +174,10 @@ def test_without_a_cart_the_turn_subject_is_the_new_cart(db):
     conversation = Conversation.objects.create(channel_ref=CHANNEL)
     subject = subject_for(conversation)(CTX, SimpleNamespace(identity_evidence=()))
     assert subject.cart_ref == new_cart_ref(conversation.pk)
+    Session.objects.create(session_key="sess-9", channel_ref=CHANNEL, state="open")
     conversation.session_key = "sess-9"
     assert subject_for(conversation)(CTX, SimpleNamespace(identity_evidence=())).cart_ref == "sess-9"
+    # A sacola fechada (aceita no site, OC-18) não é mais o alvo: o próximo pedido cai na sacola nova.
+    Session.objects.filter(session_key="sess-9").update(state="abandoned")
+    assert subject_for(conversation)(CTX, SimpleNamespace(identity_evidence=())).cart_ref == new_cart_ref(
+        conversation.pk)

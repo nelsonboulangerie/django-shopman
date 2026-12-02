@@ -61,10 +61,18 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: none
 
+      # `continue-on-error`: o veredito é do passo seguinte, que separa "a análise falhou"
+      # de "o grupo da fila foi desmontado no meio" (46756875510, pr-3841).
       - name: Analyze
+        id: analyze
+        continue-on-error: true
         uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}
+
+      - name: Falha real, ou grupo da fila desmontado
+        if: ${{ always() && steps.analyze.outcome == 'failure' }}
+        run: scripts/codeql_analyze_verdict.sh "${{ steps.analyze.outcome }}" "${{ github.event_name }}" "${{ github.ref }}"
 
   security-gate:
     name: Security Gate

@@ -48,6 +48,8 @@ ACT_MAP = {
     "complaint": "complain",
     "cancel_order": "cancel_order",
     "human": "request_human",
+    "order_status": "ask_order",
+    "negotiation": "ask_discount",
 }
 
 
@@ -73,6 +75,43 @@ def _conversation(ctx: TrustedContext):
         return Conversation.objects.filter(pk=int(subject[len(SUBJECT_PREFIX):])).first()
     except ValueError:
         return None
+
+
+class ConversationCartsElsewhere:
+    """A sacola que o cliente da conversa tem aberta no site (OC-18), como a porta ``cart_elsewhere`` a pede.
+
+    Lê pelas ferramentas da passagem (``tools.site_cart``: o dono é o ``customer_ref`` da conversa, nunca o
+    telefone, X7). ``moved_from_here``: é a sacola que esta conversa mandou e que o site aceitou
+    (``transferred_from`` aponta uma sacola desta conversa). ``can_bring``: a ponte ligada e a conversa com a
+    autoridade que a passagem pede (X1, ADR-050), a mesma regra da oferta inversa de antes.
+    """
+
+    def __init__(self, conversation, channel_ref: str) -> None:
+        self.conversation = conversation
+        self.channel_ref = channel_ref
+
+    def cart_elsewhere(self, ctx: TrustedContext) -> dict | None:
+        from shopman.orderman.models import Session
+
+        from .service import transfer_bridge_channel
+        from .tools import ToolContext, site_cart
+
+        conversation = self.conversation
+        entry = site_cart(ToolContext(conversation=conversation, channel_ref=self.channel_ref))
+        if entry is None:
+            return None
+        there = Session.objects.filter(session_key=entry.session_key, channel_ref=entry.channel_ref).first()
+        origin = ((there.data or {}).get("transferred_from") or {}) if there is not None else {}
+        moved = bool(origin.get("channel_ref") == self.channel_ref and Session.objects.filter(
+            session_key=str(origin.get("session_key") or ""), channel_ref=self.channel_ref,
+            data__concierge__conversation_id=conversation.pk).exists())
+        authority = getattr(conversation, "_cart_authority", False) or getattr(conversation, "_commercial_authority",
+                                                                                False)
+        return {"ref": entry.session_key, "channel": entry.channel_ref,
+                "count": {"items": entry.items_count, "lines": entry.lines_count},
+                "subtotal": {"price_minor": int(entry.subtotal_q), "currency": "BRL"},
+                "can_bring": bool(transfer_bridge_channel() and conversation.customer_ref and authority),
+                "moved_from_here": moved}
 
 
 class ConversationOwnership:
@@ -107,6 +146,30 @@ class ConversationOwnership:
         if identity is None:
             return False
         return Order.objects.filter(identity).filter(ref__iexact=order_ref).exists()
+
+    def order_owner(self, ctx: TrustedContext):
+        """O cliente e o telefone que o canal transportou: o mesmo par com que o ``order_status`` de hoje acha os
+        pedidos. Quem casa o pedido é o Shopman (``customer_identity_filter``); aqui se diz só quem fala."""
+        from shopman.shop.conversational.commerce_read import OrderOwner
+
+        conversation = _conversation(ctx)
+        if conversation is None or not (conversation.customer_ref or conversation.phone):
+            return None
+        return OrderOwner(customer_ref=conversation.customer_ref or None, phone=conversation.phone or None,
+                          conversation_id=conversation.pk)
+
+
+def present_order(order) -> dict:
+    """A frase do momento do pedido como a página do pedido a diz, e o endereço dela: o mesmo do ``order_status`` de
+    hoje (L2 da revisão das Entregas, "Diego vem buscar seu pedido")."""
+    from shopman.shop.services.conversation import build_order_conversation
+    from shopman.storefront.presentation.order_tracking import build_order_tracking
+
+    from .tools import _storefront_base_url
+
+    promise = build_order_tracking(order).promise
+    path = build_order_conversation(order).tracking_url
+    return {"title": promise.title, "message": promise.message, "order_url": f"{_storefront_base_url()}{path}"}
 
 
 #: O estado do envio da Concierge (``OutboundAttempt.State``) no vocabulário da exposição.
@@ -246,6 +309,22 @@ def _cart_fields(act, text: str) -> dict:
     return fields
 
 
+def _repayment_acts(text: str, allowed: set) -> list[dict]:
+    """Pagar de novo ("o pix venceu, manda outro") e montar de novo ("monta de novo") pela regra local (OC-12).
+
+    As mesmas réguas da conversa de hoje (``tools.payment_request``, ``tools.asks_to_repeat``): sem modelo, o
+    pedido de pagar ou de remontar não cai em ``unknown``.
+    """
+    from . import tools
+
+    method = tools.payment_request(text)
+    if method is not None and (not allowed or "pay_again" in allowed):
+        return [{"act": "pay_again", "fields": {"method": method} if method else {}, "confidence": UNAVAILABLE}]
+    if (not allowed or "repeat_order" in allowed) and tools.asks_to_repeat(text, offered=False):
+        return [{"act": "repeat_order", "fields": {}, "confidence": UNAVAILABLE}]
+    return []
+
+
 class LocalReader:
     """``ModelPort`` pelo leitor local por regra da Concierge: sem modelo, sem custo inventado."""
 
@@ -256,19 +335,25 @@ class LocalReader:
                             guarantees={"priced": False, "calls_model": False})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        from .channel_reading import channel_acts
         from .intents import local_acts
 
         if request.request.data_class == "personal":
             raise PortError("object_forbidden", "dado pessoal não vai ao leitor")
         text = resolve_text(request.content_ref)
         allowed = set(request.allowed_acts)
-        acts = []
-        for act in local_acts(text):
+        acts = _repayment_acts(text, allowed)
+        for act in () if acts else local_acts(text):
             name = ACT_MAP.get(act.act, "unknown")
             if allowed and name not in allowed:
                 name = "unknown"
             fields = _cart_fields(act, text) if name == "change_quantity" else {}
             acts.append({"act": name, "fields": fields, "confidence": UNAVAILABLE})
+        passage = [act for act in channel_acts(text) if not allowed or act["act"] in allowed]
+        if passage:
+            # A passagem lida responde sozinha, como respondia antes do motor (OC-18): o resto da fala não
+            # vira pedido ("traz a sacola" não é "traz" de produto).
+            acts = [{**act, "confidence": UNAVAILABLE} for act in passage]
         now = instant(datetime.now(UTC))
         understanding = Understanding(
             id=f"und-{request.event_id}", tenant=ctx.tenant, environment=ctx.environment,

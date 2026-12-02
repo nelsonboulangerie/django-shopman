@@ -46,7 +46,7 @@
     "esbuild": "^0.28.2",
     "js-yaml": "^4.3.2",
     "svgo": "^4.1.0",
-    "glob": "^14.0.3",
+    "glob": "^14.0.7",
     "minimatch": "^11.0.4",
     "@eslint/config-array": {
       "minimatch": "^11.0.4"

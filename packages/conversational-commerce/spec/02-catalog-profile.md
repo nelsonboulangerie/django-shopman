@@ -36,7 +36,7 @@ movimento passa por quatro precondições comuns antes das suas.
 nível de uma ação, nunca o desce. [DECIDIDO] Um perfil que marca `commit_order` como A1 sem
 confirmação não afrouxa nada: a ação fica inelegível com `confirmation_weaker_than_level`.
 
-## 3. Os 19 movimentos
+## 3. Os 21 movimentos
 
 Famílias, da que vence para a que cede (v2 4.1): `protect_and_fulfill` > `resolve` >
 `clarify` > `commerce` > `follow_up`. Dentro da família, a ordem desta tabela é o desempate
@@ -54,13 +54,18 @@ estável. `wait` serve a qualquer família e fica por último na ordem.
 | `handoff` | protect_and_fulfill | A0 | `handoff_reason`, `staff_rule_declared` (fora do perfil) | | J3, J5 |
 | `wait` | qualquer | A0 | `wait_is_defined` | | J3 |
 | `present_terms` | resolve | A1 | `commerce_can_quote`, `conditions_known` | termos | J4 |
+| `present_change` | resolve | A1 | `commerce_can_quote_change` | termos da mudança | |
 | `change_cart` | resolve | A2 | `stable_event_identity`, `absolute_quantity`, `change_is_reversible` | | J4 |
 | `set_fulfillment` | resolve | A2 | `stable_event_identity`, `absolute_fulfillment`, `change_is_reversible` | | J4 (o recebimento antes dos termos) |
 | `set_payment` | resolve | A2 | `stable_event_identity`, `conditions_known`, `payment_method_offered`, `change_is_reversible` | | J4 (a forma antes dos termos) |
 | `set_delivery_address` | resolve | A2 | `stable_event_identity`, `address_by_reference`, `change_is_reversible` | | J4 (o endereço da entrega, por referência) |
+| `send_link` | resolve | A1 | `change_is_reversible` (sem identidade estável do evento: a reentrega não dobra) | | J4 (o link do outro canal da casa, OC-18) |
+| `bring_cart` | resolve | A2 | `change_is_reversible` (idem: trazer de novo não acha o que trazer) | | J4 (a sacola do outro canal, OC-18) |
 | `commit_order` | resolve | A3 | `grant_bound_to_current_terms`, `confirmation_after_terms`, `ownership_epoch_current` | | J4 |
-| `cancel_order` | resolve | A3 | `within_self_service_window`, `confirmation_bound_to_target`; exige linha | | só precondição |
-| `amend_order` | resolve | A3 | `addition_only`, `confirmation_bound_to_target`; exige linha | | só precondição |
+| `repay_order` | resolve | A2 | `stable_event_identity` | | J4 (pagar de novo o pedido já feito: o domínio escolhe o pedido e diz o que vale) |
+| `repeat_order` | resolve | A2 | `stable_event_identity` | | J4 (o pedido vencido sem pagamento, remontado no carrinho; o fechamento é o de sempre) |
+| `cancel_order` | resolve | A3 | `within_self_service_window`, `confirmation_bound_to_target`; exige linha | | o "sim" à mudança apresentada |
+| `amend_order` | resolve | A3 | `addition_only`, `confirmation_bound_to_target`; exige linha | | o "sim" à mudança apresentada |
 | `grant_discount` | commerce | A4 | `one_discount_per_order`, `no_open_problem`; exige linha (o teto) | | só precondição |
 | `recommend` | commerce | A0 | `explicit_need`, `advisor_constraint`, `unsolicited_within_limit`, `commercial_context_clear`, `refusal_respected` | | J6 |
 
@@ -79,7 +84,10 @@ O que cada precondição lê e o código de cada falha está em `catalog/precond
 - `personal_fact_identity`: fato do cliente (A1) usa a regra `inform.personal` do perfil,
   com o degrau por canal. [DECIDIDO] A v2 diz "A0, ou A1 se o fato é pessoal"; uma ação só
   com dois níveis precisaria de duas regras, e `inform.personal` é a segunda. Sem ela, a
-  leitura pessoal fica inelegível (`profile_action_absent`).
+  leitura pessoal fica inelegível (`profile_action_absent`). Por tipo de fato
+  (`Situation.personal_fact_kind`), a regra `inform.personal.<tipo>` vence a geral
+  (`inform.personal.order`, a situação do pedido): o degrau de cada fato fica escrito no perfil, e o
+  tipo que o perfil não separa fica no degrau da geral.
 - `clarification_needed`: campo obrigatório ausente sempre se pergunta; duas leituras, só
   numa mudança. Numa consulta, cobrem-se as duas (`cover_readings`). O custo do erro
   (`(1 − p)·L > c`) é do F5; o catálogo só diz quando perguntar é admissível.

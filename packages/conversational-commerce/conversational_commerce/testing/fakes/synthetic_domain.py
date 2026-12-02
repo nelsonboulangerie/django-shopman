@@ -31,6 +31,10 @@ class SyntheticItem:
     sellable: bool = True
     #: Hora local ("HH:MM") a partir da qual o esperado de hoje sai (a fornada). ``None``: sem hora conhecida.
     ready_at: str | None = None
+    #: A função do item (o que ele substitui). Só item da mesma função é alternativa relevante (D-043).
+    function: str | None = None
+    #: Os alérgenos declarados do item, como a casa os escreve. ``None``: sem lista cadastrada (nunca "sem alérgeno").
+    allergens: str | None = None
 
     @property
     def price(self) -> Money:
@@ -38,9 +42,12 @@ class SyntheticItem:
 
 
 ITEMS: tuple[SyntheticItem, ...] = (
-    SyntheticItem("ITEM-A", "Item A", "unit", 450, on_hand="12", expected="4", planned="20"),
-    SyntheticItem("ITEM-B", "Item B", "unit", 1200, on_hand="0", expected="6", planned="6", ready_at="15:00"),
-    SyntheticItem("ITEM-C", "Item C (by weight)", "kg", 3990, on_hand="2.5", expected="0", planned="5"),
+    SyntheticItem("ITEM-A", "Item A", "unit", 450, on_hand="12", expected="4", planned="20",
+                  function="kind-1", allergens="wheat, milk"),
+    SyntheticItem("ITEM-B", "Item B", "unit", 1200, on_hand="0", expected="6", planned="6", ready_at="15:00",
+                  function="kind-1"),
+    SyntheticItem("ITEM-C", "Item C (by weight)", "kg", 3990, on_hand="2.5", expected="0", planned="5",
+                  function="kind-2"),
 )
 
 CUSTOMERS: dict[str, dict[str, str]] = {
@@ -48,10 +55,15 @@ CUSTOMERS: dict[str, dict[str, str]] = {
     "customer-2": {"display_name": "Customer Two", "contact_ref": "contact-2"},
 }
 
-POLICIES: dict[str, str] = {
+POLICIES: dict[str, object] = {
     "returns": "Unopened items can be returned within 7 days.",
     "cancellation": "Orders can be cancelled until preparation starts.",
+    # Com quem o cliente fala: a automação da casa, pelo nome dela (nunca "sou uma pessoa").
+    "identity": {"shop_name": "Synthetic Shop"},
 }
+
+#: O aviso de produção compartilhada da casa: o que se cita a toda pergunta de alergia.
+SAFETY_NOTICE = "Shared kitchen: every item may contain traces of nuts, sesame, milk and eggs."
 
 KNOWLEDGE: dict[str, str] = {
     "opening_hours": f"Open every day from {OPENING} to {CLOSING} UTC.",
@@ -75,6 +87,10 @@ class SyntheticState:
     carts: dict[str, dict[str, str]] = field(default_factory=lambda: {"cart-1": {"ITEM-A": "2"}})
     cart_owner: dict[str, str] = field(default_factory=lambda: {"cart-1": "customer-1"})
     orders: dict[str, dict] = field(default_factory=dict)
+    # As sacolas que já ganharam o desconto (um por sacola, ``grant_discount``).
+    discounted: set[str] = field(default_factory=set)
+    # O total de cada mudança cotada num pedido (``quote_change``), pelo hash dos termos: o recibo o diz.
+    change_totals: dict[str, tuple[int, str]] = field(default_factory=dict)
     # versão de cada objeto que um comando pode esperar
     versions: dict[str, int] = field(default_factory=lambda: {"cart-1": 1})
     # carrinho → hash dos termos vigentes (o último cotado, enquanto nada mudou)
@@ -89,8 +105,15 @@ class SyntheticState:
     address: dict[str, dict] = field(default_factory=dict)
     # Os endereços do cadastro do sujeito, por carrinho (o texto; o padrão primeiro).
     saved_addresses: dict[str, list[str]] = field(default_factory=dict)
+    # sujeito → a sacola dele no outro canal da casa (OC-18): ``{"ref", "channel", "items": {item: qtd},
+    # "can_bring", "moved_from_here"}``. Trazer move os itens para o carrinho daqui e a fecha lá.
+    elsewhere: dict[str, dict] = field(default_factory=dict)
+    # A casa tem a passagem entre canais: só então a porta declara ``cart_elsewhere`` (e o turno a lê).
+    passage: bool = False
     # Os horários de retirada do canal. Com eles, o canal exige o quando (dia, modo, horário) antes dos
     # termos, como o fechamento da casa; sem eles (o padrão), o falso não exige.
     pickup_slots: tuple[str, ...] = ()
     # As janelas de entrega do canal. Com elas, a entrega exige a janela depois do endereço.
     delivery_windows: tuple[str, ...] = ()
+    # O aviso de alergia da casa; vazio é a casa que não tem aviso (a pergunta vai à equipe).
+    safety_notice: str = SAFETY_NOTICE

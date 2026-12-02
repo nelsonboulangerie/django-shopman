@@ -234,14 +234,71 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "inform.item_not_for_sale": "“{name}” não está à venda no momento.",
     "ask_clarification.which": "Qual deles: “{option_a}” ou “{option_b}”?",
     "ask_clarification.which_of_three": "Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?",
+    "recommend.substitute": "No lugar, posso oferecer “{name}” ({price}). Quer?",
+    "recommend.substitute_from": ("No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das "
+                                  "{available_from}. Quer?"),
     "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
+    "inform.copy_text": "{text}",  # o código Pix, sozinho na mensagem seguinte (OC-05, #3877)
+    "inform.orders": "{orders}",  # a situação do pedido: as linhas da consulta de hoje (DEV-2026-137)
+    "repay_order.retried": "Pronto, gerei de novo a cobrança do pedido {order}.\nAcompanhar: {track}",
+    "repay_order.switched": "Pronto, troquei o pagamento do pedido {order} para {wanted}.\nAcompanhar: {track}",
+    "repay_order.unchanged": "A cobrança do pedido {order} continua valendo.\nAcompanhar: {track}",
+    "repay_order.still_failing": "Ainda não consegui gerar a cobrança do pedido {order}. Tente de novo daqui a pouco.\nAcompanhar: {track}",
+    "repay_order.expired": "O prazo para pagar o pedido {order} venceu.\nAcompanhar: {track}",
+    "repay_order.expired_old_code": "O prazo para pagar o pedido {order} venceu. Não pague o código Pix antigo.\nAcompanhar: {track}",
+    "repay_order.expired_cancelled": "O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}",
+    "repay_order.expired_cancelled_old_code": "O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado. Não pague o código Pix antigo.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}",
+    "repay_order.cancelled": "O pedido {order} foi cancelado.\nAcompanhar: {track}",
+    "repay_order.already_paid": "O pedido {order} já está pago.\nAcompanhar: {track}",
+    "repay_order.authorized": "O cartão do pedido {order} já foi autorizado.\nAcompanhar: {track}",
+    "repay_order.not_awaiting_payment": "O pedido {order} não está esperando pagamento agora.\nAcompanhar: {track}",
+    "repay_order.method_not_accepted": "Por aqui, não aceitamos pagamento com {wanted}.\nAcompanhar: {track}",
+    "repay_order.switch_refused": "Neste pedido, não dá para trocar o {current} por {wanted}.\nAcompanhar: {track}",
+    "repay_order.switch_needs_decline": "A troca do {current} por {wanted} só vale se o {current} for recusado.\nAcompanhar: {track}",
+    "repeat_order.done": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.",
+    "repeat_order.done_skipped": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nIndisponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.",
+    "repeat_order.done_receipt": "Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.",
+    "repeat_order.nothing_available": "Nenhum item do pedido {order} está disponível agora.",
+    # O7, as frases de hoje do caminho antigo (``house_rules`` R8 e ``allergens.reply_for``), sem frase nova.
+    "inform.identity": "Sou a assistente virtual da {shop_name}: ajudo com cardápio, horários e pedidos. Se preferir "
+                       "falar com alguém da equipe, é só pedir.",
+    "inform.safety": "{notice}\n\nSe for caso de alergia grave, responda \"sim\" que eu chamo alguém da equipe para conversar com você. 💛",
+    "inform.safety_declared": "{item_name}, alérgenos declarados: {item_allergens}.\n\n{notice}\n\nSe for caso de alergia grave, responda \"sim\" que eu chamo alguém da equipe para conversar com você. 💛",
+    "inform.safety_undeclared": "{item_name}: ainda não há lista de alérgenos cadastrada, então vale o aviso abaixo "
+                                "(pode conter traços).\n\n{notice}\n\nSe for caso de alergia grave, responda \"sim\" que eu chamo alguém da equipe para conversar com você. 💛",
+    # A passagem entre a conversa e o site pelo motor (OC-18, DEV-2026-139): as frases de antes do motor.
+    "send_link.sent": "Continue no site: {url}",
+    "send_link.sent_with_cart": "Continue no site: {url}\nSua sacola vai junto.",
+    "send_link.sent_cart_stays": "Continue no site: {url}\nSua sacola continua aqui na conversa.",
+    "send_link.sent_cart_there": "Continue no site: {url}\nSua sacola já está no site.",
+    "bring_cart.done": "{arrived}\n\n{items}\nTotal: {total}",
+    "bring_cart.done_changed": "{arrived}\n\nO que mudou:\n{changes}\n\n{items}\nTotal: {total}",
+    "bring_cart.done_receipt": "{arrived}",
+    "inform.cart_elsewhere": "Sua sacola está {elsewhere}, com {count} ({subtotal}).",
+    "inform.cart_elsewhere_offer": ("Sua sacola está {elsewhere}, com {count} ({subtotal}). "
+                                    "Posso trazer os itens para cá, se quiser."),
+    "inform.stay_here_cart_elsewhere": "Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} ({subtotal}).",
+    "inform.stay_here_cart_elsewhere_offer": ("Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} "
+                                              "({subtotal}). Posso trazer os itens para cá, se quiser."),
+    "inform.stay_here_cart": "Claro, seguimos por aqui.\n\n{items}\nTotal: {total}",
+    "inform.cart_already_here": "Sua sacola já está aqui na conversa.\n\n{items}\nTotal: {total}",
+    "inform.stay_here_ask": "Claro, seguimos por aqui. O que você quer pedir?",
+    "inform.no_cart_elsewhere": "Não encontrei sacola aberta no site. O que você quer pedir?",
+    # "O que pedi?" com sacola aberta (#3876): as frases aprovadas da sacola de hoje, juntas.
+    "inform.cart_now": "Sua sacola de agora:\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só "
+                       "escrever “pode fechar”.",
 }
 REFUSED = ("inform.price", "cover_readings.prices")
 
 
 def test_the_nice_templates_are_the_approved_phrases_and_a_broken_copy_drops_out(shop, monkeypatch):
     found = turn_framework.nice_templates()
-    assert set(found) == {"acknowledge.got_it", "acknowledge.thanks", *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES}
+    renamed = {template_id for template_id, _key, _renames in turn_framework.RENAMED_TEMPLATES}
+    assert set(found) == {"acknowledge.got_it", "acknowledge.thanks", *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES,
+                          *renamed}
+    # O cancelamento e o acréscimo (O7 (a)): a frase de hoje, com os espaços do motor.
+    assert found["present_change.cancel_order"].text == "Cancelo o pedido {order}, com {order_items}? Responda sim ou não."
+    assert found["acknowledge.change_declined"].text == "Combinado, o pedido {order} segue como está."
     assert found["acknowledge.thanks"].text == copy_message("CONCIERGE_SMALL_TALK_THANKS").strip()
     for template_id, text in APPROVED.items():
         assert found[template_id].text == text, template_id  # a frase aprovada, letra por letra

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-134",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "corrija a issue #3820: test_hora_combinada_mede_o_inicio_contra_o_combinado falha entre a meia-noite e o inicio do expediente; fixar o relogio nos testes, sem skip por hora",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

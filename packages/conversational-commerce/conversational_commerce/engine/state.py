@@ -11,7 +11,7 @@ from conversational_commerce.catalog import Situation
 from conversational_commerce.contracts import ActionReceipt, Commitment, DeploymentProfile, IdentityEvidence
 from conversational_commerce.contracts.common import Fact
 
-from .acts import CHANGE_ACTS, QUERY_ACTS
+from .acts import CHANGE_ACTS, CHANNEL_ACTS, QUERY_ACTS
 
 # Recusas no ponto de efeito (ou da confirmação) que pedem termos novos e confirmação nova.
 RETERM = frozenset({"terms_changed", "terms_expired", "grant_expired", "confirmation_before_terms",
@@ -20,6 +20,19 @@ RETERM = frozenset({"terms_changed", "terms_expired", "grant_expired", "confirma
 
 #: Os atos que mudam o carrinho de forma material (a sacola, o recebimento, o pagamento): v2 4.7, propriedade 2.
 MATERIAL_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address"})
+
+
+#: A necessidade que o motor deriva de um "tem X?" indisponível: oferecer UMA alternativa relevante (D-043). O
+#: pedido do cliente é a necessidade declarada que o substituto atende (v2 4.3, substituto (i)); quem a atende é só
+#: o ``recommend``, sob a restrição de conselheiro. Nunca vem do leitor: não é ato do catálogo de atos.
+SUBSTITUTE_ACT = "offer_substitute"
+
+#: O fato da sacola do sujeito em outro canal da casa (``commerce_read.cart_elsewhere``, OC-18): ``Known(None)`` sem
+#: sacola lá; ``Known({...})`` com a sacola aberta lá (``turn._cart_elsewhere``).
+CART_ELSEWHERE_KEY = "cart_elsewhere"
+#: A necessidade que o motor deriva quando a sacola DESTA conversa foi aceita no outro canal: dizer, uma vez, onde
+#: ela está (``turn._cart_elsewhere``). Nunca vem do leitor: não é ato do catálogo de atos.
+CART_NOTICE_ACT = "cart_elsewhere_notice"
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +101,9 @@ class CommitmentPlan:
     problem_code: str | None = None
     requested_resolution: str | None = None
     handoff: bool = False
+    # O motivo que o canal recebe com o encaminhamento (``HandoffRequest.reason``): ``customer_request``, ``risk``,
+    # ``rule`` ou ``desk_<mesa>`` (o assunto de outra mesa da casa, que o canal leva ao lugar certo).
+    handoff_reason: str = "customer_request"
 
 
 def _without_required(need: NeedSpec) -> bool:
@@ -96,6 +112,14 @@ def _without_required(need: NeedSpec) -> bool:
 
     field = REQUIRED_FIELDS.get(need.act)
     return field is not None and not any(dict(reading).get(field) for reading in need.readings)
+
+
+#: O fato da situação do pedido: os pedidos do sujeito (``turn._orders``).
+ORDERS_KEY = "orders"
+#: O tipo do fato pessoal do pedido, para a regra ``inform.personal.order`` do perfil.
+ORDER_FACT_KIND = "order"
+#: O tipo do fato pessoal da sacola de agora ("o que pedi?" com a sacola aberta).
+CART_FACT_KIND = "cart"
 
 
 def knowledge_key(topic: str) -> str:
@@ -118,11 +142,18 @@ class TurnState:
     subject: Subject = field(default_factory=Subject)
     # Os termos apresentados, se a pergunta que pede a confirmação deles está no ar nesta época.
     offer: Offer | None = None
+    # A oferta de mudança num pedido já feito (``Offer.action`` diferente de ``commit_order``): cancelar ou
+    # acrescentar. Fica separada da oferta da sacola, que é a única que os caminhos do fechamento leem.
+    change_offer: Offer | None = None
+    # As mudanças cotadas neste turno (``commerce_read.quote_change``), por necessidade.
+    change_quotes: dict[str, Any] = field(default_factory=dict)
     # O fechamento pediu uma condição obrigatória no turno anterior (``present_terms.needs_*``): a resposta
     # que muda o carrinho volta aos termos, sem o cliente repetir "pode fechar".
     closing: bool = False
     # A referência protegida do conteúdo do evento (spec 01): o endereço se lê por ela, nunca pelo texto.
     content_ref: str | None = None
+    # O evento do turno (``InteractionEvent.id``): o pedido que cada efeito atende, quando o efeito é por pedido.
+    event_id: str | None = None
     # A pergunta da condição de sim ou não que o fechamento fez (``turn.CONDITION_KEY``): a pergunta, o código e a
     # opção oferecida. Só deste carrinho e desta época.
     condition_question: dict | None = None
@@ -144,6 +175,8 @@ class TurnState:
     routed: dict[str, bool] = field(default_factory=dict)
     # Contexto comercial (F10): o item que atende a necessidade declarada, por necessidade, e o que trava ofertas.
     recommendations: dict[str, str] = field(default_factory=dict)
+    # Iniciativas comerciais não pedidas já feitas neste episódio (o substituto oferecido, D-043, v2 4.1).
+    unsolicited_in_episode: int = 0
     declined_offers: bool = False
     open_problem: bool = False
     overdue_commitment: bool = False
@@ -152,17 +185,39 @@ class TurnState:
     def fact_keys_for(self, need: NeedSpec) -> tuple[str, ...]:
         if need.act == "ask_hours":
             return ("hours",)
+        if need.act == "ask_order":
+            # Com a sacola aberta, "o que pedi?" é a sacola de agora (ensaio do dono, 21/11/2026: "as 2 baguettes que
+            # pedi" trouxe um pedido de 17/11); sem linha nela, os pedidos registrados.
+            # O código dito vence a sacola: "e o pedido R1?" é aquele pedido.
+            # A sacola só no degrau da regra dela (``inform.personal.cart``, ou a geral): abaixo dele, a resposta é a
+            # dos pedidos, como no caminho de hoje (a sacola só com a autoridade de sacola, ``_cart_authorized``).
+            asked = any(str(reading.get("order") or "").strip() for reading in need.readings)
+            cart = self.cart_has_lines() and not asked and self.personal_level_met(CART_FACT_KIND)
+            return (self.terms_key(self.subject.cart_ref),) if cart else (ORDERS_KEY,)
+        if need.act == "ask_identity":
+            return ("policy.identity",)
+        if need.act == "ask_allergen":
+            # O aviso da casa, do item citado ou da casa toda (``turn._safety``): uma chave por leitura.
+            return tuple(f"safety.{reading.get('item') or 'house'}" for reading in need.readings)
+        if need.act in CHANNEL_ACTS or need.act == CART_NOTICE_ACT:
+            return (CART_ELSEWHERE_KEY,)
         if need.act == "ask_info":
             # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
             return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
         # "Tem X?" é a pergunta da disponibilidade: o fato é o item com a promessa de hoje (``turn._availability``).
-        prefix = "stock" if need.act == "ask_item" else "item"
+        prefix = "stock" if need.act in ("ask_item", SUBSTITUTE_ACT) else "item"
         return tuple(f"{prefix}.{reading['item']}" for reading in need.readings if reading.get("item"))
 
     @staticmethod
     def option_keys_for(need: NeedSpec) -> tuple[str, ...]:
         """Os fatos das opções da pergunta "qual?": o nome de cada item que o trecho pode ser."""
         return tuple(f"item.{ref}" for ref in need.options)
+
+    @staticmethod
+    def safety_concern(need: NeedSpec, key: str) -> str | None:
+        """A preocupação como o leitor a deu ("castanha"), para a consulta da chave ``safety.<item|house>``."""
+        return next((str(r["concern"]) for r in need.readings
+                     if r.get("concern") and f"safety.{r.get('item') or 'house'}" == key), None)
 
     def knowledge_topic(self, need: NeedSpec, key: str) -> str | None:
         """O assunto como o leitor o deu, para a consulta da chave ``knowledge.<assunto>`` desta necessidade."""
@@ -178,6 +233,21 @@ class TurnState:
         """O "não" desta necessidade responde à pergunta dos termos ("deixa pra lá")."""
         return (self.offer is not None and need.act == "deny"
                 and need.answers_question == self.offer.question_id)
+
+    def answers_change(self, need: NeedSpec, action: str | None = None) -> bool:
+        """O "sim" desta necessidade confirma a mudança no pedido que a casa apresentou (da ação dada)."""
+        offer = self.change_offer
+        return (offer is not None and need.act == "affirm" and need.answers_question == offer.question_id
+                and (action is None or offer.action == action))
+
+    def declines_change(self, need: NeedSpec) -> bool:
+        """O "não" desta necessidade recusa a mudança no pedido que a casa apresentou: nada muda."""
+        offer = self.change_offer
+        return offer is not None and need.act == "deny" and need.answers_question == offer.question_id
+
+    @staticmethod
+    def change_key(need_id: str) -> str:
+        return f"change.{need_id}"
 
     def declines_terms(self, need: NeedSpec) -> bool:
         """O "não" aos termos no ar, ou ao fechamento que pergunta por uma condição ("deixa pra lá").
@@ -243,13 +313,42 @@ class TurnState:
 
     def wants_terms(self, need: NeedSpec) -> bool:
         """Esta necessidade pede termos (novos): fechar o pedido, ou confirmação que não valeu mais."""
-        if need.act == "place_order" or self.changed_under_offer(need) or self.declines_condition(need) \
+        if need.act in ("place_order", "ask_order") or self.changed_under_offer(need) or self.declines_condition(need) \
                 or self.asks_condition_options(need):
             return True
         if not self.answers_offer(need):
             return False
         code = self.refused.get(need.need_id) or self.confirmation_problems.get(need.need_id)
         return code in RETERM
+
+    def personal_level_met(self, kind: str) -> bool:
+        """A identidade do turno alcança o degrau da regra do fato pessoal ``kind`` (ou da geral)."""
+        from conversational_commerce.catalog.levels import at_least_identity
+        from conversational_commerce.catalog.preconditions import PERSONAL_INFORM_RULE, personal_rule_id
+
+        rule = self.profile.actions.get(personal_rule_id(kind)) or self.profile.actions.get(PERSONAL_INFORM_RULE)
+        required = rule.min_identity.get(self.channel) if rule is not None else None
+        return required is not None and at_least_identity(self.identity, required)
+
+    def personal_kind(self, need: NeedSpec) -> str | None:
+        """O tipo do fato pessoal que a necessidade lê: a sacola ou o pedido; ``None``, fato que não é pessoal."""
+        if need.act != "ask_order":
+            return None
+        return ORDER_FACT_KIND if self.fact_keys_for(need) == (ORDERS_KEY,) else CART_FACT_KIND
+
+    def cart_has_lines(self) -> bool:
+        """Os termos da sacola do sujeito foram lidos e têm ao menos um item."""
+        from conversational_commerce.contracts import Known
+
+        target = self.subject.cart_ref
+        fact = self.facts.get(self.terms_key(target)) if target else None
+        value = fact.value if isinstance(fact, Known) else None
+        return bool(value.get("items")) if hasattr(value, "get") else False
+
+    @staticmethod
+    def shows_cart(need: NeedSpec) -> bool:
+        """Seguir aqui mostra a sacola daqui, quando há uma (OC-18): a cotação é só para dizê-la, não termos."""
+        return need.act in ("ask_this_channel", "decline_other_channel")
 
     @staticmethod
     def terms_key(target: str) -> str:
@@ -303,7 +402,8 @@ class TurnState:
             "requested_move_ineligible": False,
             "reply_only_courtesy": False,
             "facts_needed": {key: self.facts[key] for key in keys if key in self.facts} or None,
-            "fact_is_personal": False,
+            "fact_is_personal": need.act == "ask_order",
+            "personal_fact_kind": self.personal_kind(need),
         }
         base.update(fields)
         return Situation(**base)

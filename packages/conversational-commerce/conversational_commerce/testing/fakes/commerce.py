@@ -18,6 +18,7 @@ from conversational_commerce.contracts import (
     ActionCommand,
     ActionReceipt,
     Known,
+    Money,
     Quantity,
     TermsDocument,
     Unknown,
@@ -28,6 +29,7 @@ from conversational_commerce.contracts.errors import ErrorCode
 from conversational_commerce.ports import (
     Capabilities,
     CartLine,
+    ChangeQuote,
     EffectGuard,
     EffectState,
     ItemSummary,
@@ -41,7 +43,7 @@ from conversational_commerce.ports import commerce_read as read_port
 
 from .base import FakeBase
 from .faults import Fault
-from .synthetic_domain import CLOSING, CUSTOMERS, DAY_WINDOW, KNOWLEDGE, OPENING, POLICIES, SyntheticState
+from .synthetic_domain import CLOSING, CURRENCY, CUSTOMERS, DAY_WINDOW, KNOWLEDGE, OPENING, POLICIES, SyntheticState
 
 FACT_VALIDITY_SECONDS = 300
 TERMS_VALIDITY_SECONDS = 1800
@@ -96,7 +98,7 @@ class FakeCommerceRead(FakeBase):
         return Capabilities(port="commerce_read", operations=read_port.OPERATIONS,
                             guarantees={"fact_validity_seconds": FACT_VALIDITY_SECONDS, "object_authorization": True,
                                         "promise_is_not_reservation": True},
-                            unsupported=("scarcity",))
+                            unsupported=("scarcity",) if self.state.passage else ("scarcity", "cart_elsewhere"))
 
     def _fact(self, operation: str, value, source: str) -> Fact:
         fault = self._fault(operation)
@@ -211,6 +213,70 @@ class FakeCommerceRead(FakeBase):
             self.state.versions[cart_ref] = version + 1
         return terms
 
+    def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str, parameters: dict):
+        """A mudança num pedido do sujeito, cotada: o pedido mais recente ainda aberto (``placed``), e os termos dele
+        como a mudança o deixa. Pedido que o mundo marca fora do autoatendimento (``self_service=False``) é
+        ``forbidden``; nenhum pedido aberto, ``not_found``."""
+        if self._fault("quote_change") is Fault.PROVIDER_DOWN:
+            raise PortError("provider_unavailable", "cotação fora")
+        if ctx.subject is not None and subject_ref != ctx.subject:
+            raise PortError("object_forbidden", "pedido de outro sujeito")
+        if action == "grant_discount":
+            return self._quote_discount(ctx, subject_ref)
+        open_orders = [order for order in self.state.orders.values()
+                       if order.get("subject") == subject_ref and order.get("state") == "placed"]
+        if not open_orders:
+            return Unknown(reason="not_found")
+        order = open_orders[-1]
+        if order.get("self_service") is False:
+            return Unknown(reason="forbidden")
+        base = self.quotes[order["terms_hash"]]
+        items: list = list(base.items)
+        added, extra = [], 0
+        if action == "amend_order":
+            ref, qty = parameters.get("item"), str(parameters.get("quantity") or "")
+            if ref not in self.state.items or not qty:
+                return Unknown(reason="not_found")
+            item = self.state.items[ref]
+            extra = int((Decimal(qty) * item.price_minor).quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+            items.append({"ref": ref, "quantity": {"value": qty, "unit": item.unit}, "unit_price": item.price,
+                          "line_total": {"amount_minor": extra, "currency": item.price.currency}})
+            added = [CartLine(ref=ref, quantity=qty)]
+        version = self.state.versions.setdefault(order["ref"], 1)  # a versão cotada é a que o efeito confere
+        total = base.total.amount_minor + extra
+        terms = seal(TermsDocument(
+            **self.envelope(ctx, "terms"), terms_id=f"{order['ref']}-{action}-v{version}", version=version,
+            items=items, total={"amount_minor": total, "currency": base.total.currency},
+            recipient={"subject_ref": subject_ref}, fulfillment=base.fulfillment, conditions=list(base.conditions),
+            valid_until=self.clock.at(TERMS_VALIDITY_SECONDS)))
+        self.quotes[terms.hash] = terms
+        self.state.current_terms[order["ref"]] = terms.hash
+        self.state.change_totals[terms.hash] = (terms.total.amount_minor, terms.total.currency)
+        balance = Money(amount_minor=extra, currency=base.total.currency) if action == "amend_order" else None
+        return ChangeQuote(action=action, target=order["ref"], terms=terms, balance=balance, added=tuple(added))
+
+    def _quote_discount(self, ctx: TrustedContext, subject_ref: str):
+        """O arredondamento do mundo: 5% do total, um por sacola. Sacola vazia é ``not_found``; já concedido,
+        ``forbidden``."""
+        cart_ref = next((cart for cart, owner in self.state.cart_owner.items() if owner == subject_ref), None)
+        if cart_ref is None or not self.state.carts.get(cart_ref):
+            return Unknown(reason="not_found")
+        if cart_ref in self.state.discounted:
+            return Unknown(reason="forbidden")
+        base = self.quote(ctx, cart_ref)
+        discount = base.total.amount_minor // 20
+        terms = seal(TermsDocument(
+            **self.envelope(ctx, "terms"), terms_id=f"{cart_ref}-discount-v{base.version}", version=base.version,
+            items=list(base.items), adjustments=[{"code": "discount", "amount": {
+                "amount_minor": -discount, "currency": base.total.currency}}],
+            total={"amount_minor": base.total.amount_minor - discount, "currency": base.total.currency},
+            recipient={"subject_ref": subject_ref}, fulfillment=base.fulfillment, conditions=list(base.conditions),
+            valid_until=self.clock.at(TERMS_VALIDITY_SECONDS)))
+        self.quotes[terms.hash] = terms
+        self.state.current_terms[cart_ref] = terms.hash
+        self.state.versions.setdefault(cart_ref, base.version)
+        return ChangeQuote(action="grant_discount", target=cart_ref, terms=terms, previous_total=base.total)
+
     def _conditions(self, cart_ref: str) -> list[dict]:
         """O dia, a janela e a hora combinados e a forma de pagamento, como o sistema de registro os declara.
 
@@ -243,6 +309,12 @@ class FakeCommerceRead(FakeBase):
             # O total do pedido é o dos termos confirmados (o executor grava o pedido por eles).
             order = {**order, "total": {"price_minor": terms.total.amount_minor, "currency": terms.total.currency}}
         return self._fact("read_order", order, "fake-orders")
+
+    def subject_orders(self, ctx: TrustedContext) -> tuple[str, ...]:
+        if self._fault("subject_orders") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "pedidos indisponíveis")
+        mine = [ref for ref, order in self.state.orders.items() if order.get("subject") == ctx.subject]
+        return tuple(reversed(mine))  # o mais novo primeiro: o dicionário guarda a ordem em que nasceram
 
     def read_customer(self, ctx: TrustedContext, ref: str) -> Fact:
         if ctx.subject is not None and ref != ctx.subject:
@@ -304,6 +376,43 @@ class FakeCommerceRead(FakeBase):
             if query.lower() in key or query.lower() in text.lower()
         )
 
+    def safety(self, ctx: TrustedContext, ref: str | None, concern: str | None) -> Fact:
+        item = self.state.items.get(ref) if ref else None
+        if ref and item is None:
+            return self._fact("safety", None, "fake-safety")
+        named = " ".join(text for text in (self.state.safety_notice, item.allergens if item else None) if text)
+        value = {"notice": self.state.safety_notice, "covered": not concern or concern.lower() in named.lower(),
+                 "item_name": item.name if item else None, "item_allergens": item.allergens if item else None}
+        return self._fact("safety", value, "fake-safety")
+
+    def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
+        """Os itens da mesma função, à venda e com o que prometer hoje, na ordem do catálogo."""
+        if self._fault("substitutes") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "substitutos fora")
+        wanted = self.state.items.get(ref)
+        if wanted is None or wanted.function is None:
+            return ()
+        return tuple(ItemSummary(ref=item.ref, name=item.name, unit=item.unit, price=item.price)
+                     for item in self.state.items.values()
+                     if item.ref != ref and item.function == wanted.function and item.sellable
+                     and Decimal(item.on_hand) + Decimal(item.expected) > 0)
+
+    def cart_elsewhere(self, ctx: TrustedContext, cart_ref: str | None) -> Fact:
+        """A sacola do sujeito no outro canal (``state.elsewhere``), só a dele; ``Known(None)`` sem sacola lá."""
+        if self._fault("cart_elsewhere") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "o outro canal está fora")
+        there = self.state.elsewhere.get(ctx.subject)
+        if not there or not there.get("items"):
+            return Known(value=None, source="fake-elsewhere", observed_at=self.clock.now())
+        items = there["items"]
+        subtotal = sum(self.state.items[ref].price.amount_minor * int(qty) for ref, qty in items.items())
+        return Known(value={"ref": there["ref"], "channel": there["channel"],
+                            "count": {"items": sum(int(qty) for qty in items.values()), "lines": len(items)},
+                            "subtotal": {"price_minor": subtotal, "currency": CURRENCY},
+                            "can_bring": bool(there.get("can_bring")),
+                            "moved_from_here": bool(there.get("moved_from_here"))},
+                     source="fake-elsewhere", observed_at=self.clock.now())
+
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         from conversational_commerce.contracts import Unavailable
 
@@ -350,10 +459,43 @@ class FakeCommerceExecute(FakeBase):
             self.state.orders[order_ref] = {"ref": order_ref, "subject": subject, "terms_hash": command.terms_hash,
                                             "state": "placed"}
             return order_ref
+        if command.action == "grant_discount":
+            self.state.discounted.add(command.targets[0])
+            return command.targets[0]
+        if command.action == "cancel_order":
+            order = self.state.orders[command.targets[0]]
+            order["state"] = "cancelled"
+            self.state.current_terms.pop(order["ref"], None)
+            return order["ref"]
+        if command.action == "amend_order":
+            order = self.state.orders[command.targets[0]]
+            order["terms_hash"] = command.terms_hash  # o pedido é o dos termos confirmados, com o acréscimo
+            amount, currency = self.state.change_totals[command.terms_hash]
+            self.applied_refs[command.command_id] = {"money": f"total={amount},currency={currency}"}
+            self.state.versions[order["ref"]] = self.state.versions.get(order["ref"], 1) + 1
+            self.state.current_terms.pop(order["ref"], None)
+            return order["ref"]
         if command.action == "change_cart":
             cart = self.state.carts.setdefault(command.targets[0], {})
             for line in command.parameters["lines"]:
                 cart[line["item"]] = line["quantity"]
+        if command.action == "repay_order":
+            # O pedido do sujeito que espera pagamento: a cobrança refeita. O que venceu sem pagamento não renasce, e
+            # o recibo oferece remontá-lo (``offers``).
+            order = self._due_order(command.targets[0])
+            if order["state"] == "payment_expired":
+                self.applied_refs[command.command_id] = {"order": order["ref"], "outcome": "expired_cancelled",
+                                                         "offers": "repeat_order"}
+            else:
+                order["payment"] = order.get("payment", 0) + 1
+                self.applied_refs[command.command_id] = {"order": order["ref"], "outcome": "retried",
+                                                         "settles": "complain"}
+            return order["ref"]
+        if command.action == "repeat_order":
+            # O pedido vencido do dono do carrinho, de novo no carrinho, com as quantidades dele.
+            order = self._due_order(self.state.cart_owner.get(command.targets[0], "unknown-subject"))
+            self.state.carts.setdefault(command.targets[0], {}).update(order.get("items") or {})
+            self.applied_refs[command.command_id] = {"order": order["ref"], "outcome": "repeated"}
         if command.action == "set_payment":
             self.state.payment[command.targets[0]] = command.parameters["method"]
             self.applied_refs[command.command_id] = {"method": command.parameters["method"]}
@@ -366,6 +508,21 @@ class FakeCommerceExecute(FakeBase):
             self.state.address[cart] = {"text": text, "ref": ref,
                                         "missing": [] if any(ch.isdigit() for ch in text) else ["number"]}
             self.applied_refs[command.command_id] = {"address_ref": ref}
+        if command.action == "send_link":
+            # O convite: o link e o que acontece com a sacola. Oferecer não tira a sacola daqui.
+            cart = self.state.carts.get(command.targets[0]) or {}
+            subject = self.state.cart_owner.get(command.targets[0], "")
+            there = "there" if (self.state.elsewhere.get(subject) or {}).get("items") else "none"
+            self.applied_refs[command.command_id] = {"url": f"https://shop.example/l/{self.effects:04d}",
+                                                     "cart": "carried" if cart else there}
+        if command.action == "bring_cart":
+            # A sacola de lá entra na daqui (o mesmo item soma) e se fecha lá; trazer de novo não traz nada.
+            subject = self.state.cart_owner.get(command.targets[0], "")
+            there = self.state.elsewhere.pop(subject, None) or {}
+            cart = self.state.carts.setdefault(command.targets[0], {})
+            for item, qty in (there.get("items") or {}).items():
+                cart[item] = str(int(cart.get(item, "0")) + int(qty))
+            self.applied_refs[command.command_id] = {"arrived": "1"}
         if command.action == "set_fulfillment":
             current = self.state.fulfillment.setdefault(command.targets[0], {})
             current.update(command.parameters)
@@ -436,8 +593,19 @@ class FakeCommerceExecute(FakeBase):
             return text if _digest(text) == digest else ""  # o endereço mudou desde a oferta: não vale
         return _content(source)
 
+    def _due_order(self, subject: str) -> dict:
+        """O pedido mais recente do sujeito que espera pagamento ou venceu sem pagamento (``{}`` sem nenhum)."""
+        due = [order for order in self.state.orders.values()
+               if order.get("subject") == subject and order.get("state") in ("awaiting_payment", "payment_expired")]
+        return due[-1] if due else {}
+
     def _refusal(self, command: ActionCommand) -> ErrorCode | None:
         """O conteúdo do comando que o sistema de registro recusa, antes de qualquer efeito."""
+        if command.action == "repay_order":
+            return None if self._due_order(command.targets[0]) else ErrorCode.FACT_UNAVAILABLE
+        if command.action == "repeat_order":
+            order = self._due_order(self.state.cart_owner.get(command.targets[0], "unknown-subject"))
+            return None if order.get("state") == "payment_expired" else ErrorCode.FACT_UNAVAILABLE
         if command.action == "set_payment":
             method = command.parameters.get("method")
             return None if method in self.state.payment_methods else ErrorCode.INVALID_CONTENT
@@ -452,6 +620,12 @@ class FakeCommerceExecute(FakeBase):
             if "nowhere" in text:
                 return ErrorCode.INVALID_CONTENT  # não se localiza (sintético)
             return ErrorCode.FULFILLMENT_UNAVAILABLE if "far away" in text else None  # fora da área (sintético)
+        if command.action == "bring_cart":
+            subject = self.state.cart_owner.get(command.targets[0], "")
+            there = self.state.elsewhere.get(subject) or {}
+            if there.get("ref") != command.parameters.get("from"):
+                return ErrorCode.REVISION_CONFLICT  # a sacola de lá mudou ou já veio
+            return None if there.get("can_bring") else ErrorCode.IDENTITY_INSUFFICIENT
         if command.action == "change_cart":
             lines = command.parameters.get("lines")
             good = isinstance(lines, (list, tuple)) and lines and all(

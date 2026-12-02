@@ -1819,7 +1819,8 @@
           "label": "Sugestão de substituto",
           "params": {
             "must_match": [
-              "sabor"
+              "sabor",
+              "natureza"
             ],
             "prefer": [
               "collection"

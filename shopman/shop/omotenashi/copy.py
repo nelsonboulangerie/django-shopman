@@ -1632,9 +1632,133 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
     },
+    # A alternativa ao indisponível pelo motor (O8), linhas 6 e 7 da prévia da O6 aprovadas pelo dono em 01/12: UMA só,
+    # da mesma função, com o "No lugar, posso oferecer" de hoje; sem hora quando já está em mãos.
+    "CONCIERGE_ENGINE_SUBSTITUTE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}). Quer?")},
+    },
+    "CONCIERGE_ENGINE_SUBSTITUTE_FROM": {
+        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
+    },
+    # Pagar de novo e montar de novo o pedido vencido pelo motor (OC-12, DEV-2026-136): as frases de hoje da conversa
+    # (``tools.REPAY_DONE``, ``REPAY_REFUSED``, ``REPEAT_*``), com o pedido e o "Acompanhar" no fim. O código Pix vai
+    # sozinho na mensagem seguinte, como no pedido registrado pelo motor.
+    "CONCIERGE_ENGINE_REPAY_RETRIED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, gerei de novo a cobrança do pedido {order}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_SWITCHED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, troquei o pagamento do pedido {order} para {wanted}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_UNCHANGED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="A cobrança do pedido {order} continua valendo.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_STILL_FAILING": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Ainda não consegui gerar a cobrança do pedido {order}. Tente de novo daqui a pouco.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED_OLD_CODE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu. Não pague o código Pix antigo.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED_OLD_CODE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O prazo para pagar o pedido {order} venceu, e o pedido foi cancelado. Não pague o código Pix antigo.\nSe quiser, monto o mesmo pedido de novo, com os preços de agora.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_CANCELLED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O pedido {order} foi cancelado.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_ALREADY_PAID": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O pedido {order} já está pago.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_AUTHORIZED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O cartão do pedido {order} já foi autorizado.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_NOT_AWAITING": {
+        WILDCARD: {WILDCARD: CopyEntry(message="O pedido {order} não está esperando pagamento agora.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_METHOD_NOT_ACCEPTED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Por aqui, não aceitamos pagamento com {wanted}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_SWITCH_REFUSED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Neste pedido, não dá para trocar o {current} por {wanted}.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPAY_SWITCH_NEEDS_DECLINE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="A troca do {current} por {wanted} só vale se o {current} for recusado.\nAcompanhar: {track}")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_DONE": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_DONE_SKIPPED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.\nIndisponível agora: {skipped}.\n{items}\nTotal: {total}\nQuer mais alguma coisa? Quando terminar, é só escrever “pode fechar”.")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_DONE_SHORT": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Pronto, montei o pedido {order} de novo na sacola, com os preços de agora.")},
+    },
+    "CONCIERGE_ENGINE_REPEAT_NOTHING": {
+        WILDCARD: {WILDCARD: CopyEntry(message="Nenhum item do pedido {order} está disponível agora.")},
+    },
     # A pergunta frequente pelo motor (O5): a resposta publicada no Admin, inteira, sem texto da Nice em volta.
     "CONCIERGE_ENGINE_FAQ": {
         WILDCARD: {WILDCARD: CopyEntry(message="{answer}")},
+    },
+    # A situação do pedido pelo motor: as linhas são as MESMAS da consulta de hoje (``order_status``), montadas pelo
+    # formatador ``orders`` da Nice a partir do fato da porta; o molde não acrescenta palavra.
+    # O que o cliente copia (o código Pix do pedido), sozinho em mensagem própria (OC-05).
+    "CONCIERGE_ENGINE_COPY_TEXT": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{text}")},
+    },
+    "CONCIERGE_ENGINE_ORDERS": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{orders}")},
+    },
+    # A passagem entre a conversa e o site pelo motor (OC-18): as MESMAS frases do caminho de antes
+    # (``site_passage``, ``tools.render_result``, ``cart_arrival``), com os espaços do motor.
+    "CONCIERGE_ENGINE_SITE_LINK": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}')},
+    },
+    "CONCIERGE_ENGINE_SITE_LINK_WITH_CART": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}\nSua sacola vai junto.')},
+    },
+    "CONCIERGE_ENGINE_SITE_LINK_CART_STAYS": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}\nSua sacola continua aqui na conversa.')},
+    },
+    "CONCIERGE_ENGINE_SITE_LINK_CART_THERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Continue no site: {url}\nSua sacola já está no site.')},
+    },
+    "CONCIERGE_ENGINE_CART_BROUGHT": {
+        WILDCARD: {WILDCARD: CopyEntry(message='{arrived}\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_CART_BROUGHT_CHANGED": {
+        WILDCARD: {WILDCARD: CopyEntry(message='{arrived}\n\nO que mudou:\n{changes}\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_CART_BROUGHT_SHORT": {
+        WILDCARD: {WILDCARD: CopyEntry(message='{arrived}')},
+    },
+    "CONCIERGE_ENGINE_CART_ELSEWHERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Sua sacola está {elsewhere}, com {count} ({subtotal}).')},
+    },
+    "CONCIERGE_ENGINE_CART_ELSEWHERE_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Sua sacola está {elsewhere}, com {count} ({subtotal}). Posso trazer os itens para cá, se quiser.')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} ({subtotal}).')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui.\n\nSua sacola está {elsewhere}, com {count} ({subtotal}). Posso trazer os itens para cá, se quiser.')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_CART": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui.\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_CART_ALREADY_HERE": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Sua sacola já está aqui na conversa.\n\n{items}\nTotal: {total}')},
+    },
+    "CONCIERGE_ENGINE_STAY_HERE_ASK": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Claro, seguimos por aqui. O que você quer pedir?')},
+    },
+    "CONCIERGE_ENGINE_NO_SITE_CART": {
+        WILDCARD: {WILDCARD: CopyEntry(message='Não encontrei sacola aberta no site. O que você quer pedir?')},
     },
     "CONCIERGE_ENGINE_OFFER_TEAM": {
         WILDCARD: {WILDCARD: CopyEntry(message="Isso eu não consigo fazer por aqui. Quer que eu chame alguém da equipe?")},
@@ -2021,6 +2145,16 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(
             message="Consegui um arredondamento para você 💛 O total passa de {before} para {after}.",
         )},
+    },
+    # O desconto pelo motor (O7 (a)): A4, perguntado antes do cupom. As duas frases ESPERAM a aprovação do dono
+    # (pendências, 02/12/2026): a pergunta é a de cima com "Aplico?", e a do feito é a de cima com o recibo.
+    "CONCIERGE_DISCOUNT_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(
+            message="Consegui um arredondamento para você 💛 O total passa de {before} para {after}. Aplico?",
+        )},
+    },
+    "CONCIERGE_DISCOUNT_APPLIED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{done}, o total passa de {before} para {after}. 💛")},
     },
     "CONCIERGE_DISCOUNT_ABOVE_CAP": {
         WILDCARD: {WILDCARD: CopyEntry(

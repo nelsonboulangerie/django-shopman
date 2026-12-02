@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
-from conversational_commerce.contracts import Known, Quantity, TermsDocument, Unknown, seal
+from conversational_commerce.contracts import Known, Money, Quantity, TermsDocument, Unknown, seal
 from conversational_commerce.contracts.common import Unavailable
 from conversational_commerce.ports import (
     Capabilities,
@@ -47,10 +47,13 @@ FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 # P14 do perfil da Nice: o fato vale para o turno. O turno da Concierge tem posse por 120 s.
 FACT_VALIDITY_SECONDS = 120
 PRODUCER_NAME = "shopman-commerce-read"
-# Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1), e
-# ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``). Devolvem
-# vazio e ``Unavailable``, nunca um valor inventado.
-UNSUPPORTED = ("knowledge", "scarcity")
+# Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1);
+# ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``); ``safety`` quando
+# ela não dá a língua dos alérgenos (``SafetyLanguage``); ``quote_change`` sem a fonte das mudanças em pedido
+# (``OrderChanges``); ``cart_elsewhere`` sem a fonte da
+# sacola no outro canal (``CartsElsewhere``). Devolvem vazio, ``Unknown`` e ``Unavailable``, nunca um
+# valor inventado.
+UNSUPPORTED = ("knowledge", "safety", "scarcity", "quote_change", "cart_elsewhere")
 #: Quantas respostas a porta devolve por pergunta, em ordem de relevância. O motor cita só a primeira.
 KNOWLEDGE_LIMIT = 3
 
@@ -73,6 +76,28 @@ class Ownership(Protocol):
 
     def owns_order(self, ctx: TrustedContext, order_ref: str) -> bool: ...
 
+    def order_owner(self, ctx: TrustedContext) -> OrderOwner | None:
+        """Por quem os pedidos do sujeito se acham (o cliente e o telefone transportado), ou ``None``: ninguém.
+        A regra de titularidade é a do Shopman (``customer_identity_filter``), nunca da superfície."""
+        ...
+
+
+@dataclass(frozen=True)
+class OrderOwner:
+    customer_ref: str | None = None
+    phone: str | None = None
+    # A conversa do sujeito, para o que ela já recebeu do pedido (o código Pix, OC-10). Sem ela, nada se afirma.
+    conversation_id: int | None = None
+
+
+#: A frase do momento do pedido, como a página do pedido a diz (``title``, ``message``) e o endereço dela
+#: (``order_url``). É apresentação da superfície (a loja); sem ela, a projeção de conversa do Shopman.
+OrderPresenter = Callable[[Any], dict]
+#: Os estados de saída em que a resposta chegou ao fornecedor (``ConversationMessage.transport_state``).
+PIX_SENT_STATES = ("accepted", "delivered", "read")
+#: Quantos pedidos a situação mostra: os mesmos três da consulta de hoje (``order_status`` da Concierge).
+ORDERS_SHOWN = 3
+
 
 class Knowledge(Protocol):
     """As perguntas frequentes que a casa publicou, achadas pelo assunto. Mora com a superfície que as publica.
@@ -82,6 +107,66 @@ class Knowledge(Protocol):
     """
 
     def answers(self, query: str, *, channel_ref: str, limit: int) -> tuple[tuple[str, str], ...]: ...
+
+
+class SafetyLanguage(Protocol):
+    """Se a preocupação dita pelo cliente ("castanha", "lactose") é nomeada pelas fontes da casa (o aviso, os
+    alérgenos declarados do item). É língua, e mora com a superfície; preocupação que ela não reconhece não é
+    coberta."""
+
+    def covers(self, concern: str, sources: tuple[str, ...]) -> bool: ...
+
+    def join(self, names: tuple[str, ...]) -> str:
+        """Os alérgenos declarados do item, como a casa os diz ("glúten, leite e ovos")."""
+        ...
+
+
+@dataclass(frozen=True)
+class OrderChange:
+    """O que o domínio diz da mudança que o sujeito pede num pedido: qual pedido, e ele como a mudança o deixa.
+
+    ``lines``: ``[{"sku", "qty", "unit_price_q", "line_total_q"}]`` do pedido depois da mudança; ``added``: as que a
+    mudança acrescenta (``[{"sku", "qty"}]``, vazio no cancelamento); ``total_q`` e ``balance_q`` (o que falta pagar
+    depois dela, ``None`` quando o domínio não sabe); ``mode``, o recebimento do pedido."""
+
+    order_ref: str
+    lines: tuple[dict, ...]
+    total_q: int
+    mode: str
+    version: int
+    added: tuple[dict, ...] = ()
+    balance_q: int | None = None
+    # O total antes da mudança, quando ela muda o total sem mudar as linhas (o desconto na sacola).
+    previous_total_q: int | None = None
+
+
+class OrderChanges(Protocol):
+    """A mudança num pedido já feito do sujeito, pela régua da casa. Mora com a superfície que a executa.
+
+    ``find`` devolve a mudança, ou o código da recusa: ``not_found`` (nenhum pedido do sujeito aceita a mudança) ou
+    ``forbidden`` (há o pedido, e a regra da casa não deixa)."""
+
+    def find(self, ctx: TrustedContext, action: str, parameters: dict) -> OrderChange | str: ...
+
+
+def order_version(order) -> int:
+    """A versão do pedido que os termos da mudança citam e que o efeito confere: o estado dele (situação, linhas,
+    total) num número. O pedido não tem revisão; qualquer mudança nele, entre a pergunta e o "sim", muda a versão."""
+    import hashlib
+
+    items = sorted((str(item.sku), str(item.qty), int(item.line_total_q or 0)) for item in order.items.all())
+    digest = hashlib.sha256(repr((order.status, items, int(order.total_q or 0))).encode()).hexdigest()
+    return int(digest[:8], 16) % 2_000_000_000 + 1
+
+
+class CartsElsewhere(Protocol):
+    """A sacola do sujeito em outro canal da casa (OC-18). Mora com a superfície que faz a passagem (a Concierge).
+
+    ``cart_elsewhere`` devolve ``None`` sem sacola aberta lá, ou o dicionário do contrato da porta
+    (``ref``, ``channel``, ``count``, ``subtotal``, ``can_bring``, ``moved_from_here``), só do sujeito.
+    """
+
+    def cart_elsewhere(self, ctx: TrustedContext) -> dict | None: ...
 
 
 class DenyAll:
@@ -99,6 +184,9 @@ class DenyAll:
     def owns_order(self, ctx: TrustedContext, order_ref: str) -> bool:
         return False
 
+    def order_owner(self, ctx: TrustedContext) -> OrderOwner | None:
+        return None
+
 
 @dataclass
 class ShopmanCommerceRead:
@@ -108,6 +196,13 @@ class ShopmanCommerceRead:
     ownership: Ownership = None  # type: ignore[assignment]
     # Sem fonte, ``knowledge`` é declarada e não suportada: o motor verifica com a equipe.
     knowledge_source: Knowledge | None = None
+    order_presenter: OrderPresenter | None = None
+    # Sem língua dos alérgenos, ``safety`` é declarada e não suportada: a alergia vai a uma pessoa.
+    safety_language: SafetyLanguage | None = None
+    # Sem fonte, ``quote_change`` é declarada e não suportada: o motor diz a limitação, com a equipe.
+    order_changes: OrderChanges | None = None
+    # Sem fonte, ``cart_elsewhere`` não é suportada: a casa sem passagem entre canais.
+    elsewhere_source: CartsElsewhere | None = None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     fact_validity_seconds: int = FACT_VALIDITY_SECONDS
     new_id: Callable[[str], str] | None = None
@@ -121,7 +216,9 @@ class ShopmanCommerceRead:
 
     # ── comum ────────────────────────────────────────────────────────────────
     def capabilities(self) -> Capabilities:
-        unsupported = UNSUPPORTED if self.knowledge_source is None else tuple(o for o in UNSUPPORTED if o != "knowledge")
+        given = {"knowledge": self.knowledge_source, "safety": self.safety_language,
+                 "quote_change": self.order_changes, "cart_elsewhere": self.elsewhere_source}
+        unsupported = tuple(o for o in UNSUPPORTED if given.get(o) is None)
         return Capabilities(port=PORT, operations=OPERATIONS, unsupported=unsupported, guarantees={
             "fact_validity_seconds": self.fact_validity_seconds, "object_authorization": True,
             "promise_is_not_reservation": True, "source_failure_is_unknown": True})
@@ -195,6 +292,26 @@ class ShopmanCommerceRead:
         return ReferenceReading(mention=mention.strip() or None, key=key or None, candidates=found,
                                 cart=tuple(CartLine(ref=str(line.get("sku")), quantity=_text(line.get("qty")))
                                            for line in lines))
+
+    def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
+        """O que a casa oferece no lugar de ``ref``: o motor de substitutos da loja (``services.substitutes.find``).
+
+        A relevância é a regra da casa ``suggestion.substitute`` (a fronteira de ``must_match``: sabor e natureza,
+        pão por pão, nunca bebida por pão), e só sai o que cabe agora (``can_order``). Vazio quando não há.
+        """
+        from shopman.offerman.models import Product
+
+        from shopman.shop.services import substitutes
+
+        try:
+            found = [row for row in substitutes.find(ref, channel=self.channel_ref) if row.get("can_order")]
+            units = dict(Product.objects.filter(sku__in=[row["sku"] for row in found]).values_list("sku", "unit"))
+        except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
+            logger.warning("conversational.substitutes: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", f"substitutos fora: {type(error).__name__}") from error
+        return tuple(ItemSummary(ref=row["sku"], name=row["name"], unit=units.get(row["sku"]) or "unit",
+                                 price={"amount_minor": int(row["price_q"] or 0), "currency": CURRENCY})
+                     for row in found if row.get("price_q"))
 
     def read_item(self, ctx: TrustedContext, ref: str):
         from shopman.offerman.models import Product
@@ -329,6 +446,45 @@ class ShopmanCommerceRead:
             valid_until=instant(now + timedelta(minutes=self._hold_minutes())),
         ))
 
+    def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str, parameters: dict):
+        """A mudança num pedido do sujeito, cotada e selada (v2 4.7): o pedido que a casa escolhe e ele como a
+        mudança o deixa. A recusa da casa é ``Unknown`` (``not_found``, ``forbidden``); a fonte que falha, também."""
+        from conversational_commerce.ports import CartLine, ChangeQuote
+
+        if self.order_changes is None:
+            raise PortError("capability_missing", "sem fonte de mudança em pedido")
+        if ctx.subject is not None and subject_ref != ctx.subject:
+            raise PortError("object_forbidden", "pedido de outro sujeito")
+        try:
+            found = self.order_changes.find(ctx, action, dict(parameters))
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.quote_change: fonte falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        if isinstance(found, str):
+            return Unknown(reason="forbidden" if found == "forbidden" else "not_found")
+        items = [{"ref": str(line["sku"]), "quantity": {"value": _text(line["qty"]), "unit": "unit"},
+                  "unit_price": {"amount_minor": int(line.get("unit_price_q") or 0), "currency": CURRENCY},
+                  "line_total": {"amount_minor": int(line.get("line_total_q") or 0), "currency": CURRENCY}}
+                 for line in found.lines]
+        lines_total = sum(item["line_total"]["amount_minor"] for item in items)
+        adjustments = ([{"code": "order_adjustments", "amount": {"amount_minor": found.total_q - lines_total,
+                                                                 "currency": CURRENCY}}]
+                       if found.total_q != lines_total else [])
+        now = self.now()
+        terms = seal(TermsDocument(
+            id=self._id("terms"), tenant=ctx.tenant, environment=ctx.environment, trace_id=self._id("trace"),
+            occurred_at=instant(now), producer={"name": PRODUCER_NAME, "version": "1"},
+            terms_id=f"{found.order_ref}-{action}-v{found.version}", version=found.version, items=items,
+            adjustments=adjustments, total={"amount_minor": found.total_q, "currency": CURRENCY},
+            recipient={"subject_ref": subject_ref}, fulfillment={"mode": found.mode or "pickup"},
+            valid_until=instant(now + timedelta(minutes=self._hold_minutes()))))
+        balance = (Money(amount_minor=found.balance_q, currency=CURRENCY) if found.balance_q is not None else None)
+        previous = (Money(amount_minor=found.previous_total_q, currency=CURRENCY)
+                    if found.previous_total_q is not None else None)
+        return ChangeQuote(action=action, target=found.order_ref, terms=terms, balance=balance, previous_total=previous,
+                           added=tuple(CartLine(ref=str(line["sku"]), quantity=_text(line["qty"]))
+                                       for line in found.added))
+
     def requirements(self, ctx: TrustedContext, cart_ref: str):
         """O que os termos da sacola ainda exigem do cliente, e as opções do canal para cada condição.
 
@@ -411,8 +567,99 @@ class ShopmanCommerceRead:
             return Unknown(reason="source_failed")
         if order is None:
             return Unknown(reason="not_found")
+        try:
+            moment = self._order_moment(self._due(order))
+            moment.update(self._order_conduct(ctx, order))
+        except Exception:  # noqa: BLE001 - K04: a frase do momento que não se lê vira Unknown, nunca outra
+            logger.warning("conversational.read_order: frase do momento falhou order=%s", order.ref, exc_info=True)
+            return Unknown(reason="source_failed")
         return self._known({"ref": order.ref, "status": order.status,
-                            "total": {"price_minor": int(order.total_q), "currency": CURRENCY}}, "orderman")
+                            "total": {"price_minor": int(order.total_q), "currency": CURRENCY},
+                            "created_at": instant(order.created_at), **moment}, "orderman")
+
+    @staticmethod
+    def _due(order):
+        """O pedido no estado que o prazo já decidiu, como a página do pedido o mostra ao abrir.
+
+        O Pix vencido sai cancelado, a confirmação otimista vencida sai confirmada e a entrega vencida sai concluída
+        (``customer_orders.resolve_*_if_due``, as MESMAS transições, idempotentes, que a página e a consulta de hoje
+        fazem). Sem isso, "falta pagar?" diria "falta" de um pedido que o prazo já cancelou (#3878)."""
+        from shopman.shop.services import customer_orders
+
+        customer_orders.resolve_confirmation_timeout_if_due(order)
+        customer_orders.resolve_payment_timeout_if_due(order)
+        customer_orders.resolve_delivery_auto_complete_if_due(order)
+        order.refresh_from_db()
+        return order
+
+    def _order_moment(self, order) -> dict:
+        """A frase do momento do pedido (``title``, ``message``) e o endereço da página dele (``order_url``)."""
+        if self.order_presenter is not None:
+            found = self.order_presenter(order)
+        else:
+            from shopman.shop.services.conversation import build_order_conversation
+
+            projection = build_order_conversation(order, channel_ref=self.channel_ref)
+            found = {"title": projection.title, "message": projection.message,
+                     "order_url": projection.tracking_url}
+        return {key: str(found.get(key) or "") for key in ("title", "message", "order_url")}
+
+    def _order_conduct(self, ctx: TrustedContext, order) -> dict:
+        """O que o cliente faz com o pedido agora, como a projeção de conversa do Shopman o oferece.
+
+        ``pix_code``: o copia e cola do Pix vigente (ação ``copy`` habilitada), ou ``None``. ``actions``: as demais
+        ações habilitadas (``ref``, ``kind``, ``label``, ``href``, ``method``), na ordem da projeção; quem diz cada
+        uma é a casa. ``pix_sent_at``: quando esta conversa recebeu o código vigente (o aviso do pedido gravado
+        nela, ou uma resposta que saiu), ou ``None`` (OC-10)."""
+        from shopman.shop.services.conversation import build_order_conversation
+
+        projection = build_order_conversation(order, channel_ref=self.channel_ref)
+        enabled = [action for action in projection.actions if action.enabled]
+        pix_code = next((str(action.value).strip() for action in enabled
+                         if action.kind == "copy" and str(action.value or "").strip()), None)
+        actions = [{"ref": action.ref, "kind": action.kind, "label": action.label, "href": action.href,
+                    "method": action.method} for action in enabled if action.kind != "copy"]
+        return {"pix_code": pix_code, "actions": actions,
+                "pix_sent_at": self._pix_sent_at(ctx, order, pix_code) if pix_code else None}
+
+    def _pix_sent_at(self, ctx: TrustedContext, order, code: str) -> str | None:
+        """O instante em que esta conversa recebeu o código Pix vigente do pedido (código regenerado não conta)."""
+        from django.db.models import Q
+
+        from shopman.shop.models import ConversationMessage
+        from shopman.shop.services.notification import ORDER_NOTICE_NOTE
+
+        owner = self.ownership.order_owner(ctx)
+        if owner is None or not owner.conversation_id:
+            return None
+        sent = (ConversationMessage.objects.filter(conversation_id=owner.conversation_id, text__contains=code)
+                .filter(Q(kind=ConversationMessage.Kind.NOTE, envelope__kind=ORDER_NOTICE_NOTE,
+                          envelope__order_ref=order.ref)
+                        | Q(kind=ConversationMessage.Kind.REPLY, transport_state__in=PIX_SENT_STATES))
+                .order_by("-pk").values_list("created_at", flat=True).first())
+        return instant(sent) if sent is not None else None
+
+    def subject_orders(self, ctx: TrustedContext) -> tuple[str, ...]:
+        """Os pedidos do sujeito, o mais novo primeiro, os mesmos três da consulta de hoje.
+
+        A titularidade é a regra única do Shopman (``customer_identity_filter``: pedido com dono só pelo cliente;
+        pelo telefone, só o de convidado), pelo dono que a superfície diz (``Ownership.order_owner``)."""
+        from shopman.orderman.models import Order
+
+        from shopman.shop.services.customer_orders import customer_identity_filter
+
+        owner = self.ownership.order_owner(ctx)
+        if owner is None:
+            return ()
+        identity = customer_identity_filter(customer_ref=owner.customer_ref or None, phone=owner.phone or None)
+        if identity is None:
+            return ()
+        try:
+            refs = Order.objects.filter(identity).distinct().order_by("-created_at").values_list("ref", flat=True)
+            return tuple(refs[:ORDERS_SHOWN])
+        except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
+            logger.warning("conversational.subject_orders: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", f"pedidos fora: {type(error).__name__}") from error
 
     def read_customer(self, ctx: TrustedContext, ref: str):
         """Só a referência do próprio cliente. Nome, telefone e endereço não saem (P17)."""
@@ -421,7 +668,10 @@ class ShopmanCommerceRead:
         return self._known({"ref": ref}, "guestman")
 
     def read_policy(self, ctx: TrustedContext, policy_id: str):
-        """A política da casa que o Shopman sabe dizer: hoje, o horário (``hours``)."""
+        """A política da casa que o Shopman sabe dizer: o horário (``hours``) e com quem o cliente fala
+        (``identity``: a automação da casa, pelo nome da ``Shop``)."""
+        if policy_id == "identity":
+            return self._identity()
         if policy_id != "hours":
             return Unknown(reason="not_found")
         try:
@@ -433,6 +683,47 @@ class ShopmanCommerceRead:
             logger.warning("conversational.read_policy: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")
         return self._known(value, "shop:business_calendar")
+
+    def _identity(self):
+        from shopman.shop.models import Shop
+
+        try:
+            name = (Shop.load().name or "").strip()
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.read_policy: identidade falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        return self._known({"shop_name": name}, "shop:identity") if name else Unknown(reason="not_found")
+
+    def safety(self, ctx: TrustedContext, ref: str | None, concern: str | None):
+        """O aviso de saúde da casa (``Shop.food_safety_notice``), os alérgenos declarados do item ``ref`` (o
+        atributo ``alergenos``, o mesmo da página do produto) e se eles nomeiam a ``concern`` dita.
+
+        Lista vazia é ``item_allergens`` ``None``: sem lista cadastrada, nunca "sem alérgeno". A casa sem aviso
+        devolve o aviso vazio, e o motor manda a pergunta a uma pessoa.
+        """
+        if self.safety_language is None:
+            return Unknown(reason="not_supported")
+        from shopman.offerman.models import Product
+
+        from shopman.shop.models import Shop
+        from shopman.shop.services import attributes
+
+        try:
+            notice = (Shop.load().food_safety_notice or "").strip()
+            item_name, declared = None, ()
+            if ref:
+                product = Product.objects.filter(sku=ref).first()
+                if product is None or not product.is_published:
+                    return Unknown(reason="not_found")
+                item_name = product.name
+                declared = tuple(str(a) for a in (attributes.get_many([product], "alergenos").get(ref) or []) if a)
+            covered = not str(concern or "").strip() or self.safety_language.covers(str(concern), (notice, *declared))
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.safety: fonte falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        value = {"notice": notice, "covered": bool(covered), "item_name": item_name,
+                 "item_allergens": self.safety_language.join(declared) if declared else None}
+        return self._known(value, "shop:food_safety")
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple:
         """As respostas aprovadas para o assunto, em ordem de relevância: ``Known({"topic", "text"})``.
@@ -448,6 +739,21 @@ class ShopmanCommerceRead:
             logger.warning("conversational.knowledge: fonte falhou", exc_info=True)
             return (Unknown(reason="source_failed"),)
         return tuple(self._known({"topic": ref, "text": text}, f"shop:faq:{ref}") for ref, text in found if text)
+
+    def cart_elsewhere(self, ctx: TrustedContext, cart_ref: str | None):
+        """A sacola do sujeito no outro canal da casa (OC-18), ``Known(None)`` sem sacola lá.
+
+        Quem lê é a superfície que faz a passagem (``elsewhere_source``); a fonte que falha levanta ``PortError``
+        (nunca vira "não há sacola").
+        """
+        if self.elsewhere_source is None:
+            raise PortError("capability_missing", "sem passagem entre canais")
+        try:
+            found = self.elsewhere_source.cart_elsewhere(ctx)
+        except Exception as error:  # noqa: BLE001 - K04: a fonte que falha vira erro tipado, nunca "não há"
+            logger.warning("conversational.cart_elsewhere: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", "a sacola do outro canal não se lê") from error
+        return self._known(found, "shop:cart_elsewhere")
 
     def scarcity(self, ctx: TrustedContext, ref: str):
         return Unavailable(reason="not_supported")

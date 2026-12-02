@@ -55,16 +55,25 @@ NO_PRICE = {"status": "unavailable", "reason": "no_price"}
 FULFILLMENT_ACT = "choose_fulfillment"
 #: O ato do motor que leva a forma de pagamento.
 PAYMENT_ACT = "choose_payment"
+#: Pagar de novo, ou de outra forma, o pedido já feito (OC-12): leva a forma pedida, quando o cliente a diz.
+REPAY_ACT = "pay_again"
+#: Montar de novo o pedido que venceu sem pagamento (OC-12).
+REPEAT_ACT = "repeat_order"
 #: O ato do motor que diz "esta fala traz o endereço". Sem campo: o endereço se lê na casa, no texto
 #: original, dentro do efeito (P17). A IA vê só o texto redigido ("[endereço omitido]").
 ADDRESS_ACT = "give_address"
 #: A pergunta frequente: o assunto (``topic``) vai à porta de conhecimento, que devolve a resposta publicada (O5).
 INFO_ACT = "ask_info"
+#: A alergia: a preocupação como foi dita (``concern``) e o produto, se citado. A porta diz se o aviso a cobre.
+ALLERGEN_ACT = "ask_allergen"
+#: O assunto de outra mesa da casa, com a mesa (``desk``). Quem responde é a equipe, no lugar certo.
+INQUIRY_ACT = "business_inquiry"
+DESKS = ("special_order", "job", "partnership", "supplier")
 #: O pedido das opções da pergunta no ar ("outro"): só pelo portão da casa, nunca pela IA (sem descrição).
 OPTIONS_ACT = "ask_options"
 
 #: Atos que o portão do Jev pode entregar sem a IA: nenhum pede campo.
-FIELDLESS = frozenset({"greet", "thank", "ask_hours", "request_human", "cancel_order", "affirm", "deny",
+FIELDLESS = frozenset({"greet", "thank", "ask_hours", "ask_order", "request_human", "cancel_order", "affirm", "deny",
                        "decline_offers", "accept_offers"})
 
 #: O que cada ato do motor quer dizer, para a IA. Ato sem descrição não vai ao modelo.
@@ -75,12 +84,27 @@ DESCRIPTIONS = {
                  "num feriado",
     "ask_info": "outra pergunta sobre a loja, que não é de produto, preço nem horário (estacionamento, pet, "
                 "entrega, formas de pagamento, encomenda, iFood, fidelidade, nota fiscal, mesa)",
+    "ask_order": "pergunta sobre um pedido já feito: se saiu, se está pronto, quando chega, se falta pagar, onde "
+                 "está (\"cadê meu pedido?\")",
+    "ask_identity": "perguntar com quem está falando: se é robô, pessoa ou assistente virtual, quem é, o nome",
+    ALLERGEN_ACT: "alergia, intolerância ou alérgeno, da pessoa ou de um produto (\"tem glúten?\", \"o croissant tem "
+                  "castanha?\", \"sou alérgico a leite\", \"quais os alérgenos?\"); alguém que passou mal é complain",
+    INQUIRY_ACT: "assunto de outra área da casa: encomenda especial ou grande (evento, festa, muitas unidades), "
+                 "vaga ou currículo, parceria ou divulgação, fornecedor oferecendo produto ou serviço",
     "ask_price": "pergunta de preço de um produto",
-    "ask_item": "pergunta sobre um produto: se tem, como é, ingredientes, tamanho",
+    "ask_item": "pergunta sobre um produto: se tem, como é, ingredientes, tamanho (alérgeno é ask_allergen)",
     "change_quantity": "pôr, trocar a quantidade, trocar um produto por outro ou tirar um produto do pedido "
                        "(\"quero 2 croissants\", \"mais um\", \"troca por pain au chocolat\", \"tira a baguete\")",
     "place_order": "pedir para fechar, finalizar ou confirmar o pedido (\"pode fechar\", \"é só isso\")",
     "cancel_order": "cancelar um pedido já feito",
+    REPAY_ACT: "pagar de novo ou de outra forma um pedido já feito: o Pix venceu ou não chegou, o cartão não passou, "
+               "outro código, trocar a forma (\"o pix venceu, manda outro\", \"o cartão não passou, quero pagar "
+               "com pix\", \"tenta cobrar de novo\")",
+    REPEAT_ACT: "montar de novo o pedido que venceu sem pagamento (\"monta de novo\", \"repete o pedido\")",
+    "ask_discount": "pedir desconto, preço melhor ou condição especial (\"faz um desconto?\", \"tem como fazer "
+                    "um precinho?\")",
+    "add_to_order": "acrescentar um produto a um pedido JÁ FEITO, não à sacola (\"põe mais 2 croissants no meu "
+                    "pedido\", \"dá para incluir uma baguete no pedido de amanhã?\")",
     "complain": "reclamação de algo que deu errado",
     "request_human": "pedir para falar com uma pessoa da equipe",
     "ask_recommendation": "pedir sugestão do que levar",
@@ -93,6 +117,11 @@ DESCRIPTIONS = {
     PAYMENT_ACT: "dizer como quer pagar (\"no pix\", \"pago no cartão\", \"pode ser pix\")",
     ADDRESS_ACT: "dar o endereço da entrega ou uma parte dele (rua, número, bairro, CEP, complemento, "
                  "\"sem complemento\"; no texto aparece como [endereço omitido])",
+    "ask_other_channel": "pedir para ver, abrir ou terminar o pedido no site, ou o link do site (\"quero ver no "
+                         "site\", \"manda o link do cardápio\"); não é problema no site nem acompanhar pedido",
+    "ask_this_channel": "querer seguir o pedido aqui na conversa, ou trazer para cá a sacola do site (\"traz a "
+                        "sacola pra cá\", \"prefiro pedir por aqui\"); \"traz 2 pães\" é change_quantity",
+    "decline_other_channel": "só dizer que não quer o site (\"não quero o site\"), sem pedir outra coisa",
     "unknown": "nada disso",
 }
 
@@ -130,9 +159,11 @@ def schema(allowed: tuple[str, ...]) -> dict:
                         "time": {"type": "string"},
                         "payment": {"type": "string", "enum": ["", *PAYMENTS]},
                         "topic": {"type": "string"},
+                        "concern": {"type": "string"},
+                        "desk": {"type": "string", "enum": ["", *DESKS]},
                     },
                     "required": ["act", "span", "product", "qty", "change", "day", "mode", "time", "payment",
-                                 "topic"],
+                                 "topic", "concern", "desk"],
                     "additionalProperties": False,
                 },
             }
@@ -167,13 +198,24 @@ def system_prompt(allowed: tuple[str, ...]) -> str:
             if fulfillment else "- day, mode, time: vazios.\n"
         )
         + (
-            f"- payment, só em {PAYMENT_ACT}: pix, card (cartão de crédito ou débito) ou cash (dinheiro).\n"
-            if PAYMENT_ACT in allowed else "- payment: vazio.\n"
+            f"- payment, só em {PAYMENT_ACT} e {REPAY_ACT}: pix, card (cartão de crédito ou débito) ou cash "
+            f"(dinheiro); em {REPAY_ACT}, só a forma que o cliente quer agora, ou vazio.\n"
+            if PAYMENT_ACT in allowed or REPAY_ACT in allowed else "- payment: vazio.\n"
         )
         + (
             "- topic, só em ask_info: o assunto da pergunta em uma a três palavras, sem \"vocês\" nem \"tem\" "
             "(\"estacionamento\", \"pet\", \"taxa de entrega\", \"cpf na nota\").\n"
             if INFO_ACT in allowed else "- topic: vazio.\n"
+        )
+        + (
+            f"- concern, só em {ALLERGEN_ACT}: o alérgeno ou a restrição como o cliente escreveu (\"castanha\", "
+            "\"lactose\", \"glúten\"); vazio quando ele não diz qual.\n"
+            if ALLERGEN_ACT in allowed else "- concern: vazio.\n"
+        )
+        + (
+            f"- desk, só em {INQUIRY_ACT}: special_order (encomenda especial ou grande), job (vaga, currículo), "
+            "partnership (parceria, divulgação, imprensa) ou supplier (fornecedor).\n"
+            if INQUIRY_ACT in allowed else "- desk: vazio.\n"
         )
         + "Regras:\n"
         "- Uma parte por assunto e uma parte change_quantity por produto: \"2 croissants e 1 baguete\" são "
@@ -304,6 +346,8 @@ class Reading:
     time: str = ""
     payment: str = ""
     topic: str = ""
+    concern: str = ""
+    desk: str = ""
     fields: dict = field(default_factory=dict)
 
 
@@ -337,14 +381,9 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
         name = item.get("act") if item.get("act") in allowed else "unknown"
         qty = item.get("qty")
         qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and 0 <= qty <= MAX_QTY else 0
-        product = _clean(item.get("product"), 80)
-        # Produto que não está na fala não existe: a IA não acrescenta nome.
-        if product and _fold(product) not in folded:
-            words = re.findall(r"[a-z0-9]{3,}", _fold(product))
-            said = re.findall(r"[a-z0-9]{3,}", folded)
-            # A palavra que a IA corrigiu ("croisants" → "croissants") ainda é a do cliente: a parecida conta.
-            if not words or not all(word in folded or close_word(word, said) for word in words):
-                product = ""
+        product = _said(_clean(item.get("product"), 80), folded)
+        # A preocupação que não está na fala também não existe: a IA não acrescenta alérgeno.
+        concern = _said(_clean(item.get("concern"), 40), folded) if name == ALLERGEN_ACT else ""
         change = item.get("change") if item.get("change") in CHANGES else ""
         mode = item.get("mode") if item.get("mode") in MODES else ""
         payment = item.get("payment") if item.get("payment") in PAYMENTS else ""
@@ -352,8 +391,22 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
         found.append(Reading(act=name, span=_clean(item.get("span"), 300), product=product, qty=qty,
                              change=change, day=_clean(item.get("day"), 20).lower(), mode=mode,
                              time=time_text if _TIME_RE.match(time_text) else "", payment=payment,
-                             topic=_clean(item.get("topic"), 80) if name == INFO_ACT else ""))
+                             topic=_clean(item.get("topic"), 80) if name == INFO_ACT else "",
+                             concern=concern,
+                             desk=item.get("desk") if name == INQUIRY_ACT and item.get("desk") in DESKS else ""))
     return found
+
+
+def _said(value: str, folded: str) -> str:
+    """O nome que está na fala, ou vazio: a IA não acrescenta produto nem alérgeno que o cliente não disse."""
+    from .intents import _fold
+
+    if not value or _fold(value) in folded:
+        return value
+    words = re.findall(r"[a-z0-9]{3,}", _fold(value))
+    said = re.findall(r"[a-z0-9]{3,}", folded)
+    # A palavra que a IA corrigiu ("croisants" → "croissants") ainda é a do cliente: a parecida conta.
+    return value if words and all(word in folded or close_word(word, said) for word in words) else ""
 
 
 def resolve_day(day: str, today: date) -> str:
@@ -608,6 +661,7 @@ class NiceReader:
                             guarantees={"priced": False, "calls_model": True, "falls_back_to": "local_rules"})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        from .channel_reading import names_the_cart
         from .ports import LocalReader, _conversation, resolve_text
         from .reading_health import record_read
 
@@ -679,13 +733,28 @@ class NiceReader:
                 fields = cart_fields(reading)
             elif reading.act in {"ask_item", "ask_price"} and reading.product:
                 fields = {"mention": reading.product}
+            elif reading.act == "add_to_order":
+                # O produto e quantos, como no ``change_quantity``; qual pedido, o domínio escolhe na cotação.
+                fields = {**({"mention": reading.product} if reading.product else {}),
+                          **({"quantity": str(reading.qty)} if reading.qty else {})}
             elif reading.act == FULFILLMENT_ACT:
                 fields = fulfillment_fields(reading, today, text)
             elif reading.act == PAYMENT_ACT:
                 fields = {"method": reading.payment} if reading.payment else {}
+            elif reading.act == REPAY_ACT:
+                fields = {"method": reading.payment} if reading.payment in {"pix", "card"} else {}
             elif reading.act == INFO_ACT:
                 # O assunto, nunca a fala: a porta de conhecimento acha a resposta publicada para ele.
                 fields = {"topic": reading.topic} if reading.topic else {}
+            elif reading.act == ALLERGEN_ACT:
+                # A preocupação e o produto como ditos: a porta diz se o aviso da casa os cobre.
+                fields = {key: value for key, value in (("concern", reading.concern), ("mention", reading.product))
+                          if value}
+            elif reading.act == INQUIRY_ACT:
+                fields = {"desk": reading.desk} if reading.desk else {}
+            elif reading.act == "ask_this_channel":
+                # A sacola nomeada no trecho ("traz a sacola"): a frase diz que ela já está aqui, ou que não há.
+                fields = {"cart": True} if names_the_cart(reading.span or text) else {}
             else:
                 fields = {}
             acts.append({"act": reading.act, "fields": fields, "confidence": UNAVAILABLE})

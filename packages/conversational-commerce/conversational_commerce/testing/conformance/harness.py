@@ -253,6 +253,13 @@ def check_commerce_read(port: Any, env: HarnessEnv) -> None:
             _expect(isinstance(total, Mapping) and isinstance(total.get("price_minor"), int)
                     and isinstance(total.get("currency"), str),
                     "read_order sem total em {price_minor, currency}")
+        # Os pedidos do sujeito (a situação do pedido): o dele está entre eles, e cada um o read_order lê.
+        mine = port.subject_orders(env.ctx)
+        _expect(isinstance(mine, tuple) and all(isinstance(ref, str) and ref for ref in mine),
+                "subject_orders não devolve tupla de referências")
+        _expect(env.order_ref in mine, "o pedido do sujeito não está entre os pedidos dele")
+        for ref in mine:
+            _expect(isinstance(port.read_order(env.ctx, ref), Known | Unknown), f"pedido {ref} que o read_order não lê")
 
 
 def check_commerce_execute(port: Any, env: HarnessEnv) -> None:

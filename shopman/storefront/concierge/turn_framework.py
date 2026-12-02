@@ -39,7 +39,8 @@ ACTION_CLASSES = {
     "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification"),
     "handoff": ("handoff", "wait"),  # o aviso de prazo vencido é do compromisso com a equipe
     "order": ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-              "commit_order"),
+              "commit_order", "repay_order", "repeat_order", "present_change", "cancel_order", "amend_order",
+              "grant_discount", "send_link", "bring_cart"),
 }
 SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
                 "order": "conversational_live_order"}
@@ -134,10 +135,75 @@ NICE_TEMPLATE_COPY = {
     "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
     "ask_clarification.which": "CONCIERGE_ENGINE_ASK_WHICH",
     "ask_clarification.which_of_three": "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE",
+    # A alternativa ao indisponível (O8, D-043), linhas 6 e 7 da mesma prévia: UMA, da mesma função, em mãos ou
+    # a partir da hora de hoje.
+    "recommend.substitute": "CONCIERGE_ENGINE_SUBSTITUTE",
+    "recommend.substitute_from": "CONCIERGE_ENGINE_SUBSTITUTE_FROM",
+    # Pagar de novo e montar de novo o pedido vencido (OC-12, DEV-2026-136): as frases de hoje da conversa, um molde
+    # por desfecho do domínio, com o "Acompanhar" do pedido.
+    "repay_order.retried": "CONCIERGE_ENGINE_REPAY_RETRIED",
+    "repay_order.switched": "CONCIERGE_ENGINE_REPAY_SWITCHED",
+    "repay_order.unchanged": "CONCIERGE_ENGINE_REPAY_UNCHANGED",
+    "repay_order.still_failing": "CONCIERGE_ENGINE_REPAY_STILL_FAILING",
+    "repay_order.expired": "CONCIERGE_ENGINE_REPAY_EXPIRED",
+    "repay_order.expired_old_code": "CONCIERGE_ENGINE_REPAY_EXPIRED_OLD_CODE",
+    "repay_order.expired_cancelled": "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED",
+    "repay_order.expired_cancelled_old_code": "CONCIERGE_ENGINE_REPAY_EXPIRED_CANCELLED_OLD_CODE",
+    "repay_order.cancelled": "CONCIERGE_ENGINE_REPAY_CANCELLED",
+    "repay_order.already_paid": "CONCIERGE_ENGINE_REPAY_ALREADY_PAID",
+    "repay_order.authorized": "CONCIERGE_ENGINE_REPAY_AUTHORIZED",
+    "repay_order.not_awaiting_payment": "CONCIERGE_ENGINE_REPAY_NOT_AWAITING",
+    "repay_order.method_not_accepted": "CONCIERGE_ENGINE_REPAY_METHOD_NOT_ACCEPTED",
+    "repay_order.switch_refused": "CONCIERGE_ENGINE_REPAY_SWITCH_REFUSED",
+    "repay_order.switch_needs_decline": "CONCIERGE_ENGINE_REPAY_SWITCH_NEEDS_DECLINE",
+    "repeat_order.done": "CONCIERGE_ENGINE_REPEAT_DONE",
+    "repeat_order.done_skipped": "CONCIERGE_ENGINE_REPEAT_DONE_SKIPPED",
+    "repeat_order.done_receipt": "CONCIERGE_ENGINE_REPEAT_DONE_SHORT",
+    "repeat_order.nothing_available": "CONCIERGE_ENGINE_REPEAT_NOTHING",
     # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
     # redação, nem da IA nem da Nice.
     "inform.faq": "CONCIERGE_ENGINE_FAQ",
+    # A situação do pedido ("saiu?", "falta pagar?"): as linhas da consulta de hoje (``tools.render_result``), pelo
+    # formatador ``orders``; o pré-requisito do corte O7 (DEV-2026-137, "Não regrida!!!").
+    "inform.orders": "CONCIERGE_ENGINE_ORDERS",
+    # "Com quem eu falo?" (R8): a frase aprovada de hoje, com o nome da casa lido pela porta (política ``identity``).
+    "inform.identity": "CONCIERGE_IDENTITY",
+    # A passagem entre a conversa e o site (OC-18): as frases de antes do motor, com os espaços dele.
+    "send_link.sent": "CONCIERGE_ENGINE_SITE_LINK",
+    "send_link.sent_with_cart": "CONCIERGE_ENGINE_SITE_LINK_WITH_CART",
+    "send_link.sent_cart_stays": "CONCIERGE_ENGINE_SITE_LINK_CART_STAYS",
+    "send_link.sent_cart_there": "CONCIERGE_ENGINE_SITE_LINK_CART_THERE",
+    "bring_cart.done": "CONCIERGE_ENGINE_CART_BROUGHT",
+    "bring_cart.done_changed": "CONCIERGE_ENGINE_CART_BROUGHT_CHANGED",
+    "bring_cart.done_receipt": "CONCIERGE_ENGINE_CART_BROUGHT_SHORT",
+    "inform.cart_elsewhere": "CONCIERGE_ENGINE_CART_ELSEWHERE",
+    "inform.cart_elsewhere_offer": "CONCIERGE_ENGINE_CART_ELSEWHERE_OFFER",
+    "inform.stay_here_cart_elsewhere": "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE",
+    "inform.stay_here_cart_elsewhere_offer": "CONCIERGE_ENGINE_STAY_HERE_CART_ELSEWHERE_OFFER",
+    "inform.stay_here_cart": "CONCIERGE_ENGINE_STAY_HERE_CART",
+    "inform.cart_already_here": "CONCIERGE_ENGINE_CART_ALREADY_HERE",
+    "inform.stay_here_ask": "CONCIERGE_ENGINE_STAY_HERE_ASK",
+    "inform.no_cart_elsewhere": "CONCIERGE_ENGINE_NO_SITE_CART",
+    # O código Pix, sozinho na mensagem seguinte (OC-05): a mensagem É o código, sem palavra da casa.
+    "inform.copy_text": "CONCIERGE_ENGINE_COPY_TEXT",
 }
+
+#: A alergia (R3): as frases aprovadas de hoje (``allergens.reply_for``), na mesma ordem e com a mesma linha em
+#: branco: a linha do produto citado (com os alérgenos declarados, ou a falta de lista), o aviso da casa (citado
+#: do fato, inteiro) e a oferta da equipe. Os espaços de hoje viram os do motor.
+SAFETY_OFFER_COPY = "CONCIERGE_ALLERGY_TEAM_OFFER"
+SAFETY_TEMPLATES = {
+    "inform.safety": (None, {}),
+    "inform.safety_declared": ("CONCIERGE_ALLERGY_PRODUCT_DECLARED",
+                               {"{product}": "{item_name}", "{allergens}": "{item_allergens}"}),
+    "inform.safety_undeclared": ("CONCIERGE_ALLERGY_PRODUCT_UNDECLARED", {"{product}": "{item_name}"}),
+}
+
+#: O motivo do encaminhamento que é de outra mesa da casa (``handoff.reason``) → a intenção da triagem de hoje, que
+#: diz o destino e a urgência (``triage.ROUTES``): vaga, parceria e fornecedor vão ao Admin sem acordar o balcão;
+#: a encomenda especial, à equipe.
+DESK_INTENTS = {"desk_special_order": "special_order", "desk_job": "job", "desk_partnership": "partnership",
+                "desk_supplier": "supplier_offer"}
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
 #: opções do canal) no lugar de ``{options}``. A pergunta (``CONCIERGE_CLOSE_ASK_PAYMENT``) e a forma que
@@ -149,6 +215,20 @@ PAYMENT_TEMPLATES = (
     ("set_payment.not_offered", "CONCIERGE_CLOSE_NO_CASH", "{options}", "{payment_method}"),
     # O horário da retirada (#3482): a pergunta de hoje, com os horários do dia no lugar de ``{options}``.
     ("present_terms.needs_delivery_time_slot", "CONCIERGE_CLOSE_ASK_SLOT", "{options}", "{delivery_time_slot}"),
+)
+
+#: As frases de hoje do cancelamento e do acréscimo (O7 (a)), com os espaços do motor no lugar dos de hoje. O "não"
+#: à mudança diz a MESMA frase do "não" ao cancelamento ("o pedido X segue como está"), que vale para o acréscimo.
+#: A do acréscimo feito é a de hoje inteira: o ``{money}`` sai do recibo (``money_facts_text``).
+RENAMED_TEMPLATES = (
+    ("present_change.cancel_order", "CONCIERGE_CANCEL_CONFIRM", {"{order_ref}": "{order}", "{items}": "{order_items}"}),
+    ("cancel_order.done", "CONCIERGE_CANCEL_DONE", {"{order_ref}": "{order}"}),
+    ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
+    ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
+    ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}"}),
+    # O desconto (R7): as duas frases esperam a aprovação do dono (pendências, 02/12/2026).
+    ("present_change.grant_discount", "CONCIERGE_DISCOUNT_OFFER", {}),
+    ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
 )
 
 #: Os moldes do pedido com a frase de hoje (prévia de 22/11, "Igual"; passo 4 do pedido pelo motor).
@@ -163,6 +243,9 @@ FULFILLMENT_TEMPLATES = {
     "set_fulfillment.done_mode": ("{mode}", ""),
 }
 FULFILLMENT_COPY = "CONCIERGE_CART_FULFILLMENT_NOTED"
+#: A sacola de agora, como a consulta de hoje a mostra quando há sacola aberta (#3876).
+CART_TEMPLATE_ID = "inform.cart_now"
+CART_NOW_COPY, CART_NEXT_COPY = "CONCIERGE_CART_NOW", "CONCIERGE_CART_NEXT"
 
 #: Quem atende, dito ao cliente. O dono do compromisso é um papel interno ("operator_on_duty",
 #: a fila): o cliente lê só que pediu a alguém da equipe, nunca o nome do papel.
@@ -283,6 +366,110 @@ def track_text(value) -> str:
     return f"{_storefront_base_url()}{_order_page_path_for_ref(str(value))}"
 
 
+#: As frases da consulta de hoje (``tools.render_result("order_status")``), as mesmas palavras.
+ORDERS_NONE = "Não encontrei pedidos para este acesso."
+ORDER_NOT_FOUND = "Não achei o pedido {order} para este cliente."
+
+
+def orders_text(value) -> str:
+    """A situação do pedido como a consulta de hoje a diz, linha por linha (``inform.orders``).
+
+    "Pedido R1, de 17/11 às 9h: <título>. <mensagem> Total: R$ 24,00." e "Acompanhar: <endereço>", do fato da porta
+    (``read_order`` com a frase do momento da página do pedido). Sem pedido, as frases de hoje."""
+    from collections.abc import Mapping
+    from datetime import datetime
+
+    from shopman.utils.formatting import format_local
+
+    from .tools import _sentence
+
+    orders = value.get("orders") if isinstance(value, Mapping) else None
+    if not isinstance(orders, (list, tuple)):
+        raise ValueError("situação sem a lista de pedidos")
+    if not orders:
+        return ORDER_NOT_FOUND.format(order=value["asked"]) if value.get("asked") else ORDERS_NONE
+    rows = []
+    for order in orders:
+        created = str(order.get("created_at") or "")
+        when = (f", de {format_local(datetime.fromisoformat(created.replace('Z', '+00:00')), '%d/%m {clock}')}"
+                if created else "")
+        parts = [_sentence(order.get("title")), _sentence(order.get("message"))]
+        if isinstance(order.get("total"), Mapping):
+            parts.append(f"Total: {money_text(order['total'])}.")
+        rows.append(f"Pedido {order['ref']}{when}: " + " ".join(part for part in parts if part))
+        rows.extend(_conduct_rows(order))
+        if order.get("order_url"):
+            rows.append(f"Acompanhar: {order['order_url']}")
+    return "\n".join(rows)
+
+
+def payment_form_text(value) -> str:
+    """A forma de pagar como entra na frase de pagar de novo: "Pix", "cartão" (``tools.PAYMENT_FORM_WORDS``)."""
+    from .tools import PAYMENT_FORM_WORDS
+
+    if str(value) not in PAYMENT_FORM_WORDS:
+        raise ValueError(f"forma sem palavra da casa: {value!r}")
+    return PAYMENT_FORM_WORDS[str(value)]
+
+
+def skipped_text(value) -> str:
+    """O que ficou de fora do pedido remontado, pelo nome do cardápio: "Croissant, Baguete"."""
+    from shopman.offerman.models import Product
+
+    from .tools import _display_name
+
+    skus = [sku for sku in str(value).split(",") if sku]
+    names = dict(Product.objects.filter(sku__in=skus).values_list("sku", "name"))
+    return ", ".join(_display_name(names.get(sku) or sku) for sku in skus)
+
+
+def _conduct_rows(order) -> list[str]:
+    """O Pix e as ações do pedido, nas linhas da consulta de hoje (OC-05, OC-10, X3): o aviso do código (que vai
+    sozinho na mensagem seguinte, ``inform.copy_text``), a página que se abre e o que a Nice faz pela conversa."""
+    from datetime import datetime
+
+    from django.utils import timezone
+    from shopman.utils.formatting import format_local
+
+    from .tools import (
+        AMEND_OFFER,
+        CONVERSATION_EQUIVALENTS,
+        OFFER_GESTURES,
+        PIX_CODE_FOLLOWS,
+        PIX_SENT_AGAIN,
+        _opens_as_page,
+        _storefront_base_url,
+    )
+
+    rows = []
+    sent = str(order.get("pix_sent_at") or "")
+    if sent and order.get("pix_code"):
+        moment = datetime.fromisoformat(sent.replace("Z", "+00:00"))
+        when = (format_local(moment, "às {clock}") if timezone.localdate(moment) == timezone.localdate()
+                else format_local(moment, "em %d/%m, às {clock}"))
+        rows.append(PIX_SENT_AGAIN.format(when=when))
+    elif order.get("pix_code"):
+        rows.append(PIX_CODE_FOLLOWS)
+    actions = [dict(action) for action in order.get("actions") or ()]
+    for action in actions:
+        if action.get("ref") in OFFER_GESTURES:
+            continue  # cancelar sai junto das alterações, numa linha só (abaixo)
+        if _opens_as_page(action):
+            href = str(action["href"])
+            if href.startswith("/") and not href.startswith("//"):
+                href = _storefront_base_url() + href
+            rows.append(f"{action['label']}: {href}")
+        elif CONVERSATION_EQUIVALENTS.get(action.get("ref")):
+            rows.append(CONVERSATION_EQUIVALENTS[action["ref"]])
+    offers = sorted((a["ref"] for a in actions if a.get("ref") in OFFER_GESTURES), key=lambda ref: ref == "cancel_order")
+    if len(offers) == 1:
+        rows.append(CONVERSATION_EQUIVALENTS[offers[0]])
+    elif offers:
+        gestures = [OFFER_GESTURES[ref] for ref in offers]
+        rows.append(AMEND_OFFER.format(gestures=", ".join(gestures[:-1]) + " ou " + gestures[-1]))
+    return rows
+
+
 def method_text(value) -> str:
     """A forma escolhida como a casa a escreve: "Pix", "Cartão (link seguro)"."""
     from .tools import PAYMENT_LABELS
@@ -360,6 +547,38 @@ def items_text(value) -> str:
         shown = int(quantity) if quantity == quantity.to_integral_value() else quantity
         rows.append(f"{shown} × {_display_name(line.get('name') or line['ref'])}: {money_text(line['line_total'])}")
     return "\n".join(rows)
+
+
+def elsewhere_text(value) -> str:
+    """Onde a sacola está, como a Nice dizia (``tools.cart_moved_away``): "no site", ou "no canal X"."""
+    from .tools import _storefront_ref
+
+    return "no site" if str(value) == _storefront_ref() else f"no canal {value}"
+
+
+def count_text(value) -> str:
+    """Quanto há na sacola de lá, como a cliente conta: "2 itens", "1 item", "2 produtos" (``items_phrase``)."""
+    from types import SimpleNamespace
+
+    from shopman.shop.projections.cart import items_phrase
+
+    return items_phrase(SimpleNamespace(items_count=value.get("items"), lines_count=value.get("lines")))
+
+
+def arrived_text(value) -> str:
+    """A sacola do site chegou: a frase de chegada de sempre (``cart_arrival``)."""
+    from .cart_arrival import ARRIVED, ARRIVED_AGAIN
+
+    return ARRIVED_AGAIN if str(value) == "again" else ARRIVED
+
+
+def changes_text(value) -> str:
+    """O que mudou na passagem, uma linha por diferença, como a chegada de sempre (``cart_arrival``)."""
+    from shopman.storefront.presentation.cart import transfer_difference_lines
+
+    from .effect_site import changes_of
+
+    return "\n".join(f"• {line}" for line in transfer_difference_lines(changes_of(value)))
 
 
 def fulfillment_text(value) -> str:
@@ -453,6 +672,15 @@ def conditions_text(value, resolve=_no_address) -> str:
     return text
 
 
+def money_facts_text(value) -> str:
+    """O dinheiro do acréscimo feito, na frase do balcão (``order_edit.money_phrase``), a partir dos fatos que o
+    recibo leva (``total=…,kind=…``)."""
+    from shopman.shop.services.order_edit import money_phrase
+
+    facts = dict(part.split("=", 1) for part in str(value).split(",") if "=" in part)
+    return money_phrase(facts) if "total" in facts else ""
+
+
 def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
     """Os formatadores da Nice. Com a conversa, os de referência resolvem o endereço DELA (e só dela).
 
@@ -465,16 +693,19 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
 
     money = dict.fromkeys(("price", "price_a", "price_b", "total"), money_text)  # o dinheiro do pacote, em reais
     return {**DEFAULT_FORMATTERS, **money, "track": track_text, "done": done_text, "noted": noted_text,
-            "items": items_text,
+            "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,
             "date": date_text,
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
-            "available_from": clock_text,
+            "available_from": clock_text, "money": money_facts_text,
             "mode": mode_text, "window": window_text, "time": time_text,
-            "method": method_text, "payment_method": payment_options_text, "reading": reading_words,
+            "method": method_text, "payment_method": payment_options_text,
+            "wanted": payment_form_text, "current": payment_form_text, "skipped": skipped_text, "reading": reading_words,
             "delivery_address_details": address_words_text, "delivery_time_slot": pickup_slots_text(conversation),
             "delivery_window": delivery_windows_text(conversation),
+            "elsewhere": elsewhere_text, "count": count_text, "subtotal": money_text, "arrived": arrived_text,
+            "changes": changes_text,
             **_address_formatters(conversation, partial, resolve_address)}
 
 
@@ -665,6 +896,16 @@ def nice_templates() -> dict[str, Template]:
         except ValueError:
             logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     found.update(_order_templates(package, copy_message))
+    found.update(_safety_templates(package, copy_message))
+    for template_id, key, renames in RENAMED_TEMPLATES:
+        text = (copy_message(key) or "").strip()
+        for today, engine in renames.items():
+            text = text.replace(today, engine)
+        try:
+            base = package[template_id]
+            found[template_id] = Template(template_id, f"nice:{key}", base.move, text, dict(base.slots))
+        except (KeyError, ValueError):
+            logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     for template_id, key, today_slot, slot in PAYMENT_TEMPLATES:
         text = (copy_message(key) or "").strip()
         if today_slot not in text:
@@ -678,6 +919,39 @@ def nice_templates() -> dict[str, Template]:
     return found
 
 
+def _safety_templates(package, copy_message) -> dict[str, Template]:
+    """Os moldes da alergia com as frases aprovadas de hoje. Frase que perdeu um espaço fica fora (o turno segura)."""
+    offer = (copy_message(SAFETY_OFFER_COPY) or "").strip()
+    found: dict[str, Template] = {}
+    for template_id, (line_key, slots) in SAFETY_TEMPLATES.items():
+        line = (copy_message(line_key) or "").strip() if line_key else ""
+        if not offer or (line_key and not all(today in line for today in slots)):
+            continue
+        for today, slot in slots.items():
+            line = line.replace(today, slot)
+        text = "\n\n".join(part for part in (line, "{notice}", offer) if part)
+        base = package[template_id]
+        try:
+            found[template_id] = Template(template_id, f"nice:{line_key or SAFETY_OFFER_COPY}", base.move, text,
+                                          dict(base.slots))
+        except ValueError:
+            logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, line_key)
+    return found
+
+
+def handoff_triage(reason: str | None):
+    """A triagem do encaminhamento de outra mesa (``desk_<mesa>``), para o cartão ir ao lugar certo; ``None`` nos
+    outros motivos, que seguem o cartão de "cliente esperando atendente"."""
+    from .triage import DEFAULT_LABELS, ROUTES, Triage
+
+    intent = DESK_INTENTS.get(str(reason or ""))
+    if intent is None:
+        return None
+    destination, urgency = ROUTES[intent]
+    return Triage(intent=intent, urgency=urgency, destination=destination,
+                  summary=f"A Concierge encaminhou: {DEFAULT_LABELS.get(intent, intent)}.", source="framework")
+
+
 def _order_templates(package, copy_message) -> dict[str, Template]:
     """Os moldes do pedido com a frase de hoje. Copy que não vira molde válido fica fora (e o turno, no caminho de hoje).
 
@@ -687,6 +961,16 @@ def _order_templates(package, copy_message) -> dict[str, Template]:
     import re
 
     found: dict[str, Template] = {}
+    # "O que pedi?" com a sacola aberta (#3876): a MESMA resposta de hoje (``intents``, STATUS com sacola), feita das
+    # frases aprovadas: "Sua sacola de agora:", as linhas e o total da sacola, e "Quer mais alguma coisa?…".
+    now, following = ((copy_message(key) or "").strip() for key in (CART_NOW_COPY, CART_NEXT_COPY))
+    if now and following and package.get(CART_TEMPLATE_ID) is not None:
+        try:
+            found[CART_TEMPLATE_ID] = Template(CART_TEMPLATE_ID, f"nice:{CART_NOW_COPY}", "inform",
+                                               f"{now}\n{{items}}\nTotal: {{total}}\n{following}",
+                                               dict(package[CART_TEMPLATE_ID].slots))
+        except ValueError:
+            logger.warning("concierge.turn_framework.template_refused template=%s key=%s", CART_TEMPLATE_ID, CART_NOW_COPY)
     noted = (copy_message(FULFILLMENT_COPY) or "").strip()
     for template_id, (how, when) in FULFILLMENT_TEMPLATES.items():
         base = package.get(template_id)
@@ -710,14 +994,29 @@ class NiceRules:
     """
 
     def read(self, text: str) -> tuple[str, ...]:
+        from .channel_reading import channel_acts
         from .intents import local_acts
         from .ports import ACT_MAP
 
+        passage = tuple(act["act"] for act in channel_acts(text or ""))
+        if passage:
+            return passage  # a passagem lida responde sozinha (OC-18), como o leitor local
         found = tuple(dict.fromkeys(ACT_MAP.get(act.act, "unknown") for act in local_acts(text or "")))
         return tuple(act for act in found if act != "unknown")
 
     def risk_acts(self, text: str) -> tuple[str, ...]:
         return tuple(act for act in self.read(text) if act == "complain")
+
+
+def _open_cart_key(conversation) -> str:
+    """A sacola da conversa, se ela ainda está aberta; vazio quando fechou (OC-18: aceita no site)."""
+    from shopman.shop.services import cart as cart_service
+
+    key = conversation.session_key
+    if not key:
+        return ""
+    open_cart = cart_service.get_open_session(session_key=key, channel_ref=conversation.channel_ref or "whatsapp")
+    return key if open_cart is not None else ""
 
 
 def subject_for(conversation):
@@ -727,8 +1026,10 @@ def subject_for(conversation):
     def subject(ctx: TrustedContext, event) -> Subject:
         # Sem sacola ainda, o alvo é a sacola nova da conversa: o primeiro pedido pelo motor tem
         # onde cair, e ela só nasce no efeito (nunca na leitura nem na sombra).
+        # A sacola fechada (aceita no site, virou pedido, venceu) não é mais o alvo: o próximo pedido cai na sacola
+        # nova. Só se lê aqui; quem esquece o ponteiro é a ferramenta da sacola (``tools._open_session``).
         return Subject(subject_ref=subject_of(conversation.pk), identity_evidence=tuple(event.identity_evidence),
-                       cart_ref=conversation.session_key or new_cart_ref(conversation.pk))
+                       cart_ref=_open_cart_key(conversation) or new_cart_ref(conversation.pk))
 
     return subject
 
@@ -746,11 +1047,20 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     )
     from shopman.shop.conversational.outcomes import ShopmanOutcomes
     from shopman.shop.conversational.store import ShopmanStore
+    from shopman.storefront.presentation.allergen_language import AllergenLanguage
     from shopman.storefront.presentation.public_information import PublicFAQKnowledge
 
     from .effect_site import ConciergeEffectSite
     from .model_reader import NiceReader
-    from .ports import ConversationOwnership, nice_channel, resolve_text, subject_of
+    from .order_changes import NiceOrderChanges
+    from .ports import (
+        ConversationCartsElsewhere,
+        ConversationOwnership,
+        nice_channel,
+        present_order,
+        resolve_text,
+        subject_of,
+    )
     from .profile import build_profile
     from .staff_port import NiceStaff
     from .tools import ToolContext
@@ -766,7 +1076,10 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     ports = Ports(
         channel=channel, model=NiceReader(),
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
-                                          knowledge_source=PublicFAQKnowledge()),
+                                          knowledge_source=PublicFAQKnowledge(), order_presenter=present_order,
+                                          safety_language=AllergenLanguage(),
+                                          order_changes=NiceOrderChanges(conversation, channel_ref),
+                                          elsewhere_source=ConversationCartsElsewhere(conversation, channel_ref)),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

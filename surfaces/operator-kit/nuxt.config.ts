@@ -115,6 +115,13 @@ export default defineNuxtConfig({
               path: "/__operator_kit_catalog/toast",
               file: fileURLToPath(new URL("./catalog/OperatorKitToastPage.vue", import.meta.url)),
             });
+            // A bancada da caixa de Avisos (a lista rola até o último), medida por
+            // `tests/catalog/inbox-scroll.spec.ts`.
+            pages.push({
+              name: "operator-kit-catalog-inbox",
+              path: "/__operator_kit_catalog/inbox",
+              file: fileURLToPath(new URL("./catalog/OperatorKitInboxPage.vue", import.meta.url)),
+            });
           },
         }
       : {}),

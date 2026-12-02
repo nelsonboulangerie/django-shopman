@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-142",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "e eu preciso pedir esse tipo de coisa, pra adiantar o serviço (juntar PRs que tocam os mesmos arquivos, regra no CLAUDE.md e junção dos PRs do Dependabot)",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
