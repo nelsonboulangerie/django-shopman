@@ -1,6 +1,7 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
-> **Status: 📐 plano, sem código; as seis decisões da v1 RESPONDIDAS em 02/12/2026 (§11).**
+> **Status: 📐 plano, sem código; decisões 1 a 10 RESPONDIDAS em 02/12/2026 (§11.1); a 11
+> (o Consultor e a Anaïs) está com o dono.**
 > Compromissos `DEV-2026-146` (diretrizes) e `DEV-2026-147` (a Constituição, §4.4). F0 + F1
 > aprovadas ("1 já"); as decisões novas do §11 ficam com o dono. Base auditada:
 > `origin/main @ fa0c53277` (02/12/2026). Irmão de [BI-DATA-FOUNDATION-PLAN](completed/BI-DATA-FOUNDATION-PLAN.md) e de
@@ -79,7 +80,7 @@ sucede.
 
 | Na tela (português) | No código (inglês) | Definição, em uma frase |
 |---|---|---|
-| **Constituição** (nome provisório; o dono também disse "Supra Diretrizes" e "cláusulas pétreas") | `Constitution` | O que a casa não negocia e de onde as diretrizes derivam; versionada inteira. |
+| **Constituição** (decisão 7: "por falta de um melhor, Constituição diz o que é") | `Constitution` | O que a casa não negocia e de onde as diretrizes derivam; versionada inteira. |
 | **Cláusula** | `ConstitutionClause` | Uma linha da Constituição: tipo, enunciado curto, onde se aplica, precedente. |
 | **Diretriz** | `Guideline` | O que a casa decidiu perseguir: uma meta com as suas medidas. |
 | **Meta** | campos `target_*` da `Guideline` | Objetivo + valor + prazo: o indicador, o número e, se for de melhorar, a data. |
@@ -208,8 +209,15 @@ das regras da casa da Concierge (`house_rules.py`) e do perfil de implantação 
 versão, a carga inicial vem do Notion (o Conselho Estratégico: princípio reitor, mapa de
 necessidades, os sete filtros, a regra de nomenclatura, a jurisprudência) e das onze cláusulas
 pétreas da Concierge (`docs/research/2026-11-30-concierge-clausulas-petreas.md`, só as que são
-da casa e não do framework). A carga gera uma Constituição em **rascunho**; o dono aprova cláusula
-a cláusula e ela vira vigente. Depois disso, quem muda é o sistema, e o Notion recebe a cópia.
+da casa e não do framework). Quem monta o rascunho é a engenharia, e o dono aprova cláusula a
+cláusula (decisão 8: "1, claro!"; "eu decido, você faz, eu só autorizo"); aprovada, a versão
+vira vigente. Depois disso, quem muda é o sistema, e o Notion recebe a cópia.
+
+**O espelho, em dois tempos (decisão 10: "2 já, mas podemos planejar 1 ok").** Agora: a cada
+versão aprovada, o agente da engenharia reescreve a página da Constituição no Notion pelo
+conector, e a página diz a versão e a data de que é cópia. Fase posterior (F6): o próprio sistema
+reescreve a página a cada aprovação, com uma chave de integração do Notion no cofre. A chave não
+se pede agora; só quando a F6 for aberta.
 
 **Configuração do tenant.** A Constituição é dado da loja (Tenant = config + dados + marca, zero
 código; ADR-042), editada no Admin/Unfold, versionada no banco. Nenhuma cláusula da Nelson mora em
@@ -300,6 +308,38 @@ conversacional: aquele é para falar com cliente; o Consultor fala só com o don
 recebe; as propostas, a evidência e as rodadas ficam invisíveis para qualquer outro usuário,
 inclusive o Gerente. Teste de 403 em toda rota e listagem.
 
+**Também propõe cláusula** (decisão 9). Quando o quadro mostra algo que nenhuma cláusula cobre
+(uma diretriz necessária sem cláusula a que servir, ou duas cláusulas que se contradizem na
+prática), o Consultor propõe a cláusula nova ou o ajuste em rascunho, com o precedente que a
+motivou. Só o dono aprova, e a aprovação gera a versão seguinte da Constituição.
+
+**Relação com a Anaïs (decisão 11, com o dono).** Já existe um desenho de agentes de operador
+(Notion, "Agentes IA: Nice, Pierre, Étienne & Anaïs", versão de 11/03/2026, conferida): Nice no
+atendimento, Pierre na produção, Étienne em estoque e compras, e **Anaïs**, "Agente Financeiro &
+Estratégico", com "análise estratégica (cruzar dados de vendas, custos, avaliações)", público
+restrito à direção, e Nice e Pierre sem acesso a ela. Segundo a coordenação, as decisões de 14/09
+acrescentaram: a persona é dado do tenant e o tipo é código em inglês (`finance`); não há níveis
+de acesso extras, cada ferramenta declara a sua permissão Django; o grupo "BPO Financeiro" fala
+com a Anaïs; a Anaïs é a única que lê os Parâmetros de Decisão e pode propor a versão seguinte
+do Conselho (essas decisões não estão no repositório; não as conferi). O Consultor se sobrepõe à
+Anaïs no que importa aqui: ler a estratégia, analisar e propor. Dois caminhos:
+
+- **(a) O Consultor é a Anaïs.** Um agente só para finanças e estratégia. As ferramentas deste
+  plano (ler a Constituição, a rodada semanal, propor diretriz, propor cláusula) declaram
+  `backstage.use_consultant`, que só o dono tem; o BPO Financeiro conversa com a Anaïs sobre o
+  financeiro e não alcança nenhuma dessas ferramentas, nem o que elas devolveram. É o desenho de
+  14/09 aplicado: uma persona, permissão por ferramenta, nada de nível de acesso novo. O cuidado
+  é o contexto: a conversa de um usuário só monta contexto com o que as ferramentas dele
+  devolvem, e há teste de que uma proposta do Consultor nunca aparece numa conversa do BPO.
+  O público "Pablo e Laís" da página de março fica superado pelo "só o dono" de 02/12.
+- **(b) Um agente à parte, só do dono.** A Anaïs fica no financeiro do dia a dia (com o BPO) e o
+  Consultor é outro agente, com nome próprio. A permissão é mais simples de provar (o agente
+  inteiro é do dono), ao preço de dois agentes lendo o mesmo B.I. e duas personas para manter.
+
+Recomendação da engenharia: **(a)**. É a regra que a casa já escolheu (permissão por ferramenta,
+persona como dado), evita duas inteligências sobre os mesmos números e mantém a promessa do
+desenho de março, em que a estratégia mora num agente só. A decisão é do dono, junto com o nome.
+
 **O que ele lê.** A Constituição vigente (§4.4), que é a instrução macro do que observar; a
 camada de leitura do B.I. (agregados com unidade, nunca `Order` nem nome de cliente); as
 diretrizes e o histórico das revisões. Tudo de dentro do sistema (decisão 4: o sistema é a fonte,
@@ -362,11 +402,12 @@ modelo, com o mesmo teto, e a comparação fica registrada.
 |---|---|---|---|
 | **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
 | **F1** (o menor passo que entrega valor) | `Guideline` + `GuidelineDay` + Admin; as quatro diretrizes cadastradas como dado, com linha de base; leitura diária do que já dá para medir (almoços por dia e R$ de salgados pelo Yooga; o resto declara "sem medição"); filtros de coleção e janela no explorador; tela "Diretrizes" no B.I., só do dono. | O dono vê, todo dia, se as diretrizes andam. | F0. |
-| **F2a** | A Constituição: `Constitution` + `ConstitutionClause` + Admin; carga inicial do Notion (Conselho) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula; `Guideline.clauses` passa a ser exigida para ativar; espelho no Notion. | O Consultor ganha a instrução macro; as quatro diretrizes passam a dizer a que servem. | F1. |
+| **F2a** | A Constituição: `Constitution` + `ConstitutionClause` + Admin; carga inicial do Notion (Conselho) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula; `Guideline.clauses` passa a ser exigida para ativar; espelho no Notion atualizado pelo agente, pelo conector. | O Consultor ganha a instrução macro; as quatro diretrizes passam a dizer a que servem. | F1. |
 | **F2b** | O Consultor: propósito `consultant` com teto, quadro determinístico, análise e proposta por LLM, conferência determinística, foco `guidelines` no `BIScenarioReport`, propostas como rascunho só para o dono. Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
 | **F3** | Com o balcão no Shopman: cartão na Central, aviso "restam 3, asse 6", leitura por `ShelfOutage` e KDS, alarme `guideline_missed`. | A diretriz vira gesto no chão de loja. | Balcão no Shopman. |
 | **F4** | Desdobramento com catchball: a área propõe a filha em rascunho, o dono ativa; meta individual com as travas do §8. | Macro e micro. | F1. |
 | **F5** | A Concierge obedece à Constituição: o adaptador da Nice monta as `lines` do perfil a partir das cláusulas com `typed_rule` e `applies_to` da Concierge (§4.4). | A mesma lei da casa no atendimento. | F2a; reconstrução da Concierge. |
+| **F6** | Espelho automático: o sistema reescreve a página da Constituição no Notion a cada versão aprovada, com chave de integração no cofre. | O espelho deixa de depender do agente. | F2a; a chave, pedida só quando a F6 abrir. |
 | Horizonte | Onboarding de tenant novo começando pela Constituição. | | Não desenhado. |
 
 Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador.
@@ -383,25 +424,21 @@ Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer d
 | 4 | Estratégia que o Consultor lê | "1 (Notion é espelho, ok! Pode usar de base agora se for util, porque tem mais informações inicialmente, mas no fluxo ideal será o espelho do sistema)" | §4.4, §9 |
 | 5 | Quem vê a meta individual | "2 (gerente da loja vê do pessoal da loja, apenas)" | §8 |
 | 6 | Quem vê as diretrizes de área | "1 (segurança absoluta sobre valores)" | §4.1, §6 |
+| 7 | Nome do andar de cima | "por falta de um melhor, Constituição diz o que é" | §3, §4.4 |
+| 8 | Primeira versão da Constituição | "1, claro!": a engenharia monta o rascunho a partir do Conselho e das cláusulas pétreas; ele aprova cláusula a cláusula ("eu decido, você faz, eu só autorizo") | §4.4 |
+| 9 | O Consultor e a Constituição | "1": propõe cláusula nova ou ajuste em rascunho; só o dono aprova | §9 |
+| 10 | Espelho no Notion | "2 já, mas podemos planejar 1 ok": agora o agente atualiza pelo conector; o automático fica para a F6, sem pedir a chave agora | §4.4, §10 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
 calcula.
 
-### 11.2 Novas (respondíveis com 1 ou 2)
+### 11.2 Com o dono (a coordenação leva)
 
-7. **Nome do andar de cima.** **1** Constituição (entrega o conceito sem explicação: a lei maior
-   da casa, de onde as diretrizes derivam, com cláusulas que não se negociam) · **2** outro nome
-   ("Supra Diretrizes" e "Cláusulas pétreas" pedem explicação; "Princípios" diz menos).
-8. **Primeira versão da Constituição.** **1** eu monto o rascunho a partir do Conselho e das
-   cláusulas pétreas, e você aprova cláusula a cláusula · **2** você escreve do zero.
-9. **O Consultor e a própria Constituição.** **1** ele pode propor cláusula nova ou ajuste em
-   rascunho quando o quadro mostrar lacuna, e só você aprova · **2** ele só aponta a lacuna, sem
-   propor texto.
-10. **Espelho no Notion.** **1** o sistema reescreve a página do Notion a cada versão aprovada
-    (pede uma chave de integração do Notion guardada no cofre) · **2** cópia à mão quando você
-    pedir.
+11. **O Consultor e a Anaïs** (§9). **(a)** o Consultor é a Anaïs, com as ferramentas de
+    estratégia e de Constituição permitidas só ao dono · **(b)** um agente à parte, só do dono.
+    Recomendação da engenharia: (a).
 
-Também com o dono: o nome do Consultor, a meta de almoços e a data, o N de opções salgadas, o
+Também com o dono: o nome do Consultor (ou da Anaïs, se for (a)), a meta de almoços e a data, o N de opções salgadas, o
 horário de corte do folhado e a comissão do Diofer.
 
 ## 12. Fontes
