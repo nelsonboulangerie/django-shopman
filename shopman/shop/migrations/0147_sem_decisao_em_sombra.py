@@ -4,7 +4,7 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-    dependencies = [("shop", "0145_substituto_da_mesma_natureza")]
+    dependencies = [("shop", "0146_tela_inicial_se_chama_shopman")]
 
     operations = [
         migrations.RemoveField(model_name="shop", name="conversational_shadow_enabled"),
