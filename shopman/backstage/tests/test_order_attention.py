@@ -7,7 +7,8 @@ do cardápio e dos canais.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import Permission, User
@@ -401,12 +402,24 @@ def test_pedido_do_dia_sem_timer_segue_urgente_aos_4_minutos(operator):
     assert cards[order.ref].timer_class == "timer-urgent"
 
 
+@pytest.fixture
+def expediente():
+    """Relógio fixo às 15h de hoje (Brasília), meio do expediente.
+
+    A hora combinada de hoje só entra no quadro dentro do expediente; com o relógio
+    solto, o teste quebrava entre a meia-noite e a abertura (#3820). Sem `skip` por hora:
+    o teste passa em qualquer hora do dia.
+    """
+    # UTC, como o `timezone.now()` real devolve.
+    quinze = timezone.localtime().replace(hour=15, minute=0, second=0, microsecond=0).astimezone(UTC)
+    with patch("django.utils.timezone.now", return_value=quinze):
+        yield quinze
+
+
 def _agreed(ref: str, *, status, at: datetime, fulfillment="pickup") -> Order:
-    """Pedido de hoje com hora combinada (a meia hora do expediente)."""
+    """Pedido de hoje com hora combinada (a meia hora do expediente). Use com `expediente`."""
     order = _order(ref, status=status, fulfillment=fulfillment)
     local = timezone.localtime(at)
-    if local.date() != timezone.localdate() or local.hour >= 23:
-        pytest.skip("perto da meia-noite a hora combinada cairia em outro dia")
     end = local + timedelta(minutes=30)
     order.data["delivery_date"] = local.date().isoformat()
     order.data["delivery_time_slot"] = f"{local:%H:%M}-{end:%H:%M}"
@@ -414,7 +427,7 @@ def _agreed(ref: str, *, status, at: datetime, fulfillment="pickup") -> Order:
     return order
 
 
-def test_hora_combinada_mede_o_inicio_contra_o_combinado(operator):
+def test_hora_combinada_mede_o_inicio_contra_o_combinado(operator, expediente):
     """Aceito há 20 min para daqui a 30: iniciar mede contra o combinado, não contra o aceite.
 
     O combinado fica perto o bastante para o pedido já estar no quadro: com mais
@@ -438,7 +451,7 @@ def test_hora_combinada_mede_o_inicio_contra_o_combinado(operator):
     assert (timezone.now() - since).total_seconds() / (card.goal_minutes * 60) < 0.8
 
 
-def test_hora_combinada_vencida_fica_atrasada(operator):
+def test_hora_combinada_vencida_fica_atrasada(operator, expediente):
     order = _agreed("ATT-HC-LATE", status=Order.Status.READY, fulfillment="delivery",
                     at=timezone.now() - timedelta(minutes=10))
     Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(minutes=20))
@@ -451,7 +464,7 @@ def test_hora_combinada_vencida_fica_atrasada(operator):
     assert (timezone.now() - since).total_seconds() >= card.goal_minutes * 60
 
 
-def test_hora_combinada_da_entrega_nao_estoura_aos_30_min(operator):
+def test_hora_combinada_da_entrega_nao_estoura_aos_30_min(operator, expediente):
     order = _agreed("ATT-HC-DLV", status=Order.Status.READY, fulfillment="delivery",
                     at=timezone.now() + timedelta(hours=2))
     Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(minutes=40))
@@ -478,7 +491,7 @@ def test_combinado_de_outro_dia_diz_o_dia_como_o_selo(operator):
     assert card.schedule_label.startswith("Era para ontem · ")
 
 
-def test_pronto_antes_da_hora_combinada_nao_e_atraso_no_balcao(operator):
+def test_pronto_antes_da_hora_combinada_nao_e_atraso_no_balcao(operator, expediente):
     order = _agreed("ATT-HC-BAL", status=Order.Status.PREPARING, at=timezone.now() + timedelta(hours=1))
     order.transition_status(Order.Status.READY)
     _, cards = _cards(operator)
@@ -490,7 +503,7 @@ def test_pronto_antes_da_hora_combinada_nao_e_atraso_no_balcao(operator):
     assert card.goal_minutes >= 69
 
 
-def test_previsao_de_pronto_respeita_a_hora_combinada(operator):
+def test_previsao_de_pronto_respeita_a_hora_combinada(operator, expediente):
     from shopman.shop.services.fulfillment_window import promised_at
     from shopman.shop.services.kitchen_eta import PrepExpectation, ready_eta
 
