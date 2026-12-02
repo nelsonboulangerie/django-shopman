@@ -84,7 +84,7 @@ def test_the_rows_are_the_same_as_the_order_status_of_today():
         new = orders_text({"orders": [{
             "ref": "ORD-1", "status": "dispatched", "created_at": CREATED, "title": "Saiu para entrega",
             "message": "Diego leva seu pedido", "total": {"price_minor": 2400, "currency": "BRL"},
-            "tracking_url": "https://loja.test/pedido/ORD-1"}], "asked": None})
+            "order_url": "https://loja.test/pedido/ORD-1"}], "asked": None})
     assert new == old
     assert new.startswith("Pedido ORD-1, de 17/11")
 

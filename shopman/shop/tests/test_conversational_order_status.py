@@ -56,7 +56,7 @@ class Owns:
 
 
 def present(order):
-    return {"title": f"Pedido {order.status}", "message": "Acompanhe por aqui", "tracking_url": f"/pedido/{order.ref}"}
+    return {"title": f"Pedido {order.status}", "message": "Acompanhe por aqui", "order_url": f"/pedido/{order.ref}"}
 
 
 @pytest.fixture
@@ -112,9 +112,9 @@ def test_the_order_carries_the_moment_of_the_order_page(shop):
     order("ORD-1", status="ready")
     fact = port().read_order(CTX, "ORD-1")
     assert isinstance(fact, Known)
-    assert {key: fact.value[key] for key in ("ref", "status", "title", "message", "tracking_url")} == {
+    assert {key: fact.value[key] for key in ("ref", "status", "title", "message", "order_url")} == {
         "ref": "ORD-1", "status": "ready", "title": "Pedido ready", "message": "Acompanhe por aqui",
-        "tracking_url": "/pedido/ORD-1"}
+        "order_url": "/pedido/ORD-1"}
     assert fact.value["total"] == {"price_minor": 2400, "currency": "BRL"}
     assert fact.value["created_at"].endswith("Z")
 

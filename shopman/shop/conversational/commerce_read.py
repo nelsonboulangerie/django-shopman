@@ -86,7 +86,7 @@ class OrderOwner:
 
 
 #: A frase do momento do pedido, como a página do pedido a diz (``title``, ``message``) e o endereço dela
-#: (``tracking_url``). É apresentação da superfície (a loja); sem ela, a projeção de conversa do Shopman.
+#: (``order_url``). É apresentação da superfície (a loja); sem ela, a projeção de conversa do Shopman.
 OrderPresenter = Callable[[Any], dict]
 #: Quantos pedidos a situação mostra: os mesmos três da consulta de hoje (``order_status`` da Concierge).
 ORDERS_SHOWN = 3
@@ -463,7 +463,7 @@ class ShopmanCommerceRead:
                             "created_at": instant(order.created_at), **moment}, "orderman")
 
     def _order_moment(self, order) -> dict:
-        """A frase do momento do pedido (``title``, ``message``) e o endereço da página dele (``tracking_url``)."""
+        """A frase do momento do pedido (``title``, ``message``) e o endereço da página dele (``order_url``)."""
         if self.order_presenter is not None:
             found = self.order_presenter(order)
         else:
@@ -471,8 +471,8 @@ class ShopmanCommerceRead:
 
             projection = build_order_conversation(order, channel_ref=self.channel_ref)
             found = {"title": projection.title, "message": projection.message,
-                     "tracking_url": projection.tracking_url}
-        return {key: str(found.get(key) or "") for key in ("title", "message", "tracking_url")}
+                     "order_url": projection.tracking_url}
+        return {key: str(found.get(key) or "") for key in ("title", "message", "order_url")}
 
     def subject_orders(self, ctx: TrustedContext) -> tuple[str, ...]:
         """Os pedidos do sujeito, o mais novo primeiro, os mesmos três da consulta de hoje.

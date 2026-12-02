@@ -130,7 +130,7 @@ def present_order(order) -> dict:
 
     promise = build_order_tracking(order).promise
     path = build_order_conversation(order).tracking_url
-    return {"title": promise.title, "message": promise.message, "tracking_url": f"{_storefront_base_url()}{path}"}
+    return {"title": promise.title, "message": promise.message, "order_url": f"{_storefront_base_url()}{path}"}
 
 
 #: O estado do envio da Concierge (``OutboundAttempt.State``) no vocabulário da exposição.

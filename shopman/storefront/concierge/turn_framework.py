@@ -321,8 +321,8 @@ def orders_text(value) -> str:
         if isinstance(order.get("total"), Mapping):
             parts.append(f"Total: {money_text(order['total'])}.")
         rows.append(f"Pedido {order['ref']}{when}: " + " ".join(part for part in parts if part))
-        if order.get("tracking_url"):
-            rows.append(f"Acompanhar: {order['tracking_url']}")
+        if order.get("order_url"):
+            rows.append(f"Acompanhar: {order['order_url']}")
     return "\n".join(rows)
 
 
