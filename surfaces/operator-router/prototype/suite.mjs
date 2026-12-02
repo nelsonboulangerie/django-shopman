@@ -1,18 +1,15 @@
-// Protótipo da instalação única (ADR-052, DEV-2026-110): Central em /central/ e PDV em
-// /pdv/ sob UM hostname, atrás do operator-router no modo por caminho, contra os mocks
-// de e2e da Central e do PDV. Não é deploy nem ambiente: é a bancada que o Playwright
+// Protótipo da instalação única (ADR-052, DEV-2026-110): a tela inicial (hub) na raiz e
+// o PDV em /pdv/ sob UM hostname, atrás do operator-router no modo por caminho, contra os mocks
+// de e2e da tela inicial e do PDV. Não é deploy nem ambiente: é a bancada que o Playwright
 // usa (`pos-nuxt/playwright.suite.config.ts`) para provar manifesto, escopo, navegação
 // e venda sem conexão antes do ensaio em dispositivo físico.
 //
-// O modo é o do ar (`OPERATOR_SUITE_OUTPUT`, o gêmeo): o processo de hoje na raiz atende
-// o subdomínio, e o gêmeo, construído com a base do caminho, atende só a suíte. Pré-
-// requisito: os dois builds de cada app:
-//   (cd hub-nuxt && NUXT_APP_BASE_URL=/central/ npx nuxt build && mv .output .output-suite && npx nuxt build)
-//   (cd pos-nuxt && npx nuxt build)
-//   (cd pos-nuxt && NUXT_APP_BASE_URL=/pdv/ NITRO_OUTPUT_DIR=.output-suite NUXT_BUILD_DIR=.nuxt-suite npx nuxt build)
+// O modo é o do ar depois da virada: um build por app, com a base do caminho dele, e o
+// roteador só por caminho (o caminho de cada app mora no groups.json). Pré-requisito:
+//   (cd hub-nuxt && NUXT_APP_BASE_URL=/ npx nuxt build)
+//   (cd pos-nuxt && NUXT_APP_BASE_URL=/pdv/ npx nuxt build)
 //
-// Hostnames: `sistema.localhost` (a suíte), `central.localhost` e `pdv.localhost` (os
-// subdomínios antigos). O Chromium resolve `*.localhost` para o loopback sozinho.
+// Hostname: `sistema.localhost`. O Chromium resolve `*.localhost` para o loopback sozinho.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -29,34 +26,34 @@ const SUITE_HOST = "sistema.localhost";
 
 const outputs = [];
 for (const surface of ["hub-nuxt", "pos-nuxt"]) {
-  for (const output of [".output", ".output-suite"]) {
-    const dir = join(SURFACES, surface, output);
-    if (!existsSync(join(dir, "server", "index.mjs"))) {
-      throw new Error(`${surface} sem build em ${dir}; ver o cabeçalho deste arquivo.`);
-    }
-    outputs.push([surface, output, dir]);
+  const dir = join(SURFACES, surface, ".output");
+  if (!existsSync(join(dir, "server", "index.mjs"))) {
+    throw new Error(`${surface} sem build em ${dir}; ver o cabeçalho deste arquivo.`);
   }
+  outputs.push([surface, dir]);
 }
 
 // O roteador acha cada app em <appsDir>/<surface>/<output>.
 const root = mkdtempSync(join(tmpdir(), "suite-prototype-"));
 const appsDir = join(root, "apps");
-for (const [surface, output, dir] of outputs) {
+for (const [surface, dir] of outputs) {
   mkdirSync(join(appsDir, surface), { recursive: true });
-  symlinkSync(dir, join(appsDir, surface, output));
+  symlinkSync(dir, join(appsDir, surface, ".output"));
 }
 const groupsFile = join(root, "groups.json");
 writeFileSync(groupsFile, JSON.stringify({
-  "suite-prototype": { apps: [{ id: "hub", surface: "hub-nuxt" }, { id: "pos", surface: "pos-nuxt" }] },
+  "suite-prototype": {
+    apps: [{ id: "hub", surface: "hub-nuxt", path: "/" }, { id: "pos", surface: "pos-nuxt", path: "/pdv" }],
+  },
 }));
 
-// A Central do mock como a do ar: o tile do PDV aponta para o SUBDOMÍNIO (é o que o
-// Django diz, `SHOPMAN_SURFACE_URLS`); quem o leva ao caminho da suíte é o kit.
+// A tela inicial do mock como a do ar: o tile do PDV é o caminho dele no hostname da suíte
+// (é o que o Django diz, `SHOPMAN_POS_BASE_URL` no spec).
 const HUB = {
   hub: {
     operator_name: "Ana",
     tiles: [
-      { ref: "pos", label: "PDV", description: "Vender no balcão", icon: "shopping-basket", url: `http://pdv.localhost:${PORT}/`, kind: "launch", status_attention: "", attention_count: 0, status_summary: "" },
+      { ref: "pos", label: "PDV", description: "Vender no balcão", icon: "shopping-basket", url: `http://${SUITE_HOST}:${PORT}/pdv/`, kind: "launch", status_attention: "", attention_count: 0, status_summary: "" },
     ],
     queue: { total_count: 0, server_now: new Date().toISOString() },
   },
@@ -99,14 +96,9 @@ const router = spawn(process.execPath, [join(SURFACES, "operator-router", "src",
     OPERATOR_GROUPS_FILE: groupsFile,
     OPERATOR_APPS_DIR: appsDir,
     OPERATOR_CHILD_PORT_BASE: String(PORT + 10),
-    OPERATOR_HOSTS: "hub=central.localhost,pos=pdv.localhost",
-    OPERATOR_PATHS: "hub=/central,pos=/pdv",
-    OPERATOR_SUITE_HOSTS: SUITE_HOST,
-    OPERATOR_SUITE_ENTRY: "hub",
-    OPERATOR_SUITE_OUTPUT: ".output-suite",
     NUXT_DJANGO_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
-    // Como no ar: o endereço da Central é o subdomínio dela.
-    NUXT_PUBLIC_OPERATOR_HUB_URL: `http://central.localhost:${PORT}/`,
+    // Como no ar: a tela inicial é a raiz do hostname da suíte.
+    NUXT_PUBLIC_OPERATOR_HUB_URL: `http://${SUITE_HOST}:${PORT}/`,
   },
   stdio: "inherit",
 });

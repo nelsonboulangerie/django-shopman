@@ -1,12 +1,13 @@
 {
   "$comment": [
     "REGISTRO ÚNICO DAS SUPERFÍCIES NUXT. Superfície nova entra AQUI primeiro, e todo outro lugar do repositório que enumera superfícies tem de concordar com esta tabela.",
-    "A chave é o id do app: prefixo das envs do grupo (`POS__NUXT_...`), chave do `OPERATOR_HOSTS`, chave de `operator-kit/app-identity.json` e do `operator-router/groups.json`.",
+    "A chave é o id do app: prefixo das envs do grupo (`POS__NUXT_...`), chave de `operator-kit/app-identity.json` e do `operator-router/groups.json`.",
     "dir: diretório em surfaces/. kind: papel arquitetural (`customer`, `operator` ou `internal`). role: trabalho/persona servido pela superfície. deployment: destino (`digitalocean`, `preview` ou `external`). uses_operator_kit: dependência técnica da layer `../operator-kit`, independente do papel. dev_port: porta do `npm run dev`.",
     "service: componente do spec da DigitalOcean que serve o app — o próprio para a loja, o GRUPO para os apps de operador (ADR-030). ready_path: só quando o app tem readiness própria além do /health/live.",
-    "subdomain: rótulo do hostname em STORE_DOMAIN (`pdv` → pdv.boulangerie.com.br). A loja não tem: é a rota catch-all do ingress. Hostname é DNS e decisão do dono — o registro ANOTA o que existe, não escolhe.",
-    "base_url_env: env do Django com a URL pública do app (links do Admin e tiles da Central). A própria Central não tem: ela não se lista.",
-    "hub_tile: chave do tile na Central (`shopman/backstage/projections/hub.py` e `SHOPMAN_SURFACE_URLS`). Não é o id: o Gestor é `gestor` e a Loja é `loja` desde antes deste registro."
+    "subdomain: rótulo do hostname em STORE_DOMAIN, só de superfície que mora no próprio hostname (`status` → status.boulangerie.com.br). A loja não tem: é a rota catch-all do ingress. Hostname é DNS e decisão do dono — o registro ANOTA o que existe, não escolhe.",
+    "path: caminho do app de operador no hostname único `operator_host` (`/pdv` → sistema.boulangerie.com.br/pdv/; `/` é a tela inicial do sistema, o hub, que não é um app entre os outros; ADR-052, sem subdomínio por app desde a virada de 01/12/2026). É também o `path` do app no `operator-router/groups.json` e a base do build no `Dockerfile.operator-group`.",
+    "base_url_env: env do Django com a URL pública do app (links do Admin e tiles da tela inicial). A tela inicial (o hub, na raiz) não tem: ela não se lista.",
+    "hub_tile: chave do tile na tela inicial (`shopman/backstage/projections/hub.py` e `SHOPMAN_SURFACE_URLS`). Não é o id: o Gestor é `gestor` e a Loja é `loja` desde antes deste registro."
   ],
   "surfaces": {
     "storefront": {
@@ -18,6 +19,7 @@
       "dev_port": 3000,
       "service": "storefront-nuxt",
       "subdomain": null,
+      "path": null,
       "base_url_env": "SHOPMAN_STOREFRONT_BASE_URL",
       "hub_tile": "loja"
     },
@@ -29,7 +31,8 @@
       "uses_operator_kit": true,
       "dev_port": 3001,
       "service": "operator-floor",
-      "subdomain": "central",
+      "subdomain": null,
+      "path": "/",
       "base_url_env": null,
       "hub_tile": null
     },
@@ -41,7 +44,8 @@
       "uses_operator_kit": true,
       "dev_port": 3002,
       "service": "operator-floor",
-      "subdomain": "pdv",
+      "subdomain": null,
+      "path": "/pdv",
       "base_url_env": "SHOPMAN_POS_BASE_URL",
       "hub_tile": "pos"
     },
@@ -53,7 +57,8 @@
       "uses_operator_kit": true,
       "dev_port": 3003,
       "service": "operator-floor",
-      "subdomain": "kds",
+      "subdomain": null,
+      "path": "/cozinha",
       "base_url_env": "SHOPMAN_KDS_BASE_URL",
       "hub_tile": "kds"
     },
@@ -65,7 +70,8 @@
       "uses_operator_kit": true,
       "dev_port": 3004,
       "service": "operator-floor",
-      "subdomain": "gestor",
+      "subdomain": null,
+      "path": "/gestor",
       "base_url_env": "SHOPMAN_ORDERS_BASE_URL",
       "hub_tile": "gestor"
     },
@@ -77,7 +83,8 @@
       "uses_operator_kit": true,
       "dev_port": 3005,
       "service": "operator-floor",
-      "subdomain": "prod",
+      "subdomain": null,
+      "path": "/prod",
       "base_url_env": "SHOPMAN_PRODUCTION_BASE_URL",
       "hub_tile": "production"
     },
@@ -90,7 +97,8 @@
       "dev_port": 3006,
       "service": "operator-office",
       "ready_path": "/health/ready",
-      "subdomain": "mkt",
+      "subdomain": null,
+      "path": "/mkt",
       "base_url_env": "SHOPMAN_MARKETING_BASE_URL",
       "hub_tile": "marketing"
     },
@@ -102,7 +110,8 @@
       "uses_operator_kit": true,
       "dev_port": 3007,
       "service": "operator-office",
-      "subdomain": "bi",
+      "subdomain": null,
+      "path": "/bi",
       "base_url_env": "SHOPMAN_BI_BASE_URL",
       "hub_tile": "bi"
     },
@@ -114,7 +123,8 @@
       "uses_operator_kit": true,
       "dev_port": 3008,
       "service": "operator-office",
-      "subdomain": "compras",
+      "subdomain": null,
+      "path": "/compras",
       "base_url_env": "SHOPMAN_PURCHASE_BASE_URL",
       "hub_tile": "purchase"
     },
@@ -126,6 +136,7 @@
       "dev_port": 3009,
       "service": null,
       "subdomain": null,
+      "path": null,
       "base_url_env": null,
       "hub_tile": null,
       "deployment": "preview"
@@ -138,13 +149,15 @@
       "dev_port": 3010,
       "service": null,
       "subdomain": "status",
+      "path": null,
       "base_url_env": null,
       "hub_tile": null,
       "deployment": "external"
     }
   },
+  "operator_host": "sistema",
   "operator_groups": {
-    "operator-floor": "Chão da loja: PDV, cozinha, pedidos, produção e Central.",
+    "operator-floor": "Chão da loja: a tela inicial do sistema (na raiz), PDV, cozinha, pedidos e produção.",
     "operator-office": "Gestão: marketing, B.I. e compras."
   }
 }

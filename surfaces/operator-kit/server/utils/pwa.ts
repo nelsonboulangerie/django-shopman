@@ -13,11 +13,16 @@ export const OPERATOR_SUITE_ICON_VERSION = "1";
 /**
  * O manifesto de **Nelson · Shopman**. Todo app montado num caminho da suíte serve o
  * MESMO manifesto, com o mesmo `id` (`/`), `scope` (`/`) e `start_url` (`/`): instalar
- * a partir do PDV ou da Central dá o mesmo app instalado, e a raiz decide onde abrir.
+ * a partir do PDV ou da tela inicial dá o mesmo app instalado, que abre na raiz (o hub).
+ * Só a tela inicial leva atalhos: é o manifesto dela que o navegador relê.
  * Os ícones são relativos ao manifesto: cada app serve a cópia da layer sob o próprio
  * caminho (`/pdv/suite/...`), sem depender de outro app estar de pé.
  */
-export function buildOperatorSuiteManifest(houseName: string, backgroundColor: string) {
+export function buildOperatorSuiteManifest(
+  houseName: string,
+  backgroundColor: string,
+  shortcuts: OperatorPwaShortcut[] = [],
+) {
   const v = `?v=${OPERATOR_SUITE_ICON_VERSION}`;
   const name = operatorAppName(houseName, OPERATOR_SUITE_LABEL);
   return {
@@ -27,7 +32,8 @@ export function buildOperatorSuiteManifest(houseName: string, backgroundColor: s
     // no ar, viu só "Shopman" e teve de editar, 01/12/2026). O motivo do rótulo curto nos
     // apps (a casa repetida em todo ícone) não vale aqui: a suíte é um ícone só.
     short_name: name.name,
-    description: "Os aplicativos da operação, numa instalação só.",
+    // A mesma frase da identidade do hub em `app-identity.json`: a tela inicial é a suíte.
+    description: "Os aplicativos da operação, num lugar só.",
     lang: "pt-BR",
     dir: "ltr",
     start_url: "/?source=pwa",
@@ -43,7 +49,7 @@ export function buildOperatorSuiteManifest(houseName: string, backgroundColor: s
       { src: `suite/pwa-512x512.png${v}`, sizes: "512x512", type: "image/png", purpose: "any" },
       { src: `suite/maskable-512x512.png${v}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
-    shortcuts: [],
+    shortcuts: operatorPwaShortcuts(shortcuts),
   };
 }
 
