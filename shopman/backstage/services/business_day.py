@@ -12,6 +12,12 @@ zero: não sabemos, e uma proporção sem denominador conhecido não é calculad
 
 Carimbar é idempotente e só olha para trás: o dia de hoje ainda não terminou, e
 carimbá-lo antes da hora congelaria um expediente que ainda vai acontecer.
+
+Dia já carimbado **não se recarimba**: a troca da grade de horário (ou um
+feriado cadastrado depois) vale daqui para frente e não muda o expediente de um
+dia que já passou. Corrigir um dia passado de propósito (um fechamento por
+imprevisto registrado depois, por exemplo) é ato explícito: ``force=True``, ou
+``stamp_business_days --force`` no comando.
 """
 
 from __future__ import annotations
@@ -24,9 +30,18 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
-def stamp_day(day: date) -> dict:
-    """Congela o expediente de ``day`` no contexto do dia. Idempotente."""
+def stamp_day(day: date, *, force: bool = False) -> dict:
+    """Congela o expediente de ``day`` no contexto do dia. Idempotente.
+
+    Se o dia já tem carimbo, devolve o que está congelado sem regravar, a menos
+    que ``force`` peça a correção deliberada.
+    """
     from shopman.backstage.models import DayContext
+
+    if not force:
+        stamped = _stamped_values(day)
+        if stamped is not None:
+            return stamped
     from shopman.shop.services.business_calendar import (
         _closed_dates,
         _load_shop,
@@ -62,17 +77,21 @@ def stamp_day(day: date) -> dict:
     return values
 
 
-def stamp_recent_days(*, days: int = 7) -> int:
+def stamp_recent_days(*, days: int = 7, force: bool = False) -> int:
     """Carimba os últimos ``days`` dias fechados (nunca o de hoje).
 
     Roda no ciclo de manutenção: pega o dia que acabou e, de quebra, preenche
-    lacunas recentes se o worker ficou parado.
+    lacunas recentes se o worker ficou parado. Dia já carimbado fica como está,
+    salvo ``force``. Devolve quantos dias foram carimbados nesta chamada.
     """
     today = timezone.localdate()
     stamped = 0
     for offset in range(1, days + 1):
+        day = today - timedelta(days=offset)
+        if not force and _stamped_values(day) is not None:
+            continue
         try:
-            stamp_day(today - timedelta(days=offset))
+            stamp_day(day, force=force)
             stamped += 1
         except Exception:
             logger.debug("stamp_day falhou", exc_info=True)
@@ -88,6 +107,21 @@ def open_minutes_for(day: date) -> int | None:
         .values_list("open_minutes", flat=True)
         .first()
     )
+
+
+def _stamped_values(day: date) -> dict | None:
+    """O expediente já congelado de ``day``, ou ``None`` se ainda não há carimbo."""
+    from shopman.backstage.models import DayContext
+
+    context = DayContext.objects.filter(date=day).first()
+    if context is None or "business_day" not in (context.sources or {}):
+        return None
+    return {
+        "open_minutes": context.open_minutes,
+        "opens_at": context.opens_at,
+        "closes_at": context.closes_at,
+        "closed_reason": context.closed_reason,
+    }
 
 
 def _minutes_between(opens_at, closes_at) -> int:
