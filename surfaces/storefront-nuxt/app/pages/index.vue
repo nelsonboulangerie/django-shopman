@@ -66,23 +66,36 @@ const operationalStatus = computed(() => {
 })
 const quickReorderItems = computed(() => home.value?.last_order_items.slice(0, 3) || [])
 // Sem ação de repetir disponível, o card não pode perguntar "quer repetir?" e responder
-// "ver histórico": pergunta e botão têm de ser a mesma coisa. A recompra mora SÓ neste
-// cartão (o hero não tem mais slide de recompra, OC-32), e a pergunta é a copy da casa
-// que era do slide (`hero_copy.reorder_title_*`), editável no Admin.
-const quickReorderTitle = computed(() => {
+// "ver histórico": pergunta e botão têm de ser a mesma coisa. A recompra mora num lugar
+// só por vez (o cartão abaixo do carrossel OU o primeiro slide dele), e a pergunta é a
+// copy da casa (`hero_copy.reorder_title_*`), editável no Admin.
+const quickReorderTitle = computed(() => reorderTitle(home.value?.omotenashi.customer_name))
+function reorderTitle (customerName?: string | null) {
   if (!reorderAction.value) return 'Seus pedidos anteriores'
   const copy = home.value?.hero_copy
   const prefix = copy?.reorder_title_prefix.title?.trim() || 'Quer repetir seu'
   const suffix = copy?.reorder_title_suffix.title?.trim() || 'último pedido'
-  const name = home.value?.omotenashi.customer_name?.trim()
+  const name = customerName?.trim()
   return `${prefix} ${suffix}${name ? `, ${name}` : ''}?`
-})
+}
 // EXPERIMENT(home-recompra-no-topo) remove_after 2027-02-22
-// B (OC-33 B2): o mesmo cartão, compacto, sobe para o topo; só com a recompra
-// possível (X1). A ação, o preço e a disponibilidade são os mesmos de A (X13).
+// B: a recompra no topo é o PRIMEIRO slide do carrossel, no molde dele (dono, 01/12:
+// o topo é do carrossel, cartão ali nunca). A: o cartão abaixo do carrossel, como
+// sempre. Só com a recompra possível (X1); a ação é a mesma nas duas (X13). A barra
+// dourada segue só para o pedido em andamento.
 const { is: homeExperienceIs } = useExperience('home-recompra-no-topo')
 // EXPERIMENT(home-recompra-no-topo) remove_after 2027-02-22
 const reorderOnTop = computed(() => homeExperienceIs('b') && !!reorderAction.value)
+const heroReorder = computed(() => {
+  if (!reorderOnTop.value || !home.value) return null
+  const lastRef = home.value.last_order_ref
+  return {
+    title: quickReorderTitle.value,
+    plainTitle: reorderTitle(null),
+    items: quickReorderItems.value,
+    pending: lastRef ? !!reorderPending.value[lastRef] : false
+  }
+})
 const featuredPreview = computed(() => featured.value.slice(0, 6))
 const quickReorderImageItem = computed(() => {
   const reorderSkus = new Set(quickReorderItems.value.map(item => item.sku))
@@ -257,40 +270,14 @@ useHead({
               </div>
             </NuxtLink>
 
-            <!-- EXPERIMENT(home-recompra-no-topo) remove_after 2027-02-22 -->
-            <UiCard v-if="reorderOnTop" class="mb-4 mt-4 gap-0 py-0 sm:mt-0" data-home-reorder-top>
-              <UiCardContent class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div class="flex min-w-0 items-start gap-3">
-                  <UiItemMedia variant="icon" class="size-10 shrink-0 rounded-full">
-                    <Icon name="lucide:rotate-ccw" />
-                  </UiItemMedia>
-                  <div class="shop-stack-tight min-w-0">
-                    <h2 class="shop-item-title font-display font-semibold">{{ quickReorderTitle }}</h2>
-                    <ul v-if="quickReorderItems.length" class="shop-muted flex flex-wrap gap-x-3 gap-y-1" aria-label="Itens do último pedido">
-                      <li v-for="item in quickReorderItems" :key="item.sku" class="inline-flex items-center gap-1">
-                        <span class="font-semibold text-foreground">{{ item.qty }}×</span>
-                        <span>{{ item.name }}</span>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-                <UiButton
-                  icon="lucide:shopping-bag"
-                  :loading="home.last_order_ref ? !!reorderPending[home.last_order_ref] : false"
-                  class="w-full shrink-0 sm:w-fit"
-                  @click="handleReorder(reorderAction)"
-                >
-                  Repetir pedido
-                </UiButton>
-              </UiCardContent>
-            </UiCard>
-
             <HomeHeroThing
               :home="home"
               :primary-action="primaryAction"
               :status-open="operationalStatus.isOpen"
               :status-label="operationalStatus.label"
               :closed-cta-label="closedHeroCtaLabel(home.ordering)"
+              :reorder="heroReorder"
+              @reorder="handleReorder(reorderAction)"
             />
 
             <UiButton

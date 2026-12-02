@@ -155,7 +155,8 @@ def _build_message(template: str, context: dict) -> str:
 
 # Login começado no site: no computador o botão libera a aba de lá; no celular ela já
 # entrou com a mensagem, e o botão só devolve ao navegador de origem (DEV-2026-112).
-SITE_TEMPLATES = frozenset({"access_link_site", "access_link_site_phone"})
+PHONE_SITE_TEMPLATE = "access_link_site_phone"
+SITE_TEMPLATES = frozenset({"access_link_site", PHONE_SITE_TEMPLATE})
 
 
 def _message_buttons(template: str, context: dict) -> list[dict[str, str]]:
@@ -169,6 +170,13 @@ def _message_buttons(template: str, context: dict) -> list[dict[str, str]]:
 
     if template not in {"access_link", *SITE_TEMPLATES}:
         return []
+
+    if template == PHONE_SITE_TEMPLATE:
+        # Login começado no celular: a aba de origem já entrou, e a resposta não tem botão
+        # de volta (no iPhone ele abria o navegador do WhatsApp por cima, DEV-2026-123).
+        # Fica só a defesa: "Não fui eu".
+        revoke_url = str(context.get("revoke_url") or "").strip()
+        return [{"type": "url", "caption": ACCESS_BUTTON_COPY["not_me"], "url": revoke_url}] if revoke_url else []
 
     if template in SITE_TEMPLATES:
         # Login começado no computador: o botão principal LIBERA a aba de lá e diz qual
@@ -208,6 +216,16 @@ def _message_contents(
     security action goes first and the primary action remains the final, visually
     dominant bubble. Both are still sent atomically in one SendContent call.
     """
+    if template == PHONE_SITE_TEMPLATE and len(buttons) == 1:
+        # Versão B do dono (01/12): a confirmação primeiro e sozinha, sem botão; a saída de
+        # fraude numa mensagem menor logo abaixo, com o único botão.
+        from shopman.shop.notification_copy import ACCESS_BUTTON_COPY
+
+        return [
+            {"type": "text", "text": message},
+            {"type": "text", "text": ACCESS_BUTTON_COPY["not_me_lead"], "buttons": buttons},
+        ]
+
     if template in SITE_TEMPLATES and len(buttons) == 2:
         from shopman.shop.notification_copy import ACCESS_BUTTON_COPY
 

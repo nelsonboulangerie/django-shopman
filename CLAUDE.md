@@ -65,9 +65,10 @@ quem tem o browser da CI, numa sessão só.
 - **Pede a palavra do dono:** reseed do alpha; credencial dele; decisão de produto ou de
   escopo; apagar dado ou branch não comprovadamente redundante. Publique o que existe e
   escreva a pergunta no relatório, com o número do PR.
-- **Local primeiro:** `make check-fast` a cada iteração; `make preflight` antes de promover;
+- **Local leve, preflight na nuvem:** `make check-fast` a cada iteração; o preflight pesado
+  roda na nuvem: `git push origin HEAD:refs/heads/ci-preflight/<nome>`; com o run verde,
   `make ready pr=<N>` enfileira (exige árvore limpa, push feito, corpo do PR aprovado e
-  preflight verde da árvore exata do HEAD). Exceção declarada, só por urgência, agente sem
+  preflight verde da árvore exata do HEAD, da nuvem ou local). Exceção declarada, só por urgência, agente sem
   ambiente local ou PR só de docs: `make ready pr=<N> sem_preflight="motivo"`; no `gh` direto,
   `SHOPMAN_SEM_PREFLIGHT="motivo" gh pr merge <N> --auto`. Detalhe:
   `docs/plans/CI-DX-LOCAL-FIRST-PLAN.md`. CI leve no PR, pesada na fila:

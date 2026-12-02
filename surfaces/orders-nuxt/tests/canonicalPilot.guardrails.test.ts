@@ -434,7 +434,9 @@ describe("Gestor canônico em Nuxt UI", () => {
     }
     expect(appConfig).toContain("color-mix(in_srgb");
     expect(appConfig).toContain('"4xl": "h-4 min-w-4 px-1 text-[12px]/none"');
-    expect(appConfig).not.toContain('"5xl"');
+    // O número no ícone do app da Central é o único chip maior (dono, 01/12/2026:
+    // "precisa aumentar... canonicamente"): um tamanho declarado, nunca outro por tela.
+    expect(appConfig).toContain('"5xl": "h-6 min-w-6 px-1.5 text-sm/none font-semibold"');
     expect(appConfig).not.toContain('"6xl"');
     const inbox = readFileSync(
       new URL(

@@ -47,10 +47,12 @@ FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 # P14 do perfil da Nice: o fato vale para o turno. O turno da Concierge tem posse por 120 s.
 FACT_VALIDITY_SECONDS = 120
 PRODUCER_NAME = "shopman-commerce-read"
-# Operações declaradas que o Shopman ainda não responde: ``knowledge`` (o FAQ promovido da
-# equipe chega com o N7) e ``scarcity`` (nenhuma previsão no D1). Devolvem vazio e
-# ``Unavailable``, nunca um valor inventado.
+# Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1), e
+# ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``). Devolvem
+# vazio e ``Unavailable``, nunca um valor inventado.
 UNSUPPORTED = ("knowledge", "scarcity")
+#: Quantas respostas a porta devolve por pergunta, em ordem de relevância. O motor cita só a primeira.
+KNOWLEDGE_LIMIT = 3
 
 
 def instant(moment: datetime | None = None) -> str:
@@ -70,6 +72,16 @@ class Ownership(Protocol):
     def customer(self, ctx: TrustedContext) -> str | None: ...
 
     def owns_order(self, ctx: TrustedContext, order_ref: str) -> bool: ...
+
+
+class Knowledge(Protocol):
+    """As perguntas frequentes que a casa publicou, achadas pelo assunto. Mora com a superfície que as publica.
+
+    ``answers`` devolve ``(ref, texto)`` em ordem de relevância, só do que está publicado, e nunca o horário:
+    horário e feriado são do relógio da casa (``ClockPort.business_hours``), nunca de texto guardado (#3709).
+    """
+
+    def answers(self, query: str, *, channel_ref: str, limit: int) -> tuple[tuple[str, str], ...]: ...
 
 
 class DenyAll:
@@ -94,6 +106,8 @@ class ShopmanCommerceRead:
 
     channel_ref: str
     ownership: Ownership = None  # type: ignore[assignment]
+    # Sem fonte, ``knowledge`` é declarada e não suportada: o motor verifica com a equipe.
+    knowledge_source: Knowledge | None = None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     fact_validity_seconds: int = FACT_VALIDITY_SECONDS
     new_id: Callable[[str], str] | None = None
@@ -107,7 +121,8 @@ class ShopmanCommerceRead:
 
     # ── comum ────────────────────────────────────────────────────────────────
     def capabilities(self) -> Capabilities:
-        return Capabilities(port=PORT, operations=OPERATIONS, unsupported=UNSUPPORTED, guarantees={
+        unsupported = UNSUPPORTED if self.knowledge_source is None else tuple(o for o in UNSUPPORTED if o != "knowledge")
+        return Capabilities(port=PORT, operations=OPERATIONS, unsupported=unsupported, guarantees={
             "fact_validity_seconds": self.fact_validity_seconds, "object_authorization": True,
             "promise_is_not_reservation": True, "source_failure_is_unknown": True})
 
@@ -420,7 +435,19 @@ class ShopmanCommerceRead:
         return self._known(value, "shop:business_calendar")
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple:
-        return ()
+        """As respostas aprovadas para o assunto, em ordem de relevância: ``Known({"topic", "text"})``.
+
+        O texto é o que a casa publicou, inteiro; quem responde cita, não redige. A fonte que falha é
+        ``(Unknown(source_failed),)`` (K04), e assunto sem resposta publicada é vazio.
+        """
+        if self.knowledge_source is None or not str(query or "").strip():
+            return ()
+        try:
+            found = self.knowledge_source.answers(query, channel_ref=self.channel_ref, limit=KNOWLEDGE_LIMIT)
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.knowledge: fonte falhou", exc_info=True)
+            return (Unknown(reason="source_failed"),)
+        return tuple(self._known({"topic": ref, "text": text}, f"shop:faq:{ref}") for ref, text in found if text)
 
     def scarcity(self, ctx: TrustedContext, ref: str):
         return Unavailable(reason="not_supported")

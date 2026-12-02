@@ -58,6 +58,8 @@ PAYMENT_ACT = "choose_payment"
 #: O ato do motor que diz "esta fala traz o endereço". Sem campo: o endereço se lê na casa, no texto
 #: original, dentro do efeito (P17). A IA vê só o texto redigido ("[endereço omitido]").
 ADDRESS_ACT = "give_address"
+#: A pergunta frequente: o assunto (``topic``) vai à porta de conhecimento, que devolve a resposta publicada (O5).
+INFO_ACT = "ask_info"
 #: O pedido das opções da pergunta no ar ("outro"): só pelo portão da casa, nunca pela IA (sem descrição).
 OPTIONS_ACT = "ask_options"
 
@@ -69,7 +71,10 @@ FIELDLESS = frozenset({"greet", "thank", "ask_hours", "request_human", "cancel_o
 DESCRIPTIONS = {
     "greet": "cumprimento (oi, bom dia)",
     "thank": "agradecimento ou despedida",
-    "ask_hours": "pergunta de horário de funcionamento, de entrega ou de retirada",
+    "ask_hours": "pergunta de horário de funcionamento, de entrega ou de retirada, inclusive se abre num dia ou "
+                 "num feriado",
+    "ask_info": "outra pergunta sobre a loja, que não é de produto, preço nem horário (estacionamento, pet, "
+                "entrega, formas de pagamento, encomenda, iFood, fidelidade, nota fiscal, mesa)",
     "ask_price": "pergunta de preço de um produto",
     "ask_item": "pergunta sobre um produto: se tem, como é, ingredientes, tamanho",
     "change_quantity": "pôr, trocar a quantidade, trocar um produto por outro ou tirar um produto do pedido "
@@ -124,8 +129,10 @@ def schema(allowed: tuple[str, ...]) -> dict:
                         "mode": {"type": "string", "enum": ["", *MODES]},
                         "time": {"type": "string"},
                         "payment": {"type": "string", "enum": ["", *PAYMENTS]},
+                        "topic": {"type": "string"},
                     },
-                    "required": ["act", "span", "product", "qty", "change", "day", "mode", "time", "payment"],
+                    "required": ["act", "span", "product", "qty", "change", "day", "mode", "time", "payment",
+                                 "topic"],
                     "additionalProperties": False,
                 },
             }
@@ -162,6 +169,11 @@ def system_prompt(allowed: tuple[str, ...]) -> str:
         + (
             f"- payment, só em {PAYMENT_ACT}: pix, card (cartão de crédito ou débito) ou cash (dinheiro).\n"
             if PAYMENT_ACT in allowed else "- payment: vazio.\n"
+        )
+        + (
+            "- topic, só em ask_info: o assunto da pergunta em uma a três palavras, sem \"vocês\" nem \"tem\" "
+            "(\"estacionamento\", \"pet\", \"taxa de entrega\", \"cpf na nota\").\n"
+            if INFO_ACT in allowed else "- topic: vazio.\n"
         )
         + "Regras:\n"
         "- Uma parte por assunto e uma parte change_quantity por produto: \"2 croissants e 1 baguete\" são "
@@ -291,6 +303,7 @@ class Reading:
     mode: str = ""
     time: str = ""
     payment: str = ""
+    topic: str = ""
     fields: dict = field(default_factory=dict)
 
 
@@ -338,7 +351,8 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
         time_text = _clean(item.get("time"), 5)
         found.append(Reading(act=name, span=_clean(item.get("span"), 300), product=product, qty=qty,
                              change=change, day=_clean(item.get("day"), 20).lower(), mode=mode,
-                             time=time_text if _TIME_RE.match(time_text) else "", payment=payment))
+                             time=time_text if _TIME_RE.match(time_text) else "", payment=payment,
+                             topic=_clean(item.get("topic"), 80) if name == INFO_ACT else ""))
     return found
 
 
@@ -669,6 +683,9 @@ class NiceReader:
                 fields = fulfillment_fields(reading, today, text)
             elif reading.act == PAYMENT_ACT:
                 fields = {"method": reading.payment} if reading.payment else {}
+            elif reading.act == INFO_ACT:
+                # O assunto, nunca a fala: a porta de conhecimento acha a resposta publicada para ele.
+                fields = {"topic": reading.topic} if reading.topic else {}
             else:
                 fields = {}
             acts.append({"act": reading.act, "fields": fields, "confidence": UNAVAILABLE})

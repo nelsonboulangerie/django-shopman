@@ -236,7 +236,36 @@ def test_other_notifications_keep_plain_text_payload():
 
 @pytest.mark.django_db
 @override_settings(SHOPMAN_MANYCHAT_ALLOW_IN_DEBUG=True)
-def test_login_started_on_the_phone_offers_voltar_a_loja():
+def test_phone_login_reply_has_no_way_back_button_only_revoke():
+    """DEV-2026-123, versão B do dono: no celular a aba de origem já entrou. A resposta não
+    tem botão de volta (no iPhone ele abria o navegador do WhatsApp por cima): a
+    confirmação vem sozinha, e "Não fui eu" numa mensagem menor logo abaixo."""
+    revoke_url = "https://loja.test/encerrar-acesso#ref"
+
+    _sent, api = _send(
+        "access_link_site_phone",
+        {
+            "access_url": "https://loja.test/a?t=secret", "revoke_url": revoke_url, "cart_note": "",
+            "customer_name": "Pablo",
+            "return_line": "Pode voltar ao Safari: toque em ◀ Safari, no alto da tela. A loja já está aberta com a sua conta.",
+        },
+    )
+
+    messages = api.call_args.args[1]["data"]["content"]["messages"]
+    assert [m.get("buttons") for m in messages] == [
+        None,
+        [{"type": "url", "caption": "Não fui eu", "url": revoke_url}],
+    ]
+    assert "Você já entrou na loja." in messages[0]["text"]
+    assert "◀ Safari" in messages[0]["text"]
+    assert messages[1]["text"] == "Se não foi você que pediu, encerre este acesso."
+    assert "secret" not in str(messages)
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_MANYCHAT_ALLOW_IN_DEBUG=True)
+def test_login_fallback_on_the_phone_offers_voltar_a_loja():
+    """Reserva: a aba de origem não pôde ser liberada, e o link de entrada vai no botão."""
     access_url = "https://loja.test/a?t=secret"
 
     _sent, api = _send(

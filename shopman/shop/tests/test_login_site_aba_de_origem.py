@@ -1,4 +1,4 @@
-"""Login pelo WhatsApp que começa no SITE: a resposta traz o botão de volta.
+"""Login pelo WhatsApp que começa no SITE: a aba de origem entra.
 
 Escada sem fricção do Doorman (decisão do dono, 23/10):
 
@@ -7,9 +7,9 @@ Escada sem fricção do Doorman (decisão do dono, 23/10):
   origem, não sob o código). O botão da resposta nomeia o que libera ("Liberar o
   Chrome"), e só o toque nele deixa a aba entrar.
 - No CELULAR (DEV-2026-112, dono 30/11), a mensagem que chega do WhatsApp dele é a prova:
-  a aba que apertou "Abrir o WhatsApp" entra quando a pessoa volta a ela, sem toque. No
-  iPhone o botão "Voltar à loja" abre o navegador embutido do WhatsApp, que não tem o
-  cookie do Safari, do Chrome nem do app instalado, e não entra: ele só devolve a pessoa.
+  a aba que apertou "Abrir o WhatsApp" entra quando a pessoa volta a ela, sem toque. A
+  resposta não tem botão de volta (DEV-2026-123, 01/12): no iPhone ele abria o navegador
+  embutido do WhatsApp por cima, sem o cookie do Safari nem do app instalado.
 - O "Não foi você?" da mensagem desfaz tudo: a defesa contra quem pede a alguém que
   envie a mensagem com o código dele.
 """
@@ -266,29 +266,14 @@ IPHONE_APP_INSTALADO = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Mobile/15E148"
 )
-WHATSAPP_EMBUTIDO = (
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
-    "(KHTML, like Gecko) Mobile/15E148 WhatsApp/24.20.79"
-)
-
-
-def _toca_o_botao_no_whatsapp(notify) -> tuple[Client, dict]:
-    """O toque em "Voltar à loja", no iPhone: abre o navegador EMBUTIDO do WhatsApp.
-
-    Outro ``Client`` de propósito: o navegador embutido não tem o cookie do Safari nem do
-    app instalado. É a medida do defeito do dono (30/11).
-    """
-    embutido = Client(HTTP_USER_AGENT=WHATSAPP_EMBUTIDO)
-    ref = notify.call_args.kwargs["context"]["release_url"].split("#", 1)[1]
-    released = embutido.post(RELEASE, data=json.dumps({"ref": ref}), content_type="application/json")
-    assert released.status_code == 200, released.content
-    return embutido, released.json()
-
-
 @pytest.mark.django_db
 class TestNoCelularAMensagemBasta:
     """DEV-2026-112. Jornada do dono no iPhone: toca em Entrar, a aba vai para o fundo,
-    envia a mensagem e volta à aba. Ela entra, sem depender do navegador do WhatsApp."""
+    envia a mensagem e volta à aba. Ela entra, sem depender do navegador do WhatsApp.
+
+    DEV-2026-123 (dono, 01/12): a resposta não tem botão de volta. No iPhone qualquer link
+    dela abre o navegador embutido do WhatsApp por cima, e nenhum botão ou script fecha o
+    WhatsApp; o caminho liso é o gesto de voltar ao Safari ou ao app."""
 
     def test_a_aba_do_safari_entra_quando_a_mensagem_chega(self, joyce, notify):
         aba = _celular()
@@ -300,7 +285,7 @@ class TestNoCelularAMensagemBasta:
         assert created["released"] is True
         kw = notify.call_args.kwargs
         assert kw["event"] == "access_link_site_phone"
-        assert kw["context"]["release_caption"] == "Voltar à loja"
+        assert "release_url" not in kw["context"]
 
         # A aba volta ao primeiro plano e pergunta: entra, com o destino de quando começou.
         claimed = aba.post(CLAIM).json()
@@ -308,80 +293,69 @@ class TestNoCelularAMensagemBasta:
         assert claimed["redirect"] == "/menu"
         assert _logado(aba)
 
-    def test_o_botao_no_navegador_do_whatsapp_nao_cria_sessao_e_diz_de_onde_ela_veio(self, joyce, notify):
-        aba = _celular()
-        started = _aperta_o_botao(aba)
-        _mensagem_chega(started["code"])
-
-        embutido, released = _toca_o_botao_no_whatsapp(notify)
-        assert released["return_via"] == "ios_safari"
-        assert embutido.post(CLAIM).json() == {"status": "pending"}
-        assert not _logado(embutido)
-        # E o toque não gasta a entrada da aba de origem.
-        assert aba.post(CLAIM).json()["status"] == "done"
-
-    def test_o_app_instalado_entra_e_nao_tem_endereco_de_volta(self, joyce, notify):
-        app = Client(HTTP_USER_AGENT=IPHONE_APP_INSTALADO)
-        response = app.post(
-            START, data=json.dumps({"next": "/menu", "installed": True}), content_type="application/json",
-        )
-        started = response.json()
-        _mensagem_chega(started["code"])
-        assert notify.call_args.kwargs["context"]["release_target"] == "o app da loja no iPhone"
-
-        _embutido, released = _toca_o_botao_no_whatsapp(notify)
-        assert released["return_via"] == "installed_app"
-        assert app.post(CLAIM).json()["status"] == "done"
-        assert _logado(app)
-
-    @pytest.mark.parametrize(
-        ("user_agent", "via"),
-        [
-            (IPHONE, "ios_safari"),
-            (
-                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
-                "(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
-                "ios_chrome",
-            ),
-            (
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-                "android_chrome",
-            ),
-            ("", "phone"),
-        ],
-    )
-    def test_a_origem_guarda_por_onde_voltar(self, joyce, notify, user_agent, via):
-        aba = Client(HTTP_USER_AGENT=user_agent) if user_agent else Client()
-        started = _aperta_o_botao(aba)
-        _mensagem_chega(started["code"])
-        _embutido, released = _toca_o_botao_no_whatsapp(notify)
-        assert released["return_via"] == via
-
-    def test_a_mensagem_nao_leva_credencial_de_entrada(self, joyce, notify):
-        from shopman.shop.adapters.notification_manychat import _message_buttons
+    def test_a_resposta_confirma_primeiro_e_a_saida_vem_depois_com_o_unico_botao(self, joyce, notify):
+        """Versão B do dono (01/12): a confirmação sozinha, e "Não fui eu" logo abaixo."""
+        from shopman.shop.adapters.notification_manychat import _message_buttons, _message_contents
 
         aba = _celular()
         started = _aperta_o_botao(aba)
         _mensagem_chega(started["code"])
         kw = notify.call_args.kwargs
-        urls = [button["url"] for button in _message_buttons(kw["event"], kw["context"])]
+        buttons = _message_buttons(kw["event"], kw["context"])
 
-        assert any("/liberar-acesso#" in url for url in urls)
-        assert any("/encerrar-acesso#" in url for url in urls)
-        assert kw["context"]["access_url"] not in urls
+        # Nenhum botão abre a loja: nem o link de entrada (credencial), nem um de volta.
+        assert [button["caption"] for button in buttons] == ["Não fui eu"]
+        assert "/encerrar-acesso#" in buttons[0]["url"]
+        contents = _message_contents(kw["event"], "Confirmação", buttons)
+        assert contents == [
+            {"type": "text", "text": "Confirmação"},
+            {"type": "text", "text": "Se não foi você que pediu, encerre este acesso.", "buttons": buttons},
+        ]
 
-    def test_quando_o_botao_abre_o_mesmo_navegador_ele_entra_ali(self, joyce, notify):
-        """Android: o botão abre uma aba do próprio Chrome, com o mesmo cookie. A página de
-        liberar pergunta logo em seguida e entra ali mesmo."""
-        aba = _celular()
-        started = _aperta_o_botao(aba)
-        _mensagem_chega(started["code"])
+    @pytest.mark.parametrize(
+        ("user_agent", "installed", "line"),
+        [
+            (IPHONE, False, "Pode voltar ao Safari: toque em ◀ Safari, no alto da tela. A loja já está aberta com a sua conta."),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
+                "(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+                False,
+                "Pode voltar ao Chrome: toque em ◀ Chrome, no alto da tela. A loja já está aberta com a sua conta.",
+            ),
+            (IPHONE_APP_INSTALADO, True, "Pode voltar ao app da loja. Ela já está aberta com a sua conta."),
+            (
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                False,
+                "Pode voltar ao Chrome. A loja já está aberta com a sua conta.",
+            ),
+            ("", False, "Pode voltar à loja. Ela já está aberta com a sua conta."),
+        ],
+    )
+    def test_a_resposta_diz_como_voltar_para_o_lugar_de_onde_ela_veio(self, joyce, notify, user_agent, installed, line):
+        from shopman.shop.notification_copy import CUSTOMER_COPY
 
-        ref = notify.call_args.kwargs["context"]["release_url"].split("#", 1)[1]
-        assert aba.post(RELEASE, data=json.dumps({"ref": ref}), content_type="application/json").status_code == 200
-        assert aba.post(CLAIM).json()["status"] == "done"
-        assert _logado(aba)
+        aba = Client(HTTP_USER_AGENT=user_agent) if user_agent else Client()
+        response = aba.post(
+            START, data=json.dumps({"next": "/menu", "installed": installed}), content_type="application/json",
+        )
+        _mensagem_chega(response.json()["code"])
+        context = notify.call_args.kwargs["context"]
+        assert context["return_line"] == line
+        body = CUSTOMER_COPY["access_link_site_phone"]["body"].format(
+            customer_name_greeting=", Joyce", cart_note="", return_line=context["return_line"],
+        )
+        assert body == f"✅ *Pronto, Joyce! Você já entrou na loja.*\n{line}"
+        assert "—" not in body and "–" not in body
+
+    def test_o_app_instalado_entra_quando_a_mensagem_chega(self, joyce, notify):
+        app = Client(HTTP_USER_AGENT=IPHONE_APP_INSTALADO)
+        response = app.post(
+            START, data=json.dumps({"next": "/menu", "installed": True}), content_type="application/json",
+        )
+        _mensagem_chega(response.json()["code"])
+        assert app.post(CLAIM).json()["status"] == "done"
+        assert _logado(app)
 
     def test_outro_navegador_nao_encontra_a_liberacao(self, joyce, notify):
         """O código não é credencial: a liberação mora sob a sessão de origem."""

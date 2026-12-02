@@ -209,6 +209,36 @@ def test_declared_but_unsupported_operations_answer_honestly(shop):
     assert reader.read_policy(CTX, "returns") == Unknown(reason="not_found")
 
 
+class Answers:
+    """A fonte de teste das perguntas frequentes: o que a superfície publicou, por assunto."""
+
+    def __init__(self, found=(), fails=False):
+        self.found, self.fails, self.asked = tuple(found), fails, []
+
+    def answers(self, query, *, channel_ref, limit):
+        self.asked.append((query, channel_ref, limit))
+        if self.fails:
+            raise RuntimeError("fonte fora")
+        return self.found[:limit]
+
+
+def test_knowledge_cites_the_published_answer_with_its_source(shop):
+    source = Answers([("curated-tem-estacionamento", "Não temos estacionamento próprio."), ("contact", "")])
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL, knowledge_source=source)
+    assert "knowledge" not in reader.capabilities().unsupported
+    facts = reader.knowledge(CTX, "estacionamento")
+    assert [f.value for f in facts] == [{"topic": "curated-tem-estacionamento",
+                                          "text": "Não temos estacionamento próprio."}]
+    assert facts[0].source == "shop:faq:curated-tem-estacionamento" and facts[0].valid_until
+    assert source.asked == [("estacionamento", CHANNEL, 3)]
+    assert reader.knowledge(CTX, "  ") == ()  # sem assunto, nada se busca (a busca vazia seria a FAQ inteira)
+
+
+def test_knowledge_from_a_failing_source_is_unknown(shop):
+    reader = ShopmanCommerceRead(channel_ref=CHANNEL, knowledge_source=Answers(fails=True))
+    assert reader.knowledge(CTX, "pet") == (Unknown(reason="source_failed"),)
+
+
 def test_read_policy_states_only_the_house_hours(shop):
     """A política que a porta sabe afirmar é o horário, lido do calendário da casa; o resto não se sabe."""
     reader = ShopmanCommerceRead(channel_ref=CHANNEL)

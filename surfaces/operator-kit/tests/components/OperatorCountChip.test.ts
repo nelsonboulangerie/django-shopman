@@ -4,6 +4,7 @@ import type { VueWrapper } from "vue";
 
 import OperatorCountChip from "../../app/components/OperatorCountChip.vue";
 import {
+  appIconCountChipProps,
   countChipProps,
   countChipText,
   hasCount,
@@ -39,6 +40,8 @@ describe("countChip (puro)", () => {
 
   it("no canto do ícone: o mesmo chip, inset false, e a barra lateral usa este", () => {
     expect(countChipProps(7)).toMatchObject({ color: "warning", text: "7", size: "4xl", inset: false });
+    // No ícone de app (a grade da Central), o mesmo chip no `5xl` (dono, 01/12/2026).
+    expect(appIconCountChipProps(7)).toEqual({ ...countChipProps(7), size: "5xl" });
     expect(railSignalChip({ color: "error", count: 120 })).toEqual(countChipProps(120, "error"));
   });
 });

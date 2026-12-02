@@ -108,9 +108,10 @@ const accountHref = computed(() => accountDestinationLink(session.isAuthenticate
       </section>
     </div>
 
-    <!-- Só para quem é da equipe e vê novidades em teste (DEV-2026-096); o shell decide. -->
-    <div v-if="hasTeamPreview" class="shop-container border-t border-current/15 py-3 text-center">
-      <TeamPreviewNotice placement="footer" />
+    <!-- Só para quem é da equipe e vê novidades em teste (DEV-2026-096); o shell decide.
+         É o único lugar do aviso: no rodapé ele não empurra nada do fluxo em análise. -->
+    <div v-if="hasTeamPreview" class="shop-container pb-6">
+      <TeamPreviewNotice />
     </div>
 
     <div class="border-t border-current/15 py-3 text-center text-xs opacity-70">

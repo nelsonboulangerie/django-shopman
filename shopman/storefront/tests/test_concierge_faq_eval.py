@@ -200,3 +200,72 @@ def test_the_scorecard_checks_that_the_text_says_what_was_asked(faqs):
 
     assert said.says is True and silent.says is False, "o ref certo não basta: o texto tem de dizer"
     assert faq_eval.score({**case, "mentions": []}, said.answer, live={"payment"}, faqs=faqs, check_invention=False).says is None
+
+
+# ── O5: a pergunta frequente pelo motor, com o molde que cita o texto publicado ─────────────────────────────
+
+
+def _read(text, parts, *reading):
+    return {**_case(text, parts), "reading": list(reading)}
+
+
+PET = "Pets são bem-vindos na área externa, na guia."
+
+
+@pytest.fixture
+def house_faqs(faqs):
+    """As da casa e mais três: a do pet, e duas do horário em texto guardado (que nunca respondem)."""
+    FAQEntry.objects.create(ref="posso-levar-meu-pet", question="Posso levar meu pet?", answer=PET,
+                            search_terms="pet, pets, cachorro", is_published=True, position=50)
+    FAQEntry.objects.create(ref="qual-o-horario-de-funcionamento", question="Qual o horário de funcionamento?",
+                            answer="Abrimos todos os dias das 7h às 20h.", search_terms="horário, abre, fecha",
+                            is_published=True, position=51)
+    FAQEntry.objects.create(ref="voces-abrem-em-feriado", question="Vocês abrem em feriado?",
+                            answer="Abrimos em todos os feriados.", search_terms="feriado, feriados",
+                            is_published=True, position=52)
+    return faq_eval.live_faq("whatsapp")
+
+
+def test_the_engine_arm_cites_the_published_text_without_any_model(house_faqs, monkeypatch):
+    from shopman.storefront.concierge import faq_answer
+
+    monkeypatch.setattr(faq_answer, "answer_with_model", lambda *a, **k: pytest.fail("a IA não redige"))
+    case = _read("Aceitam pets ai na padaria?", [["curated-posso-levar-meu-pet"]], {"act": "ask_info", "topic": "pet"})
+
+    row = faq_eval.run([case], arm="engine", channel_ref="whatsapp").rows[0]
+
+    assert row.exact and row.answer.refs == ["curated-posso-levar-meu-pet"]
+    assert row.answer.text == PET  # o texto da casa, letra por letra
+
+
+def test_the_engine_arm_answers_hours_only_by_the_house_clock(house_faqs):
+    case = _read("Até qui horas vcs e", [["hours", "curated-qual-o-horario-de-funcionamento"]], {"act": "ask_hours"})
+    row = faq_eval.run([case], arm="engine", channel_ref="whatsapp").rows[0]
+    assert row.answer.refs == ["hours"]  # o molde do relógio, nunca a pergunta frequente do horário
+    assert "7h" not in row.answer.text  # nunca o texto guardado
+    # A loja do teste não tem horário cadastrado: o relógio não diz a hora, e a resposta segura em vez de "None".
+    assert "None" not in row.answer.text and row.answer.error.startswith("segurada")
+
+
+def test_the_knowledge_source_never_answers_hours_or_holidays(house_faqs):
+    from shopman.storefront.presentation.public_information import PublicFAQKnowledge
+
+    found = PublicFAQKnowledge().answers("horário de funcionamento feriado", channel_ref="whatsapp", limit=3)
+    assert all(ref != "hours" for ref, _ in found)
+    assert "curated-voces-abrem-em-feriado" not in {ref for ref, _ in found}
+    assert "curated-qual-o-horario-de-funcionamento" not in {ref for ref, _ in found}
+
+
+def test_the_engine_arm_verifies_what_no_published_faq_covers(house_faqs):
+    case = _read("tem wi-fi pra cliente?", [[]], {"act": "ask_info", "topic": "wi-fi"})
+    row = faq_eval.run([case], arm="engine", channel_ref="whatsapp").rows[0]
+    assert row.answer.refs == []
+    assert "wi" not in row.answer.text.lower()  # nada dito sobre o assunto que a casa não publicou
+
+
+def test_every_golden_case_has_a_reading_for_the_engine_arm():
+    from conversational_commerce.engine.acts import ACTS
+
+    for case in faq_eval.load_golden():
+        assert case["reading"], case["ref"]
+        assert all(act["act"] in ACTS for act in case["reading"]), case["ref"]

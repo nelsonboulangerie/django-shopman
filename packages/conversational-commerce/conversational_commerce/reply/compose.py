@@ -77,6 +77,13 @@ def render_part(spec: PartSpec, template: Template, evidence: Evidence,
         accepted = set(evidence.kinds_of(backing, ref)) & set(template.slots[slot].accepts)
         if evidence.problem(backing, ref) is None and accepted:
             value = evidence.value(backing, ref, template.slots[slot].field)
+            if value is None:
+                # O fato não diz este campo (a loja sem horário cadastrado, por exemplo): o espaço fica sem lastro
+                # e a verificação segura. Nunca a palavra "None" ao cliente, como se fosse um valor.
+                segments.append(Segment("", slot))
+                claims.append(RenderedClaim(slot, backing, ref, unresolved=True))
+                cursor = match.end()
+                continue
             try:
                 segments.append(Segment(formatters.get(slot, plain)(value), slot))
             except UnresolvedReference:

@@ -7,7 +7,10 @@ import {
   quickBarProblems,
   withSectionShortcuts,
 } from "../../operator-kit/app/presentation/suiteChrome";
-import { HUB_SECTIONS } from "../app/presentation/hub";
+import { hubSections } from "../app/presentation/hub";
+
+const HUB_SECTIONS = hubSections();
+const WITH_SETTINGS = hubSections({ settingsUrl: "https://admin.example.test/admin/", needsCount: 3 });
 
 // O modelo de navegação na Central (aprovado 31/10/2026, implementado app a app desde
 // 02/11): o que se aplica a ela. A Central é a tela inicial e não tem trocador (o shell é
@@ -15,18 +18,47 @@ import { HUB_SECTIONS } from "../app/presentation/hub";
 const app = readFileSync(new URL("../app/app.vue", import.meta.url), "utf8");
 
 describe("Central: seções", () => {
-  it("uma seção só, Início, com o atalho Alt+1", () => {
-    expect(HUB_SECTIONS.map((section) => section.key)).toEqual(["home"]);
-    expect(withSectionShortcuts(HUB_SECTIONS)[0]?.shortcut).toBeTruthy();
+  it("Início e Precisa de você no topo, cada uma com o seu atalho", () => {
+    expect(HUB_SECTIONS.map((section) => section.key)).toEqual(["home", "needs"]);
+    expect(withSectionShortcuts(HUB_SECTIONS).map((section) => section.shortcut).every(Boolean)).toBe(true);
   });
 
-  it("sem barra de baixo: uma vaga só não aparece, e isso está dentro da regra do kit", () => {
-    expect(quickBarLayout(HUB_SECTIONS).shown).toBe(false);
+  it("Precisa de você leva o número no canto do ícone, e em dia nenhum número", () => {
+    expect(WITH_SETTINGS.find((section) => section.key === "needs")?.badge).toBe("3");
+    expect(hubSections({ needsCount: 0 }).find((section) => section.key === "needs")?.badge).toBeUndefined();
+    // Não é rota: abre a lista ao lado (a home continua limpa).
+    expect(HUB_SECTIONS.find((section) => section.key === "needs")?.to).toBeUndefined();
+    expect(app).toContain('@select="onSection"');
+    expect(app).toMatch(/<NuxtSlideover v-model:open="needsOpen"/);
+  });
+
+  it("no celular, as duas seções vão para a barra de baixo, dentro da regra do kit", () => {
+    expect(quickBarLayout(HUB_SECTIONS).shown).toBe(true);
     expect(quickBarProblems(HUB_SECTIONS)).toEqual([]);
   });
 
+  it("Configurações no pé da barra lateral, só para quem entra no Admin (ADR-052 §7, #3798)", () => {
+    const settings = WITH_SETTINGS.find((section) => section.key === "settings");
+    expect(settings).toMatchObject({
+      label: "Configurações",
+      to: "https://admin.example.test/admin/",
+      foot: true,
+      where: "rail",
+    });
+    // Só na barra lateral (no celular, na gaveta): a barra de baixo não muda.
+    expect(quickBarLayout(WITH_SETTINGS.filter((section) => section.where !== "rail")).items.map((s) => s.key)).toEqual([
+      "home",
+      "needs",
+    ]);
+    expect(hubSections({ settingsUrl: "  " }).map((section) => section.key)).toEqual(["home", "needs"]);
+  });
+
+  it("a barra lateral nasce compacta (a escolha de cada um vence)", () => {
+    expect(app).toMatch(/<OperatorSuiteShell[^>]*\n\s*default-collapsed\b/);
+  });
+
   it("nenhum nome de forma chega ao operador", () => {
-    for (const section of HUB_SECTIONS) {
+    for (const section of WITH_SETTINGS) {
       expect(section.label).not.toMatch(/chão|escritório|parede|No posto|Na parede/i);
     }
   });
@@ -61,8 +93,10 @@ describe("Central no celular: a linha do chão", () => {
     const apps = app.indexOf('id="hub-apps-title"');
     expect(greeting).toBeGreaterThan(-1);
     expect(greeting).toBeLessThan(apps);
-    const tag = app.slice(app.lastIndexOf("<h1", greeting), greeting);
+    // O `md:hidden` mora no invólucro da saudação com a hora em destaque (01/12/2026).
+    const tag = app.slice(app.lastIndexOf("<div", greeting), greeting);
     expect(tag).toContain("md:hidden");
+    expect(tag).toContain("<h1");
   });
 
   it("aviso de tela só pela prop `alerts` do cabeçalho, nunca NuxtAlert solto", () => {

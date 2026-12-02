@@ -26,6 +26,15 @@ export const COUNT_CHIP_COLOR: CountChipColor = "warning";
 export const COUNT_CHIP_SIZE = "4xl" as const;
 
 /**
+ * O chip no canto do ÍCONE DE APP (a grade da Central, ícone de 80 px): o `5xl` do kit,
+ * 24 px com número de 14 px. O de 16 px é do ícone de 20 px da barra lateral; no ícone de
+ * app ele ficava desproporcional (dono, 01/12/2026). Mesmo desenho, mesma inversão.
+ */
+export const APP_ICON_CHIP_SIZE = "5xl" as const;
+
+export type CountChipSize = typeof COUNT_CHIP_SIZE | typeof APP_ICON_CHIP_SIZE;
+
+/**
  * A contagem que o servidor não conseguiu fazer (F10 da revisão das Entregas, 20/11/2026):
  * o chip escreve "?". Zero diria "nada a fazer", e seria mentira; sem chip, o operador
  * não saberia que a conta falhou. Quem monta a seção passa `badge: UNKNOWN_COUNT`.
@@ -91,8 +100,17 @@ export const COUNT_CHIP_INVERT_CLASSES = [
 export function countChipProps(
   count: number,
   color: CountChipColor = COUNT_CHIP_COLOR,
-): { color: CountChipColor; text: string; size: typeof COUNT_CHIP_SIZE; inset: false; ui: { base: string } } {
-  return { color, text: countChipText(count), size: COUNT_CHIP_SIZE, inset: false, ui: { base: COUNT_CHIP_INVERT_CLASSES } };
+  size: CountChipSize = COUNT_CHIP_SIZE,
+): { color: CountChipColor; text: string; size: CountChipSize; inset: false; ui: { base: string } } {
+  return { color, text: countChipText(count), size, inset: false, ui: { base: COUNT_CHIP_INVERT_CLASSES } };
+}
+
+/** As props do Chip no canto do ícone de app (a grade da Central). */
+export function appIconCountChipProps(
+  count: number,
+  color: CountChipColor = COUNT_CHIP_COLOR,
+): ReturnType<typeof countChipProps> {
+  return countChipProps(count, color, APP_ICON_CHIP_SIZE);
 }
 
 /** O chip da contagem desconhecida, no canto do ícone: o mesmo desenho, com "?". */

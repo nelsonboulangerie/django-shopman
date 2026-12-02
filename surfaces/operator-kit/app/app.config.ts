@@ -69,11 +69,15 @@ export default defineAppConfig({
     // PR #1539). O anel é `ring-bg` do Nuxt UI: tem a cor do fundo onde o chip
     // está e o descola do ícone (no rail dourado, o `--ui-bg` do escopo do rail).
     // O `4xl` numerado é exceção declarada: o `3xl` oficial não lê dois dígitos.
+    // O `5xl` é o do ícone de app da Central (80 px): 16 px ali sumia ao lado do ícone
+    // (dono, 01/12/2026: "desproporcional, precisa aumentar"), e 24 px com número de
+    // 14 px é a proporção do contador de um ícone de app no celular.
     chip: {
       slots: { base: "ring-2" },
       variants: {
         size: {
           "4xl": "h-4 min-w-4 px-1 text-[12px]/none",
+          "5xl": "h-6 min-w-6 px-1.5 text-sm/none font-semibold",
         },
       },
     },

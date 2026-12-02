@@ -984,3 +984,12 @@ def test_evidencia_da_nuvem_recusa_arvore_diferente_ou_sem_run(monkeypatch):
     assert local_ci.cloud_evidence("h1", "t1") is None
     _fake_gh(monkeypatch, "t1", {}, runs=False)
     assert local_ci.cloud_evidence("h1", "t1") is None
+
+
+def test_promotable_so_aceita_preflight_ou_full_verde():
+    assert local_ci.promotable({"status": "pass", "level": "preflight"})
+    assert local_ci.promotable({"status": "pass", "level": "full"})
+    # check-fast local da mesma árvore NÃO promove e não pode esconder a nuvem
+    assert not local_ci.promotable({"status": "pass", "level": "fast"})
+    assert not local_ci.promotable({"status": "fail", "level": "preflight"})
+    assert not local_ci.promotable(None)

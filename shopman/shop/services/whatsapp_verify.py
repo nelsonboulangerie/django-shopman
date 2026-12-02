@@ -114,7 +114,7 @@ def _access_deep_link(code: str, number: str) -> str:
 
 def start_access_link(
     *, cart_session_key: str = "", next_path: str = "", origin: str = "", origin_label: str = "",
-    from_phone: bool = True, return_via: str = "",
+    from_phone: bool = True,
 ) -> dict:
     """Guarda o contexto do site ({cart_session_key, next}) sob um código NB-XxXx
     (uso único, no cache) e devolve o deep link com o código pré-preenchido.
@@ -133,17 +133,15 @@ def start_access_link(
     if not number:
         raise WhatsAppVerifyUnavailable("WhatsApp da loja sem número configurado")
 
-    from shopman.shop.notification_copy import ACCESS_BUTTON_COPY
     from shopman.shop.services import access as access_service
 
     state: dict = {}
     # A sessão que apertou o botão (impressão digital, nunca a chave): a mensagem deixa a
     # liberação esperando por ela (``doorman.services.site_context.release_origin``).
     # - No CELULAR a mensagem que chega do WhatsApp dele já é a prova, e a aba entra assim
-    #   que a pessoa volta a ela (DEV-2026-112). No iPhone o botão da resposta abre o
-    #   navegador embutido do WhatsApp, que não é o Safari, o Chrome nem o app instalado:
-    #   a entrada nunca pode depender dele. ``return_via`` diz por onde a página do botão
-    #   devolve a pessoa ao navegador de onde ela veio.
+    #   que a pessoa volta a ela (DEV-2026-112). A resposta não tem botão de volta
+    #   (DEV-2026-123): no iPhone qualquer link dela abre o navegador embutido do WhatsApp,
+    #   e o caminho liso é o gesto de voltar ao Safari ou ao app.
     # - No COMPUTADOR o botão da resposta nomeia o navegador que libera, e só o toque nele
     #   o solta (decisão do dono, 23/10).
     if origin:
@@ -152,10 +150,8 @@ def start_access_link(
             state["origin_label"] = origin_label
     if from_phone:
         state["site_return"] = "phone"
-        # "phone": celular de navegador que nenhum endereço reabre; a página só diz para voltar.
-        state["return_via"] = return_via or "phone"
         return_mode = "same_device"
-        return_button = ACCESS_BUTTON_COPY["return_to_store"]
+        return_button = ""
     else:
         return_mode = "other_device"
         return_button = access_service.release_caption(origin_label)

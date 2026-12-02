@@ -18,6 +18,7 @@ ACTS: tuple[str, ...] = (
     "ask_hours",
     "ask_price",
     "ask_item",
+    "ask_info",
     "change_quantity",
     "choose_fulfillment",
     "choose_payment",
@@ -39,7 +40,9 @@ COURTESY_ACTS = frozenset({"greet", "thank"})
 ANSWER_ACTS = frozenset({"affirm", "deny", "ask_options"})
 # O cliente declara o que quer da casa: vira memória declarada (F10), e a resposta é cortesia.
 DECLARATION_ACTS = frozenset({"decline_offers", "accept_offers"})
-QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item"})
+# ``ask_info`` é a pergunta frequente ("tem estacionamento?", "aceitam pet?"): o leitor devolve o trecho
+# (``topic``), e a porta de conhecimento diz se a casa tem resposta aprovada para ele (``commerce_read.knowledge``).
+QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
                          "cancel_order"})
 # ``give_address`` não tem campo: quem lê marca só que a fala traz o endereço. O endereço se lê do texto

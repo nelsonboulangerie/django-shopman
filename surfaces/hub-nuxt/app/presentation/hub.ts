@@ -11,8 +11,9 @@ import {
   EXTERNAL_LINK_ATTRS,
   type CrossAppLinkAttrs,
 } from "../../../operator-kit/app/presentation/appLaunch";
+import type { OperatorSection } from "../../../operator-kit/app/presentation/appBar";
 import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
-import type { HubTileProjection } from "~/types/hub";
+import type { HubNeedItem, HubTileProjection } from "~/types/hub";
 import { formatClock } from "../../../operator-kit/app/presentation/clock";
 
 // Presentation pura da Central — sem estado, sem Nuxt; testável isolada.
@@ -250,23 +251,64 @@ export function tileAriaLabel(
 
 // ── Camada visual da suíte (prévia v4, `hub4.html`) ─────────────────────────
 
-/**
- * A única seção da Central na barra lateral do shell da suíte: "Início". Avisos e o menu
- * do operador moram no pé dela (no celular, na gaveta do ☰).
- */
-export const HUB_SECTIONS = [{ key: "home", label: "Início", icon: "lucide:house", to: "/" }];
+/** "Início": a seção da Central na barra lateral do shell da suíte. */
+export const HUB_HOME_SECTION: OperatorSection = { key: "home", label: "Início", icon: "lucide:house", to: "/" };
+
+/** A chave da seção "Precisa de você" (abre a lista; não é rota). */
+export const HUB_NEEDS_KEY = "needs";
 
 /**
- * A linha fina sob a saudação: "10h03 · Sábado, 3 de outubro". A hora é a do servidor
- * (`nowMs` já corrigido pelo `serverClockOffset`), mostrada no fuso do dispositivo (o da
- * loja). `timeZone` existe para o teste fixar o fuso.
+ * As seções da Central. No topo, "Início" e "Precisa de você" (dono, 01/12/2026: "o
+ * 'Precisa de você agora' poderia virar uma seção especial na barra lateral... mantém a
+ * home limpa"), com o número do que pede alguém no canto do ícone; no celular as duas
+ * vão para a barra de baixo. No pé da barra lateral, "Configurações" para quem entra no
+ * Admin (a projection manda `settings_url` só a ele): `/config` é da Central (ADR-052
+ * §7) e chega depois do go-live (#3798); até lá a entrada leva ao Admin ("mesmo que no
+ * momento linke com o Admin"). No celular ela fica na gaveta do ☰.
  */
-export function hubDateLine(nowMs: number, timeZone?: string): string {
-  if (!Number.isFinite(nowMs)) return "";
-  const date = new Date(nowMs);
-  const time = formatClock(date, timeZone);
-  const day = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone }).format(date);
-  return `${time} · ${day.charAt(0).toUpperCase()}${day.slice(1)}`;
+export function hubSections(input: { settingsUrl?: string | null; needsCount?: number } = {}): OperatorSection[] {
+  const count = Number.isFinite(input.needsCount) && (input.needsCount ?? 0) > 0 ? String(input.needsCount) : undefined;
+  const sections: OperatorSection[] = [
+    HUB_HOME_SECTION,
+    { key: HUB_NEEDS_KEY, label: "Precisa de você", icon: "lucide:list-todo", badge: count },
+  ];
+  const to = (input.settingsUrl || "").trim();
+  if (to) {
+    sections.push({ key: "settings", label: "Configurações", icon: "lucide:settings", to, where: "rail", foot: true });
+  }
+  return sections;
+}
+
+/** O rodapé da Central: o posto deste dispositivo (quando há) e a versão publicada. */
+export function hubFooterParts(input: { stationLabel?: string | null; version: string }): string[] {
+  return [(input.stationLabel || "").trim(), hubVersionLabel(input.version)].filter(Boolean);
+}
+
+function minutesText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+/**
+ * O tempo do item de "Precisa de você", na frase que a fila manda: "aceita sozinho em 4
+ * min", "retira às 15h", ou "espera há 12 min". `nowMs` é a hora do servidor.
+ */
+export function needTimeText(item: HubNeedItem, nowMs: number): string {
+  const label = (item.due_label || "").trim();
+  if (label && item.due_style === "clock" && item.due_clock) return `${label} ${formatClock(item.due_clock)}`;
+  const due = Date.parse(item.due_at || "");
+  if (label && item.due_style === "countdown" && Number.isFinite(due) && Number.isFinite(nowMs)) {
+    const left = Math.ceil((due - nowMs) / 60_000);
+    return left > 0 ? `${label} ${minutesText(left)}` : "passou do prazo";
+  }
+  const since = Date.parse(item.waiting_since || "");
+  if (Number.isFinite(since) && Number.isFinite(nowMs)) {
+    const waited = Math.max(1, Math.floor((nowMs - since) / 60_000));
+    return `espera há ${minutesText(waited)}`;
+  }
+  return "";
 }
 
 // ── Avisos neste dispositivo (dono, 04/11/2026: o rodapé saiu) ───────────────
