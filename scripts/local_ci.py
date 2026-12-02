@@ -516,8 +516,9 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
             # Plano novo sem índice, link morto, ADR fora do padrão: reprovam no
             # `quality` e custam segundos aqui (25/11: o plano desta frente).
             steps.append(Step(
-                "governança documental (ADR, links, índice de planos)",
-                f"{q(str(py))} scripts/check_adr_governance.py && {q(str(py))} scripts/check_docs_governance.py",
+                "governança documental (ADR, links, índice de planos, dado de negócio)",
+                f"{q(str(py))} scripts/check_adr_governance.py && {q(str(py))} scripts/check_docs_governance.py"
+                f" && {q(str(py))} scripts/check_business_data_in_docs.py",
                 origin="runtime-gate.yml#quality",
             ))
         if touched:

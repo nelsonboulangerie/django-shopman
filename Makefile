@@ -639,10 +639,11 @@ adr-governance: ## Gate: número, status e índice canônicos das ADRs
 	@echo "── ADR governance ──"
 	$(PYTHON) scripts/check_adr_governance.py
 
-docs-governance: ## Gate: links vivos, teto histórico e índice completo de planos
+docs-governance: ## Gate: links vivos, teto histórico, índice completo de planos e dado de negócio fora de docs
 	@echo "── Documentation governance ──"
 	$(PYTHON) scripts/check_docs_governance.py
 	PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $(PYTHON) -m pytest -p no:django scripts/tests/test_check_docs_governance.py -q
+	$(PYTHON) scripts/check_business_data_in_docs.py
 
 orchestrator-governance: ## Gate: inventário físico e unidades semânticas do orquestrador
 	$(PYTHON) scripts/check_orchestrator_units.py
