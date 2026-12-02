@@ -129,7 +129,7 @@ const badge = computed(() => {
         class="absolute z-10 flex justify-center"
         :class="framed ? 'shop-photo-control-top-sm' : 'inset-x-0 top-3'"
       >
-        <UiBadge class="max-w-full border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Indisponível</UiBadge>
+        <UiBadge class="max-w-full border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Não disponível agora</UiBadge>
       </div>
       <!-- Notificável: pill "Me avise"/"Anotado" ocupa TODA a largura da foto (centrado),
            no rodapé — sem extravasar. -->

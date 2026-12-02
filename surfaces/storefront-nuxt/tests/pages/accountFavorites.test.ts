@@ -25,7 +25,7 @@ function item (overrides: Partial<CatalogItemProjection> = {}): CatalogItemProje
     quote: { qty: '1', listing_ref: 'web', list_unit_price_q: 1800, list_line_total_q: 1800, final_unit_price_q: 1800, final_line_total_q: 1800, adjustments: [] },
     unit_weight_label: null,
     availability: 'unavailable',
-    availability_label: 'Indisponível',
+    availability_label: 'Não disponível agora',
     can_add_to_cart: false,
     dietary_info: [],
     is_new: false,
@@ -85,7 +85,7 @@ describe('conta/favoritos — a pílula do aviso', () => {
   it('mostra "Me avise" no esgotado notificável sem aviso', async () => {
     const page = await openFavorites([item()])
 
-    expect(page.text()).toContain('Indisponível')
+    expect(page.text()).toContain('Não disponível agora')
     expect(pill(page).exists()).toBe(true)
     expect(pill(page).text()).toContain('Me avise')
     expect(page.text()).not.toContain('Anotado')
@@ -101,7 +101,7 @@ describe('conta/favoritos — a pílula do aviso', () => {
   it('não oferece sino para o item pausado', async () => {
     const page = await openFavorites([item({ is_paused: true, is_notifiable: false })])
 
-    expect(page.text()).toContain('Indisponível')
+    expect(page.text()).toContain('Não disponível agora')
     expect(page.text()).not.toContain('Me avise')
     expect(page.text()).not.toContain('Anotado')
   })

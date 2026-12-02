@@ -80,7 +80,7 @@ describe('o dia do pedido na direção E2 (OC-33 B1, variante B)', () => {
     expect(menuDayItemBadge(bySku.get('PAO-CONTRATO')!)).toBe('')
     expect(menuDayItemBadge(bySku.get('SONHO-CONTRATO')!)).toBe('A partir das 12h')
     expect(menuDayItemBadge(bySku.get('BOLO-CONTRATO')!)).toBe('')
-    expect(bySku.get('BOLO-CONTRATO')!.availability_label).toBe('Indisponível')
+    expect(bySku.get('BOLO-CONTRATO')!.availability_label).toBe('Não disponível agora')
   })
 
   it('a sacola datada: o PEDIDO diz "pronto" uma vez; a linha do PRODUTO só a hora que difere', () => {

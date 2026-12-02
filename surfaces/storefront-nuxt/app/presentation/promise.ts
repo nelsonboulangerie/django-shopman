@@ -63,7 +63,7 @@ export function productPromiseLine (promise: ReadyPromise | null | undefined): s
 }
 
 export type PickupStoreLines = {
-  // "Disponível hoje na Nelson Boulangerie" | "Indisponível hoje na Nelson Boulangerie"
+  // "Disponível hoje na Nelson Boulangerie" | "Não disponível hoje na Nelson Boulangerie"
   availability: string
   availableToday: boolean
 }
@@ -75,7 +75,7 @@ export type PickupStoreLines = {
  * abre os detalhes da loja, e com um endereço só ele era ruído (dono,
  * 24/11/2026): a linha fica curta, sem endereço. Só com promessa: sem ela a
  * tela não afirma nem "hoje" nem "indisponível". Disponível hoje = a promessa é
- * de hoje; a encomenda para outro dia é "Indisponível hoje", e a linha da
+ * de hoje; a encomenda para outro dia é "Não disponível hoje", e a linha da
  * promessa logo acima diz quando fica disponível.
  */
 export function pickupStoreLines (
@@ -85,7 +85,7 @@ export function pickupStoreLines (
   if (!promise || !store?.name) return null
   const availableToday = promiseIsToday(promise)
   return {
-    availability: `${availableToday ? 'Disponível' : 'Indisponível'} hoje na ${store.name}`,
+    availability: `${availableToday ? 'Disponível' : 'Não disponível'} hoje na ${store.name}`,
     availableToday
   }
 }

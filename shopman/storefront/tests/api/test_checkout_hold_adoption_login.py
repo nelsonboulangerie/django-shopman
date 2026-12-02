@@ -5,7 +5,7 @@ com fornada planejada para HOJE (holds planejados, ``expires_at=None``), faz
 login via access link, faz checkout com data de HOJE e envia. O envio falhou:
 
     stock.hold: create_hold failed sku=BAGUETE qty=2.000 code=INSUFFICIENT_AVAILABLE
-    → "BAGUETE ficou indisponível antes de concluirmos a sua reserva."
+    → "BAGUETE não está disponível agora, e a reserva não foi concluída."
 
 Estes testes fixam a invariante: o pedido ADOTA os holds da sacola (os mesmos
 hold ids, sem ``create_hold`` novo) através de TODOS os caminhos de login.

@@ -202,7 +202,7 @@ class TestPromiseSentence:
         at = datetime(2026, 11, 17, 10, 0, tzinfo=SP)
         grids = {TUESDAY: _half_hours(time(10, 30), time(18))}
 
-        # indisponível ou pausado: o selo "Indisponível" já fala
+        # indisponível ou pausado: o selo "Não disponível agora" já fala
         assert promise_for("FENDU", _facts(at=at, grids=grids), orderable=False) is None
         # prontidão que não pôde ser apurada: o checkout recusa todo horário
         assert promise_for("X", _facts(at=at, grids=grids, readiness_unavailable=True), orderable=True) is None

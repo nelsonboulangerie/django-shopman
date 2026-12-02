@@ -804,8 +804,8 @@ def _badge_for(result: dict) -> tuple[str, str]:
     """Derive Portuguese badge text and CSS class from an availability result.
 
     Vocabulário canônico (AVAILABILITY-PLAN §2): qualquer estado que não seja
-    "pode pedir agora" vira "Indisponível" — um único rótulo.
+    "pode pedir agora" vira "Não disponível agora", sem motivo (dono, 02/12/2026).
     """
     if result["ok"]:
         return "Disponível", "badge-available"
-    return "Indisponível", "badge-unavailable"
+    return "Não disponível agora", "badge-unavailable"

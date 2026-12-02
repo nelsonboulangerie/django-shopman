@@ -88,11 +88,11 @@ const storeLines = computed(() => pickupStoreLines(promise.value, product.value?
 const addLabel = computed(() => promiseAddLabel(promise.value))
 const inCartWhen = computed(() => inCartWhenLine(currentQty.value, promise.value))
 // O cliente lê o ESTADO, nunca o motivo: esgotado, pausado pela casa ou fora do
-// canal chegam à tela como o mesmo "Indisponível". O porquê é assunto da casa
+// canal chegam à tela como o mesmo "Não disponível agora" (dono, 02/12/2026). O porquê é assunto da casa
 // (AVAILABILITY-PLAN §2) e vive nas superfícies de operador.
 const unavailableReason = computed(() => {
   if (!product.value || product.value.can_add_to_cart) return ''
-  return product.value.availability_label || 'Não está no cardápio de hoje.'
+  return product.value.availability_label || 'Não está disponível agora.'
 })
 // Nem comprar nem avisar: o botão "Indisponível" é um botão morto, e a palavra já está
 // na etiqueta da foto. No lugar dele, uma saída de verdade — a seção de onde o item veio.
@@ -270,7 +270,7 @@ useHead({
                     <!-- Indisponível: etiqueta de VIDRO translúcida em tokens da marca (cream +
                          marrom), harmonizando com a sépia, consistente com os cards. -->
                     <div v-if="product.availability === 'unavailable'" class="absolute bottom-3 left-3 z-10">
-                      <UiBadge class="border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Indisponível</UiBadge>
+                      <UiBadge class="border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Não disponível agora</UiBadge>
                     </div>
                   </UiAspectRatio>
                   <template v-if="carouselImages.length">

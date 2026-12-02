@@ -194,11 +194,11 @@ useHead({
             <UiEmptyHeader>
               <UiEmptyTitle>Nada disponível nesta coleção agora</UiEmptyTitle>
               <UiEmptyDescription>
-                {{ hiddenUnavailable === 1 ? '1 item indisponível está escondido.' : `${hiddenUnavailable} itens indisponíveis estão escondidos.` }}
+                {{ hiddenUnavailable === 1 ? '1 item que não está disponível agora está escondido.' : `${hiddenUnavailable} itens que não estão disponíveis agora estão escondidos.` }}
               </UiEmptyDescription>
             </UiEmptyHeader>
             <div class="flex justify-center">
-              <UiButton @click="setAvailableOnly(false)">Mostrar indisponíveis</UiButton>
+              <UiButton @click="setAvailableOnly(false)">Mostrar esses itens</UiButton>
             </div>
           </UiEmpty>
 

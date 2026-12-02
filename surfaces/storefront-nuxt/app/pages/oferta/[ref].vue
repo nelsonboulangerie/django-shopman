@@ -189,7 +189,7 @@ useSeoMeta({ title: 'Sua oferta', robots: 'noindex, nofollow' })
                 :subscribed="item.is_notify_subscribed"
                 compact
               />
-              <span v-else class="shrink-0 shop-meta">Indisponível</span>
+              <span v-else class="shrink-0 shop-meta">Não disponível agora</span>
             </li>
           </ul>
           <UiButton size="lg" class="mt-4 w-full justify-center" to="/sacola">

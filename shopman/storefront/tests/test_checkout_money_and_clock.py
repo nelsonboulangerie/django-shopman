@@ -191,14 +191,14 @@ class TestStockRefusal:
         Product.objects.create(sku="TABAT", name="Tabatière", base_price_q=600, is_published=True, is_sellable=True)
         exc = OrderingValidationError(
             code="insufficient_supply",
-            message="Tabatière ficou indisponível antes de concluirmos a sua reserva. Ajuste o carrinho e tente novamente, por favor.",
+            message="Tabatière não está disponível agora, e a reserva não foi concluída. Ajuste o carrinho e tente novamente, por favor.",
             context={"sku": "TABAT", "component_sku": "TABAT", "requested_qty": "2", "error_code": "INSUFFICIENT_AVAILABLE"},
         )
 
         payload = _stock_refusal_payload(exc)
 
         assert payload["error_code"] == "insufficient_supply"
-        assert payload["detail"] == "Tabatière ficou indisponível antes de concluirmos o seu pedido."
+        assert payload["detail"] == "Tabatière não está disponível agora, e o pedido não foi concluído."
         assert payload["field"] == "checkout"
         assert payload["errors"] == {"checkout": payload["detail"]}
         assert payload["context"] == {"sku": "TABAT", "name": "Tabatière", "requested_qty": "2", "is_paused": False}

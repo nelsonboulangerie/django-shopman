@@ -1399,7 +1399,7 @@ def _insufficient_supply_error(item: dict, comp_sku: str, qty, error_code):
     return ValidationError(
         code=PromiseReasonCode.INSUFFICIENT_SUPPLY.value,
         message=(
-            f"{display} ficou indisponível antes de concluirmos a sua reserva. "
+            f"{display} não está disponível agora, e a reserva não foi concluída. "
             "Ajuste o carrinho e tente novamente, por favor."
         ),
         context={

@@ -397,7 +397,7 @@ def resolve_selection(product, selection) -> list[dict]:
         refs.append(option.ref)
         if not option.available:
             raise OptionSelectionError(
-                "option_unavailable", f"{option.label} está indisponível.", group=group.ref,
+                "option_unavailable", f"{option.label} não está disponível agora.", group=group.ref,
             )
 
     resolved: list[dict] = []

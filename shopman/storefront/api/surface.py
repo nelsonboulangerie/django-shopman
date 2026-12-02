@@ -120,14 +120,14 @@ def _cart_payload_after_mutation(request) -> dict:
 
 def _stock_reason(exc) -> str:
     # O cliente lê o estado, nunca o motivo: esgotado, pausado pela casa e fora do
-    # canal saem como o mesmo "indisponível" (AVAILABILITY-PLAN §2). Encomenda é
+    # canal saem como o mesmo "não está disponível agora" (AVAILABILITY-PLAN §2; dono, 02/12/2026). Encomenda é
     # exceção porque não é indisponibilidade — é oferta com data.
     if getattr(exc, "is_planned", False):
         return "Disponível por encomenda, com limite para esta data."
     available_qty = getattr(exc, "available_qty", None)
     if available_qty is not None and available_qty > 0:
         return f"Estoque disponível agora: {_unit_count_label(available_qty)}."
-    return "Item indisponível no momento."
+    return "Não está disponível agora."
 
 
 def _date_mismatch_payload(exc, *, product=None) -> dict:
@@ -315,7 +315,7 @@ def _stock_error_payload(exc, *, product=None, request=None, name: str = "") -> 
         # deduz o motivo que a casa não conta.
         "shortage_title": (
             resolve_copy("KINTSUGI_SHORTAGE_GENERIC", moment="*", audience="*").title
-            or "Ficou indisponível enquanto você escolhia."
+            or "Não está disponível agora."
         ),
         "substitutes_intro": (
             resolve_copy("KINTSUGI_SHORTAGE_SUBSTITUTES_INTRO", moment="*", audience="*").message
@@ -408,7 +408,7 @@ def _skipped_reorder_items(skipped: list[str]) -> list[dict]:
     return [
         {
             "name": name,
-            "reason": "Indisponível para recompra agora.",
+            "reason": "Não está disponível agora.",
         }
         for name in skipped
     ]

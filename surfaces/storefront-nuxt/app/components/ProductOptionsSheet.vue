@@ -133,7 +133,7 @@ async function submit () {
               :class="isOptionSelected(selection, group.ref, option.ref) ? 'text-primary' : 'text-muted-foreground'"
             />
             <span class="min-w-0 flex-1 shop-body">{{ option.label }}</span>
-            <span v-if="!option.available" class="shrink-0 shop-meta" data-product-option-unavailable>Indisponível</span>
+            <span v-if="!option.available" class="shrink-0 shop-meta" data-product-option-unavailable>Não disponível agora</span>
             <span v-else-if="option.price_q > 0" class="shrink-0 shop-meta tabular-nums text-foreground">{{ optionPriceLabel(option.price_q) }}</span>
           </UiButton>
         </div>

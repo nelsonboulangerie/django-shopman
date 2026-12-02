@@ -50,7 +50,7 @@ const title = computed(() => {
   if (atLineCeiling.value) return 'Não dá para levar mais'
   if (isPlanned.value && cartIssue.value?.planned_offer_title) return cartIssue.value.planned_offer_title
   if (hasAvailable.value) return 'Ajuste a quantidade'
-  return cartIssue.value?.shortage_title || 'Ficou indisponível enquanto você escolhia.'
+  return cartIssue.value?.shortage_title || 'Não está disponível agora.'
 })
 // A frase segue o que a tela DE FATO tem. Sem saldo e sem substituto, "Veja boas
 // alternativas" mandava ver um bloco que não é renderizado — placa apontando para a
@@ -66,11 +66,11 @@ const description = computed(() => {
   // O título já diz quando; a frase do Admin é opcional, e vazia não puxa outra.
   if (isPlanned.value && cartIssue.value?.planned_offer_title) return cartIssue.value.planned_offer_message || ''
   if (hasAvailable.value) return `Agora temos ${formatCount(availableQty.value!, 'unidade', 'unidades')} de ${itemName.value}.`
-  // O título já disse que ficou indisponível: a descrição leva direto à lista, sem
+  // O título já disse que não está disponível agora: a descrição leva direto à lista, sem
   // repetir a palavra, e a lista dispensa o rótulo de cima (#2907).
   if (substitutes.value.length) return substitutesIntro.value
-  if (isNotifiable.value) return `${itemName.value} acabou agora. Dá para avisarmos você quando voltar.`
-  return `${itemName.value} acabou agora, e não temos substituto para oferecer hoje.`
+  if (isNotifiable.value) return `Dá para avisarmos você quando ${itemName.value} voltar.`
+  return `Nenhuma opção parecida com ${itemName.value} está disponível agora.`
 })
 // Linha que já existe: o número é o TOTAL que ela passa a ter, e o rótulo diz
 // isso. "Reservar 4" com 2 já na sacola leria como mais quatro.

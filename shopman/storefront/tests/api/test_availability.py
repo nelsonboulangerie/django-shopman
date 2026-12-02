@@ -128,10 +128,10 @@ class TestAvailabilityView:
         assert resp.status_code == 200
         data = resp.json()
         assert data["ok"] is False
-        # AVAILABILITY-PLAN §2: um único rótulo "Indisponível" para qualquer
+        # AVAILABILITY-PLAN §2: um único rótulo "Não disponível agora" para qualquer
         # estado não-orderável (esgotado, pausado, fora do canal).
         assert data["badge_class"] == "badge-unavailable"
-        assert data["badge_text"] == "Indisponível"
+        assert data["badge_text"] == "Não disponível agora"
 
     def test_not_in_listing(self, client, product):
         with patch("shopman.storefront.api.availability.avail_service.check", return_value=NOT_IN_LISTING_RESULT):
@@ -140,7 +140,7 @@ class TestAvailabilityView:
         data = resp.json()
         assert data["ok"] is False
         assert data["badge_class"] == "badge-unavailable"
-        assert data["badge_text"] == "Indisponível"
+        assert data["badge_text"] == "Não disponível agora"
 
     def test_cache_prevents_double_call(self, client, product):
         with patch("shopman.storefront.api.availability.avail_service.check", return_value=AVAILABLE_RESULT) as mock_check:

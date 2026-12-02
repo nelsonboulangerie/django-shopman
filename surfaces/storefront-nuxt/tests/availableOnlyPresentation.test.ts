@@ -43,7 +43,7 @@ function section (ref: string, items: CatalogItemProjection[]): CatalogSection {
 }
 
 const pao = item({ sku: 'PAO', name: 'Pão' })
-const croissant = item({ sku: 'CROIS', name: 'Croissant', availability: 'unavailable', availability_label: 'Indisponível' })
+const croissant = item({ sku: 'CROIS', name: 'Croissant', availability: 'unavailable', availability_label: 'Não disponível agora' })
 const brioche = item({ sku: 'BRIO', name: 'Brioche', availability: 'low_stock' })
 const encomenda = item({ sku: 'BOLO', name: 'Bolo', availability: 'planned_ok' })
 
@@ -86,8 +86,8 @@ describe('mostrar só disponíveis', () => {
   it('o zero se explica e a palavra é só "indisponível"', () => {
     expect(availableOnlyHint(false, 3)).toBe('Esconde o que não dá para pedir agora.')
     expect(availableOnlyHint(true, 0)).toBe('Tudo o que está no cardápio pode ser pedido agora.')
-    expect(availableOnlyHint(true, 1)).toBe('1 item indisponível escondido.')
-    expect(availableOnlyHint(true, 4)).toBe('4 itens indisponíveis escondidos.')
+    expect(availableOnlyHint(true, 1)).toBe('1 item que não está disponível agora está escondido.')
+    expect(availableOnlyHint(true, 4)).toBe('4 itens que não estão disponíveis agora estão escondidos.')
     for (const hint of [availableOnlyHint(true, 2), availableOnlyHint(false, 2)]) {
       expect(hint).not.toMatch(/esgot|pausad/i)
     }

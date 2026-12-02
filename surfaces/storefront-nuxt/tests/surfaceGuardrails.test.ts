@@ -1603,7 +1603,7 @@ describe('environment ribbon', () => {
 })
 
 // A loja do CLIENTE não conta por que o item sumiu. Esgotado, pausado pela casa
-// ou fora do canal chegam à tela como o mesmo "Indisponível" (AVAILABILITY-PLAN
+// ou fora do canal chegam à tela como o mesmo "Não disponível agora" (AVAILABILITY-PLAN
 // §2, tabela de estados: "um único texto"). O WP-2 furou a regra em 17/06 com o
 // selo "Pausado" e a frase "A loja pausou este item temporariamente"; este teste
 // existe para que a próxima tentativa falhe aqui, e não na PDP em produção.
@@ -1696,7 +1696,7 @@ describe('customer surface never names the reason behind unavailability', () => 
     expect(pdp).not.toContain('is_paused')
     // O estado é dito UMA vez, na etiqueta sobre a foto: o botão morto com a mesma
     // palavra saiu, e no lugar dele entrou o caminho para itens parecidos.
-    expect((pdp.match(/'Adicionar' : 'Indisponível'/g) || [])).toHaveLength(0)
+    expect((pdp.match(/'Adicionar' : 'Não disponível agora'/g) || [])).toHaveLength(0)
     expect((pdp.match(/Ver itens parecidos/g) || [])).toHaveLength(2)
   })
 
@@ -1715,13 +1715,13 @@ describe('surface claims stay inside what the projection actually says', () => {
   it('never invites "Adicionar" on a card the contract says is not addable', () => {
     // `can_add_to_cart` falso só ocorre com `availability === 'unavailable'`
     // (presentation/catalog.py). O card mostrava o botão cinza escrito
-    // "Adicionar" ao lado do próprio selo "Indisponível" — convite e recusa na
+    // "Adicionar" ao lado do próprio selo "Não disponível agora" — convite e recusa na
     // mesma peça. A PDP já fazia certo; só o tile mentia.
     const tile = read('app/components/ProductTile.vue')
 
     // O rótulo do addable vem da promessa ("Adicionar" ou "Encomendar para
-    // amanhã", WP-L02); o não addable segue "Indisponível".
-    expect(tile).toContain("item.can_add_to_cart ? promiseAddLabel(item.promise) : 'Indisponível'")
+    // amanhã", WP-L02); o não addable segue "Não disponível agora".
+    expect(tile).toContain("item.can_add_to_cart ? promiseAddLabel(item.promise) : 'Não disponível agora'")
     expect(tile).not.toContain('is_paused')
   })
 
@@ -1768,7 +1768,7 @@ describe('surface claims stay inside what the projection actually says', () => {
   it('offers the notify bell on a bag line that fell to a real stockout', () => {
     // A linha caída mostrava foto em sépia, aviso vermelho e stepper travado —
     // e a única saída era a lixeira. O sino só entra na falta honesta: pausado
-    // segue vendo o mesmo "Indisponível", sem promessa de volta.
+    // segue vendo o mesmo "Não disponível agora", sem promessa de volta.
     const bag = read('app/pages/sacola.vue')
 
     expect(bag).toContain('<StockNotifyButton')

@@ -36,7 +36,7 @@ describe('SubstituteSheet', () => {
 
   it('stays closed when there is no cart issue', async () => {
     await mountSuspended(SubstituteSheet)
-    expect(document.body.textContent).not.toContain('Ficou indisponível enquanto você escolhia.')
+    expect(document.body.textContent).not.toContain('Não está disponível agora.')
   })
 
   it('surfaces the out-of-stock copy and the substitute when an issue is present', async () => {
@@ -44,17 +44,17 @@ describe('SubstituteSheet', () => {
     await mountSuspended(SubstituteSheet)
     await nextTick()
     const body = document.body.textContent || ''
-    expect(body).toContain('Ficou indisponível enquanto você escolhia.')
+    expect(body).toContain('Não está disponível agora.')
     expect(body).toContain('Pão')
   })
 
-  it('sem nada para levar, diz "indisponível" uma vez só e a frase leva direto à lista (#2907)', async () => {
+  it('sem nada para levar, diz "não está disponível agora" uma vez só e a frase leva direto à lista (#2907)', async () => {
     await setIssue({ ...OUT_OF_STOCK, substitutes_intro: 'Que tal um destes no lugar de Croissant?' })
     await mountSuspended(SubstituteSheet)
     await nextTick()
     const sheet = document.querySelector('[data-substitute-sheet]')!
     const text = sheet.textContent || ''
-    expect(text.match(/indisponível/gi)).toHaveLength(1)
+    expect(text.match(/não está disponível agora/gi)).toHaveLength(1)
     expect(text).toContain('Que tal um destes no lugar de Croissant?')
     expect(text).not.toContain('Veja boas alternativas')
     expect(text).not.toContain('Ou troque por:')

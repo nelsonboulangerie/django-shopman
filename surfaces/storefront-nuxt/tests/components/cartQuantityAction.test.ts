@@ -143,7 +143,7 @@ describe('CartQuantityAction', () => {
   })
 
   // O HTML do servidor é o que o cliente vê antes do app. Produto disponível nunca
-  // pode sair dali `disabled` (cara de "Indisponível", toque morto).
+  // pode sair dali `disabled` (cara de "Não disponível agora", toque morto).
   it('server-renders an available product as an active, early-tap-ready button', async () => {
     const nuxtApp = useNuxtApp()
     async function serverHtml (props: Record<string, unknown>) {
@@ -157,7 +157,7 @@ describe('CartQuantityAction', () => {
     expect(available).toContain('data-early-tap="cart-add:CROISSANT:1"')
     expect(available).not.toMatch(/<button[^>]*\sdisabled(?=[\s>=])/)
 
-    const unavailable = await serverHtml({ meta, qty: 0, disabled: true, addLabel: 'Indisponível' })
+    const unavailable = await serverHtml({ meta, qty: 0, disabled: true, addLabel: 'Não disponível agora' })
     expect(unavailable).toMatch(/<button[^>]*\sdisabled(?=[\s>=])/)
     expect(unavailable).not.toContain('data-early-tap')
   })
