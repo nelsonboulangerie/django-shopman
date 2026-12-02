@@ -58,6 +58,12 @@ const props = defineProps<{
    */
   home?: boolean;
   /**
+   * A barra lateral nasce compacta (só ícones) para quem ainda não escolheu (a Central,
+   * dono 01/12/2026: "a não ser que o usuário deixe-a diferente"). A escolha de cada um
+   * continua no cookie do Nuxt UI (`<storage-key>-sidebar-suite`) e vence o padrão.
+   */
+  defaultCollapsed?: boolean;
+  /**
    * Liga o trocador (modelo de navegação, 31/10/2026): todas as seções do app, com a
    * forma de cada uma. Sem ele, o shell segue com ☰ e a barra de baixo de sempre.
    */
@@ -188,7 +194,13 @@ const appLabel = (
 // A régua da suíte (`useScreen`): mesa até a hidratação terminar, a largura real depois.
 const screen = useScreen();
 const isDesktop = computed(() => !screen.belowLg.value);
-const collapsed = ref(false);
+// O valor inicial do modelo é o padrão que o `useResizable` do Nuxt UI grava; a escolha
+// gravada, lida aqui, vence (o Nuxt UI só a reaplica quando ela é `true`).
+const savedRail = useCookie<{ collapsed?: boolean } | null>(`${props.storageKey}-sidebar-suite`, {
+  default: () => null,
+  readonly: true,
+});
+const collapsed = ref(savedRail.value?.collapsed ?? Boolean(props.defaultCollapsed));
 const hidden = useCookie<boolean>(`${props.storageKey}-rail-hidden`, {
   default: () => false,
   sameSite: "lax",

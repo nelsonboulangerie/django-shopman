@@ -125,8 +125,9 @@ class HubQueueCollection:
     """O resultado da coleta: a projeção da fila, a linha de estado de cada app e a fila
     inteira, ordenada por urgência.
 
-    ``items`` é interno (não viaja no JSON da Central): é dele que sai ``total_count``, e é
-    o que os testes leem para travar a ordem e a permissão por item.
+    ``items`` é a lista de "Precisa de você" da barra lateral da Central (dono, 01/12/2026:
+    "poderia virar uma seção especial na barra lateral... mantém a home limpa"). Na home
+    continua só o número no ícone de cada app.
     """
 
     queue: HubQueueProjection
@@ -619,16 +620,25 @@ def _alerts(user, urls: dict[str, str], labels: dict[str, str], now: datetime, o
 # leitura que o app de destino faz. Fonte que não existe não vira número.
 
 
-def _pos_cash(user, base: str, label: str, now: datetime, out: _Collected) -> None:
-    """PDV: a gaveta está aberta? (``cashman.Shift`` aberto; nunca valor, o fechamento é às cegas)."""
+def cash_desk_line() -> tuple[str, bool]:
+    """A gaveta está aberta? ("Caixa aberto", ``True``) ou ("Caixa fechado", ``False``).
+
+    ``cashman.Shift`` aberto; nunca valor, o fechamento é às cegas. É a mesma leitura no
+    bloco do PDV e na faixa "Hoje" da Central.
+    """
     from django.apps import apps
 
     Shift = apps.get_model("cashman", "Shift")
     open_shifts = Shift.objects.filter(status=Shift.Status.OPEN).count()
     if open_shifts:
-        status = HubAppStatusProjection(positive="Caixa aberto" if open_shifts == 1 else f"{open_shifts} caixas abertos")
-    else:
-        status = HubAppStatusProjection(summary="Caixa fechado")
+        return ("Caixa aberto" if open_shifts == 1 else f"{open_shifts} caixas abertos"), True
+    return "Caixa fechado", False
+
+
+def _pos_cash(user, base: str, label: str, now: datetime, out: _Collected) -> None:
+    """PDV: a gaveta está aberta?"""
+    text, is_open = cash_desk_line()
+    status = HubAppStatusProjection(positive=text) if is_open else HubAppStatusProjection(summary=text)
     # O caixa vem antes das encomendas na linha do bloco.
     current = out.statuses.get("pos")
     out.statuses["pos"] = status if current is None else _merge_status(status, current)

@@ -537,6 +537,7 @@ os botões, abas e recortes usavam ("Todos 7", "Entrega 3", "Atrasados").
 | --- | --- | --- |
 | item da barra lateral aberta, botão, aba, recorte (`UiFilterChip`), valor do `FilterBar`, "Filtros" da barra do topo, contagem ao lado de um título | no fluxo: ponta direita da linha, centro vertical | `<OperatorCountChip :count="n" />` (na aba: slot `#trailing` do `NuxtTabs`; no menu: `#item-trailing` do `NuxtNavigationMenu`) |
 | barra lateral compactada, barra inferior do celular | canto superior direito do ícone (`inset: false`) | `chip: countChipProps(n)` no item do `NuxtNavigationMenu` (a barra lateral usa `railSignalChip`, que é o mesmo) |
+| ícone de app (a grade da Central, 80 px) | canto superior direito do ícone (`inset: false`) | `<NuxtChip v-bind="appIconCountChipProps(n)" position="top-right">`: o `5xl` do kit, 24 px com número de 14 px (dono, 01/12/2026: o de 16 px ficava desproporcional no ícone grande) |
 
 - **Desenho**: o `NuxtChip` canônico, círculo preenchido de 16 px (`4xl` do kit), número
   de 12 px. Vira pílula só quando o número não cabe ("99+"), com as pontas inteiramente

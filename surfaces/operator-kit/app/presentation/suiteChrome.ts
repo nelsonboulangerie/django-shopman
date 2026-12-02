@@ -13,6 +13,7 @@ import {
   UNKNOWN_COUNT,
   unknownCountChipProps,
   type CountChipColor,
+  type CountChipSize,
 } from "./countChip";
 
 /**
@@ -83,7 +84,7 @@ export function sectionRailSignal(section: OperatorSection): RailSignal | undefi
  * (`countChipProps`: `4xl`, `inset: false`, "99+" acima de 99). Na barra aberta, o
  * mesmo chip vai no fluxo, por `OperatorCountChip`.
  */
-export function railSignalChip(signal: RailSignal): { color: RailSignalColor; text?: string; size?: "4xl"; inset?: boolean; ui: { base: string } } {
+export function railSignalChip(signal: RailSignal): { color: RailSignalColor; text?: string; size?: CountChipSize; inset?: boolean; ui: { base: string } } {
   if (signal.unknown) return unknownCountChipProps(signal.color);
   if (signal.count === undefined) return countChipDotProps(signal.color);
   return countChipProps(signal.count, signal.color);

@@ -96,6 +96,24 @@ existe sem número. Travas: `shopman/backstage/tests/test_hub_queue.py`
 (`test_o_numero_do_icone_conta_so_o_que_espera_um_gesto_de_quem_opera`) e
 `surfaces/hub-nuxt/tests/hubAppIndicator.test.ts`.
 
+**O resto da Central (dono, 01/12/2026, opção B da prévia):**
+
+- `needs`: os itens de "Precisa de você", a seção da barra lateral (no celular, a barra de
+  baixo), na ordem de urgência de `collect_hub_queue`. São os mesmos itens que somam o
+  `queue.total_count`; a home continua só com o número de cada ícone.
+- `today`: a faixa "Hoje", uma lista de `{key, text, tone}` (`store`, `cash`, `next_day`;
+  `tone` `positive` leva o ponto verde). Loja e próximo dia saem do calendário vivo
+  (`business_calendar`); o caixa, da mesma leitura do bloco do PDV (`cash_desk_line`), só
+  para quem opera o PDV. Nunca valor em reais. Fonte que falha some da faixa.
+  `next_day` só aparece quando o próximo dia foge do normal (fechado pelo calendário,
+  horário especial, fechamento cadastrado nos próximos dias); o padrão não se anuncia.
+- `settings_url`: onde abre "Configurações" no pé da barra lateral. O Admin até o
+  `/config` (ADR-052 §7, #3798), só para quem tem ficha de modelo no Admin; vazio, a
+  entrada não aparece.
+
+Travas: `test_api_hub_surface.py` e `test_hub_queue.py`
+(`test_a_fila_vai_inteira_para_precisa_de_voce_e_a_home_so_conta`).
+
 ### PDV: o lastro da encomenda (WP-E2, D-041)
 
 A encomenda de outro dia promete o que o lote planejado PARA a data cobre. Duas chaves,

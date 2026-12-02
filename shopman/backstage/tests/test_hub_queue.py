@@ -7,10 +7,11 @@ O que se trava aqui:
 - permissão é por item: quem não pode agir no app não vê o item dele, nem o anúncio quem
   só vê o Marketing sem poder aprovar;
 - app sem URL configurada não gera item (nunca gesto para link morto);
-- a fila inteira vira só ``total_count`` no JSON (os itens vão na linha de cada app);
+- a fila vira ``total_count`` no ``queue`` e a lista em ``needs`` (a seção "Precisa de
+  você" da barra lateral, dono 01/12/2026); a home segue só com o número de cada app;
 - uma fonte que quebra não derruba a Central;
 - a linha de estado de cada bloco concorda com a fila;
-- nenhum item viaja no JSON da Central: a linha do app é um número só (#2134, #2362).
+- a linha do app na home é um número só (#2134, #2362).
 """
 
 from __future__ import annotations
@@ -379,17 +380,20 @@ def test_aviso_de_pedido_nao_chega_a_quem_so_opera_a_producao(client):
 
 
 @override_settings(SHOPMAN_SURFACE_URLS=SURFACE_URLS)
-def test_a_fila_inteira_vira_so_a_contagem_no_json(client):
-    """A Central não lista a fila (dono, 09/10/2026: "Precisa de você" saiu): o JSON leva
-    só quantas pendências há, e a linha de cada app não leva item (#2362)."""
+def test_a_fila_vai_inteira_para_precisa_de_voce_e_a_home_so_conta(client):
+    """"Precisa de você" voltou como seção da barra lateral (dono, 01/12/2026: "mantém a
+    home limpa"): o JSON leva a lista em ``needs``, na ordem da fila; ``queue`` segue só
+    com a contagem, e a linha de cada app não leva item (#2362)."""
     for index in range(8):
         _order_to_accept(f"WEB-20261003-P{index:02d}")
     admin = User.objects.create_superuser("hub-q-mais", "a@b.c", "pw")
 
-    queue = _hub(client, admin)["queue"]
+    hub = _hub(client, admin)
 
-    assert set(queue) == {"total_count", "server_now"}
-    assert queue["total_count"] == 8 == len(_queue_items(admin))
+    assert set(hub["queue"]) == {"total_count", "server_now"}
+    assert hub["queue"]["total_count"] == 8 == len(hub["needs"])
+    assert [item["key"] for item in hub["needs"]] == [item["key"] for item in _queue_items(admin)]
+    assert all(set(tile) >= {"attention_count"} and "items" not in tile for tile in hub["tiles"])
 
 
 
