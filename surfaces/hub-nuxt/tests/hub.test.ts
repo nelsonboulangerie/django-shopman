@@ -52,8 +52,8 @@ describe("presentation/hub", () => {
     expect(tileIconUrl(tile({ url: "http://127.0.0.1:3002/" }))).toBe(
       "http://127.0.0.1:3002/pwa/pwa-192x192.png?v=3",
     );
-    // Em produção o tile é o subdomínio; caminho/query do tile não vazam no ícone.
-    expect(tileIconUrl(tile({ url: "https://pdv.boulangerie.com.br/session?x=1" }))).toBe(
+    // A query do tile não vaza no ícone.
+    expect(tileIconUrl(tile({ url: "https://pdv.boulangerie.com.br/?x=1" }))).toBe(
       "https://pdv.boulangerie.com.br/pwa/pwa-192x192.png?v=3",
     );
     // A Loja (external) publica a mesma família — mesma regra.
@@ -63,6 +63,10 @@ describe("presentation/hub", () => {
     // Na suíte (ADR-052) o app mora num caminho e publica os ícones sob ele.
     expect(tileIconUrl(tile({ url: "https://sistema.boulangerie.com.br/pdv/" }))).toBe(
       "https://sistema.boulangerie.com.br/pdv/pwa/pwa-192x192.png?v=3",
+    );
+    // Como o servidor manda a base: sem a barra final (02/12/2026, todo tile mostrava o ✦).
+    expect(tileIconUrl(tile({ url: "https://sistema.boulangerie.com.br/pos" }))).toBe(
+      "https://sistema.boulangerie.com.br/pos/pwa/pwa-192x192.png?v=3",
     );
   });
 

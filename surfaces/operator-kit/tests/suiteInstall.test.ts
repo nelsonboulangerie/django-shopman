@@ -47,9 +47,12 @@ describe("recursos do app sob o caminho da suíte", () => {
     expect(root.identity.iconSrc).toBe("/pwa/pwa-64x64.png?v=3");
   });
 
-  it("a raiz de um app: origem do subdomínio, ou o caminho exato da suíte", () => {
-    expect(operatorAppRootUrl("https://pdv.boulangerie.com.br/session?x=1")).toBe("https://pdv.boulangerie.com.br/");
+  it("a raiz de um app: origem do subdomínio, ou o caminho da suíte com ou sem barra", () => {
+    expect(operatorAppRootUrl("https://pdv.boulangerie.com.br/?x=1")).toBe("https://pdv.boulangerie.com.br/");
     expect(operatorAppRootUrl("https://sistema.boulangerie.com.br/pdv/")).toBe("https://sistema.boulangerie.com.br/pdv/");
+    // A base que o servidor manda vem sem a barra final (02/12/2026: todo tile caía na raiz).
+    expect(operatorAppRootUrl("https://sistema.boulangerie.com.br/pos")).toBe("https://sistema.boulangerie.com.br/pos/");
+    expect(operatorAppRootUrl("https://sistema.boulangerie.com.br")).toBe("https://sistema.boulangerie.com.br/");
     expect(operatorAppRootUrl("https://sistema.boulangerie.com.br/pdv/orders")).toBe("https://sistema.boulangerie.com.br/");
   });
 });
