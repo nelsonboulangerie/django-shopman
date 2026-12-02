@@ -253,6 +253,18 @@ class TurnState:
     def change_key(need_id: str) -> str:
         return f"change.{need_id}"
 
+    @staticmethod
+    def unmatched(need: NeedSpec) -> str | None:
+        """O trecho dito que a porta leu e não achou no catálogo (``engine.reference``), quando nenhuma leitura da
+        necessidade achou item nem opções: a casa não tem, e não há o que perguntar."""
+        if need.options or any(reading.get("item") for reading in need.readings):
+            return None
+        return next((str(reading["unmatched"]) for reading in need.readings if reading.get("unmatched")), None)
+
+    @staticmethod
+    def unmatched_key(need_id: str) -> str:
+        return f"unmatched.{need_id}"
+
     def declines_terms(self, need: NeedSpec) -> bool:
         """O "não" aos termos no ar, ou ao fechamento que pergunta por uma condição ("deixa pra lá").
 

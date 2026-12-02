@@ -27,6 +27,8 @@ def propose(state, need):
     if need.confirm is not None:
         return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE, content={},
                         situation=state.situation(need, missing_required_field=True))
+    if state.unmatched(need) is not None:
+        return None  # o item dito não está no catálogo: não há o que perguntar, diz-se que não tem
     two_readings_change = need.request_kind == "change" and len(need.readings) >= 2
     if not (two_readings_change or state.situation(need).missing_required_field):
         return None

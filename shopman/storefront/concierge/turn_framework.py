@@ -117,6 +117,8 @@ NICE_TEMPLATE_COPY = {
     "inform.hours_on_closed": "CONCIERGE_ENGINE_HOURS_ON_CLOSED",
     "inform.hours_on_closed_for": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_FOR",
     "inform.hours_on_closed_only": "CONCIERGE_ENGINE_HOURS_ON_CLOSED_ONLY",
+    # O item dito que o cardápio não tem: diz que não tem, nunca "não entendi" (teste ao vivo de 02/12).
+    "inform_limitation.not_on_menu": "CONCIERGE_ENGINE_NOT_ON_MENU",
     # "Tem X?" (O1, O1b, O1c) e "qual deles?" (O2), aprovados pelo dono em 01/12 (O6, "Aprovo todas"). O indisponível
     # e o fora de venda são as frases dele de 30/11 (``CONCIERGE_ASKED_UNAVAILABLE``, ``CONCIERGE_NOT_FOR_SALE``) nos
     # espaços do motor; "quantas unidades" é a pergunta de hoje da sacola; "Qual deles", a da escolha.
@@ -1272,6 +1274,23 @@ def _bubbles(conversation, inbound) -> list[dict]:
     return [_raw(message) for message in kept]
 
 
+def _record_reader_path(inbound, path: str) -> None:
+    """Grava por onde a leitura passou (``envelope["reader"]``): a IA, o portão ou a regra local e o motivo.
+
+    Ao vivo em 02/12, "campagne!" e "croissant, ainda tem??" saíram "não entendi bem" sem rastro na conversa: a
+    queda para a regra local só ia ao log. Agora a entrada diz qual leitor a leu.
+    """
+    if not path:
+        return
+    from shopman.shop.models import ConversationMessage
+
+    messages = list(inbound) if isinstance(inbound, (list, tuple)) else [inbound]
+    for message in messages:
+        envelope = {**(message.envelope or {}), "reader": path}
+        message.envelope = envelope
+        ConversationMessage.objects.filter(pk=message.pk).update(envelope=envelope)
+
+
 def run(conversation, inbound, *, channel=None, interrupted=None):
     """O turno da Nice pelo motor (O7, D-045: só o novo), ou ``None`` quando nada chegou ao cliente. Nunca levanta.
 
@@ -1287,6 +1306,7 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
         if live is None:
             return None
         result = live.turn(live.ports.clock.ctx, _bubbles(conversation, inbound), interrupted=interrupted)
+        _record_reader_path(inbound, getattr(live.ports.model, "last_path", ""))
         if result.outcome != "answered" or getattr(result, "exposure", None) is None:
             if any(receipt.status == "success" for receipt in result.receipts):
                 # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o

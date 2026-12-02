@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-155",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "URGENTE: o teste ao vivo do dono falhou depois do #3907 … cliente 'Ainda tem pão champagne e folhado de maçã?' → 'Desculpe, não entendi bem. Pode me dizer o que você gostaria?' … achar a causa … corrija em PR e rode o roteiro ao vivo, com transcrição, antes de chamar o dono de novo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

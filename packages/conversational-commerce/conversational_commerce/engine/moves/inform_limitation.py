@@ -30,6 +30,9 @@ TEMPLATES = (
              "I'll register it once your cart change is settled; then I'll show you the summary again."),
     Template("inform_limitation.not_attempted", "1", MOVE,
              "That part waits until the earlier step is settled; tell me again once it is."),
+    # O item dito que o catálogo não tem (``engine.reference``): diz que não tem, com as palavras do cliente.
+    Template("inform_limitation.not_on_menu", "1", MOVE, "We don't have {mention} on our menu.",
+             {"mention": SlotSpec(("fact",), "mention")}),
     # A recusa do cliente segura a oferta até ele mudar de ideia (F10).
     Template("inform_limitation.offers_declined", "1", MOVE,
              "You asked me not to make suggestions. Tell me if you'd like them again."),
@@ -83,6 +86,11 @@ def _handled(state, need) -> bool:
 
 
 def propose(state, need):
+    if state.unmatched(need) is not None:
+        # O item dito não está no catálogo: a casa não tem, e diz isso (nunca "não entendi").
+        return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE, content={},
+                        situation=state.situation(need, requested_move_ineligible=True,
+                                                  missing_required_field=False))
     if need.act not in LIMITED_ACTS and not _fact_missing(state, need) and not state.answers_offer(need):
         return None
     if need.request_kind == "change" and len(need.readings) >= 2:
@@ -96,6 +104,8 @@ def propose(state, need):
 
 
 def reply(state, need):
+    if state.unmatched(need) is not None:
+        return PartSpec(MOVE, "inform_limitation.not_on_menu", {"mention": ("fact", state.unmatched_key(need.need_id))})
     if state.refused.get(need.need_id) == "sequence_stopped":
         return PartSpec(MOVE, "inform_limitation.not_attempted")
     from .change_cart import eligible_change
