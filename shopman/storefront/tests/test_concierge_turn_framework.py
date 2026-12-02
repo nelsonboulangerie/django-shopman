@@ -238,6 +238,7 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "recommend.substitute_from": ("No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das "
                                   "{available_from}. Quer?"),
     "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
+    "inform.copy_text": "{text}",  # o código Pix, sozinho na mensagem seguinte (OC-05, #3877)
     "inform.orders": "{orders}",  # a situação do pedido: as linhas da consulta de hoje (DEV-2026-137)
     "repay_order.retried": "Pronto, gerei de novo a cobrança do pedido {order}.\nAcompanhar: {track}",
     "repay_order.switched": "Pronto, troquei o pagamento do pedido {order} para {wanted}.\nAcompanhar: {track}",

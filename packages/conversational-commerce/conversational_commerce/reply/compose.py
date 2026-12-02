@@ -45,6 +45,9 @@ class PartSpec:
     move: str
     template_id: str
     bindings: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    # A parte vai em mensagem própria, depois da principal: o texto que o cliente copia (o código Pix) não se
+    # mistura à frase, porque a conversa não tem botão de copiar. Verificada com as outras, no mesmo plano.
+    separate: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +55,8 @@ class Composed:
     plan: ReplyPlan
     verification: VerifyResult
     text: str | None
+    # As partes em mensagem própria (``PartSpec.separate``), na ordem; vazio quando segura ou quando não há.
+    follow_ups: tuple[str, ...] = ()
 
     @property
     def template_ids(self) -> tuple[str | None, ...]:
@@ -128,5 +133,10 @@ def compose(*, specs: Iterable[PartSpec], templates: Mapping[str, Template], evi
         verification={"result": result.result,
                       "findings": [{"code": f.code, "part": f.part, "slot": f.slot} for f in result.findings]},
     )
-    text = None if result.result == "hold" else "\n\n".join(part.text for part in result.parts)
-    return Composed(plan, result, text)
+    if result.result == "hold":
+        return Composed(plan, result, None)
+    main = [part.text for part, spec in zip(result.parts, specs, strict=True) if not spec.separate]
+    follow_ups = tuple(part.text for part, spec in zip(result.parts, specs, strict=True) if spec.separate)
+    if not main:  # só partes próprias: a primeira é a mensagem
+        main, follow_ups = [follow_ups[0]], follow_ups[1:]
+    return Composed(plan, result, "\n\n".join(main), follow_ups)

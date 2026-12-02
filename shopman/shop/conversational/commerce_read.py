@@ -86,11 +86,15 @@ class Ownership(Protocol):
 class OrderOwner:
     customer_ref: str | None = None
     phone: str | None = None
+    # A conversa do sujeito, para o que ela já recebeu do pedido (o código Pix, OC-10). Sem ela, nada se afirma.
+    conversation_id: int | None = None
 
 
 #: A frase do momento do pedido, como a página do pedido a diz (``title``, ``message``) e o endereço dela
 #: (``order_url``). É apresentação da superfície (a loja); sem ela, a projeção de conversa do Shopman.
 OrderPresenter = Callable[[Any], dict]
+#: Os estados de saída em que a resposta chegou ao fornecedor (``ConversationMessage.transport_state``).
+PIX_SENT_STATES = ("accepted", "delivered", "read")
 #: Quantos pedidos a situação mostra: os mesmos três da consulta de hoje (``order_status`` da Concierge).
 ORDERS_SHOWN = 3
 
@@ -565,6 +569,7 @@ class ShopmanCommerceRead:
             return Unknown(reason="not_found")
         try:
             moment = self._order_moment(self._due(order))
+            moment.update(self._order_conduct(ctx, order))
         except Exception:  # noqa: BLE001 - K04: a frase do momento que não se lê vira Unknown, nunca outra
             logger.warning("conversational.read_order: frase do momento falhou order=%s", order.ref, exc_info=True)
             return Unknown(reason="source_failed")
@@ -598,6 +603,41 @@ class ShopmanCommerceRead:
             found = {"title": projection.title, "message": projection.message,
                      "order_url": projection.tracking_url}
         return {key: str(found.get(key) or "") for key in ("title", "message", "order_url")}
+
+    def _order_conduct(self, ctx: TrustedContext, order) -> dict:
+        """O que o cliente faz com o pedido agora, como a projeção de conversa do Shopman o oferece.
+
+        ``pix_code``: o copia e cola do Pix vigente (ação ``copy`` habilitada), ou ``None``. ``actions``: as demais
+        ações habilitadas (``ref``, ``kind``, ``label``, ``href``, ``method``), na ordem da projeção; quem diz cada
+        uma é a casa. ``pix_sent_at``: quando esta conversa recebeu o código vigente (o aviso do pedido gravado
+        nela, ou uma resposta que saiu), ou ``None`` (OC-10)."""
+        from shopman.shop.services.conversation import build_order_conversation
+
+        projection = build_order_conversation(order, channel_ref=self.channel_ref)
+        enabled = [action for action in projection.actions if action.enabled]
+        pix_code = next((str(action.value).strip() for action in enabled
+                         if action.kind == "copy" and str(action.value or "").strip()), None)
+        actions = [{"ref": action.ref, "kind": action.kind, "label": action.label, "href": action.href,
+                    "method": action.method} for action in enabled if action.kind != "copy"]
+        return {"pix_code": pix_code, "actions": actions,
+                "pix_sent_at": self._pix_sent_at(ctx, order, pix_code) if pix_code else None}
+
+    def _pix_sent_at(self, ctx: TrustedContext, order, code: str) -> str | None:
+        """O instante em que esta conversa recebeu o código Pix vigente do pedido (código regenerado não conta)."""
+        from django.db.models import Q
+
+        from shopman.shop.models import ConversationMessage
+        from shopman.shop.services.notification import ORDER_NOTICE_NOTE
+
+        owner = self.ownership.order_owner(ctx)
+        if owner is None or not owner.conversation_id:
+            return None
+        sent = (ConversationMessage.objects.filter(conversation_id=owner.conversation_id, text__contains=code)
+                .filter(Q(kind=ConversationMessage.Kind.NOTE, envelope__kind=ORDER_NOTICE_NOTE,
+                          envelope__order_ref=order.ref)
+                        | Q(kind=ConversationMessage.Kind.REPLY, transport_state__in=PIX_SENT_STATES))
+                .order_by("-pk").values_list("created_at", flat=True).first())
+        return instant(sent) if sent is not None else None
 
     def subject_orders(self, ctx: TrustedContext) -> tuple[str, ...]:
         """Os pedidos do sujeito, o mais novo primeiro, os mesmos três da consulta de hoje.

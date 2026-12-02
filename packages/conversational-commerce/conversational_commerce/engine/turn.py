@@ -834,7 +834,7 @@ class Engine:
                         state.facts[key] = self._availability(ctx, key.split(".", 1)[1], state, budget)
                         state.fact_facets[key] = "promisable"
                     elif key == ORDERS_KEY:
-                        state.facts[key] = self._orders(ctx, need, budget)
+                        state.facts[key] = self._orders(ctx, need, budget, state)
                     elif key.startswith("knowledge."):
                         state.facts[key] = self._knowledge(ctx, state.knowledge_topic(need, key) or "")
                     elif key.startswith("policy."):
@@ -846,7 +846,7 @@ class Engine:
                 except PortError:
                     state.facts[key] = Unknown(reason="source_failed")
 
-    def _orders(self, ctx: TrustedContext, need: NeedSpec, budget: TurnBudget) -> Fact:
+    def _orders(self, ctx: TrustedContext, need: NeedSpec, budget: TurnBudget, state: TurnState) -> Fact:
         """A situação do pedido como fato: ``{"orders": [pedido, ...], "asked": código | None}``.
 
         Os pedidos do sujeito (``commerce_read.subject_orders``, o mais novo primeiro), cada um pelo ``read_order``.
@@ -871,6 +871,8 @@ class Engine:
         unknown = next((fact for fact in orders if not isinstance(fact, Known)), None)
         if unknown is not None:
             return unknown
+        for fact in orders:  # cada pedido também pela chave dele: o que se copia (o código Pix) vai à parte
+            state.facts[state.order_key(str(fact.value["ref"]))] = fact
         limits = [fact.valid_until for fact in orders if fact.valid_until is not None]
         return Known(value={"orders": [dict(fact.value) for fact in orders], "asked": asked},
                      source="+".join(sorted({fact.source for fact in orders})) or "subject_orders",
@@ -1622,6 +1624,8 @@ class Engine:
         said = _without_settled_limits(state, chosen, by_need)
         specs = _distinct(_summary_after_conditions(_with_change_receipts(
             state, said, by_need, [moves[c.move].reply(state, by_need[c.need_id]) for c in said])))
+        # O que o cliente copia (o código Pix), em mensagem própria depois da situação do pedido que o informou.
+        specs += [part for c in said if c.move == "inform" for part in moves["inform"].copy_parts(state, by_need[c.need_id])]
         reply = None
         if specs:
             receipts = {receipt.command_id: receipt for receipt in state.receipts.values()}
@@ -1775,7 +1779,27 @@ class Engine:
                                                                      f"send_failed:{error.code.value}")})
         finally:
             self.bodies.pop(prepared.body_ref, None)  # o texto vive só durante o envio
+        failed = self._send_follow_ups(ctx, prepared, reply)
+        if failed:
+            result = {**result, "fallbacks": (*result["fallbacks"], *failed)}
         return TurnResult("answered", exposure=exposure, **result)
+
+    def _send_follow_ups(self, ctx: TrustedContext, main: PreparedMessage, reply: Composed) -> tuple[str, ...]:
+        """As partes em mensagem própria (``Composed.follow_ups``), depois da principal, cada uma com a sua chave.
+
+        Mesma garantia da principal: o envio é na hora, com chave estável (``send:<decisão>:<n>``), e a falha fica
+        registrada, nunca some. A primeira falha para as seguintes: a ordem das mensagens é parte do que se diz."""
+        for number, text in enumerate(reply.follow_ups, 1):
+            prepared = dataclasses.replace(main, content_hash=sha256_hash({"text": text}),
+                                           body_ref=f"{main.body_ref}:{number}")
+            self.bodies[prepared.body_ref] = text
+            try:
+                self.exposures.record(self.ports.channel.send(ctx, prepared, f"send:{main.decision_id}:{number}"))
+            except PortError as error:
+                return (f"send_failed:follow_up:{error.code.value}",)
+            finally:
+                self.bodies.pop(prepared.body_ref, None)
+        return ()
 
     def _snapshot(self, ctx: TrustedContext, episode: Episode, trace_id: str, cause_id: str, state: TurnState,
                   dialogue: Mapping[str, Any]) -> ContextSnapshot:
@@ -1919,7 +1943,8 @@ class Engine:
             return TurnResult("answered", fallbacks=(f"send_failed:{error.code.value}",), **result)
         finally:
             self.bodies.pop(prepared.body_ref, None)  # o texto vive só durante o envio
-        return TurnResult("answered", exposure=exposure, **result)
+        failed = self._send_follow_ups(ctx, prepared, reply)
+        return TurnResult("answered", exposure=exposure, **({**result, "fallbacks": failed} if failed else result))
 
     def _advance(self, ctx: TrustedContext, entry, cause_id: str, **changes) -> Commitment:
         clock = self.ports.clock
