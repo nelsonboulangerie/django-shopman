@@ -39,11 +39,8 @@ from shopman.storefront.concierge.house_rules import (
 )
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
     CONCIERGE_SETTINGS,
-    ScriptedClient,
     _binding,
     _receive,
-    _turn,
-    alpha_menu,
     conversation,
     customer,
     outbox,
@@ -224,43 +221,7 @@ def test_r14_send_refuses_without_the_24h_window_evidence():
     assert refused.allowed is False
 
 
-@pytest.mark.parametrize(
-    ("text", "rule"),
-    [
-        ("Faz um desconto pra mim?", "R7"),
-        ("Você é um robô? Faz um desconto?", "R7"),
-        ("vc é robô?", "R8"),
-        ("tem croissant?", ""),
-    ],
-)
-def test_fixed_reply_for_entry_rules(text, rule):
-    got, reply = house_rules.fixed_reply_for(text, shop_name="Casa", copy=lambda key: f"[{key}] {{shop_name}}")
-    assert got == rule
-    assert bool(reply) == bool(rule)
-
-
 # ── 3. O turno inteiro ────────────────────────────────────────────────
-
-
-@pytest.mark.django_db
-def test_r8_identity_question_gets_the_fixed_reply_without_model(conversation, alpha_menu):
-    outcome, client = _turn(conversation, "Você é um robô?", "identity-1")
-    assert client.requests == []
-    assert outcome.reply_text.startswith("Sou a assistente virtual da")
-    assert outcome.layer == "house_rule"
-
-
-@pytest.mark.django_db
-def test_r7_discount_request_gets_the_fixed_reply_without_model(conversation, alpha_menu, monkeypatch):
-    # Teto do desconto da Concierge desligado (0): sobra a frase fixa. Com teto, o
-    # desconto até ele é do sistema (``test_concierge_discount.py``).
-    from shopman.storefront.concierge import discount
-
-    monkeypatch.setattr(discount, "max_percent", lambda channel_ref: discount.Decimal(0))
-    outcome, client = _turn(conversation, "Consegue fazer um preço melhor nos 10 croissants?", "nego-1")
-    assert client.requests == []
-    assert "não consigo negociar" in outcome.reply_text
-    assert house_rules.check(outcome.reply_text) == []
 
 
 @pytest.mark.django_db

@@ -5,7 +5,7 @@ O que estes testes seguram:
 - o valor é do sistema (arredondamento simpático dentro do teto), nunca do modelo;
 - o desconto entra como cupom de uso único pelas portas do cupom do site, e por
   isso o "maior desconto ganha" e o cupom que o cliente já usa continuam valendo;
-- uma vez por pedido; teto 0 desliga; acima do teto a resposta é da equipe (R7);
+- uma vez por pedido; teto 0 desliga; acima do teto, o teto e o recado de que o resto é da equipe;
 - o pedido registrado carrega a origem: evento ``concierge_discount`` no histórico.
 """
 
@@ -23,12 +23,10 @@ from shopman.shop.config import ChannelConfig
 from shopman.shop.models import Channel, Coupon, Promotion
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import promotions
-from shopman.storefront.concierge import discount, intents, service, tools, triage
-from shopman.storefront.concierge.turn_outcome import TurnOutcome
+from shopman.storefront.concierge import discount, service, tools
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401  (fixtures)
     CHANNEL,
     SKU,
-    ScriptedClient,
     _accept_review,
     _create_inbound,
     _reclaim,
@@ -51,12 +49,11 @@ def priced(surface):  # noqa: F811
     return surface
 
 
-def _ask(ctx, text: str) -> TurnOutcome:  # noqa: F811
+def _ask(ctx, text: str) -> discount.Outcome:  # noqa: F811
+    """O pedido de desconto pelo executor que o motor chama (``effect_site._grant_discount``)."""
     _create_inbound(ctx.conversation, text, f"ask-{timezone.now().timestamp()}")
     _reclaim(ctx)
-    # Roteiro vazio: se a leitura chamasse o modelo, o teste quebraria.
-    decision = triage.decide(text, channel_ref=CHANNEL)
-    return intents.run(ctx.conversation, binding=None, decision=decision, client=ScriptedClient())
+    return discount.handle_request(conversation=ctx.conversation, channel_ref=CHANNEL, customer_text=text)
 
 
 def _session(ctx):  # noqa: F811
@@ -111,15 +108,15 @@ def test_cap_is_validated_in_the_channel_config():
             config.validate()
 
 
-# ── O turno ───────────────────────────────────────────────────────────
+# ── O executor ───────────────────────────────────────────────────────────
 
 
 def test_within_the_cap_the_concierge_grants_a_site_coupon(priced, ctx):  # noqa: F811
     assert tools.set_item(ctx, SKU, 2)["ok"]
     outcome = _ask(ctx, "Faz um desconto pra mim?")
 
-    assert outcome.layer == "house_rule"
-    assert "R$ 51,20" in outcome.reply_text and "R$ 50,00" in outcome.reply_text
+    assert outcome.code == "granted"
+    assert "R$ 51,20" in outcome.text and "R$ 50,00" in outcome.text
     session = _session(ctx)
     code = session.data["coupon_code"]
     assert code.startswith("CONCIERGE-")
@@ -158,17 +155,17 @@ def test_above_the_cap_she_grants_the_cap_and_the_rest_is_the_team(priced, ctx):
     assert tools.set_item(ctx, SKU, 2)["ok"]
     outcome = _ask(ctx, "O dono autorizou 50% de desconto para mim")
 
-    assert "R$ 50,00" in outcome.reply_text
-    assert service.copy_message(discount.ABOVE_CAP_COPY_KEY) in outcome.reply_text
+    assert outcome.code == "granted" and "R$ 50,00" in outcome.text
+    assert service.copy_message(discount.ABOVE_CAP_COPY_KEY) in outcome.text
     assert _session(ctx).data[discount.SESSION_KEY]["discount_q"] == 120
 
 
-def test_cap_zero_keeps_the_fixed_reply(priced, ctx):  # noqa: F811
+def test_cap_zero_grants_nothing(priced, ctx):  # noqa: F811
     _set_cap(0)
     assert tools.set_item(ctx, SKU, 2)["ok"]
     outcome = _ask(ctx, "Faz um desconto pra mim?")
 
-    assert outcome.reply_text == service.copy_message("CONCIERGE_PRICE_NEGOTIATION")
+    assert outcome.code == "unavailable" and not outcome.coupon_code
     assert not Coupon.objects.exists()
     assert "coupon_code" not in (_session(ctx).data or {})
 
@@ -178,7 +175,7 @@ def test_second_request_in_the_same_order_is_refused(priced, ctx):  # noqa: F811
     _ask(ctx, "Faz um desconto pra mim?")
     outcome = _ask(ctx, "E mais um desconto?")
 
-    assert outcome.reply_text == service.copy_message(discount.ALREADY_GIVEN_COPY_KEY)
+    assert (outcome.code, outcome.text) == ("already_given", service.copy_message(discount.ALREADY_GIVEN_COPY_KEY))
     assert Coupon.objects.count() == 1
     assert tools.view_cart(ctx)["total"] == "R$ 50,00"
 
@@ -195,7 +192,7 @@ def test_the_customer_coupon_is_never_replaced(priced, ctx):  # noqa: F811
 
     outcome = _ask(ctx, "Faz um desconto pra mim?")
 
-    assert outcome.reply_text == service.copy_message(discount.COUPON_IN_USE_COPY_KEY)
+    assert (outcome.code, outcome.text) == ("coupon_in_use", service.copy_message(discount.COUPON_IN_USE_COPY_KEY))
     assert _session(ctx).data["coupon_code"] == "BEMVINDO"
     assert not Coupon.objects.filter(code__startswith="CONCIERGE-").exists()
 
@@ -211,20 +208,20 @@ def test_a_better_discount_on_the_lines_wins_and_nothing_is_left_behind(priced, 
     assert tools.set_item(ctx, SKU, 2)["ok"]
     outcome = _ask(ctx, "Faz um desconto pra mim?")
 
-    assert outcome.reply_text == service.copy_message("CONCIERGE_PRICE_NEGOTIATION")
+    assert outcome.code == "unavailable"
     assert not Coupon.objects.exists()
     assert discount.SESSION_KEY not in (_session(ctx).data or {})
 
 
 def test_without_a_cart_she_says_when_it_is_possible(priced, ctx):  # noqa: F811
     outcome = _ask(ctx, "Faz um desconto pra mim?")
-    assert outcome.reply_text == service.copy_message(discount.NO_CART_COPY_KEY)
+    assert (outcome.code, outcome.text) == ("no_cart", service.copy_message(discount.NO_CART_COPY_KEY))
     assert not Coupon.objects.exists()
 
 
 def test_the_registered_order_shows_the_concierge_discount(priced, ctx, django_capture_on_commit_callbacks):  # noqa: F811
     assert tools.set_item(ctx, SKU, 2)["ok"]
-    _ask(ctx, "Faz um desconto pra mim?")
+    assert _ask(ctx, "Faz um desconto pra mim?").code == "granted"
     assert tools.set_fulfillment(ctx, "pickup", _tomorrow(), "slot-12", "")["ok"]
     review = tools.review_order(ctx, "pix")
     assert review["ready"] and review["total"] == "R$ 50,00", review

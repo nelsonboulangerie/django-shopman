@@ -37,22 +37,9 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
 
-from django.utils import timezone
-
-from . import allergens
 from .handoff import classify_handoff_request
 from .intent_benchmark import REGEX_TO_INTENT
 from .intent_pilot import DEFAULT_INTENTS
-from .small_talk import small_talk_kind
-
-#: O que a triagem grava em ``answered_by`` quando a R8 responde (``data-schemas.md``).
-IDENTITY_ANSWERED_BY = "identity"
-
-
-def _answers_identity(text: str) -> bool:
-    from .house_rules import answers_identity
-
-    return answers_identity(text)
 
 logger = logging.getLogger(__name__)
 
@@ -207,26 +194,6 @@ def intent_label(ref: str) -> str:
     return name or DEFAULT_LABELS.get(ref, ref)
 
 
-#: O que não é fala: endereço de link e as marcas que a redação deixa no lugar do que apagou.
-_NOT_SPEECH = re.compile(r"https?://\S+|www\.\S+|\[[^\[\]]*omitid[oa][^\[\]]*\]", re.IGNORECASE)
-
-
-def _continued_intent(text: str, context) -> str:
-    """A intenção da fala anterior do cliente, quando esta é só um link ou anexo.
-
-    Só para o que é da equipe ou de outra mesa (currículo, reclamação, parceria): um link
-    sozinho depois de "posso te mandar um currículo?" é o currículo. Fala com palavra, ou
-    fala anterior que a Concierge responde, segue a regra de sempre.
-    """
-    if re.search(r"[A-Za-zÀ-ÿ0-9]", _NOT_SPEECH.sub(" ", str(text or ""))):
-        return ""
-    earlier = next((line for who, line in reversed(list(context or ())) if who == "Cliente" and line), "")
-    if not earlier:
-        return ""
-    intent, _source = classify_rules(earlier)
-    return intent if ROUTES.get(intent, (ANSWER,))[0] in {TEAM, OTHER_DESK} else ""
-
-
 def classify_rules(text: str) -> tuple[str, str]:
     """(intenção, fonte) pela regra local. Nunca devolve intenção fora das 12."""
     sensitive = REGEX_TO_INTENT.get(classify_handoff_request(text), "")
@@ -261,12 +228,6 @@ def _redacted(text: str) -> str:
         if category in _CARD_REDACTIONS:
             text = pattern.sub(replacement, text)
     return redact_text(text)
-
-
-def rules_summary(intent: str, text: str) -> str:
-    """Resumo sem modelo: a intenção e a fala do cliente, redigida e curta."""
-    said = _clip(_redacted(text), 180)
-    return f"{intent_label(intent)}. O cliente escreveu: \"{said}\"" if said else intent_label(intent)
 
 
 # ── Jev ───────────────────────────────────────────────────────────────
@@ -338,7 +299,7 @@ def jev_scores(text: str, *, contender=None, with_parts: bool = False, house: st
         # Uma pergunta a mais na MESMA chamada: "a mensagem traz mais de uma coisa?"
         # (``intents.MULTIPLE_PARTS``). O Jev responde cada pergunta sim/não sozinha.
         from .intent_benchmark import Category
-        from .intents import MULTIPLE_PARTS, MULTIPLE_PARTS_DESCRIPTION
+        from .local_reader import MULTIPLE_PARTS, MULTIPLE_PARTS_DESCRIPTION
 
         categories = [*categories, Category(MULTIPLE_PARTS, MULTIPLE_PARTS, MULTIPLE_PARTS_DESCRIPTION)]
     return contender.scores(sample, categories)
@@ -371,7 +332,7 @@ def classify_with_jev(text: str, *, contender=None, with_parts: bool = False, ho
     confidence = getattr(prediction, "confidence", None)
     if confidence is not None:
         # A confiança do Jev na própria escolha: o porteiro lê junto (``intents.gate``).
-        from .intents import JEV_CONFIDENCE
+        from .local_reader import JEV_CONFIDENCE
 
         rounded[JEV_CONFIDENCE] = round(confidence, 3)
     return {"intent": intent, "urgency": "", "summary": "", "scores": rounded}
@@ -380,195 +341,10 @@ def classify_with_jev(text: str, *, contender=None, with_parts: bool = False, ho
 # ── Decisão ───────────────────────────────────────────────────────────
 
 
-#: Intenções da regra que vencem a resposta de alergia: pessoa, reclamação
-#: (inclusive reação alérgica, ``handoff.py``), encomenda especial e outra mesa.
-_OVER_ALLERGY = frozenset({"human", "complaint", "special_order", "job", "partnership", "supplier_offer"})
-
-
-def _allergy_route(text, rules_intent, *, context, previous, channel_ref) -> Triage | None:
-    """Alergia (dono, 03/10/2026, ``allergens.py``): quem responde, ou None se não é alergia.
-
-    A concierge responde com o aviso da casa e os alérgenos declarados, ou
-    pergunta a que é a alergia. Fica registrado como alergia, sem consultar
-    modelo nem Jev. O que ela não pode responder vai para a equipe, agora,
-    mesmo que a regra não tenha visto alergia ("sem soja" não casa no
-    ``handoff.py``).
-    """
-    if rules_intent in _OVER_ALLERGY:
-        return None
-    answered_before = (previous or {}).get("answered_by") or ""
-    if answered_before in {allergens.NOTICE, allergens.NOTICE_AFTER_ASK} and allergens.accepts_team_offer(text):
-        # "Sim" à oferta da equipe para alergia grave.
-        return Triage("allergy", NOW, TEAM, rules_summary("allergy", text), "rules", allergens.OFFER_ACCEPTED)
-    if answered_before == allergens.ASK_WHICH:
-        earlier = next((said for who, said in reversed(list(context)) if who == "Cliente"), "")
-        found = allergens.decision_after_ask(text, earlier=earlier, channel_ref=channel_ref)
-        summary_text = f"{earlier} / {text}" if earlier else text
-    else:
-        found = allergens.decision(text, channel_ref=channel_ref)
-        summary_text = text
-    if not found:
-        return None
-    summary = rules_summary("allergy", summary_text)
-    if found == allergens.TEAM:
-        return Triage("allergy", NOW, TEAM, summary, "rules")
-    return Triage("allergy", TODAY, ANSWER, summary, "rules", answered_by=found)
-
-
-def decide(
-    text: str,
-    *,
-    context: list[tuple[str, str]] = (),
-    previous: dict | None = None,
-    message_ids=(),
-    commercial_authority: bool = False,
-    contender=None,
-    channel_ref: str = "",
-    concierge_answers: str = "",
-) -> Triage:
-    """Intenção, urgência, destino e resumo de um turno.
-
-    ``previous`` é a triagem anterior da conversa (``Conversation.flags["triage"]``):
-    o segundo turno seguido de pedido que o chat não fecha (fase 1, sem
-    autoridade comercial) vai para a equipe. Só conta a triagem de OUTRO turno:
-    se ela cobre alguma das mensagens de agora (turno revogado por mensagem que
-    chegou depois e repetido inteiro), não houve resposta entre as duas.
-    """
-    if previous and set(previous.get("message_ids") or ()) & set(message_ids):
-        previous = None
-    if concierge_answers in {"self_cancel", "cancel_answer"}:
-        # Cancelamento conforme a etapa (dono, 03/10/2026): quem chamou já
-        # conferiu, pela régua do site, que o próprio cliente poderia cancelar
-        # (``cancellation.self_cancellable``), ou que a fala responde à pergunta
-        # de cancelamento. A Concierge pergunta e cancela; fora disso, R4.
-        return Triage("order", NOW, ANSWER, rules_summary("order", text), "rules", answered_by=concierge_answers)
-    rules_intent, rules_source = classify_rules(text)
-    continued = _continued_intent(text, context)
-    if continued:
-        # Só um link (ou anexo) depois de "posso te mandar um currículo?": é a continuação
-        # da fala anterior, e vai para onde ela foi (#2910, msg-596).
-        rules_intent, rules_source = continued, "rules"
-    allergy = _allergy_route(text, rules_intent, context=context, previous=previous, channel_ref=channel_ref)
-    if allergy is not None and (allergy.destination == ANSWER or allergy.escalated_by):
-        return allergy
-    # Alergia que a concierge não responde: equipe, agora.
-    allergy_to_team = allergy is not None
-    if not allergy_to_team and rules_intent not in SENSITIVE and _answers_identity(text):
-        # R8 antes da triagem (dono, 20/11/2026): "com quem eu falo?", "é robô?", "é uma
-        # pessoa?" recebem a frase fixa de assistente da casa. O Jev não transforma a
-        # pergunta de quem atende em pedido de atendimento humano.
-        return Triage("house_info", CAN_WAIT, ANSWER, rules_summary("house_info", text), "rules",
-                      answered_by=IDENTITY_ANSWERED_BY)
-    if small_talk_kind(text):
-        # "Bom dia", "obrigado", "tchau": não há intenção a propor, e a concierge
-        # responde a cortesia sem ferramenta. O Jev não é consultado.
-        proposal = None
-    else:
-        # O Jev responde também se a mensagem traz mais de uma parte (``intents``).
-        proposal = (
-            classify_with_jev(text, contender=contender, with_parts=True, house=house_line(context))
-            if jev_enabled() else None
-        )
-
-    scores = dict((proposal or {}).get("scores") or {})
-    if proposal is not None and not proposal["intent"]:
-        proposal = None  # o Jev não passou do corte em nenhuma: vale a regra (as probabilidades ficam)
-    if allergy_to_team:
-        intent, source = "allergy", "rules"
-    elif rules_intent in SENSITIVE or rules_intent == "special_order":
-        intent, source = rules_intent, "rules"
-    elif proposal is not None:
-        intent, source = proposal["intent"], "jev"
-    else:
-        intent, source = rules_intent, rules_source
-    if intent == "complaint" and source == "jev" and asks_again(text):
-        # "Você não respondeu", "e a minha pergunta?": pergunta repetida, não reclamação
-        # (decisão da coordenação, 03/10/2026). Sem queixa explícita (a regra local não
-        # viu reclamação), vale a regra, e a Concierge responde o que ficou pendente.
-        intent, source = rules_intent, rules_source
-        proposal = {**proposal, "summary": ""}
-
-    destination, urgency = ROUTES[intent]
-    if proposal is not None and proposal["urgency"] and destination != OTHER_DESK and intent not in SENSITIVE:
-        urgency = proposal["urgency"]
-
-    escalated_by = ""
-    if (
-        destination == ANSWER
-        and intent not in SENSITIVE
-        and classify_handoff_request(text) == "order_cancel"
-    ):
-        # Regra da casa R4: cancelar pedido que o cliente não poderia cancelar
-        # pelo site (preparo já começado, de outra pessoa) é com a equipe.
-        intent, destination, urgency, escalated_by = "order", TEAM, NOW, "cancel_order"
-    elif (
-        intent == "order"
-        and not commercial_authority
-        and (previous or {}).get("intent") == "order"
-        and (previous or {}).get("destination") == ANSWER
-    ):
-        destination, urgency, escalated_by = TEAM, NOW, "order_not_closed"
-
-    summary = (proposal or {}).get("summary") or rules_summary(intent, text)
-    return Triage(intent, urgency, destination, summary, source, escalated_by, jev_scores=scores)
-
-
 def asks_again(text: str) -> bool:
-    from .dialogue import asks_again as nudge
+    from .answer_reading import asks_again as nudge
 
     return nudge(text)
-
-
-def after_failures(previous: dict | None, text: str) -> Triage:
-    """Duas tentativas sem resposta útil: qualquer intenção vai para a equipe, agora."""
-    previous = previous or {}
-    intent = previous.get("intent") if previous.get("intent") in ROUTES else classify_rules(text)[0]
-    summary = previous.get("summary") or rules_summary(intent, text)
-    return Triage(intent, NOW, TEAM, summary, "failures", "no_useful_answer")
-
-
-def record(conversation, inbound, triage: Triage) -> None:
-    """Grava a triagem na mensagem, na conversa e no resumo.
-
-    Mensagem: ``envelope["triage"]`` em cada entrada do turno. Conversa:
-    ``flags["triage"]`` (a última, que o Admin filtra) e ``summary`` (o resumo
-    que o operador lê). O objeto em memória é atualizado junto, porque as
-    ferramentas do turno salvam ``flags`` a partir dele.
-    """
-    from shopman.shop.models import Conversation, ConversationMessage
-
-    stamp = {
-        **triage.as_dict(),
-        "message_ids": [message.pk for message in inbound],
-        "at": timezone.now().isoformat(),
-    }
-    for message in inbound:
-        ConversationMessage.objects.filter(pk=message.pk).update(
-            envelope={**(message.envelope or {}), "triage": triage.as_dict()}
-        )
-    flags = {**(Conversation.objects.filter(pk=conversation.pk).values_list("flags", flat=True).first() or {})}
-    flags["triage"] = stamp
-    Conversation.objects.filter(pk=conversation.pk).update(flags=flags, summary=triage.summary)
-    conversation.flags = {**(conversation.flags or {}), "triage": stamp}
-    conversation.summary = triage.summary
-
-
-def context_for(conversation, *, limit: int = 6) -> list[tuple[str, str]]:
-    """As últimas falas legíveis da conversa, para o resumo dizer o que já foi respondido."""
-    from shopman.shop.models import ConversationMessage
-
-    rows = list(
-        conversation.messages.filter(
-            kind__in=[ConversationMessage.Kind.INBOUND, ConversationMessage.Kind.REPLY],
-            automation_eligible=True,
-            consumed_by__isnull=False,
-        )
-        .exclude(text="")
-        .order_by("-id")
-        .values_list("kind", "text")[:limit]
-    )
-    who = {ConversationMessage.Kind.INBOUND: "Cliente", ConversationMessage.Kind.REPLY: "Casa"}
-    return [(who[kind], text) for kind, text in reversed(rows)]
 
 
 def customer_quote(text: str) -> str:

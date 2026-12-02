@@ -2,7 +2,7 @@
 """Alergia (R3), identidade (R8) e outra mesa pelo motor da Nice, sem o caminho antigo (pré-requisito do O7).
 
 "Não regrida!!!" (DEV-2026-113): o que o caminho antigo respondia, o motor responde igual, com as frases que o
-dono já aprovou. A alergia diz o aviso da casa e a oferta da equipe, letra por letra como ``allergens.reply_for``;
+dono já aprovou. A alergia diz o aviso da casa e a oferta da equipe, letra por letra como o caminho antigo dizia;
 o que o aviso não cobre vai a uma pessoa. "Você é robô?" diz a assistente virtual da casa. Vaga, parceria e
 fornecedor vão à outra mesa; a encomenda especial, à equipe.
 """
@@ -14,8 +14,9 @@ from conversational_commerce.contracts import Understanding
 from conversational_commerce.ports import Consumption, TrustedContext
 
 from shopman.shop.models import Shop
-from shopman.storefront.concierge import allergens, turn_framework
+from shopman.storefront.concierge import turn_framework
 from shopman.storefront.concierge.model_reader import NiceReader
+from shopman.storefront.concierge.profile import ACTION_CLASSES
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.concierge.triage import OTHER_DESK, TEAM
 from shopman.storefront.tests.test_concierge_engine import (
@@ -60,7 +61,8 @@ def notice(surface):
 
 
 def _say(conversation, text):
-    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel())
+    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                         classes=frozenset(ACTION_CLASSES))
     ctx = TrustedContext(tenant=engine.profile.tenant, environment="shadow", subject=engine.ports.clock.ctx.subject)
     inbound = [_create_inbound(conversation, text, f"o7-{conversation.pk}-{len(text)}")]
     return engine, engine.turn(ctx, turn_framework._bubbles(conversation, inbound))
@@ -77,7 +79,6 @@ def test_an_allergy_question_says_the_house_notice_and_the_team_offer_as_today(c
     acts[:] = [{"act": "ask_allergen", "fields": {"concern": "castanha"}}]
     _engine, result = _say(conversation, "vocês usam castanha?")
     assert result.chosen_moves == ["inform"]
-    assert result.text == allergens.reply_for("vocês usam castanha?", channel_ref="whatsapp")  # igual ao de hoje
     assert result.text.startswith(NOTICE) and copy_message("CONCIERGE_ALLERGY_TEAM_OFFER").strip() in result.text
 
 
@@ -90,7 +91,6 @@ def test_an_allergy_question_about_a_product_lists_what_it_declares_as_today(con
     acts[:] = [{"act": "ask_allergen", "fields": {"item": "CRO", "concern": "leite"}}]
     _engine, result = _say(conversation, "o croissant tem leite?")
     assert result.reply.template_ids == ("inform.safety_declared",)
-    assert result.text == allergens.reply_for("o croissant tem leite?", channel_ref="whatsapp")
     assert result.text.startswith("Croissant, alérgenos declarados: glúten, leite e ovos.")
 
 
@@ -99,7 +99,8 @@ def test_a_product_without_a_list_is_never_said_to_be_free_of_allergens(conversa
     acts[:] = [{"act": "ask_allergen", "fields": {"item": "BAG", "concern": "ovos"}}]
     _engine, result = _say(conversation, "a baguete tem ovos?")
     assert result.reply.template_ids == ("inform.safety_undeclared",)
-    assert result.text == allergens.reply_for("a baguete tem ovos?", channel_ref="whatsapp")
+    assert result.text.startswith("Baguete: ainda não há lista de alérgenos cadastrada")
+    assert NOTICE in result.text
 
 
 @pytest.mark.parametrize("concern", ["soja", "vegano"])
@@ -125,9 +126,12 @@ def test_another_desk_goes_to_the_team_and_its_card_to_the_right_place(conversat
     assert turn_framework.handoff_triage(f"desk_{desk}").destination == destination
 
 
-def test_only_a_desk_reason_changes_where_the_card_goes():
-    for reason in ("customer_request", "risk", "rule", "", None):
+def test_only_a_desk_reason_or_a_person_asked_changes_the_card():
+    """Outra mesa leva o cartão ao lugar certo; o pedido de pessoa dá o título dele (O7); o resto, o cartão comum."""
+    for reason in ("risk", "rule", "", None):
         assert turn_framework.handoff_triage(reason) is None
+    asked = turn_framework.handoff_triage("customer_request")
+    assert (asked.intent, asked.destination) == ("human", "team")
 
 
 def test_the_allergy_and_identity_templates_are_the_approved_phrases(surface):

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Imagens dos GRUPOS de apps de operador (ADR-030): um contêiner por grupo, com
-# o `.output/` de cada app construído exatamente como no Dockerfile.surface e um
-# roteador por Host (surfaces/operator-router, zero dependências) na porta 3000.
+# o `.output/` de cada app construído com a base do caminho dele e um roteador por
+# caminho (surfaces/operator-router, zero dependências) na porta 3000.
 #
 #   docker build -f surfaces/Dockerfile.operator-group --build-arg OPERATOR_GROUP=operator-floor  .
 #   docker build -f surfaces/Dockerfile.operator-group --build-arg OPERATOR_GROUP=operator-office .
@@ -19,6 +19,11 @@
 # NUXT_* é runtimeConfig e continua vindo do spec em RUN_TIME. O launcher
 # entrega a cada app o conjunto dele (`<APP>__NUXT_...`); ver o README do
 # operator-router.
+#
+# A base de cada app (`NUXT_APP_BASE_URL=/pdv/`…; a tela inicial, o hub, na raiz `/`) é de BUILD: o Nuxt a grava nos
+# assets, no manifesto e no service worker. Ela é o `path` do app no groups.json, e o
+# roteador a impõe de novo em runtime; o teste de deploy confere que as duas batem
+# (shopman/shop/tests/test_nuxt_deploy_config.py).
 
 ARG OPERATOR_GROUP
 # A imagem base é ARG só para a CI trocar de REGISTRO (espelho público da mesma
@@ -38,15 +43,15 @@ RUN cd surfaces/operator-kit && npm ci
 
 FROM kit AS pos
 COPY surfaces/pos-nuxt ./surfaces/pos-nuxt
-RUN cd surfaces/pos-nuxt && npm ci && npm run build
+RUN cd surfaces/pos-nuxt && npm ci && NUXT_APP_BASE_URL=/pdv/ npm run build
 
 FROM kit AS kds
 COPY surfaces/kds-nuxt ./surfaces/kds-nuxt
-RUN cd surfaces/kds-nuxt && npm ci && npm run build
+RUN cd surfaces/kds-nuxt && npm ci && NUXT_APP_BASE_URL=/cozinha/ npm run build
 
 FROM kit AS orders
 COPY surfaces/orders-nuxt ./surfaces/orders-nuxt
-RUN cd surfaces/orders-nuxt && npm ci && npm run build
+RUN cd surfaces/orders-nuxt && npm ci && NUXT_APP_BASE_URL=/gestor/ npm run build
 
 # production-nuxt exige config também no build. A origem .invalid (RFC 2606) é
 # deliberadamente não roteável e existe apenas nesta camada; não vira ENV da
@@ -57,35 +62,24 @@ COPY surfaces/production-nuxt ./surfaces/production-nuxt
 RUN cd surfaces/production-nuxt && npm ci && \
     SHOPMAN_ENVIRONMENT=build \
     NUXT_DJANGO_BASE_URL=https://django-upstream.invalid \
+    NUXT_APP_BASE_URL=/prod/ \
     npm run build
 
 FROM kit AS hub
 COPY surfaces/hub-nuxt ./surfaces/hub-nuxt
-RUN cd surfaces/hub-nuxt && npm ci && npm run build
-
-# Gêmeos da suíte (ADR-052, custo zero): Central e PDV construídos de novo com a base do
-# caminho em `sistema.`. O processo de hoje (estágios `hub` e `pos`) NÃO muda e segue
-# atendendo os subdomínios; o gêmeo só sobe quando o spec liga `OPERATOR_SUITE_OUTPUT`.
-# A base daqui TEM de ser a de `OPERATOR_PATHS` no spec (o roteador confere em runtime).
-FROM kit AS hub-suite
-COPY surfaces/hub-nuxt ./surfaces/hub-nuxt
-RUN cd surfaces/hub-nuxt && npm ci && NUXT_APP_BASE_URL=/central/ npm run build
-
-FROM kit AS pos-suite
-COPY surfaces/pos-nuxt ./surfaces/pos-nuxt
-RUN cd surfaces/pos-nuxt && npm ci && NUXT_APP_BASE_URL=/pdv/ npm run build
+RUN cd surfaces/hub-nuxt && npm ci && NUXT_APP_BASE_URL=/ npm run build
 
 FROM kit AS marketing
 COPY surfaces/marketing-nuxt ./surfaces/marketing-nuxt
-RUN cd surfaces/marketing-nuxt && npm ci && npm run build
+RUN cd surfaces/marketing-nuxt && npm ci && NUXT_APP_BASE_URL=/mkt/ npm run build
 
 FROM kit AS bi
 COPY surfaces/bi-nuxt ./surfaces/bi-nuxt
-RUN cd surfaces/bi-nuxt && npm ci && npm run build
+RUN cd surfaces/bi-nuxt && npm ci && NUXT_APP_BASE_URL=/bi/ npm run build
 
 FROM kit AS purchase
 COPY surfaces/purchase-nuxt ./surfaces/purchase-nuxt
-RUN cd surfaces/purchase-nuxt && npm ci && npm run build
+RUN cd surfaces/purchase-nuxt && npm ci && NUXT_APP_BASE_URL=/compras/ npm run build
 
 # Base de runtime comum: só Node + o roteador. Nada de node_modules — o
 # `.output/` do Nitro já traz as dependências de servidor empacotadas.
@@ -107,8 +101,6 @@ COPY --from=kds /repo/surfaces/kds-nuxt/.output ./apps/kds-nuxt/.output
 COPY --from=orders /repo/surfaces/orders-nuxt/.output ./apps/orders-nuxt/.output
 COPY --from=production /repo/surfaces/production-nuxt/.output ./apps/production-nuxt/.output
 COPY --from=hub /repo/surfaces/hub-nuxt/.output ./apps/hub-nuxt/.output
-COPY --from=hub-suite /repo/surfaces/hub-nuxt/.output ./apps/hub-nuxt/.output-suite
-COPY --from=pos-suite /repo/surfaces/pos-nuxt/.output ./apps/pos-nuxt/.output-suite
 
 FROM runtime AS operator-office
 ENV OPERATOR_GROUP=operator-office

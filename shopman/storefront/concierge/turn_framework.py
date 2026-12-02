@@ -23,7 +23,7 @@ As regras (decisão de 22/11/2026, "o motor fala"):
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from conversational_commerce.engine import Engine, Ports
 from conversational_commerce.engine.moves import templates
@@ -33,19 +33,6 @@ from conversational_commerce.reply import Template
 
 logger = logging.getLogger(__name__)
 
-#: Classe de ação → movimentos. Movimento fora daqui (desconto, cancelamento, acréscimo, os
-#: que o perfil não liga) nunca sai pelo motor no N9.
-ACTION_CLASSES = {
-    "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification"),
-    "handoff": ("handoff", "wait"),  # o aviso de prazo vencido é do compromisso com a equipe
-    "order": ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-              "commit_order", "repay_order", "repeat_order", "present_change", "cancel_order", "amend_order",
-              "grant_discount", "send_link", "bring_cart"),
-}
-SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
-                "order": "conversational_live_order"}
-CLASS_OF_MOVE = {move: name for name, moves in ACTION_CLASSES.items() for move in moves}
-
 #: Molde do motor → a chave de copy com a frase da Nice. As duas primeiras são a MESMA frase do
 #: caminho de hoje (prévia de 22/11: "Igual"); as cinco seguintes são as frases novas que o dono
 #: aprovou na prévia frase a frase (22/11, #3298). As que ele recusou (``ask_clarification.which``,
@@ -54,6 +41,8 @@ CLASS_OF_MOVE = {move: name for name, moves in ACTION_CLASSES.items() for move i
 NICE_TEMPLATE_COPY = {
     "acknowledge.got_it": "CONCIERGE_MEMORY_DECLINED",
     "acknowledge.thanks": "CONCIERGE_SMALL_TALK_THANKS",
+    # O cumprimento (O7): a oferta de ajuda que a cortesia de hoje já diz ("Em que posso ajudar?").
+    "acknowledge.greeting": "CONCIERGE_SMALL_TALK_OFFER",
     "ask_clarification.more": "CONCIERGE_ENGINE_ASK_MORE",
     "effect.failed": "CONCIERGE_ENGINE_EFFECT_FAILED",
     "handoff.routed": "CONCIERGE_ENGINE_HANDOFF_ROUTED",
@@ -215,6 +204,8 @@ PAYMENT_TEMPLATES = (
     ("set_payment.not_offered", "CONCIERGE_CLOSE_NO_CASH", "{options}", "{payment_method}"),
     # O horário da retirada (#3482): a pergunta de hoje, com os horários do dia no lugar de ``{options}``.
     ("present_terms.needs_delivery_time_slot", "CONCIERGE_CLOSE_ASK_SLOT", "{options}", "{delivery_time_slot}"),
+    # O "vou verificar" com a equipe (O7): a frase de hoje do WP-05, com o prazo do motor no lugar de ``{when}``.
+    ("verify_with_staff.promise", "CONCIERGE_VERIFY_ASKED_LATER", "{when}", "{deadline}"),
 )
 
 #: As frases de hoje do cancelamento e do acréscimo (O7 (a)), com os espaços do motor no lugar dos de hoje. O "não"
@@ -226,8 +217,7 @@ RENAMED_TEMPLATES = (
     ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
     ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
     ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}"}),
-    # O desconto (R7): as duas frases esperam a aprovação do dono (pendências, 02/12/2026).
-    ("present_change.grant_discount", "CONCIERGE_DISCOUNT_OFFER", {}),
+    # O desconto (R7): só se anuncia, nunca se pergunta (dono, 02/12/2026: "desconto só se comunica").
     ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
 )
 
@@ -691,7 +681,9 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
 
     from conversational_commerce.engine.format import DEFAULT_FORMATTERS
 
-    money = dict.fromkeys(("price", "price_a", "price_b", "total"), money_text)  # o dinheiro do pacote, em reais
+    # O dinheiro do pacote, em reais ("before" e "after": o total de antes e o de agora do desconto).
+    money = dict.fromkeys(("price", "price_a", "price_b", "total", "before", "after", "balance"),
+                          money_text)
     return {**DEFAULT_FORMATTERS, **money, "track": track_text, "done": done_text, "noted": noted_text,
             "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
@@ -872,16 +864,6 @@ def saved_addresses_text(conversation):
 ENVIRONMENT = "live"
 
 
-def live_classes() -> frozenset[str]:
-    """As classes de ação ligadas na loja. Sem loja, nenhuma."""
-    from shopman.shop.models import Shop
-
-    shop = Shop.load()
-    if shop is None:
-        return frozenset()
-    return frozenset(name for name, field in SWITCH_FIELD.items() if getattr(shop, field, False))
-
-
 def nice_templates() -> dict[str, Template]:
     """Os moldes da Nice, com a frase da copy de hoje. A copy que não vira molde válido fica fora."""
     from .service import copy_message
@@ -940,10 +922,17 @@ def _safety_templates(package, copy_message) -> dict[str, Template]:
 
 
 def handoff_triage(reason: str | None):
-    """A triagem do encaminhamento de outra mesa (``desk_<mesa>``), para o cartão ir ao lugar certo; ``None`` nos
-    outros motivos, que seguem o cartão de "cliente esperando atendente"."""
+    """A triagem do encaminhamento, para o cartão ir ao lugar certo: outra mesa (``desk_<mesa>``) ou o pedido de pessoa
+    (``customer_request``, o título dele); ``None`` nos outros motivos, que seguem o cartão de "cliente esperando
+    atendente"."""
     from .triage import DEFAULT_LABELS, ROUTES, Triage
 
+    if str(reason or "") == "customer_request":
+        # O pedido de pessoa: o cartão diz que ela pediu a equipe (o título por intenção, ``handoff_cards``).
+        from .triage import NOW, TEAM
+
+        return Triage(intent="human", urgency=NOW, destination=TEAM,
+                      summary="Cliente pediu para falar com alguém da equipe", source="framework")
     intent = DESK_INTENTS.get(str(reason or ""))
     if intent is None:
         return None
@@ -995,7 +984,7 @@ class NiceRules:
 
     def read(self, text: str) -> tuple[str, ...]:
         from .channel_reading import channel_acts
-        from .intents import local_acts
+        from .local_reader import local_acts
         from .ports import ACT_MAP
 
         passage = tuple(act["act"] for act in channel_acts(text or ""))
@@ -1034,8 +1023,22 @@ def subject_for(conversation):
     return subject
 
 
-def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) -> Engine | None:
-    """O motor com as portas e os livros duráveis do Shopman para esta conversa, ou ``None``."""
+def _sells_now(conversation) -> bool:
+    """O canal da conversa está ligado no Gestor (``channel_switch``); sem canal conhecido, vale a regra de sempre."""
+    from shopman.shop.services.channel_switch import is_channel_active
+
+    from .service import config
+
+    channel_ref = str(getattr(conversation, "channel_ref", "") or config().get("channel_ref") or "")
+    return not channel_ref or is_channel_active(channel_ref)
+
+
+def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
+                 classes: frozenset[str] | None = None) -> Engine | None:
+    """O motor com as portas e os livros duráveis do Shopman para esta conversa, ou ``None``.
+
+    ``classes``: as classes de ação do perfil; sem elas, as que a loja ligou (``profile.live_classes``).
+    """
     from shopman.shop.conversational.clock import ShopmanClock
     from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
     from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
@@ -1061,14 +1064,20 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
         resolve_text,
         subject_of,
     )
-    from .profile import build_profile
+    from .profile import build_profile, live_classes
     from .staff_port import NiceStaff
     from .tools import ToolContext
 
     channel = channel or nice_channel()
     if channel is None:
         return None
-    profile = build_profile(environment=environment)
+    classes = live_classes() if classes is None else classes
+    if not _sells_now(conversation):
+        # O canal desligado no Gestor: a Nice segue respondendo, mas não monta pedido, não fecha, não dá desconto e
+        # não mexe em pedido feito (a classe "pedido" sai do perfil; o motor diz a limitação). O commit recusaria
+        # de qualquer jeito; aqui a conversa não chega a prometer.
+        classes = frozenset(classes) - {"order"}
+    profile = build_profile(environment=environment, classes=classes)
     ctx = TrustedContext(tenant=profile.tenant, environment=environment, subject=subject_of(conversation.pk))
     bodies: dict[str, str] = {}
     channel = replace(channel, bodies=bodies, handoffs=[])
@@ -1088,101 +1097,6 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
                   formatters=nice_formatters(conversation),
                   ledger=receipt_ledger(ctx), commitments=commitment_ledger(ctx),
                   memory=memory_store(ctx, subject_of(conversation.pk)), exposures=exposure_ledger(ctx))
-
-
-@dataclass(frozen=True)
-class Verdict:
-    """O que a sombra disse: se o turno pode sair pelo motor, e por quê não, quando não."""
-
-    eligible: bool
-    reason: str = ""
-    moves: tuple[str, ...] = ()
-    template_ids: tuple[str | None, ...] = ()
-
-
-#: O que a sombra não consegue preencher na parte de um efeito que ela não executa (``shadow:effect_not_executed``):
-#: o recibo que não existe, o "feito" sem recibo e o fato lido depois do efeito. Só isso se tolera, e só na
-#: parte do próprio efeito; o resto segura como sempre.
-SHADOW_EFFECT_GAPS = frozenset({"receipt_not_in_evidence", "action_without_receipt", "fact_not_in_evidence"})
-#: A recusa no ponto de efeito refaz a decisão, e quem responde é a limitação comum.
-REFUSAL_TEMPLATE = "inform_limitation.offer_team"
-
-
-#: Os moldes aprovados que só valem em parte dos casos em que o motor os usa. Fora deles, o turno vai pelo
-#: caminho de hoje, que responde certo (calibragem do básico, 23/11). Sem frase nova: só quem responde.
-#:
-#: - ``acknowledge.thanks`` é o agradecimento de hoje ("Nós que agradecemos!"). O motor o usa também para o
-#:   cumprimento; "oi" respondido com "Nós que agradecemos" é falso. O cumprimento de hoje (``small_talk``)
-#:   devolve o "Bom dia" e se apresenta. Só o cumprimento: o "sim" e o "não" se julgam na sombra sem a
-#:   pergunta do turno vivo, e lá viram agradecimento mesmo quando, ao vivo, respondem aos termos.
-THANKS_TEMPLATE = "acknowledge.thanks"
-GREETING_ACT = "greet"
-#: - ``inform_limitation.offer_team`` pergunta "Quer que eu chame alguém da equipe?", e o "sim" a ela não
-#:   chama ninguém pelo motor (o "sim" não se liga à oferta): a frase promete o que o turno seguinte não faz.
-#:   O caminho de hoje diz o que falta (o produto que não tem, a sacola vazia) e chama a equipe de verdade.
-#: - ``ask_clarification.more`` diz "não entendi bem" a falas que o caminho de hoje responde: a pergunta
-#:   da casa (endereço, Wi-Fi, horário de entrega), "quanto deu?" e "vou pagar".
-TODAY_ANSWERS = frozenset({"inform_limitation.offer_team", "ask_clarification.more"})
-
-
-def today_answers_better(result, template_ids) -> str:
-    """O molde aprovado que, neste turno, diria algo falso ou inútil; vazio quando não há."""
-    found = sorted(str(t) for t in template_ids if t in TODAY_ANSWERS)
-    if found:
-        return found[0]
-    understanding = getattr(result, "understanding", None)
-    acts = {act.act for act in (understanding.acts if understanding is not None else ())}
-    if THANKS_TEMPLATE in template_ids and GREETING_ACT in acts:
-        return THANKS_TEMPLATE
-    return ""
-
-
-def effect_outcomes(move: str) -> frozenset[str]:
-    """Os moldes de todos os desfechos do efeito: o sucesso, os degraus, a falha e as recusas próprias."""
-    from conversational_commerce.engine.moves import registry
-
-    module = registry().get(move)
-    if module is None or not getattr(module, "EFFECT", False):
-        return frozenset()
-    return frozenset({template.template_id for template in module.TEMPLATES} | {REFUSAL_TEMPLATE})
-
-
-def judge(result, *, enabled: frozenset[str], approved: frozenset[str]) -> Verdict:
-    """O turno em sombra pode ir ao vivo? Classe ligada para cada movimento, molde da Nice para cada parte.
-
-    O turno com efeito se julga pelos MOLDES (#3410): a sombra não executa o efeito, e a parte dele sai
-    sem o recibo. Pode ir ao vivo se cada desfecho possível do efeito tem frase da Nice e se o que falta
-    na sombra é só o que ela não pode ter (``SHADOW_EFFECT_GAPS``, na parte do efeito). No ar, o porteiro
-    de voz (``house_voice_only``) segura o que sair fora disso.
-    """
-    moves = tuple(result.chosen_moves)
-    reply = getattr(result, "reply", None)
-    template_ids = tuple(reply.template_ids) if reply is not None else ()
-    if not moves or reply is None:
-        return Verdict(False, "no_reply", moves, template_ids)
-    off = sorted({move for move in moves if CLASS_OF_MOVE.get(move) not in enabled})
-    if off:
-        return Verdict(False, f"class_off:{','.join(off)}", moves, template_ids)
-    better = today_answers_better(result, template_ids)
-    if better:
-        return Verdict(False, f"today_answers:{better}", moves, template_ids)
-    effects = sorted({move for move in moves if effect_outcomes(move)})
-    needed = set(template_ids).union(*(effect_outcomes(move) for move in effects))
-    missing = sorted({str(t) for t in needed if t not in approved})
-    if missing:
-        return Verdict(False, f"no_nice_template:{','.join(missing)}", moves, template_ids)
-    if reply.text:
-        return Verdict(True, "", moves, template_ids)
-    if not effects:
-        return Verdict(False, "no_reply", moves, template_ids)
-    parts = list(reply.verification.parts)
-    blocking = sorted({f.code for f in reply.verification.findings
-                       if f.code not in SHADOW_EFFECT_GAPS or f.part is None or f.part >= len(parts)
-                       or parts[f.part].move not in effects})
-    if blocking:
-        return Verdict(False, f"held:{','.join(blocking)}", moves, template_ids)
-    return Verdict(True, "", moves, template_ids)
-
 
 
 #: O recuo da casa depois de um efeito feito cuja resposta segurou: diz só o que o recibo sustenta (foi
@@ -1292,54 +1206,42 @@ def _bubbles(conversation, inbound) -> list[dict]:
 
 
 def run(conversation, inbound, *, channel=None, interrupted=None):
-    """O turno pelo motor, ou ``None`` (o caminho de hoje segue). Nunca levanta.
+    """O turno da Nice pelo motor (O7, D-045: só o novo), ou ``None`` quando nada chegou ao cliente. Nunca levanta.
 
     ``inbound``: a mensagem do turno, ou as que chegaram juntas (a rajada), que o motor lê como uma fala.
 
-    Só conta como feito o turno que o motor respondeu E enviou (``answered`` com exposição).
-    Segurado, revogado (``interrupted``: a conversa mudou de dono no meio) ou com o envio
-    falhado, nada chegou ao cliente pelo motor, e o caminho de hoje responde.
+    Feito é o turno que o motor respondeu E enviou (``answered`` com exposição). Efeito feito com a resposta
+    segurada também é feito: sai o recuo da casa, lastreado no recibo, e o cartão para a equipe. Segurado sem
+    efeito, revogado (``interrupted``: a conversa mudou de dono no meio), envio falhado ou motor que caiu:
+    ``None``, e quem chama se abstém pelo caminho nobre (``service.run_turn``: a equipe, com aviso e cartão).
     """
     try:
-        enabled = live_classes()
-        if not enabled:
-            return None
-        shadow = build_engine(conversation, environment="shadow", channel=channel)
-        if shadow is None:
-            return None
-        bubbles = _bubbles(conversation, inbound)
-        rehearsal = shadow.turn(TrustedContext(tenant=shadow.profile.tenant, environment="shadow",
-                                               subject=shadow.ports.clock.ctx.subject), bubbles)
-        verdict = judge(rehearsal, enabled=enabled, approved=frozenset(shadow.house_templates))
-        if not verdict.eligible:
-            logger.info("concierge.turn_framework.legacy conversation=%s reason=%s", conversation.pk, verdict.reason)
-            return None
         live = build_engine(conversation, environment=ENVIRONMENT, channel=channel)
         if live is None:
             return None
-        result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
+        result = live.turn(live.ports.clock.ctx, _bubbles(conversation, inbound), interrupted=interrupted)
         if result.outcome != "answered" or getattr(result, "exposure", None) is None:
             if any(receipt.status == "success" for receipt in result.receipts):
                 # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o
-                # verificador que segura). O caminho de hoje NÃO responde, porque refaria o que já foi feito; e nunca
-                # termina em silêncio: o recuo da casa, lastreado só no recibo, e um cartão para a equipe cumprir.
+                # verificador que segura). Nunca termina em silêncio nem refaz o efeito: o recuo da casa, lastreado
+                # só no recibo, e um cartão para a equipe cumprir.
                 logger.warning("concierge.turn_framework.held_after_effect conversation=%s outcome=%s findings=%s",
                                conversation.pk, result.outcome, _findings(result))
                 if not send_voiced_parts(conversation, result, frozenset(live.house_templates)):
                     answer_after_effect(conversation, result)
                 send_house_extras(conversation, result, live)
                 return result
-            logger.info("concierge.turn_framework.not_sent conversation=%s outcome=%s fallbacks=%s",
-                        conversation.pk, result.outcome, list(result.fallbacks))
+            logger.warning("concierge.turn_framework.not_sent conversation=%s outcome=%s fallbacks=%s findings=%s",
+                           conversation.pk, result.outcome, list(result.fallbacks), _findings(result))
             return None
         send_house_extras(conversation, result, live)
         handoffs = list(getattr(live.ports.channel, "handoffs", None) or [])
         if handoffs:
             # A resposta ("Solicitei atendimento a alguém da equipe…") já saiu; o serviço entrega a conversa à
-            # equipe ao fechar o turno (``service.run_turn``), pelo caminho de hoje, uma vez só.
+            # equipe ao fechar o turno (``service.run_turn``), uma vez só.
             conversation._framework_handoff = handoffs[0]
         return result
-    except Exception:  # noqa: BLE001 — o motor que cai nunca derruba o turno: segue o caminho de hoje
+    except Exception:  # noqa: BLE001 — o motor que cai nunca derruba o turno: quem chama se abstém pela equipe
         logger.warning("concierge.turn_framework.failed conversation=%s", getattr(conversation, "pk", None),
                        exc_info=True)
         return None
@@ -1438,6 +1340,8 @@ def tick(*, channel=None) -> dict:
     """
     from shopman.shop.models import Conversation
 
+    from .profile import build_profile, live_classes
+
     counts = {"conversations": 0, "notices": 0, "failed": 0, "skipped": ""}
     if not live_classes():
         counts["skipped"] = "classes_off"
@@ -1446,8 +1350,6 @@ def tick(*, channel=None) -> dict:
     if missing:
         counts["skipped"] = f"no_nice_template:{','.join(missing)}"
         return counts
-    from .profile import build_profile
-
     profile = build_profile(environment=ENVIRONMENT)
     # A busca dos vencidos é do inquilino inteiro: contexto sem sujeito (``subject=""`` o contrato recusa, e o tick
     # caía na primeira vez que podia falar, #3328).

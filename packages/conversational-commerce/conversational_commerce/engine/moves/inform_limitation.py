@@ -37,7 +37,7 @@ HANDLED_BY = {"change_quantity": ("change_cart",), "choose_fulfillment": ("set_f
               "choose_payment": ("set_payment",), "give_address": ("set_delivery_address",),
               "place_order": ("present_terms",),
               "cancel_order": ("present_change",), "add_to_order": ("present_change",),
-              "ask_discount": ("present_change",), "pay_again": ("repay_order",), "repeat_order": ("repeat_order",),
+              "ask_discount": ("grant_discount",), "pay_again": ("repay_order",), "repeat_order": ("repeat_order",),
               "complain": ("open_case",), "request_human": ("handoff",),
               "ask_recommendation": ("recommend",), "business_inquiry": ("handoff",),
               "ask_other_channel": ("send_link",), "ask_this_channel": ("bring_cart", "inform"),

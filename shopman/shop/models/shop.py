@@ -437,22 +437,10 @@ class Shop(models.Model):
         ),
     )
 
-    # ── Framework conversacional: decisão em sombra (N5, ADR-042) ──
-    conversational_shadow_enabled = models.BooleanField(
-        "decisão em sombra da Concierge",
-        default=False,
-        help_text=(
-            "Liga a varredura que, a cada entrada da Concierge, registra o que o framework de "
-            "comércio conversacional faria. Não envia nada, não escreve no comércio e não chama "
-            "modelo: só grava a decisão e, depois, os pedidos do cliente em 24 horas e em 7 dias. "
-            "Desligada, nada é varrido."
-        ),
-    )
-
     # ── Framework conversacional: o turno da Concierge pelo motor, por classe de ação (N9) ──
-    # Cada classe liga sozinha, e todas nascem desligadas. O motor só fala onde a casa tem o
-    # molde com a frase de hoje; o resto do turno segue pelo caminho de hoje. Desligar
-    # "Pedido" é o freio da escrita: informar e passar à equipe continuam.
+    # Cada classe liga sozinha, e todas nascem desligadas. O turno é só o do motor (O7, D-045):
+    # o movimento de classe desligada não entra no perfil, e o motor se abstém pela equipe.
+    # Desligar "Pedido" é o freio da escrita: informar e passar à equipe continuam.
     conversational_live_inform = models.BooleanField(
         "motor: informar e conversar",
         default=False,

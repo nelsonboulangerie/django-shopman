@@ -17,16 +17,17 @@ superfície já nascer inteira, e termina rodando a própria trava.
    teste de contrato da casca.
 3. Escreve o app em cada lugar que enumera superfícies: o contrato canônico do
    `surfaces-gate.yml`, Dependabot, `SURFACES` do Makefile, `groups.json`,
-   `Dockerfile.operator-group`, os dois specs de `.do/` (ingress, `OPERATOR_HOSTS`,
-   env da URL), `CSRF_TRUSTED_ORIGINS` de dev, a env e o tile da Central no
+   `Dockerfile.operator-group` (com a base do caminho), os dois specs de `.do/`
+   (ingress do escritório e env da URL), `CSRF_TRUSTED_ORIGINS` de dev, a env e o tile da Central no
    Django, `app-identity.json`, o perfil do gate de PWA e a árvore do
    `README.md`.
 4. Gera os ícones PWA se o `operator-kit` tiver `node_modules`; senão, diz o comando.
 
 ## O que ele NÃO decide
 
-- **O subdomínio** é argumento obrigatório: hostname é DNS e é do dono. O
-  gerador escreve no spec o que foi pedido; o registro de DNS continua manual.
+- **O caminho** é argumento obrigatório (`/fidelidade`): o app mora em
+  `sistema.<zona>/<caminho>/` (ADR-052), sem DNS novo. O gerador o escreve no
+  registro, no `groups.json`, no build e no spec; a palavra que vai na URL é do dono.
 - **Quem recebe a permissão.** O gerador declara a permissão pedida em `perm=`
   (quando ela ainda não existe), cria o predicado `can_<codename>` em
   `shopman/backstage/permissions.py` e liga NELE tanto a porta do app quanto o
@@ -40,7 +41,7 @@ superfície já nascer inteira, e termina rodando a própria trava.
 
 ## Uso
 
-    make new-surface name=loyalty label="Fidelidade" role=loyalty-management subdomain=fidelidade \\
+    make new-surface name=loyalty label="Fidelidade" role=loyalty-management path=/fidelidade \\
         group=operator-office perm=backstage.view_loyalty \\
         color="#5B6B2E" symbol=lucide:heart-handshake
 
@@ -137,6 +138,8 @@ def dump_groups(groups: dict) -> str:
     for g, (name, group) in enumerate(groups.items()):
         out.append(f'  "{name}": {{')
         out.append(f'    "description": {json.dumps(group["description"], ensure_ascii=False)},')
+        if group.get("entry"):
+            out.append(f'    "entry": {json.dumps(group["entry"])},')
         out.append('    "apps": [')
         for a, app in enumerate(group["apps"]):
             body = ", ".join(f'"{k}": {json.dumps(v, ensure_ascii=False)}' for k, v in app.items())
@@ -387,7 +390,9 @@ def write_app(repo: Repo, app_id: str, port: int, label: str, perm: str, article
 # ── os lugares que enumeram superfícies ─────────────────────────────────────
 
 
-def register_everywhere(repo: Repo, s: dict, sibling: dict, domain_by_spec: dict[str, str], identity: dict) -> None:
+def register_everywhere(
+    repo: Repo, s: dict, sibling: dict, domain_by_spec: dict[str, str], identity: dict, operator_host: str
+) -> None:
     app_id, d, port, group = s["id"], s["dir"], s["dev_port"], s["service"]
 
     repo.insert_after_last(".github/dependabot.yml", r"^\s+- /surfaces/[a-z]+-nuxt$", f"      - /surfaces/{d}")
@@ -405,14 +410,15 @@ def register_everywhere(repo: Repo, s: dict, sibling: dict, domain_by_spec: dict
     repo.replace_once("Makefile", line + "\n", f"{line} {d}\n")
 
     groups = json.loads(repo.read("surfaces/operator-router/groups.json"))
-    groups[group]["apps"].append({"id": app_id, "surface": d})
+    groups[group]["apps"].append({"id": app_id, "surface": d, "path": s["path"]})
     repo.write("surfaces/operator-router/groups.json", dump_groups(groups))
 
     docker = "surfaces/Dockerfile.operator-group"
     repo.replace_once(
         docker,
         "# Base de runtime comum:",
-        f"FROM kit AS {app_id}\nCOPY surfaces/{d} ./surfaces/{d}\nRUN cd surfaces/{d} && npm ci && npm run build\n\n# Base de runtime comum:",
+        f"FROM kit AS {app_id}\nCOPY surfaces/{d} ./surfaces/{d}\n"
+        f"RUN cd surfaces/{d} && npm ci && NUXT_APP_BASE_URL={s['path']}/ npm run build\n\n# Base de runtime comum:",
     )
     repo.insert_after_last(
         docker,
@@ -422,7 +428,7 @@ def register_everywhere(repo: Repo, s: dict, sibling: dict, domain_by_spec: dict
     )
 
     for spec, domain in domain_by_spec.items():
-        register_in_spec(repo, spec, s, sibling, domain)
+        register_in_spec(repo, spec, s, sibling, f"{operator_host}.{domain}")
 
     settings = "config/settings.py"
     repo.insert_after_last(
@@ -499,36 +505,47 @@ def register_everywhere(repo: Repo, s: dict, sibling: dict, domain_by_spec: dict
     repo.insert_after_last("README.md", r"^│   ├── [a-z]+-nuxt/ ", f"│   ├── {d + '/':<24}# {s['label']} (:{port})")
 
 
-def register_in_spec(repo: Repo, spec: str, s: dict, sibling: dict, domain: str) -> None:
-    lines = repo.read(spec).splitlines(keepends=True)
-    host, sibling_host = f"{s['subdomain']}.{domain}", f"{sibling['subdomain']}.{domain}"
+def register_in_spec(repo: Repo, spec: str, s: dict, sibling: dict, host: str) -> None:
+    source = repo.read(spec)
 
-    # Ingress: duplica a regra do irmão do mesmo grupo, trocando o host.
-    at = _index(lines, rf"exact: {re.escape(sibling_host)}\s*$", spec)
-    start = next(i for i in range(at, -1, -1) if re.match(r"^\s*- ", lines[i]))
-    indent = len(lines[start]) - len(lines[start].lstrip())
-    end = next(
-        (
-            i
-            for i in range(start + 1, len(lines))
-            if lines[i].strip() and len(lines[i]) - len(lines[i].lstrip()) <= indent
-        ),
-        len(lines),
-    )
-    rule = "".join(lines[start:end]).replace(sibling_host, host)
-    lines[end:end] = [f"{' ' * indent}# {s['dir']} — host {s['subdomain']}.\n", rule]
+    # Ingress: o chão é a raiz do `sistema.` e já recebe o caminho novo; o escritório tem
+    # uma regra por caminho, e a nova é a do irmão com o prefixo trocado, logo depois dela.
+    if s["service"] != "operator-floor":
+        lines = source.splitlines(keepends=True)
+        at = next(
+            (
+                i
+                for i in range(1, len(lines))
+                if re.match(rf"^\s*prefix: {re.escape(sibling['path'])}\s*$", lines[i])
+                and any(f"exact: {host}" in ln for ln in lines[max(0, i - 3) : i])
+            ),
+            None,
+        )
+        if at is None:
+            raise SurfaceError(f"{spec}: não achei a regra de {host}{sibling['path']}")
+        start = next(i for i in range(at, -1, -1) if re.match(r"^\s*- ", lines[i]))
+        indent = len(lines[start]) - len(lines[start].lstrip())
+        end = next(
+            (
+                i
+                for i in range(start + 1, len(lines))
+                if lines[i].strip() and len(lines[i]) - len(lines[i].lstrip()) <= indent
+            ),
+            len(lines),
+        )
+        rule = "".join(lines[start:end]).replace(f"prefix: {sibling['path']}\n", f"prefix: {s['path']}\n")
+        lines[end:end] = [rule]
+        source = "".join(lines)
 
-    # OPERATOR_HOSTS do grupo e env da URL pública: o valor do irmão diz o formato.
-    source = "".join(lines)
-    pair = f"{sibling['id']}={sibling_host}"
-    if source.count(pair) != 1:
-        raise SurfaceError(f"{spec}: esperava `{pair}` uma vez no OPERATOR_HOSTS")
-    source = source.replace(pair, f"{pair},{s['id']}={host}")
-
+    # Env da URL pública: o valor do irmão diz o formato.
     env_block = re.search(rf"^(\s*)- key: {sibling['base_url_env']}\n(?:\1  .*\n)+", source, re.M)
     if not env_block:
         raise SurfaceError(f"{spec}: não achei a env {sibling['base_url_env']}")
-    block = env_block.group(0).replace(sibling["base_url_env"], s["base_url_env"]).replace(sibling_host, host)
+    block = (
+        env_block.group(0)
+        .replace(sibling["base_url_env"], s["base_url_env"])
+        .replace(f"{host}{sibling['path']}", f"{host}{s['path']}")
+    )
     source = source[: env_block.end()] + block + source[env_block.end() :]
     repo.write(spec, source)
 
@@ -593,7 +610,7 @@ def create(
     name: str,
     label: str,
     role: str,
-    subdomain: str,
+    path: str,
     group: str,
     perm: str,
     color: str,
@@ -614,8 +631,12 @@ def create(
         raise SurfaceError(f"role={role!r}: use kebab-case para o trabalho/persona")
     if group not in registry["operator_groups"]:
         raise SurfaceError(f"group={group!r}: use um de {sorted(registry['operator_groups'])}")
-    if not re.match(r"^[a-z][a-z0-9-]*$", subdomain) or any(s.get("subdomain") == subdomain for s in surfaces.values()):
-        raise SurfaceError(f"subdomain={subdomain!r} inválido ou já usado")
+    if (
+        not re.match(r"^/[a-z][a-z0-9-]*$", path)
+        or path == "/health"
+        or any(s.get("path") == path for s in surfaces.values())
+    ):
+        raise SurfaceError(f"path={path!r} inválido ou já usado (um nível, ex.: /fidelidade)")
     if not re.match(r"^[a-z_]+\.[a-z_]+$", perm):
         raise SurfaceError(f"perm={perm!r}: use `<app_label>.<codename>`")
     if not COLOR_RE.match(color):
@@ -637,7 +658,8 @@ def create(
         "uses_operator_kit": True,
         "dev_port": port,
         "service": group,
-        "subdomain": subdomain,
+        "subdomain": None,
+        "path": path,
         "base_url_env": f"SHOPMAN_{name.upper()}_BASE_URL",
         "hub_tile": name,
     }
@@ -658,7 +680,9 @@ def create(
     surfaces[name] = entry
     repo.write("surfaces/registry.json", dump_json(registry))
     write_app(repo, name, port, label, perm, article, color)
-    register_everywhere(repo, dict(entry, id=name, label=label, predicate=predicate), sibling, domains, identity)
+    register_everywhere(
+        repo, dict(entry, id=name, label=label, predicate=predicate), sibling, domains, identity, registry["operator_host"]
+    )
     return repo
 
 
@@ -716,7 +740,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--name", required=True, help="id do app (prefixo das envs): loyalty")
     parser.add_argument("--label", required=True, help='rótulo do app: "Fidelidade"')
     parser.add_argument("--role", required=True, help="trabalho/persona da superfície: loyalty-management")
-    parser.add_argument("--subdomain", required=True, help="rótulo do hostname (DNS é do dono): fidelidade")
+    parser.add_argument("--path", required=True, help="caminho do app em sistema.<zona>: /fidelidade")
     parser.add_argument("--group", required=True, help="operator-floor ou operator-office")
     parser.add_argument("--perm", required=True, help="permissão Django que abre o app: backstage.view_loyalty")
     parser.add_argument("--color", required=True, help="cor do ícone e da barra de título: #5B6B2E")
@@ -735,7 +759,7 @@ def main(argv: list[str] | None = None) -> int:
             name=args.name,
             label=args.label,
             role=args.role,
-            subdomain=args.subdomain,
+            path=args.path,
             group=args.group,
             perm=args.perm,
             color=args.color,
@@ -773,7 +797,7 @@ Próximos passos (fora do alcance do gerador):
   3. conceder {args.perm} ao grupo que vai usar o app (Admin → Grupos). Até lá, só o
      superusuário vê o tile e abre o app — os dois perguntam a mesma permissão
   4. a API do app no backstage (shopman/backstage/api/) e a primeira tela de verdade
-  5. o registro de DNS de {args.subdomain}. é do dono — o spec já roteia o host
+  5. o app abre em sistema.<zona>{args.path}/ depois do deploy, sem DNS novo
 """
     )
     return 1 if errors else 0

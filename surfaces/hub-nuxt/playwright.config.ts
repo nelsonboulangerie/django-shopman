@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E da Central (backend-independente). Mock backend serve uma projection de hub com
-// tiles → o app renderiza o launcher; + banner offline. Build com baseURL '/' (produção
-// usa '/central/'). Fluxo com Django real (login efetivo, permissões) = reviewer local.
+// E2E da tela inicial do sistema (backend-independente). Mock backend serve uma
+// projection de hub com tiles → o app renderiza o launcher; + banner offline. Build com
+// baseURL '/', a mesma da produção (a raiz de sistema.<zona>). Fluxo com Django real (login efetivo, permissões) = reviewer local.
 // Portas configuráveis por env (HUB_E2E_APP_PORT / HUB_E2E_MOCK_PORT) para rodar ao lado
 // de outros apps sem colidir; os defaults são os de sempre.
 const APP_PORT = Number(process.env.HUB_E2E_APP_PORT || 3001);

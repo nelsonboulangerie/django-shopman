@@ -6,9 +6,6 @@
 .nuxtrc
 .nitro
 .output-e2e-*
-# Protótipo da suíte (ADR-052): build com base /pdv/
-.nuxt-suite
-.output-suite
 .cache
 dist
 

@@ -119,7 +119,10 @@ describe.each(OPERATOR_APPS)("favicon de %s", (app) => {
 
   it("favicon.svg é o retângulo arredondado com canto transparente", async () => {
     const svg = readFileSync(resolve(publicDir, "favicon.svg"));
-    expect(svg.toString()).toMatch(/<rect [^>]*rx="10\.8"/);
+    // Canto de 22,5% do lado (10,8 em 48; 22,5 em 100 no ✦ da tela inicial).
+    const rect = svg.toString().match(/<rect [^>]*width="([\d.]+)"[^>]*rx="([\d.]+)"/);
+    expect(rect, "o fundo é um <rect> com rx").not.toBeNull();
+    expect(Number(rect![2]) / Number(rect![1])).toBeCloseTo(0.225, 3);
     const image = await sharp(svg).resize(48, 48).png().toBuffer();
     expect((await rgbaAt(image, () => 0, () => 0))[3]).toBe(0);
     expect(await rgbaAt(image, (w) => Math.floor(w / 2), () => 0)).toEqual([...backgroundOf(app), 255]);

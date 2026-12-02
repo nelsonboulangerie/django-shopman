@@ -19,6 +19,7 @@ from shopman.shop.models import ConversationMessage
 from shopman.storefront.concierge import service, turn_framework
 from shopman.storefront.concierge.model_reader import NiceReader
 from shopman.storefront.concierge.ports import resolve_text
+from shopman.storefront.concierge.profile import ACTION_CLASSES
 from shopman.storefront.tests.test_concierge_engine import (
     _binding,
     _create_inbound,
@@ -63,7 +64,8 @@ def reader(monkeypatch):
 def test_the_burst_of_30_11_is_one_utterance_read_and_decided_once_by_the_engine(conversation, reader):
     _listed("CPG", "Pain de Campagne")
     _listed("CRO", "Croissant")
-    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel())
+    engine = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                         classes=frozenset(ACTION_CLASSES))
     ctx = TrustedContext(tenant=engine.profile.tenant, environment="shadow", subject=engine.ports.clock.ctx.subject)
 
     result = engine.turn(ctx, turn_framework._bubbles(conversation, _rajada(conversation)))
