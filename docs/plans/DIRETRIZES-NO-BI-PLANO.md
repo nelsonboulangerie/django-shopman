@@ -97,7 +97,9 @@ sucede.
 | Na tela (português) | No código (inglês) | Definição, em uma frase |
 |---|---|---|
 | **Constituição** (decisão 7: "por falta de um melhor, Constituição diz o que é") | `HouseConstitution` | O que a casa não negocia e de onde as diretrizes derivam; versionada inteira. |
-| **Cláusula** | `HouseClause` | Uma linha da Constituição: tipo, enunciado curto, onde se aplica, precedente. |
+| **Cláusula** | `HouseClause` | A unidade em que o Princípio e o Método se escrevem, como o artigo numa constituição: tipo, enunciado curto, onde se aplica, teste, falha. |
+| **Cláusula pétrea** | `HouseClause.entrenched` | Propriedade, não tipo: a cláusula que só muda por emenda declarada do dono, nunca na revisão normal nem por proposta da Anaïs. |
+| **Veredito** | `HouseVerdict` | A unidade da Jurisprudência: uma decisão do dono, com a razão dominante, a calibração e as cláusulas que aplicou. Só fato novo o revisa. |
 | **Diretriz** | `Guideline` | O que a casa decidiu perseguir: uma meta com as suas medidas. |
 | **Meta** | campos `target_*` da `Guideline` | Objetivo + valor + prazo: o indicador, o número e, se for de melhorar, a data. |
 | **Meta de manter** | `kind="maintain"` | Um padrão que vale todo dia, sem prazo (Folhado infinito). |
@@ -269,7 +271,8 @@ dizendo o que ficou, o que mudou, o que caiu e por quê.
 | **III. Jurisprudência** (o que a casa já decidiu) | Os vereditos, que são precedentes: veredito, razão dominante, calibração usada, condições, o que o reverteria. | Os vereditos do Conselho (moagem, equipamentos, Coffee Cola, fila de espera, servidor local e os demais). | Cresce a cada decisão; um veredito só se revisa por fato novo. |
 
 Em conflito, o título de cima vence: o princípio vence o método, e nenhum veredito vale contra o
-princípio. Dentro do Título I, o inegociável vence o objetivo.
+princípio. Dentro de uma parte, a cláusula pétrea vence a comum. A Jurisprudência é feita de
+vereditos, não de cláusulas, e cada veredito cita as cláusulas que aplicou.
 
 **Título I, o que entra (para o dono aprovar cláusula a cláusula):**
 
@@ -472,7 +475,7 @@ romantismo", e os mecanismos importados de fora, com o seu status: integração 
 (BYD: verticalizar só onde o mercado falha), **operação orientada a dados** (Luckin: o mix decidido
 por números antes do gosto; é a semente do Kaizen-first, seção 4.5), passos curtos (小步快跑) e guanxi
 (dois ou três fornecedores-âncora). E o **rejeitado explicitamente**, como cláusulas
-`non_negotiable`: alavancagem para capacidade ("no Brasil-Selic é servidão voluntária"),
+pétreas: dívida para ganhar capacidade (o Conselho dizia "alavancagem"; "no Brasil-Selic é servidão voluntária"),
 escala-ou-morte e guerra de preço deflacionária ("incompatíveis com Shinise"). A Anaïs nunca
 propõe diretriz que dependa de um deles.
 
@@ -487,7 +490,8 @@ propõe diretriz que dependa de um deles.
 |---|---|
 | `ref` | Identificador estável entre versões (`C-SIMPLES`, `C-SOTAQUE-APENAS-SER`, `C-F4-OPERACAO-HUMANA`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
 | `title_part` | `principle` (Título I) \| `method` (Título II). A jurisprudência mora no `HouseVerdict`. |
-| `kind` | `value` (valor que direciona) · `non_negotiable` (inegociável) · `major_objective` (objetivo maior, de longo prazo) · `decision_criterion` (critério de decisão, como os filtros). |
+| `kind` | `value` (valor que direciona) e `major_objective` (objetivo maior, de longo prazo), no Princípio · `decision_criterion` (critério de decisão, como os filtros), no Método. |
+| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. Há pétreas nas duas partes (no Método: dizer não, calibração antes, Fato Novo, o que a casa recusa). |
 | `statement` | O enunciado curto, que se entende sem explicação. |
 | `rationale` | O porquê, em poucas linhas. |
 | `tests`, `failure_modes` | Os testes que a fazem dizer não, e os modos de falha dos dois lados (o simplório e o barroco). |
@@ -500,7 +504,8 @@ propõe diretriz que dependa de um deles.
 substância, não de redação"):
 
 - **Substância** gera versão nova, aprovada pelo dono: cláusula nova ou retirada, ou mudança de
-  `kind`, `title_part`, `applies_to`, `typed_rule` ou `order`.
+  `kind`, `title_part`, `applies_to`, `typed_rule` ou `order`. Na **pétrea**, substância só por
+  emenda declarada.
 - **Redação** (`statement`, `rationale`, `examples`) também passa pelo dono, mas fica no histórico
   da mesma versão, sem incrementá-la.
 - **Backlog de refinamento**: as cláusulas em rascunho e as perguntas abertas do método ficam numa
@@ -697,6 +702,7 @@ estratégia para qualquer usuário que não seja o dono, inclusive o Gerente.
 **Também propõe cláusula** (decisão 9). Quando o quadro mostra algo que nenhuma cláusula cobre
 (uma diretriz necessária sem cláusula a que servir, ou duas cláusulas que se contradizem na
 prática), a Anaïs propõe a cláusula nova ou o ajuste em rascunho, com o precedente que a motivou.
+Cláusula pétrea ela não propõe mudar: aponta a tensão, e só o dono emenda.
 Só o dono aprova, e a aprovação gera a versão seguinte da Constituição da casa. A cláusula que ela
 propõe passa pela regra de nomenclatura do Conselho (clareza vence beleza) e diz se é substância
 ou redação (seção 4.4.9).
@@ -757,7 +763,7 @@ seria para apenas para redigir... seria sobretudo para analisar").
 3. **A conferência (determinística).** Toda proposta passa por estes portões antes de chegar ao
    dono, no espírito da "resposta com prova" da v2 §4.6: (a) todo número citado aponta para um id
    do quadro e bate com ele; (b) o indicador e a unidade existem no vocabulário fechado; (c)
-   nenhuma cláusula `non_negotiable` com `typed_rule` é violada (inclusive o rejeitado
+   nenhuma cláusula com `typed_rule` é violada (inclusive as pétreas do rejeitado
    explicitamente: alavancagem, escala-ou-morte, guerra de preço); (d) a proposta cita uma
    necessidade do mapa e traz a refutação; (e) os filtros foram respondidos na ordem e pararam no
    primeiro que reprovou; (f) **Cláusula do Fato Novo**: proposta que casa com um veredito
