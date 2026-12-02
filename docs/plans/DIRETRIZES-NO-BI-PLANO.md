@@ -1,9 +1,10 @@
 # DIRETRIZES-NO-BI: as diretrizes comerciais vivendo no Shopman
 
 > **Status: 📐 plano, sem código; decisões 1 a 19 e 21 (a numeração pulou a 20), o limite de metas, os nomes de
-> P-11, P-12 e M-06, a data da virada do horário (15/12/2026) e os números de três das quatro
-> diretrizes RESPONDIDOS em 02/12/2026 (§11.1). Em aberto com o dono: as pétreas, cláusula a
-> cláusula, o valor e o prazo de Salgados de volta e quem exporta o Yooga (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
+> P-11, P-12 e M-06, a data da virada do horário (15/12/2026) e os números das quatro
+> diretrizes e de Salgados de volta, as pétreas e a página de aprovação da Constituição da casa
+> RESPONDIDOS em 02/12/2026 (§11.1). Volta ao dono: a redação reescrita de P-00 a P-04, M-05, M-07,
+> M-08, M-12, M-14 e M-16 (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
 > com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
@@ -228,7 +229,7 @@ depende do expediente é **relativa ao calendário vivo** (seção 4.3.1), nunca
 | **Folhado infinito** | casa | manter | 0 minuto de **vitrine vazia** (`hours_without_stock`: estoque físico, canal balcão) por SKU da coleção `folhados` **que está no plano de produção do dia**, de **abertura + a folga declarada na calibração** (a primeira fornada não sai às 9h) até a **última fornada = fechamento − 1h30** do expediente do dia | "quando restarem 3, asse 6" (nudge da filha). **Revisão em 4 semanas pela sobra medida** (`leftover`). |
 | ↳ Reposição do folhado | área `production` | manter | mesma meta, por item | nudge: `{"at_most": 3, "bake": 6, "until": {"anchor": "close", "offset_minutes": -90}}`, com exceção por SKU |
 | **Sal da terra** | casa | manter | **≥ 3 opções salgadas à venda da abertura até fechamento − 1h, sempre com o Hot Dog Vienna e ao menos um folhado salgado** entre elas; medido pelo **estoque físico** (a leitura de `hours_without_stock`), não pelo `ShelfOutage`, que conta como disponível a fornada planejada com vaga (§5) | aumentar a oferta primeiro. **Em 4 semanas o B.I. revê o número por horário.** |
-| ↳ Salgados de volta | casa | melhorar, **rascunho** | faturamento de salgados por mês contra o mesmo mês do ano anterior (a queda de ago–nov está medida, no B.I. do dono). **Sem valor nem prazo ainda: fica em rascunho, fora do limite de metas de melhorar, até o dono dizer quanto e até quando** (§11.2) | só o dono vê (é dinheiro; regra do Gerente) |
+| ↳ Salgados de volta | casa | melhorar | faturamento de salgados por mês contra o mesmo mês do ano anterior: **recuperar metade da queda até 30/06/2027** (o dono, 02/12). A queda de ago–nov e o valor da meta estão medidos, no B.I. do dono | só o dono vê (é dinheiro; regra do Gerente) |
 | **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | **unidades recuperadas por dia**: o que sai na rota e é vendido, de uma sobra que iria para o lixo. Linha de base, medida antes: o que o "Ontem" já recupera no balcão e o que vai para o lixo depois dele. A rota leva só o que sobra **depois** do Ontem, e a venda do Ontem no balcão é guarda (não pode cair). Em dinheiro, só o dono vê. | rota pela lista do WhatsApp. **Calibração declarada antes (o dono, 02/12):** preço da rota a 50%, e 50% da venda da rota para quem faz a rota, como piloto ajustável. **A base dos 50% é o preço cheio do balcão** (o dono, 02/12, com o próprio exemplo: "Se o valor normal dos produtos fosse 200 reais, se ele vender tudo dá 100 reais e 50 fica pra ele"). **A comissão não é campo da diretriz:** é remuneração, mora no contrato com quem faz a rota (meta separada de remuneração, §2 e §8). **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
 
 **A conta do Tesouro esquecido, declarada antes de medir.** Com a rota a 50% do preço cheio do
@@ -336,20 +337,24 @@ Em conflito, o título de cima vence: o princípio vence o método, e nenhum ver
 princípio. Dentro de uma parte, a cláusula pétrea vence a comum. A Jurisprudência é feita de
 vereditos, não de cláusulas, e cada veredito cita as cláusulas que aplicou.
 
-**Título I, o que entra (para o dono aprovar cláusula a cláusula):**
+**Título I, o que entra (o dono respondeu cláusula a cláusula em 02/12; rascunho, seção 6):**
 
+- **Omotenashi e Kaizen** (P-00, proposta nova, pétrea), acima de todas as cláusulas: o dono os
+  quer em tudo, não só na elegância. É o mesmo par dos princípios do produto (seção 4.5), agora
+  para a casa.
 - **Simples, Robusto, Elegante**, cada um com os testes e os **modos de falha** do Conselho, porque
-  é isso que deixa a cláusula dizer não. *Simples*: explica-se num fôlego; cada parte tem função
-  nomeável; falha para o **simplório** (compressão que amputa) e para o **barroco** (complexidade
-  por vaidade ou medo de decidir). *Robusto*: resiliência (verga sem quebrar), cobertura (o
+  é isso que deixa a cláusula dizer não. *Simples* é a experiência de quem usa ("deve ser
+  ridiculamente fácil para o operador"), mesmo quando fazer dá trabalho; explica-se num fôlego;
+  cada parte tem função nomeável; falha para o **simplório** (compressão que amputa) e para o **barroco** (complexidade
+  por vaidade ou medo de decidir). *Robusto*: o comportamento sob estresse (verga sem quebrar), cobertura (o
   máximo de necessidades reais com o mínimo de elementos, sem redundância e sem lacuna) e
   independência do autor (o que só uma cabeça domina é ponto único de falha); robustez madura é
-  **estrutura fixa com calibração móvel**. *Elegante*: o rosto voltado ao outro; "nunca vantagem
-  tirada"; força mínima, com respeito; o teste final é a pessoa sair "sem jamais suspeitar que
-  alguém quis levar vantagem". É o omotenashi da casa escrito como critério.
+  **estrutura fixa com calibração móvel**. *Elegante*: a ética que se vê na forma e no trato; "nunca
+  vantagem tirada"; força mínima, com respeito; o teste final é a pessoa sair "sem jamais
+  suspeitar que alguém quis levar vantagem". É uma das formas do omotenashi, não ele inteiro.
 - **A identidade**: *Bom, Bonito e Justo; sem pressa e sem culpa*; Shinise e shokunin ("rosto
-  discreto, voz orgulhosa"); a casa franco-nipo-brasileira, com a tríade França (o refinamento),
-  Japão (a contenção) e Alsácia (o calor).
+  discreto, voz orgulhosa"); a casa brasileira, com a forma da tríade França (o refinamento),
+  Japão (a contenção) e Alsácia (o calor) (P-10, opção "ambas").
 - **Apenas ser, sem anunciar que é**, com as três leis: a influência
   japonesa e francesa aparece no método, nunca no estereótipo de ingrediente; a casa não entra em moda no auge; e **"apenas ser, não falar que se é"** (o
   posicionamento é bússola interna, nunca slogan). A terceira lei vale para a copy, o Storefront
@@ -398,7 +403,7 @@ de necessidades da casa: lista explícita, pessoa + momento por necessidade"). P
 engenharia monta o rascunho a partir do Cardápio 2027 e das jurisprudências, e o dono aprova.
 Para as quatro diretrizes de 2027, a proposta de partida é:
 
-| Diretriz | Necessidade que serve (proposta) | Papéis |
+| Diretriz | Necessidade que serve (aprovada em 02/12/2026) | Papéis |
 |---|---|---|
 | Almoço rápido | quem almoça rápido em dia de semana, 11h a 14h | `economic`, `funnel` |
 | Folhado infinito | quem vem à tarde pelo folhado e não pode encontrar a vitrine vazia | `identity`, `economic` |
@@ -468,8 +473,8 @@ carga estimada (`measures[].load_minutes_day`, por área); a tela de ativação 
 contra a capacidade declarada; e a Constituição da casa traz uma cláusula tipada com o limite de
 metas de **melhorar** ativas ao mesmo tempo: **1 por área, no máximo 3 na casa**, a calibração
 inicial que o dono aprovou em 02/12 ("avaliar depois"), revista na primeira releitura trimestral.
-Passar do limite exige encerrar outra ou declarar a exceção. Diretriz em rascunho (Salgados de
-volta, hoje) não conta. Os minutos são estimativa até existir a
+Passar do limite exige encerrar outra ou declarar a exceção. Com Almoço rápido, Salgados de volta
+e Tesouro esquecido, a casa fica no limite: uma quarta meta de melhorar pede encerrar uma delas. Os minutos são estimativa até existir a
 tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela diz "estimado". A
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
 sem multiplicar carga.
@@ -568,10 +573,12 @@ O Título II registra a **linha editorial** do Conselho, "predictive history + g
 romantismo", e os mecanismos importados de fora, com o seu status: integração vertical seletiva
 (BYD: verticalizar só onde o mercado falha), **operação orientada a dados** (Luckin: o mix decidido
 por números antes do gosto; é a semente do Kaizen-first, seção 4.5), passos curtos (小步快跑) e guanxi
-(dois ou três fornecedores-âncora). E o **rejeitado explicitamente**, como cláusulas
-pétreas: dívida para ganhar capacidade (o Conselho dizia "alavancagem"; "no Brasil-Selic é servidão voluntária"),
-escala-ou-morte e guerra de preço deflacionária ("incompatíveis com Shinise"). A Anaïs nunca
-propõe diretriz que dependa de um deles.
+(dois ou três fornecedores-âncora). E o **rejeitado explicitamente**, hoje dentro da M-16
+reescrita, "Crescer para durar" (pétrea depois que o dono aprovar a redação): a casa precisa crescer
+e criar riqueza, e recusa o crescimento que ameaça a durabilidade: dívida para capacidade
+especulativa (o Conselho dizia "alavancagem"; "no Brasil-Selic é servidão voluntária"),
+escala-ou-morte e guerra de preço deflacionária. A Anaïs nunca propõe diretriz que dependa de um
+deles.
 
 #### 4.4.9 A forma da cláusula e a manutenção
 
@@ -585,7 +592,7 @@ propõe diretriz que dependa de um deles.
 | `ref` | Identificador estável entre versões, a numeração do rascunho (`P-02`, `P-11`, `M-05.4`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
 | `title_part` | `principle` (Título I) \| `method` (Título II). A jurisprudência mora no `HouseVerdict`. |
 | `kind` | `value` (valor que direciona) e `major_objective` (objetivo maior, de longo prazo), no Princípio · `decision_criterion` (critério de decisão, como os filtros), no Método. |
-| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. As propostas estão nas duas partes (no Método: dizer não, calibração antes, Fato Novo, o que a casa recusa); cada uma só é pétrea depois que o dono a aprova como tal, no lote dela. |
+| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. O dono as decidiu em 02/12, nas duas partes: P-05 a P-09, P-11 e P-12; M-01, M-04 e M-10; a M-16 depois da reescrita (rascunho, seção 6). |
 | `statement` | O enunciado curto, que se entende sem explicação. |
 | `rationale` | O porquê, em poucas linhas. |
 | `tests`, `failure_modes` | Os testes que a fazem dizer não, e os modos de falha dos dois lados (o simplório e o barroco). |
@@ -960,7 +967,7 @@ análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 
 | Fase | Entrega | Valor | Depende de |
 |---|---|---|---|
-| **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. Hoje o Yooga entra por planilha exportada à mão e carregada por `ingest_yooga --file`: a F0 nomeia quem exporta e a cada quantos dias (§11.2), e o `import_silence` cobra o atraso. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
+| **F0** | Importação do Yooga de volta (o B.I. está sem venda desde 20/07) e o alarme `import_silence` ligado para ela; de-para curado nas coleções `salgados` e `folhados`. Hoje o Yooga entra por planilha exportada à mão e carregada por `ingest_yooga --file`: quem exporta é o **agente da engenharia, toda segunda, junto com o bom-dia** (o dono, 02/12), e o `import_silence` cobra o atraso. | Sem isto nenhuma diretriz tem número hoje. | Nada de código novo de diretriz. |
 | **F1** (o menor passo que entrega valor) | `Guideline` + `GuidelineDay` + Admin; as quatro diretrizes cadastradas como dado, com linha de base; leitura diária do que já dá para medir (almoços por dia pelo Yooga, e o faturamento de salgados para o dono; o resto declara "sem medição"); filtros de coleção e janela no explorador; tela "Diretrizes" no B.I., só do dono. | O dono vê, todo dia, se as diretrizes andam. | F0. |
 | **F2a** | A Constituição da casa com o método do Conselho: `HouseConstitution` + `HouseClause` (Títulos I e II) + `HouseNeed` (o mapa) + `HouseVerdict` (a jurisprudência) + Admin; carga inicial do Notion (Conselho e vizinhas) e das cláusulas pétreas da casa, em rascunho; o dono aprova cláusula a cláusula e o mapa; os vereditos entram como já decididos; `Guideline.clauses` e `Guideline.needs` passam a ser exigidas para ativar; calibração congelada, Rito de Saída e limite de capacidade por área valendo; espelho no Notion atualizado pelo agente, pelo conector. | A Anaïs ganha a instrução macro e o método; as quatro diretrizes passam a dizer a que necessidade e a que cláusula servem. | F1. |
 | **F2b** | A Anaïs, parte estratégica: propósito `strategy` com limite mensal, ferramentas com `backstage.use_strategy_tools` sem o atalho do superusuário (testes de 403 para o superusuário sem a permissão e para o Gerente), calibração gravada antes, quadro determinístico sem pessoa, análise e proposta por LLM com o método na ordem (necessidade, filtros, refutação, precedentes), conferência determinística com o Fato Novo, `StrategyRound` e `StrategyExchange` próprios, propostas como rascunho só para o dono. A primeira porta: o endpoint do backstage e a CLI no Mac do dono, com credencial pessoal revogável (§9.1). Aceite = o teste do §9. | O B.I. começa a analisar e propor. | F2a. |
@@ -971,7 +978,7 @@ análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 | **F6** | Espelho automático: o sistema reescreve a página da Constituição no Notion a cada versão aprovada, com chave de integração no cofre. | O espelho deixa de depender do agente. | F2a; a chave, pedida só quando a F6 abrir. |
 | Horizonte | Onboarding de tenant novo começando pela Constituição. | | Não desenhado. |
 
-Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador; Salgados de volta, como rascunho até o dono dar valor e prazo.
+Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador.
 
 **Quem dispara o quê.** A leitura diária das diretrizes é uma tarefa do `maintenance_worker`,
 logo depois do `stamp_business_days` (que carimba o dia), no laço que já roda as tarefas diárias;
@@ -1013,6 +1020,10 @@ têm volta. Nenhuma fase muda tabela que já existe.
 | 16 | O Filtro dos 80 entra no filtro de operação humana | Sim, com o nome **Prazer de fazer aos 80** e a explicação "sustentável por décadas" ("'Sustentável por décadas' ok. 'Prazer de fazer aos 80 anos' também é bom"). O teste é prazer e peso para o mestre; trabalho todo dia, com ajuda, pode passar ("Cabe a maquina de soft serve... Limpa-la pode precisar de mais ajuda, mas se ainda der prazer de fazer e nao for tão pesado, é algo que poderia passar, sim...") | rascunho M-05; o J-19 deixa de citá-lo como razão |
 | 21 | Por onde o dono conversa com a Anaïs | "ótimo. Podemos começar tranquilamente como CLI até arredondar tudo.": primeiro a CLI no Mac dele; o chat no app do B.I. depois, como a porta definitiva | §9.1, §10 (F2b, F2c) |
 | Nomes | P-11, P-12 e M-06 | **Apenas ser, sem anunciar que é** (P-11), **Comida de verdade, com prazer** (P-12) e **Investimento de marca a fundo perdido** (M-06) | rascunho P-11, P-12, M-06; §4.4 |
+| Tesouro | A base dos 50% | O exemplo dele: "Se o valor normal dos produtos fosse 200 reais, se ele vender tudo dá 100 reais e 50 fica pra ele": o preço cheio do balcão | §4.3 |
+| Salgados | Quanto e até quando | Recuperar metade da queda até 30/06/2027 | §4.3 |
+| Yooga | Quem exporta, e quando | O agente, toda segunda, junto com o bom-dia | §10 (F0) |
+| Aprovação | A página de aprovação da Constituição da casa (44 itens) | Aprovadas como estão: P-05 a P-13, M-01 a M-04, M-06, M-09 a M-13, M-15, M-17 a M-20 e as quatro necessidades; P-10 na opção "ambas". Pétreas: P-05 a P-09, P-11, P-12, M-01, M-04, M-10, e a M-16 depois da reescrita. Reescrever: P-01 a P-04, M-05, M-07, M-08, M-14 e M-16, e propor como Omotenashi e Kaizen ficam acima das cláusulas. Jurisprudência confirmada, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027 | rascunho, seção 6 |
 | Virada | A data do horário novo | "Vamos virar oficialmente dia 15 de dezembro (prazo legal é dia 16)": terça, 15/12/2026, sem condição prévia | §4.3.1 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
@@ -1020,18 +1031,19 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 
 ### 11.2 Ainda com o dono
 
-1. **As pétreas, cláusula a cláusula**, nos lotes do rascunho v1 (seção 6 dele): a propriedade está
-   aprovada; quais cláusulas a têm, não. Até lá, toda pétrea do rascunho é "pétrea (proposta)".
-2. **Salgados de volta: quanto e até quando.** Sem isso, fica em rascunho.
-3. **F0: quem exporta o Yooga e a cada quantos dias.**
+1. **A redação reescrita da Constituição da casa** (rascunho, seção 6): o P-00 novo (Omotenashi e
+   Kaizen, proposto como pétreo), P-01 a P-04, M-05, M-07, M-08, o acréscimo da M-12, o nome da
+   M-14 (três propostas) e a M-16, "Crescer para durar", que vira pétrea quando ele a aprovar.
+2. **J-12 (Ciabatta × Italiano Rústico)**: em análise, com o fato novo dele; a coordenação mede no
+   B.I. e leva a ele.
 
 ### 11.3 Números
 
 **Aprovados em 02/12/2026** (aplicados na seção 4.3): Almoço rápido +5 por dia até 31/01/2027 e +10
 até 31/03/2027, preparo ≤ 10 min em 9 de cada 10; Sal da terra ≥ 3 opções salgadas até
 fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 semanas; Folhado infinito
-"restam 3, assa 6" até a última fornada, revisão em 4 semanas; Tesouro esquecido a 50% do preço cheio do balcão,
-50% da venda para quem faz a rota (no contrato, fora da diretriz), piloto ajustável, depois do
+"restam 3, assa 6" até a última fornada, revisão em 4 semanas; Salgados de volta: recuperar metade da queda até 30/06/2027;
+Tesouro esquecido a 50% do preço cheio do balcão, 50% da venda para quem faz a rota (no contrato, fora da diretriz), piloto ajustável, depois do
 contador. O nome do segundo princípio:
 Kaizen-first (seção 4.5).
 
