@@ -60,9 +60,13 @@ const autoUpdate = usePwaAutoUpdate({
   <OperatorConfirmDialog />
   <ClientOnly v-if="enabled && showPrompts && !quiet">
     <!-- Um aviso por vez: versão, instalação, depois notificações. Os componentes
-         seguem montados para preservar os eventos de instalação do navegador. -->
+         seguem montados para preservar os eventos de instalação do navegador.
+         O aviso não bloqueia nada, nem o toque: o texto dele deixa o gesto passar para a
+         lista de trás, e só botão e link o recebem. No iPhone o convite de instalar tem três
+         passos e cobre o meio da tela; com a caixa a pegar o toque, a lista do Gestor não
+         rolava por baixo dela (medido em 375x812: rolagem 0 com o convite, 299 sem). -->
     <aside
-      class="fixed inset-x-4 bottom-[calc(var(--ui-header-height)+1rem+env(safe-area-inset-bottom))] z-[60] flex flex-col gap-2 max-h-[calc(100dvh-2*var(--ui-header-height)-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto sm:end-6 sm:start-auto sm:w-[28rem] lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"
+      class="pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto fixed inset-x-4 bottom-[calc(var(--ui-header-height)+1rem+env(safe-area-inset-bottom))] z-[60] flex flex-col gap-2 max-h-[calc(100dvh-2*var(--ui-header-height)-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto sm:end-6 sm:start-auto sm:w-[28rem] lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"
       aria-live="polite"
       data-operator-pwa-notices
     >
