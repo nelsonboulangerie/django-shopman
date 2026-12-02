@@ -123,13 +123,15 @@ const badge = computed(() => {
         </div>
       </div>
       <!-- Indisponível: etiqueta de VIDRO translúcida em tokens da marca (cream + marrom),
-           harmonizando com a foto em sépia. Centralizada no topo, descolada da borda. -->
+           harmonizando com a foto em sépia. Centralizada no topo, descolada da borda.
+           `px-1`: "Não disponível agora" (dono, 02/12/2026) cabe em DUAS linhas na foto de
+           112 px ("Não disponível" mede 94 px a 14 px); com o respiro padrão quebrava em três. -->
       <div
         v-if="!pending && item.availability === 'unavailable'"
         class="absolute z-10 flex justify-center"
         :class="framed ? 'shop-photo-control-top-sm' : 'inset-x-0 top-3'"
       >
-        <UiBadge class="max-w-full border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Não disponível agora</UiBadge>
+        <UiBadge class="max-w-full border-transparent bg-background/75 px-1 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Não disponível agora</UiBadge>
       </div>
       <!-- Notificável: pill "Me avise"/"Anotado" ocupa TODA a largura da foto (centrado),
            no rodapé — sem extravasar. -->

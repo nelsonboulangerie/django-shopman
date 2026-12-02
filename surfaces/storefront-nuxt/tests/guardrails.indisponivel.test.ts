@@ -75,4 +75,12 @@ describe('indisponível ao cliente: sempre "não está disponível agora", sem m
       expect(readFileSync(join(APP, file), 'utf8'), file).toContain('>Não disponível agora</UiBadge>')
     }
   })
+
+  it('na foto pequena do cardápio o selo cabe em duas linhas ("Não disponível" / "agora")', () => {
+    // A foto tem 112 px; "Não disponível" mede 94 px a 14 px. Com o respiro padrão do
+    // selo (10 px de cada lado) quebrava em três linhas; `px-1` deixa em duas.
+    for (const file of ['components/ProductListItem.vue', 'components/ProductChoiceGroupItem.vue']) {
+      expect(readFileSync(join(APP, file), 'utf8'), file).toMatch(/<UiBadge class="[^"]*\bpx-1\b[^"]*"[^>]*>Não disponível agora<\/UiBadge>/)
+    }
+  })
 })

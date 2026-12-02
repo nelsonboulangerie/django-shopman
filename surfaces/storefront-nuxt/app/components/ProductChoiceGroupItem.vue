@@ -74,7 +74,7 @@ const cover = computed(() => props.group.cover)
         class="absolute z-10 flex justify-center"
         :class="framed ? 'shop-photo-control-top-sm' : 'inset-x-0 top-3'"
       >
-        <UiBadge class="max-w-full border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm">Não disponível agora</UiBadge>
+        <UiBadge class="max-w-full border-transparent bg-background/75 px-1 font-normal text-foreground shadow-sm backdrop-blur-sm">Não disponível agora</UiBadge>
       </div>
       <div
         v-else-if="!pending"
