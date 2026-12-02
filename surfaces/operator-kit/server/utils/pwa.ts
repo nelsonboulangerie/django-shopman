@@ -32,7 +32,8 @@ export function buildOperatorSuiteManifest(
     // no ar, viu só "Shopman" e teve de editar, 01/12/2026). O motivo do rótulo curto nos
     // apps (a casa repetida em todo ícone) não vale aqui: a suíte é um ícone só.
     short_name: name.name,
-    description: "Os aplicativos da operação, numa instalação só.",
+    // A mesma frase da identidade do hub em `app-identity.json`: a tela inicial é a suíte.
+    description: "Os aplicativos da operação, num lugar só.",
     lang: "pt-BR",
     dir: "ltr",
     start_url: "/?source=pwa",

@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('shop', '0144_login_celular_resposta_sem_botao'),
+        ('shop', '0145_substituto_da_mesma_natureza'),
     ]
 
     operations = [
