@@ -304,6 +304,15 @@ class FakeCommerceRead(FakeBase):
             if query.lower() in key or query.lower() in text.lower()
         )
 
+    def safety(self, ctx: TrustedContext, ref: str | None, concern: str | None) -> Fact:
+        item = self.state.items.get(ref) if ref else None
+        if ref and item is None:
+            return self._fact("safety", None, "fake-safety")
+        named = " ".join(text for text in (self.state.safety_notice, item.allergens if item else None) if text)
+        value = {"notice": self.state.safety_notice, "covered": not concern or concern.lower() in named.lower(),
+                 "item_name": item.name if item else None, "item_allergens": item.allergens if item else None}
+        return self._fact("safety", value, "fake-safety")
+
     def substitutes(self, ctx: TrustedContext, ref: str) -> tuple[ItemSummary, ...]:
         """Os itens da mesma função, à venda e com o que prometer hoje, na ordem do catálogo."""
         if self._fault("substitutes") is Fault.SOURCE_FAILED:

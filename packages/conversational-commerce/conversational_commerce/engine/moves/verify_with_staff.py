@@ -37,6 +37,9 @@ def missing_fact(state, need) -> bool:
 
 
 def propose(state, need):
+    # A alergia que o aviso não cobre não espera a resposta da equipe depois: vai a uma pessoa agora (``handoff``).
+    if need.act == "ask_allergen":
+        return None
     if not need.is_query or len(need.readings) != 1 or need.need_id in state.refused or not missing_fact(state, need):
         return None
     return Proposal(candidate_ref=f"{need.need_id}:{MOVE}", need_id=need.need_id, move=MOVE,

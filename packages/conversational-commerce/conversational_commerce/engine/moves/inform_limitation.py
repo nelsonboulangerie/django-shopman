@@ -31,13 +31,13 @@ TEMPLATES = (
     Template("inform_limitation.offers_declined", "1", MOVE,
              "You asked me not to make suggestions. Tell me if you'd like them again."),
 )
-LIMITED_ACTS = CHANGE_ACTS | {"complain", "request_human", "ask_recommendation"}
+LIMITED_ACTS = CHANGE_ACTS | {"complain", "request_human", "ask_recommendation", "business_inquiry"}
 # O movimento que faz cada pedido de mudança.
 HANDLED_BY = {"change_quantity": ("change_cart",), "choose_fulfillment": ("set_fulfillment",),
               "choose_payment": ("set_payment",), "give_address": ("set_delivery_address",),
               "place_order": ("present_terms",),
               "cancel_order": ("cancel_order",), "complain": ("open_case",), "request_human": ("handoff",),
-              "ask_recommendation": ("recommend",)}
+              "ask_recommendation": ("recommend",), "business_inquiry": ("handoff",)}
 
 
 def _fact_missing(state, need) -> bool:
@@ -45,6 +45,10 @@ def _fact_missing(state, need) -> bool:
     from conversational_commerce.contracts import Known
 
     keys = state.fact_keys_for(need)
+    if need.act == "ask_allergen":
+        from .inform import safety_covered
+
+        return not safety_covered(state, need)  # o aviso que não cobre também não responde: é a equipe
     return need.is_query and bool(keys) and any(not isinstance(state.facts.get(key), Known) for key in keys)
 
 
@@ -57,6 +61,8 @@ def _handled(state, need) -> bool:
         names = ("commit_order", "present_terms")
     elif state.changed_under_offer(need):
         names = ("present_terms",)  # a mudança já feita com termos no ar: quem atende são os termos novos
+    elif need.act == "ask_allergen":
+        names = ("handoff",)  # alergia sem aviso que cubra: a pessoa, nunca a promessa de verificar depois
     elif _fact_missing(state, need):
         names = ("verify_with_staff",)
     else:

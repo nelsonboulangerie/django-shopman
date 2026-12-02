@@ -34,6 +34,7 @@ OPERATIONS = (
     "read_customer",
     "read_policy",
     "knowledge",
+    "safety",
     "scarcity",
     "resolve_reference",
     "substitutes",
@@ -131,6 +132,19 @@ class CommerceReadPort(Protocol):
         primeiro (D-043). A relevância é da casa (pão por pão, nunca bebida por pão); sem alternativa relevante,
         vazio: oferecer algo irrelevante é pior que não oferecer. Opcional: quem não sabe não declara a
         operação, e o motor diz só "indisponível"."""
+        ...
+
+    def safety(self, ctx: TrustedContext, ref: str | None, concern: str | None) -> Fact:
+        """Opcional. O que a casa declara sobre uma preocupação de saúde (alergia, intolerância), do item ``ref`` ou
+        da casa toda (``ref`` ``None``), e se isso cobre a ``concern`` dita (como o cliente a disse: a língua é da porta).
+
+        ``Known(value={"notice": texto, "covered": bool, "item_name": nome | None, "item_allergens": texto | None})``:
+        ``notice`` é o aviso da casa, inteiro, para citar; ``covered`` diz se o aviso ou a lista do item nomeiam a
+        preocupação (sem preocupação dita, ``True``); ``item_allergens`` ``None`` é item sem lista cadastrada, que
+        nunca quer dizer "sem alérgeno". Casa sem aviso: ``Known`` com ``notice`` vazio. Fonte que falha:
+        ``Unknown(source_failed)``. Nada aqui afirma ausência: quem responde cita o aviso, e o que ele não cobre vai
+        à equipe.
+        """
         ...
 
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:

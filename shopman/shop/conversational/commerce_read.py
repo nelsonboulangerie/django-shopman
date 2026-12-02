@@ -47,10 +47,11 @@ FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 # P14 do perfil da Nice: o fato vale para o turno. O turno da Concierge tem posse por 120 s.
 FACT_VALIDITY_SECONDS = 120
 PRODUCER_NAME = "shopman-commerce-read"
-# Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1), e
-# ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``). Devolvem
-# vazio e ``Unavailable``, nunca um valor inventado.
-UNSUPPORTED = ("knowledge", "scarcity")
+# Operações declaradas que o Shopman ainda não responde: ``scarcity`` (nenhuma previsão no D1);
+# ``knowledge`` quando a superfície não dá a fonte das perguntas frequentes (``Knowledge``); ``safety`` quando
+# ela não dá a língua dos alérgenos (``SafetyLanguage``). Devolvem vazio, ``Unknown`` e ``Unavailable``, nunca um
+# valor inventado.
+UNSUPPORTED = ("knowledge", "safety", "scarcity")
 #: Quantas respostas a porta devolve por pergunta, em ordem de relevância. O motor cita só a primeira.
 KNOWLEDGE_LIMIT = 3
 
@@ -84,6 +85,18 @@ class Knowledge(Protocol):
     def answers(self, query: str, *, channel_ref: str, limit: int) -> tuple[tuple[str, str], ...]: ...
 
 
+class SafetyLanguage(Protocol):
+    """Se a preocupação dita pelo cliente ("castanha", "lactose") é nomeada pelas fontes da casa (o aviso, os
+    alérgenos declarados do item). É língua, e mora com a superfície; preocupação que ela não reconhece não é
+    coberta."""
+
+    def covers(self, concern: str, sources: tuple[str, ...]) -> bool: ...
+
+    def join(self, names: tuple[str, ...]) -> str:
+        """Os alérgenos declarados do item, como a casa os diz ("glúten, leite e ovos")."""
+        ...
+
+
 class DenyAll:
     """Sem superfície que resolva o sujeito: nada pessoal se lê (o padrão seguro)."""
 
@@ -108,6 +121,8 @@ class ShopmanCommerceRead:
     ownership: Ownership = None  # type: ignore[assignment]
     # Sem fonte, ``knowledge`` é declarada e não suportada: o motor verifica com a equipe.
     knowledge_source: Knowledge | None = None
+    # Sem língua dos alérgenos, ``safety`` é declarada e não suportada: a alergia vai a uma pessoa.
+    safety_language: SafetyLanguage | None = None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     fact_validity_seconds: int = FACT_VALIDITY_SECONDS
     new_id: Callable[[str], str] | None = None
@@ -121,7 +136,8 @@ class ShopmanCommerceRead:
 
     # ── comum ────────────────────────────────────────────────────────────────
     def capabilities(self) -> Capabilities:
-        unsupported = UNSUPPORTED if self.knowledge_source is None else tuple(o for o in UNSUPPORTED if o != "knowledge")
+        given = {"knowledge": self.knowledge_source, "safety": self.safety_language}
+        unsupported = tuple(o for o in UNSUPPORTED if given.get(o) is None)
         return Capabilities(port=PORT, operations=OPERATIONS, unsupported=unsupported, guarantees={
             "fact_validity_seconds": self.fact_validity_seconds, "object_authorization": True,
             "promise_is_not_reservation": True, "source_failure_is_unknown": True})
@@ -441,7 +457,10 @@ class ShopmanCommerceRead:
         return self._known({"ref": ref}, "guestman")
 
     def read_policy(self, ctx: TrustedContext, policy_id: str):
-        """A política da casa que o Shopman sabe dizer: hoje, o horário (``hours``)."""
+        """A política da casa que o Shopman sabe dizer: o horário (``hours``) e com quem o cliente fala
+        (``identity``: a automação da casa, pelo nome da ``Shop``)."""
+        if policy_id == "identity":
+            return self._identity()
         if policy_id != "hours":
             return Unknown(reason="not_found")
         try:
@@ -453,6 +472,47 @@ class ShopmanCommerceRead:
             logger.warning("conversational.read_policy: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")
         return self._known(value, "shop:business_calendar")
+
+    def _identity(self):
+        from shopman.shop.models import Shop
+
+        try:
+            name = (Shop.load().name or "").strip()
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.read_policy: identidade falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        return self._known({"shop_name": name}, "shop:identity") if name else Unknown(reason="not_found")
+
+    def safety(self, ctx: TrustedContext, ref: str | None, concern: str | None):
+        """O aviso de saúde da casa (``Shop.food_safety_notice``), os alérgenos declarados do item ``ref`` (o
+        atributo ``alergenos``, o mesmo da página do produto) e se eles nomeiam a ``concern`` dita.
+
+        Lista vazia é ``item_allergens`` ``None``: sem lista cadastrada, nunca "sem alérgeno". A casa sem aviso
+        devolve o aviso vazio, e o motor manda a pergunta a uma pessoa.
+        """
+        if self.safety_language is None:
+            return Unknown(reason="not_supported")
+        from shopman.offerman.models import Product
+
+        from shopman.shop.models import Shop
+        from shopman.shop.services import attributes
+
+        try:
+            notice = (Shop.load().food_safety_notice or "").strip()
+            item_name, declared = None, ()
+            if ref:
+                product = Product.objects.filter(sku=ref).first()
+                if product is None or not product.is_published:
+                    return Unknown(reason="not_found")
+                item_name = product.name
+                declared = tuple(str(a) for a in (attributes.get_many([product], "alergenos").get(ref) or []) if a)
+            covered = not str(concern or "").strip() or self.safety_language.covers(str(concern), (notice, *declared))
+        except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
+            logger.warning("conversational.safety: fonte falhou", exc_info=True)
+            return Unknown(reason="source_failed")
+        value = {"notice": notice, "covered": bool(covered), "item_name": item_name,
+                 "item_allergens": self.safety_language.join(declared) if declared else None}
+        return self._known(value, "shop:food_safety")
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple:
         """As respostas aprovadas para o assunto, em ordem de relevância: ``Known({"topic", "text"})``.

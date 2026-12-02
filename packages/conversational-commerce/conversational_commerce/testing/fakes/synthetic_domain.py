@@ -33,6 +33,8 @@ class SyntheticItem:
     ready_at: str | None = None
     #: A função do item (o que ele substitui). Só item da mesma função é alternativa relevante (D-043).
     function: str | None = None
+    #: Os alérgenos declarados do item, como a casa os escreve. ``None``: sem lista cadastrada (nunca "sem alérgeno").
+    allergens: str | None = None
 
     @property
     def price(self) -> Money:
@@ -41,7 +43,7 @@ class SyntheticItem:
 
 ITEMS: tuple[SyntheticItem, ...] = (
     SyntheticItem("ITEM-A", "Item A", "unit", 450, on_hand="12", expected="4", planned="20",
-                  function="kind-1"),
+                  function="kind-1", allergens="wheat, milk"),
     SyntheticItem("ITEM-B", "Item B", "unit", 1200, on_hand="0", expected="6", planned="6", ready_at="15:00",
                   function="kind-1"),
     SyntheticItem("ITEM-C", "Item C (by weight)", "kg", 3990, on_hand="2.5", expected="0", planned="5",
@@ -53,10 +55,15 @@ CUSTOMERS: dict[str, dict[str, str]] = {
     "customer-2": {"display_name": "Customer Two", "contact_ref": "contact-2"},
 }
 
-POLICIES: dict[str, str] = {
+POLICIES: dict[str, object] = {
     "returns": "Unopened items can be returned within 7 days.",
     "cancellation": "Orders can be cancelled until preparation starts.",
+    # Com quem o cliente fala: a automação da casa, pelo nome dela (nunca "sou uma pessoa").
+    "identity": {"shop_name": "Synthetic Shop"},
 }
+
+#: O aviso de produção compartilhada da casa: o que se cita a toda pergunta de alergia.
+SAFETY_NOTICE = "Shared kitchen: every item may contain traces of nuts, sesame, milk and eggs."
 
 KNOWLEDGE: dict[str, str] = {
     "opening_hours": f"Open every day from {OPENING} to {CLOSING} UTC.",
@@ -99,3 +106,5 @@ class SyntheticState:
     pickup_slots: tuple[str, ...] = ()
     # As janelas de entrega do canal. Com elas, a entrega exige a janela depois do endereço.
     delivery_windows: tuple[str, ...] = ()
+    # O aviso de alergia da casa; vazio é a casa que não tem aviso (a pergunta vai à equipe).
+    safety_notice: str = SAFETY_NOTICE

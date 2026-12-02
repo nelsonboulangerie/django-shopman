@@ -1257,7 +1257,12 @@ def run_turn(conversation_id: int, binding_id: int, *, triage_client=None, inten
                 if handoff:
                     # O motor encaminhou (``handoff``): a MESMA entrega à equipe de hoje, depois do turno fechado,
                     # com o cartão de "cliente esperando atendente". O aviso ao cliente foi a frase do motor.
-                    mark_handoff(conversation, binding, FRAMEWORK_HANDOFF_REASONS.get(handoff, FRAMEWORK_HANDOFF_REASON))
+                    # Assunto de outra mesa (vaga, parceria, fornecedor, encomenda especial): o cartão vai ao lugar
+                    # certo pela triagem de hoje (``turn_framework.handoff_triage``).
+                    from .turn_framework import handoff_triage
+
+                    mark_handoff(conversation, binding, FRAMEWORK_HANDOFF_REASONS.get(handoff, FRAMEWORK_HANDOFF_REASON),
+                                 triage=handoff_triage(handoff))
                     result.handoff = True
                     return result
                 result.pending_more = bool(unanswered_inbound(conversation, binding))

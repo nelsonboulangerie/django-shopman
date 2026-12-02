@@ -3111,6 +3111,7 @@
             "Ownership",
             "PORT",
             "PRODUCER_NAME",
+            "SafetyLanguage",
             "UNSUPPORTED",
             "_ADDRESS_KEYS",
             "_SAVED_ADDRESS_FIELDS",

@@ -754,6 +754,10 @@ class Engine:
                         state.fact_facets[key] = "promisable"
                     elif key.startswith("knowledge."):
                         state.facts[key] = self._knowledge(ctx, state.knowledge_topic(need, key) or "")
+                    elif key.startswith("policy."):
+                        state.facts[key] = self.ports.commerce_read.read_policy(ctx, key.split(".", 1)[1])
+                    elif key.startswith("safety."):
+                        state.facts[key] = self._safety(ctx, key.split(".", 1)[1], state.safety_concern(need, key))
                     else:
                         state.facts[key] = self.ports.commerce_read.read_item(ctx, key.split(".", 1)[1])
                 except PortError:
@@ -775,6 +779,23 @@ class Engine:
             if isinstance(fact, Known) and isinstance(fact.value, Mapping) and str(fact.value.get("text") or "").strip():
                 return fact
         return Unknown(reason="not_found")
+
+    def _safety(self, ctx: TrustedContext, ref: str, concern: str | None) -> Fact:
+        """O que a casa declara sobre a preocupação de saúde, do item ou da casa (``ref == "house"``), como fato.
+
+        ``Known({"notice", "covered", "item_name", "item_allergens"})``: o aviso da casa, inteiro; se ele (ou a lista
+        do item) cobre a preocupação dita; e o item com os alérgenos declarados (``None``: sem lista cadastrada, o
+        que nunca quer dizer "sem alérgeno"). A porta que não sabe é ``Unknown(not_supported)``, e a casa sem aviso é
+        ``Unknown(not_found)``: as duas vão à equipe, nunca a um palpite (``moves.handoff``).
+        """
+        port = self.ports.commerce_read
+        if not port.capabilities().supports("safety"):
+            return Unknown(reason="not_supported")
+        fact = port.safety(ctx, None if ref == "house" else ref, concern)
+        if isinstance(fact, Known) and not (isinstance(fact.value, Mapping)
+                                            and str(fact.value.get("notice") or "").strip()):
+            return Unknown(reason="not_found")
+        return fact
 
     def _availability(self, ctx: TrustedContext, ref: str, state: TurnState, budget: TurnBudget) -> Fact:
         """O item e a promessa de hoje num fato só: o que se diz de "tem X?" e a leitura que decide a frase.
@@ -1265,7 +1286,7 @@ class Engine:
                 elif not shadow:
                     try:
                         self.ports.channel.request_handoff(ctx, HandoffRequest(
-                            binding=event.channel_binding, reason="customer_request", requested_at=now))
+                            binding=event.channel_binding, reason=plan.handoff_reason, requested_at=now))
                     except PortError as error:
                         fallbacks.append(f"channel_handoff_failed:{error.code.value}")
         return steps
