@@ -93,10 +93,12 @@ describe("Central no celular: a linha do chão", () => {
     const apps = app.indexOf('id="hub-apps-title"');
     expect(greeting).toBeGreaterThan(-1);
     expect(greeting).toBeLessThan(apps);
-    // O `md:hidden` mora no invólucro da saudação com a hora em destaque (01/12/2026).
-    const tag = app.slice(app.lastIndexOf("<div", greeting), greeting);
-    expect(tag).toContain("md:hidden");
-    expect(tag).toContain("<h1");
+    // O `md:hidden` mora no invólucro da saudação com a hora (01/12 e 02/12/2026).
+    const head = app.indexOf("data-hub-phone-head");
+    expect(head).toBeGreaterThan(-1);
+    expect(head).toBeLessThan(greeting);
+    expect(app.slice(app.lastIndexOf("<div", head), head)).toContain("md:hidden");
+    expect(app.slice(head, greeting)).toContain("<h1");
   });
 
   it("aviso de tela só pela prop `alerts` do cabeçalho, nunca NuxtAlert solto", () => {

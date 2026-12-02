@@ -102,7 +102,7 @@ existe sem número. Travas: `shopman/backstage/tests/test_hub_queue.py`
   baixo), na ordem de urgência de `collect_hub_queue`. São os mesmos itens que somam o
   `queue.total_count`; a home continua só com o número de cada ícone.
 - `today`: a faixa "Hoje", uma lista de `{key, text, tone}` (`store`, `cash`, `next_day`;
-  `tone` `positive` leva o ponto verde). Loja e próximo dia saem do calendário vivo
+  `tone` `positive` leva o ponto verde, `off` o ponto apagado do fechado, `neutral` nenhum). Loja e próximo dia saem do calendário vivo
   (`business_calendar`); o caixa, da mesma leitura do bloco do PDV (`cash_desk_line`), só
   para quem opera o PDV. Nunca valor em reais. Fonte que falha some da faixa.
   `next_day` só aparece quando o próximo dia foge do normal (fechado pelo calendário,

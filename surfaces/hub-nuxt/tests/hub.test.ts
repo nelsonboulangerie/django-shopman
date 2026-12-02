@@ -242,7 +242,13 @@ describe("camada da suíte (prévia v4)", () => {
 
   it("a hora em destaque, com o dia embaixo, é a peça do kit (a do KDS), na mesa e no celular", () => {
     const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
-    expect(app).toMatch(/<OperatorClock with-date :offset-ms="clockOffset" class="max-md:hidden" data-hub-clock \/>/);
+    // Dono, 02/12/2026: a hora no mesmo peso da saudação, à direita; o dia embaixo.
+    expect(app).toMatch(/data-hub-clock>\s*<OperatorClock part="time" :offset-ms="clockOffset" class="font-semibold text-highlighted" \/>/);
+    expect(app).toContain('<OperatorClock part="day" :offset-ms="clockOffset" class="absolute top-full right-0 mt-1" />');
+    expect(app).toMatch(/data-hub-phone-greeting[\s\S]{0,120}<\/h1>\s*<OperatorClock\s+part="time"[\s\S]{0,120}text-xl font-semibold text-highlighted/);
+    expect(app).toMatch(/text-right[^"]*" data-hub-clock-phone-day>\s*<OperatorClock part="day"/);
+    // A bolinha: aberto verde, fechado apagado, para a loja e para o caixa.
+    expect(app).toContain("line.tone === 'positive' || line.tone === 'off'");
     expect(app).toContain("data-hub-clock-phone");
   });
 
