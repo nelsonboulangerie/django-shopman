@@ -1,13 +1,12 @@
 {
   "operator-floor": {
-    "description": "Chão da loja: PDV, cozinha, pedidos, produção e Central.",
-    "entry": "hub",
+    "description": "Chão da loja: a tela inicial do sistema (na raiz), PDV, cozinha, pedidos e produção.",
     "apps": [
       { "id": "pos", "surface": "pos-nuxt", "path": "/pdv" },
       { "id": "kds", "surface": "kds-nuxt", "path": "/cozinha" },
       { "id": "orders", "surface": "orders-nuxt", "path": "/gestor" },
       { "id": "production", "surface": "production-nuxt", "path": "/prod" },
-      { "id": "hub", "surface": "hub-nuxt", "path": "/central" }
+      { "id": "hub", "surface": "hub-nuxt", "path": "/" }
     ]
   },
   "operator-office": {

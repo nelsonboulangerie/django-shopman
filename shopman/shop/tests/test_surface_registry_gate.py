@@ -165,6 +165,13 @@ def test_a_subdomain_routed_to_an_operator_group_is_reported(repo: Path):
     ]
 
 
+def test_the_root_of_the_operator_host_belongs_to_one_app(repo: Path):
+    """A raiz do `sistema.` é a tela inicial (o hub); um segundo app nela é reportado."""
+    edit(repo, "surfaces/registry.json", '"path": "/pdv",', '"path": "/",')
+    errors = guard.run(repo)
+    assert any("a raiz de sistema. é de um app só (a tela inicial); estão nela hub, pos" in e for e in errors), errors
+
+
 def test_registry_rejects_unknown_fields_and_duplicated_ports(repo: Path):
     registry = json.loads((repo / "surfaces/registry.json").read_text())
     registry["surfaces"]["bi"]["dev_port"] = 3006

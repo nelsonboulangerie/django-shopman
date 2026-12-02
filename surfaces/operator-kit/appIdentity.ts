@@ -56,6 +56,11 @@ export interface OperatorAppIdentity {
    * gerador publica o SVG como está e rasteriza o `.ico` dele, em vez da fórmula.
    */
   favicon?: string;
+  /**
+   * Pasta de arte pronta (relativa ao `operator-kit`): os PNGs PWA saem dela como estão.
+   * Só o hub, a tela inicial do sistema, que veste o ✦ de Nelson · Shopman (01/12/2026).
+   */
+  art?: string;
 }
 
 export type OperatorAppRef = keyof typeof table.apps;

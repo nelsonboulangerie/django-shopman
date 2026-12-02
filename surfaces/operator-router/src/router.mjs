@@ -80,13 +80,14 @@ function probe({ port, path, host, timeoutMs }) {
 export function createRouter({
   group,
   apps,
-  entryId = null,
   supervisor,
   healthCacheMs = 2000,
   healthTimeoutMs = 2000,
   logger = log,
 }) {
-  const appById = new Map(apps.map((app) => [app.id, app]));
+  // A raiz (`/`) é de um app só, a tela inicial do sistema; os outros têm um caminho.
+  const root = apps.find((app) => app.path === "/") || null;
+  const prefixed = apps.filter((app) => app !== root);
   // Sem keep-alive para o filho: reusar socket que o Nitro acabou de fechar
   // (keepAliveTimeout de 5 s) devolve ECONNRESET ao cliente. Conexão local nova
   // custa décimos de milissegundo; 502 aleatório custa uma venda.
@@ -101,22 +102,21 @@ export function createRouter({
    * Quem atende o pedido, e com que caminho:
    *
    * - `/pdv/...` → o PDV, com o caminho inteiro (o Nitro foi construído com a base);
-   * - `/pdv` sem barra → 308 para `/pdv/`; a raiz `/` → 302 para o app de entrada (a
-   *   Central), se o grupo tem um;
-   * - o resto: ninguém (404, ou as sondas do grupo em `/health/*`).
+   * - `/pdv` sem barra → 308 para `/pdv/`;
+   * - `/health/live` e `/health/ready` → as sondas do grupo (ninguém);
+   * - o resto → o app de raiz, se o grupo tem um (a tela inicial do sistema, que
+   *   responde ao que é dela e dá o próprio 404 ao que não é); sem raiz, 404.
    */
   function route(req) {
     const url = req.url || "/";
     const [pathname, query = ""] = url.split(/\?(.*)/s, 2);
     const search = query ? `?${query}` : "";
-    if (pathname === "/" && entryId) {
-      return { redirect: `${appById.get(entryId).path}/${search}`, status: 302 };
-    }
-    for (const app of apps) {
+    for (const app of prefixed) {
       if (pathname === app.path) return { redirect: `${app.path}/${search}`, status: 308 };
       if (pathname.startsWith(`${app.path}/`)) return { app, url };
     }
-    return null;
+    if (pathname === LIVE_PATH || pathname === READY_PATH) return null;
+    return root ? { app: root, url } : null;
   }
 
   async function aggregate(kind, host) {

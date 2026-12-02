@@ -115,13 +115,13 @@ describe("avisos neste dispositivo", () => {
   });
 
   it("o rodapé é o posto e a versão, com o nome do app; sem posto, só a versão", () => {
-    expect(hubVersionLabel("20261104-1800-abc1234")).toBe("Versão da Central: 20261104-1800-abc1234");
-    expect(hubVersionLabel("")).toBe("Versão da Central: local");
+    expect(hubVersionLabel("20261104-1800-abc1234")).toBe("Versão do Shopman: 20261104-1800-abc1234");
+    expect(hubVersionLabel("")).toBe("Versão do Shopman: local");
     expect(hubFooterParts({ stationLabel: "Posto Balcão", version: "x1" })).toEqual([
       "Posto Balcão",
-      "Versão da Central: x1",
+      "Versão do Shopman: x1",
     ]);
-    expect(hubFooterParts({ stationLabel: "", version: "x1" })).toEqual(["Versão da Central: x1"]);
+    expect(hubFooterParts({ stationLabel: "", version: "x1" })).toEqual(["Versão do Shopman: x1"]);
   });
 
   it("os avisos pelo cabeçalho, nunca no rodapé; o ⋮ sem Atualizar (a tela se atualiza sozinha)", () => {

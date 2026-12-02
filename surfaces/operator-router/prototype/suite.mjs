@@ -1,12 +1,12 @@
-// Protótipo da instalação única (ADR-052, DEV-2026-110): Central em /central/ e PDV em
-// /pdv/ sob UM hostname, atrás do operator-router no modo por caminho, contra os mocks
-// de e2e da Central e do PDV. Não é deploy nem ambiente: é a bancada que o Playwright
+// Protótipo da instalação única (ADR-052, DEV-2026-110): a tela inicial (hub) na raiz e
+// o PDV em /pdv/ sob UM hostname, atrás do operator-router no modo por caminho, contra os mocks
+// de e2e da tela inicial e do PDV. Não é deploy nem ambiente: é a bancada que o Playwright
 // usa (`pos-nuxt/playwright.suite.config.ts`) para provar manifesto, escopo, navegação
 // e venda sem conexão antes do ensaio em dispositivo físico.
 //
 // O modo é o do ar depois da virada: um build por app, com a base do caminho dele, e o
 // roteador só por caminho (o caminho de cada app mora no groups.json). Pré-requisito:
-//   (cd hub-nuxt && NUXT_APP_BASE_URL=/central/ npx nuxt build)
+//   (cd hub-nuxt && NUXT_APP_BASE_URL=/ npx nuxt build)
 //   (cd pos-nuxt && NUXT_APP_BASE_URL=/pdv/ npx nuxt build)
 //
 // Hostname: `sistema.localhost`. O Chromium resolve `*.localhost` para o loopback sozinho.
@@ -43,12 +43,11 @@ for (const [surface, dir] of outputs) {
 const groupsFile = join(root, "groups.json");
 writeFileSync(groupsFile, JSON.stringify({
   "suite-prototype": {
-    entry: "hub",
-    apps: [{ id: "hub", surface: "hub-nuxt", path: "/central" }, { id: "pos", surface: "pos-nuxt", path: "/pdv" }],
+    apps: [{ id: "hub", surface: "hub-nuxt", path: "/" }, { id: "pos", surface: "pos-nuxt", path: "/pdv" }],
   },
 }));
 
-// A Central do mock como a do ar: o tile do PDV é o caminho dele no hostname da suíte
+// A tela inicial do mock como a do ar: o tile do PDV é o caminho dele no hostname da suíte
 // (é o que o Django diz, `SHOPMAN_POS_BASE_URL` no spec).
 const HUB = {
   hub: {
@@ -98,8 +97,8 @@ const router = spawn(process.execPath, [join(SURFACES, "operator-router", "src",
     OPERATOR_APPS_DIR: appsDir,
     OPERATOR_CHILD_PORT_BASE: String(PORT + 10),
     NUXT_DJANGO_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
-    // Como no ar: o endereço da Central é o caminho dela no hostname da suíte.
-    NUXT_PUBLIC_OPERATOR_HUB_URL: `http://${SUITE_HOST}:${PORT}/central/`,
+    // Como no ar: a tela inicial é a raiz do hostname da suíte.
+    NUXT_PUBLIC_OPERATOR_HUB_URL: `http://${SUITE_HOST}:${PORT}/`,
   },
   stdio: "inherit",
 });

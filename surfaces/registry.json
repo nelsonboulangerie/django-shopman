@@ -5,9 +5,9 @@
     "dir: diretório em surfaces/. kind: papel arquitetural (`customer`, `operator` ou `internal`). role: trabalho/persona servido pela superfície. deployment: destino (`digitalocean`, `preview` ou `external`). uses_operator_kit: dependência técnica da layer `../operator-kit`, independente do papel. dev_port: porta do `npm run dev`.",
     "service: componente do spec da DigitalOcean que serve o app — o próprio para a loja, o GRUPO para os apps de operador (ADR-030). ready_path: só quando o app tem readiness própria além do /health/live.",
     "subdomain: rótulo do hostname em STORE_DOMAIN, só de superfície que mora no próprio hostname (`status` → status.boulangerie.com.br). A loja não tem: é a rota catch-all do ingress. Hostname é DNS e decisão do dono — o registro ANOTA o que existe, não escolhe.",
-    "path: caminho do app de operador no hostname único `operator_host` (`/pdv` → sistema.boulangerie.com.br/pdv/; ADR-052, sem subdomínio por app desde a virada de 01/12/2026). É também o `path` do app no `operator-router/groups.json` e a base do build no `Dockerfile.operator-group`.",
-    "base_url_env: env do Django com a URL pública do app (links do Admin e tiles da Central). A própria Central não tem: ela não se lista.",
-    "hub_tile: chave do tile na Central (`shopman/backstage/projections/hub.py` e `SHOPMAN_SURFACE_URLS`). Não é o id: o Gestor é `gestor` e a Loja é `loja` desde antes deste registro."
+    "path: caminho do app de operador no hostname único `operator_host` (`/pdv` → sistema.boulangerie.com.br/pdv/; `/` é a tela inicial do sistema, o hub, que não é um app entre os outros; ADR-052, sem subdomínio por app desde a virada de 01/12/2026). É também o `path` do app no `operator-router/groups.json` e a base do build no `Dockerfile.operator-group`.",
+    "base_url_env: env do Django com a URL pública do app (links do Admin e tiles da tela inicial). A tela inicial (o hub, na raiz) não tem: ela não se lista.",
+    "hub_tile: chave do tile na tela inicial (`shopman/backstage/projections/hub.py` e `SHOPMAN_SURFACE_URLS`). Não é o id: o Gestor é `gestor` e a Loja é `loja` desde antes deste registro."
   ],
   "surfaces": {
     "storefront": {
@@ -32,7 +32,7 @@
       "dev_port": 3001,
       "service": "operator-floor",
       "subdomain": null,
-      "path": "/central",
+      "path": "/",
       "base_url_env": null,
       "hub_tile": null
     },
@@ -157,7 +157,7 @@
   },
   "operator_host": "sistema",
   "operator_groups": {
-    "operator-floor": "Chão da loja: PDV, cozinha, pedidos, produção e Central.",
+    "operator-floor": "Chão da loja: a tela inicial do sistema (na raiz), PDV, cozinha, pedidos e produção.",
     "operator-office": "Gestão: marketing, B.I. e compras."
   }
 }

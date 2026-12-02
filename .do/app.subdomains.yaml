@@ -14,8 +14,8 @@
 #   api.STORE_DOMAIN        → web (Django headless: /api, webhooks, health)
 #   admin.STORE_DOMAIN      → web (Django admin/operador)
 #   sistema.STORE_DOMAIN    → os apps de operador, um caminho por app (ADR-052):
-#     /central /pdv /cozinha /gestor /prod → operator-floor (Central, PDV, cozinha,
-#                                            gestor de pedidos, produção)
+#     / /pdv /cozinha /gestor /prod → operator-floor (a tela inicial do sistema na
+#                                     raiz, PDV, cozinha, gestor de pedidos, produção)
 #     /mkt /bi /compras                    → operator-office (marketing, B.I., compras)
 #   img.STORE_DOMAIN        → storefront-nuxt, reescrito para /img/ (só fotos de produto)
 #
@@ -228,7 +228,7 @@ envs:
     type: GENERAL
   # ── Superfícies de operador ────────────────────────────────────────────
   # O cookie de sessão do operador é emitido no DOMÍNIO-PAI para valer nos
-  # subdomínios (pdv./kds./gestor./prod./compras./central./mkt./bi.). Sem esta
+  # hostnames de operador (sistema., admin., api.). Sem esta
   # chave o operador precisa entrar de novo em cada superfície — e o
   # `check_operator_cookie_domain` (SHOPMAN_E014) reprova o deploy.
   - key: SHOPMAN_OPERATOR_COOKIE_DOMAIN
@@ -857,7 +857,7 @@ services:
         scope: RUN_TIME
         type: GENERAL
       - key: POS__NUXT_PUBLIC_OPERATOR_HUB_URL
-        value: "https://sistema.STORE_DOMAIN/central"
+        value: "https://sistema.STORE_DOMAIN/"
         scope: RUN_TIME
         type: GENERAL
       - key: POS__NUXT_PUBLIC_ORDERS_URL
@@ -870,7 +870,7 @@ services:
         type: GENERAL
       # KDS
       - key: KDS__NUXT_PUBLIC_OPERATOR_HUB_URL
-        value: "https://sistema.STORE_DOMAIN/central"
+        value: "https://sistema.STORE_DOMAIN/"
         scope: RUN_TIME
         type: GENERAL
       # A estação de Saída manda para a coluna Saída do Gestor (UX-G3).
@@ -884,12 +884,12 @@ services:
         scope: RUN_TIME
         type: GENERAL
       - key: ORDERS__NUXT_PUBLIC_OPERATOR_HUB_URL
-        value: "https://sistema.STORE_DOMAIN/central"
+        value: "https://sistema.STORE_DOMAIN/"
         scope: RUN_TIME
         type: GENERAL
       # Produção
       - key: PRODUCTION__NUXT_PUBLIC_OPERATOR_HUB_URL
-        value: "https://sistema.STORE_DOMAIN/central"
+        value: "https://sistema.STORE_DOMAIN/"
         scope: RUN_TIME
         type: GENERAL
       # Central
@@ -975,7 +975,7 @@ services:
         scope: RUN_TIME
         type: GENERAL
       - key: NUXT_PUBLIC_OPERATOR_HUB_URL
-        value: "https://sistema.STORE_DOMAIN/central"
+        value: "https://sistema.STORE_DOMAIN/"
         scope: RUN_TIME
         type: GENERAL
       # B.I.: os atalhos de lotes e planejamento abrem os apps do ambiente.

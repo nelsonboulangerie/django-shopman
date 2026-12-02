@@ -253,7 +253,7 @@ test.describe("gate global", () => {
     await expect(page.getByText("peça o acesso a um gerente")).toBeVisible();
     // E a tela tem saída (beta 05/11, CEN-04): trocar operador e voltar à Central.
     await expect(page.getByRole("button", { name: "Trocar operador" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Voltar à Central" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Voltar ao Shopman" })).toBeVisible();
     await expectStableScreenshot(page, "login__forbidden", V1280);
   });
 

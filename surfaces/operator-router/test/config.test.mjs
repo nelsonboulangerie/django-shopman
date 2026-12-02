@@ -34,13 +34,11 @@ test("grupo ausente ou desconhecido é erro de boot", () => {
   assert.throws(() => resolveGroup(groups, "operator-everything"), ConfigError);
 });
 
-test("cada app tem o seu caminho de um nível, e a Central é a entrada do chão", () => {
+test("cada app tem o seu caminho de um nível, e a tela inicial do sistema mora na raiz do chão", () => {
   assert.deepEqual(
     Object.fromEntries([...floor.apps, ...office.apps].map((a) => [a.id, a.path])),
-    { pos: "/pdv", kds: "/cozinha", orders: "/gestor", production: "/prod", hub: "/central", marketing: "/mkt", bi: "/bi", purchase: "/compras" },
+    { pos: "/pdv", kds: "/cozinha", orders: "/gestor", production: "/prod", hub: "/", marketing: "/mkt", bi: "/bi", purchase: "/compras" },
   );
-  assert.equal(floor.entry, "hub");
-  assert.equal(office.entry, null);
 });
 
 test("env do filho: prefixo é privado do app, sem prefixo é do grupo, prefixo vence", () => {
@@ -106,30 +104,33 @@ test("backoff dobra até o teto", () => {
 
 describe("caminho por app (ADR-052)", () => {
   const apps = [
-    { id: "hub", surface: "hub-nuxt", path: "/central" },
+    { id: "hub", surface: "hub-nuxt", path: "/" },
     { id: "pos", surface: "pos-nuxt", path: "/pdv" },
   ];
 
   test("o filho recebe a base do caminho e as sondas ficam sob ela", () => {
-    const config = loadRuntimeConfig(fakeGroup({ apps, entry: "hub" }).env);
+    const config = loadRuntimeConfig(fakeGroup({ apps }).env);
     const pos = config.apps.find((a) => a.id === "pos");
     assert.equal(pos.path, "/pdv");
     assert.equal(pos.env.NUXT_APP_BASE_URL, "/pdv/");
     assert.equal(pos.livePath, "/pdv/health/live");
-    assert.equal(config.entryId, "hub");
+    const hub = config.apps.find((a) => a.id === "hub");
+    assert.equal(hub.env.NUXT_APP_BASE_URL, "/");
+    assert.equal(hub.livePath, "/health/live");
   });
 
   test("o NUXT_APP_BASE_URL do grupo não derruba o boot: o caminho de cada app vence", () => {
     const config = loadRuntimeConfig(fakeGroup({ apps, extraEnv: { NUXT_APP_BASE_URL: "/" } }).env);
     assert.equal(config.apps.find((a) => a.id === "pos").env.NUXT_APP_BASE_URL, "/pdv/");
-    assert.equal(config.apps.find((a) => a.id === "hub").env.NUXT_APP_BASE_URL, "/central/");
+    assert.equal(config.apps.find((a) => a.id === "hub").env.NUXT_APP_BASE_URL, "/");
   });
 
   for (const [label, options, pattern] of [
     ["caminho de dois níveis", { apps: [{ id: "pos", surface: "pos-nuxt", path: "/a/b" }] }, /um nível/],
     ["caminho repetido", { apps: [{ id: "pos", surface: "pos-nuxt", path: "/x" }, { id: "hub", surface: "hub-nuxt", path: "/x" }] }, /para pos e hub/],
     ["caminho das sondas", { apps: [{ id: "pos", surface: "pos-nuxt", path: "/health" }] }, /sondas/],
-    ["entrada fora do grupo", { apps, entry: "bi" }, /não é app do grupo/],
+    ["duas raízes", { apps: [{ id: "hub", surface: "hub-nuxt", path: "/" }, { id: "pos", surface: "pos-nuxt", path: "/" }] }, /para hub e pos/],
+    ["entry (saiu: a raiz é o app de caminho /)", { apps, entry: "hub" }, /entry` saiu/],
     ["base contraditória", { apps, extraEnv: { POS__NUXT_APP_BASE_URL: "/" } }, /contradiz/],
   ]) {
     test(`erro de boot: ${label}`, () => {

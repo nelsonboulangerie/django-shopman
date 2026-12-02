@@ -7,10 +7,10 @@ Launcher + roteador por **caminho** dos contêineres de grupo de apps de operado
 
 | Grupo (`OPERATOR_GROUP`) | Apps (id → caminho) | Raiz `/` |
 |---|---|---|
-| `operator-floor` | `pos` → `/pdv`, `kds` → `/cozinha`, `orders` → `/gestor`, `production` → `/prod`, `hub` → `/central` | 302 para `/central/` |
+| `operator-floor` | `hub` → `/` (a tela inicial do sistema), `pos` → `/pdv`, `kds` → `/cozinha`, `orders` → `/gestor`, `production` → `/prod` | o hub, sem redirecionamento |
 | `operator-office` | `marketing` → `/mkt`, `bi` → `/bi`, `purchase` → `/compras` | 404 |
 
-A lista vive em [`groups.json`](groups.json) (com o `path` de cada app e a `entry` do grupo) e é
+A lista vive em [`groups.json`](groups.json) (com o `path` de cada app; `/` é a raiz, de um app só) e é
 a mesma que o `deploy-images.yml` lê. O caminho é também a base do build
 (`NUXT_APP_BASE_URL` no `Dockerfile.operator-group`) e o `path` do `surfaces/registry.json`;
 `make test-surface-registry` confere que os três batem.
@@ -36,8 +36,11 @@ chave `NUXT_`/`NITRO_`/`NODE_` e `<APP>__PORT`/`HOST` saem com código 78 e o mo
 
 - `/pdv/...` → o PDV, com o caminho inteiro (o Nitro foi construído com a base `/pdv/` e o
   roteador lhe entrega `NUXT_APP_BASE_URL=/pdv/`);
-- `/pdv` sem barra → 308 para `/pdv/`; `/` → 302 para a `entry` do grupo, se houver;
-- caminho desconhecido → 404.
+- `/pdv` sem barra → 308 para `/pdv/`;
+- `/health/live` e `/health/ready` → a sonda agregada do grupo;
+- o resto → o app de raiz (`path: "/"`), se o grupo tem um: a tela inicial atende o que é
+  dela (`/`, `/config`, `/_nuxt/…`) e dá o próprio 404 ao que não é; sem raiz, 404.
+  `/central` não existe mais e não redireciona (pré-go-live, sem legado).
 
 `OPERATOR_HOSTS`, `OPERATOR_PATHS` e `OPERATOR_SUITE_*` saíram na virada (01/12/2026, sem
 legado): spec que ainda as traz derruba o boot (código 78), e a plataforma mantém o deploy

@@ -16,7 +16,8 @@ Por isso:
 - todo app de operador mora só em `sistema.boulangerie.com.br/<caminho>`;
 - os oito subdomínios de operador saem: `central.`, `pdv.`, `kds.`, `gestor.`, `prod.`,
   `mkt.`, `bi.` e `compras.`;
-- a tela inicial do `sistema.` é a Central, e o único ícone é **Nelson · Shopman**;
+- a tela inicial do `sistema.` é a raiz, o próprio sistema (Shopman, sem app "Central"),
+  e o único ícone é **Nelson · Shopman**;
 - o ensaio físico é feito sobre o estado final.
 
 Ficam como estão:
@@ -29,7 +30,7 @@ Ficam como estão:
 
 | App | Caminho | Grupo |
 |---|---|---|
-| Central (entrada: `/` vai para `/central/`) | `/central` | `operator-floor` |
+| Shopman, a tela inicial do sistema (o hub; não é um app entre os outros) | `/` | `operator-floor` |
 | PDV | `/pdv` | `operator-floor` |
 | Cozinha | `/cozinha` | `operator-floor` |
 | Gestor de pedidos | `/gestor` | `operator-floor` |
@@ -39,13 +40,17 @@ Ficam como estão:
 | Compras | `/compras` | `operator-office` |
 
 - **Build:** cada app é construído uma vez, já com a base do seu caminho
-  (`NUXT_APP_BASE_URL=/pdv/`). Nada de `.output-suite`.
-- **Roteador:** atende só por caminho no `sistema.`. Saem `OPERATOR_HOSTS` e
-  `OPERATOR_SUITE_OUTPUT`.
+  (`NUXT_APP_BASE_URL=/pdv/`; o hub, `/`). Nada de `.output-suite`.
+- **A Central saiu** (dono, 01/12/2026, ADR-052 §1): a tela inicial é a raiz, sem
+  `/central` e sem redirecionamento; chama-se Shopman e veste o ✦; não aparece no
+  seletor, na barra, nos tiles nem na busca; o selo do Shopman, no topo do seletor,
+  leva a ela.
+- **Roteador:** atende só por caminho no `sistema.`; o que nenhum caminho pega é da tela
+  inicial. Saem `OPERATOR_HOSTS`, `OPERATOR_SUITE_*` e a `entry` do grupo.
 - **Links:** o Django diz os endereços novos (`SHOPMAN_*_BASE_URL`). O mapa de links da
   suíte que veio no #3836 (`NUXT_PUBLIC_OPERATOR_SUITE_LINKS`, `suiteHref`) sai.
-- **Manifesto:** um só, Nelson · Shopman (`id "/"`, `scope "/"`). O `start_url` fica em
-  `/central/`, para abrir sem rede pelo service worker da Central.
+- **Manifesto:** um só, Nelson · Shopman (`id "/"`, `scope "/"`, `start_url "/"`). A
+  tela inicial é ele mesmo e abre sem rede pelo próprio service worker (escopo `/`).
 
 ## 2. O que depende dos subdomínios hoje (medido no código, 01/12/2026)
 
@@ -178,9 +183,9 @@ Tudo isto mora na **origem** do subdomínio e não passa para o `sistema.`:
      fica parada até o `update`.
 5. **Conferência depois:**
    - cada caminho responde;
-   - `/` leva à Central;
+   - `/` é a tela inicial, sem redirecionamento (e `/central` não existe);
    - cada subdomínio antigo deixa de responder;
-   - cada tile da Central abre no `sistema.`;
+   - cada tile da tela inicial abre no `sistema.`;
    - o push abre o caminho certo.
 6. **Reinstalação na casa:**
    - reprovisionar cada posto;

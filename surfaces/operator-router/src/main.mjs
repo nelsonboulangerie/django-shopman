@@ -72,7 +72,6 @@ export function main(env = process.env) {
   const router = createRouter({
     group: config.group,
     apps: config.apps,
-    entryId: config.entryId,
     supervisor,
     healthCacheMs: config.healthCacheMs,
     healthTimeoutMs: config.healthTimeoutMs,

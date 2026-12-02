@@ -20,7 +20,7 @@
 # entrega a cada app o conjunto dele (`<APP>__NUXT_...`); ver o README do
 # operator-router.
 #
-# A base de cada app (`NUXT_APP_BASE_URL=/pdv/`…) é de BUILD: o Nuxt a grava nos
+# A base de cada app (`NUXT_APP_BASE_URL=/pdv/`…; a tela inicial, o hub, na raiz `/`) é de BUILD: o Nuxt a grava nos
 # assets, no manifesto e no service worker. Ela é o `path` do app no groups.json, e o
 # roteador a impõe de novo em runtime; o teste de deploy confere que as duas batem
 # (shopman/shop/tests/test_nuxt_deploy_config.py).
@@ -67,7 +67,7 @@ RUN cd surfaces/production-nuxt && npm ci && \
 
 FROM kit AS hub
 COPY surfaces/hub-nuxt ./surfaces/hub-nuxt
-RUN cd surfaces/hub-nuxt && npm ci && NUXT_APP_BASE_URL=/central/ npm run build
+RUN cd surfaces/hub-nuxt && npm ci && NUXT_APP_BASE_URL=/ npm run build
 
 FROM kit AS marketing
 COPY surfaces/marketing-nuxt ./surfaces/marketing-nuxt

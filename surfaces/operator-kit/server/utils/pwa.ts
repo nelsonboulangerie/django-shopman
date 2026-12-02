@@ -13,11 +13,16 @@ export const OPERATOR_SUITE_ICON_VERSION = "1";
 /**
  * O manifesto de **Nelson · Shopman**. Todo app montado num caminho da suíte serve o
  * MESMO manifesto, com o mesmo `id` (`/`), `scope` (`/`) e `start_url` (`/`): instalar
- * a partir do PDV ou da Central dá o mesmo app instalado, e a raiz decide onde abrir.
+ * a partir do PDV ou da tela inicial dá o mesmo app instalado, que abre na raiz (o hub).
+ * Só a tela inicial leva atalhos: é o manifesto dela que o navegador relê.
  * Os ícones são relativos ao manifesto: cada app serve a cópia da layer sob o próprio
  * caminho (`/pdv/suite/...`), sem depender de outro app estar de pé.
  */
-export function buildOperatorSuiteManifest(houseName: string, backgroundColor: string) {
+export function buildOperatorSuiteManifest(
+  houseName: string,
+  backgroundColor: string,
+  shortcuts: OperatorPwaShortcut[] = [],
+) {
   const v = `?v=${OPERATOR_SUITE_ICON_VERSION}`;
   const name = operatorAppName(houseName, OPERATOR_SUITE_LABEL);
   return {
@@ -43,7 +48,7 @@ export function buildOperatorSuiteManifest(houseName: string, backgroundColor: s
       { src: `suite/pwa-512x512.png${v}`, sizes: "512x512", type: "image/png", purpose: "any" },
       { src: `suite/maskable-512x512.png${v}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
-    shortcuts: [],
+    shortcuts: operatorPwaShortcuts(shortcuts),
   };
 }
 

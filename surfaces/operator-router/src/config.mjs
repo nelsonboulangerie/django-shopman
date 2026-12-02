@@ -29,7 +29,9 @@ const ROUTER_KEY = /^OPERATOR_(GROUP|GROUPS_FILE|APPS_DIR|CHILD_PORT_BASE|HEALTH
 // chaves é de antes da virada, e subir com ele seria servir o endereço que já não existe;
 // o boot reprova e a plataforma mantém o deploy anterior no ar.
 const RETIRED_KEYS = ["OPERATOR_HOSTS", "OPERATOR_PATHS", "OPERATOR_SUITE_HOSTS", "OPERATOR_SUITE_ENTRY", "OPERATOR_SUITE_OUTPUT"];
-const PATH = /^\/[a-z][a-z0-9-]*$/;
+// Um nível (`/pdv`), ou a raiz (`/`): o app de raiz atende o que nenhum outro caminho
+// pega (a tela inicial do sistema, ADR-052).
+const PATH = /^\/(?:[a-z][a-z0-9-]*)?$/;
 
 // `<APP>__<CHAVE>`: o prefixo é o id do app em maiúsculas.
 const PREFIXED = /^([A-Z][A-Z0-9]*)__(.+)$/;
@@ -73,16 +75,16 @@ export function resolveGroup(groups, name) {
     if (ids.has(app.id)) throw new ConfigError(`app repetido no grupo ${name}: ${app.id}`);
     ids.add(app.id);
     if (!PATH.test(String(app.path || ""))) {
-      throw new ConfigError(`${app.id}: caminho ${app.path ?? "(nenhum)"} não é de um nível (ex.: /pdv).`);
+      throw new ConfigError(`${app.id}: caminho ${app.path ?? "(nenhum)"} não é de um nível (ex.: /pdv) nem a raiz (/).`);
     }
     if (app.path === "/health") throw new ConfigError("/health é das sondas do grupo.");
     if (paths.has(app.path)) throw new ConfigError(`caminho ${app.path} para ${paths.get(app.path)} e ${app.id}.`);
     paths.set(app.path, app.id);
   }
-  if (group.entry && !ids.has(group.entry)) {
-    throw new ConfigError(`entry ${group.entry} não é app do grupo ${name}.`);
+  if ("entry" in group) {
+    throw new ConfigError(`grupo ${name}: \`entry\` saiu; a tela inicial é o app de caminho /.`);
   }
-  return { name, apps: group.apps, entry: group.entry || null };
+  return { name, apps: group.apps };
 }
 
 /**
@@ -163,7 +165,8 @@ export function loadRuntimeConfig(env = process.env) {
     // O caminho do app é UM, e o build já o traz (Dockerfile.operator-group). O roteador o
     // impõe ao filho; um `<APP>__NUXT_APP_BASE_URL` diferente seria o app gerando links
     // para um lugar onde o roteador não o procura.
-    const base = `${app.path}/`;
+    const prefix = app.path === "/" ? "" : app.path;
+    const base = `${prefix}/`;
     const own = env[`${envPrefix(app.id)}NUXT_APP_BASE_URL`];
     if (own && own !== base) {
       throw new ConfigError(`${app.id}: ${envPrefix(app.id)}NUXT_APP_BASE_URL=${own} contradiz o caminho ${base}.`);
@@ -176,15 +179,14 @@ export function loadRuntimeConfig(env = process.env) {
       path: app.path,
       entry: join(appsDir, app.surface, ".output", "server", "index.mjs"),
       // Montado num caminho, o Nitro serve até as sondas sob o prefixo.
-      livePath: `${app.path}${app.livePath || LIVE_PATH}`,
-      readyPath: `${app.path}${app.readyPath || app.livePath || LIVE_PATH}`,
+      livePath: `${prefix}${app.livePath || LIVE_PATH}`,
+      readyPath: `${prefix}${app.readyPath || app.livePath || LIVE_PATH}`,
       env: childEnv,
     };
   });
   return {
     group: group.name,
     apps,
-    entryId: group.entry,
     listenPort: intFrom(env, "PORT", 3000),
     listenHost: env.HOST || "0.0.0.0",
     healthCacheMs: intFrom(env, "OPERATOR_HEALTH_CACHE_MS", 2000),

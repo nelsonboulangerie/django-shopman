@@ -51,7 +51,8 @@ FIELDS = {
 # O roteamento por Host e o gêmeo da suíte saíram na virada (ADR-052, 01/12/2026);
 # o roteador recusa o boot com qualquer uma delas.
 RETIRED_ROUTER_KEYS = ("OPERATOR_HOSTS", "OPERATOR_PATHS", "OPERATOR_SUITE_HOSTS", "OPERATOR_SUITE_ENTRY", "OPERATOR_SUITE_OUTPUT")
-APP_PATH = re.compile(r"/[a-z][a-z0-9-]*")
+# Um nível (`/pdv`), ou a raiz (`/`): a tela inicial do sistema (ADR-052).
+APP_PATH = re.compile(r"/(?:[a-z][a-z0-9-]*)?")
 OPTIONAL_FIELDS = {"ready_path"}
 DEPLOY_SPECS = (Path(".do/app.subdomains.yaml"), Path(".do/app.alpha-subdomains.yaml"))
 INTERNAL_PREVIEW_JOB_NAME = (
@@ -168,11 +169,14 @@ def check_registry_shape(reg: Registry) -> list[str]:
         if s.is_operator and s.is_deployed and s.service not in reg.groups:
             errors.append(f"{where}: {s.id} é de operador e o serviço {s.service!r} não é um grupo")
         if s.is_operator and s.is_deployed and not (isinstance(s.path, str) and APP_PATH.fullmatch(s.path)):
-            errors.append(f"{where}: {s.id} é de operador e precisa de path de um nível (ex.: /pdv)")
+            errors.append(f"{where}: {s.id} é de operador e precisa de path de um nível (ex.: /pdv) ou da raiz (/)")
         if s.is_operator and s.subdomain:
             errors.append(f"{where}: {s.id} é de operador e mora em {reg.operator_host}.<zona>{s.path or ''}, sem subdomínio")
         if not s.is_operator and s.path:
             errors.append(f"{where}: {s.id} não é de operador e não tem path no hostname dos operadores")
+    roots = sorted(s.id for s in reg.surfaces if s.is_operator and s.path == "/")
+    if len(roots) > 1:
+        errors.append(f"{where}: a raiz de {reg.operator_host}. é de um app só (a tela inicial); estão nela {', '.join(roots)}")
         if not s.is_deployed and any((s.service, s.subdomain, s.path, s.base_url_env, s.hub_tile)):
             errors.append(f"{where}: {s.id} é preview e não pode declarar service, subdomain, path, base_url_env ou hub_tile")
         if s.deployment == "external" and (s.service or s.base_url_env or s.hub_tile or not s.subdomain):
@@ -302,6 +306,11 @@ def check_operator_groups(reg: Registry) -> list[str]:
     return errors
 
 
+def app_base(path: str | None) -> str:
+    """A base do build (`NUXT_APP_BASE_URL`): `/pdv` → `/pdv/`; a raiz fica `/`."""
+    return "/" if path == "/" else f"{path}/"
+
+
 def check_operator_dockerfile(reg: Registry) -> list[str]:
     where = "surfaces/Dockerfile.operator-group"
     source = reg.read(where)
@@ -309,8 +318,8 @@ def check_operator_dockerfile(reg: Registry) -> list[str]:
     for s in reg.deployed_operators:
         if not re.search(rf"^FROM kit AS {re.escape(s.id)}$", source, re.M):
             errors.append(f"{where}: falta o estágio `FROM kit AS {s.id}`")
-        if f"NUXT_APP_BASE_URL={s.path}/" not in source:
-            errors.append(f"{where}: o estágio {s.id} não constrói com NUXT_APP_BASE_URL={s.path}/")
+        if f"NUXT_APP_BASE_URL={app_base(s.path)} " not in source:
+            errors.append(f"{where}: o estágio {s.id} não constrói com NUXT_APP_BASE_URL={app_base(s.path)}")
         copy = f"COPY --from={s.id} /repo/surfaces/{s.dir}/.output ./apps/{s.dir}/.output"
         if copy not in source:
             errors.append(f"{where}: falta `{copy}` no estágio {s.service}")
@@ -364,11 +373,12 @@ def check_deploy_spec(reg: Registry, path: Path) -> list[str]:
         if s.service not in services:
             errors.append(f"{where}: falta o service {s.service} (de {s.id})")
         if s.is_operator:
-            component, keep = suite_component(f"{s.path}/")
+            base = app_base(s.path)
+            component, keep = suite_component(base)
             if component != s.service:
-                errors.append(f"{where}: {suite_host}{s.path}/ deveria ir para {s.service} (vai para {component})")
+                errors.append(f"{where}: {suite_host}{base} deveria ir para {s.service} (vai para {component})")
             elif not keep:
-                errors.append(f"{where}: a regra de {suite_host}{s.path}/ precisa de preserve_path_prefix (o app espera o caminho inteiro)")
+                errors.append(f"{where}: a regra de {suite_host}{base} precisa de preserve_path_prefix (o app espera o caminho inteiro)")
         elif s.subdomain:
             host = f"{s.subdomain}.{domain}"
             if by_host.get(host) != s.service:

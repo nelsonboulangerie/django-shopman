@@ -276,7 +276,7 @@ describe("supervisor", () => {
   });
 });
 
-describe("entrada do grupo: a raiz vai para a Central", () => {
+describe("a tela inicial do sistema mora na raiz do chão", () => {
   let config;
   let supervisor;
   let router;
@@ -286,15 +286,14 @@ describe("entrada do grupo: a raiz vai para a Central", () => {
     const base = await freePortBase(2);
     const { env } = fakeGroup({
       apps: [
-        { id: "hub", surface: "hub-nuxt", path: "/central" },
+        { id: "hub", surface: "hub-nuxt", path: "/" },
         { id: "pos", surface: "pos-nuxt", path: "/pdv" },
       ],
-      entry: "hub",
       extraEnv: { OPERATOR_CHILD_PORT_BASE: String(base) },
     });
     config = loadRuntimeConfig(env);
     supervisor = new Supervisor({ apps: config.apps, restartBaseMs: 100, restartMaxMs: 400, logger: quiet });
-    router = createRouter({ group: config.group, apps: config.apps, entryId: config.entryId, supervisor, healthCacheMs: 0, logger: quiet });
+    router = createRouter({ group: config.group, apps: config.apps, supervisor, healthCacheMs: 0, logger: quiet });
     port = await freePort();
     supervisor.start();
     await new Promise((r) => router.server.listen(port, "127.0.0.1", r));
@@ -306,15 +305,21 @@ describe("entrada do grupo: a raiz vai para a Central", () => {
     await supervisor.stopAll({ killAfterMs: 1000 });
   });
 
-  test("a raiz vira 302 para a entrada, com a query", async () => {
-    const root = await http({ port, path: "/?source=pwa" });
-    assert.equal(root.status, 302);
-    assert.equal(root.headers.location, "/central/?source=pwa");
+  test("a raiz é a tela inicial do sistema, sem redirecionamento, com a query", async () => {
+    assert.equal((await http({ port, path: "/?source=pwa" })).body, "hub:404", "a raiz vai ao hub, sem 302");
+    const hub = JSON.parse((await http({ port, path: "/where?source=pwa" })).body);
+    assert.deepEqual([hub.app, hub.base, hub.url], ["hub", "/", "/where?source=pwa"]);
   });
 
-  test("o app de entrada recebe o caminho inteiro (base /central/)", async () => {
-    const hub = JSON.parse((await http({ port, path: "/central/where" })).body);
-    assert.deepEqual([hub.app, hub.base, hub.url], ["hub", "/central/", "/central/where"]);
+  test("o que nenhum caminho pega é do app de raiz (que dá o próprio 404)", async () => {
+    for (const path of ["/config", "/central/", "/_nuxt/x.js", "/pdvx"]) {
+      assert.equal((await http({ port, path })).body, "hub:404", path);
+    }
+  });
+
+  test("o caminho de outro app vence a raiz", async () => {
+    assert.equal(JSON.parse((await http({ port, path: "/pdv/where" })).body).app, "pos");
+    assert.equal((await http({ port, path: "/pdv" })).status, 308);
   });
 
   test("as sondas do grupo sondam cada app sob o próprio caminho", async () => {

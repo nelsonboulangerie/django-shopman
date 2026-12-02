@@ -35,8 +35,9 @@ export const HUB_NAMED_OF = operatorAppNamed("hub", "de");
 /**
  * O nome do sistema diante do operador (decisão do dono, 03/10/2026). É o nome do
  * produto, igual em toda casa; a casa entra como contexto ao lado, vinda do `Shop`.
+ * Desde 01/12/2026 a tela inicial É o sistema (a Central saiu): os dois nomes são um.
  */
-export const SYSTEM_NAME = "Shopman";
+export const SYSTEM_NAME = HUB_NAME;
 
 /**
  * A linha de marca da Central e do login dela: "Shopman · Nelson". A casa é o

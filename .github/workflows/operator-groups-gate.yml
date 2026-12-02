@@ -90,7 +90,7 @@ jobs:
       matrix:
         include:
           - group: operator-floor
-            paths: "/pdv /cozinha /gestor /prod /central"
+            paths: "/pdv /cozinha /gestor /prod /"
           - group: operator-office
             paths: "/mkt /bi /compras"
     steps:
@@ -156,6 +156,7 @@ jobs:
           docker logs gate 2>&1 | grep '"component":"operator-router"' || true
           test "$up" -ge "$expected"
           for path in $PATHS; do
+            path=${path%/}  # a raiz (`/`, a tela inicial do sistema) vira prefixo vazio
             code=$(curl -s -o body.txt -w '%{http_code}' -H "Host: sistema.gate.test" "http://127.0.0.1:3000$path/__gate__")
             echo "$path => $code $(head -c 80 body.txt)"
             # 503/502 aqui é o ROTEADOR dizendo que o app não respondeu.
@@ -165,8 +166,16 @@ jobs:
             echo "$path/health/live => $code"
             test "$code" = "200"
           done
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: sistema.gate.test" http://127.0.0.1:3000/nao-existe/)
-          test "$code" = "404"
+          # Caminho que nenhum app tem: sem raiz no grupo, o 404 é do roteador; com raiz,
+          # o pedido é da tela inicial, e o roteador não pode responder por ela.
+          code=$(curl -s -o body.txt -w '%{http_code}' -H "Host: sistema.gate.test" http://127.0.0.1:3000/nao-existe/)
+          echo "/nao-existe/ => $code $(head -c 80 body.txt)"
+          if echo " $PATHS " | grep -q ' / '; then
+            ! grep -q 'caminho desconhecido' body.txt
+            test "$code" != "503" && test "$code" != "502"
+          else
+            test "$code" = "404"
+          fi
 
       - name: SIGTERM encerra limpo
         run: |

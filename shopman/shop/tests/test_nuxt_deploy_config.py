@@ -42,7 +42,9 @@ def test_each_operator_app_is_built_with_the_path_the_router_mounts():
     for apps in _operator_groups().values():
         for app in apps:
             stage = source.split(f"FROM kit AS {app['id']}\n", 1)[1].split("\nFROM ", 1)[0]
-            assert f"NUXT_APP_BASE_URL={app['path']}/" in stage, f"{app['surface']} não é construído com {app['path']}/"
+            # A tela inicial (o hub) mora na raiz: a base é `/`, não `//`.
+            base = "/" if app["path"] == "/" else f"{app['path']}/"
+            assert f"NUXT_APP_BASE_URL={base} " in stage, f"{app['surface']} não é construído com {base}"
     assert "output-suite" not in source and "-suite" not in source, "o gêmeo da suíte saiu na virada"
 
 

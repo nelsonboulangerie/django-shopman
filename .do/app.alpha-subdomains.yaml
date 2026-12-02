@@ -1139,7 +1139,7 @@ services:
     type: GENERAL
   - key: POS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://sistema.boulangerie.com.br/central'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
   - key: POS__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
@@ -1152,28 +1152,28 @@ services:
   # ── KDS ──
   - key: KDS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://sistema.boulangerie.com.br/central'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
   # A estação de Saída manda para a coluna Saída do Gestor (UX-G3).
   - key: KDS__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
     value: 'https://sistema.boulangerie.com.br/gestor/'
     type: GENERAL
-  # ── Pedidos (gestor.) ──
+  # ── Pedidos (sistema./gestor) ──
   - key: ORDERS__NUXT_PUBLIC_ADMIN_BASE_URL
     scope: RUN_TIME
     value: 'https://admin.boulangerie.com.br'
     type: GENERAL
   - key: ORDERS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://sistema.boulangerie.com.br/central'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
-  # ── Produção (prod.) ──
+  # ── Produção (sistema./prod) ──
   - key: PRODUCTION__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://sistema.boulangerie.com.br/central'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
-  # ── Central (central.) ──
+  # ── Tela inicial do sistema (sistema./, o hub) ──
   - key: HUB__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
     value: 'https://sistema.boulangerie.com.br/gestor/'
@@ -1258,7 +1258,7 @@ services:
     type: GENERAL
   - key: NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_AND_BUILD_TIME
-    value: 'https://sistema.boulangerie.com.br/central'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
   # B.I.: os atalhos de lotes e planejamento abrem os apps do ambiente.
   - key: BI__NUXT_PUBLIC_PRODUCTION_URL
@@ -1269,7 +1269,7 @@ services:
     value: "https://sistema.boulangerie.com.br/gestor/"
     scope: RUN_TIME
     type: GENERAL
-  # ── Compras (compras.) ──
+  # ── Compras (sistema./compras) ──
   - key: PURCHASE__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
     value: 'https://sistema.boulangerie.com.br/gestor/'
