@@ -186,7 +186,7 @@ const alertColor = (tone: OperatorInboxAlert["tone"]) =>
         :class="belowSm ? '' : 'max-h-[min(78dvh,40rem)] w-[23rem] max-w-[calc(100vw-1rem)] overflow-y-auto p-3'"
         data-operator-inbox-panel
       >
-        <div v-if="!belowSm" class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2">
           <h2 class="font-semibold">Avisos</h2>
           <NuxtButton
             color="neutral"
@@ -543,6 +543,7 @@ const alertColor = (tone: OperatorInboxAlert["tone"]) =>
     :open="open"
     title="Avisos"
     description="Alertas da operação e avisos para você"
+    :ui="{ header: 'sr-only' }"
     @update:open="onOpen"
   >
     <RailSection

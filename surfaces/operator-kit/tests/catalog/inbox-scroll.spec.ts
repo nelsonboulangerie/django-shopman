@@ -34,7 +34,7 @@ test("a lista de Avisos rola até o último no celular (roda e toque)", async ({
   expect(area, "algum ancestral do painel precisa rolar").not.toBeNull();
   const metrics = () => area.evaluate((el) => ({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight }));
   const pageTop = () => page.evaluate(() => document.scrollingElement!.scrollTop);
-  expect((await metrics()).max).toBeGreaterThan(100);
+  expect((await metrics()).max).toBeGreaterThan(250);
 
   // A gaveta sobe animada: mede com ela assentada.
   await expect
@@ -48,10 +48,10 @@ test("a lista de Avisos rola até o último no celular (roda e toque)", async ({
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
 
-  // Roda do mouse.
+  // Roda do mouse (um pouco só: sobra caminho para o toque provar o dele).
   await page.mouse.move(x, y);
-  await page.mouse.wheel(0, 400);
-  await expect.poll(async () => (await metrics()).top).toBeGreaterThan(100);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(async () => (await metrics()).top).toBeGreaterThan(50);
 
   // Gesto de toque (arrasta o dedo para cima), como o dono faz no celular.
   const before = (await metrics()).top;
