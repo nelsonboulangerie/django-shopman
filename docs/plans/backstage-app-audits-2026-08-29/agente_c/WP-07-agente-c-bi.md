@@ -68,7 +68,7 @@ executa. Smoke de banco vazio escondendo bug de linha, que é uma armadilha já 
 
 ### P1-1 — O alerta de faturamento entrega reais ao balconista
 
-O alarme monta *"14/08 (sexta) faturou R$ 3.412,00, 48% do esperado (R$ 7.100,00 na média de 4 sextas)"*. A
+O alarme monta *"14/08 (sexta) faturou R$ X, 48% do esperado (R$ Y na média de 4 sextas)"*. A
 redação só é filtrada para métricas do conjunto "somente auditoria", e esse conjunto tem **um** item. A
 mensagem íntegra vira alerta de operador, servido sob um predicado que é um **OR de todas as personas
 operacionais** — e o grupo Caixa satisfaz dois deles.

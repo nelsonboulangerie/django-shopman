@@ -404,7 +404,7 @@ count = InsightService.recalculate_all()
    - **RFM (1-5, onde 5 = melhor):**
      - **Recency:** 5 se <=7 dias, 4 se <=30d, 3 se <=90d, 2 se <=180d, 1 se >180d
      - **Frequency:** 5 se >=20 orders, 4 se >=10, 3 se >=5, 2 se >=2, 1 se 1
-     - **Monetary:** 5 se >=R$10k, 4 se >=R$5k, 3 se >=R$2k, 2 se >=R$500, 1 se <R$500
+     - **Monetary:** 5 se >=R$10k, 4 se >=R$5k, 3 se >=R$2k, 2 se >=R$500, 1 se <R$500 <!-- dado-publico: faixas de pontuação do RFM, não é faturamento -->
    - **Segmentacao** (baseada em score R+F+M):
      - `champion` — score >= 13
      - `loyal_customer` — R>=4 e F>=3

@@ -2591,7 +2591,7 @@ os componentes em `tests/components/OperatorReadingChart.test.ts`.
   estreito no celular: o dinheiro por extenso quebrava ("R$ 15." numa linha, "000,00" na
   outra). `format` vale para a frase do ponto e para a tabela; `axis-format`, só para o
   eixo. Sem `axis-format`, o eixo usa `format`, com uma exceção: com `readingMoneyFormat`
-  (reais por extenso, "R$ 15.000,00"), o eixo vira `readingMoneyAxisFormat` ("R$ 15 mil",
+  (reais por extenso, "R$ 15.000,00"), o eixo vira `readingMoneyAxisFormat` ("R$ 15 mil", <!-- dado-publico: exemplo de formato do eixo -->
   "R$ 1,2 mi"). O gráfico recebe reais; quem tem centavos (`_q`) divide por 100 ao montar
   os pontos. O rótulo do eixo tem 96 px antes de quebrar.
 - **Buraco na série** (`null`): a linha quebra, e na forma `line` a área quebra junto. O

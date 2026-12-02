@@ -17,7 +17,7 @@ rev.forEach((v, i) => {
   bars += `<div class="relative flex-1 h-full flex items-end">
     ${closed ? `<div class="w-full h-[3px] rounded-sm bg-border"></div>` : `<div class="w-full rounded-t-[3px] ${yooga(i) ? "bg-[var(--chart-1)]/35" : "bg-[var(--chart-1)]"}" style="height:${h}px"></div>`}
     ${ph ? `<div class="absolute left-0 right-0 h-[2px] bg-foreground/55" style="bottom:${ph}px"></div>` : ""}
-    ${peak ? `<span class="absolute left-1/2 -translate-x-1/2 op-micro font-semibold tnum whitespace-nowrap px-1.5 rounded bg-foreground text-background" style="bottom:${Math.max(h, ph) + 6}px">R$ 18,7 mil</span>` : ""}
+    ${peak ? `<span class="absolute left-1/2 -translate-x-1/2 op-micro font-semibold tnum whitespace-nowrap px-1.5 rounded bg-foreground text-background" style="bottom:${Math.max(h, ph) + 6}px">R$ 11,2 mil<!-- dado-publico: número fictício do protótipo --></span>` : ""}
   </div>`;
 });
 let ticks = "";
