@@ -47,11 +47,13 @@ describe.each(OPERATOR_APP_REFS)("nome instalado de %s", (app) => {
   it("o rótulo é só o app: sem a casa, sem marca e sem separador", () => {
     expect(identity.label).not.toMatch(HYPHEN_SEPARATOR);
     expect(identity.label).not.toMatch(/Nelson|·/i);
-    // Nenhum rótulo cita marca ou casa, nem a home: desde 03/10/2026 ela se chama
-    // "Central" e o nome do sistema ("Shopman") entra como contexto na tela, não no
-    // rótulo. Foi citando a marca que oito manifestos nasceram "Shopman <app>"
-    // (commit e08a4e495).
-    expect(identity.label).not.toMatch(/Nelson|Shopman/i);
+    // Nenhum rótulo de app cita a marca: foi citando-a que oito manifestos nasceram
+    // "Shopman <app>" (commit e08a4e495). A tela inicial é a exceção que é a regra: ela
+    // não é um app, é o próprio sistema, e se chama Shopman (dono, 01/12/2026: "a
+    // Central é obsoleta"). A casa nunca entra no rótulo.
+    expect(identity.label).not.toMatch(/Nelson/i);
+    if (app === "hub") expect(identity.label).toBe("Shopman");
+    else expect(identity.label).not.toMatch(/Shopman/i);
     expect(identity.label.trim()).toBe(identity.label);
     expect(identity.description).not.toMatch(/Nelson|Shopman/i);
   });

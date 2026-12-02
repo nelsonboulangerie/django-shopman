@@ -46,8 +46,13 @@ KINDS = {"customer", "operator", "internal"}
 DEPLOYMENTS = {"digitalocean", "preview", "external"}
 FIELDS = {
     "dir", "kind", "role", "deployment", "uses_operator_kit", "dev_port",
-    "service", "subdomain", "base_url_env", "hub_tile",
+    "service", "subdomain", "path", "base_url_env", "hub_tile",
 }
+# O roteamento por Host e o gêmeo da suíte saíram na virada (ADR-052, 01/12/2026);
+# o roteador recusa o boot com qualquer uma delas.
+RETIRED_ROUTER_KEYS = ("OPERATOR_HOSTS", "OPERATOR_PATHS", "OPERATOR_SUITE_HOSTS", "OPERATOR_SUITE_ENTRY", "OPERATOR_SUITE_OUTPUT")
+# Um nível (`/pdv`), ou a raiz (`/`): a tela inicial do sistema (ADR-052).
+APP_PATH = re.compile(r"/(?:[a-z][a-z0-9-]*)?")
 OPTIONAL_FIELDS = {"ready_path"}
 DEPLOY_SPECS = (Path(".do/app.subdomains.yaml"), Path(".do/app.alpha-subdomains.yaml"))
 INTERNAL_PREVIEW_JOB_NAME = (
@@ -66,6 +71,7 @@ class Surface:
     dev_port: int
     service: str | None
     subdomain: str | None
+    path: str | None
     base_url_env: str | None
     hub_tile: str | None
     ready_path: str | None = None
@@ -93,6 +99,7 @@ class Registry:
         raw = json.loads((root / REGISTRY).read_text(encoding="utf-8"))
         self.raw = raw
         self.groups: dict[str, str] = raw.get("operator_groups") or {}
+        self.operator_host: str | None = raw.get("operator_host")
         # Campo a mais ou a menos não derruba a leitura: quem acusa é `check_registry_shape`.
         self.surfaces = [
             Surface(id=key, **{f: value.get(f) for f in FIELDS | OPTIONAL_FIELDS})
@@ -161,17 +168,26 @@ def check_registry_shape(reg: Registry) -> list[str]:
             errors.append(f"{where}: {s.id} mora em {s.dir}; o diretório é sempre <id>-nuxt")
         if s.is_operator and s.is_deployed and s.service not in reg.groups:
             errors.append(f"{where}: {s.id} é de operador e o serviço {s.service!r} não é um grupo")
-        if s.is_operator and s.is_deployed and not s.subdomain:
-            errors.append(f"{where}: {s.id} é de operador e não tem subdomínio")
-        if not s.is_deployed and any((s.service, s.subdomain, s.base_url_env, s.hub_tile)):
-            errors.append(f"{where}: {s.id} é preview e não pode declarar service, subdomain, base_url_env ou hub_tile")
+        if s.is_operator and s.is_deployed and not (isinstance(s.path, str) and APP_PATH.fullmatch(s.path)):
+            errors.append(f"{where}: {s.id} é de operador e precisa de path de um nível (ex.: /pdv) ou da raiz (/)")
+        if s.is_operator and s.subdomain:
+            errors.append(f"{where}: {s.id} é de operador e mora em {reg.operator_host}.<zona>{s.path or ''}, sem subdomínio")
+        if not s.is_operator and s.path:
+            errors.append(f"{where}: {s.id} não é de operador e não tem path no hostname dos operadores")
+    roots = sorted(s.id for s in reg.surfaces if s.is_operator and s.path == "/")
+    if len(roots) > 1:
+        errors.append(f"{where}: a raiz de {reg.operator_host}. é de um app só (a tela inicial); estão nela {', '.join(roots)}")
+        if not s.is_deployed and any((s.service, s.subdomain, s.path, s.base_url_env, s.hub_tile)):
+            errors.append(f"{where}: {s.id} é preview e não pode declarar service, subdomain, path, base_url_env ou hub_tile")
         if s.deployment == "external" and (s.service or s.base_url_env or s.hub_tile or not s.subdomain):
             errors.append(
                 f"{where}: {s.id} é externo e exige subdomain, sem service, base_url_env ou hub_tile"
             )
         if s.deployment == "digitalocean" and not s.service:
             errors.append(f"{where}: {s.id} usa DigitalOcean e exige service")
-    for field in ("dev_port", "subdomain", "base_url_env", "hub_tile"):
+    if reg.operators and not reg.operator_host:
+        errors.append(f"{where}: falta operator_host (o rótulo do hostname dos apps de operador)")
+    for field in ("dev_port", "subdomain", "path", "base_url_env", "hub_tile"):
         values = [getattr(s, field) for s in reg.surfaces if getattr(s, field) is not None]
         for value in sorted({v for v in values if values.count(v) > 1}, key=str):
             errors.append(f"{where}: {field} {value!r} repetido")
@@ -284,10 +300,15 @@ def check_operator_groups(reg: Registry) -> list[str]:
     for name, group in groups.items():
         if name in reg.groups and group.get("description") != reg.groups[name]:
             errors.append(f"{where}: descrição de {name} diverge de {REGISTRY}")
-        members = {(app["id"], app["surface"], app.get("readyPath")) for app in group.get("apps") or []}
-        expected = {(s.id, s.dir, s.ready_path) for s in reg.deployed_operators if s.service == name}
+        members = {(app["id"], app["surface"], app.get("path"), app.get("readyPath")) for app in group.get("apps") or []}
+        expected = {(s.id, s.dir, s.path, s.ready_path) for s in reg.deployed_operators if s.service == name}
         errors += _diff(f"{where} ({name})", "o app", expected, members)
     return errors
+
+
+def app_base(path: str | None) -> str:
+    """A base do build (`NUXT_APP_BASE_URL`): `/pdv` → `/pdv/`; a raiz fica `/`."""
+    return "/" if path == "/" else f"{path}/"
 
 
 def check_operator_dockerfile(reg: Registry) -> list[str]:
@@ -297,6 +318,8 @@ def check_operator_dockerfile(reg: Registry) -> list[str]:
     for s in reg.deployed_operators:
         if not re.search(rf"^FROM kit AS {re.escape(s.id)}$", source, re.M):
             errors.append(f"{where}: falta o estágio `FROM kit AS {s.id}`")
+        if f"NUXT_APP_BASE_URL={app_base(s.path)} " not in source:
+            errors.append(f"{where}: o estágio {s.id} não constrói com NUXT_APP_BASE_URL={app_base(s.path)}")
         copy = f"COPY --from={s.id} /repo/surfaces/{s.dir}/.output ./apps/{s.dir}/.output"
         if copy not in source:
             errors.append(f"{where}: falta `{copy}` no estágio {s.service}")
@@ -329,36 +352,63 @@ def check_deploy_spec(reg: Registry, path: Path) -> list[str]:
     if domain is None:
         return [f"{where}: sem host `api.` no ingress; não sei qual é o domínio da loja"]
 
+    suite_host = f"{reg.operator_host}.{domain}"
+    # Regras do hostname dos operadores, do caminho mais longo para o mais curto: é como
+    # o ingress da DO escolhe entre prefixos do mesmo host.
+    suite_rules = sorted(
+        (
+            ((r.get("match") or {}).get("path") or {}).get("prefix") or "/",
+            r["component"]["name"],
+            bool(r["component"].get("preserve_path_prefix")),
+        )
+        for r in rules
+        if ((r.get("match") or {}).get("authority") or {}).get("exact") == suite_host
+    )
+    suite_rules.sort(key=lambda rule: len(rule[0]), reverse=True)
+
+    def suite_component(path: str):
+        return next(((name, keep) for prefix, name, keep in suite_rules if path == prefix or path.startswith(prefix.rstrip("/") + "/")), (None, False))
+
     for s in reg.digitalocean_surfaces:
         if s.service not in services:
             errors.append(f"{where}: falta o service {s.service} (de {s.id})")
-        if s.subdomain:
+        if s.is_operator:
+            base = app_base(s.path)
+            component, keep = suite_component(base)
+            if component != s.service:
+                errors.append(f"{where}: {suite_host}{base} deveria ir para {s.service} (vai para {component})")
+            elif not keep:
+                errors.append(f"{where}: a regra de {suite_host}{base} precisa de preserve_path_prefix (o app espera o caminho inteiro)")
+        elif s.subdomain:
             host = f"{s.subdomain}.{domain}"
             if by_host.get(host) != s.service:
                 errors.append(
                     f"{where}: o ingress de {host} deveria ir para {s.service} (vai para {by_host.get(host)})"
                 )
         if s.base_url_env:
+            expected_url = f"https://{suite_host}{s.path}" if s.is_operator else (f"https://{s.subdomain}.{domain}" if s.subdomain else None)
             if s.base_url_env not in envs:
                 errors.append(f"{where}: falta a env {s.base_url_env}")
-            elif s.subdomain and envs[s.base_url_env] != f"https://{s.subdomain}.{domain}":
-                errors.append(
-                    f"{where}: {s.base_url_env}={envs[s.base_url_env]!r}, e o subdomínio é {s.subdomain}.{domain}"
-                )
+            elif expected_url and envs[s.base_url_env] != expected_url:
+                errors.append(f"{where}: {s.base_url_env}={envs[s.base_url_env]!r}, e o app mora em {expected_url}")
 
     for group in reg.groups:
         if group not in services:
             continue
-        raw = _env_map(services[group].get("envs")).get("OPERATOR_HOSTS", "")
-        declared = {tuple(pair.split("=", 1)) for pair in raw.split(",") if "=" in pair}
-        expected = {(s.id, f"{s.subdomain}.{domain}") for s in reg.deployed_operators if s.service == group}
-        errors += _diff(f"{where} (OPERATOR_HOSTS de {group})", "o par", expected, declared)
+        stale = sorted(set(RETIRED_ROUTER_KEYS) & set(_env_map(services[group].get("envs"))))
+        if stale:
+            errors.append(f"{where}: {group} ainda tem {', '.join(stale)}; saíram na virada (o caminho mora no groups.json)")
 
-    # Host roteado para um grupo que o registro não conhece: app fantasma.
-    known = {f"{s.subdomain}.{domain}" for s in reg.deployed_operators}
-    for host, component in by_host.items():
-        if component in reg.groups and host not in known:
-            errors.append(f"{where}: {host} vai para {component} e nenhum app do registro tem esse subdomínio")
+    # Grupo servido fora do hostname dos operadores, ou caminho que nenhum app tem.
+    known_paths = {s.path for s in reg.deployed_operators} | {"/"}
+    for rule in rules:
+        component = rule["component"]["name"]
+        host = ((rule.get("match") or {}).get("authority") or {}).get("exact")
+        prefix = ((rule.get("match") or {}).get("path") or {}).get("prefix") or "/"
+        if component in reg.groups and host != suite_host:
+            errors.append(f"{where}: {host} vai para {component}; app de operador só mora em {suite_host}")
+        if host == suite_host and prefix not in known_paths:
+            errors.append(f"{where}: {suite_host}{prefix} não é caminho de app nenhum do registro")
     return errors
 
 

@@ -65,13 +65,7 @@ export default defineNuxtConfig({
         }
       : {},
 
-  // A notificação acionável do backend aponta para /campaign/announcements/<pk>/
-  // (``UserNotification.action_url``). Servido na raiz do subdomínio, o prefixo
-  // sobra — este redirect faz o link do celular cair no card certo.
   routeRules: {
-    "/campaign/announcements/**": {
-      redirect: { to: "/announcements/**", statusCode: 302 },
-    },
     "/_nuxt/**": { headers: immutableAssetHeaders },
     "/fonts/**": { headers: immutableAssetHeaders },
   },

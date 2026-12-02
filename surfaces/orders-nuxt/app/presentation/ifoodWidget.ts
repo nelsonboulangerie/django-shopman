@@ -106,3 +106,30 @@ export function ifoodWidgetLift(obstruction: number, panelOpen: boolean): number
   if (panelOpen) return 0;
   return Math.max(0, Math.ceil(obstruction + IFOOD_WIDGET_GAP - IFOOD_WIDGET_MARGIN_Y));
 }
+
+/**
+ * O FOCO PRESO NO TOQUE (dono, 02/12/2026: "a rolagem trava no Gestor inteiro, os outros
+ * apps rolam"). A camada do widget cobre a tela toda e deixa o toque passar; só as
+ * regiões do botão e do painel (`.click-rect`) o pegam. Ao `mouseenter` numa região o
+ * widget põe `focused` na camada e liga `pointer-events: all` no iframe, que também
+ * cobre a tela toda, e só desliga quando o iframe vê o `mouseleave`. No iPhone o toque
+ * dispara o `mouseenter` e nunca o `mouseleave`: o iframe transparente fica por cima de
+ * tudo e a lista deixa de receber o dedo. Medido no `widget.js` (a regra é dele).
+ *
+ * Num dispositivo de toque, depois de alguns ciclos com a camada em foco e sem conversa
+ * aberta, o Gestor solta o foco. Com a conversa aberta, nada muda.
+ */
+export const IFOOD_WIDGET_STUCK_FOCUS_TICKS = 4;
+
+export function stuckWidgetFocus(focusedTicks: number, panelOpen: boolean): boolean {
+  return !panelOpen && focusedTicks >= IFOOD_WIDGET_STUCK_FOCUS_TICKS;
+}
+
+/** Solta o foco da camada: o iframe volta a deixar o toque passar. */
+export function releaseWidgetFocus(layer: {
+  classList: { remove(name: string): void };
+  querySelectorAll(selector: string): ArrayLike<{ style: { pointerEvents: string } }>;
+}): void {
+  layer.classList.remove("focused");
+  for (const frame of Array.from(layer.querySelectorAll("iframe"))) frame.style.pointerEvents = "none";
+}

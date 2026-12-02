@@ -183,6 +183,20 @@ async function renderFavicons() {
 }
 
 await mkdir(output, { recursive: true });
+
+// Arte pronta (o hub, a tela inicial do sistema: o ✦ de Nelson · Shopman, 01/12/2026).
+// A identidade aponta a pasta e os PNGs saem dela como estão, sem a fórmula do símbolo.
+if (identity.apps[app].art) {
+  const art = resolve(dirname(identityPath), identity.apps[app].art);
+  const names = ["pwa-64x64.png", "pwa-192x192.png", "pwa-512x512.png", "maskable-512x512.png", "apple-touch-icon-180x180.png"];
+  await Promise.all([
+    ...names.map(async (name) => writeFile(resolve(output, name), await readFile(resolve(art, name)))),
+    renderFavicons(),
+  ]);
+  process.stdout.write(`assets PWA de ${app} copiados de ${art} (favicon em ${faviconOutput})\n`);
+  process.exit(0);
+}
+
 await Promise.all([
   renderIcon("pwa-64x64.png", 64, 0.56, "rounded"),
   renderIcon("pwa-192x192.png", 192, 0.56, "rounded"),

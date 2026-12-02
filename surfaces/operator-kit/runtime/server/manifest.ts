@@ -13,9 +13,14 @@ export default defineEventHandler(async (event) => {
     "cache-control": "public, max-age=3600",
     "content-type": "application/manifest+json; charset=utf-8",
   });
-  // Montado num caminho da suíte (ADR-052), o app não se oferece sozinho: serve a
-  // instalação única. Na raiz do próprio subdomínio, o manifesto de sempre.
+  // No sistema (ADR-052) nenhum app se oferece sozinho: todos servem a instalação única,
+  // Nelson · Shopman. A tela inicial (o hub, na raiz) é ela mesma, e é o manifesto dela que
+  // o navegador relê (o `start_url`); os atalhos são os dela. O manifesto por app fica para
+  // o app servido sozinho na raiz (o `make run`, uma porta por app).
   const baseURL = config.app?.baseURL || "/";
+  if (options.app === "hub") {
+    return buildOperatorSuiteManifest(appName.prefix, options.manifest.backgroundColor, options.manifest.shortcuts);
+  }
   if (baseURL !== "/") return buildOperatorSuiteManifest(appName.prefix, options.manifest.backgroundColor);
   return buildOperatorManifest(options, appName);
 });

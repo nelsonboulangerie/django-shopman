@@ -16,7 +16,8 @@ Por isso:
 - todo app de operador mora só em `sistema.boulangerie.com.br/<caminho>`;
 - os oito subdomínios de operador saem: `central.`, `pdv.`, `kds.`, `gestor.`, `prod.`,
   `mkt.`, `bi.` e `compras.`;
-- a tela inicial do `sistema.` é a Central, e o único ícone é **Nelson · Shopman**;
+- a tela inicial do `sistema.` é a raiz, o próprio sistema (Shopman, sem app "Central"),
+  e o único ícone é **Nelson · Shopman**;
 - o ensaio físico é feito sobre o estado final.
 
 Ficam como estão:
@@ -29,7 +30,7 @@ Ficam como estão:
 
 | App | Caminho | Grupo |
 |---|---|---|
-| Central (entrada: `/` vai para `/central/`) | `/central` | `operator-floor` |
+| Shopman, a tela inicial do sistema (o hub; não é um app entre os outros) | `/` | `operator-floor` |
 | PDV | `/pdv` | `operator-floor` |
 | Cozinha | `/cozinha` | `operator-floor` |
 | Gestor de pedidos | `/gestor` | `operator-floor` |
@@ -39,13 +40,17 @@ Ficam como estão:
 | Compras | `/compras` | `operator-office` |
 
 - **Build:** cada app é construído uma vez, já com a base do seu caminho
-  (`NUXT_APP_BASE_URL=/pdv/`). Nada de `.output-suite`.
-- **Roteador:** atende só por caminho no `sistema.`. Saem `OPERATOR_HOSTS` e
-  `OPERATOR_SUITE_OUTPUT`.
+  (`NUXT_APP_BASE_URL=/pdv/`; o hub, `/`). Nada de `.output-suite`.
+- **A Central saiu** (dono, 01/12/2026, ADR-052 §1): a tela inicial é a raiz, sem
+  `/central` e sem redirecionamento; chama-se Shopman e veste o ✦; não aparece no
+  seletor, na barra, nos tiles nem na busca; o selo do Shopman, no topo do seletor,
+  leva a ela.
+- **Roteador:** atende só por caminho no `sistema.`; o que nenhum caminho pega é da tela
+  inicial. Saem `OPERATOR_HOSTS`, `OPERATOR_SUITE_*` e a `entry` do grupo.
 - **Links:** o Django diz os endereços novos (`SHOPMAN_*_BASE_URL`). O mapa de links da
   suíte que veio no #3836 (`NUXT_PUBLIC_OPERATOR_SUITE_LINKS`, `suiteHref`) sai.
-- **Manifesto:** um só, Nelson · Shopman (`id "/"`, `scope "/"`). O `start_url` fica em
-  `/central/`, para abrir sem rede pelo service worker da Central.
+- **Manifesto:** um só, Nelson · Shopman (`id "/"`, `scope "/"`, `start_url "/"`). A
+  tela inicial é ele mesmo e abre sem rede pelo próprio service worker (escopo `/`).
 
 ## 2. O que depende dos subdomínios hoje (medido no código, 01/12/2026)
 
@@ -93,8 +98,14 @@ Tudo aqui funciona igual nos subdomínios de hoje e no `sistema.`.
   - sai `suiteHref`/`hrefFor`/`parseSuiteLinks`;
   - `deviceActivity.ts` grava o cookie só no host, sem o domínio-pai.
 - `surfaces/registry.json`, `scripts/new_surface.py` e as travas de registro:
-  - `subdomain` vira `path`;
-  - a checagem `SHOPMAN_E014` (`shopman/shop/checks.py`) lê o caminho.
+  - `subdomain` vira `path`, e `operator_host` (`sistema`) diz o hostname;
+  - o caminho de cada app mora no `operator-router/groups.json` (com a `entry` do chão),
+    e a base do build no `Dockerfile.operator-group`; a trava confere os três;
+  - a checagem `SHOPMAN_E014` (`shopman/shop/checks.py`) não muda: ela confere que os
+    hosts ficam sob o domínio do cookie, e `sistema.` fica.
+- Os redirects de rota antiga (`routeRules` do PDV, da Cozinha e do Marketing) saem: rota
+  renomeada antes do go-live não ganha redirect, e sob a base do caminho eles mandariam
+  para fora do app.
 - `.do/app.alpha-subdomains.yaml` e `.do/app.subdomains.yaml`: o mesmo resultado do
   `spec_virada.py` (§4).
 - Comentários e docs que ainda dizem subdomínio:
@@ -139,8 +150,12 @@ Tudo isto mora na **origem** do subdomínio e não passa para o `sistema.`:
      (Google Cloud, mão do dono).
 3. **Palavra do dono** para a virada, numa pergunta só, com o spec montado, fora do
    expediente.
-4. **Virada.** O PR B vai à fila. Quando o deploy dele terminar, a coordenação aplica o
-   spec da virada, gerado na hora a partir do spec vivo:
+4. **Virada.** O PR B vai à fila. O deploy dele publica as imagens novas e cria um
+   deployment contra o spec VIVO, que ainda tem `OPERATOR_HOSTS`: o roteador novo recusa
+   o boot (código 78), o deployment falha e a plataforma mantém no ar a versão de antes.
+   O vermelho desse run é esperado. Com as imagens publicadas, a coordenação aplica o spec
+   da virada, gerado na hora a partir do spec vivo; o `update` cria o deployment que
+   resolve as tags nas imagens novas:
 
    ```bash
    doctl apps spec get <app> --format yaml > vivo.yaml
@@ -156,18 +171,21 @@ Tudo isto mora na **origem** do subdomínio e não passa para o `sistema.`:
        regra de ingress de cada um;
      - o `sistema.` manda `/mkt`, `/bi` e `/compras` para o `operator-office` e o resto
        para o `operator-floor`, com `preserve_path_prefix`;
-     - `OPERATOR_PATHS` cobre os oito apps;
-     - saem `OPERATOR_HOSTS`, `OPERATOR_SUITE_OUTPUT` e `NUXT_APP_BASE_URL=/`;
+     - saem `OPERATOR_HOSTS`, `OPERATOR_PATHS`, `OPERATOR_SUITE_*` e o
+       `NUXT_APP_BASE_URL=/` dos grupos (o caminho de cada app vem do `groups.json`);
      - `SHOPMAN_*_BASE_URL`, `NUXT_PUBLIC_*_URL`, `CSRF_TRUSTED_ORIGINS` e
        `SHOPMAN_MARKETING_MEDIA_HOSTS` passam ao `sistema.`.
-   - Entre o deploy e o `update`, os apps de operador ficam fora. Estimado em minutos pela
-     medida de deploy (merge→ar, 6 min); não medido para esta troca. Por isso fora do
-     expediente.
+   - Entre o merge e o `update`, o ar segue na versão de antes (o deployment do PR B
+     falha e não troca nada). Os subdomínios saem no `update`; até o deployment dele
+     ficar ativo (estimado pela medida de deploy, merge→ar 6 min; não medido para esta
+     troca), o `sistema.` novo ainda não responde. Por isso fora do expediente.
+   - Merge de outro PR nesse intervalo também falha no deploy, pelo mesmo motivo: a fila
+     fica parada até o `update`.
 5. **Conferência depois:**
    - cada caminho responde;
-   - `/` leva à Central;
+   - `/` é a tela inicial, sem redirecionamento (e `/central` não existe);
    - cada subdomínio antigo deixa de responder;
-   - cada tile da Central abre no `sistema.`;
+   - cada tile da tela inicial abre no `sistema.`;
    - o push abre o caminho certo.
 6. **Reinstalação na casa:**
    - reprovisionar cada posto;
