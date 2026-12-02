@@ -3,8 +3,7 @@
 > **Status: 📐 plano, sem código; decisões 1 a 19 e 21 (a numeração pulou a 20), o limite de metas, os nomes de
 > P-11, P-12 e M-06, a data da virada do horário (15/12/2026) e os números de três das quatro
 > diretrizes RESPONDIDOS em 02/12/2026 (§11.1). Em aberto com o dono: as pétreas, cláusula a
-> cláusula, o valor e o prazo de Salgados de volta, a base do preço do Tesouro esquecido e quem
-> exporta o Yooga (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
+> cláusula, o valor e o prazo de Salgados de volta e quem exporta o Yooga (§11.2). Revisado pela revisão adversarial de 02/12/2026 (24 achados).** O rascunho v1 da Constituição da casa,
 > reconstruído do Conselho, mora em [CONSTITUICAO-DA-CASA-RASCUNHO-V1](CONSTITUICAO-DA-CASA-RASCUNHO-V1.md).
 > Compromissos `DEV-2026-146` (diretrizes), `DEV-2026-147` (a Constituição da casa, seção 4.4, agora
 > com o método do Conselho Estratégico), `DEV-2026-148` (os princípios do produto, seção 4.5),
@@ -230,11 +229,11 @@ depende do expediente é **relativa ao calendário vivo** (seção 4.3.1), nunca
 | ↳ Reposição do folhado | área `production` | manter | mesma meta, por item | nudge: `{"at_most": 3, "bake": 6, "until": {"anchor": "close", "offset_minutes": -90}}`, com exceção por SKU |
 | **Sal da terra** | casa | manter | **≥ 3 opções salgadas à venda da abertura até fechamento − 1h, sempre com o Hot Dog Vienna e ao menos um folhado salgado** entre elas; medido pelo **estoque físico** (a leitura de `hours_without_stock`), não pelo `ShelfOutage`, que conta como disponível a fornada planejada com vaga (§5) | aumentar a oferta primeiro. **Em 4 semanas o B.I. revê o número por horário.** |
 | ↳ Salgados de volta | casa | melhorar, **rascunho** | faturamento de salgados por mês contra o mesmo mês do ano anterior (a queda de ago–nov está medida, no B.I. do dono). **Sem valor nem prazo ainda: fica em rascunho, fora do limite de metas de melhorar, até o dono dizer quanto e até quando** (§11.2) | só o dono vê (é dinheiro; regra do Gerente) |
-| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | **unidades recuperadas por dia**: o que sai na rota e é vendido, de uma sobra que iria para o lixo. Linha de base, medida antes: o que o "Ontem" já recupera no balcão e o que vai para o lixo depois dele. A rota leva só o que sobra **depois** do Ontem, e a venda do Ontem no balcão é guarda (não pode cair). Em dinheiro, só o dono vê. | rota pela lista do WhatsApp. **Calibração declarada antes (o dono, 02/12):** preço da rota a 50%, e 50% da venda da rota para quem faz a rota, como piloto ajustável. **A base dos 50%** (o preço cheio do balcão ou o do Ontem) **espera o dono** (§11.2). **A comissão não é campo da diretriz:** é remuneração, mora no contrato com quem faz a rota (meta separada de remuneração, §2 e §8). **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
+| **Tesouro esquecido** | casa | melhorar, **piloto ajustável** | **unidades recuperadas por dia**: o que sai na rota e é vendido, de uma sobra que iria para o lixo. Linha de base, medida antes: o que o "Ontem" já recupera no balcão e o que vai para o lixo depois dele. A rota leva só o que sobra **depois** do Ontem, e a venda do Ontem no balcão é guarda (não pode cair). Em dinheiro, só o dono vê. | rota pela lista do WhatsApp. **Calibração declarada antes (o dono, 02/12):** preço da rota a 50%, e 50% da venda da rota para quem faz a rota, como piloto ajustável. **A base dos 50% é o preço cheio do balcão** (o dono, 02/12, com o próprio exemplo: "Se o valor normal dos produtos fosse 200 reais, se ele vender tudo dá 100 reais e 50 fica pra ele"). **A comissão não é campo da diretriz:** é remuneração, mora no contrato com quem faz a rota (meta separada de remuneração, §2 e §8). **Espera o parecer do contador** (comissão e NFC-e) antes de virar ativa. |
 
-**A conta do Tesouro esquecido, declarada antes de medir.** Com a rota a 50% da base e metade da
-venda para quem a faz, a casa **recupera 25% da base** de cada item vendido na rota. Só cobre o
-custo direto dos itens cujo custo é **até 25% da base**; acima disso, cada unidade vendida na rota
+**A conta do Tesouro esquecido, declarada antes de medir.** Com a rota a 50% do preço cheio do
+balcão e metade da venda para quem a faz, a casa **recupera 25% do preço de balcão** de cada item
+vendido na rota. Só cobre o custo direto dos itens cujo custo é **até 25% do preço de balcão**; acima disso, cada unidade vendida na rota
 ainda dá prejuízo sobre o custo direto, embora menor que o do lixo (que é o custo inteiro). A
 comparação honesta não é só com o lixo: é com o que o Ontem já recuperaria no balcão, e por isso a
 rota leva apenas a sobra depois do Ontem. Os 25% são estimativa; o custo real por item vem das fichas técnicas (custo por SKU do
@@ -972,8 +971,7 @@ análise roda sempre no servidor. O que muda é o custo de construir e o risco.
 | **F6** | Espelho automático: o sistema reescreve a página da Constituição no Notion a cada versão aprovada, com chave de integração no cofre. | O espelho deixa de depender do agente. | F2a; a chave, pedida só quando a F6 abrir. |
 | Horizonte | Onboarding de tenant novo começando pela Constituição. | | Não desenhado. |
 
-Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador e da
-base do preço; Salgados de volta, como rascunho até o dono dar valor e prazo.
+Tesouro esquecido entra na F1 como rascunho e só vira ativa depois do parecer do contador; Salgados de volta, como rascunho até o dono dar valor e prazo.
 
 **Quem dispara o quê.** A leitura diária das diretrizes é uma tarefa do `maintenance_worker`,
 logo depois do `stamp_business_days` (que carimba o dia), no laço que já roda as tarefas diárias;
@@ -1025,15 +1023,14 @@ calcula. E o pedido do método (fala 6 do §0), aplicado na seção 4.4 inteira 
 1. **As pétreas, cláusula a cláusula**, nos lotes do rascunho v1 (seção 6 dele): a propriedade está
    aprovada; quais cláusulas a têm, não. Até lá, toda pétrea do rascunho é "pétrea (proposta)".
 2. **Salgados de volta: quanto e até quando.** Sem isso, fica em rascunho.
-3. **Tesouro esquecido: a base dos 50%**, o preço cheio do balcão ou o preço do Ontem.
-4. **F0: quem exporta o Yooga e a cada quantos dias.**
+3. **F0: quem exporta o Yooga e a cada quantos dias.**
 
 ### 11.3 Números
 
 **Aprovados em 02/12/2026** (aplicados na seção 4.3): Almoço rápido +5 por dia até 31/01/2027 e +10
 até 31/03/2027, preparo ≤ 10 min em 9 de cada 10; Sal da terra ≥ 3 opções salgadas até
 fechamento − 1h, sempre com o Hot Dog Vienna e um folhado, revisão em 4 semanas; Folhado infinito
-"restam 3, assa 6" até a última fornada, revisão em 4 semanas; Tesouro esquecido a 50% do preço,
+"restam 3, assa 6" até a última fornada, revisão em 4 semanas; Tesouro esquecido a 50% do preço cheio do balcão,
 50% da venda para quem faz a rota (no contrato, fora da diretriz), piloto ajustável, depois do
 contador. O nome do segundo princípio:
 Kaizen-first (seção 4.5).
