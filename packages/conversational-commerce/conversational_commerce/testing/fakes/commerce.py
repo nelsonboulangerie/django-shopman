@@ -221,6 +221,8 @@ class FakeCommerceRead(FakeBase):
             raise PortError("provider_unavailable", "cotação fora")
         if ctx.subject is not None and subject_ref != ctx.subject:
             raise PortError("object_forbidden", "pedido de outro sujeito")
+        if action == "grant_discount":
+            return self._quote_discount(ctx, subject_ref)
         open_orders = [order for order in self.state.orders.values()
                        if order.get("subject") == subject_ref and order.get("state") == "placed"]
         if not open_orders:
@@ -251,6 +253,28 @@ class FakeCommerceRead(FakeBase):
         self.state.current_terms[order["ref"]] = terms.hash
         balance = Money(amount_minor=extra, currency=base.total.currency) if action == "amend_order" else None
         return ChangeQuote(action=action, target=order["ref"], terms=terms, balance=balance, added=tuple(added))
+
+    def _quote_discount(self, ctx: TrustedContext, subject_ref: str):
+        """O arredondamento do mundo: 5% do total, um por sacola. Sacola vazia é ``not_found``; já concedido,
+        ``forbidden``."""
+        cart_ref = next((cart for cart, owner in self.state.cart_owner.items() if owner == subject_ref), None)
+        if cart_ref is None or not self.state.carts.get(cart_ref):
+            return Unknown(reason="not_found")
+        if cart_ref in self.state.discounted:
+            return Unknown(reason="forbidden")
+        base = self.quote(ctx, cart_ref)
+        discount = base.total.amount_minor // 20
+        terms = seal(TermsDocument(
+            **self.envelope(ctx, "terms"), terms_id=f"{cart_ref}-discount-v{base.version}", version=base.version,
+            items=list(base.items), adjustments=[{"code": "discount", "amount": {
+                "amount_minor": -discount, "currency": base.total.currency}}],
+            total={"amount_minor": base.total.amount_minor - discount, "currency": base.total.currency},
+            recipient={"subject_ref": subject_ref}, fulfillment=base.fulfillment, conditions=list(base.conditions),
+            valid_until=self.clock.at(TERMS_VALIDITY_SECONDS)))
+        self.quotes[terms.hash] = terms
+        self.state.current_terms[cart_ref] = terms.hash
+        self.state.versions.setdefault(cart_ref, base.version)
+        return ChangeQuote(action="grant_discount", target=cart_ref, terms=terms, previous_total=base.total)
 
     def _conditions(self, cart_ref: str) -> list[dict]:
         """O dia, a janela e a hora combinados e a forma de pagamento, como o sistema de registro os declara.
@@ -403,6 +427,9 @@ class FakeCommerceExecute(FakeBase):
             self.state.orders[order_ref] = {"ref": order_ref, "subject": subject, "terms_hash": command.terms_hash,
                                             "state": "placed"}
             return order_ref
+        if command.action == "grant_discount":
+            self.state.discounted.add(command.targets[0])
+            return command.targets[0]
         if command.action == "cancel_order":
             order = self.state.orders[command.targets[0]]
             order["state"] = "cancelled"

@@ -102,3 +102,35 @@ def test_add_to_order_asks_with_the_new_total_then_yes_adds(answer):
     order = world.state.orders["ord-1"]
     terms = Ports.from_world(world).commerce_read.quotes[order["terms_hash"]]
     assert {item.ref: item.quantity.value for item in terms.items} == {"ITEM-A": "2", "ITEM-B": "2"}
+
+
+# ── o desconto (R7): A4, perguntado antes, um por sacola ─────────────────────────────────────────────
+
+DISCOUNT = {"text:a discount?": {"acts": [{"act": "ask_discount", "fields": {}}]}}
+
+
+def _cart_world():
+    world = FakeWorld()
+    world.state.carts["cart-1"] = {"ITEM-A": "2"}
+    return world
+
+
+def test_a_discount_is_offered_with_before_and_after_then_yes_applies_it():
+    SCRIPT.update(DISCOUNT)
+    world = _cart_world()
+    [asked] = _talk(world, "a discount?")
+    assert asked.reply.template_ids == ("present_change.grant_discount",)
+    assert "cart-1" not in world.state.discounted, "perguntar não concede"
+    [done] = _talk(world, "yes")
+    assert done.chosen_moves == ["grant_discount"]
+    assert done.reply.template_ids == ("grant_discount.done",)
+    assert "cart-1" in world.state.discounted
+
+
+def test_a_second_discount_is_never_offered():
+    SCRIPT.update(DISCOUNT)
+    world = _cart_world()
+    world.state.discounted.add("cart-1")
+    [result] = _talk(world, "a discount?")
+    assert "present_change" not in result.chosen_moves
+    assert result.reply.template_ids == ("inform_limitation.offer_team",)

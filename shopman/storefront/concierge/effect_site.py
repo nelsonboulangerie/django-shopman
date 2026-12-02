@@ -151,6 +151,9 @@ class ConciergeEffectSite:
             raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sacola que não é a da conversa")
         terms_ref = str((current.quote or {}).get("token") or "") or None if command.action == "commit_order" else None
         rev = self._repriced_rev(session) if command.action == "commit_order" else session.rev
+        if command.action == "grant_discount":
+            # A versão que os termos do desconto citam (``quote_change``): positiva, como a do contrato.
+            rev = max(1, int(rev or 0))
         return Reading(ownership_epoch=epoch, versions={target: rev}, terms_ref=terms_ref)
 
     def _repriced_rev(self, session) -> int:

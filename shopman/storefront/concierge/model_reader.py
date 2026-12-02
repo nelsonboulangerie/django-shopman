@@ -81,6 +81,8 @@ DESCRIPTIONS = {
                        "(\"quero 2 croissants\", \"mais um\", \"troca por pain au chocolat\", \"tira a baguete\")",
     "place_order": "pedir para fechar, finalizar ou confirmar o pedido (\"pode fechar\", \"é só isso\")",
     "cancel_order": "cancelar um pedido já feito",
+    "ask_discount": "pedir desconto, preço melhor ou condição especial (\"faz um desconto?\", \"tem como fazer "
+                    "um precinho?\")",
     "add_to_order": "acrescentar um produto a um pedido JÁ FEITO, não à sacola (\"põe mais 2 croissants no meu "
                     "pedido\", \"dá para incluir uma baguete no pedido de amanhã?\")",
     "complain": "reclamação de algo que deu errado",

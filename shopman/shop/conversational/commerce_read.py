@@ -99,6 +99,8 @@ class OrderChange:
     version: int
     added: tuple[dict, ...] = ()
     balance_q: int | None = None
+    # O total antes da mudança, quando ela muda o total sem mudar as linhas (o desconto na sacola).
+    previous_total_q: int | None = None
 
 
 class OrderChanges(Protocol):
@@ -421,7 +423,9 @@ class ShopmanCommerceRead:
             recipient={"subject_ref": subject_ref}, fulfillment={"mode": found.mode or "pickup"},
             valid_until=instant(now + timedelta(minutes=self._hold_minutes()))))
         balance = (Money(amount_minor=found.balance_q, currency=CURRENCY) if found.balance_q is not None else None)
-        return ChangeQuote(action=action, target=found.order_ref, terms=terms, balance=balance,
+        previous = (Money(amount_minor=found.previous_total_q, currency=CURRENCY)
+                    if found.previous_total_q is not None else None)
+        return ChangeQuote(action=action, target=found.order_ref, terms=terms, balance=balance, previous_total=previous,
                            added=tuple(CartLine(ref=str(line["sku"]), quantity=_text(line["qty"]))
                                        for line in found.added))
 

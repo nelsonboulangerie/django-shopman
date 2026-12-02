@@ -19,6 +19,7 @@ class NiceOrderChanges:
     """A fonte das mudanças em pedido da conversa do turno (com a autoridade que o turno apurou)."""
 
     conversation: object
+    channel_ref: str = "whatsapp"
 
     def find(self, ctx, action: str, parameters: dict) -> OrderChange | str:
         from . import cancellation, order_addition
@@ -43,6 +44,19 @@ class NiceOrderChanges:
                 return "forbidden"
             return _change(order, pending["lines"], int(pending["total_q"]), balance_q=pending.get("balance_q"),
                            added=tuple({"sku": entry["sku"], "qty": entry["qty"]} for entry in pending["add"]))
+        if action == "grant_discount":
+            from . import discount
+
+            planned = discount.plan(conversation=conversation, channel_ref=self.channel_ref)
+            if isinstance(planned, str):
+                return "not_found" if planned == "no_cart" else "forbidden"
+            session, before_q, discount_q = planned
+            lines = [{"sku": line.get("sku"), "qty": line.get("qty"), "unit_price_q": line.get("unit_price_q"),
+                      "line_total_q": line.get("line_total_q")} for line in session.items or []
+                     if int(line.get("line_total_q") or 0) >= 0 and line.get("sku")]
+            return OrderChange(order_ref=session.session_key, lines=tuple(lines), total_q=before_q - discount_q,
+                               mode=str((session.data or {}).get("fulfillment_type") or "pickup"),
+                               version=max(1, int(session.rev or 0)), previous_total_q=before_q)
         return "not_found"
 
 

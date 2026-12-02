@@ -111,3 +111,25 @@ def test_no_keeps_the_order(placed, conversation, outbox, order_class_on):  # no
     _turn(conversation, order_class_on, "deny", "não", "mud-4")
     assert Order.objects.get(pk=placed.pk).status != Order.Status.CANCELLED
     assert outbox.sent[-1] == f"Combinado, o pedido {placed.ref} segue como está."
+
+
+# ── o desconto (R7): A4, perguntado antes; a frase espera a aprovação do dono ────────────────────────
+
+
+def test_the_port_quotes_the_rounding_without_granting_it(conversation, ctx, monkeypatch):  # noqa: F811
+    from shopman.offerman.models import ListingItem, Product
+
+    from shopman.storefront.concierge import discount, tools
+    from shopman.storefront.tests.test_concierge_discount import PRICE_Q, SKU, _session, _set_cap
+
+    Product.objects.filter(sku=SKU).update(base_price_q=PRICE_Q)
+    ListingItem.objects.filter(product__sku=SKU).update(price_q=PRICE_Q)
+    _set_cap(2.5)
+    assert tools.set_item(ctx, SKU, 2)["ok"]
+    read, trusted = _port(ctx.conversation)
+    read = ShopmanCommerceRead(channel_ref="whatsapp", ownership=ConversationOwnership(),
+                               order_changes=NiceOrderChanges(ctx.conversation, "whatsapp"))
+    quote = read.quote_change(trusted, "grant_discount", trusted.subject, {})
+    assert isinstance(quote, ChangeQuote)
+    assert (quote.previous_total.amount_minor, quote.terms.total.amount_minor) == (5120, 5000)
+    assert not (_session(ctx).data or {}).get(discount.SESSION_KEY), "cotar não concede"

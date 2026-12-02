@@ -102,8 +102,8 @@ class ReferenceReading(Value):
 class ChangeQuote:
     """A mudança num pedido já feito, cotada pelo sistema de registro (v2 4.7: termos antes da confirmação).
 
-    ``action`` é o movimento que a executa (``cancel_order``, ``amend_order``); ``target``, o pedido que o domínio
-    escolheu para o sujeito (o cliente não diz o número); ``terms``, o documento selado do pedido como a mudança o
+    ``action`` é o movimento que a executa (``cancel_order``, ``amend_order``, ``grant_discount``); ``target``, o
+    pedido (ou, no desconto, a sacola) que o domínio escolheu para o sujeito (o cliente não diz o número); ``terms``, o documento selado do pedido como a mudança o
     deixa (o pedido como está, para cancelar; com o acréscimo, para acrescentar), e é ao hash dele que o "sim" se
     prende (``confirmation_bound_to_target``); ``balance``, o que falta pagar depois da mudança, quando o
     domínio sabe; ``added``, as linhas que a mudança acrescenta (vazio no cancelamento).
@@ -114,6 +114,8 @@ class ChangeQuote:
     terms: TermsDocument
     balance: Money | None = None
     added: tuple[CartLine, ...] = ()
+    #: O total antes da mudança, quando ela muda o total sem mudar as linhas (o desconto na sacola).
+    previous_total: Money | None = None
 
 
 @runtime_checkable

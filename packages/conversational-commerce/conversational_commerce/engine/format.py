@@ -72,4 +72,5 @@ DEFAULT_FORMATTERS = {"price": money_text, "price_a": money_text, "price_b": mon
                       "done": done_text, "noted": done_text, "items": items_text, "fulfillment": fulfillment_text,
                       "conditions": conditions_text, "reading": reading_text, "payment_method": options_text, "missing": options_text,
                       "delivery_address_details": options_text, "order_items": listed_items_text,
-                      "added_items": listed_items_text, "balance": money_text}
+                      "added_items": listed_items_text, "balance": money_text, "before": money_text,
+                      "after": money_text}

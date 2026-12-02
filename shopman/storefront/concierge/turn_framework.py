@@ -39,7 +39,7 @@ ACTION_CLASSES = {
     "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification"),
     "handoff": ("handoff", "wait"),  # o aviso de prazo vencido é do compromisso com a equipe
     "order": ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-              "commit_order", "present_change", "cancel_order", "amend_order"),
+              "commit_order", "present_change", "cancel_order", "amend_order", "grant_discount"),
 }
 SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
                 "order": "conversational_live_order"}
@@ -164,6 +164,9 @@ RENAMED_TEMPLATES = (
     ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
     ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
     ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}", " {money}": ""}),
+    # O desconto (R7): as duas frases esperam a aprovação do dono (pendências, 02/12/2026).
+    ("present_change.grant_discount", "CONCIERGE_DISCOUNT_OFFER", {}),
+    ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
 )
 
 #: Os moldes do pedido com a frase de hoje (prévia de 22/11, "Igual"; passo 4 do pedido pelo motor).
@@ -792,7 +795,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
         channel=channel, model=NiceReader(),
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
                                           knowledge_source=PublicFAQKnowledge(),
-                                          order_changes=NiceOrderChanges(conversation)),
+                                          order_changes=NiceOrderChanges(conversation, channel_ref)),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

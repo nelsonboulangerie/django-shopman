@@ -224,6 +224,18 @@ CART_OFFER_ACTION = "commit_order"
 CHANGE_OFFER_FACT = "change.offer"
 
 
+def _offer_parameters(quote, names: Mapping[str, str]) -> dict[str, Any]:
+    """O que a mudança apresentada faz, como o cliente viu: o que entra, o total novo e o de antes (o desconto)."""
+    parameters: dict[str, Any] = {"total_minor": quote.terms.total.amount_minor,
+                                  "currency": quote.terms.total.currency}
+    if quote.added:
+        parameters["add"] = [{"item": line.ref, "quantity": line.quantity,
+                              **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added]
+    if quote.previous_total is not None:
+        parameters["before_minor"] = quote.previous_total.amount_minor
+    return parameters
+
+
 #: A pergunta "quantos?" sobre o item que o cliente perguntou e está à venda (D-046): ``{"item", "epoch"}``. Vale
 #: só para o turno seguinte e a mesma época; a resposta ("2") é a quantidade DESSE item (``Engine._needs``).
 QUANTITY_KEY = "item_quantity_question"
@@ -867,8 +879,11 @@ class Engine:
         """
         if state.change_offer is not None:
             # O pedido da mudança no ar: o "não" diz qual pedido ficou como está (``acknowledge.change_declined``).
+            parameters = state.change_offer.parameters
+            money = {name: {"price_minor": parameters[f"{name}_minor"], "currency": parameters["currency"]}
+                     for name in ("before", "total") if f"{name}_minor" in parameters and "currency" in parameters}
             state.facts[CHANGE_OFFER_FACT] = Known(
-                value={"order": state.change_offer.target, "added": list(state.change_offer.parameters.get("add", ()))},
+                value={"order": state.change_offer.target, "added": list(parameters.get("add", ())), **money},
                 source="change-offer", observed_at=state.now)
         if not self.ports.commerce_read.capabilities().supports("quote_change") or state.subject.subject_ref is None:
             return
@@ -896,6 +911,9 @@ class Engine:
                                 **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added]}
             if quote.balance is not None:
                 value["balance"] = {"price_minor": quote.balance.amount_minor, "currency": quote.balance.currency}
+            if quote.previous_total is not None:
+                value["before"] = {"price_minor": quote.previous_total.amount_minor,
+                                   "currency": quote.previous_total.currency}
             state.facts[key] = Known(value=value, source="commerce-quote-change", observed_at=state.now,
                                      valid_until=quote.terms.valid_until, source_version=quote.terms.hash)
 
@@ -1548,9 +1566,7 @@ class Engine:
                 target=quote.target, subject_ref=quote.terms.recipient.subject_ref, tenant=ctx.tenant,
                 environment=ctx.environment, presented_at=clock.now(), valid_until=quote.terms.valid_until,
                 question_id=question_id, epoch=epoch, action=quote.action,
-                parameters={"add": [{"item": line.ref, "quantity": line.quantity,
-                                     **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added],
-                            "total_minor": quote.terms.total.amount_minor} if quote.added else {}).to_json()
+                parameters=_offer_parameters(quote, names)).to_json()
             terms_wait = Wait(condition="the customer confirms the change", owner="customer",
                               deadline=quote.terms.valid_until)
         if cited:

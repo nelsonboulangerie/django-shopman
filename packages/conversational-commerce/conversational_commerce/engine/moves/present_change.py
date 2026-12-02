@@ -23,6 +23,8 @@ TEMPLATES = (
              "balance due {balance}. Reply yes or no.",
              {"added_items": SlotSpec(("fact",), "added"), "order": SlotSpec(("fact",), "order"),
               "total": SlotSpec(("fact",), "total"), "balance": SlotSpec(("fact",), "balance")}),
+    Template("present_change.grant_discount", "1", MOVE, "I can round your total from {before} to {after}. "
+             "Shall I apply it?", {"before": SlotSpec(("fact",), "before"), "after": SlotSpec(("fact",), "total")}),
 )
 
 
@@ -41,4 +43,6 @@ def reply(state, need):
     key = ("fact", state.change_key(need.need_id))
     if action == "cancel_order":
         return PartSpec(MOVE, "present_change.cancel_order", {"order": key, "order_items": key})
+    if action == "grant_discount":
+        return PartSpec(MOVE, "present_change.grant_discount", {"before": key, "after": key})
     return PartSpec(MOVE, "present_change.amend_order", dict.fromkeys(("added_items", "order", "total", "balance"), key))
