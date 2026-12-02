@@ -134,6 +134,10 @@ NICE_TEMPLATE_COPY = {
     "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
     "ask_clarification.which": "CONCIERGE_ENGINE_ASK_WHICH",
     "ask_clarification.which_of_three": "CONCIERGE_ENGINE_ASK_WHICH_OF_THREE",
+    # A alternativa ao indisponível (O8, D-043), linhas 6 e 7 da mesma prévia: UMA, da mesma função, em mãos ou
+    # a partir da hora de hoje.
+    "recommend.substitute": "CONCIERGE_ENGINE_SUBSTITUTE",
+    "recommend.substitute_from": "CONCIERGE_ENGINE_SUBSTITUTE_FROM",
     # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
     # redação, nem da IA nem da Nice.
     "inform.faq": "CONCIERGE_ENGINE_FAQ",
