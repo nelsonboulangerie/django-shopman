@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Protótipo da instalação única (ADR-052, DEV-2026-110): Central em /central/ e PDV em
-// /pdv/ sob `sistema.localhost`, atrás do operator-router no modo por caminho
+// Protótipo da instalação única (ADR-052, DEV-2026-110): a tela inicial (hub) na raiz e o
+// PDV em /pdv/ sob `sistema.localhost`, atrás do operator-router no modo por caminho
 // (`surfaces/operator-router/prototype/suite.mjs`). Exige os dois builds com a base do
 // caminho (ver o cabeçalho do suite.mjs). Rodar: `npx playwright test -c playwright.suite.config.ts`.
 // Emulação; NÃO substitui o ensaio em Android e iPhone físicos (#3797).

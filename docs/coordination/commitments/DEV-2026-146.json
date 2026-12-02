@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-146",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Outra coisa, as diretrizes PRECISAM viver de alguma forma no sistema... COMO? Insights? Abordagem simples, robusta e elegante! Flexivel, configuravel, etc!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "o dono aprova o desenho das diretrizes vivas (diretriz = janela + coleção + indicador + meta, sobre BIAlertRule, ShelfOutage e KDSTicket), proposto no chat de 02/12/2026",
+  "estado": "ABERTO",
+  "prova": "-"
+}

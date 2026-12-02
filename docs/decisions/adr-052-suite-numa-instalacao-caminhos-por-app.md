@@ -32,13 +32,24 @@ O dono decidiu em 30/11/2026:
 
 Muda o **endereço**: de um subdomínio por app para um caminho por app sob um hostname
 só. Fica a **topologia** do ADR-041: um app Nuxt por domínio de rotina, sem shell, sem
-micro-frontend em runtime, o comum no `operator-kit`. A Central lança os outros apps por
-navegação comum, na mesma janela instalada.
+micro-frontend em runtime, o comum no `operator-kit`. A tela inicial lança os outros apps
+por navegação comum, na mesma janela instalada.
+
+**Emenda de 01/12/2026, palavra do dono: a Central deixa de ser um app.** Literal: "o
+app Central, destacadamente, seria algo obsoleto, nem deveria ter icone proprio. A tela
+inicial do Sistema é uma central de apps, por si só, é o próprio Hub." Então:
+
+- a tela inicial é a **raiz** (`sistema.<zona>/`), sem `/central` e sem redirecionamento;
+- ela não aparece como app entre os outros (seletor, barra, tiles, busca): o selo do
+  Shopman, no topo do seletor, leva a ela;
+- o nome e o ícone são os do sistema, **Shopman** e o ✦: a janela diz "Nelson · Shopman",
+  e o manifesto que ela serve é o da instalação única (§4);
+- o código continua no `hub-nuxt`, com a chave interna `hub`: muda o que o operador vê e
+  o caminho, não a implementação.
 
 | Destino | Caminho | Chave interna (não muda) | Grupo de deploy (ADR-030) |
 |---|---|---|---|
-| Shopman (entrada) | `/` | `hub` | `operator-floor` |
-| Central | `/central` | `hub` | `operator-floor` |
+| Shopman, a tela inicial do sistema | `/` | `hub` | `operator-floor` |
 | PDV | `/pdv` | `pos` | `operator-floor` |
 | Cozinha | `/cozinha` | `kds` | `operator-floor` |
 | Gestor de pedidos | `/gestor` | `orders` | `operator-floor` |
@@ -46,7 +57,7 @@ navegação comum, na mesma janela instalada.
 | Compras | `/compras` | `purchase` | `operator-office` |
 | Marketing | `/mkt` | `marketing` | `operator-office` |
 | B.I. | `/bi` | `bi` | `operator-office` |
-| Configurações | `/config` | seção da Central (`hub`) | `operator-floor` |
+| Configurações | `/config` | seção do sistema (servida pelo `hub`) | `operator-floor` |
 | Rotas | `/rota`, `/rota/<token>` | páginas do entregador (hoje no `storefront`) | ver §6 |
 
 A loja segue em `www.nelsonboulangerie.com.br`; o Status segue independente em
@@ -62,15 +73,15 @@ internas (`kds`, `marketing`, `purchase`) continuam as do registro.
 1. **Ingress da DigitalOcean**: uma regra por prefixo no hostname `sistema.`, apontando
    para o service do grupo (`/pdv` → `operator-floor`, `/mkt` → `operator-office`), com o
    prefixo preservado.
-2. **`operator-router`**: além do `Host`, aprende a rotear por **prefixo de caminho**
-   num hostname de suíte. É opt-in: sem a configuração nova, nada muda (é assim que o
-   protótipo vai ao `main` sem mexer no ar).
-3. **Cada app** é servido com `NUXT_APP_BASE_URL=/<caminho>/`. Os apps já leem essa env
-   (`nuxt.config.ts` de cada um); os ativos, o BFF (`/<caminho>/api/...`), o SSE e o
-   service worker ficam sob o prefixo do app.
-4. **`/`** é da Central: ela abre o app padrão deste dispositivo nesta casa e, sem
-   preferência ou sem permissão do usuário atual para o padrão, fica na Central.
-   **`/central`** abre sempre a grade.
+2. **`operator-router`**: roteia só por **prefixo de caminho**, em qualquer `Host`. O
+   app de caminho `/` (o hub) atende o que nenhum outro caminho pega, menos as sondas do
+   grupo em `/health/*`.
+3. **Cada app** é construído com `NUXT_APP_BASE_URL=/<caminho>/` (o hub, com `/`). Os
+   ativos, o BFF (`/<caminho>/api/...`), o SSE e o service worker ficam sob o prefixo do
+   app.
+4. **`/`** é a tela inicial: ela abre o app padrão deste dispositivo nesta casa e, sem
+   preferência ou sem permissão do usuário atual para o padrão, fica na grade.
+   **`/central`** não existe (pré-go-live: sem redirect).
 
 ### 3. Uma origem: o que deixa de ser isolado por padrão
 
@@ -84,8 +95,13 @@ só, isso passa a ser responsabilidade nossa:
   PDV é a que mais importa: um app não pode ler nem limpar a fila do outro. O
   inventário das chaves é passo do protótipo.
 - **Service workers**: um por app, com `scope` no prefixo do app (`/pdv/`), e os nomes
-  de cache prefixados pelo app. Nenhum SW com escopo `/` além do da Central, e o da
-  Central não intercepta caminhos de outro app.
+  de cache prefixados pelo app. Só a tela inicial tem escopo `/`. O navegador entrega cada
+  página ao SW de escopo mais longo, então em `/pdv/` responde o do PDV; o da raiz só vê a
+  navegação de um app cujo SW ainda não se registrou, e ali é só rede (nenhum cache dele
+  pega caminho de outro app). O SW da raiz não usa a limpeza de precache do workbox: ela
+  apaga todo precache cujo nome contém o escopo do SW, e o escopo da raiz está contido no
+  de todo app (cada atualização da tela inicial apagaria a tela sem conexão do PDV;
+  medido na bancada, e travado no e2e da suíte e no `suiteInstall.test.ts` do kit).
 - **CSP e envelope de segurança** (ADR-038): continuam por app, porque cada Nitro gera o
   seu. A origem comum não autoriza afrouxar `script-src`.
 - **CSRF**: a origem nova entra em `CSRF_TRUSTED_ORIGINS`.
@@ -98,14 +114,15 @@ só, isso passa a ser responsabilidade nossa:
 - **Rotas · Nelson**: manifesto próprio, `id` e `scope` em `/rota/`, ícone de trajeto
   (`storefront-nuxt/public/pwa/rota/`). Continua instalável à parte, porque o
   entregador não é operador.
-- Os manifestos por app (`hub`, `pos`...) deixam de ser oferecidos para instalação na
-  origem nova; os subdomínios antigos saem na virada (§6).
+- Todo app de operador no `sistema.` serve esse mesmo manifesto. A tela inicial é ele
+  mesmo, com os atalhos dela: é o manifesto dela que o navegador relê (o `start_url`).
+  O manifesto por app fica só para o app servido sozinho na raiz (o `make run`).
 
 ### 5. Preferência e permissão
 
 - A **preferência de abertura** pertence a **casa + dispositivo** e mora no dispositivo
   (é preferência, não estado compartilhado).
-- O **acesso** pertence ao **usuário atual** e é decidido no servidor: a grade da Central
+- O **acesso** pertence ao **usuário atual** e é decidido no servidor: a grade da tela inicial
   já filtra por permissão (`shopman/backstage/projections/hub.py`), e cada API recusa o
   que a pessoa não pode. Link direto autorizado abre o destino pedido, seja qual for o
   padrão do dispositivo.
@@ -134,7 +151,7 @@ físico é feito sobre o estado final.
 
 ### 7. `/config`: a casa de todo cadastro, reservada agora, entregue depois do go-live
 
-`/config` fica **reservado** na Central: o caminho é dela, nenhum outro app o usa, e o
+`/config` fica **reservado** no sistema (servido pelo hub, na raiz): nenhum app o usa, e o
 menu não mostra entrada até haver destino funcional. A interface é pós-go-live (#3798).
 
 O que Configurações **é** (dono, 30/11/2026, literal): *"os cadastros em Configurações,

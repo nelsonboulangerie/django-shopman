@@ -16,15 +16,6 @@ export default defineNuxtConfig({
     operatorSecurityHeaders: true,
   },
 
-  // 301 das rotas antigas → enxutas: estação direta em /<ref> (era /estacao/<ref>);
-  // board do cliente em /pickup (era /cliente, depois /retirada) — cada rota antiga
-  // aponta DIRETO ao destino final, sem cadeia de redirects. Splat preservado pelo Nitro.
-  routeRules: {
-    "/estacao/**": { redirect: { to: "/**", statusCode: 301 } },
-    "/cliente": { redirect: { to: "/pickup", statusCode: 301 } },
-    "/retirada": { redirect: { to: "/pickup", statusCode: 301 } },
-  },
-
   modules: [
     definePwaCapability({
       app: "kds",

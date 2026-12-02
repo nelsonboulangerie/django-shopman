@@ -27,7 +27,7 @@ preenchido** com o token, a fila e a origem daquele terminal. Nada a transcrever
 (pendrive, `scp`, ou colando num editor) e rode o comando que a tela mostrou:
 
 ```bash
-python3 counter_agent.py --install --token TOKEN-DO-ADMIN --origin https://pdv.boulangerie.com.br
+python3 counter_agent.py --install --token TOKEN-DO-ADMIN --origin https://sistema.boulangerie.com.br
 # no Windows, `python` no lugar de `python3`
 ```
 
@@ -94,7 +94,7 @@ compara o `build` (sha256 do arquivo). Se quem atende não for este arquivo, ele
   "token": "…",
   "port": 47811,
   "host": "127.0.0.1",
-  "allowed_origins": ["https://pdv.boulangerie.com.br"],
+  "allowed_origins": ["https://sistema.boulangerie.com.br"],
   "server_url": "https://gestor.example",
   "station_ref": "preparo-01",
   "agent_id": "UUID-estavel",

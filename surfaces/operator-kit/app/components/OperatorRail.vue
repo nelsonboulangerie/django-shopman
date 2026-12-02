@@ -59,10 +59,8 @@ const { state, isCollapsed, isExtended } = useRailState();
 
 // Voltar à Central é ir para OUTRA origem (`central.<zona>`). No app instalado isso
 // precisa acontecer na janela dele, não dentro desta — ver `presentation/appLaunch.ts`.
-const { attrsFor, hrefFor } = useOperatorAppLink();
-// Na suíte, a Central do mesmo hostname (`/central/`), e não o subdomínio dela.
-const hubHref = computed(() => hrefFor(props.hubUrl || ""));
-const hubLink = computed(() => attrsFor(hubHref.value));
+const { attrsFor } = useOperatorAppLink();
+const hubLink = computed(() => attrsFor(props.hubUrl || ""));
 
 const colorMode = useColorMode();
 function toggleTheme() {
@@ -112,7 +110,7 @@ const showAppImage = computed(() => Boolean(iconSrc.value) && !appIconBroken.val
          (sem hubUrl) é identidade pura, sem atalho. -->
     <component
       :is="hubUrl ? 'a' : 'div'"
-      :href="hubHref || undefined"
+      :href="hubUrl"
       :target="hubUrl ? hubLink.target : undefined"
       :rel="hubUrl ? hubLink.rel : undefined"
       :aria-label="hubUrl ? HUB_BACK : undefined"

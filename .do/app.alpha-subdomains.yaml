@@ -27,34 +27,15 @@ domains:
 - domain: img.nelsonboulangerie.com.br
   type: ALIAS
   zone: nelsonboulangerie.com.br
-- domain: gestor.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: kds.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: pdv.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: prod.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: compras.boulangerie.com.br
+# Apps de operador: um hostname só, um caminho por app (ADR-052, sem subdomínio
+# por app desde a virada de 01/12/2026).
+- domain: sistema.boulangerie.com.br
   type: ALIAS
   zone: boulangerie.com.br
 - domain: api.boulangerie.com.br
   type: ALIAS
   zone: boulangerie.com.br
 - domain: admin.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: central.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: mkt.boulangerie.com.br
-  type: ALIAS
-  zone: boulangerie.com.br
-- domain: bi.boulangerie.com.br
   type: ALIAS
   zone: boulangerie.com.br
 # Atalho do cofre: 302 para a planilha viva, servido pelo `web`
@@ -146,60 +127,39 @@ ingress:
         exact: admin.boulangerie.com.br
       path:
         prefix: /
-  - component:
-      name: operator-floor
-    match:
-      authority:
-        exact: gestor.boulangerie.com.br
-      path:
-        prefix: /
-  - component:
-      name: operator-floor
-    match:
-      authority:
-        exact: kds.boulangerie.com.br
-      path:
-        prefix: /
-  - component:
-      name: operator-floor
-    match:
-      authority:
-        exact: pdv.boulangerie.com.br
-      path:
-        prefix: /
-  - component:
-      name: operator-floor
-    match:
-      authority:
-        exact: prod.boulangerie.com.br
-      path:
-        prefix: /
+  # Apps de operador em sistema.boulangerie.com.br: os caminhos do escritório antes da raiz, que é
+  # do chão (o roteador manda `/` para a Central). `preserve_path_prefix`: o app
+  # foi construído com a base do caminho e espera o caminho inteiro.
   - component:
       name: operator-office
+      preserve_path_prefix: true
     match:
       authority:
-        exact: compras.boulangerie.com.br
+        exact: sistema.boulangerie.com.br
       path:
-        prefix: /
+        prefix: /mkt
+  - component:
+      name: operator-office
+      preserve_path_prefix: true
+    match:
+      authority:
+        exact: sistema.boulangerie.com.br
+      path:
+        prefix: /bi
+  - component:
+      name: operator-office
+      preserve_path_prefix: true
+    match:
+      authority:
+        exact: sistema.boulangerie.com.br
+      path:
+        prefix: /compras
   - component:
       name: operator-floor
+      preserve_path_prefix: true
     match:
       authority:
-        exact: central.boulangerie.com.br
-      path:
-        prefix: /
-  - component:
-      name: operator-office
-    match:
-      authority:
-        exact: mkt.boulangerie.com.br
-      path:
-        prefix: /
-  - component:
-      name: operator-office
-    match:
-      authority:
-        exact: bi.boulangerie.com.br
+        exact: sistema.boulangerie.com.br
       path:
         prefix: /
   - component:
@@ -237,7 +197,7 @@ envs:
   type: GENERAL
 - key: CSRF_TRUSTED_ORIGINS
   scope: RUN_TIME
-  value: 'https://www.nelsonboulangerie.com.br,https://api.boulangerie.com.br,https://admin.boulangerie.com.br,https://gestor.boulangerie.com.br,https://kds.boulangerie.com.br,https://pdv.boulangerie.com.br,https://prod.boulangerie.com.br,https://mkt.boulangerie.com.br,https://central.boulangerie.com.br,https://bi.boulangerie.com.br,https://compras.boulangerie.com.br'
+  value: 'https://www.nelsonboulangerie.com.br,https://api.boulangerie.com.br,https://admin.boulangerie.com.br,https://sistema.boulangerie.com.br'
   type: GENERAL
 - key: DJANGO_TRUST_X_FORWARDED_PROTO
   scope: RUN_TIME
@@ -273,23 +233,23 @@ envs:
   type: GENERAL
 - key: SHOPMAN_ORDERS_BASE_URL
   scope: RUN_TIME
-  value: 'https://gestor.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/gestor'
   type: GENERAL
 - key: SHOPMAN_KDS_BASE_URL
   scope: RUN_TIME
-  value: 'https://kds.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/cozinha'
   type: GENERAL
 - key: SHOPMAN_POS_BASE_URL
   scope: RUN_TIME
-  value: 'https://pdv.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/pdv'
   type: GENERAL
 - key: SHOPMAN_PRODUCTION_BASE_URL
   scope: RUN_TIME
-  value: 'https://prod.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/prod'
   type: GENERAL
 - key: SHOPMAN_PURCHASE_BASE_URL
   scope: RUN_TIME
-  value: 'https://compras.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/compras'
   type: GENERAL
 - key: SHOPMAN_PURCHASE_INVOICE_READER
   scope: RUN_TIME
@@ -297,11 +257,11 @@ envs:
   type: GENERAL
 - key: SHOPMAN_MARKETING_BASE_URL
   scope: RUN_TIME
-  value: 'https://mkt.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/mkt'
   type: GENERAL
 - key: SHOPMAN_BI_BASE_URL
   scope: RUN_TIME
-  value: 'https://bi.boulangerie.com.br'
+  value: 'https://sistema.boulangerie.com.br/bi'
   type: GENERAL
 - key: WHATSAPP_STOREFRONT_URL
   scope: RUN_TIME
@@ -516,7 +476,7 @@ envs:
   type: GENERAL
 - key: SHOPMAN_MARKETING_MEDIA_HOSTS
   scope: RUN_TIME
-  value: mkt.boulangerie.com.br,img.nelsonboulangerie.com.br
+  value: sistema.boulangerie.com.br,img.nelsonboulangerie.com.br
   type: GENERAL
 - key: SHOPMAN_MARKETING_TARGET_HMAC_KEY
   scope: RUN_TIME
@@ -1105,10 +1065,10 @@ services:
     deploy_on_push:
       enabled: false
 # ── Apps de operador: DOIS services, não oito (ADR-030, decisão de 17/09) ──
-# Cada service é um contêiner com os `.output/` do grupo e um roteador por Host
-# (surfaces/operator-router). O ingress manda os hostnames de sempre para o
-# service do grupo; o roteador entrega ao Nitro do app. Hostnames, rotas, PWAs
-# e cookies não mudam para quem usa.
+# Cada service é um contêiner com os `.output/` do grupo e um roteador por
+# caminho (surfaces/operator-router). O ingress manda `sistema.` para o service do
+# grupo pelo caminho (`/mkt`, `/bi`, `/compras` → escritório; o resto → chão), e o
+# roteador entrega ao Nitro do app (ADR-052).
 #
 # ENVS POR APP — os apps leem os MESMOS nomes de sempre (`NUXT_*`):
 #   - chave SEM prefixo → chega a TODOS os apps do grupo (e as do nível do app,
@@ -1117,12 +1077,13 @@ services:
 #     maiúsculas: POS, KDS, ORDERS, PRODUCTION, HUB (chão) · MARKETING, BI,
 #     PURCHASE (gestão). Prefixo de app de outro grupo ou desconhecido
 #     (`PDV__NUXT_...`) derruba o boot, alto.
-#   - `OPERATOR_HOSTS` diz qual hostname é de qual app; app sem host derruba o boot.
+#   - o caminho de cada app mora no `operator-router/groups.json`; `OPERATOR_HOSTS` e
+#     as chaves do gêmeo da suíte saíram na virada e, presentes, derrubam o boot.
 #
 # SAÚDE: o roteador responde `/health/live` (e `/health/ready`) para a sonda da
 # plataforma agregando os filhos — 200 só se TODOS estiverem de pé e o
-# `/health/live` de cada um responder 200. No hostname de um app, o mesmo
-# caminho é do app. Ver a ADR-030 para a troca de isolamento por custo.
+# `/health/live` de cada um responder 200. Sob o caminho de um app
+# (`/pdv/health/live`), a sonda é do app. Ver a ADR-030 para a troca de isolamento por custo.
 - alerts:
   - operator: GREATER_THAN
     rule: CPU_UTILIZATION
@@ -1137,10 +1098,6 @@ services:
     value: 2
     window: TEN_MINUTES
   envs:
-  - key: OPERATOR_HOSTS
-    scope: RUN_TIME
-    value: 'pos=pdv.boulangerie.com.br,kds=kds.boulangerie.com.br,orders=gestor.boulangerie.com.br,production=prod.boulangerie.com.br,hub=central.boulangerie.com.br'
-    type: GENERAL
   # ── do grupo (mesmo valor nos cinco apps) ──
   # Nome do SERVIÇO para o medidor de capacidade (#783): sem prefixo, de
   # propósito — os cinco processos medem o mesmo contêiner e têm de se reportar
@@ -1171,10 +1128,6 @@ services:
   - key: NUXT_DJANGO_PROXY_SECRET
     scope: RUN_TIME
     type: SECRET
-  - key: NUXT_APP_BASE_URL
-    scope: RUN_TIME
-    value: '/'
-    type: GENERAL
   - key: NUXT_PUBLIC_DJANGO_BASE_URL
     scope: RUN_AND_BUILD_TIME
     value: 'https://api.boulangerie.com.br'
@@ -1186,52 +1139,52 @@ services:
     type: GENERAL
   - key: POS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://central.boulangerie.com.br'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
   - key: POS__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
-    value: 'https://gestor.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/gestor/'
     type: GENERAL
   - key: POS__NUXT_PUBLIC_PRODUCTION_URL
     scope: RUN_TIME
-    value: 'https://prod.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/prod/'
     type: GENERAL
   # ── KDS ──
   - key: KDS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://central.boulangerie.com.br'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
   # A estação de Saída manda para a coluna Saída do Gestor (UX-G3).
   - key: KDS__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
-    value: 'https://gestor.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/gestor/'
     type: GENERAL
-  # ── Pedidos (gestor.) ──
+  # ── Pedidos (sistema./gestor) ──
   - key: ORDERS__NUXT_PUBLIC_ADMIN_BASE_URL
     scope: RUN_TIME
     value: 'https://admin.boulangerie.com.br'
     type: GENERAL
   - key: ORDERS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://central.boulangerie.com.br'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
-  # ── Produção (prod.) ──
+  # ── Produção (sistema./prod) ──
   - key: PRODUCTION__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
-    value: 'https://central.boulangerie.com.br'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
-  # ── Central (central.) ──
+  # ── Tela inicial do sistema (sistema./, o hub) ──
   - key: HUB__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
-    value: 'https://gestor.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/gestor/'
     type: GENERAL
   - key: HUB__NUXT_PUBLIC_POS_URL
     scope: RUN_TIME
-    value: 'https://pdv.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/pdv/'
     type: GENERAL
   - key: HUB__NUXT_PUBLIC_PRODUCTION_URL
     scope: RUN_TIME
-    value: 'https://prod.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/prod/'
     type: GENERAL
   # Deploy gate + tráfego: 200 só com os cinco filhos de pé. 6 × 10 s tolera
   # um filho reiniciado pelo launcher (backoff ≤ 30 s + boot) sem tirar o grupo
@@ -1276,10 +1229,6 @@ services:
     value: 2
     window: TEN_MINUTES
   envs:
-  - key: OPERATOR_HOSTS
-    scope: RUN_TIME
-    value: 'marketing=mkt.boulangerie.com.br,bi=bi.boulangerie.com.br,purchase=compras.boulangerie.com.br'
-    type: GENERAL
   # ── do grupo (mesmo valor nos três apps) ──
   # Nome do SERVIÇO para o medidor de capacidade (#783); sem prefixo (ver operator-floor).
   - key: NUXT_OPERATOR_SERVICE_NAME
@@ -1303,35 +1252,31 @@ services:
   - key: NUXT_DJANGO_PROXY_SECRET
     scope: RUN_TIME
     type: SECRET
-  - key: NUXT_APP_BASE_URL
-    scope: RUN_TIME
-    value: '/'
-    type: GENERAL
   - key: NUXT_PUBLIC_DJANGO_BASE_URL
     scope: RUN_AND_BUILD_TIME
     value: 'https://api.boulangerie.com.br'
     type: GENERAL
   - key: NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_AND_BUILD_TIME
-    value: 'https://central.boulangerie.com.br'
+    value: 'https://sistema.boulangerie.com.br/'
     type: GENERAL
   # B.I.: os atalhos de lotes e planejamento abrem os apps do ambiente.
   - key: BI__NUXT_PUBLIC_PRODUCTION_URL
-    value: "https://prod.boulangerie.com.br/"
+    value: "https://sistema.boulangerie.com.br/prod/"
     scope: RUN_TIME
     type: GENERAL
   - key: BI__NUXT_PUBLIC_ORDERS_URL
-    value: "https://gestor.boulangerie.com.br/"
+    value: "https://sistema.boulangerie.com.br/gestor/"
     scope: RUN_TIME
     type: GENERAL
-  # ── Compras (compras.) ──
+  # ── Compras (sistema./compras) ──
   - key: PURCHASE__NUXT_PUBLIC_ORDERS_URL
     scope: RUN_TIME
-    value: 'https://gestor.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/gestor/'
     type: GENERAL
   - key: PURCHASE__NUXT_PUBLIC_PRODUCTION_URL
     scope: RUN_TIME
-    value: 'https://prod.boulangerie.com.br/'
+    value: 'https://sistema.boulangerie.com.br/prod/'
     type: GENERAL
   # Probe da plataforma = liveness agregada (P1/#780: nenhum probe de plataforma
   # em rota de readiness). 200 só com os três filhos de pé. O `/health/ready` do

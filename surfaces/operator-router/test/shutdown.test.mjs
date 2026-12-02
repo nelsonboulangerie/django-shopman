@@ -18,11 +18,11 @@ function startMain(env) {
 const events = (lines) => lines.filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
 
 test("config inválida: sai com 78 e diz por quê (deploy reprova alto)", async () => {
-  const { env } = fakeGroup({ apps: [{ id: "alpha", surface: "alpha-nuxt", host: "alpha.test" }] });
-  const { lines, exited } = startMain({ ...env, OPERATOR_HOSTS: "", PORT: String(await freePort()) });
+  const { env } = fakeGroup({ apps: [{ id: "alpha", surface: "alpha-nuxt" }] });
+  const { lines, exited } = startMain({ ...env, OPERATOR_HOSTS: "alpha=alpha.test", PORT: String(await freePort()) });
   const { code } = await exited;
   assert.equal(code, 78);
-  assert.match(events(lines).find((e) => e.event === "config_error").message, /sem host para: alpha/);
+  assert.match(events(lines).find((e) => e.event === "config_error").message, /OPERATOR_HOSTS: saíram na virada/);
 });
 
 test("SIGTERM: pedido em voo termina, SSE fecha limpo, filhos saem, processo sai 0", async () => {
@@ -30,8 +30,8 @@ test("SIGTERM: pedido em voo termina, SSE fecha limpo, filhos saem, processo sai
   const port = await freePort();
   const { env } = fakeGroup({
     apps: [
-      { id: "alpha", surface: "alpha-nuxt", host: "alpha.test" },
-      { id: "beta", surface: "beta-nuxt", host: "beta.test" },
+      { id: "alpha", surface: "alpha-nuxt" },
+      { id: "beta", surface: "beta-nuxt" },
     ],
     extraEnv: {
       PORT: String(port),
@@ -43,11 +43,11 @@ test("SIGTERM: pedido em voo termina, SSE fecha limpo, filhos saem, processo sai
   });
   const { child, lines, exited } = startMain(env);
   await waitFor(async () => (await http({ port, host: "probe", path: "/health/live" })).status === 200, { timeoutMs: 15000 });
-  const childPids = await Promise.all(["alpha.test", "beta.test"].map(async (host) => JSON.parse((await http({ port, host, path: "/stats" })).body).pid));
+  const childPids = await Promise.all(["alpha", "beta"].map(async (app) => JSON.parse((await http({ port, path: `/${app}/stats` })).body).pid));
 
   // SSE aberto, esperando o fim.
   const sse = new Promise((resolvePromise) => {
-    const req = request({ host: "127.0.0.1", port, path: "/sse?every=100", headers: { host: "alpha.test" }, agent: false }, (res) => {
+    const req = request({ host: "127.0.0.1", port, path: "/alpha/sse?every=100", headers: { host: "sistema.test" }, agent: false }, (res) => {
       let events = 0;
       res.setEncoding("utf8");
       res.on("data", (c) => { events += (c.match(/data:/g) || []).length; });
@@ -61,13 +61,13 @@ test("SIGTERM: pedido em voo termina, SSE fecha limpo, filhos saem, processo sai
   await new Promise((r) => setTimeout(r, 250));
 
   // Pedido lento (1,2 s) em voo quando o SIGTERM chega.
-  const slow = http({ port, host: "beta.test", path: "/slow?ms=1200", timeoutMs: 8000 });
+  const slow = http({ port, path: "/beta/slow?ms=1200", timeoutMs: 8000 });
   await new Promise((r) => setTimeout(r, 100));
   const sentAt = Date.now();
   child.kill("SIGTERM");
 
   // Durante o atraso de drenagem, ainda serve — e a saúde já diz 503.
-  const duringDrain = await http({ port, host: "alpha.test", path: "/echo" });
+  const duringDrain = await http({ port, path: "/alpha/echo" });
   assert.equal(duringDrain.status, 200);
   assert.equal((await http({ port, host: "probe", path: "/health/live" })).status, 503);
 

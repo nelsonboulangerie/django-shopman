@@ -2296,7 +2296,7 @@ SHOPMAN_PRODUCTION_REPORT_EXPORT_SPOOL_BYTES = int(
 )
 
 # Base URL pública do Marketing (surfaces/marketing-nuxt) — app Nuxt dedicado,
-# publicado em `mkt.` (staging: mkt.boulangerie.com.br). Vazio ⇒ o tile
+# publicado em `sistema.<zona>/mkt` (ADR-052). Vazio ⇒ o tile
 # "Marketing" some da Central, sem link morto.
 SHOPMAN_MARKETING_BASE_URL = (os.environ.get("SHOPMAN_MARKETING_BASE_URL") or "").strip().rstrip("/")
 
