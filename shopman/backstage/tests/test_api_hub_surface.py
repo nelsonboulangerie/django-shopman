@@ -265,6 +265,19 @@ def test_hoje_diz_a_loja_aberta_ate_a_hora_de_fechar(client, db, monkeypatch):
 
 
 @pytest.mark.django_db
+def test_hoje_diz_a_loja_fechada_com_a_bolinha_apagada(client, db, monkeypatch):
+    """Dono, 02/12/2026: "uma bolinha indicando Loja aberta/fechada", como a do caixa."""
+    from shopman.shop.services import business_calendar
+
+    closed_state = business_calendar.BusinessCalendarState(is_open=False, opens_at=None, closes_at=None, message="Fechado")
+    monkeypatch.setattr(business_calendar, "current_business_state", lambda **_: closed_state)
+    monkeypatch.setattr(business_calendar, "format_next_opening", lambda *_a, **_k: "amanhã às 7h")
+    staff = User.objects.create_user("hub-hoje-fechada", password="pw", is_staff=True)
+    store = _today(client, staff)["store"]
+    assert store == {"key": "store", "text": "Loja fechada, abre amanhã às 7h", "tone": "off"}
+
+
+@pytest.mark.django_db
 def test_hoje_mostra_o_caixa_so_para_quem_opera_o_pdv(client, db):
     staff = User.objects.create_user("hub-hoje-sem-pdv", password="pw", is_staff=True)
     assert "cash" not in _today(client, staff)

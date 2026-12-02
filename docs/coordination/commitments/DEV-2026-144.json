@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-144",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "da mesma forma que tem uma bolinha indicando Caixa aberto, poderia/deveria ter uma bolinha indicando Loja aberta/fechada. 'Olá, Admin', na mesma linha do horário. Horário no mesmo peso tipográfico de 'Olá, Admin' (confere?), só que alinhado à direita (como já está). Assim a linha da data por extenso fica com mais espaço. Mantenha-a alinhada à direita, como está.",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
