@@ -1,16 +1,11 @@
 """Triagem do Concierge (D32, aprovada pelo dono em 02/10/2026: "aprovo a triagem").
 
-Protege quatro coisas, todas sem rede:
+Desde o corte O7 (D-045) o turno é só o motor: a triagem antes do turno saiu. Ficam aqui o que
+ainda vale e é usado fora do turno, sem rede:
 
 1. **A taxonomia é a aprovada.** 12 intenções (as de 23/09), 3 urgências, e a
-   tabela intenção → destino da proposta. Nada fora disso sai da triagem, nem do
-   Jev (a triagem não chama modelo de texto desde o WP-08).
-2. **O sensível escala sempre.** Pessoa, reclamação, alergia e encomenda especial
-   reconhecidas pela regra local vão para a equipe mesmo que o Jev discorde
-   (``test_concierge_triage_jev``).
-3. **O operador vê o cartão no lugar certo.** Equipe → sino do Gestor de pedidos
-   (mesmo sem pedido na conversa); outra mesa → Admin, sem acordar o balcão.
-4. **Ligado e incompleto, a subida avisa.** O system check do Concierge acusa o
+   tabela intenção → destino da proposta, e a regra local que reconhece cada uma.
+2. **Ligado e incompleto, a subida avisa.** O system check do Concierge acusa o
    que falta, e desligado não diz nada.
 """
 
@@ -22,22 +17,10 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from shopman.shop.models import Conversation, ConversationMessage
 from shopman.shop.tests.ai_support import configure_ai
 from shopman.storefront.checks import concierge_findings
-from shopman.storefront.concierge import service, triage
-from shopman.storefront.tests import test_concierge_engine as engine
-from shopman.storefront.tests.test_concierge_engine import (
-    CONCIERGE_SETTINGS,
-    _binding,
-    _receive,
-)
-
-# O cenário do motor (loja, cliente, conversa, transporte hermético), reaproveitado.
-surface = engine.surface
-customer = engine.customer
-conversation = engine.conversation
-outbox = engine.outbox
+from shopman.storefront.concierge import triage
+from shopman.storefront.tests.test_concierge_engine import CONCIERGE_SETTINGS
 
 pytestmark = pytest.mark.django_db
 
@@ -83,82 +66,6 @@ def test_rules_recognize_each_of_the_twelve_intents(text, intent):
 
 def test_rules_never_invent_an_intent():
     assert triage.classify_rules("oi") == (triage.FALLBACK_INTENT, "default")
-
-
-# ── 2. Decisão ───────────────────────────────────────────────────────
-
-
-def test_second_order_turn_the_chat_cannot_close_goes_to_the_team():
-    previous = {"intent": "order", "destination": "answer", "message_ids": [1]}
-    decision = triage.decide("quero mesmo assim, 2 baguetes", previous=previous, message_ids=[2])
-    assert (decision.destination, decision.urgency, decision.escalated_by) == ("team", "now", "order_not_closed")
-
-
-def test_order_repeat_is_not_escalated_when_the_chat_can_close_it():
-    previous = {"intent": "order", "destination": "answer", "message_ids": [1]}
-    decision = triage.decide("quero 2 baguetes", previous=previous, message_ids=[2], commercial_authority=True)
-    assert decision.destination == "answer"
-
-
-def test_a_replayed_turn_does_not_count_as_a_second_attempt():
-    previous = {"intent": "order", "destination": "answer", "message_ids": [1]}
-    decision = triage.decide("quero pão\nna verdade, três", previous=previous, message_ids=[1, 2])
-    assert decision.destination == "answer"
-
-
-def test_rules_summary_is_redacted():
-    summary = triage.rules_summary("human", "quero falar com alguém, meu cpf é 123.456.789-09")
-    assert "123.456.789-09" not in summary
-    assert summary.startswith("Falar com uma pessoa.")
-
-
-# ── 3. O turno e o cartão ────────────────────────────────────────────
-
-
-def test_answered_turn_records_triage_on_message_and_conversation(conversation, outbox):
-    _receive(conversation, "que horas vocês abrem amanhã?", "t1")
-    result = service.run_turn(conversation.pk, _binding(conversation).pk)
-
-    assert not result.handoff and result.triage.intent == "hours_delivery"
-    conversation.refresh_from_db()
-    assert conversation.flags["triage"]["destination"] == "answer"
-    assert conversation.flags["triage"]["urgency"] == "today"
-    assert "que horas vocês abrem amanhã?" in conversation.summary
-    inbound = ConversationMessage.objects.get(conversation=conversation, kind="inbound", text__startswith="que horas")
-    assert inbound.envelope["triage"]["intent"] == "hours_delivery"
-
-
-def test_complaint_card_reaches_the_orders_bell_and_the_conversation_stays_open(conversation, outbox):
-    """Reclamação sozinha vai ao sino pelo "vou verificar" e a Concierge segue (dono, 21/11/2026:
-    "garanta sempre a questão de atribuição da conversa"); quem assume é uma pessoa, pelo "Assumir"."""
-    from shopman.backstage.services import alerts as alert_service
-
-    _receive(conversation, "meu pedido veio queimado", "t2")
-    result = service.run_turn(conversation.pk, _binding(conversation).pk)
-
-    assert not result.handoff
-    conversation.refresh_from_db()
-    assert conversation.state == Conversation.State.ACTIVE
-    bell = alert_service.list_active_alerts(scope="orders")
-    assert [alert.type for alert in bell] == ["concierge_verify"]
-    assert "meu pedido veio queimado" in bell[0].message
-
-
-def test_job_goes_to_the_other_desk_and_stays_out_of_the_bell(conversation, outbox):
-    from shopman.backstage.models import OperatorAlert
-    from shopman.backstage.services import alerts as alert_service
-
-    _receive(conversation, "boa tarde, vocês estão contratando? tenho currículo", "t3")
-    result = service.run_turn(conversation.pk, _binding(conversation).pk)
-
-    assert result.handoff and result.triage.destination == "other_desk"
-    alert = OperatorAlert.objects.get(type="concierge_other_desk")
-    assert alert.audience == "operations"
-    assert alert.message.startswith("Vaga de emprego, urgência: pode esperar.")
-    assert alert_service.list_active_alerts(scope="orders") == []
-    conversation.refresh_from_db()
-    assert conversation.flags["triage"]["destination"] == "other_desk"
-    assert list(Conversation.objects.filter(flags__triage__destination="other_desk")) == [conversation]
 
 
 # ── 4. O check do Concierge ──────────────────────────────────────────
@@ -276,29 +183,3 @@ def test_concierge_check_ids_do_not_collide_with_the_shop_checks():
     shop_checks = (pathlib.Path(__file__).resolve().parents[2] / "shop" / "checks.py").read_text(encoding="utf-8")
     used_in_shop = set(re.findall(r'id="(SHOPMAN_[EW]\d+)"', shop_checks))
     assert used_in_shop and {"SHOPMAN_W022", "SHOPMAN_W023"}.isdisjoint(used_in_shop)
-
-
-# ── Só um link: continua a fala anterior (#2910, msg-596) ─────────────
-
-
-@pytest.mark.parametrize("text", ["[link omitido]", "https://drive.google.com/file/d/abc/view", "www.exemplo.com/cv.pdf"])
-def test_a_bare_link_after_offering_a_resume_goes_to_the_other_desk(text):
-    decision = triage.decide(text, context=[("Cliente", "Bom Dia, posso te mandar um Currículo")])
-
-    assert decision.intent == "job"
-    assert decision.destination == triage.OTHER_DESK
-
-
-def test_a_bare_link_after_a_question_the_concierge_answers_stays_with_the_concierge():
-    decision = triage.decide("https://exemplo.com/foto.jpg", context=[("Cliente", "tem croissant hoje?")])
-
-    assert decision.destination == triage.ANSWER
-
-
-def test_a_link_with_words_follows_the_usual_rule():
-    decision = triage.decide(
-        "olha esse bolo https://exemplo.com/bolo.jpg, vocês fazem?",
-        context=[("Cliente", "posso te mandar um currículo?")],
-    )
-
-    assert decision.intent != "job"

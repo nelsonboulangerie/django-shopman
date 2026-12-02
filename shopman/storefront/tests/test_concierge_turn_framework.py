@@ -1,19 +1,19 @@
 """O turno da Nice pelo motor do framework, atrás da chave e por classe (N9a, #3199).
 
-A decisão de 22/11/2026: o motor fala, mas só onde a casa tem a frase de hoje; o resto segue o
-caminho de hoje, nunca uma frase genérica. A chave é da loja, por classe, e nasce desligada.
+A decisão de 22/11/2026: o motor fala, mas só onde a casa tem a frase aprovada, nunca uma frase
+genérica do pacote. Desde o corte O7 (D-045) não há caminho de hoje: onde o motor não fala, ``run``
+devolve ``None`` e o serviço passa a conversa à equipe. A chave é da loja, por classe, e nasce desligada.
 """
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
-from shopman.shop.models import ConversationalEpisode, ConversationBinding, ConversationMessage, Shop
+from shopman.shop.models import ConversationBinding, ConversationMessage, Shop
 from shopman.storefront.concierge import turn_framework
 from shopman.storefront.concierge.contracts import TransportConnection
 from shopman.storefront.concierge.ports import NiceChannel
+from shopman.storefront.concierge.profile import SWITCH_FIELD
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.concierge.transport import ManyChatWhatsAppAdapter
 
@@ -75,14 +75,15 @@ def _inbound(text):
 
 def _switch(shop, **classes):
     for name, on in classes.items():
-        setattr(shop, turn_framework.SWITCH_FIELD[name], on)
+        setattr(shop, SWITCH_FIELD[name], on)
     shop.save()
 
 
-def test_with_every_class_off_nothing_runs_and_nothing_is_written(shop, sent):
+def test_with_every_class_off_nothing_is_said(shop, sent):
+    """Sem classe ligada o perfil não tem movimento: o motor se abstém (``None``) e nada sai ao cliente."""
     conversation, message = _inbound("obrigada!")
     assert turn_framework.run(conversation, message, channel=_channel()) is None
-    assert not ConversationalEpisode.objects.exists() and sent == []
+    assert sent == []
 
 
 def test_a_thank_you_goes_through_the_engine_in_the_nice_phrase(shop, sent):
@@ -113,45 +114,6 @@ def test_a_failure_never_breaks_the_turn(shop, sent, monkeypatch):
     conversation, message = _inbound("obrigada!")
     monkeypatch.setattr(turn_framework, "build_engine", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     assert turn_framework.run(conversation, message, channel=_channel()) is None
-
-
-def test_the_judge_needs_a_switched_on_class_and_a_nice_template_for_every_part():
-    reply = SimpleNamespace(text="Oi", template_ids=("acknowledge.thanks", "inform.hours"))
-    result = SimpleNamespace(chosen_moves=["acknowledge", "inform"], reply=reply)
-    approved = frozenset({"acknowledge.thanks"})
-    assert turn_framework.judge(result, enabled=frozenset({"handoff"}), approved=approved).reason.startswith("class_off")
-    assert turn_framework.judge(result, enabled=frozenset({"inform"}), approved=approved).reason == (
-        "no_nice_template:inform.hours")
-    ok = SimpleNamespace(chosen_moves=["acknowledge"], reply=SimpleNamespace(text="Oi", template_ids=("acknowledge.thanks",)))
-    assert turn_framework.judge(ok, enabled=frozenset({"inform"}), approved=approved).eligible
-
-
-def _said(*acts):
-    return SimpleNamespace(acts=tuple(SimpleNamespace(act=act) for act in acts))
-
-
-@pytest.mark.parametrize(("acts", "moves", "template", "reason"), [
-    # "oi" respondido com "Nós que agradecemos" é falso: o cumprimento é o de hoje.
-    (("greet",), ["acknowledge"], "acknowledge.thanks", "today_answers:acknowledge.thanks"),
-    (("greet", "change_quantity"), ["acknowledge", "change_cart"], "acknowledge.thanks",
-     "today_answers:acknowledge.thanks"),
-    # "Quer que eu chame alguém da equipe?": o "sim" não chama ninguém pelo motor.
-    (("change_quantity",), ["inform_limitation"], "inform_limitation.offer_team",
-     "today_answers:inform_limitation.offer_team"),
-    # "Não entendi bem" a "quanto deu?", "vou pagar" e à pergunta da casa, que o caminho de hoje responde.
-    (("choose_payment",), ["ask_clarification"], "ask_clarification.more", "today_answers:ask_clarification.more"),
-    (("unknown",), ["ask_clarification"], "ask_clarification.more", "today_answers:ask_clarification.more"),
-    # O agradecimento ao agradecimento, e o "sim" (que a sombra julga sem a pergunta do turno vivo), seguem.
-    (("thank",), ["acknowledge"], "acknowledge.thanks", ""),
-    (("affirm",), ["acknowledge"], "acknowledge.thanks", ""),
-])
-def test_an_approved_phrase_that_would_be_false_in_this_turn_goes_to_today_path(acts, moves, template, reason):
-    """Calibragem do básico (23/11): a frase aprovada que, NESTE turno, mente ou não ajuda, cede ao caminho de hoje."""
-    reply = SimpleNamespace(text="x", template_ids=(template,) + (("change_cart.done",) if len(moves) > 1 else ()))
-    result = SimpleNamespace(chosen_moves=moves, reply=reply, understanding=_said(*acts))
-    approved = frozenset({template, "change_cart.done"})
-    verdict = turn_framework.judge(result, enabled=frozenset({"inform", "order"}), approved=approved)
-    assert verdict.reason == reason and verdict.eligible is (not reason)
 
 
 APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
@@ -294,8 +256,8 @@ REFUSED = ("inform.price", "cover_readings.prices")
 def test_the_nice_templates_are_the_approved_phrases_and_a_broken_copy_drops_out(shop, monkeypatch):
     found = turn_framework.nice_templates()
     renamed = {template_id for template_id, _key, _renames in turn_framework.RENAMED_TEMPLATES}
-    assert set(found) == {"acknowledge.got_it", "acknowledge.thanks", *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES,
-                          *renamed}
+    assert set(found) == {"acknowledge.got_it", "acknowledge.thanks", "acknowledge.greeting", "verify_with_staff.promise",
+                          *APPROVED, *turn_framework.FULFILLMENT_TEMPLATES, *renamed}
     # O cancelamento e o acréscimo (O7 (a)): a frase de hoje, com os espaços do motor.
     assert found["present_change.cancel_order"].text == "Cancelo o pedido {order}, com {order_items}? Responda sim ou não."
     assert found["acknowledge.change_declined"].text == "Combinado, o pedido {order} segue como está."
@@ -403,30 +365,6 @@ def test_a_window_the_house_grid_does_not_know_never_leaks(shop):
     assert turn_framework.window_text("manha") == "horário a confirmar"
 
 
-def test_the_judge_reads_an_effect_turn_by_its_templates():
-    from conversational_commerce.reply.verify import Finding
-
-    def shadow(findings, *, template="set_payment.done", move="set_payment"):
-        part = SimpleNamespace(move=move)
-        verification = SimpleNamespace(findings=tuple(findings), parts=(part,))
-        return SimpleNamespace(chosen_moves=[move], reply=SimpleNamespace(
-            text=None, template_ids=(template,), verification=verification))
-
-    outcomes = turn_framework.effect_outcomes("set_payment")
-    assert {"set_payment.done", "effect.failed", "effect.pending"} <= outcomes  # o pendente tem frase (#3328)
-    approved = frozenset(outcomes)
-    gap = [Finding("receipt_not_in_evidence", 0, "method")]
-    assert turn_framework.judge(shadow(gap), enabled=frozenset({"order"}), approved=approved).eligible
-    # Um desfecho sem frase da Nice: não vai ao ar.
-    without_failure = approved - {"effect.failed"}
-    assert turn_framework.judge(shadow(gap), enabled=frozenset({"order"}), approved=without_failure).reason == (
-        "no_nice_template:effect.failed")
-    # Outro achado, que não é o que a sombra não pode ter: segura.
-    other = gap + [Finding("number_without_fact", 0)]
-    assert turn_framework.judge(shadow(other), enabled=frozenset({"order"}), approved=approved).reason == (
-        "held:number_without_fact")
-
-
 def test_the_turn_reads_ceiling_fits_a_close_with_every_effect():
     """P16 (#3482): o teto do motor conta LEITURAS, não as voltas da IA do caminho de hoje. Com 5, "pra amanhã,
     pode fechar" estourava e os termos não se apresentavam. Cabe: cotação e o que falta, os nomes de uma sacola
@@ -459,3 +397,25 @@ def test_the_questions_say_the_grid_after_the_question_mark(db):
     labels = ["A partir das 9h", "A partir das 15h"]
     assert turn_framework.pickup_slots_text(None)(labels) == "A partir das 9h ou a partir das 15h."
     assert turn_framework.delivery_windows_text(None)(labels) == "A partir das 9h ou a partir das 15h."
+
+
+@pytest.mark.django_db
+def test_the_turn_stops_offering_orders_when_the_channel_is_switched_off(shop):
+    """WhatsApp desligado no Gestor: a Nice responde, mas não monta pedido, não fecha nem dá desconto (O7).
+
+    A classe "pedido" sai do perfil do motor; com o canal ligado, ela volta. Antes, a regra era uma marca na
+    conversa que o turno antigo punha (``_channel_off``); agora é o próprio perfil que não oferece o movimento.
+    """
+    from shopman.shop.services import channel_switch
+    from shopman.storefront.concierge.profile import ACTION_CLASSES
+
+    conversation, _message = _inbound("quero pedir pão")
+    on = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                     classes=frozenset(ACTION_CLASSES))
+    assert {"commit_order", "change_cart", "grant_discount"} <= set(on.profile.actions)
+    channel_switch.request_switch(conversation.channel_ref or "whatsapp", False, period="open", reason="Loja cheia",
+                                  actor=None)
+    off = turn_framework.build_engine(conversation, environment="shadow", channel=_channel(),
+                                      classes=frozenset(ACTION_CLASSES))
+    assert not {"commit_order", "change_cart", "grant_discount", "cancel_order"} & set(off.profile.actions)
+    assert {"inform", "handoff"} <= set(off.profile.actions)

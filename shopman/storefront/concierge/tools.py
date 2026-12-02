@@ -464,27 +464,6 @@ def cart_day(ctx: ToolContext) -> date_type | None:
     return None if day is None or day <= timezone.localdate() else day
 
 
-#: Quantos dias depois do pedido se procura a próxima fornada. Mais longe que isso, a casa não promete.
-NEXT_BATCH_HORIZON_DAYS = 7
-
-
-def next_batch_day(ctx: ToolContext, sku: str, qty, after: date_type) -> date_type | None:
-    """O primeiro dia depois de ``after`` com fornada que cobre o pedido, pela mesma decisão da reserva."""
-    from datetime import timedelta
-
-    from shopman.shop.services import availability
-
-    for offset in range(1, NEXT_BATCH_HORIZON_DAYS + 1):
-        day = after + timedelta(days=offset)
-        try:
-            if availability.decide(sku, Decimal(str(qty or 1)), channel_ref=ctx.channel_ref, target_date=day)["approved"]:
-                return day
-        except Exception:  # noqa: BLE001 — sem decisão, não se promete dia nenhum
-            logger.warning("concierge.tools.next_batch_day_failed sku=%s day=%s", sku, day, exc_info=True)
-            return None
-    return None
-
-
 def orderable_on_cart_date(ctx: ToolContext, item, qty) -> bool:
     """O item entra na sacola na data dela? O cartão do catálogo mede AGORA.
 
@@ -2188,19 +2167,6 @@ _REPEAT_YES = frozenset({
     "sim", "s", "pode", "pode sim", "sim pode", "sim, pode", "quero", "quero sim", "isso", "por favor",
     "sim por favor", "sim, por favor", "pode montar", "monta", "monte", "claro", "ok", "beleza",
 })
-
-
-def repeat_was_offered(conversation) -> bool:
-    """A última resposta da Nice nesta conversa ofereceu remontar o pedido vencido."""
-    from shopman.shop.models import ConversationMessage
-
-    if conversation is None or not conversation.pk:
-        return False
-    last = (
-        ConversationMessage.objects.filter(conversation=conversation, kind=ConversationMessage.Kind.REPLY)
-        .order_by("-pk").values_list("text", flat=True).first()
-    )
-    return REPEAT_OFFER in str(last or "")
 
 
 def asks_to_repeat(text: str, *, offered) -> bool:

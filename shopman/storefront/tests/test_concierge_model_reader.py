@@ -153,13 +153,12 @@ def test_a_question_about_a_product_carries_what_was_said(conversation, menu, ca
 
 
 def test_the_reader_never_searches_the_menu(conversation, cart, monkeypatch):
-    """O2: o leitor deixa de chamar a busca da sacola (``intents.read_cart_item``); quem resolve é a porta."""
-    from shopman.storefront.concierge import intents, tools
+    """O2: o leitor não chama a busca do cardápio; quem resolve é a porta."""
+    from shopman.storefront.concierge import tools
 
     def refuse(*args, **kwargs):
         raise AssertionError("o leitor buscou o cardápio")
 
-    monkeypatch.setattr(intents, "read_cart_item", refuse)
     monkeypatch.setattr(tools, "execute", refuse)
     ai = FakeAI([{"act": "change_quantity", "span": "2 baguetes", "product": "baguetes", "qty": 2, "change": "set"}])
     assert _fields(_read("quero 2 baguetes", ai)[0]) == [
@@ -220,11 +219,11 @@ def test_the_jev_gate_answers_a_fieldless_act_without_the_ai(conversation):
     ("order", ""), ("product_question", ""),  # pedem campo: vão à IA
 ])
 def test_the_gate_lets_through_only_what_needs_no_field(monkeypatch, intent, expected):
-    from shopman.storefront.concierge import intents, triage
+    from shopman.storefront.concierge import local_reader, triage
 
     monkeypatch.setattr(triage, "jev_enabled", lambda: True)
     monkeypatch.setattr(triage, "classify_with_jev", lambda text, **k: {"intent": intent, "scores": {intent: 0.99}})
-    monkeypatch.setattr(intents, "gate", lambda text, **k: intents.GateDecision(True, "jev_certain", intent))
+    monkeypatch.setattr(local_reader, "gate", lambda text, **k: local_reader.GateDecision(True, "jev_certain", intent))
     assert model_reader.jev_gate("qualquer fala") == expected
 
 

@@ -16,7 +16,7 @@ from shopman.orderman.models import Order, Session
 from shopman.shop.models import ConversationBinding
 from shopman.shop.models import ConversationMessage as Message
 from shopman.storefront.concierge import service, tools
-from shopman.storefront.concierge.turn_outcome import collapse_repeats, current_customer_text
+from shopman.storefront.concierge.turn_outcome import collapse_repeats
 from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
     SKU,
@@ -79,7 +79,10 @@ def _qty(ctx) -> int:
 def test_1_the_same_message_delivered_twice_does_not_double_the_cart(ctx):
     _claim(ctx, "mais 2", "mais 2")
 
-    assert current_customer_text(ctx.conversation).count("mais 2") == 1, "o reenvio vale um comando só"
+    # O turno do motor recebe as bolhas pelo mesmo corte (``turn_framework._bubbles``).
+    assert collapse_repeats(["mais 2", "mais 2"], limited=ctx.conversation._limited_event_assurance) == ["mais 2"], (
+        "o reenvio vale um comando só"
+    )
     assert collapse_repeats(["mais 2", "mais 2"], limited=False) == ["mais 2", "mais 2"]
     # A sacola muda em valor absoluto: a mesma ordem repetida dá o mesmo resultado.
     assert tools.set_item(ctx, SKU, 4)["ok"] and tools.set_item(ctx, SKU, 4)["ok"]

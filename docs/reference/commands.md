@@ -98,7 +98,6 @@ DigitalOcean ou do Sentry.
 | [`concierge_verification_sweep`](#concierge_verification_sweep) | storefront | Concierge | Os prazos do "vou verificar": aviso ao cliente no primeiro, conversa para a equipe no segundo (no `maintenance_worker`) |
 | [`concierge_handoff_sweep`](#concierge_handoff_sweep) | storefront | Concierge | Conversa com a equipe: aviso no bolso do dono aos 10 min sem ninguém pegar, volta à Concierge às 2 h sem atividade (no `maintenance_worker`) |
 | [`record_usd_brl_quotes`](#record_usd_brl_quotes) | shop | B.I. | Grava a PTAX de venda final dos dias com gasto de IA, para o B.I. dizer o gasto em reais (no `maintenance_worker`; só lê a API quando falta dia) |
-| [`concierge_shadow_decisions`](#concierge_shadow_decisions) | storefront | Concierge | A decisão em sombra: o que o framework conversacional faria com cada entrada, e os pedidos do cliente em 24 h e 7 dias; nunca envia nem escreve no comércio |
 | [`concierge_eval`](#concierge_eval) | storefront | Concierge | O ensaio do leitor da Nice no ar: a bateria de 56 pedidos pela IA da rota `intents`, com teto de chamadas, sem efeito e sem escrita no banco |
 | [`concierge_engine_tick`](#concierge_engine_tick) | storefront | Concierge | Os prazos vencidos do motor do framework: avisa o cliente uma vez, só com classe ligada na Shop e frase da Nice para o aviso (no `maintenance_worker`) |
 | [`setup_intent_categories`](#setup_intent_categories) | storefront | Concierge | Piloto de intenções: cria o vocabulário inicial (só o que falta; nunca sobrescreve) |
@@ -1774,30 +1773,19 @@ A transcrição, em texto puro, traz por turno:
 - a resposta da Nice;
 - o que se leu;
 - os movimentos e os bloqueios;
-- quando o turno sairia, no ar, pelo caminho de hoje (molde sem frase da Nice).
+- quando o motor não responderia, e no ar a conversa iria para a equipe.
 
 Sem conexão utilizável na rota `intents` (ou com o freio puxado), o comando falha antes de chamar. Sai com código diferente de zero, depois de imprimir o placar, quando um teto estoura (`--max-calls`, `--max-usd`) ou quando a IA recusa alguma fala, com o erro verdadeiro dela (aí o placar não mede o leitor).
 
 ### concierge_engine_tick
 
-**Propósito:** Os prazos do motor do framework conversacional (#3298). Roda no `maintenance_worker`, depois do
-`concierge_shadow_decisions`. Não faz nada com as classes da Shop desligadas (`Shop.conversational_live_*`) nem
+**Propósito:** Os prazos do motor do framework conversacional (#3298). Roda no `maintenance_worker`, depois da
+limpeza das observações. Não faz nada com as classes da Shop desligadas (`Shop.conversational_live_*`) nem
 enquanto algum molde do aviso de prazo (`wait.*`) não tem frase da Nice aprovada em
 `turn_framework.NICE_TEMPLATE_COPY`: aviso em frase genérica do pacote nunca sai. Ligado, cada conversa com
 compromisso do motor aberto e vencido ganha o próprio motor (contexto e envio dela) e `Engine.tick` avisa o
 cliente UMA vez (K22). A falha numa conversa não derruba as outras. Nenhuma chamada de modelo. Imprime as
 contagens em JSON (`conversations`, `notices`, `failed`, `skipped` com o motivo).
-
-### concierge_shadow_decisions
-
-**Propósito:** A decisão em sombra (N5 do [plano do adaptador da Nice](../plans/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md),
-seção 6). Desligado pelo campo `Shop.conversational_shadow_enabled` (nasce desligado), não toca em nada. Ligado,
-pega as entradas da Concierge ainda sem decisão (`--limit`, 200 por padrão) e, para cada uma, faz os passos 1 a 5
-do turno do framework sobre as portas de leitura do Shopman, com o leitor local por regra e o perfil da Nice, em
-`environment=shadow`. Grava o `DecisionRecord` em `ConversationalDecision`: uma linha por entrada, sem texto do
-cliente. Depois junta, por decisão, os pedidos do cliente em 24 horas e em 7 dias em `ConversationalOutcome`:
-janela aberta é `censored` e a madura substitui a censurada. Nunca envia, nunca escreve no comércio, nunca chama
-modelo; o que deriva de uma entrada observada sai com ela no `purge_observations`. Imprime as contagens em JSON.
 
 ### record_usd_brl_quotes
 

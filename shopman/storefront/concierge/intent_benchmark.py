@@ -303,7 +303,7 @@ class JevContender:
     @staticmethod
     def _split(categories: list[Category]) -> tuple[list[Category], list[Category]]:
         """(as intenções da escolha, as perguntas sim/não à parte: ``multiple_parts``)."""
-        from .intents import MULTIPLE_PARTS
+        from .local_reader import MULTIPLE_PARTS
 
         return ([c for c in categories if c.ref != MULTIPLE_PARTS], [c for c in categories if c.ref == MULTIPLE_PARTS])
 

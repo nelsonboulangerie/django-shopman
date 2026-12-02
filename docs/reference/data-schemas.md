@@ -270,9 +270,9 @@ inclusive o aviso de handoff `purpose=handoff_ack`) grava em `ConversationMessag
 `{version: 1, layer, triage: {classifier, source}, calls: [...], input_tokens, output_tokens,
 cache_read_input_tokens, cache_creation_input_tokens, cost_usd, latency_ms: {...}, unpriced_models?}`.
 Os outros blocos do mesmo turno ficam com `usage = {}` (um registro por turno, sem contar duas vezes).
-`layer` é quem respondeu: `courtesy` (frase da casa, sem modelo), `media`, `turn_limit`, `intents` (a
-leitura em partes), `context` (a memória resolveu), `error` (indisponível), `team` (a triagem mandou à equipe ou à outra mesa),
-`handoff` (um caminho da casa chamou a equipe: memória, cancelamento, acréscimo) ou `house_rule` (regra da casa: frase fixa de R7/R8, ou resposta segurada que virou handoff). `triage.classifier` é `jev` (registros anteriores ao WP-08 podem ter `anthropic`, `agent` e `agent_handoff`); `source` como
+`layer` é quem respondeu: `framework` (o turno do motor), `media`, `turn_limit`, `context` (a porta da
+casa, sem modelo: a entrada no site, a sacola da loja pelo código NB), `team` (o motor não respondeu e a equipe assumiu),
+`handoff` (uma porta da casa chamou a equipe) ou `house_rule` (regra da casa: frase fixa de R7/R8, ou resposta segurada que virou handoff). `triage.classifier` é `jev` (registros anteriores ao WP-08 podem ter `anthropic`, `agent` e `agent_handoff`); `source` como
 `envelope["triage"]`. `calls` tem uma linha por (etapa, modelo): `{stage: intents|jev, model,
 provider: anthropic|typesafe, calls, input_tokens, output_tokens, cache_read_input_tokens,
 cache_creation_input_tokens, cost_usd}`; os totais somam as linhas. `cost_usd` é estimativa em US$ pela
@@ -283,33 +283,9 @@ resposta gravada, inclui a espera `dispatch_delay_seconds` e a fila), `turn` (o 
 e por etapa, quando houve: `triage` (inclui o Jev da triagem), `jev`, `intents` (a leitura em partes).
 Registros anteriores ao WP-08 trazem também `agent`, `model` e `tools` (o laço do agente). Os contadores da
 `Conversation` (`input_tokens`, `output_tokens`, `cache_read_tokens`) eram do modelo da resposta e
-param no WP-08, que apagou o laço; o gasto do turno mora só aqui. Lida por `concierge_reply_eval --production`.
-Com as intenções no plural (OBS0310-Q): `layer` pode ser `intents` (cada parte pelo executor da
-casa, uma resposta), a etapa `intents` aparece em `latency_ms` (porteiro, leitura e execução) e em
-`calls` (`stage: intents`, a leitura com o modelo pequeno, quando houve), e `usage.intents` =
-`{acts: [{act, span, product, qty}], source: gate|model|local, reason, read_ms, read_error?}`: as
-partes na ordem do cliente (`act` da lista fechada `intents.ACT_NAMES`), quem as decidiu (o porteiro
-sozinho, a leitura com o modelo, ou a divisão local quando a leitura falhou) e por quê. Na pergunta
-repetida (OBS0310-R), `reason` começa com `asked_again`: `source=memory, reason=asked_again` (as
-partes vieram de `flags["dialogue"]["parts"]`), `reason=asked_again:<motivo do porteiro>` com o
-`source` da leitura (a última fala do cliente que perguntava algo) ou `source=memory,
-reason=asked_again_nothing` (nada achado, a Concierge pediu para repetir).
+param no WP-08, que apagou o laço; o gasto do turno mora só aqui. Desde o corte da Concierge (O7, 02/12/2026, D-045) o turno é só o do motor: `layer=framework`; as
+camadas `intents`, `context` da memória, `courtesy`, `error` e `usage.intents` eram do turno antigo, apagado.
 Registros anteriores a 03/10/2026 têm `usage = {}`.
-Conferência antes do envio (dono, 21/11/2026; `shopman/storefront/concierge/conference.py`, regra em
-`conversational_commerce/reply/conference.py`): o PRIMEIRO bloco de resposta do turno grava
-`ConversationMessage.envelope["conference"]` = `{decision: send|fallback, checks: {acceptable, correct,
-useful: {status: pass|fail|unavailable, reason?}}, judge?: {answer: answers|off_target|contradicts,
-confidence}}`. Em sombra: o veredito é gravado e o envio não muda. `judge` só existe quando o Jev
-respondeu; a chamada dele entra em `usage.calls` com `stage: conference` e em `latency_ms.conference`.
-Lida por `concierge_conversation_eval` (linha "conferência antes do envio").
-Escada em sombra (`conference.shadow_climb`, regra em `conversational_commerce/reply/ladder.py`): quando a
-conferência reprova, DEPOIS do envio, o mesmo primeiro bloco ganha `envelope["ladder"]` = `{chosen:
-house|concierge_rewrite|concierge_escalation|safe, stopped, cost_usd, attempts: [{source, text, cost_usd, ms,
-error?, conference?}], safe_text?}` (`safe_text` em sombra é o TIPO da alternativa: `house_literal` ou
-`verify`). Os degraus são os propósitos de IA `concierge_rewrite` e `concierge_escalation`, só com rota
-explícita em `Shop.ai_routes`. A política mora em `Shop.ai_limits["conference"]` = `{max_attempts (padrão 3,
-teto 5), turn_usd (padrão 0,01, teto 0,05)}`; o teto do dia de cada degrau é o do freio
-(`ai_limits["purposes"]`).
 Regras da casa (OBS0310-M, fatia F3 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
 `shopman/storefront/concierge/house_rules.py`): toda resposta (`kind=reply`, inclusive
 `purpose=handoff_ack`) grava `ConversationMessage.envelope["house_rules"]` = `{version, held,
@@ -322,47 +298,6 @@ repaired, recorded, violations, replaced?}`. `version` é a versão da tabela (i
 `replaced` só existe no aviso de handoff que substituiu uma resposta segurada em `run_turn`: é o
 mesmo formato, da resposta que não saiu (sem o texto dela). Nesse caso `Conversation.handoff_reason`
 começa com `Regra da casa: R<n> <título>`. Registros anteriores a 03/10/2026 não têm a chave.
-Memória da conversa (OBS0310-N, bloco 2 de `docs/plans/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
-`shopman/storefront/concierge/dialogue.py`): `Conversation.flags["dialogue"]` = `{v: 1, fence, at,
-valid_until, pending?, listed?, focus?, order?, last_change?, parts?, closing?}`. `fence` é o `turn_fence` do turno que
-gravou (gravação na mesma transação da resposta; turno revogado não grava); `at` e `valid_until` são ISO
-8601. `valid_until` é o fim do PRÓXIMO dia de funcionamento depois do dia de `at`, pelo calendário da
-casa (`business_calendar`): vale para `listed`, `focus` e `last_change`. `pending` é a pergunta que a
-casa deixou no ar, `{kind, options?, groups?, token?, order_ref?, item?, sku?, qty?, add?, total_q?, day?}`, com `kind` em `offer_team`
-(busca sem resultado: "Posso chamar a equipe."), `choose` (lista com mais de um item), `choose_each` (duas ou
-mais coisas pedidas no mesmo turno, cada uma com mais de um item, #3597: `groups` = `[{asked, qty, options}]`
-na ordem do pedido, `asked` = o que o cliente escreveu; a resposta que escolhe só parte deixa o resto no ar), `confirm_order`
-(resumo pronto; `token` = `quote_token`, vale enquanto for o de `Conversation.quote`), `ask_address`
-(`offer=true` quando é a oferta do endereço do cadastro), `ask_date` e `ask_fulfillment` (o dia e o
-recebimento do fechamento na conversa, WP-13), `ask_payment` (formas do canal, sem dinheiro),
-`ask_slot` (horários mostrados; `day` = a data deles), `choose_order` ("acrescentar ao pedido aberto ou
-pedido novo?"; vale enquanto `order_ref` estiver aberto; `sku`/`qty` quando o produto veio do foco),
-`confirm_add` ("Acrescento 4 croissant ao pedido X? Total novo, saldo a pagar. sim/não", de
-`concierge/order_addition.py`; `add` = `[{sku, qty, name}]`, `total_q` = o total novo que o cliente viu:
-no "sim" o serviço recalcula e, se o valor mudou, pergunta de novo; vale enquanto `order_ref` estiver
-aberto) e `confirm_new` ("o último pedido já foi entregue; quer um novo?", também a oferta depois de
-uma recusa do acréscimo num pedido do dia); `options` = `[{n, ref, name}]`, `day` = ISO date: passado o dia, a pergunta
-vence. `listed` = a última lista numerada (até 5) `[{n, ref, name, kind?}]` (`kind=collection` na visão
-por coleção); `focus` = `{ref, name, qty?}` (o SKU em foco); `order` = `{ref, open}` (o pedido em foco
-e se estava aberto quando foi gravado; entregue ou cancelado depois disso, `listed`/`focus`/`pending`
-deixam de valer); `last_change` = `{ref, qty}` (o último `set_item`, para "não, era o outro");
-`parts` (OBS0310-R) = `[{act, span, product, qty, state}]`, as partes da última mensagem lida pelas
-intenções no plural, com `act` em `intents.ACT_NAMES`, `span` o trecho redigido (até 120
-caracteres) e `state` em `answered`, `unanswered` (sem fato na busca, ou parte não entendida),
-`team` ou `suspended`; vale como `listed` e `focus`, e `closing` (WP-13, `concierge/order_closing.py`) =
-`{open: true, day?, kind?, applied?, asked?}`: o fechamento do pedido na conversa em curso, com o dia
-escolhido (ISO), o recebimento (`pickup`/`delivery`), o que já foi gravado na sacola (`applied` =
-`<kind>:<day>`) e a pergunta no ar; a verdade (recebimento, horário, endereço, orçamento) mora na
-sessão, e o pedido registrado encerra a chave. Vale como `listed` e `focus`; e é o que a pergunta repetida ("você não
-respondeu", "e a minha pergunta?") responde de novo (as `unanswered`; se nenhuma, todas menos as de
-equipe). Pedido
-recente (entregue ou cancelado há até `SHOPMAN_CONCIERGE["recent_order_days"]` dias, 7 por padrão, e
-sem pedido mais novo) NÃO é guardado aqui: vem do Orderman a cada turno. Quando a equipe devolve a
-conversa (`return_to_concierge`, OC-13), o diálogo cai e a memória recomeça do domínio
-(`dialogue.after_team`): só `order` = `{ref, open: true}` do pedido aberto do cliente, relido do
-Orderman, com `fence` da devolução; sem pedido aberto, a chave sai. Lido por `dialogue.for_turn`; nada
-de pedido, sacola ou preço mora aqui.
-
 Devolução da equipe à Concierge (OC-13, Etapa III omnicanal, 23/11/2026; `service.return_to_concierge`,
 atrás de `SHOPMAN_CONCIERGE["human_return_enabled"]`): a nota `kind=note` "Voltou para o concierge." tem
 `envelope` = `{version: 3, kind: "returned_from_team", turn_fence, domain, revoked_inbound_ids, reason?}`.
@@ -389,10 +324,6 @@ volta nunca cancela pedido (C08).
 "Vou verificar" (WP-05, bloco 4 de `docs/plans/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
 `shopman/storefront/concierge/verification.py`): a parte de consulta (produto, horário ou entrega,
 como funciona a casa) sem fato vira pergunta à equipe, e a conversa segue com a Concierge.
-`Conversation.flags["unclear_asked"]` = `true` (dono, 19/11/2026; `concierge/intents.py`, `UNCLEAR_FLAG`): a
-casa já disse "não entendi" nesta conversa. Gravado com o `turn_fence` do turno (`service._remember_unclear`);
-a segunda parte não entendida, com modelo, vai para a equipe. Sem modelo, a parte não entendida não diz
-"não entendi": abre o "vou verificar" (abaixo).
 
 `Conversation.flags["verification"]` = `{v: 1, id, status, opened_at, fence, questions, promise,
 nudge_due_at, handoff_due_at, nudged_at, alert_pk, closed_at?, closed_by?, answer?, reply?, delivered_at?}`, UMA por
@@ -417,10 +348,7 @@ só, mesmo que o envio falhe); o cartão nasce com `respond_by` = `nudge_due_at`
 no segundo, a triagem do handoff grava `source=verification`, `escalated_by=verification_timeout`, `intent=human`;
 `alert_pk` é o `OperatorAlert` `concierge_verify` (sino do Gestor de pedidos, público `orders`);
 `closed_at` ISO 8601, `closed_by` quem respondeu ou assumiu (usuário do Gestor) e `answer` o texto da
-equipe. A memória da conversa lê a verificação aberta como `verifying` = `{id, questions, promise}`
-(`dialogue.for_turn`), sem gravá-la em `flags["dialogue"]`: "e aí?" durante a espera responde por ela.
-Nas partes (`flags["dialogue"]["parts"]`), a parte perguntada à equipe tem `state=verifying` e não
-volta na pergunta repetida. A resposta da equipe sai como `kind=reply` com `envelope["purpose"]=reply`
+equipe. A resposta da equipe sai como `kind=reply` com `envelope["purpose"]=reply`
 pelo envio fora do turno (`service.send_out_of_turn`), com a prova de janela da última entrada; o aviso
 de quem assume, com `purpose=handoff_ack`.
 Message de aceite de disponibilidade liga `subscription_ref` e
