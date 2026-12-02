@@ -354,12 +354,13 @@ class ShopmanCommerceRead:
         from shopman.offerman.models import Product
 
         try:
-            product = Product.objects.filter(sku=ref).first()
-            if product is None or not product.is_published:
+            product = Product.objects.active().filter(sku=ref).first()
+            if product is None:
                 return Unknown(reason="not_found")
+            # Oculto ou pausado é o item da casa fora de venda agora: "não está disponível agora", sem o motivo.
             value = {"ref": product.sku, "name": product.name, "unit": product.unit or "unit",
                      "price_minor": self._price_q(product), "currency": CURRENCY,
-                     "sellable": bool(product.is_sellable)}
+                     "sellable": bool(product.is_published and product.is_sellable)}
         except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
             logger.warning("conversational.read_item: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")

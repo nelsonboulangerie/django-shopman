@@ -1307,3 +1307,19 @@ seguinte do que o cliente pediu). O experimento X4 da v2 ("oferecer para separar
 comportamento padrão.
 
 **Fonte.** Conversa de 30/11/2026, pela coordenação.
+
+## D-047 · Concierge: para o cliente é SEMPRE "não está disponível agora"
+
+- **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-12-02 · **revisar_em:** 2027-01-02
+
+**Decisão do dono** (02/12/2026, depois do teste ao vivo com o Chausson oculto): *"para o cliente é
+SEMPRE 'não está disponível agora', não importa o motivo! Já tinha solicitado isso, mas se perdeu..."*
+
+O item da casa que não se vende agora (não cabe hoje, esgotado, pausado, oculto no cadastro, fora do
+canal) tem UMA frase ao cliente: "“X” não está disponível agora.", sem motivo e sem preço, e a UMA
+alternativa da mesma função (D-043) vale para qualquer motivo. "Não temos “X” no cardápio." fica só
+para o que a casa não tem (nem arquivado). A regra R2 da Concierge conserta qualquer outra forma
+(esgotado, acabou, indisponível, fora de venda). Substitui o "só Indisponível" da v2 11.5 como
+palavra. Trava: `shopman/storefront/tests/test_concierge_nao_disponivel_agora.py`.
+
+**Fonte.** Repassada pela sessão que conduz o teste com o dono, 02/12/2026 (DEV-2026-156).

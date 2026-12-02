@@ -26,6 +26,8 @@ MATERIAL_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_paym
 #: pedido do cliente é a necessidade declarada que o substituto atende (v2 4.3, substituto (i)); quem a atende é só
 #: o ``recommend``, sob a restrição de conselheiro. Nunca vem do leitor: não é ato do catálogo de atos.
 SUBSTITUTE_ACT = "offer_substitute"
+#: O item da casa que não está disponível agora, qualquer que seja o motivo: a resposta e a alternativa são as mesmas.
+UNAVAILABLE_STOCK = frozenset({"unavailable", "not_for_sale"})
 
 #: O fato da sacola do sujeito em outro canal da casa (``commerce_read.cart_elsewhere``, OC-18): ``Known(None)`` sem
 #: sacola lá; ``Known({...})`` com a sacola aberta lá (``turn._cart_elsewhere``).

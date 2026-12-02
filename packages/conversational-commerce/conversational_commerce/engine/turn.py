@@ -150,6 +150,7 @@ from .state import (
     HOURS_ON_PREFIX,
     ORDERS_KEY,
     SUBSTITUTE_ACT,
+    UNAVAILABLE_STOCK,
     NeedSpec,
     Subject,
     TurnState,
@@ -1376,7 +1377,8 @@ class Engine:
                 state.recommendations[need.need_id] = match.ref
 
     def _substitutes(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
-        """O item pedido está indisponível: a alternativa relevante, se a casa tiver uma (D-043).
+        """O item pedido não está disponível agora (não cabe hoje, ou não se vende agora): a alternativa relevante, se
+        a casa tiver uma (D-043). Para o cliente o motivo não muda nada, e a oferta também não (dono, 02/12/2026).
 
         A porta diz o que é da mesma função e está à venda (``commerce_read.substitutes``); o motor confere a
         promessa da primeira que cabe hoje e deriva a necessidade de oferecê-la (``SUBSTITUTE_ACT``), que só o
@@ -1394,7 +1396,7 @@ class Engine:
                 continue
             asked = [key for key in state.fact_keys_for(need)
                      if (fact := state.facts.get(key)) is not None and isinstance(fact, Known)
-                     and isinstance(fact.value, Mapping) and fact.value.get("stock") == "unavailable"]
+                     and isinstance(fact.value, Mapping) and fact.value.get("stock") in UNAVAILABLE_STOCK]
             if len(asked) != 1 or not budget.take_step(f"substitutes:{asked[0]}"):
                 continue
             try:

@@ -78,6 +78,9 @@ class Entry:
     name: str
     keywords: tuple[str, ...] = ()
     description: str = ""
+    #: À venda agora (publicado e vendável). O oculto ou pausado da casa segue sendo o item (o cliente fala dele, e
+    #: ouve "não está disponível agora"), mas nunca é a alternativa oferecida.
+    offered: bool = True
 
     @property
     def name_terms(self) -> frozenset[str]:
@@ -153,7 +156,7 @@ def suggestion(mention: str, entries: Iterable[Entry]) -> tuple[str, str] | None
     if head is None:
         return None
     for known_terms in (lambda entry: entry.all_terms, lambda entry: entry.described_terms):
-        kind = [entry for entry in entries if head in known_terms(entry)]
+        kind = [entry for entry in entries if entry.offered and head in known_terms(entry)]
         if kind:
             best = min(kind, key=lambda entry: (-len(set(said) & known_terms(entry)), fold(entry.name)))
             return ("alternative", best.ref)
@@ -161,12 +164,16 @@ def suggestion(mention: str, entries: Iterable[Entry]) -> tuple[str, str] | None
 
 
 def catalog_entries() -> list[Entry]:
-    """Os itens publicados (vendáveis ou não: o cliente fala dos dois), com as palavras-chave, por nome."""
+    """Os itens da casa (ativos: ocultos e pausados também, o cliente fala deles), com as palavras-chave, por nome.
+
+    O arquivado não é da casa: o que o cliente diz dele é "não temos". O oculto ou pausado é o item, e a resposta é
+    "não está disponível agora" (dono, 02/12/2026: o motivo nunca aparece ao cliente)."""
     from shopman.offerman.models import Product
 
-    products = Product.objects.filter(is_published=True).prefetch_related("keywords").order_by("name", "sku")
+    products = Product.objects.active().prefetch_related("keywords").order_by("name", "sku")
     return [Entry(ref=p.sku, name=p.name, keywords=tuple(tag.name for tag in p.keywords.all()),
-                  description=" ".join(filter(None, (p.short_description, p.long_description))))
+                  description=" ".join(filter(None, (p.short_description, p.long_description))),
+                  offered=bool(p.is_published and p.is_sellable))
             for p in products]
 
 

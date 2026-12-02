@@ -48,7 +48,7 @@ def test_three_bubbles_are_one_utterance_read_once_and_answered_once():
     assert result.outcome == "answered"
     assert len(model.requests) == 1  # a fala inteira vai ao leitor uma vez
     assert read(model.requests[0].content_ref, lambda ref: ref[len("text:"):]) == "\n".join(BUBBLES)
-    assert result.text.endswith("Item A is available today: XTS 4.50.\n\nItem B (XTS 12.00) is unavailable today.")
+    assert result.text.endswith("Item A is available today: XTS 4.50.\n\nItem B isn't available right now.")
     assert len(world.channel.outbox) == 1  # uma resposta para a rajada, nunca uma por bolha
     # Cada bolha é uma entrada gravada uma vez, pela identidade dela.
     assert {key[2] for key in world.store.events} == {"m1", "m2", "m3"}

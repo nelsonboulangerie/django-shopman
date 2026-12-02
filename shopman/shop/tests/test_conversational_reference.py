@@ -169,3 +169,22 @@ def test_what_the_house_does_not_have_suggests_one_of_the_same_kind(house):
 def test_nothing_alike_suggests_nothing(house):
     assert _suggest("zepelim") == ((), None, None)
     assert _suggest("pão de banana") == ((), None, None)  # "pão" é gênero, não espécie
+
+
+def test_a_hidden_house_item_is_still_the_item(house):
+    """Ao vivo, 02/12: o Chausson oculto no cadastro não era achado; é o item, e não está disponível agora."""
+    Product.objects.filter(sku="CHA").update(is_published=False)
+    assert _decide("chausson").item == "CHA"
+    assert _decide("folhado de maçã").item == "CHA"
+    assert _port().read_item(CTX, "CHA").value["sellable"] is False
+
+
+def test_an_archived_item_is_not_the_house_s(house):
+    Product.objects.filter(sku="CHA").update(is_active=False)
+    assert _decide("chausson").item is None
+
+
+def test_the_alternative_offered_is_only_one_on_sale_now(house):
+    """O oculto ou pausado é o item quando o cliente fala dele, mas nunca é a alternativa oferecida."""
+    Product.objects.filter(sku="CHA").update(is_published=False)
+    assert _suggest("folhado de banana") == ((), None, None)

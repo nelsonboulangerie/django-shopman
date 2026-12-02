@@ -973,7 +973,7 @@ def set_item(ctx: ToolContext, sku: str, qty: int) -> dict:
             (
                 f"{item.name}: só há {available_total} agora."
                 if available_total
-                else f"{item.name}: indisponível no momento."
+                else f"{item.name}: não está disponível agora."
             ),
             sku=sku,
             requested_qty=_quantity_value(qty),
@@ -2865,7 +2865,7 @@ PAYMENT_FORM_WORDS = {"pix": "Pix", "card": "cartão"}
 #: sacola, pela recompra da loja, com preço e disponibilidade de agora e confirmação nova.
 REPEAT_OFFER = "Se quiser, monto o mesmo pedido de novo, com os preços de agora."
 REPEAT_DONE = "Pronto, montei o pedido {ref} de novo na sacola, com os preços de agora."
-REPEAT_SKIPPED = "Indisponível agora: {items}."
+REPEAT_SKIPPED = "Não está disponível agora: {items}."
 REPEAT_NOTHING = "Nenhum item do pedido {ref} está disponível agora."
 
 
