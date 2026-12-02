@@ -139,7 +139,7 @@ def test_sold_out_offers_one_alternative_of_the_same_function(conversation, acts
     acts[:] = _ask("CPG")
     assert _say(conversation, "tem pain de campagne?").text == (
         "“Pain de Campagne” não está disponível agora.\n\n"
-        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00). Quer?")
+        "Temos “Pain au Levain” (R$ 12,00). Quer?")
 
 
 def test_a_hidden_item_offers_one_alternative_too(conversation, acts, alternative):
@@ -150,7 +150,21 @@ def test_a_hidden_item_offers_one_alternative_too(conversation, acts, alternativ
     acts[:] = _ask("CPG")
     assert _say(conversation, "tem pain de campagne?").text == (
         "“Pain de Campagne” não está disponível agora.\n\n"
-        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00). Quer?")
+        "Temos “Pain au Levain” (R$ 12,00). Quer?")
+
+
+def test_the_owner_s_line_in_the_live_state_asks_one_question_the_last(conversation, acts, alternative):
+    """Ao vivo, 02/12, com o Chausson oculto: "Ainda tem pão champagne e folhado de maçã?". O indisponível e o "quis
+    dizer?" na mesma mensagem: a alternativa também perguntaria, e a mensagem faz UMA pergunta, a última (#3907)."""
+    from shopman.offerman.models import Product
+
+    _listed("CPG", "Pain de Campagne")
+    Product.objects.filter(pk=_listed("CN", "Chausson").pk).update(is_published=False)
+    _listed("LEV", "Pain au Levain")
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "pão champagne"}},
+               {"act": "ask_item", "fields": {"mention": "chausson"}}]
+    assert _say(conversation, "Ainda tem pão champagne e chausson?").text == (
+        "“Chausson” não está disponível agora.\n\nVocê quis dizer “Pain de Campagne”, confere?")
 
 
 def test_an_alternative_that_comes_out_later_says_the_hour(conversation, acts, alternative, monkeypatch):
@@ -164,4 +178,4 @@ def test_an_alternative_that_comes_out_later_says_the_hour(conversation, acts, a
     acts[:] = _ask("CPG")
     assert _say(conversation, "tem pain de campagne?").text == (
         "“Pain de Campagne” não está disponível agora.\n\n"
-        "No lugar, posso oferecer “Pain au Levain” (R$ 12,00), disponível hoje a partir das 15h. Quer?")
+        "Temos “Pain au Levain” (R$ 12,00), disponível hoje a partir das 15h. Quer?")

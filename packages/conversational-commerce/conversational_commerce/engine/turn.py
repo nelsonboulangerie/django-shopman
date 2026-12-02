@@ -1388,6 +1388,10 @@ class Engine:
         port = self.ports.commerce_read
         if not port.capabilities().supports("substitutes"):
             return
+        if any(need.confirm is not None for need in state.needs):
+            # A fala já pergunta ("quis dizer?", "não temos; temos Y, quer?"): a mensagem faz UMA pergunta, a última
+            # (#3907), e a oferta não pedida fica para a volta seguinte.
+            return
         derived = []
         # O item que o cliente já perguntou nesta fala não é alternativa: a resposta já fala dele.
         asked_now = {key for need in state.needs if need.act == "ask_item" for key in state.fact_keys_for(need)}

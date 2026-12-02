@@ -1662,12 +1662,13 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?")},
     },
     # A alternativa ao indisponível pelo motor (O8), linhas 6 e 7 da prévia da O6 aprovadas pelo dono em 01/12: UMA só,
-    # da mesma função, com o "No lugar, posso oferecer" de hoje; sem hora quando já está em mãos.
+    # da mesma função, na frase que o dono aprovou em 02/12 ("Temos “Y”. Quer?": uma forma só para o gesto); sem hora
+    # quando já está em mãos.
     "CONCIERGE_ENGINE_SUBSTITUTE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}). Quer?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Temos “{name}” ({price}). Quer?")},
     },
     "CONCIERGE_ENGINE_SUBSTITUTE_FROM": {
-        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Temos “{name}” ({price}), disponível hoje a partir das {available_from}. Quer?")},
     },
     # Pagar de novo e montar de novo o pedido vencido pelo motor (OC-12, DEV-2026-136): as frases de hoje da conversa
     # (``tools.REPAY_DONE``, ``REPAY_REFUSED``, ``REPEAT_*``), com o pedido e o "Acompanhar" no fim. O código Pix vai
@@ -1928,7 +1929,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="{item}: não está disponível agora.")},
     },
     "CONCIERGE_ALTERNATIVES": {
-        WILDCARD: {WILDCARD: CopyEntry(message="No lugar, posso oferecer {options}. Quer algum?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Temos {options}. Quer algum?")},
     },
     "CONCIERGE_CLOSE_ASK_DATE": {
         WILDCARD: {WILDCARD: CopyEntry(message="Para quando é o pedido? Hoje, amanhã ou outro dia (dia/mês)?")},

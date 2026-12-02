@@ -196,8 +196,8 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     "inform.item_not_for_sale": "“{name}” não está disponível agora.",
     "ask_clarification.which": "Qual deles: “{option_a}” ou “{option_b}”?",
     "ask_clarification.which_of_three": "Qual deles: “{option_a}”, “{option_b}” ou “{option_c}”?",
-    "recommend.substitute": "No lugar, posso oferecer “{name}” ({price}). Quer?",
-    "recommend.substitute_from": ("No lugar, posso oferecer “{name}” ({price}), disponível hoje a partir das "
+    "recommend.substitute": "Temos “{name}” ({price}). Quer?",
+    "recommend.substitute_from": ("Temos “{name}” ({price}), disponível hoje a partir das "
                                   "{available_from}. Quer?"),
     "inform.faq": "{answer}",  # O5: a resposta publicada no Admin, citada inteira
     "inform.copy_text": "{text}",  # o código Pix, sozinho na mensagem seguinte (OC-05, #3877)
