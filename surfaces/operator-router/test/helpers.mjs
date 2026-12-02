@@ -42,28 +42,30 @@ export async function freePortBase(count) {
  * Monta um "container" de mentira: groups.json + apps/<surface>/.output/server/index.mjs
  * que importa o Nitro falso. Devolve o env para `loadRuntimeConfig`/`main.mjs`.
  */
-export function fakeGroup({ group = "test-group", apps, extraEnv = {} }) {
+export function fakeGroup({ group = "test-group", apps, entry, extraEnv = {} }) {
   const root = mkdtempSync(join(tmpdir(), "operator-router-"));
   const appsDir = join(root, "apps");
-  const groups = { [group]: { apps: apps.map(({ id, surface, readyPath }) => ({ id, surface, ...(readyPath ? { readyPath } : {}) })) } };
+  // Sem caminho declarado, o app mora em `/<id>`.
+  const groups = {
+    [group]: {
+      ...(entry ? { entry } : {}),
+      apps: apps.map(({ id, surface, path, readyPath }) => ({ id, surface, path: path || `/${id}`, ...(readyPath ? { readyPath } : {}) })),
+    },
+  };
   // Um segundo grupo, para exercitar "prefixo de app de outro grupo".
-  groups["other-group"] = { apps: [{ id: "intruder", surface: "intruder-nuxt" }] };
+  groups["other-group"] = { apps: [{ id: "intruder", surface: "intruder-nuxt", path: "/intruder" }] };
   const groupsFile = join(root, "groups.json");
   writeFileSync(groupsFile, JSON.stringify(groups));
   for (const app of apps) {
-    // `.output-suite`: o build gêmeo da suíte (ADR-052), o mesmo Nitro de mentira.
-    for (const output of [".output", ".output-suite"]) {
-      const dir = join(appsDir, app.surface, output, "server");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "index.mjs"), `import ${JSON.stringify(pathToFileURL(FAKE_NITRO).href)};\n`);
-    }
+    const dir = join(appsDir, app.surface, ".output", "server");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "index.mjs"), `import ${JSON.stringify(pathToFileURL(FAKE_NITRO).href)};\n`);
   }
   const env = {
     PATH: process.env.PATH,
     OPERATOR_GROUP: group,
     OPERATOR_GROUPS_FILE: groupsFile,
     OPERATOR_APPS_DIR: appsDir,
-    OPERATOR_HOSTS: apps.map((a) => `${a.id}=${a.host}`).join(","),
     OPERATOR_HEALTH_CACHE_MS: "0",
     OPERATOR_RESTART_BASE_MS: "100",
     OPERATOR_RESTART_MAX_MS: "400",
@@ -73,7 +75,7 @@ export function fakeGroup({ group = "test-group", apps, extraEnv = {} }) {
   return { root, env };
 }
 
-export function http({ port, host, path = "/", method = "GET", headers = {}, body, timeoutMs = 5000 }) {
+export function http({ port, host = "sistema.test", path = "/", method = "GET", headers = {}, body, timeoutMs = 5000 }) {
   return new Promise((resolvePromise, reject) => {
     const req = request({ host: "127.0.0.1", port, path, method, headers: { host, ...headers }, agent: false }, (res) => {
       const chunks = [];

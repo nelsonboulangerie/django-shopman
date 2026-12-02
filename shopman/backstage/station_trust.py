@@ -57,8 +57,9 @@ AUTONOMOUS = "autonomous"
 #:
 #: ⚠️ Isto é o controle de segurança, não um enfeite — e o motivo é o cookie.
 #: ``SHOPMAN_OPERATOR_COOKIE_DOMAIN`` é ``.boulangerie.com.br``: o cookie de
-#: confiança tem nome por terminal, mas o DOMÍNIO é o pai. O mesmo tablet que é
-#: kiosk de Produção, ao abrir ``pdv.boulangerie.com.br``, leva o cookie junto —
+#: confiança tem nome por terminal, mas o DOMÍNIO é o pai (e os apps moram todos em
+#: ``sistema.boulangerie.com.br/<caminho>``). O mesmo tablet que é kiosk de Produção,
+#: ao abrir ``sistema.boulangerie.com.br/pdv/``, leva o cookie junto —
 #: e sem esta trava ``_operador()`` resolveria a conta do totem lá também, dando
 #: as permissões dela no balcão. É a forma exata do buraco de 20/08 que este
 #: módulo existe para fechar: identidade trocada, cookie válido no domínio

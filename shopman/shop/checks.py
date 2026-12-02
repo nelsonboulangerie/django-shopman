@@ -411,10 +411,12 @@ def check_operator_cookie_domain(app_configs, **kwargs):
             continue
         env = surface.get("base_url_env")
         value = str(getattr(settings, env, "") or "") if env else ""
-        # A Central não tem base_url_env porque não lista a si mesma. Seu host
-        # ainda pertence à sessão comum e é derivado da topologia declarada.
-        if not value and surface.get("subdomain") and bare_domain:
-            value = f"https://{surface['subdomain']}.{bare_domain}"
+        # O hub (a tela inicial do sistema) não tem base_url_env: não lista a si
+        # mesmo. Seu endereço ainda pertence à sessão comum e sai da topologia
+        # declarada (ADR-052: um hostname só, um caminho por app).
+        operator_host = registry.get("operator_host")
+        if not value and surface.get("path") and operator_host and bare_domain:
+            value = f"https://{operator_host}.{bare_domain}{surface['path']}"
         operator_base_urls[surface_id] = value
     configured_urls = {key: value for key, value in operator_base_urls.items() if value}
 

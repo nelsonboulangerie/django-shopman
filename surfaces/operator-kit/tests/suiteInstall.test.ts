@@ -126,3 +126,15 @@ describe("cache de runtime preso ao prefixo do app (gate de PWA)", () => {
     expect(() => operatorRuntimeCachePattern("/fonts")).toThrow(TypeError);
   });
 });
+
+describe("o service worker da raiz (a tela inicial) e os dos outros apps", () => {
+  // O workbox apaga, ao ativar, todo precache cujo nome CONTÉM o escopo do SW. O escopo da
+  // raiz (`https://sistema.<zona>/`) está contido no de todo app (`…/pdv/`): com a limpeza
+  // ligada, cada atualização da tela inicial apagaria a tela sem conexão do PDV (medido na
+  // bancada em 01/12/2026; o e2e da suíte prova o comportamento no navegador).
+  it("na raiz não limpa precache; sob um caminho, limpa", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(resolve(kitDir, "pwa.config.ts"), "utf8");
+    expect(source).toMatch(/cleanupOutdatedCaches:\s*baseURL !== "\/"/);
+  });
+});

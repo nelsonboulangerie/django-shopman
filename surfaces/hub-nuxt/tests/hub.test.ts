@@ -116,8 +116,8 @@ describe("presentation/hub", () => {
 
   it("hubGreeting personaliza com o nome ou cai no nome do app", () => {
     expect(hubGreeting("Ana")).toBe("Olá, Ana");
-    expect(hubGreeting("  ")).toBe("Central");
-    expect(hubGreeting("")).toBe("Central");
+    expect(hubGreeting("  ")).toBe("Shopman");
+    expect(hubGreeting("")).toBe("Shopman");
   });
 
   it("a linha de marca é o sistema com a casa do Shop ao lado, nunca uma loja fixa", () => {
@@ -128,8 +128,8 @@ describe("presentation/hub", () => {
   });
 
   it("as frases sobre a Central seguem o artigo da identidade", () => {
-    expect(HUB_NAMED_OF).toBe("da Central");
-    expect(hubFailureCopy("forbidden").title).toBe("Você não tem acesso à Central");
+    expect(HUB_NAMED_OF).toBe("do Shopman");
+    expect(hubFailureCopy("forbidden").title).toBe("Você não tem acesso ao Shopman");
   });
 });
 

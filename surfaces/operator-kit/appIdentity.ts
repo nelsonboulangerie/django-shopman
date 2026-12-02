@@ -56,6 +56,11 @@ export interface OperatorAppIdentity {
    * gerador publica o SVG como está e rasteriza o `.ico` dele, em vez da fórmula.
    */
   favicon?: string;
+  /**
+   * Pasta de arte pronta (relativa ao `operator-kit`): os PNGs PWA saem dela como estão.
+   * Só o hub, a tela inicial do sistema, que veste o ✦ de Nelson · Shopman (01/12/2026).
+   */
+  art?: string;
 }
 
 export type OperatorAppRef = keyof typeof table.apps;
@@ -100,10 +105,10 @@ export function operatorAppIconSrc(version = OPERATOR_ASSET_VERSION): string {
 }
 
 /**
- * A raiz do app que um link aponta, para achar os ícones que ELE publica: a origem
- * (`https://pdv.boulangerie.com.br/session` → `https://pdv.boulangerie.com.br/`) ou, para
- * um app montado num caminho da suíte (ADR-052), o caminho (`https://sistema.…/pdv/`).
- * Só a forma exata `/<caminho>/` conta como montada; o resto é rota dentro do app.
+ * A raiz do app que um link aponta, para achar os ícones que ELE publica: o caminho do
+ * app na suíte (`https://sistema.…/pdv/` → `https://sistema.…/pdv/`, ADR-052) ou, fora
+ * dela (dev, uma porta por app), a origem. Só a forma exata `/<caminho>/` conta como
+ * montada; o resto é rota dentro do app.
  */
 export function operatorAppRootUrl(url: string): string {
   const parsed = new URL(url);

@@ -7,12 +7,13 @@
   },
   "apps": {
     "hub": {
-      "label": "Central",
-      "description": "Todos os aplicativos da operação, num lugar só.",
-      "symbol": "lucide:layout-grid",
+      "label": "Shopman",
+      "description": "Os aplicativos da operação, num lugar só.",
+      "symbol": "lucide:sparkle",
       "color": "#34373B",
-      "article": "a",
-      "favicon": "identity/favicons/hub.svg"
+      "article": "o",
+      "favicon": "identity/suite/favicon.svg",
+      "art": "identity/suite"
     },
     "pos": {
       "label": "PDV",
