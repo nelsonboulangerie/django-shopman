@@ -39,7 +39,8 @@ ACTION_CLASSES = {
     "inform": ("acknowledge", "inform", "cover_readings", "inform_limitation", "ask_clarification"),
     "handoff": ("handoff", "wait"),  # o aviso de prazo vencido é do compromisso com a equipe
     "order": ("present_terms", "change_cart", "set_fulfillment", "set_delivery_address", "set_payment",
-              "commit_order", "repay_order", "repeat_order"),
+              "commit_order", "repay_order", "repeat_order", "present_change", "cancel_order", "amend_order",
+              "grant_discount"),
 }
 SWITCH_FIELD = {"inform": "conversational_live_inform", "handoff": "conversational_live_handoff",
                 "order": "conversational_live_order"}
@@ -196,6 +197,20 @@ PAYMENT_TEMPLATES = (
     ("set_payment.not_offered", "CONCIERGE_CLOSE_NO_CASH", "{options}", "{payment_method}"),
     # O horário da retirada (#3482): a pergunta de hoje, com os horários do dia no lugar de ``{options}``.
     ("present_terms.needs_delivery_time_slot", "CONCIERGE_CLOSE_ASK_SLOT", "{options}", "{delivery_time_slot}"),
+)
+
+#: As frases de hoje do cancelamento e do acréscimo (O7 (a)), com os espaços do motor no lugar dos de hoje. O "não"
+#: à mudança diz a MESMA frase do "não" ao cancelamento ("o pedido X segue como está"), que vale para o acréscimo.
+#: A do acréscimo feito é a de hoje inteira: o ``{money}`` sai do recibo (``money_facts_text``).
+RENAMED_TEMPLATES = (
+    ("present_change.cancel_order", "CONCIERGE_CANCEL_CONFIRM", {"{order_ref}": "{order}", "{items}": "{order_items}"}),
+    ("cancel_order.done", "CONCIERGE_CANCEL_DONE", {"{order_ref}": "{order}"}),
+    ("acknowledge.change_declined", "CONCIERGE_CANCEL_KEPT", {"{order_ref}": "{order}"}),
+    ("present_change.amend_order", "CONCIERGE_ADD_CONFIRM", {"{items}": "{added_items}", "ao {order}": "ao pedido {order}"}),
+    ("amend_order.done", "CONCIERGE_ADD_DONE", {"{items}": "{added_items}", "{order_ref}": "{order}"}),
+    # O desconto (R7): as duas frases esperam a aprovação do dono (pendências, 02/12/2026).
+    ("present_change.grant_discount", "CONCIERGE_DISCOUNT_OFFER", {}),
+    ("grant_discount.done", "CONCIERGE_DISCOUNT_APPLIED", {}),
 )
 
 #: Os moldes do pedido com a frase de hoje (prévia de 22/11, "Igual"; passo 4 do pedido pelo motor).
@@ -556,6 +571,15 @@ def conditions_text(value, resolve=_no_address) -> str:
     return text
 
 
+def money_facts_text(value) -> str:
+    """O dinheiro do acréscimo feito, na frase do balcão (``order_edit.money_phrase``), a partir dos fatos que o
+    recibo leva (``total=…,kind=…``)."""
+    from shopman.shop.services.order_edit import money_phrase
+
+    facts = dict(part.split("=", 1) for part in str(value).split(",") if "=" in part)
+    return money_phrase(facts) if "total" in facts else ""
+
+
 def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
     """Os formatadores da Nice. Com a conversa, os de referência resolvem o endereço DELA (e só dela).
 
@@ -573,7 +597,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
             "deadline": deadline_text,
             "date": date_text,
             "opens": clock_text, "closes": clock_text, "next_open": next_open_text, "closure": closure_text,
-            "available_from": clock_text,
+            "available_from": clock_text, "money": money_facts_text,
             "mode": mode_text, "window": window_text, "time": time_text,
             "method": method_text, "payment_method": payment_options_text,
             "wanted": payment_form_text, "current": payment_form_text, "skipped": skipped_text, "reading": reading_words,
@@ -770,6 +794,15 @@ def nice_templates() -> dict[str, Template]:
             logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     found.update(_order_templates(package, copy_message))
     found.update(_safety_templates(package, copy_message))
+    for template_id, key, renames in RENAMED_TEMPLATES:
+        text = (copy_message(key) or "").strip()
+        for today, engine in renames.items():
+            text = text.replace(today, engine)
+        try:
+            base = package[template_id]
+            found[template_id] = Template(template_id, f"nice:{key}", base.move, text, dict(base.slots))
+        except (KeyError, ValueError):
+            logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     for template_id, key, today_slot, slot in PAYMENT_TEMPLATES:
         text = (copy_message(key) or "").strip()
         if today_slot not in text:
@@ -889,6 +922,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
 
     from .effect_site import ConciergeEffectSite
     from .model_reader import NiceReader
+    from .order_changes import NiceOrderChanges
     from .ports import ConversationOwnership, nice_channel, present_order, resolve_text, subject_of
     from .profile import build_profile
     from .staff_port import NiceStaff
@@ -906,7 +940,8 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
         channel=channel, model=NiceReader(),
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
                                           knowledge_source=PublicFAQKnowledge(), order_presenter=present_order,
-                                          safety_language=AllergenLanguage()),
+                                          safety_language=AllergenLanguage(),
+                                          order_changes=NiceOrderChanges(conversation, channel_ref)),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

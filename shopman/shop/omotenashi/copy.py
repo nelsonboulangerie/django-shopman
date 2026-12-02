@@ -2095,6 +2095,16 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
             message="Consegui um arredondamento para você 💛 O total passa de {before} para {after}.",
         )},
     },
+    # O desconto pelo motor (O7 (a)): A4, perguntado antes do cupom. As duas frases ESPERAM a aprovação do dono
+    # (pendências, 02/12/2026): a pergunta é a de cima com "Aplico?", e a do feito é a de cima com o recibo.
+    "CONCIERGE_DISCOUNT_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(
+            message="Consegui um arredondamento para você 💛 O total passa de {before} para {after}. Aplico?",
+        )},
+    },
+    "CONCIERGE_DISCOUNT_APPLIED": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{done}, o total passa de {before} para {after}. 💛")},
+    },
     "CONCIERGE_DISCOUNT_ABOVE_CAP": {
         WILDCARD: {WILDCARD: CopyEntry(
             message="Mais do que isso quem decide é a equipe da casa. Se quiser falar com alguém da equipe, é só pedir.",

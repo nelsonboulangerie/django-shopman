@@ -87,6 +87,10 @@ class SyntheticState:
     carts: dict[str, dict[str, str]] = field(default_factory=lambda: {"cart-1": {"ITEM-A": "2"}})
     cart_owner: dict[str, str] = field(default_factory=lambda: {"cart-1": "customer-1"})
     orders: dict[str, dict] = field(default_factory=dict)
+    # As sacolas que já ganharam o desconto (um por sacola, ``grant_discount``).
+    discounted: set[str] = field(default_factory=set)
+    # O total de cada mudança cotada num pedido (``quote_change``), pelo hash dos termos: o recibo o diz.
+    change_totals: dict[str, tuple[int, str]] = field(default_factory=dict)
     # versão de cada objeto que um comando pode esperar
     versions: dict[str, int] = field(default_factory=lambda: {"cart-1": 1})
     # carrinho → hash dos termos vigentes (o último cotado, enquanto nada mudou)

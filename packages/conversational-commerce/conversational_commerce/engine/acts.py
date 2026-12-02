@@ -30,6 +30,8 @@ ACTS: tuple[str, ...] = (
     "cancel_order",
     "pay_again",
     "repeat_order",
+    "add_to_order",
+    "ask_discount",
     "complain",
     "request_human",
     "ask_recommendation",
@@ -61,10 +63,13 @@ QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info", "ask_o
 # diz qual (``desk``, identificador do perfil), e quem responde é a equipe (``handoff``), não a automação.
 INQUIRY_ACTS = frozenset({"business_inquiry"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
-                         "cancel_order", "pay_again", "repeat_order"})
+                         "cancel_order", "pay_again", "repeat_order", "add_to_order", "ask_discount"})
 # ``pay_again``: pagar de novo o pedido já feito, ou de outra forma (``{"method"}`` opcional, a forma pedida); quem
 # decide qual pedido e o que dá para fazer é o domínio. ``repeat_order``: remontar no carrinho o pedido que venceu sem
 # pagamento, com o preço de agora.
+# As mudanças num pedido já feito: cotadas pela porta (``commerce_read.quote_change``) e apresentadas antes da
+# confirmação (``present_change``), como a sacola antes de fechar. O "sim" executa (``cancel_order``, ``amend_order``).
+ORDER_CHANGE_ACTS = {"cancel_order": "cancel_order", "add_to_order": "amend_order", "ask_discount": "grant_discount"}
 # ``give_address`` não tem campo: quem lê marca só que a fala traz o endereço. O endereço se lê do texto
 # original, pela referência protegida do evento, dentro do efeito (P17: o texto pessoal nunca vai a contrato).
 #: O campo sem o qual o ato não se cumpre: lido sem ele, o motor pergunta (``ask_clarification``), nunca

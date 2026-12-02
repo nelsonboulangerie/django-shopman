@@ -125,7 +125,17 @@ from conversational_commerce.workflow import (
     transition,
 )
 
-from .acts import ACTS, ANSWER_ACTS, CHANGE_ACTS, DECLARATION_ACTS, TEST_RULES, LocalRules, only_courtesy, validate
+from .acts import (
+    ACTS,
+    ANSWER_ACTS,
+    CHANGE_ACTS,
+    DECLARATION_ACTS,
+    ORDER_CHANGE_ACTS,
+    TEST_RULES,
+    LocalRules,
+    only_courtesy,
+    validate,
+)
 from .budget import TurnBudget
 from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
@@ -232,6 +242,23 @@ def _without_settled_limits(state: TurnState, chosen: list, by_need) -> list:
     settled = {receipt.domain_refs.get("settles") for receipt in state.receipts.values()
                if receipt.status == "success"}
     return [c for c in chosen if not (c.move == "inform_limitation" and by_need[c.need_id].act in settled)]
+#: A ação da oferta dos termos da sacola (``Offer.action``): o "sim" fecha o pedido. A oferta de outra ação é a de
+#: uma mudança num pedido já feito (``present_change``), e só os movimentos dela a leem (``TurnState.change_offer``).
+CART_OFFER_ACTION = "commit_order"
+#: O fato do pedido da mudança no ar (o "não" à mudança diz qual pedido ficou como está).
+CHANGE_OFFER_FACT = "change.offer"
+
+
+def _offer_parameters(quote, names: Mapping[str, str]) -> dict[str, Any]:
+    """O que a mudança apresentada faz, como o cliente viu: o que entra, o total novo e o de antes (o desconto)."""
+    parameters: dict[str, Any] = {"total_minor": quote.terms.total.amount_minor,
+                                  "currency": quote.terms.total.currency}
+    if quote.added:
+        parameters["add"] = [{"item": line.ref, "quantity": line.quantity,
+                              **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added]
+    if quote.previous_total is not None:
+        parameters["before_minor"] = quote.previous_total.amount_minor
+    return parameters
 
 
 #: A pergunta "quantos?" sobre o item que o cliente perguntou e está à venda (D-046): ``{"item", "epoch"}``. Vale
@@ -930,6 +957,53 @@ class Engine:
         state.facts[key] = Known(value=terms_fact(terms, names), source="commerce-quote", observed_at=state.now,
                                  valid_until=terms.valid_until, source_version=terms.hash)
 
+    def _quote_changes(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
+        """Cota a mudança num pedido já feito que a fala pede (``commerce_read.quote_change``), uma por necessidade.
+
+        Só para o pedido novo, nunca para o "sim" ou o "não" à mudança já apresentada (esses respondem à oferta).
+        A cotação é leitura, com passo do teto. A recusa do domínio é ``Unknown`` (``not_found``, ``forbidden``):
+        quem responde é a limitação, nunca a apresentação.
+        """
+        if state.change_offer is not None:
+            # O pedido da mudança no ar: o "não" diz qual pedido ficou como está (``acknowledge.change_declined``).
+            parameters = state.change_offer.parameters
+            money = {name: {"price_minor": parameters[f"{name}_minor"], "currency": parameters["currency"]}
+                     for name in ("before", "total") if f"{name}_minor" in parameters and "currency" in parameters}
+            state.facts[CHANGE_OFFER_FACT] = Known(
+                value={"order": state.change_offer.target, "added": list(parameters.get("add", ())), **money},
+                source="change-offer", observed_at=state.now)
+        if not self.ports.commerce_read.capabilities().supports("quote_change") or state.subject.subject_ref is None:
+            return
+        for need in state.needs:
+            action = ORDER_CHANGE_ACTS.get(need.act)
+            if action is None or len(need.readings) != 1:
+                continue
+            key = state.change_key(need.need_id)
+            if not budget.take_step(f"read:{key}"):
+                state.facts[key] = Unknown(reason="source_failed")
+                continue
+            parameters = {name: value for name, value in dict(need.readings[0]).items() if name != "mention"}
+            try:
+                quote = self.ports.commerce_read.quote_change(ctx, action, state.subject.subject_ref, parameters)
+            except PortError:
+                state.facts[key] = Unknown(reason="source_failed")
+                continue
+            if isinstance(quote, Unknown):
+                state.facts[key] = quote
+                continue
+            state.change_quotes[need.need_id] = quote
+            names = self._item_names(ctx, state, budget, quote.terms)
+            value = {**terms_fact(quote.terms, names), "order": quote.target,
+                     "added": [{"ref": line.ref, "quantity": line.quantity,
+                                **({"name": names[line.ref]} if line.ref in names else {})} for line in quote.added]}
+            if quote.balance is not None:
+                value["balance"] = {"price_minor": quote.balance.amount_minor, "currency": quote.balance.currency}
+            if quote.previous_total is not None:
+                value["before"] = {"price_minor": quote.previous_total.amount_minor,
+                                   "currency": quote.previous_total.currency}
+            state.facts[key] = Known(value=value, source="commerce-quote-change", observed_at=state.now,
+                                     valid_until=quote.terms.valid_until, source_version=quote.terms.hash)
+
     def _requirements(self, ctx: TrustedContext, state: TurnState, budget: TurnBudget) -> None:
         """O que os termos do carrinho ainda exigem (``commerce_read.requirements``), lido com passo do teto."""
         target = state.subject.cart_ref
@@ -1091,7 +1165,10 @@ class Engine:
         record = self._envelope(ctx, "grant", episode.episode_id, trace_id, decision.id)
         try:
             if plan.basis == "confirmation":
-                grant = issue_grant(record=record, grant_id=clock.new_id("grantid"), offer=state.offer,
+                # O "sim" à mudança no pedido se prende à oferta dela; o da sacola, à dos termos da sacola.
+                offer = state.change_offer if state.change_offer is not None and \
+                    state.change_offer.action == plan.action else state.offer
+                grant = issue_grant(record=record, grant_id=clock.new_id("grantid"), offer=offer,
                                     confirmation=self._confirmation(ctx, event, state.subject, epoch),
                                     action=plan.action, profile=self.profile, now=now)
             else:
@@ -1421,16 +1498,19 @@ class Engine:
             answered_question = answer_refers_to(previous_dialogue, epoch)
         state = TurnState(now=clock.now(), channel=event.channel_binding.channel,
                           identity=strongest_identity(subject.identity_evidence), profile=self.profile,
-                          needs=needs, event_assurance=event.event_identity.assurance, subject=subject, offer=offer,
+                          needs=needs, event_assurance=event.event_identity.assurance, subject=subject,
+                          offer=offer if offer is None or offer.action == CART_OFFER_ACTION else None,
+                          change_offer=offer if offer is not None and offer.action != CART_OFFER_ACTION else None,
                           closing=closing_in(previous_dialogue, subject.cart_ref, epoch),
                           content_ref=event.content_ref)
         if state.closing:
             state.condition_question = condition_in(previous_dialogue, subject.cart_ref, epoch)
         for need in needs:
-            if state.answers_offer(need):
+            if state.answers_offer(need) or state.answers_change(need):
                 state.confirmation_problems[need.need_id] = confirmation_problem(
                     offer, self._confirmation(ctx, event, subject, epoch), state.now)
         self._read_facts(ctx, state, budget)
+        self._quote_changes(ctx, state, budget)
         self._commercial_context(ctx, state, episode, understanding, budget)
         state.unsolicited_in_episode = unsolicited_in(previous_dialogue, epoch)
         self._substitutes(ctx, state, budget)
@@ -1565,6 +1645,24 @@ class Engine:
                 epoch=epoch).to_json()
             terms_wait = Wait(condition="the customer confirms the terms", owner="customer",
                               deadline=terms.valid_until)
+        changing = next((c for c in chosen if c.move == "present_change"), None)
+        quote = state.change_quotes.get(changing.need_id) if changing is not None else None
+        if quote is not None and not held:
+            names = {line["ref"]: line["name"] for line in
+                     getattr(state.facts.get(state.change_key(changing.need_id)), "value", {}).get("added", ())
+                     if line.get("name")}
+            # A mudança no pedido apresentada: a pergunta fica no ar, presa ao hash dos termos do pedido como a
+            # mudança o deixa, e aos parâmetros que o cliente viu (``confirmation_bound_to_target``).
+            question_id = clock.new_id("q")
+            dialogue = ask(dialogue, question_id=question_id, need_id=changing.need_id, epoch=epoch)
+            dialogue[OFFER_KEY] = Offer(
+                terms_hash=quote.terms.hash, terms_id=quote.terms.terms_id, terms_version=quote.terms.version,
+                target=quote.target, subject_ref=quote.terms.recipient.subject_ref, tenant=ctx.tenant,
+                environment=ctx.environment, presented_at=clock.now(), valid_until=quote.terms.valid_until,
+                question_id=question_id, epoch=epoch, action=quote.action,
+                parameters=_offer_parameters(quote, names)).to_json()
+            terms_wait = Wait(condition="the customer confirms the change", owner="customer",
+                              deadline=quote.terms.valid_until)
         if cited:
             dialogue = {**dialogue, REFS_KEY: remember(dialogue.get(REFS_KEY) or (), cited)}
         if self.profile.limits.reading_context_turns or RECENT_KEY in dialogue:

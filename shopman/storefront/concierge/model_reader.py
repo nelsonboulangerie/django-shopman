@@ -101,6 +101,10 @@ DESCRIPTIONS = {
                "outro código, trocar a forma (\"o pix venceu, manda outro\", \"o cartão não passou, quero pagar "
                "com pix\", \"tenta cobrar de novo\")",
     REPEAT_ACT: "montar de novo o pedido que venceu sem pagamento (\"monta de novo\", \"repete o pedido\")",
+    "ask_discount": "pedir desconto, preço melhor ou condição especial (\"faz um desconto?\", \"tem como fazer "
+                    "um precinho?\")",
+    "add_to_order": "acrescentar um produto a um pedido JÁ FEITO, não à sacola (\"põe mais 2 croissants no meu "
+                    "pedido\", \"dá para incluir uma baguete no pedido de amanhã?\")",
     "complain": "reclamação de algo que deu errado",
     "request_human": "pedir para falar com uma pessoa da equipe",
     "ask_recommendation": "pedir sugestão do que levar",
@@ -723,6 +727,10 @@ class NiceReader:
                 fields = cart_fields(reading)
             elif reading.act in {"ask_item", "ask_price"} and reading.product:
                 fields = {"mention": reading.product}
+            elif reading.act == "add_to_order":
+                # O produto e quantos, como no ``change_quantity``; qual pedido, o domínio escolhe na cotação.
+                fields = {**({"mention": reading.product} if reading.product else {}),
+                          **({"quantity": str(reading.qty)} if reading.qty else {})}
             elif reading.act == FULFILLMENT_ACT:
                 fields = fulfillment_fields(reading, today, text)
             elif reading.act == PAYMENT_ACT:

@@ -49,6 +49,7 @@ ACT_MAP = {
     "cancel_order": "cancel_order",
     "human": "request_human",
     "order_status": "ask_order",
+    "negotiation": "ask_discount",
 }
 
 
