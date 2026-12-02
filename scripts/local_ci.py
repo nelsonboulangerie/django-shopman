@@ -1057,11 +1057,12 @@ def cloud_evidence(head: str, tree: str) -> dict | None:
     `preflight-<head>`, JSON cuja árvore e nível batem. Sem rede ou sem run, ``None``."""
     import tempfile
     try:
-        # Sem ``--status success``: o filtro de status da API deixou de listar o run verde do commit (#3907,
-        # run 46917762165, 02/12/2026). O verde se escolhe pela ``conclusion`` que o próprio gh devolve.
+        # Sem filtro da API (``--status success`` nem ``--commit``): os dois índices deixaram de listar o
+        # run verde do commit (#3907, run 46917762165; #3924, run 46931904354; 02/12/2026). O run verde
+        # do HEAD se escolhe aqui, pelo ``headSha`` e pela ``conclusion`` que o próprio gh devolve.
         runs = json.loads(gh("run", "list", "-R", REPO_SLUG, "--workflow", "preflight-nuvem.yml",
-                             "--commit", head, "--json", "databaseId,conclusion", "--limit", "5"))
-        green = next((run for run in runs if run.get("conclusion") == "success"), None)
+                             "--json", "databaseId,headSha,conclusion", "--limit", "50"))
+        green = next((run for run in runs if run.get("headSha") == head and run.get("conclusion") == "success"), None)
         if green is None:
             return None
         with tempfile.TemporaryDirectory() as tmp:

@@ -965,8 +965,8 @@ def test_cft_redirect_points_to_the_google_bucket_like_the_cdn_does():
 def _fake_gh(monkeypatch, tree, payload, runs=True):
     def fake(*args):
         if args[0] == "run" and args[1] == "list":
-            assert "--status" not in args  # o filtro da API deixou de listar run verde (#3907)
-            return json.dumps([{"databaseId": 7, "conclusion": "success"}] if runs else [])
+            assert "--status" not in args and "--commit" not in args  # os índices da API perdiam o run (#3907, #3924)
+            return json.dumps([{"databaseId": 7, "headSha": "h1", "conclusion": "success"}] if runs else [])
         out = Path(args[args.index("-D") + 1])
         (out / "x").mkdir()
         (out / "x" / f"{tree}.json").write_text(json.dumps(payload))
@@ -987,14 +987,14 @@ def test_evidencia_da_nuvem_recusa_arvore_diferente_ou_sem_run(monkeypatch):
     assert local_ci.cloud_evidence("h1", "t1") is None
 
 
-def test_evidencia_da_nuvem_escolhe_o_run_verde_pela_conclusion(monkeypatch):
-    """O `--status success` do gh devolvia [] com o run verde ali (#3907); a conclusion decide."""
+def test_evidencia_da_nuvem_escolhe_o_run_verde_do_head_sem_filtro_da_api(monkeypatch):
+    """Os filtros `--status`/`--commit` do gh devolviam [] com o run verde ali (#3907, #3924); headSha e conclusion decidem."""
     calls = []
 
     def fake(*args):
         calls.append(args)
         if args[:2] == ("run", "list"):
-            return json.dumps([{"databaseId": 1, "conclusion": "failure"}, {"databaseId": 2, "conclusion": "success"}])
+            return json.dumps([{"databaseId": 1, "headSha": "h1", "conclusion": "failure"}, {"databaseId": 3, "headSha": "outro", "conclusion": "success"}, {"databaseId": 2, "headSha": "h1", "conclusion": "success"}])
         out = Path(args[args.index("-D") + 1])
         (out / "x").mkdir()
         (out / "x" / "t1.json").write_text(json.dumps({"tree": "t1", "level": "preflight", "status": "pass"}))
@@ -1006,7 +1006,7 @@ def test_evidencia_da_nuvem_escolhe_o_run_verde_pela_conclusion(monkeypatch):
 
 
 def test_evidencia_da_nuvem_sem_run_verde_e_nada(monkeypatch):
-    monkeypatch.setattr(local_ci, "gh", lambda *args: json.dumps([{"databaseId": 1, "conclusion": "failure"}]))
+    monkeypatch.setattr(local_ci, "gh", lambda *args: json.dumps([{"databaseId": 1, "headSha": "h1", "conclusion": "failure"}, {"databaseId": 3, "headSha": "outro", "conclusion": "success"}]))
     assert local_ci.cloud_evidence("h1", "t1") is None
 
 
