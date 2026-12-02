@@ -125,6 +125,12 @@ def _no_quote(profile: DeploymentProfile, move: str) -> DeploymentProfile:
     return dataclasses.replace(profile, adapters=adapters)
 
 
+def _no_quote_change(profile: DeploymentProfile, move: str) -> DeploymentProfile:
+    adapters = dict(profile.adapters)
+    adapters["commerce"] = tuple(cap for cap in adapters["commerce"] if cap != "quote_change")
+    return dataclasses.replace(profile, adapters=adapters)
+
+
 BREAKERS: dict[str, Callable[[Pair, str], Pair]] = {
     # comuns
     "profile_enables_move": _profile(without_rule),
@@ -148,6 +154,7 @@ BREAKERS: dict[str, Callable[[Pair, str], Pair]] = {
     "handoff_reason": _situation(handoff_reason="none"),
     "wait_is_defined": _situation(wait_has_condition_owner_deadline=False),
     "commerce_can_quote": _profile(_no_quote),
+    "commerce_can_quote_change": _profile(_no_quote_change),
     "stable_event_identity": _situation(event_assurance="none"),
     "absolute_quantity": _situation(quantity_is_absolute=False),
     "absolute_fulfillment": _situation(fulfillment_is_absolute=False),

@@ -28,6 +28,13 @@ def items_text(value: Any) -> str:
                      for line in value)
 
 
+def listed_items_text(value: Any) -> str:
+    """As linhas numa frase, sem preço: ``2 × Item A, 1 × Item B`` (o pedido que se cancela, o que se acrescenta)."""
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("itens sem lista")
+    return ", ".join(f"{line['quantity']} × {line.get('name') or line['ref']}" for line in value)
+
+
 def fulfillment_text(value: Any) -> str:
     """O recebimento dos termos: o modo e, quando há, o começo da janela (instante canônico)."""
     if not isinstance(value, Mapping) or "mode" not in value:
@@ -64,4 +71,5 @@ def reading_text(value: Any) -> str:
 DEFAULT_FORMATTERS = {"price": money_text, "price_a": money_text, "price_b": money_text, "total": money_text,
                       "done": done_text, "noted": done_text, "items": items_text, "fulfillment": fulfillment_text,
                       "conditions": conditions_text, "reading": reading_text, "payment_method": options_text, "missing": options_text,
-                      "delivery_address_details": options_text}
+                      "delivery_address_details": options_text, "order_items": listed_items_text,
+                      "added_items": listed_items_text, "balance": money_text}

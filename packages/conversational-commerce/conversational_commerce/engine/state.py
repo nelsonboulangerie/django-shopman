@@ -124,6 +124,11 @@ class TurnState:
     subject: Subject = field(default_factory=Subject)
     # Os termos apresentados, se a pergunta que pede a confirmação deles está no ar nesta época.
     offer: Offer | None = None
+    # A oferta de mudança num pedido já feito (``Offer.action`` diferente de ``commit_order``): cancelar ou
+    # acrescentar. Fica separada da oferta da sacola, que é a única que os caminhos do fechamento leem.
+    change_offer: Offer | None = None
+    # As mudanças cotadas neste turno (``commerce_read.quote_change``), por necessidade.
+    change_quotes: dict[str, Any] = field(default_factory=dict)
     # O fechamento pediu uma condição obrigatória no turno anterior (``present_terms.needs_*``): a resposta
     # que muda o carrinho volta aos termos, sem o cliente repetir "pode fechar".
     closing: bool = False
@@ -186,6 +191,21 @@ class TurnState:
         """O "não" desta necessidade responde à pergunta dos termos ("deixa pra lá")."""
         return (self.offer is not None and need.act == "deny"
                 and need.answers_question == self.offer.question_id)
+
+    def answers_change(self, need: NeedSpec, action: str | None = None) -> bool:
+        """O "sim" desta necessidade confirma a mudança no pedido que a casa apresentou (da ação dada)."""
+        offer = self.change_offer
+        return (offer is not None and need.act == "affirm" and need.answers_question == offer.question_id
+                and (action is None or offer.action == action))
+
+    def declines_change(self, need: NeedSpec) -> bool:
+        """O "não" desta necessidade recusa a mudança no pedido que a casa apresentou: nada muda."""
+        offer = self.change_offer
+        return offer is not None and need.act == "deny" and need.answers_question == offer.question_id
+
+    @staticmethod
+    def change_key(need_id: str) -> str:
+        return f"change.{need_id}"
 
     def declines_terms(self, need: NeedSpec) -> bool:
         """O "não" aos termos no ar, ou ao fechamento que pergunta por uma condição ("deixa pra lá").

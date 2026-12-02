@@ -62,6 +62,7 @@ CATALOG: tuple[Move, ...] = (
          always_available=True),
     Move("wait", None, "A0", ("wait_is_defined",), ("J3",)),
     Move("present_terms", "resolve", "A1", ("commerce_can_quote", "conditions_known"), ("J4",), creates="terms"),
+    Move("present_change", "resolve", "A1", ("commerce_can_quote_change",), (), creates="terms"),
     Move("change_cart", "resolve", "A2", ("stable_event_identity", "absolute_quantity", "change_is_reversible"),
          ("J4",)),
     Move("set_fulfillment", "resolve", "A2",

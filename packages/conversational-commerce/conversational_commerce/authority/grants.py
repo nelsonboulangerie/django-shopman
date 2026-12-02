@@ -19,7 +19,7 @@ dos termos. Linha ausente, sem concessão: a ação fica inelegível (K39).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -54,6 +54,11 @@ class Offer:
     valid_until: str
     question_id: str
     epoch: int
+    #: O movimento que o "sim" autoriza: fechar a sacola (``commit_order``) ou mudar o pedido já feito
+    #: (``cancel_order``, ``amend_order``, cotados por ``commerce_read.quote_change``).
+    action: str = "commit_order"
+    #: O que a mudança apresentada faz, como o cliente viu (o acréscimo: ``{"add": [{"item", "quantity"}]}``).
+    parameters: dict[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)

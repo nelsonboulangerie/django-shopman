@@ -18,6 +18,7 @@ from conversational_commerce.contracts import (
     ActionCommand,
     ActionReceipt,
     Known,
+    Money,
     Quantity,
     TermsDocument,
     Unknown,
@@ -28,6 +29,7 @@ from conversational_commerce.contracts.errors import ErrorCode
 from conversational_commerce.ports import (
     Capabilities,
     CartLine,
+    ChangeQuote,
     EffectGuard,
     EffectState,
     ItemSummary,
@@ -211,6 +213,45 @@ class FakeCommerceRead(FakeBase):
             self.state.versions[cart_ref] = version + 1
         return terms
 
+    def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str, parameters: dict):
+        """A mudança num pedido do sujeito, cotada: o pedido mais recente ainda aberto (``placed``), e os termos dele
+        como a mudança o deixa. Pedido que o mundo marca fora do autoatendimento (``self_service=False``) é
+        ``forbidden``; nenhum pedido aberto, ``not_found``."""
+        if self._fault("quote_change") is Fault.PROVIDER_DOWN:
+            raise PortError("provider_unavailable", "cotação fora")
+        if ctx.subject is not None and subject_ref != ctx.subject:
+            raise PortError("object_forbidden", "pedido de outro sujeito")
+        open_orders = [order for order in self.state.orders.values()
+                       if order.get("subject") == subject_ref and order.get("state") == "placed"]
+        if not open_orders:
+            return Unknown(reason="not_found")
+        order = open_orders[-1]
+        if order.get("self_service") is False:
+            return Unknown(reason="forbidden")
+        base = self.quotes[order["terms_hash"]]
+        items: list = list(base.items)
+        added, extra = [], 0
+        if action == "amend_order":
+            ref, qty = parameters.get("item"), str(parameters.get("quantity") or "")
+            if ref not in self.state.items or not qty:
+                return Unknown(reason="not_found")
+            item = self.state.items[ref]
+            extra = int((Decimal(qty) * item.price_minor).quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+            items.append({"ref": ref, "quantity": {"value": qty, "unit": item.unit}, "unit_price": item.price,
+                          "line_total": {"amount_minor": extra, "currency": item.price.currency}})
+            added = [CartLine(ref=ref, quantity=qty)]
+        version = self.state.versions.setdefault(order["ref"], 1)  # a versão cotada é a que o efeito confere
+        total = base.total.amount_minor + extra
+        terms = seal(TermsDocument(
+            **self.envelope(ctx, "terms"), terms_id=f"{order['ref']}-{action}-v{version}", version=version,
+            items=items, total={"amount_minor": total, "currency": base.total.currency},
+            recipient={"subject_ref": subject_ref}, fulfillment=base.fulfillment, conditions=list(base.conditions),
+            valid_until=self.clock.at(TERMS_VALIDITY_SECONDS)))
+        self.quotes[terms.hash] = terms
+        self.state.current_terms[order["ref"]] = terms.hash
+        balance = Money(amount_minor=extra, currency=base.total.currency) if action == "amend_order" else None
+        return ChangeQuote(action=action, target=order["ref"], terms=terms, balance=balance, added=tuple(added))
+
     def _conditions(self, cart_ref: str) -> list[dict]:
         """O dia, a janela e a hora combinados e a forma de pagamento, como o sistema de registro os declara.
 
@@ -362,6 +403,17 @@ class FakeCommerceExecute(FakeBase):
             self.state.orders[order_ref] = {"ref": order_ref, "subject": subject, "terms_hash": command.terms_hash,
                                             "state": "placed"}
             return order_ref
+        if command.action == "cancel_order":
+            order = self.state.orders[command.targets[0]]
+            order["state"] = "cancelled"
+            self.state.current_terms.pop(order["ref"], None)
+            return order["ref"]
+        if command.action == "amend_order":
+            order = self.state.orders[command.targets[0]]
+            order["terms_hash"] = command.terms_hash  # o pedido é o dos termos confirmados, com o acréscimo
+            self.state.versions[order["ref"]] = self.state.versions.get(order["ref"], 1) + 1
+            self.state.current_terms.pop(order["ref"], None)
+            return order["ref"]
         if command.action == "change_cart":
             cart = self.state.carts.setdefault(command.targets[0], {})
             for line in command.parameters["lines"]:

@@ -177,6 +177,10 @@ def _commerce_can_quote(situation: Situation, profile: DeploymentProfile, move: 
     return None if "quote" in profile.adapters.get("commerce", ()) else IneligibilityCode.CAPABILITY_MISSING
 
 
+def _commerce_can_quote_change(situation: Situation, profile: DeploymentProfile, move: Move) -> str | None:
+    return None if "quote_change" in profile.adapters.get("commerce", ()) else IneligibilityCode.CAPABILITY_MISSING
+
+
 def _stable_event_identity(situation: Situation, profile: DeploymentProfile, move: Move) -> str | None:
     return "event_identity_unstable" if situation.event_assurance == "none" else None
 
@@ -253,6 +257,8 @@ SPECIFIC: dict[str, Precondition] = {
                      _is("wait_has_condition_owner_deadline", True, "wait_undefined")),
         Precondition("commerce_can_quote", "A porta de comércio declara a capacidade quote", (),
                      _commerce_can_quote),
+        Precondition("commerce_can_quote_change", "A porta de comércio declara a capacidade quote_change", (),
+                     _commerce_can_quote_change),
         Precondition("stable_event_identity", "O evento tem identidade estável", ("event_assurance",),
                      _stable_event_identity),
         Precondition("absolute_quantity", "A quantidade pedida é absoluta, não relativa",

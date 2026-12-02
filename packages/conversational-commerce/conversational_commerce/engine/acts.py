@@ -25,6 +25,7 @@ ACTS: tuple[str, ...] = (
     "give_address",
     "place_order",
     "cancel_order",
+    "add_to_order",
     "complain",
     "request_human",
     "ask_recommendation",
@@ -44,7 +45,10 @@ DECLARATION_ACTS = frozenset({"decline_offers", "accept_offers"})
 # (``topic``), e a porta de conhecimento diz se a casa tem resposta aprovada para ele (``commerce_read.knowledge``).
 QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
-                         "cancel_order"})
+                         "cancel_order", "add_to_order"})
+# As mudanças num pedido já feito: cotadas pela porta (``commerce_read.quote_change``) e apresentadas antes da
+# confirmação (``present_change``), como a sacola antes de fechar. O "sim" executa (``cancel_order``, ``amend_order``).
+ORDER_CHANGE_ACTS = {"cancel_order": "cancel_order", "add_to_order": "amend_order"}
 # ``give_address`` não tem campo: quem lê marca só que a fala traz o endereço. O endereço se lê do texto
 # original, pela referência protegida do evento, dentro do efeito (P17: o texto pessoal nunca vai a contrato).
 #: O campo sem o qual o ato não se cumpre: lido sem ele, o motor pergunta (``ask_clarification``), nunca

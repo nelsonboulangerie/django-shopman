@@ -37,6 +37,7 @@ OPERATIONS = (
     "scarcity",
     "resolve_reference",
     "substitutes",
+    "quote_change",
 )
 
 
@@ -97,6 +98,24 @@ class ReferenceReading(Value):
     cart: tuple[CartLine, ...] = ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeQuote:
+    """A mudança num pedido já feito, cotada pelo sistema de registro (v2 4.7: termos antes da confirmação).
+
+    ``action`` é o movimento que a executa (``cancel_order``, ``amend_order``); ``target``, o pedido que o domínio
+    escolheu para o sujeito (o cliente não diz o número); ``terms``, o documento selado do pedido como a mudança o
+    deixa (o pedido como está, para cancelar; com o acréscimo, para acrescentar), e é ao hash dele que o "sim" se
+    prende (``confirmation_bound_to_target``); ``balance``, o que falta pagar depois da mudança, quando o
+    domínio sabe; ``added``, as linhas que a mudança acrescenta (vazio no cancelamento).
+    """
+
+    action: Identifier
+    target: Identifier
+    terms: TermsDocument
+    balance: Money | None = None
+    added: tuple[CartLine, ...] = ()
+
+
 @runtime_checkable
 class CommerceReadPort(Protocol):
     def capabilities(self) -> Capabilities: ...
@@ -135,6 +154,15 @@ class CommerceReadPort(Protocol):
 
     def scarcity(self, ctx: TrustedContext, ref: str) -> Prediction:
         """Opcional; quem não sabe devolve ``Unavailable``."""
+        ...
+
+    def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str,
+                     parameters: dict) -> ChangeQuote | Unknown:
+        """A mudança que o sujeito pede num pedido já feito, cotada: o pedido que o domínio escolhe e os termos
+        selados dele depois da mudança. A recusa do domínio é ``Unknown``: ``not_found`` (nenhum pedido do sujeito
+        aceita a mudança) ou ``forbidden`` (há o pedido, e a regra da casa não deixa: fora da janela de
+        autoatendimento, ou a alteração não é só acréscimo). Consulta não é reserva: no efeito, o domínio confere
+        de novo. Opcional: quem não declara a operação deixa o motor dizer a limitação."""
         ...
 
     def resolve_reference(self, ctx: TrustedContext, mention: str, cart_ref: str | None) -> ReferenceReading:
