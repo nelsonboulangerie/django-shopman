@@ -113,3 +113,26 @@ def test_an_allergy_and_an_identity_question_in_one_message_get_one_part_each():
                   _allergen("nuts"))
     assert result.chosen_moves == ["inform", "inform"]
     assert result.reply.template_ids == ("inform.identity", "inform.safety")
+
+
+def _talk(world, *turns):
+    """Vários turnos no mesmo motor: cada um é ``(texto, ato...)``."""
+    script = {f"text:{text}": {"acts": list(acts)} for text, *acts in turns}
+    turn_engine, _ = engine(world=world, model=ScriptedModel(world.clock, script))
+    return [turn_engine.turn(CTX, message(f"m{n}", text)) for n, (text, *_acts) in enumerate(turns, 1)]
+
+
+def test_yes_after_the_allergy_notice_calls_the_team():
+    world = FakeWorld()
+    notice, answer = _talk(world, ("do you have nuts?", _allergen("nuts")),
+                           ("yes", {"act": "affirm", "fields": {}}))
+    assert notice.reply.template_ids == ("inform.safety",)
+    assert answer.chosen_moves == ["handoff"]
+    assert [request.reason for request in world.channel.handoffs] == ["customer_request"]
+
+
+def test_no_after_the_allergy_notice_is_an_answer_and_calls_no_one():
+    world = FakeWorld()
+    _, answer = _talk(world, ("do you have nuts?", _allergen("nuts")), ("no", {"act": "deny", "fields": {}}))
+    assert answer.chosen_moves == ["acknowledge"]
+    assert world.channel.handoffs == []

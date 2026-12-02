@@ -225,7 +225,10 @@ def quantity_in(dialogue: Mapping[str, Any], epoch: int) -> str | None:
 TEAM_OFFER_KEY = "team_offer_question"
 #: A pergunta a que o "não" à oferta da equipe responde (``NeedSpec.answers_question``).
 TEAM_OFFER_QUESTION = "team_offer"
-TEAM_OFFER_TEMPLATE = "inform_limitation.offer_team"
+#: Os moldes que oferecem a equipe: a limitação ("Quer que eu chame alguém?") e o aviso de alergia ("Se for caso de
+#: alergia grave, responda \"sim\""). O "sim" do turno seguinte a qualquer um deles chama a equipe.
+TEAM_OFFER_TEMPLATES = frozenset({"inform_limitation.offer_team", "inform.safety", "inform.safety_declared",
+                                  "inform.safety_undeclared"})
 
 
 def team_offer_in(dialogue: Mapping[str, Any], epoch: int) -> bool:
@@ -1452,7 +1455,7 @@ class Engine:
         if not held and set(reply.template_ids) & set(inform.ASK_QUANTITY.values()):
             # A resposta perguntou "quantos?": a pergunta fica no ar por um turno (D-046).
             dialogue[QUANTITY_KEY] = {"item": inform.quantity_item(state), "epoch": epoch}
-        if not held and TEAM_OFFER_TEMPLATE in reply.template_ids:
+        if not held and TEAM_OFFER_TEMPLATES & set(reply.template_ids):
             # A resposta ofereceu a equipe ("Quer que eu chame alguém?"): o "sim" do turno seguinte chama.
             dialogue[TEAM_OFFER_KEY] = {"epoch": epoch}
         confirming = next((need for need in needs if need.confirm is not None), None)
