@@ -141,6 +141,9 @@ NICE_TEMPLATE_COPY = {
     # A pergunta frequente (O5): a frase É a resposta que a casa publicou no Admin, citada inteira; não há
     # redação, nem da IA nem da Nice.
     "inform.faq": "CONCIERGE_ENGINE_FAQ",
+    # A situação do pedido ("saiu?", "falta pagar?"): as linhas da consulta de hoje (``tools.render_result``), pelo
+    # formatador ``orders``; o pré-requisito do corte O7 (DEV-2026-137, "Não regrida!!!").
+    "inform.orders": "CONCIERGE_ENGINE_ORDERS",
 }
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
@@ -285,6 +288,42 @@ def track_text(value) -> str:
     from .tools import _order_page_path_for_ref, _storefront_base_url
 
     return f"{_storefront_base_url()}{_order_page_path_for_ref(str(value))}"
+
+
+#: As frases da consulta de hoje (``tools.render_result("order_status")``), as mesmas palavras.
+ORDERS_NONE = "Não encontrei pedidos para este acesso."
+ORDER_NOT_FOUND = "Não achei o pedido {order} para este cliente."
+
+
+def orders_text(value) -> str:
+    """A situação do pedido como a consulta de hoje a diz, linha por linha (``inform.orders``).
+
+    "Pedido R1, de 17/11 às 9h: <título>. <mensagem> Total: R$ 24,00." e "Acompanhar: <endereço>", do fato da porta
+    (``read_order`` com a frase do momento da página do pedido). Sem pedido, as frases de hoje."""
+    from collections.abc import Mapping
+    from datetime import datetime
+
+    from shopman.utils.formatting import format_local
+
+    from .tools import _sentence
+
+    orders = value.get("orders") if isinstance(value, Mapping) else None
+    if not isinstance(orders, (list, tuple)):
+        raise ValueError("situação sem a lista de pedidos")
+    if not orders:
+        return ORDER_NOT_FOUND.format(order=value["asked"]) if value.get("asked") else ORDERS_NONE
+    rows = []
+    for order in orders:
+        created = str(order.get("created_at") or "")
+        when = (f", de {format_local(datetime.fromisoformat(created.replace('Z', '+00:00')), '%d/%m {clock}')}"
+                if created else "")
+        parts = [_sentence(order.get("title")), _sentence(order.get("message"))]
+        if isinstance(order.get("total"), Mapping):
+            parts.append(f"Total: {money_text(order['total'])}.")
+        rows.append(f"Pedido {order['ref']}{when}: " + " ".join(part for part in parts if part))
+        if order.get("tracking_url"):
+            rows.append(f"Acompanhar: {order['tracking_url']}")
+    return "\n".join(rows)
 
 
 def method_text(value) -> str:
@@ -469,7 +508,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
 
     money = dict.fromkeys(("price", "price_a", "price_b", "total"), money_text)  # o dinheiro do pacote, em reais
     return {**DEFAULT_FORMATTERS, **money, "track": track_text, "done": done_text, "noted": noted_text,
-            "items": items_text,
+            "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,
             "date": date_text,
@@ -754,7 +793,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
 
     from .effect_site import ConciergeEffectSite
     from .model_reader import NiceReader
-    from .ports import ConversationOwnership, nice_channel, resolve_text, subject_of
+    from .ports import ConversationOwnership, nice_channel, present_order, resolve_text, subject_of
     from .profile import build_profile
     from .staff_port import NiceStaff
     from .tools import ToolContext
@@ -770,7 +809,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None) 
     ports = Ports(
         channel=channel, model=NiceReader(),
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
-                                          knowledge_source=PublicFAQKnowledge()),
+                                          knowledge_source=PublicFAQKnowledge(), order_presenter=present_order),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())

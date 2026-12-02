@@ -33,6 +33,7 @@ ACTS: tuple[str, ...] = (
     "affirm",
     "deny",
     "ask_options",
+    "ask_order",
     "unknown",
 )
 COURTESY_ACTS = frozenset({"greet", "thank"})
@@ -42,7 +43,10 @@ ANSWER_ACTS = frozenset({"affirm", "deny", "ask_options"})
 DECLARATION_ACTS = frozenset({"decline_offers", "accept_offers"})
 # ``ask_info`` é a pergunta frequente ("tem estacionamento?", "aceitam pet?"): o leitor devolve o trecho
 # (``topic``), e a porta de conhecimento diz se a casa tem resposta aprovada para ele (``commerce_read.knowledge``).
-QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info"})
+# ``ask_order`` é a situação do pedido do próprio cliente ("saiu?", "falta pagar?", "cadê meu pedido?"); o campo
+# ``order`` (opcional) é o código dito. O fato é pessoal: o degrau de identidade é o da regra do perfil
+# ``inform.personal.order`` (``catalog.preconditions``).
+QUERY_ACTS = frozenset({"ask_hours", "ask_price", "ask_item", "ask_info", "ask_order"})
 CHANGE_ACTS = frozenset({"change_quantity", "choose_fulfillment", "choose_payment", "give_address", "place_order",
                          "cancel_order"})
 # ``give_address`` não tem campo: quem lê marca só que a fala traz o endereço. O endereço se lê do texto

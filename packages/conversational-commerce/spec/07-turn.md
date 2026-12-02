@@ -137,6 +137,13 @@ molde `inform.faq`, que cita o texto do fato inteiro (o modelo não redige, v2 4
 fora (`source_failed`) é limitação. O horário e o fechamento excepcional nunca vêm de `knowledge`: são do
 relógio da casa (`clock.business_hours`, `ask_hours`).
 
+A situação do pedido (`ask_order`: "saiu?", "falta pagar?", "cadê meu pedido?") é consulta de fato pessoal. O
+fato é `orders`: os pedidos do sujeito (`commerce_read.subject_orders`, o mais novo primeiro, titularidade da
+porta), cada um pelo `read_order`; com o código dito (`order`), só ele, e o código que não é do sujeito dá a lista
+vazia com `asked` (nunca o pedido de outro). Um pedido que não se lê faz o fato todo desconhecido, e a fonte fora
+nunca vira "nenhum pedido". O `inform` responde pelo molde `inform.orders` (a casa diz cada linha pelo formatador
+`orders`), no degrau da regra `inform.personal.order` do perfil.
+
 [DECIDIDO] A carga dos módulos não usa `import_module` com nome livre, que o K38 reprova. Ela
 carrega o arquivo `engine/moves/<nome>.py` pelo caminho e recusa qualquer arquivo fora desse
 diretório. Todo arquivo ali é do pacote e passa pelo AST do K38.

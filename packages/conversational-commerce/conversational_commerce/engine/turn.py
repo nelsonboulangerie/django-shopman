@@ -131,7 +131,7 @@ from .format import DEFAULT_FORMATTERS
 from .moves import expected_acts, registry, templates, yes_no_conditions
 from .moves.ask_clarification import READING_REF
 from .reference import HOUSE_DEFAULTS_LINE, remember, resolve_needs
-from .state import SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
+from .state import ORDERS_KEY, SUBSTITUTE_ACT, NeedSpec, Subject, TurnState
 
 PRODUCER = Producer(name="conversational-commerce", version="engine-1")
 LOCAL_READER = Producer(name="local-rules", version="1")
@@ -731,12 +731,45 @@ class Engine:
                     elif key.startswith("stock."):
                         state.facts[key] = self._availability(ctx, key.split(".", 1)[1], state, budget)
                         state.fact_facets[key] = "promisable"
+                    elif key == ORDERS_KEY:
+                        state.facts[key] = self._orders(ctx, need, budget)
                     elif key.startswith("knowledge."):
                         state.facts[key] = self._knowledge(ctx, state.knowledge_topic(need, key) or "")
                     else:
                         state.facts[key] = self.ports.commerce_read.read_item(ctx, key.split(".", 1)[1])
                 except PortError:
                     state.facts[key] = Unknown(reason="source_failed")
+
+    def _orders(self, ctx: TrustedContext, need: NeedSpec, budget: TurnBudget) -> Fact:
+        """A situação do pedido como fato: ``{"orders": [pedido, ...], "asked": código | None}``.
+
+        Os pedidos do sujeito (``commerce_read.subject_orders``, o mais novo primeiro), cada um pelo ``read_order``.
+        Com o código dito, só ele; dito e não achado entre os do sujeito, ``orders`` vazio com ``asked`` (pedido de
+        outro sujeito nunca se lê). Um pedido que não se lê faz o fato todo ``Unknown``: meia situação não se diz.
+        """
+        asked = next((str(r["order"]).strip() for r in need.readings if str(r.get("order") or "").strip()), None)
+        port = self.ports.commerce_read
+        if not port.capabilities().supports("subject_orders"):
+            return Unknown(reason="not_supported")
+        try:
+            refs = port.subject_orders(ctx)
+            if asked is not None:
+                refs = tuple(ref for ref in refs if ref.casefold() == asked.casefold())
+            orders = []
+            for ref in refs:
+                if not budget.take_step(f"read:order.{ref}"):
+                    return Unknown(reason="source_failed")
+                orders.append(port.read_order(ctx, ref))
+        except PortError:
+            return Unknown(reason="source_failed")
+        unknown = next((fact for fact in orders if not isinstance(fact, Known)), None)
+        if unknown is not None:
+            return unknown
+        limits = [fact.valid_until for fact in orders if fact.valid_until is not None]
+        return Known(value={"orders": [dict(fact.value) for fact in orders], "asked": asked},
+                     source="+".join(sorted({fact.source for fact in orders})) or "subject_orders",
+                     observed_at=min((fact.observed_at for fact in orders), default=self.ports.clock.now()),
+                     valid_until=min(limits) if limits else None)
 
     def _knowledge(self, ctx: TrustedContext, topic: str) -> Fact:
         """A resposta aprovada da casa para a pergunta frequente, como fato: a primeira que a porta devolve.

@@ -73,6 +73,24 @@ class Ownership(Protocol):
 
     def owns_order(self, ctx: TrustedContext, order_ref: str) -> bool: ...
 
+    def order_owner(self, ctx: TrustedContext) -> OrderOwner | None:
+        """Por quem os pedidos do sujeito se acham (o cliente e o telefone transportado), ou ``None``: ninguém.
+        A regra de titularidade é a do Shopman (``customer_identity_filter``), nunca da superfície."""
+        ...
+
+
+@dataclass(frozen=True)
+class OrderOwner:
+    customer_ref: str | None = None
+    phone: str | None = None
+
+
+#: A frase do momento do pedido, como a página do pedido a diz (``title``, ``message``) e o endereço dela
+#: (``tracking_url``). É apresentação da superfície (a loja); sem ela, a projeção de conversa do Shopman.
+OrderPresenter = Callable[[Any], dict]
+#: Quantos pedidos a situação mostra: os mesmos três da consulta de hoje (``order_status`` da Concierge).
+ORDERS_SHOWN = 3
+
 
 class Knowledge(Protocol):
     """As perguntas frequentes que a casa publicou, achadas pelo assunto. Mora com a superfície que as publica.
@@ -99,6 +117,9 @@ class DenyAll:
     def owns_order(self, ctx: TrustedContext, order_ref: str) -> bool:
         return False
 
+    def order_owner(self, ctx: TrustedContext) -> OrderOwner | None:
+        return None
+
 
 @dataclass
 class ShopmanCommerceRead:
@@ -108,6 +129,7 @@ class ShopmanCommerceRead:
     ownership: Ownership = None  # type: ignore[assignment]
     # Sem fonte, ``knowledge`` é declarada e não suportada: o motor verifica com a equipe.
     knowledge_source: Knowledge | None = None
+    order_presenter: OrderPresenter | None = None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     fact_validity_seconds: int = FACT_VALIDITY_SECONDS
     new_id: Callable[[str], str] | None = None
@@ -431,8 +453,48 @@ class ShopmanCommerceRead:
             return Unknown(reason="source_failed")
         if order is None:
             return Unknown(reason="not_found")
+        try:
+            moment = self._order_moment(order)
+        except Exception:  # noqa: BLE001 - K04: a frase do momento que não se lê vira Unknown, nunca outra
+            logger.warning("conversational.read_order: frase do momento falhou order=%s", order.ref, exc_info=True)
+            return Unknown(reason="source_failed")
         return self._known({"ref": order.ref, "status": order.status,
-                            "total": {"price_minor": int(order.total_q), "currency": CURRENCY}}, "orderman")
+                            "total": {"price_minor": int(order.total_q), "currency": CURRENCY},
+                            "created_at": instant(order.created_at), **moment}, "orderman")
+
+    def _order_moment(self, order) -> dict:
+        """A frase do momento do pedido (``title``, ``message``) e o endereço da página dele (``tracking_url``)."""
+        if self.order_presenter is not None:
+            found = self.order_presenter(order)
+        else:
+            from shopman.shop.services.conversation import build_order_conversation
+
+            projection = build_order_conversation(order, channel_ref=self.channel_ref)
+            found = {"title": projection.title, "message": projection.message,
+                     "tracking_url": projection.tracking_url}
+        return {key: str(found.get(key) or "") for key in ("title", "message", "tracking_url")}
+
+    def subject_orders(self, ctx: TrustedContext) -> tuple[str, ...]:
+        """Os pedidos do sujeito, o mais novo primeiro, os mesmos três da consulta de hoje.
+
+        A titularidade é a regra única do Shopman (``customer_identity_filter``: pedido com dono só pelo cliente;
+        pelo telefone, só o de convidado), pelo dono que a superfície diz (``Ownership.order_owner``)."""
+        from shopman.orderman.models import Order
+
+        from shopman.shop.services.customer_orders import customer_identity_filter
+
+        owner = self.ownership.order_owner(ctx)
+        if owner is None:
+            return ()
+        identity = customer_identity_filter(customer_ref=owner.customer_ref or None, phone=owner.phone or None)
+        if identity is None:
+            return ()
+        try:
+            refs = Order.objects.filter(identity).distinct().order_by("-created_at").values_list("ref", flat=True)
+            return tuple(refs[:ORDERS_SHOWN])
+        except Exception as error:  # noqa: BLE001 - a fonte falhou: a porta diz, não inventa
+            logger.warning("conversational.subject_orders: fonte falhou", exc_info=True)
+            raise PortError("provider_unavailable", f"pedidos fora: {type(error).__name__}") from error
 
     def read_customer(self, ctx: TrustedContext, ref: str):
         """Só a referência do próprio cliente. Nome, telefone e endereço não saem (P17)."""

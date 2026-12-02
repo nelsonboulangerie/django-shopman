@@ -79,7 +79,10 @@ O que cada precondição lê e o código de cada falha está em `catalog/precond
 - `personal_fact_identity`: fato do cliente (A1) usa a regra `inform.personal` do perfil,
   com o degrau por canal. [DECIDIDO] A v2 diz "A0, ou A1 se o fato é pessoal"; uma ação só
   com dois níveis precisaria de duas regras, e `inform.personal` é a segunda. Sem ela, a
-  leitura pessoal fica inelegível (`profile_action_absent`).
+  leitura pessoal fica inelegível (`profile_action_absent`). Por tipo de fato
+  (`Situation.personal_fact_kind`), a regra `inform.personal.<tipo>` vence a geral
+  (`inform.personal.order`, a situação do pedido): o degrau de cada fato fica escrito no perfil, e o
+  tipo que o perfil não separa fica no degrau da geral.
 - `clarification_needed`: campo obrigatório ausente sempre se pergunta; duas leituras, só
   numa mudança. Numa consulta, cobrem-se as duas (`cover_readings`). O custo do erro
   (`(1 − p)·L > c`) é do F5; o catálogo só diz quando perguntar é admissível.

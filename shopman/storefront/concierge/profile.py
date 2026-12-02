@@ -21,8 +21,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from conversational_commerce.catalog.preconditions import PERSONAL_INFORM_RULE
+from conversational_commerce.catalog.preconditions import PERSONAL_INFORM_RULE, personal_rule_id
 from conversational_commerce.contracts import DeploymentProfile, Producer
+from conversational_commerce.engine.state import ORDER_FACT_KIND
 
 from . import profile_lines
 from .profile_lines import LINES, LineState
@@ -195,6 +196,11 @@ def build_profile(*, environment: str = "shadow", config: Mapping[str, Any] | No
     # O fato do próprio cliente (pedido, endereço) pede o vínculo verificado, desligado no alpha.
     actions[PERSONAL_INFORM_RULE] = {"authority": "A1", "min_identity": {CHANNEL: "weak_verified"},
                                      "confirmation": False}
+    # A situação do pedido ("saiu?", "falta pagar?") no MESMO degrau do caminho de hoje (``order_status``): o telefone
+    # que o canal transporta, com a titularidade do Shopman (pedido com dono só pelo cliente; pelo telefone, só o de
+    # convidado). Explícito e só para o pedido: endereço e o resto seguem no degrau verificado acima (DEV-2026-137).
+    actions[personal_rule_id(ORDER_FACT_KIND)] = {"authority": "A1", "min_identity": {CHANNEL: "transported"},
+                                                  "confirmation": False}
     at = occurred_at or timezone.now().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     tenant = measured["deployment.tenant_environment"]["tenant"]
     return DeploymentProfile(

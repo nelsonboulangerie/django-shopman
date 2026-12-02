@@ -244,6 +244,12 @@ class FakeCommerceRead(FakeBase):
             order = {**order, "total": {"price_minor": terms.total.amount_minor, "currency": terms.total.currency}}
         return self._fact("read_order", order, "fake-orders")
 
+    def subject_orders(self, ctx: TrustedContext) -> tuple[str, ...]:
+        if self._fault("subject_orders") is Fault.SOURCE_FAILED:
+            raise PortError("provider_unavailable", "pedidos indisponíveis")
+        mine = [ref for ref, order in self.state.orders.items() if order.get("subject") == ctx.subject]
+        return tuple(reversed(mine))  # o mais novo primeiro: o dicionário guarda a ordem em que nasceram
+
     def read_customer(self, ctx: TrustedContext, ref: str) -> Fact:
         if ctx.subject is not None and ref != ctx.subject:
             raise PortError("object_forbidden", "cliente lê só o próprio cadastro")

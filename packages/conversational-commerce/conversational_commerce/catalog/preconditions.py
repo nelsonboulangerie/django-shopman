@@ -26,8 +26,14 @@ Check = Callable[[Situation, DeploymentProfile, "Move"], str | None]
 
 # Linha do perfil que limita a iniciativa comercial não pedida por episódio (v2 4.1).
 UNSOLICITED_LIMIT_LINE = "commerce.unsolicited_initiatives_per_episode"
-# Regra do perfil para ``inform`` quando o fato é do cliente (A1).
+# Regra do perfil para ``inform`` quando o fato é do cliente (A1). Por tipo de fato, a regra
+# ``inform.personal.<tipo>`` (``inform.personal.order``) vence a geral: o degrau de cada fato fica escrito no perfil,
+# e o que o perfil não separa continua no degrau da geral.
 PERSONAL_INFORM_RULE = "inform.personal"
+
+
+def personal_rule_id(kind: str | None) -> str:
+    return f"{PERSONAL_INFORM_RULE}.{kind}" if kind else PERSONAL_INFORM_RULE
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +143,8 @@ def _some_fact_unknown(situation: Situation, profile: DeploymentProfile, move: M
 def _personal_fact_identity(situation: Situation, profile: DeploymentProfile, move: Move) -> str | None:
     if not situation.fact_is_personal:
         return None
-    rule = profile.actions.get(PERSONAL_INFORM_RULE)
+    rule = (profile.actions.get(personal_rule_id(situation.personal_fact_kind))
+            or profile.actions.get(PERSONAL_INFORM_RULE))
     if rule is None:
         return IneligibilityCode.PROFILE_ACTION_ABSENT
     required = rule.min_identity.get(situation.channel)

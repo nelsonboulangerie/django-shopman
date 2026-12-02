@@ -48,6 +48,7 @@ ACT_MAP = {
     "complaint": "complain",
     "cancel_order": "cancel_order",
     "human": "request_human",
+    "order_status": "ask_order",
 }
 
 
@@ -107,6 +108,29 @@ class ConversationOwnership:
         if identity is None:
             return False
         return Order.objects.filter(identity).filter(ref__iexact=order_ref).exists()
+
+    def order_owner(self, ctx: TrustedContext):
+        """O cliente e o telefone que o canal transportou: o mesmo par com que o ``order_status`` de hoje acha os
+        pedidos. Quem casa o pedido é o Shopman (``customer_identity_filter``); aqui se diz só quem fala."""
+        from shopman.shop.conversational.commerce_read import OrderOwner
+
+        conversation = _conversation(ctx)
+        if conversation is None or not (conversation.customer_ref or conversation.phone):
+            return None
+        return OrderOwner(customer_ref=conversation.customer_ref or None, phone=conversation.phone or None)
+
+
+def present_order(order) -> dict:
+    """A frase do momento do pedido como a página do pedido a diz, e o endereço dela: o mesmo do ``order_status`` de
+    hoje (L2 da revisão das Entregas, "Diego vem buscar seu pedido")."""
+    from shopman.shop.services.conversation import build_order_conversation
+    from shopman.storefront.presentation.order_tracking import build_order_tracking
+
+    from .tools import _storefront_base_url
+
+    promise = build_order_tracking(order).promise
+    path = build_order_conversation(order).tracking_url
+    return {"title": promise.title, "message": promise.message, "tracking_url": f"{_storefront_base_url()}{path}"}
 
 
 #: O estado do envio da Concierge (``OutboundAttempt.State``) no vocabulário da exposição.

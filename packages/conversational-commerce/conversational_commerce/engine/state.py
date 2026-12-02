@@ -104,6 +104,12 @@ def _without_required(need: NeedSpec) -> bool:
     return field is not None and not any(dict(reading).get(field) for reading in need.readings)
 
 
+#: O fato da situação do pedido: os pedidos do sujeito (``turn._orders``).
+ORDERS_KEY = "orders"
+#: O tipo do fato pessoal do pedido, para a regra ``inform.personal.order`` do perfil.
+ORDER_FACT_KIND = "order"
+
+
 def knowledge_key(topic: str) -> str:
     """A chave do fato da pergunta frequente. É identificador (sem espaço); a consulta usa o assunto original."""
     return "knowledge." + "_".join(str(topic).split())
@@ -160,6 +166,8 @@ class TurnState:
     def fact_keys_for(self, need: NeedSpec) -> tuple[str, ...]:
         if need.act == "ask_hours":
             return ("hours",)
+        if need.act == "ask_order":
+            return (ORDERS_KEY,)
         if need.act == "ask_info":
             # A pergunta frequente: o fato é a resposta aprovada da casa para o trecho (``turn._knowledge``).
             return tuple(knowledge_key(reading["topic"]) for reading in need.readings if reading.get("topic"))
@@ -311,7 +319,8 @@ class TurnState:
             "requested_move_ineligible": False,
             "reply_only_courtesy": False,
             "facts_needed": {key: self.facts[key] for key in keys if key in self.facts} or None,
-            "fact_is_personal": False,
+            "fact_is_personal": need.act == "ask_order",
+            "personal_fact_kind": ORDER_FACT_KIND if need.act == "ask_order" else None,
         }
         base.update(fields)
         return Situation(**base)
