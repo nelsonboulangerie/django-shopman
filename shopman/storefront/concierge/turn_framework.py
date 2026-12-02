@@ -206,6 +206,10 @@ PAYMENT_TEMPLATES = (
     ("present_terms.needs_delivery_time_slot", "CONCIERGE_CLOSE_ASK_SLOT", "{options}", "{delivery_time_slot}"),
     # O "vou verificar" com a equipe (O7): a frase de hoje do WP-05, com o prazo do motor no lugar de ``{when}``.
     ("verify_with_staff.promise", "CONCIERGE_VERIFY_ASKED_LATER", "{when}", "{deadline}"),
+    # A mudança no pedido que o domínio recusou com motivo ("tem um Pix esperando..."): o motivo dele, como o
+    # caminho antigo dizia, no lugar do "não consigo" da limitação aprovada, e a mesma oferta da equipe.
+    ("inform_limitation.change_refused", "CONCIERGE_ENGINE_OFFER_TEAM", "Isso eu não consigo fazer por aqui.",
+     "{refusal}"),
 )
 
 #: As frases de hoje do cancelamento e do acréscimo (O7 (a)), com os espaços do motor no lugar dos de hoje. O "não"

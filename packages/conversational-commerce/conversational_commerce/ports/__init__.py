@@ -8,7 +8,15 @@ from . import channel, clock, commerce_execute, commerce_read, model, outcomes, 
 from .channel import ChannelPort, HandoffRequest, PreparedMessage
 from .clock import ClockPort
 from .commerce_execute import CommerceExecutePort
-from .commerce_read import CartLine, ChangeQuote, CommerceReadPort, ItemSummary, PromiseReading, ReferenceReading
+from .commerce_read import (
+    CartLine,
+    ChangeQuote,
+    ChangeRefusal,
+    CommerceReadPort,
+    ItemSummary,
+    PromiseReading,
+    ReferenceReading,
+)
 from .common import PORT_NAMES, Capabilities, PortError, TrustedContext
 from .guard import EffectGuard, EffectState
 from .model import (
@@ -76,6 +84,7 @@ __all__ = [
     "RecentTurn",
     "ReferenceReading",
     "ChangeQuote",
+    "ChangeRefusal",
     "ScoreRequest",
     "Scores",
     "StaffPort",

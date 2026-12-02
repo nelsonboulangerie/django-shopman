@@ -95,6 +95,7 @@ from conversational_commerce.policy.advisor import adheres_to_declared_need
 from conversational_commerce.ports import (
     AdjudicateRequest,
     Budget,
+    ChangeRefusal,
     HandoffRequest,
     InterpretRequest,
     ModelRequest,
@@ -1040,6 +1041,11 @@ class Engine:
                 continue
             if isinstance(quote, Unknown):
                 state.facts[key] = quote
+                continue
+            if isinstance(quote, ChangeRefusal):
+                # A recusa com o motivo do domínio: a limitação o diz (``inform_limitation.change_refused``).
+                state.facts[key] = Known(value={"refusal": quote.reason}, source="commerce-quote-change",
+                                         observed_at=state.now)
                 continue
             state.change_quotes[need.need_id] = quote
             names = self._item_names(ctx, state, budget, quote.terms)

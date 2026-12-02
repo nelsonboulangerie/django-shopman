@@ -13,13 +13,16 @@ from __future__ import annotations
 
 from conversational_commerce.catalog import evaluate_move
 from conversational_commerce.policy import Proposal
-from conversational_commerce.reply import PartSpec, Template
+from conversational_commerce.reply import PartSpec, SlotSpec, Template
 
-from ..acts import CHANGE_ACTS, CHANNEL_ACTS
+from ..acts import CHANGE_ACTS, CHANNEL_ACTS, ORDER_CHANGE_ACTS
 
 MOVE = "inform_limitation"
 TEMPLATES = (
     Template("inform_limitation.offer_team", "1", MOVE, "I can't do that here. I can hand you to the team."),
+    # A mudança que o domínio recusou com o motivo dele (``ChangeRefusal``): o motivo, e a equipe.
+    Template("inform_limitation.change_refused", "1", MOVE, "{refusal} I can hand you to the team.",
+             {"refusal": SlotSpec(("fact",), "refusal")}),
     # A parte que a sequência de efeitos não tentou (o efeito anterior não teve sucesso): não foi impossível,
     # só fica para depois de acertar o passo anterior (spec 08 §5).
     # O "sim" com uma mudança junto que não se concluiu: o pedido espera a sacola, não foi impossível.
@@ -111,6 +114,23 @@ def reply(state, need):
         refused = refusal_part(state, need)
         if refused is not None:
             return refused  # fora da área, ou não se localiza: o cliente sabe o que fazer
+    refusal = _change_refusal(state, need)
+    if refusal is not None:
+        return refusal
     if need.act == "ask_recommendation" and state.declined_offers:
         return PartSpec(MOVE, "inform_limitation.offers_declined")
     return PartSpec(MOVE, "inform_limitation.offer_team")
+
+
+def _change_refusal(state, need):
+    """O motivo que o domínio deu ao recusar a mudança no pedido (``ChangeRefusal``), quando deu."""
+    from conversational_commerce.contracts import Known
+
+    if need.act not in ORDER_CHANGE_ACTS:
+        return None
+    key = state.change_key(need.need_id)
+    fact = state.facts.get(key)
+    value = getattr(fact, "value", None)
+    if not isinstance(fact, Known) or not hasattr(value, "get") or not value.get("refusal"):
+        return None
+    return PartSpec(MOVE, "inform_limitation.change_refused", {"refusal": ("fact", key)})

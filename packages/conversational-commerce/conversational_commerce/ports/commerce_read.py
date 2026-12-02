@@ -121,6 +121,18 @@ class ChangeQuote:
     previous_total: Money | None = None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeRefusal:
+    """A recusa da mudança com o motivo que o domínio dá ao cliente ("esse pedido tem um Pix esperando...").
+
+    ``reason`` é a frase do sistema de registro, como a resposta publicada de uma pergunta frequente: o motor a
+    diz no lugar da limitação genérica, e oferece a equipe. Quem não tem frase devolve ``Unknown(forbidden)``.
+    """
+
+    action: Identifier
+    reason: str
+
+
 @runtime_checkable
 class CommerceReadPort(Protocol):
     def capabilities(self) -> Capabilities: ...
@@ -193,11 +205,12 @@ class CommerceReadPort(Protocol):
         ...
 
     def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str,
-                     parameters: dict) -> ChangeQuote | Unknown:
+                     parameters: dict) -> ChangeQuote | ChangeRefusal | Unknown:
         """A mudança que o sujeito pede num pedido já feito, cotada: o pedido que o domínio escolhe e os termos
         selados dele depois da mudança. A recusa do domínio é ``Unknown``: ``not_found`` (nenhum pedido do sujeito
         aceita a mudança) ou ``forbidden`` (há o pedido, e a regra da casa não deixa: fora da janela de
-        autoatendimento, ou a alteração não é só acréscimo). Consulta não é reserva: no efeito, o domínio confere
+        autoatendimento, ou a alteração não é só acréscimo). A recusa com a frase do domínio ao cliente é
+        ``ChangeRefusal``: o motor a diz no lugar da limitação genérica. Consulta não é reserva: no efeito, o domínio confere
         de novo. Opcional: quem não declara a operação deixa o motor dizer a limitação."""
         ...
 

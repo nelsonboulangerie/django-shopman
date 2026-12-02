@@ -94,6 +94,8 @@ class Outcome:
     handoff_reason: str = ""
     #: Os fatos da frase do dinheiro do acréscimo feito (``order_edit.money_facts``): o recibo do motor os leva.
     money: dict = field(default_factory=dict)
+    #: O motivo da recusa, só ele (sem o caminho que se oferece): o que o motor diz ao cliente (``order_changes``).
+    reason: str = ""
 
     @property
     def memo(self) -> dict:
@@ -235,12 +237,14 @@ def _refused(order, additions: list[dict], reason: str, *, order_ref: str = "") 
             ref,
             handoff=True,
             handoff_reason=f"Cliente pediu para {what} ao pedido {ref}: {reason}"[:200],
+            reason=reason,
         )
     return Outcome(
         "refused",
         _copy(REFUSED_NEW_COPY_KEY, reason=reason, items=items),
         ref,
         pending={"kind": "confirm_new", "order_ref": ref, "item": items},
+        reason=reason,
     )
 
 

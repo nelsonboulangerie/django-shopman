@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-149",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pode fazer as três, num PR só, porque são os mesmos arquivos da Nice. Empilhe sobre o #3896 se ele ainda não tiver entrado. 1) Acrescentar o mesmo item: some as linhas de mesmo SKU na porta antes da cotação, sem afrouxar o contrato do framework. 2) o que pedi? com sacola aberta: a sacola que a própria conversa montou tem de ser legível no mesmo degrau em que foi montada. 3) Acrescentar com Pix esperando: devolva o motivo que o domínio deu, como o caminho antigo fazia.",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

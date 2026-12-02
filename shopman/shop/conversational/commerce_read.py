@@ -140,13 +140,46 @@ class OrderChange:
     previous_total_q: int | None = None
 
 
+@dataclass(frozen=True)
+class OrderRefusal:
+    """A recusa da mudança com o motivo que o domínio dá ao cliente (vira ``ChangeRefusal`` na porta)."""
+
+    reason: str
+
+
 class OrderChanges(Protocol):
     """A mudança num pedido já feito do sujeito, pela régua da casa. Mora com a superfície que a executa.
 
     ``find`` devolve a mudança, ou o código da recusa: ``not_found`` (nenhum pedido do sujeito aceita a mudança) ou
-    ``forbidden`` (há o pedido, e a regra da casa não deixa)."""
+    ``forbidden`` (há o pedido, e a regra da casa não deixa); ou ``OrderRefusal``, a recusa com o motivo dito ao
+    cliente."""
 
-    def find(self, ctx: TrustedContext, action: str, parameters: dict) -> OrderChange | str: ...
+    def find(self, ctx: TrustedContext, action: str, parameters: dict) -> OrderChange | OrderRefusal | str: ...
+
+
+def _merged_lines(lines) -> list[tuple[str, Decimal, int, int]]:
+    """As linhas do mesmo SKU somadas, na ordem em que aparecem: o termo tem um item por referência.
+
+    "Acrescenta mais 1 croissant" num pedido com croissant traz a linha que já estava e a nova; somadas, o total
+    não muda. O preço unitário é o comum; com preços diferentes (a linha nova pelo preço de agora), é o médio da
+    linha somada, arredondado, e o total da linha é a soma exata.
+    """
+    merged: dict[str, list] = {}
+    for line in lines:
+        sku = str(line["sku"])
+        qty = Decimal(str(line["qty"]))
+        unit_q, total_q = int(line.get("unit_price_q") or 0), int(line.get("line_total_q") or 0)
+        if sku not in merged:
+            merged[sku] = [qty, {unit_q}, total_q]
+        else:
+            merged[sku][0] += qty
+            merged[sku][1].add(unit_q)
+            merged[sku][2] += total_q
+    out = []
+    for sku, (qty, units, total_q) in merged.items():
+        unit_q = next(iter(units)) if len(units) == 1 else (int(round(total_q / qty)) if qty else 0)
+        out.append((sku, qty, unit_q, total_q))
+    return out
 
 
 def order_version(order) -> int:
@@ -449,7 +482,7 @@ class ShopmanCommerceRead:
     def quote_change(self, ctx: TrustedContext, action: str, subject_ref: str, parameters: dict):
         """A mudança num pedido do sujeito, cotada e selada (v2 4.7): o pedido que a casa escolhe e ele como a
         mudança o deixa. A recusa da casa é ``Unknown`` (``not_found``, ``forbidden``); a fonte que falha, também."""
-        from conversational_commerce.ports import CartLine, ChangeQuote
+        from conversational_commerce.ports import CartLine, ChangeQuote, ChangeRefusal
 
         if self.order_changes is None:
             raise PortError("capability_missing", "sem fonte de mudança em pedido")
@@ -460,12 +493,14 @@ class ShopmanCommerceRead:
         except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
             logger.warning("conversational.quote_change: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")
+        if isinstance(found, OrderRefusal):
+            return ChangeRefusal(action=action, reason=found.reason)
         if isinstance(found, str):
             return Unknown(reason="forbidden" if found == "forbidden" else "not_found")
-        items = [{"ref": str(line["sku"]), "quantity": {"value": _text(line["qty"]), "unit": "unit"},
-                  "unit_price": {"amount_minor": int(line.get("unit_price_q") or 0), "currency": CURRENCY},
-                  "line_total": {"amount_minor": int(line.get("line_total_q") or 0), "currency": CURRENCY}}
-                 for line in found.lines]
+        items = [{"ref": sku, "quantity": {"value": _text(qty), "unit": "unit"},
+                  "unit_price": {"amount_minor": unit_q, "currency": CURRENCY},
+                  "line_total": {"amount_minor": total_q, "currency": CURRENCY}}
+                 for sku, qty, unit_q, total_q in _merged_lines(found.lines)]
         lines_total = sum(item["line_total"]["amount_minor"] for item in items)
         adjustments = ([{"code": "order_adjustments", "amount": {"amount_minor": found.total_q - lines_total,
                                                                  "currency": CURRENCY}}]
