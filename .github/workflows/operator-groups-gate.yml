@@ -165,6 +165,11 @@ jobs:
             code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: sistema.gate.test" "http://127.0.0.1:3000$path/health/live")
             echo "$path/health/live => $code"
             test "$code" = "200"
+            # O ícone de cada app é o que o seletor de apps mostra (a baguete da Produção),
+            # buscado na mesma origem, sob o caminho do app.
+            info=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -H "Host: sistema.gate.test" "http://127.0.0.1:3000$path/pwa/pwa-64x64.png")
+            echo "$path/pwa/pwa-64x64.png => $info"
+            case "$info" in "200 image/png"*) ;; *) exit 1 ;; esac
           done
           # Caminho que nenhum app tem: sem raiz no grupo, o 404 é do roteador; com raiz,
           # o pedido é da tela inicial, e o roteador não pode responder por ela.
