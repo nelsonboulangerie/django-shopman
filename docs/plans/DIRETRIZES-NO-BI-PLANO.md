@@ -592,7 +592,7 @@ deles.
 | `ref` | Identificador estável entre versões, a numeração do rascunho (`P-02`, `P-11`, `M-05.4`). Diretriz, veredito, Anaïs e Concierge citam pelo `ref`. |
 | `title_part` | `principle` (Título I) \| `method` (Título II). A jurisprudência mora no `HouseVerdict`. |
 | `kind` | `value` (valor que direciona) e `major_objective` (objetivo maior, de longo prazo), no Princípio · `decision_criterion` (critério de decisão, como os filtros), no Método. |
-| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. O dono as decidiu em 02/12, nas duas partes: P-05 a P-09, P-11 e P-12; M-01, M-04 e M-10; a M-16 depois da reescrita (rascunho, seção 6). |
+| `entrenched` | Pétrea. Muda só por emenda declarada do dono (ato à parte, com motivo escrito); a Anaïs nunca propõe mudá-la e a releitura periódica não a toca. O dono as decidiu em 02/12, nas duas partes: P-00, P-05 a P-09, P-11 e P-12; M-01, M-04, M-10 e M-16 (rascunho, seção 6). |
 | `statement` | O enunciado curto, que se entende sem explicação. |
 | `rationale` | O porquê, em poucas linhas. |
 | `tests`, `failure_modes` | Os testes que a fazem dizer não, e os modos de falha dos dois lados (o simplório e o barroco). |
@@ -1024,7 +1024,7 @@ têm volta. Nenhuma fase muda tabela que já existe.
 | Salgados | Quanto e até quando | Recuperar metade da queda até 30/06/2027 | §4.3 |
 | Yooga | Quem exporta, e quando | O agente, toda segunda, junto com o bom-dia | §10 (F0) |
 | Aprovação | A página de aprovação da Constituição da casa (44 itens) | Aprovadas como estão: P-05 a P-13, M-01 a M-04, M-06, M-09 a M-13, M-15, M-17 a M-20 e as quatro necessidades; P-10 na opção "ambas". Pétreas: P-05 a P-09, P-11, P-12, M-01, M-04, M-10, e a M-16 depois da reescrita. Reescrever: P-01 a P-04, M-05, M-07, M-08, M-14 e M-16, e propor como Omotenashi e Kaizen ficam acima das cláusulas. Jurisprudência confirmada, com J-07 pendente, J-12 em análise e J-14 no Natal de 2027 | rascunho, seção 6 |
-| Aprovação, 2ª rodada | As reescritas | P-00 aprovado como pétrea; P-02, P-03, P-04, M-05 e "semântica importa" na M-12 aprovados; P-01 aprovado com uma mudança: "falta declarar onde a robustez encontra a elegância e a simplicidade, que tal? proponha" | rascunho P-01 e seção 6 |
+| Aprovação, 2ª rodada | As reescritas | P-00 aprovado como pétrea; P-02, P-03, P-04, M-05, M-07 e "semântica importa" na M-12 aprovados; M-16 aprovada e pétrea; P-01 aprovado com uma mudança: "falta declarar onde a robustez encontra a elegância e a simplicidade, que tal? proponha"; M-08 "Agora ficou muito seco" (volta mais falado, com exemplo); M-14 com nome provisório, "Preço por minuto de trabalho e por elasticidade" ("não considero o ideal ainda"; três nomes novos voltam a ele) | rascunho P-01, M-08, M-14 e seção 6 |
 | Virada | A data do horário novo | "Vamos virar oficialmente dia 15 de dezembro (prazo legal é dia 16)": terça, 15/12/2026, sem condição prévia | §4.3.1 |
 
 E a correção do papel da IA (fala 4 do §0), aplicada no §9: a IA analisa e propõe; o B.I.
