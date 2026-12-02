@@ -149,7 +149,7 @@ class TestCustomerStore:
         assert detail.pickup_store.name in body
         assert detail.pickup_store.address in body
         today = detail.promise.day_label == "hoje"
-        availability = "Disponível" if today else "Indisponível"
+        availability = "Disponível" if today else "Não disponível"
         assert f"{availability} hoje na {detail.pickup_store.name}" in body
 
         offers = [
