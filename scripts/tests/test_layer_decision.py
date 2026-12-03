@@ -263,6 +263,7 @@ def test_git_hook_refuses_cherry_picked_code_and_hand_resolved_code_conflict(tmp
     result = _g(work, "commit", "--no-edit")
     _refused(result)
     assert "resolva o conflito no branch do executor" in result.stderr
+    assert "falhar fechado" in result.stderr and "-X ours" in result.stderr
 
 
 def test_git_hook_lets_docs_a_worktree_without_role_merges_of_main_and_docs_rebases_pass(tmp_path):
@@ -287,3 +288,24 @@ def test_git_hook_lets_docs_a_worktree_without_role_merges_of_main_and_docs_reba
     _g(main, "add", "docs/c.md")
     _g(main, "commit", "-qm", "c")
     assert _g(work, "rebase", "main").returncode == 0
+
+
+def test_git_hook_clean_merge_of_main_passes_even_in_a_file_the_branch_already_changed(tmp_path):
+    main, work = _hooked(tmp_path)
+    code = main / "shopman" / "x.py"
+    code.write_text("a = 1\nb = 2\nc = 3\n")
+    _g(main, "commit", "-qam", "três linhas")
+    _g(work, "merge", "-q", "main")  # o branch do Chefe herda a base nova
+    free = tmp_path / "free"
+    _g(main, "worktree", "add", "-q", str(free), "-b", "ex")
+    _g(free, "merge", "-q", "main")
+    (free / "shopman" / "x.py").write_text("a = 10\nb = 2\nc = 3\n")
+    _g(free, "commit", "-qam", "código do executor")
+    _g(work, "reset", "-q", "--hard", "ex")
+    code.write_text("a = 1\nb = 2\nc = 30\n")  # o main mexe em outro trecho do mesmo arquivo
+    (main / "shopman" / "novo.py").write_text("n = 1\n")  # e traz um arquivo de código novo
+    _g(main, "add", ".")
+    _g(main, "commit", "-qm", "main muda")
+    result = _g(work, "merge", "main", "--no-edit")
+    assert result.returncode == 0, result.stderr
+    assert (work / "shopman" / "x.py").read_text() == "a = 10\nb = 2\nc = 30\n"

@@ -170,16 +170,26 @@ def commit_check() -> str | None:
     """Chamado pelo hook ``prepare-commit-msg`` (``scripts/git-hooks/``) da worktree do Chefe.
 
     Quem sabe o que entra no commit é o git, no instante dele: lê o índice verdadeiro, sem ler
-    comando. Num merge só conta o arquivo que difere dos dois pais: trazer o ``main`` passa, o
-    conflito de código resolvido à mão não."""
+    comando. Num merge só conta o arquivo que o merge automático do git não produziria (o conflito
+    de código resolvido à mão); trazer o ``main`` passa, mesmo mexendo no que o branch já mexeu.
+    Sem ``git merge-tree --write-tree`` (git < 2.38), vale a interseção dos dois pais."""
     files = _git("diff", "--cached", "--name-only", "--no-renames")
     merging = bool(_git("rev-parse", "-q", "--verify", "MERGE_HEAD"))
+    fallback = False
     if merging:
-        files = sorted(set(_git("diff", "--cached", "--name-only", "--no-renames", "HEAD"))
-                       & set(_git("diff", "--cached", "--name-only", "--no-renames", "MERGE_HEAD")))
+        auto = _git("merge-tree", "--write-tree", "HEAD", "MERGE_HEAD")  # exit 1 com conflito, e ainda dá a árvore
+        if auto and re.fullmatch(r"[0-9a-f]{40,64}", auto[0]):
+            files = _git("diff", "--cached", "--name-only", "--no-renames", auto[0])
+        else:
+            fallback = True
+            files = sorted(set(_git("diff", "--cached", "--name-only", "--no-renames", "HEAD"))
+                           & set(_git("diff", "--cached", "--name-only", "--no-renames", "MERGE_HEAD")))
     if not (hit := [f for f in files if _is_code_for_chefe(f)]):
         return None
-    where = "resolva o conflito no branch do executor" if merging else "o código é do executor"
+    where = ("resolva o conflito no branch do executor; merge com estratégia ou opção fora do padrão (`-X ours`, "
+             "`-s ...`) pode diferir do automático sem edição à mão, e barrar aí é falhar fechado: refaça o merge "
+             "padrão ou resolva no branch do executor") if merging else "o código é do executor"
+    where += " (sem git merge-tree: regra dos dois pais)" if fallback else ""
     return _chefe_blocked(f"commit com código: {', '.join(hit[:3])}; {where}")
 
 
