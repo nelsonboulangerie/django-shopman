@@ -233,10 +233,10 @@ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys
     chamados = []
     original = revisor.chamar_revisor
 
-    def chamar(nome, copia, texto):
+    def chamar(nome, copia, texto, medidas=None):
         chamados.append(nome)
         if nome == "deepseek":
-            return original(nome, copia, texto)  # sem chave: levanta antes de chamar o dsh
+            return original(nome, copia, texto, medidas)  # sem chave: levanta antes de chamar o dsh
         return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
 
     monkeypatch.setattr(revisor, "chamar_revisor", chamar)
@@ -267,3 +267,66 @@ def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
     for linha in (f"{CHAVE_ARQ}  # chave", f"'{CHAVE_ARQ}'  # chave", f'"{CHAVE_ARQ}"#x'):
         arq.write_text(f"refs:\n  DEEPSEEK_API_KEY: {linha}\n")
         assert revisor.chave_deepseek() == CHAVE_ARQ
+
+
+# ── Modo às cegas (§8): árvore sem .git, nunca publica, saída própria ──
+
+
+@pytest.fixture
+def rodada(tmp_path, monkeypatch):
+    head = _git(revisor.ROOT, "rev-parse", "HEAD")
+    arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+    info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
+    monkeypatch.setattr(revisor, "gh", lambda *a: info)
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "padrao")
+    spec = tmp_path / "spec.md"
+    spec.write_text("spec")
+    vistas = []
+
+    def falso(nome, copia, texto, medidas=None):
+        log = subprocess.run(["git", "log", "-1"], cwd=copia, capture_output=True, text=True)
+        vistas.append({"copia": copia, "tem_git": (copia / ".git").exists(), "log_falhou": log.returncode != 0,
+                       "diff": (copia / ".revisor" / "diff.patch").exists(), "spec": (copia / ".revisor" / "spec.md").exists()})
+        return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
+
+    monkeypatch.setattr(revisor, "chamar_revisor", falso)
+    return tmp_path, spec, vistas, arvore
+
+
+def _args(spec, **extra):
+    return type("A", (), {"pr": 7, "revisor": "opus", "spec": spec, "sem_publicar": False, **extra})
+
+
+def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada):
+    base, spec, vistas, arvore = rodada
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    assert vistas[0]["tem_git"] is False and vistas[0]["log_falhou"] and vistas[0]["diff"] and vistas[0]["spec"]
+    assert not vistas[0]["copia"].exists() and not (base / "padrao").exists()
+    arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
+    meta = json.loads(arquivo.with_suffix(".meta.json").read_text())
+    assert arquivo.exists() and {"pr", "revisor", "segundos", "custo"} <= set(meta)
+    assert meta["pr"] == 7 and meta["revisor"] == "opus" and meta["custo"] is None and meta["cego"] is True
+
+
+def test_cego_sem_saida_e_recusado_e_sem_cego_nada_muda(rodada):
+    base, spec, vistas, arvore = rodada
+    assert revisor.cmd_rodar(_args(spec, cego=True)) == 2 and not vistas
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
+    assert vistas[0]["tem_git"] and not vistas[0]["log_falhou"]
+    assert (base / "padrao" / f"7-{arvore[:12]}.json").exists() and not list((base / "padrao").glob("*.meta.json"))
+
+
+def test_veredito_recusa_o_json_feito_as_cegas(rodada):
+    base, spec, _, arvore = rodada
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    chamadas = []
+    args = type("A", (), {"pr": 7, "arquivo": base / "s" / f"7-{arvore[:12]}-opus.json"})
+    assert revisor.cmd_veredito(args, gh=lambda *a: chamadas.append(a)) == 1 and not chamadas
+
+
+def test_opus_leva_o_custo_do_proprio_cli(cenario):
+    base, copia = cenario
+    (base / "bin" / "claude").write_text("#!/bin/sh\necho '{\"result\":\"{}\",\"total_cost_usd\":0.42}'\n")
+    medidas: dict = {}
+    revisor.chamar_revisor("opus", copia, "pedido", medidas)
+    assert medidas["custo"] == 0.42
