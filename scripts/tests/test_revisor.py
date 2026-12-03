@@ -3,6 +3,7 @@ descartável e a T4. Sem Django: roda com ``-p no:django``."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -150,3 +151,119 @@ def test_veredito_recusa_publicar_arvore_que_nao_e_a_do_head(tmp_path):
     args = type("A", (), {"pr": 7, "arquivo": arquivo})
     assert revisor.cmd_veredito(args, gh=gh_registra) == 1
     assert not any(c[:2] == ("pr", "comment") for c in chamadas)
+
+
+# ── Chave do DeepSeek: do ambiente ou de ~/.dsh/.credentials.yaml, só ao `dsh` ──
+
+CHAVE_ARQ, CHAVE_ENV = "sk-arquivo-" + "1" * 20, "sk-ambiente-" + "2" * 20
+
+
+@pytest.fixture
+def cenario(tmp_path, monkeypatch):
+    """HOME falso com credencial e CLIs falsos que gravam o próprio ambiente fora da cópia."""
+    home = tmp_path / "home"
+    (home / ".dsh").mkdir(parents=True)
+    (home / ".dsh" / ".credentials.yaml").write_text(
+        f"other:\n  X: nope\nrefs:\n  DEEPSEEK_API_KEY: '{CHAVE_ARQ}'\n", encoding="utf-8")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for nome in ("dsh", "codex", "claude"):
+        f = bin_ / nome
+        f.write_text(f"#!/bin/sh\nprintf '%s' \"$DEEPSEEK_API_KEY\" > '{tmp_path}/{nome}.chave'\necho '{{}}'\n")
+        f.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bin_}:" + os.environ["PATH"])
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setattr(revisor, "DSH", str(bin_ / "dsh"))
+    monkeypatch.setattr(revisor, "CODEX", str(bin_ / "codex"))
+    copia = tmp_path / "copia"
+    (copia / ".revisor").mkdir(parents=True)
+    return tmp_path, copia
+
+
+def chave_vista(base: Path, nome: str) -> str:
+    return (base / f"{nome}.chave").read_text()
+
+
+def test_a_chave_do_arquivo_chega_so_ao_dsh(cenario, capsys):
+    base, copia = cenario
+    for nome in ("deepseek", "codex", "opus"):
+        try:
+            revisor.chamar_revisor(nome, copia, "pedido")
+        except revisor.Indisponivel:
+            pass
+    assert chave_vista(base, "dsh") == CHAVE_ARQ
+    assert chave_vista(base, "codex") == "" and chave_vista(base, "claude") == ""
+    saida = capsys.readouterr()
+    assert CHAVE_ARQ not in saida.out + saida.err
+    assert not any(CHAVE_ARQ in f.read_text(errors="ignore") for f in copia.rglob("*") if f.is_file())
+
+
+def test_a_chave_do_ambiente_vence_a_do_arquivo(cenario, monkeypatch):
+    base, copia = cenario
+    monkeypatch.setenv("DEEPSEEK_API_KEY", CHAVE_ENV)
+    revisor.chamar_revisor("deepseek", copia, "pedido")
+    assert chave_vista(base, "dsh") == CHAVE_ENV
+
+
+def test_aspas_duplas_sao_removidas(cenario):
+    (Path.home() / ".dsh" / ".credentials.yaml").write_text(f'refs:\n  DEEPSEEK_API_KEY: "{CHAVE_ARQ}"\n')
+    assert revisor.chave_deepseek() == CHAVE_ARQ
+
+
+def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
+    base, copia = cenario
+    (Path.home() / ".dsh" / ".credentials.yaml").unlink()
+    with pytest.raises(revisor.Indisponivel) as exc:
+        revisor.chamar_revisor("deepseek", copia, "pedido")
+    assert "DEEPSEEK_API_KEY" in str(exc.value) and ".credentials.yaml" in str(exc.value)
+    assert not (base / "dsh.chave").exists()
+
+
+def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys):
+    base, _ = cenario
+    (Path.home() / ".dsh" / ".credentials.yaml").unlink()
+    head = _git(revisor.ROOT, "rev-parse", "HEAD")
+    arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+    info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
+    monkeypatch.setattr(revisor, "gh", lambda *a: info)
+    monkeypatch.setattr(revisor, "SAIDA", base / "saida")
+    spec = base / "spec.md"
+    spec.write_text("spec")
+    chamados = []
+    original = revisor.chamar_revisor
+
+    def chamar(nome, copia, texto):
+        chamados.append(nome)
+        if nome == "deepseek":
+            return original(nome, copia, texto)  # sem chave: levanta antes de chamar o dsh
+        return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
+
+    monkeypatch.setattr(revisor, "chamar_revisor", chamar)
+    args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True})
+    assert revisor.cmd_rodar(args) == 0
+    assert chamados == ["deepseek", "opus"] and not (base / "dsh.chave").exists()
+    assert "caio para a reserva, opus" in capsys.readouterr().err
+
+
+def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
+    base, copia = cenario
+    Path(revisor.DSH).write_text('#!/bin/sh\necho "{\\"eco\\": \\"$DEEPSEEK_API_KEY\\"}"\n')
+    resposta = revisor.chamar_revisor("deepseek", copia, "pedido")
+    assert CHAVE_ARQ not in resposta and "***" in resposta
+
+
+def test_a_chave_no_fim_de_um_stderr_longo_nao_vaza_nem_o_prefixo(cenario):
+    base, copia = cenario
+    cheio = 400 - len(CHAVE_ARQ) // 2  # o corte de 400 cai no meio da chave
+    Path(revisor.DSH).write_text(f'#!/bin/sh\nprintf "%0{cheio}d%s" 0 "$DEEPSEEK_API_KEY" >&2\nexit 1\n')
+    with pytest.raises(revisor.Indisponivel) as exc:
+        revisor.chamar_revisor("deepseek", copia, "pedido")
+    assert CHAVE_ARQ[:8] not in str(exc.value)
+
+
+def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
+    arq = Path.home() / ".dsh" / ".credentials.yaml"
+    for linha in (f"{CHAVE_ARQ}  # chave", f"'{CHAVE_ARQ}'  # chave", f'"{CHAVE_ARQ}"#x'):
+        arq.write_text(f"refs:\n  DEEPSEEK_API_KEY: {linha}\n")
+        assert revisor.chave_deepseek() == CHAVE_ARQ
