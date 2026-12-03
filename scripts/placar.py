@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Placar do esquema Chefe, Revisor e Executor (DEV-2026-165, spec §7).
+
+Só leitura: usa `git` (nunca `gh`) sobre um ref e grava `docs/coordination/placar/AAAA-Wnn.json`.
+Determinístico para o mesmo ref e a mesma data. Semana ISO da data de referência (fecha na segunda).
+
+Medidas deste passo (M2, M3, M6 e M8 entram nos passos I4 a I6 da spec):
+
+- M1 Correções por funcionalidade: PRs mergeados com título `fix` ÷ com título `feat`, na semana ISO
+  da data e na janela de 30 dias que termina nela. PR mergeado = commit de merge no caminho
+  first-parent do ref; título = primeira linha não vazia depois do assunto "Merge pull request #N
+  from ..."; tipo convencional `fix`/`feat`, com ou sem escopo, sem diferenciar caixa. Data do PR =
+  data do committer do merge (`%cs`). Denominador zero = "sem dado".
+- M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/*.md` no ref (cabeçalho JSON entre linhas
+  `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo contra
+  o limite (frente 2, reparo 3, remocao 2). Sem data de fechamento no formato, M4 conta o total
+  `FECHADA` (não só o da semana).
+- M7 Tamanho: soma das linhas dos arquivos rastreados no ref com extensão .py, .ts, .vue ou .js,
+  excluindo: qualquer caminho com `node_modules`, `.nuxt`, `.output`, `dist`, `generated` ou
+  `__generated__` como pasta; lockfiles (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
+  `bun.lockb`, `poetry.lock`, `uv.lock`); minificados (`*.min.*`); gerados (`*.d.ts`,
+  `*.generated.*`). Mostra o total e a quebra por extensão. Também as linhas do `CLAUDE.md` no ref e o
+  número de arquivos `.md` da pasta de memória do agente (`--memoria`); ausente = "sem dado".
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SEM_DADO = "sem dado"
+LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
+EXTENSOES = (".py", ".ts", ".vue", ".js")
+PASTAS_FORA = {"node_modules", ".nuxt", ".output", "dist", "generated", "__generated__"}
+LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "poetry.lock", "uv.lock"}
+MEMORIA_PADRAO = "~/.claude/projects/-Users-pablovalentini-Dev-Claude-django-shopman/memory"
+RE_TIPO = re.compile(r"^\s*(fix|feat)(\([^)]*\))?!?\s*:", re.IGNORECASE)
+RE_MERGE = re.compile(r"^Merge pull request #\d+ from ")
+
+
+def git(repo: Path, *args: str) -> bytes:
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
+    if r.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)}: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout
+
+
+def semana_iso(dia: dt.date) -> str:
+    iso = dia.isocalendar()
+    return f"{iso[0]}-W{iso[1]:02d}"
+
+
+# ── M1 ────────────────────────────────────────────────────────────────────
+
+
+def titulos_de_pr(repo: Path, ref: str) -> list[tuple[dt.date, str]]:
+    """(data, título) de cada PR mergeado no first-parent do ref."""
+    saida = git(repo, "log", "--first-parent", "--merges", "--format=%x1e%cs%x1f%B", ref).decode()
+    prs = []
+    for bloco in saida.split("\x1e"):
+        if not bloco.strip():
+            continue
+        data, _, corpo = bloco.partition("\x1f")
+        linhas = corpo.splitlines()
+        if not linhas or not RE_MERGE.match(linhas[0]):
+            continue
+        titulo = next((ln.strip() for ln in linhas[1:] if ln.strip()), "")
+        prs.append((dt.date.fromisoformat(data.strip()), titulo))
+    return prs
+
+
+def contar(prs: list[tuple[dt.date, str]], ini: dt.date, fim: dt.date) -> dict:
+    fix = feat = 0
+    for dia, titulo in prs:
+        if not (ini <= dia < fim):
+            continue
+        m = RE_TIPO.match(titulo)
+        if m:
+            if m.group(1).lower() == "fix":
+                fix += 1
+            else:
+                feat += 1
+    return {
+        "inicio": ini.isoformat(), "fim_exclusivo": fim.isoformat(),
+        "fix": fix, "feat": feat, "razao": round(fix / feat, 2) if feat else None,
+    }
+
+
+def m1(repo: Path, ref: str, dia: dt.date) -> dict:
+    prs = titulos_de_pr(repo, ref)
+    segunda = dia - dt.timedelta(days=dia.weekday())
+    um_dia = dt.timedelta(days=1)
+    return {
+        "definicao": "PRs mergeados com titulo fix / com titulo feat (first-parent do ref, data do merge)",
+        "semana": contar(prs, segunda, segunda + dt.timedelta(days=7)),
+        "janela_30_dias": contar(prs, dia - dt.timedelta(days=29), dia + um_dia),
+        "linha_de_base_spec": "2,1 correcoes por funcionalidade (por commit, 30 dias, spec secao 0)",
+    }
+
+
+# ── M4 / M5 ───────────────────────────────────────────────────────────────
+
+
+def cabecalho(texto: str) -> dict | None:
+    linhas = texto.splitlines()
+    if not linhas or linhas[0].strip() != "---":
+        return None
+    for i in range(1, len(linhas)):
+        if linhas[i].strip() == "---":
+            try:
+                dado = json.loads("\n".join(linhas[1:i]))
+            except ValueError:
+                return None
+            return dado if isinstance(dado, dict) else None
+    return None
+
+
+def m4_m5(repo: Path, ref: str) -> tuple[dict, dict]:
+    nomes = [
+        n for n in git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
+        if n.startswith("docs/frentes/") and n.endswith(".md") and n.count("/") == 2
+    ]
+    if not nomes:
+        return ({"definicao": "frentes FECHADA em docs/frentes/", "valor": SEM_DADO},
+                {"definicao": "frentes ABERTA por tipo contra o limite", "valor": SEM_DADO, "limites": LIMITES})
+    fechadas = 0
+    abertas: dict[str, int] = {}
+    ilegiveis = 0
+    for nome in sorted(nomes):
+        cab = cabecalho(git(repo, "show", f"{ref}:{nome}").decode(errors="replace"))
+        if cab is None:
+            ilegiveis += 1
+            continue
+        if cab.get("estado") == "FECHADA":
+            fechadas += 1
+        elif cab.get("estado") == "ABERTA":
+            tipo = str(cab.get("tipo", "?"))
+            abertas[tipo] = abertas.get(tipo, 0) + 1
+    por_tipo = {t: {"abertas": abertas.get(t, 0), "limite": lim, "dentro": abertas.get(t, 0) <= lim}
+                for t, lim in LIMITES.items()}
+    for t, n in abertas.items():
+        if t not in LIMITES:
+            por_tipo[t] = {"abertas": n, "limite": None, "dentro": None}
+    return (
+        {"definicao": "frentes FECHADA em docs/frentes/ (total: o formato ainda nao tem data de fechamento)",
+         "valor": fechadas, "arquivos_ilegiveis": ilegiveis},
+        {"definicao": "frentes ABERTA por tipo contra o limite", "valor": por_tipo, "limites": LIMITES,
+         "arquivos_ilegiveis": ilegiveis},
+    )
+
+
+# ── M7 ────────────────────────────────────────────────────────────────────
+
+
+def conta_linhas(dado: bytes) -> int:
+    return dado.count(b"\n") + (1 if dado and not dado.endswith(b"\n") else 0)
+
+
+def entra_no_tamanho(caminho: str) -> bool:
+    partes = caminho.split("/")
+    nome = partes[-1]
+    if not nome.endswith(EXTENSOES) or nome in LOCKFILES:
+        return False
+    if PASTAS_FORA.intersection(partes[:-1]):
+        return False
+    return not (".min." in nome or nome.endswith(".d.ts") or ".generated." in nome)
+
+
+def arquivos_lidos(repo: Path, ref: str, caminhos: list[str]) -> dict[str, int]:
+    """Linhas por caminho, lendo todos os blobs numa chamada só (cat-file --batch)."""
+    entrada = "".join(f"{ref}:{c}\n" for c in caminhos).encode()
+    r = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], input=entrada, capture_output=True,
+                       check=False)
+    if r.returncode != 0:
+        raise SystemExit(f"git cat-file: {r.stderr.decode(errors='replace').strip()}")
+    buf, pos, saida = r.stdout, 0, {}
+    for c in caminhos:
+        fim = buf.index(b"\n", pos)
+        cab = buf[pos:fim].split()
+        pos = fim + 1
+        if len(cab) == 3 and cab[1] == b"blob":
+            tam = int(cab[2])
+            saida[c] = conta_linhas(buf[pos:pos + tam])
+            pos += tam + 1
+        else:
+            saida[c] = 0
+    return saida
+
+
+def m7(repo: Path, ref: str, memoria: Path) -> dict:
+    todos = git(repo, "ls-tree", "-r", "--name-only", "-z", ref).decode().split("\0")
+    caminhos = sorted(c for c in todos if c and entra_no_tamanho(c))
+    linhas = arquivos_lidos(repo, ref, caminhos)
+    por_ext = dict.fromkeys(EXTENSOES, 0)
+    for c, n in linhas.items():
+        por_ext[Path(c).suffix] += n
+    claude_md = git(repo, "show", f"{ref}:CLAUDE.md") if "CLAUDE.md" in todos else None
+    arq_mem = len(list(memoria.glob("*.md"))) if memoria.is_dir() else SEM_DADO
+    return {
+        "definicao": "linhas de .py/.ts/.vue/.js rastreados no ref, sem lockfile, node_modules, gerado "
+                     "(.d.ts, generated, .nuxt, .output, dist) nem minificado",
+        "linhas_versionadas": sum(por_ext.values()),
+        "linhas_por_extensao": por_ext,
+        "arquivos_contados": len(caminhos),
+        "linhas_claude_md": conta_linhas(claude_md) if claude_md is not None else SEM_DADO,
+        "arquivos_de_memoria": arq_mem,
+        "linha_de_base_spec": "1,4 mi linhas, 235 linhas do CLAUDE.md, 675 arquivos de memoria",
+    }
+
+
+# ── tela e execução ───────────────────────────────────────────────────────
+
+
+def _razao(c: dict) -> str:
+    if not c["feat"]:
+        return f"{SEM_DADO} (feat = 0, fix = {c['fix']})"
+    return f"{c['razao']:.2f} ({c['fix']} fix / {c['feat']} feat)".replace(".", ",")
+
+
+def tela(p: dict) -> str:
+    m = p["medidas"]
+    out = [f"Placar {p['semana']}  ref {p['ref']} ({p['sha'][:9]})  data {p['data']}", ""]
+    out.append("M1 Correções por funcionalidade (meta 1,0 em 2 semanas; 0,5 em 6; base 2,1 por commit/30 dias)")
+    out.append(f"   semana {m['M1']['semana']['inicio']}: {_razao(m['M1']['semana'])}")
+    out.append(f"   30 dias: {_razao(m['M1']['janela_30_dias'])}")
+    v = m["M4"]["valor"]
+    out.append(f"M4 Frentes fechadas: {v if v == SEM_DADO else f'{v} (total; sem data de fechamento no formato)'}")
+    v = m["M5"]["valor"]
+    if v == SEM_DADO:
+        out.append(f"M5 Abertas agora: {SEM_DADO}")
+    else:
+        out.append("M5 Abertas agora: " + ", ".join(
+            f"{t} {x['abertas']}/{x['limite']}" if x["limite"] is not None else f"{t} {x['abertas']}"
+            for t, x in v.items()))
+    t = m["M7"]
+    out.append(f"M7 Tamanho: {t['linhas_versionadas']:,} linhas em {t['arquivos_contados']:,} arquivos".replace(",", "."))
+    out.append("   " + ", ".join(f"{e} {n:,}".replace(",", ".") for e, n in t["linhas_por_extensao"].items()))
+    out.append(f"   CLAUDE.md: {t['linhas_claude_md']} linhas; memória: {t['arquivos_de_memoria']} arquivos")
+    return "\n".join(out)
+
+
+def montar(repo: Path, ref: str, dia: dt.date, memoria: Path) -> dict:
+    sha = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
+    fechadas, abertas = m4_m5(repo, ref)
+    return {
+        "ref": ref, "sha": sha, "data": dia.isoformat(), "semana": semana_iso(dia),
+        "medidas": {"M1": m1(repo, ref, dia), "M4": fechadas, "M5": abertas, "M7": m7(repo, ref, memoria)},
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--ref", default="origin/main")
+    ap.add_argument("--data", type=dt.date.fromisoformat, default=None, help="AAAA-MM-DD (padrão: hoje)")
+    ap.add_argument("--sem-gravar", action="store_true")
+    ap.add_argument("--memoria", default=MEMORIA_PADRAO)
+    ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent), help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    repo = Path(a.repo)
+    dia = a.data or dt.date.today()
+    placar = montar(repo, a.ref, dia, Path(a.memoria).expanduser())
+    print(tela(placar))
+    if not a.sem_gravar:
+        destino = repo / "docs" / "coordination" / "placar" / f"{placar['semana']}.json"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps(placar, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        print(f"\nGravado: {destino.relative_to(repo)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
