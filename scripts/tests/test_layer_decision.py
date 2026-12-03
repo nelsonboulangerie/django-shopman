@@ -216,3 +216,24 @@ def test_chefe_git_mv_of_code_out_is_blocked(tmp_path):
     subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
     message = check(_bash(root, 'git commit -m "x"'), root)
     assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_add_of_directory_dot_or_all_flag_and_commit_is_blocked(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)
+    (root / ".claude" / "skills").mkdir(parents=True)
+    (root / ".claude" / "skills" / "SKILL.md").write_text("s\n")
+    for add in ("git add .claude/skills", "git add .", "git add -A"):
+        message = check(_bash(root, f'{add} && git commit -m "x"'), root)
+        assert message and message.startswith(_CHEFE_MSG), add
+
+
+def test_chefe_role_in_root_is_read_even_when_root_sits_inside_another_git_repo(tmp_path):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    _chefe(inner)
+    message = check(_edit(inner, "shopman/x.py"), inner)
+    assert message and message.startswith(_CHEFE_MSG)

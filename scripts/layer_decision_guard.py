@@ -70,16 +70,19 @@ def _added_by_command(command: str, where: Path) -> list[str]:
         return []
     added: list[str] = []
     for match in _ADD.finditer(command):
-        try:
-            tokens = shlex.split(match.group("args"))
-        except ValueError:
+        try:  # quem sabe o que o `git add` poe no stage é o git: pergunta-se a ele, sem interpretar flag nem diretório
+            args = shlex.split(match.group("args"))
+            out = subprocess.run(["git", "-C", str(where), "add", "--dry-run", *args],
+                                 capture_output=True, text=True, timeout=5).stdout
+        except (ValueError, OSError, subprocess.SubprocessError):
             continue
-        for token in (t for t in tokens if not t.startswith("-") and t != "."):
-            path = Path(token) if os.path.isabs(token) else where / token
-            try:
-                added.append(path.resolve().relative_to(Path(top).resolve()).as_posix())
-            except ValueError:
-                continue
+        for line in out.splitlines():
+            found = re.fullmatch(r"(?:add|remove) '(.+)'", line)
+            if found:
+                try:
+                    added.append((where / found.group(1)).resolve().relative_to(Path(top).resolve()).as_posix())
+                except ValueError:
+                    continue
     return added
 
 
@@ -127,16 +130,21 @@ def _is_chefe(root: Path, payload: dict) -> bool:
     session = str(payload.get("session_id") or "")
     if payload.get("agent_id") or not session or "/" in session:
         return False
-    try:  # o papel mora no checkout principal, vale em qualquer worktree
+    homes = [root]  # o papel vale no root e no checkout principal (qualquer worktree)
+    try:
         common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                 capture_output=True, text=True, timeout=5).stdout.strip()
-        main = Path(common).parent if common else root
+        if common:
+            homes.append(Path(common).parent)
     except (OSError, subprocess.SubprocessError):
-        main = root
-    try:
-        return (main / ".claude" / "papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
-    except OSError:
-        return False
+        pass
+    for home in homes:
+        try:
+            if (home / ".claude" / "papeis" / session).read_text(encoding="utf-8").strip() == "chefe":
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _chefe_blocked(what: str) -> str:
