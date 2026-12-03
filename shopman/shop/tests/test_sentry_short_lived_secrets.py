@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 import pytest
 import sentry_sdk
@@ -23,6 +24,26 @@ from shopman.shop.telemetry_redaction import scrub_sentry_event
 OTP = "482913"
 MAGIC = "tok-MAGICO-9f8e7d6c5b4a"
 PIN = "7351"
+
+
+#: O que o evento carrega ao acaso, a cada rodada: ids (event_id, trace_id, span_id), horas, o SHA da release e o
+#: nome da máquina. Medido em 03/12 (run 47006352288): o PIN "7351" caiu dentro do trace_id aleatório
+#: ("…ee7351a4…") com o PIN de verdade "[redacted]", e a trava reprovou sem vazamento.
+_AO_ACASO = frozenset({"event_id", "trace_id", "span_id", "parent_span_id", "timestamp", "start_timestamp",
+                       "release", "server_name"})
+#: Endereço de memória e qualquer id hex longo no repr de uma variável local (``0x7f…``).
+_HEX_LONGO = re.compile(r"[0-9a-fA-F]{12,}")
+
+
+def _sem_o_acaso(valor):
+    """O evento sem o que muda a cada rodada: a busca do segredo só acha o segredo, nunca um id que o contém."""
+    if isinstance(valor, dict):
+        return {chave: _sem_o_acaso(item) for chave, item in valor.items() if chave not in _AO_ACASO}
+    if isinstance(valor, list):
+        return [_sem_o_acaso(item) for item in valor]
+    if isinstance(valor, str):
+        return _HEX_LONGO.sub("<hex>", valor)
+    return valor
 
 
 @pytest.fixture
@@ -71,7 +92,7 @@ def test_erro_no_fluxo_de_otp_nao_leva_o_codigo_ao_sentry(eventos, monkeypatch):
     sentry_sdk.flush(2)
 
     assert eventos, "nenhum evento capturado: o teste não provou nada"
-    texto = json.dumps(eventos, ensure_ascii=False)
+    texto = json.dumps(_sem_o_acaso(eventos), ensure_ascii=False)
     frames = [
         frame
         for evento in eventos
@@ -83,3 +104,15 @@ def test_erro_no_fluxo_de_otp_nao_leva_o_codigo_ao_sentry(eventos, monkeypatch):
     assert MAGIC not in texto, "o token de magic link/ponte chegou ao evento do Sentry"
     assert PIN not in texto, "o PIN chegou ao evento do Sentry"
     assert "insufficient_funds" in texto, "o código de erro do provedor (diagnóstico) foi apagado junto"
+
+
+def test_a_limpeza_do_acaso_nao_esconde_vazamento_de_verdade():
+    """A trava continua pegando o segredo em qualquer campo que não seja id, hora ou máquina; só o hex aleatório sai."""
+    evento = {"contexts": {"trace": {"trace_id": f"89468f96ee{PIN}a48be307"}}, "event_id": f"ab{OTP}cdef",
+              "extra": {"vazou": f"pin={PIN}", "ponteiro": f"<obj at 0x7f{PIN}abcdef12>"},
+              "breadcrumbs": {"values": [{"message": f"code {OTP}"}]}}
+
+    texto = json.dumps(_sem_o_acaso(evento), ensure_ascii=False)
+
+    assert f"pin={PIN}" in texto and f"code {OTP}" in texto
+    assert "89468f96ee" not in texto and "0x7f" + PIN not in texto
