@@ -127,7 +127,9 @@ def _chefe_blocked(what: str) -> str:
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
-    if payload.get("tool_name") == "Bash":  # o commit do Chefe não passa aqui: é do hook do git (``--commit``)
+    if payload.get("tool_name") == "Bash":
+        if _is_chefe(root, payload):
+            return None  # o commit do Chefe é do hook do git (``--commit``); o merge do main que traz código passa
         staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root))
         code = [f for f in staged if _is_code(f)]
         return _blocked(root, payload, f"commit com código ({', '.join(code[:3])})") if code else None

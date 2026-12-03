@@ -173,10 +173,10 @@ def test_chefe_bash_commit_is_the_git_hooks_business_not_the_pretooluse(tmp_path
     import subprocess
 
     root = _repo(tmp_path)
-    _chefe(root)
-    _decided(root)
+    _chefe(root)  # sem decisão de camada: o Chefe não escreve código, então a decisão não se aplica
     subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
     assert check(_bash(root, 'git commit -m "x"'), root) is None
+    assert check(_bash(root, 'git commit -m "x"', "outra"), root) is not None  # sessão sem papel: regra de sempre
 
 
 def test_non_chefe_git_mv_commit_reads_only_the_stage_as_before(tmp_path):
