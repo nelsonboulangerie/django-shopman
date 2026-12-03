@@ -563,7 +563,7 @@ def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fe
 
     assert guard.pr_files(tmp_path, "abc123", run=run) == ["a.py", "docs/b.md"]
     assert [cmd for cmd in calls if cmd[1] == "fetch"] == ([fetch] if fetch else [])
-    assert calls[-1] == ["git", "diff", "--name-only", "abc123", "HEAD"]
+    assert calls[-1] == ["git", "diff", "--name-only", "--no-renames", "abc123", "HEAD"]
 
 
 def _t3(files: list[str], added: dict | None = None, pode: list[str] | None = None, **tarefa) -> list[str]:
@@ -617,6 +617,29 @@ def test_t3_arquivo_gerado_e_binario_nao_contam():
 def test_t3_dentro_do_escopo_e_do_teto_passa_e_sem_numstat_so_confere_escopo():
     assert _t3(["shopman/shop/a.py"], {"shopman/shop/a.py": 10}) == []
     assert _t3(["shopman/shop/a.py"], None) == []
+
+
+def test_t3_mover_arquivo_de_fora_do_escopo_reprova_citando_o_caminho_antigo(tmp_path: Path):
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    (tmp_path / "shopman").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "shopman/x.py").write_text("".join(f"l{i}\n" for i in range(20)))
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    git("mv", "shopman/x.py", "scripts/x.py")
+    git("commit", "-qm", "move")
+
+    files = guard.pr_files(tmp_path, base)
+    assert sorted(files) == ["scripts/x.py", "shopman/x.py"]
+    assert _t3(files, pode=["scripts/*.py"]) == [
+        "T3: shopman/x.py fora do pode_tocar da tarefa 2 de DEV-2026-170"
+    ]
 
 
 def test_t3_pr_added_le_numstat_e_binario_vira_none():

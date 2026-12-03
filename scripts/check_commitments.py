@@ -654,7 +654,7 @@ def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
     if git("cat-file", "-e", f"{base}^{{commit}}", check=False).returncode != 0:
         shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
         git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", base)
-    return [line for line in git("diff", "--name-only", base, "HEAD").stdout.splitlines() if line]
+    return [line for line in git("diff", "--name-only", "--no-renames", base, "HEAD").stdout.splitlines() if line]
 
 
 def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]:
