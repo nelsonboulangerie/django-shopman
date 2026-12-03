@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Achados do cliente fantasma",
+  "description": "Um arquivo por rodada: uma lista de achados (pode ser vazia; a rodada diz o que percorreu).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["papel", "url", "passos", "esperado", "aconteceu", "captura", "gravidade", "principio"],
+    "properties": {
+      "papel": {"type": "string", "minLength": 1},
+      "url": {"type": "string", "minLength": 1},
+      "passos": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+      "esperado": {"type": "string", "minLength": 1},
+      "aconteceu": {"type": "string", "minLength": 1},
+      "captura": {"type": "string", "minLength": 1, "pattern": "(?i)\\.(png|jpe?g|webp)$"},
+      "gravidade": {"enum": ["quebra", "confunde", "detalhe"]},
+      "principio": {"enum": ["", "O1", "O2", "O3", "O4", "O5", "O6"]}
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Cliente fantasma, fase 1 (spec §6; DEV-2026-165)
+
+Uma tarefa agendada do app Claude, nesta máquina (macOS), sobe uma pilha **local e descartável**,
+explora a loja como cliente e grava achados. Não há chave de IA na CI; por isso a volta roda aqui.
+
+## Regras
+
+- **Nunca o alpha, nunca produção.** A pilha só fala com `127.0.0.1`, e `pilha.sh` roda os
+  processos com o ambiente limpo (`env -i`): sem `DATABASE_URL`, sem chave de serviço externo.
+  Pagamento, WhatsApp e mapas são os falsos do harness E2E, os mesmos de `journeys-nightly.yml`.
+- **Nunca dado real.** O seed é o `qa`; telefones e pedidos criados na volta morrem com a pilha.
+- **Nunca corrigir nada.** O fantasma só olha e registra; o Chefe transforma achado em reparo.
+
+## O que há aqui
+
+| Arquivo | Para quê |
+|---|---|
+| `pilha.sh subir\|estado\|descer` | a pilha: cópia do `origin/main`, seed, Django, worker, loja compilada |
+| `papeis.md` | os cinco papéis e a ordem do explorador |
+| `achados.schema.json`, `validar_achados.py` | o formato do que a volta grava e quem o confere |
+
+## A pilha
+
+- Cópia: `git worktree add --detach ~/.shopman-fantasma/wt origin/main`; `npm ci` na loja e
+  `nuxt build` (mesmo build da madrugada); `.venv` do checkout principal
+  (`/Users/pablovalentini/Dev/Claude/django-shopman/.venv`), com a cópia e `packages/*` no
+  `PYTHONPATH`, como o Makefile.
+- Banco: **SQLite** (o settings cai nele sem `DATABASE_URL`), em `~/.shopman-fantasma/wt/db.sqlite3`,
+  portanto morre com a cópia. Não precisa de Postgres.
+- Seed: o da madrugada, `seed --flush --profile qa` com a loja aberta 24 h.
+- Portas: Django `127.0.0.1:8765`, loja `127.0.0.1:3765`; fakes em 8766 (Stripe), 8767 (ManyChat),
+  8768 (mapas). Os PIDs ficam em `~/.shopman-fantasma/pids`, logs em `~/.shopman-fantasma/logs`.
+- O código de entrada por SMS cai em `~/.shopman-fantasma/otp/code` (6 dígitos, o último enviado).
+  Na tela de entrada, tocar em "Prefere receber um código por SMS?". O botão "Simular pagamento"
+  do acompanhamento confirma o Pix de teste.
+- `descer` mata só os PIDs gravados (nunca por nome), remove a cópia (`git worktree remove --force`),
+  o banco e os logs. É idempotente. `subir` falha com a pilha antiga ainda de pé: rode `descer`.
+  Se a subida falhar, ela imprime o fim dos logs e desmonta sozinha.
+
+## Como a tarefa agendada usa isto
+
+1. `scripts/fantasma/pilha.sh subir` (sai com 0 só com as duas portas respondendo).
+2. Escolher UM papel de `papeis.md` e explorar com o Playwright já instalado no repo
+   (`surfaces/storefront-nuxt/node_modules/playwright`, depois do `npm ci` da subida; os navegadores
+   ficam em `~/Library/Caches/ms-playwright`), em script descartável FORA do repositório, em
+   Chromium headless, `baseURL` `http://127.0.0.1:3765`, 375 px (celular, `isMobile`) ou 1366 px.
+3. Gravar `~/.shopman-fantasma/achados/AAAA-MM-DD.json` (lista de achados, vazia se nada errado)
+   e as capturas `.png` ao lado dele, com o caminho relativo em `captura`.
+4. `python3 scripts/fantasma/validar_achados.py ~/.shopman-fantasma/achados/AAAA-MM-DD.json --capturas`
+5. `scripts/fantasma/pilha.sh descer`, sempre, mesmo com erro no meio.
+6. Achado vira `make intake tipo=achado` com o passo a passo e a captura (a cargo do Chefe).
+
+## Tempos medidos (03/12/2026, um Mac, caches quentes)
+
+| Etapa | Tempo |
+|---|---|
+| `subir` inteiro (cópia, `npm ci` ~14 s, `nuxt build` ~31 s, migrate, seed, processos) | 179 s |
+| `descer` | 12 s |
+| Uma volta de um papel | até 10 min |
