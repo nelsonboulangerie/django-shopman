@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Limpeza periódica e segura do disco local (DEV-2026-169).
+
+Lista de PERMITIDOS, não de proibidos: só sai o que se regenera por comando
+(`npm ci`, `uv sync`, `nuxt prepare`, `git worktree add`). Tudo o mais fica.
+
+* `node_modules`, `.nuxt`, `.output`, `.venv` e caches de Python de uma worktree só saem se a
+  worktree está limpa, sem commit fora do remoto, com PR MERGED ou CLOSED, sem sessão viva
+  (processo com a pasta como diretório corrente) e sem modificação há 24 h. Na dúvida, fica.
+  A worktree em si nunca é apagada.
+* Saída antiga em `/private/tmp/claude-*`: só subpastas com mais de 7 dias sem modificação.
+* Caches do usuário (npm, pnpm, pip, uv): só arquivos com mais de 24 h. O `ms-playwright` fica
+  (regenera, mas é lento e a CI local o usa).
+* Git: `git worktree prune` e `git gc --prune=<idade>` no checkout principal.
+* Nunca: link simbólico seguido, memórias, dumps, `.env*`, cofre, `.git`, processo morto.
+
+`make limpeza ensaio=1` só lista. A primeira rodada é sempre ensaio: a de verdade só roda
+depois de existir um `~/.shopman-limpeza/*.ensaio.jsonl`. Cada rodada grava o que saiu em
+`~/.shopman-limpeza/<data>.jsonl`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+HORA = 3600
+IDADE_MIN = 24 * HORA
+IDADE_TMP = 7 * 24 * HORA
+GC_IDADE = "14.days.ago"
+REGENERAVEIS = {
+    "node_modules", ".nuxt", ".output", ".venv",
+    "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache",
+}
+CACHES_USUARIO = (".npm/_cacache", "Library/pnpm/store", "Library/Caches/pip",
+                  ".cache/pip", ".cache/uv", "Library/Caches/uv")
+INTOCAVEL = (".claude/projects", ".shopman-memoria-backup", ".shopman-cofre", ".shopman-limpeza")
+
+
+def _git(args, cwd) -> str | None:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _gh_estados(repo, branch) -> list[str] | None:
+    r = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state"],
+                       cwd=repo, capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    return [p["state"] for p in json.loads(r.stdout or "[]")]
+
+
+def _cwds_vivos() -> list[str]:
+    r = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, text=True)
+    return [ln[1:] for ln in r.stdout.splitlines() if ln.startswith("n")]
+
+
+@dataclass
+class Contexto:
+    casa: Path
+    repo: Path
+    agora: float = field(default_factory=time.time)
+    tmp: Path = Path("/private/tmp")
+    gh: Callable = _gh_estados
+    cwds: Callable = _cwds_vivos
+    git: Callable = _git
+    protegida: Path | None = None  # worktree da própria rodada: nunca sai
+
+
+@dataclass
+class Alvo:
+    caminho: str
+    motivo: str
+    tamanho: int
+    modo: str = "arvore"  # arvore | antigos | git
+
+
+def protegido(caminho: Path, casa: Path, dentro_de_cache: bool = False) -> bool:
+    n, p = caminho.name, str(caminho)
+    if n.startswith(".env") or n.endswith((".dump", ".sql")) or n == ".git":
+        return True
+    if n.endswith(".sqlite3") and not dentro_de_cache:
+        return True
+    return any(p == str(casa / i) or p.startswith(str(casa / i) + os.sep) for i in INTOCAVEL)
+
+
+def percorrer(raiz: Path):
+    """Arquivos da árvore, sem seguir link simbólico."""
+    for d, _dirs, files in os.walk(raiz, followlinks=False):
+        for f in files:
+            yield Path(d, f)
+
+
+def ultima_modificacao(raiz: Path) -> float:
+    try:
+        topo = os.lstat(raiz).st_mtime
+    except OSError:
+        return time.time()
+    for f in percorrer(raiz):
+        try:
+            topo = max(topo, os.lstat(f).st_mtime)
+        except OSError:
+            return time.time()
+    return topo
+
+
+def tamanho(raiz: Path, so_antigos_ate: float | None = None) -> int:
+    total = 0
+    for f in percorrer(raiz):
+        try:
+            st = os.lstat(f)
+        except OSError:
+            continue
+        if so_antigos_ate is None or st.st_mtime < so_antigos_ate:
+            total += st.st_size
+    return total
+
+
+def em_uso(caminho: Path, cwds: list[str]) -> bool:
+    return any(c == str(caminho) or c.startswith(str(caminho) + os.sep) for c in cwds)
+
+
+def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None) -> str | None:
+    """None se pode limpar; senão o motivo de ficar."""
+    if ctx.protegida and wt == ctx.protegida:
+        return "worktree desta rodada"
+    if not branch:
+        return "HEAD solta"
+    if ctx.git(["status", "--porcelain"], wt) != "":
+        return "árvore suja ou ilegível"
+    if ctx.git(["log", "HEAD", "--not", "--remotes", "--oneline"], wt) != "":
+        return "commit fora do remoto"
+    estados = ctx.gh(ctx.repo, branch)
+    if not estados or any(e not in ("MERGED", "CLOSED") for e in estados):
+        return "PR aberto, ausente ou ilegível"
+    if em_uso(wt, ctx.cwds()):
+        return "sessão viva"
+    if ctx.agora - ultima_modificacao(wt) < IDADE_MIN:
+        return "modificada há menos de 24 h"
+    return None
+
+
+def listar_worktrees(ctx: Contexto) -> list[tuple[Path, str | None]]:
+    saida = ctx.git(["worktree", "list", "--porcelain"], ctx.repo) or ""
+    achadas, atual = [], None
+    for ln in saida.splitlines() + [""]:
+        if ln.startswith("worktree "):
+            atual = [Path(ln[9:]), None]
+        elif ln.startswith("branch ") and atual:
+            atual[1] = ln[7:].removeprefix("refs/heads/")
+        elif not ln and atual:
+            achadas.append((atual[0], atual[1]))
+            atual = None
+    return achadas[1:]  # a primeira é o checkout principal: nunca
+
+
+def regeneraveis_em(wt: Path):
+    for d, dirs, _files in os.walk(wt, followlinks=False):
+        for x in dirs:
+            if x in REGENERAVEIS and not os.path.islink(Path(d, x)):
+                yield Path(d, x)
+        dirs[:] = [x for x in dirs if x not in REGENERAVEIS and x != ".git"]
+
+
+def alvos_worktrees(ctx: Contexto, puladas: list[str]) -> list[Alvo]:
+    alvos = []
+    for wt, branch in listar_worktrees(ctx):
+        if not wt.is_dir() or os.path.islink(wt):
+            continue
+        motivo = worktree_liberavel(ctx, wt, branch)
+        if motivo:
+            puladas.append(f"{wt.name}: {motivo}")
+            continue
+        for alvo in regeneraveis_em(wt):
+            alvos.append(Alvo(str(alvo), f"worktree {wt.name} liberável ({alvo.name} se regenera)",
+                              tamanho(alvo)))
+    return alvos
+
+
+def alvos_tmp(ctx: Contexto) -> list[Alvo]:
+    vivos = ctx.cwds()
+    alvos: list[Alvo] = []
+
+    def descer(pasta: Path, nivel: int):
+        for filho in sorted(pasta.iterdir()):
+            if not filho.is_dir() or filho.is_symlink():
+                continue
+            velho = ctx.agora - ultima_modificacao(filho) > IDADE_TMP
+            if velho and not em_uso(filho, vivos):
+                alvos.append(Alvo(str(filho), "saída antiga em /private/tmp (mais de 7 dias)",
+                                  tamanho(filho)))
+            elif nivel < 5:
+                descer(filho, nivel + 1)
+
+    for raiz in sorted(ctx.tmp.glob("claude-*")):
+        if raiz.is_dir() and not raiz.is_symlink():
+            descer(raiz, 1)
+    return alvos
+
+
+def alvos_caches(ctx: Contexto) -> list[Alvo]:
+    alvos, corte = [], ctx.agora - IDADE_MIN
+    for rel in CACHES_USUARIO:
+        raiz = ctx.casa / rel
+        if raiz.is_dir() and not raiz.is_symlink():
+            n = tamanho(raiz, corte)
+            if n:
+                alvos.append(Alvo(str(raiz), "cache do usuário (arquivos com mais de 24 h)", n, "antigos"))
+    return alvos
+
+
+def alvos_git(ctx: Contexto) -> list[Alvo]:
+    return [Alvo(str(ctx.repo), f"git worktree prune e git gc --prune={GC_IDADE}", 0, "git")]
+
+
+def remover_arvore(raiz: Path, casa: Path, so_antes_de: float | None = None, cache: bool = False) -> int:
+    """Apaga arquivos e links (nunca o que um link aponta); preserva o protegido."""
+    liberado = 0
+    for d, dirs, files in os.walk(raiz, topdown=False, followlinks=False):
+        for f in files + [x for x in dirs if os.path.islink(Path(d, x))]:
+            p = Path(d, f)
+            try:
+                st = os.lstat(p)
+                if protegido(p, casa, cache) or (so_antes_de and st.st_mtime >= so_antes_de):
+                    continue
+                os.unlink(p)
+                liberado += st.st_size
+            except OSError:
+                continue
+        for x in dirs:
+            p = Path(d, x)
+            if not os.path.islink(p) and not protegido(p, casa, cache):
+                try:
+                    os.rmdir(p)
+                except OSError:
+                    pass
+    if not so_antes_de:
+        try:
+            os.rmdir(raiz)
+        except OSError:
+            pass
+    return liberado
+
+
+def apagar(ctx: Contexto, alvo: Alvo) -> int:
+    caminho = Path(alvo.caminho)
+    if alvo.modo == "git":
+        ctx.git(["worktree", "prune"], ctx.repo)
+        ctx.git(["gc", f"--prune={GC_IDADE}", "--quiet"], ctx.repo)
+        return 0
+    if os.path.islink(caminho) or protegido(caminho, ctx.casa):
+        return 0
+    if alvo.modo == "antigos":
+        return remover_arvore(caminho, ctx.casa, ctx.agora - IDADE_MIN, cache=True)
+    return remover_arvore(caminho, ctx.casa)
+
+
+def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
+    pasta = ctx.casa / ".shopman-limpeza"
+    if not ensaio and not list(pasta.glob("*.ensaio.jsonl")):
+        saida("Primeira rodada: nenhum ensaio gravado ainda, rodando como ensaio.")
+        ensaio = True
+    puladas: list[str] = []
+    alvos = alvos_worktrees(ctx, puladas) + alvos_tmp(ctx) + alvos_caches(ctx) + alvos_git(ctx)
+    for p in puladas:
+        saida(f"fica   {p}")
+    total, linhas = 0, []
+    for a in alvos:
+        liberado = a.tamanho if ensaio else apagar(ctx, a)
+        total += liberado
+        linhas.append({"caminho": a.caminho, "bytes": liberado, "motivo": a.motivo, "ensaio": ensaio})
+        saida(f"{'sairia' if ensaio else 'saiu  '} {liberado / 1e6:9.1f} MB  {a.caminho}  ({a.motivo})")
+    pasta.mkdir(parents=True, exist_ok=True)
+    nome = datetime.fromtimestamp(ctx.agora).strftime("%Y-%m-%d") + (".ensaio" if ensaio else "")
+    with open(pasta / f"{nome}.jsonl", "a") as fh:
+        fh.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas)
+    saida(f"Total {'que sairia' if ensaio else 'liberado'}: {total / 1e9:.2f} GB ({len(alvos)} itens)")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--ensaio", action="store_true", help="só lista, não apaga")
+    args = ap.parse_args(argv)
+    comum = (_git(["rev-parse", "--path-format=absolute", "--git-common-dir"], ".") or "").strip()
+    if not comum:
+        raise SystemExit("Fora de um repositório git: nada a limpar.")
+    ctx = Contexto(casa=Path.home(), repo=Path(comum).parent, protegida=Path.cwd())
+    return rodar(ctx, args.ensaio)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
