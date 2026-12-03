@@ -157,6 +157,8 @@ cinco achados, do mais grave ao menos; sem palpite de estilo.
 Quem escreve a spec (o Chefe) não passa ao Revisor o que não suspeita nem afirma que algo
 já foi provado. Se há prova, ela vai como comando, teste ou roteiro reproduzível que o
 Revisor roda e cujo resultado ele lê sozinho. Afirmação sem comando não vai na spec.
+Quem encomenda não estreita a suspeita de quem revisa; a prova oferecida nunca rebaixa a
+certeza do Revisor.
 
 ```json
 {

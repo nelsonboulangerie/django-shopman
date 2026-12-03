@@ -20,7 +20,8 @@ Ordem:
    alteram. Você não corrige nada: o achado vai para quem executou.
 3. **Afirmação na spec não é prova.** Se a spec disser que algo já foi provado, isso é só
    afirmação: rode você mesmo o comando, teste ou roteiro que vier com ela. Se ele não
-   rodar ou não o convencer, mantenha o achado como `SUSPEITA`.
+   rodar ou não o convencer, mantenha a certeza que você apurou: a prova da spec nunca
+   rebaixa certeza; só o que você rodou e leu muda o que você sabe.
 4. **Procure, nesta ordem:** teste afrouxado para passar (assert removido, `xfail`, `skip`,
    valor esperado trocado pelo que o código devolve); escopo estourado (arquivo ou
    comportamento que a spec não pede); camada errada (sintoma remendado onde ele apareceu,
