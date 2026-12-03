@@ -18,7 +18,9 @@ Este script:
 2. lista o que venceu, incluindo as decisões legadas de `DECISIONS.md`;
 3. com `--pr-body`, reprova PR novo sem a linha `Compromisso: DEV-...` (ou
    `Compromisso: #2300`). O gate do que ficou de fora é `check_ficou_de_fora.py`;
-   este script não o duplica;
+   este script não o duplica. Com os arquivos do PR (`--pr-base`, na CI), aplica
+   a T2 do esquema Chefe/Revisor/Executor: PR de código cita uma frente ABERTA
+   de `docs/frentes/` e uma `Tarefa: <n>` dela;
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -36,6 +38,11 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from check_frentes import Frente, carregar_frentes  # noqa: E402
+from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_DIR = Path("docs/coordination/commitments")
@@ -89,6 +96,15 @@ NO_DEFERRAL_RE = re.compile(
 # migração fechar (não antes: os PRs de 12/11 ainda estão abertos).
 COMMITMENT_GATE_START = dt.date(2026, 11, 13)
 BOT_LOGINS = {"app/dependabot", "dependabot[bot]"}
+# T2 (DEV-2026-165, passo I2): PR de código criado a partir desta data cita uma frente ABERTA
+# e uma tarefa dela. Os PRs em voo em 03/12 terminam pela regra antiga (passo I0 da spec).
+# Isentos, declarados aqui e em nenhum outro lugar: PR sem arquivo de código (só `docs/`,
+# `*.md`, ledger), o Dependabot (BOT_LOGINS, acima) e a própria implantação.
+FRENTES_GATE_START = dt.date(2026, 12, 4)
+# A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
+# que removerá esta isenção.
+IMPLANTACAO = "DEV-2026-165"
+TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -493,11 +509,13 @@ def check_pr_body(
     created: dt.date | None = None,
     author: str = "",
     known_issues: set[int] | None = None,
+    files: list[str] | None = None,
+    frentes: list[Frente] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
-    A declaração do que ficou de fora é outro gate (`Ficou de fora declarado`);
-    este aqui não a duplica.
+    Com `files` e `frentes`, também a T2 (`check_task`). A declaração do que ficou de
+    fora é outro gate (`Ficou de fora declarado`); este aqui não a duplica.
     """
     errors: list[str] = []
     known = {entry.id for entry in entries}
@@ -513,12 +531,58 @@ def check_pr_body(
         )
         return errors
     value = match.group("value").strip()
-    if value.lower() == "nenhum":
-        return errors
-    refs = REF_RE.findall(value)
-    issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
-    errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
+    refs: list[str] = []
+    if value.lower() != "nenhum":
+        refs = REF_RE.findall(value)
+        issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
+        errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes)
     return errors
+
+
+def check_task(body: str, refs: list[str], *, created: dt.date | None,
+               files: list[str] | None, frentes: list[Frente] | None) -> list[str]:
+    """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
+
+    Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
+    é de código, e a T2 não se aplica.
+    """
+    if (files is None or frentes is None or (created is not None and created < FRENTES_GATE_START)
+            or all(is_doc(path) for path in files) or IMPLANTACAO in refs):
+        return []
+    # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
+    if any(path.startswith("docs/frentes/") for path in files):
+        return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
+    open_ids = {frente.id: frente for frente in frentes if frente.estado == "ABERTA"}
+    cited = [open_ids[ref] for ref in refs if ref in open_ids]
+    if not cited:
+        return [
+            "T2: PR de código sem 'Compromisso:' de uma frente ABERTA em docs/frentes/ "
+            f"(cita: {', '.join(refs) or 'nenhuma'}); quem abre a frente é o Chefe"
+        ]
+    task = TASK_LINE_RE.search(body)
+    if not task:
+        return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
+    number = int(task.group("n"))
+    if not any(frente.tem_tarefa(number) for frente in cited):
+        return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    return []
+
+
+def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
+    """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre a base.
+
+    Busca a base só se ela falta, e raso só em repositório já raso (o checkout da CI): fetch
+    `--depth=1` num repositório completo grava `.git/shallow` e corta o histórico de todas as
+    worktrees (03/12/2026).
+    """
+    def git(*args: str, check: bool = True):
+        return run(["git", *args], cwd=root, check=check, capture_output=True, text=True)
+
+    if git("cat-file", "-e", f"{base}^{{commit}}", check=False).returncode != 0:
+        shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+        git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", base)
+    return [line for line in git("diff", "--name-only", base, "HEAD").stdout.splitlines() if line]
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -811,6 +875,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr-created", help="data de criação do PR (YYYY-MM-DD)")
     parser.add_argument("--author", default="", help="login do autor do PR")
     parser.add_argument(
+        "--pr-base",
+        default=os.environ.get("PR_BASE_SHA", ""),
+        help="SHA da base do PR (default: PR_BASE_SHA); liga a T2 com os arquivos do PR",
+    )
+    parser.add_argument(
         "--known-issues",
         default="",
         help="números de issue abertas com label, separados por vírgula (teste local)",
@@ -921,12 +990,23 @@ def main(argv: list[str] | None = None) -> int:
         created = (
             dt.date.fromisoformat(args.pr_created[:10]) if args.pr_created else None
         )
+        files: list[str] | None = None
+        frentes: list[Frente] | None = None
+        if args.pr_base:
+            try:
+                files = pr_files(root, args.pr_base)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                detail = (getattr(exc, "stderr", "") or str(exc)).strip()
+                errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
+            frentes, _ = carregar_frentes(root)
         errors += check_pr_body(
             body,
             entries,
             created=created,
             author=args.author,
             known_issues=known_issues,
+            files=files,
+            frentes=frentes,
         )
 
     expired = overdue(entries, today)

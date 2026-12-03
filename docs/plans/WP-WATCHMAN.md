@@ -1,7 +1,8 @@
 # WP-WATCHMAN: saúde, autocura e desempenho que se cuidam sozinhos
 
 > Work package para um agente executar (Claude, Codex, DeepSeek). Leia antes o
-> `CLAUDE.md` e `docs/plans/COORDENACAO-GO-LIVE.md` (regras comuns e checklist).
+> `CLAUDE.md`, `docs/plans/COORDENACAO-GO-LIVE.md` (regras comuns) e
+> `docs/reference/checklist-design-do-dono.md`.
 > Aberto pela coordenação em 14/10/2026, a pedido do dono.
 
 ## 1. Por que existe

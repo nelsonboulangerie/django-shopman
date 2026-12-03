@@ -1,27 +1,11 @@
 # Coordenação até o go-live (passagem para qualquer agente)
 
-> Documento vivo. Quem assume a coordenação lê isto inteiro, depois o `CLAUDE.md`,
-> e atualiza a seção "Estado" ao encerrar o turno. Vale para Claude, Codex,
-> DeepSeek ou humano. Atualizado em 23/10/2026.
-
-## 1. O papel
-
-Coordenar o Shopman da Nelson Boulangerie até a virada para produção.
-
-- **Falar com o dono (Pablo) em português, curto, no chat.** Ele não lê documento: a
-  pergunta vai inteira na conversa, com as opções e a recomendação, respondível com
-  "1", "2" ou "sim". Documento é registro entre sessões, nunca canal com ele.
-- **O óbvio não se pergunta.** Se um anfitrião atento faria sem pedir licença, faça e
-  relate em uma linha. Coerência entre canais (o que vale na loja online vale no PDV)
-  é correção de defeito, não decisão. Pergunte só o que muda negócio, lei, dinheiro,
-  escopo, ou contradiz uma decisão dele. Antes de perguntar, procure a decisão em
-  `docs/reference/` e `docs/decisions/`: o que ele já decidiu não se reabre.
-- **Delegar.** Cada frente vai para um agente em worktree próprio (uma frente = um
-  branch = um PR). A coordenadora acompanha até MERGED e não deixa trabalho dormente
-  (seção "A ESTEIRA" do `CLAUDE.md`).
-- **Garantir qualidade.** Todo trabalho visual passa pelo checklist D1 a D12 (seção 3);
-  a coordenadora abre as capturas e audita antes de mostrar ao dono. Copy reprovada
-  volta ao agente; o dono não vê rascunho.
+> O cargo de coordenação agora é o **Chefe**: o papel, a esteira e o estado moram em
+> [`ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`](ESQUEMA-CHEFE-REVISOR-EXECUTOR.md) e no
+> `make estado` (DEV-2026-165, passo I2). Aqui fica o registro: as regras comuns (§2,
+> até o `make brief` do passo I3), as decisões do dono e as frentes preservadas. O
+> checklist de design do dono (D1 a D12) mudou para
+> [`checklist-design-do-dono.md`](../reference/checklist-design-do-dono.md).
 
 ## 2. Regras comuns (cole no começo de todo brief de agente)
 
@@ -49,35 +33,9 @@ Coordenar o Shopman da Nelson Boulangerie até a virada para produção.
 14. Depois do MERGE, apagar `node_modules`, `.nuxt`, `.output` da própria worktree
     (caminho literal).
 
-## 3. Checklist de design do dono (relatar "D1 OK" item a item)
-
-- D1. Cartão de topo `outline`; cartão dentro de cartão `soft` sem borda. Selo sempre `soft`.
-- D2. Cards sem cabeçalho/rodapé destacado salvo necessidade real.
-- D3. Botões só do conjunto mínimo; conteúdo centrado; botão não estica além do necessário.
-- D4. Alinhamento borda a borda dentro do bloco.
-- D5. Peças irmãs de tamanho fixo com a mesma altura (2 linhas reservadas + reticências, ou todas 1 linha).
-- D6. Rótulo: completo, depois curto escrito à mão, depois só ícone (aria + tooltip).
-- D7. Campos não maiores que botões, salvo obrigação.
-- D8. Ação dentro de aviso na cor do aviso; avisos acionáveis e dispensáveis.
-- D9. Um padrão por gesto: ajuste na tela = inline com Aplicar/Cancelar; escolher algo fora = modal; destruir = confirmar + Desfazer.
-- D10. Copy da casa, sem travessão, sem jargão técnico, sem "nota de rodapé do engenheiro", sem repetir o mesmo dado.
-- D11. Tudo Nuxt UI canônico (primitiva > classe copiada).
-- D12. Abrir as próprias capturas e caçar desalinhamento, borda indevida, altura desigual, corte, aperto.
-
-## 4. Como acompanhar a esteira
-
-- `make inflight`: worktrees sujas, branches sem PR, PRs fora da fila, vermelhos.
-- `gh pr list --state open` e a fila:
-  `gh api graphql -f query='{repository(owner:"nelsonboulangerie",name:"django-shopman"){mergeQueue(branch:"main"){entries(first:50){nodes{position state pullRequest{number}}}}}}'`
-- Um PR pode sair da fila em silêncio (conflito ou check do `merge_group`):
-  `isInMergeQueue` no GraphQL diz a verdade; `gh pr view <N> --json mergeable` também.
-- Dê ao agente dono de um PR vermelho uns 15 minutos; se ele já encerrou, lance um agente
-  novo para consertar sem tocar na worktree do original (merge de `origin/main`, nunca
-  rebase de branch publicado, push sem force).
-- O mapa `docs/reference/cenarios-de-pedido.md` é editado por quase todo PR de
-  cenário: o PR que só atualiza o mapa entra por último.
-
 ### Armadilhas medidas em 14/10/2026
+
+> Fica até a triagem do I10.
 
 - **Teste que depende da hora.** Constante de data calculada no import (`TOMORROW =
   date.today()+1`) quebra quando a coleta é antes da meia-noite e o teste depois.
@@ -92,38 +50,6 @@ Coordenar o Shopman da Nelson Boulangerie até a virada para produção.
   (`test_import_boundaries`): passe por um service da própria superfície (#1767).
 - **Escrita no alpha vivo por terminal é barrada** no modo automático. Escrita no vivo
   vai pelo Admin, no Chrome do dono, com a palavra dele.
-
-## 5. Estado em 21/10/2026
-
-- **A lista técnica da antiga seção 10 fechou no `main`.** A reauditoria desta data
-  não encontrou bloqueio de código conhecido para o go-live; os gates restantes são
-  os externos e operacionais da matriz canônica.
-- **Ambiente vivo saudável, mas ainda de ensaio:** `/health/` e `/ready/` em 200;
-  `production-readiness` com 5 OK e 3 FAIL por perfil staging/mock, dinheiro/fiscal
-  sem prova de produção e chaves de corte ausentes. O drift do spec está verde.
-
-- **Laudo de soberania inteiro no `main`:** #1873 a #1889 mergeados (identidade de
-  dispositivo e origem, identificador antigo não autentica, GET sem escrita em todas
-  as superfícies, instância como fonte única, promessa sem cópia, elegibilidade de
-  promoção). O que falta para 100% está na seção 10.
-- **Planos concluídos arquivados** em `docs/plans/completed/` (faxina de 19/10); a
-  árvore viva de `docs/plans/` guarda só frente aberta, referência de go-live e
-  backlog explícito.
-
-Estado de 14/10/2026 (tarde), ainda válido:
-
-- **Fila de merge vazia.** A auditoria dos cenários de pedido
-  (`docs/reference/cenarios-de-pedido.md`) fechou: P0 6/6, P1 15/15, P2 17/17
-  merged (#1716 a #1775). A §10 do mapa lista o que sobrou sem número.
-- **Ligado no alpha desde 14/10:** loja online cobra ao pedir e estorna se recusar;
-  Xepa só no balcão; cliente escolhe a janela de entrega na loja online; PDV com desconto
-  em R$ por unidade e na linha, desconto automático por faixa de cliente (#1766), frete
-  grátis pelo mesmo motor da loja online, cancelar corrida e "Entregador voltou";
-  vitrine do WhatsApp espelha a da loja online; Pix vencido manda um aviso só; nota fora do
-  prazo vira pendência "Nota de estorno para o contador" no Gestor; etapa final da
-  corrida TaOn não atrasa mais.
-- **Vocabulário:** o canal do cliente na internet se chama **loja online**. Não usar
-  "site" como sinônimo em relatório ao dono.
 
 ## 6. Decisões do dono de 14/10/2026 (não reabrir)
 
@@ -296,7 +222,7 @@ grupos de preço da §7.1.
 - **Exportar e importar** (CSV/planilha, pt-BR: vírgula decimal, como o #1670), com prévia
   do que muda e relatório de erro por linha antes de gravar.
 - À altura da suíte: peças do `operator-kit` (OperatorTable, BulkBar, FilterPanel,
-  QuickFilters, RecordNav, ActionBar) e o checklist D1 a D12. O que faltar no kit nasce
+  QuickFilters, RecordNav, ActionBar) e o [checklist D1 a D12](../reference/checklist-design-do-dono.md). O que faltar no kit nasce
   no kit, uma vez, e serve a todos os cadastros.
 
 **Desempenho também é requisito do cadastro:** tabelão com paginação/virtualização no

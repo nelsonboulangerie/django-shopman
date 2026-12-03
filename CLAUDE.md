@@ -58,8 +58,8 @@ Várias sessões trabalham ao mesmo tempo. O checkout principal é chão comum.
 `git worktree list`, `gh pr list`. Trabalho
 de agente externo costuma morar numa worktree sem PR: liste os arquivos dele antes de dividir.
 O checkout principal pode estar muito atrás do `main`: pergunte ao ref, não ao arquivo. Uma
-frente = um branch = um PR; paralelismo é bem-vindo (diga no relatório como dividiu), dois
-trabalhos no mesmo branch não. Confira se o `main` já resolveu. Conflito se resolve no seu branch. PRs da mesma frente que tocam os mesmos arquivos e entrariam em série (Dependabot incluído) se juntam num PR só ou se empilham, com o conflito resolvido na hora; quem coordena acha isso a cada ronda e não pergunta ao dono. Branch na fila recusa push: ajuste é PR
+tarefa = um branch = um PR; paralelismo é bem-vindo (diga no relatório como dividiu), dois
+trabalhos no mesmo branch não. Confira se o `main` já resolveu. Conflito se resolve no seu branch. PRs da mesma frente que tocam os mesmos arquivos e entrariam em série (Dependabot incluído) se juntam num PR só ou se empilham, com o conflito resolvido na hora; o Chefe acha isso a cada ronda e não pergunta ao dono. Branch na fila recusa push: ajuste é PR
 de seguimento. Sessão sugerida (chip) só para o que não tem dono: antes de sugerir ou aceitar,
 confira PR aberto e sessão viva; se já tem dono, não sugira (escreva no PR dele) e dispense o
 chip que duplica; sugestão obsoleta se retira. Retrato/baseline visual só regera
@@ -103,7 +103,7 @@ quem tem o browser da CI, numa sessão só.
 PR cita (se virar issue, cite o número na linha). O relatório final lista os IDs tocados e o
 estado de cada um. A regra de adiamento mora no `## Ficou de fora`; não a repita no corpo. Um arquivo por entrada em `docs/coordination/commitments/` (regras no `README.md`
 dali; nada de índice commitado: `make commitments-index`). Pedido que não virou trabalho também
-é linha. `make commitments` mostra o vencido; o ritual de revisão é da coordenação do turno, e
+é linha. `make commitments` mostra o vencido; o ritual de revisão é do Chefe, e
 item sem ninguém assumindo é `BLOQUEADO`, não `ABERTO`.
 
 ## 5. Mapa
@@ -227,7 +227,7 @@ Lista completa: `docs/reference/commands.md`.
 
 ## 10. Leia antes de mudar
 
-- Quem assume a coordenação lê primeiro: `docs/plans/COORDENACAO-GO-LIVE.md`.
+- Quem assume o cargo de Chefe lê `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md` e roda `make estado`.
 - Chaves de JSONField: `docs/reference/data-schemas.md`.
 - Arquitetura do orquestrador: `docs/guides/lifecycle.md`.
 - Projections: `docs/reference/projection-contracts.md`.

@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Travas do esquema Chefe, Revisor e Executor (DEV-2026-165, passo I2).
+
+Spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`. Reprova, uma linha por violação, código 1:
+frente fora do formato da §3.1 (`docs/frentes/DEV-AAAA-NNN.md`, cabeçalho JSON entre linhas
+`---`, `id` igual ao nome e no ledger, `tipo`, `estado`, `tarefas`); **T1**, abertas acima do
+limite por tipo; **T7**, `CHEFE.md` acima de 80 linhas ou com seção `##` fora das quatro;
+**T8**, `CLAUDE.md` acima de `TETO_CLAUDE_MD`; e arquivo novo em `ROUNDS/` ou `ORDERS/`.
+
+O `TETO_CLAUDE_MD` só desce: baixá-lo é edição consciente num PR, depois de o `CLAUDE.md`
+encolher; subi-lo é o que a T8 proíbe. A T2 (PR de código cita frente ABERTA e tarefa) mora no
+gate de corpo do PR, `check_commitments.py`, e lê as frentes por `carregar_frentes`.
+
+    python3 scripts/check_frentes.py            # todas as travas
+    python3 scripts/check_frentes.py --estado   # só a T7
+    python3 scripts/check_frentes.py --painel   # make estado
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FRENTES_DIR = Path("docs/frentes")
+LEDGER_DIR = Path("docs/coordination/commitments")
+CHEFE = Path("docs/coordination/CHEFE.md")
+CLAUDE_MD = Path("CLAUDE.md")
+TIPOS = ("frente", "reparo", "remocao")
+ESTADOS = ("RASCUNHO", "PRONTA", "ABERTA", "NO_AR", "FECHADA", "CANCELADA")
+LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
+CAMPOS_TAREFA = ("n", "papel", "modelo", "pode_tocar")
+SECOES_CHEFE = ("Fila", "Abertas", "Esperando o dono", "Passagem")
+TETO_CHEFE = 80
+TETO_CLAUDE_MD = 235  # linhas do CLAUDE.md quando a T8 nasceu (03/12/2026); só desce
+# Arquivo encerrado em 03/12/2026: o registro vivo passou a ser a frente e o ledger. A
+# contagem de arquivos (fora o README.md do topo) fica congelada; apagar pode, somar não.
+ARQUIVO_ENCERRADO = {Path("docs/coordination/ROUNDS"): 160, Path("docs/coordination/ORDERS"): 5}
+ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
+SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
+LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Frente:
+    id: str
+    tipo: str
+    estado: str
+    tarefas: tuple[dict, ...] = ()
+
+    def tem_tarefa(self, n: int) -> bool:
+        return any(tarefa.get("n") == n for tarefa in self.tarefas)
+
+
+def cabecalho(texto: str) -> dict:
+    """O objeto JSON entre a primeira linha `---` e a seguinte; ValueError se não houver."""
+    linhas = texto.splitlines()
+    if not linhas or linhas[0].strip() != "---":
+        raise ValueError("não abre com uma linha '---'")
+    fim = next((i for i in range(1, len(linhas)) if linhas[i].strip() == "---"), None)
+    if fim is None:
+        raise ValueError("cabeçalho sem a linha '---' que o fecha")
+    try:
+        dado = json.loads("\n".join(linhas[1:fim]))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"cabeçalho não é JSON ({exc.msg}, linha {exc.lineno + 1})") from exc
+    if not isinstance(dado, dict):
+        raise ValueError("cabeçalho não é um objeto JSON")
+    return dado
+
+
+def _erros_tarefas(tarefas: object, onde: str) -> list[str]:
+    if not isinstance(tarefas, list) or not tarefas:
+        return [f"{onde}: 'tarefas' tem de ser uma lista com ao menos uma tarefa"]
+    erros: list[str] = []
+    vistos: set[int] = set()
+    for i, tarefa in enumerate(tarefas, 1):
+        faltam = [c for c in CAMPOS_TAREFA if c not in tarefa] if isinstance(tarefa, dict) else ["os campos"]
+        if faltam:
+            erros.append(f"{onde}: a tarefa {i} não tem {', '.join(faltam)}")
+            continue
+        n, tocar = tarefa["n"], tarefa["pode_tocar"]
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1 or n in vistos:
+            erros.append(f"{onde}: a tarefa {i} tem 'n' repetido ou que não é inteiro positivo")
+        vistos.add(n if isinstance(n, int) else -1)
+        if not isinstance(tocar, list) or not tocar or not all(isinstance(c, str) for c in tocar):
+            erros.append(f"{onde}: a tarefa {i} tem 'pode_tocar' que não é lista de caminhos")
+    return erros
+
+
+def ler_frente(path: Path, root: Path = ROOT) -> tuple[Frente | None, list[str]]:
+    onde = f"{FRENTES_DIR}/{path.name}"
+    try:
+        dado = cabecalho(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, [f"{onde}: {exc}"]
+    erros: list[str] = []
+    ident, tipo, estado = dado.get("id"), dado.get("tipo"), dado.get("estado")
+    if ident != path.stem:
+        erros.append(f"{onde}: 'id' {ident!r} diferente do nome do arquivo")
+    elif not (root / LEDGER_DIR / f"{ident}.json").exists():
+        erros.append(f"{onde}: {ident} não existe no ledger ({LEDGER_DIR}); registre com make intake")
+    if tipo not in TIPOS:
+        erros.append(f"{onde}: 'tipo' {tipo!r} fora de {', '.join(TIPOS)}")
+    if estado not in ESTADOS:
+        erros.append(f"{onde}: 'estado' {estado!r} fora de {', '.join(ESTADOS)}")
+    erros += _erros_tarefas(dado.get("tarefas"), onde)
+    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"])), [])
+
+
+def carregar_frentes(root: Path = ROOT) -> tuple[list[Frente], list[str]]:
+    pasta = root / FRENTES_DIR
+    frentes: list[Frente] = []
+    erros: list[str] = []
+    for path in sorted(pasta.iterdir()) if pasta.is_dir() else []:
+        if path.name == "README.md" or path.name.startswith("."):
+            continue
+        if path.suffix != ".md" or not ID_RE.match(path.stem):
+            erros.append(f"{FRENTES_DIR}/{path.name}: aqui só entra DEV-AAAA-NNN.md (e o README.md)")
+            continue
+        frente, erros_frente = ler_frente(path, root)
+        erros += erros_frente
+        frentes += [frente] if frente else []
+    return frentes, erros
+
+
+def contar(frentes: list[Frente], tipo: str, estado: str = "ABERTA") -> list[str]:
+    return [f.id for f in frentes if f.tipo == tipo and f.estado == estado]
+
+
+def checar_limites(frentes: list[Frente]) -> list[str]:
+    """T1: o trabalho aberto cabe no limite de cada tipo."""
+    return [
+        f"T1: {len(ids)} '{tipo}' ABERTA, o limite é {LIMITES[tipo]} ({', '.join(ids)}); "
+        "feche uma antes de abrir outra"
+        for tipo in TIPOS
+        if len(ids := contar(frentes, tipo)) > LIMITES[tipo]
+    ]
+
+
+def checar_chefe(root: Path = ROOT) -> list[str]:
+    """T7: o estado do Chefe cabe numa tela e tem só as quatro seções, nesta ordem."""
+    if not (root / CHEFE).exists():
+        return [f"T7: {CHEFE} não existe"]
+    texto = (root / CHEFE).read_text(encoding="utf-8")
+    erros = []
+    if (linhas := len(texto.splitlines())) > TETO_CHEFE:
+        erros.append(f"T7: {CHEFE} tem {linhas} linhas, o teto é {TETO_CHEFE}")
+    if (secoes := tuple(t.strip() for t in SECAO_RE.findall(texto))) != SECOES_CHEFE:
+        erros.append(f"T7: {CHEFE} tem as seções {list(secoes)}; são exatamente {list(SECOES_CHEFE)}, nessa ordem")
+    return erros
+
+
+def checar_claude_md(root: Path = ROOT) -> list[str]:
+    """T8: o CLAUDE.md não cresce."""
+    path = root / CLAUDE_MD
+    linhas = len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
+    if linhas <= TETO_CLAUDE_MD:
+        return []
+    return [f"T8: {CLAUDE_MD} tem {linhas} linhas, o teto é {TETO_CLAUDE_MD}; regra nova vira trava, não linha"]
+
+
+def checar_arquivo_encerrado(root: Path = ROOT) -> list[str]:
+    erros = []
+    for pasta, teto in ARQUIVO_ENCERRADO.items():
+        base = root / pasta
+        arquivos = base.rglob("*") if base.is_dir() else []
+        total = sum(1 for p in arquivos if p.is_file() and p != base / "README.md" and not p.name.startswith("."))
+        if total > teto:
+            erros.append(f"{pasta}/ é arquivo encerrado ({teto} arquivos, agora {total}); "
+                         "o registro vivo é a frente (docs/frentes/) e o ledger")
+    return erros
+
+
+def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
+    if so_estado:
+        return checar_chefe(root)
+    frentes, erros = carregar_frentes(root)
+    return erros + checar_limites(frentes) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
+
+
+def prs_abertos(run=subprocess.run) -> list[str]:
+    cmd = ["gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,title,body"]
+    try:
+        proc = run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ["sem gh"]
+    if proc.returncode != 0:
+        return ["sem gh"]
+    linhas = [
+        f"#{pr['number']} {pr['title']}  [{' · '.join(LINHA_PR_RE.findall(pr.get('body') or '')) or 'sem Compromisso/Tarefa'}]"
+        for pr in sorted(json.loads(proc.stdout or "[]"), key=lambda p: p["number"])
+    ]
+    return linhas or ["nenhum PR aberto"]
+
+
+def painel(root: Path = ROOT, run=subprocess.run) -> str:
+    """make estado: o CHEFE.md e o que se deriva por comando."""
+    path = root / CHEFE
+    partes = [path.read_text(encoding="utf-8").rstrip() if path.exists() else f"({CHEFE} não existe)"]
+    frentes, _ = carregar_frentes(root)
+    partes.append("\n== Frentes por tipo (abertas contra o limite) e estado")
+    for tipo in TIPOS:
+        estados = [f"{e} {n}" for e in ESTADOS if (n := len(contar(frentes, tipo, e)))]
+        partes.append(f"{tipo:8} abertas {len(contar(frentes, tipo))}/{LIMITES[tipo]}  {' · '.join(estados) or 'nenhuma'}")
+    partes += ["\n== Travas (check_frentes.py)", *(checar(root) or ["ok"])]
+    partes += ["\n== PRs abertos", *prs_abertos(run)]
+    return "\n".join(partes) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--estado", action="store_true", help="só a T7 (CHEFE.md)")
+    parser.add_argument("--painel", action="store_true", help="imprime o estado do Chefe (make estado)")
+    args = parser.parse_args(argv)
+    if args.painel:
+        print(painel(args.root), end="")
+        return 0
+    erros = checar(args.root, so_estado=args.estado)
+    for erro in erros:
+        print(erro, file=sys.stderr)
+    if not erros:
+        print("frentes: travas ok")
+    return 1 if erros else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

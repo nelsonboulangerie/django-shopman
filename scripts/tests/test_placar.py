@@ -79,9 +79,11 @@ def test_m4_m5_com_dois_arquivos(repo):
         _escreve(repo, f"docs/frentes/DEV-2026-{i}.md", f"---\n{cab}\n---\ncorpo\n")
     frente(170, "frente", "ABERTA")
     frente(171, "reparo", "FECHADA")
+    _escreve(repo, "docs/frentes/README.md", "# Frentes\n")
     _commit_tudo(repo, "docs/frentes")
     m4, m5 = p.m4_m5(repo, "main")
     assert m4["valor"] == 1
+    assert m4["arquivos_ilegiveis"] == 0  # o README.md não é frente
     assert m5["valor"]["frente"] == {"abertas": 1, "limite": 2, "dentro": True}
     assert m5["valor"]["reparo"]["abertas"] == 0
     assert m5["valor"]["remocao"]["limite"] == 2

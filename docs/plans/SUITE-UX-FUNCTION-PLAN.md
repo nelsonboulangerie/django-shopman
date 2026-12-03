@@ -712,7 +712,7 @@ dados e a fronteira loja × nuvem.
 **Vocação** (ajuste do dono): sai da aba Geral e entra na aba **"Preço e config"** do painel do
 produto, junto da configuração de venda; o aviso "produto novo sem vocação" continua discreto na lista.
 
-**Onda 1** (uma frente = um branch = um PR; registradas no `docs/coordination/BOARD.md`):
+**Onda 1** (uma frente = um branch = um PR; registradas no BOARD, aposentado em 03/12/2026):
 
 | id | frente | por quê agora |
 |---|---|---|

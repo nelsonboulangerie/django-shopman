@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -490,3 +491,80 @@ def test_offline_nao_chama_gh(tmp_path: Path):
         return _Done()
 
     assert guard.inflight_ids(tmp_path, offline=True, run=run) == set()
+
+
+# ── T2: PR de código cita frente ABERTA e tarefa (DEV-2026-165, I2) ────
+
+T2_DAY = guard.FRENTES_GATE_START
+CODE = ["shopman/shop/services/coupons.py", "docs/x.md"]
+
+
+def _t2(body: str, files: list[str] | None = CODE, estado: str = "ABERTA", **kwargs) -> list[str]:
+    frente = guard.Frente(
+        "DEV-2026-170", "reparo", estado,
+        ({"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a.py"]},),
+    )
+    entries = [_entry(_row(id="DEV-2026-170")), _entry(_row(id="DEV-2026-165"))]
+    kwargs.setdefault("created", T2_DAY)
+    return guard.check_pr_body(body, entries, files=files, frentes=[frente], **kwargs)
+
+
+def test_t2_pr_de_codigo_com_frente_aberta_e_tarefa_passa():
+    assert _t2("Compromisso: DEV-2026-170\nTarefa: 2\n") == []
+
+
+def test_t2_pr_de_codigo_sem_tarefa_reprova():
+    assert _t2("Compromisso: DEV-2026-170\n") == [
+        "T2: PR de código sem a linha 'Tarefa: <n>' da frente DEV-2026-170"
+    ]
+    assert _t2("Compromisso: DEV-2026-170\nTarefa: 3\n") == [
+        "T2: a tarefa 3 não existe em DEV-2026-170"
+    ]
+
+
+def test_t2_pr_de_codigo_citando_frente_nao_aberta_reprova():
+    errors = _t2("Compromisso: DEV-2026-170\nTarefa: 2\n", estado="PRONTA")
+    assert len(errors) == 1 and "sem 'Compromisso:' de uma frente ABERTA" in errors[0]
+    assert len(_t2("Compromisso: nenhum\n")) == 1
+
+
+def test_t2_isentos_passam():
+    assert _t2("Compromisso: DEV-2026-170\n", files=["docs/frentes/README.md", "CLAUDE.md"]) == []
+    assert _t2("bump\n", author="app/dependabot") == []
+    assert _t2("Compromisso: DEV-2026-165\n") == []
+    assert _t2("Compromisso: DEV-2026-170\n", created=T2_DAY - dt.timedelta(days=1)) == []
+    assert _t2("Compromisso: DEV-2026-170\n", files=None) == []  # fora da CI, sem a lista
+
+
+def test_t2_pr_de_codigo_que_mexe_em_frente_reprova():
+    assert _t2("Compromisso: DEV-2026-170\nTarefa: 2\n", files=[*CODE, "docs/frentes/DEV-2026-170.md"]) == [
+        "T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"
+    ]
+    assert _t2("Compromisso: DEV-2026-170\n", files=["docs/frentes/DEV-2026-170.md"]) == []
+
+
+@pytest.mark.parametrize(
+    ("present", "shallow", "fetch"),
+    [
+        (True, "false", None),  # a base já está no repositório: nenhum fetch
+        (False, "true", ["git", "fetch", "--no-tags", "--depth=1", "origin", "abc123"]),  # CI
+        (False, "false", ["git", "fetch", "--no-tags", "origin", "abc123"]),  # nunca raseia
+    ],
+)
+def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fetch):
+    calls: list[list[str]] = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        rc = 1 if cmd[1] == "cat-file" and not present else 0
+        out = shallow if cmd[1] == "rev-parse" else "a.py\ndocs/b.md\n"
+        return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr="")
+
+    assert guard.pr_files(tmp_path, "abc123", run=run) == ["a.py", "docs/b.md"]
+    assert [cmd for cmd in calls if cmd[1] == "fetch"] == ([fetch] if fetch else [])
+    assert calls[-1] == ["git", "diff", "--name-only", "abc123", "HEAD"]
+
+
+def test_t2_a_ci_passa_a_base_do_pr():
+    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/runtime-gate.yml").read_text()
+    assert "PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}" in workflow
