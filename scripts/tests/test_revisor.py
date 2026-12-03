@@ -225,3 +225,18 @@ def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
     Path(revisor.DSH).write_text('#!/bin/sh\necho "{\\"eco\\": \\"$DEEPSEEK_API_KEY\\"}"\n')
     resposta = revisor.chamar_revisor("deepseek", copia, "pedido")
     assert CHAVE_ARQ not in resposta and "***" in resposta
+
+
+def test_a_chave_no_fim_de_um_stderr_longo_nao_vaza_nem_o_prefixo(cenario):
+    base, copia = cenario
+    Path(revisor.DSH).write_text('#!/bin/sh\nprintf "%0366d%s" 0 "$DEEPSEEK_API_KEY" >&2\nexit 1\n')
+    with pytest.raises(revisor.Indisponivel) as exc:
+        revisor.chamar_revisor("deepseek", copia, "pedido")
+    assert CHAVE_ARQ[:8] not in str(exc.value)
+
+
+def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
+    arq = Path.home() / ".dsh" / ".credentials.yaml"
+    for linha in (f"{CHAVE_ARQ}  # chave", f"'{CHAVE_ARQ}'  # chave", f'"{CHAVE_ARQ}"#x'):
+        arq.write_text(f"refs:\n  DEEPSEEK_API_KEY: {linha}\n")
+        assert revisor.chave_deepseek() == CHAVE_ARQ

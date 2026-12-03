@@ -199,7 +199,9 @@ def chave_deepseek() -> str | None:
             if not linha[0].isspace():
                 em_refs = linha.split("#")[0].strip() == "refs:"
             elif em_refs and (m := re.match(r"\s+DEEPSEEK_API_KEY:\s*(.*?)\s*$", linha)):
-                return m.group(1).strip("'\"") or None
+                bruto = m.group(1)
+                entre_aspas = re.match(r"(['\"])(.*?)\1", bruto)  # com aspas, o valor é o de dentro
+                return (entre_aspas.group(2) if entre_aspas else re.split(r"\s+#", bruto)[0].strip()) or None
     return None
 
 
@@ -229,8 +231,9 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
-        detalhe = (proc.stderr or proc.stdout).strip()[:400]
-        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {detalhe.replace(chave, '***') if chave else detalhe}")
+        detalhe = (proc.stderr or proc.stdout).strip()
+        detalhe = (detalhe.replace(chave, "***") if chave else detalhe)[:400]  # apaga antes de cortar
+        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {detalhe}")
     if revisor == "codex":
         return saida.read_text(encoding="utf-8") if saida.exists() else proc.stdout
     if revisor == "opus":
