@@ -169,6 +169,17 @@ def test_chefe_role_is_read_from_the_main_checkout_in_any_worktree(tmp_path):
     assert message and message.startswith(_CHEFE_MSG)
 
 
+def test_chefe_role_in_root_is_read_even_when_root_sits_inside_another_git_repo(tmp_path):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    _chefe(inner)
+    message = check(_edit(inner, "shopman/x.py"), inner)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
 def test_chefe_bash_commit_is_the_git_hooks_business_not_the_pretooluse(tmp_path):
     import subprocess
 
