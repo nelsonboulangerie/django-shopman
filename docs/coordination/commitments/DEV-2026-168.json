@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-168",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Se algum recurso como Jev, Deepseek ou Codex travar, por exemplo, por falta de saldo OU problema na chave de API, etc... Temos mecanismo para alertar corretamente?",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "depois que o modo às cegas do revisor (preparo do I7) entrar: mesmo arquivo scripts/revisor.py",
+  "estado": "ABERTO",
+  "prova": "-"
+}
