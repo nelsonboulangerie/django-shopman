@@ -1,0 +1,14 @@
+{
+  "teste": "§8 do ESQUEMA-CHEFE-REVISOR-EXECUTOR, às cegas (scripts/revisor.py --cego)",
+  "data": "2026-12-03",
+  "amostra": {"com_defeito": 20, "controle": 10, "gabarito": "fora do repositório (pasta de notas do Chefe)"},
+  "leitura": "achados embaralhados e sem o nome do revisor; um juiz casou cada achado com o defeito do gabarito, outro conferiu no código os achados dos controles",
+  "revisores": {
+    "deepseek": {"defeito_apontado": 7, "apontado_como_importante_confirmado": 7, "controle_reprovado": 6, "controle_reprovado_so_por_alarme_falso": 0, "segundos_medio": 848, "custo_usd_por_revisao": 0.08},
+    "codex":    {"defeito_apontado": 4, "apontado_como_importante_confirmado": 4, "controle_reprovado": 6, "controle_reprovado_so_por_alarme_falso": 0, "segundos_medio": 242, "custo_usd_por_revisao": null},
+    "opus":     {"defeito_apontado": 2, "apontado_como_importante_confirmado": 1, "controle_reprovado": 0, "controle_reprovado_so_por_alarme_falso": 0, "segundos_medio": 359, "custo_usd_por_revisao": 3.09}
+  },
+  "uniao_deepseek_codex": 8,
+  "controles": "os 10 controles não eram limpos: 19 achados REAIS confirmados no código, 18 ainda no main (viram reparo)",
+  "decisao": {"revisor": "deepseek", "reserva": "codex", "opus": "sai da reserva", "area_de_risco": "deepseek e codex"}
+}

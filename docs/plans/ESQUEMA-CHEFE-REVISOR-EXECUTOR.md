@@ -291,8 +291,14 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
 - **Regra de escolha.** Passa o corte quem reprova no máximo 2 dos 10 controles. Entre os
   que passam, vale a preferência do dono; se um candidato de preferência menor acertar mais
   defeitos, o Chefe leva os números ao dono e ele decide. Preferência não dispensa prova:
-  quem não passa o corte não revisa. Opus fica de reserva para quando o escolhido estiver
-  fora. Se dois acertam defeitos diferentes, os dois revisam área de risco.
+  quem não passa o corte não revisa. A reserva é o segundo colocado que passou o corte. Se dois acertam defeitos diferentes, os dois revisam área de risco.
+- **Resultado (03/12, `docs/coordination/placar/revisores-2026-12.json`).** Defeito conhecido
+  apontado: DeepSeek 7 de 20, Codex 4, Opus 2; os três com zero alarme falso (todo controle
+  reprovado tinha defeito real, confirmado no código). Revisor: DeepSeek; reserva: Codex; o Opus
+  sai da reserva. DeepSeek fora e Codex fora: PR de código de risco espera, nunca entra com
+  aprovação mais fraca. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
+  revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
+  (T3) e o fantasma (§6); o revisor é mais uma.
 - **Canário, toda semana.** O Chefe passa ao revisor em uso um diff da amostra pela mesma
   entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
 
