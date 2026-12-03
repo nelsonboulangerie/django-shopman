@@ -570,12 +570,19 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
 
 
 def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
-    """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre a base."""
-    run(["git", "fetch", "--no-tags", "--depth=1", "origin", base], cwd=root,
-        check=True, capture_output=True, text=True)
-    out = run(["git", "diff", "--name-only", base, "HEAD"], cwd=root,
-              check=True, capture_output=True, text=True).stdout
-    return [line for line in out.splitlines() if line]
+    """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre a base.
+
+    Busca a base só se ela falta, e raso só em repositório já raso (o checkout da CI): fetch
+    `--depth=1` num repositório completo grava `.git/shallow` e corta o histórico de todas as
+    worktrees (03/12/2026).
+    """
+    def git(*args: str, check: bool = True):
+        return run(["git", *args], cwd=root, check=check, capture_output=True, text=True)
+
+    if git("cat-file", "-e", f"{base}^{{commit}}", check=False).returncode != 0:
+        shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+        git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", base)
+    return [line for line in git("diff", "--name-only", base, "HEAD").stdout.splitlines() if line]
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────

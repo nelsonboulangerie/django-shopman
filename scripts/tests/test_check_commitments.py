@@ -543,14 +543,25 @@ def test_t2_pr_de_codigo_que_mexe_em_frente_reprova():
     assert _t2("Compromisso: DEV-2026-170\n", files=["docs/frentes/DEV-2026-170.md"]) == []
 
 
-def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("present", "shallow", "fetch"),
+    [
+        (True, "false", None),  # a base já está no repositório: nenhum fetch
+        (False, "true", ["git", "fetch", "--no-tags", "--depth=1", "origin", "abc123"]),  # CI
+        (False, "false", ["git", "fetch", "--no-tags", "origin", "abc123"]),  # nunca raseia
+    ],
+)
+def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fetch):
     calls: list[list[str]] = []
 
     def run(cmd, **kwargs):
         calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout="a.py\ndocs/b.md\n", stderr="")
+        rc = 1 if cmd[1] == "cat-file" and not present else 0
+        out = shallow if cmd[1] == "rev-parse" else "a.py\ndocs/b.md\n"
+        return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr="")
 
     assert guard.pr_files(tmp_path, "abc123", run=run) == ["a.py", "docs/b.md"]
+    assert [cmd for cmd in calls if cmd[1] == "fetch"] == ([fetch] if fetch else [])
     assert calls[-1] == ["git", "diff", "--name-only", "abc123", "HEAD"]
 
 
