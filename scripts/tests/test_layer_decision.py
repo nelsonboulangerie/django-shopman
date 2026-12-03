@@ -114,3 +114,158 @@ def test_commit_through_cd_or_dash_c_reads_that_repository(tmp_path):
     elsewhere = tmp_path
     assert check(_bash(elsewhere, f'cd {root} && git commit -m "x"'), root) is not None
     assert check(_bash(elsewhere, f'git -C {root} commit -m "x"'), root) is not None
+
+
+def _chefe(root: Path, session: str = "s1") -> None:
+    note = root / ".claude" / "papeis" / session
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("chefe\n", encoding="utf-8")
+
+
+def _decided(root: Path, session: str = "s1") -> None:
+    note = root / ".claude" / "layer-decisions" / f"{session}.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(GOOD, encoding="utf-8")
+
+
+def test_chefe_does_not_edit_code_even_with_a_layer_decision(tmp_path):
+    _chefe(tmp_path)
+    _decided(tmp_path)
+    for path in ("shopman/x.py", ".claude/skills/x/SKILL.md", ".claude/settings.json"):
+        message = check(_edit(tmp_path, path), tmp_path)
+        assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
+
+
+def test_chefe_does_not_commit_code(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    _chefe(root)
+    _decided(root)
+    subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
+    message = check(_bash(root, 'git commit -m "x"'), root)
+    assert message and "o Chefe não edita código" in message
+
+
+def test_chefe_may_edit_docs_and_a_subagent_of_the_chefe_may_edit_code(tmp_path):
+    _chefe(tmp_path)
+    _decided(tmp_path)
+    assert check(_edit(tmp_path, "docs/x.md"), tmp_path) is None
+    assert check({**_edit(tmp_path, "shopman/x.py"), "agent_id": "a1"}, tmp_path) is None
+
+
+def test_other_role_or_no_role_behaves_as_before(tmp_path):
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is not None  # sem decisão: barra pela decisão
+    _decided(tmp_path)
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+    _chefe(tmp_path, "s2")  # o papel é da sessão s2; s1 segue livre
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+    (tmp_path / ".claude" / "papeis" / "s1").write_text("executor\n", encoding="utf-8")
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+
+
+def test_chefe_commit_through_quoted_paths_and_edit_with_other_case_are_blocked(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path / "repo")
+    _chefe(root)
+    subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
+    for command in (f'git -C "{root}" commit -m "x"', f"cd '{root}' && git commit -m x"):
+        message = check(_bash(tmp_path, command), root)
+        assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
+    message = check(_edit(root, ".CLAUDE/skills/x/SKILL.md"), root)
+    assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
+
+
+_CHEFE_MSG = "o Chefe não edita código: distribua por `make brief`"
+
+
+def test_chefe_edit_inside_a_worktree_path_counts_as_the_path_in_the_worktree(tmp_path):
+    _chefe(tmp_path)
+    message = check(_edit(tmp_path, ".claude/worktrees/w1/shopman/x.py"), tmp_path)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_role_is_read_from_the_main_checkout_in_any_worktree(tmp_path):
+    import subprocess
+
+    main = _repo(tmp_path / "main")
+    subprocess.run(["git", "-C", str(main), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i", "--allow-empty"], check=True)
+    work = tmp_path / "work"
+    subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", str(work)], check=True)
+    _chefe(main)  # o papel só existe no checkout principal
+    message = check(_edit(work, "shopman/x.py"), work)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_add_and_commit_in_one_command_is_blocked(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)
+    message = check(_bash(root, 'git add shopman/x.py && git commit -m "x"'), root)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_git_mv_of_code_out_is_blocked(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    _chefe(root)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    message = check(_bash(root, 'git commit -m "x"'), root)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_add_of_directory_dot_or_all_flag_and_commit_is_blocked(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)
+    (root / ".claude" / "skills").mkdir(parents=True)
+    (root / ".claude" / "skills" / "SKILL.md").write_text("s\n")
+    for add in ("git add .claude/skills", "git add .", "git add -A"):
+        message = check(_bash(root, f'{add} && git commit -m "x"'), root)
+        assert message and message.startswith(_CHEFE_MSG), add
+
+
+def test_chefe_role_in_root_is_read_even_when_root_sits_inside_another_git_repo(tmp_path):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    _chefe(inner)
+    message = check(_edit(inner, "shopman/x.py"), inner)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_commit_is_blocked_by_any_code_in_the_tree_whatever_the_command_says(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    _chefe(root)
+    for command in ('git add "$PWD/shopman/x.py" && git commit -m x', "git commit -m x  # nada a ver"):
+        message = check(_bash(root, command), root)
+        assert message and message.startswith(_CHEFE_MSG), command
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root) is None  # árvore limpa
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root).startswith(_CHEFE_MSG)
+
+
+def test_chefe_git_mv_and_commit_in_one_line_is_blocked_when_the_tree_has_code(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)
+    (root / "shopman" / "y.py").write_text("y = 1\n")
+    message = check(_bash(root, 'git mv shopman/x.py docs/x.py && git commit -m "x"'), root)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_non_chefe_git_mv_commit_reads_only_the_stage_as_before(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root) is None  # o rename conta como docs, como no main
