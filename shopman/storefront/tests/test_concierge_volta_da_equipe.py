@@ -110,6 +110,8 @@ def test_n19_o_que_o_cliente_escreveu_para_a_equipe_nao_e_executado_na_volta(mon
     assert _turns(conversation) == 0, "nenhum turno agendado para o comando de antes da volta"
     assert service.unanswered_inbound(conversation, binding) == []
     assert adapter_class().sent == sent_before, "a Nice não responde o que a equipe já respondeu"
+    # A varredura de reentrada sabe da volta: a última fala do ManyChat é do Live Chat, não perdida.
+    assert conversation.flags["inbound_sweep"]["returned_at"]
 
     # A fala nova, depois da volta, é da Nice: o turno lê só ela.
     seen = []

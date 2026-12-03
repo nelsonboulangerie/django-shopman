@@ -13,6 +13,11 @@ Limites (coordenação, 21/11/2026):
 - só entrada dentro da janela de 24 horas do WhatsApp (fora dela não há o que responder);
 - no máximo ``MAX_PER_ROUND`` contatos por rodada, os conferidos há mais tempo primeiro,
   para não martelar a API do ManyChat;
+- só o que **continua** faltando na rodada seguinte: o ManyChat guarda a fala antes de chamar o
+  webhook, e a rodada que cai no meio reingeria uma fala a caminho, com a desculpa da demora sem
+  demora nenhuma (teste do dono, 02/12/2026);
+- nunca o que o cliente disse à equipe: depois da devolução (``returned_at``), a última fala do
+  ManyChat é do Live Chat, que a equipe leu e respondeu (N19);
 - **idempotente**: a chave (contato, hora, texto) fica na conversa, e nada é reingerido se
   já houver uma entrada com o mesmo texto desde aquela hora. Não responde duas vezes.
 
@@ -188,7 +193,26 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
             if already:
                 counts["skipped"] += 1
                 continue
-            event = _event(binding, text, written_at, assurance=assurance)
+            state = (conversation.flags or {}).get(FLAG_KEY) or {}
+            returned = _parse(state.get("returned_at"))
+            if returned is not None and written_at <= returned:
+                # A conversa voltou da equipe depois da nossa última entrada: a fala que o ManyChat guarda foi
+                # dita à equipe no Live Chat, que leu e respondeu (N19). A primeira rodada depois da devolução
+                # a anota como do episódio da equipe; nunca a reingere como perdida.
+                team_text = state.get("team_text") if state.get("team_round") == state.get("returned_at") else None
+                if team_text is None:
+                    team_text = text
+                    _mark(conversation, team_round=state.get("returned_at"), team_text=text)
+                if text == team_text:
+                    counts["skipped"] += 1
+                    continue
+            if state.get("pending_key") != key:
+                # A fala pode estar a caminho pelo webhook (o ManyChat a guarda antes de nos chamar): só a que
+                # continua faltando na rodada seguinte se perdeu. Senão a casa pede desculpa da demora sem demora.
+                _mark(conversation, pending_key=key)
+                counts["skipped"] += 1
+                continue
+            event =_event(binding, text, written_at, assurance=assurance)
             if event is None:
                 counts["skipped"] += 1
                 continue

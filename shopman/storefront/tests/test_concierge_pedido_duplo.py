@@ -50,6 +50,7 @@ def _recovered_by_the_sweep(conversation, monkeypatch, text):
     monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda subject: {
         "last_input_text": text, "last_interaction": "2024-06-11T08:12:12-03:00", "whatsapp_interaction": None})
     _create_inbound(conversation, "obrigado", "antes")
+    assert inbound_sweep.sweep()["reingested"] == 0, "a fala pode estar a caminho pelo webhook"
     assert inbound_sweep.sweep()["reingested"] == 1
     return binding
 

@@ -53,9 +53,11 @@ def test_a_message_the_manychat_got_and_we_did_not_is_reingested_once(conversati
     written = timezone.now() - timedelta(minutes=3)
     manychat["info"] = {"last_input_text": "oi, tem croissant?", "last_interaction": written.isoformat()}
 
+    pending = inbound_sweep.sweep()
     first = inbound_sweep.sweep()
     again = inbound_sweep.sweep()
 
+    assert pending["reingested"] == 0, "a fala pode estar a caminho pelo webhook"
     assert first["reingested"] == 1
     assert again["reingested"] == 0, "idempotente: não responde duas vezes"
     assert _inbound(conversation, "oi, tem croissant?").count() == 1
@@ -125,6 +127,7 @@ def test_whatsapp_lost_message_is_reingested_although_the_provider_time_is_stale
     _ours(conversation, "obrigado", minutes_ago=40)
     manychat["info"] = dict(WHATSAPP_INFO)
 
+    assert inbound_sweep.sweep()["reingested"] == 0, "a fala pode estar a caminho pelo webhook"
     first = inbound_sweep.sweep()
     again = inbound_sweep.sweep()
 
@@ -154,5 +157,38 @@ def test_whatsapp_time_when_the_provider_gives_it_is_used(conversation, manychat
     _ours(conversation, "obrigado", minutes_ago=40)
     manychat["info"] = {**WHATSAPP_INFO, "whatsapp_interaction": (timezone.now() - timedelta(minutes=2)).isoformat()}
 
+    inbound_sweep.sweep()
     assert inbound_sweep.sweep()["reingested"] == 1
     assert _inbound(conversation, LOST).get().envelope.get("occurred_at_assurance") == "provider_api"
+
+
+def test_a_message_on_its_way_by_the_webhook_is_not_reingested(conversation, manychat):
+    """02/12/2026, teste do dono: o ManyChat guarda a fala antes de chamar o webhook; a rodada que caiu no meio a
+    reingeria, e a resposta abria com "Desculpe a demora" sem demora nenhuma. A que chega na rodada seguinte não volta."""
+    from shopman.storefront.tests.test_concierge_engine import _create_inbound
+
+    _ours(conversation, "obrigado", minutes_ago=40)
+    manychat["info"] = dict(WHATSAPP_INFO)
+
+    assert inbound_sweep.sweep()["reingested"] == 0
+    _create_inbound(conversation, LOST, "webhook-chegou")
+    assert inbound_sweep.sweep()["reingested"] == 0
+    assert _inbound(conversation, LOST).count() == 1
+    assert not _inbound(conversation, LOST).get().envelope.get("correlation_ref")
+
+
+def test_what_the_customer_said_to_the_team_is_not_reingested_after_the_return(conversation, manychat):
+    """N19: com a conversa na equipe, a fala vai ao Live Chat e não chega aqui. Devolvida à Concierge, a última fala
+    do ManyChat é da equipe, que leu e respondeu; a varredura não a toma por perdida nem pede desculpa por ela."""
+    _ours(conversation, "obrigado", minutes_ago=40)
+    flags = dict(Conversation.objects.get(pk=conversation.pk).flags or {})
+    flags[inbound_sweep.FLAG_KEY] = {"returned_at": timezone.now().isoformat()}
+    Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
+    manychat["info"] = {**WHATSAPP_INFO, "last_input_text": "ninguem vai me atender??"}
+
+    assert [inbound_sweep.sweep()["reingested"] for _ in range(3)] == [0, 0, 0]
+    assert not _inbound(conversation, "ninguem vai me atender??").exists()
+
+    # O que o cliente escreveu depois e se perdeu continua voltando.
+    manychat["info"] = dict(WHATSAPP_INFO)
+    assert [inbound_sweep.sweep()["reingested"] for _ in range(2)] == [0, 1]
