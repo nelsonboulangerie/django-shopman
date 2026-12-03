@@ -3,3 +3,16 @@
 Um arquivo por frente, `DEV-AAAA-NNN.md`, com o ID do ledger (`make intake`). Formato, `tipo`,
 `estado` e tarefas: §3.1 de [`ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`](../plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md).
 Só o Chefe escreve aqui e muda `estado`. Trava: `scripts/check_frentes.py`; estado do dia: `make estado`.
+
+## Convenções lidas pelas travas e pelo `make brief`
+
+- **`pode_tocar` (T3).** Lista de padrões de caminho relativo à raiz do repositório. `*` não
+  atravessa `/`; `**` atravessa diretórios; `?` é um caractere que não é `/`; padrão sem
+  curinga casa o arquivo exato. Todo arquivo do PR tem de casar algum padrão da tarefa.
+- **`teto_linhas` (T3).** Linhas adicionadas do PR (`git diff --numstat`), padrão 600. Não contam
+  lockfile, `*.min.*`, binário nem os contratos que o repositório regenera por comando
+  (`ARQUIVOS_GERADOS` em `scripts/check_commitments.py`).
+- **`## Notas por tarefa`.** Um bloco por tarefa, abrindo com `### Tarefa <n>` (ex.: `### Tarefa 2`)
+  e indo até o próximo `###`. O `make brief frente=<id> tarefa=<n>` imprime só o bloco da tarefa.
+- **`make brief`.** Lê a frente e imprime a jornada (`## Jornada ...`), o `## Pronto é`, as notas da
+  tarefa, o `pode_tocar`, o `teto_linhas`, o `aceite`, o bloco fixo da §3.3 e as convenções vivas.

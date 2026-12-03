@@ -20,7 +20,8 @@ Este script:
    `Compromisso: #2300`). O gate do que ficou de fora é `check_ficou_de_fora.py`;
    este script não o duplica. Com os arquivos do PR (`--pr-base`, na CI), aplica
    a T2 do esquema Chefe/Revisor/Executor: PR de código cita uma frente ABERTA
-   de `docs/frentes/` e uma `Tarefa: <n>` dela;
+   de `docs/frentes/` e uma `Tarefa: <n>` dela; e a T3: o diff cabe no `pode_tocar` e no
+   `teto_linhas` dessa tarefa;
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -105,6 +106,22 @@ FRENTES_GATE_START = dt.date(2026, 12, 4)
 # que removerá esta isenção.
 IMPLANTACAO = "DEV-2026-165"
 TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
+# T3 (passo I3): `pode_tocar` são padrões de caminho relativo à raiz: `*` não atravessa `/`,
+# `**` atravessa diretórios, padrão sem curinga casa o arquivo exato. O teto conta linhas
+# adicionadas, sem arquivo gerado: lockfiles, `*.min.*`, binário e os contratos que o
+# repositório regenera por comando (nunca se edita à mão).
+TETO_LINHAS_PADRAO = 600
+LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "poetry.lock", "uv.lock"}
+ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
+    "contracts/projections/*.json": "SHOPMAN_UPDATE_CONTRACTS=1 pytest shopman/storefront/tests/test_shared_projection_contracts.py",
+    "surfaces/production-nuxt/app/generated/productionContract.ts": "manage.py export_production_schema",
+    "surfaces/production-nuxt/app/generated/recipeBookContract.ts": "manage.py export_recipe_book_schema",
+    "surfaces/orders-nuxt/app/generated/ordersContract.ts": "manage.py export_orders_schema",
+    "surfaces/kds-nuxt/app/generated/kdsContract.ts": "manage.py export_kds_schema",
+    "surfaces/bi-nuxt/app/generated/biContract.ts": "manage.py export_bi_schema",
+    "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
+    "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
+}
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -511,6 +528,7 @@ def check_pr_body(
     known_issues: set[int] | None = None,
     files: list[str] | None = None,
     frentes: list[Frente] | None = None,
+    added: dict[str, int | None] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -536,13 +554,15 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added)
     return errors
 
 
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
-               files: list[str] | None, frentes: list[Frente] | None) -> list[str]:
+               files: list[str] | None, frentes: list[Frente] | None,
+               added: dict[str, int | None] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
+    T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
@@ -564,9 +584,61 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     if not task:
         return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
     number = int(task.group("n"))
-    if not any(frente.tem_tarefa(number) for frente in cited):
-        return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
-    return []
+    for frente in cited:
+        if frente.tem_tarefa(number):
+            tarefa = next(t for t in frente.tarefas if t.get("n") == number)
+            return check_scope(frente.id, tarefa, files, added)
+    return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+
+
+def _glob_regex(pattern: str) -> re.Pattern[str]:
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def matches_scope(path: str, patterns: list[str]) -> bool:
+    """Casador do `pode_tocar` (não é `fnmatch`, que deixa `*` atravessar `/`)."""
+    return any(_glob_regex(pattern).match(path) for pattern in patterns)
+
+
+def is_generated(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return (name in LOCKFILES or ".min." in name
+            or matches_scope(path, list(ARQUIVOS_GERADOS)))
+
+
+def check_scope(frente_id: str, tarefa: dict, files: list[str],
+                added: dict[str, int | None] | None) -> list[str]:
+    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto."""
+    errors = [
+        f"T3: {path} fora do pode_tocar da tarefa {tarefa['n']} de {frente_id}"
+        for path in files if not matches_scope(path, tarefa["pode_tocar"])
+    ]
+    if added is not None:
+        teto = tarefa.get("teto_linhas", TETO_LINHAS_PADRAO)
+        total = sum(n or 0 for path, n in added.items() if not is_generated(path))
+        if total > teto:
+            errors.append(
+                f"T3: {total} linhas adicionadas, o teto da tarefa {tarefa['n']} de {frente_id} é {teto} "
+                "(sem lockfile, binário nem contrato gerado); a frente está grande, o Chefe a parte"
+            )
+    return errors
 
 
 def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
@@ -582,7 +654,19 @@ def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
     if git("cat-file", "-e", f"{base}^{{commit}}", check=False).returncode != 0:
         shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
         git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", base)
-    return [line for line in git("diff", "--name-only", base, "HEAD").stdout.splitlines() if line]
+    return [line for line in git("diff", "--name-only", "--no-renames", base, "HEAD").stdout.splitlines() if line]
+
+
+def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]:
+    """Linhas adicionadas por arquivo (`None` em binário). Chame depois de `pr_files`, que
+    garante a base no repositório (sem fetch aqui)."""
+    out = run(["git", "diff", "--numstat", "--no-renames", base, "HEAD"], cwd=root, check=True,
+              capture_output=True, text=True).stdout
+    added: dict[str, int | None] = {}
+    for line in out.splitlines():
+        count, _, path = line.split("\t", 2)
+        added[path] = None if count == "-" else int(count)
+    return added
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -992,9 +1076,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         files: list[str] | None = None
         frentes: list[Frente] | None = None
+        added: dict[str, int | None] | None = None
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
+                added = pr_added(root, args.pr_base)
             except (OSError, subprocess.CalledProcessError) as exc:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
@@ -1007,6 +1093,7 @@ def main(argv: list[str] | None = None) -> int:
             known_issues=known_issues,
             files=files,
             frentes=frentes,
+            added=added,
         )
 
     expired = overdue(entries, today)

@@ -502,7 +502,8 @@ CODE = ["shopman/shop/services/coupons.py", "docs/x.md"]
 def _t2(body: str, files: list[str] | None = CODE, estado: str = "ABERTA", **kwargs) -> list[str]:
     frente = guard.Frente(
         "DEV-2026-170", "reparo", estado,
-        ({"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a.py"]},),
+        ({"n": 2, "papel": "execucao", "modelo": "sonnet",
+          "pode_tocar": ["shopman/shop/services/*.py", "docs/**"]},),
     )
     entries = [_entry(_row(id="DEV-2026-170")), _entry(_row(id="DEV-2026-165"))]
     kwargs.setdefault("created", T2_DAY)
@@ -562,7 +563,91 @@ def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fe
 
     assert guard.pr_files(tmp_path, "abc123", run=run) == ["a.py", "docs/b.md"]
     assert [cmd for cmd in calls if cmd[1] == "fetch"] == ([fetch] if fetch else [])
-    assert calls[-1] == ["git", "diff", "--name-only", "abc123", "HEAD"]
+    assert calls[-1] == ["git", "diff", "--name-only", "--no-renames", "abc123", "HEAD"]
+
+
+def _t3(files: list[str], added: dict | None = None, pode: list[str] | None = None, **tarefa) -> list[str]:
+    frente = guard.Frente(
+        "DEV-2026-170", "frente", "ABERTA",
+        ({"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": pode or ["shopman/shop/**"], **tarefa},),
+    )
+    entries = [_entry(_row(id="DEV-2026-170"))]
+    return guard.check_pr_body(
+        "Compromisso: DEV-2026-170\nTarefa: 2\n", entries, created=T2_DAY,
+        files=files, frentes=[frente], added=added,
+    )
+
+
+def test_t3_arquivo_fora_do_pode_tocar_reprova():
+    errors = _t3(["shopman/shop/a.py", "shopman/storefront/b.py"])
+    assert errors == ["T3: shopman/storefront/b.py fora do pode_tocar da tarefa 2 de DEV-2026-170"]
+
+
+def test_t3_asterisco_nao_atravessa_barra_e_duplo_asterisco_atravessa():
+    assert guard.matches_scope("a/b.py", ["a/*.py"])
+    assert not guard.matches_scope("a/c/b.py", ["a/*.py"])
+    assert guard.matches_scope("a/c/d/b.py", ["a/**/b.py"])
+    assert guard.matches_scope("a/b.py", ["a/**/b.py"])
+    assert guard.matches_scope("a/c/d/b.py", ["a/**"])
+    assert guard.matches_scope("a/b.py", ["a/b.py"])
+    assert not guard.matches_scope("a/b.pyc", ["a/b.py"])
+    assert not guard.matches_scope("xa/b.py", ["a/b.py"])
+    assert _t3(["scripts/x.py"], pode=["scripts/*.py"]) == []
+    assert len(_t3(["scripts/t/x.py"], pode=["scripts/*.py"])) == 1
+
+
+def test_t3_acima_do_teto_reprova_e_padrao_e_600():
+    files = ["shopman/shop/a.py"]
+    assert _t3(files, {"shopman/shop/a.py": 600}) == []
+    errors = _t3(files, {"shopman/shop/a.py": 601})
+    assert len(errors) == 1 and "601 linhas adicionadas" in errors[0] and "é 600" in errors[0]
+    assert _t3(files, {"shopman/shop/a.py": 150}, teto_linhas=100)[0].startswith("T3: 150 linhas")
+
+
+def test_t3_arquivo_gerado_e_binario_nao_contam():
+    files = ["shopman/shop/a.py", "package-lock.json", "x/app.min.js", "logo.png",
+             "surfaces/orders-nuxt/app/generated/ordersContract.ts", "contracts/projections/storefront_catalog.json"]
+    added = {"shopman/shop/a.py": 50, "package-lock.json": 9000, "x/app.min.js": 900,
+             "logo.png": None, "surfaces/orders-nuxt/app/generated/ordersContract.ts": 700,
+             "contracts/projections/storefront_catalog.json": 700}
+    pode = ["shopman/shop/**", "package-lock.json", "x/*.js", "logo.png", "surfaces/**", "contracts/**"]
+    assert _t3(files, added, pode=pode, teto_linhas=100) == []
+
+
+def test_t3_dentro_do_escopo_e_do_teto_passa_e_sem_numstat_so_confere_escopo():
+    assert _t3(["shopman/shop/a.py"], {"shopman/shop/a.py": 10}) == []
+    assert _t3(["shopman/shop/a.py"], None) == []
+
+
+def test_t3_mover_arquivo_de_fora_do_escopo_reprova_citando_o_caminho_antigo(tmp_path: Path):
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    (tmp_path / "shopman").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "shopman/x.py").write_text("".join(f"l{i}\n" for i in range(20)))
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    git("mv", "shopman/x.py", "scripts/x.py")
+    git("commit", "-qm", "move")
+
+    files = guard.pr_files(tmp_path, base)
+    assert sorted(files) == ["scripts/x.py", "shopman/x.py"]
+    assert _t3(files, pode=["scripts/*.py"]) == [
+        "T3: shopman/x.py fora do pode_tocar da tarefa 2 de DEV-2026-170"
+    ]
+
+
+def test_t3_pr_added_le_numstat_e_binario_vira_none():
+    def run(cmd, **kwargs):
+        assert cmd == ["git", "diff", "--numstat", "--no-renames", "abc", "HEAD"]
+        return subprocess.CompletedProcess(cmd, 0, stdout="12\t3\ta.py\n-\t-\tlogo.png\n", stderr="")
+
+    assert guard.pr_added(Path("."), "abc", run=run) == {"a.py": 12, "logo.png": None}
 
 
 def test_t2_a_ci_passa_a_base_do_pr():
