@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-167",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Teste instável do PDV: usePosSale.managerSignature.test.ts assere que o payload do fechamento não contém o PIN de teste '1234', mas o line_id sorteado pode conter '1234' (L-5821234f, run 47117327571); tirou o #3962 da fila em 03/12.",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "frente docs/frentes/DEV-2026-167.md (reparo)",
+  "estado": "EM_EXECUCAO",
+  "prova": "-"
+}
