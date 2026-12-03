@@ -203,7 +203,6 @@ def test_chefe_add_and_commit_in_one_command_is_blocked(tmp_path):
     _chefe(root)
     message = check(_bash(root, 'git add shopman/x.py && git commit -m "x"'), root)
     assert message and message.startswith(_CHEFE_MSG)
-    assert check(_bash(root, 'git add docs/a.md && git commit -m "x"'), root) is None
 
 
 def test_chefe_git_mv_of_code_out_is_blocked(tmp_path):
@@ -237,3 +236,36 @@ def test_chefe_role_in_root_is_read_even_when_root_sits_inside_another_git_repo(
     _chefe(inner)
     message = check(_edit(inner, "shopman/x.py"), inner)
     assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_commit_is_blocked_by_any_code_in_the_tree_whatever_the_command_says(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    _chefe(root)
+    for command in ('git add "$PWD/shopman/x.py" && git commit -m x', "git commit -m x  # nada a ver"):
+        message = check(_bash(root, command), root)
+        assert message and message.startswith(_CHEFE_MSG), command
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root) is None  # árvore limpa
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root).startswith(_CHEFE_MSG)
+
+
+def test_chefe_git_mv_and_commit_in_one_line_is_blocked_when_the_tree_has_code(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)
+    (root / "shopman" / "y.py").write_text("y = 1\n")
+    message = check(_bash(root, 'git mv shopman/x.py docs/x.py && git commit -m "x"'), root)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_non_chefe_git_mv_commit_reads_only_the_stage_as_before(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root) is None  # o rename conta como docs, como no main

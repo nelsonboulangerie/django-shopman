@@ -28,7 +28,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -40,7 +39,6 @@ from layer_decision import PRINCIPLES, TEMPLATE, missing  # noqa: E402
 TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _COMMIT = re.compile(r"\bgit\b(?:\s+-C\s+(?P<dir>\S+))?[^;&|\n]*?\bcommit\b")
 _ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(?:-a\b|--all\b|-[a-zA-Z]*a[a-zA-Z]*\b)")
-_ADD = re.compile(r"\bgit\b[^;&|\n]*?\badd\b(?P<args>[^;&|\n]*)")
 _WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+/", re.IGNORECASE)
 _CD = re.compile(r"(?:^|[;&|]\s*)cd\s+(?P<dir>[^\s;&|]+)")
 
@@ -61,35 +59,11 @@ def _unquote(path: str) -> str:
     return path[1:-1] if len(path) > 1 and path[0] == path[-1] and path[0] in "\"'" else path
 
 
-def _added_by_command(command: str, where: Path) -> list[str]:
-    """Os caminhos que um ``git add`` do mesmo comando poe no stage, relativos à raiz do repositório."""
-    try:
-        top = subprocess.run(["git", "-C", str(where), "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, timeout=5).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return []
-    added: list[str] = []
-    for match in _ADD.finditer(command):
-        try:  # quem sabe o que o `git add` poe no stage é o git: pergunta-se a ele, sem interpretar flag nem diretório
-            args = shlex.split(match.group("args"))
-            out = subprocess.run(["git", "-C", str(where), "add", "--dry-run", *args],
-                                 capture_output=True, text=True, timeout=5).stdout
-        except (ValueError, OSError, subprocess.SubprocessError):
-            continue
-        for line in out.splitlines():
-            found = re.fullmatch(r"(?:add|remove) '(.+)'", line)
-            if found:
-                try:
-                    added.append((where / found.group(1)).resolve().relative_to(Path(top).resolve()).as_posix())
-                except ValueError:
-                    continue
-    return added
-
-
-def committed_files(command: str, cwd: Path, with_added: bool = False) -> list[str]:
+def committed_files(command: str, cwd: Path, whole_tree: bool = False) -> list[str]:
     """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado.
 
-    ``with_added`` soma o que um ``git add`` do mesmo comando poe no stage (ainda não rodou)."""
+    ``whole_tree`` (o Chefe) devolve tudo o que o repositório tem no stage, modificado ou não
+    rastreado: ler o comando não alcança ``git add $PWD/x``, ``git mv``, código escrito por Bash."""
     match = _COMMIT.search(command)
     if match is None:
         return []
@@ -100,16 +74,18 @@ def committed_files(command: str, cwd: Path, with_added: bool = False) -> list[s
     if match.group("dir"):
         target = _unquote(match.group("dir"))
         where = Path(target) if os.path.isabs(target) else where / target
-    args = [["diff", "--cached", "--name-only", "--no-renames"]]
+    args = [["diff", "--cached", "--name-only"]]
     if _ALL.search(command):
-        args.append(["diff", "--name-only", "--no-renames"])
-    files: list[str] = _added_by_command(command, where) if with_added else []
+        args.append(["diff", "--name-only"])
+    if whole_tree:
+        args = [["status", "--porcelain", "--no-renames", "-uall"]]
+    files: list[str] = []
     for arg in args:
         try:
             out = subprocess.run(["git", "-C", str(where), *arg], capture_output=True, text=True, timeout=5).stdout
         except (OSError, subprocess.SubprocessError):
             continue
-        files.extend(line for line in out.splitlines() if line)
+        files.extend(line[3:] if whole_tree else line for line in out.splitlines() if line)
     return files
 
 
