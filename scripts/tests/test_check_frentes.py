@@ -42,6 +42,12 @@ def test_frente_no_formato_carrega(tmp_path: Path):
     frentes, erros = guard.carregar_frentes(root)
 
     assert erros == [] and frentes[0].tem_tarefa(1) and not frentes[0].tem_tarefa(2)
+    assert frentes[0].aceite == ()
+
+    _frente(root, "DEV-2026-171", aceite=["tests/a.py"])
+    assert guard.carregar_frentes(root)[0][1].aceite == ("tests/a.py",)
+    _frente(root, "DEV-2026-172", aceite="tests/a.py")
+    assert any("'aceite' tem de ser lista" in e for e in guard.carregar_frentes(root)[1])
 
 
 def test_frente_fora_do_formato_reprova(tmp_path: Path):

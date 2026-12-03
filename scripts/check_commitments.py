@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_frentes import Frente, carregar_frentes  # noqa: E402
+from check_frentes import FRENTES_DIR, Frente, cabecalho, carregar_frentes  # noqa: E402
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,8 +102,8 @@ BOT_LOGINS = {"app/dependabot", "dependabot[bot]"}
 # Isentos, declarados aqui e em nenhum outro lugar: PR sem arquivo de código (só `docs/`,
 # `*.md`, ledger), o Dependabot (BOT_LOGINS, acima) e a própria implantação.
 FRENTES_GATE_START = dt.date(2026, 12, 4)
-# A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
-# que removerá esta isenção.
+# A implantação do esquema (passos I2 a I11) cita frente como todos desde o I5; a constante
+# fica porque o revisor a usa para achar o passo da spec.
 IMPLANTACAO = "DEV-2026-165"
 CODIGO_DE_AGENTE = (".claude/agents/", ".claude/skills/", ".claude/settings.json")
 TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -123,6 +123,14 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
 }
+# T5 (passo I5): o aceite nasce marcado como falha estrita e a execução só tira a marca.
+# Cada padrão acha a marca; os de linha inteira levam a quebra de linha junto.
+Diff = tuple[list[str], list[str]]  # (linhas removidas, linhas acrescentadas) de um arquivo
+MARCAS_DE_FALHA = (
+    re.compile(r"^[ \t]*@pytest\.mark\.xfail\([^)]*strict\s*=\s*True[^)]*\)[ \t]*\n?", re.MULTILINE),  # pytest
+    re.compile(r"^[ \t]*test\.fail\(\s*\)\s*;?[ \t]*\n?", re.MULTILINE),  # Playwright
+    re.compile(r"\b(it|test)\.fails\b"),  # vitest: `it.fails(` vira `it(`
+)
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -530,6 +538,7 @@ def check_pr_body(
     files: list[str] | None = None,
     frentes: list[Frente] | None = None,
     added: dict[str, int | None] | None = None,
+    diffs: dict[str, Diff] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -555,7 +564,7 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, diffs=diffs)
     return errors
 
 
@@ -563,7 +572,7 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
     """Por que o PR está fora das travas por PR (T2, T3, T4), ou ``None``. Declarado só aqui:
     o PR em voo criado antes de `FRENTES_GATE_START`, o Dependabot e o PR sem arquivo de código.
     Agente, skill e `settings.json` do `.claude/` mudam o comportamento dos agentes: contam
-    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até o passo I5."""
+    como código. A implantação (`IMPLANTACAO`) não é isenta desde o I5."""
     if created is not None and created < FRENTES_GATE_START:
         return f"PR criado antes de {FRENTES_GATE_START}, regra antiga"
     if author in BOT_LOGINS:
@@ -575,14 +584,16 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
 
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
-               added: dict[str, int | None] | None = None) -> list[str]:
+               added: dict[str, int | None] | None = None,
+               diffs: dict[str, Diff] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
+    T5: e, se é execução, só remove a marca de falha estrita do aceite (`check_aceite`).
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
     """
-    if files is None or frentes is None or isencao(files, created=created) or IMPLANTACAO in refs:
+    if files is None or frentes is None or isencao(files, created=created):
         return []
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):
@@ -601,7 +612,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     for frente in cited:
         if frente.tem_tarefa(number):
             tarefa = next(t for t in frente.tarefas if t.get("n") == number)
-            return check_scope(frente.id, tarefa, files, added)
+            return check_scope(frente.id, tarefa, files, added) + check_aceite(frente, tarefa, files, diffs)
     return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
 
 
@@ -655,6 +666,77 @@ def check_scope(frente_id: str, tarefa: dict, files: list[str],
     return errors
 
 
+def so_remove_a_marca(removidas: list[str], acrescentadas: list[str]) -> bool:
+    """Verdade se o diff de um arquivo de aceite só tira a marca de falha estrita: tirando a
+    marca das linhas removidas sobra exatamente o que foi acrescentado (nada, ou a linha que a
+    marca dividia, como `it.fails(` virando `it(`)."""
+    if not removidas and not acrescentadas:
+        return True
+    texto = "\n".join(removidas) + "\n"
+    resto = texto
+    for marca in MARCAS_DE_FALHA:
+        resto = marca.sub(lambda m: m.group(1) if m.groups() else "", resto)
+    return resto != texto and sorted(x.strip() for x in resto.splitlines()) == sorted(x.strip() for x in acrescentadas)
+
+
+def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
+    """Arquivos de aceite que esta tarefa pode alterar: reparo cujo defeito é o próprio teste
+    (o aceite está no `pode_tocar`, caso DEV-2026-167). Vazio para as demais."""
+    if frente.tipo != "reparo":
+        return []
+    return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
+
+
+def check_aceite(frente: Frente, tarefa: dict, files: list[str], diffs: dict[str, Diff] | None) -> list[str]:
+    """T5: o PR de execução só remove a marca de falha estrita dos arquivos de aceite. Sem os
+    diffs (fora da CI) não há o que conferir."""
+    if tarefa.get("papel") != "execucao" or diffs is None:
+        return []
+    livres = aceite_alteravel(frente, tarefa)
+    return [
+        f"T5: o PR de execução só remove a marca de falha estrita do aceite {path}"
+        for path in frente.aceite
+        if path in files and path not in livres and not so_remove_a_marca(*diffs.get(path, ([], [])))
+    ]
+
+
+def aceite_marcado(texto: str, frente_id: str) -> bool:
+    """O arquivo tem marca de falha estrita e cita o id da frente (no `reason` do xfail ou no
+    título do teste)."""
+    return frente_id in texto and any(marca.search(texto) for marca in MARCAS_DE_FALHA)
+
+
+def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
+                      run=subprocess.run) -> list[Frente]:
+    """Frentes `tipo: frente` que o PR leva a ABERTA: o arquivo muda no PR, está ABERTA agora e
+    não estava na base (ou não existia nela)."""
+    abrindo = []
+    for frente in frentes:
+        caminho = f"{FRENTES_DIR}/{frente.id}.md"
+        if frente.tipo != "frente" or frente.estado != "ABERTA" or caminho not in files:
+            continue
+        antes = run(["git", "show", f"{base}:{caminho}"], cwd=root, capture_output=True, text=True)
+        try:
+            estado_antes = cabecalho(antes.stdout).get("estado") if antes.returncode == 0 else None
+        except ValueError:
+            estado_antes = None
+        if estado_antes != "ABERTA":
+            abrindo.append(frente)
+    return abrindo
+
+
+def check_abertura(abrindo: list[Frente], root: Path) -> list[str]:
+    """T5: frente que abre tem cada arquivo de `aceite` no `main` marcado como falha estrita
+    citando o id. O PR é só de docs, então o checkout do PR tem o aceite igual ao do `main`."""
+    erros = []
+    for frente in abrindo:
+        path_ok = [p for p in frente.aceite if (root / p).is_file()
+                   and aceite_marcado((root / p).read_text(encoding="utf-8", errors="replace"), frente.id)]
+        if not frente.aceite or len(path_ok) != len(frente.aceite):
+            erros.append(f"T5: frente {frente.id} abre sem aceite marcado como falha estrita no main")
+    return erros
+
+
 def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
     """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre a base.
 
@@ -681,6 +763,21 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
         count, _, path = line.split("\t", 2)
         added[path] = None if count == "-" else int(count)
     return added
+
+
+def pr_diffs(root: Path, base: str, paths: list[str], run=subprocess.run) -> dict[str, Diff]:
+    """Linhas removidas e acrescentadas de cada arquivo (sem os cabeçalhos do diff)."""
+    diffs: dict[str, Diff] = {}
+    for path in paths:
+        out = run(["git", "diff", "-U0", "--no-renames", base, "HEAD", "--", path], cwd=root, check=True,
+                  capture_output=True, text=True).stdout
+        corpo = out.split("\n@@", 1)[1:]  # o que vem depois do primeiro `@@` é conteúdo
+        linhas = ("@@" + corpo[0]).splitlines() if corpo else []
+        diffs[path] = (
+            [x[1:] for x in linhas if x.startswith("-")],
+            [x[1:] for x in linhas if x.startswith("+")],
+        )
+    return diffs
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1091,6 +1188,7 @@ def main(argv: list[str] | None = None) -> int:
         files: list[str] | None = None
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
+        diffs: dict[str, Diff] | None = None
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1099,6 +1197,13 @@ def main(argv: list[str] | None = None) -> int:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
             frentes, _ = carregar_frentes(root)
+            if files is not None:
+                try:
+                    tocados = [p for f in frentes for p in f.aceite if p in files]
+                    diffs = pr_diffs(root, args.pr_base, tocados)
+                    errors += check_abertura(frentes_que_abrem(root, args.pr_base, files, frentes), root)
+                except (OSError, subprocess.CalledProcessError) as exc:
+                    errors.append(f"T5: não deu para ler o diff do aceite contra {args.pr_base[:12]}: {exc}")
         errors += check_pr_body(
             body,
             entries,
@@ -1108,6 +1213,7 @@ def main(argv: list[str] | None = None) -> int:
             files=files,
             frentes=frentes,
             added=added,
+            diffs=diffs,
         )
 
     expired = overdue(entries, today)

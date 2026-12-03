@@ -51,6 +51,7 @@ class Frente:
     tipo: str
     estado: str
     tarefas: tuple[dict, ...] = ()
+    aceite: tuple[str, ...] = ()
 
     def tem_tarefa(self, n: int) -> bool:
         return any(tarefa.get("n") == n for tarefa in self.tarefas)
@@ -109,7 +110,10 @@ def ler_frente(path: Path, root: Path = ROOT) -> tuple[Frente | None, list[str]]
     if estado not in ESTADOS:
         erros.append(f"{onde}: 'estado' {estado!r} fora de {', '.join(ESTADOS)}")
     erros += _erros_tarefas(dado.get("tarefas"), onde)
-    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"])), [])
+    aceite = dado.get("aceite") or []
+    if not isinstance(aceite, list) or not all(isinstance(c, str) for c in aceite):
+        erros.append(f"{onde}: 'aceite' tem de ser lista de caminhos")
+    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"]), tuple(aceite)), [])
 
 
 def carregar_frentes(root: Path = ROOT) -> tuple[list[Frente], list[str]]:
