@@ -303,7 +303,7 @@ Compromisso: DEV-2026-029.
 Tarefa: o cartão de verificação da Concierge no sino do Gestor de pedidos (orders-nuxt).
 Leia: docs/plans/CONCIERGE-PLANO-DE-ACAO.md (WP-07), o contrato do endpoint criado no WP-05,
 surfaces/operator-kit/README.md, docs/reference/omotenashi-copy.md, docs/reference/suite-vocabulary.md,
-o checklist de design D1 a D12 em docs/plans/COORDENACAO-GO-LIVE.md, e como o concierge_handoff
+o checklist de design D1 a D12 em docs/reference/checklist-design-do-dono.md, e como o concierge_handoff
 aparece hoje no sino (surfaces/orders-nuxt/app/composables/useAlerts.ts).
 Faça: o cartão mostra a pergunta exata, um campo curto de resposta, o botão de responder e o de
 assumir a conversa. Erro de envio aparece no cartão e a resposta digitada não se perde.

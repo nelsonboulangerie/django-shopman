@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+from scripts import check_frentes as guard
+
+ROOT = Path(__file__).resolve().parents[2]
+CHEFE_OK = (
+    "# Estado do Chefe\n\n## Fila\n- Vazia.\n\n## Abertas\n- Nenhuma.\n\n"
+    "## Esperando o dono\n- Nada.\n\n## Passagem\n- Nada.\n"
+)
+
+
+def _frente(root: Path, ident: str, tipo: str = "frente", estado: str = "ABERTA", **extra) -> None:
+    (root / guard.LEDGER_DIR).mkdir(parents=True, exist_ok=True)
+    (root / guard.LEDGER_DIR / f"{ident}.json").write_text("{}", encoding="utf-8")
+    head = {
+        "id": ident, "tipo": tipo, "estado": estado,
+        "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a.py"]}],
+        **extra,
+    }
+    (root / guard.FRENTES_DIR).mkdir(parents=True, exist_ok=True)
+    (root / guard.FRENTES_DIR / f"{ident}.md").write_text(
+        f"---\n{json.dumps(head, indent=2)}\n---\n## Jornada\nTrês linhas.\n", encoding="utf-8"
+    )
+
+
+def _repo(tmp_path: Path) -> Path:
+    (tmp_path / guard.CHEFE).parent.mkdir(parents=True)
+    (tmp_path / guard.CHEFE).write_text(CHEFE_OK, encoding="utf-8")
+    (tmp_path / guard.CLAUDE_MD).write_text("# CLAUDE.md\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_frente_no_formato_carrega(tmp_path: Path):
+    root = _repo(tmp_path)
+    assert guard.checar(root) == []
+    _frente(root, "DEV-2026-170")
+
+    frentes, erros = guard.carregar_frentes(root)
+
+    assert erros == [] and frentes[0].tem_tarefa(1) and not frentes[0].tem_tarefa(2)
+
+
+def test_frente_fora_do_formato_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", tipo="feature", estado="EM_CURSO", tarefas=[{"n": 1}])
+    (root / guard.FRENTES_DIR / "DEV-2026-171.md").write_text("sem cabeçalho\n", encoding="utf-8")
+    (root / guard.FRENTES_DIR / "nota.md").write_text("x\n", encoding="utf-8")
+
+    erros = guard.checar(root)
+
+    assert any("'tipo' 'feature'" in e for e in erros)
+    assert any("'estado' 'EM_CURSO'" in e for e in erros)
+    assert any("não tem papel, modelo, pode_tocar" in e for e in erros)
+    assert any("DEV-2026-171.md: não abre com uma linha '---'" in e for e in erros)
+    assert any("nota.md: aqui só entra" in e for e in erros)
+
+
+def test_id_fora_do_ledger_ou_diferente_do_nome_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", id="DEV-2026-999")
+    _frente(root, "DEV-2026-172")
+    (root / guard.LEDGER_DIR / "DEV-2026-172.json").unlink()
+
+    erros = guard.checar(root)
+
+    assert any("'id' 'DEV-2026-999' diferente do nome" in e for e in erros)
+    assert any("DEV-2026-172 não existe no ledger" in e for e in erros)
+
+
+def test_terceira_frente_aberta_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    for n in (170, 171):
+        _frente(root, f"DEV-2026-{n}")
+    _frente(root, "DEV-2026-173", estado="PRONTA")
+    assert guard.checar(root) == []
+
+    _frente(root, "DEV-2026-172")
+
+    assert guard.checar(root) == [
+        "T1: 3 'frente' ABERTA, o limite é 2 (DEV-2026-170, DEV-2026-171, DEV-2026-172); "
+        "feche uma antes de abrir outra"
+    ]
+
+
+def test_quarto_reparo_aberto_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    for n in (170, 171, 172):
+        _frente(root, f"DEV-2026-{n}", tipo="reparo")
+    assert guard.checar(root) == []
+
+    _frente(root, "DEV-2026-173", tipo="reparo")
+
+    assert [e[:30] for e in guard.checar(root)] == ["T1: 4 'reparo' ABERTA, o limit"]
+
+
+def test_chefe_com_81_linhas_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    linhas = CHEFE_OK.splitlines()
+    texto = "\n".join(linhas + ["- linha"] * (81 - len(linhas))) + "\n"
+    (root / guard.CHEFE).write_text(texto, encoding="utf-8")
+
+    assert guard.checar(root, so_estado=True) == [f"T7: {guard.CHEFE} tem 81 linhas, o teto é 80"]
+
+
+def test_chefe_com_quinta_secao_ou_fora_de_ordem_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    (root / guard.CHEFE).write_text(CHEFE_OK + "\n## Notas\n- x\n", encoding="utf-8")
+    assert len(guard.checar(root, so_estado=True)) == 1
+
+    (root / guard.CHEFE).write_text(CHEFE_OK.replace("## Fila", "## Esperando o dono", 1), encoding="utf-8")
+    assert "nessa ordem" in guard.checar(root, so_estado=True)[0]
+
+
+def test_claude_md_acima_do_teto_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    (root / guard.CLAUDE_MD).write_text("x\n" * guard.TETO_CLAUDE_MD, encoding="utf-8")
+    assert guard.checar(root) == []
+
+    (root / guard.CLAUDE_MD).write_text("x\n" * (guard.TETO_CLAUDE_MD + 1), encoding="utf-8")
+
+    assert [e[:3] for e in guard.checar(root)] == ["T8:"]
+
+
+def test_arquivo_novo_em_rounds_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    rounds = root / "docs/coordination/ROUNDS"
+    rounds.mkdir(parents=True)
+    (rounds / "README.md").write_text("encerrado\n", encoding="utf-8")
+    teto = guard.ARQUIVO_ENCERRADO[Path("docs/coordination/ROUNDS")]
+    for i in range(teto):
+        (rounds / f"R{i}.md").write_text("x\n", encoding="utf-8")
+    assert guard.checar(root) == []
+
+    (rounds / "NOVO.md").write_text("x\n", encoding="utf-8")
+
+    assert any("ROUNDS/ é arquivo encerrado" in e for e in guard.checar(root))
+
+
+def test_painel_mostra_chefe_contagens_e_prs(tmp_path: Path):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", tipo="reparo")
+    prs = [{"number": 7, "title": "fix: x", "body": "Compromisso: DEV-2026-170\nTarefa: 1\n"}]
+
+    def sem_gh(cmd, **_):
+        raise FileNotFoundError("gh")
+
+    saida = guard.painel(root, run=lambda cmd, **_: subprocess.CompletedProcess(cmd, 0, json.dumps(prs), ""))
+
+    assert saida.startswith("# Estado do Chefe")
+    assert "reparo   abertas 1/3  ABERTA 1" in saida
+    assert "#7 fix: x  [Compromisso: DEV-2026-170 · Tarefa: 1]" in saida
+    assert guard.painel(root, run=sem_gh).rstrip().endswith("sem gh")
+
+
+def test_o_repositorio_passa():
+    assert guard.checar(ROOT) == []

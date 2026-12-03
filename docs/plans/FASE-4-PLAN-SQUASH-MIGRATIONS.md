@@ -8,7 +8,7 @@
 - 262 worktrees ativas + dezenas de branches: tocar migration agora colide com trabalho em voo.
 
 ## Plano
-1. **Congelar as frentes de migration.** Coordenar (make inflight / BOARD) para que nenhuma
+1. **Congelar as frentes de migration.** Coordenar (make inflight / make estado) para que nenhuma
    frente esteja criando/renumerando migration no momento do squash. Janela curta, combinada.
 2. **Baseline por app.** Para cada app com colisão: `makemigrations` gerando um único 0001_initial
    (ou squash) que reproduz o schema atual. Verificar `make test-migrations` (schema limpo do

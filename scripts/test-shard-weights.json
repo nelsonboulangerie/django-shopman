@@ -667,7 +667,6 @@
   "shopman/shop/tests/test_conversational_read_ports.py": 0.09,
   "shopman/shop/tests/test_convert_material_base_unit.py": 0.4,
   "shopman/shop/tests/test_cookie_samesite.py": 0.0,
-  "shopman/shop/tests/test_coordination_status.py": 14.83,
   "shopman/shop/tests/test_copy_assist.py": 0.58,
   "shopman/shop/tests/test_cost_live_and_frozen.py": 0.79,
   "shopman/shop/tests/test_counter_handoff.py": 0.15,

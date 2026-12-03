@@ -39,6 +39,7 @@ GUARDS: dict[str, list[str]] = {
         "scripts/check_legal_archive.py",
         "scripts/check_marketing_docs.py",
         "scripts/check_commitments.py",
+        "scripts/check_frentes.py",
     ],
     "superficies-nuxt": [
         "scripts/check_surface_registry.py",
