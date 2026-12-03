@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hook do git do Chefe (instalado pela skill /chefe): nulo em worktree sem o papel.
+[ "$(cat "$(git rev-parse --git-dir)/papel" 2>/dev/null)" = chefe ] || exit 0
+exec python3 "$(git rev-parse --show-toplevel)/scripts/layer_decision_guard.py" --commit

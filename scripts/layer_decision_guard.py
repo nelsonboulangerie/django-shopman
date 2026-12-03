@@ -7,8 +7,10 @@ num arquivo de código deste repositório, exige o arquivo
 Sem ele, sai com código 2: a ferramenta não roda e o agente lê o porquê e o molde.
 
 Sessão de papel ``chefe`` (arquivo ``.claude/papeis/<session_id>``, gravado pela skill ``/chefe``)
-não edita código nem commita código: o hook barra, e o trabalho vai a um executor. Subagente
-(``agent_id`` no stdin) não é o Chefe e segue a regra comum.
+não edita código: o hook barra, e o trabalho vai a um executor. Subagente (``agent_id`` no stdin)
+não é o Chefe e segue a regra comum. O commit de código do Chefe é barrado pelo git, não aqui:
+``scripts/git-hooks/prepare-commit-msg`` chama ``--commit`` e vale na worktree que tem o arquivo
+``papel`` com ``chefe`` no git-dir (a skill ``/chefe`` grava os dois).
 
 Livre: documentação (``docs/``, ``*.md``), o próprio ``.claude/`` e arquivo fora do
 repositório (memória, rascunho). A regra e o porquê moram em ``scripts/layer_decision.py``.
@@ -59,11 +61,8 @@ def _unquote(path: str) -> str:
     return path[1:-1] if len(path) > 1 and path[0] == path[-1] and path[0] in "\"'" else path
 
 
-def committed_files(command: str, cwd: Path, whole_tree: bool = False) -> list[str]:
-    """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado.
-
-    ``whole_tree`` (o Chefe) devolve tudo o que o repositório tem no stage, modificado ou não
-    rastreado: ler o comando não alcança ``git add $PWD/x``, ``git mv``, código escrito por Bash."""
+def committed_files(command: str, cwd: Path) -> list[str]:
+    """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado."""
     match = _COMMIT.search(command)
     if match is None:
         return []
@@ -77,15 +76,13 @@ def committed_files(command: str, cwd: Path, whole_tree: bool = False) -> list[s
     args = [["diff", "--cached", "--name-only"]]
     if _ALL.search(command):
         args.append(["diff", "--name-only"])
-    if whole_tree:
-        args = [["status", "--porcelain", "--no-renames", "-uall"]]
     files: list[str] = []
     for arg in args:
         try:
             out = subprocess.run(["git", "-C", str(where), *arg], capture_output=True, text=True, timeout=5).stdout
         except (OSError, subprocess.SubprocessError):
             continue
-        files.extend(line[3:] if whole_tree else line for line in out.splitlines() if line)
+        files.extend(line for line in out.splitlines() if line)
     return files
 
 
@@ -130,11 +127,8 @@ def _chefe_blocked(what: str) -> str:
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
-    chefe = _is_chefe(root, payload)
-    if payload.get("tool_name") == "Bash":
-        staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root), chefe)
-        if chefe and (hit := [f for f in staged if _is_code_for_chefe(f)]):
-            return _chefe_blocked(f"commit com código: {', '.join(hit[:3])}")
+    if payload.get("tool_name") == "Bash":  # o commit do Chefe não passa aqui: é do hook do git (``--commit``)
+        staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root))
         code = [f for f in staged if _is_code(f)]
         return _blocked(root, payload, f"commit com código ({', '.join(code[:3])})") if code else None
     if payload.get("tool_name") not in TOOLS:
@@ -143,7 +137,7 @@ def check(payload: dict, root: Path) -> str | None:
     if not raw:
         return None
     target = Path(raw) if os.path.isabs(raw) else Path(payload.get("cwd") or root) / raw
-    if chefe and needs_decision(target, root, _is_code_for_chefe):
+    if _is_chefe(root, payload) and needs_decision(target, root, _is_code_for_chefe):
         return _chefe_blocked(f"edição de {raw}")
     if not needs_decision(target, root):
         return None
@@ -165,7 +159,34 @@ def _blocked(root: Path, payload: dict, what: str) -> str | None:
     )
 
 
+def _git(*args: str) -> list[str]:
+    out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=10).stdout
+    return [line for line in out.splitlines() if line]
+
+
+def commit_check() -> str | None:
+    """Chamado pelo hook ``prepare-commit-msg`` (``scripts/git-hooks/``) da worktree do Chefe.
+
+    Quem sabe o que entra no commit é o git, no instante dele: lê o índice verdadeiro, sem ler
+    comando. Num merge só conta o arquivo que difere dos dois pais: trazer o ``main`` passa, o
+    conflito de código resolvido à mão não."""
+    files = _git("diff", "--cached", "--name-only", "--no-renames")
+    merging = bool(_git("rev-parse", "-q", "--verify", "MERGE_HEAD"))
+    if merging:
+        files = sorted(set(_git("diff", "--cached", "--name-only", "--no-renames", "HEAD"))
+                       & set(_git("diff", "--cached", "--name-only", "--no-renames", "MERGE_HEAD")))
+    if not (hit := [f for f in files if _is_code_for_chefe(f)]):
+        return None
+    where = "resolva o conflito no branch do executor" if merging else "o código é do executor"
+    return _chefe_blocked(f"commit com código: {', '.join(hit[:3])}; {where}")
+
+
 def main() -> int:
+    if "--commit" in sys.argv[1:]:
+        message = commit_check()
+        if message:
+            print(message, file=sys.stderr)
+        return 1 if message else 0
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):

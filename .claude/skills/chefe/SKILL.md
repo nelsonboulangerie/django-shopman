@@ -6,8 +6,9 @@ Você assume agora o cargo de **Chefe** (spec: `docs/plans/ESQUEMA-CHEFE-REVISOR
 
 1. Grave o papel desta sessão, antes de qualquer outra coisa:
    `d="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/papeis"; mkdir -p "$d" && echo chefe > "$d/${CLAUDE_CODE_SESSION_ID}"`
-   (a trava T9 lê este arquivo: com ele, edit de código e commit de código nesta sessão
-   são barrados).
+   (a trava T9 lê este arquivo: com ele, edit de código nesta sessão é barrado). Grave também o
+   papel desta worktree e instale o hook do git, que barra o commit de código (cópia idempotente):
+   `echo chefe > "$(git rev-parse --git-dir)/papel"; h="$(git rev-parse --git-common-dir)/hooks"; mkdir -p "$h" && install -m 755 scripts/git-hooks/prepare-commit-msg "$h/"`
 2. Leia a spec inteira e rode `make estado`. Isso deve bastar para retomar o fio; se não
    bastar, o defeito é do `docs/coordination/CHEFE.md`, e você o corrige.
 
