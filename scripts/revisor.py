@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Revisor por máquina do esquema Chefe, Revisor e Executor (DEV-2026-165, passo I4).
+
+Spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md` §3.5 e §8. Princípio 1: quem escreve
+não aprova, nem pelo mesmo modelo.
+
+    python3 scripts/revisor.py rodar --pr N [--revisor deepseek|codex|opus] [--spec arq] [--sem-publicar]
+    python3 scripts/revisor.py veredito --pr N --arquivo <json>
+    python3 scripts/revisor.py checar --pr N     # a T4, que o `make ready` e a fila leem
+
+`rodar` revisa numa cópia descartável do checkout no head (`.revisor/diff.patch`, `spec.md` e
+`ordem.md`, o corpo de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa do
+executor; nada sai além do diff, da spec e do repositório público. `veredito` recusa árvore
+que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 0.2.2-rc.1,
+`codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207.
+Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora,
+3 resposta inválida duas vezes.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+sys.path.insert(0, str(SCRIPTS))
+from check_commitments import COMMITMENT_LINE_RE, IMPLANTACAO, REF_RE, TASK_LINE_RE, isencao  # noqa: E402
+from check_frentes import cabecalho  # noqa: E402
+
+REPO_SLUG = "nelsonboulangerie/django-shopman"
+CONFIG = SCRIPTS / "revisor.json"
+SCHEMA = SCRIPTS / "revisor.schema.json"
+ORDEM = Path(".claude/agents/revisor.md")
+SPEC = Path("docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md")
+SAIDA = Path.home() / ".shopman-revisor"
+CONTEXTO = "revisor"
+TROCA = ("codex", "opus")  # quem revisa quando o escolhido é o modelo que executou
+DSH = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+LIMITE_SEGUNDOS = 1800
+
+
+class Indisponivel(Exception):
+    """O revisor não respondeu: CLI ausente, sem login ou fora do ar."""
+
+
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def gh(*args: str) -> str:
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+# ── Validação (o esquema mora em revisor.schema.json; aqui só o subconjunto que ele usa) ──
+
+
+def _esquema(valor, esq: dict, onde: str = "$") -> list[str]:
+    tipos = {"object": dict, "array": list, "string": str, "integer": int}
+    tipo = esq.get("type")
+    if tipo and (not isinstance(valor, tipos[tipo]) or (tipo == "integer" and isinstance(valor, bool))):
+        return [f"{onde}: esperado {tipo}"]
+    erros = [f"{onde}: {valor!r} fora de {esq['enum']}"] if "enum" in esq and valor not in esq["enum"] else []
+    if tipo == "object":
+        props = esq.get("properties", {})
+        erros += [f"{onde}: falta '{k}'" for k in esq.get("required", []) if k not in valor]
+        if esq.get("additionalProperties") is False:
+            erros += [f"{onde}: campo inesperado '{k}'" for k in valor if k not in props]
+        for chave, sub in props.items():
+            erros += _esquema(valor[chave], sub, f"{onde}.{chave}") if chave in valor else []
+    if tipo == "array":
+        if len(valor) > esq.get("maxItems", len(valor)):
+            erros.append(f"{onde}: {len(valor)} itens, o máximo é {esq['maxItems']}")
+        for i, item in enumerate(valor):
+            erros += _esquema(item, esq.get("items", {}), f"{onde}[{i}]")
+    return erros
+
+
+def validar(dado: object, *, pr: int | None = None, arvore: str | None = None) -> list[str]:
+    """Erros do veredito: esquema da §3.5, regra do REPROVA, PR e árvore esperados."""
+    erros = _esquema(dado, json.loads(SCHEMA.read_text(encoding="utf-8")))
+    if erros:
+        return erros
+    grave = any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
+    if grave and dado["veredito"] != "REPROVA":
+        erros.append("achado importante CONFIRMADO exige veredito REPROVA")
+    if pr is not None and dado["pr"] != pr:
+        erros.append(f"'pr' {dado['pr']} diferente do PR #{pr}")
+    if arvore is not None and dado["arvore"] != arvore:
+        erros.append(f"'arvore' {dado['arvore'][:12]} diferente da árvore do head {arvore[:12]}")
+    return erros
+
+
+def extrair_json(texto: str) -> object:
+    """O objeto JSON da resposta: inteira, num bloco ```json ou entre a primeira { e a última }."""
+    texto = texto.strip()
+    bloco = re.search(r"```(?:json)?\s*(\{.*\})\s*```", texto, re.DOTALL)
+    for candidato in (texto, bloco.group(1) if bloco else "", texto[texto.find("{"): texto.rfind("}") + 1]):
+        try:
+            return json.loads(candidato)
+        except ValueError:
+            continue
+    raise ValueError("a resposta não traz um objeto JSON")
+
+
+# ── Escolha do revisor (princípio 1 por modelo) ──
+
+
+def escolher(revisor: str, executor: str | None) -> tuple[str, str | None]:
+    if executor != revisor:
+        return revisor, None
+    troca = next(r for r in TROCA if r != executor)
+    return troca, f"a tarefa foi executada por {executor}: quem revisa é {troca} (princípio 1 por modelo)"
+
+
+# ── Spec que o revisor recebe ──
+
+
+def spec_implantacao(texto: str, passo: str) -> str:
+    """O trecho da §10 do passo (linha da tabela) e as travas da §5 que ele implanta."""
+    linhas = texto.splitlines()
+    row = [linha for linha in linhas if linha.startswith(f"| {passo} |")]
+    travas = [linha for linha in linhas if re.match(r"\| T\d+ \|", linha) and linha.rstrip().endswith(f"| {passo} |")]
+    return (f"# {IMPLANTACAO}, passo {passo} ({SPEC} §10)\n\n" + "\n".join(row)
+            + ("\n\n## Travas deste passo (§5)\n\n" + "\n".join(travas) if travas else "") + "\n")
+
+
+def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
+    """(texto da spec, modelo do executor) a partir de `Compromisso:` e `Tarefa:` do corpo."""
+    compromisso = COMMITMENT_LINE_RE.search(corpo)
+    refs = REF_RE.findall(compromisso.group("value")) if compromisso else []
+    if IMPLANTACAO in refs:
+        passo = re.search(r"\b(I\d{1,2})\b", titulo) or re.search(r"\bpasso (I\d{1,2})\b", corpo)
+        if not passo:
+            raise ValueError(f"PR de {IMPLANTACAO} sem o passo (I<n>) no título: passe --spec")
+        return spec_implantacao((copia / SPEC).read_text(encoding="utf-8"), passo.group(1)), None
+    tarefa = TASK_LINE_RE.search(corpo)
+    for ref in refs:
+        arquivo = copia / "docs" / "frentes" / f"{ref}.md"
+        if arquivo.exists():
+            texto = arquivo.read_text(encoding="utf-8")
+            n = int(tarefa.group("n")) if tarefa else None
+            modelo = next((t.get("modelo") for t in cabecalho(texto).get("tarefas", []) if t.get("n") == n), None)
+            return f"# Tarefa {n} da frente {ref}\n\n{texto}", modelo
+    raise ValueError("o corpo do PR não cita uma frente de docs/frentes/ em 'Compromisso:': passe --spec")
+
+
+def ordem_do_revisor(root: Path = ROOT) -> str:
+    """O corpo de `.claude/agents/revisor.md`, sem o frontmatter: a mesma ordem do agente."""
+    texto = (root / ORDEM).read_text(encoding="utf-8")
+    return texto.split("---", 2)[2].strip() + "\n" if texto.startswith("---") else texto
+
+
+# ── A cópia descartável e a chamada ──
+
+
+def no_repositorio(root: Path, *shas: str) -> None:
+    """Garante os commits localmente (sem `--depth`: raso corta o histórico das worktrees)."""
+    for sha in shas:
+        if run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=root).returncode:
+            run(["git", "fetch", "-q", "--no-tags", "origin", sha], cwd=root, check=True)
+
+
+def na_copia(root: Path, head: str, chamar):
+    """Chama `chamar(copia)` numa worktree descartável no `head`, com a pasta `.revisor/`
+    criada; a cópia some ao fim, até em erro."""
+    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-"))
+    copia = pasta / "copia"
+    try:
+        run(["git", "worktree", "add", "-q", "--detach", str(copia), head], cwd=root, check=True)
+        (copia / ".revisor").mkdir()
+        return chamar(copia)
+    finally:
+        run(["git", "worktree", "remove", "--force", str(copia)], cwd=root)
+        shutil.rmtree(pasta, ignore_errors=True)
+        run(["git", "worktree", "prune"], cwd=root)
+
+
+def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
+    esquema = SCHEMA.read_text(encoding="utf-8")
+    saida = copia / ".revisor" / "saida.json"
+    comandos = {
+        "deepseek": [DSH, "--profile", "headless", "--permission-mode", "read-only", "--approval-policy", "never", "-"],
+        "codex": [CODEX, "exec", "-s", "read-only", "--ephemeral", "-C", str(copia),
+                  "--output-schema", str(SCHEMA), "-o", str(saida), "-"],
+        "opus": ["claude", "-p", "--model", "opus", "--output-format", "json",
+                 "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
+    }
+    try:
+        proc = run(comandos[revisor], cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Indisponivel(f"{revisor}: {exc}") from exc
+    if proc.returncode:
+        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {(proc.stderr or proc.stdout).strip()[-400:]}")
+    if revisor == "codex":
+        return saida.read_text(encoding="utf-8") if saida.exists() else proc.stdout
+    if revisor == "opus":
+        envelope = json.loads(proc.stdout)
+        if envelope.get("is_error"):
+            raise Indisponivel(f"opus: {envelope.get('result')}")
+        estruturado = envelope.get("structured_output")
+        return json.dumps(estruturado) if estruturado is not None else str(envelope.get("result", ""))
+    return proc.stdout
+
+
+def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> str:
+    texto = (f"{ordem}\n## Este PR\n\n- `pr`: {pr}\n- `arvore`: {arvore}\n- `revisor`: {revisor}\n\n"
+             "Você está numa cópia descartável do checkout no head do PR, só para leitura. A spec "
+             "está em `.revisor/spec.md`, o diff contra a base em `.revisor/diff.patch`, esta ordem "
+             "em `.revisor/ordem.md`. Responda só o objeto JSON.\n")
+    if erro:
+        texto += f"\nA sua resposta anterior foi recusada pela validação: {erro}\nResponda de novo, só o JSON corrigido.\n"
+    return texto
+
+
+def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str) -> dict:
+    """Chama e valida; uma nova tentativa com o erro anexado. Inválida duas vezes: ValueError."""
+    erro = ""
+    for _ in range(2):
+        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro))
+        try:
+            dado = extrair_json(resposta)
+            problemas = validar(dado, pr=pr, arvore=arvore)
+        except ValueError as exc:
+            problemas = [str(exc)]
+        if not problemas:
+            return dado
+        erro = "; ".join(problemas)
+        print(f"⚠️ resposta de {revisor} inválida: {erro}", file=sys.stderr)
+    raise ValueError(erro)
+
+
+def cmd_rodar(args) -> int:
+    info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "headRefOid,baseRefOid,title,body"))
+    head, base = info["headRefOid"], info["baseRefOid"]
+    no_repositorio(ROOT, head, base)
+    arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
+    diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    ordem = ordem_do_revisor()
+
+    def tudo(copia: Path) -> dict:
+        try:
+            spec, executor = ((args.spec.read_text(encoding="utf-8"), None) if args.spec
+                              else spec_do_pr(copia, info["title"], info["body"] or ""))
+        except ValueError as exc:
+            raise SystemExit(f"✗ {exc}") from exc
+        for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
+            (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
+        revisor, aviso = escolher(args.revisor or config["revisor"], executor)
+        reserva = escolher(config["reserva"], executor)[0]
+        print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
+        try:
+            return revisar(revisor, copia, ordem, args.pr, arvore)
+        except Indisponivel as exc:
+            if reserva == revisor:
+                raise
+            print(f"⚠️ {exc}\nℹ️ {revisor} fora: caio para a reserva, {reserva}", file=sys.stderr)
+            return revisar(reserva, copia, ordem, args.pr, arvore)
+
+    try:
+        dado = na_copia(ROOT, head, tudo)
+    except Indisponivel as exc:
+        print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"✗ resposta inválida duas vezes, nada publicado: {exc}", file=sys.stderr)
+        return 3
+    SAIDA.mkdir(exist_ok=True)
+    arquivo = SAIDA / f"{args.pr}-{arvore[:12]}.json"
+    arquivo.write_text(json.dumps(dado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
+    if not args.sem_publicar and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo))):
+        return falha
+    return 0 if dado["veredito"] == "APROVA" else 1
+
+
+# ── Publicação e T4 ──
+
+
+def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
+    head = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "headRefOid"))["headRefOid"]
+    return head, gh("api", f"repos/{REPO_SLUG}/commits/{head}", "--jq", ".commit.tree.sha")
+
+
+def cmd_veredito(args, gh=gh) -> int:
+    dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+    head, arvore = arvore_do_head(args.pr, gh)
+    erros = validar(dado, pr=args.pr, arvore=arvore)
+    if erros:
+        print("✗ veredito recusado (commit novo pede veredito novo):\n  - " + "\n  - ".join(erros), file=sys.stderr)
+        return 1
+    graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
+    corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
+             f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
+    gh("pr", "comment", str(args.pr), "-R", REPO_SLUG, "--body", corpo)
+    estado = "success" if dado["veredito"] == "APROVA" else "failure"
+    gh("api", "-X", "POST", f"repos/{REPO_SLUG}/statuses/{head}", "-f", f"state={estado}",
+       "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore}")
+    print(f"✓ veredito publicado no PR #{args.pr} e status '{CONTEXTO}' = {estado} em {head[:9]}")
+    return 0
+
+
+def t4(pr: int, gh=gh) -> str | None:
+    """A recusa da T4, ou ``None``: status `revisor` success no head, com a árvore exata dele."""
+    try:
+        info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "files,author"))
+        motivo = isencao([f["path"] for f in info.get("files") or []], (info.get("author") or {}).get("login", ""))
+        if motivo:
+            print(f"ℹ️ T4: PR #{pr} isento ({motivo})")
+            return None
+        head, arvore = arvore_do_head(pr, gh)
+        status = json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{head}/status"))
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+        return f"T4: não deu para ler o veredito do revisor do PR #{pr} ({exc})"
+    if any(s.get("context") == CONTEXTO and s.get("state") == "success" and arvore in (s.get("description") or "")
+           for s in status.get("statuses", [])):
+        return None
+    return f"sem veredito APROVA do revisor para a árvore {arvore[:12]}: rode `python3 scripts/revisor.py rodar --pr {pr}`"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="comando", required=True)
+    subs = {nome: sub.add_parser(nome) for nome in ("rodar", "veredito", "checar")}
+    for p in subs.values():
+        p.add_argument("--pr", type=int, required=True)
+    subs["rodar"].add_argument("--revisor", choices=("deepseek", "codex", "opus"))
+    subs["rodar"].add_argument("--spec", type=Path)
+    subs["rodar"].add_argument("--sem-publicar", action="store_true")
+    subs["veredito"].add_argument("--arquivo", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if args.comando == "rodar":
+        return cmd_rodar(args)
+    if args.comando == "veredito":
+        return cmd_veredito(args)
+    recusa = t4(args.pr)
+    if recusa:
+        print(f"✗ {recusa}", file=sys.stderr)
+        return 1
+    print(f"✓ T4: PR #{args.pr} com veredito APROVA da árvore do head")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -558,6 +558,17 @@ def check_pr_body(
     return errors
 
 
+def isencao(files: list[str] | None, author: str = "") -> str | None:
+    """Por que o PR está fora das travas por PR (T2, T4), ou ``None``. Declarado só aqui:
+    o Dependabot e o PR sem arquivo de código. A implantação (`IMPLANTACAO`) não entra:
+    ela é isenta só da T2, e só até o passo I5."""
+    if author in BOT_LOGINS:
+        return "Dependabot"
+    if files is not None and all(is_doc(path) for path in files):
+        return "PR sem código"
+    return None
+
+
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
                added: dict[str, int | None] | None = None) -> list[str]:
@@ -568,7 +579,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     é de código, e a T2 não se aplica.
     """
     if (files is None or frentes is None or (created is not None and created < FRENTES_GATE_START)
-            or all(is_doc(path) for path in files) or IMPLANTACAO in refs):
+            or isencao(files) or IMPLANTACAO in refs):
         return []
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):

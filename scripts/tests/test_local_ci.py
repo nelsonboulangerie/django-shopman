@@ -471,6 +471,24 @@ def test_ready_nunca_chama_de_verde_a_evidencia_vermelha():
         assert "verde" not in line and "exceção declarada" in line
 
 
+def test_ready_recusa_sem_veredito_do_revisor_e_aceita_com_a_arvore_certa(monkeypatch):
+    """T4 (DEV-2026-165, I4): o `ready` lê o status `revisor` do head, pelo gh (aqui falso)."""
+    arvore, statuses = "f" * 40, []
+
+    def fake_gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"files": [{"path": "shopman/x.py"}], "author": {"login": "p"}, "headRefOid": "e" * 40})
+        if args[-1] == ".commit.tree.sha":
+            return arvore
+        return json.dumps({"statuses": statuses})
+
+    monkeypatch.setattr(local_ci, "gh", fake_gh)
+    recusa = local_ci.veredito_problem(12)
+    assert recusa == f"sem veredito APROVA do revisor para a árvore {arvore[:12]}: rode `python3 scripts/revisor.py rodar --pr 12`"
+    statuses.append({"context": "revisor", "state": "success", "description": f"codex · árvore {arvore}"})
+    assert local_ci.veredito_problem(12) is None
+
+
 def test_fetch_do_ready_tenta_de_novo_quando_outro_processo_trava_o_ref(monkeypatch):
     calls = []
 

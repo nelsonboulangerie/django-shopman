@@ -74,6 +74,7 @@ from pathlib import Path
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+import revisor  # noqa: E402  (a T4: o mesmo cheque da fila)
 from ci_scope import classify, is_doc  # noqa: E402  (a MESMA classificação da CI)
 
 LEVELS = ("fast", "impact", "preflight", "full")
@@ -1089,6 +1090,13 @@ def evidence_line(evidence: dict | None, tree: str) -> str:
     return f"ℹ️ nenhuma evidência para a árvore {tree[:12]}; promovido pela exceção declarada"
 
 
+def veredito_problem(pr: int) -> str | None:
+    """T4 (DEV-2026-165, passo I4): sem status `revisor` success com a árvore exata do head, o PR
+    não enfileira. O mesmo cheque roda na fila (`queue-guard.yml`); as isenções moram em
+    `check_commitments.isencao`."""
+    return revisor.t4(pr, gh)
+
+
 def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run: bool) -> int:
     """Promove o PR à fila só com evidência para o HEAD exato."""
     problems: list[str] = []
@@ -1140,6 +1148,9 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
         proc = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True)
         if proc.returncode:
             problems.append(f"{name} reprova o corpo do PR:\n    " + (proc.stdout + proc.stderr).strip().replace("\n", "\n    "))
+    recusa = veredito_problem(pr)
+    if recusa:
+        problems.append(recusa)
     fetch_main(root)
     behind = int(git("rev-list", "--count", f"{head}..origin/main", cwd=root) or 0)
     if behind:

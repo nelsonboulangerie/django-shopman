@@ -18,9 +18,11 @@ htmlcov/
 .venv/
 venv/
 # `.claude/*` e não `.claude/`: com o diretório inteiro ignorado o git nem desce
-# nele, e a exceção abaixo não teria efeito. As worktrees e o resto seguem fora.
+# nele, e as exceções abaixo não teriam efeito. As worktrees e o resto seguem fora.
 .claude/*
 !.claude/settings.json
+!.claude/agents/
+!.claude/skills/
 .codex/
 .secrets/
 node_modules/
