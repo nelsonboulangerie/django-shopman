@@ -77,6 +77,22 @@ def test_a_single_item_on_sale_is_confirmed_with_the_quantity_question(conversat
         "Tem, sim: “Pain de Campagne” (R$ 12,00). Quantas unidades você quer?")
 
 
+def test_a_conversation_whose_cart_closed_still_reads_the_menu(conversation, acts):
+    """Ao vivo, 02/12 22:02: a conversa do dono tinha uma sacola que já fechou (virou pedido). O turno mirava a sacola
+    nova e a posse só aceitava a fechada: toda referência caiu em ``object_forbidden`` e saiu "não entendi"."""
+    from shopman.shop.models import Conversation
+
+    Conversation.objects.filter(pk=conversation.pk).update(session_key="SESS-QUE-JA-FECHOU")
+    conversation.refresh_from_db()
+    _listed("CPG", "Pain de Campagne")
+    acts[:] = [{"act": "ask_item", "fields": {"mention": "pain de campagne"}}]
+
+    result = _say(conversation, "tem pain de campagne?")
+
+    assert not [item for item in result.fallbacks if item.startswith("reference_failed")], result.fallbacks
+    assert result.text == "Tem, sim: “Pain de Campagne” (R$ 12,00). Quantas unidades você quer?"
+
+
 def test_two_items_asked_together_are_said_each_without_the_question(conversation, acts):
     _listed("CPG", "Pain de Campagne")
     _listed("CRO", "Croissant")

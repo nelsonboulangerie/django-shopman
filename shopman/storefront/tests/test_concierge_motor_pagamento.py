@@ -220,5 +220,6 @@ def test_a_source_that_fails_is_unknown_never_an_empty_list(conversation, monkey
 
     from shopman.shop.conversational import commerce_read
 
+    Session.objects.create(session_key="sess-1", channel_ref=CHANNEL, data=WHEN)  # a sacola aberta da conversa
     monkeypatch.setattr(commerce_read, "conversation_payment_methods", lambda ref: 1 / 0)
     assert isinstance(_read_port().requirements(_ctx(), "sess-1"), Unknown)

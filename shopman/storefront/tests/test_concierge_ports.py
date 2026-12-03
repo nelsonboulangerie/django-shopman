@@ -132,14 +132,23 @@ def test_what_names_nothing_on_the_menu_stays_unread():
 
 
 @pytest.mark.django_db
-def test_ownership_is_the_conversation_of_the_trusted_context():
+def test_ownership_is_the_conversation_of_the_trusted_context(monkeypatch):
+    from shopman.shop.services import cart as cart_service
+    from shopman.storefront.concierge.ports import new_cart_ref
+
+    still_open = {"sess-1", "sess-2"}
+    monkeypatch.setattr(cart_service, "get_open_session",
+                        lambda session_key, channel_ref: object() if session_key in still_open else None)
     mine = Conversation.objects.create(session_key="sess-1", customer_ref="cust-1", phone="5543999990000")
     other = Conversation.objects.create(session_key="sess-2", customer_ref="cust-2")
     owns = ConversationOwnership()
     ctx = TrustedContext(tenant="t", environment="shadow", subject=subject_of(mine.pk))
-    assert (owns.cart(ctx), owns.customer(ctx)) == ("sess-1", "cust-1")
+    assert (owns.cart(ctx), owns.new_cart(ctx), owns.customer(ctx)) == ("sess-1", None, "cust-1")
     stranger = TrustedContext(tenant="t", environment="shadow", subject=subject_of(other.pk))
     assert owns.cart(stranger) == "sess-2"
+    # A sacola que fechou (virou pedido) não é mais a da conversa: a dela é a nova, a mesma que o turno mira.
+    still_open.discard("sess-1")
+    assert (owns.cart(ctx), owns.new_cart(ctx)) == (None, new_cart_ref(mine.pk))
     for subject in (None, "customer:cust-1", "conversation:x", "conversation:999999"):
         nobody = TrustedContext(tenant="t", environment="shadow", subject=subject)
         assert (owns.cart(nobody), owns.customer(nobody), owns.owns_order(nobody, "ORD-1")) == (None, None, False)

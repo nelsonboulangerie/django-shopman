@@ -66,6 +66,21 @@ def new_cart_ref(conversation_id: int | str) -> str:
     return f"{NEW_CART_PREFIX}{subject_of(conversation_id)}"
 
 
+def open_cart_key(conversation) -> str:
+    """A sacola da conversa, se ela ainda está aberta; vazio quando fechou (OC-18: aceita no site, virou pedido).
+
+    Uma regra só para o turno (o alvo do pedido) e para a posse (o que a porta aceita): ao vivo, 02/12, a posse
+    aceitava a sacola fechada e negava a nova, e toda referência do turno caía em ``object_forbidden``.
+    """
+    from shopman.shop.services import cart as cart_service
+
+    key = conversation.session_key
+    if not key:
+        return ""
+    open_cart = cart_service.get_open_session(session_key=key, channel_ref=conversation.channel_ref or "whatsapp")
+    return key if open_cart is not None else ""
+
+
 def _conversation(ctx: TrustedContext):
     from shopman.shop.models import Conversation
 
@@ -120,12 +135,12 @@ class ConversationOwnership:
 
     def cart(self, ctx: TrustedContext) -> str | None:
         conversation = _conversation(ctx)
-        return (conversation.session_key or None) if conversation is not None else None
+        return (open_cart_key(conversation) or None) if conversation is not None else None
 
     def new_cart(self, ctx: TrustedContext) -> str | None:
-        """A sacola nova da conversa, enquanto ela não tem nenhuma (nasce no efeito, nunca na leitura)."""
+        """A sacola nova da conversa, enquanto ela não tem nenhuma aberta (nasce no efeito, nunca na leitura)."""
         conversation = _conversation(ctx)
-        if conversation is None or conversation.session_key:
+        if conversation is None or open_cart_key(conversation):
             return None
         return new_cart_ref(conversation.pk)
 

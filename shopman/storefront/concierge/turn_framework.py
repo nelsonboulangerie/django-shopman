@@ -1069,20 +1069,9 @@ class NiceRules:
         return tuple(act for act in self.read(text) if act == "complain")
 
 
-def _open_cart_key(conversation) -> str:
-    """A sacola da conversa, se ela ainda está aberta; vazio quando fechou (OC-18: aceita no site)."""
-    from shopman.shop.services import cart as cart_service
-
-    key = conversation.session_key
-    if not key:
-        return ""
-    open_cart = cart_service.get_open_session(session_key=key, channel_ref=conversation.channel_ref or "whatsapp")
-    return key if open_cart is not None else ""
-
-
 def subject_for(conversation):
     """O sujeito do turno: a conversa, com a sacola dela. Identidade nunca acima do transporte."""
-    from .ports import new_cart_ref, subject_of
+    from .ports import new_cart_ref, open_cart_key, subject_of
 
     def subject(ctx: TrustedContext, event) -> Subject:
         # Sem sacola ainda, o alvo é a sacola nova da conversa: o primeiro pedido pelo motor tem
@@ -1090,7 +1079,7 @@ def subject_for(conversation):
         # A sacola fechada (aceita no site, virou pedido, venceu) não é mais o alvo: o próximo pedido cai na sacola
         # nova. Só se lê aqui; quem esquece o ponteiro é a ferramenta da sacola (``tools._open_session``).
         return Subject(subject_ref=subject_of(conversation.pk), identity_evidence=tuple(event.identity_evidence),
-                       cart_ref=_open_cart_key(conversation) or new_cart_ref(conversation.pk))
+                       cart_ref=open_cart_key(conversation) or new_cart_ref(conversation.pk))
 
     return subject
 
