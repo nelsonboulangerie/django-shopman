@@ -684,6 +684,8 @@ def test_t5_so_remover_a_marca_passa(removidas, acrescentadas):
         (['it.fails("a", () => {'], ['it("b", () => {']),
         (["  test.fail();", ""], []),  # linha em branco junto
         ([], ["nova"]),
+        (["    if False:", PY_MARCADO[0], "        assert 1"], ["    if False:", "    assert 1"]),  # dedent
+        ([PY_MARCADO[0], "    assert 1"], ["assert 1"]),
     ],
 )
 def test_t5_qualquer_outra_mudanca_reprova(removidas, acrescentadas):
@@ -715,7 +717,8 @@ def test_t5_execucao_que_altera_o_corpo_do_aceite_reprova_e_a_que_so_remove_a_ma
 
 def test_t5_reparo_com_aceite_no_pode_tocar_pode_alterar_e_o_resto_nao():
     assert _t5(tipo="reparo", diff=CORPO_ALTERADO) == []
-    assert _t5(tipo="reparo", diff=CORPO_ALTERADO, pode=["a/**"]) != []  # aceite fora do pode_tocar
+    fora = _t5(tipo="reparo", diff=CORPO_ALTERADO, pode=["a/**"])  # aceite fora do pode_tocar
+    assert "T5: o PR de execução só remove a marca de falha estrita do aceite tests/test_a.py" in fora
     assert _t5(tipo="frente", diff=CORPO_ALTERADO) != []  # a exceção é só do reparo
 
 
@@ -757,6 +760,7 @@ def test_t5_frente_aberta_sem_aceite_marcado_no_main_reprova_e_com_marca_passa(t
     outro_id = '@pytest.mark.xfail(strict=True, reason="DEV-2026-171")\ndef test_a(): ...\n'
     assert guard.check_abertura([_frente_aceite(tmp_path, outro_id)], tmp_path) == erro
     assert guard.check_abertura([guard.Frente("DEV-2026-170", "frente", "ABERTA")], tmp_path) == erro  # sem aceite
+    assert guard.check_abertura([_frente_aceite(tmp_path, "// it.fails DEV-2026-170\n# xfail(strict=True) DEV-2026-170\n")], tmp_path) == erro
     assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")], tmp_path) == []
     assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170 cupom", () => {})\n')], tmp_path) == []
     assert guard.check_abertura([_frente_aceite(tmp_path, 'test("DEV-2026-170", async () => {\n  test.fail();\n})\n')], tmp_path) == []
@@ -780,3 +784,12 @@ def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():
     for fora in (guard.Frente("DEV-2026-170", "reparo", "ABERTA"), guard.Frente("DEV-2026-170", "remocao", "ABERTA"),
                  guard.Frente("DEV-2026-170", "frente", "PRONTA")):
         assert guard.frentes_que_abrem(Path("."), "base", arquivo, [fora], run=run(None)) == []
+
+
+def test_t5_abertura_le_o_aceite_da_base_do_pr_e_nao_do_checkout(tmp_path: Path):
+    def run(cmd, **kwargs):
+        assert cmd == ["git", "show", "base1:t.py"]
+        return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="")  # não existe na base
+
+    frente = _frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")  # só no checkout do PR
+    assert guard.check_abertura([frente], tmp_path, "base1", run=run) != []

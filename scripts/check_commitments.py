@@ -676,7 +676,7 @@ def so_remove_a_marca(removidas: list[str], acrescentadas: list[str]) -> bool:
     resto = texto
     for marca in MARCAS_DE_FALHA:
         resto = marca.sub(lambda m: m.group(1) if m.groups() else "", resto)
-    return resto != texto and sorted(x.strip() for x in resto.splitlines()) == sorted(x.strip() for x in acrescentadas)
+    return resto != texto and sorted(x.rstrip() for x in resto.splitlines()) == sorted(x.rstrip() for x in acrescentadas)
 
 
 def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
@@ -702,8 +702,9 @@ def check_aceite(frente: Frente, tarefa: dict, files: list[str], diffs: dict[str
 
 def aceite_marcado(texto: str, frente_id: str) -> bool:
     """O arquivo tem marca de falha estrita e cita o id da frente (no `reason` do xfail ou no
-    título do teste)."""
-    return frente_id in texto and any(marca.search(texto) for marca in MARCAS_DE_FALHA)
+    título do teste). Linha de comentário não conta."""
+    codigo = "\n".join(x for x in texto.splitlines() if not x.lstrip().startswith(("#", "//", "*", "/*")))
+    return frente_id in codigo and any(marca.search(codigo) for marca in MARCAS_DE_FALHA)
 
 
 def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
@@ -725,13 +726,20 @@ def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Fre
     return abrindo
 
 
-def check_abertura(abrindo: list[Frente], root: Path) -> list[str]:
+def check_abertura(abrindo: list[Frente], root: Path, base: str | None = None, run=subprocess.run) -> list[str]:
     """T5: frente que abre tem cada arquivo de `aceite` no `main` marcado como falha estrita
-    citando o id. O PR é só de docs, então o checkout do PR tem o aceite igual ao do `main`."""
+    citando o id. Com `base` (a CI), lê o arquivo da base do PR (`git show`), nunca do checkout
+    do PR; sem ela, do checkout."""
+    def ler(path: str) -> str:
+        if base is None:
+            arquivo = root / path
+            return arquivo.read_text(encoding="utf-8", errors="replace") if arquivo.is_file() else ""
+        proc = run(["git", "show", f"{base}:{path}"], cwd=root, capture_output=True, text=True)
+        return proc.stdout if proc.returncode == 0 else ""
+
     erros = []
     for frente in abrindo:
-        path_ok = [p for p in frente.aceite if (root / p).is_file()
-                   and aceite_marcado((root / p).read_text(encoding="utf-8", errors="replace"), frente.id)]
+        path_ok = [p for p in frente.aceite if aceite_marcado(ler(p), frente.id)]
         if not frente.aceite or len(path_ok) != len(frente.aceite):
             erros.append(f"T5: frente {frente.id} abre sem aceite marcado como falha estrita no main")
     return erros
@@ -1201,7 +1209,7 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     tocados = [p for f in frentes for p in f.aceite if p in files]
                     diffs = pr_diffs(root, args.pr_base, tocados)
-                    errors += check_abertura(frentes_que_abrem(root, args.pr_base, files, frentes), root)
+                    errors += check_abertura(frentes_que_abrem(root, args.pr_base, files, frentes), root, args.pr_base)
                 except (OSError, subprocess.CalledProcessError) as exc:
                     errors.append(f"T5: não deu para ler o diff do aceite contra {args.pr_base[:12]}: {exc}")
         errors += check_pr_body(
