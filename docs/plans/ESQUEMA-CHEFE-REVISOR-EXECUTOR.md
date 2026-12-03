@@ -288,19 +288,22 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
   sem saber qual PR é controle.
 - **Nota.** Achou o defeito que a correção real consertou? Reprovou controle? Custo e
   tempo por PR.
-- **Regra de escolha.** Passa o corte quem reprova no máximo 2 dos 10 controles. Entre os
+- **Regra de escolha.** Passa o corte quem reprova no máximo 2 dos 10 controles **só por alarme
+  falso** (controle reprovado com achado que o código confirma conta como defeito achado, não
+  como alarme; mudou em 03/12 porque os controles não eram limpos). Entre os
   que passam, vale a preferência do dono; se um candidato de preferência menor acertar mais
   defeitos, o Chefe leva os números ao dono e ele decide. Preferência não dispensa prova:
   quem não passa o corte não revisa. A reserva é o segundo colocado que passou o corte. Se dois acertam defeitos diferentes, os dois revisam área de risco.
 - **Resultado (03/12, `docs/coordination/placar/revisores-2026-12.json`).** Defeito conhecido
   apontado: DeepSeek 7 de 20, Codex 4, Opus 2; os três com zero alarme falso (todo controle
-  reprovado tinha defeito real, confirmado no código). Revisor: DeepSeek; reserva: Codex; o Opus
+  reprovado tinha defeito real, confirmado no código por um juiz só: provisório até o reparo
+  de cada um ter o teste que falha no `main`; o que ninguém conseguir provar vira alarme falso). Revisor: DeepSeek; reserva: Codex; o Opus
   sai da reserva. DeepSeek fora e Codex fora: PR de código de risco espera, nunca entra com
   aprovação mais fraca. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
   revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
   (T3) e o fantasma (§6); o revisor é mais uma.
-- **Canário, toda semana.** O Chefe passa ao revisor em uso um diff da amostra pela mesma
-  entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
+- **Canário, toda semana.** O Chefe passa ao revisor em uso um diff sorteado entre os defeitos
+  que ESSE revisor já pegou no teste (o DeepSeek pegou 7), pela mesma entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
 
 Executor, mesmo método: seis tarefas já resolvidas no `main`, refeitas com spec fechada em
 Sonnet 5.5, Haiku 5.5 e DeepSeek (decisão do dono em 03/12: barato e, a conferir, razoável
