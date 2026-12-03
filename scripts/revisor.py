@@ -177,9 +177,7 @@ def na_copia(root: Path, head: str, chamar, cego: bool = False):
     """Chama `chamar(copia)` numa worktree descartável no `head`, com a pasta `.revisor/`
     criada; a cópia some ao fim, até em erro. `cego`: só a árvore do head (`git archive`), sem
     `.git`, histórico, refs nem remotes."""
-    if cego:  # fora do TMPDIR do ambiente: ele pode morar dentro de um checkout e o git subiria até o `.git` dele
-        SAIDA.mkdir(parents=True, exist_ok=True)
-    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-", dir=SAIDA if cego else None))
+    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-"))
     copia = pasta / "copia"
     try:
         if cego:
@@ -233,7 +231,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
     # Escrita só dentro da cópia descartável (apagada depois): o tmp dos testes mora nela.
     tmp = copia / ".revisor" / "tmp"
     tmp.mkdir(exist_ok=True)
-    env = {**os.environ, "TMPDIR": str(tmp)}
+    # O TMPDIR pode morar dentro de um checkout: o teto impede o git de subir da cópia (sem `.git`) até ele.
+    env = {**os.environ, "TMPDIR": str(tmp), "GIT_CEILING_DIRECTORIES": str(copia.parent)}
     chave = None
     if revisor == "deepseek":  # a chave vai só ao `dsh`: nunca ao codex nem ao opus
         if not (chave := chave_deepseek()):
