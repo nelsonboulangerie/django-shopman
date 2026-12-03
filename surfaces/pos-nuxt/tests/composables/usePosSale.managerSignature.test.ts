@@ -19,7 +19,12 @@ afterEach(() => vi.unstubAllGlobals());
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 const GUARD_KEY = "shopman:pos:close-outcome-uncertain";
-const PIN = "1234";
+/**
+ * Segredos de teste que nunca saem de um id sorteado: o `client_request_id` é
+ * hex (`pos:<uuid>`), então nenhum pedaço dele casa com letras fora de a-f. Com
+ * "1234", o `not.toContain` falhava por sorte (~0,04% por id gerado).
+ */
+const PIN = "PIN-NUNCA-SORTEADO";
 /** O carimbo que o diálogo devolve no lugar do PIN (#2558). */
 const TOKEN = "carimbo-assinado";
 
@@ -183,7 +188,7 @@ describe("usePosSale — a assinatura do gerente vale para o retrato que ele viu
 });
 
 describe("usePosSale — o crachá do gerente emite o carimbo como o PIN (#2691)", () => {
-  const BADGE = "4337f822b0e6";
+  const BADGE = "CRACHA-NUNCA-SORTEADO";
 
   it("crachá: a conferência leva `{badge}`, o carimbo volta e o fechamento leva só ele", async () => {
     const actionCall = router([() => ({ ok: true, order_ref: "PED-1" })]);
