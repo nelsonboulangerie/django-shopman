@@ -47,14 +47,17 @@ O dono não pode contratar um engenheiro. O papel de dono técnico é de um agen
 |---|---|---|---|---|
 | Dono | Pablo | Ordem da fila, aprova jornada, lê o placar, decide negócio | Revisar código, ler documento | nada: ele manda |
 | Chefe | Opus 5.5, esforço alto, uma sessão | Fala com o dono, escreve a spec de cada frente, distribui, lê vereditos, mantém estado e placar | Editar código | hook barra edit de código na sessão do Chefe (T9) |
-| Executor | Sonnet 5.5; Haiku 5.5 no mecânico; Opus 5.5 em área de risco | Implementa UMA tarefa de UMA spec fechada | Decidir escopo, tocar fora do `pode_tocar`, mudar o teste de aceite | guarda de escopo (T3) e de aceite (T5) |
-| Revisor | Opus 5.5 com contexto zerado por padrão; Codex e DeepSeek entram pelo teste da §8 | Tenta derrubar o diff, roda o aceite, dá veredito | Escrever a correção | agente sem `Edit`/`Write` (T4) |
+| Executor | Sonnet 5.5; Haiku 5.5 no mecânico; Opus 5.5 em área de risco; DeepSeek candidato pelo teste da §8, só depois do I5 | Implementa UMA tarefa de UMA spec fechada | Decidir escopo, tocar fora do `pode_tocar`, mudar o teste de aceite | guarda de escopo (T3) e de aceite (T5) |
+| Revisor | Preferência do dono: DeepSeek (externo); Codex em segundo; Opus 5.5 com contexto zerado de reserva quando o externo estiver fora. A preferência passa pelo teste da §8 | Tenta derrubar o diff, roda o aceite, dá veredito | Escrever a correção; revisar o que o mesmo modelo escreveu | agente sem `Edit`/`Write` (T4); externo numa cópia descartável do checkout |
 | Cliente fantasma | agente agendado | Usa o produto como cliente e operador e registra achados | Corrigir | só lê e registra |
 | Arquiteto | Fable 5.2, por marco | Esta spec; revisão no fim do teste; desenho do repositório novo | Dia a dia | sessão só abre por marco (§11) |
 
 Área de risco (executor Opus, e dois revisores se a §8 mostrar que se complementam):
 `packages/`, dinheiro (`payman`, `cashman`, pagamento no `shop`), fiscal, `doorman`,
 migração de banco.
+
+**Revisor e executor nunca são o mesmo modelo.** Tarefa que o DeepSeek executou é revisada
+por Codex ou Opus; o princípio 1 vale por modelo, não só por sessão.
 
 **Ponto único de contato.** O dono fala com o Chefe. Outra sessão que receba um pedido dele
 nunca recusa: registra com `make intake`, responde "registrado, o Chefe ordena" e segue.
@@ -265,22 +268,35 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
 - **Amostra.** 20 PRs dos últimos 30 dias que entraram com defeito (para cada PR `fix`
   recente, achar pelo `git blame` das linhas corrigidas o PR que as introduziu) e 10 PRs
   de controle sem correção posterior. Sem os 10, um revisor que reprova tudo ganharia.
-- **Candidatos.** Opus 5.5 com contexto zerado; Codex; DeepSeek. O repositório é público,
-  então mandar diff para fora não é questão de sigilo; o cuidado é nunca mandar segredo
-  nem dado de cliente. O Codex não está instalado como comando nesta máquina (conferido em
-  03/12): o Chefe verifica o acesso antes, e candidato sem acesso sai do teste.
+- **Candidatos, na ordem de preferência do dono (03/12):** DeepSeek, Codex, Opus 5.5 com
+  contexto zerado. O repositório é público, então mandar diff para fora não é questão de
+  sigilo; o cuidado é nunca mandar segredo nem dado de cliente. Os dois externos rodam
+  nesta máquina, com os logins do dono, sem tela (conferido em 03/12, nenhum testado ainda):
+  DeepSeek por `dsh --profile headless --permission-mode read-only --approval-policy never
+  --json "<tarefa>"` (o diretório de trabalho é a raiz do workspace); Codex por `codex exec
+  -s read-only --ephemeral -C <cópia> --output-schema <esquema> -o <saída> "<tarefa>"`.
+  `scripts/revisor.py` (I4) escolhe um por uma única configuração (`deepseek`, `codex` ou
+  `opus`), roda sempre numa cópia descartável do checkout do PR, exige o JSON da §3.5 e o
+  valida antes de publicar. Candidato que falhar no acesso sai do teste.
 - **Às cegas.** Cada um recebe o diff, o checkout daquele commit e o mesmo texto da §3.5,
   sem saber qual PR é controle.
 - **Nota.** Achou o defeito que a correção real consertou? Reprovou controle? Custo e
   tempo por PR.
-- **Regra de escolha.** Maior acerto entre os que reprovam no máximo 2 dos 10 controles.
-  Empate: o mais barato. Se dois acertam defeitos diferentes, os dois revisam área de
-  risco.
+- **Regra de escolha.** Passa o corte quem reprova no máximo 2 dos 10 controles. Entre os
+  que passam, vale a preferência do dono; se um candidato de preferência menor acertar mais
+  defeitos, o Chefe leva os números ao dono e ele decide. Preferência não dispensa prova:
+  quem não passa o corte não revisa. Opus fica de reserva para quando o escolhido estiver
+  fora. Se dois acertam defeitos diferentes, os dois revisam área de risco.
 - **Canário, toda semana.** O Chefe passa ao revisor em uso um diff da amostra pela mesma
   entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
 
 Executor, mesmo método: seis tarefas já resolvidas no `main`, refeitas com spec fechada em
-Sonnet 5.5 e Haiku 5.5. Mede-se: passou no aceite de primeira, estourou escopo, custo.
+Sonnet 5.5, Haiku 5.5 e DeepSeek (decisão do dono em 03/12: barato e, a conferir, razoável
+nisso). Mede-se o mesmo nos três: passou no aceite de primeira, estourou escopo, custo.
+Executor externo não obedece aos hooks do Claude Code; o que o segura são as travas que
+rodam no PR e na fila (T3, T4, T5). Por isso o DeepSeek pode entrar no teste a qualquer
+momento, mas só vira executor de uso corrente depois do I5. O que ele escrever é revisado
+por Codex ou Opus, nunca por ele.
 
 ## 9. O que este esquema aposenta
 
@@ -331,6 +347,27 @@ porque tocam os mesmos guardas; I7 e I8 em paralelo com I5 e I6; I9 e I10 só de
 3. Skill de projeto em `.claude/skills/<nome>/SKILL.md` vira `/nome` no app?
 4. O Claude Approvals (`.claude/approvals.yml`, skill `claude-approvals`) serve de revisor
    na nuvem, independente de sessão? Se servir, é o caminho da decisão D3.
+
+Respostas (I0, 03/12, `claude-code-guide` sobre a documentação oficial em
+`code.claude.com/docs/en/`; o que diz "conferir" se prova no I4 antes de construir em cima):
+
+1. **Sim.** `sub-agents.md`: `model` (`sonnet`, `opus`, `haiku`, `fable`, ID completo ou
+   `inherit`), `tools` (lista do que pode) e `disallowedTools` (lista do que não pode),
+   `effort` (`low` a `max`), `isolation: worktree`, `permissionMode` e `hooks` próprios. O
+   `revisor.md` usa `disallowedTools: Edit, Write, NotebookEdit`.
+2. **Sim, com uma conferência.** `hooks.md`: em chamada feita por subagente, a entrada do
+   `PreToolUse` traz `agent_id` e `agent_type`. A doc não diz com todas as letras que a
+   sessão principal chega sem `agent_id`, e `agent_type` aparece também na sessão aberta com
+   `--agent`. T9: hook do projeto em `Edit|Write` que barra quando falta `agent_id`; o I4
+   começa gravando a entrada real das duas pontas antes de escrever a trava.
+3. **Sim no CLI; conferir no app.** `skills.md`: a pasta vira `/<nome>`; nenhum campo é
+   obrigatório (`description` é o recomendado); há `allowed-tools`, `model`, `effort`,
+   `disable-model-invocation`. A doc não fala da aba Code do app: o I4 prova lá.
+4. **Serve, com custo e plano.** `approvals*.md`: é um check do GitHub pelo app Claude, roda
+   sem sessão e pode virar check obrigatório. Quem revisa é o classificador
+   `claude/code_review` (o Code Review), cobrado por tokens em créditos de uso, com teto por
+   serviço na organização. Exige plano Team ou Enterprise da Anthropic na organização. É a
+   opção de nuvem da D3, a comparar com o resultado da §8.
 
 Executor é subagente em worktree isolada por padrão (o resultado volta ao Chefe no mesmo
 turno e o dono vê uma sessão só). Vira sessão própria quando o dono quiser acompanhar.
