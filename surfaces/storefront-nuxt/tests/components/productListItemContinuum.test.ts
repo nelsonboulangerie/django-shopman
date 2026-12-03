@@ -68,6 +68,6 @@ describe('ProductListItem com quadro estrutural Continuum', () => {
     expect(wrapper.text()).toContain('Pão')
     expect(wrapper.find('[aria-label="Confirmando preço e disponibilidade"]').exists()).toBe(true)
     expect(wrapper.find('button').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Indisponível')
+    expect(wrapper.text()).not.toContain('Não disponível agora')
   })
 })

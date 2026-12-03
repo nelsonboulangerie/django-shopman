@@ -66,7 +66,7 @@ def test_checkout_retains_cart_block_when_channel_allows_checkout(db):
     from shopman.storefront.presentation.checkout import _checkout_actions
 
     cart = SimpleNamespace(is_empty=False, actions=[
-        SimpleNamespace(ref="checkout", enabled=False, reason="Revise itens indisponíveis antes de finalizar."),
+        SimpleNamespace(ref="checkout", enabled=False, reason="Revise os itens que não estão disponíveis agora antes de finalizar."),
     ])
     (action,) = _checkout_actions(
         SimpleNamespace(can_checkout=True), cart=cart,

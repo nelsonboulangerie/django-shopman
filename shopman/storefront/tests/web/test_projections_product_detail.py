@@ -192,7 +192,7 @@ class TestAvailability:
         """Pausar não é ocultar: o item continua na vitrine e continua tendo PDP.
 
         Enquanto o portão do canal exigia ``is_sellable``, o card do cardápio
-        (que mostra o pausado como "Indisponível", de propósito) linkava para uma
+        (que mostra o pausado como "Não disponível agora", de propósito) linkava para uma
         PDP que devolvia 404 no toque.
         """
         ListingItem.objects.create(

@@ -41,7 +41,7 @@ OPERATOR_CANCEL_REASONS: tuple[CancelReason, ...] = (
     CancelReason(
         key="out_of_stock",
         label="Acabou um item",
-        customer_text="Um dos itens acabou e não conseguimos preparar o pedido completo.",
+        customer_text="Um dos itens não está disponível agora, e não conseguimos preparar o pedido completo.",
     ),
     CancelReason(
         key="cannot_deliver",

@@ -74,7 +74,7 @@ function productRoute (sku: string) {
             <!-- Indisponível: etiqueta de VIDRO translúcida em tokens da marca (cream +
                  marrom), harmonizando com a sépia; demais estados seguem o tileBadge. -->
             <div v-if="item.availability === 'unavailable'" class="absolute inset-x-2 top-2 z-20 flex">
-              <UiBadge class="border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Indisponível</UiBadge>
+              <UiBadge class="border-transparent bg-background/75 font-normal text-foreground shadow-sm backdrop-blur-sm" data-decisive="availability">Não disponível agora</UiBadge>
             </div>
             <!-- `inset-x-2` (e não só `left-2`): a caixa tem largura certa, e o selo quebra a
                  linha dentro da foto em vez de vazar com a fonte grande (X11, OC-30). -->
@@ -144,7 +144,7 @@ function productRoute (sku: string) {
               :qty="currentQty"
               :disabled="!item.can_add_to_cart"
               :max-qty="item.available_qty"
-              :add-label="item.can_add_to_cart ? promiseAddLabel(item.promise) : 'Indisponível'"
+              :add-label="item.can_add_to_cart ? promiseAddLabel(item.promise) : 'Não disponível agora'"
               :option-groups="item.option_groups"
               compact
             />

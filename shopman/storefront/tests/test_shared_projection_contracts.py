@@ -179,7 +179,7 @@ def test_storefront_catalog_on_a_chosen_day_matches_shared_contract(canonical_ca
 
     A tela da variante B lê ESTE arquivo: o dia escolhido com rótulo e abertura, o
     item disponível desde a abertura sem frase, o que fica depois com "A partir das
-    12h" (o primeiro turno depois das 11h) e o esgotado como "Indisponível".
+    12h" (o primeiro turno depois das 11h) e o esgotado como "Não disponível agora".
     """
     from datetime import timedelta
 

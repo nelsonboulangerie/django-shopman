@@ -122,9 +122,9 @@ registerEndpoint('/api/v1/checkout/', {
     checkoutPosts += 1
     setResponseStatus(event, 400)
     return {
-      detail: 'Tabatière ficou indisponível antes de concluirmos o seu pedido.',
+      detail: 'Tabatière não está disponível agora, e o pedido não foi concluído.',
       field: 'checkout',
-      errors: { checkout: 'Tabatière ficou indisponível antes de concluirmos o seu pedido.' },
+      errors: { checkout: 'Tabatière não está disponível agora, e o pedido não foi concluído.' },
       error_code: 'insufficient_supply',
       context: { sku: 'TABAT', name: 'Tabatière', requested_qty: '1', is_paused: false },
       stock_issue: stockIssue
@@ -307,7 +307,7 @@ describe('checkout: faltou estoque no envio', () => {
     await flushPromises()
 
     const alert = page.find('[data-checkout-stock-refusal]')
-    expect(alert.text()).toContain('Tabatière ficou indisponível antes de concluirmos o seu pedido.')
+    expect(alert.text()).toContain('Tabatière não está disponível agora, e o pedido não foi concluído.')
     expect(alert.text()).not.toContain('carrinho')
     const bag = alert.findAll('a').find(link => link.text().includes('Abrir a sacola'))
     expect(bag?.attributes('href')).toBe('/sacola')

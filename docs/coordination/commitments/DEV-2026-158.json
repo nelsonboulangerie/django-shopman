@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-158",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "ao cliente (Concierge, loja, iFood) SEMPRE 'não está disponível agora', sem motivo",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

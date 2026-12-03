@@ -527,7 +527,7 @@ def _present_line(
             unit_word = "unidade disponível" if line.available_qty == 1 else "unidades disponíveis"
             warning = f"Apenas {line.available_qty} {unit_word}"
         else:
-            warning = "Indisponível"
+            warning = "Não disponível agora"
 
     discount_label: str | None = None
     if line.discount_name:
@@ -993,7 +993,7 @@ def transfer_difference_lines(differences) -> list[str]:
         elif kind == "qty_reduced":
             lines.append(f"{name}: só temos {diff.get('to_qty')} (eram {diff.get('from_qty')}).")
         elif kind == "unavailable":
-            lines.append(f"{name}: indisponível, ficou de fora.")
+            lines.append(f"{name}: não está disponível agora, ficou de fora.")
         elif kind == "fulfillment_not_available":
             label = _FULFILLMENT_NAMES.get(str(diff.get("fulfillment_type") or ""), "A forma de receber")
             lines.append(f"{label} indisponível aqui: escolha outra ao finalizar.")
@@ -1103,7 +1103,7 @@ def _cart_actions(
         checkout_reason = _reason("CART_CHECKOUT_BLOCK_EMPTY", "Sacola vazia.")
     elif data.checkout_block_reason == "unavailable":
         checkout_reason = _reason(
-            "CART_CHECKOUT_BLOCK_UNAVAILABLE", "Revise itens indisponíveis antes de finalizar."
+            "CART_CHECKOUT_BLOCK_UNAVAILABLE", "Revise os itens que não estão disponíveis agora antes de finalizar."
         )
     elif data.checkout_block_reason == "below_minimum":
         checkout_reason = (

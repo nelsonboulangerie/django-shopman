@@ -163,9 +163,9 @@ def _stock_refusal_payload(exc: Exception, *, session_key: str = "", request=Non
     sku = str(context.get("sku") or "")
     name = _product_name(sku) or sku
     detail = (
-        f"{name} ficou indisponível antes de concluirmos o seu pedido."
+        f"{name} não está disponível agora, e o pedido não foi concluído."
         if name
-        else "Um item ficou indisponível antes de concluirmos o seu pedido."
+        else "Um item não está disponível agora, e o pedido não foi concluído."
     )
     return {
         "detail": detail,

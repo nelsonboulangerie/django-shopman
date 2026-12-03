@@ -9,7 +9,7 @@ import { capture, settled, stack } from './support/stack'
 // sozinho.
 //
 // São três caminhos para a mesma verdade, e os três têm de fechar:
-// 1. o aviso da vitrine chega e a página vira "Indisponível" em segundos;
+// 1. o aviso da vitrine chega e a página vira "Não disponível agora" em segundos;
 // 2. com o aviso derrubado, a consulta de reserva faz o mesmo em cerca de um minuto;
 // 3. se A tocar antes de a tela mudar, a loja avisa, e ao fechar o aviso a página já está certa.
 //
@@ -91,7 +91,7 @@ async function leavesNothingBehind (page: Page): Promise<void> {
 
 async function showsUnavailable (page: Page, timeout: number): Promise<void> {
   await expect(addButton(page), 'o botão de adicionar deveria ter saído sozinho').toHaveCount(0, { timeout })
-  await expect(page.getByText('Indisponível', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Não disponível agora', { exact: true }).first()).toBeVisible()
 }
 
 async function offersAgain (page: Page, timeout: number): Promise<void> {
@@ -108,7 +108,7 @@ test('J3: o produto que acaba muda sozinho na tela de quem está olhando', async
       await capture(page, testInfo, 'a-ultimas-unidades')
     })
 
-    await test.step('B leva as últimas; a tela de A vira "Indisponível" em segundos', async () => {
+    await test.step('B leva as últimas; a tela de A vira "Não disponível agora" em segundos', async () => {
       await takesTheLastUnits(other.page)
       await showsUnavailable(page, 20_000)
       await stillTheSameVisit(page)
@@ -215,7 +215,7 @@ test('J3: se A tocar antes de a tela mudar, o aviso aparece e a página fica cer
     await takesTheLastUnits(other.page)
     await addButton(page).click()
 
-    const notice = page.getByText('Ficou indisponível enquanto você escolhia.').first()
+    const notice = page.getByText('Não está disponível agora.').first()
     await expect(notice).toBeVisible()
     await capture(page, testInfo, 'a-aviso-de-indisponivel')
     await page.keyboard.press('Escape')

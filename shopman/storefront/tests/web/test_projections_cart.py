@@ -378,12 +378,12 @@ class TestUnavailableLineOffersTheBell:
         item = proj.items[0]
 
         assert item.is_available is False
-        assert item.availability_warning == "Indisponível"
+        assert item.availability_warning == "Não disponível agora"
         assert item.is_notifiable is True
         assert item.is_notify_subscribed is False
 
     def test_paused_line_never_promises_a_comeback(self, cart_session, product):
-        """Pausa é decisão do operador. Mesmo "Indisponível" na tela, sem sino."""
+        """Pausa é decisão do operador. Mesmo "Não disponível agora" na tela, sem sino."""
         proj = self._cart_with_availability(cart_session, product.sku, {
             "availability_policy": "planned_ok",
             "is_tracked": True,
@@ -488,7 +488,7 @@ class TestAwaitingConfirmationIsNotUnavailable:
             "aguardando confirmação NÃO é indisponível — banner não pode disparar"
         )
         checkout = next(action for action in proj.actions if action.ref == "checkout")
-        assert checkout.reason != "Revise itens indisponíveis antes de finalizar."
+        assert checkout.reason != "Revise os itens que não estão disponíveis agora antes de finalizar."
         # WP-D: a linha em lista de espera diz PARA QUANDO a fornada está prevista.
         assert item.planned_for_date == date.today().isoformat()
         assert item.planned_for_notice == "Previsto para hoje"

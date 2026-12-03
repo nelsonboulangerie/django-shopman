@@ -401,12 +401,12 @@ describe('useLiveRevalidate', () => {
 
   it('troca o dado no lugar, sem passar por carregando', async () => {
     const data = ref<{ label: string } | null>({ label: 'Últimas unidades' })
-    useLiveRevalidate(data, async () => ({ label: 'Indisponível' })).start()
+    useLiveRevalidate(data, async () => ({ label: 'Não disponível agora' })).start()
 
     announceStoreChange()
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(data.value).toEqual({ label: 'Indisponível' })
+    expect(data.value).toEqual({ label: 'Não disponível agora' })
   })
 
   it('não busca enquanto a primeira carga não chegou', async () => {

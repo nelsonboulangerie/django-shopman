@@ -169,11 +169,11 @@ describe('menu presentation — tileBadge', () => {
     // Para o cliente não existe motivo: pausado pela casa e esgotado saem iguais
     // (AVAILABILITY-PLAN §2). O flag `is_paused` segue no contrato — ele decide o
     // sino "Me avise", não o rótulo.
-    const paused = item({ availability: 'unavailable', availability_label: 'Indisponível', is_paused: true })
-    const soldOut = item({ availability: 'unavailable', availability_label: 'Indisponível', is_paused: false })
+    const paused = item({ availability: 'unavailable', availability_label: 'Não disponível agora', is_paused: true })
+    const soldOut = item({ availability: 'unavailable', availability_label: 'Não disponível agora', is_paused: false })
 
     expect(tileBadge(paused)).toEqual(tileBadge(soldOut))
-    expect(tileBadge(paused)).toEqual({ label: 'Indisponível', variant: 'destructive' })
+    expect(tileBadge(paused)).toEqual({ label: 'Não disponível agora', variant: 'destructive' })
   })
 })
 

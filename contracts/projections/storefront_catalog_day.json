@@ -39,7 +39,7 @@
     {
       "allergens": [],
       "availability": "unavailable",
-      "availability_label": "Indisponível",
+      "availability_label": "Não disponível agora",
       "available_qty": 0,
       "can_add_to_cart": false,
       "category": "paes",

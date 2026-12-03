@@ -209,7 +209,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="Sacola vazia.")},
     },
     "CART_CHECKOUT_BLOCK_UNAVAILABLE": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Revise itens indisponíveis antes de finalizar.")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Revise os itens que não estão disponíveis agora antes de finalizar.")},
     },
     "CART_CHECKOUT_BLOCK_MIN_ORDER": {
         WILDCARD: {WILDCARD: CopyEntry(message="Pedido mínimo não atingido.")},
@@ -2451,7 +2451,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
         WILDCARD: {WILDCARD: CopyEntry(message="O preparo acabou de começar, e o pedido não pode mais ser cancelado. Se algo não está certo, fale com o responsável.")},
     },
     "KINTSUGI_SHORTAGE_GENERIC": {
-        WILDCARD: {WILDCARD: CopyEntry(title="Ficou indisponível enquanto você escolhia.")},
+        WILDCARD: {WILDCARD: CopyEntry(title="Não está disponível agora.")},
     },
     # A frase da folha quando nada sobrou: o título já disse "indisponível", e esta
     # leva direto à lista, com o nome do item (#2907). ``{name}`` é o produto; "de"
@@ -2551,7 +2551,7 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     # passou a dizer a mesma coisa: a frase é do PRODUTO, e a sacola é só uma das
     # telas que a repete.
     "PRODUCT_MADE_TO_ORDER": {WILDCARD: {WILDCARD: CopyEntry(title="Preparado na hora")}},
-    "AVAILABILITY_UNAVAILABLE": {WILDCARD: {WILDCARD: CopyEntry(title="Indisponível")}},
+    "AVAILABILITY_UNAVAILABLE": {WILDCARD: {WILDCARD: CopyEntry(title="Não disponível agora")}},
 }
 
 

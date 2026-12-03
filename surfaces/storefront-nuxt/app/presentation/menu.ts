@@ -762,12 +762,12 @@ export function hiddenUnavailableCount (items: ReadonlyArray<CatalogItemProjecti
   return hidden.size
 }
 
-// A linha de apoio da chave. Para o cliente a palavra é só "indisponível": nunca
+// A linha de apoio da chave. Para o cliente a frase é só "não está disponível agora": nunca
 // esgotado, pausado ou fora do canal. Ligada com zero, o zero se explica.
 export function availableOnlyHint (on: boolean, hiddenCount: number): string {
   if (!on) return 'Esconde o que não dá para pedir agora.'
   if (!hiddenCount) return 'Tudo o que está no cardápio pode ser pedido agora.'
   return hiddenCount === 1
-    ? '1 item indisponível escondido.'
-    : `${hiddenCount} itens indisponíveis escondidos.`
+    ? '1 item que não está disponível agora está escondido.'
+    : `${hiddenCount} itens que não estão disponíveis agora estão escondidos.`
 }

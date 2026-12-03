@@ -471,8 +471,8 @@ const menuFilterEmptyCopy = computed(() => {
     return {
       title: 'Nada disponível por aqui agora',
       message: hiddenUnavailable.value === 1
-        ? '1 item indisponível está escondido.'
-        : `${hiddenUnavailable.value} itens indisponíveis estão escondidos.`
+        ? '1 item que não está disponível agora está escondido.'
+        : `${hiddenUnavailable.value} itens que não estão disponíveis agora estão escondidos.`
     }
   }
   return dietaryFilterOn.value && !hasAppliedFilters.value
@@ -978,7 +978,7 @@ useHead({
                   data-menu-empty-show-unavailable
                   @click="setAvailableOnly(false)"
                 >
-                  Mostrar indisponíveis
+                  Mostrar esses itens
                 </UiButton>
                 <UiButton
                   v-if="hasAppliedFilters || dietaryFilterOn"

@@ -84,7 +84,7 @@ describe('pickupStoreLines: em qual loja e se está disponível hoje (#2652)', (
     expect(pickupStoreLines(LATER, STORE)?.availableToday).toBe(true)
   })
   it('encomenda para outro dia: indisponível hoje, mesma loja', () => {
-    expect(pickupStoreLines(TOMORROW, STORE)?.availability).toBe('Indisponível hoje na Nelson Boulangerie')
+    expect(pickupStoreLines(TOMORROW, STORE)?.availability).toBe('Não disponível hoje na Nelson Boulangerie')
     expect(pickupStoreLines(CLOSED, STORE)?.availableToday).toBe(false)
   })
   it('sem promessa ou sem loja, a tela não afirma nada', () => {

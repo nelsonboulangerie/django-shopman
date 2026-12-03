@@ -1,5 +1,5 @@
 // Folha de escolhas do produto (Fase 1): título = produto, um bloco por grupo com
-// a regra em palavras, opção fora com "Indisponível", preço ao vivo, "Adicionar"
+// a regra em palavras, opção fora com "Não disponível agora", preço ao vivo, "Adicionar"
 // só com os mínimos e o POST da linha só com {group, ref}. E o card de produto
 // com escolhas abre a folha em vez de mandar o PUT por SKU.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -73,7 +73,7 @@ describe('ProductOptionsSheet', () => {
     expect(q('[data-product-option-group="sabor"] [data-product-option-rule]').textContent).toBe('Escolha 1')
     expect(q('[data-product-option-group="adicionais"] [data-product-option-rule]').textContent).toBe('Opcional, até 2')
     expect(q('[data-product-option="ovo"]').textContent).toContain('+ R$ 4,00')
-    expect(q('[data-product-option="salada"]').textContent).toContain('Indisponível')
+    expect(q('[data-product-option="salada"]').textContent).toContain('Não disponível agora')
     expect(q<HTMLButtonElement>('[data-product-option="salada"]').disabled).toBe(true)
     expect(body).not.toMatch(/[—–]/)
   })

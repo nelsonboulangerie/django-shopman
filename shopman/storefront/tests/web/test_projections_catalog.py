@@ -212,7 +212,7 @@ class TestCatalogItemProjection:
         item = _find_item(proj, product_unavailable.sku)
         assert item is not None
         assert item.availability is Availability.UNAVAILABLE
-        assert item.availability_label == "Indisponível"
+        assert item.availability_label == "Não disponível agora"
         assert item.can_add_to_cart is False
 
     def test_unpublished_product_is_hidden(self, listing, product_unpublished):
@@ -662,7 +662,7 @@ class TestAvailabilityNotifiability:
         """Quem tem as últimas unidades na sacola continua vendo o card vendável.
 
         ``total_promisable`` já desconta o hold da PRÓPRIA sessão, então o card do
-        cardápio dizia "Indisponível" (com sino "Me avise") para o SKU que a pessoa
+        cardápio dizia "Não disponível agora" (com sino "Me avise") para o SKU que a pessoa
         acabou de reservar — enquanto PDP e sacola, que corrigem o hold próprio,
         diziam o contrário sobre o mesmo SKU no mesmo segundo. Pior: o stepper com
         "2" era SUBSTITUÍDO pelo sino, e não dava para diminuir a partir do card.
@@ -732,7 +732,7 @@ class TestAdHocSkuCardsRespectTheChannelGate:
         assert self._cards(product.sku, channel) == ()
 
     def test_paused_sku_still_becomes_a_card(self, channel, listing):
-        """Pausar não é ocultar: o item continua na vitrine, dizendo "Indisponível"."""
+        """Pausar não é ocultar: o item continua na vitrine, dizendo "Não disponível agora"."""
         product = self._product("ADHOC-PAUSED")
         ListingItem.objects.create(
             listing=listing, product=product, price_q=product.base_price_q,

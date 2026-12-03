@@ -122,7 +122,7 @@ def test_o_dia_escolhido_mede_so_a_fornada_do_dia_e_nunca_a_sobra_de_hoje():
     # A vitrine de hoje (20 pães de um dia) não vale na quinta: indisponível, sem motivo.
     pao = items["PAO"]
     assert (pao["can_add_to_cart"], pao["availability"], pao["availability_label"]) == (
-        False, "unavailable", "Indisponível",
+        False, "unavailable", "Não disponível agora",
     )
     assert pao["promise"] is None
     assert pao["is_notifiable"] is False
@@ -156,7 +156,7 @@ def test_x1_item_sem_horario_no_dia_nao_oferece_o_adicionar():
     tardio = items["TARDIO"]
     assert tardio["can_add_to_cart"] is False
     assert tardio["availability"] == "unavailable"
-    assert tardio["availability_label"] == "Indisponível"
+    assert tardio["availability_label"] == "Não disponível agora"
     assert tardio["promise"] is None
 
 

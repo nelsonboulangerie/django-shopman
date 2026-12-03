@@ -26,7 +26,7 @@ export const operationalCopy = {
     }
   },
   availability: {
-    unavailableForReorder: 'Indisponível para recompra agora.',
+    unavailableForReorder: 'Não está disponível agora.',
     noStockForRequestedQty: 'Sem disponibilidade para a quantidade solicitada.',
     insufficientStock: 'Disponibilidade insuficiente para esse pedido.',
     plannedLimit: 'Disponível por encomenda, com limite para esta data.',
