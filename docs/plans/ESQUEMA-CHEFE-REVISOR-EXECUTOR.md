@@ -1,0 +1,369 @@
+# Esquema Chefe, Revisor e Executor
+
+> Spec do modo de trabalho da engenharia (DEV-2026-165, 03/12/2026). Escrita para o agente
+> que assume o cargo de Chefe e para os executores que implantam cada passo da §10. O dono
+> não lê este arquivo: o que é dele chega no chat, pelo Chefe.
+>
+> Estado: **aprovado pelo dono em 03/12/2026, não implantado.** Nada do que está aqui vale
+> como regra até o passo que o implanta entrar no `main`. Até lá vale o `CLAUDE.md`.
+
+## 0. O problema, medido
+
+Medido em 03/12/2026 no `main` (`0b5828904`), janela de 30 dias:
+
+| Medida | Valor | Como repetir |
+|---|---|---|
+| Commits `fix` | 990 | `git log --no-merges --since='30 days ago' --format=%s \| grep -ciE '^fix'` |
+| Commits `feat` | 465 | idem com `^feat` |
+| PRs mergeados | 1.008 | `git log --merges --since='30 days ago' --oneline \| grep -c 'Merge pull request'` |
+| Linhas versionadas (Python, testes, telas) | cerca de 1,4 milhão | `git ls-files` + `wc -l` |
+| Issues `ficou-de-fora` abertas | 345 | `gh issue list --label ficou-de-fora --state open` |
+| Arquivos de memória do agente | 675 | pasta de memória do projeto |
+| Fila de merge | 14 min; PR mergeia em 2,1 h (mediana) | `gh run list --event merge_group` |
+
+Leitura: são duas correções para cada funcionalidade. A CI e a máquina não são o gargalo.
+O gargalo é que se produz mais do que alguém confere, quem escreve é quem aprova, o estado
+mora na cabeça de uma sessão que esquece, e cada erro vira regra em prosa em vez de trava.
+
+O dono não pode contratar um engenheiro. O papel de dono técnico é de um agente, e ele é o
+único ponto de contato do dono com o repositório.
+
+## 1. Princípios do esquema
+
+1. **Quem escreve não aprova.** Nenhum código entra sem veredito de quem não o escreveu.
+2. **O estado mora no repositório.** Qualquer sessão assume qualquer cargo lendo dois
+   arquivos. Nada essencial vive em memória de sessão.
+3. **Poder é trava de máquina.** Regra que não é guarda, teste ou hook não conta como regra.
+4. **Poucas frentes, até o fim.** Limite de trabalho aberto, contado por máquina.
+5. **Aceite antes do código.** A jornada vira teste vermelho antes de alguém implementar.
+6. **Todo defeito nomeia a origem.** Correção cita o PR que criou o defeito. É disso que o
+   placar e a escolha do revisor se alimentam.
+7. **O esquema substitui, não soma.** Cada peça nova aposenta uma velha no mesmo PR (§9).
+8. **O esquema é julgado pelo placar.** Se os números não melhoram, muda o esquema (§12).
+
+## 2. Os cargos
+
+| Cargo | Quem | Faz | Nunca faz | Trava |
+|---|---|---|---|---|
+| Dono | Pablo | Ordem da fila, aprova jornada, lê o placar, decide negócio | Revisar código, ler documento | nada: ele manda |
+| Chefe | Opus 5.5, esforço alto, uma sessão | Fala com o dono, escreve a spec de cada frente, distribui, lê vereditos, mantém estado e placar | Editar código | hook barra edit de código na sessão do Chefe (T9) |
+| Executor | Sonnet 5.5; Haiku 5.5 no mecânico; Opus 5.5 em área de risco | Implementa UMA tarefa de UMA spec fechada | Decidir escopo, tocar fora do `pode_tocar`, mudar o teste de aceite | guarda de escopo (T3) e de aceite (T5) |
+| Revisor | Opus 5.5 com contexto zerado por padrão; Codex e DeepSeek entram pelo teste da §8 | Tenta derrubar o diff, roda o aceite, dá veredito | Escrever a correção | agente sem `Edit`/`Write` (T4) |
+| Cliente fantasma | agente agendado | Usa o produto como cliente e operador e registra achados | Corrigir | só lê e registra |
+| Arquiteto | Fable 5.2, por marco | Esta spec; revisão no fim do teste; desenho do repositório novo | Dia a dia | sessão só abre por marco (§11) |
+
+Área de risco (executor Opus, e dois revisores se a §8 mostrar que se complementam):
+`packages/`, dinheiro (`payman`, `cashman`, pagamento no `shop`), fiscal, `doorman`,
+migração de banco.
+
+**Ponto único de contato.** O dono fala com o Chefe. Outra sessão que receba um pedido dele
+nunca recusa: registra com `make intake`, responde "registrado, o Chefe ordena" e segue.
+Pergunta e coisa de poucos comandos se resolvem ali mesmo.
+
+## 3. Os contratos
+
+### 3.1 Frente: `docs/frentes/DEV-AAAA-NNN.md`
+
+Uma frente é uma jornada entregue. O ID é o do ledger (`make intake`): nada de numeração
+nova. O arquivo abre com um cabeçalho JSON entre linhas `---` (JSON é YAML válido; o guarda
+lê com `json` da stdlib) e segue em prosa curta.
+
+```
+---
+{
+  "id": "DEV-2026-170",
+  "tipo": "frente",
+  "estado": "ABERTA",
+  "risco": false,
+  "jornada_aprovada_em": "2026-12-05",
+  "aceite": ["surfaces/storefront-nuxt/tests/journeys/j12-cupom.spec.ts"],
+  "tarefas": [
+    {"n": 1, "papel": "aceite", "modelo": "sonnet",
+     "pode_tocar": ["surfaces/storefront-nuxt/tests/journeys/j12-*"]},
+    {"n": 2, "papel": "execucao", "modelo": "sonnet", "teto_linhas": 600,
+     "pode_tocar": ["shopman/shop/services/coupons.py", "shopman/shop/tests/test_coupons*.py"]}
+  ]
+}
+---
+## Jornada (aprovada pelo dono)
+Três linhas, na língua dele, com um exemplo concreto.
+
+## Pronto é
+O teste de aceite verde na fila e a prova mostrada ao dono (qual tela, qual gesto).
+
+## O que a base já resolve
+Onde o Core ou o framework já fazem parte disto (a decisão de camada do CLAUDE.md §1.2).
+
+## Fora desta frente
+O que parece fazer parte e não faz.
+
+## Notas por tarefa
+O que o executor da tarefa n precisa saber e não descobre sozinho.
+```
+
+- `tipo`: `frente` (funcionalidade) · `reparo` (defeito) · `remocao` (só apaga código).
+- `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta no limite)
+  → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
+- Só o Chefe escreve em `docs/frentes/` e muda `estado`.
+- `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito.
+- `remocao`: o diff só tem linhas removidas (e ajuste de import); o aceite é a suíte verde.
+- Tarefa cabe num PR de até `teto_linhas` linhas adicionadas (padrão 600, fora arquivo
+  gerado). Não cabe: a frente está grande, o Chefe a parte.
+
+### 3.2 Tarefa, branch e PR
+
+Uma tarefa = um executor = um branch = um PR. O corpo do PR mantém o que o `CLAUDE.md` já
+exige e ganha duas linhas:
+
+```
+Compromisso: DEV-2026-170
+Tarefa: 2
+Origem do defeito: #3871        (só em PR de correção; ver T6)
+```
+
+### 3.3 Brief do executor: `make brief frente=DEV-2026-170 tarefa=2`
+
+Gerado da spec, nunca escrito à mão. Imprime, nesta ordem: a jornada, o "pronto é", as
+notas da tarefa, o `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Substitui as
+"Regras comuns" de `COORDENACAO-GO-LIVE.md` §2.
+
+> Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite
+> não se altera: você só remove a marca de "falha esperada". Travou, faltou informação ou a
+> spec parece errada: pare e devolva `BLOQUEADO: <motivo em uma frase>`. Não improvise, não
+> amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`).
+> Termine com: o que mudou, a saída do `make check-fast`, o número do PR.
+
+### 3.4 Aceite antes do código
+
+1. A tarefa de `papel: aceite` escreve o teste da jornada e o mergeia marcado como falha
+   esperada **estrita** (`pytest.mark.xfail(strict=True, reason="DEV-2026-170")` ou
+   `test.fail()` no Playwright). Estrita significa: se passar sem querer, reprova.
+2. Quem escreve o aceite não é quem executa a tarefa de `execucao`.
+3. O PR de execução remove a marca. É a única mudança que ele pode fazer no arquivo de
+   aceite (T5).
+
+### 3.5 Veredito do Revisor
+
+O Revisor recebe a spec da frente, o diff e um checkout de leitura. Não recebe a descrição
+do PR nem a conversa do executor. Ordem dele, em resumo (o texto inteiro mora em
+`.claude/agents/revisor.md`): desconfie; rode o aceite e os testes tocados você mesmo;
+procure teste afrouxado para passar, escopo estourado, camada errada, resíduo de rename;
+para cada achado dê `arquivo:linha` e o cenário concreto (entrada, o que sai errado); até
+cinco achados, do mais grave ao menos; sem palpite de estilo.
+
+```json
+{
+  "pr": 3990, "arvore": "<git rev-parse HEAD^{tree}>", "revisor": "opus-5.5",
+  "veredito": "REPROVA",
+  "aceite_rodado": {"comando": "...", "resultado": "passou"},
+  "achados": [
+    {"arquivo": "shopman/shop/services/coupons.py", "linha": 88, "gravidade": "importante",
+     "certeza": "CONFIRMADO",
+     "cenario": "cupom vencido ontem às 23h59 em pedido criado 00h01 ainda aplica"}
+  ]
+}
+```
+
+`REPROVA` se houver achado `importante` com certeza `CONFIRMADO`. O veredito vale para a
+árvore exata; commit novo exige veredito novo. `scripts/revisor.py veredito` valida o
+formato, confere `arvore` contra o HEAD do PR, publica o JSON como comentário e marca o
+status `revisor` no commit.
+
+Duas reprovações na mesma tarefa: não vai uma terceira vez igual. Ou a spec está errada (o
+Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau).
+
+### 3.6 Estado do Chefe: `docs/coordination/CHEFE.md`
+
+Um arquivo, um escritor (o Chefe), teto de 80 linhas (T7). Quatro seções e nada mais:
+
+1. **Fila**: as próximas frentes `PRONTA`, na ordem que o dono deu.
+2. **Abertas**: ID, uma linha, tarefa em curso, PR.
+3. **Esperando o dono**: a pergunta, desde quando, o link que resolve.
+4. **Passagem**: o que a próxima sessão do Chefe precisa saber e não está em outro lugar.
+
+`make estado` imprime este arquivo mais o que se deriva por comando (frentes por estado,
+PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec e roda
+`make estado`. Deve bastar; se não bastar, o defeito é do `CHEFE.md`.
+
+## 4. O ciclo de uma frente
+
+1. **Pedido.** O dono fala. O Chefe roda `make intake` e responde em uma linha.
+2. **Jornada.** O Chefe escreve as três linhas com exemplo e pede o sim do dono. Estado
+   `RASCUNHO`.
+3. **Spec.** O Chefe lê o código que a frente toca, preenche o arquivo e as tarefas. Em
+   `tipo: frente`, o Revisor lê a spec antes de abrir (o aceite prova a jornada? o
+   `pode_tocar` é plausível?). Estado `PRONTA`.
+4. **Abre** quando há vaga no limite (T1). Estado `ABERTA`.
+5. **Aceite** (tarefa 1), mergeado como falha esperada estrita.
+6. **Execução** (tarefas seguintes), cada uma com `make brief`, em worktree própria.
+7. **Revisão.** Veredito por PR. Reprovou: volta ao mesmo executor com os achados.
+8. **Fila de merge**, pelo `make ready`, que passa a exigir o veredito (T4).
+9. **No ar.** O Chefe confere no alpha e mostra a prova ao dono. Estado `NO_AR`, depois
+   `FECHADA` com a prova no ledger.
+
+## 5. As travas
+
+Cada trava é um guarda com teste próprio, entra pelo passo da §10 indicado e roda no PR e
+na fila. Enquanto o passo não entrou, a trava não existe.
+
+| # | Regra | Trava | Passo |
+|---|---|---|---|
+| T1 | Limite de abertas: 2 `frente`, 3 `reparo`, 2 `remocao` | `scripts/check_frentes.py` conta `estado: ABERTA` em `docs/frentes/` | I2 |
+| T2 | PR de código cita frente `ABERTA` e tarefa existente | estende o gate de `Compromisso:` (`check_commitments.py --pr-body`) | I2 |
+| T3 | O diff cabe no `pode_tocar` e no `teto_linhas` da tarefa | `scripts/check_frentes.py --escopo` | I3 |
+| T4 | Sem veredito `APROVA` da árvore exata não enfileira nem mergeia | `make ready` + `queue-guard.yml` leem o status `revisor` | I4 |
+| T5 | Frente só abre com aceite no `main` marcado como falha estrita; execução só remove a marca | `check_frentes.py --aceite` | I5 |
+| T6 | PR de correção declara `Origem do defeito:` (`#N`, `anterior ao esquema` ou `externo`) | gate de corpo do PR | I6 |
+| T7 | `CHEFE.md` com até 80 linhas e só as quatro seções | `check_frentes.py --estado` | I2 |
+| T8 | `CLAUDE.md` não cresce: teto no número de linhas de hoje (235), só desce | guarda de teto | I2 |
+| T9 | Sessão do Chefe não edita código | o `layer_decision_guard.py` passa a ler o papel da sessão | I4 |
+
+Fora das travas T2 a T5, declarado no guarda e em nenhum outro lugar: PR só de `docs/` do
+Chefe, Dependabot, e os PRs da própria implantação até o passo I5.
+
+## 6. Cliente fantasma
+
+Já existe `journeys-nightly.yml`: as jornadas roteirizadas da cliente na loja, contra uma
+pilha com seed, toda madrugada. O fantasma estende isso, não duplica:
+
+- **Fase 1, sem tocar no alpha.** Na mesma pilha da madrugada: (a) jornadas roteirizadas
+  do operador que faltam (PDV, Cozinha, Gestor, Produção), uma por frente fechada; (b) uma
+  volta exploratória de um agente com navegador, com um roteiro de papéis ("cliente com
+  pressa no celular", "caixa abrindo o dia") e a ordem de achar o que confunde ou quebra.
+- **Fase 2, no alpha**, só com a palavra do dono (decisão D2): escreve pedido de teste e
+  fala com a Concierge, que hoje só responde a ele.
+- Todo achado vira `make intake tipo=achado` com o passo a passo e a captura. O Chefe
+  transforma em `reparo` ou descarta com motivo.
+
+## 7. O placar
+
+`make placar` (script `scripts/placar.py`, só leitura, `git` e `gh`) imprime uma tela e
+grava `docs/coordination/placar/AAAA-Wnn.json`. Semana fecha na segunda.
+
+| # | Medida | Definição | Hoje | Meta |
+|---|---|---|---|---|
+| M1 | Correções por funcionalidade | PRs mergeados na semana com título `fix` ÷ com título `feat` | 2,1 (por commit, 30 dias) | 1,0 em 2 semanas; 0,5 em 6 |
+| M2 | Defeito escapado | reparos cuja `Origem do defeito` é PR aprovado sob o esquema, por revisor | sem dado | cai toda semana |
+| M3 | Quem achou primeiro | achados da semana por fonte: dono, fantasma, revisor, CI | sem dado | dono = 0 |
+| M4 | Frentes fechadas | `FECHADA` na semana, com prova; e dias da `PRONTA` à prova (mediana) | sem dado | sobe, depois estabiliza |
+| M5 | Abertas agora | por tipo, contra o limite | sem limite | dentro do limite |
+| M6 | Reprovações por tarefa | vereditos `REPROVA` ÷ tarefas | sem dado | abaixo de 0,5 |
+| M7 | Tamanho | linhas versionadas, linhas do `CLAUDE.md`, arquivos de memória | 1,4 mi · 235 · 675 | só desce |
+| M8 | Spec corrigida depois de aberta | frentes cuja spec mudou após `ABERTA` | sem dado | abaixo de 1 em 5 |
+
+As metas são alvos, não medidas. O número de PRs por dia vai cair (hoje cerca de 34), e
+isso é o esperado: a medida de entrega passa a ser M4, não volume.
+
+**Prazo.** Depois de três frentes `FECHADA`, o Chefe dá prazo pela mediana de M4 vezes a
+posição na fila, sempre como faixa. Antes disso, não promete data.
+
+## 8. Revisor e executor escolhidos por prova
+
+Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
+`docs/coordination/placar/revisores-2026-12.json`.
+
+- **Amostra.** 20 PRs dos últimos 30 dias que entraram com defeito (para cada PR `fix`
+  recente, achar pelo `git blame` das linhas corrigidas o PR que as introduziu) e 10 PRs
+  de controle sem correção posterior. Sem os 10, um revisor que reprova tudo ganharia.
+- **Candidatos.** Opus 5.5 com contexto zerado; Codex; DeepSeek. O repositório é público,
+  então mandar diff para fora não é questão de sigilo; o cuidado é nunca mandar segredo
+  nem dado de cliente. O Codex não está instalado como comando nesta máquina (conferido em
+  03/12): o Chefe verifica o acesso antes, e candidato sem acesso sai do teste.
+- **Às cegas.** Cada um recebe o diff, o checkout daquele commit e o mesmo texto da §3.5,
+  sem saber qual PR é controle.
+- **Nota.** Achou o defeito que a correção real consertou? Reprovou controle? Custo e
+  tempo por PR.
+- **Regra de escolha.** Maior acerto entre os que reprovam no máximo 2 dos 10 controles.
+  Empate: o mais barato. Se dois acertam defeitos diferentes, os dois revisam área de
+  risco.
+- **Canário, toda semana.** O Chefe passa ao revisor em uso um diff da amostra pela mesma
+  entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
+
+Executor, mesmo método: seis tarefas já resolvidas no `main`, refeitas com spec fechada em
+Sonnet 5.5 e Haiku 5.5. Mede-se: passou no aceite de primeira, estourou escopo, custo.
+
+## 9. O que este esquema aposenta
+
+Cada linha sai no mesmo PR que põe a substituta. Nada convive.
+
+| Sai | Entra | Passo |
+|---|---|---|
+| `COORDENACAO-GO-LIVE.md` §1 a §5 (papel, regras comuns, estado) | esta spec, `make brief`, `CHEFE.md` | I2, I3 |
+| `docs/coordination/BOARD.md` e `make coordination` | `docs/frentes/` e `make estado` | I2 |
+| Entradas novas em `ROUNDS/` e `ORDERS/` | a própria frente e o ledger | I2 |
+| Memórias de passagem da coordenação | `CHEFE.md` §Passagem | I2 |
+| "Uma frente = um branch = um PR" no `CLAUDE.md` | "uma tarefa = um branch = um PR" | I2 |
+| Cargo "Coordenadora" | cargo "Chefe" | I2 |
+| Regra em prosa que tem trava | só a trava (I10) | I10 |
+
+Fica como está, porque funciona: ledger de compromissos e `make intake`, `make ready` e o
+preflight, fila de merge, decisão de camada, `## Ficou de fora`, `make inflight`.
+
+## 10. Implantação
+
+O Chefe distribui cada passo como tarefa fechada. Os passos I1 a I5 ainda não têm as
+travas: valem as regras do `CLAUDE.md` de hoje, com revisão feita por um agente `revisor`
+chamado à mão a partir do I4. Cada passo é um PR, com `Compromisso: DEV-2026-165`.
+
+| Passo | Entrega | Prova de pronto | Modelo |
+|---|---|---|---|
+| I0 | O Chefe assume: lê esta spec, confere as quatro dúvidas de harness abaixo, leva D1 ao dono, deixa os PRs abertos de hoje terminarem pela regra antiga e não abre frente nova de funcionalidade | resposta do dono a D1; lista dos PRs em voo | Chefe |
+| I1 | `scripts/placar.py`, `make placar`, primeira linha de base gravada | `make placar` imprime M1, M4, M5, M7 do `main` de hoje; teste do script | Sonnet |
+| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova uma 3ª frente aberta e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
+| I3 | Guarda de escopo (T3) e `make brief` | teste: diff fora do `pode_tocar` reprova; brief de uma frente de exemplo sai inteiro | Sonnet |
+| I4 | `.claude/agents/revisor.md` (sem `Edit`/`Write`), `executor.md`, skill `/chefe`, `scripts/revisor.py`, trava no `make ready` e no `queue-guard.yml` (T4), papel da sessão no hook (T9); `.gitignore` passa a versionar `.claude/agents/` e `.claude/skills/` | `make ready` recusa PR sem veredito da árvore; sessão do Chefe barrada ao editar `.py` | Opus |
+| I5 | Convenção de falha estrita e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |
+| I6 | `Origem do defeito:` no gate de corpo do PR (T6); M2 no placar | PR `fix` sem a linha reprova | Sonnet |
+| I7 | Teste de revisores e executores (§8), decisão gravada | arquivo de resultado; revisor e executor fixados nas definições de agente | Chefe + candidatos |
+| I8 | Cliente fantasma fase 1 (§6) | uma madrugada rodada; achados no ledger | Sonnet |
+| I9 | Encolher: leitura módulo a módulo, uma frente `remocao` por módulo | M7 desce; suíte verde | Sonnet, Opus em área de risco |
+| I10 | Triagem das 675 memórias e das regras em prosa: cada uma vira trava, linha de referência ou some | contagem antes e depois em M7 | Chefe distribui |
+| I11 | Fim das duas semanas: placar ao dono e revisão do Arquiteto (§12) | decisão: mantém, ajusta ou desmonta | Arquiteto |
+
+Ordem: I1 primeiro (a linha de base vem antes de qualquer mudança); I2 a I6 em série,
+porque tocam os mesmos guardas; I7 e I8 em paralelo com I5 e I6; I9 e I10 só depois de I4.
+
+**Quatro dúvidas de harness que o I0 resolve antes do I4** (pergunte ao agente
+`claude-code-guide`; não construa em cima de suposição):
+
+1. O cabeçalho de `.claude/agents/*.md` aceita `model`, `tools` e esforço?
+2. O hook `PreToolUse` recebe algo que distingue subagente de sessão principal?
+3. Skill de projeto em `.claude/skills/<nome>/SKILL.md` vira `/nome` no app?
+4. O Claude Approvals (`.claude/approvals.yml`, skill `claude-approvals`) serve de revisor
+   na nuvem, independente de sessão? Se servir, é o caminho da decisão D3.
+
+Executor é subagente em worktree isolada por padrão (o resultado volta ao Chefe no mesmo
+turno e o dono vê uma sessão só). Vira sessão própria quando o dono quiser acompanhar.
+
+## 11. O que é do dono
+
+O Chefe leva uma de cada vez, com assunto, contexto, opções, exemplo e recomendação.
+
+| # | Decisão | Recomendação |
+|---|---|---|
+| D1 | Duas semanas sem funcionalidade nova: só consertar, encolher e implantar o esquema | sim; é o que faz M1 cair |
+| D2 | Cliente fantasma escrever pedido de teste e falar com a Concierge no alpha | depois da fase 1 |
+| D3 | Revisor rodando na nuvem, com chave de API e custo por PR | decidir com o resultado da §8 |
+
+O que o dono recebe: o pedido de sim para cada jornada (três linhas), a prova de cada
+frente fechada (tela ou vídeo), o placar da semana em uma tela, e as decisões acima.
+Nunca: lista de PRs, jargão, documento para ler.
+
+O Arquiteto volta em três marcos: I11, o desenho do repositório novo (quando houver nome)
+e decisão de arquitetura que o Chefe escalar.
+
+## 12. Como isto falha, e o que acontece
+
+| Falha | Sinal | Resposta |
+|---|---|---|
+| O Chefe compacta e perde o fio | `make estado` não basta para retomar | o defeito é do `CHEFE.md`; corrige-se o arquivo |
+| O Chefe começa a codar | T9 dispara | delega; se a tarefa é pequena demais para delegar, é `reparo` |
+| O revisor carimba | M2 sobe; canário aprovado | reteste da §8, troca de revisor |
+| O revisor barra tudo | M6 acima de 1 | conferir com os controles da §8 |
+| Executor sai do escopo | T3 dispara | a spec estava incompleta: conta em M8 |
+| Spec pesada demais para coisa pequena | reparos demorando mais que antes | `reparo` não pede jornada; se ainda pesar, o Chefe leva ao Arquiteto |
+| O dono abre frente por fora | PR sem frente (T2) | a sessão registra e passa ao Chefe; o Chefe ordena |
+| O esquema vira burocracia | M4 não sobe e M1 não cai em duas semanas | I11: o Arquiteto corta peça, não acrescenta |
+
+Critério do I11: M1 em 1,5 ou menos e ao menos três frentes `FECHADA` com prova mantêm o
+esquema. Fora disso, ele é revisto antes de continuar.

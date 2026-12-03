@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-165",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gostei da ideia de um chefe (subordinado a mim), um revisor (que eventualmente seria externo, temos Codex e Deepseek na mão) + agentes executores baratos. Sim, escreva [a spec do esquema]. TEM QUE DAR CERTO! Sem medo do revisor interno.",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-17",
+  "gatilho": "passo I11 de docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md",
+  "estado": "EM_EXECUCAO",
+  "prova": "-"
+}
