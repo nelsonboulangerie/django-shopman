@@ -30,6 +30,7 @@ as tabelas abaixo são a classificação semântica explícita.
 
 | Plano | Estado |
 |-------|--------|
+| [`ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`](ESQUEMA-CHEFE-REVISOR-EXECUTOR.md) | Modo de trabalho da engenharia (DEV-2026-165): um agente Chefe como ponto único do dono, Revisor que não escreveu o código, executores baratos com spec fechada, travas de máquina e placar semanal. Aprovado pelo dono em 03/12/2026; **não implantado**, passos I0 a I11 na §10. |
 | [`COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md`](COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md) | Framework genérico de comércio conversacional (DEV-2026-045): pacote Python puro `conversational-commerce`, 12 WPs (F0 a F11) até o degrau D1; F0 no `main` (#2635). |
 | [`COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md`](COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md) | A Nice sobre o framework sem mover a Concierge: 9 WPs (N1 a N9), decisão em sombra como primeiro passo no ar; as duas decisões do dono foram respondidas em 18/11; onda 1 (F0, N1, N2) no `main`. |
 | [`WP-RELEASE-01-versoes-de-apps-sem-quebra.md`](WP-RELEASE-01-versoes-de-apps-sem-quebra.md) | Estratégia executável para build imutável, promoção alpha → produção, convivência V1/V2, canário e rollback; Marketing V2 será o piloto. |
