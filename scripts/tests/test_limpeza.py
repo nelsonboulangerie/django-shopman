@@ -166,8 +166,12 @@ def test_nunca_toca_memoria_dumps_env_cofre_e_git(tmp_path):
     for nome in ("banco.dump", "d.sql", "local.sqlite3", ".env.local"):
         _arq(wt / "node_modules" / nome)
     _arq(wt / "node_modules/.git/HEAD")
-    for a in _alvos(ctx)[0]:
+    _envelhecer(wt)
+    alvos = _alvos(ctx)[0]
+    assert alvos, "a worktree liberável tem de gerar alvo, senão o teste não prova nada"
+    for a in alvos:
         limpeza.apagar(ctx, a)
+    assert not (wt / "surfaces/kds/.nuxt").exists()
     for p in (memoria, backup, cofre, wt / "node_modules/banco.dump", wt / "node_modules/d.sql",
               wt / "node_modules/local.sqlite3", wt / "node_modules/.env.local",
               wt / "node_modules/.git/HEAD"):
@@ -235,3 +239,20 @@ def test_worktree_real_com_commit_fora_do_remoto_fica(tmp_path):
     assert limpeza.worktree_liberavel(ctx, repo, "main") == "árvore suja ou ilegível"
     sh("git", "commit", "-am", "dois", cwd=repo)
     assert limpeza.worktree_liberavel(ctx, repo, "main") == "commit fora do remoto"
+
+
+def test_worktree_travada_ou_com_arquivo_aberto_ou_lsof_mudo_fica(tmp_path):
+    wt = _wt(tmp_path)
+    ctx = _ctx(tmp_path)
+    assert limpeza.worktree_liberavel(ctx, wt, "wt", travada=True)
+    ctx.cwds = lambda: [str(wt / "surfaces/kds/node_modules/pkg/index.js")]  # aberto, cwd fora
+    assert limpeza.worktree_liberavel(ctx, wt, "wt") == "sessão viva"
+    ctx.cwds = lambda: None  # lsof falhou: na dúvida, fica
+    assert limpeza.worktree_liberavel(ctx, wt, "wt") == "sessão viva"
+    assert limpeza.alvos_tmp(ctx) == []
+
+
+def test_lista_de_worktrees_le_o_lock(tmp_path):
+    ctx = _ctx(tmp_path)
+    ctx.git = lambda a, c: "worktree /a\nbranch refs/heads/m\n\nworktree /b\nbranch refs/heads/b\nlocked x\n\n"
+    assert limpeza.listar_worktrees(ctx) == [(Path("/b"), "b", True)]

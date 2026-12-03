@@ -22,6 +22,7 @@ depois de existir um `~/.shopman-limpeza/*.ensaio.jsonl`. Cada rodada grava o qu
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import subprocess
@@ -57,9 +58,13 @@ def _gh_estados(repo, branch) -> list[str] | None:
     return [p["state"] for p in json.loads(r.stdout or "[]")]
 
 
-def _cwds_vivos() -> list[str]:
-    r = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, text=True)
-    return [ln[1:] for ln in r.stdout.splitlines() if ln.startswith("n")]
+@functools.lru_cache(maxsize=1)
+def _abertos() -> tuple[str, ...] | None:
+    """Caminhos abertos por qualquer processo (arquivo aberto e diretório corrente).
+    None se o `lsof` não respondeu: na dúvida, tudo está em uso."""
+    r = subprocess.run(["lsof", "-Fn"], capture_output=True, text=True)
+    nomes = tuple(ln[1:] for ln in r.stdout.splitlines() if ln.startswith("n/"))
+    return nomes or None
 
 
 @dataclass
@@ -69,7 +74,7 @@ class Contexto:
     agora: float = field(default_factory=time.time)
     tmp: Path = Path("/private/tmp")
     gh: Callable = _gh_estados
-    cwds: Callable = _cwds_vivos
+    cwds: Callable = _abertos
     git: Callable = _git
     protegida: Path | None = None  # worktree da própria rodada: nunca sai
 
@@ -84,7 +89,7 @@ class Alvo:
 
 def protegido(caminho: Path, casa: Path, dentro_de_cache: bool = False) -> bool:
     n, p = caminho.name, str(caminho)
-    if n.startswith(".env") or n.endswith((".dump", ".sql")) or n == ".git":
+    if n.startswith(".env") or n.endswith((".dump", ".sql")) or ".git" in caminho.parts:
         return True
     if n.endswith(".sqlite3") and not dentro_de_cache:
         return True
@@ -123,12 +128,16 @@ def tamanho(raiz: Path, so_antigos_ate: float | None = None) -> int:
     return total
 
 
-def em_uso(caminho: Path, cwds: list[str]) -> bool:
+def em_uso(caminho: Path, cwds) -> bool:
+    if cwds is None:
+        return True
     return any(c == str(caminho) or c.startswith(str(caminho) + os.sep) for c in cwds)
 
 
-def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None) -> str | None:
+def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None, travada: bool = False) -> str | None:
     """None se pode limpar; senão o motivo de ficar."""
+    if travada:
+        return "worktree travada (git worktree lock)"
     if ctx.protegida and wt == ctx.protegida:
         return "worktree desta rodada"
     if not branch:
@@ -147,16 +156,18 @@ def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None) -> str | Non
     return None
 
 
-def listar_worktrees(ctx: Contexto) -> list[tuple[Path, str | None]]:
+def listar_worktrees(ctx: Contexto) -> list[tuple[Path, str | None, bool]]:
     saida = ctx.git(["worktree", "list", "--porcelain"], ctx.repo) or ""
     achadas, atual = [], None
     for ln in saida.splitlines() + [""]:
         if ln.startswith("worktree "):
-            atual = [Path(ln[9:]), None]
+            atual = [Path(ln[9:]), None, False]
         elif ln.startswith("branch ") and atual:
             atual[1] = ln[7:].removeprefix("refs/heads/")
+        elif ln.startswith("locked") and atual:
+            atual[2] = True
         elif not ln and atual:
-            achadas.append((atual[0], atual[1]))
+            achadas.append((atual[0], atual[1], atual[2]))
             atual = None
     return achadas[1:]  # a primeira é o checkout principal: nunca
 
@@ -171,10 +182,10 @@ def regeneraveis_em(wt: Path):
 
 def alvos_worktrees(ctx: Contexto, puladas: list[str]) -> list[Alvo]:
     alvos = []
-    for wt, branch in listar_worktrees(ctx):
+    for wt, branch, travada in listar_worktrees(ctx):
         if not wt.is_dir() or os.path.islink(wt):
             continue
-        motivo = worktree_liberavel(ctx, wt, branch)
+        motivo = worktree_liberavel(ctx, wt, branch, travada)
         if motivo:
             puladas.append(f"{wt.name}: {motivo}")
             continue
@@ -187,6 +198,8 @@ def alvos_worktrees(ctx: Contexto, puladas: list[str]) -> list[Alvo]:
 def alvos_tmp(ctx: Contexto) -> list[Alvo]:
     vivos = ctx.cwds()
     alvos: list[Alvo] = []
+    if vivos is None:
+        return alvos
 
     def descer(pasta: Path, nivel: int):
         for filho in sorted(pasta.iterdir()):
@@ -252,9 +265,10 @@ def remover_arvore(raiz: Path, casa: Path, so_antes_de: float | None = None, cac
 def apagar(ctx: Contexto, alvo: Alvo) -> int:
     caminho = Path(alvo.caminho)
     if alvo.modo == "git":
+        antes = tamanho(ctx.repo / ".git")
         ctx.git(["worktree", "prune"], ctx.repo)
         ctx.git(["gc", f"--prune={GC_IDADE}", "--quiet"], ctx.repo)
-        return 0
+        return max(0, antes - tamanho(ctx.repo / ".git"))
     if os.path.islink(caminho) or protegido(caminho, ctx.casa):
         return 0
     if alvo.modo == "antigos":
