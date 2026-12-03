@@ -344,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     if recusa:
         print(f"✗ {recusa}", file=sys.stderr)
         return 1
-    print(f"✓ T4: PR #{args.pr} com veredito APROVA da árvore do head")
+    print(f"✓ T4: PR #{args.pr} liberado (isento, ou com veredito APROVA da árvore do head)")
     return 0
 
 
