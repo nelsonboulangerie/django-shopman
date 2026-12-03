@@ -105,6 +105,7 @@ FRENTES_GATE_START = dt.date(2026, 12, 4)
 # A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
 # que removerá esta isenção.
 IMPLANTACAO = "DEV-2026-165"
+CODIGO_DE_AGENTE = (".claude/agents/", ".claude/skills/", ".claude/settings.json")
 TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
 # T3 (passo I3): `pode_tocar` são padrões de caminho relativo à raiz: `*` não atravessa `/`,
 # `**` atravessa diretórios, padrão sem curinga casa o arquivo exato. O teto conta linhas
@@ -558,6 +559,20 @@ def check_pr_body(
     return errors
 
 
+def isencao(files: list[str] | None, author: str = "", created: dt.date | None = None) -> str | None:
+    """Por que o PR está fora das travas por PR (T2, T3, T4), ou ``None``. Declarado só aqui:
+    o PR em voo criado antes de `FRENTES_GATE_START`, o Dependabot e o PR sem arquivo de código.
+    Agente, skill e `settings.json` do `.claude/` mudam o comportamento dos agentes: contam
+    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até o passo I5."""
+    if created is not None and created < FRENTES_GATE_START:
+        return f"PR criado antes de {FRENTES_GATE_START}, regra antiga"
+    if author in BOT_LOGINS:
+        return "Dependabot"
+    if files is not None and all(is_doc(path) and not path.startswith(CODIGO_DE_AGENTE) for path in files):
+        return "PR sem código"
+    return None
+
+
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
                added: dict[str, int | None] | None = None) -> list[str]:
@@ -567,8 +582,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
     """
-    if (files is None or frentes is None or (created is not None and created < FRENTES_GATE_START)
-            or all(is_doc(path) for path in files) or IMPLANTACAO in refs):
+    if files is None or frentes is None or isencao(files, created=created) or IMPLANTACAO in refs:
         return []
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):

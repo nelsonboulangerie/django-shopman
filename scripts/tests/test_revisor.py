@@ -1,0 +1,152 @@
+"""Revisor por máquina (DEV-2026-165, passo I4): formato da §3.5, troca de modelo, cópia
+descartável e a T4. Sem Django: roda com ``-p no:django``."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+
+import revisor  # noqa: E402
+
+ARVORE = "a" * 40
+EXEMPLO = {  # o exemplo da §3.5
+    "pr": 3990, "arvore": ARVORE, "revisor": "opus-5.5",
+    "veredito": "REPROVA",
+    "aceite_rodado": {"comando": "...", "resultado": "passou"},
+    "achados": [
+        {"arquivo": "shopman/shop/services/coupons.py", "linha": 88, "gravidade": "importante",
+         "certeza": "CONFIRMADO",
+         "cenario": "cupom vencido ontem às 23h59 em pedido criado 00h01 ainda aplica"}
+    ],
+}
+
+
+def test_aceita_o_exemplo_da_spec():
+    assert revisor.validar(EXEMPLO, pr=3990, arvore=ARVORE) == []
+
+
+def test_reprova_se_e_so_se_ha_achado_importante_confirmado():
+    erros = revisor.validar({**EXEMPLO, "veredito": "APROVA"})
+    assert any("REPROVA" in e for e in erros)
+    suspeita = {**EXEMPLO["achados"][0], "certeza": "SUSPEITA"}
+    assert revisor.validar({**EXEMPLO, "veredito": "APROVA", "achados": [suspeita]}) == []
+    assert revisor.validar({**EXEMPLO, "achados": [suspeita]})  # REPROVA sem achado grave
+    assert revisor.validar({**EXEMPLO, "achados": []})
+
+
+def test_recusa_seis_achados_e_campo_fora_do_formato():
+    erros = revisor.validar({**EXEMPLO, "achados": EXEMPLO["achados"] * 6})
+    assert any("máximo é 5" in e for e in erros)
+    assert revisor.validar({**EXEMPLO, "veredito": "TALVEZ"})
+    assert revisor.validar({**EXEMPLO, "extra": 1})
+    assert revisor.validar({k: v for k, v in EXEMPLO.items() if k != "aceite_rodado"})
+
+
+def test_recusa_arvore_ou_pr_diferente():
+    assert any("arvore" in e for e in revisor.validar(EXEMPLO, arvore="b" * 40))
+    assert any("pr" in e for e in revisor.validar(EXEMPLO, pr=1))
+
+
+def test_extrai_o_json_da_resposta_com_texto_em_volta():
+    texto = "Pronto.\n```json\n" + json.dumps(EXEMPLO) + "\n```\nfim"
+    assert revisor.extrair_json(texto) == EXEMPLO
+    with pytest.raises(ValueError):
+        revisor.extrair_json("sem json")
+
+
+def test_quem_executou_nao_revisa():
+    assert revisor.escolher("deepseek", "sonnet") == ("deepseek", None)
+    revisor_, aviso = revisor.escolher("deepseek", "deepseek")
+    assert revisor_ == "codex" and "deepseek" in aviso
+    assert revisor.escolher("codex", "codex")[0] == "opus"
+    assert revisor.escolher("opus", "opus")[0] == "codex"
+
+
+def test_spec_da_implantacao_e_o_passo_da_secao_10():
+    texto = (revisor.ROOT / revisor.SPEC).read_text(encoding="utf-8")
+    trecho = revisor.spec_implantacao(texto, "I4")
+    assert "| I4 |" in trecho and "| T4 |" in trecho and "| T9 |" in trecho and "| I5 |" not in trecho
+
+
+def test_ordem_do_revisor_e_o_agente_sem_frontmatter():
+    ordem = revisor.ordem_do_revisor()
+    assert not ordem.startswith("---") and "disallowedTools" not in ordem and '"veredito"' in ordem
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_a_copia_some_mesmo_quando_o_revisor_falha(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base")
+    vista: list[Path] = []
+
+    def revisor_falso(copia: Path):
+        vista.append(copia)
+        assert (copia / ".revisor").is_dir()
+        raise revisor.Indisponivel("fora do ar")
+
+    with pytest.raises(revisor.Indisponivel):
+        revisor.na_copia(repo, _git(repo, "rev-parse", "HEAD"), revisor_falso)
+    assert vista and not vista[0].exists() and not vista[0].parent.exists()
+    assert str(vista[0]) not in _git(repo, "worktree", "list")
+
+
+def gh_falso(*, files=("shopman/x.py",), author="pablo", statuses=(), criado="2026-12-04T09:00:00Z"):
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"files": [{"path": f} for f in files], "author": {"login": author},
+                               "createdAt": criado, "headRefOid": "h" * 40})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return ARVORE
+        if args[0] == "api" and args[1].endswith("/status"):
+            return json.dumps({"statuses": list(statuses)})
+        raise AssertionError(args)
+    return gh
+
+
+def test_t4_recusa_sem_status_e_com_arvore_velha():
+    assert "sem veredito APROVA" in revisor.t4(7, gh_falso())
+    velho = {"context": "revisor", "state": "success", "description": "codex · árvore " + "b" * 40}
+    assert revisor.t4(7, gh_falso(statuses=[velho])) is not None
+    reprova = {"context": "revisor", "state": "failure", "description": "codex · árvore " + ARVORE}
+    assert revisor.t4(7, gh_falso(statuses=[reprova])) is not None
+
+
+def test_t4_aceita_aprova_da_arvore_do_head_e_isenta_docs_e_dependabot():
+    aprova = {"context": "revisor", "state": "success", "description": "codex · árvore " + ARVORE}
+    assert revisor.t4(7, gh_falso(statuses=[aprova])) is None
+    assert revisor.t4(7, gh_falso(files=("docs/x.md",))) is None
+    assert revisor.t4(7, gh_falso(author="app/dependabot")) is None
+
+
+def test_t4_tem_a_carencia_da_t2_e_agente_do_claude_conta_como_codigo():
+    assert revisor.t4(7, gh_falso(criado="2026-12-03T23:59:00Z")) is None  # em voo: regra antiga
+    assert revisor.t4(7, gh_falso(criado="2026-12-04T00:01:00Z")) is not None
+    for caminho in (".claude/agents/revisor.md", ".claude/skills/chefe/SKILL.md", ".claude/settings.json"):
+        assert revisor.t4(7, gh_falso(files=(caminho,))) is not None
+    assert revisor.t4(7, gh_falso(files=(".claude/notas.md",))) is None
+
+
+def test_veredito_recusa_publicar_arvore_que_nao_e_a_do_head(tmp_path):
+    arquivo = tmp_path / "v.json"
+    arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "arvore": "c" * 40}))
+    chamadas = []
+    gh = gh_falso()
+
+    def gh_registra(*args):
+        chamadas.append(args)
+        return gh(*args)
+
+    args = type("A", (), {"pr": 7, "arquivo": arquivo})
+    assert revisor.cmd_veredito(args, gh=gh_registra) == 1
+    assert not any(c[:2] == ("pr", "comment") for c in chamadas)

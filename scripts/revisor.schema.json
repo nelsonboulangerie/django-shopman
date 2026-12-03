@@ -1,0 +1,37 @@
+{
+  "title": "Veredito do Revisor (ESQUEMA-CHEFE-REVISOR-EXECUTOR.md §3.5)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pr", "arvore", "revisor", "veredito", "aceite_rodado", "achados"],
+  "properties": {
+    "pr": {"type": "integer"},
+    "arvore": {"type": "string"},
+    "revisor": {"type": "string"},
+    "veredito": {"type": "string", "enum": ["APROVA", "REPROVA"]},
+    "aceite_rodado": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comando", "resultado"],
+      "properties": {
+        "comando": {"type": "string"},
+        "resultado": {"type": "string"}
+      }
+    },
+    "achados": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["arquivo", "linha", "gravidade", "certeza", "cenario"],
+        "properties": {
+          "arquivo": {"type": "string"},
+          "linha": {"type": "integer"},
+          "gravidade": {"type": "string", "enum": ["importante", "menor"]},
+          "certeza": {"type": "string", "enum": ["CONFIRMADO", "SUSPEITA"]},
+          "cenario": {"type": "string"}
+        }
+      }
+    }
+  }
+}

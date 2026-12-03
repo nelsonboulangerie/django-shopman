@@ -14,6 +14,10 @@ name: Guarda da fila
 #
 # Check obrigatório: no PR reporta "skipped" com o mesmo nome (verde para a
 # proteção do branch); só a fila tem grupos para ler.
+#
+# T4 (DEV-2026-165, passo I4): no mesmo job, o PR do grupo sem status `revisor` = success
+# cuja `description` traga a árvore exata do head dele não mergeia. É o mesmo cheque do
+# `make ready` (scripts/revisor.py checar); isenções só em check_commitments.isencao.
 
 "on":
   pull_request:
@@ -22,6 +26,8 @@ name: Guarda da fila
 permissions:
   contents: read
   actions: read
+  pull-requests: read
+  statuses: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
@@ -44,7 +50,21 @@ jobs:
             .github/required-status-checks.json
             scripts/ci_baseline.py
             scripts/ci_nonrequired_watch.py
+            scripts/revisor.py
+            scripts/revisor.json
+            scripts/revisor.schema.json
+            scripts/check_commitments.py
+            scripts/check_frentes.py
+            scripts/ci_scope.py
           sparse-checkout-cone-mode: false
+
+      - name: "T4: veredito APROVA do revisor para a árvore do head"
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          pr=$(printf '%s' "$REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+          test -n "$pr" || { echo "::error::grupo sem número de PR em $REF"; exit 1; }
+          python3 scripts/revisor.py checar --pr "$pr"
 
       - name: Três grupos seguidos com o mesmo consultivo vermelho reprovam
         run: python3 scripts/ci_nonrequired_watch.py --gate --current "${{ github.ref_name }}" --out gate.md
