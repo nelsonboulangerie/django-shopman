@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-163",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "pode liberar sim (conserto do teste do Sentry que reprova por acaso quando o PIN aparece dentro de um id aleatório)",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

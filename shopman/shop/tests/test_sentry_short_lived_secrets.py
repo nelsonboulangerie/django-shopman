@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 import pytest
 import sentry_sdk
@@ -23,6 +24,26 @@ from shopman.shop.telemetry_redaction import scrub_sentry_event
 OTP = "482913"
 MAGIC = "tok-MAGICO-9f8e7d6c5b4a"
 PIN = "7351"
+
+# O que o próprio SDK sorteia a cada evento: ids, carimbos de hora, release, host e
+# endereços de memória em hex. Medido em 03/12 (run 47006352288): o PIN "7351" saiu
+# "[redacted]", mas o trace_id "…89468f96ee7351a48be307" o continha por acaso, e o
+# teste reprovou um evento limpo (perto de 0,1% das rodadas). Os dígitos curtos (PIN,
+# OTP) se procuram no evento sem esse ruído; o resto do evento continua inteiro.
+_CAMPOS_SORTEADOS = frozenset(
+    {"event_id", "trace_id", "span_id", "parent_span_id", "timestamp", "start_timestamp", "release", "server_name"}
+)
+_HEX_SORTEADO = re.compile(r"0x[0-9a-fA-F]+|\b[0-9a-fA-F]{12,}\b")
+
+
+def _sem_sorteio(valor):
+    if isinstance(valor, dict):
+        return {chave: _sem_sorteio(item) for chave, item in valor.items() if chave not in _CAMPOS_SORTEADOS}
+    if isinstance(valor, list):
+        return [_sem_sorteio(item) for item in valor]
+    if isinstance(valor, str):
+        return _HEX_SORTEADO.sub("<hex>", valor)
+    return valor
 
 
 @pytest.fixture
@@ -79,7 +100,9 @@ def test_erro_no_fluxo_de_otp_nao_leva_o_codigo_ao_sentry(eventos, monkeypatch):
         for frame in (valor.get("stacktrace") or {}).get("frames", [])
     ]
     assert any(frame.get("function") == "verify_for_login" for frame in frames), "o erro não passou pelo fluxo de OTP"
-    assert OTP not in texto, "o OTP chegou ao evento do Sentry"
+    # O token longo se procura no evento cru: ele mesmo tem hex, e o filtro o esconderia.
     assert MAGIC not in texto, "o token de magic link/ponte chegou ao evento do Sentry"
-    assert PIN not in texto, "o PIN chegou ao evento do Sentry"
+    sem_sorteio = json.dumps(_sem_sorteio(eventos), ensure_ascii=False)
+    assert OTP not in sem_sorteio, "o OTP chegou ao evento do Sentry"
+    assert PIN not in sem_sorteio, "o PIN chegou ao evento do Sentry"
     assert "insufficient_funds" in texto, "o código de erro do provedor (diagnóstico) foi apagado junto"
