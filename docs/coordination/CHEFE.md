@@ -4,8 +4,8 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- Implantação DEV-2026-165: I1, I2, I3, I4 (revisor por máquina e T4) e I8 (fantasma, horário real da loja) no `main`. Em curso: o revisor entrega a chave do DeepSeek ao `dsh` sem tela (executor Sonnet); depois T9 (#3964), I5, I6 e o teste da §8 (I7).
-- Fechadas: DEV-2026-167 (reparo do teste do PIN do gerente no PDV, #3967), a primeira frente a passar pelo fluxo inteiro: brief, executor haiku, revisor codex, preflight na nuvem, fila.
+- Implantação DEV-2026-165: no `main` I1 a I4, I8, chave do DeepSeek (#3968). Na fila: T9 (#3970, papel do Chefe pelo estado real do repositório; lacuna em #3972) e a regra da prova verificável ao revisor (#3971). Com executor: I5 (falha estrita, T5) e o modo às cegas do revisor (preparo do I7). Em leitura: candidatas do teste de executores (I7) e a triagem das 677 memórias (I10; cópia em `~/.shopman-memoria-backup/`, nada sai sem reconferência inteira e sem a palavra do dono).
+- DEV-2026-168: alerta quando revisor externo (DeepSeek, Codex) ou Jev cai por saldo, chave ou rede; sai depois do modo às cegas (mesmo arquivo).
 
 ## Esperando o dono
 - Nada.
@@ -18,3 +18,5 @@
 - O dono não quer pergunta operacional (qual chave, qual ferramenta, onde gravar): é do Chefe, que decide e conta em uma linha.
 - Fetch raso no `.git` compartilhado corta o histórico de todas as worktrees (03/12): conserto é `git fetch --unshallow origin`.
 - `make ready` logo depois do preflight na nuvem terminar pode não achar o artefato ainda e cair na evidência local `fast`: repetir em um minuto (03/12, #3967).
+- Dono (03/12): acelerar sempre que seguro (paralelo, nuvem); executor roda o revisor com `--sem-publicar` antes de devolver; o Chefe publica.
+- Prova ao revisor só em forma que ele roda (#3971); escopo decidido depois da revisão vira lacuna no `## Ficou de fora` com issue.
