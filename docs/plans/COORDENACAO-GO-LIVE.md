@@ -33,6 +33,24 @@
 14. Depois do MERGE, apagar `node_modules`, `.nuxt`, `.output` da própria worktree
     (caminho literal).
 
+### Armadilhas medidas em 14/10/2026
+
+> Fica até a triagem do I10.
+
+- **Teste que depende da hora.** Constante de data calculada no import (`TOMORROW =
+  date.today()+1`) quebra quando a coleta é antes da meia-noite e o teste depois.
+  Use função com `timezone.localdate()` (#1763).
+- **pytest local 9.0.2 x CI 9.1.1.** Com xdist, o 9.0.2 não serializa `datetime` em
+  `subTest`: passe `isoformat()` (#1771). Atualizar o `.venv` da raiz quando nenhum
+  agente estiver rodando teste.
+- **Contratos gerados.** Mudou projection: `SHOPMAN_UPDATE_CONTRACTS=1` (contratos do
+  storefront) ou `manage.py export_production_schema` / `export_orders_schema`. Nunca
+  resolver arquivo gerado à mão num conflito: regenerar.
+- **Fronteira de leitura.** `presentation/` não importa `shop.services`
+  (`test_import_boundaries`): passe por um service da própria superfície (#1767).
+- **Escrita no alpha vivo por terminal é barrada** no modo automático. Escrita no vivo
+  vai pelo Admin, no Chrome do dono, com a palavra dele.
+
 ## 6. Decisões do dono de 14/10/2026 (não reabrir)
 
 - Sessão de 20 min (senha, PIN e 2FA do Admin; webhook e permissão do usuário de API

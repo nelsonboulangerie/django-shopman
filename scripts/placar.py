@@ -11,7 +11,7 @@ Medidas deste passo (M2, M3, M6 e M8 entram nos passos I4 a I6 da spec):
   first-parent do ref; título = primeira linha não vazia depois do assunto "Merge pull request #N
   from ..."; tipo convencional `fix`/`feat`, com ou sem escopo, sem diferenciar caixa. Data do PR =
   data do committer do merge (`%cs`). Denominador zero = "sem dado".
-- M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/*.md` no ref (cabeçalho JSON entre linhas
+- M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/DEV-AAAA-NNN.md` no ref (cabeçalho JSON entre linhas
   `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo contra
   o limite (frente 2, reparo 3, remocao 2). Sem data de fechamento no formato, M4 conta o total
   `FECHADA` (não só o da semana).
@@ -35,6 +35,7 @@ from pathlib import Path
 
 SEM_DADO = "sem dado"
 LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
+FRENTE_RE = re.compile(r"docs/frentes/DEV-\d{4}-\d{3}\.md")
 EXTENSOES = (".py", ".ts", ".vue", ".js")
 PASTAS_FORA = {"node_modules", ".nuxt", ".output", "dist", "generated", "__generated__"}
 LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "poetry.lock", "uv.lock"}
@@ -123,7 +124,7 @@ def cabecalho(texto: str) -> dict | None:
 def m4_m5(repo: Path, ref: str) -> tuple[dict, dict]:
     nomes = [
         n for n in git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
-        if n.startswith("docs/frentes/") and n.endswith(".md") and n.count("/") == 2
+        if FRENTE_RE.fullmatch(n)  # como o check_frentes.py: o README.md não é frente
     ]
     if not nomes:
         return ({"definicao": "frentes FECHADA em docs/frentes/", "valor": SEM_DADO},
