@@ -341,7 +341,7 @@ O Chefe leva uma de cada vez, com assunto, contexto, opções, exemplo e recomen
 
 | # | Decisão | Recomendação |
 |---|---|---|
-| D1 | Duas semanas sem funcionalidade nova: só consertar, encolher e implantar o esquema | sim; é o que faz M1 cair |
+| D1 | Duas semanas sem funcionalidade nova: só consertar, encolher e implantar o esquema | **decidida: sim, em 03/12 (DEV-2026-166), até o I11.** Pedido de funcionalidade nesse prazo se registra com `make intake` e espera; defeito se conserta |
 | D2 | Cliente fantasma escrever pedido de teste e falar com a Concierge no alpha | depois da fase 1 |
 | D3 | Revisor rodando na nuvem, com chave de API e custo por PR | decidir com o resultado da §8 |
 
