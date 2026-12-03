@@ -306,7 +306,8 @@ def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada)
     arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
     meta = json.loads(arquivo.with_suffix(".meta.json").read_text())
     assert arquivo.exists() and {"pr", "revisor", "segundos", "custo"} <= set(meta)
-    assert meta["pr"] == 7 and meta["revisor"] == "opus" and meta["custo"] is None and meta["cego"] is True
+    assert meta["pr"] == 7 and meta["revisor"] == "opus" and meta["custo"] is None
+    assert json.loads(arquivo.read_text())["revisor"] == "opus" + revisor.MARCA_CEGO
 
 
 def test_cego_sem_saida_e_recusado_e_sem_cego_nada_muda(rodada):
@@ -321,7 +322,9 @@ def test_veredito_recusa_o_json_feito_as_cegas(rodada):
     base, spec, _, arvore = rodada
     assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
     chamadas = []
-    args = type("A", (), {"pr": 7, "arquivo": base / "s" / f"7-{arvore[:12]}-opus.json"})
+    copiado = base / "so_o_json.json"  # sem o .meta.json ao lado: a marca está no próprio JSON
+    copiado.write_text((base / "s" / f"7-{arvore[:12]}-opus.json").read_text())
+    args = type("A", (), {"pr": 7, "arquivo": copiado})
     assert revisor.cmd_veredito(args, gh=lambda *a: chamadas.append(a)) == 1 and not chamadas
 
 
@@ -340,3 +343,15 @@ def test_o_revisor_nao_sobe_da_copia_ate_um_git_de_fora(cenario):
     Path(revisor.DSH).write_text(f"#!/bin/sh\ngit log -1 >/dev/null 2>&1; echo $? > '{base}/log.codigo'\necho '{{}}'\n")
     revisor.chamar_revisor("deepseek", copia / ".." / "copia", "pedido")
     assert (base / "log.codigo").read_text().strip() != "0"
+
+
+def test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele(rodada, monkeypatch):
+    base, spec, vistas, _ = rodada
+    dentro = base / "checkout" / ".revisor" / "tmp"
+    dentro.mkdir(parents=True)
+    _git(base / "checkout", "init", "-q")
+    monkeypatch.setenv("TMPDIR", str(dentro))
+    monkeypatch.setattr("tempfile.tempdir", None)
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    copia = vistas[0]["copia"]
+    assert not str(copia).startswith(str(dentro)) and vistas[0]["log_falhou"]
