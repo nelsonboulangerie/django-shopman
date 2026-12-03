@@ -15,6 +15,10 @@ AGORA = time.time()
 DIA = 24 * 3600
 
 
+def BASE(tmp_path: Path) -> Path:  # noqa: N802
+    return tmp_path / "repo/.claude/worktrees"
+
+
 def _arq(p: Path, idade_h: float = 100, conteudo: str = "x" * 100) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(conteudo)
@@ -38,7 +42,7 @@ def _ctx(tmp_path: Path, estados=("MERGED",), limpa=True, fora=False, cwds=(), w
 
     def git(args, cwd):
         if args[:2] == ["worktree", "list"]:
-            return "".join(f"worktree {tmp_path / n}\nbranch refs/heads/{n}\n\n" for n in wts)
+            return "".join(f"worktree {BASE(tmp_path) / n}\nbranch refs/heads/{n}\n\n" for n in wts)
         if args[0] == "status":
             return "" if limpa else " M a.py\n"
         if args[0] == "log":
@@ -50,7 +54,7 @@ def _ctx(tmp_path: Path, estados=("MERGED",), limpa=True, fora=False, cwds=(), w
 
 
 def _wt(tmp_path: Path, horas=100) -> Path:
-    wt = tmp_path / "wt"
+    wt = BASE(tmp_path) / "wt"
     _arq(wt / "surfaces/kds/node_modules/pkg/index.js", horas)
     _arq(wt / "surfaces/kds/.nuxt/x.js", horas)
     _arq(wt / "app/__pycache__/m.pyc", horas)
@@ -221,7 +225,8 @@ def test_worktree_real_com_commit_fora_do_remoto_fica(tmp_path):
     def sh(*a, cwd):
         subprocess.run(a, cwd=cwd, check=True, capture_output=True)
 
-    origem, repo = tmp_path / "origem.git", tmp_path / "r"
+    origem, repo = tmp_path / "origem.git", tmp_path / "top/.claude/worktrees/r"
+    repo.parent.mkdir(parents=True)
     sh("git", "init", "--bare", str(origem), cwd=tmp_path)
     sh("git", "init", "-b", "main", str(repo), cwd=tmp_path)
     for k, v in (("user.email", "a@b.c"), ("user.name", "t")):
@@ -232,7 +237,7 @@ def test_worktree_real_com_commit_fora_do_remoto_fica(tmp_path):
     sh("git", "remote", "add", "origin", str(origem), cwd=repo)
     sh("git", "push", "origin", "main", cwd=repo)
     sh("git", "fetch", "origin", cwd=repo)
-    ctx = Contexto(casa=tmp_path / "casa", repo=repo, agora=AGORA + 10 * DIA,
+    ctx = Contexto(casa=tmp_path / "casa", repo=tmp_path / "top", agora=AGORA + 10 * DIA,
                    gh=lambda _r, _b: ["MERGED"], cwds=lambda: [])
     assert limpeza.worktree_liberavel(ctx, repo, "main") is None
     (repo / "a").write_text("2")
@@ -256,3 +261,55 @@ def test_lista_de_worktrees_le_o_lock(tmp_path):
     ctx = _ctx(tmp_path)
     ctx.git = lambda a, c: "worktree /a\nbranch refs/heads/m\n\nworktree /b\nbranch refs/heads/b\nlocked x\n\n"
     assert limpeza.listar_worktrees(ctx) == [(Path("/b"), "b", True)]
+
+
+def test_so_entram_worktrees_de_dot_claude_worktrees_do_repositorio(tmp_path):
+    for nome in ("codex_wt", "deepseek_wt"):
+        _arq(tmp_path / nome / "node_modules/a.js")
+        _envelhecer(tmp_path / nome)
+    ctx = _ctx(tmp_path)
+    ctx.repo = tmp_path / "repo"
+    (ctx.repo / ".claude/worktrees").mkdir(parents=True)
+    dentro = ctx.repo / ".claude/worktrees/wt"
+    _arq(dentro / "node_modules/a.js")
+    _envelhecer(dentro)
+    assert "fora de .claude" in limpeza.worktree_liberavel(ctx, tmp_path / "codex_wt", "b")
+    assert "fora de .claude" in limpeza.worktree_liberavel(ctx, tmp_path / "deepseek_wt", "b")
+    assert limpeza.worktree_liberavel(ctx, dentro, "b") is None
+
+
+def test_renomear_arquivo_conta_como_modificacao_do_diretorio(tmp_path):
+    wt = _wt(tmp_path)
+    ctx = _ctx(tmp_path)
+    assert limpeza.worktree_liberavel(ctx, wt, "wt") is None
+    (wt / "app/codigo.py").rename(wt / "app/outro.py")  # só o mtime de app/ muda
+    assert "24 h" in limpeza.worktree_liberavel(ctx, wt, "wt")
+
+
+def test_o_diretorio_alvo_nao_entra_na_varredura_de_modificacao(tmp_path):
+    wt = _wt(tmp_path)
+    _arq(wt / "surfaces/kds/node_modules/novo.js", idade_h=1)  # npm ci recente no alvo
+    os.utime(wt / "surfaces/kds/node_modules", (AGORA, AGORA))
+    for d in (wt / "surfaces/kds", wt / "surfaces", wt):
+        os.utime(d, (AGORA - 100 * 3600,) * 2)
+    assert limpeza.worktree_liberavel(_ctx(tmp_path), wt, "wt") is None
+
+
+def test_ferramenta_ausente_e_duvida_sem_traceback_e_o_log_diz_qual(tmp_path, monkeypatch):
+    vazio = tmp_path / "bin"
+    vazio.mkdir()
+    monkeypatch.setenv("PATH", str(vazio))
+    limpeza.FALTANTES.clear()
+    limpeza._abertos.cache_clear()
+    wt = _wt(tmp_path)
+    ctx = Contexto(casa=tmp_path / "casa", repo=tmp_path / "repo", agora=AGORA, tmp=tmp_path / "tmp")
+    saida: list[str] = []
+    assert limpeza.rodar(ctx, ensaio=True, saida=saida.append) == 0
+    assert {"git", "lsof"} <= limpeza.FALTANTES
+    assert any("Ferramenta ausente: git" in s for s in saida)
+    assert (wt / "surfaces/kds/node_modules").exists()
+    log = next((ctx.casa / ".shopman-limpeza").glob("*.ensaio.jsonl")).read_text()
+    assert '"ferramenta_ausente": "git"' in log
+    assert limpeza._gh_estados(tmp_path, "x") is None and "gh" in limpeza.FALTANTES
+    limpeza.FALTANTES.clear()
+    limpeza._abertos.cache_clear()

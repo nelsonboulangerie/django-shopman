@@ -45,15 +45,25 @@ CACHES_USUARIO = (".npm/_cacache", "Library/pnpm/store", "Library/Caches/pip",
 INTOCAVEL = (".claude/projects", ".shopman-memoria-backup", ".shopman-cofre", ".shopman-limpeza")
 
 
+FALTANTES: set[str] = set()  # ferramentas que não existem nesta máquina: é dúvida, e na dúvida fica
+
+
+def _rodar(cmd: list[str], cwd=None) -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    except OSError:
+        FALTANTES.add(cmd[0])
+        return None
+
+
 def _git(args, cwd) -> str | None:
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else None
+    r = _rodar(["git", *args], cwd)
+    return r.stdout if r and r.returncode == 0 else None
 
 
 def _gh_estados(repo, branch) -> list[str] | None:
-    r = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state"],
-                       cwd=repo, capture_output=True, text=True)
-    if r.returncode != 0:
+    r = _rodar(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state"], repo)
+    if not r or r.returncode != 0:
         return None
     return [p["state"] for p in json.loads(r.stdout or "[]")]
 
@@ -62,7 +72,9 @@ def _gh_estados(repo, branch) -> list[str] | None:
 def _abertos() -> tuple[str, ...] | None:
     """Caminhos abertos por qualquer processo (arquivo aberto e diretório corrente).
     None se o `lsof` não respondeu: na dúvida, tudo está em uso."""
-    r = subprocess.run(["lsof", "-Fn"], capture_output=True, text=True)
+    r = _rodar(["lsof", "-Fn"])
+    if not r:
+        return None
     nomes = tuple(ln[1:] for ln in r.stdout.splitlines() if ln.startswith("n/"))
     return nomes or None
 
@@ -103,17 +115,19 @@ def percorrer(raiz: Path):
             yield Path(d, f)
 
 
-def ultima_modificacao(raiz: Path) -> float:
-    try:
-        topo = os.lstat(raiz).st_mtime
-    except OSError:
-        return time.time()
-    for f in percorrer(raiz):
-        try:
-            topo = max(topo, os.lstat(f).st_mtime)
-        except OSError:
-            return time.time()
-    return topo
+def ultima_modificacao(raiz: Path, podar: frozenset[str] = frozenset()) -> float:
+    """Maior mtime de arquivos E diretórios (renomear ou apagar muda o diretório, não o arquivo).
+    Os nomes em `podar` ficam fora da varredura."""
+    agora = time.time()
+    topo = 0.0
+    for d, dirs, files in os.walk(raiz, followlinks=False):
+        dirs[:] = [x for x in dirs if x not in podar]
+        for n in [d, *(os.path.join(d, f) for f in files)]:
+            try:
+                topo = max(topo, os.lstat(n).st_mtime)
+            except OSError:
+                return agora
+    return topo or agora
 
 
 def tamanho(raiz: Path, so_antigos_ate: float | None = None) -> int:
@@ -140,6 +154,8 @@ def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None, travada: boo
         return "worktree travada (git worktree lock)"
     if ctx.protegida and wt == ctx.protegida:
         return "worktree desta rodada"
+    if (ctx.repo / ".claude" / "worktrees").resolve() not in wt.resolve().parents:
+        return "fora de .claude/worktrees do repositório"
     if not branch:
         return "HEAD solta"
     if ctx.git(["status", "--porcelain"], wt) != "":
@@ -151,7 +167,7 @@ def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None, travada: boo
         return "PR aberto, ausente ou ilegível"
     if em_uso(wt, ctx.cwds()):
         return "sessão viva"
-    if ctx.agora - ultima_modificacao(wt) < IDADE_MIN:
+    if ctx.agora - ultima_modificacao(wt, frozenset(REGENERAVEIS) | {".git"}) < IDADE_MIN:
         return "modificada há menos de 24 h"
     return None
 
@@ -230,6 +246,8 @@ def alvos_caches(ctx: Contexto) -> list[Alvo]:
 
 
 def alvos_git(ctx: Contexto) -> list[Alvo]:
+    if "git" in FALTANTES:
+        return []
     return [Alvo(str(ctx.repo), f"git worktree prune e git gc --prune={GC_IDADE}", 0, "git")]
 
 
@@ -285,12 +303,15 @@ def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     alvos = alvos_worktrees(ctx, puladas) + alvos_tmp(ctx) + alvos_caches(ctx) + alvos_git(ctx)
     for p in puladas:
         saida(f"fica   {p}")
+    for f in sorted(FALTANTES):
+        saida(f"Ferramenta ausente: {f}. Na dúvida, o que depende dela fica.")
     total, linhas = 0, []
     for a in alvos:
         liberado = a.tamanho if ensaio else apagar(ctx, a)
         total += liberado
         linhas.append({"caminho": a.caminho, "bytes": liberado, "motivo": a.motivo, "ensaio": ensaio})
         saida(f"{'sairia' if ensaio else 'saiu  '} {liberado / 1e6:9.1f} MB  {a.caminho}  ({a.motivo})")
+    linhas += [{"ferramenta_ausente": f, "ensaio": ensaio} for f in sorted(FALTANTES)]
     pasta.mkdir(parents=True, exist_ok=True)
     nome = datetime.fromtimestamp(ctx.agora).strftime("%Y-%m-%d") + (".ensaio" if ensaio else "")
     with open(pasta / f"{nome}.jsonl", "a") as fh:
@@ -304,9 +325,10 @@ def main(argv=None) -> int:
     ap.add_argument("--ensaio", action="store_true", help="só lista, não apaga")
     args = ap.parse_args(argv)
     comum = (_git(["rev-parse", "--path-format=absolute", "--git-common-dir"], ".") or "").strip()
-    if not comum:
+    if not comum and "git" not in FALTANTES:
         raise SystemExit("Fora de um repositório git: nada a limpar.")
-    ctx = Contexto(casa=Path.home(), repo=Path(comum).parent, protegida=Path.cwd())
+    ctx = Contexto(casa=Path.home(), repo=Path(comum).parent if comum else Path.cwd(),
+                   protegida=Path.cwd())
     return rodar(ctx, args.ensaio)
 
 
