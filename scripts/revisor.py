@@ -197,7 +197,7 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
-        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {(proc.stderr or proc.stdout).strip()[-400:]}")
+        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:400]}")
     if revisor == "codex":
         return saida.read_text(encoding="utf-8") if saida.exists() else proc.stdout
     if revisor == "opus":
