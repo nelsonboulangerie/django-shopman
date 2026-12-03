@@ -2,36 +2,11 @@
 
 > O cargo de coordenação agora é o **Chefe**: o papel, a esteira e o estado moram em
 > [`ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`](ESQUEMA-CHEFE-REVISOR-EXECUTOR.md) e no
-> `make estado` (DEV-2026-165, passo I2). Aqui fica o registro: as regras comuns (§2,
-> até o `make brief` do passo I3), as decisões do dono e as frentes preservadas. O
+> `make estado` (DEV-2026-165, passo I2). As regras comuns (antiga §2) saíram no passo
+> I3: o que é regra está no `CLAUDE.md` ou numa trava, e o resto sai no `make brief`. Aqui
+> fica o registro: as armadilhas medidas, as decisões do dono e as frentes preservadas. O
 > checklist de design do dono (D1 a D12) mudou para
 > [`checklist-design-do-dono.md`](../reference/checklist-design-do-dono.md).
-
-## 2. Regras comuns (cole no começo de todo brief de agente)
-
-1. Worktree próprio; `git add` só arquivo nomeado; nunca `git stash` puro.
-2. Esteira no mesmo turno: commit, push, PR, `gh pr merge <N>` (fila de merge). PR
-   draft só sai de draft completo e verde.
-3. Vermelho: nomear a causa lendo o log. "Marketing — cadeia completa" é flake
-   conhecido (reexecutar). Saída da fila por check: ler o run do `merge_group`.
-4. Baseline visual só a CI regenera (`docs/reference/operator-visual-baselines.md`).
-5. Conjunto mínimo Nuxt UI (md/xl; solid/outline/ghost; primary/neutral/error); `:ui`
-   mora uma vez no kit.
-6. Copy inequívoca, curta, sem travessão, vocabulário de
-   `docs/reference/suite-vocabulary.md` e `docs/reference/omotenashi-copy.md`;
-   "dispositivo", nunca "aparelho" (fora do Storefront).
-7. Core (`packages/`) é sagrado: mudança só com necessidade medida; chave nova de
-   JSONField entra antes em `docs/reference/data-schemas.md`.
-8. Testes do app tocado e do kit; geometria/e2e quando é layout.
-9. Prévia testada num navegador de verdade, zero 4xx/5xx, capturas antes/depois
-   claro/escuro com nome único da frente.
-10. Faixa de portas própria por agente; matar só os próprios processos.
-11. Janela apertando: commit, push, PR draft "WIP:" e o próximo passo exato.
-12. Scratchpad é compartilhado: nome de arquivo único com o número do PR.
-13. Worktree não testa `packages/*` sozinha: `PYTHONPATH`/`PYTHON` explícitos, ou
-    `pytest -o "pythonpath=. packages/..."` com o `.venv/bin/python` da raiz.
-14. Depois do MERGE, apagar `node_modules`, `.nuxt`, `.output` da própria worktree
-    (caminho literal).
 
 ### Armadilhas medidas em 14/10/2026
 
