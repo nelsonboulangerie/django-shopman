@@ -1865,7 +1865,7 @@ def return_to_concierge(
                 handoff_sync_state="routing_mismatch"
             )
         if synced:
-            from . import answer_reading, cancellation, order_amendment
+            from . import answer_reading, cancellation, inbound_sweep, order_amendment
 
             team_since = current.handoff_at
             current.state = Conversation.State.ACTIVE
@@ -1880,6 +1880,9 @@ def return_to_concierge(
             flags = dict(current.flags or {})
             flags.pop(cancellation.PENDING_FLAG, None)
             flags.pop(order_amendment.PENDING_FLAG, None)
+            # A varredura de reentrada não toma o que o cliente disse à equipe por mensagem perdida (N19).
+            flags[inbound_sweep.FLAG_KEY] = {**(flags.get(inbound_sweep.FLAG_KEY) or {}),
+                                             "returned_at": timezone.now().isoformat()}
             current.flags = flags
             current.save(
                 update_fields=[

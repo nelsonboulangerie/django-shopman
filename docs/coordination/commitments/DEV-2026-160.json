@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-160",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o Desculpe a demora para responder saiu sem demora nenhuma (o desculpas do prazo vencido, de antes da devolução); explique e conserte se for defeito",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
