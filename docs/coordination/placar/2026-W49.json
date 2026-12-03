@@ -1,0 +1,53 @@
+{
+  "data": "2026-12-03",
+  "medidas": {
+    "M1": {
+      "definicao": "PRs mergeados com titulo fix / com titulo feat (first-parent do ref, data do merge)",
+      "janela_30_dias": {
+        "feat": 236,
+        "fim_exclusivo": "2026-12-04",
+        "fix": 332,
+        "inicio": "2026-11-04",
+        "razao": 1.41
+      },
+      "linha_de_base_spec": "2,1 correcoes por funcionalidade (por commit, 30 dias, spec secao 0)",
+      "semana": {
+        "feat": 28,
+        "fim_exclusivo": "2026-12-07",
+        "fix": 29,
+        "inicio": "2026-11-30",
+        "razao": 1.04
+      }
+    },
+    "M4": {
+      "definicao": "frentes FECHADA em docs/frentes/",
+      "valor": "sem dado"
+    },
+    "M5": {
+      "definicao": "frentes ABERTA por tipo contra o limite",
+      "limites": {
+        "frente": 2,
+        "remocao": 2,
+        "reparo": 3
+      },
+      "valor": "sem dado"
+    },
+    "M7": {
+      "arquivos_contados": 6920,
+      "arquivos_de_memoria": 676,
+      "definicao": "linhas de .py/.ts/.vue/.js rastreados no ref, sem lockfile, node_modules, gerado (.d.ts, generated, .nuxt, .output, dist) nem minificado",
+      "linha_de_base_spec": "1,4 mi linhas, 235 linhas do CLAUDE.md, 675 arquivos de memoria",
+      "linhas_claude_md": 235,
+      "linhas_por_extensao": {
+        ".js": 952,
+        ".py": 985154,
+        ".ts": 301524,
+        ".vue": 154570
+      },
+      "linhas_versionadas": 1442200
+    }
+  },
+  "ref": "origin/main",
+  "semana": "2026-W49",
+  "sha": "4eeb5c94ba124194fdc63fe4b49ebd5e32bd4652"
+}
