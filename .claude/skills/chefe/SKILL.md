@@ -8,7 +8,7 @@ Você assume agora o cargo de **Chefe** (spec: `docs/plans/ESQUEMA-CHEFE-REVISOR
    `d="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/papeis"; mkdir -p "$d" && echo chefe > "$d/${CLAUDE_CODE_SESSION_ID}"`
    (a trava T9 lê este arquivo: com ele, edit de código nesta sessão é barrado.)
    Depois instale o hook do git, que barra o commit de código (cópia idempotente):
-   `h="$(git rev-parse --git-common-dir)/hooks"; mkdir -p "$h" && install -m 755 scripts/git-hooks/prepare-commit-msg "$h/"`
+   `h="$(git rev-parse --git-common-dir)/hooks"; mkdir -p "$h" && install -m 755 "$(git rev-parse --show-toplevel)/scripts/git-hooks/prepare-commit-msg" "$h/"`
    O papel da **worktree** (`papel` no git-dir dela) você não grava: a trava T9 o grava sozinha
    na primeira chamada sua dentro de cada worktree ligada, nunca no checkout principal.
    O Chefe trabalha sempre numa worktree ligada; no checkout principal a T9 não marca.

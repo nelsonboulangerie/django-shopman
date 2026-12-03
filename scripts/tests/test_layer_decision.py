@@ -355,3 +355,27 @@ def test_git_hook_passes_a_docs_commit_with_an_accented_name_and_the_executors_a
     assert not list((main / ".git" / "worktrees").glob("agent-x/papel"))
     assert check(_call(tmp_path / "wt com espaço"), main) is None  # a do Chefe, de nome comum, marca
     assert list((main / ".git" / "worktrees").glob("wt*/papel"))
+
+
+def test_marking_never_writes_in_a_surrounding_repository_and_a_failed_write_keeps_the_edit_wall(tmp_path, monkeypatch):
+    main, work = _hooked(tmp_path / "um", marked=False)
+    other, other_work = _hooked(tmp_path / "outro", marked=False)
+    _chefe(main)
+    assert check(_call(other_work), main) is None  # cwd em outro repositório: não grava lá
+    assert not list((other / ".git" / "worktrees").glob("*/papel"))
+    enclosed = main / "sub"  # root que não é a raiz do repositório que o envolve
+    enclosed.mkdir()
+    _chefe(enclosed)
+    assert check(_call(work), enclosed) is None
+    assert not list((main / ".git" / "worktrees").glob("*/papel"))
+    real = Path.write_text
+
+    def deny(self, *a, **k):
+        if self.name == "papel":
+            raise PermissionError("negado")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "write_text", deny)
+    assert check(_call(work), main) is None  # git-dir não gravável: não marca e não derruba
+    message = check(_edit(main, "shopman/x.py"), main)
+    assert message and message.startswith(_CHEFE_MSG)

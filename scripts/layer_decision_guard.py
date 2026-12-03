@@ -124,19 +124,27 @@ def _chefe_blocked(what: str) -> str:
     return f"o Chefe não edita código: distribua por `make brief` ({what})."
 
 
-def _mark_worktree(cwd: str) -> None:
+def _mark_worktree(cwd: str, root: Path) -> None:
     """Grava ``papel`` no git-dir da worktree do Chefe, lido do ``cwd`` (nunca do comando).
 
     Nunca no checkout principal (git-dir igual ao comum). Só a sessão principal chega aqui, sem
-    ``agent_id``: a worktree do executor fica livre."""
+    ``agent_id``: a worktree do executor fica livre. Só marca o repositório do próprio ``root`` (que é
+    a raiz dele): um repositório que apenas envolve o ``cwd`` ou o ``root`` não é tocado. Erro ao
+    gravar não marca e segue, para a trava de edição continuar rodando."""
     if not cwd or not Path(cwd).is_dir():
         return
     git_dir, common = (_git("-C", cwd, "rev-parse", "--path-format=absolute", flag) for flag in ("--git-dir", "--git-common-dir"))
+    own = _git("-C", str(root), "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+    if len(own) != 2 or Path(own[0]).resolve() != root.resolve() or not common or Path(own[1]).resolve() != Path(common[0]).resolve():
+        return
     top = _git("-C", cwd, "rev-parse", "--show-toplevel")
     if top and Path(top[0]).name.startswith("agent-"):
         return  # o harness dá `agent-*` à worktree isolada de subagente: a do executor nunca é marcada, mesmo com o `cwd` do Chefe nela
     if git_dir and common and git_dir[0] != common[0] and not (Path(git_dir[0]) / "papel").exists():
-        (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
+        try:
+            (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
+        except OSError:
+            pass
 
 
 def check(payload: dict, root: Path) -> str | None:
@@ -144,7 +152,7 @@ def check(payload: dict, root: Path) -> str | None:
     tool_input = payload.get("tool_input") or {}
     chefe = _is_chefe(root, payload)
     if chefe:
-        _mark_worktree(str(payload.get("cwd") or ""))
+        _mark_worktree(str(payload.get("cwd") or ""), root)
     if payload.get("tool_name") == "Bash":
         if chefe:
             return None  # o commit do Chefe é do hook do git (``--commit``); o merge do main que traz código passa
