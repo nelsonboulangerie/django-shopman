@@ -212,7 +212,7 @@ def _g(where: Path, *args: str):
                           capture_output=True, text=True)
 
 
-def _hooked(tmp_path: Path) -> tuple[Path, Path]:
+def _hooked(tmp_path: Path, marked: bool = True) -> tuple[Path, Path]:
     """Um repositório com o hook instalado e uma worktree marcada ``chefe``. Devolve (principal, worktree)."""
     import shutil
 
@@ -232,8 +232,9 @@ def _hooked(tmp_path: Path) -> tuple[Path, Path]:
     hook.chmod(0o755)
     work = tmp_path / "wt com espaço"  # `-C`/`cd` com espaço: o hook roda dentro do commit, sem ler caminho
     _g(main, "worktree", "add", "-q", str(work), "-b", "wt")
-    git_dir = _g(work, "rev-parse", "--absolute-git-dir").stdout.strip()
-    (Path(git_dir) / "papel").write_text("chefe\n")
+    if marked:
+        git_dir = _g(work, "rev-parse", "--absolute-git-dir").stdout.strip()
+        (Path(git_dir) / "papel").write_text("chefe\n")
     return main, work
 
 
@@ -320,3 +321,22 @@ def test_git_hook_clean_merge_of_main_passes_even_in_a_file_the_branch_already_c
     result = _g(work, "merge", "main", "--no-edit")
     assert result.returncode == 0, result.stderr
     assert (work / "shopman" / "x.py").read_text() == "a = 10\nb = 2\nc = 30\n"
+
+
+def _call(cwd: Path, **extra) -> dict:
+    return {"tool_name": "Read", "session_id": "s1", "cwd": str(cwd), "tool_input": {}, **extra}
+
+
+def test_pretooluse_marks_the_chefes_worktree_and_only_it(tmp_path):
+    main, work = _hooked(tmp_path, marked=False)
+    _chefe(main)  # o papel da sessão, que a skill grava
+    (work / "shopman" / "x.py").write_text("x = 2\n")
+    assert _g(work, "commit", "-qam", "livre").returncode == 0  # sem marca, o hook é nulo
+    _g(work, "reset", "-q", "--hard", "HEAD~1")
+    assert check(_call(main), main) is None  # (c) cwd no checkout principal: não marca
+    assert not (main / ".git" / "papel").exists()
+    assert check(_call(work, agent_id="a1"), main) is None  # (b) subagente: a worktree fica livre
+    assert not list((main / ".git" / "worktrees").glob("*/papel"))
+    assert check(_call(work), main) is None  # (a) o Chefe numa worktree sem marca: marca
+    (work / "shopman" / "x.py").write_text("x = 3\n")
+    _refused(_g(work, "commit", "-qam", "código"))

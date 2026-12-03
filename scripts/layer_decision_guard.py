@@ -10,7 +10,7 @@ Sessão de papel ``chefe`` (arquivo ``.claude/papeis/<session_id>``, gravado pel
 não edita código: o hook barra, e o trabalho vai a um executor. Subagente (``agent_id`` no stdin)
 não é o Chefe e segue a regra comum. O commit de código do Chefe é barrado pelo git, não aqui:
 ``scripts/git-hooks/prepare-commit-msg`` chama ``--commit`` e vale na worktree que tem o arquivo
-``papel`` com ``chefe`` no git-dir (a skill ``/chefe`` grava os dois).
+``papel`` com ``chefe`` no git-dir (a skill ``/chefe`` grava o da sessão e instala o hook; o da worktree é gravado aqui, a cada chamada do Chefe).
 
 Livre: documentação (``docs/``, ``*.md``), o próprio ``.claude/`` e arquivo fora do
 repositório (memória, rascunho). A regra e o porquê moram em ``scripts/layer_decision.py``.
@@ -124,11 +124,26 @@ def _chefe_blocked(what: str) -> str:
     return f"o Chefe não edita código: distribua por `make brief` ({what})."
 
 
+def _mark_worktree(cwd: str) -> None:
+    """Grava ``papel`` no git-dir da worktree do Chefe, lido do ``cwd`` (nunca do comando).
+
+    Nunca no checkout principal (git-dir igual ao comum). Só a sessão principal chega aqui, sem
+    ``agent_id``: a worktree do executor fica livre."""
+    if not cwd or not Path(cwd).is_dir():
+        return
+    git_dir, common = (_git("-C", cwd, "rev-parse", "--path-format=absolute", flag) for flag in ("--git-dir", "--git-common-dir"))
+    if git_dir and common and git_dir[0] != common[0] and not (Path(git_dir[0]) / "papel").exists():
+        (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
+
+
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
+    chefe = _is_chefe(root, payload)
+    if chefe:
+        _mark_worktree(str(payload.get("cwd") or ""))
     if payload.get("tool_name") == "Bash":
-        if _is_chefe(root, payload):
+        if chefe:
             return None  # o commit do Chefe é do hook do git (``--commit``); o merge do main que traz código passa
         staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root))
         code = [f for f in staged if _is_code(f)]
@@ -139,7 +154,7 @@ def check(payload: dict, root: Path) -> str | None:
     if not raw:
         return None
     target = Path(raw) if os.path.isabs(raw) else Path(payload.get("cwd") or root) / raw
-    if _is_chefe(root, payload) and needs_decision(target, root, _is_code_for_chefe):
+    if chefe and needs_decision(target, root, _is_code_for_chefe):
         return _chefe_blocked(f"edição de {raw}")
     if not needs_decision(target, root):
         return None
