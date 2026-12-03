@@ -224,7 +224,7 @@ def chave_deepseek() -> str | None:
     return None
 
 
-def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None) -> str:
+def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None, cego: bool = False) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
     comandos = {
@@ -234,6 +234,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
         "opus": ["claude", "-p", "--model", "opus", "--output-format", "json",
                  "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
     }
+    if cego and revisor == "codex":  # a cópia às cegas não tem `.git` de propósito: sem isso o codex recusa rodar
+        comandos["codex"].insert(2, "--skip-git-repo-check")
     # Escrita só dentro da cópia descartável (apagada depois): o tmp dos testes mora nela.
     tmp = copia / ".revisor" / "tmp"
     tmp.mkdir(exist_ok=True)
@@ -278,13 +280,14 @@ def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> st
     return texto
 
 
-def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas: dict | None = None) -> dict:
+def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas: dict | None = None,
+            cego: bool = False) -> dict:
     """Chama e valida; uma nova tentativa com o erro anexado. Inválida duas vezes: ValueError."""
     erro = ""
     for _ in range(2):
         if medidas is not None:
             medidas["revisor"] = revisor
-        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro), medidas)
+        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro), medidas, cego)
         try:
             dado = extrair_json(resposta)
             problemas = validar(dado, pr=pr, arvore=arvore)
@@ -324,9 +327,9 @@ def cmd_rodar(args) -> int:
         reserva = escolher(config["reserva"], executor)[0]
         print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
         try:
-            return revisar(revisor, copia, ordem, args.pr, arvore, medidas)
+            return revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego)
         except Indisponivel as exc:
-            if reserva == revisor:
+            if cego or reserva == revisor:  # às cegas o candidato é medido sozinho: sem reserva
                 raise
             print(f"⚠️ {exc}\nℹ️ {revisor} fora: caio para a reserva, {reserva}", file=sys.stderr)
             return revisar(reserva, copia, ordem, args.pr, arvore, medidas)
@@ -335,6 +338,12 @@ def cmd_rodar(args) -> int:
         dado = na_copia(ROOT, head, tudo, cego)
     except Indisponivel as exc:
         print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
+        if cego:  # só o .meta.json, nunca um JSON de veredito: o teste conta a indisponibilidade
+            nome = medidas.get("revisor") or args.revisor or config["revisor"]
+            Path(saida).mkdir(parents=True, exist_ok=True)
+            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc).splitlines()[0][:200]}
+            (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return 2
     except ValueError as exc:
         print(f"✗ resposta inválida duas vezes, nada publicado: {exc}", file=sys.stderr)
