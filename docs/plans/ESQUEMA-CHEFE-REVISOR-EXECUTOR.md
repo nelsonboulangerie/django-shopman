@@ -154,6 +154,12 @@ procure teste afrouxado para passar, escopo estourado, camada errada, resíduo d
 para cada achado dê `arquivo:linha` e o cenário concreto (entrada, o que sai errado); até
 cinco achados, do mais grave ao menos; sem palpite de estilo.
 
+Quem escreve a spec (o Chefe) não diz ao Revisor onde não procurar nem o que não suspeitar,
+e não afirma que algo já foi provado. Prova só como comando, teste ou roteiro que o Revisor
+roda e lê sozinho.
+Quem encomenda não estreita a suspeita de quem revisa; a prova oferecida nunca rebaixa a
+certeza do Revisor.
+
 ```json
 {
   "pr": 3990, "arvore": "<git rev-parse HEAD^{tree}>", "revisor": "opus-5.5",
