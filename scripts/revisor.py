@@ -19,7 +19,9 @@ Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou rev
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -88,8 +90,8 @@ def validar(dado: object, *, pr: int | None = None, arvore: str | None = None) -
     if erros:
         return erros
     grave = any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
-    if grave and dado["veredito"] != "REPROVA":
-        erros.append("achado importante CONFIRMADO exige veredito REPROVA")
+    if grave != (dado["veredito"] == "REPROVA"):  # se e só se
+        erros.append("REPROVA se e só se houver achado importante CONFIRMADO")
     if pr is not None and dado["pr"] != pr:
         erros.append(f"'pr' {dado['pr']} diferente do PR #{pr}")
     if arvore is not None and dado["arvore"] != arvore:
@@ -186,14 +188,18 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
     comandos = {
-        "deepseek": [DSH, "--profile", "headless", "--permission-mode", "read-only", "--approval-policy", "never", "-"],
-        "codex": [CODEX, "exec", "-s", "read-only", "--ephemeral", "-C", str(copia),
+        "deepseek": [DSH, "--profile", "headless", "--permission-mode", "workspace-write", "--approval-policy", "never", "-"],
+        "codex": [CODEX, "exec", "-s", "workspace-write", "--ephemeral", "-C", str(copia),
                   "--output-schema", str(SCHEMA), "-o", str(saida), "-"],
         "opus": ["claude", "-p", "--model", "opus", "--output-format", "json",
                  "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
     }
+    # Escrita só dentro da cópia descartável (apagada depois): o tmp dos testes mora nela.
+    tmp = copia / ".revisor" / "tmp"
+    tmp.mkdir(exist_ok=True)
+    env = {**os.environ, "TMPDIR": str(tmp)}
     try:
-        proc = run(comandos[revisor], cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS)
+        proc = run(comandos[revisor], cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
@@ -211,7 +217,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
 
 def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> str:
     texto = (f"{ordem}\n## Este PR\n\n- `pr`: {pr}\n- `arvore`: {arvore}\n- `revisor`: {revisor}\n\n"
-             "Você está numa cópia descartável do checkout no head do PR, só para leitura. A spec "
+             "Você está numa cópia descartável do checkout no head do PR. Rode o que precisar (o tmp é "
+             "`.revisor/tmp`), mas não corrija nada: nenhum arquivo do repositório muda. A spec "
              "está em `.revisor/spec.md`, o diff contra a base em `.revisor/diff.patch`, esta ordem "
              "em `.revisor/ordem.md`. Responda só o objeto JSON.\n")
     if erro:
@@ -310,8 +317,9 @@ def cmd_veredito(args, gh=gh) -> int:
 def t4(pr: int, gh=gh) -> str | None:
     """A recusa da T4, ou ``None``: status `revisor` success no head, com a árvore exata dele."""
     try:
-        info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "files,author"))
-        motivo = isencao([f["path"] for f in info.get("files") or []], (info.get("author") or {}).get("login", ""))
+        info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "files,author,createdAt"))
+        criado = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
+        motivo = isencao([f["path"] for f in info.get("files") or []], (info.get("author") or {}).get("login", ""), criado)
         if motivo:
             print(f"ℹ️ T4: PR #{pr} isento ({motivo})")
             return None

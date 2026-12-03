@@ -16,6 +16,8 @@ Ordem:
    não é veredito.
 2. **Rode você mesmo** o teste de aceite da spec e os testes que o diff toca. Diga o
    comando e o resultado. Se não deu para rodar, diga por quê no `resultado`.
+   Rodar testes pode gravar cache e arquivo temporário; código, teste e spec não se
+   alteram. Você não corrige nada: o achado vai para quem executou.
 3. **Procure, nesta ordem:** teste afrouxado para passar (assert removido, `xfail`, `skip`,
    valor esperado trocado pelo que o código devolve); escopo estourado (arquivo ou
    comportamento que a spec não pede); camada errada (sintoma remendado onde ele apareceu,
@@ -27,8 +29,8 @@ Ordem:
    a jornada, perde dado, burla trava) ou `menor`. `certeza`: `CONFIRMADO` (você rodou ou
    leu o caminho inteiro) ou `SUSPEITA`.
 6. **Sem palpite de estilo**, nome de variável ou gosto. Só o que muda comportamento.
-7. `veredito` é `REPROVA` se houver ao menos um achado `importante` com certeza
-   `CONFIRMADO`; senão, `APROVA`.
+7. `veredito` é `REPROVA` se e só se houver ao menos um achado `importante` com certeza
+   `CONFIRMADO`; senão, `APROVA` (achado menor ou suspeita não reprova).
 
 Sua única resposta é este objeto JSON, sem texto antes ou depois:
 

@@ -31,11 +31,13 @@ def test_aceita_o_exemplo_da_spec():
     assert revisor.validar(EXEMPLO, pr=3990, arvore=ARVORE) == []
 
 
-def test_achado_importante_confirmado_exige_reprova():
+def test_reprova_se_e_so_se_ha_achado_importante_confirmado():
     erros = revisor.validar({**EXEMPLO, "veredito": "APROVA"})
     assert any("REPROVA" in e for e in erros)
     suspeita = {**EXEMPLO["achados"][0], "certeza": "SUSPEITA"}
     assert revisor.validar({**EXEMPLO, "veredito": "APROVA", "achados": [suspeita]}) == []
+    assert revisor.validar({**EXEMPLO, "achados": [suspeita]})  # REPROVA sem achado grave
+    assert revisor.validar({**EXEMPLO, "achados": []})
 
 
 def test_recusa_seis_achados_e_campo_fora_do_formato():
@@ -99,11 +101,11 @@ def test_a_copia_some_mesmo_quando_o_revisor_falha(tmp_path):
     assert str(vista[0]) not in _git(repo, "worktree", "list")
 
 
-def gh_falso(*, files=("shopman/x.py",), author="pablo", statuses=()):
+def gh_falso(*, files=("shopman/x.py",), author="pablo", statuses=(), criado="2026-12-04T09:00:00Z"):
     def gh(*args):
         if args[:2] == ("pr", "view"):
             return json.dumps({"files": [{"path": f} for f in files], "author": {"login": author},
-                               "headRefOid": "h" * 40})
+                               "createdAt": criado, "headRefOid": "h" * 40})
         if args[-2:] == ("--jq", ".commit.tree.sha"):
             return ARVORE
         if args[0] == "api" and args[1].endswith("/status"):
@@ -125,6 +127,14 @@ def test_t4_aceita_aprova_da_arvore_do_head_e_isenta_docs_e_dependabot():
     assert revisor.t4(7, gh_falso(statuses=[aprova])) is None
     assert revisor.t4(7, gh_falso(files=("docs/x.md",))) is None
     assert revisor.t4(7, gh_falso(author="app/dependabot")) is None
+
+
+def test_t4_tem_a_carencia_da_t2_e_agente_do_claude_conta_como_codigo():
+    assert revisor.t4(7, gh_falso(criado="2026-12-03T23:59:00Z")) is None  # em voo: regra antiga
+    assert revisor.t4(7, gh_falso(criado="2026-12-04T00:01:00Z")) is not None
+    for caminho in (".claude/agents/revisor.md", ".claude/skills/chefe/SKILL.md", ".claude/settings.json"):
+        assert revisor.t4(7, gh_falso(files=(caminho,))) is not None
+    assert revisor.t4(7, gh_falso(files=(".claude/notas.md",))) is None
 
 
 def test_veredito_recusa_publicar_arvore_que_nao_e_a_do_head(tmp_path):

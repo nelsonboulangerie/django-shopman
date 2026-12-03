@@ -477,7 +477,8 @@ def test_ready_recusa_sem_veredito_do_revisor_e_aceita_com_a_arvore_certa(monkey
 
     def fake_gh(*args):
         if args[:2] == ("pr", "view"):
-            return json.dumps({"files": [{"path": "shopman/x.py"}], "author": {"login": "p"}, "headRefOid": "e" * 40})
+            return json.dumps({"files": [{"path": "shopman/x.py"}], "author": {"login": "p"}, "createdAt": "2026-12-05T10:00:00Z",
+                               "headRefOid": "e" * 40})
         if args[-1] == ".commit.tree.sha":
             return arvore
         return json.dumps({"statuses": statuses})
