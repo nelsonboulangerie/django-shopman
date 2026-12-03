@@ -674,9 +674,14 @@ def so_remove_a_marca(removidas: list[str], acrescentadas: list[str]) -> bool:
         return True
     texto = "\n".join(removidas) + "\n"
     resto = texto
-    for marca in MARCAS_DE_FALHA:
-        resto = marca.sub(lambda m: m.group(1) if m.groups() else "", resto)
-    return resto != texto and sorted(x.rstrip() for x in resto.splitlines()) == sorted(x.rstrip() for x in acrescentadas)
+    for marca in MARCAS_DE_FALHA[:2]:  # a marca em linha própria some inteira
+        resto = marca.sub("", resto)
+    sobra = resto.splitlines()
+    if not all(MARCAS_DE_FALHA[2].search(x) for x in sobra):
+        return False  # sobrou linha que não é marca nem `it.fails(`: o corpo mudou
+    # o `it.fails(` tem de voltar como a mesma linha sem a marca, na mesma ordem
+    sem_marca = [MARCAS_DE_FALHA[2].sub(lambda m: m.group(1), x).rstrip() for x in sobra]
+    return sem_marca == [x.rstrip() for x in acrescentadas]
 
 
 def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
@@ -701,10 +706,14 @@ def check_aceite(frente: Frente, tarefa: dict, files: list[str], diffs: dict[str
 
 
 def aceite_marcado(texto: str, frente_id: str) -> bool:
-    """O arquivo tem marca de falha estrita e cita o id da frente (no `reason` do xfail ou no
-    título do teste). Linha de comentário não conta."""
-    codigo = "\n".join(x for x in texto.splitlines() if not x.lstrip().startswith(("#", "//", "*", "/*")))
-    return frente_id in codigo and any(marca.search(codigo) for marca in MARCAS_DE_FALHA)
+    """O arquivo tem marca de falha estrita que cita o id da frente: no `reason` do xfail (dentro
+    da própria marca) ou, em vitest e Playwright, em qualquer parte do código. Comentário não
+    conta."""
+    sem_bloco = re.sub(r"/\*.*?\*/", "", texto, flags=re.DOTALL)
+    codigo = "\n".join(x for x in sem_bloco.splitlines() if not x.lstrip().startswith(("#", "//")))
+    pytest_ok = any(frente_id in m.group(0) for m in MARCAS_DE_FALHA[0].finditer(codigo))
+    outras = any(marca.search(codigo) for marca in MARCAS_DE_FALHA[1:]) and frente_id in codigo
+    return pytest_ok or outras
 
 
 def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
