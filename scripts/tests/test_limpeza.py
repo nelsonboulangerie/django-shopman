@@ -323,20 +323,41 @@ def _ensaio(casa: Path, dia: str, alvos: int):
     (pasta / f"{dia}.ensaio.jsonl").write_text("".join(json.dumps(x) + "\n" for x in linhas))
 
 
-def test_ensaio_vazio_nao_libera_a_de_verdade_antes_de_7_dias(tmp_path):
+def test_ensaio_vazio_so_libera_a_de_verdade_com_7_dias_de_vazios_seguidos(tmp_path):
+    casa = tmp_path / "casa"
+    hoje = datetime.fromtimestamp(AGORA)
+
+    def dia(n):
+        return (hoje - timedelta(days=n)).strftime("%Y-%m-%d")
+
+    def libera():
+        return limpeza.ensaio_libera_a_de_verdade(casa / ".shopman-limpeza", AGORA) is None
+
+    _ensaio(casa, dia(2), 0)
+    assert not libera()
+    _ensaio(casa, dia(7), 0)
+    _ensaio(casa, dia(0), 0)
+    assert libera()
+    _ensaio(casa, dia(7), 1)  # o ensaio com alvo zera a contagem: só contam os vazios de depois dele
+    assert not libera()
+    _ensaio(casa, dia(30), 1)
+    (casa / ".shopman-limpeza" / f"{dia(7)}.ensaio.jsonl").unlink()
+    assert not libera()  # último ensaio vazio, anterior com alvo há 30 dias
+    # log da versão anterior: sem `modo`, só a linha do git
+    (casa / ".shopman-limpeza" / f"{dia(0)}.ensaio.jsonl").write_text(json.dumps(
+        {"caminho": "/repo", "bytes": 0, "motivo": "git worktree prune e git gc --prune=14.days.ago",
+         "ensaio": True}) + "\n")
+    assert not libera()
+
+
+def test_rodar_com_ensaio_vazio_vira_ensaio(tmp_path):
     wt = _wt(tmp_path)
     ctx = _ctx(tmp_path)
-    hoje = datetime.fromtimestamp(AGORA)
-    dia = lambda n: (hoje - timedelta(days=n)).strftime("%Y-%m-%d")  # noqa: E731
-    _ensaio(ctx.casa, dia(2), 0)
+    _ensaio(ctx.casa, datetime.fromtimestamp(AGORA).strftime("%Y-%m-%d"), 0)
     saida: list[str] = []
     limpeza.rodar(ctx, ensaio=False, saida=saida.append)
     assert any("não listou" in s for s in saida)
     assert (wt / "surfaces/kds/node_modules").exists()
-    # com 7 dias de ensaios vazios, libera
-    _ensaio(ctx.casa, dia(7), 0)
-    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
-    assert not (wt / "surfaces/kds/node_modules").exists()
 
 
 def test_ensaio_com_alvo_libera_a_de_verdade(tmp_path):

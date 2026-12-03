@@ -318,8 +318,8 @@ def _listou_alvo(arquivo: Path) -> bool:
             x = json.loads(ln)
         except ValueError:
             continue
-        if "caminho" in x and x.get("modo") != "git":
-            return True
+        if "caminho" in x and x.get("modo") != "git" and "gc --prune" not in x.get("motivo", ""):
+            return True  # (o log antigo não tinha `modo`: o motivo do alvo do git o denuncia)
     return False
 
 
@@ -330,10 +330,12 @@ def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
         return "Primeira rodada: nenhum ensaio gravado ainda, rodando como ensaio."
     if _listou_alvo(ensaios[-1]):
         return None
-    vazios = ensaios
-    while len(vazios) > 1 and not _listou_alvo(vazios[-2]):
-        vazios = vazios[:-1]
-    inicio = datetime.strptime(vazios[0].name[:10], "%Y-%m-%d")
+    vazios = ensaios[::-1]  # do mais novo: a sequência de vazios acaba no ensaio com alvo
+    for i, f in enumerate(vazios):
+        if _listou_alvo(f):
+            vazios = vazios[:i]
+            break
+    inicio = datetime.strptime(vazios[-1].name[:10], "%Y-%m-%d")
     if (datetime.fromtimestamp(agora) - inicio).days >= ENSAIOS_VAZIOS_MAX:
         return None
     return "O último ensaio não listou nenhum alvo: rodando como ensaio."
