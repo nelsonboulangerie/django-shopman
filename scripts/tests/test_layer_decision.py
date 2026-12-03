@@ -340,3 +340,18 @@ def test_pretooluse_marks_the_chefes_worktree_and_only_it(tmp_path):
     assert check(_call(work), main) is None  # (a) o Chefe numa worktree sem marca: marca
     (work / "shopman" / "x.py").write_text("x = 3\n")
     _refused(_g(work, "commit", "-qam", "código"))
+
+
+def test_git_hook_passes_a_docs_commit_with_an_accented_name_and_the_executors_agent_worktree_is_not_marked(tmp_path):
+    main, work = _hooked(tmp_path)
+    (work / "docs" / "café.md").write_text("c\n")
+    assert _g(work, "add", "docs/café.md").returncode == 0
+    assert _g(work, "commit", "-qm", "docs com acento").returncode == 0
+    (Path(_g(work, "rev-parse", "--absolute-git-dir").stdout.strip()) / "papel").unlink()  # volta a worktree à de antes da marca
+    _chefe(main)
+    agent = tmp_path / "agent-x"  # nome que o harness dá à worktree do subagente
+    _g(main, "worktree", "add", "-q", str(agent), "-b", "agent-x")
+    assert check(_call(agent), main) is None
+    assert not list((main / ".git" / "worktrees").glob("agent-x/papel"))
+    assert check(_call(tmp_path / "wt com espaço"), main) is None  # a do Chefe, de nome comum, marca
+    assert list((main / ".git" / "worktrees").glob("wt*/papel"))

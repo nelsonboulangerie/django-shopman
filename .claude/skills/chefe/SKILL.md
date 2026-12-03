@@ -11,6 +11,7 @@ Você assume agora o cargo de **Chefe** (spec: `docs/plans/ESQUEMA-CHEFE-REVISOR
    `h="$(git rev-parse --git-common-dir)/hooks"; mkdir -p "$h" && install -m 755 scripts/git-hooks/prepare-commit-msg "$h/"`
    O papel da **worktree** (`papel` no git-dir dela) você não grava: a trava T9 o grava sozinha
    na primeira chamada sua dentro de cada worktree ligada, nunca no checkout principal.
+   O Chefe trabalha sempre numa worktree ligada; no checkout principal a T9 não marca.
 2. Leia a spec inteira e rode `make estado`. Isso deve bastar para retomar o fio; se não
    bastar, o defeito é do `docs/coordination/CHEFE.md`, e você o corrige.
 

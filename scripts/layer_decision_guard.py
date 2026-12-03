@@ -132,6 +132,9 @@ def _mark_worktree(cwd: str) -> None:
     if not cwd or not Path(cwd).is_dir():
         return
     git_dir, common = (_git("-C", cwd, "rev-parse", "--path-format=absolute", flag) for flag in ("--git-dir", "--git-common-dir"))
+    top = _git("-C", cwd, "rev-parse", "--show-toplevel")
+    if top and Path(top[0]).name.startswith("agent-"):
+        return  # o harness dá `agent-*` à worktree isolada de subagente: a do executor nunca é marcada, mesmo com o `cwd` do Chefe nela
     if git_dir and common and git_dir[0] != common[0] and not (Path(git_dir[0]) / "papel").exists():
         (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
 
@@ -177,7 +180,7 @@ def _blocked(root: Path, payload: dict, what: str) -> str | None:
 
 
 def _git(*args: str) -> list[str]:
-    out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=10).stdout
+    out = subprocess.run(["git", "-c", "core.quotePath=off", *args], capture_output=True, text=True, timeout=10).stdout
     return [line for line in out.splitlines() if line]
 
 
