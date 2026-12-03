@@ -49,7 +49,12 @@ def _is_code(relative: str) -> bool:
 
 def _is_code_for_chefe(relative: str) -> bool:
     """Código para o Chefe: o de ``_is_code`` mais o que configura agentes (alinhado à T4)."""
-    return _is_code(relative) or relative.startswith((".claude/agents/", ".claude/skills/")) or relative == ".claude/settings.json"
+    low = relative.lower()  # APFS não diferencia caixa: `.CLAUDE/skills/x` é o mesmo arquivo
+    return _is_code(relative) or low.startswith((".claude/agents/", ".claude/skills/")) or low == ".claude/settings.json"
+
+
+def _unquote(path: str) -> str:
+    return path[1:-1] if len(path) > 1 and path[0] == path[-1] and path[0] in "\"'" else path
 
 
 def committed_files(command: str, cwd: Path) -> list[str]:
@@ -59,9 +64,11 @@ def committed_files(command: str, cwd: Path) -> list[str]:
         return []
     where = cwd
     for cd in _CD.finditer(command[: match.start()]):
-        where = (where / cd.group("dir")).resolve() if not os.path.isabs(cd.group("dir")) else Path(cd.group("dir"))
+        target = _unquote(cd.group("dir"))
+        where = (where / target).resolve() if not os.path.isabs(target) else Path(target)
     if match.group("dir"):
-        where = Path(match.group("dir")) if os.path.isabs(match.group("dir")) else where / match.group("dir")
+        target = _unquote(match.group("dir"))
+        where = Path(target) if os.path.isabs(target) else where / target
     args = [["diff", "--cached", "--name-only"]]
     if _ALL.search(command):
         args.append(["diff", "--name-only"])
@@ -99,7 +106,7 @@ def _is_chefe(root: Path, payload: dict) -> bool:
 
 
 def _chefe_blocked(what: str) -> str:
-    return f"o Chefe não edita código ({what}): distribua por `make brief` a um executor."
+    return f"o Chefe não edita código: distribua por `make brief` ({what})."
 
 
 def check(payload: dict, root: Path) -> str | None:

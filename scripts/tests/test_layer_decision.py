@@ -133,7 +133,7 @@ def test_chefe_does_not_edit_code_even_with_a_layer_decision(tmp_path):
     _decided(tmp_path)
     for path in ("shopman/x.py", ".claude/skills/x/SKILL.md", ".claude/settings.json"):
         message = check(_edit(tmp_path, path), tmp_path)
-        assert message and "o Chefe não edita código" in message and "make brief" in message
+        assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
 
 
 def test_chefe_does_not_commit_code(tmp_path):
@@ -162,3 +162,16 @@ def test_other_role_or_no_role_behaves_as_before(tmp_path):
     assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
     (tmp_path / ".claude" / "papeis" / "s1").write_text("executor\n", encoding="utf-8")
     assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+
+
+def test_chefe_commit_through_quoted_paths_and_edit_with_other_case_are_blocked(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path / "repo")
+    _chefe(root)
+    subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
+    for command in (f'git -C "{root}" commit -m "x"', f"cd '{root}' && git commit -m x"):
+        message = check(_bash(tmp_path, command), root)
+        assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
+    message = check(_edit(root, ".CLAUDE/skills/x/SKILL.md"), root)
+    assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
