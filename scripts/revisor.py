@@ -177,7 +177,9 @@ def na_copia(root: Path, head: str, chamar, cego: bool = False):
     """Chama `chamar(copia)` numa worktree descartável no `head`, com a pasta `.revisor/`
     criada; a cópia some ao fim, até em erro. `cego`: só a árvore do head (`git archive`), sem
     `.git`, histórico, refs nem remotes."""
-    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-"))
+    if cego:  # fora do TMPDIR do ambiente: ele pode morar dentro de um checkout e o git subiria até o `.git` dele
+        SAIDA.mkdir(parents=True, exist_ok=True)
+    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-", dir=SAIDA if cego else None))
     copia = pasta / "copia"
     try:
         if cego:

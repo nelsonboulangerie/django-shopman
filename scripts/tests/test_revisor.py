@@ -301,7 +301,7 @@ def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada)
     base, spec, vistas, arvore = rodada
     assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
     assert vistas[0]["tem_git"] is False and vistas[0]["log_falhou"] and vistas[0]["diff"] and vistas[0]["spec"]
-    assert not vistas[0]["copia"].exists() and not (base / "padrao").exists()
+    assert not vistas[0]["copia"].exists()
     arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
     meta = json.loads(arquivo.with_suffix(".meta.json").read_text())
     assert arquivo.exists() and {"pr", "revisor", "segundos", "custo"} <= set(meta)
@@ -330,3 +330,14 @@ def test_opus_leva_o_custo_do_proprio_cli(cenario):
     medidas: dict = {}
     revisor.chamar_revisor("opus", copia, "pedido", medidas)
     assert medidas["custo"] == 0.42
+
+
+def test_cego_com_tmpdir_dentro_de_um_checkout_ainda_nao_ve_o_historico(rodada, monkeypatch):
+    base, spec, vistas, _ = rodada
+    dentro = base / "checkout" / ".revisor" / "tmp"
+    dentro.mkdir(parents=True)
+    _git(base / "checkout", "init", "-q")
+    monkeypatch.setenv("TMPDIR", str(dentro))
+    monkeypatch.setattr("tempfile.tempdir", None)
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    assert vistas[0]["log_falhou"] and not str(vistas[0]["copia"]).startswith(str(dentro))
