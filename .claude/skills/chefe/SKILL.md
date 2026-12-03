@@ -4,14 +4,24 @@ description: Assume o cargo de Chefe do esquema Chefe, Revisor e Executor: fala 
 ---
 Você assume agora o cargo de **Chefe** (spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`).
 
-1. Grave o papel desta sessão, antes de qualquer outra coisa:
-   `d="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/papeis"; mkdir -p "$d" && echo chefe > "$d/${CLAUDE_CODE_SESSION_ID}"`
-   (a trava T9 lê este arquivo: com ele, edit de código nesta sessão é barrado.)
-   Depois instale o hook do git, que barra o commit de código (cópia idempotente):
-   `h="$(git rev-parse --git-common-dir)/hooks"; mkdir -p "$h" && install -m 755 "$(git rev-parse --show-toplevel)/scripts/git-hooks/prepare-commit-msg" "$h/"`
-   O papel da **worktree** (`papel` no git-dir dela) você não grava: a trava T9 o grava sozinha
-   na primeira chamada sua dentro de cada worktree ligada, nunca no checkout principal.
-   O Chefe trabalha sempre numa worktree ligada; no checkout principal a T9 não marca.
+1. Antes de qualquer outra coisa, rode este bloco de dentro da sua worktree:
+
+   ```sh
+   g="$(git rev-parse --path-format=absolute --git-dir)"; c="$(git rev-parse --path-format=absolute --git-common-dir)"
+   if [ "$g" = "$c" ]; then
+     echo "/chefe recusado: aqui é o checkout principal; entre numa worktree (EnterWorktree) e chame /chefe de novo." >&2; false
+   else
+     mkdir -p "$c/shopman-papeis" "$c/hooks" && echo chefe > "$c/shopman-papeis/${CLAUDE_CODE_SESSION_ID:?sem id de sessão}" \
+       && echo chefe > "$g/papel" \
+       && install -m 755 "$(git rev-parse --show-toplevel)/scripts/git-hooks/prepare-commit-msg" "$c/hooks/"
+   fi
+   ```
+
+   Ele grava o papel da **sessão** (`shopman-papeis/` no git-dir comum, fora de toda árvore: a
+   trava T9 lê dali e barra o edit de código), marca esta **worktree** (`papel` no git-dir dela) e
+   instala o hook do git que barra o commit de código onde há marca. No checkout principal ele
+   recusa e não grava nada. Outra worktree em que você entrar por `EnterWorktree` é marcada pelo
+   `PostToolUse` do guard; olhar dentro da worktree de outra sessão nunca a marca.
 2. Leia a spec inteira e rode `make estado`. Isso deve bastar para retomar o fio; se não
    bastar, o defeito é do `docs/coordination/CHEFE.md`, e você o corrige.
 

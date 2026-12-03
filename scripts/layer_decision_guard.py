@@ -6,11 +6,14 @@ num arquivo de código deste repositório, exige o arquivo
 ``.claude/layer-decisions/<session_id>.md`` com as três linhas de ``layer_decision.FIELDS``.
 Sem ele, sai com código 2: a ferramenta não roda e o agente lê o porquê e o molde.
 
-Sessão de papel ``chefe`` (arquivo ``.claude/papeis/<session_id>``, gravado pela skill ``/chefe``)
-não edita código: o hook barra, e o trabalho vai a um executor. Subagente (``agent_id`` no stdin)
-não é o Chefe e segue a regra comum. O commit de código do Chefe é barrado pelo git, não aqui:
-``scripts/git-hooks/prepare-commit-msg`` chama ``--commit`` e vale na worktree que tem o arquivo
-``papel`` com ``chefe`` no git-dir (a skill ``/chefe`` grava o da sessão e instala o hook; o da worktree é gravado aqui, a cada chamada do Chefe).
+Sessão de papel ``chefe`` (arquivo ``<git-common-dir>/shopman-papeis/<session_id>``, gravado pela
+skill ``/chefe``; fora da árvore de trabalho, porque o app copia o ``.claude/`` não rastreado para
+toda worktree nova) não edita código: o hook barra, e o trabalho vai a um executor. Subagente
+(``agent_id`` no stdin) não é o Chefe e segue a regra comum. O commit de código do Chefe é barrado
+pelo git, não aqui: ``scripts/git-hooks/prepare-commit-msg`` chama ``--commit`` e vale na worktree
+que tem o arquivo ``papel`` com ``chefe`` no git-dir. Essa marca só nasce de gesto do próprio Chefe
+sobre a worktree: a skill ``/chefe`` chamada dentro dela, ou o ``PostToolUse`` do ``EnterWorktree``
+(``--entered-worktree``). Olhar dentro da worktree de outra sessão nunca a marca.
 
 Livre: documentação (``docs/``, ``*.md``), o próprio ``.claude/`` e arquivo fora do
 repositório (memória, rascunho). A regra e o porquê moram em ``scripts/layer_decision.py``.
@@ -98,61 +101,52 @@ def decision_path(root: Path, session_id: str) -> Path:
     return root / ".claude" / "layer-decisions" / f"{session_id or 'sem-sessao'}.md"
 
 
+def _common_dir(where: Path | str) -> Path | None:
+    out = _git("-C", str(where), "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(out[0]).resolve() if out else None
+
+
 def _is_chefe(root: Path, payload: dict) -> bool:
-    """A sessão principal (sem ``agent_id``) com o papel ``chefe`` em ``.claude/papeis/<session_id>``."""
+    """A sessão principal (sem ``agent_id``) com o papel ``chefe`` em ``<git-common-dir>/shopman-papeis/``.
+
+    Um lugar só, comum a todas as worktrees do repositório e fora de todas elas."""
     session = str(payload.get("session_id") or "")
-    if payload.get("agent_id") or not session or "/" in session:
+    if payload.get("agent_id") or not session or "/" in session or (common := _common_dir(root)) is None:
         return False
-    homes = [root]  # o papel vale no root e no checkout principal (qualquer worktree)
     try:
-        common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                capture_output=True, text=True, timeout=5).stdout.strip()
-        if common:
-            homes.append(Path(common).parent)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    for home in homes:
-        try:
-            if (home / ".claude" / "papeis" / session).read_text(encoding="utf-8").strip() == "chefe":
-                return True
-        except OSError:
-            continue
-    return False
+        return (common / "shopman-papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
+    except OSError:
+        return False
 
 
 def _chefe_blocked(what: str) -> str:
     return f"o Chefe não edita código: distribua por `make brief` ({what})."
 
 
-def _mark_worktree(cwd: str, root: Path) -> None:
-    """Grava ``papel`` no git-dir da worktree do Chefe, lido do ``cwd`` (nunca do comando).
+def entered_worktree(payload: dict, root: Path) -> None:
+    """``PostToolUse`` do ``EnterWorktree``: a worktree em que a sessão do Chefe acabou de entrar ganha ``papel``.
 
-    Nunca no checkout principal (git-dir igual ao comum). Só a sessão principal chega aqui, sem
-    ``agent_id``: a worktree do executor fica livre. Só marca o repositório do próprio ``root`` (que é
-    a raiz dele): um repositório que apenas envolve o ``cwd`` ou o ``root`` não é tocado. Erro ao
-    gravar não marca e segue, para a trava de edição continuar rodando."""
-    if not cwd or not Path(cwd).is_dir():
+    O caminho é o ``tool_response.worktreePath`` que o Claude Code entrega, nunca o ``cwd``. Nada para
+    subagente (``agent_id``), sessão sem papel, checkout principal (git-dir igual ao comum) ou worktree
+    de outro repositório. Erro ao gravar não marca e segue."""
+    response = payload.get("tool_response")
+    path = response.get("worktreePath") if isinstance(response, dict) else None
+    if payload.get("tool_name") != "EnterWorktree" or not path or not Path(path).is_dir() or not _is_chefe(root, payload):
         return
-    git_dir, common = (_git("-C", cwd, "rev-parse", "--path-format=absolute", flag) for flag in ("--git-dir", "--git-common-dir"))
-    own = _git("-C", str(root), "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
-    if len(own) != 2 or Path(own[0]).resolve() != root.resolve() or not common or Path(own[1]).resolve() != Path(common[0]).resolve():
+    git_dir = _git("-C", path, "rev-parse", "--path-format=absolute", "--git-dir")
+    common = _common_dir(path)
+    if not git_dir or common is None or common != _common_dir(root) or Path(git_dir[0]).resolve() == common:
         return
-    top = _git("-C", cwd, "rev-parse", "--show-toplevel")
-    if top and Path(top[0]).name.startswith("agent-"):
-        return  # o harness dá `agent-*` à worktree isolada de subagente: a do executor nunca é marcada, mesmo com o `cwd` do Chefe nela
-    if git_dir and common and git_dir[0] != common[0] and not (Path(git_dir[0]) / "papel").exists():
-        try:
-            (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
-        except OSError:
-            pass
+    try:
+        (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
     chefe = _is_chefe(root, payload)
-    if chefe:
-        _mark_worktree(str(payload.get("cwd") or ""), root)
     if payload.get("tool_name") == "Bash":
         if chefe:
             return None  # o commit do Chefe é do hook do git (``--commit``); o merge do main que traz código passa
@@ -188,7 +182,10 @@ def _blocked(root: Path, payload: dict, what: str) -> str | None:
 
 
 def _git(*args: str) -> list[str]:
-    out = subprocess.run(["git", "-c", "core.quotePath=off", *args], capture_output=True, text=True, timeout=10).stdout
+    try:
+        out = subprocess.run(["git", "-c", "core.quotePath=off", *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
     return [line for line in out.splitlines() if line]
 
 
@@ -230,6 +227,9 @@ def main() -> int:
     except (json.JSONDecodeError, ValueError):
         return 0  # pedido ilegível não é decisão; outras travas seguem valendo
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".")
+    if "--entered-worktree" in sys.argv[1:]:
+        entered_worktree(payload, root)
+        return 0
     message = check(payload, root)
     if message is None:
         return 0
