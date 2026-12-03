@@ -220,6 +220,32 @@ def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
     assert not (base / "dsh.chave").exists()
 
 
+def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys):
+    base, _ = cenario
+    (Path.home() / ".dsh" / ".credentials.yaml").unlink()
+    head = _git(revisor.ROOT, "rev-parse", "HEAD")
+    arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+    info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
+    monkeypatch.setattr(revisor, "gh", lambda *a: info)
+    monkeypatch.setattr(revisor, "SAIDA", base / "saida")
+    spec = base / "spec.md"
+    spec.write_text("spec")
+    chamados = []
+    original = revisor.chamar_revisor
+
+    def chamar(nome, copia, texto):
+        chamados.append(nome)
+        if nome == "deepseek":
+            return original(nome, copia, texto)  # sem chave: levanta antes de chamar o dsh
+        return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
+
+    monkeypatch.setattr(revisor, "chamar_revisor", chamar)
+    args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True})
+    assert revisor.cmd_rodar(args) == 0
+    assert chamados == ["deepseek", "opus"] and not (base / "dsh.chave").exists()
+    assert "caio para a reserva, opus" in capsys.readouterr().err
+
+
 def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
     base, copia = cenario
     Path(revisor.DSH).write_text('#!/bin/sh\necho "{\\"eco\\": \\"$DEEPSEEK_API_KEY\\"}"\n')
@@ -229,7 +255,8 @@ def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
 
 def test_a_chave_no_fim_de_um_stderr_longo_nao_vaza_nem_o_prefixo(cenario):
     base, copia = cenario
-    Path(revisor.DSH).write_text('#!/bin/sh\nprintf "%0366d%s" 0 "$DEEPSEEK_API_KEY" >&2\nexit 1\n')
+    cheio = 400 - len(CHAVE_ARQ) // 2  # o corte de 400 cai no meio da chave
+    Path(revisor.DSH).write_text(f'#!/bin/sh\nprintf "%0{cheio}d%s" 0 "$DEEPSEEK_API_KEY" >&2\nexit 1\n')
     with pytest.raises(revisor.Indisponivel) as exc:
         revisor.chamar_revisor("deepseek", copia, "pedido")
     assert CHAVE_ARQ[:8] not in str(exc.value)
