@@ -16,7 +16,7 @@
 Gravidade: `quebra` (não dá para seguir ou o resultado está errado), `confunde` (dá para seguir,
 mas a pessoa hesita ou entende errado), `detalhe` (arestas). `principio`: `O1` a `O6` ou vazio.
 
-## Os cinco papéis
+## Os seis papéis
 
 1. **Cliente com pressa no celular quer retirar hoje.** 375 px. Objetivo: do cardápio ao pedido
    com Pix, retirada ainda hoje, no menor número de toques. Observar: se o item pronto agora se
@@ -34,6 +34,14 @@ mas a pessoa hesita ou entende errado), `detalhe` (arestas). `principio`: `O1` a
 5. **Procura algo que não existe.** 1366 px. Objetivo: buscar um produto fora do cardápio, um
    com erro de digitação e um indisponível. Observar: a busca vazia deixa saída (limpar,
    sugestão, falar com a loja)? "Não disponível agora" oferece alternativa ou "Me avise"?
+
+6. **Chega com a loja fechada.** 1366 px. Objetivo: tentar pedir para agora fora do horário (ou
+   no domingo ou feriado) e seguir até onde der. Observar: a tela diz quando a loja abre? oferece
+   encomendar para a próxima abertura? o que já está no carrinho sobrevive? Se a loja estiver
+   aberta no momento da volta, registre isso e explore o que só aparece com ela aberta.
+
+A pilha usa o horário real da loja: o que a tela mostra depende da hora. Anote em cada achado a
+**hora local** em que viu, no primeiro item de `passos`.
 
 Toda volta usa **um** papel por vez, com tempo máximo combinado na tarefa (a rodada de prova
 usou 10 minutos).

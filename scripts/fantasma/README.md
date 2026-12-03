@@ -16,7 +16,7 @@ explora a loja como cliente e grava achados. Não há chave de IA na CI; por iss
 | Arquivo | Para quê |
 |---|---|
 | `pilha.sh subir\|estado\|descer` | a pilha: cópia do `origin/main`, seed, Django, worker, loja compilada |
-| `papeis.md` | os cinco papéis e a ordem do explorador |
+| `papeis.md` | os seis papéis e a ordem do explorador |
 | `achados.schema.json`, `validar_achados.py` | o formato do que a volta grava e quem o confere |
 
 ## A pilha
@@ -27,7 +27,12 @@ explora a loja como cliente e grava achados. Não há chave de IA na CI; por iss
   `PYTHONPATH`, como o Makefile.
 - Banco: **SQLite** (o settings cai nele sem `DATABASE_URL`), em `~/.shopman-fantasma/wt/db.sqlite3`,
   portanto morre com a cópia. Não precisa de Postgres.
-- Seed: o da madrugada, `seed --flush --profile qa` com a loja aberta 24 h.
+- Seed: `seed --flush --profile qa` com o **horário real da loja** (o `opening_hours` e os feriados
+  do seed, sem o piloto automático de staging), para o fantasma ver loja fechada, "Disponível a
+  partir das 15h", fornada e encomenda para amanhã como o cliente vê. A tarefa agendada roda às
+  10h30 e às 15h30, de segunda a sábado. `FANTASMA_HORARIO=24h scripts/fantasma/pilha.sh subir`
+  volta ao antigo (aberta 24 h, sem feriados). Serviços falsos, pagamento de teste e código de
+  SMS em arquivo valem nos dois modos.
 - Portas: Django `127.0.0.1:8765`, loja `127.0.0.1:3765`; fakes em 8766 (Stripe), 8767 (ManyChat),
   8768 (mapas). Os PIDs ficam em `~/.shopman-fantasma/pids`, logs em `~/.shopman-fantasma/logs`.
 - O código de entrada por SMS cai em `~/.shopman-fantasma/otp/code` (6 dígitos, o último enviado).
@@ -48,7 +53,9 @@ explora a loja como cliente e grava achados. Não há chave de IA na CI; por iss
    e as capturas `.png` ao lado dele, com o caminho relativo em `captura`.
 4. `python3 scripts/fantasma/validar_achados.py ~/.shopman-fantasma/achados/AAAA-MM-DD.json --capturas`
 5. `scripts/fantasma/pilha.sh descer`, sempre, mesmo com erro no meio.
-6. Achado vira `make intake tipo=achado` com o passo a passo e a captura (a cargo do Chefe).
+6. Cada achado leva a **hora local** em que foi visto, no primeiro item de `passos`
+   (ex.: "10:42, segunda: abro o cardápio"); o esquema não muda.
+7. Achado vira `make intake tipo=achado` com o passo a passo e a captura (a cargo do Chefe).
 
 ## Tempos medidos (03/12/2026, um Mac, caches quentes)
 
