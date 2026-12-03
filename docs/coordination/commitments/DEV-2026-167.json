@@ -7,6 +7,6 @@
   "criado": "2026-12-03",
   "revisar_em": "2026-12-10",
   "gatilho": "frente docs/frentes/DEV-2026-167.md (reparo)",
-  "estado": "EM_EXECUCAO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #3967 mergeado em 03/12/2026 (200 execuções sem falha, PIN plantado reprova, revisor codex APROVA)"
 }
