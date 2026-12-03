@@ -14,8 +14,9 @@ Lista de PERMITIDOS, não de proibidos: só sai o que se regenera por comando
 * Git: `git worktree prune` e `git gc --prune=<idade>` no checkout principal.
 * Nunca: link simbólico seguido, memórias, dumps, `.env*`, cofre, `.git`, processo morto.
 
-`make limpeza ensaio=1` só lista. A primeira rodada é sempre ensaio: a de verdade só roda
-depois de existir um `~/.shopman-limpeza/*.ensaio.jsonl`. Cada rodada grava o que saiu em
+`make limpeza ensaio=1` só lista (`ensaio=0` ou sem `ensaio` roda de verdade). A de verdade só
+roda se o último ensaio listou ao menos um alvo (o `git gc` não conta), ou se os ensaios vazios
+duram 7 dias ou mais; senão a rodada vira ensaio. Cada rodada grava o que saiu em
 `~/.shopman-limpeza/<data>.jsonl`.
 """
 
@@ -115,14 +116,17 @@ def percorrer(raiz: Path):
             yield Path(d, f)
 
 
-def ultima_modificacao(raiz: Path, podar: frozenset[str] = frozenset()) -> float:
+def ultima_modificacao(raiz: Path, podar: frozenset[str] = frozenset(),
+                       sem_descer: frozenset[str] = frozenset()) -> float:
     """Maior mtime de arquivos E diretórios (renomear ou apagar muda o diretório, não o arquivo).
-    Os nomes em `podar` ficam fora da varredura."""
+    Os nomes em `podar` ficam fora da varredura; os em `sem_descer` contam pelo mtime do próprio
+    diretório (um `npm install` recente o move), sem descer neles."""
     agora = time.time()
     topo = 0.0
     for d, dirs, files in os.walk(raiz, followlinks=False):
-        dirs[:] = [x for x in dirs if x not in podar]
-        for n in [d, *(os.path.join(d, f) for f in files)]:
+        contam = [os.path.join(d, x) for x in dirs if x in sem_descer]
+        dirs[:] = [x for x in dirs if x not in podar and x not in sem_descer]
+        for n in [d, *contam, *(os.path.join(d, f) for f in files)]:
             try:
                 topo = max(topo, os.lstat(n).st_mtime)
             except OSError:
@@ -137,8 +141,8 @@ def tamanho(raiz: Path, so_antigos_ate: float | None = None) -> int:
             st = os.lstat(f)
         except OSError:
             continue
-        if so_antigos_ate is None or st.st_mtime < so_antigos_ate:
-            total += st.st_size
+        if (so_antigos_ate is None or st.st_mtime < so_antigos_ate) and st.st_nlink <= 1:
+            total += st.st_size  # inode com outro nome continua ocupando o disco
     return total
 
 
@@ -167,7 +171,7 @@ def worktree_liberavel(ctx: Contexto, wt: Path, branch: str | None, travada: boo
         return "PR aberto, ausente ou ilegível"
     if em_uso(wt, ctx.cwds()):
         return "sessão viva"
-    if ctx.agora - ultima_modificacao(wt, frozenset(REGENERAVEIS) | {".git"}) < IDADE_MIN:
+    if ctx.agora - ultima_modificacao(wt, frozenset({".git"}), frozenset(REGENERAVEIS)) < IDADE_MIN:
         return "modificada há menos de 24 h"
     return None
 
@@ -234,11 +238,19 @@ def alvos_tmp(ctx: Contexto) -> list[Alvo]:
     return alvos
 
 
-def alvos_caches(ctx: Contexto) -> list[Alvo]:
+def dentro_da_casa(caminho: Path, casa: Path) -> bool:
+    return caminho.resolve().is_relative_to(casa.resolve())
+
+
+def alvos_caches(ctx: Contexto, puladas: list[str] | None = None) -> list[Alvo]:
     alvos, corte = [], ctx.agora - IDADE_MIN
     for rel in CACHES_USUARIO:
         raiz = ctx.casa / rel
         if raiz.is_dir() and not raiz.is_symlink():
+            if not dentro_da_casa(raiz, ctx.casa):
+                if puladas is not None:
+                    puladas.append(f"{rel}: um link no caminho leva para fora de $HOME")
+                continue
             n = tamanho(raiz, corte)
             if n:
                 alvos.append(Alvo(str(raiz), "cache do usuário (arquivos com mais de 24 h)", n, "antigos"))
@@ -262,7 +274,8 @@ def remover_arvore(raiz: Path, casa: Path, so_antes_de: float | None = None, cac
                 if protegido(p, casa, cache) or (so_antes_de and st.st_mtime >= so_antes_de):
                     continue
                 os.unlink(p)
-                liberado += st.st_size
+                if st.st_nlink <= 1:  # inode com outro nome continua ocupando o disco
+                    liberado += st.st_size
             except OSError:
                 continue
         for x in dirs:
@@ -290,17 +303,50 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
     if os.path.islink(caminho) or protegido(caminho, ctx.casa):
         return 0
     if alvo.modo == "antigos":
+        if not dentro_da_casa(caminho, ctx.casa):
+            return 0
         return remover_arvore(caminho, ctx.casa, ctx.agora - IDADE_MIN, cache=True)
     return remover_arvore(caminho, ctx.casa)
 
 
+ENSAIOS_VAZIOS_MAX = 7  # dias de ensaio vazio até a de verdade poder rodar
+
+
+def _listou_alvo(arquivo: Path) -> bool:
+    for ln in arquivo.read_text().splitlines():
+        try:
+            x = json.loads(ln)
+        except ValueError:
+            continue
+        if "caminho" in x and x.get("modo") != "git":
+            return True
+    return False
+
+
+def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
+    """None se a rodada de verdade pode rodar; senão a frase de por que vira ensaio."""
+    ensaios = sorted(pasta.glob("*.ensaio.jsonl"))
+    if not ensaios:
+        return "Primeira rodada: nenhum ensaio gravado ainda, rodando como ensaio."
+    if _listou_alvo(ensaios[-1]):
+        return None
+    vazios = ensaios
+    while len(vazios) > 1 and not _listou_alvo(vazios[-2]):
+        vazios = vazios[:-1]
+    inicio = datetime.strptime(vazios[0].name[:10], "%Y-%m-%d")
+    if (datetime.fromtimestamp(agora) - inicio).days >= ENSAIOS_VAZIOS_MAX:
+        return None
+    return "O último ensaio não listou nenhum alvo: rodando como ensaio."
+
+
 def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     pasta = ctx.casa / ".shopman-limpeza"
-    if not ensaio and not list(pasta.glob("*.ensaio.jsonl")):
-        saida("Primeira rodada: nenhum ensaio gravado ainda, rodando como ensaio.")
+    if not ensaio and (motivo := ensaio_libera_a_de_verdade(pasta, ctx.agora)):
+        saida(motivo)
         ensaio = True
     puladas: list[str] = []
-    alvos = alvos_worktrees(ctx, puladas) + alvos_tmp(ctx) + alvos_caches(ctx) + alvos_git(ctx)
+    alvos = (alvos_worktrees(ctx, puladas) + alvos_tmp(ctx) + alvos_caches(ctx, puladas)
+             + alvos_git(ctx))
     for p in puladas:
         saida(f"fica   {p}")
     for f in sorted(FALTANTES):
@@ -309,7 +355,8 @@ def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     for a in alvos:
         liberado = a.tamanho if ensaio else apagar(ctx, a)
         total += liberado
-        linhas.append({"caminho": a.caminho, "bytes": liberado, "motivo": a.motivo, "ensaio": ensaio})
+        linhas.append({"caminho": a.caminho, "bytes": liberado, "motivo": a.motivo, "modo": a.modo,
+                       "ensaio": ensaio})
         saida(f"{'sairia' if ensaio else 'saiu  '} {liberado / 1e6:9.1f} MB  {a.caminho}  ({a.motivo})")
     linhas += [{"ferramenta_ausente": f, "ensaio": ensaio} for f in sorted(FALTANTES)]
     pasta.mkdir(parents=True, exist_ok=True)

@@ -838,8 +838,8 @@ audit-branches: ## Lista branches remotos à frente do main e separa entregues d
 dormentes: ## Ronda: SÓ o que está dormindo (PR parado, saiu da fila, worktree esquecida, ficou-de-fora, compromisso vencido) ou 'ok'
 	@$(PYTHON) scripts/dormentes.py
 
-limpeza: ## Limpeza segura do disco local, só o que se regenera: make limpeza ensaio=1 só lista; a primeira rodada é sempre ensaio
-	@$(PYTHON) scripts/limpeza.py $(if $(ensaio),--ensaio)
+limpeza: ## Limpeza segura do disco local, só o que se regenera: make limpeza ensaio=1 só lista (ensaio=0 roda de verdade); a de verdade só roda depois de um ensaio com alvos
+	@$(PYTHON) scripts/limpeza.py $(if $(filter-out 0,$(ensaio)),--ensaio)
 
 inflight: ## O que está em voo e o que está DORMINDO: worktrees sujas, branches sem PR, PRs verdes fora da fila
 	@bash scripts/inflight.sh

@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from scripts import limpeza
@@ -78,8 +79,11 @@ def test_worktree_liberavel_so_sai_o_regeneravel(tmp_path):
 
 
 def test_o_checkout_principal_nunca_entra(tmp_path):
-    _arq(tmp_path / "principal/node_modules/a.js")
-    _arq(tmp_path / "principal/.venv/b.py")
+    principal = BASE(tmp_path) / "principal"  # o caminho que o stub de _ctx devolve primeiro
+    _arq(principal / "node_modules/a.js")
+    _arq(principal / ".venv/b.py")
+    _envelhecer(principal)
+    assert (principal / "node_modules").is_dir()
     alvos, _ = _alvos(_ctx(tmp_path))
     assert alvos == []
 
@@ -286,13 +290,86 @@ def test_renomear_arquivo_conta_como_modificacao_do_diretorio(tmp_path):
     assert "24 h" in limpeza.worktree_liberavel(ctx, wt, "wt")
 
 
-def test_o_diretorio_alvo_nao_entra_na_varredura_de_modificacao(tmp_path):
+def test_o_mtime_do_proprio_diretorio_alvo_conta_sem_descer_nele(tmp_path):
     wt = _wt(tmp_path)
-    _arq(wt / "surfaces/kds/node_modules/novo.js", idade_h=1)  # npm ci recente no alvo
+    _arq(wt / "surfaces/kds/node_modules/novo.js", idade_h=1)  # npm install recente no alvo
     os.utime(wt / "surfaces/kds/node_modules", (AGORA, AGORA))
     for d in (wt / "surfaces/kds", wt / "surfaces", wt):
         os.utime(d, (AGORA - 100 * 3600,) * 2)
+    assert "24 h" in limpeza.worktree_liberavel(_ctx(tmp_path), wt, "wt")
+    # arquivo novo DENTRO do alvo, com o diretório-alvo velho, não conta: não se desce nele
+    os.utime(wt / "surfaces/kds/node_modules", (AGORA - 100 * 3600,) * 2)
     assert limpeza.worktree_liberavel(_ctx(tmp_path), wt, "wt") is None
+
+
+def test_cache_atras_de_link_em_componente_acima_do_alvo_fica_com_motivo(tmp_path):
+    casa, disco = tmp_path / "casa", tmp_path / "outro_disco"
+    velho = _arq(disco / "uv/velho.bin", idade_h=48)
+    casa.mkdir()
+    (casa / ".cache").symlink_to(disco, target_is_directory=True)
+    ctx = _ctx(tmp_path)
+    puladas: list[str] = []
+    assert limpeza.alvos_caches(ctx, puladas) == []
+    assert any(".cache/uv" in p and "fora de $HOME" in p for p in puladas)
+    limpeza.apagar(ctx, limpeza.Alvo(str(casa / ".cache/uv"), "t", 1, "antigos"))
+    assert velho.exists()
+
+
+def _ensaio(casa: Path, dia: str, alvos: int):
+    pasta = casa / ".shopman-limpeza"
+    pasta.mkdir(parents=True, exist_ok=True)
+    linhas = [{"caminho": f"/x/{i}", "bytes": 1, "modo": "arvore", "ensaio": True} for i in range(alvos)]
+    linhas.append({"caminho": "/repo", "bytes": 0, "modo": "git", "ensaio": True})  # o gc nao conta
+    (pasta / f"{dia}.ensaio.jsonl").write_text("".join(json.dumps(x) + "\n" for x in linhas))
+
+
+def test_ensaio_vazio_nao_libera_a_de_verdade_antes_de_7_dias(tmp_path):
+    wt = _wt(tmp_path)
+    ctx = _ctx(tmp_path)
+    hoje = datetime.fromtimestamp(AGORA)
+    dia = lambda n: (hoje - timedelta(days=n)).strftime("%Y-%m-%d")  # noqa: E731
+    _ensaio(ctx.casa, dia(2), 0)
+    saida: list[str] = []
+    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
+    assert any("não listou" in s for s in saida)
+    assert (wt / "surfaces/kds/node_modules").exists()
+    # com 7 dias de ensaios vazios, libera
+    _ensaio(ctx.casa, dia(7), 0)
+    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
+    assert not (wt / "surfaces/kds/node_modules").exists()
+
+
+def test_ensaio_com_alvo_libera_a_de_verdade(tmp_path):
+    wt = _wt(tmp_path)
+    ctx = _ctx(tmp_path)
+    _ensaio(ctx.casa, datetime.fromtimestamp(AGORA).strftime("%Y-%m-%d"), 1)
+    limpeza.rodar(ctx, ensaio=False, saida=lambda _s: None)
+    assert not (wt / "surfaces/kds/node_modules").exists()
+
+
+def test_hardlink_nao_soma_ao_liberado_nem_ao_ensaio(tmp_path):
+    wt = _wt(tmp_path)
+    loja = _arq(tmp_path / "loja/pkg.js", conteudo="y" * 5000)
+    os.link(loja, wt / "surfaces/kds/node_modules/pkg/ligado.js")
+    _envelhecer(wt)
+    ctx = _ctx(tmp_path)
+    alvo = next(a for a in _alvos(ctx)[0] if a.caminho.endswith("node_modules"))
+    assert alvo.tamanho == 100  # so o index.js; o ligado continua pela outra copia
+    assert limpeza.apagar(ctx, alvo) == 100
+    assert loja.exists()
+
+
+def test_make_limpeza_ensaio_zero_roda_de_verdade_e_outro_valor_e_ensaio():
+    raiz = Path(__file__).resolve().parents[2]
+
+    def comando(*a):
+        r = subprocess.run(["make", "-n", "limpeza", *a], cwd=raiz, capture_output=True, text=True)
+        return r.stdout
+
+    assert "--ensaio" not in comando("ensaio=0") and "limpeza.py" in comando("ensaio=0")
+    assert "--ensaio" not in comando()
+    for v in ("ensaio=1", "ensaio=sim"):
+        assert "--ensaio" in comando(v), v
 
 
 def test_ferramenta_ausente_e_duvida_sem_traceback_e_o_log_diz_qual(tmp_path, monkeypatch):
