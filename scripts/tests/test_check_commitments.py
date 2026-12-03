@@ -746,10 +746,10 @@ def test_t5_diff_do_git_so_com_conteudo(tmp_path: Path):
     assert guard.pr_diffs(tmp_path, base, ["t.py"]) == {"t.py": (PY_MARCADO, [])}
 
 
-def _frente_aceite(tmp_path: Path, texto: str | None) -> guard.Frente:
+def _frente_aceite(tmp_path: Path, texto: str | None, nome: str = "t.py") -> guard.Frente:
     if texto is not None:
-        (tmp_path / "t.py").write_text(texto)
-    return guard.Frente("DEV-2026-170", "frente", "ABERTA", (), ("t.py",))
+        (tmp_path / nome).write_text(texto)
+    return guard.Frente("DEV-2026-170", "frente", "ABERTA", (), (nome,))
 
 
 def test_t5_frente_aberta_sem_aceite_marcado_no_main_reprova_e_com_marca_passa(tmp_path: Path):
@@ -761,13 +761,18 @@ def test_t5_frente_aberta_sem_aceite_marcado_no_main_reprova_e_com_marca_passa(t
     outro_id = '@pytest.mark.xfail(strict=True, reason="DEV-2026-171")\ndef test_a(): ...\n'
     assert guard.check_abertura([_frente_aceite(tmp_path, outro_id)], tmp_path) == erro
     assert guard.check_abertura([guard.Frente("DEV-2026-170", "frente", "ABERTA")], tmp_path) == erro  # sem aceite
-    assert guard.check_abertura([_frente_aceite(tmp_path, "// it.fails DEV-2026-170\n# xfail(strict=True) DEV-2026-170\n")], tmp_path) == erro
-    assert guard.check_abertura([_frente_aceite(tmp_path, "/*\ntest.fail();\nDEV-2026-170\n*/\n")], tmp_path) == erro
+    assert guard.check_abertura([_frente_aceite(tmp_path, "// it.fails DEV-2026-170\n# xfail(strict=True) DEV-2026-170\n", "t.spec.ts")], tmp_path) == erro
+    assert guard.check_abertura([_frente_aceite(tmp_path, "/*\ntest.fail();\nDEV-2026-170\n*/\n", "t.spec.ts")], tmp_path) == erro
     outra = '@pytest.mark.xfail(strict=True, reason="DEV-2026-169")\n@pytest.mark.parametrize("f", ["DEV-2026-170"])\n'
     assert guard.check_abertura([_frente_aceite(tmp_path, outra)], tmp_path) == erro  # id fora da marca
     assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")], tmp_path) == []
-    assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170 cupom", () => {})\n')], tmp_path) == []
-    assert guard.check_abertura([_frente_aceite(tmp_path, 'test("DEV-2026-170", async () => {\n  test.fail();\n})\n')], tmp_path) == []
+    # a marca depende da extensão: `it.fails` na docstring de um .py não conta, nem xfail num .ts
+    docstring = '"""DEV-2026-170: no vitest vira it.fails."""\n@pytest.mark.xfail(reason="DEV-2026-170")\n'
+    assert guard.check_abertura([_frente_aceite(tmp_path, docstring)], tmp_path) == erro
+    assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\n", "t.spec.ts")], tmp_path) == erro
+    assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170", () => {})\n', "t.txt")], tmp_path) == erro
+    assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170 cupom", () => {})\n', "t.spec.ts")], tmp_path) == []
+    assert guard.check_abertura([_frente_aceite(tmp_path, 'test("DEV-2026-170", async () => {\n  test.fail();\n})\n', "t.spec.ts")], tmp_path) == []
 
 
 def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():
@@ -797,3 +802,25 @@ def test_t5_abertura_le_o_aceite_da_base_do_pr_e_nao_do_checkout(tmp_path: Path)
 
     frente = _frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")  # só no checkout do PR
     assert guard.check_abertura([frente], tmp_path, "base1", run=run) != []
+
+
+def test_t5_aceite_binario_para_o_git_falha_fechado(tmp_path: Path):
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+
+    git("init", "-q")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    (tmp_path / "a.spec.ts").write_bytes(b'it.fails("x", () => { /* \0 */ })\n')
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").strip()
+    (tmp_path / "a.spec.ts").write_bytes(b'it("x", () => { /* \0 */ expect(1).toBe(2) })\n')
+    git("commit", "-qam", "reescreve")
+
+    diffs = guard.pr_diffs(tmp_path, base, ["a.spec.ts"])
+    assert diffs == {"a.spec.ts": None}
+    frente = guard.Frente("DEV-2026-170", "frente", "ABERTA",
+                          ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["*.ts"]},), ("a.spec.ts",))
+    erros = guard.check_aceite(frente, frente.tarefas[0], ["a.spec.ts"], diffs)
+    assert len(erros) == 1 and "binário para o git" in erros[0]

@@ -698,22 +698,30 @@ def check_aceite(frente: Frente, tarefa: dict, files: list[str], diffs: dict[str
     if tarefa.get("papel") != "execucao" or diffs is None:
         return []
     livres = aceite_alteravel(frente, tarefa)
-    return [
-        f"T5: o PR de execução só remove a marca de falha estrita do aceite {path}"
-        for path in frente.aceite
-        if path in files and path not in livres and not so_remove_a_marca(*diffs.get(path, ([], [])))
-    ]
+    erros = []
+    for path in frente.aceite:
+        if path not in files or path in livres:
+            continue
+        diff = diffs.get(path, ([], []))
+        if diff is None:  # binário para o git: sem hunk, não há o que conferir, falha fechado
+            erros.append(f"T5: o aceite {path} é binário para o git (sem diff por linha); a T5 não consegue "
+                         "provar que só a marca saiu, e o PR de execução não o altera")
+        elif not so_remove_a_marca(*diff):
+            erros.append(f"T5: o PR de execução só remove a marca de falha estrita do aceite {path}")
+    return erros
 
 
-def aceite_marcado(texto: str, frente_id: str) -> bool:
-    """O arquivo tem marca de falha estrita que cita o id da frente: no `reason` do xfail (dentro
-    da própria marca) ou, em vitest e Playwright, em qualquer parte do código. Comentário não
-    conta."""
+def aceite_marcado(texto: str, frente_id: str, path: str = "") -> bool:
+    """O arquivo tem marca de falha estrita que cita o id da frente. Depende da extensão: `.py`
+    só vale o `xfail(strict=True, ...)` com o id dentro da própria marca; `.ts`, `.js` e `.mjs` só
+    `it.fails` ou `test.fail()` com o id em qualquer parte do código. Comentário não conta."""
     sem_bloco = re.sub(r"/\*.*?\*/", "", texto, flags=re.DOTALL)
     codigo = "\n".join(x for x in sem_bloco.splitlines() if not x.lstrip().startswith(("#", "//")))
-    pytest_ok = any(frente_id in m.group(0) for m in MARCAS_DE_FALHA[0].finditer(codigo))
-    outras = any(marca.search(codigo) for marca in MARCAS_DE_FALHA[1:]) and frente_id in codigo
-    return pytest_ok or outras
+    if path.endswith(".py"):
+        return any(frente_id in m.group(0) for m in MARCAS_DE_FALHA[0].finditer(codigo))
+    if path.endswith((".ts", ".js", ".mjs")):
+        return any(marca.search(codigo) for marca in MARCAS_DE_FALHA[1:]) and frente_id in codigo
+    return False
 
 
 def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
@@ -748,7 +756,7 @@ def check_abertura(abrindo: list[Frente], root: Path, base: str | None = None, r
 
     erros = []
     for frente in abrindo:
-        path_ok = [p for p in frente.aceite if aceite_marcado(ler(p), frente.id)]
+        path_ok = [p for p in frente.aceite if aceite_marcado(ler(p), frente.id, p)]
         if not frente.aceite or len(path_ok) != len(frente.aceite):
             erros.append(f"T5: frente {frente.id} abre sem aceite marcado como falha estrita no main")
     return erros
@@ -782,14 +790,17 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
     return added
 
 
-def pr_diffs(root: Path, base: str, paths: list[str], run=subprocess.run) -> dict[str, Diff]:
+def pr_diffs(root: Path, base: str, paths: list[str], run=subprocess.run) -> dict[str, Diff | None]:
     """Linhas removidas e acrescentadas de cada arquivo (sem os cabeçalhos do diff)."""
-    diffs: dict[str, Diff] = {}
+    diffs: dict[str, Diff | None] = {}
     for path in paths:
         out = run(["git", "diff", "-U0", "--no-renames", base, "HEAD", "--", path], cwd=root, check=True,
                   capture_output=True, text=True).stdout
         corpo = out.split("\n@@", 1)[1:]  # o que vem depois do primeiro `@@` é conteúdo
         linhas = ("@@" + corpo[0]).splitlines() if corpo else []
+        if "Binary files" in out or "GIT binary patch" in out:
+            diffs[path] = None  # sem hunk: a T5 reprova
+            continue
         diffs[path] = (
             [x[1:] for x in linhas if x.startswith("-")],
             [x[1:] for x in linhas if x.startswith("+")],
