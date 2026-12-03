@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-161",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o envelope reader não aparece no Admin. Faça a Conversa mostrar quem leu cada fala (IA ou regra local) num PR, para a gente medir sem console",
+  "dono": "Engenharia",
+  "criado": "2026-12-02",
+  "revisar_em": "2026-12-09",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

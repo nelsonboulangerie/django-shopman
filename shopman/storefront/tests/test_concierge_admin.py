@@ -197,3 +197,33 @@ def test_sidebar_names_the_logical_conversation(db):
     labels = [item["title"] for group in get_sidebar_navigation(request) for item in group["items"]]
     assert "Conversas do concierge" in labels
     assert "Conversas do WhatsApp" not in labels
+
+
+def test_the_transcript_says_who_read_each_message(admin_client, conversation):
+    """02/12/2026: medir sem console quem leu cada fala do cliente (a IA ou a regra local da queda)."""
+    by_ai = conversation.messages.get(kind=ConversationMessage.Kind.INBOUND)
+    by_ai.envelope = {"reader": {"path": "ia", "gate": "", "acts": [
+        {"act": "ask_item", "fields": {"mention": "folhado de maçã", "quantity": None}}],
+        "moves": ["inform_availability"], "fallbacks": [], "templates": []}}
+    by_ai.save(update_fields=["envelope"])
+    ConversationMessage.objects.create(
+        conversation=conversation,
+        binding=by_ai.binding,
+        role=ConversationMessage.Role.USER,
+        kind=ConversationMessage.Kind.INBOUND,
+        text="chausson",
+        content=[{"type": "text", "text": "chausson"}],
+        external_id="m2",
+        envelope={"correlation_ref": "inbound_sweep", "reader": {
+            "path": "regra_local:sem_conexao", "acts": [{"act": "unknown", "fields": {}}],
+            "moves": ["ask_clarification"], "fallbacks": ["conference:unverified_single_reading"]}},
+    )
+
+    html = admin_client.get(reverse("admin:shop_conversation_change", args=[conversation.pk])).content.decode()
+
+    assert "Leitura: IA" in html
+    assert "ask_item(mention=folhado de maçã)" in html
+    assert "respondeu com: inform_availability" in html
+    assert "Leitura: regra local · sem conexão com a IA" in html
+    assert "quedas: conference:unverified_single_reading" in html
+    assert "Reentregue pela varredura" in html
