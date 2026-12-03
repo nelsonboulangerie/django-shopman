@@ -6,6 +6,10 @@ num arquivo de código deste repositório, exige o arquivo
 ``.claude/layer-decisions/<session_id>.md`` com as três linhas de ``layer_decision.FIELDS``.
 Sem ele, sai com código 2: a ferramenta não roda e o agente lê o porquê e o molde.
 
+Sessão de papel ``chefe`` (arquivo ``.claude/papeis/<session_id>``, gravado pela skill ``/chefe``)
+não edita código nem commita código: o hook barra, e o trabalho vai a um executor. Subagente
+(``agent_id`` no stdin) não é o Chefe e segue a regra comum.
+
 Livre: documentação (``docs/``, ``*.md``), o próprio ``.claude/`` e arquivo fora do
 repositório (memória, rascunho). A regra e o porquê moram em ``scripts/layer_decision.py``.
 
@@ -43,6 +47,11 @@ def _is_code(relative: str) -> bool:
     return bool(relative) and first not in {".claude", "docs"} and not relative.endswith(".md")
 
 
+def _is_code_for_chefe(relative: str) -> bool:
+    """Código para o Chefe: o de ``_is_code`` mais o que configura agentes (alinhado à T4)."""
+    return _is_code(relative) or relative.startswith((".claude/agents/", ".claude/skills/")) or relative == ".claude/settings.json"
+
+
 def committed_files(command: str, cwd: Path) -> list[str]:
     """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado."""
     match = _COMMIT.search(command)
@@ -66,24 +75,42 @@ def committed_files(command: str, cwd: Path) -> list[str]:
     return files
 
 
-def needs_decision(target: Path, root: Path) -> bool:
+def needs_decision(target: Path, root: Path, is_code=_is_code) -> bool:
     try:
         relative = target.resolve().relative_to(root.resolve())
     except ValueError:
         return False  # fora do repositório: memória, rascunho
-    return _is_code(relative.as_posix())
+    return is_code(relative.as_posix())
 
 
 def decision_path(root: Path, session_id: str) -> Path:
     return root / ".claude" / "layer-decisions" / f"{session_id or 'sem-sessao'}.md"
 
 
+def _is_chefe(root: Path, payload: dict) -> bool:
+    """A sessão principal (sem ``agent_id``) com o papel ``chefe`` em ``.claude/papeis/<session_id>``."""
+    session = str(payload.get("session_id") or "")
+    if payload.get("agent_id") or not session or "/" in session:
+        return False
+    try:
+        return (root / ".claude" / "papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
+    except OSError:
+        return False
+
+
+def _chefe_blocked(what: str) -> str:
+    return f"o Chefe não edita código ({what}): distribua por `make brief` a um executor."
+
+
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
+    chefe = _is_chefe(root, payload)
     if payload.get("tool_name") == "Bash":
-        code = [f for f in committed_files(str(tool_input.get("command") or ""),
-                                           Path(payload.get("cwd") or root)) if _is_code(f)]
+        staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root))
+        if chefe and (hit := [f for f in staged if _is_code_for_chefe(f)]):
+            return _chefe_blocked(f"commit com código: {', '.join(hit[:3])}")
+        code = [f for f in staged if _is_code(f)]
         return _blocked(root, payload, f"commit com código ({', '.join(code[:3])})") if code else None
     if payload.get("tool_name") not in TOOLS:
         return None
@@ -91,6 +118,8 @@ def check(payload: dict, root: Path) -> str | None:
     if not raw:
         return None
     target = Path(raw) if os.path.isabs(raw) else Path(payload.get("cwd") or root) / raw
+    if chefe and needs_decision(target, root, _is_code_for_chefe):
+        return _chefe_blocked(f"edição de {raw}")
     if not needs_decision(target, root):
         return None
     return _blocked(root, payload, "edição de código")

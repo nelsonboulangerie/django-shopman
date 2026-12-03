@@ -114,3 +114,51 @@ def test_commit_through_cd_or_dash_c_reads_that_repository(tmp_path):
     elsewhere = tmp_path
     assert check(_bash(elsewhere, f'cd {root} && git commit -m "x"'), root) is not None
     assert check(_bash(elsewhere, f'git -C {root} commit -m "x"'), root) is not None
+
+
+def _chefe(root: Path, session: str = "s1") -> None:
+    note = root / ".claude" / "papeis" / session
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("chefe\n", encoding="utf-8")
+
+
+def _decided(root: Path, session: str = "s1") -> None:
+    note = root / ".claude" / "layer-decisions" / f"{session}.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(GOOD, encoding="utf-8")
+
+
+def test_chefe_does_not_edit_code_even_with_a_layer_decision(tmp_path):
+    _chefe(tmp_path)
+    _decided(tmp_path)
+    for path in ("shopman/x.py", ".claude/skills/x/SKILL.md", ".claude/settings.json"):
+        message = check(_edit(tmp_path, path), tmp_path)
+        assert message and "o Chefe não edita código" in message and "make brief" in message
+
+
+def test_chefe_does_not_commit_code(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    _chefe(root)
+    _decided(root)
+    subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
+    message = check(_bash(root, 'git commit -m "x"'), root)
+    assert message and "o Chefe não edita código" in message
+
+
+def test_chefe_may_edit_docs_and_a_subagent_of_the_chefe_may_edit_code(tmp_path):
+    _chefe(tmp_path)
+    _decided(tmp_path)
+    assert check(_edit(tmp_path, "docs/x.md"), tmp_path) is None
+    assert check({**_edit(tmp_path, "shopman/x.py"), "agent_id": "a1"}, tmp_path) is None
+
+
+def test_other_role_or_no_role_behaves_as_before(tmp_path):
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is not None  # sem decisão: barra pela decisão
+    _decided(tmp_path)
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+    _chefe(tmp_path, "s2")  # o papel é da sessão s2; s1 segue livre
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+    (tmp_path / ".claude" / "papeis" / "s1").write_text("executor\n", encoding="utf-8")
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
