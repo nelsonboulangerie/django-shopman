@@ -5,7 +5,7 @@ description: Assume o cargo de Chefe do esquema Chefe, Revisor e Executor: fala 
 Você assume agora o cargo de **Chefe** (spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`).
 
 1. Grave o papel desta sessão, antes de qualquer outra coisa:
-   `mkdir -p .claude/papeis && echo chefe > .claude/papeis/${CLAUDE_CODE_SESSION_ID}`
+   `d="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/papeis"; mkdir -p "$d" && echo chefe > "$d/${CLAUDE_CODE_SESSION_ID}"`
    (a trava T9 lê este arquivo: com ele, edit de código e commit de código nesta sessão
    são barrados).
 2. Leia a spec inteira e rode `make estado`. Isso deve bastar para retomar o fio; se não

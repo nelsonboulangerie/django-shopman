@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -39,17 +40,20 @@ from layer_decision import PRINCIPLES, TEMPLATE, missing  # noqa: E402
 TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _COMMIT = re.compile(r"\bgit\b(?:\s+-C\s+(?P<dir>\S+))?[^;&|\n]*?\bcommit\b")
 _ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(?:-a\b|--all\b|-[a-zA-Z]*a[a-zA-Z]*\b)")
+_ADD = re.compile(r"\bgit\b[^;&|\n]*?\badd\b(?P<args>[^;&|\n]*)")
+_WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+/", re.IGNORECASE)
 _CD = re.compile(r"(?:^|[;&|]\s*)cd\s+(?P<dir>[^\s;&|]+)")
 
 
 def _is_code(relative: str) -> bool:
+    relative = _WORKTREE.sub("", relative)  # o caminho dentro de `.claude/worktrees/<nome>/` é o da worktree
     first = relative.split("/", 1)[0]
     return bool(relative) and first not in {".claude", "docs"} and not relative.endswith(".md")
 
 
 def _is_code_for_chefe(relative: str) -> bool:
     """Código para o Chefe: o de ``_is_code`` mais o que configura agentes (alinhado à T4)."""
-    low = relative.lower()  # APFS não diferencia caixa: `.CLAUDE/skills/x` é o mesmo arquivo
+    low = _WORKTREE.sub("", relative).lower()  # APFS não diferencia caixa: `.CLAUDE/skills/x` é o mesmo arquivo
     return _is_code(relative) or low.startswith((".claude/agents/", ".claude/skills/")) or low == ".claude/settings.json"
 
 
@@ -57,8 +61,32 @@ def _unquote(path: str) -> str:
     return path[1:-1] if len(path) > 1 and path[0] == path[-1] and path[0] in "\"'" else path
 
 
-def committed_files(command: str, cwd: Path) -> list[str]:
-    """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado."""
+def _added_by_command(command: str, where: Path) -> list[str]:
+    """Os caminhos que um ``git add`` do mesmo comando poe no stage, relativos à raiz do repositório."""
+    try:
+        top = subprocess.run(["git", "-C", str(where), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    added: list[str] = []
+    for match in _ADD.finditer(command):
+        try:
+            tokens = shlex.split(match.group("args"))
+        except ValueError:
+            continue
+        for token in (t for t in tokens if not t.startswith("-") and t != "."):
+            path = Path(token) if os.path.isabs(token) else where / token
+            try:
+                added.append(path.resolve().relative_to(Path(top).resolve()).as_posix())
+            except ValueError:
+                continue
+    return added
+
+
+def committed_files(command: str, cwd: Path, with_added: bool = False) -> list[str]:
+    """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado.
+
+    ``with_added`` soma o que um ``git add`` do mesmo comando poe no stage (ainda não rodou)."""
     match = _COMMIT.search(command)
     if match is None:
         return []
@@ -69,10 +97,10 @@ def committed_files(command: str, cwd: Path) -> list[str]:
     if match.group("dir"):
         target = _unquote(match.group("dir"))
         where = Path(target) if os.path.isabs(target) else where / target
-    args = [["diff", "--cached", "--name-only"]]
+    args = [["diff", "--cached", "--name-only", "--no-renames"]]
     if _ALL.search(command):
-        args.append(["diff", "--name-only"])
-    files: list[str] = []
+        args.append(["diff", "--name-only", "--no-renames"])
+    files: list[str] = _added_by_command(command, where) if with_added else []
     for arg in args:
         try:
             out = subprocess.run(["git", "-C", str(where), *arg], capture_output=True, text=True, timeout=5).stdout
@@ -99,8 +127,14 @@ def _is_chefe(root: Path, payload: dict) -> bool:
     session = str(payload.get("session_id") or "")
     if payload.get("agent_id") or not session or "/" in session:
         return False
+    try:  # o papel mora no checkout principal, vale em qualquer worktree
+        common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True, timeout=5).stdout.strip()
+        main = Path(common).parent if common else root
+    except (OSError, subprocess.SubprocessError):
+        main = root
     try:
-        return (root / ".claude" / "papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
+        return (main / ".claude" / "papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
     except OSError:
         return False
 
@@ -114,7 +148,7 @@ def check(payload: dict, root: Path) -> str | None:
     tool_input = payload.get("tool_input") or {}
     chefe = _is_chefe(root, payload)
     if payload.get("tool_name") == "Bash":
-        staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root))
+        staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root), chefe)
         if chefe and (hit := [f for f in staged if _is_code_for_chefe(f)]):
             return _chefe_blocked(f"commit com código: {', '.join(hit[:3])}")
         code = [f for f in staged if _is_code(f)]

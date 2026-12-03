@@ -175,3 +175,44 @@ def test_chefe_commit_through_quoted_paths_and_edit_with_other_case_are_blocked(
         assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
     message = check(_edit(root, ".CLAUDE/skills/x/SKILL.md"), root)
     assert message and message.startswith("o Chefe não edita código: distribua por `make brief`")
+
+
+_CHEFE_MSG = "o Chefe não edita código: distribua por `make brief`"
+
+
+def test_chefe_edit_inside_a_worktree_path_counts_as_the_path_in_the_worktree(tmp_path):
+    _chefe(tmp_path)
+    message = check(_edit(tmp_path, ".claude/worktrees/w1/shopman/x.py"), tmp_path)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_role_is_read_from_the_main_checkout_in_any_worktree(tmp_path):
+    import subprocess
+
+    main = _repo(tmp_path / "main")
+    subprocess.run(["git", "-C", str(main), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i", "--allow-empty"], check=True)
+    work = tmp_path / "work"
+    subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", str(work)], check=True)
+    _chefe(main)  # o papel só existe no checkout principal
+    message = check(_edit(work, "shopman/x.py"), work)
+    assert message and message.startswith(_CHEFE_MSG)
+
+
+def test_chefe_add_and_commit_in_one_command_is_blocked(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)
+    message = check(_bash(root, 'git add shopman/x.py && git commit -m "x"'), root)
+    assert message and message.startswith(_CHEFE_MSG)
+    assert check(_bash(root, 'git add docs/a.md && git commit -m "x"'), root) is None
+
+
+def test_chefe_git_mv_of_code_out_is_blocked(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    _chefe(root)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    message = check(_bash(root, 'git commit -m "x"'), root)
+    assert message and message.startswith(_CHEFE_MSG)
