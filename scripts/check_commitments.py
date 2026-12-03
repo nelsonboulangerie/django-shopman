@@ -550,6 +550,9 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     if (files is None or frentes is None or (created is not None and created < FRENTES_GATE_START)
             or all(is_doc(path) for path in files) or IMPLANTACAO in refs):
         return []
+    # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
+    if any(path.startswith("docs/frentes/") for path in files):
+        return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
     open_ids = {frente.id: frente for frente in frentes if frente.estado == "ABERTA"}
     cited = [open_ids[ref] for ref in refs if ref in open_ids]
     if not cited:

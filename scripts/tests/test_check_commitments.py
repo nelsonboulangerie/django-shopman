@@ -536,6 +536,13 @@ def test_t2_isentos_passam():
     assert _t2("Compromisso: DEV-2026-170\n", files=None) == []  # fora da CI, sem a lista
 
 
+def test_t2_pr_de_codigo_que_mexe_em_frente_reprova():
+    assert _t2("Compromisso: DEV-2026-170\nTarefa: 2\n", files=[*CODE, "docs/frentes/DEV-2026-170.md"]) == [
+        "T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"
+    ]
+    assert _t2("Compromisso: DEV-2026-170\n", files=["docs/frentes/DEV-2026-170.md"]) == []
+
+
 def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path):
     calls: list[list[str]] = []
 
