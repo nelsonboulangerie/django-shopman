@@ -154,6 +154,10 @@ procure teste afrouxado para passar, escopo estourado, camada errada, resíduo d
 para cada achado dê `arquivo:linha` e o cenário concreto (entrada, o que sai errado); até
 cinco achados, do mais grave ao menos; sem palpite de estilo.
 
+Quem escreve a spec (o Chefe) não passa ao Revisor o que não suspeita nem afirma que algo
+já foi provado. Se há prova, ela vai como comando, teste ou roteiro reproduzível que o
+Revisor roda e cujo resultado ele lê sozinho. Afirmação sem comando não vai na spec.
+
 ```json
 {
   "pr": 3990, "arvore": "<git rev-parse HEAD^{tree}>", "revisor": "opus-5.5",
