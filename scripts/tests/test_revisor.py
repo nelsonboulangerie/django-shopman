@@ -218,3 +218,10 @@ def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
         revisor.chamar_revisor("deepseek", copia, "pedido")
     assert "DEEPSEEK_API_KEY" in str(exc.value) and ".credentials.yaml" in str(exc.value)
     assert not (base / "dsh.chave").exists()
+
+
+def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
+    base, copia = cenario
+    Path(revisor.DSH).write_text('#!/bin/sh\necho "{\\"eco\\": \\"$DEEPSEEK_API_KEY\\"}"\n')
+    resposta = revisor.chamar_revisor("deepseek", copia, "pedido")
+    assert CHAVE_ARQ not in resposta and "***" in resposta

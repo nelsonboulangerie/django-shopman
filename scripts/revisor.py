@@ -239,7 +239,7 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
             raise Indisponivel(f"opus: {envelope.get('result')}")
         estruturado = envelope.get("structured_output")
         return json.dumps(estruturado) if estruturado is not None else str(envelope.get("result", ""))
-    return proc.stdout
+    return proc.stdout.replace(chave, "***") if chave else proc.stdout
 
 
 def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> str:
