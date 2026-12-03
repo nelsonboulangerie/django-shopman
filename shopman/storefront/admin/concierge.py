@@ -295,6 +295,58 @@ def processing_badge(message):
     return unfold_badge(f"Observação · descarte {retention}", "base")
 
 
+_READER_REASONS = {
+    "sem_conexao": "sem conexão com a IA",
+    "sem_texto": "fala sem texto",
+    "resposta_ilegivel": "resposta da IA ilegível",
+}
+
+
+def reader_badge(message):
+    """Quem leu a fala do cliente (``envelope["reader"]``): a IA, o portão sem IA ou a regra local da queda."""
+    envelope = message.envelope if isinstance(message.envelope, dict) else {}
+    badges = []
+    if envelope.get("correlation_ref") == "inbound_sweep":
+        badges.append(unfold_badge("Reentregue pela varredura", "yellow"))
+    reader = envelope.get("reader")
+    if message.kind == ConversationMessage.Kind.INBOUND and isinstance(reader, dict):
+        path = str(reader.get("path") or "")
+        if path == "ia":
+            badges.append(unfold_badge("Leitura: IA", "green"))
+        elif path == "portao":
+            badges.append(unfold_badge("Leitura: portão, sem IA", "blue"))
+        elif path.startswith("regra_local"):
+            reason = path.partition(":")[2]
+            label = "Leitura: regra local"
+            if reason:
+                label = f"{label} · {_READER_REASONS.get(reason, reason)}"
+            badges.append(unfold_badge(label, "yellow"))
+    return format_html_join("", "{}", ((badge,) for badge in badges))
+
+
+def reader_detail(message) -> str:
+    """O que a leitura entendeu e o que o motor fez com ela, numa linha de texto puro (quem escapa é o template)."""
+    envelope = message.envelope if isinstance(message.envelope, dict) else {}
+    reader = envelope.get("reader")
+    if message.kind != ConversationMessage.Kind.INBOUND or not isinstance(reader, dict):
+        return ""
+    acts = []
+    for act in reader.get("acts") or ():
+        if not isinstance(act, dict):
+            continue
+        fields = act.get("fields") if isinstance(act.get("fields"), dict) else {}
+        inner = ", ".join(f"{key}={value}" for key, value in fields.items() if value not in (None, "", [], {}))
+        acts.append(f"{act.get('act') or '?'}({inner})")
+    parts = [f"leu: {' · '.join(acts) or 'nada'}"]
+    if reader.get("gate"):
+        parts.append(f"portão: {reader['gate']}")
+    if reader.get("moves"):
+        parts.append(f"respondeu com: {', '.join(str(move) for move in reader['moves'])}")
+    if reader.get("fallbacks"):
+        parts.append(f"quedas: {', '.join(str(item) for item in reader['fallbacks'])}")
+    return " | ".join(parts)
+
+
 _HANDOFF_SYNC_LABELS = {
     "executing": "Sincronização em andamento",
     "accepted": "Sincronização aceita pelo provedor",
@@ -615,13 +667,17 @@ class ConversationAdmin(ModelAdmin):
             "{} "
             '<span class="break-words whitespace-pre-wrap">{}</span>'
             "{}"
+            "{}"
             "</li>",
             (
                 (
                     m.created_at.strftime("%d/%m %H:%M:%S") if m.created_at else "—",
                     unfold_badge(m.get_kind_display(), _KIND_COLOR.get(m.kind, "base")),
                     message_summary(m),
-                    format_html("{}{}", processing_badge(m), transport_badge(m)),
+                    format_html("{}{}{}", processing_badge(m), transport_badge(m), reader_badge(m)),
+                    format_html('<span class="block font-mono text-xs text-base-500 break-words">{}</span>', detail)
+                    if (detail := reader_detail(m))
+                    else "",
                 )
                 for m in rows
             ),
