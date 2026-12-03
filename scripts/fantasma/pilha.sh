@@ -2,6 +2,7 @@
 # Pilha local descartável do cliente fantasma (spec §6, fase 1; DEV-2026-165).
 #
 #   scripts/fantasma/pilha.sh subir    # cópia do origin/main, seed, Django e loja compilada
+#   FANTASMA_HORARIO=24h pilha.sh subir  # como antes: loja aberta 24 h, sem feriados
 #   scripts/fantasma/pilha.sh estado   # o que está de pé
 #   scripts/fantasma/pilha.sh descer   # mata só os PIDs gravados, remove a cópia e o banco
 #
@@ -135,9 +136,17 @@ subir() {
   (cd "${WT}/surfaces/storefront-nuxt" && "${limpo[@]}" npx nuxt build) >"${LOGS}/build-loja.log" 2>&1
 
   cd "${WT}"
-  echo "── migrate e seed (loja aberta 24 h, como na madrugada) ──"
+  # O seed só abre a loja 24 h e zera os feriados com o piloto automático de staging ligado
+  # (`_staging_autopilot_enabled`). Sem a chave, grava o horário real da Nelson e os feriados.
+  local piloto=()
+  if [[ "${FANTASMA_HORARIO:-real}" == "24h" ]]; then
+    piloto=(SHOPMAN_STAGING_AUTOPILOT=true SHOPMAN_STAGING_AUTOPILOT_CHANNELS=nenhum-canal)
+    echo "── migrate e seed (loja aberta 24 h, como na madrugada) ──"
+  else
+    echo "── migrate e seed (horário real da loja) ──"
+  fi
   "${limpo[@]}" "${PYTHON_BIN}" manage.py migrate --noinput >"${LOGS}/migrate.log" 2>&1
-  "${limpo[@]}" SHOPMAN_STAGING_AUTOPILOT=true SHOPMAN_STAGING_AUTOPILOT_CHANNELS=nenhum-canal \
+  "${limpo[@]}" ${piloto[@]+"${piloto[@]}"} \
     "${PYTHON_BIN}" manage.py seed --flush --profile qa >"${LOGS}/seed.log" 2>&1
 
   echo "── processos ──"
