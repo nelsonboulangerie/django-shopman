@@ -730,22 +730,6 @@ def test_t5_so_a_execucao_e_conferida_e_sem_diff_nao_ha_o_que_conferir():
     assert guard.check_aceite(frente, frente.tarefas[0], ["tests/test_a.py"], None) == []
 
 
-def test_t5_diff_do_git_so_com_conteudo(tmp_path: Path):
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
-
-    git("init", "-q")
-    git("config", "user.email", "t@t")
-    git("config", "user.name", "t")
-    (tmp_path / "t.py").write_text(PY_MARCADO[0] + "\ndef test_a():\n    assert 1\n")
-    git("add", "-A")
-    git("commit", "-qm", "base")
-    base = git("rev-parse", "HEAD").strip()
-    (tmp_path / "t.py").write_text("def test_a():\n    assert 1\n")
-    git("commit", "-qam", "tira a marca")
-    assert guard.pr_diffs(tmp_path, base, ["t.py"]) == {"t.py": (PY_MARCADO, [])}
-
-
 def _frente_aceite(tmp_path: Path, texto: str | None, nome: str = "t.py") -> guard.Frente:
     if texto is not None:
         (tmp_path / nome).write_text(texto)
@@ -812,14 +796,16 @@ def test_t5_aceite_binario_para_o_git_falha_fechado(tmp_path: Path):
     git("config", "user.email", "t@t")
     git("config", "user.name", "t")
     (tmp_path / "a.spec.ts").write_bytes(b'it.fails("x", () => { /* \0 */ })\n')
+    (tmp_path / "t.py").write_text(PY_MARCADO[0] + "\ndef test_a():\n    assert 1\n")
     git("add", "-A")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD").strip()
     (tmp_path / "a.spec.ts").write_bytes(b'it("x", () => { /* \0 */ expect(1).toBe(2) })\n')
+    (tmp_path / "t.py").write_text("def test_a():\n    assert 1\n")
     git("commit", "-qam", "reescreve")
 
-    diffs = guard.pr_diffs(tmp_path, base, ["a.spec.ts"])
-    assert diffs == {"a.spec.ts": None}
+    diffs = guard.pr_diffs(tmp_path, base, ["a.spec.ts", "t.py"])
+    assert diffs == {"a.spec.ts": None, "t.py": (PY_MARCADO, [])}
     frente = guard.Frente("DEV-2026-170", "frente", "ABERTA",
                           ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["*.ts"]},), ("a.spec.ts",))
     erros = guard.check_aceite(frente, frente.tarefas[0], ["a.spec.ts"], diffs)
