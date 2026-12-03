@@ -184,6 +184,25 @@ def na_copia(root: Path, head: str, chamar):
         run(["git", "worktree", "prune"], cwd=root)
 
 
+def chave_deepseek() -> str | None:
+    """`DEEPSEEK_API_KEY` do ambiente; senão `refs.DEEPSEEK_API_KEY` de `~/.dsh/.credentials.yaml`
+    (o modo sem tela do `dsh` não lê essa referência). YAML de dois níveis, só stdlib."""
+    if valor := os.environ.get("DEEPSEEK_API_KEY"):
+        return valor
+    try:
+        linhas = (Path.home() / ".dsh" / ".credentials.yaml").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    em_refs = False
+    for linha in linhas:
+        if linha.strip() and not linha.lstrip().startswith("#"):
+            if not linha[0].isspace():
+                em_refs = linha.split("#")[0].strip() == "refs:"
+            elif em_refs and (m := re.match(r"\s+DEEPSEEK_API_KEY:\s*(.*?)\s*$", linha)):
+                return m.group(1).strip("'\"") or None
+    return None
+
+
 def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
@@ -198,12 +217,20 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
     tmp = copia / ".revisor" / "tmp"
     tmp.mkdir(exist_ok=True)
     env = {**os.environ, "TMPDIR": str(tmp)}
+    chave = None
+    if revisor == "deepseek":  # a chave vai só ao `dsh`: nunca ao codex nem ao opus
+        if not (chave := chave_deepseek()):
+            raise Indisponivel("deepseek: sem DEEPSEEK_API_KEY no ambiente nem em refs: de ~/.dsh/.credentials.yaml")
+        env["DEEPSEEK_API_KEY"] = chave
+    else:
+        env.pop("DEEPSEEK_API_KEY", None)
     try:
         proc = run(comandos[revisor], cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
-        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:400]}")
+        detalhe = (proc.stderr or proc.stdout).strip()[:400]
+        raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {detalhe.replace(chave, '***') if chave else detalhe}")
     if revisor == "codex":
         return saida.read_text(encoding="utf-8") if saida.exists() else proc.stdout
     if revisor == "opus":
