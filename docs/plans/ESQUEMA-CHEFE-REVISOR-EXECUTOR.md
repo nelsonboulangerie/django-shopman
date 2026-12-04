@@ -140,8 +140,13 @@ Origem do defeito: #3871        (só em PR de correção; ver T6)
 
 ### 3.3 Brief do executor: `make brief frente=DEV-2026-170 tarefa=2`
 
-Gerado da spec, nunca escrito à mão. Imprime, nesta ordem: a jornada, o "pronto é", as
-notas da tarefa, o `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Substitui as
+Gerado da spec, nunca escrito à mão. Imprime, nesta ordem: a jornada, o "pronto é", a
+`## Constituição` (as duas perguntas dos princípios do produto e o bloco de cada cláusula ou
+invariante citada na ficha, copiados sem mudar uma letra; DEV-2026-172), as notas da tarefa, o
+`pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Antes de ir ao executor, a spec passa
+por um ataque de desenho: um agente forte tenta achar ambiguidade, contradição ou escopo
+impossível, e o Chefe corrige. Em 04/12, o primeiro ataque (DEV-2026-172) achou 19 pontos antes
+de uma linha de código. Substitui as
 "Regras comuns" de `COORDENACAO-GO-LIVE.md` §2.
 
 > Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite
