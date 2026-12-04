@@ -311,6 +311,24 @@ def _announce_deleted_contact(sender, instance, **kwargs) -> None:
     )
 
 
+def _drop_deleted_contact_from_cache(sender, instance, **kwargs) -> None:
+    """``post_delete`` do contato: o cache do cadastro não guarda valor que saiu.
+
+    ``Customer.phone``/``email`` espelham o contato principal. Quando o contato sai
+    e nenhum outro da mesma família, no mesmo cadastro, guarda o valor, o cache
+    sai junto, por ``.update()``: o ``save()`` do Customer recriaria o contato.
+    """
+    field = {"phone": "phone", "whatsapp": "phone", "email": "email"}.get(instance.type)
+    value = instance.value_normalized
+    if not field or not value:
+        return
+    if ContactPoint.objects.filter(
+        customer_id=instance.customer_id, type__in=_CACHE_FAMILIES[field][1], value_normalized=value
+    ).exists():
+        return
+    Customer.objects.filter(pk=instance.customer_id, **{field: value}).update(**{field: ""})
+
+
 def connect_signals() -> None:
     from django.db.models.signals import post_delete
 
@@ -318,6 +336,11 @@ def connect_signals() -> None:
         _announce_deleted_contact,
         sender=ContactPoint,
         dispatch_uid="guestman_identity_announce_contact_left",
+    )
+    post_delete.connect(
+        _drop_deleted_contact_from_cache,
+        sender=ContactPoint,
+        dispatch_uid="guestman_identity_drop_deleted_contact_from_cache",
     )
 
 
