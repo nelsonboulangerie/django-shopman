@@ -19,7 +19,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CONSTITUICAO = Path("docs/constitution.md")
 PRINCIPIOS = Path("docs/reference/principios-omotenashi-kaizen.md")
 LINK_O1 = "[O1](../reference/principios-omotenashi-kaizen.md#o1-toda-recusa-diz-o-que-aconteceu-e-o-que-resolve)"
+LINK_C3 = "[C3](../constitution.md#c3-identidade-cross-domain-usa-refs-textuais)"
 LINK_O9 = "[O9](../reference/principios-omotenashi-kaizen.md#o9-codigo-que-nao-existe)"
+# código inventado com âncora que existe: o código sai do rótulo do link, então reprova do mesmo jeito
+LINK_O9_ANCORA_VALIDA = "[O9](../reference/principios-omotenashi-kaizen.md#o1-toda-recusa-diz-o-que-aconteceu-e-o-que-resolve)"
 CHEFE_OK = (
     "# Estado do Chefe\n\n## Fila\n- Vazia.\n\n## Abertas\n- Nenhuma.\n\n"
     "## Esperando o dono\n- Nada.\n\n## Passagem\n- Nada.\n"
@@ -47,7 +50,8 @@ def _repo(tmp_path: Path, constituicao: str | None, *, criado: str = "2026-12-04
 
 
 def _erros_de_constituicao(root: Path) -> list[str]:
-    return [e for e in guard.checar(root) if "constitui" in e.lower()]
+    """Todos os erros do guarda: a árvore de teste é limpa fora da seção, então qualquer erro é dela."""
+    return guard.checar(root)
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -70,17 +74,19 @@ def test_ficha_anterior_a_04_12_nao_exige_a_secao(tmp_path: Path):
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_codigo_inventado_reprova(tmp_path: Path):
-    erros = _erros_de_constituicao(_repo(tmp_path, f"Toca {LINK_O9}."))
-    assert erros and any("O9" in e for e in erros)
+    for i, link in enumerate((LINK_O9, LINK_O9_ANCORA_VALIDA)):
+        erros = _erros_de_constituicao(_repo(tmp_path / str(i), f"Toca {link}."))
+        assert erros and any("O9" in e for e in erros)
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_citacao_valida_ou_nenhuma_com_motivo_passa_e_sem_motivo_reprova(tmp_path: Path):
     sem = _erros_de_constituicao(_repo(tmp_path / "sem", None))
     com_link = _erros_de_constituicao(_repo(tmp_path / "link", f"Toca {LINK_O1}, a recusa diz o que resolve."))
+    com_c3 = _erros_de_constituicao(_repo(tmp_path / "c3", f"Toca {LINK_C3}: o aceite prova que usa refs."))
     nenhuma = _erros_de_constituicao(_repo(tmp_path / "nenhuma", "nenhuma: só documentação interna do esquema."))
     nenhuma_muda = _erros_de_constituicao(_repo(tmp_path / "muda", "nenhuma"))
-    assert sem and not com_link and not nenhuma and nenhuma_muda
+    assert sem and not com_link and not com_c3 and not nenhuma and nenhuma_muda
 
 
 def _bloco(doc: str, codigo: str) -> str:
@@ -113,3 +119,19 @@ def test_brief_de_ficha_sem_codigo_traz_as_perguntas_e_nenhum_bloco(tmp_path: Pa
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
     assert secao and _perguntas((ROOT / CONSTITUICAO).read_text(encoding="utf-8")) in secao
     assert "### O" not in secao and "### K" not in secao
+
+
+@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
+def test_brief_copia_o_bloco_de_cada_codigo_citado_da_constituicao_e_dos_principios(tmp_path: Path):
+    root = _repo(tmp_path, f"Toca {LINK_C3} e {LINK_O1}.")
+    secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
+    assert _bloco((ROOT / CONSTITUICAO).read_text(encoding="utf-8"), "C3") in secao
+    assert _bloco((ROOT / PRINCIPIOS).read_text(encoding="utf-8"), "O1") in secao
+    assert "### C4." not in secao and "### O2." not in secao
+
+
+@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
+def test_brief_de_ficha_antiga_sem_a_secao_traz_as_duas_perguntas(tmp_path: Path):
+    root = _repo(tmp_path, None, criado="2026-12-03")
+    secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
+    assert secao and _perguntas((ROOT / CONSTITUICAO).read_text(encoding="utf-8")) in secao
