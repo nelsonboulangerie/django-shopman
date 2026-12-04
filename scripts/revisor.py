@@ -46,7 +46,7 @@ from check_commitments import (  # noqa: E402
     matches_scope,
     tarefa_do_pr,
 )
-from check_frentes import FRENTES_DIR, caminho_pendente, carregar_frentes  # noqa: E402
+from check_frentes import FRENTES_DIR, cabecalho, caminho_pendente, carregar_frentes  # noqa: E402
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -185,6 +185,26 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
     frente, tarefa = par
     texto = (copia / FRENTES_DIR / f"{frente.id}.md").read_text(encoding="utf-8")
     return f"# Tarefa {tarefa['n']} da frente {frente.id}\n\n{texto}", tarefa.get("modelo")
+
+
+def lei_da_spec(spec: str | None, corpo: str, copia: Path) -> str:
+    """A Constituição que entra na ordem: com `--spec`, a seção `## Constituição` do arquivo até o próximo `## `;
+    com a ficha do PR, `brief.constituicao` do campo da ficha e da lei no `main` (ROOT), nunca os da cópia do PR."""
+    if spec is not None:
+        achou = re.search(r"^## Constituição[ \t]*\n(.*?)(?=^## |\Z)", spec, re.MULTILINE | re.DOTALL)
+        return f"\n{achou.group(1).strip()}\n" if achou else ""
+    import brief  # aqui e não no topo: o `checar` roda no checkout parcial da fila (queue-guard.yml), sem brief.py
+
+    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])
+    if par is None:
+        return ""  # sem ficha determinada (PR de implantação): a spec não cita lei
+    ficha = ROOT / FRENTES_DIR / f"{par[0].id}.md"
+    if not ficha.exists():
+        raise Indisponivel(f"{par[0].id}: a ficha não está no main; a lei do revisor vem do main")
+    try:
+        return brief.constituicao(cabecalho(ficha.read_text(encoding="utf-8")).get("constituicao"), ROOT)
+    except (ValueError, brief.BriefError) as exc:
+        raise Indisponivel(f"Constituição da ficha: {exc}") from exc
 
 
 def pendentes_do_pr(copia: Path, corpo: str) -> list[str] | None:
@@ -337,8 +357,13 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
     esquema_na_copia = copia / ".revisor" / "esquema.json"  # o checkout é ilegível sob o sandbox
-    esquema_na_copia.write_text(esquema, encoding="utf-8")
+    estrito = json.loads(esquema)  # o modo estrito do codex exige toda propriedade em `required`: sem `modelo`
+    estrito["properties"].pop("modelo", None)
+    esquema_na_copia.write_text(json.dumps(estrito, ensure_ascii=False, indent=2) + "\n" if revisor == "codex" else esquema,
+                                encoding="utf-8")
     modelo = configuracao().get("modelos", {}).get(revisor)  # o modelo medido no teste da §8, nunca o padrão do CLI
+    if medidas is not None:
+        medidas["modelo"] = modelo  # o que vai ao CLI é o que o veredito grava: uma fonte só
     fixar = {"deepseek": "--patch", "codex": "-m", "opus": "--model"}[revisor]
     fixado = [fixar, str(patch_do_dsh(copia, modelo)) if revisor == "deepseek" else modelo] if modelo else []
     # O macOS não aninha Seatbelt (`sandbox_apply: Operation not permitted`): quem confina é o nosso perfil.
@@ -570,15 +595,17 @@ def cmd_rodar(args) -> int:
         except ValueError as exc:
             raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
         medidas["spec"] = spec
+        lei = lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", copia)
+        ordem_pedida = ordem + (f"\n## Constituição\n{lei}" if lei.strip() else "")
         medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
-        for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
+        for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         nomes, aviso = cadeia(config["ordem"], args.revisor, executor)
         nomes = nomes[:1] if cego else nomes  # às cegas o candidato é medido sozinho: sem reserva
         print(*([f"ℹ️ {aviso}"] if aviso else []), f"ℹ️ revisor: {' → '.join(nomes)}", sep="\n", file=sys.stderr)
         for nome in nomes:
             try:
-                return revisar(nome, copia, ordem, args.pr, arvore, medidas)
+                return revisar(nome, copia, ordem_pedida, args.pr, arvore, medidas)
             except Indisponivel as exc:
                 if cego:
                     raise
@@ -607,6 +634,9 @@ def cmd_rodar(args) -> int:
     if medicao and not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
         dado = com_medicao(dado, medicao)
     # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
+    dado = {k: v for k, v in dado.items() if k != "modelo"}  # o modelo que escreveu não vale: só o da configuração
+    if medidas["revisor"] == "deepseek" and medidas.get("modelo"):
+        dado["modelo"] = medidas["modelo"]  # depois da validação, só para quem respondeu pelo `dsh`
     dado = {**dado, "revisor": medidas["revisor"] + (f" (caídos: {', '.join(caidos)})" if caidos else "")}
     if cego:  # a marca vai no próprio JSON: copiar só o arquivo não libera a publicação
         dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}

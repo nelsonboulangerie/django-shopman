@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -809,3 +811,67 @@ def test_a_configuracao_e_a_ordem_com_os_modelos_medidos():
     config = revisor.configuracao()
     assert set(config) == {"ordem", "modelos"} and config["ordem"] == ["deepseek", "codex", "opus"]
     assert set(config["modelos"]) == set(revisor.REVISORES)
+
+
+def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, monkeypatch):
+    """Achado do revisor (#4084): a ficha existe na cópia do PR mas não no `main` (ROOT): a ordem não pode
+    seguir sem a seção Constituição; o revisor fica indisponível (saída 2)."""
+    copia, vazio = tmp_path / "copia", tmp_path / "main"
+    (copia / "docs/frentes").mkdir(parents=True)
+    vazio.mkdir()
+    shutil.copytree(revisor.ROOT / "docs/coordination", copia / "docs/coordination")  # o ledger que a ficha exige
+    shutil.copy(revisor.ROOT / "docs/frentes/DEV-2026-172.md", copia / "docs/frentes")
+    monkeypatch.setattr(revisor, "ROOT", vazio)
+    with pytest.raises(revisor.Indisponivel):
+        revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
+
+
+def test_o_revisor_sobe_no_checkout_parcial_da_guarda_da_fila(tmp_path):
+    """O `checar` roda na CI só com os arquivos do `sparse-checkout` de queue-guard.yml: o `revisor.py` tem de
+    importar nesse recorte (sem `scripts/brief.py`, por exemplo)."""
+    workflow = (revisor.ROOT / ".github/workflows/queue-guard.yml").read_text(encoding="utf-8")
+    bloco = workflow.split("sparse-checkout: |\n", 1)[1]
+    caminhos = []
+    for linha in bloco.splitlines():
+        if not linha.startswith(" " * 12):
+            break
+        caminhos.append(linha.strip())
+    assert "scripts/revisor.py" in caminhos
+    for caminho in caminhos:
+        origem = revisor.ROOT / caminho
+        if origem.is_dir():
+            shutil.copytree(origem, tmp_path / caminho)
+        elif origem.exists():
+            (tmp_path / caminho).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(origem, tmp_path / caminho)
+    proc = subprocess.run([sys.executable, "scripts/revisor.py", "--help"], cwd=tmp_path, capture_output=True, text=True)
+    assert proc.returncode == 0 and "ModuleNotFoundError" not in proc.stderr, proc.stderr
+
+
+CHAMAR_REVISOR = revisor.chamar_revisor  # o de verdade: o fixture `rodada` o troca por um falso
+
+
+def test_o_modelo_gravado_e_o_que_o_dsh_recebeu_mesmo_que_a_configuracao_mude(rodada, monkeypatch):
+    """Achado da rodada do #4084: uma fonte só para o fato. A configuração devolve outro modelo a cada leitura;
+    o veredito grava o que foi ao `--patch` do `dsh`, não o de uma leitura anterior."""
+    base, spec, _, arvore = rodada
+    monkeypatch.setattr(revisor, "chamar_revisor", CHAMAR_REVISOR)
+    leituras = iter(f"modelo-{i}" for i in range(50))
+    monkeypatch.setattr(revisor, "configuracao", lambda: {
+        "ordem": ["deepseek", "codex", "opus"],
+        "modelos": {"deepseek": next(leituras), "codex": "c", "opus": "o"}})
+    verdict = json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": "deepseek", "veredito": "APROVA", "achados": []})
+    dsh = base / "dsh"
+    dsh.write_text(f"#!/bin/sh\nfor a in \"$@\"; do [ \"$p\" = --patch ] && cp \"$a\" '{base}/patch'; p=\"$a\"; done\n"
+                   f"cat > /dev/null\necho '{verdict}'\n")
+    dsh.chmod(0o755)
+    sandbox = base / "sandbox-exec"  # passa adiante, como o do `cenario`
+    sandbox.write_text("#!/bin/sh\nshift 2\nexec \"$@\"\n")
+    sandbox.chmod(0o755)
+    monkeypatch.setattr(revisor, "DSH", str(dsh))
+    monkeypatch.setattr(revisor, "SANDBOX", str(sandbox))
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-teste-" + "4" * 20)
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    enviado = re.search(r'model: "(.*)"', (base / "patch").read_text(encoding="utf-8")).group(1)
+    (arquivo,) = [a for a in (base / "padrao").glob("7-*.json") if not a.name.endswith(".meta.json")]
+    assert json.loads(arquivo.read_text(encoding="utf-8")).get("modelo") == enviado

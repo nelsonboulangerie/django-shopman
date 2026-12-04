@@ -36,6 +36,11 @@ Ordem:
 8. `veredito` é `REPROVA` se e só se houver ao menos um achado `importante` com certeza
    `CONFIRMADO`; senão, `APROVA` (achado menor ou suspeita não reprova).
 
+Violar invariante citada é achado importante.
+
+Vale para as cláusulas C1 a C11 e as invariantes O1 a O6 e K1 a K6 citadas na seção `## Constituição` desta
+ordem; o texto exato delas vem lá.
+
 Sua única resposta é este objeto JSON, sem texto antes ou depois:
 
 ```json
