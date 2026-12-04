@@ -850,6 +850,8 @@ estado: ## Estado do Chefe: o CHEFE.md, as frentes por tipo e estado contra o li
 brief: ## Brief do executor gerado da frente: make brief frente=DEV-AAAA-NNN tarefa=N (jornada, pronto é, notas, pode_tocar, teto, aceite, regras)
 	@$(PYTHON) scripts/brief.py --frente "$(frente)" --tarefa "$(tarefa)"
 
+pythonpath: ; @echo "$(SHOPMAN_PYTHONPATH)" ## O PYTHONPATH do make test (o revisor.py o lê para medir o aceite pendente)
+
 placar: ## Placar do esquema Chefe/Revisor/Executor (M1, M4, M5, M7) lido do origin/main; grava docs/coordination/placar/AAAA-Wnn.json
 	@$(PYTHON) scripts/placar.py $(if $(ref),--ref $(ref)) $(if $(data),--data $(data))
 

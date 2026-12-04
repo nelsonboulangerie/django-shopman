@@ -597,13 +597,8 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
     task = TASK_LINE_RE.search(body)
     number = int(task.group("n")) if task else None
-
-    def aberta(frente: Frente) -> bool:  # bootstrap: a frente PRONTA só vale para tarefa de aceite
-        return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
-            t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
-
-    por_id = {frente.id: frente for frente in frentes if aberta(frente)}
-    cited = [por_id[ref] for ref in dict.fromkeys(refs) if ref in por_id]  # na ordem do corpo do PR
+    citadas = frentes_citadas(refs, number, frentes)
+    cited = [f for f, _ in citadas]
     if not cited:
         return [
             "T2: PR de código sem 'Compromisso:' de uma frente ABERTA em docs/frentes/ "
@@ -611,7 +606,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         ]
     if number is None:
         return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
-    com_tarefa = [(f, next(t for t in f.tarefas if t.get("n") == number)) for f in cited if f.tem_tarefa(number)]
+    com_tarefa = [(f, t) for f, t in citadas if t is not None]
     if not com_tarefa:
         return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
     frente, tarefa = com_tarefa[0]  # o escopo é o da primeira; o aceite (T5) é o de toda frente citada
@@ -620,6 +615,26 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
     return check_scope(frente.id, tarefa, files, added, entregues) + [
         erro for fr in cited for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
+
+
+def frentes_citadas(refs: list[str], number: int | None, frentes: list[Frente]) -> list[tuple[Frente, dict | None]]:
+    """As abertas citadas, na ordem do corpo, com a tarefa `number` ou None (regra única da T2 e do revisor)."""
+    def aberta(frente: Frente) -> bool:  # bootstrap: a frente PRONTA só vale para tarefa de aceite
+        return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
+            t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
+
+    por_id = {frente.id: frente for frente in frentes if aberta(frente)}
+    return [(por_id[ref], next((t for t in por_id[ref].tarefas if t.get("n") == number), None))
+            for ref in dict.fromkeys(refs) if ref in por_id]
+
+
+def tarefa_do_pr(body: str, frentes: list[Frente]) -> tuple[Frente, dict] | None:
+    """A frente e a tarefa do PR pelo corpo (`Compromisso:` e `Tarefa:`), pela regra da T2."""
+    compromisso, task = COMMITMENT_LINE_RE.search(body), TASK_LINE_RE.search(body)
+    if not (compromisso and task):
+        return None
+    citadas = frentes_citadas(REF_RE.findall(compromisso.group("value")), int(task.group("n")), frentes)
+    return next(((f, t) for f, t in citadas if t is not None), None)
 
 
 def _glob_regex(pattern: str) -> re.Pattern[str]:

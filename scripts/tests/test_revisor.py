@@ -470,3 +470,179 @@ def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path, 
         assert sob(f"echo x >> {tmp_path}/{negado}") != 0, negado
     assert sob(f"stat {tmp_path}/principal") == 0 and sob(f"ls {tmp_path}/principal") != 0
     assert sob(f"cat {revisor.ROOT}/CLAUDE.md", perfil="real") != 0
+
+
+# ── I5b: o aceite pendente medido pelo script, antes do modelo e isolado ──
+
+PEND = "t/pendente_test_x.py"
+
+
+def test_pendentes_saem_da_regra_unica_e_so_da_tarefa_de_aceite_citada(tmp_path):
+    copia = tmp_path
+    for ident, aceite, *tarefas in (("DEV-2026-170", ["t/test_x.py"], ("execucao", ["t/**"])), (
+            "DEV-2026-171", ["t/test_a.py", "t/test_b.py"], ("aceite", ["t/pendente_test_a.py"]),
+            ("aceite", ["t/pendente_test_b.py"]), ("execucao", ["t/**"]))):
+        dado = {"id": ident, "tipo": "frente", "estado": "ABERTA", "aceite": aceite,
+                "tarefas": [{"n": n, "papel": p, "modelo": "s", "pode_tocar": t} for n, (p, t) in enumerate(tarefas, 1)]}
+        for arq, texto in ((f"docs/frentes/{ident}.md", f"---\n{json.dumps(dado)}\n---\n"),
+                           (f"docs/coordination/commitments/{ident}.json", "{}")):
+            (copia / arq).parent.mkdir(parents=True, exist_ok=True)
+            (copia / arq).write_text(texto, encoding="utf-8")
+    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\nTarefa: 2\n") == ["t/pendente_test_b.py"]
+    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-170, DEV-2026-171\nTarefa: 1\n") is None  # 1ª: execução
+    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\nTarefa: 3\n") is None  # PR de execução não mede
+    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\n") is None
+    with pytest.raises(revisor.Indisponivel, match="não se determinam"):
+        revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\nTarefa: 9\n")
+
+
+@pytest.fixture
+def pytest_falso(tmp_path, monkeypatch):
+    """A cópia (com uma `.venv` que não pode ser usada), a raiz, o sandbox e o pytest simulados."""
+    raiz, copia = tmp_path / "raiz", tmp_path / "pasta" / "copia"
+    for arq in (raiz / ".venv/bin/python", copia / ".venv/bin/python", copia / PEND, tmp_path / "sandbox-exec"):
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text("")
+    monkeypatch.setattr(revisor, "checkouts", lambda root=None: [raiz])
+    monkeypatch.setattr(revisor, "SANDBOX", str(tmp_path / "sandbox-exec"))
+    monkeypatch.setattr(revisor, "irmao_no_main", lambda pendente, base: "t/test_irmao.py")
+    monkeypatch.setattr(revisor, "pythonpath_da_copia", lambda c: f"{c}:{c}/packages/doorman")
+    monkeypatch.setattr(revisor, "perfil_sandbox", lambda c, estado: f"perfil {estado}")
+    chamadas, saidas = [], {"t/test_irmao.py": (0, "")}
+
+    def rodar(cmd, **kw):
+        chamadas.append((cmd, kw))
+        codigo, saida = saidas[cmd[-1]]
+        if codigo == "timeout":
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return subprocess.CompletedProcess(cmd, codigo, saida, "")
+
+    return copia, chamadas, saidas, rodar
+
+
+def coleta(pendente: str, frame: str = "") -> str:  # o cabeçalho é relativo ao rootdir; o resumo, ao cwd
+    return (f"___ ERROR collecting {pendente.split('packages/doorman/')[-1]} ___\n{frame}"
+            f"{pendente}:1: in <module>\n    import nao_existe\nE   ModuleNotFoundError\n"
+            f"=== short test summary info ===\nERROR {pendente}\n1 error in 0.1s\n")
+
+
+def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_falso):
+    copia, _, saidas, rodar = pytest_falso
+    amostras = [  # (código, saída, prova?)
+        (1, f"FAILED {PEND}::test_x - assert False\n1 failed, 2 passed in 0.1s", True), (2, coleta(PEND), True),
+        (2, coleta(PEND, "t/conftest.py:3: in <module>\n"), False), (0, "1 passed", False), (5, "no tests ran", False),
+        (2, coleta(PEND, "/v/site-packages/pytest_django/plugin.py:9: in x\n"), False), (1, "ImproperlyConfigured", False),
+        (1, "FAILED t/outro.py::test_y - assert False", False), (2, "ERROR t/outro.py", False), (2, "ERROR collecting " + PEND, False),
+    ]
+    for codigo, saida, prova in amostras:
+        saidas[PEND] = (codigo, saida)
+        achados, resultado = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+        assert (achados == []) is prova, (codigo, saida)
+        assert prova or achados[0]["gravidade"] == "importante" and achados[0]["certeza"] == "CONFIRMADO"
+        assert resultado.startswith(f"{PEND}: saída {codigo}")
+    saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: 2\n=== short ===\nFAILED {PEND}::test_x - As...\n1 failed, 2 passed")
+    assert revisor.medir_pendentes(copia, [PEND], "base", rodar)[1] == (
+        f"{PEND}: saída 1, 1 falharam, 2 passaram (test_x: AssertionError: 2)")
+
+
+def test_timeout_de_um_nao_impede_os_outros_e_o_de_pacote_casa_pelo_resumo(pytest_falso):
+    copia, _, saidas, rodar = pytest_falso
+    pacote = "packages/doorman/shopman/doorman/tests/pendente_test_d.py"
+    (copia / pacote).parent.mkdir(parents=True)
+    (copia / pacote).write_text("")
+    saidas.update({PEND: ("timeout", ""), pacote: (2, coleta(pacote))})
+    achados, resultado = revisor.medir_pendentes(copia, [PEND, pacote, "t/pendente_test_sumiu.py"], "base", rodar)
+    assert [a["arquivo"] for a in achados] == [PEND, "t/pendente_test_sumiu.py"]
+    assert "timeout" in achados[0]["cenario"] and f"{pacote}: saída 2" in resultado
+
+
+def test_o_pytest_do_pendente_roda_isolado_com_o_python_da_raiz(pytest_falso, monkeypatch):
+    copia, chamadas, saidas, rodar = pytest_falso
+    for nome in ("GH_TOKEN", "GITHUB_TOKEN", "DATABASE_URL", "REDIS_URL", "DEEPSEEK_API_KEY", "PYTHONPATH"):
+        monkeypatch.setenv(nome, "segredo")
+    saidas[PEND] = (1, f"FAILED {PEND}::test_x")
+    revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    (controle, kw_c), (cmd, kw) = chamadas
+    assert controle[-3:] == ["--collect-only", "-q", "t/test_irmao.py"] and kw_c["env"] == kw["env"]
+    assert cmd[:3] == [revisor.SANDBOX, "-f", str(copia.parent / "pendente.sb")] and kw["cwd"] == copia
+    assert cmd[3] == str(revisor.checkouts()[0] / ".venv/bin/python") and not cmd[3].startswith(str(copia))
+    assert cmd[4:] == ["-m", "pytest", "-p", "no:cacheprovider", "-rfE", "-q", PEND]
+    assert set(kw["env"]) == {"PATH", "HOME", "LANG", "TMPDIR", "PYTHONPATH"} and "segredo" not in kw["env"].values()
+    assert kw["env"]["HOME"].startswith(str(copia)) and kw["env"]["PYTHONPATH"] == f"{copia}:{copia}/packages/doorman"
+    assert (copia.parent / "pendente.sb").read_text() == "perfil None"  # fora da cópia: o PR não o reescreve
+
+
+def test_controle_que_falha_e_venv_ausente_sao_revisor_fora(pytest_falso, tmp_path):
+    copia, chamadas, saidas, rodar = pytest_falso
+    saidas["t/test_irmao.py"] = (4, "ImportError while loading conftest")
+    with pytest.raises(revisor.Indisponivel, match="rodada de controle"):
+        revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    assert len(chamadas) == 1  # o pendente nem rodou
+    (tmp_path / "raiz/.venv/bin/python").unlink()
+    with pytest.raises(revisor.Indisponivel, match="não se mede"):
+        revisor.medir_pendentes(copia, [PEND], "base", rodar)
+
+
+def test_o_pythonpath_e_o_do_makefile_com_a_copia():
+    texto = (revisor.ROOT / "Makefile").read_text(encoding="utf-8")
+    linha = next(x for x in texto.splitlines() if x.startswith("SHOPMAN_PYTHONPATH :="))
+    assert revisor.pythonpath_da_copia(Path("/c")) == linha.split(":=", 1)[1].strip().replace("$(CURDIR)", "/c")
+
+
+@pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
+def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    for arq in ("casa/qualquer", "copia/a.txt"):
+        (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / arq).write_text("x\n")
+    (tmp_path / "p.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", None))
+
+    def sob(comando: str) -> int:
+        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando],
+                              capture_output=True).returncode
+
+    assert sob(f"cat {tmp_path}/copia/a.txt") == 0 and sob(f"cat {tmp_path}/casa/qualquer") != 0
+    assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
+
+
+def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeypatch):
+    base, spec, vistas, arvore = rodada
+    ordem = []
+    medido = ([{"arquivo": PEND, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "passa"}],
+              f"{PEND}: saída 0")
+    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, base_: ordem.append("medir") or medido)
+    chamar = revisor.chamar_revisor
+    monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1 and ordem == ["medir", "modelo"]
+    dado = json.loads(next((base / "padrao").glob("*.json")).read_text())
+    assert dado["achados"][0]["arquivo"] == PEND and f"{PEND}: saída 0" in dado["aceite_rodado"]["resultado"]
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
+    assert json.loads(arquivo.read_text())["achados"] == []
+    assert json.loads(arquivo.with_suffix(".meta.json").read_text())["medicao"]["resultado"] == medido[1]
+    monkeypatch.setattr(revisor, "medir_pr", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("indeterminável")))
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 2
+    medidos = [{**EXEMPLO["achados"][0], "arquivo": PEND}] * 3  # o teto vale com os medidos na frente
+    dado = revisor.com_medicao({**EXEMPLO, "achados": EXEMPLO["achados"] * 15}, (medidos, "x"))
+    assert len(dado["achados"]) == 15 and dado["achados"][:3] == medidos and revisor.validar(dado) == []
+
+
+def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, monkeypatch):
+    arquivo = tmp_path / "v.json"
+    arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "veredito": "APROVA", "achados": []}))
+    publicado = []
+
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": "Compromisso: DEV-2026-171\nTarefa: 1\n"})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return ARVORE
+        publicado.append(args)
+        return ""
+
+    monkeypatch.setattr(revisor, "no_repositorio", lambda *a: None)
+    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: ([{**EXEMPLO["achados"][0], "arquivo": PEND}], "medido"))
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 0
+    assert PEND in publicado[0][-1] and "state=failure" in publicado[1]
+    monkeypatch.setattr(revisor, "na_copia", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("controle")))
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 2 and len(publicado) == 2
