@@ -602,7 +602,8 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
             t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
 
-    cited = [frente for frente in frentes if frente.id in refs and aberta(frente)]
+    por_id = {frente.id: frente for frente in frentes if aberta(frente)}
+    cited = [por_id[ref] for ref in dict.fromkeys(refs) if ref in por_id]  # na ordem do corpo do PR
     if not cited:
         return [
             "T2: PR de código sem 'Compromisso:' de uma frente ABERTA em docs/frentes/ "

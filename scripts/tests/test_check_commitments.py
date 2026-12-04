@@ -728,6 +728,17 @@ def test_t5_confere_o_aceite_de_toda_frente_citada():
     assert ERRO_T5 in erros  # mesmo sem a tarefa citada nela
 
 
+def test_o_escopo_e_o_da_primeira_frente_citada_na_ordem_do_corpo():
+    def frente(ident, pode):
+        return guard.Frente(ident, "frente", "ABERTA", ({"n": 1, "papel": "execucao", "modelo": "s", "pode_tocar": pode},))
+
+    frentes = [frente("DEV-2026-001", ["**"]), frente("DEV-2026-999", ["allowed.py"])]  # a ordem das fichas é alfabética
+    for corpo, erros in (("DEV-2026-999, DEV-2026-001", 1), ("DEV-2026-001, DEV-2026-999", 0)):
+        saida = guard.check_pr_body(f"Compromisso: {corpo}\nTarefa: 1\n", [_entry(_row(id="DEV-2026-001")), _entry(_row(id="DEV-2026-999"))],
+                                    created=T2_DAY, files=["forbidden.py"], frentes=frentes)
+        assert len(saida) == erros and all("forbidden.py fora do pode_tocar" in e for e in saida), corpo
+
+
 def test_t5_o_par_entregue_conta_no_pode_tocar_e_nao_soma_linhas():
     def t3(pode, entrega=((X, None), (None, X)), papel="execucao", added=None):
         frente = guard.Frente(ID, "frente", "ABERTA", ({"n": 2, "papel": papel, "modelo": "s", "pode_tocar": pode,
