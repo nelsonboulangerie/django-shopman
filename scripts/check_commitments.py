@@ -127,7 +127,8 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
 # T5 (passo I5): o aceite nasce marcado como falha estrita e a execução só tira a marca: o
 # arquivo do head é exatamente o da base sem a marca (`sem_marca`), nunca uma leitura de diff.
 Textos = tuple[str | None, str | None]  # (arquivo na base do PR, arquivo no head); None = não é texto
-NOMES_PROIBIDOS = {"skip", "skipif", "xfail", "importorskip", "pytestmark"}  # fora do decorador marca
+NOMES_PROIBIDOS = {"skip", "skipif", "xfail", "importorskip", "pytestmark", "__import__", "importlib"}
+MODULOS_DE_TESTE = {"pytest", "_pytest", "importlib"}  # só entram como `import pytest`
 EXT_PY, EXT_JS = (".py",), (".ts", ".js", ".mjs")
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
@@ -678,8 +679,9 @@ def _marca_py(dec: ast.expr, frente_id: str) -> bool:
 
 def _py_sem_marca(texto: str, frente_id: str) -> tuple[str, int] | None:
     """(`ast.dump` sem as marcas, quantas tirou) ou None se não é Python, ou se, tirada a marca,
-    o módulo ainda tem nome ou atributo `skip`, `skipif`, `xfail`, `importorskip` ou `pytestmark`
-    (alias de import, `pytestmark`, decorador de classe e `pytest.skip()` no corpo): falha fechada."""
+    o módulo ainda tem nome ou atributo de `NOMES_PROIBIDOS`, ou importa o pytest (ou `importlib`)
+    de outro jeito que `import pytest`, ou a função tem mais de um decorador marca: falha fechada.
+    Fechada a porta de entrada, todo skip passa por `pytest.<nome>`, que a checagem de nomes vê."""
     try:
         arvore = ast.parse(texto)
     except (SyntaxError, ValueError):
@@ -688,8 +690,16 @@ def _py_sem_marca(texto: str, frente_id: str) -> tuple[str, int] | None:
     for no in ast.walk(arvore):
         if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)) and no.name.startswith("test"):
             marcas = [d for d in no.decorator_list if _marca_py(d, frente_id)]
+            if len(marcas) > 1:
+                return None
             no.decorator_list = [d for d in no.decorator_list if d not in marcas]
             tiradas += len(marcas)
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.Import) and any(a.name.split(".")[0] in MODULOS_DE_TESTE and (a.name != "pytest" or a.asname)
+                                              for a in no.names):
+            return None
+        if isinstance(no, ast.ImportFrom) and (no.module or "").split(".")[0] in MODULOS_DE_TESTE:
+            return None
     if any(getattr(n, "id", getattr(n, "attr", None)) in NOMES_PROIBIDOS for n in ast.walk(arvore)):
         return None
     return ast.dump(arvore), tiradas
@@ -787,19 +797,29 @@ def check_abertura(abrindo: list[Frente], root: Path, base: str | None = None, r
     """T5: frente que abre tem cada arquivo de `aceite` no `main` marcado como falha estrita
     citando o id. Com `base` (a CI), lê o arquivo da base do PR (`git show`), nunca do checkout
     do PR; sem ela, do checkout."""
-    def ler(path: str) -> str:
+    def ler(path: str) -> bytes | None:
         if base is None:
             arquivo = root / path
-            return arquivo.read_text(encoding="utf-8", errors="replace") if arquivo.is_file() else ""
-        proc = run(["git", "show", f"{base}:{path}"], cwd=root, capture_output=True, text=True)
-        return proc.stdout if proc.returncode == 0 else ""
+            return arquivo.read_bytes() if arquivo.is_file() else None
+        proc = run(["git", "show", f"{base}:{path}"], cwd=root, capture_output=True)
+        return proc.stdout if proc.returncode == 0 else None
 
     erros = []
     for frente in abrindo:
-        path_ok = [p for p in frente.aceite if aceite_marcado(ler(p), frente.id, p)]
-        blocos = [p for p in frente.aceite if p.endswith(EXT_JS) and "/*" in ler(p)]
-        erros += [f"T5: aceite {p} tem comentário de bloco; use //" for p in blocos]
-        if not blocos and (not frente.aceite or len(path_ok) != len(frente.aceite)):
+        textos: dict[str, str | None] = {}
+        for p in frente.aceite:
+            bruto = ler(p)
+            try:
+                textos[p] = bruto.decode("utf-8") if bruto is not None else ""
+            except UnicodeDecodeError:
+                textos[p] = None
+        ruins = [f"T5: aceite {p} não é UTF-8" for p, t in textos.items() if t is None]
+        ruins += [f"T5: aceite {p} tem comentário de bloco; use //" for p, t in textos.items()
+                  if t and p.endswith(EXT_JS) and "/*" in t]
+        marcado = [p for p, t in textos.items() if t and aceite_marcado(t, frente.id, p)]
+        if ruins:
+            erros += ruins
+        elif not frente.aceite or len(marcado) != len(frente.aceite):
             erros.append(f"T5: frente {frente.id} abre sem aceite marcado como falha estrita no main")
     return erros
 

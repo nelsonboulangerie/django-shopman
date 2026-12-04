@@ -723,9 +723,15 @@ def test_t5_falha_fechado_com_skip_pytestmark_e_comentario_de_bloco():
         "def test_b():\n    pytest.skip('x')\n",
         "x = pytest.importorskip('y')\n",
         "from pytest import skip\ndef test_b():\n    skip()\n",
+        "from pytest import skip as s\ndef test_b():\n    s('x')\n",  # alias: a porta é o import
+        "import pytest as p\n",
+        "from pytest import importorskip as i\n",
+        "import importlib\n",
+        "x = __import__('pytest')\n",
         "@pytest.mark.xfail(reason='y')\ndef test_c(): ...\n",
     ):
         assert not guard.aceite_marcado(extra + base, ID, "t.py"), extra
+    assert not guard.aceite_marcado(base.replace("\n@", f"\n{XF}\n@", 1), ID, "t.py")  # dois marca na função
     assert not _saiu(extra + base, extra + "import pytest\ndef test_a(): ...\n", "t.py")
     for bloco in (f"/*\ntest.fail();\n*/\n{TS}", f"{TS}/* x */\n", f"{TS.replace('(', '(/**/', 1)}"):
         assert not guard.aceite_marcado(bloco, ID, "t.ts"), bloco
@@ -787,6 +793,10 @@ def test_t5_abertura_exige_marca_no_main_e_le_da_base_do_pr(tmp_path: Path):
     assert guard.check_abertura([_frente_aceite(tmp_path, TS, "t.spec.ts")], tmp_path) == []
     assert guard.check_abertura([_frente_aceite(tmp_path, "/*\ntest.fail();\n*/\n" + TS, "t.spec.ts")], tmp_path) == [
         "T5: aceite t.spec.ts tem comentário de bloco; use //"]
+
+    (tmp_path / "u.py").write_bytes(b"\xff\xfe" + PY.encode())  # não é UTF-8: erro com mensagem, sem traceback
+    nao_utf8 = guard.Frente(ID, "frente", "ABERTA", (), ("u.py",))
+    assert guard.check_abertura([nao_utf8], tmp_path) == ["T5: aceite u.py não é UTF-8"]
 
     def run(cmd, **kwargs):
         assert cmd == ["git", "show", "base1:t.py"]
