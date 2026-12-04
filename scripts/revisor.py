@@ -20,6 +20,7 @@ Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou rev
 from __future__ import annotations
 
 import argparse
+import builtins
 import datetime as dt
 import io
 import json
@@ -397,6 +398,7 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
 # ── O aceite pendente, medido pelo script antes do modelo (§3.4.1): só a falha prova ──
 
 COLETA = re.compile(r"^_+ ERROR collecting .*?$(.*?)(?=^(?:_{3,}|={3,}) |\Z)", re.MULTILINE | re.DOTALL)
+RESUMO = re.compile(r"^=+ short test summary info =+$", re.MULTILINE)
 QUADRO = re.compile(r'^(\S+\.py):\d+: in |File "([^"]+)", line \d+', re.MULTILINE)  # frame do traceback
 
 
@@ -423,26 +425,29 @@ def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
 
 
 def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str | None:
-    """None se a saída prova que o aceite falha antes; senão o motivo. As linhas casadas são as do
-    resumo do `-rfE`, relativas ao cwd (a cópia), não o cabeçalho, que é relativo ao rootdir."""
-    saida, nome = proc.stdout + proc.stderr, re.escape(pendente)
-    if proc.returncode == 1 and re.search(rf"^FAILED {nome}::", saida, re.MULTILINE):
+    """None se a saída prova que o aceite falha antes; senão o motivo. Só contam as linhas FAILED/ERROR
+    seguidas logo depois do último cabeçalho de resumo do `-rfE` no stdout (relativas ao cwd, a cópia);
+    o que o teste imprime antes ou depois dele não prova nada."""
+    saida, nome, partes = proc.stdout + proc.stderr, re.escape(pendente), RESUMO.split(proc.stdout)
+    resumo = re.match(r"(?:(?:FAILED|ERROR) .*\n?)*", partes[-1].lstrip("\n")).group() if len(partes) > 1 else ""
+    if proc.returncode == 1 and re.search(rf"^FAILED {nome}::", resumo, re.MULTILINE):
         return None
-    if proc.returncode == 2 and re.search(rf"^ERROR {nome}(?: |$)", saida, re.MULTILINE):
+    if proc.returncode == 2 and re.search(rf"^ERROR {nome}(?: |$)", resumo, re.MULTILINE):
         frames = [a or b for secao in COLETA.findall(saida) for a, b in QUADRO.findall(secao)]
         ate = next((i for i, f in enumerate(frames) if f == pendente or f"/{f}".endswith(f"/{pendente}")
                     or pendente.endswith(f"/{f}")), None)  # o cabeçalho e os frames são relativos ao rootdir
         ruins = [f for f in frames if Path(f).name == "conftest.py" or "site-packages" in f] + (
             ["nenhum frame do pendente"] if ate is None else [f for f in frames[:ate] if "/importlib/" not in f])
-        return f"a coleta não sai do próprio pendente ({ruins[0]})" if ruins else None
+        return "a coleta não sai do próprio pendente (conftest, plugin ou frame fora dele)" if ruins else None
     return f"saída {proc.returncode}, sem a linha FAILED {pendente}:: (saída 1) nem ERROR {pendente} (saída 2)"
 
 
 def resumo_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str:
     conta = {k: int(n) for n, k in re.findall(r"(\d+) (failed|passed)", proc.stdout.strip().rsplit("\n", 1)[-1])}
-    falhas = re.findall(r"^_{3,} (\S+) _{3,}$(.*?)(?=^_{3,} |^={3,} |\Z)", proc.stdout, re.MULTILINE | re.DOTALL)
-    excecoes = [f"{nome}: {nomes[-1]}" for nome, corpo in falhas  # só o nome: a mensagem pode trazer o que o teste leu
-                if (nomes := re.findall(r"^\S+:\d+: ([A-Za-z_][\w.]*)$", corpo, re.MULTILINE))]
+    falhas = re.findall(r"^_{3,} \S+ _{3,}$(.*?)(?=^_{3,} |^={3,} |\Z)", proc.stdout, re.MULTILINE | re.DOTALL)
+    # ao veredito só vai nome de exceção embutida: nome de teste, mensagem e exceção própria vêm do pendente
+    excecoes = [n if isinstance(e := getattr(builtins, n, None), type) and issubclass(e, BaseException) else "outra exceção"
+                for corpo in falhas for n in re.findall(r"^\S+:\d+: ([A-Za-z_][\w.]*)$", corpo, re.MULTILINE)[-1:]]
     return (f"{pendente}: saída {proc.returncode}, {conta.get('failed', 0)} falharam, {conta.get('passed', 0)} passaram"
             + (f" ({' | '.join(excecoes)})" if excecoes else ""))
 

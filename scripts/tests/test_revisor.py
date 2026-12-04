@@ -529,7 +529,9 @@ def coleta(pendente: str, frame: str = "", proprio: bool = True) -> str:  # cabe
 def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_falso):
     copia, _, saidas, rodar = pytest_falso
     amostras = [  # (código, saída, prova?)
-        (1, f"FAILED {PEND}::test_x - assert False\n1 failed, 2 passed in 0.1s", True), (2, coleta(PEND), True),
+        (1, f"=== short test summary info ===\nFAILED {PEND}::test_x - assert False\n1 failed in 0.1s", True), (2, coleta(PEND), True),
+        (1, f"FAILED {PEND}::test_x\n=== short test summary info ===\nERROR {PEND}::test_x - RuntimeError\n1 error", False),
+        (1, f"=== short test summary info ===\nERROR {PEND}::test_x - RuntimeError\n1 error\nFAILED {PEND}::test_x", False),
         (2, coleta(PEND, "t/conftest.py:3: in <module>\n"), False), (0, "1 passed", False), (5, "no tests ran", False),
         (2, coleta(PEND, "/v/site-packages/pytest_django/plugin.py:9: in x\n"), False), (1, "ImproperlyConfigured", False),
         (2, coleta(PEND, "/py/lib/python3.12/importlib/__init__.py:90: in import_module\n"), True),
@@ -546,10 +548,10 @@ def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_fal
 
 def test_ao_veredito_vai_so_o_nome_da_excecao_e_a_saida_crua_fica_no_meta(pytest_falso, tmp_path):
     copia, _, saidas, rodar = pytest_falso
-    saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: MARCA-42\n{PEND}:4: AssertionError\n=== short ===\n"
-                       f"FAILED {PEND}::test_x - AssertionError: MARCA-42\n1 failed, 2 passed")
+    saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: MARCA-42\n{PEND}:4: AssertionError\n___ test_MARCA_42 ___\n"
+                       f"{PEND}:9: MARCA42Error\n=== short test summary info ===\nFAILED {PEND}::test_x - MARCA-42\n2 failed, 2 passed")
     medicao = revisor.medir_pendentes(copia, [PEND], "base", rodar)
-    assert medicao[1] == f"{PEND}: saída 1, 1 falharam, 2 passaram (test_x: AssertionError)"
+    assert medicao[1] == f"{PEND}: saída 1, 2 falharam, 2 passaram (AssertionError | outra exceção)"
     saidas[PEND] = (0, "MARCA-42 1 passed")  # o achado medido também não leva a saída
     nao_prova = revisor.medir_pendentes(copia, [PEND], "base", rodar)
     dado = revisor.com_medicao({**EXEMPLO, "achados": []}, nao_prova)
