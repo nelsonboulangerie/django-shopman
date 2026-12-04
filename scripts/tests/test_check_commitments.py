@@ -716,6 +716,8 @@ def test_t5_o_par_entregue_conta_no_pode_tocar_e_nao_soma_linhas():
                                    added=added or {"a/x.py": 5, FINAL: 80, PEND: 0})
 
     assert t3(["a/**", FINAL]) == []  # só o nome final listado; as 80 linhas do renomeio não contam
+    assert f"T3: {FINAL} fora do pode_tocar da tarefa 2 de {ID}" in t3(["a/**"])  # o aceite de outra tarefa não sai do escopo
+    assert any("85 linhas" in e for e in t3(["a/**", FINAL, PEND], papel="aceite"))  # só a execução entrega
     sem = t3(["a/**", FINAL], entrega=((X, None), (None, Y)))  # não é a entrega: o pendente fica fora e as linhas contam
     assert f"T3: {PEND} fora do pode_tocar da tarefa 2 de {ID}" in sem and any("85 linhas" in e for e in sem)
     assert t3(["a/**", PEND], papel="aceite", added={"a/x.py": 5, PEND: 3}) == [

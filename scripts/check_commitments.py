@@ -615,7 +615,8 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
             tarefa = next(t for t in frente.tarefas if t.get("n") == number)
             entregues = frozenset(
                 p for f in frente.aceite for p in (caminho_pendente(f), f)
-                if tarefa.get("papel") == "execucao" and foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
+                if tarefa.get("papel") == "execucao" and matches_scope(f, tarefa["pode_tocar"])  # o final liga o aceite à tarefa
+                and foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
             return check_scope(frente.id, tarefa, files, added, entregues) + check_aceite(frente, tarefa, entrega)
     return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
 
