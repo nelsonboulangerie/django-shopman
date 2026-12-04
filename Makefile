@@ -846,6 +846,7 @@ inflight: ## O que está em voo e o que está DORMINDO: worktrees sujas, branche
 
 estado: ## Estado do Chefe: o CHEFE.md, as frentes por tipo e estado contra o limite, as travas e os PRs abertos com Compromisso/Tarefa
 	@$(PYTHON) scripts/check_frentes.py --painel
+	@$(PYTHON) scripts/vigia_maquina.py $(if $(notificar),--notificar)
 
 brief: ## Brief do executor gerado da frente: make brief frente=DEV-AAAA-NNN tarefa=N (jornada, pronto é, notas, pode_tocar, teto, aceite, regras)
 	@$(PYTHON) scripts/brief.py --frente "$(frente)" --tarefa "$(tarefa)"
