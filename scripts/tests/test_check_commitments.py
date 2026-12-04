@@ -644,8 +644,8 @@ def test_t3_mover_arquivo_de_fora_do_escopo_reprova_citando_o_caminho_antigo(tmp
 
 def test_t3_pr_added_le_numstat_e_binario_vira_none():
     def run(cmd, **kwargs):
-        if cmd[:3] == ["git", "rev-list", "--parents"]:
-            return subprocess.CompletedProcess(cmd, 0, stdout="h p\n", stderr="")
+        if cmd[:3] == ["git", "cat-file", "commit"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="tree t\nparent p\n\nmsg\n", stderr="")
         assert cmd == ["git", "diff", "--numstat", "--no-renames", "abc", "HEAD"]
         return subprocess.CompletedProcess(cmd, 0, stdout="12\t3\ta.py\n-\t-\tlogo.png\n", stderr="")
 
@@ -681,3 +681,9 @@ def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path
 
     assert guard.pr_files(tmp_path, base) == ["a.py"]
     assert guard.pr_added(tmp_path, base) == {"a.py": 2}
+
+    # o checkout da CI: raso (profundidade 1), HEAD sem pais no enxerto, base fora do repositório
+    raso = tmp_path.parent / (tmp_path.name + "-raso")
+    subprocess.run(["git", "clone", "-q", "--depth=1", f"file://{tmp_path}", str(raso)], check=True)
+    assert guard.pr_files(raso, base) == ["a.py"]
+    assert guard.pr_added(raso, base) == {"a.py": 2}
