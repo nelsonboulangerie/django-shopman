@@ -161,10 +161,11 @@ def _option_requirements(order) -> list[dict]:
     depende do modo da ficha, porque nenhuma ordem de produção conhece o adicional que
     o cliente escolheu na linha.
 
-    Devolve uma entrada por opção por linha: ``{sold_sku, line_qty, sold_qty,
-    group, ref, name, items: [(sku, qty, unit)]}``. ``sold_qty`` é o total do
-    SKU no pedido, a mesma régua da ficha: o cancelamento parcial acerta na
-    proporção do item.
+    Devolve uma entrada por opção por linha: ``{line_id, sold_sku, line_qty,
+    sold_qty, group, ref, name, items: [(sku, qty, unit)]}``. ``sold_qty`` é o
+    total do SKU no pedido (a régua da ficha). O adicional é fato da LINHA que o
+    levou: ``line_id`` e ``line_qty`` seguem para o ``Move.metadata`` da venda, e
+    o cancelamento acerta o adicional pelo preparo dessa linha, não do SKU.
     """
     from shopman.shop import product_options
     from shopman.shop.services.stock import _items_to_hold
@@ -182,6 +183,7 @@ def _option_requirements(order) -> list[dict]:
         if line_qty <= 0:
             continue
         sold_sku = str(item.get("sku") or "")
+        line_id = str(item.get("line_id") or "")
         totals[sold_sku] = totals.get(sold_sku, Decimal("0")) + line_qty
         for option in product_options.own_options(product_options.line_options(meta)):
             try:
@@ -209,6 +211,7 @@ def _option_requirements(order) -> list[dict]:
                 items.append((input_sku, qty, unit))
             if items:
                 found.append({
+                    "line_id": line_id,
                     "sold_sku": sold_sku,
                     "line_qty": line_qty,
                     "group": str(option.get("group") or ""),
@@ -393,6 +396,8 @@ def consume(order) -> dict:
                         "sold_qty": str(req["sold_qty"]),
                         "option_group": req["group"],
                         "option_ref": req["ref"],
+                        "line_id": req["line_id"],
+                        "line_qty": str(req["line_qty"]),
                     },
                 )
                 remaining = needed - issued
@@ -471,20 +476,14 @@ def _ticket_is_prepared(ticket) -> bool:
     return bool(ticket.started_at or ticket.completed_at or ticket.status == "done")
 
 
-def unprepared_quantities(order) -> dict[str, Decimal]:
-    """``sku`` → quanto do item ficou num ticket que a estação nunca começou.
-
-    Só o ticket do KDS prova que o item NÃO foi feito. O que não passou por
-    ticket fica fora daqui, e quem chama o trata como preparado (conservador).
-    """
+def _ticket_items(order):
+    """``(preparado, line_id, sku, qty)`` de cada item de ticket do KDS do pedido."""
     from shopman.shop.adapters import kds as kds_adapter
 
-    unprepared: dict[str, Decimal] = {}
     if not getattr(order, "session_key", ""):
-        return unprepared
+        return
     for ticket in kds_adapter.get_tickets(order):
-        if _ticket_is_prepared(ticket):
-            continue
+        prepared = _ticket_is_prepared(ticket)
         for item in ticket.items or []:
             sku = str((item or {}).get("sku") or "")
             if not sku:
@@ -495,14 +494,50 @@ def unprepared_quantities(order) -> dict[str, Decimal]:
                 logger.warning("made_to_order: qty ilegível no ticket %s: %r", ticket.pk, item.get("qty"))
                 continue
             if qty > 0:
-                unprepared[sku] = unprepared.get(sku, Decimal("0")) + qty
+                yield prepared, str(item.get("line_id") or ""), sku, qty
+
+
+def unprepared_quantities(order) -> dict[str, Decimal]:
+    """``sku`` → quanto do item ficou num ticket que a estação nunca começou.
+
+    Só o ticket do KDS prova que o item NÃO foi feito. O que não passou por
+    ticket fica fora daqui, e quem chama o trata como preparado (conservador).
+    """
+    unprepared: dict[str, Decimal] = {}
+    for prepared, _line_id, sku, qty in _ticket_items(order):
+        if not prepared:
+            unprepared[sku] = unprepared.get(sku, Decimal("0")) + qty
     return unprepared
+
+
+def unprepared_quantities_by_line(order) -> tuple[dict[tuple[str, str], Decimal], set[tuple[str, str]]]:
+    """A mesma leitura por linha: ``(não preparado, vistos)``, chave ``(line_id, sku)``.
+
+    ``vistos`` são os pares que aparecem em algum item de ticket, preparado ou
+    não: par visto e fora do não preparado é linha feita (perda inteira); par
+    nunca visto não tem fato por linha. Componente de combo sai no ticket com o
+    SKU dele e o ``line_id`` da linha do combo, então não entra no par do combo.
+    """
+    unprepared: dict[tuple[str, str], Decimal] = {}
+    seen: set[tuple[str, str]] = set()
+    for prepared, line_id, sku, qty in _ticket_items(order):
+        if not line_id:
+            continue
+        seen.add((line_id, sku))
+        if not prepared:
+            unprepared[(line_id, sku)] = unprepared.get((line_id, sku), Decimal("0")) + qty
+    return unprepared, seen
 
 
 def settle_cancellation(order) -> dict:
     """Acerta o insumo da venda cancelada: o não preparado volta, o preparado é perda.
 
-    Por movimento de baixa da venda, na proporção do item: ``RETURN`` do que não
+    Por movimento de baixa da venda, na proporção do item (a ficha: régua do
+    SKU) ou da linha (o adicional, que traz ``line_id`` e ``line_qty`` no
+    movimento: a fração é ``min(não preparado do par (line_id, sku), line_qty)
+    / line_qty``; sem ``line_id``, ou com par que nenhum ticket guarda, segue a
+    régua do SKU). Só o movimento e o ticket entram, nunca as linhas atuais do
+    pedido. ``RETURN`` do que não
     foi preparado, na mesma posição de onde saiu; o preparado ganha o par
     ``RETURN`` + ``WASTE`` no mesmo saldo, que deixa o número como está e
     reclassifica a saída de consumo de venda para perda. A parte devolvida é
@@ -526,6 +561,7 @@ def settle_cancellation(order) -> dict:
             return {}
 
         unprepared = unprepared_quantities(order)
+        by_line, seen_lines = unprepared_quantities_by_line(order)
         returned: dict[str, Decimal] = {}
         wasted: dict[str, Decimal] = {}
         for move in moves:
@@ -536,7 +572,14 @@ def settle_cancellation(order) -> dict:
             if issued <= 0:
                 continue
             fraction = Decimal("0")
-            if sold_qty > 0:
+            line_id = str(meta.get("line_id") or "")
+            try:
+                line_qty = Decimal(str(meta.get("line_qty") or "0"))
+            except (InvalidOperation, TypeError, ValueError):
+                line_qty = Decimal("0")
+            if meta.get("option_ref") and line_id and line_qty > 0 and (line_id, sold_sku) in seen_lines:
+                fraction = min(by_line.get((line_id, sold_sku), Decimal("0")), line_qty) / line_qty
+            elif sold_qty > 0:
                 fraction = min(unprepared.get(sold_sku, Decimal("0")), sold_qty) / sold_qty
             back = (issued * fraction).quantize(_Q, rounding=ROUND_DOWN)
             lost = issued - back

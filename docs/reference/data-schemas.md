@@ -3165,7 +3165,8 @@ venda da saída da fornada: a fornada não grava `source`.
 | `sold_sku` | `str` | o produto vendido cuja ficha (ou adicional) mandou baixar |
 | `sold_qty` | `str` (Decimal) | só em `sale`: quanto do produto o pedido levou (a régua da proporção no cancelamento parcial) |
 | `recipe_ref` | `str` | só em `sale` da ficha: a ficha vigente "Na hora" usada |
-| `option_group` · `option_ref` | `str` | só em `sale` do adicional (`items[].meta.options`): o grupo e a opção cujo `consumes` mandou baixar; sem `recipe_ref`. O `sold_sku`/`sold_qty` é o do item que levou o adicional, e o cancelamento acerta pela mesma regra do preparo |
+| `option_group` · `option_ref` | `str` | só em `sale` do adicional (`items[].meta.options`): o grupo e a opção cujo `consumes` mandou baixar; sem `recipe_ref`. O `sold_sku`/`sold_qty` é o do item que levou o adicional (a régua da ficha) |
+| `line_id` · `line_qty` | `str` | só em `sale` do adicional: a linha que levou o adicional e a quantidade dela; o cancelamento acerta o adicional pelo preparo dessa linha |
 | `sale_move_id` | `int` | só em `sale_cancel`: o `MAKE` de venda que este acerto desfaz |
 | `outcome` | `"returned" \| "wasted"` | só em `sale_cancel`. `returned`: o item não foi preparado e o insumo voltou (`RETURN`). `wasted`: foi preparado e é perda: o par `RETURN` + `WASTE` no mesmo saldo, que não mexe no número e reclassifica a saída de consumo de venda para perda |
 
