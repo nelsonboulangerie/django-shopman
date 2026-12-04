@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from check_camada import is_code, problems_in_text  # noqa: E402
@@ -480,3 +482,29 @@ def test_a_git_timeout_in_the_commit_check_blocks_the_commit_and_leaves_a_record
     assert set(line) == {"hora", "worktree", "comando", "motivo", "duracao_s"}
     assert line["comando"].startswith("git diff --cached") and line["motivo"] == "passou de 10s"
     assert Path(line["worktree"]).resolve() == (tmp_path / "repo").resolve()
+
+
+@pytest.mark.parametrize("fails, merge", [("diff --cached", False), ("--git-path", False), ("merge-tree", True)])
+def test_a_git_that_exits_nonzero_in_the_commit_check_blocks_the_commit_and_leaves_a_record(tmp_path, fails, merge):
+    import shutil
+
+    main, work = _hooked(tmp_path)
+    fake = tmp_path / "bin" / "git"  # o git de verdade, menos `fails`, que sai 128
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\ncase " $* " in *" {fails} "*) echo "fatal: índice ilegível" >&2; exit 128;; esac\n'
+                    f'exec "{shutil.which("git")}" "$@"\n')
+    fake.chmod(0o755)
+    (main / "shopman" / "x.py").write_text("x = 9\n")
+    _g(main, "commit", "-qam", "código no main")
+    if merge:
+        assert _g(work, "merge", "main", "--no-commit", "--no-ff").returncode == 0  # limpo: sem a falha, passa
+    else:
+        (work / "shopman" / "x.py").write_text("x = 2\n")
+        _g(work, "add", "shopman/x.py")
+    # o que o `prepare-commit-msg` roda; pelo commit, o git põe o exec-path dele à frente do PATH
+    env = {**os.environ, "HOME": str(tmp_path / "casa"), "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run([sys.executable, str(main / "scripts" / "layer_decision_guard.py"), "--commit"],
+                            cwd=work, env=env, capture_output=True, text=True)
+    assert result.returncode != 0 and "a trava não conseguiu consultar o git" in result.stderr, result
+    line = json.loads(next((tmp_path / "casa" / ".shopman-trava").glob("*.jsonl")).read_text(encoding="utf-8"))
+    assert fails in line["comando"] and line["motivo"] == "saiu 128: fatal: índice ilegível"

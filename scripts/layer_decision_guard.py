@@ -208,22 +208,26 @@ def _blocked(root: Path, payload: dict, what: str) -> str | None:
 
 
 class GitUnavailable(Exception):
-    """O git não rodou ou não respondeu a tempo: o ``--commit`` barra (falha fechada)."""
+    """O git falhou: exceção, prazo estourado ou saída fora de ``ok``. O ``--commit`` barra (falha fechada)."""
 
     def __init__(self, command: str, reason: str, seconds: float):
         super().__init__(f"`{command}`: {reason}")
         self.command, self.reason, self.seconds = command, reason, seconds
 
 
-def _git(*args: str) -> list[str]:
-    started = time.monotonic()
+def _git(*args: str, ok: tuple[int, ...] = (0,)) -> list[str]:
+    """As linhas da saída do git. Único juiz de falha: o que não for saída em ``ok`` lança ``GitUnavailable``."""
+    started, command = time.monotonic(), f"git {' '.join(args)}"
     try:
-        out = subprocess.run(["git", "-c", "core.quotePath=off", *args], capture_output=True, text=True, timeout=10).stdout
+        done = subprocess.run(["git", "-c", "core.quotePath=off", *args], capture_output=True, text=True, timeout=10)
     except subprocess.TimeoutExpired:
-        raise GitUnavailable(f"git {' '.join(args)}", "passou de 10s", time.monotonic() - started) from None
+        raise GitUnavailable(command, "passou de 10s", time.monotonic() - started) from None
     except (OSError, subprocess.SubprocessError) as error:
-        raise GitUnavailable(f"git {' '.join(args)}", str(error), time.monotonic() - started) from None
-    return [line for line in out.splitlines() if line]
+        raise GitUnavailable(command, str(error), time.monotonic() - started) from None
+    if done.returncode not in ok:
+        reason = f"saiu {done.returncode}: {done.stderr.strip()[:300] or 'sem stderr'}"
+        raise GitUnavailable(command, reason, time.monotonic() - started)
+    return [line for line in done.stdout.splitlines() if line]
 
 
 def _record(error: GitUnavailable) -> None:
@@ -246,8 +250,8 @@ def commit_check() -> str | None:
     Quem sabe o que entra no commit é o git, no instante dele: lê o índice verdadeiro, sem ler
     comando. Num merge só conta o arquivo que o merge automático do git não produziria (o conflito
     de código resolvido à mão); trazer o ``main`` passa, mesmo mexendo no que o branch já mexeu.
-    Sem ``git merge-tree --write-tree`` (git < 2.38), vale a interseção dos dois pais. Git que não
-    responde barra o commit (falha fechada) e deixa o registro."""
+    Git que falha (inclusive sem ``merge-tree --write-tree``, git < 2.38) barra o commit (falha
+    fechada) e deixa o registro."""
     try:
         return _commit_check()
     except GitUnavailable as error:
@@ -257,22 +261,18 @@ def commit_check() -> str | None:
 
 def _commit_check() -> str | None:
     files = _git("diff", "--cached", "--name-only", "--no-renames")
-    merging = bool(_git("rev-parse", "-q", "--verify", "MERGE_HEAD"))
-    fallback = False
+    merge_head = _git("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")
+    merging = bool(merge_head) and Path(merge_head[0]).is_file()
     if merging:
-        auto = _git("merge-tree", "--write-tree", "HEAD", "MERGE_HEAD")  # exit 1 com conflito, e ainda dá a árvore
-        if auto and re.fullmatch(r"[0-9a-f]{40,64}", auto[0]):
-            files = _git("diff", "--cached", "--name-only", "--no-renames", auto[0])
-        else:
-            fallback = True
-            files = sorted(set(_git("diff", "--cached", "--name-only", "--no-renames", "HEAD"))
-                           & set(_git("diff", "--cached", "--name-only", "--no-renames", "MERGE_HEAD")))
+        auto = _git("merge-tree", "--write-tree", "HEAD", "MERGE_HEAD", ok=(0, 1))  # 1 = conflito, e ainda dá a árvore
+        if not auto or not re.fullmatch(r"[0-9a-f]{40,64}", auto[0]):
+            raise GitUnavailable("git merge-tree --write-tree HEAD MERGE_HEAD", f"saída sem árvore: {auto[:1]}", 0.0)
+        files = _git("diff", "--cached", "--name-only", "--no-renames", auto[0])
     if not (hit := [f for f in files if _is_code_for_chefe(f)]):
         return None
     where = ("resolva o conflito no branch do executor; merge com estratégia ou opção fora do padrão (`-X ours`, "
              "`-s ...`) pode diferir do automático sem edição à mão, e barrar aí é falhar fechado: refaça o merge "
              "padrão ou resolva no branch do executor") if merging else "o código é do executor"
-    where += " (sem git merge-tree: regra dos dois pais)" if fallback else ""
     return _chefe_blocked(f"commit com código: {', '.join(hit[:3])}; {where}")
 
 
