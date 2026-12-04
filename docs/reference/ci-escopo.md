@@ -44,9 +44,11 @@ importa, a fila, e tira do PR o que ele repetia.
    conta, e lista vazia, erro ao calcular ou um arquivo fora de `docs/` roda tudo. Pulam, com o
    mesmo nome de contexto: Production Contract, CodeQL, PWA, Supply chain, os apps de
    `surfaces/` exceto o `operator-kit`, Browser QA, Admin CSP, Docker deploy image, PostgreSQL +
-   Redis runtime stress e as suítes `test-cores` e `test-counter-agent`. Não pulam, porque leem
-   `docs/`: `operator-kit`, `test-storefront`, shards de shop e backstage, Admin/Unfold,
-   Storefront E2E, Coverage Gate e os portões leves.
+   Redis runtime stress, as suítes `test-cores` e `test-counter-agent` e o Coverage Gate (nenhum
+   código mudou). Rodam só o que lê `docs/`: `test-storefront` e os shards de shop e backstage
+   executam apenas os testes de `python3 scripts/local_ci.py readers <app>` (os que citam `docs/`
+   ou percorrem o repositório), num shard por app. Não pulam: `operator-kit`, Admin/Unfold,
+   Storefront E2E (o SSR read contract roda teste de `docs/reports/`) e os portões leves.
 
 ## Quem decide o escopo
 

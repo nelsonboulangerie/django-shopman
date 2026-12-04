@@ -406,6 +406,16 @@ def tests_reading(root: Path, pattern: str) -> list[str]:
     return sorted(h for h in hits if Path(h).name.startswith("test_"))
 
 
+def docs_readers(root: Path, app: str) -> list[str]:
+    """Testes de ``shopman/<app>/tests`` que leem ``docs/`` ou percorrem o repositório.
+
+    É o que um grupo da fila só de ``docs/`` roda no lugar da suíte inteira do app
+    (DEV-2026-182, docs/reference/ci-escopo.md): o resto não enxerga mudança em ``docs/``.
+    """
+    hits = tests_reading(root, r"docs/") + tests_reading(root, r"rglob\(|os\.walk\(|git ls-files")
+    return sorted({h for h in hits if h.startswith(f"shopman/{app}/")})
+
+
 def focused_tests(root: Path, files: list[str]) -> dict[str, list[str]]:
     """Testes do que mudou. Devolve {diretório de execução: [alvos]}.
 
@@ -1190,6 +1200,8 @@ def main() -> int:
         p.add_argument("--keep-going", action="store_true", help="não para na primeira falha")
         p.add_argument("--json", action="store_true")
     sub.add_parser("origin")
+    p = sub.add_parser("readers", help="testes do app que leem docs/ (grupo da fila só de docs)")
+    p.add_argument("app", choices=("shop", "backstage", "storefront"))
     sub.add_parser("migrations")
     p = sub.add_parser("pins")
     p.add_argument("--fix", action="store_true")
@@ -1210,6 +1222,10 @@ def main() -> int:
 
     if args.command == "origin":
         return cmd_origin(root)
+    if args.command == "readers":
+        files = docs_readers(root, args.app)
+        print("\n".join(files))
+        return 0 if files else 1
     if args.command == "migrations":
         return cmd_migrations(root)
     if args.command == "pins":

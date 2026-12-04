@@ -98,3 +98,37 @@ def test_md_fora_de_docs_nao_conta_como_so_docs_na_fila():
 def test_docs_only_so_existe_na_fila():
     for event in ("pull_request", "push", "workflow_dispatch", "schedule"):
         assert classify(event, ["docs/a.md"])["docs_only"] == "false", event
+
+
+def test_app_pulado_na_fila_nao_leva_fase_pesada():
+    """Num grupo só de docs o app sai com `skip` e sem navegador (o job nem faz `npm ci`)."""
+    import os
+    import subprocess
+
+    root = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "CI_HEAVY": "true", "CI_SURFACES": '["operator-kit"]'}
+    out = subprocess.run(
+        ["node", "scripts/surface_contract.mjs", "matrix", "quality"],
+        cwd=root, env=env, capture_output=True, text=True, check=True,
+    ).stdout
+    entries = {e["dir"]: e for e in json.loads(out)["include"]}
+    assert entries["operator-kit"]["skip"] is False
+    for name, entry in entries.items():
+        if name == "operator-kit":
+            continue
+        assert entry["skip"] is True, name
+        for phase in ("visual", "geometry", "browser", "browser_suite", "a11y", "security", "catalog"):
+            assert entry[phase] is False, (name, phase)
+
+
+def test_leitores_de_docs_sao_testes_do_app():
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import local_ci
+
+    root = Path(__file__).resolve().parents[2]
+    for app in ("shop", "backstage", "storefront"):
+        files = local_ci.docs_readers(root, app)
+        assert files, app
+        assert all(f.startswith(f"shopman/{app}/") and Path(f).name.startswith("test_") for f in files)
