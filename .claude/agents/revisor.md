@@ -29,7 +29,7 @@ Ordem:
    teste, rota ou texto).
 5. **Cada achado** tem `arquivo` e `linha` do head e um `cenario` concreto: a entrada e o
    que sai errado. Sem cenário não é achado.
-6. **Até cinco achados**, do mais grave ao menos grave. `gravidade`: `importante` (quebra
+6. **Todos os achados que confirmar, até quinze**, do mais grave ao menos grave. `gravidade`: `importante` (quebra
    a jornada, perde dado, burla trava) ou `menor`. `certeza`: `CONFIRMADO` (você rodou ou
    leu o caminho inteiro) ou `SUSPEITA`.
 7. **Sem palpite de estilo**, nome de variável ou gosto. Só o que muda comportamento.

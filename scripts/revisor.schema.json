@@ -19,7 +19,7 @@
     },
     "achados": {
       "type": "array",
-      "maxItems": 5,
+      "maxItems": 15,
       "items": {
         "type": "object",
         "additionalProperties": false,

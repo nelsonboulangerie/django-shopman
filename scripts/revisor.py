@@ -9,9 +9,9 @@ não aprova, nem pelo mesmo modelo.
     python3 scripts/revisor.py veredito --pr N --arquivo <json>
     python3 scripts/revisor.py checar --pr N     # a T4, que o `make ready` e a fila leem
 
-`rodar` revisa numa cópia descartável do checkout no head (`.revisor/diff.patch`, `spec.md` e
-`ordem.md`, o corpo de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa do
-executor; nada sai além do diff, da spec e do repositório público. `veredito` recusa árvore
+`rodar` revisa numa cópia por `git archive` do head (`.revisor/diff.patch`, `spec.md` e `ordem.md`, o corpo
+de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa do executor. Nada sai além do diff, da spec e
+do repositório público (§8): ambiente mínimo, e DeepSeek e Codex sob `sandbox-exec`. `veredito` recusa árvore
 que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 0.2.2-rc.1,
 `codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207.
 Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora,
@@ -49,7 +49,19 @@ CONTEXTO = "revisor"
 TROCA = ("codex", "opus")  # quem revisa quando o escolhido é o modelo que executou
 DSH = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+SANDBOX = "/usr/bin/sandbox-exec"
+SEGREDOS_DE_CASA = (".ssh", ".config/gh", "Library/Keychains", ".aws", ".netrc", ".npmrc", ".pypirc", ".docker",
+                    ".gnupg", ".kube", ".zsh_history", ".bash_history")  # relativos a ~, ilegíveis ao revisor
+ESTADOS = (".codex", ".dsh", ".claude")  # login e histórico de cada CLI: um revisor não lê o do outro
+ESTADO = {"deepseek": ".dsh", "codex": ".codex"}  # os externos, que rodam sob o sandbox
+# O que cada CLI grava no estado (medido em 04/12/2026); config e plugins, que rodam depois fora do sandbox, não
+GRAVA = {".dsh": r"((sessions|storages|logs|cache)(/|$)|profiles/headless/cordis\.yml$)",  # refeito a cada boot
+         ".codex": r"((\.?tmp|cache|shell_snapshots|[a-z-]+-locks)(/|$)|[^/]+\.sqlite(-wal|-shm)?$"
+                   r"|(installation_id|auth\.json|[^/]+\.lock|session_index\.jsonl|models_cache[^/]*\.json)$)"}
+HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",  # histórico e credencial que não usa aqui (a chave vem no env)
+             ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
+LINHAS_DO_ERRO = 12  # do fim do stderr: o motivo de um CLI que cai vem depois dos avisos
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
 
@@ -174,33 +186,68 @@ def no_repositorio(root: Path, *shas: str) -> None:
             run(["git", "fetch", "-q", "--no-tags", "origin", sha], cwd=root, check=True)
 
 
-def na_copia(root: Path, head: str, chamar, cego: bool = False):
-    """Chama `chamar(copia)` numa worktree descartável no `head`, com a pasta `.revisor/`
-    criada; a cópia some ao fim, até em erro. `cego`: só a árvore do head (`git archive`), sem
-    `.git`, histórico, refs nem remotes."""
-    base = None  # o TMPDIR pode morar dentro de um checkout: o `cego` pede um lugar sem `.git` acima
-    if cego:
-        base = next((d for d in (tempfile.gettempdir(), "/tmp") if run(["git", "-C", d, "rev-parse"]).returncode), None)
-        if base is None:
-            raise Indisponivel("cego: nenhum diretório temporário fora de um repositório git")
+def na_copia(root: Path, head: str, chamar):
+    """Chama `chamar(copia)` numa cópia descartável no `head`, com a pasta `.revisor/` criada; a
+    cópia some ao fim, até em erro. Sempre só a árvore do head (`git archive`): sem `.git`,
+    histórico, refs, remotes nem caminho de volta ao checkout principal, onde mora o `.env`."""
+    # o TMPDIR pode morar dentro de um checkout: a cópia pede um lugar sem `.git` acima
+    base = next((d for d in (tempfile.gettempdir(), "/tmp") if run(["git", "-C", d, "rev-parse"]).returncode), None)
+    if base is None:
+        raise Indisponivel("nenhum diretório temporário fora de um repositório git para a cópia")
     pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-", dir=base))
     copia = pasta / "copia"
     try:
-        if cego:
-            copia.mkdir()
-            tar = subprocess.run(["git", "archive", "--format=tar", head], cwd=root, check=True, capture_output=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(tar)) as arq:
-                arq.extractall(copia, filter="data")
-        else:
-            run(["git", "worktree", "add", "-q", "--detach", str(copia), head], cwd=root, check=True)
+        copia.mkdir()
+        tar = subprocess.run(["git", "archive", "--format=tar", head], cwd=root, check=True, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(tar)) as arq:
+            arq.extractall(copia, filter="data")
         (copia / ".revisor").mkdir()
         return chamar(copia)
     finally:
-        if not cego:
-            run(["git", "worktree", "remove", "--force", str(copia)], cwd=root)
         shutil.rmtree(pasta, ignore_errors=True)
-        if not cego:
-            run(["git", "worktree", "prune"], cwd=root)
+
+
+# ── O que o revisor externo vê: ambiente mínimo e leitura restrita (§8: segredo não sai) ──
+
+
+def ambiente_minimo(tmp: Path, chave: str | None = None) -> dict[str, str]:
+    """Todo o ambiente de um revisor (só o `dsh` leva chave): nada de `os.environ`, onde moram os tokens."""
+    return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()), "TMPDIR": str(tmp),
+            "LANG": os.environ.get("LANG", "en_US.UTF-8"), **({"DEEPSEEK_API_KEY": chave} if chave else {})}
+
+
+def _sbpl(caminho: Path | str) -> str:  # aspas e barras escapadas como a SBPL lê
+    return json.dumps(str(caminho))
+
+
+def checkouts(root: Path = ROOT) -> list[Path]:  # o principal primeiro, depois as worktrees
+    saida = run(["git", "worktree", "list", "--porcelain"], cwd=root).stdout
+    return [Path(linha[9:]).resolve() for linha in saida.splitlines() if linha.startswith("worktree ")] or [root.resolve()]
+
+
+def perfil_sandbox(copia: Path, estado: str, root: Path = ROOT) -> str:
+    """Perfil do `sandbox-exec` (§8). Na SBPL vale a última regra que casa: cada liberação vem
+    depois da negação que ela fura; o cache do usuário é gravável porque a rede do macOS grava nele."""
+    casa, pastas = Path.home().resolve(), checkouts(root)
+    cache = run(["getconf", "DARWIN_USER_CACHE_DIR"]).stdout.strip()
+    negar = [f"(subpath {_sbpl(p)})" for p in pastas]
+    negar += [f"(subpath {_sbpl(casa / p)})" for p in (*SEGREDOS_DE_CASA, *ESTADOS) if p != estado]
+    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", *([Path(cache).resolve()] if cache else []))]
+    prefixo = re.sub(r"([][.(){}*+?|^$])", r"\\\1", f"{casa}/{estado}/")
+    gravar.append(f'(regex #"^{prefixo}{GRAVA[estado]}")')
+    return "\n".join([
+        "(version 1)", "(allow default)",
+        "(deny file-read* " + " ".join(negar) + f" (prefix {_sbpl(casa / '.shopman')}))",
+        "(deny file-write*)",
+        "(allow file-write* " + " ".join(gravar) + ")",
+        f"(allow file-read* (subpath {_sbpl(pastas[0] / '.venv')}))",
+        f"(allow file-read-metadata (literal {_sbpl(pastas[0])}))",  # o realpath do python da .venv
+        r'(deny file-read* (regex #"/\.env[^/]*(/|$)"))',  # depois da .venv: nem lá um `.env` se lê
+        f'(deny file-read* file-write* (regex #"^{prefixo}{HISTORICO[estado]}"))',  # o `dsh` lista e grava só a desta cópia:
+        *([f"(allow file-read* (require-all (subpath {_sbpl(casa / '.dsh/sessions')}) (vnode-type DIRECTORY)))", "(allow file-read* file-write* (subpath "
+           + _sbpl(casa / ".dsh/sessions" / ("-" + str(copia.resolve()).replace("/", "-") + "--")) + "))"] if estado == ".dsh" else []),
+        f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
+    ]) + "\n"
 
 
 def chave_deepseek() -> str | None:
@@ -224,37 +271,40 @@ def chave_deepseek() -> str | None:
     return None
 
 
-def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None, cego: bool = False) -> str:
+def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
+    esquema_na_copia = copia / ".revisor" / "esquema.json"  # o checkout é ilegível sob o sandbox
+    esquema_na_copia.write_text(esquema, encoding="utf-8")
+    # O macOS não aninha Seatbelt (`sandbox_apply: Operation not permitted`): quem confina é o nosso perfil.
     comandos = {
-        "deepseek": [DSH, "--profile", "headless", "--permission-mode", "workspace-write", "--approval-policy", "never", "-"],
-        "codex": [CODEX, "exec", "-s", "workspace-write", "--ephemeral", "-C", str(copia),
-                  "--output-schema", str(SCHEMA), "-o", str(saida), "-"],
+        "deepseek": [DSH, "--profile", "headless", "--permission-mode", "danger-full-access", "--approval-policy", "never", "-"],
+        "codex": [CODEX, "exec", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral",
+                  "-C", str(copia), "--output-schema", str(esquema_na_copia), "-o", str(saida), "-"],
         "opus": ["claude", "-p", "--model", "opus", "--output-format", "json",
                  "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
     }
-    if cego and revisor == "codex":  # a cópia às cegas não tem `.git` de propósito: sem isso o codex recusa rodar
-        comandos["codex"].insert(2, "--skip-git-repo-check")
-    # Escrita só dentro da cópia descartável (apagada depois): o tmp dos testes mora nela.
     tmp = copia / ".revisor" / "tmp"
     tmp.mkdir(exist_ok=True)
-    # Cinto e suspensório: o teto impede o git de subir da cópia (sem `.git`) até um repositório de fora.
-    env = {**os.environ, "TMPDIR": str(tmp), "GIT_CEILING_DIRECTORIES": str(copia.parent)}
     chave = None
     if revisor == "deepseek":  # a chave vai só ao `dsh`: nunca ao codex nem ao opus
         if not (chave := chave_deepseek()):
             raise Indisponivel("deepseek: sem DEEPSEEK_API_KEY no ambiente nem em refs: de ~/.dsh/.credentials.yaml")
-        env["DEEPSEEK_API_KEY"] = chave
-    else:
-        env.pop("DEEPSEEK_API_KEY", None)
+    comando = comandos[revisor]
+    if revisor in ESTADO:
+        if not Path(SANDBOX).exists():
+            raise Indisponivel(f"{revisor}: sem {SANDBOX}, o revisor externo não roda sem leitura restrita")
+        perfil = copia / ".revisor" / "perfil.sb"
+        perfil.write_text(perfil_sandbox(copia, ESTADO[revisor]), encoding="utf-8")
+        comando = [SANDBOX, "-f", str(perfil), *comando]
     try:
-        proc = run(comandos[revisor], cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=env)
+        proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=ambiente_minimo(tmp, chave))
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
         detalhe = (proc.stderr or proc.stdout).strip()
-        detalhe = (detalhe.replace(chave, "***") if chave else detalhe)[:400]  # apaga antes de cortar
+        detalhe = (detalhe.replace(chave, "***") if chave else detalhe).splitlines()  # apaga antes de cortar
+        detalhe = "\n".join(detalhe[-LINHAS_DO_ERRO:])[-2000:]
         raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {detalhe}")
     if revisor == "codex":
         return saida.read_text(encoding="utf-8") if saida.exists() else proc.stdout
@@ -271,8 +321,9 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
 
 def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> str:
     texto = (f"{ordem}\n## Este PR\n\n- `pr`: {pr}\n- `arvore`: {arvore}\n- `revisor`: {revisor}\n\n"
-             "Você está numa cópia descartável do checkout no head do PR. Rode o que precisar (o tmp é "
-             "`.revisor/tmp`), mas não corrija nada: nenhum arquivo do repositório muda. A spec "
+             "Você está numa cópia descartável da árvore do head do PR, sem `.git`. Rode o que precisar "
+             f"(o tmp é `.revisor/tmp`; Python com as dependências: `PYTHONPATH=. {checkouts()[0] / '.venv/bin/python'}`), "
+             "mas não corrija nada: nenhum arquivo do repositório muda. A spec "
              "está em `.revisor/spec.md`, o diff contra a base em `.revisor/diff.patch`, esta ordem "
              "em `.revisor/ordem.md`. Responda só o objeto JSON.\n")
     if erro:
@@ -280,14 +331,13 @@ def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> st
     return texto
 
 
-def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas: dict | None = None,
-            cego: bool = False) -> dict:
+def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas: dict | None = None) -> dict:
     """Chama e valida; uma nova tentativa com o erro anexado. Inválida duas vezes: ValueError."""
     erro = ""
     for _ in range(2):
         if medidas is not None:
             medidas["revisor"] = revisor
-        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro), medidas, cego)
+        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro), medidas)
         try:
             dado = extrair_json(resposta)
             problemas = validar(dado, pr=pr, arvore=arvore)
@@ -327,7 +377,7 @@ def cmd_rodar(args) -> int:
         reserva = escolher(config["reserva"], executor)[0]
         print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
         try:
-            return revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego)
+            return revisar(revisor, copia, ordem, args.pr, arvore, medidas)
         except Indisponivel as exc:
             if cego or reserva == revisor:  # às cegas o candidato é medido sozinho: sem reserva
                 raise
@@ -335,13 +385,13 @@ def cmd_rodar(args) -> int:
             return revisar(reserva, copia, ordem, args.pr, arvore, medidas)
 
     try:
-        dado = na_copia(ROOT, head, tudo, cego)
+        dado = na_copia(ROOT, head, tudo)
     except Indisponivel as exc:
         print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
         if cego:  # só o .meta.json, nunca um JSON de veredito: o teste conta a indisponibilidade
             nome = medidas.get("revisor") or args.revisor or config["revisor"]
             Path(saida).mkdir(parents=True, exist_ok=True)
-            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc).splitlines()[0][:200]}
+            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc)}
             (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
                 json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return 2
@@ -352,7 +402,7 @@ def cmd_rodar(args) -> int:
         dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}
     pasta = Path(saida) if saida else SAIDA
     pasta.mkdir(parents=True, exist_ok=True)
-    arquivo = pasta / (f"{args.pr}-{arvore[:12]}-{medidas['revisor']}.json" if saida else f"{args.pr}-{arvore[:12]}.json")
+    arquivo = pasta / f"{args.pr}-{arvore[:12]}-{medidas['revisor']}.json"  # dois revisores em paralelo não se sobrescrevem
     arquivo.write_text(json.dumps(dado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if saida:
         meta = {"pr": args.pr, "revisor": medidas["revisor"], "segundos": round(time.monotonic() - inicio, 1),
