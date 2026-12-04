@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commitments import aceite_alteravel  # noqa: E402
-from check_frentes import FRENTES_DIR, ROOT, Frente, cabecalho, caminho_pendente, normalizar_caminho  # noqa: E402
+from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
 
 TETO_PADRAO = 600
 BLOCO_FIXO = (
@@ -98,8 +98,11 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         if not valor:
             raise BriefError(f"{frente_id} não tem a seção '{nome}'")
     notas = notas_da_tarefa(corpo.get("Notas por tarefa", ""), n) or "(sem notas para esta tarefa)"
-    aceite = dado.get("aceite") or []
-    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (), tuple(normalizar_caminho(c) for c in aceite))
+    try:
+        aceite = aceite_da_ficha(dado)
+    except ValueError as exc:
+        raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
+    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (), aceite)
     partes = [
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",

@@ -412,7 +412,7 @@ def test_o_script_roda_o_pendente_pelo_caminho_explicito(tmp_path: Path, teste: 
     achados, resultado = revisor.achados_do_pendente(tmp_path, ["t/pendente_test_x.py"])
     assert resultado == f"t/pendente_test_x.py: saída {saida}"
     assert [a["gravidade"] for a in achados] == ([] if saida == 1 else ["importante"])
-    assert saida == 1 or "passa sem implementação" in achados[0]["cenario"] and "saída 0" in achados[0]["cenario"]
+    assert saida == 1 or ("1 passed" in achados[0]["cenario"] and "saída 0" in achados[0]["cenario"])
 
 
 def test_nada_coletado_saida_5_ou_arquivo_ausente_e_achado(tmp_path: Path):
@@ -430,3 +430,39 @@ def test_achado_do_pendente_entra_primeiro_e_reprova_o_veredito(tmp_path: Path):
     assert "pendente_test_z.py: saída 0" in dado["aceite_rodado"]["resultado"]
     assert revisor.validar(dado, pr=3990, arvore=ARVORE) == []
     assert revisor.com_pendente(aprova, tmp_path, []) == aprova  # PR que não é de aceite: nada muda
+
+
+def test_so_falha_do_proprio_pendente_prova_que_o_aceite_falha_antes(tmp_path: Path):
+    def falso(codigo, saida):
+        return lambda cmd, **kw: subprocess.CompletedProcess(cmd, codigo, saida, "")
+
+    amostras = [  # (código, saída, esperado: acha defeito?)
+        (1, "FAILED t/pendente_test_x.py::test_x - assert False", False),
+        (2, "ERROR collecting t/pendente_test_x.py", False),
+        (1, "django.core.exceptions.ImproperlyConfigured: settings", True),  # setup morreu e saiu 1
+        (1, "FAILED t/outro.py::test_y - assert False", True),  # falhou outro arquivo
+        (2, "ERROR collecting t/outro.py", True),
+        (0, "1 passed", True), (5, "no tests ran", True), (4, "ImportError while loading conftest", True),
+    ]
+    for codigo, saida, defeito in amostras:
+        achados, _ = revisor.achados_do_pendente(tmp_path, ["t/pendente_test_x.py"], falso(codigo, saida))
+        assert bool(achados) is defeito, (codigo, saida)
+        assert not defeito or "não deu para provar que o aceite falha antes" in achados[0]["cenario"]
+
+
+def test_pendente_que_nao_importa_conta_como_falha_e_conftest_quebrado_nao(tmp_path: Path):
+    (tmp_path / "pendente_test_i.py").write_text("import modulo_que_ainda_nao_existe_xyz\n")
+    assert revisor.achados_do_pendente(tmp_path, ["pendente_test_i.py"])[0] == []  # ERROR collecting dele
+    (tmp_path / "conftest.py").write_text("raise RuntimeError('setup')\n")
+    assert len(revisor.achados_do_pendente(tmp_path, ["pendente_test_i.py"])[0]) == 1  # o ambiente quebrou
+
+
+def test_com_spec_a_frente_ainda_sai_do_corpo_e_os_pendentes_rodam(rodada, monkeypatch):
+    base, spec, vistas, arvore = rodada
+    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo: ["t/pendente_test_x.py"])
+    monkeypatch.setattr(revisor, "achados_do_pendente", lambda copia, pendentes, rodar=None: (
+        [{"arquivo": pendentes[0], "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
+          "cenario": "passa sem implementação"}], "t/pendente_test_x.py: saída 0"))
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1  # REPROVA mesmo com --spec
+    achados = json.loads(next((base / "padrao").glob("*.json")).read_text())["achados"]
+    assert achados[0]["arquivo"] == "t/pendente_test_x.py"

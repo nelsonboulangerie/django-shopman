@@ -87,3 +87,10 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     texto = brief.montar("DEV-2026-170", 2, root)  # o aceite a/test_x.py casa o a/test_*.py do pode_tocar
     assert "pode alterá-lo, sem afrouxar o que ele prova" in texto
     assert "git mv" not in texto.split("## Regras")[1]
+
+
+def test_aceite_que_nao_e_lista_e_recusado_em_um_lugar_so(root: Path):
+    ficha = {**HEAD, "aceite": "tests/a.py"}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    with pytest.raises(brief.BriefError, match="'aceite' tem de ser lista de caminhos"):
+        brief.montar("DEV-2026-170", 2, root)

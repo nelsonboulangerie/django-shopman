@@ -37,7 +37,7 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 from check_commitments import COMMITMENT_LINE_RE, IMPLANTACAO, REF_RE, TASK_LINE_RE, isencao  # noqa: E402
-from check_frentes import cabecalho, caminho_pendente, normalizar_caminho  # noqa: E402
+from check_frentes import aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -168,25 +168,44 @@ def pendentes_do_pr(copia: Path, corpo: str) -> list[str]:
         if arquivo.exists():
             dado = cabecalho(arquivo.read_text(encoding="utf-8"))
             if any(t.get("n") == int(tarefa.group("n")) and t.get("papel") == "aceite" for t in dado.get("tarefas", [])):
-                return [caminho_pendente(normalizar_caminho(a)) for a in dado.get("aceite") or []]
+                try:
+                    return [caminho_pendente(a) for a in aceite_da_ficha(dado)]
+                except ValueError:
+                    return []
     return []
 
 
+def python_do_projeto(copia: Path) -> Path | None:
+    """O interpretador do `make test`: a `.venv` da cópia ou, na worktree, a da raiz do repositório."""
+    comum = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT).stdout.strip()
+    for raiz in (copia, ROOT, Path(comum).parent if comum else ROOT):
+        if (raiz / ".venv/bin/python").exists():
+            return raiz / ".venv/bin/python"
+    return None
+
+
 def achados_do_pendente(copia: Path, pendentes: list[str], rodar=run) -> tuple[list[dict], str]:
-    """Roda cada pendente pelo caminho explícito (`pytest <pendente>`): o aceite tem de falhar
-    antes da implementação, saída 1 (ou 2, interrompido). Saída 0 (passa sem implementação) ou 5
-    (nada coletado) vira achado `importante`; é o script que mede, não o modelo."""
+    """Roda cada pendente pelo caminho explícito, no ambiente do `make test` (a `.venv` da raiz com
+    a cópia e os pacotes no `PYTHONPATH`). Só duas saídas provam que o aceite falha antes: 1 com
+    uma linha `FAILED <pendente>::` ou 2 com `ERROR collecting <pendente>`. Qualquer outra (0, 5,
+    erro de conftest ou de setup) vira achado `importante`; é o script que mede, não o modelo."""
+    python = python_do_projeto(copia)
+    caminhos = [str(copia)] + [str(p) for p in sorted((copia / "packages").glob("*")) if p.is_dir()]
     achados, resultados = [], []
     for caminho in pendentes:
-        proc = rodar([sys.executable, "-m", "pytest", caminho, "-q", "-p", "no:cacheprovider"], cwd=copia,
-                     env={**os.environ, "PYTHONPATH": str(copia)}, timeout=LIMITE_SEGUNDOS)
+        if python is None:
+            proc = subprocess.CompletedProcess([], 127, "", "sem .venv/bin/python na cópia nem na raiz")
+        else:
+            proc = rodar([str(python), "-m", "pytest", caminho, "-q", "-p", "no:cacheprovider"], cwd=copia,
+                         env={**os.environ, "PYTHONPATH": ":".join(caminhos)}, timeout=LIMITE_SEGUNDOS)
+        saida = proc.stdout + proc.stderr
         resultados.append(f"{caminho}: saída {proc.returncode}")
-        if proc.returncode not in (1, 2):
-            motivo = "passa sem implementação" if proc.returncode == 0 else "não coletou nenhum teste ou não rodou"
-            cauda = (proc.stdout + proc.stderr).strip()[-600:]
+        prova = {1: rf"^FAILED {re.escape(caminho)}::", 2: rf"ERROR collecting {re.escape(caminho)}"}.get(proc.returncode)
+        if not (prova and re.search(prova, saida, re.MULTILINE)):
             achados.append({"arquivo": caminho, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
-                            "cenario": f"o aceite pendente {motivo} (pytest {caminho}, saída {proc.returncode}, "
-                                       f"esperado 1 ou 2): {cauda}"})
+                            "cenario": f"não deu para provar que o aceite falha antes (pytest {caminho}, saída "
+                                       f"{proc.returncode}; esperado 1 com FAILED {caminho}:: ou 2 com ERROR "
+                                       f"collecting {caminho}): {saida.strip()[-600:]}"})
     return achados, "; ".join(resultados)
 
 
@@ -367,7 +386,7 @@ def cmd_rodar(args) -> int:
             raise SystemExit(f"✗ {exc}") from exc
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
-        pendentes = [] if args.spec else pendentes_do_pr(copia, info["body"] or "")
+        pendentes = pendentes_do_pr(copia, info["body"] or "")
         revisor, aviso = escolher(args.revisor or config["revisor"], executor)
         reserva = escolher(config["reserva"], executor)[0]
         print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)

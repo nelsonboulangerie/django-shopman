@@ -668,7 +668,7 @@ def test_t5_o_pendente_mora_ao_lado_do_final():
     assert guard.caminho_pendente("test_x.py") == "pendente_test_x.py"
 
 
-def _t5(papel="execucao", tipo="frente", entrega=(True, FINAL), pode=None, com_entrega=True) -> list[str]:
+def _t5(papel="execucao", tipo="frente", entrega=(True, FINAL, False), pode=None, com_entrega=True) -> list[str]:
     frente = guard.Frente(
         ID, tipo, "ABERTA",
         ({"n": 2, "papel": papel, "modelo": "sonnet", "pode_tocar": pode or ["a/**", "tests/**"]},),
@@ -682,14 +682,15 @@ def _t5(papel="execucao", tipo="frente", entrega=(True, FINAL), pode=None, com_e
 
 def test_t5_execucao_so_entrega_por_renomeio_sem_mudar_um_byte():
     assert _t5() == []  # R100 pendente -> final
-    for situacao in ((True, None), (True, "tests/outro.py")):  # intocado, M, D+A ou R < 100 (o git não a dá como R100)
-        assert _t5(entrega=situacao) == [ERRO_T5]
-    assert _t5(entrega=(False, None)) == []  # o pendente nem existe na base: não há o que entregar
-    assert _t5(com_entrega=False) == [] and _t5(papel="aceite", entrega=(True, None)) == []
+    assert _t5(entrega=(True, None, True)) == [ERRO_T5]  # M, D, A ou R < 100 (o git não a dá como R100)
+    assert _t5(entrega=(True, "tests/outro.py", True)) == [ERRO_T5]  # R100 para outro lugar
+    assert _t5(entrega=(True, None, False)) == []  # intocado: outra tarefa o entrega (item 8)
+    assert _t5(entrega=(False, None, False)) == []  # o pendente nem existe na base: não há o que entregar
+    assert _t5(com_entrega=False) == [] and _t5(papel="aceite", entrega=(True, None, True)) == []
 
 
 def test_t5_o_par_r100_conta_no_pode_tocar_e_nao_soma_linhas():
-    def t3(pode, entrega=(True, FINAL), papel="execucao", added=None):
+    def t3(pode, entrega=(True, FINAL, False), papel="execucao", added=None):
         frente = guard.Frente(ID, "frente", "ABERTA", ({"n": 2, "papel": papel, "modelo": "s", "pode_tocar": pode,
                                                          "teto_linhas": 10},), (FINAL,))
         return guard.check_pr_body(f"Compromisso: {ID}\nTarefa: 2\n", [_entry(_row(id=ID))], created=T2_DAY,
@@ -697,16 +698,16 @@ def test_t5_o_par_r100_conta_no_pode_tocar_e_nao_soma_linhas():
                                    added=added or {"a/x.py": 5, FINAL: 80, PEND: 0})
 
     assert t3(["a/**", FINAL]) == []  # só o nome final listado; as 80 linhas do renomeio não contam
-    sem_r100 = t3(["a/**", FINAL], entrega=(True, None))  # não é R100: o pendente fica fora e as linhas contam
+    sem_r100 = t3(["a/**", FINAL], entrega=(True, None, True))  # não é R100: o pendente fica fora e as linhas contam
     assert f"T3: {PEND} fora do pode_tocar da tarefa 2 de {ID}" in sem_r100 and any("85 linhas" in e for e in sem_r100)
-    assert t3(["a/**", PEND], papel="aceite", entrega=(False, None), added={"a/x.py": 5, PEND: 3}) == [
+    assert t3(["a/**", PEND], papel="aceite", entrega=(False, None, False), added={"a/x.py": 5, PEND: 3}) == [
         f"T3: {FINAL} fora do pode_tocar da tarefa 2 de {ID}"]  # na tarefa de aceite o pode_tocar lista o pendente
 
 
 def test_t5_reparo_com_aceite_no_pode_tocar_pode_alterar():
-    assert _t5(tipo="reparo", entrega=(True, None)) == []
-    assert ERRO_T5 in _t5(tipo="reparo", entrega=(True, None), pode=["a/**"])  # aceite fora do pode_tocar
-    assert _t5(tipo="frente", entrega=(True, None)) == [ERRO_T5]  # a exceção é só do reparo
+    assert _t5(tipo="reparo", entrega=(True, None, True)) == []
+    assert ERRO_T5 in _t5(tipo="reparo", entrega=(True, None, True), pode=["a/**"])  # aceite fora do pode_tocar
+    assert _t5(tipo="frente", entrega=(True, None, True)) == [ERRO_T5]  # a exceção é só do reparo
 
 
 def _git(tmp_path: Path, *args: str) -> str:
@@ -719,7 +720,7 @@ def test_t5_o_git_responde_r100_e_so_r100_vale(tmp_path: Path):
     _git(tmp_path, "config", "user.name", "t")
     (tmp_path / "tests").mkdir()
     corpo = "".join(f"def test_{i}():\n    assert {i}\n" for i in range(30))
-    for nome in ("a", "b", "c", "d"):
+    for nome in ("a", "b", "c", "d", "e"):
         (tmp_path / f"tests/pendente_test_{nome}.py").write_text(corpo)
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "base")
@@ -729,14 +730,17 @@ def test_t5_o_git_responde_r100_e_so_r100_vale(tmp_path: Path):
     (tmp_path / "tests/test_b.py").write_text(corpo.replace("assert 3", "assert 4"))  # um byte a mais: R < 100
     (tmp_path / "tests/pendente_test_c.py").write_text(corpo + "# x\n")  # M, sem renomear
     _git(tmp_path, "add", "-A")
+    (tmp_path / "tests/pendente_test_e.py").unlink()  # e: apagado sem entregar
+    _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "entrega")  # d: intocado
-    frentes = [guard.Frente(ID, "frente", "ABERTA", (), tuple(f"tests/test_{n}.py" for n in "abcdn"))]
+    frentes = [guard.Frente(ID, "frente", "ABERTA", (), tuple(f"tests/test_{n}.py" for n in "abcden"))]
     assert guard.pr_entrega(tmp_path, base, frentes) == {
-        "tests/pendente_test_a.py": (True, "tests/test_a.py"),
-        "tests/pendente_test_b.py": (True, None),
-        "tests/pendente_test_c.py": (True, None),
-        "tests/pendente_test_d.py": (True, None),
-        "tests/pendente_test_n.py": (False, None),
+        "tests/pendente_test_a.py": (True, "tests/test_a.py", False),
+        "tests/pendente_test_b.py": (True, None, True),
+        "tests/pendente_test_c.py": (True, None, True),
+        "tests/pendente_test_d.py": (True, None, False),
+        "tests/pendente_test_e.py": (True, None, True),
+        "tests/pendente_test_n.py": (False, None, False),
     }
 
 
@@ -761,6 +765,24 @@ def test_t5_abertura_so_pergunta_se_o_pendente_existe_no_main(tmp_path: Path):
 
     assert _abertura(tmp_path, (PEND,), (FINAL,), "base1", run) == [
         f"T5: frente {ID} abre sem o aceite pendente {PEND} no main"]
+
+
+def test_t5_a_abertura_busca_o_main_so_se_falta(tmp_path: Path):
+    def run(presente, rasa):
+        chamadas = []
+
+        def _run(cmd, **kwargs):
+            chamadas.append(cmd)
+            codigo = 1 if cmd[1] == "cat-file" and not presente else 0
+            return subprocess.CompletedProcess(cmd, codigo, stdout="true" if rasa else "false", stderr="")
+        return _run, chamadas
+
+    for presente, rasa, busca in ((True, False, None),
+                                  (False, True, ["git", "fetch", "--no-tags", "--depth=1", "origin", "main"]),
+                                  (False, False, ["git", "fetch", "--no-tags", "origin", "main"])):
+        _run, chamadas = run(presente, rasa)
+        assert guard.garantir_ref(tmp_path, run=_run) == "origin/main"
+        assert [c for c in chamadas if c[1] == "fetch"] == ([busca] if busca else [])
 
 
 def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():

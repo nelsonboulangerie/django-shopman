@@ -166,3 +166,19 @@ def test_painel_mostra_chefe_contagens_e_prs(tmp_path: Path):
 
 def test_o_repositorio_passa():
     assert guard.checar(ROOT) == []
+
+
+def test_frente_fechada_tem_o_aceite_final_e_nenhum_pendente_sobrando(tmp_path: Path):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", estado="FECHADA", aceite=["t/test_a.py"])
+    frentes, _ = guard.carregar_frentes(root)
+    assert guard.checar_entrega(frentes, root) == ["T5: frente DEV-2026-170 FECHADA sem o aceite final t/test_a.py"]
+    (root / "t").mkdir()
+    (root / "t/test_a.py").write_text("x\n")
+    assert guard.checar_entrega(frentes, root) == []
+    (root / "t/pendente_test_a.py").write_text("x\n")
+    assert guard.checar_entrega(frentes, root) == [
+        "T5: frente DEV-2026-170 FECHADA com o pendente t/pendente_test_a.py sobrando"]
+    assert "pendente_test_a.py sobrando" in " ".join(guard.checar(root))  # o gate de frentes cobra
+    _frente(root, "DEV-2026-170", estado="ABERTA", aceite=["t/test_a.py"])  # ABERTA ainda não entregou
+    assert guard.checar_entrega(guard.carregar_frentes(root)[0], root) == []
