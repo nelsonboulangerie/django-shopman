@@ -78,7 +78,7 @@ def test_frente_ou_tarefa_inexistente_da_codigo_2(root: Path, capsys):
 def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     assert "só remove a marca de falha estrita" in brief.montar("DEV-2026-170", 2, root)
     assert "nasce marcado como falha estrita" in brief.montar("DEV-2026-170", 1, root)
-    reparo = {**HEAD, "tipo": "reparo", "aceite": ["a/test_x.py"]}
+    reparo = {**HEAD, "tipo": "reparo", "aceite": ["./a/test_x.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(reparo)}\n---\n{CORPO}", encoding="utf-8")
     texto = brief.montar("DEV-2026-170", 2, root)  # o aceite a/test_x.py casa o a/test_*.py do pode_tocar
     assert "pode alterá-lo, sem afrouxar o que ele prova" in texto

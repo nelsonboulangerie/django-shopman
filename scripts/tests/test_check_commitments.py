@@ -655,118 +655,124 @@ def test_t2_a_ci_passa_a_base_do_pr():
     assert "PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}" in workflow
 
 
-# ── T5: o aceite só perde a marca de falha estrita (DEV-2026-165, I5) ───
+# ── T5: o head é a base com a marca tirada (DEV-2026-165, I5) ───
 
-PY_MARCADO = ['@pytest.mark.xfail(strict=True, reason="DEV-2026-170")']
-
-
-@pytest.mark.parametrize(
-    ("removidas", "acrescentadas"),
-    [
-        (PY_MARCADO, []),  # pytest: o decorador some
-        (['@pytest.mark.xfail(', '    strict=True,', '    reason="DEV-2026-170",', ')'], []),
-        (['    it.fails("aplica o cupom", async () => {'], ['    it("aplica o cupom", async () => {']),  # vitest
-        (['test.fails("x", () => {'], ['test("x", () => {']),
-        (["  test.fail();"], []),  # Playwright
-        ([], []),
-        ([PY_MARCADO[0] + "  # noqa: E501"], []),  # a marca com comentário no fim
-        (["  test.fail(); // DEV-2026-170"], []),
-    ],
-)
-def test_t5_so_remover_a_marca_passa(removidas, acrescentadas):
-    assert guard.so_remove_a_marca(removidas, acrescentadas)
+ID = "DEV-2026-170"
+XF = f'@pytest.mark.xfail(strict=True, reason="{ID}")'
+PY = f'import pytest\n\n\n{XF}\ndef test_a():\n    """doc"""\n    assert 1\n'
+PY_LIMPO = 'import pytest\n\n\ndef test_a():\n    """doc"""\n    assert 1\n'
+TS = f'import {{ it }} from "vitest"\n\n  it.fails("{ID} cupom", () => {{\n    expect(1).toBe(1)\n  }})\n'
+TS_LIMPO = TS.replace("it.fails(", "it(")
+PW = "test('x', async () => {\n  test.fail();\n  await go()\n})\n"
+PW_LIMPO = PW.replace("  test.fail();\n", "")
+ERRO_T5 = "T5: o PR de execução só remove a marca de falha estrita do aceite tests/test_a.py"
 
 
-@pytest.mark.parametrize(
-    ("removidas", "acrescentadas"),
-    [
-        ([*PY_MARCADO, "    assert x == 1"], ["    assert x == 2"]),  # mexeu no corpo
-        (["    assert x == 1"], ["    assert x == 1", "    pass"]),  # sem marca removida
-        (PY_MARCADO, ["    assert True"]),  # tirou a marca e acrescentou
-        (['it.fails("a", () => {'], ['it("b", () => {']),
-        (["  test.fail();", ""], []),  # linha em branco junto
-        ([], ["nova"]),
-        (["    if False:", PY_MARCADO[0], "        assert 1"], ["    if False:", "    assert 1"]),  # dedent
-        ([PY_MARCADO[0], "    assert 1"], ["assert 1"]),
-        ([PY_MARCADO[0], "    assert pin not in corpo"], ["    assert pin not in corpo"]),  # linha movida
-    ],
-)
-def test_t5_qualquer_outra_mudanca_reprova(removidas, acrescentadas):
-    assert not guard.so_remove_a_marca(removidas, acrescentadas)
+def _saiu(base: str, head: str, path: str) -> bool:
+    return guard.so_a_marca_saiu(base, head, ID, path)
 
 
-def _t5(papel: str = "execucao", tipo: str = "frente", diff=(PY_MARCADO, []), pode=None) -> list[str]:
+def test_t5_so_tirar_a_marca_passa_nos_tres_formatos():
+    assert _saiu(PY, PY_LIMPO, "t.py") and _saiu(TS, TS_LIMPO, "t.spec.ts") and _saiu(PW, PW_LIMPO, "t.spec.js")
+    assert _saiu(PY.replace(XF, XF + "  # noqa: E501"), PY_LIMPO, "t.py")  # comentário no fim: o ast não vê
+    assert _saiu(PY.replace(XF, XF.replace("(", "(\n    ").replace(")", ",\n)")), PY_LIMPO, "t.py")
+
+
+def test_t5_qualquer_outra_mudanca_reprova():
+    assert not _saiu(PY, PY_LIMPO.replace("assert 1", "assert 2"), "t.py")  # corpo
+    assert not _saiu(PY, PY_LIMPO.replace('"""doc"""', '"""outra"""'), "t.py")  # docstring inclusa
+    assert not _saiu(PY, PY, "t.py") and not _saiu(PY_LIMPO, PY_LIMPO, "t.py")  # sem marca para tirar
+    assert not _saiu(PY, PY_LIMPO.replace("assert 1", "if False:\n        assert 1"), "t.py")
+    assert not _saiu(TS, TS_LIMPO.replace("toBe(1)", "toBe(2)"), "t.spec.ts")
+    assert not _saiu(TS, TS_LIMPO + "// extra\n", "t.spec.ts")
+    assert not _saiu(PW, PW_LIMPO.replace("await", "// await"), "t.spec.ts")
+    assert not _saiu(PY, "def test_a(:\n", "t.py")  # head que não compila
+
+
+def test_t5_so_e_marca_o_que_o_desenho_diz():
+    assert guard.aceite_marcado(PY, ID, "t.py") and guard.aceite_marcado(TS, ID, "t.ts")
+    assert guard.aceite_marcado(PW, ID, "t.mjs")
+    for fora in (
+        XF.replace("strict=True, ", "False, strict=True, "),  # condição posicional
+        XF.replace("strict=True", "strict=True, run=False"),
+        XF.replace("strict=True", "strict=True, raises=ValueError"),
+        XF.replace("strict=True", "strict=False"),
+        XF.replace(ID, "DEV-2026-171"),
+        XF.replace("strict=True, ", ""),
+        XF + "\n@pytest.mark.skip",
+        XF.replace("xfail", "skip"),
+    ):
+        assert not guard.aceite_marcado(f"import pytest\n{fora}\ndef test_a(): ...\n", ID, "t.py"), fora
+    assert not guard.aceite_marcado(f"{XF}\ndef helper(): ...\n", ID, "t.py")  # só função test*
+    assert not guard.aceite_marcado(f'def test_a():\n    """{XF}"""\n', ID, "t.py")  # docstring
+    assert not guard.aceite_marcado(f"# {XF}\ndef test_a(): ...\n", ID, "t.py")
+    assert guard.aceite_marcado(f"class T:\n    {XF}\n    def test_a(self): ...\n", ID, "t.py")
+    for fora in (f'it("a") // TODO({ID}): it.fails(', f'// it.fails("{ID}"', 'it.fails("DEV-2026-171", f)',
+                 f"/*\ntest.fail();x\n{ID}*/", "x; test.fail();", "test.fail(); // x", XF):
+        assert not guard.aceite_marcado(fora + "\n", ID, "t.ts"), fora
+    assert not guard.aceite_marcado(TS, ID, "t.txt")  # outra extensão nunca tem marca
+
+
+def _t5(papel="execucao", tipo="frente", base=PY, head=PY_LIMPO, pode=None, textos=True) -> list[str]:
     frente = guard.Frente(
-        "DEV-2026-170", tipo, "ABERTA",
+        ID, tipo, "ABERTA",
         ({"n": 2, "papel": papel, "modelo": "sonnet", "pode_tocar": pode or ["a/**", "tests/**"]},),
         ("tests/test_a.py",),
     )
     return guard.check_pr_body(
-        "Compromisso: DEV-2026-170\nTarefa: 2\n", [_entry(_row(id="DEV-2026-170"))], created=T2_DAY,
-        files=["a/x.py", "tests/test_a.py"], frentes=[frente], diffs={"tests/test_a.py": diff},
+        f"Compromisso: {ID}\nTarefa: 2\n", [_entry(_row(id=ID))], created=T2_DAY,
+        files=["a/x.py", "tests/test_a.py"], frentes=[frente],
+        textos={"tests/test_a.py": (base, head)} if textos else None,
     )
 
 
-CORPO_ALTERADO = (["    assert 1"], ["    assert 2"])
-
-
-def test_t5_execucao_que_altera_o_corpo_do_aceite_reprova_e_a_que_so_remove_a_marca_passa():
+def test_t5_execucao_so_remove_a_marca_e_reparo_com_aceite_no_pode_tocar_altera():
     assert _t5() == []
-    assert _t5(diff=CORPO_ALTERADO) == [
-        "T5: o PR de execução só remove a marca de falha estrita do aceite tests/test_a.py"
-    ]
-    assert _t5(diff=([*PY_MARCADO, "    assert 1"], ["    assert 2"])) != []
+    alterado = PY_LIMPO.replace("assert 1", "assert 2")
+    assert _t5(head=alterado) == [ERRO_T5]
+    assert _t5(tipo="reparo", head=alterado) == []
+    assert ERRO_T5 in _t5(tipo="reparo", head=alterado, pode=["a/**"])  # aceite fora do pode_tocar
+    assert _t5(papel="aceite", head=alterado) == [] and _t5(head=alterado, textos=False) == []
+    assert _t5(base=None, head=PY_LIMPO) == [ERRO_T5] and _t5(head=None) == [ERRO_T5]  # não é texto
 
 
-def test_t5_reparo_com_aceite_no_pode_tocar_pode_alterar_e_o_resto_nao():
-    assert _t5(tipo="reparo", diff=CORPO_ALTERADO) == []
-    fora = _t5(tipo="reparo", diff=CORPO_ALTERADO, pode=["a/**"])  # aceite fora do pode_tocar
-    assert "T5: o PR de execução só remove a marca de falha estrita do aceite tests/test_a.py" in fora
-    assert _t5(tipo="frente", diff=CORPO_ALTERADO) != []  # a exceção é só do reparo
+def test_t5_textos_vem_da_base_e_do_head_e_binario_nao_e_texto(tmp_path: Path):
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
 
-
-def test_t5_so_a_execucao_e_conferida_e_sem_diff_nao_ha_o_que_conferir():
-    assert _t5(papel="aceite", diff=CORPO_ALTERADO) == []
-    frente = guard.Frente("DEV-2026-170", "frente", "ABERTA",
-                          ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["tests/**"]},), ("tests/test_a.py",))
-    assert guard.check_aceite(frente, frente.tarefas[0], ["tests/test_a.py"], None) == []
+    git("init", "-q")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    (tmp_path / "t.py").write_text(PY)
+    (tmp_path / "b.ts").write_bytes(b"\xff\xfe\0 it.fails(\n")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").strip()
+    (tmp_path / "t.py").write_text(PY_LIMPO)
+    git("commit", "-qam", "tira a marca")
+    assert guard.pr_textos(tmp_path, base, ["t.py", "b.ts", "novo.py"]) == {
+        "t.py": (PY, PY_LIMPO), "b.ts": (None, None), "novo.py": (None, None)}
 
 
 def _frente_aceite(tmp_path: Path, texto: str | None, nome: str = "t.py") -> guard.Frente:
     if texto is not None:
         (tmp_path / nome).write_text(texto)
-    return guard.Frente("DEV-2026-170", "frente", "ABERTA", (), (nome,))
+    return guard.Frente(ID, "frente", "ABERTA", (), (nome,))
 
 
-def test_t5_frente_aberta_sem_aceite_marcado_no_main_reprova_e_com_marca_passa(tmp_path: Path):
-    erro = ["T5: frente DEV-2026-170 abre sem aceite marcado como falha estrita no main"]
+def test_t5_abertura_exige_marca_no_main_e_le_da_base_do_pr(tmp_path: Path):
+    erro = [f"T5: frente {ID} abre sem aceite marcado como falha estrita no main"]
     assert guard.check_abertura([_frente_aceite(tmp_path, None)], tmp_path) == erro  # não existe
-    assert guard.check_abertura([_frente_aceite(tmp_path, "def test_a(): ...\n")], tmp_path) == erro
-    nao_estrita = '@pytest.mark.xfail(reason="DEV-2026-170")\ndef test_a(): ...\n'
-    assert guard.check_abertura([_frente_aceite(tmp_path, nao_estrita)], tmp_path) == erro
-    outro_id = '@pytest.mark.xfail(strict=True, reason="DEV-2026-171")\ndef test_a(): ...\n'
-    assert guard.check_abertura([_frente_aceite(tmp_path, outro_id)], tmp_path) == erro
-    assert guard.check_abertura([guard.Frente("DEV-2026-170", "frente", "ABERTA")], tmp_path) == erro  # sem aceite
-    assert guard.check_abertura([_frente_aceite(tmp_path, "// it.fails DEV-2026-170\n# xfail(strict=True) DEV-2026-170\n", "t.spec.ts")], tmp_path) == erro
-    assert guard.check_abertura([_frente_aceite(tmp_path, "/*\ntest.fail();\nDEV-2026-170\n*/\n", "t.spec.ts")], tmp_path) == erro
-    outra = '@pytest.mark.xfail(strict=True, reason="DEV-2026-169")\n@pytest.mark.parametrize("f", ["DEV-2026-170"])\n'
-    assert guard.check_abertura([_frente_aceite(tmp_path, outra)], tmp_path) == erro  # id fora da marca
-    assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")], tmp_path) == []
-    # a marca depende da extensão: `it.fails` na docstring de um .py não conta, nem xfail num .ts
-    docstring = '"""DEV-2026-170: no vitest vira it.fails."""\n@pytest.mark.xfail(reason="DEV-2026-170")\n'
-    na_docstring = 'def test_a():\n    """@pytest.mark.xfail(strict=True, reason="DEV-2026-170")"""\n'
-    assert guard.check_abertura([_frente_aceite(tmp_path, na_docstring)], tmp_path) == erro  # ast, não texto
-    no_corpo = PY_MARCADO[0].replace("@", "#") + "\ndef test_a(): ...\n"
-    assert guard.check_abertura([_frente_aceite(tmp_path, no_corpo)], tmp_path) == erro
-    fora_de_teste = PY_MARCADO[0] + "\ndef helper(): ...\n"
-    assert guard.check_abertura([_frente_aceite(tmp_path, fora_de_teste)], tmp_path) == erro
-    em_classe = "class TestA:\n    " + PY_MARCADO[0] + "\n    def test_a(self): ...\n"
-    assert guard.check_abertura([_frente_aceite(tmp_path, em_classe)], tmp_path) == []
-    assert guard.check_abertura([_frente_aceite(tmp_path, docstring)], tmp_path) == erro
-    assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\n", "t.spec.ts")], tmp_path) == erro
-    assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170", () => {})\n', "t.txt")], tmp_path) == erro
-    assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170 cupom", () => {})\n', "t.spec.ts")], tmp_path) == []
-    assert guard.check_abertura([_frente_aceite(tmp_path, 'test("DEV-2026-170", async () => {\n  test.fail();\n})\n', "t.spec.ts")], tmp_path) == []
+    assert guard.check_abertura([_frente_aceite(tmp_path, PY_LIMPO)], tmp_path) == erro
+    assert guard.check_abertura([guard.Frente(ID, "frente", "ABERTA")], tmp_path) == erro  # sem aceite
+    assert guard.check_abertura([_frente_aceite(tmp_path, PY)], tmp_path) == []
+    assert guard.check_abertura([_frente_aceite(tmp_path, TS, "t.spec.ts")], tmp_path) == []
+
+    def run(cmd, **kwargs):
+        assert cmd == ["git", "show", "base1:t.py"]
+        return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="")  # não existe na base
+
+    assert guard.check_abertura([_frente_aceite(tmp_path, PY)], tmp_path, "base1", run=run) == erro
 
 
 def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():
@@ -779,44 +785,11 @@ def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():
             return subprocess.CompletedProcess(cmd, 0, stdout=texto, stderr="")
         return _run
 
-    arquivo = ["docs/frentes/DEV-2026-170.md"]
-    frente = guard.Frente("DEV-2026-170", "frente", "ABERTA", (), ("t.py",))
+    arquivo = [f"docs/frentes/{ID}.md"]
+    frente = guard.Frente(ID, "frente", "ABERTA", (), ("t.py",))
     for antes, abre in ((None, True), ("PRONTA", True), ("ABERTA", False)):
         assert bool(guard.frentes_que_abrem(Path("."), "base", arquivo, [frente], run=run(antes))) is abre
     assert guard.frentes_que_abrem(Path("."), "base", ["x.py"], [frente], run=run(None)) == []
-    for fora in (guard.Frente("DEV-2026-170", "reparo", "ABERTA"), guard.Frente("DEV-2026-170", "remocao", "ABERTA"),
-                 guard.Frente("DEV-2026-170", "frente", "PRONTA")):
+    for fora in (guard.Frente(ID, "reparo", "ABERTA"), guard.Frente(ID, "remocao", "ABERTA"),
+                 guard.Frente(ID, "frente", "PRONTA")):
         assert guard.frentes_que_abrem(Path("."), "base", arquivo, [fora], run=run(None)) == []
-
-
-def test_t5_abertura_le_o_aceite_da_base_do_pr_e_nao_do_checkout(tmp_path: Path):
-    def run(cmd, **kwargs):
-        assert cmd == ["git", "show", "base1:t.py"]
-        return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="")  # não existe na base
-
-    frente = _frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")  # só no checkout do PR
-    assert guard.check_abertura([frente], tmp_path, "base1", run=run) != []
-
-
-def test_t5_aceite_binario_para_o_git_falha_fechado(tmp_path: Path):
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
-
-    git("init", "-q")
-    git("config", "user.email", "t@t")
-    git("config", "user.name", "t")
-    (tmp_path / "a.spec.ts").write_bytes(b'it.fails("x", () => { /* \0 */ })\n')
-    (tmp_path / "t.py").write_text(PY_MARCADO[0] + "\ndef test_a():\n    assert 1\n")
-    git("add", "-A")
-    git("commit", "-qm", "base")
-    base = git("rev-parse", "HEAD").strip()
-    (tmp_path / "a.spec.ts").write_bytes(b'it("x", () => { /* \0 */ expect(1).toBe(2) })\n')
-    (tmp_path / "t.py").write_text("def test_a():\n    assert 1\n")
-    git("commit", "-qam", "reescreve")
-
-    diffs = guard.pr_diffs(tmp_path, base, ["a.spec.ts", "t.py"])
-    assert diffs == {"a.spec.ts": None, "t.py": (PY_MARCADO, [])}
-    frente = guard.Frente("DEV-2026-170", "frente", "ABERTA",
-                          ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["*.ts"]},), ("a.spec.ts",))
-    erros = guard.check_aceite(frente, frente.tarefas[0], ["a.spec.ts"], diffs)
-    assert len(erros) == 1 and "binário para o git" in erros[0]

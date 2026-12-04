@@ -58,6 +58,11 @@ class Frente:
         return any(tarefa.get("n") == n for tarefa in self.tarefas)
 
 
+def normalizar_caminho(caminho: str) -> str:
+    """O caminho como o git o escreve (`./a//b.py` vira `a/b.py`): um lugar só, para o gate e o brief."""
+    return posixpath.normpath(caminho)
+
+
 def cabecalho(texto: str) -> dict:
     """O objeto JSON entre a primeira linha `---` e a seguinte; ValueError se não houver."""
     linhas = texto.splitlines()
@@ -114,7 +119,7 @@ def ler_frente(path: Path, root: Path = ROOT) -> tuple[Frente | None, list[str]]
     aceite = dado.get("aceite") or []
     if not isinstance(aceite, list) or not all(isinstance(c, str) for c in aceite):
         erros.append(f"{onde}: 'aceite' tem de ser lista de caminhos")
-    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"]), tuple(posixpath.normpath(c) for c in aceite)), [])
+    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"]), tuple(normalizar_caminho(c) for c in aceite)), [])
 
 
 def carregar_frentes(root: Path = ROOT) -> tuple[list[Frente], list[str]]:

@@ -124,14 +124,11 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
 }
-# T5 (passo I5): o aceite nasce marcado como falha estrita e a execução só tira a marca.
-# Cada padrão acha a marca; os de linha inteira levam a quebra de linha junto.
-Diff = tuple[list[str], list[str]]  # (linhas removidas, linhas acrescentadas) de um arquivo
-MARCAS_DE_FALHA = (
-    re.compile(r"^[ \t]*@pytest\.mark\.xfail\([^)]*strict\s*=\s*True[^)]*\)[ \t]*(?:#[^\n]*)?\n?", re.MULTILINE),  # pytest
-    re.compile(r"^[ \t]*test\.fail\(\s*\)\s*;?[ \t]*(?://[^\n]*)?\n?", re.MULTILINE),  # Playwright
-    re.compile(r"\b(it|test)\.fails\b"),  # vitest: `it.fails(` vira `it(`
-)
+# T5 (passo I5): o aceite nasce marcado como falha estrita e a execução só tira a marca: o
+# arquivo do head é exatamente o da base sem a marca (`sem_marca`), nunca uma leitura de diff.
+Textos = tuple[str | None, str | None]  # (arquivo na base do PR, arquivo no head); None = não é texto
+DECORADORES_DE_FALHA = ("pytest.mark.skip", "pytest.mark.skipif", "pytest.mark.xfail")
+EXT_PY, EXT_JS = (".py",), (".ts", ".js", ".mjs")
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -539,7 +536,7 @@ def check_pr_body(
     files: list[str] | None = None,
     frentes: list[Frente] | None = None,
     added: dict[str, int | None] | None = None,
-    diffs: dict[str, Diff] | None = None,
+    textos: dict[str, Textos] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -565,7 +562,7 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, diffs=diffs)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, textos=textos)
     return errors
 
 
@@ -586,7 +583,7 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
                added: dict[str, int | None] | None = None,
-               diffs: dict[str, Diff] | None = None) -> list[str]:
+               textos: dict[str, Textos] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
     T5: e, se é execução, só remove a marca de falha estrita do aceite (`check_aceite`).
@@ -613,7 +610,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     for frente in cited:
         if frente.tem_tarefa(number):
             tarefa = next(t for t in frente.tarefas if t.get("n") == number)
-            return check_scope(frente.id, tarefa, files, added) + check_aceite(frente, tarefa, files, diffs)
+            return check_scope(frente.id, tarefa, files, added) + check_aceite(frente, tarefa, files, textos)
     return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
 
 
@@ -667,22 +664,69 @@ def check_scope(frente_id: str, tarefa: dict, files: list[str],
     return errors
 
 
-def so_remove_a_marca(removidas: list[str], acrescentadas: list[str]) -> bool:
-    """Verdade se o diff de um arquivo de aceite só tira a marca de falha estrita: tirando a
-    marca das linhas removidas sobra exatamente o que foi acrescentado (nada, ou a linha que a
-    marca dividia, como `it.fails(` virando `it(`)."""
-    if not removidas and not acrescentadas:
-        return True
-    texto = "\n".join(removidas) + "\n"
-    resto = texto
-    for marca in MARCAS_DE_FALHA[:2]:  # a marca em linha própria some inteira
-        resto = marca.sub("", resto)
-    sobra = resto.splitlines()
-    if not all(MARCAS_DE_FALHA[2].search(x) for x in sobra):
-        return False  # sobrou linha que não é marca nem `it.fails(`: o corpo mudou
-    # o `it.fails(` tem de voltar como a mesma linha sem a marca, na mesma ordem
-    sem_marca = [MARCAS_DE_FALHA[2].sub(lambda m: m.group(1), x).rstrip() for x in sobra]
-    return sem_marca == [x.rstrip() for x in acrescentadas]
+def _marca_py(dec: ast.expr, frente_id: str) -> bool:
+    """`@pytest.mark.xfail(strict=True, reason="...<id>...")` e mais nada: sem argumento
+    posicional, sem `run=`, `raises=` nem condição."""
+    if not isinstance(dec, ast.Call) or ast.unparse(dec.func) != "pytest.mark.xfail" or dec.args:
+        return False
+    kw = {k.arg: k.value for k in dec.keywords}
+    estrita, razao = kw.get("strict"), kw.get("reason")
+    return (set(kw) == {"strict", "reason"} and len(dec.keywords) == 2
+            and isinstance(estrita, ast.Constant) and estrita.value is True
+            and isinstance(razao, ast.Constant) and isinstance(razao.value, str) and frente_id in razao.value)
+
+
+def _py_sem_marca(texto: str, frente_id: str) -> tuple[str, int] | None:
+    """(`ast.dump` sem as marcas, quantas tirou) ou None se não é Python. A marca só vale em
+    função `test*` sem outro `skip`, `skipif` ou `xfail`."""
+    try:
+        arvore = ast.parse(texto)
+    except (SyntaxError, ValueError):
+        return None
+    tiradas = 0
+    for no in ast.walk(arvore):
+        if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)) and no.name.startswith("test"):
+            falhas = [d for d in no.decorator_list
+                      if ast.unparse(d.func if isinstance(d, ast.Call) else d) in DECORADORES_DE_FALHA]
+            if len(falhas) == 1 and _marca_py(falhas[0], frente_id):
+                no.decorator_list.remove(falhas[0])
+                tiradas += 1
+    return ast.dump(arvore), tiradas
+
+
+def sem_marca(texto: str, frente_id: str, path: str) -> tuple[str, int] | None:
+    """O arquivo de aceite sem a marca de falha estrita e quantas marcas tirou. `.py`: pela árvore.
+    `.ts`, `.js`, `.mjs` (sem `ast` na stdlib): a linha que começa (depois do recuo) com `it.fails(`
+    ou `test.fails(` e cita o id vira `it(`/`test(`; a linha `test.fail();` some. Comentário ou
+    texto no meio da linha nunca é marca. Outra extensão: nunca há marca."""
+    if path.endswith(EXT_PY):
+        return _py_sem_marca(texto, frente_id)
+    if not path.endswith(EXT_JS):
+        return texto, 0
+    saida, tiradas = [], 0
+    for linha in texto.splitlines(keepends=True):
+        recuada = linha.lstrip()
+        if recuada.rstrip("\r\n") == "test.fail();":
+            tiradas += 1
+        elif recuada.startswith(("it.fails(", "test.fails(")) and frente_id in linha:
+            saida.append(linha.replace(".fails(", "(", 1))
+            tiradas += 1
+        else:
+            saida.append(linha)
+    return "".join(saida), tiradas
+
+
+def so_a_marca_saiu(base: str, head: str, frente_id: str, path: str) -> bool:
+    """O head é exatamente a base com a marca tirada (e havia marca para tirar)."""
+    tirado = sem_marca(base, frente_id, path)
+    if tirado is None or tirado[1] == 0:
+        return False
+    if path.endswith(EXT_PY):
+        try:
+            return tirado[0] == ast.dump(ast.parse(head))
+        except (SyntaxError, ValueError):
+            return False
+    return tirado[0] == head
 
 
 def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
@@ -693,58 +737,27 @@ def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
     return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
 
 
-def check_aceite(frente: Frente, tarefa: dict, files: list[str], diffs: dict[str, Diff] | None) -> list[str]:
-    """T5: o PR de execução só remove a marca de falha estrita dos arquivos de aceite. Sem os
-    diffs (fora da CI) não há o que conferir."""
-    if tarefa.get("papel") != "execucao" or diffs is None:
+def check_aceite(frente: Frente, tarefa: dict, files: list[str], textos: dict[str, Textos] | None) -> list[str]:
+    """T5: no PR de execução cada arquivo de aceite é a base com a marca tirada (`so_a_marca_saiu`);
+    arquivo que não é texto nos dois lados também reprova. Sem os textos (fora da CI) não há o
+    que conferir."""
+    if tarefa.get("papel") != "execucao" or textos is None:
         return []
     livres = aceite_alteravel(frente, tarefa)
     erros = []
     for path in frente.aceite:
         if path not in files or path in livres:
             continue
-        diff = diffs.get(path, ([], []))
-        if diff is None:  # binário para o git: sem hunk, não há o que conferir, falha fechado
-            erros.append(f"T5: o aceite {path} é binário para o git (sem diff por linha); a T5 não consegue "
-                         "provar que só a marca saiu, e o PR de execução não o altera")
-        elif not so_remove_a_marca(*diff):
+        base, head = textos.get(path, (None, None))
+        if base is None or head is None or not so_a_marca_saiu(base, head, frente.id, path):
             erros.append(f"T5: o PR de execução só remove a marca de falha estrita do aceite {path}")
     return erros
 
 
-def _py_marcado(texto: str, frente_id: str) -> bool:
-    """Python decide pela árvore (`ast`), não pelo texto: alguma função `test*` leva o decorador
-    `pytest.mark.xfail(strict=True, reason=...<id>...)`. Docstring e comentário não são decorador.
-    Fica de fora, de propósito: `pytestmark` de módulo e `pytest.param(marks=...)`."""
-    try:
-        arvore = ast.parse(texto)
-    except SyntaxError:
-        return False
-    for no in ast.walk(arvore):
-        if not isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)) or not no.name.startswith("test"):
-            continue
-        for dec in no.decorator_list:
-            if not isinstance(dec, ast.Call) or ast.unparse(dec.func) != "pytest.mark.xfail":
-                continue
-            kw = {k.arg: k.value for k in dec.keywords}
-            estrita = isinstance(kw.get("strict"), ast.Constant) and kw["strict"].value is True
-            razao = kw.get("reason")
-            if estrita and isinstance(razao, ast.Constant) and isinstance(razao.value, str) and frente_id in razao.value:
-                return True
-    return False
-
-
-def aceite_marcado(texto: str, frente_id: str, path: str = "") -> bool:
-    """O arquivo tem marca de falha estrita que cita o id da frente, decidido pela extensão. `.py`:
-    pela árvore (`_py_marcado`). `.ts`, `.js`, `.mjs`: por texto (`it.fails` ou `test.fail()` com o
-    id no código, sem linha de comentário nem bloco `/* */`); é a parte que o `ast` não alcança."""
-    sem_bloco = re.sub(r"/\*.*?\*/", "", texto, flags=re.DOTALL)
-    codigo = "\n".join(x for x in sem_bloco.splitlines() if not x.lstrip().startswith(("#", "//")))
-    if path.endswith(".py"):
-        return _py_marcado(texto, frente_id)
-    if path.endswith((".ts", ".js", ".mjs")):
-        return any(marca.search(codigo) for marca in MARCAS_DE_FALHA[1:]) and frente_id in codigo
-    return False
+def aceite_marcado(texto: str, frente_id: str, path: str) -> bool:
+    """O arquivo do `main` tem ao menos uma marca de falha estrita que cita o id da frente."""
+    tirado = sem_marca(texto, frente_id, path)
+    return tirado is not None and tirado[1] > 0
 
 
 def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
@@ -813,22 +826,16 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
     return added
 
 
-def pr_diffs(root: Path, base: str, paths: list[str], run=subprocess.run) -> dict[str, Diff | None]:
-    """Linhas removidas e acrescentadas de cada arquivo (sem os cabeçalhos do diff)."""
-    diffs: dict[str, Diff | None] = {}
-    for path in paths:
-        out = run(["git", "diff", "-U0", "--no-renames", base, "HEAD", "--", path], cwd=root, check=True,
-                  capture_output=True, text=True).stdout
-        corpo = out.split("\n@@", 1)[1:]  # o que vem depois do primeiro `@@` é conteúdo
-        linhas = ("@@" + corpo[0]).splitlines() if corpo else []
-        if "Binary files" in out or "GIT binary patch" in out:
-            diffs[path] = None  # sem hunk: a T5 reprova
-            continue
-        diffs[path] = (
-            [x[1:] for x in linhas if x.startswith("-")],
-            [x[1:] for x in linhas if x.startswith("+")],
-        )
-    return diffs
+def pr_textos(root: Path, base: str, paths: list[str], run=subprocess.run) -> dict[str, Textos]:
+    """O texto de cada arquivo na base do PR e no head; None se falta ou não é UTF-8."""
+    def ler(ref: str, path: str) -> str | None:
+        proc = run(["git", "show", f"{ref}:{path}"], cwd=root, capture_output=True)
+        try:
+            return proc.stdout.decode("utf-8") if proc.returncode == 0 else None
+        except UnicodeDecodeError:
+            return None
+
+    return {path: (ler(base, path), ler("HEAD", path)) for path in paths}
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1239,7 +1246,7 @@ def main(argv: list[str] | None = None) -> int:
         files: list[str] | None = None
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
-        diffs: dict[str, Diff] | None = None
+        textos: dict[str, Textos] | None = None
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1251,10 +1258,10 @@ def main(argv: list[str] | None = None) -> int:
             if files is not None:
                 try:
                     tocados = [p for f in frentes for p in f.aceite if p in files]
-                    diffs = pr_diffs(root, args.pr_base, tocados)
+                    textos = pr_textos(root, args.pr_base, tocados)
                     errors += check_abertura(frentes_que_abrem(root, args.pr_base, files, frentes), root, args.pr_base)
                 except (OSError, subprocess.CalledProcessError) as exc:
-                    errors.append(f"T5: não deu para ler o diff do aceite contra {args.pr_base[:12]}: {exc}")
+                    errors.append(f"T5: não deu para ler o aceite contra {args.pr_base[:12]}: {exc}")
         errors += check_pr_body(
             body,
             entries,
@@ -1264,7 +1271,7 @@ def main(argv: list[str] | None = None) -> int:
             files=files,
             frentes=frentes,
             added=added,
-            diffs=diffs,
+            textos=textos,
         )
 
     expired = overdue(entries, today)
