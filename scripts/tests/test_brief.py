@@ -90,6 +90,8 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     (root / "tests/journeys/pendente_j12.spec.ts").unlink()  # já entregue: sem pendente, nada de git mv
     assert "git mv" not in brief.montar("DEV-2026-170", 2, root).split("## Regras")[1]
     (root / "tests/journeys/pendente_j12.spec.ts").write_text("x", encoding="utf-8")
+    (root / "tests/journeys/j12.spec.ts").write_text("x", encoding="utf-8")  # o final já está no main
+    assert "git mv" not in brief.montar("DEV-2026-170", 2, root).split("## Regras")[1]
     aceite = brief.montar("DEV-2026-170", 1, root)
     assert "Escreva o teste em `tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in aceite
     assert "pytest" not in aceite.split("## Regras")[1]  # só aceite em Python tem o comando explícito do pytest
@@ -102,6 +104,8 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     assert "pode alterá-lo" in brief.montar("DEV-2026-170", 1, root)  # reparo vale para qualquer papel
     fora = {**reparo, "aceite": ["z/test_y.py"]}  # reparo cujo aceite está fora do pode_tocar: já é final no main
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(fora)}\n---\n{CORPO}", encoding="utf-8")
+    (root / "z").mkdir()
+    (root / "z/pendente_test_y.py").write_text("x", encoding="utf-8")  # o pendente existe, mas o aceite não é desta tarefa
     texto = brief.montar("DEV-2026-170", 2, root)
     assert "Não toque no aceite." in texto and "pendente_" not in texto.split("## Regras")[1]
     sem = {**HEAD, "aceite": []}  # frente sem aceite (remoção): nada a entregar, nada de placeholder
