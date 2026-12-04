@@ -478,7 +478,6 @@ PEND = "t/pendente_test_x.py"
 
 
 def test_pendentes_saem_da_regra_unica_e_so_da_tarefa_de_aceite_citada(tmp_path):
-    copia = tmp_path
     for ident, aceite, *tarefas in (("DEV-2026-170", ["t/test_x.py"], ("execucao", ["t/**"])), (
             "DEV-2026-171", ["t/test_a.py", "t/test_b.py"], ("aceite", ["t/pendente_test_a.py"]),
             ("aceite", ["t/pendente_test_b.py"]), ("execucao", ["t/**"]))):
@@ -486,19 +485,19 @@ def test_pendentes_saem_da_regra_unica_e_so_da_tarefa_de_aceite_citada(tmp_path)
                 "tarefas": [{"n": n, "papel": p, "modelo": "s", "pode_tocar": t} for n, (p, t) in enumerate(tarefas, 1)]}
         for arq, texto in ((f"docs/frentes/{ident}.md", f"---\n{json.dumps(dado)}\n---\n"),
                            (f"docs/coordination/commitments/{ident}.json", "{}")):
-            (copia / arq).parent.mkdir(parents=True, exist_ok=True)
-            (copia / arq).write_text(texto, encoding="utf-8")
-    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\nTarefa: 2\n") == ["t/pendente_test_b.py"]
-    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-170, DEV-2026-171\nTarefa: 1\n") is None  # 1ª: execução
-    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\nTarefa: 3\n") is None  # PR de execução não mede
-    assert revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\n") is None
-    with pytest.raises(revisor.Indisponivel, match="não se determinam"):
-        revisor.pendentes_do_pr(copia, "Compromisso: DEV-2026-171\nTarefa: 9\n")
+            (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / arq).write_text(texto, encoding="utf-8")
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-171\nTarefa: 2\n") == ["t/pendente_test_b.py"]
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-170, DEV-2026-171\nTarefa: 1\n") is None  # 1ª: execução
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-171\nTarefa: 3\n") is None  # PR de execução não mede
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-165\n") is None  # sem frente nem tarefa
+    for corpo in ("Compromisso: DEV-2026-171\nTarefa: 9\n", "Compromisso: DEV-2026-171\n", "Tarefa: 1\n"):
+        with pytest.raises(revisor.Indisponivel, match="não se determinam"):
+            revisor.pendentes_do_pr(tmp_path, corpo)
 
 
 @pytest.fixture
-def pytest_falso(tmp_path, monkeypatch):
-    """A cópia (com uma `.venv` que não pode ser usada), a raiz, o sandbox e o pytest simulados."""
+def pytest_falso(tmp_path, monkeypatch):  # a cópia tem uma `.venv` que não pode ser usada
     raiz, copia = tmp_path / "raiz", tmp_path / "pasta" / "copia"
     for arq in (raiz / ".venv/bin/python", copia / ".venv/bin/python", copia / PEND, tmp_path / "sandbox-exec"):
         arq.parent.mkdir(parents=True, exist_ok=True)
@@ -520,9 +519,10 @@ def pytest_falso(tmp_path, monkeypatch):
     return copia, chamadas, saidas, rodar
 
 
-def coleta(pendente: str, frame: str = "") -> str:  # o cabeçalho é relativo ao rootdir; o resumo, ao cwd
-    return (f"___ ERROR collecting {pendente.split('packages/doorman/')[-1]} ___\n{frame}"
-            f"{pendente}:1: in <module>\n    import nao_existe\nE   ModuleNotFoundError\n"
+def coleta(pendente: str, frame: str = "", proprio: bool = True) -> str:  # cabeçalho e frames: rootdir; resumo: cwd
+    relativo = pendente.split("packages/doorman/")[-1]
+    return (f"___ ERROR collecting {relativo} ___\n{frame}" + (f"{relativo}:1: in <module>\n" if proprio else "")
+            + "    import nao_existe\nE   ModuleNotFoundError\n"
             f"=== short test summary info ===\nERROR {pendente}\n1 error in 0.1s\n")
 
 
@@ -532,6 +532,8 @@ def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_fal
         (1, f"FAILED {PEND}::test_x - assert False\n1 failed, 2 passed in 0.1s", True), (2, coleta(PEND), True),
         (2, coleta(PEND, "t/conftest.py:3: in <module>\n"), False), (0, "1 passed", False), (5, "no tests ran", False),
         (2, coleta(PEND, "/v/site-packages/pytest_django/plugin.py:9: in x\n"), False), (1, "ImproperlyConfigured", False),
+        (2, coleta(PEND, "/py/lib/python3.12/importlib/__init__.py:90: in import_module\n"), True),
+        (2, coleta(PEND, "t/meu_plugin.py:7: in pytest_collect_file\n"), False), (2, coleta(PEND, proprio=False), False),
         (1, "FAILED t/outro.py::test_y - assert False", False), (2, "ERROR t/outro.py", False), (2, "ERROR collecting " + PEND, False),
     ]
     for codigo, saida, prova in amostras:
@@ -541,8 +543,7 @@ def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_fal
         assert prova or achados[0]["gravidade"] == "importante" and achados[0]["certeza"] == "CONFIRMADO"
         assert resultado.startswith(f"{PEND}: saída {codigo}")
     saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: 2\n=== short ===\nFAILED {PEND}::test_x - As...\n1 failed, 2 passed")
-    assert revisor.medir_pendentes(copia, [PEND], "base", rodar)[1] == (
-        f"{PEND}: saída 1, 1 falharam, 2 passaram (test_x: AssertionError: 2)")
+    assert revisor.medir_pendentes(copia, [PEND], "base", rodar)[1] == f"{PEND}: saída 1, 1 falharam, 2 passaram (test_x: AssertionError: 2)"
 
 
 def test_timeout_de_um_nao_impede_os_outros_e_o_de_pacote_casa_pelo_resumo(pytest_falso):
@@ -565,8 +566,7 @@ def test_o_pytest_do_pendente_roda_isolado_com_o_python_da_raiz(pytest_falso, mo
     (controle, kw_c), (cmd, kw) = chamadas
     assert controle[-3:] == ["--collect-only", "-q", "t/test_irmao.py"] and kw_c["env"] == kw["env"]
     assert cmd[:3] == [revisor.SANDBOX, "-f", str(copia.parent / "pendente.sb")] and kw["cwd"] == copia
-    assert cmd[3] == str(revisor.checkouts()[0] / ".venv/bin/python") and not cmd[3].startswith(str(copia))
-    assert cmd[4:] == ["-m", "pytest", "-p", "no:cacheprovider", "-rfE", "-q", PEND]
+    assert cmd[3:] == [str(revisor.checkouts()[0] / ".venv/bin/python"), "-m", "pytest", "-p", "no:cacheprovider", "-rfE", "-q", PEND]
     assert set(kw["env"]) == {"PATH", "HOME", "LANG", "TMPDIR", "PYTHONPATH"} and "segredo" not in kw["env"].values()
     assert kw["env"]["HOME"].startswith(str(copia)) and kw["env"]["PYTHONPATH"] == f"{copia}:{copia}/packages/doorman"
     assert (copia.parent / "pendente.sb").read_text() == "perfil None"  # fora da cópia: o PR não o reescreve
@@ -592,16 +592,16 @@ def test_o_pythonpath_e_o_do_makefile_com_a_copia():
 @pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
 def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
-    for arq in ("casa/qualquer", "copia/a.txt"):
+    for arq in ("casa/qualquer", "copia/a.txt", "fora.txt"):
         (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / arq).write_text("x\n")
     (tmp_path / "p.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", None))
 
     def sob(comando: str) -> int:
-        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando],
-                              capture_output=True).returncode
+        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando], capture_output=True).returncode
 
     assert sob(f"cat {tmp_path}/copia/a.txt") == 0 and sob(f"cat {tmp_path}/casa/qualquer") != 0
+    assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 1") == 0
     assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
 
 
@@ -634,7 +634,7 @@ def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, 
 
     def gh(*args):
         if args[:2] == ("pr", "view"):
-            return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": "Compromisso: DEV-2026-171\nTarefa: 1\n"})
+            return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": "Compromisso: DEV-2026-171\n"})
         if args[-2:] == ("--jq", ".commit.tree.sha"):
             return ARVORE
         publicado.append(args)
