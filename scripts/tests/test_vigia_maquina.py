@@ -137,3 +137,12 @@ def test_pytest_com_n_em_qualquer_forma_mesmo_curto():
 def test_argumento_pytest_nao_e_o_executavel():
     for cmd in ("grep -n pytest scripts", "vim pytest.ini -n 3", "python3 script.py -m pytest -n 8"):
         assert v.motivo_pesado({"pid": 1, "segundos": 5000, "cmd": cmd}) is None, cmd
+
+
+def test_pytest_sob_coverage_e_preflight_com_opcao_antes_do_nivel():
+    cov = "python3 -m coverage run --source=shopman/backstage -m pytest shopman/backstage/tests -q"
+    assert v.motivo_pesado({"pid": 1, "segundos": 1200, "cmd": cov})
+    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "python3 -m coverage run -m pytest -n auto x"}) == "pytest com -n"
+    pre = {"pid": 2, "segundos": 5, "cmd": "python3 scripts/local_ci.py run --keep-going preflight"}
+    assert "preflight local" in v.motivo_pesado(pre)
+    assert v.motivo_pesado({**pre, "cmd": "python3 scripts/local_ci.py run --keep-going fast"}) is None

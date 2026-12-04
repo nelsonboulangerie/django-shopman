@@ -107,11 +107,16 @@ def _argumentos_do_pytest(partes: list[str]) -> list[str] | None:
         return partes[1:]
     if not re.fullmatch(r"python[\d.]*", exe):
         return None
-    i = 1
-    while i < len(partes) and partes[i].startswith("-"):
-        if partes[i] == "-mpytest" or (partes[i] == "-m" and partes[i + 1 : i + 2] == ["pytest"]):
-            return partes[i + (1 if partes[i] == "-mpytest" else 2) :]
-        i += 2 if partes[i] in ("-W", "-X", "-m", "-c") else 1
+    i, via_coverage = 1, False
+    while i < len(partes):
+        t = partes[i]
+        if t == "-mpytest" or (t == "-m" and partes[i + 1 : i + 2] == ["pytest"]):
+            return partes[i + (1 if t == "-mpytest" else 2) :]
+        if t == "-mcoverage" or (t == "-m" and partes[i + 1 : i + 2] == ["coverage"]):
+            via_coverage = True  # `python -m coverage run [opções] -m pytest ...`
+        elif not t.startswith("-") and not via_coverage:
+            return None  # um script: o que vem depois é argumento dele
+        i += 2 if t in ("-W", "-X", "-m", "-c") else 1
     return None
 
 
@@ -127,9 +132,9 @@ def motivo_pesado(proc: dict, proprio: int = -1) -> str | None:
         if proc["segundos"] > LIMITE_PYTEST_MIN * 60:
             return f"pytest há mais de {LIMITE_PYTEST_MIN} min"
     if any(p.endswith("local_ci.py") for p in partes[:3]) and "run" in partes:
-        resto = partes[partes.index("run") + 1 :]
-        if resto and resto[0] in NIVEIS_PESADOS:
-            return f"preflight local ({resto[0]})"
+        nivel = next((a for a in partes[partes.index("run") + 1 :] if not a.startswith("-")), None)
+        if nivel in NIVEIS_PESADOS:
+            return f"preflight local ({nivel})"
     return None
 
 
