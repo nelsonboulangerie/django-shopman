@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-186",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reparo do teste test_constituicao_na_ficha.py: hoje exige que a ficha real da 172 não esteja FECHADA, e fechar a frente o quebraria; passa a provar o guarda com uma ficha ativa de teste",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
