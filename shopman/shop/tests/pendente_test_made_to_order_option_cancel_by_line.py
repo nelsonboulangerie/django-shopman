@@ -57,9 +57,14 @@ def catalogo(db):
     stock.receive(quantity=Decimal("1000"), sku="FARI", position=position, reason="compra")
 
 
-def _pedido_com_dois_croques(ref: str, *, sku: str = "CQMO", qtys: tuple[int, int] = (1, 1)) -> Order:
-    """Linha 1: croque com ovo frito. Linha 2: croque sem adicional."""
-    rows = [("1", {"options": [OVO_FRITO]}, qtys[0]), ("2", {}, qtys[1])]
+def _pedido_com_dois_croques(
+    ref: str, *, sku: str = "CQMO", qtys: tuple[int, int] = (1, 1), ovo_na: str = "1",
+) -> Order:
+    """Duas linhas do mesmo croque; só a linha ``ovo_na`` leva o ovo frito (a outra, sem adicional)."""
+    rows = [
+        (n, {"options": [OVO_FRITO]} if n == ovo_na else {}, q)
+        for n, q in (("1", qtys[0]), ("2", qtys[1]))
+    ]
     order = Order.objects.create(
         ref=ref, channel_ref="pdv", session_key=f"SESS-{ref}", status=Order.Status.ACCEPTED,
         total_q=1400, data={},
@@ -200,8 +205,9 @@ def test_a_venda_congela_a_linha_no_movimento_e_o_acerto_le_o_congelado():
     assert _saldo_de_ovos() == Decimal("950")
 
 
-def test_o_movimento_antigo_sem_linha_segue_pela_regua_do_sku():
-    order = _pedido_com_dois_croques("LINHA-ANTIGA")
+@pytest.mark.parametrize("ticket_com_linha", [True, False], ids=["ticket_com_line_id", "ticket_antigo_sem_line_id"])
+def test_o_movimento_antigo_sem_linha_segue_pela_regua_do_sku(ticket_com_linha):
+    order = _pedido_com_dois_croques(f"LINHA-ANTIGA-{ticket_com_linha}")
     # Movimento gravado antes do reparo (o ledger é imutável): sem line_id nem line_qty.
     made_to_order._issue_sale(
         "OVOS", Decimal("50"), reason="Consumo de venda (adicional Ovo frito)",
@@ -211,8 +217,8 @@ def test_o_movimento_antigo_sem_linha_segue_pela_regua_do_sku():
         },
     )
     assert _saldo_de_ovos() == Decimal("950")
-    _ticket(order, "1", preparado=True)
-    _ticket(order, "2", preparado=False)
+    _ticket(order, "1" if ticket_com_linha else None, preparado=True)
+    _ticket(order, "2" if ticket_com_linha else None, preparado=False)
 
     settlement = _cancelar(order)
 
@@ -258,3 +264,67 @@ def test_a_linha_do_adicional_fora_dos_tickets_segue_pela_regua_do_sku(tickets):
     assert settlement["returned"] == {"OVOS": "25.000"}
     assert settlement["wasted"] == {"OVOS": "25.000"}
     assert _saldo_de_ovos() == Decimal("975")
+
+
+@pytest.mark.parametrize(
+    ("ovo_preparado", "devolvido", "perdido", "saldo_final"),
+    [
+        # O croque com ovo (linha 2) já foi frito; o da linha 1 nem começou: perda inteira.
+        (True, {}, {"OVOS": "50.000"}, Decimal("950")),
+        # O croque com ovo (linha 2) nem começou; o da linha 1 já foi feito: o ovo volta inteiro.
+        (False, {"OVOS": "50.000"}, {}, Decimal("1000")),
+    ],
+    ids=["ovo_da_linha_2_frito_vira_perda", "ovo_da_linha_2_nao_usado_volta"],
+)
+def test_o_adicional_fora_da_linha_1_segue_o_preparo_da_linha_dele(
+    ovo_preparado, devolvido, perdido, saldo_final,
+):
+    order = _pedido_com_dois_croques(f"LINHA-OVO-2-{ovo_preparado}", ovo_na="2")
+    made_to_order.consume(order)
+    assert _saldo_de_ovos() == Decimal("950")
+    _ticket(order, "1", preparado=not ovo_preparado)
+    _ticket(order, "2", preparado=ovo_preparado)
+
+    settlement = _cancelar(order)
+
+    assert settlement["returned"] == devolvido
+    assert settlement["wasted"] == perdido
+    assert _saldo_de_ovos() == saldo_final
+
+
+def test_a_venda_grava_a_linha_do_adicional_fora_da_linha_1():
+    from shopman.stockman.models import Move
+
+    order = _pedido_com_dois_croques("LINHA-GRAVA-2", qtys=(1, 3), ovo_na="2")
+    made_to_order.consume(order)
+    ovo = Move.objects.get(quant__sku="OVOS", metadata__source=made_to_order.SOURCE_SALE)
+    assert (ovo.metadata.get("line_id"), ovo.metadata.get("line_qty")) == ("2", "3")
+
+
+@pytest.mark.parametrize("componente_comecado", ["CQMO", "CROQF"], ids=["primeiro_comecado", "segundo_comecado"])
+def test_o_adicional_do_combo_segue_a_regua_do_sku_e_vira_perda_inteira(componente_comecado):
+    from shopman.offerman.models import Product
+
+    Product.objects.create(sku="COMBO", name="Combo", base_price_q=900, is_published=True, is_sellable=True)
+    order = Order.objects.create(
+        ref=f"LINHA-COMBO-{componente_comecado}", channel_ref="pdv", session_key=f"SESS-COMBO-{componente_comecado}",
+        status=Order.Status.ACCEPTED, total_q=900, data={},
+        snapshot={"items": [{"line_id": "1", "sku": "COMBO", "qty": 1, "meta": {"options": [OVO_FRITO]}}]},
+    )
+    OrderItem.objects.create(
+        order=order, line_id="1", sku="COMBO", name="COMBO", qty=1, unit_price_q=900,
+        line_total_q=900, meta={"options": [OVO_FRITO]},
+    )
+    made_to_order.consume(order)
+    assert _saldo_de_ovos() == Decimal("950")
+    # O KDS grava o combo como componentes: SKU do componente, line_id da linha do combo.
+    # Um componente já começou, o outro não. O SKU do combo não sai em nenhum ticket.
+    for componente in ("CQMO", "CROQF"):
+        _ticket(order, "1", preparado=componente == componente_comecado, sku=componente)
+
+    settlement = _cancelar(order)
+
+    # Sem o SKU do combo no ticket, vale a régua do SKU (conservadora): perda inteira.
+    assert settlement["returned"] == {}
+    assert settlement["wasted"] == {"OVOS": "50.000"}
+    assert _saldo_de_ovos() == Decimal("950")
