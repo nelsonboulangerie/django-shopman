@@ -14,7 +14,9 @@ plugin não ativa ("1 required plugin did not activate").
 
 Os três revisores são falsos: o `dsh` e o `codex` por caminho (`revisor.DSH`, `revisor.CODEX`), o
 `claude` pelo `PATH`. Cada um grava o que recebeu (argumentos, pedido, ordem, `--patch`, esquema) na
-hora da chamada e responde um veredito APROVA para a árvore da cópia em que roda.
+hora da chamada e responde APROVA para a árvore do head, que o teste lhes entrega (a cópia não tem `.git`).
+O `sandbox-exec` é falso como no `cenario` de `test_revisor.py`. Configuração no formato do #4068 (decisão
+do Chefe em 04/12): `{"ordem": [...], "modelos": {...}}`; do `--patch` vale o conteúdo, não o lugar.
 """
 from __future__ import annotations
 
@@ -39,6 +41,7 @@ FICHA = "docs/frentes/DEV-2026-172.md"
 CONSTITUICAO = "docs/constitution.md"
 PRINCIPIOS = "docs/reference/principios-omotenashi-kaizen.md"
 LEI_DO_PR = "Lei-mudada-pelo-PR."
+CONFIG_DO_REPOSITORIO = revisor.CONFIG
 # opções do app `headless`: o que vem antes da primeira delas é do lançador (`--profile`, `--patch`)
 OPCOES_DO_APP = {"--json", "--session-id", "--permission-mode", "--approval-policy", "--add-dir", "-"}
 
@@ -66,9 +69,9 @@ def _git(*args: str, **kw) -> str:
                           **kw).stdout.strip()
 
 
-def _resposta(nome: str, extra: str = "") -> str:
-    """Linha de shell que imprime um veredito APROVA de `nome` para a árvore da cópia (cwd)."""
-    return ("arvore=$(git rev-parse 'HEAD^{tree}')\n"
+def _resposta(t: Path, nome: str, extra: str = "") -> str:
+    """Linha de shell que imprime um veredito APROVA de `nome` para a árvore do head (gravada por `_pr`)."""
+    return (f"arvore=$(cat '{t}/arvore.txt')\n"
             "printf '{\"pr\": 7, \"arvore\": \"%s\", \"revisor\": \"" + nome + "\", \"veredito\": \"APROVA\", "
             "\"aceite_rodado\": {\"comando\": \"-\", \"resultado\": \"passou\"}, \"achados\": []" + extra + "}' \"$arvore\"")
 
@@ -90,7 +93,7 @@ def _dsh(t: Path, *, codigo: int = 0, extra: str = "") -> str:
         f"  if [ \"$anterior\" = '--patch' ]; then n=$((n+1)); cp \"$a\" '{t}/patch'$n; fi\n"
         "  anterior=\"$a\"\n"
         "done\n"
-        + (f"echo 'deepseek fora do ar' >&2; exit {codigo}\n" if codigo else _resposta("deepseek", extra))))
+        + (f"echo 'deepseek fora do ar' >&2; exit {codigo}\n" if codigo else _resposta(t, "deepseek", extra))))
 
 
 # o que o próprio modelo escreve no veredito: o `revisor.py` o tira (Codex, Opus) ou o sobrescreve (DeepSeek)
@@ -109,7 +112,7 @@ def _codex(t: Path) -> str:
         "  if [ \"$anterior\" = '-o' ]; then saida=\"$a\"; fi\n"
         "  anterior=\"$a\"\n"
         "done\n"
-        + _resposta("codex", MODELO_ESCRITO) + " > \"$saida\""))
+        + _resposta(t, "codex", MODELO_ESCRITO) + " > \"$saida\""))
 
 
 def _claude(t: Path) -> str:
@@ -118,15 +121,19 @@ def _claude(t: Path) -> str:
         f"cat > '{t}/claude_stdin.txt'\n"
         f"cp .revisor/ordem.md '{t}/ordem.md'\n"
         "printf '{\"is_error\": false, \"total_cost_usd\": 0, \"structured_output\": '\n"
-        + _resposta("opus", MODELO_ESCRITO) + "\nprintf '}'"))
+        + _resposta(t, "opus", MODELO_ESCRITO) + "\nprintf '}'"))
 
 
 @pytest.fixture
 def rodada(tmp_path, monkeypatch):
     """`cmd_rodar` com os três revisores falsos, a saída no tmp e o PR #7 no HEAD do repositório."""
     head = _git("rev-parse", "HEAD")
-    _pr(monkeypatch, head, head, "")
+    _pr(monkeypatch, tmp_path, head, head, "")
     monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    sandbox = tmp_path / "sandbox-exec"  # passa adiante, como o do `cenario` de test_revisor.py
+    sandbox.write_text("#!/bin/sh\nshift 2\nexec \"$@\"\n", encoding="utf-8")
+    sandbox.chmod(0o755)
+    monkeypatch.setattr(revisor, "SANDBOX", str(sandbox))
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-teste-" + "3" * 20)
     monkeypatch.setattr(revisor, "DSH", _dsh(tmp_path))
     monkeypatch.setattr(revisor, "CODEX", _codex(tmp_path))
@@ -136,14 +143,17 @@ def rodada(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _pr(monkeypatch, head: str, base: str, corpo: str) -> None:
+def _pr(monkeypatch, t: Path, head: str, base: str, corpo: str) -> None:
+    """O PR #7 com esse head; a árvore dele vai a `arvore.txt`, que os falsos respondem."""
+    (t / "arvore.txt").write_text(_git("rev-parse", f"{head}^{{tree}}"), encoding="utf-8")
     monkeypatch.setattr(revisor, "gh", lambda *a: json.dumps(
         {"headRefOid": head, "baseRefOid": base, "title": "t", "body": corpo}))
 
 
 def _configurar(monkeypatch, tmp_path: Path, config: dict) -> None:
     arquivo = tmp_path / "revisor.json"
-    arquivo.write_text(json.dumps({"revisor": "deepseek", "reserva": "codex", **config}), encoding="utf-8")
+    modelos = {"deepseek": "deepseek-flash", "codex": "codex-de-teste", "opus": "opus-de-teste", **config}
+    arquivo.write_text(json.dumps({"ordem": ["deepseek", "codex", "opus"], "modelos": modelos}), encoding="utf-8")
     monkeypatch.setattr(revisor, "CONFIG", arquivo)
 
 
@@ -156,8 +166,13 @@ def _rodar(tmp_path: Path, spec_texto: str | None, quem: str | None = None) -> i
     return revisor.cmd_rodar(args)
 
 
+def _gravados(rodada: Path) -> list[Path]:
+    """Os vereditos gravados (o `.meta.json` ao lado não é veredito)."""
+    return [a for a in (rodada / "saida").glob("7-*.json") if not a.name.endswith(".meta.json")]
+
+
 def _veredito_gravado(rodada: Path) -> dict:
-    (arquivo,) = (rodada / "saida").glob("7-*.json")
+    (arquivo,) = _gravados(rodada)
     return json.loads(arquivo.read_text(encoding="utf-8"))
 
 
@@ -167,15 +182,13 @@ def _veredito(**extra) -> dict:
 
 
 def _modelo_passado_ao_dsh(rodada: Path) -> str | None:
-    """O modelo que o `dsh` recebeu de verdade: um `--patch .revisor/modelo.yml` só, na parte do lançador,
-    e o arquivo é exatamente o overlay da ficha, com uma entrada só (JSON ou YAML, como o `dsh` aceita):
+    """O modelo que o `dsh` recebeu de verdade: um `--patch` só, na parte do lançador (o arquivo mora onde o
+    `revisor.py` quiser), e o conteúdo é exatamente o overlay da ficha, com uma entrada só (JSON ou YAML):
     `[{id: agent-default-model, config: {provider: deepseek-official, model: <modelo>}}]`. Nenhuma
     entrada a mais (outro plugin trocado ou desligado) e nenhuma chave a mais."""
     argv = (rodada / "dsh_args.txt").read_text(encoding="utf-8").splitlines()
     lancador = argv[:next((i for i, a in enumerate(argv) if a in OPCOES_DO_APP), len(argv))]
     assert argv.count("--patch") == 1 and lancador.count("--patch") == 1, argv
-    caminho = Path(lancador[lancador.index("--patch") + 1])
-    assert caminho.parts[-2:] == (".revisor", "modelo.yml"), caminho
     texto = (rodada / "patch1").read_text(encoding="utf-8")
     try:
         camada = json.loads(texto)
@@ -193,7 +206,9 @@ def _modelo_passado_ao_dsh(rodada: Path) -> str | None:
 
 def _paragrafo_da_regra(texto: str) -> bool:
     """Um parágrafo (bloco entre linhas em branco) é exatamente a frase da regra, e nada mais: nem item,
-    nem texto que a anule ou a rebaixe no mesmo parágrafo. A ficha fixa a frase, não um parágrafo maior."""
+    nem texto que a anule ou a rebaixe no mesmo parágrafo. A ficha (tarefa 3.2) pede "um parágrafo
+    próprio com a frase" entre crases, letra fixa; a abrangência (C1 a C11, O1 a O6, K1 a K6) pode ir no
+    texto em volta, em outro parágrafo."""
     return any(p.strip() == REGRA for p in re.split(r"\n[ \t]*\n", texto))
 
 
@@ -202,7 +217,7 @@ def _paragrafo_da_regra(texto: str) -> bool:
 
 def test_o_dsh_recebe_o_modelo_da_configuracao_e_o_veredito_grava_o_da_configuracao(rodada, monkeypatch):
     """O modelo da configuração vai no `--patch` e é o que se grava, mesmo que o modelo escreva outro."""
-    _configurar(monkeypatch, rodada, {"modelo_deepseek": "deepseek-modelo-de-teste"})
+    _configurar(monkeypatch, rodada, {"deepseek": "deepseek-modelo-de-teste"})
     monkeypatch.setattr(revisor, "DSH", _dsh(rodada, extra=MODELO_ESCRITO))
     assert _rodar(rodada, "spec") == 0
     assert _modelo_passado_ao_dsh(rodada) == "deepseek-modelo-de-teste"
@@ -212,21 +227,22 @@ def test_o_dsh_recebe_o_modelo_da_configuracao_e_o_veredito_grava_o_da_configura
     assert revisor.validar(dado, pr=7, arvore=_git("rev-parse", "HEAD^{tree}")) == []
 
 
-def test_sem_modelo_na_configuracao_o_padrao_e_o_flash(rodada):
+def test_com_a_configuracao_do_repositorio_o_dsh_recebe_o_flash(rodada, monkeypatch):
+    monkeypatch.setattr(revisor, "CONFIG", CONFIG_DO_REPOSITORIO)
     assert _rodar(rodada, "spec") == 0
     assert _modelo_passado_ao_dsh(rodada) == "deepseek-flash"
     assert _veredito_gravado(rodada).get("modelo") == "deepseek-flash"
 
 
 def test_o_revisor_json_do_repositorio_declara_o_flash():
-    config = json.loads(revisor.CONFIG.read_text(encoding="utf-8"))
-    assert config.get("modelo_deepseek") == "deepseek-flash"
+    config = json.loads(CONFIG_DO_REPOSITORIO.read_text(encoding="utf-8"))
+    assert config.get("modelos", {}).get("deepseek") == "deepseek-flash" and "modelo_deepseek" not in config
 
 
 @pytest.mark.parametrize("quem", ["codex", "opus"])
 def test_codex_e_opus_nao_gravam_modelo(rodada, monkeypatch, quem):
     """Para Codex e Opus o campo fica de fora, mesmo que o modelo o escreva (os falsos o escrevem)."""
-    _configurar(monkeypatch, rodada, {"modelo_deepseek": "deepseek-modelo-de-teste"})
+    _configurar(monkeypatch, rodada, {"deepseek": "deepseek-modelo-de-teste"})
     assert _rodar(rodada, "spec", quem) == 0
     dado = _veredito_gravado(rodada)
     assert dado["revisor"] == quem and "modelo" not in dado
@@ -238,7 +254,8 @@ def test_deepseek_fora_a_reserva_codex_responde_e_nao_grava_modelo(rodada, monke
     assert _rodar(rodada, "spec") == 0
     assert (rodada / "dsh_args.txt").exists()  # o deepseek foi tentado
     dado = _veredito_gravado(rodada)
-    assert dado["revisor"] == "codex" and "modelo" not in dado
+    # quem respondeu foi o codex (o #4068 anota os caídos: `codex (caídos: deepseek)`)
+    assert re.match(r"codex\b", dado["revisor"]) and "modelo" not in dado
 
 
 def test_modelo_e_opcional_no_esquema_do_veredito():
@@ -253,7 +270,7 @@ def test_o_modelo_se_grava_depois_da_validacao(rodada, monkeypatch):
     saída 3, nada gravado), e não some debaixo do modelo da configuração antes da validação."""
     monkeypatch.setattr(revisor, "DSH", _dsh(rodada, extra=', "modelo": 123'))
     assert _rodar(rodada, "spec") == 3
-    assert not list((rodada / "saida").glob("7-*.json"))
+    assert not _gravados(rodada)
     # controle: a mesma resposta com `modelo` string vale, e o gravado é o da configuração
     monkeypatch.setattr(revisor, "DSH", _dsh(rodada, extra=MODELO_ESCRITO))
     assert _rodar(rodada, "spec") == 0
@@ -335,7 +352,7 @@ def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, mon
         CONSTITUICAO: constituicao_main.replace("\n1. A pessoa", f"\n1. {LEI_DO_PR} A pessoa"),
         PRINCIPIOS: principios_main.replace("\n### ", f"\n### {LEI_DO_PR} "),
     })
-    _pr(monkeypatch, head, _git("rev-parse", "HEAD"), "Compromisso: DEV-2026-172\nTarefa: 3\n")
+    _pr(monkeypatch, rodada, head, _git("rev-parse", "HEAD"), "Compromisso: DEV-2026-172\nTarefa: 3\n")
     assert _rodar(rodada, None) == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
     pedido = (rodada / "dsh_stdin.txt").read_text(encoding="utf-8")

@@ -6,16 +6,18 @@ Sem Django: `python -m pytest -p no:django <este arquivo>`.
 
 Guarda (tarefa 2.1 e 2.3): uma tabela (cabeçalho, estado, passa ou reprova). Reprovar é ter ao menos
 um erro de `checar(root)` que começa com `Constituição: docs/frentes/<id>.md:` (o prefixo que a
-ficha fixou); passar é não ter nenhum. Toda linha que passa traz o controle: a mesma ficha, ABERTA e
+ficha fixou), com a citação inválida, quando o campo traz uma em texto; passar é não ter nenhum. O
+`--estado` (`so_estado=True`) segue só a T7: nele o guarda não roda. Toda linha que passa traz o controle: a mesma ficha, ABERTA e
 sem o campo, reprova; sem isso, "passa" seria de graça. A prosa `## Constituição` não conta: a linha
 `ausente_com_prosa_perfeita` a tem e reprova; `valido_sem_prosa` não a tem e passa.
 
 Brief (tarefa 2.2): igualdade exata de `brief.constituicao(citacoes, root)` com o texto montado aqui
-a partir dos documentos do `root`. Junção fixada por este aceite: cada parte sem as quebras de linha
-das pontas, unidas por uma linha em branco (`"\\n\\n"`). As partes, nesta ordem: as duas perguntas
-(o texto entre os dois delimitadores da §0); depois um bloco por citação, na ordem do campo, do
-cabeçalho que a âncora abre até o próximo cabeçalho de mesmo nível ou acima; ou, com `nenhuma`, a
-linha `nenhuma: <motivo>`. O miolo de cada parte é o do documento, letra por letra.
+a partir dos documentos do `root`. Cada parte é cópia sem mudar uma letra, recuo e quebras inclusos
+(2.2a/b), e as partes se emendam como vêm, sem nada entre elas (junção fixada por este aceite). As
+partes, nesta ordem: as duas perguntas (o texto inteiro entre os dois delimitadores da §0, com as
+quebras das pontas); depois um bloco por citação, na ordem do campo, da linha do cabeçalho que a
+âncora abre até a linha anterior ao próximo cabeçalho de mesmo nível ou acima (ou o fim do arquivo);
+ou, com `nenhuma`, a linha `nenhuma: <motivo>\\n`.
 """
 from __future__ import annotations
 
@@ -113,7 +115,7 @@ def _sanidade_das_ancoras() -> None:
     ancoras = {"constitution.md": markdown_anchors(ROOT / CONSTITUICAO),
                "principios-omotenashi-kaizen.md": markdown_anchors(ROOT / PRINCIPIOS),
                "glossary.md": markdown_anchors(ROOT / GLOSSARIO)}
-    for item in (C0, C2, C3, C7, O1, O6, K6, OMOTENASHI, FIM_PRINCIPIOS, GLOSSARIO_OFFERMAN):
+    for item in (*VALIDAS, GLOSSARIO_OFFERMAN):
         doc, ancora = item.split("#", 1)
         assert ancora in ancoras[doc], item
     assert O1_SO_ANCORA not in ancoras["constitution.md"]
@@ -197,17 +199,15 @@ CASOS = [
     ("pronta_com_ancora_inexistente", [INEXISTENTE], "PRONTA", True),
     ("no_ar_com_documento_que_nao_e_a_lei", [GLOSSARIO_OFFERMAN], "NO_AR", True),
 ]
-# Âncora que não existe no documento citado: o erro traz a citação inteira, como está no campo (2.3: "com
-# o código e a âncora quando existirem"), para quem corrige saber qual falhou. Só isso; o resto da redação é livre.
-CITADA_NO_ERRO = {
-    "ancora_dos_principios_com_prefixo_da_constituicao": f"constitution.md#{O1_SO_ANCORA}",
-    "ancora_da_constituicao_com_prefixo_dos_principios": f"principios-omotenashi-kaizen.md#{C0_SO_ANCORA}",
-    "ancora_inexistente_na_constituicao": INEXISTENTE,
-    "ancora_inexistente_nos_principios": "principios-omotenashi-kaizen.md#o9-codigo-que-nao-existe",
-    "valida_e_ancora_inexistente": INEXISTENTE,
-    "ancora_com_maiuscula": "constitution.md#0-Princípios-do-produto",
-    "pronta_com_ancora_inexistente": INEXISTENTE,
-}
+# Todo caso que reprova com citação em texto na lista: o erro traz cada citação inválida ou repetida, como
+# está no campo (sem os espaços das pontas), 2.3: "com o código e a âncora quando existirem", para quem
+# corrige saber qual falhou. Só isso; o resto da redação é livre. Número, null, objeto e motivo: nada.
+VALIDAS = {C0, C2, C3, C7, O1, O6, K6, OMOTENASHI, FIM_PRINCIPIOS}
+
+
+def _citadas(campo) -> list[str]:
+    itens = campo if isinstance(campo, list) else []
+    return [i.strip() for i in itens if isinstance(i, str) and i.strip() and (i not in VALIDAS or itens.count(i) > 1)]
 
 
 @pytest.mark.parametrize(("nome", "campo", "estado", "reprova"), CASOS, ids=[c[0] for c in CASOS])
@@ -216,9 +216,8 @@ def test_guarda_do_campo_constituicao(tmp_path: Path, nome, campo, estado, repro
     erros = _erros(_repo(tmp_path / "ficha", campo, estado=estado))
     if reprova:
         assert erros, f"devia reprovar com um erro 'Constituição: {guard.FRENTES_DIR}/{ID}.md: ...'"
-        if nome in CITADA_NO_ERRO:
-            assert CITADA_NO_ERRO[nome] in campo  # a citação do erro é a do campo
-            assert any(CITADA_NO_ERRO[nome] in e for e in erros), erros
+        for citada in _citadas(campo):
+            assert any(citada in e for e in erros), (citada, erros)
     else:
         assert erros == []
         # controle: a mesma ficha, ABERTA e sem o campo, reprova (é o campo, ou o estado, que faz passar)
@@ -261,6 +260,19 @@ def test_as_ancoras_vem_do_documento_do_root(tmp_path: Path, doc, novo, citacao_
     caminho.write_text(texto.replace(f"{existente}\n", f"{existente.lstrip('# ')}\n"), encoding="utf-8")
     assert any(citacao_existente in e for e in _erros(_ficha(sem_existente, [citacao_existente])))
     assert _erros(_repo(tmp_path / "com_existente", [citacao_existente])) == []  # controle: no real ela vale
+
+
+def test_o_estado_so_olha_a_t7(tmp_path: Path, capsys):
+    """2.1: o guarda mora em `checar(root)`, o modo sem flag; o `--estado` (`so_estado=True`) segue só a T7."""
+    root = _repo(tmp_path, AUSENTE)
+    assert not [e for e in guard.checar(root, so_estado=True) if e.startswith("Constituição:")]
+    capsys.readouterr()
+    assert guard.main(["--estado", "--root", str(root)]) == 0
+    assert "Constituição:" not in capsys.readouterr().err
+    # controle: sem a flag, a mesma ficha reprova, pelo `checar` e pela linha de comando
+    assert _erros(root)
+    assert guard.main(["--root", str(root)]) == 1
+    assert f"Constituição: {guard.FRENTES_DIR}/{ID}.md:" in capsys.readouterr().err
 
 
 def test_o_erro_nomeia_a_ficha_que_falha(tmp_path: Path):
@@ -308,37 +320,39 @@ def _root_do_brief(tmp_path: Path) -> Path:
 
 
 def _perguntas(root: Path) -> str:
-    """O texto entre os dois delimitadores da §0, sem eles, sem as quebras das pontas."""
+    """O texto entre os dois delimitadores da §0, sem eles, inteiro (as quebras das pontas inclusas)."""
     texto = (root / CONSTITUICAO).read_text(encoding="utf-8")
     antes, depois = "Toda mudança responde, antes de qualquer outra pergunta:", "As invariantes verificáveis"
     assert texto.count(antes) == 1 and texto.count(depois) == 1
-    return texto.split(antes, 1)[1].split(depois, 1)[0].strip("\n")
+    return texto.split(antes, 1)[1].split(depois, 1)[0]
 
 
 def _bloco(root: Path, doc: Path, cabecalho: str) -> str:
-    """Do cabeçalho que começa com `cabecalho` até o próximo de mesmo nível ou acima, sem as quebras das pontas."""
+    """Da linha do cabeçalho que começa com `cabecalho` até a anterior ao próximo de mesmo nível ou acima (ou o
+    fim do arquivo), inteiro: as linhas em branco antes do próximo cabeçalho vêm junto."""
     linhas = (root / doc).read_text(encoding="utf-8").splitlines(keepends=True)
     inicios = [i for i, linha in enumerate(linhas) if linha.startswith(cabecalho)]
     assert len(inicios) == 1, cabecalho
     nivel = len(cabecalho) - len(cabecalho.lstrip("#"))
     fim = next((j for j in range(inicios[0] + 1, len(linhas)) if re.match(rf"#{{1,{nivel}}} ", linhas[j])),
                len(linhas))
-    return "".join(linhas[inicios[0]:fim]).strip("\n")
+    return "".join(linhas[inicios[0]:fim])
 
 
 def _esperado(root: Path, partes: list) -> str:
-    return "\n\n".join([_perguntas(root)] + [_bloco(root, doc, cab) for doc, cab in partes])
+    return "".join([_perguntas(root)] + [_bloco(root, doc, cab) for doc, cab in partes])
 
 
 def _sanidade_do_recorte(root: Path) -> None:
     perguntas = _perguntas(root)
-    assert perguntas.startswith("1. A pessoa") and perguntas.endswith("ou se perde?") and "\n2. " in perguntas
+    assert perguntas.startswith("\n\n1. A pessoa") and perguntas.endswith("ou se perde?\n\n") and "\n2. " in perguntas
+    assert _bloco(root, PRINCIPIOS, "### O1.").endswith("\n\n")  # a linha em branco antes do ### O2. vem junto
     secao_2 = _bloco(root, CONSTITUICAO, "## 2. ")
     assert "### C11." in secao_2 and "## 3. " not in secao_2
     assert "### O2." not in _bloco(root, PRINCIPIOS, "### O1.")
     assert "## Kaizen-first" not in _bloco(root, PRINCIPIOS, "### O6.")
     for doc, cab in ((CONSTITUICAO, "## 7. "), (PRINCIPIOS, "## O que este documento não decide")):
-        assert _bloco(root, doc, cab).endswith(MARCA)
+        assert _bloco(root, doc, cab).endswith(f"\n\n{MARCA}\n")  # até o fim do arquivo, com a última quebra
 
 
 # (nome, campo, blocos esperados depois das perguntas)
@@ -364,7 +378,7 @@ def test_constituicao_do_brief_e_exatamente_as_perguntas_e_os_blocos(tmp_path: P
     assert brief.constituicao(campo, root) == _esperado(root, partes)
 
 
-PERGUNTAS_DA_COPIA = "1. Pergunta-só-da-cópia, com recuo\n   e quebra?\n2. Segunda-pergunta-só-da-cópia?"
+PERGUNTAS_DA_COPIA = "\n1. Pergunta-só-da-cópia, com recuo\n   e quebra?\n\n2. Segunda-pergunta-só-da-cópia?\n\n\n"
 
 
 @pytest.mark.parametrize("campo", [[O1], {"nenhuma": "documentação"}], ids=["citacao", "nenhuma"])
@@ -378,13 +392,13 @@ def test_as_perguntas_vem_do_documento_do_root(tmp_path: Path, campo):
     assert texto.count(real) == 1
     caminho.write_text(texto.replace(real, PERGUNTAS_DA_COPIA), encoding="utf-8")
     assert _perguntas(root) == PERGUNTAS_DA_COPIA
-    resto = "nenhuma: documentação" if isinstance(campo, dict) else _bloco(root, PRINCIPIOS, "### O1.")
-    assert brief.constituicao(campo, root) == f"{PERGUNTAS_DA_COPIA}\n\n{resto}"
+    resto = "nenhuma: documentação\n" if isinstance(campo, dict) else _bloco(root, PRINCIPIOS, "### O1.")
+    assert brief.constituicao(campo, root) == f"{PERGUNTAS_DA_COPIA}{resto}"
 
 
 def test_constituicao_do_brief_com_nenhuma(tmp_path: Path):
     root = _root_do_brief(tmp_path)
-    esperado = _perguntas(root) + "\n\nnenhuma: só mexe no texto interno do esquema"
+    esperado = _perguntas(root) + "nenhuma: só mexe no texto interno do esquema\n"
     assert brief.constituicao({"nenhuma": "só mexe no texto interno do esquema"}, root) == esperado
 
 
@@ -417,6 +431,6 @@ def test_o_brief_poe_a_secao_entre_o_pronto_e_as_notas(tmp_path: Path, campo, pa
 
 def test_o_brief_com_nenhuma(tmp_path: Path):
     root = _ficha(_root_do_brief(tmp_path), {"nenhuma": "documentação"})
-    esperado = (f"\n## Pronto é\nVerde.\n\n## Constituição\n{_perguntas(root)}\n\nnenhuma: documentação\n\n"
+    esperado = (f"\n## Pronto é\nVerde.\n\n## Constituição\n{_perguntas(root)}nenhuma: documentação\n\n\n"
                 "## Notas da tarefa 1\n")
     assert brief.montar(ID, 1, root).count(esperado) == 1
