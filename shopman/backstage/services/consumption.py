@@ -209,6 +209,27 @@ def _category_match(category: str, table: tuple[tuple[str, str], ...]) -> str | 
     return None
 
 
+def weight_for(
+    sku: str,
+    category: str,
+    sku_weights: dict[str, int],
+    *,
+    name: str = "",
+    category_rules: tuple[tuple[str, str], ...] | None = None,
+) -> int | None:
+    """O peso (0–100) de UMA linha: etiqueta/papel primeiro, categoria como reserva.
+
+    ``None`` = linha sem etiqueta e sem categoria conhecida — não entra na
+    estimativa, e a cobertura declara quantas ficaram de fora.
+    """
+    weight = sku_weights.get(line_key(sku or "", name or ""))
+    if weight is not None:
+        return weight
+    rules = category_rules if category_rules is not None else category_readings()
+    reading = _category_match(category, rules)
+    return DEFAULT_WEIGHT_BY_READING.get(reading) if reading else None
+
+
 class TagFacts(NamedTuple):
     reading: str
     beverage: str
