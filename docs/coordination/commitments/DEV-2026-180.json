@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-180",
+  "tipo": "compromisso",
+  "origem": "chat",
+  "compromisso": "I9 (DEV-2026-165): remover do Storefront os órfãos do 37e34d12f (intents de conta, interpret_*, dataclasses e perf.py), sem mudança visível",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
