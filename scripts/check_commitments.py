@@ -31,6 +31,7 @@ Sem Django e sem dependência externa: roda antes do install.
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as dt
 import json
 import os
@@ -127,8 +128,8 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
 # Cada padrão acha a marca; os de linha inteira levam a quebra de linha junto.
 Diff = tuple[list[str], list[str]]  # (linhas removidas, linhas acrescentadas) de um arquivo
 MARCAS_DE_FALHA = (
-    re.compile(r"^[ \t]*@pytest\.mark\.xfail\([^)]*strict\s*=\s*True[^)]*\)[ \t]*\n?", re.MULTILINE),  # pytest
-    re.compile(r"^[ \t]*test\.fail\(\s*\)\s*;?[ \t]*\n?", re.MULTILINE),  # Playwright
+    re.compile(r"^[ \t]*@pytest\.mark\.xfail\([^)]*strict\s*=\s*True[^)]*\)[ \t]*(?:#[^\n]*)?\n?", re.MULTILINE),  # pytest
+    re.compile(r"^[ \t]*test\.fail\(\s*\)\s*;?[ \t]*(?://[^\n]*)?\n?", re.MULTILINE),  # Playwright
     re.compile(r"\b(it|test)\.fails\b"),  # vitest: `it.fails(` vira `it(`
 )
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
@@ -711,14 +712,36 @@ def check_aceite(frente: Frente, tarefa: dict, files: list[str], diffs: dict[str
     return erros
 
 
+def _py_marcado(texto: str, frente_id: str) -> bool:
+    """Python decide pela árvore (`ast`), não pelo texto: alguma função `test*` leva o decorador
+    `pytest.mark.xfail(strict=True, reason=...<id>...)`. Docstring e comentário não são decorador.
+    Fica de fora, de propósito: `pytestmark` de módulo e `pytest.param(marks=...)`."""
+    try:
+        arvore = ast.parse(texto)
+    except SyntaxError:
+        return False
+    for no in ast.walk(arvore):
+        if not isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)) or not no.name.startswith("test"):
+            continue
+        for dec in no.decorator_list:
+            if not isinstance(dec, ast.Call) or ast.unparse(dec.func) != "pytest.mark.xfail":
+                continue
+            kw = {k.arg: k.value for k in dec.keywords}
+            estrita = isinstance(kw.get("strict"), ast.Constant) and kw["strict"].value is True
+            razao = kw.get("reason")
+            if estrita and isinstance(razao, ast.Constant) and isinstance(razao.value, str) and frente_id in razao.value:
+                return True
+    return False
+
+
 def aceite_marcado(texto: str, frente_id: str, path: str = "") -> bool:
-    """O arquivo tem marca de falha estrita que cita o id da frente. Depende da extensão: `.py`
-    só vale o `xfail(strict=True, ...)` com o id dentro da própria marca; `.ts`, `.js` e `.mjs` só
-    `it.fails` ou `test.fail()` com o id em qualquer parte do código. Comentário não conta."""
+    """O arquivo tem marca de falha estrita que cita o id da frente, decidido pela extensão. `.py`:
+    pela árvore (`_py_marcado`). `.ts`, `.js`, `.mjs`: por texto (`it.fails` ou `test.fail()` com o
+    id no código, sem linha de comentário nem bloco `/* */`); é a parte que o `ast` não alcança."""
     sem_bloco = re.sub(r"/\*.*?\*/", "", texto, flags=re.DOTALL)
     codigo = "\n".join(x for x in sem_bloco.splitlines() if not x.lstrip().startswith(("#", "//")))
     if path.endswith(".py"):
-        return any(frente_id in m.group(0) for m in MARCAS_DE_FALHA[0].finditer(codigo))
+        return _py_marcado(texto, frente_id)
     if path.endswith((".ts", ".js", ".mjs")):
         return any(marca.search(codigo) for marca in MARCAS_DE_FALHA[1:]) and frente_id in codigo
     return False

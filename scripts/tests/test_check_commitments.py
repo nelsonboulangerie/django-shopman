@@ -669,6 +669,8 @@ PY_MARCADO = ['@pytest.mark.xfail(strict=True, reason="DEV-2026-170")']
         (['test.fails("x", () => {'], ['test("x", () => {']),
         (["  test.fail();"], []),  # Playwright
         ([], []),
+        ([PY_MARCADO[0] + "  # noqa: E501"], []),  # a marca com comentário no fim
+        (["  test.fail(); // DEV-2026-170"], []),
     ],
 )
 def test_t5_so_remover_a_marca_passa(removidas, acrescentadas):
@@ -752,6 +754,14 @@ def test_t5_frente_aberta_sem_aceite_marcado_no_main_reprova_e_com_marca_passa(t
     assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\ndef test_a(): ...\n")], tmp_path) == []
     # a marca depende da extensão: `it.fails` na docstring de um .py não conta, nem xfail num .ts
     docstring = '"""DEV-2026-170: no vitest vira it.fails."""\n@pytest.mark.xfail(reason="DEV-2026-170")\n'
+    na_docstring = 'def test_a():\n    """@pytest.mark.xfail(strict=True, reason="DEV-2026-170")"""\n'
+    assert guard.check_abertura([_frente_aceite(tmp_path, na_docstring)], tmp_path) == erro  # ast, não texto
+    no_corpo = PY_MARCADO[0].replace("@", "#") + "\ndef test_a(): ...\n"
+    assert guard.check_abertura([_frente_aceite(tmp_path, no_corpo)], tmp_path) == erro
+    fora_de_teste = PY_MARCADO[0] + "\ndef helper(): ...\n"
+    assert guard.check_abertura([_frente_aceite(tmp_path, fora_de_teste)], tmp_path) == erro
+    em_classe = "class TestA:\n    " + PY_MARCADO[0] + "\n    def test_a(self): ...\n"
+    assert guard.check_abertura([_frente_aceite(tmp_path, em_classe)], tmp_path) == []
     assert guard.check_abertura([_frente_aceite(tmp_path, docstring)], tmp_path) == erro
     assert guard.check_abertura([_frente_aceite(tmp_path, PY_MARCADO[0] + "\n", "t.spec.ts")], tmp_path) == erro
     assert guard.check_abertura([_frente_aceite(tmp_path, 'it.fails("DEV-2026-170", () => {})\n', "t.txt")], tmp_path) == erro

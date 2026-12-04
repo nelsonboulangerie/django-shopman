@@ -46,6 +46,8 @@ def test_frente_no_formato_carrega(tmp_path: Path):
 
     _frente(root, "DEV-2026-171", aceite=["tests/a.py"])
     assert guard.carregar_frentes(root)[0][1].aceite == ("tests/a.py",)
+    _frente(root, "DEV-2026-173", aceite=["./tests/./a.py", "tests//b.py"])
+    assert guard.carregar_frentes(root)[0][2].aceite == ("tests/a.py", "tests/b.py")  # um lugar só
     _frente(root, "DEV-2026-172", aceite="tests/a.py")
     assert any("'aceite' tem de ser lista" in e for e in guard.carregar_frentes(root)[1])
 
