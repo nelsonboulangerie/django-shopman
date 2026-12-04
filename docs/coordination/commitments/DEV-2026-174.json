@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-174",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "T3 da CI acusa arquivo fora do pode_tocar que o PR não toca (#4012: CHEFE.md): compara com a base do evento, e o checkout é o merge do PR com o main atual",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
