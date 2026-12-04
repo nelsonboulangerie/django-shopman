@@ -78,8 +78,11 @@ def test_worktree_liberavel_so_sai_o_regeneravel(tmp_path):
 
 
 def test_o_checkout_principal_nunca_entra(tmp_path):
-    _arq(tmp_path / "principal/node_modules/a.js")
-    _arq(tmp_path / "principal/.venv/b.py")
+    principal = BASE(tmp_path) / "principal"  # o caminho que o stub de _ctx devolve primeiro
+    _arq(principal / "node_modules/a.js")
+    _arq(principal / ".venv/b.py")
+    _envelhecer(principal)
+    assert (principal / "node_modules").is_dir()
     alvos, _ = _alvos(_ctx(tmp_path))
     assert alvos == []
 
@@ -192,12 +195,11 @@ def test_nunca_chama_kill_nem_o_codigo_menciona_processo_morto():
     assert ".kill(" not in fonte and "os.kill" not in fonte and "terminate" not in fonte
 
 
-def test_ensaio_so_lista_e_a_primeira_rodada_sempre_e_ensaio(tmp_path):
+def test_ensaio_so_lista_e_grava_no_log_de_ensaio(tmp_path):
     wt = _wt(tmp_path)
     ctx = _ctx(tmp_path)
     saida: list[str] = []
-    assert limpeza.rodar(ctx, ensaio=False, saida=saida.append) == 0
-    assert any("Primeira rodada" in s for s in saida)
+    assert limpeza.rodar(ctx, ensaio=True, saida=saida.append) == 0
     assert (wt / "surfaces/kds/node_modules").exists()
     pasta = ctx.casa / ".shopman-limpeza"
     assert len(list(pasta.glob("*.ensaio.jsonl"))) == 1
@@ -208,9 +210,8 @@ def test_ensaio_so_lista_e_a_primeira_rodada_sempre_e_ensaio(tmp_path):
 def test_rodada_real_apaga_grava_motivo_e_imprime_total(tmp_path):
     wt = _wt(tmp_path)
     ctx = _ctx(tmp_path)
-    limpeza.rodar(ctx, ensaio=True, saida=lambda _s: None)
     saida: list[str] = []
-    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
+    limpeza.rodar(ctx, ensaio=False, saida=saida.append)  # sem ensaio gravado: roda de verdade
     assert not (wt / "surfaces/kds/node_modules").exists()
     assert (wt / "app/codigo.py").exists()
     log = [p for p in (ctx.casa / ".shopman-limpeza").glob("*.jsonl") if ".ensaio" not in p.name]
@@ -286,13 +287,83 @@ def test_renomear_arquivo_conta_como_modificacao_do_diretorio(tmp_path):
     assert "24 h" in limpeza.worktree_liberavel(ctx, wt, "wt")
 
 
-def test_o_diretorio_alvo_nao_entra_na_varredura_de_modificacao(tmp_path):
+def test_o_mtime_do_proprio_diretorio_alvo_conta_sem_descer_nele(tmp_path):
     wt = _wt(tmp_path)
-    _arq(wt / "surfaces/kds/node_modules/novo.js", idade_h=1)  # npm ci recente no alvo
+    _arq(wt / "surfaces/kds/node_modules/novo.js", idade_h=1)  # npm install recente no alvo
     os.utime(wt / "surfaces/kds/node_modules", (AGORA, AGORA))
     for d in (wt / "surfaces/kds", wt / "surfaces", wt):
         os.utime(d, (AGORA - 100 * 3600,) * 2)
+    assert "24 h" in limpeza.worktree_liberavel(_ctx(tmp_path), wt, "wt")
+    # arquivo novo DENTRO do alvo, com o diretório-alvo velho, não conta: não se desce nele
+    os.utime(wt / "surfaces/kds/node_modules", (AGORA - 100 * 3600,) * 2)
     assert limpeza.worktree_liberavel(_ctx(tmp_path), wt, "wt") is None
+
+
+def test_cache_atras_de_link_em_componente_acima_do_alvo_fica_com_motivo(tmp_path):
+    casa, disco = tmp_path / "casa", tmp_path / "outro_disco"
+    velho = _arq(disco / "uv/velho.bin", idade_h=48)
+    casa.mkdir()
+    (casa / ".cache").symlink_to(disco, target_is_directory=True)
+    ctx = _ctx(tmp_path)
+    puladas: list[str] = []
+    assert limpeza.alvos_caches(ctx, puladas) == []
+    assert any(".cache/uv" in p and "link simbólico" in p for p in puladas)
+    limpeza.apagar(ctx, limpeza.Alvo(str(casa / ".cache/uv"), "t", 1, "antigos"))
+    assert velho.exists()
+
+
+def test_node_modules_de_worktree_que_e_link_fica_com_motivo_e_apagar_recusa(tmp_path):
+    wt = _wt(tmp_path)
+    fora = tmp_path / "trabalho"
+    _arq(fora / "precioso.txt")
+    (wt / "surfaces/kds/node_modules").rename(wt / "surfaces/kds/nm_velho")
+    (wt / "surfaces/kds/node_modules").symlink_to(fora, target_is_directory=True)
+    _envelhecer(wt)
+    ctx = _ctx(tmp_path)
+    alvos, puladas = _alvos(ctx)
+    assert all("kds/node_modules" not in a.caminho for a in alvos)
+    assert any("node_modules" in p and "link simbólico" in p for p in puladas)
+    link = wt / "surfaces/kds/node_modules"
+    assert limpeza.apagar(ctx, limpeza.Alvo(str(link), "t", 1)) == 0
+    assert limpeza.apagar(ctx, limpeza.Alvo(str(link / "precioso.txt"), "t", 1)) == 0  # caminho por link
+    assert (fora / "precioso.txt").exists()
+
+
+def test_cache_atras_de_link_para_a_memoria_nao_apaga_nada(tmp_path):
+    casa = tmp_path / "casa"
+    memoria = _arq(casa / ".claude/projects/p/memory/uv/MEMORY.md", idade_h=48)  # dentro de $HOME
+    (casa / ".cache").symlink_to(casa / ".claude/projects/p/memory", target_is_directory=True)
+    ctx = _ctx(tmp_path)
+    puladas: list[str] = []
+    assert limpeza.alvos_caches(ctx, puladas) == []
+    assert any("link simbólico" in p for p in puladas)
+    limpeza.apagar(ctx, limpeza.Alvo(str(casa / ".cache/uv"), "t", 1, "antigos"))
+    assert memoria.exists()
+
+
+def test_hardlink_nao_soma_ao_liberado_nem_ao_ensaio(tmp_path):
+    wt = _wt(tmp_path)
+    loja = _arq(tmp_path / "loja/pkg.js", conteudo="y" * 5000)
+    os.link(loja, wt / "surfaces/kds/node_modules/pkg/ligado.js")
+    _envelhecer(wt)
+    ctx = _ctx(tmp_path)
+    alvo = next(a for a in _alvos(ctx)[0] if a.caminho.endswith("node_modules"))
+    assert alvo.tamanho == 100  # so o index.js; o ligado continua pela outra copia
+    assert limpeza.apagar(ctx, alvo) == 100
+    assert loja.exists()
+
+
+def test_make_limpeza_ensaio_zero_roda_de_verdade_e_outro_valor_e_ensaio():
+    raiz = Path(__file__).resolve().parents[2]
+
+    def comando(*a):
+        r = subprocess.run(["make", "-n", "limpeza", *a], cwd=raiz, capture_output=True, text=True)
+        return r.stdout
+
+    assert "--ensaio" not in comando("ensaio=0") and "limpeza.py" in comando("ensaio=0")
+    assert "--ensaio" not in comando()
+    for v in ("ensaio=1", "ensaio=sim"):
+        assert "--ensaio" in comando(v), v
 
 
 def test_ferramenta_ausente_e_duvida_sem_traceback_e_o_log_diz_qual(tmp_path, monkeypatch):
