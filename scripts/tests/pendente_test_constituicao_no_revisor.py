@@ -1,8 +1,8 @@
 """Aceite da DEV-2026-172, tarefa 3: o revisor leva o modelo da configuração e a Constituição.
 
-Escrito antes do código (§3.4 da spec do esquema): falha hoje e o arquivo se chama `pendente_test_*`,
-fora do `make test`. A execução o renomeia para `test_*` quando o código passa.
-Sem Django: roda com ``-p no:django``.
+Escrito antes do código (§3.4 da spec do esquema): sem marca, falha hoje, e a suíte normal não o
+coleta. A execução o entrega com `git mv` para `test_constituicao_no_revisor.py`, sem mudar um byte.
+Sem Django: `python -m pytest -p no:django <este arquivo>`.
 
 Como o modelo chega ao `dsh`: o perfil `headless` não tem opção de modelo (`dsh --profile headless
 --model x` sai com "error: unknown option '--model'"). O modelo mora na configuração do plugin
@@ -11,10 +11,15 @@ camada `--patch <arquivo>` do lançador, antes das opções do app (depois delas
 '--patch'"). Conferido com o `dsh` instalado em 04/12: `--patch` com `[{"id": "agent-default-model",
 "config": {"provider": "deepseek-official", "model": "deepseek-flash"}}]` sobe; só com `model`, o
 plugin não ativa ("1 required plugin did not activate").
+
+Os três revisores são falsos: o `dsh` e o `codex` por caminho (`revisor.DSH`, `revisor.CODEX`), o
+`claude` pelo `PATH`. Cada um grava o que recebeu (argumentos, pedido, ordem, `--patch`, esquema) na
+hora da chamada e responde um veredito APROVA para a árvore da cópia em que roda.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,7 +30,14 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
+import brief  # noqa: E402
 import revisor  # noqa: E402
+from check_frentes import cabecalho  # noqa: E402
+
+REGRA = "Violar invariante citada é achado importante."
+FICHA = "docs/frentes/DEV-2026-172.md"
+# opções do app `headless`: o que vem antes da primeira delas é do lançador (`--profile`, `--patch`)
+OPCOES_DO_APP = {"--json", "--session-id", "--permission-mode", "--approval-policy", "--add-dir", "-"}
 
 SECAO = (
     "1. Primeira-pergunta-da-lei?\n"
@@ -35,60 +47,126 @@ SECAO = (
     "### K1. Segundo-trecho-da-lei\n\n"
     "Corpo-do-K1, a última linha da seção."
 )
-SPEC_COM = f"# Spec\n\n## Jornada\nTexto-da-jornada.\n\n## Constituição\n{SECAO}\n\n## Outra\nfim-da-spec\n"
+ANTES = "# Spec\n\n## Jornada\nTexto-da-jornada.\n\n## Constituição\n"
+# (nome, spec, o que vem depois da seção e não pode entrar na ordem)
+SPECS = [
+    ("seguida_de_secao", f"{ANTES}{SECAO}\n\n## Outra\nfim-da-spec\n", ["fim-da-spec"]),
+    # a seção vai até o próximo `## `, mesmo que ele pareça um cabeçalho da lei (ficha, tarefa 3.2)
+    ("seguida_de_cabecalho_da_lei", f"{ANTES}{SECAO}\n\n## 0. Cabeçalho-depois-da-secao\nTexto-depois-do-cabecalho.\n\n"
+     "## Outra\nfim-da-spec\n", ["Cabeçalho-depois-da-secao", "Texto-depois-do-cabecalho", "fim-da-spec"]),
+    ("no_fim_do_arquivo", f"{ANTES}{SECAO}\n", []),
+]
 
 
-def _secao_zero() -> str:
-    """O bloco `## 0. Princípios do produto` da Constituição real, até o `## 1.`."""
-    doc = (revisor.ROOT / "docs/constitution.md").read_text(encoding="utf-8")
-    return re.search(r"^## 0\. .*?(?=^## )", doc, re.MULTILINE | re.DOTALL).group(0).rstrip()
+def _git(*args: str, **kw) -> str:
+    return subprocess.run(["git", *args], cwd=revisor.ROOT, check=True, capture_output=True, text=True,
+                          **kw).stdout.strip()
 
 
-# Como o brief entrega uma ficha que cita a §0 (a própria DEV-2026-172): o bloco copiado traz o
-# cabeçalho `## 0.` do documento, e a seção do brief só acaba no próximo cabeçalho do brief.
-SECAO_COM_A_0 = f"1. Primeira-pergunta-da-lei?\n2. Segunda-pergunta-da-lei?\n\n{_secao_zero()}"
-SPEC_COM_A_0 = (f"# Brief\n\n## Jornada\nTexto-da-jornada.\n\n## Constituição\n{SECAO_COM_A_0}\n\n"
-                "## Teto de linhas adicionadas\nfim-da-spec\n")
-# opções do app `headless`: o que vem antes da primeira delas é do lançador (`--profile`, `--patch`)
-OPCOES_DO_APP = {"--json", "--session-id", "--permission-mode", "--approval-policy", "--add-dir", "-"}
+def _resposta(nome: str, extra: str = "") -> str:
+    """Linha de shell que imprime um veredito APROVA de `nome` para a árvore da cópia (cwd)."""
+    return ("arvore=$(git rev-parse 'HEAD^{tree}')\n"
+            "printf '{\"pr\": 7, \"arvore\": \"%s\", \"revisor\": \"" + nome + "\", \"veredito\": \"APROVA\", "
+            "\"aceite_rodado\": {\"comando\": \"-\", \"resultado\": \"passou\"}, \"achados\": []" + extra + "}' \"$arvore\"")
 
 
-def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=revisor.ROOT, check=True, capture_output=True, text=True).stdout.strip()
+def _script(caminho: Path, corpo: str) -> str:
+    caminho.write_text("#!/bin/sh\n" + corpo + "\n", encoding="utf-8")
+    caminho.chmod(0o755)
+    return str(caminho)
+
+
+def _dsh(t: Path, *, codigo: int = 0, extra: str = "") -> str:
+    """`dsh` falso. `extra` entra no JSON da resposta (ex.: um `modelo` que o próprio modelo escreveu)."""
+    return _script(t / "dsh", (
+        f"printf '%s\\n' \"$@\" > '{t}/dsh_args.txt'\n"
+        f"cat > '{t}/dsh_stdin.txt'\n"
+        f"cp .revisor/ordem.md '{t}/ordem.md'\n"
+        "n=0; anterior=''\n"
+        "for a in \"$@\"; do\n"
+        f"  if [ \"$anterior\" = '--patch' ]; then n=$((n+1)); cp \"$a\" '{t}/patch'$n; fi\n"
+        "  anterior=\"$a\"\n"
+        "done\n"
+        + (f"echo 'deepseek fora do ar' >&2; exit {codigo}\n" if codigo else _resposta("deepseek", extra))))
+
+
+# o que o próprio modelo escreve no veredito: o `revisor.py` o tira (Codex, Opus) ou o sobrescreve (DeepSeek)
+MODELO_ESCRITO = ', "modelo": "escrito-pelo-proprio-modelo"'
+
+
+def _codex(t: Path) -> str:
+    return _script(t / "codex", (
+        f"printf '%s\\n' \"$@\" > '{t}/codex_args.txt'\n"
+        f"cat > '{t}/codex_stdin.txt'\n"
+        f"cp .revisor/ordem.md '{t}/ordem.md'\n"
+        "anterior=''; saida=''\n"
+        "for a in \"$@\"; do\n"
+        f"  if [ \"$anterior\" = '--output-schema' ]; then cp \"$a\" '{t}/codex_schema.json'; "
+        f"printf '%s' \"$a\" > '{t}/codex_schema_path.txt'; fi\n"
+        "  if [ \"$anterior\" = '-o' ]; then saida=\"$a\"; fi\n"
+        "  anterior=\"$a\"\n"
+        "done\n"
+        + _resposta("codex", MODELO_ESCRITO) + " > \"$saida\""))
+
+
+def _claude(t: Path) -> str:
+    (t / "bin").mkdir(exist_ok=True)
+    return _script(t / "bin" / "claude", (
+        f"cat > '{t}/claude_stdin.txt'\n"
+        f"cp .revisor/ordem.md '{t}/ordem.md'\n"
+        "printf '{\"is_error\": false, \"total_cost_usd\": 0, \"structured_output\": '\n"
+        + _resposta("opus", MODELO_ESCRITO) + "\nprintf '}'"))
 
 
 @pytest.fixture
 def rodada(tmp_path, monkeypatch):
-    """`cmd_rodar` com um `dsh` falso que grava os argumentos, o pedido (stdin), a ordem e o conteúdo
-    de cada `--patch`, na hora da chamada."""
-    head, arvore = _git("rev-parse", "HEAD"), _git("rev-parse", "HEAD^{tree}")
-    monkeypatch.setattr(revisor, "gh", lambda *a: json.dumps(
-        {"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""}))
+    """`cmd_rodar` com os três revisores falsos, a saída no tmp e o PR #7 no HEAD do repositório."""
+    head = _git("rev-parse", "HEAD")
+    _pr(monkeypatch, head, head, "")
     monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-teste-" + "3" * 20)
-    resposta = json.dumps({"pr": 7, "arvore": arvore, "revisor": "deepseek", "veredito": "APROVA",
-                           "aceite_rodado": {"comando": "-", "resultado": "passou"}, "achados": []})
-    dsh = tmp_path / "dsh"
-    dsh.write_text(
-        "#!/bin/sh\n"
-        f"printf '%s\\n' \"$@\" > '{tmp_path}/args.txt'\n"
-        f"cat > '{tmp_path}/stdin.txt'\n"
-        f"cp .revisor/ordem.md '{tmp_path}/ordem.md'\n"
-        "n=0; anterior=''\n"
-        "for a in \"$@\"; do\n"
-        f"  if [ \"$anterior\" = '--patch' ]; then n=$((n+1)); cp \"$a\" '{tmp_path}/patch'$n; fi\n"
-        "  anterior=\"$a\"\n"
-        "done\n"
-        f"cat <<'FIM'\n{resposta}\nFIM\n")
-    dsh.chmod(0o755)
-    monkeypatch.setattr(revisor, "DSH", str(dsh))
+    monkeypatch.setattr(revisor, "DSH", _dsh(tmp_path))
+    monkeypatch.setattr(revisor, "CODEX", _codex(tmp_path))
+    _claude(tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
+    _configurar(monkeypatch, tmp_path, {})
     return tmp_path
+
+
+def _pr(monkeypatch, head: str, base: str, corpo: str) -> None:
+    monkeypatch.setattr(revisor, "gh", lambda *a: json.dumps(
+        {"headRefOid": head, "baseRefOid": base, "title": "t", "body": corpo}))
+
+
+def _configurar(monkeypatch, tmp_path: Path, config: dict) -> None:
+    arquivo = tmp_path / "revisor.json"
+    arquivo.write_text(json.dumps({"revisor": "deepseek", "reserva": "codex", **config}), encoding="utf-8")
+    monkeypatch.setattr(revisor, "CONFIG", arquivo)
+
+
+def _rodar(tmp_path: Path, spec_texto: str | None, quem: str | None = None) -> int:
+    spec = None
+    if spec_texto is not None:
+        spec = tmp_path / "spec.md"
+        spec.write_text(spec_texto, encoding="utf-8")
+    args = type("A", (), {"pr": 7, "revisor": quem, "spec": spec, "sem_publicar": True, "cego": False})
+    return revisor.cmd_rodar(args)
+
+
+def _veredito_gravado(rodada: Path) -> dict:
+    (arquivo,) = (rodada / "saida").glob("7-*.json")
+    return json.loads(arquivo.read_text(encoding="utf-8"))
+
+
+def _veredito(**extra) -> dict:
+    return {"pr": 7, "arvore": "a" * 40, "revisor": "deepseek", "veredito": "APROVA",
+            "aceite_rodado": {"comando": "-", "resultado": "passou"}, "achados": [], **extra}
 
 
 def _modelo_passado_ao_dsh(rodada: Path) -> str | None:
     """O modelo que o `dsh` recebeu de verdade: a camada `--patch`, na parte do lançador, que dá ao
-    `agent-default-model` um `provider` e o `model` (JSON ou YAML, como o `dsh` aceita)."""
-    argv = (rodada / "args.txt").read_text(encoding="utf-8").splitlines()
+    `agent-default-model` o `provider` `deepseek-official` e o `model` (JSON ou YAML, como o `dsh` aceita)."""
+    argv = (rodada / "dsh_args.txt").read_text(encoding="utf-8").splitlines()
     lancador = argv[:next((i for i, a in enumerate(argv) if a in OPCOES_DO_APP), len(argv))]
     modelo = None
     for n in range(1, lancador.count("--patch") + 1):
@@ -100,52 +178,34 @@ def _modelo_passado_ao_dsh(rodada: Path) -> str | None:
 
             camada = yaml.safe_load(texto)
         for entrada in camada if isinstance(camada, list) else []:
-            if not isinstance(entrada, dict) or entrada.get("id") != "agent-default-model":
-                continue
-            config = entrada.get("config")
-            if isinstance(config, dict):
-                assert isinstance(config.get("provider"), str) and config["provider"], "o plugin exige provider"
+            if isinstance(entrada, dict) and entrada.get("id") == "agent-default-model":
+                config = entrada.get("config")
+                assert isinstance(config, dict) and config.get("provider") == "deepseek-official", config
                 modelo = config.get("model")
     return modelo
 
 
-def _configurar(monkeypatch, tmp_path: Path, config: dict) -> None:
-    arquivo = tmp_path / "revisor.json"
-    arquivo.write_text(json.dumps({"revisor": "deepseek", "reserva": "codex", **config}), encoding="utf-8")
-    monkeypatch.setattr(revisor, "CONFIG", arquivo)
-
-
-def _rodar(tmp_path: Path, spec_texto: str) -> int:
-    spec = tmp_path / "spec.md"
-    spec.write_text(spec_texto, encoding="utf-8")
-    args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True, "cego": False})
-    return revisor.cmd_rodar(args)
-
-
-def _veredito_gravado(rodada: Path) -> dict:
-    return json.loads(next((rodada / "saida").glob("7-*.json")).read_text(encoding="utf-8"))
-
-
-def _veredito(achados: list[dict]) -> dict:
-    return {"pr": 7, "arvore": "a" * 40, "revisor": "deepseek", "veredito": "APROVA",
-            "aceite_rodado": {"comando": "-", "resultado": "passou"}, "achados": achados}
+def _paragrafo_da_regra(texto: str) -> bool:
+    """A frase da regra abre um parágrafo próprio (bloco entre linhas em branco), fora de outro item."""
+    return any(p.strip().startswith(REGRA) for p in re.split(r"\n[ \t]*\n", texto))
 
 
 # ── Modelo (tarefa 3.1) ──
 
 
-def test_o_dsh_recebe_o_modelo_da_configuracao_e_o_veredito_o_grava(rodada, monkeypatch):
+def test_o_dsh_recebe_o_modelo_da_configuracao_e_o_veredito_grava_o_da_configuracao(rodada, monkeypatch):
+    """O modelo da configuração vai no `--patch` e é o que se grava, mesmo que o modelo escreva outro."""
     _configurar(monkeypatch, rodada, {"modelo_deepseek": "deepseek-modelo-de-teste"})
+    monkeypatch.setattr(revisor, "DSH", _dsh(rodada, extra=MODELO_ESCRITO))
     assert _rodar(rodada, "spec") == 0
     assert _modelo_passado_ao_dsh(rodada) == "deepseek-modelo-de-teste"
     dado = _veredito_gravado(rodada)
-    assert dado.get("modelo") == "deepseek-modelo-de-teste"
+    assert dado["revisor"] == "deepseek" and dado.get("modelo") == "deepseek-modelo-de-teste"
     # o que o `veredito` publicaria: valida pelo mesmo caminho e esquema, contra a árvore do HEAD
     assert revisor.validar(dado, pr=7, arvore=_git("rev-parse", "HEAD^{tree}")) == []
 
 
-def test_sem_modelo_na_configuracao_o_padrao_e_o_flash(rodada, monkeypatch):
-    _configurar(monkeypatch, rodada, {})
+def test_sem_modelo_na_configuracao_o_padrao_e_o_flash(rodada):
     assert _rodar(rodada, "spec") == 0
     assert _modelo_passado_ao_dsh(rodada) == "deepseek-flash"
     assert _veredito_gravado(rodada).get("modelo") == "deepseek-flash"
@@ -156,52 +216,100 @@ def test_o_revisor_json_do_repositorio_declara_o_flash():
     assert config.get("modelo_deepseek") == "deepseek-flash"
 
 
+@pytest.mark.parametrize("quem", ["codex", "opus"])
+def test_codex_e_opus_nao_gravam_modelo(rodada, monkeypatch, quem):
+    """Para Codex e Opus o campo fica de fora, mesmo que o modelo o escreva (os falsos o escrevem)."""
+    _configurar(monkeypatch, rodada, {"modelo_deepseek": "deepseek-modelo-de-teste"})
+    assert _rodar(rodada, "spec", quem) == 0
+    dado = _veredito_gravado(rodada)
+    assert dado["revisor"] == quem and "modelo" not in dado
+    assert not (rodada / "dsh_args.txt").exists()  # o dsh nem foi chamado
+
+
+def test_deepseek_fora_a_reserva_codex_responde_e_nao_grava_modelo(rodada, monkeypatch):
+    monkeypatch.setattr(revisor, "DSH", _dsh(rodada, codigo=1))
+    assert _rodar(rodada, "spec") == 0
+    assert (rodada / "dsh_args.txt").exists()  # o deepseek foi tentado
+    dado = _veredito_gravado(rodada)
+    assert dado["revisor"] == "codex" and "modelo" not in dado
+
+
 def test_modelo_e_opcional_no_esquema_do_veredito():
     """Com `modelo` o veredito vale; sem ele também (os vereditos antigos seguem publicáveis)."""
-    assert revisor.validar({**_veredito([]), "modelo": "deepseek-flash"}) == []
-    assert revisor.validar(_veredito([])) == []
+    assert revisor.validar(_veredito(modelo="deepseek-flash")) == []
+    assert revisor.validar(_veredito()) == []
+
+
+def test_o_esquema_dado_ao_codex_e_o_do_repositorio_sem_modelo(rodada):
+    """O modo estrito do codex exige toda propriedade em `required`: ele recebe uma cópia, em `.revisor/`,
+    do esquema do repositório sem `modelo`, e nada mais muda."""
+    repositorio = json.loads(revisor.SCHEMA.read_text(encoding="utf-8"))
+    assert "modelo" in repositorio["properties"] and "modelo" not in repositorio["required"]
+    assert _rodar(rodada, "spec", "codex") == 0
+    dado = json.loads((rodada / "codex_schema.json").read_text(encoding="utf-8"))
+    sem = {k: v for k, v in repositorio["properties"].items() if k != "modelo"}
+    assert dado == {**repositorio, "properties": sem}
+    assert set(dado["required"]) == set(dado["properties"])
+    assert Path((rodada / "codex_schema_path.txt").read_text(encoding="utf-8")).parent.name == ".revisor"
 
 
 # ── Constituição na ordem (tarefa 3.2) ──
 
 
-def _frases(texto: str) -> list[str]:
-    return [f for f in re.split(r"(?<=[.!?])\s+|\n\s*\n", texto) if f.strip()]
+def test_a_ordem_do_agente_tem_a_regra_num_paragrafo_proprio():
+    assert _paragrafo_da_regra((revisor.ROOT / revisor.ORDEM).read_text(encoding="utf-8"))
+    assert _paragrafo_da_regra(revisor.ordem_do_revisor())
 
 
-def _regra_da_gravidade(ordem: str) -> bool:
-    """Uma frase liga a violação de invariante citada a `importante` (não soltas no arquivo)."""
-    return any(re.search(r"invariantes? citadas?", f, re.IGNORECASE) and "importante" in f.lower()
-               for f in _frases(ordem))
-
-
-@pytest.mark.parametrize(("spec", "secao"), [(SPEC_COM, SECAO), (SPEC_COM_A_0, SECAO_COM_A_0)],
-                         ids=["blocos_de_codigo", "bloco_da_secao_0"])
-def test_a_ordem_traz_a_secao_constituicao_inteira_da_spec_e_a_regra_da_gravidade(rodada, monkeypatch, spec, secao):
-    _configurar(monkeypatch, rodada, {})
+@pytest.mark.parametrize(("spec", "depois"), [s[1:] for s in SPECS], ids=[s[0] for s in SPECS])
+def test_spec_por_arquivo_leva_a_secao_constituicao_ate_o_proximo_cabecalho(rodada, spec, depois):
     assert _rodar(rodada, spec) == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
-    pedido = (rodada / "stdin.txt").read_text(encoding="utf-8")
+    pedido = (rodada / "dsh_stdin.txt").read_text(encoding="utf-8")
     for texto in (ordem, pedido):  # o arquivo da ordem e o pedido que o revisor lê trazem o mesmo texto
-        assert secao in texto  # a seção inteira, com os cabeçalhos dela, letra por letra
-        assert "fim-da-spec" not in texto and "Texto-da-jornada" not in texto  # só a seção, não a spec
-    assert _regra_da_gravidade(ordem)
+        assert SECAO in texto  # a seção inteira, letra por letra
+        for fora in ["Texto-da-jornada", *depois]:  # só a seção, nada antes nem depois dela
+            assert fora not in texto
+    assert _paragrafo_da_regra(ordem)
 
 
-def test_spec_sem_a_secao_nao_leva_texto_de_lei_mas_a_regra_continua(rodada, monkeypatch):
-    _configurar(monkeypatch, rodada, {})
+def test_spec_sem_a_secao_nao_leva_texto_de_lei_mas_a_regra_continua(rodada):
     assert _rodar(rodada, "# Spec\n\n## Jornada\nTexto-que-nao-entra-na-ordem.\n") == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
     assert "Texto-que-nao-entra-na-ordem" not in ordem
-    assert _regra_da_gravidade(ordem)
+    assert _paragrafo_da_regra(ordem)
 
 
-# ── Teto de achados (tarefa 3.3) ──
+def _commit_com(tmp_path: Path, caminho: str, texto: str) -> str:
+    """Um commit solto, filho do HEAD, com `caminho` trocado por `texto` (o head de um PR falso)."""
+    env = {**os.environ, "GIT_INDEX_FILE": str(tmp_path / "index"), "GIT_AUTHOR_NAME": "aceite",
+           "GIT_AUTHOR_EMAIL": "aceite@example.invalid", "GIT_COMMITTER_NAME": "aceite",
+           "GIT_COMMITTER_EMAIL": "aceite@example.invalid"}
+    blob = _git("hash-object", "-w", "--stdin", input=texto, env=env)
+    _git("read-tree", "HEAD", env=env)
+    _git("update-index", "--cacheinfo", f"100644,{blob},{caminho}", env=env)
+    arvore = _git("write-tree", env=env)
+    return _git("commit-tree", arvore, "-p", "HEAD", "-m", "PR falso do aceite da DEV-2026-172", env=env)
 
 
-def test_o_veredito_aceita_quinze_achados_e_recusa_dezesseis_e_a_ordem_nao_corta_em_cinco():
-    achado = {"arquivo": "a.py", "linha": 1, "gravidade": "menor", "certeza": "SUSPEITA", "cenario": "x"}
-    assert revisor.validar(_veredito([achado] * 15)) == []
-    assert revisor.validar(_veredito([achado] * 16))
-    ordem = revisor.ordem_do_revisor()
-    assert not re.search(r"at[ée]\s+(cinco|5)\b|\b(cinco|5)\s+achados", ordem, re.IGNORECASE)
+def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, monkeypatch):
+    """A ordem traz `brief.constituicao(...)` do campo da ficha no `main` (o checkout que roda o revisor e
+    a base do PR), nunca o da cópia do PR: o PR que muda o campo da própria ficha não muda o que o julga."""
+    texto_main = (revisor.ROOT / FICHA).read_text(encoding="utf-8")
+    campo_main = cabecalho(texto_main)["constituicao"]
+    esperado = brief.constituicao(campo_main, revisor.ROOT)
+    # o PR troca o campo por uma citação cujo cabeçalho a do main não traz
+    trocas = {"principios-omotenashi-kaizen.md#k6-o-ciclo-fecha": "### K6.", "constitution.md#7-emendas": "## 7. "}
+    campo_pr, cabecalho_pr = next((c, h) for c, h in trocas.items() if h not in esperado)
+    texto_pr = texto_main.replace(
+        f'"constituicao": {json.dumps(campo_main, ensure_ascii=False)}', f'"constituicao": ["{campo_pr}"]', 1)
+    assert cabecalho(texto_pr)["constituicao"] == [campo_pr]
+    head = _commit_com(rodada, FICHA, texto_pr)
+    _pr(monkeypatch, head, _git("rev-parse", "HEAD"), "Compromisso: DEV-2026-172\nTarefa: 3\n")
+    assert _rodar(rodada, None) == 0
+    ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
+    pedido = (rodada / "dsh_stdin.txt").read_text(encoding="utf-8")
+    for texto in (ordem, pedido):
+        assert esperado in texto
+        assert not re.search(rf"^{re.escape(cabecalho_pr)}", texto, re.MULTILINE)
+    assert _paragrafo_da_regra(ordem)
