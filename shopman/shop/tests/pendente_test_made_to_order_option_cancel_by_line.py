@@ -126,6 +126,28 @@ def test_o_adicional_segue_o_preparo_da_linha_dele(ovo_preparado, devolvido, per
     assert _saldo_de_ovos() == saldo_final
 
 
+def test_o_adicional_da_linha_comecada_e_cancelada_no_meio_e_perda():
+    # A regra de "preparado" é a de hoje: começar já gasta o insumo. A cozinha começou o
+    # croque com ovo e o pedido caiu no meio (ticket cancelado com started_at); o sem ovo
+    # nem começou. O ovo já foi para a chapa: é perda inteira, não volta.
+    order = _pedido_com_dois_croques("LINHA-MEIO")
+    made_to_order.consume(order)
+    assert _saldo_de_ovos() == Decimal("950")
+    station, _ = KDSInstance.objects.get_or_create(ref="cozinha-linha", defaults={"name": "Cozinha", "type": "prep"})
+    KDSTicket.objects.create(
+        session_key=order.session_key, kds_instance=station,
+        items=[{"sku": "CQMO", "qty": 1, "line_id": "1"}],
+        status="cancelled", started_at=timezone.now(), cancelled_at=timezone.now(),
+    )
+    _ticket(order, "2", preparado=False)
+
+    settlement = _cancelar(order)
+
+    assert settlement["returned"] == {}
+    assert settlement["wasted"] == {"OVOS": "50.000"}
+    assert _saldo_de_ovos() == Decimal("950")
+
+
 @pytest.mark.parametrize(
     ("qty_do_ticket_nao_preparado", "devolvido", "perdido", "saldo_final"),
     [
