@@ -106,7 +106,7 @@ def _argumentos_do_pytest(partes: list[str]) -> list[str] | None:
     if exe in ("pytest", "py.test"):
         return partes[1:]
     if exe == "coverage":  # `coverage run [opções] -m pytest`
-        return _argumentos_do_pytest(["python", "-m", *partes])
+        return _argumentos_do_pytest(["python", "-m", "coverage", *partes[1:]])
     if exe == "uv" and "run" in partes:  # `uv run [opções] pytest|python -m pytest|coverage run ...`
         resto, i = partes[partes.index("run") + 1 :], 0
         while i < len(resto) and resto[i].startswith("-"):
