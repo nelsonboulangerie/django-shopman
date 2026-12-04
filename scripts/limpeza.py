@@ -14,10 +14,9 @@ Lista de PERMITIDOS, não de proibidos: só sai o que se regenera por comando
 * Git: `git worktree prune` e `git gc --prune=<idade>` no checkout principal.
 * Nunca: link simbólico seguido, memórias, dumps, `.env*`, cofre, `.git`, processo morto.
 
-`make limpeza ensaio=1` só lista (`ensaio=0` ou sem `ensaio` roda de verdade). A de verdade só
-roda se o último ensaio listou ao menos um alvo (o `git gc` não conta), ou se os ensaios vazios
-duram 7 dias ou mais; senão a rodada vira ensaio. Cada rodada grava o que saiu em
-`~/.shopman-limpeza/<data>.jsonl`.
+`make limpeza ensaio=1` só lista (`ensaio=0` ou sem `ensaio` roda de verdade). Quem acrescenta ou
+afrouxa uma classe de alvo traz no PR a saída do ensaio. Cada rodada grava o que saiu em
+`~/.shopman-limpeza/<data>.jsonl` (`.ensaio.jsonl` no ensaio).
 """
 
 from __future__ import annotations
@@ -309,54 +308,8 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
     return remover_arvore(caminho, ctx.casa)
 
 
-ENSAIOS_VAZIOS_MAX = 7  # dias de ensaio vazio até a de verdade poder rodar
-
-
-def _listou_alvo(arquivo: Path) -> bool:
-    achou = False
-    for ln in arquivo.read_text().splitlines():
-        try:
-            x = json.loads(ln)
-        except ValueError:
-            continue
-        if "caminho" not in x:
-            continue
-        if "modo" not in x:
-            return False  # log do formato antigo (append, vários ensaios): não dá para saber qual é o último
-        achou = achou or x["modo"] != "git"
-    return achou
-
-
-def _legado(arquivo: Path) -> bool:
-    """Log do formato do #3979: linhas de alvo sem `modo`."""
-    return any('"caminho"' in ln and '"modo"' not in ln for ln in arquivo.read_text().splitlines())
-
-
-def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
-    """None se a rodada de verdade pode rodar; senão a frase de por que vira ensaio."""
-    ensaios = sorted(pasta.glob("*.ensaio.jsonl"))
-    if not ensaios:
-        return "Primeira rodada: nenhum ensaio gravado ainda, rodando como ensaio."
-    if _listou_alvo(ensaios[-1]):
-        return None
-    vazios = ensaios[::-1]  # do mais novo: a sequência de vazios acaba no ensaio com alvo
-    for i, f in enumerate(vazios):
-        if _listou_alvo(f) or _legado(f):  # o log antigo não prova vazio: interrompe a sequência
-            vazios = vazios[:i]
-            break
-    if not vazios:
-        return "O último ensaio não listou nenhum alvo: rodando como ensaio."
-    inicio = datetime.strptime(vazios[-1].name[:10], "%Y-%m-%d")
-    if (datetime.fromtimestamp(agora) - inicio).days >= ENSAIOS_VAZIOS_MAX:
-        return None
-    return "O último ensaio não listou nenhum alvo: rodando como ensaio."
-
-
 def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     pasta = ctx.casa / ".shopman-limpeza"
-    if not ensaio and (motivo := ensaio_libera_a_de_verdade(pasta, ctx.agora)):
-        saida(motivo)
-        ensaio = True
     puladas: list[str] = []
     alvos = (alvos_worktrees(ctx, puladas) + alvos_tmp(ctx) + alvos_caches(ctx, puladas)
              + alvos_git(ctx))
@@ -368,14 +321,12 @@ def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     for a in alvos:
         liberado = a.tamanho if ensaio else apagar(ctx, a)
         total += liberado
-        linhas.append({"caminho": a.caminho, "bytes": liberado, "motivo": a.motivo, "modo": a.modo,
-                       "ensaio": ensaio})
+        linhas.append({"caminho": a.caminho, "bytes": liberado, "motivo": a.motivo, "ensaio": ensaio})
         saida(f"{'sairia' if ensaio else 'saiu  '} {liberado / 1e6:9.1f} MB  {a.caminho}  ({a.motivo})")
     linhas += [{"ferramenta_ausente": f, "ensaio": ensaio} for f in sorted(FALTANTES)]
     pasta.mkdir(parents=True, exist_ok=True)
     nome = datetime.fromtimestamp(ctx.agora).strftime("%Y-%m-%d") + (".ensaio" if ensaio else "")
-    # o ensaio do dia substitui o anterior: a trava lê o ÚLTIMO ensaio, não a soma dos do dia
-    with open(pasta / f"{nome}.jsonl", "w" if ensaio else "a") as fh:
+    with open(pasta / f"{nome}.jsonl", "a") as fh:
         fh.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas)
     saida(f"Total {'que sairia' if ensaio else 'liberado'}: {total / 1e9:.2f} GB ({len(alvos)} itens)")
     return 0

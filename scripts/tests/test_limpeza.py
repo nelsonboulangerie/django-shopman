@@ -6,7 +6,6 @@ import json
 import os
 import subprocess
 import time
-from datetime import datetime, timedelta
 from pathlib import Path
 
 from scripts import limpeza
@@ -196,12 +195,11 @@ def test_nunca_chama_kill_nem_o_codigo_menciona_processo_morto():
     assert ".kill(" not in fonte and "os.kill" not in fonte and "terminate" not in fonte
 
 
-def test_ensaio_so_lista_e_a_primeira_rodada_sempre_e_ensaio(tmp_path):
+def test_ensaio_so_lista_e_grava_no_log_de_ensaio(tmp_path):
     wt = _wt(tmp_path)
     ctx = _ctx(tmp_path)
     saida: list[str] = []
-    assert limpeza.rodar(ctx, ensaio=False, saida=saida.append) == 0
-    assert any("Primeira rodada" in s for s in saida)
+    assert limpeza.rodar(ctx, ensaio=True, saida=saida.append) == 0
     assert (wt / "surfaces/kds/node_modules").exists()
     pasta = ctx.casa / ".shopman-limpeza"
     assert len(list(pasta.glob("*.ensaio.jsonl"))) == 1
@@ -212,9 +210,8 @@ def test_ensaio_so_lista_e_a_primeira_rodada_sempre_e_ensaio(tmp_path):
 def test_rodada_real_apaga_grava_motivo_e_imprime_total(tmp_path):
     wt = _wt(tmp_path)
     ctx = _ctx(tmp_path)
-    limpeza.rodar(ctx, ensaio=True, saida=lambda _s: None)
     saida: list[str] = []
-    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
+    limpeza.rodar(ctx, ensaio=False, saida=saida.append)  # sem ensaio gravado: roda de verdade
     assert not (wt / "surfaces/kds/node_modules").exists()
     assert (wt / "app/codigo.py").exists()
     log = [p for p in (ctx.casa / ".shopman-limpeza").glob("*.jsonl") if ".ensaio" not in p.name]
@@ -315,59 +312,6 @@ def test_cache_atras_de_link_em_componente_acima_do_alvo_fica_com_motivo(tmp_pat
     assert velho.exists()
 
 
-def _ensaio(casa: Path, dia: str, alvos: int):
-    pasta = casa / ".shopman-limpeza"
-    pasta.mkdir(parents=True, exist_ok=True)
-    linhas = [{"caminho": f"/x/{i}", "bytes": 1, "modo": "arvore", "ensaio": True} for i in range(alvos)]
-    linhas.append({"caminho": "/repo", "bytes": 0, "modo": "git", "ensaio": True})  # o gc nao conta
-    (pasta / f"{dia}.ensaio.jsonl").write_text("".join(json.dumps(x) + "\n" for x in linhas))
-
-
-def test_ensaio_vazio_so_libera_a_de_verdade_com_7_dias_de_vazios_seguidos(tmp_path):
-    casa = tmp_path / "casa"
-    hoje = datetime.fromtimestamp(AGORA)
-
-    def dia(n):
-        return (hoje - timedelta(days=n)).strftime("%Y-%m-%d")
-
-    def libera():
-        return limpeza.ensaio_libera_a_de_verdade(casa / ".shopman-limpeza", AGORA) is None
-
-    _ensaio(casa, dia(2), 0)
-    assert not libera()
-    _ensaio(casa, dia(7), 0)
-    _ensaio(casa, dia(0), 0)
-    assert libera()
-    _ensaio(casa, dia(7), 1)  # o ensaio com alvo zera a contagem: só contam os vazios de depois dele
-    assert not libera()
-    _ensaio(casa, dia(30), 1)
-    (casa / ".shopman-limpeza" / f"{dia(7)}.ensaio.jsonl").unlink()
-    assert not libera()  # último ensaio vazio, anterior com alvo há 30 dias
-    # log da versão anterior: sem `modo`, só a linha do git
-    (casa / ".shopman-limpeza" / f"{dia(0)}.ensaio.jsonl").write_text(json.dumps(
-        {"caminho": "/repo", "bytes": 0, "motivo": "git worktree prune e git gc --prune=14.days.ago",
-         "ensaio": True}) + "\n")
-    assert not libera()
-
-
-def test_rodar_com_ensaio_vazio_vira_ensaio(tmp_path):
-    wt = _wt(tmp_path)
-    ctx = _ctx(tmp_path)
-    _ensaio(ctx.casa, datetime.fromtimestamp(AGORA).strftime("%Y-%m-%d"), 0)
-    saida: list[str] = []
-    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
-    assert any("não listou" in s for s in saida)
-    assert (wt / "surfaces/kds/node_modules").exists()
-
-
-def test_ensaio_com_alvo_libera_a_de_verdade(tmp_path):
-    wt = _wt(tmp_path)
-    ctx = _ctx(tmp_path)
-    _ensaio(ctx.casa, datetime.fromtimestamp(AGORA).strftime("%Y-%m-%d"), 1)
-    limpeza.rodar(ctx, ensaio=False, saida=lambda _s: None)
-    assert not (wt / "surfaces/kds/node_modules").exists()
-
-
 def test_hardlink_nao_soma_ao_liberado_nem_ao_ensaio(tmp_path):
     wt = _wt(tmp_path)
     loja = _arq(tmp_path / "loja/pkg.js", conteudo="y" * 5000)
@@ -411,51 +355,3 @@ def test_ferramenta_ausente_e_duvida_sem_traceback_e_o_log_diz_qual(tmp_path, mo
     assert limpeza._gh_estados(tmp_path, "x") is None and "gh" in limpeza.FALTANTES
     limpeza.FALTANTES.clear()
     limpeza._abertos.cache_clear()
-
-
-def test_o_ensaio_do_mesmo_dia_substitui_o_anterior_e_a_trava_le_o_ultimo(tmp_path):
-    wt = _wt(tmp_path)
-    ctx = _ctx(tmp_path)
-    limpeza.rodar(ctx, ensaio=True, saida=lambda _s: None)  # lista o node_modules
-    for a in _alvos(ctx)[0]:
-        limpeza.apagar(ctx, a)
-    limpeza.rodar(ctx, ensaio=True, saida=lambda _s: None)  # agora só o git: zero alvos
-    assert not limpeza._listou_alvo(next((ctx.casa / ".shopman-limpeza").glob("*.ensaio.jsonl")))
-    _wt(tmp_path)  # outro node_modules elegível aparece depois do ensaio vazio
-    saida: list[str] = []
-    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
-    assert any("não listou" in s for s in saida)
-    assert (wt / "surfaces/kds/node_modules").exists()
-
-
-def test_log_legado_sem_modo_nunca_libera_a_de_verdade(tmp_path):
-    pasta = tmp_path / "casa" / ".shopman-limpeza"
-    pasta.mkdir(parents=True)
-    arq = pasta / f"{datetime.fromtimestamp(AGORA).strftime('%Y-%m-%d')}.ensaio.jsonl"
-    antigo = [  # formato do #3979: append, sem `modo`; 1º ensaio com alvo, 2º só com o gc do git
-        {"caminho": "/wt/node_modules", "bytes": 5, "motivo": "worktree liberável", "ensaio": True},
-        {"caminho": "/repo", "bytes": 0, "motivo": "git worktree prune e git gc --prune=14.days.ago",
-         "ensaio": True},
-    ]
-    arq.write_text("".join(json.dumps(x) + "\n" for x in antigo))
-    assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None
-    wt = _wt(tmp_path)
-    limpeza.rodar(_ctx(tmp_path), ensaio=False, saida=lambda _s: None)
-    assert (wt / "surfaces/kds/node_modules").exists()
-    assert limpeza._listou_alvo(arq)  # regravado no formato novo
-    # o mesmo log com 10 dias: o antigo não prova 7 dias de vazio, a trava não cede
-    velho = pasta / f"{(datetime.fromtimestamp(AGORA) - timedelta(days=10)).strftime('%Y-%m-%d')}.ensaio.jsonl"
-    velho.write_text(json.dumps(antigo[0]) + "\n" + json.dumps(antigo[1]) + "\n")
-    arq.unlink()
-    assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None
-    # cenário do revisor: vazio novo há 14 dias, legado há 9, vazios há 1 e 0 dia: a contagem recomeça
-    # depois do legado, então 1 dia de vazios não libera
-    velho.unlink()
-    hoje = datetime.fromtimestamp(AGORA)
-    for dias, legado in ((14, False), (9, True), (1, False), (0, False)):
-        dia = (hoje - timedelta(days=dias)).strftime("%Y-%m-%d")
-        if legado:
-            (pasta / f"{dia}.ensaio.jsonl").write_text(json.dumps(antigo[1]) + "\n")
-        else:
-            _ensaio(tmp_path / "casa", dia, 0)
-    assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None
