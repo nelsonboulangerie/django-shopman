@@ -184,12 +184,13 @@ def em_comum(a: list[str], b: list[str], arquivos: tuple[str, ...] = ()) -> str 
     passa por aí. O exemplo é um arquivo versionado que casa os dois; sem ele, o prefixo comum."""
     from check_commitments import matches_scope  # o casador da T3; no topo, o import seria circular
 
-    for pa, pb in product(map(prefixo_literal, a), map(prefixo_literal, b)):
-        if pa.startswith(pb) or pb.startswith(pa):
-            comum, maior = sorted((pa, pb), key=len)  # o arquivo dos dois começa pelo prefixo maior
-            arquivo = next((c for c in arquivos if c.startswith(maior) and matches_scope(c, a) and matches_scope(c, b)), None)
-            return f"o arquivo {arquivo}" if arquivo else f"o prefixo '{comum}'"
-    return None
+    pares = [sorted(par, key=len) for par in product(map(prefixo_literal, a), map(prefixo_literal, b))
+             if par[0].startswith(par[1]) or par[1].startswith(par[0])]
+    if not pares:
+        return None
+    maiores = tuple(maior for _, maior in pares)  # o arquivo que casa os dois começa por um destes
+    arquivo = next((c for c in arquivos if c.startswith(maiores) and matches_scope(c, a) and matches_scope(c, b)), None)
+    return f"o arquivo {arquivo}" if arquivo else f"o prefixo '{max((comum for comum, _ in pares), key=len)}'"
 
 
 def checar_sobreposicao(frentes: list[Frente], arquivos: tuple[str, ...] = ()) -> list[str]:

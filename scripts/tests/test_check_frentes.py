@@ -103,6 +103,7 @@ def test_duas_abertas_de_tipos_diferentes_que_dividem_arquivo_reprovam(tmp_path:
         "T1: DEV-2026-170 (tarefa 2) e DEV-2026-171 (tarefa 3) estão ABERTA e dividem o arquivo "
         "scripts/check_frentes.py; uma espera a outra fechar"
     ]
+    assert guard.em_comum(["**/*.py"], ["docs/*.md", "scripts/a.py"], ("docs/b.md", "scripts/a.py")) == "o arquivo scripts/a.py"
 
 
 def test_prefixo_de_arquivo_novo_sobreposto_reprova(tmp_path: Path):
