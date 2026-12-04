@@ -146,7 +146,7 @@ CORPOS = {
     111: ("Origem do defeito: externo\nOrigem do defeito: #50\n", CRIADO), 112: ("Origem do defeito: talvez\n", CRIADO),
     **{n: (f"Compromisso: DEV-2026-{f}\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO)
        for n, f in {113: 171, 114: 172, 115: 173, 116: 174}.items()},
-    107: ("sem linha, mas antiga\n", "2026-12-04T10:00:00Z"),
+    107: ("sem linha, mas antiga\n", "2026-12-04T10:00:00Z"), 117: ("Compromisso: DEV-2026-171\n", "2026-12-04T10:00:00Z"),
     109: ("Compromisso: DEV-2026-170\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO),
 }
 
@@ -182,7 +182,7 @@ def semana(repo):
     for n in range(101, 110):  # 108 é feat e 109 é test (reparo); o resto é fix
         _pr(repo, n, {108: "feat: x", 109: "test: x"}.get(n, "fix: x"), "2026-12-02")
     _pr(repo, 110, "fix(j): semana passada", "2026-11-25")
-    for n in range(111, 117):
+    for n in range(111, 118):
         _pr(repo, n, "fix: x", "2026-12-02")
     return repo
 
@@ -194,7 +194,7 @@ def test_m2_cobre_todos_os_baldes(semana):
     assert valor == {
         "por_revisor": {"codex": [101], "deepseek": [102]},
         "sem_veredito": [103], "anterior_ao_esquema": [104], "externo": [105, 109],
-        "sem_linha": [106, 111, 112], "antes_da_t6": [107],
+        "sem_linha": [106, 111, 112], "antes_da_t6": [107, 117],
     }
 
 
@@ -213,7 +213,7 @@ def test_m2_sem_gh_ou_com_o_gh_falhando_e_sem_dado(semana):
 
 def test_m1_nao_muda_com_a_regex_importada(semana):
     r = p.m1(semana, "main", DIA)
-    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (13, 1, 14)
+    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (14, 1, 15)
 
 
 def test_m2_bom_ja_gravado_nao_e_sobrescrito_por_sem_dado(semana, tmp_path):

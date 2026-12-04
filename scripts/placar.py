@@ -12,11 +12,10 @@ Medidas deste passo (M3, M6 e M8 entram nos passos I7 e seguintes da spec):
   first-parent do ref; título = primeira linha não vazia depois do assunto "Merge pull request #N
   from ..."; tipo convencional `fix`/`feat`, com ou sem escopo, sem diferenciar caixa. Data do PR =
   data do committer do merge (`%cs`). Denominador zero = "sem dado".
-- M2 Defeito escapado (`--gh`): PRs de correção mergeados na semana (o predicado da T6, `eh_correcao`)
-  por balde da `Origem do defeito:`, cada um com os números de PR: `por_revisor` (o `#N` tem status
-  `revisor` = success no head; o revisor sai da descrição), `sem_veredito`, `anterior_ao_esquema`,
-  `externo`, `sem_linha`, `antes_da_t6`, `sem_dado` (PR -> motivo: frente citada que não carrega). Sem
-  `--gh` ou com o `gh` falhando = "sem dado", que nunca sobrescreve o M2 já gravado da semana.
+- M2 Defeito escapado (`--gh`): PRs de correção da semana (predicado da T6, `eh_correcao`) por balde da `Origem
+  do defeito:`, com os números de PR: `por_revisor` (o `#N` tem status `revisor` = success no head; o revisor
+  sai da descrição), `sem_veredito`, `anterior_ao_esquema`, `externo`, `sem_linha`, `antes_da_t6`, `sem_dado`
+  (PR -> motivo). Sem `--gh` ou com o `gh` falhando = "sem dado", que nunca sobrescreve o M2 gravado da semana.
 - M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/DEV-AAAA-NNN.md` no ref (cabeçalho JSON entre linhas
   `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo contra
   o limite (frente 2, reparo 3, remocao 2). Sem data de fechamento no formato, M4 conta o total
@@ -176,12 +175,14 @@ def m2(repo: Path, ref: str, dia: dt.date, gh=None) -> dict:
                 continue
             info = _json(gh, "pr", "view", str(n), "--json", "body,createdAt")
             corpo = info.get("body") or ""
-            if ruins := [e for e in erros_frentes if any(r in e for r in cc.refs_citadas(corpo))]:
+            antes = dt.date.fromisoformat(str(info.get("createdAt"))[:10]) < cc.T6_GATE_START
+            ruins = [e for e in erros_frentes if any(r in e for r in cc.refs_citadas(corpo))]
+            if ruins and not (antes and cc.FIX_TITLE_RE.match(titulo)):  # `fix` anterior à T6 vai a `antes_da_t6`
                 baldes["sem_dado"][str(n)] = f"frente citada não carrega: {ruins[0]}"
                 continue
             if not cc.eh_correcao(titulo, corpo, frentes):
                 continue
-            if dt.date.fromisoformat(str(info.get("createdAt"))[:10]) < cc.T6_GATE_START:
+            if antes:
                 baldes["antes_da_t6"].append(n)
                 continue
             _, valor = cc.valor_de_origem(corpo)

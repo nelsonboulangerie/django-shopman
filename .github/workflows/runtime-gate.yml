@@ -184,7 +184,6 @@ jobs:
             --author "${{ github.event.pull_request.user.login }}"
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_commitments.py -q
 
-      # T6 (I6): o placar (M2) e o guarda dos workflows são obrigatórios, não só o gate.
       - name: "T6: M2 do placar e guarda dos workflows"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py -q
 
