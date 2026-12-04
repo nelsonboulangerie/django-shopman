@@ -65,6 +65,10 @@ def test_o_comando_do_dsh_leva_o_modelo_da_configuracao_e_o_veredito_o_grava(rod
     assert "deepseek-modelo-de-teste" in (rodada / "args.txt").read_text().split()
     veredito = next((rodada / "saida").glob("7-*.json")).read_text(encoding="utf-8")
     assert "deepseek-modelo-de-teste" in veredito
+    dado = json.loads(veredito)  # o que o `veredito` publicaria: valida pelo mesmo caminho e esquema
+    assert revisor.validar(dado, pr=7, arvore=dado["arvore"]) == []
+    esquema = json.loads(revisor.SCHEMA.read_text(encoding="utf-8"))
+    assert "deepseek-modelo-de-teste" in json.dumps(dado) and set(dado) <= set(esquema["properties"])
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -93,7 +97,8 @@ def test_a_ordem_traz_a_secao_constituicao_da_spec_e_a_regra_da_gravidade(rodada
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_spec_sem_a_secao_nao_leva_texto_de_lei_mas_a_regra_continua(rodada, monkeypatch):
     _configurar(monkeypatch, rodada, {})
-    assert _rodar(rodada, "# Spec\n\n## Jornada\nsó isso\n") == 0
+    assert _rodar(rodada, "# Spec\n\n## Jornada\nTexto-que-nao-entra-na-ordem.\n") == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
+    assert "Texto-que-nao-entra-na-ordem" not in ordem and "## Constituição" not in ordem
     assert "Trecho-citado-da-lei" not in ordem
     assert "violar invariante citada" in ordem.lower() and "importante" in ordem

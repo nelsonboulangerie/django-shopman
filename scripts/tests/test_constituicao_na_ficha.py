@@ -50,8 +50,8 @@ def _repo(tmp_path: Path, constituicao: str | None, *, criado: str = "2026-12-04
 
 
 def _erros_de_constituicao(root: Path) -> list[str]:
-    """Todos os erros do guarda: a árvore de teste é limpa fora da seção, então qualquer erro é dela."""
-    return guard.checar(root)
+    """Só os erros da Constituição: um erro alheio (T7 etc.) não faz "reprova" passar por engano."""
+    return [e for e in guard.checar(root) if "constitui" in e.lower()]
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -76,7 +76,7 @@ def test_ficha_anterior_a_04_12_nao_exige_a_secao(tmp_path: Path):
 def test_codigo_inventado_reprova(tmp_path: Path):
     for i, link in enumerate((LINK_O9, LINK_O9_ANCORA_VALIDA)):
         erros = _erros_de_constituicao(_repo(tmp_path / str(i), f"Toca {link}."))
-        assert erros and any("O9" in e for e in erros)
+        assert erros and all("O9" in e for e in erros)
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -85,8 +85,14 @@ def test_citacao_valida_ou_nenhuma_com_motivo_passa_e_sem_motivo_reprova(tmp_pat
     com_link = _erros_de_constituicao(_repo(tmp_path / "link", f"Toca {LINK_O1}, a recusa diz o que resolve."))
     com_c3 = _erros_de_constituicao(_repo(tmp_path / "c3", f"Toca {LINK_C3}: o aceite prova que usa refs."))
     nenhuma = _erros_de_constituicao(_repo(tmp_path / "nenhuma", "nenhuma: só documentação interna do esquema."))
-    nenhuma_muda = _erros_de_constituicao(_repo(tmp_path / "muda", "nenhuma"))
-    assert sem and not com_link and not com_c3 and not nenhuma and nenhuma_muda
+    assert sem and not com_link and not com_c3 and not nenhuma
+    assert guard.checar(_repo(tmp_path / "limpa", "nenhuma: só documentação interna do esquema.")) == []
+
+
+@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
+@pytest.mark.parametrize("texto", ["nenhuma", "nenhuma.", "nenhuma:", "nenhuma   "])
+def test_nenhuma_sem_motivo_reprova(tmp_path: Path, texto: str):
+    assert _erros_de_constituicao(_repo(tmp_path, texto))
 
 
 def _bloco(doc: str, codigo: str) -> str:
