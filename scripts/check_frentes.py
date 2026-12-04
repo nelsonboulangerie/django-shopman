@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -51,9 +52,32 @@ class Frente:
     tipo: str
     estado: str
     tarefas: tuple[dict, ...] = ()
+    aceite: tuple[str, ...] = ()
 
     def tem_tarefa(self, n: int) -> bool:
         return any(tarefa.get("n") == n for tarefa in self.tarefas)
+
+
+def normalizar_caminho(caminho: str) -> str:
+    """O caminho como o git o escreve (`./a//b.py` vira `a/b.py`): um lugar só, para o gate e o brief."""
+    return posixpath.normpath(caminho)
+
+
+def caminho_pendente(final: str) -> str:
+    """Onde o aceite espera a entrega: `pendente_<nome>` ao lado do final; entregar é `git mv`."""
+    pasta, _, nome = final.rpartition("/")
+    return f"{pasta}/pendente_{nome}" if pasta else f"pendente_{nome}"
+
+
+def aceite_da_ficha(dado: dict) -> tuple[str, ...]:
+    """O `aceite` da ficha, normalizado; ValueError se não é lista de caminhos (um lugar só)."""
+    aceite = dado.get("aceite", [])
+    if not isinstance(aceite, list) or not all(isinstance(c, str) for c in aceite):
+        raise ValueError("'aceite' tem de ser lista de caminhos")
+    caminhos = tuple(normalizar_caminho(c) for c in aceite)
+    if any(c in (".", "..") or c.startswith(("/", "../")) for c in caminhos):  # `""` vira `.`: não é arquivo
+        raise ValueError("'aceite' tem de ser lista de caminhos")
+    return caminhos
 
 
 def cabecalho(texto: str) -> dict:
@@ -109,7 +133,12 @@ def ler_frente(path: Path, root: Path = ROOT) -> tuple[Frente | None, list[str]]
     if estado not in ESTADOS:
         erros.append(f"{onde}: 'estado' {estado!r} fora de {', '.join(ESTADOS)}")
     erros += _erros_tarefas(dado.get("tarefas"), onde)
-    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"])), [])
+    try:
+        aceite = aceite_da_ficha(dado)
+    except ValueError as exc:
+        aceite = ()
+        erros.append(f"{onde}: {exc}")
+    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"]), aceite), [])
 
 
 def carregar_frentes(root: Path = ROOT) -> tuple[list[Frente], list[str]]:
@@ -176,11 +205,23 @@ def checar_arquivo_encerrado(root: Path = ROOT) -> list[str]:
     return erros
 
 
+def checar_entrega(frentes: list[Frente], root: Path = ROOT) -> list[str]:
+    """T5: frente FECHADA tem o caminho final de cada aceite e nenhum pendente sobrando."""
+    erros = []
+    for frente in frentes:
+        for final in frente.aceite if frente.estado == "FECHADA" else ():
+            if not (root / final).is_file():
+                erros.append(f"T5: frente {frente.id} FECHADA sem o aceite final {final}")
+            if (root / caminho_pendente(final)).exists() or (root / caminho_pendente(final)).is_symlink():
+                erros.append(f"T5: frente {frente.id} FECHADA com o pendente {caminho_pendente(final)} sobrando")
+    return erros
+
+
 def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
     if so_estado:
         return checar_chefe(root)
     frentes, erros = carregar_frentes(root)
-    return erros + checar_limites(frentes) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
+    return erros + checar_limites(frentes) + checar_entrega(frentes, root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
 
 
 def prs_abertos(run=subprocess.run) -> list[str]:

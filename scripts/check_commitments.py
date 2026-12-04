@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_frentes import Frente, carregar_frentes  # noqa: E402
+from check_frentes import Frente, caminho_pendente, carregar_frentes  # noqa: E402
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,6 +123,11 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
 }
+# T5 (passo I5): o aceite pendente é congelado e quem responde é o git, por blob, nunca a leitura
+# do teste. Por aceite, o par (blob do pendente, blob do final), `None` onde o caminho não existe:
+# o do aceite na base e o dele no HEAD.
+Blobs = tuple[str | None, str | None]
+Entrega = tuple[Blobs, Blobs]
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -530,6 +535,7 @@ def check_pr_body(
     files: list[str] | None = None,
     frentes: list[Frente] | None = None,
     added: dict[str, int | None] | None = None,
+    entrega: dict[str, Entrega] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -555,7 +561,7 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega)
     return errors
 
 
@@ -575,9 +581,11 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
 
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
-               added: dict[str, int | None] | None = None) -> list[str]:
+               added: dict[str, int | None] | None = None,
+               entrega: dict[str, Entrega] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
+    T5: e, se é execução, o aceite fica como está ou é renomeado do pendente (`check_aceite`).
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
@@ -587,22 +595,31 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):
         return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
-    open_ids = {frente.id: frente for frente in frentes if frente.estado == "ABERTA"}
-    cited = [open_ids[ref] for ref in refs if ref in open_ids]
+    task = TASK_LINE_RE.search(body)
+    number = int(task.group("n")) if task else None
+
+    def aberta(frente: Frente) -> bool:  # bootstrap: a frente PRONTA só vale para tarefa de aceite
+        return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
+            t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
+
+    por_id = {frente.id: frente for frente in frentes if aberta(frente)}
+    cited = [por_id[ref] for ref in dict.fromkeys(refs) if ref in por_id]  # na ordem do corpo do PR
     if not cited:
         return [
             "T2: PR de código sem 'Compromisso:' de uma frente ABERTA em docs/frentes/ "
             f"(cita: {', '.join(refs) or 'nenhuma'}); quem abre a frente é o Chefe"
         ]
-    task = TASK_LINE_RE.search(body)
-    if not task:
+    if number is None:
         return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
-    number = int(task.group("n"))
-    for frente in cited:
-        if frente.tem_tarefa(number):
-            tarefa = next(t for t in frente.tarefas if t.get("n") == number)
-            return check_scope(frente.id, tarefa, files, added)
-    return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    com_tarefa = [(f, next(t for t in f.tarefas if t.get("n") == number)) for f in cited if f.tem_tarefa(number)]
+    if not com_tarefa:
+        return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    frente, tarefa = com_tarefa[0]  # o escopo é o da primeira; o aceite (T5) é o de toda frente citada
+    entregues = frozenset(
+        p for f in aceites_da_tarefa(frente, number) for p in (caminho_pendente(f), f)
+        if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
+    return check_scope(frente.id, tarefa, files, added, entregues) + [
+        erro for fr in cited for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
 
 
 def _glob_regex(pattern: str) -> re.Pattern[str]:
@@ -638,21 +655,61 @@ def is_generated(path: str) -> bool:
 
 
 def check_scope(frente_id: str, tarefa: dict, files: list[str],
-                added: dict[str, int | None] | None) -> list[str]:
-    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto."""
+                added: dict[str, int | None] | None, entregues: frozenset[str] = frozenset()) -> list[str]:
+    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto. Os
+    `entregues` (o par `R100 <pendente> <final>` de um aceite, T5) contam como dentro do escopo
+    e não somam linhas: um renomeio puro não acrescenta nenhuma."""
     errors = [
         f"T3: {path} fora do pode_tocar da tarefa {tarefa['n']} de {frente_id}"
-        for path in files if not matches_scope(path, tarefa["pode_tocar"])
+        for path in files if path not in entregues and not matches_scope(path, tarefa["pode_tocar"])
     ]
     if added is not None:
         teto = tarefa.get("teto_linhas", TETO_LINHAS_PADRAO)
-        total = sum(n or 0 for path, n in added.items() if not is_generated(path))
+        total = sum(n or 0 for path, n in added.items() if path not in entregues and not is_generated(path))
         if total > teto:
             errors.append(
                 f"T3: {total} linhas adicionadas, o teto da tarefa {tarefa['n']} de {frente_id} é {teto} "
                 "(sem lockfile, binário nem contrato gerado); a frente está grande, o Chefe a parte"
             )
     return errors
+
+
+def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
+    """Arquivos de aceite que esta tarefa pode alterar: reparo cujo defeito é o próprio teste
+    (o aceite está no `pode_tocar`, caso DEV-2026-167). Vazio para as demais."""
+    if frente.tipo != "reparo":
+        return []
+    return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
+
+
+def foi_entrega(antes: Blobs, depois: Blobs) -> bool:
+    """O pendente virou o final byte a byte: (X, None) na base, (None, X) no HEAD."""
+    return antes[0] is not None and antes[1] is None and depois == (None, antes[0])
+
+
+def aceites_da_tarefa(frente: Frente, n: int) -> tuple[str, ...]:
+    """Os finais do `aceite` que a tarefa `n` entrega: os que casam o `pode_tocar` dela. Uma fonte
+    só, da T3 (o par entregue sai do escopo) e do brief (o `git mv` que o executor recebe)."""
+    tarefa = next((t for t in frente.tarefas if t.get("n") == n), None)
+    return tuple(f for f in frente.aceite if tarefa and matches_scope(f, tarefa["pode_tocar"]))
+
+
+def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | None) -> list[str]:
+    """T5, em qualquer papel: o final de cada aceite só muda por entrega do pendente, byte a byte
+    (exceção: o reparo com o aceite no `pode_tocar`). Fora da tarefa de aceite o par todo fica
+    como está ou o pendente vira o final; nela o pendente é escrito à vontade (T3 o limita), mas o
+    final não é escrito direto. A entrega se cobra no fechamento (`checar_entrega`). Sem a
+    resposta do git (fora da CI) não há o que conferir."""
+    if entrega is None:
+        return []
+    livres = aceite_alteravel(frente, tarefa)
+    escreve = tarefa.get("papel") == "aceite"
+
+    def ruim(par: tuple[Blobs, Blobs]) -> bool:
+        return not foi_entrega(*par) and (par[1][1] != par[0][1] if escreve else par[1] != par[0])
+
+    return [f"T5: o aceite {final} só pode ficar como está ou ser renomeado do pendente, sem mudar um byte"
+            for final in frente.aceite if final not in livres and (par := entrega.get(final)) and ruim(par)]
 
 
 def _garante_commit(root: Path, sha: str, run=subprocess.run) -> None:
@@ -701,6 +758,23 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
         count, _, path = line.split("\t", 2)
         added[path] = None if count == "-" else int(count)
     return added
+
+
+def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
+    """Por aceite final: os blobs do par (pendente, final) na base e no HEAD (`git rev-parse`).
+    A base é a de `pr_files` e `pr_added` (`_comparar_com`). Chame depois de `pr_files`."""
+    alvo = _comparar_com(root, base, run)
+    esquerda = alvo[0] if len(alvo) == 2 else run(
+        ["git", "merge-base", base, "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def blob(commit: str, caminho: str) -> str | None:
+        saida = run(["git", "rev-parse", f"{commit}:{caminho}"], cwd=root, capture_output=True, text=True)
+        return saida.stdout.strip() if saida.returncode == 0 else None
+
+    def par(commit: str, final: str) -> Blobs:
+        return blob(commit, caminho_pendente(final)), blob(commit, final)
+
+    return {f: (par(esquerda, f), par("HEAD", f)) for fr in frentes for f in fr.aceite}
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1111,6 +1185,7 @@ def main(argv: list[str] | None = None) -> int:
         files: list[str] | None = None
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
+        entrega: dict[str, Entrega] | None = None
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1119,6 +1194,11 @@ def main(argv: list[str] | None = None) -> int:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
             frentes, _ = carregar_frentes(root)
+            if files is not None:
+                try:
+                    entrega = pr_entrega(root, args.pr_base, frentes)
+                except (OSError, subprocess.CalledProcessError) as exc:
+                    errors.append(f"T5: não deu para ler o aceite pendente contra {args.pr_base[:12]}: {exc}")
         errors += check_pr_body(
             body,
             entries,
@@ -1128,6 +1208,7 @@ def main(argv: list[str] | None = None) -> int:
             files=files,
             frentes=frentes,
             added=added,
+            entrega=entrega,
         )
 
     expired = overdue(entries, today)
