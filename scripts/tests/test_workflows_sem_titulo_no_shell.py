@@ -31,5 +31,6 @@ def test_t6_esta_ligada_nos_workflows():
     gate = (WORKFLOWS / "runtime-gate.yml").read_text(encoding="utf-8")
     passo = gate.split("Compromissos: adiamento tem ID", 1)[1].split("- name:", 1)[0]
     assert "--t6-pr" in fila and "docs/frentes/" in fila.split("sparse-checkout-cone-mode")[0]
+    assert "docs/coordination/commitments/" in fila.split("sparse-checkout-cone-mode")[0]  # `carregar_frentes` lê o ledger
     assert "PR_TITLE: ${{ github.event.pull_request.title }}" in passo and "PR_NUMBER:" in passo
     assert "test_placar.py" in gate and "test_workflows_sem_titulo_no_shell.py" in gate

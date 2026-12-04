@@ -903,6 +903,8 @@ def test_t6_valor_invalido_reprova(valor):
 def test_t6_rotulo_so_vale_exato_e_na_coluna_zero(linha):
     assert len(_t6(f"{NENHUM}{linha}\n")) == 1  # conta como sem linha
     assert _t6(f"{NENHUM}{ORIGEM}\texterno \t\n") == []
+    assert _t6(f"{NENHUM}{ORIGEM} externo\r\n") == []  # corpo de PR com CRLF
+    assert len(_t6(f"{NENHUM}{ORIGEM}\u00a0externo\n")) == 1  # espaço não separável não é espaço da gramática
 
 
 def test_t6_frente_citada_que_nao_carrega_reprova_com_o_motivo():

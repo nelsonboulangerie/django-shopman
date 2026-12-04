@@ -614,7 +614,8 @@ def origem_mergeada(n: int, run=subprocess.run) -> str | None:
 
 def valor_de_origem(body: str) -> tuple[list[str], re.Match[str] | None]:
     """As linhas `Origem do defeito:` fora de comentário HTML e o casamento do valor (se for uma só)."""
-    linhas = [m.group("value").strip() for m in ORIGEM_RE.finditer(HTML_COMMENT_RE.sub("", body))]
+    texto = HTML_COMMENT_RE.sub("", body).replace("\r\n", "\n")  # corpo de PR vem com CRLF
+    linhas = [m.group("value").strip(" \t") for m in ORIGEM_RE.finditer(texto)]  # só espaço e tab, como a gramática
     return linhas, (ORIGEM_VALOR_RE.fullmatch(linhas[0]) if len(linhas) == 1 else None)
 
 

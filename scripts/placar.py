@@ -49,6 +49,7 @@ from check_commitments import (  # noqa: E402
     refs_citadas,
     valor_de_origem,
 )
+from check_frentes import ESTADOS, TIPOS, _erros_tarefas  # noqa: E402
 
 SEM_DADO = "sem dado"
 LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
@@ -143,8 +144,13 @@ def frentes_do_ref(repo: Path, ref: str) -> tuple[list[Frente], set[str]]:
     """As frentes legíveis do ref e os ids das que não carregam."""
     nomes = git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
     cabs = {n: cabecalho(git(repo, "show", f"{ref}:{n}").decode(errors="replace")) for n in nomes if FRENTE_RE.fullmatch(n)}
-    return ([Frente(str(c.get("id")), str(c.get("tipo")), str(c.get("estado")), tuple(c.get("tarefas") or ()))
-             for c in cabs.values() if c], {Path(n).stem for n, c in cabs.items() if not c})
+    def legivel(n: str, c: dict | None) -> bool:  # o mesmo que `ler_frente`, menos o ledger e o aceite (só git aqui)
+        return bool(c) and c.get("id") == Path(n).stem and c.get("tipo") in TIPOS and c.get("estado") in ESTADOS \
+            and not _erros_tarefas(c.get("tarefas"), n)
+
+    bons = {n: c for n, c in cabs.items() if legivel(n, c)}
+    return ([Frente(c["id"], c["tipo"], c["estado"], tuple(c["tarefas"])) for c in bons.values()],
+            {Path(n).stem for n in cabs.keys() - bons.keys()})
 
 
 def _json(gh, *args: str) -> dict:

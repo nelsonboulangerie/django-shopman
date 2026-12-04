@@ -57,6 +57,7 @@ jobs:
             scripts/check_frentes.py
             scripts/ci_scope.py
             docs/frentes/
+            docs/coordination/commitments/
           sparse-checkout-cone-mode: false
 
       - name: "T4: veredito APROVA do revisor para a árvore do head"
