@@ -29,6 +29,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -44,7 +45,8 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     needs: scope
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code != 'false') }}
+    # Grupo da fila só de docs/ pula o CodeQL: ele analisa código, não lê docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.code != 'false') }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
@@ -88,6 +90,10 @@ jobs:
           # PR só de documentação pula o CodeQL de propósito; em qualquer outro
           # caso `skipped` continua reprovando.
           if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ needs.scope.outputs.code }}" = "false" ] && [ "$CODEQL_RESULT" = "skipped" ]; then
+            exit 0
+          fi
+          # Grupo da fila só de docs/: pulado de propósito (o escopo só diz true com a lista calculada).
+          if [ "${{ needs.scope.outputs.docs_only }}" = "true" ] && [ "$CODEQL_RESULT" = "skipped" ]; then
             exit 0
           fi
           test "$CODEQL_RESULT" = "success"

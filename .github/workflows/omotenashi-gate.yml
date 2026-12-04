@@ -43,6 +43,7 @@ jobs:
       actions: read
     outputs:
       python: ${{ steps.scope.outputs.python }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
       browser_runner: ${{ steps.browser-runner.outputs.runner }}
     steps:
       - name: Checkout
@@ -80,7 +81,8 @@ jobs:
     # `needs: scope` só para o runner do piloto; `!cancelled()` para o scope que falha
     # NUNCA pular este check obrigatório (pulado contaria verde): cai no grátis.
     needs: scope
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    # Grupo da fila só de docs/ pula: navega a loja e o operador, não lê docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ${{ (contains(fromJSON(vars.CI_BROWSER_SURFACES || '[]'), 'omotenashi-browser-qa') && needs.scope.outputs.browser_runner) || vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
 
@@ -220,8 +222,9 @@ jobs:
   admin-csp:
     name: Admin CSP (production settings)
     needs: scope
-    # Escopo que falha (saída vazia) RODA: só `false` explícito pula.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.python != 'false') }}
+    # Escopo que falha (saída vazia) RODA: só `false` explícito pula. Grupo da fila só de
+    # docs/ também pula: o gate de CSP não lê docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.python != 'false') }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
 
@@ -298,6 +301,8 @@ jobs:
     # verde ("pulado") com o mesmo nome, que é check obrigatório.
     # Runner do piloto como no Browser QA acima (needs + !cancelled + fallback grátis).
     needs: scope
+    # NÃO pula em grupo só de docs/: o passo "SSR read contract" roda o teste que mora em
+    # docs/reports/performance-2026-10-30 (lê docs/).
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ${{ (contains(fromJSON(vars.CI_BROWSER_SURFACES || '[]'), 'storefront-e2e') && needs.scope.outputs.browser_runner) || vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30

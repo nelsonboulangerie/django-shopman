@@ -41,6 +41,7 @@ jobs:
       pull-requests: read
     outputs:
       python: ${{ steps.scope.outputs.python }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -426,7 +427,9 @@ jobs:
     # obrigatórios "Testes (test-*)" nunca chegam. O escopo decide nos passos.
     if: ${{ !cancelled() }}
     env:
-      RUN_SUITE: ${{ github.event_name != 'pull_request' || needs.scope.outputs.python != 'false' }}
+      # Grupo da fila só de docs/ pula cores e counter-agent (não leem docs/); o storefront lê
+      # (test_error_dialect e outros) e roda (DEV-2026-182, docs/reference/ci-escopo.md).
+      RUN_SUITE: ${{ (github.event_name != 'pull_request' || needs.scope.outputs.python != 'false') && (needs.scope.outputs.docs_only != 'true' || matrix.suite == 'test-storefront') }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     # ⚠️ O relógio do step precisa de folga sobre a suíte mais lenta: em
     # 27/08 o test-backstage passou VERDE em 20min04s e o timeout de 20 min
@@ -450,7 +453,7 @@ jobs:
     steps:
       - name: Fora do escopo deste PR
         if: env.RUN_SUITE != 'true'
-        run: echo "Nenhum arquivo Python mudou neste PR; ${{ matrix.suite }} roda na fila (merge_group)." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "${{ matrix.suite }} não roda aqui (PR sem Python, que roda na fila, ou grupo da fila só de docs/, que ela não lê)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout
         if: env.RUN_SUITE == 'true'
@@ -756,8 +759,11 @@ jobs:
 
   docker-image:
     name: Docker deploy image
-    # Pesado: só na fila (docs/reference/ci-escopo.md).
-    if: github.event_name != 'pull_request'
+    # Pesado: só na fila (docs/reference/ci-escopo.md). Grupo só de docs/ pula: o build não
+    # lê docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    # `needs: scope` só lê o escopo; `!cancelled()`: escopo que falha não pula (roda).
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     # ⚠️ SEM `needs: quality`. Não depende do resultado dos testes — é
     # checagem independente. Encadear empurrava ~5 min para o fim do caminho
@@ -809,8 +815,10 @@ jobs:
 
   runtime-security-reliability:
     name: PostgreSQL + Redis runtime stress gate
-    # Pesado: só na fila (docs/reference/ci-escopo.md).
-    if: github.event_name != 'pull_request'
+    # Pesado: só na fila (docs/reference/ci-escopo.md). Grupo só de docs/ pula: o stress não
+    # lê docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     # ⚠️ SEM `needs: quality`. Não depende do resultado dos testes — é
     # checagem independente. Encadear empurrava ~5 min para o fim do caminho

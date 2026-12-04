@@ -16,7 +16,7 @@ classify = ci_scope.classify
 
 def test_fila_e_push_rodam_tudo():
     for event in ("merge_group", "push", "workflow_dispatch", "schedule"):
-        scope = classify(event, ["docs/x.md"])
+        scope = classify(event, ["docs/x.md", "shopman/shop/x.py"])
         assert scope["heavy"] == "true"
         assert scope["full"] == "true"
         assert scope["python"] == "true"
@@ -25,7 +25,14 @@ def test_fila_e_push_rodam_tudo():
 
 def test_pr_so_de_docs_nao_liga_codigo():
     scope = classify("pull_request", ["docs/reference/ci.md", "CLAUDE.md", "surfaces/pos-nuxt/README.md"])
-    assert scope == {"full": "false", "heavy": "false", "code": "false", "python": "false", "surfaces": "[]"}
+    assert scope == {
+        "full": "false",
+        "heavy": "false",
+        "docs_only": "false",
+        "code": "false",
+        "python": "false",
+        "surfaces": "[]",
+    }
 
 
 def test_pr_de_um_app_liga_o_app_e_o_kit():
@@ -58,3 +65,36 @@ def test_infraestrutura_e_pasta_desconhecida_ligam_tudo():
 
 def test_lista_vazia_roda_tudo():
     assert classify("pull_request", [])["full"] == "true"
+
+
+# Grupo da fila só de docs/ pula os portões pesados que não leem docs/
+# (decisão do dono, 04/12/2026, "Pode pular, ok"; DEV-2026-182).
+
+
+def test_grupo_da_fila_so_de_docs_pula_e_mantem_so_o_kit():
+    scope = classify("merge_group", ["docs/reference/ci-escopo.md", "docs/coordination/commitments/DEV-1.md"])
+    assert scope["docs_only"] == "true"
+    assert json.loads(scope["surfaces"]) == ["operator-kit"]
+
+
+def test_grupo_da_fila_com_um_py_roda_tudo():
+    scope = classify("merge_group", ["docs/a.md", "scripts/x.py"])
+    assert scope["docs_only"] == "false"
+    assert scope["surfaces"] == "all"
+
+
+def test_grupo_da_fila_com_lista_vazia_roda_tudo():
+    scope = classify("merge_group", [])
+    assert scope["docs_only"] == "false"
+    assert scope["surfaces"] == "all"
+
+
+def test_md_fora_de_docs_nao_conta_como_so_docs_na_fila():
+    # No PR qualquer *.md é documentação; na fila a decisão do dono é só `docs/`.
+    assert classify("merge_group", ["CLAUDE.md", "docs/a.md"])["docs_only"] == "false"
+    assert classify("merge_group", ["evidence/x.json"])["docs_only"] == "false"
+
+
+def test_docs_only_so_existe_na_fila():
+    for event in ("pull_request", "push", "workflow_dispatch", "schedule"):
+        assert classify(event, ["docs/a.md"])["docs_only"] == "false", event
