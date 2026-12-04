@@ -284,8 +284,7 @@ def perfil_sandbox(copia: Path, estado: str | None, root: Path = ROOT) -> str:
 
 
 def leitura_do_python(python: Path) -> list[Path]:
-    """Fora do sistema, o que o interpretador lê: o prefixo real (`realpath(sys.base_prefix)`) e a pasta de
-    cada biblioteca que ele e os módulos dele carregam (`otool -L`); nunca o `/opt/homebrew` inteiro."""
+    """Fora do sistema, o que o Python lê: o prefixo real e a pasta de cada biblioteca que ele carrega (`otool -L`)."""
     base = run([str(python), "-c", "import os, sys; print(os.path.realpath(sys.base_prefix))"], env={}).stdout.strip()
     if not base:
         raise Indisponivel(f"{python} não diz o próprio prefixo")
@@ -402,19 +401,21 @@ RESUMO = re.compile(r"^=+ short test summary info =+$", re.MULTILINE)
 QUADRO = re.compile(r'^(\S+\.py):\d+: in |File "([^"]+)", line \d+', re.MULTILINE)  # frame do traceback
 
 
-def pythonpath_da_copia(copia: Path, root: Path = ROOT) -> str:
-    """O `SHOPMAN_PYTHONPATH` do `Makefile` (`make pythonpath`, a fonte única), com a raiz trocada pela cópia."""
-    saida = run(["make", "-s", "--no-print-directory", "pythonpath"], cwd=root, env={"PATH": os.environ.get("PATH", "")})
+def pythonpath_da_copia(copia: Path, perfil: Path, env: dict) -> str:
+    """`make pythonpath` do head, na cópia e sob o perfil do pendente (o Makefile é código do PR), com o make real."""
+    try:
+        make = run(["xcrun", "--find", "make"]).stdout.strip() or "make"
+        saida = run([SANDBOX, "-f", str(perfil), make, "-s", "--no-print-directory", "pythonpath"],
+                    cwd=copia, env=env, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Indisponivel(f"`make pythonpath` não rodou: {exc}") from exc
     if saida.returncode or not saida.stdout.strip():
         raise Indisponivel(f"`make pythonpath` saiu com {saida.returncode}: {saida.stderr.strip()[-300:]}")
-    raiz = str(root.resolve())
-    return ":".join(str(copia) + p[len(raiz):] if p == raiz or p.startswith(raiz + "/") else p
-                    for p in saida.stdout.strip().split(":"))
+    return saida.stdout.strip()
 
 
 def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
-    """O controle do ambiente: o primeiro `test_*.py` no main do diretório do pendente ou, sem nenhum
-    ali, do ancestral mais próximo que tenha um."""
+    """O controle: o primeiro `test_*.py` no main na pasta do pendente ou no ancestral mais próximo com um."""
     partes = pendente.split("/")[:-1]
     for i in range(len(partes), -1, -1):
         pasta = "/".join(partes[:i])
@@ -425,9 +426,8 @@ def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
 
 
 def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str | None:
-    """None se a saída prova que o aceite falha antes; senão o motivo. Só contam as linhas FAILED/ERROR
-    seguidas logo depois do último cabeçalho de resumo do `-rfE` no stdout (relativas ao cwd, a cópia);
-    o que o teste imprime antes ou depois dele não prova nada."""
+    """None se a saída prova que o aceite falha antes; senão o motivo. Só contam as linhas FAILED/ERROR logo
+    depois do último resumo do `-rfE` no stdout; o que o teste imprime fora dele não prova nada."""
     saida, nome, partes = proc.stdout + proc.stderr, re.escape(pendente), RESUMO.split(proc.stdout)
     resumo = re.match(r"(?:(?:FAILED|ERROR) .*\n?)*", partes[-1].lstrip("\n")).group() if len(partes) > 1 else ""
     if proc.returncode == 1 and re.search(rf"^FAILED {nome}::", resumo, re.MULTILINE):
@@ -458,15 +458,15 @@ def achado_medido(pendente: str, motivo: str) -> dict:
 
 
 def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
-    """Roda cada pendente (código do PR) sob o sandbox, no ambiente mínimo, com o Python da `.venv` da raiz;
-    antes, o controle (`--collect-only` de um irmão no main): ambiente quebrado é revisor fora, nunca REPROVA."""
+    """Cada pendente sob o sandbox, com o Python da raiz, depois do controle: ambiente quebrado é revisor fora."""
     python = checkouts()[0] / ".venv" / "bin" / "python"
     if not python.exists() or not Path(SANDBOX).exists():
         raise Indisponivel(f"sem {python} ou sem {SANDBOX}: o aceite pendente não se mede")
     perfil = copia.parent / "pendente.sb"  # fora da cópia: o código do PR não o reescreve entre rodadas
     perfil.write_text(perfil_sandbox(copia, None), encoding="utf-8")
     (pasta := copia / ".revisor" / "medicao").mkdir(parents=True, exist_ok=True)  # o HOME e o TMPDIR descartáveis
-    env = {**ambiente_minimo(pasta), "HOME": str(pasta), "PYTHONPATH": pythonpath_da_copia(copia)}
+    env = {**ambiente_minimo(pasta), "HOME": str(pasta)}
+    env["PYTHONPATH"] = pythonpath_da_copia(copia, perfil, env)
 
     def pytest(*args: str) -> subprocess.CompletedProcess:
         try:
@@ -504,8 +504,7 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
 
 
 def medir_pr(copia: Path, corpo: str, head: str, base: str) -> tuple[list[dict], str, dict] | None:
-    """A medição do PR de aceite (None nos demais), antes do modelo, numa cópia própria: o código do PR
-    não mexe na árvore que o modelo revisa."""
+    """A medição do PR de aceite (None nos demais), numa cópia própria, longe da que o modelo revisa."""
     pendentes = pendentes_do_pr(copia, corpo)
     return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
 

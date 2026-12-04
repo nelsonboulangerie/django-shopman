@@ -505,7 +505,7 @@ def pytest_falso(tmp_path, monkeypatch):  # a cópia tem uma `.venv` que não po
     monkeypatch.setattr(revisor, "checkouts", lambda root=None: [raiz])
     monkeypatch.setattr(revisor, "SANDBOX", str(tmp_path / "sandbox-exec"))
     monkeypatch.setattr(revisor, "irmao_no_main", lambda pendente, base: "t/test_irmao.py")
-    monkeypatch.setattr(revisor, "pythonpath_da_copia", lambda c: f"{c}:{c}/packages/doorman")
+    monkeypatch.setattr(revisor, "pythonpath_da_copia", lambda c, perfil, env: f"{c}:{c}/packages/doorman")
     monkeypatch.setattr(revisor, "perfil_sandbox", lambda c, estado: f"perfil {estado}")
     chamadas, saidas = [], {"t/test_irmao.py": (0, "")}
 
@@ -619,14 +619,8 @@ def test_controle_que_falha_e_venv_ausente_sao_revisor_fora(pytest_falso, tmp_pa
         revisor.medir_pendentes(copia, [PEND], "base", rodar)
 
 
-def test_o_pythonpath_e_o_do_makefile_com_a_copia():
-    texto = (revisor.ROOT / "Makefile").read_text(encoding="utf-8")
-    linha = next(x for x in texto.splitlines() if x.startswith("SHOPMAN_PYTHONPATH :="))
-    assert revisor.pythonpath_da_copia(Path("/c")) == linha.split(":=", 1)[1].strip().replace("$(CURDIR)", "/c")
-
-
 @pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
-def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa(tmp_path, monkeypatch):
+def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa_e_o_pythonpath_vem_do_makefile_do_head(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
     for arq in ("casa/qualquer", "copia/a.txt", "fora.txt"):
         (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
@@ -642,6 +636,11 @@ def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa(tmp_path, monkeypatch):
     assert sob("ls /opt/homebrew/etc /opt/homebrew/var") != 0
     assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
     assert sob("cat /etc/hosts") != 0 and sob('touch "$(/usr/bin/getconf DARWIN_USER_CACHE_DIR)pendente"') != 0
+    texto = (revisor.ROOT / "Makefile").read_text(encoding="utf-8")
+    linha = next(x for x in texto.splitlines() if x.startswith("SHOPMAN_PYTHONPATH :="))
+    (tmp_path / "copia/Makefile").write_text(texto.replace(linha, linha + ":$(CURDIR)/novo"))  # o head muda a lista
+    esperado = (linha.split(":=", 1)[1].strip() + ":$(CURDIR)/novo").replace("$(CURDIR)", str((tmp_path / "copia").resolve()))
+    assert revisor.pythonpath_da_copia(tmp_path / "copia", tmp_path / "p.sb", revisor.ambiente_minimo(tmp_path)) == esperado
 
 
 def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeypatch):
