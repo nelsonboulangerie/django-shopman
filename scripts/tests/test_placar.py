@@ -144,8 +144,8 @@ CORPOS = {
     104: ("Origem do defeito: anterior ao esquema\n", CRIADO), 105: ("Origem do defeito: Externo\n", CRIADO),
     106: ("sem a linha\n<!-- Origem do defeito: #50 -->\n", CRIADO),
     111: ("Origem do defeito: externo\nOrigem do defeito: #50\n", CRIADO), 112: ("Origem do defeito: talvez\n", CRIADO),
-    113: ("Compromisso: DEV-2026-171\nTarefa: 1\nOrigem do defeito: externo\n", CRIADO),
-    114: ("Compromisso: DEV-2026-172\nTarefa: 1\nOrigem do defeito: externo\n", CRIADO),
+    **{n: (f"Compromisso: DEV-2026-{f}\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO)
+       for n, f in {113: 171, 114: 172, 115: 173, 116: 174}.items()},
     107: ("sem linha, mas antiga\n", "2026-12-04T10:00:00Z"),
     109: ("Compromisso: DEV-2026-170\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO),
 }
@@ -163,38 +163,45 @@ def _gh(*args: str) -> str:
     return json.dumps({"body": corpo, "createdAt": criado})
 
 
+def _frente(repo: Path, n: int, tarefa: dict, ledger: bool = True, **extra) -> None:
+    cab = {"id": f"DEV-2026-{n}", "tipo": "reparo", "estado": "ABERTA", "tarefas": [tarefa], **extra}
+    _escreve(repo, f"docs/frentes/DEV-2026-{n}.md", f"---\n{json.dumps(cab)}\n---\n")
+    if ledger:
+        _escreve(repo, f"docs/coordination/commitments/DEV-2026-{n}.json", "{}\n")
+
+
 @pytest.fixture
 def semana(repo):
-    cab = json.dumps({"id": "DEV-2026-170", "tipo": "reparo", "estado": "ABERTA",
-                      "tarefas": [{"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a"]}]})
-    _escreve(repo, "docs/frentes/DEV-2026-170.md", f"---\n{cab}\n---\ncorpo\n")
-    _commit_tudo(repo, "docs/frentes")
+    boa = {"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a"]}
+    _frente(repo, 170, boa)
+    _frente(repo, 172, {k: v for k, v in boa.items() if k != "modelo"})  # tarefa sem modelo
+    _frente(repo, 173, boa, ledger=False)
+    _frente(repo, 174, boa, aceite="x")  # `aceite` que não é lista
+    _escreve(repo, "docs/frentes/DEV-2026-171.md", "lixo\n")
+    _commit_tudo(repo, "docs/frentes", "docs/coordination")
     for n in range(101, 110):  # 108 é feat e 109 é test (reparo); o resto é fix
         _pr(repo, n, {108: "feat: x", 109: "test: x"}.get(n, "fix: x"), "2026-12-02")
     _pr(repo, 110, "fix(j): semana passada", "2026-11-25")
-    sem_modelo = json.dumps({"id": "DEV-2026-172", "tipo": "reparo", "estado": "ABERTA",
-                             "tarefas": [{"n": 1, "papel": "execucao", "pode_tocar": ["a"]}]})
-    _escreve(repo, "docs/frentes/DEV-2026-172.md", f"---\n{sem_modelo}\n---\n")
-    for n in (111, 112, 113, 114):
+    for n in range(111, 117):
         _pr(repo, n, "fix: x", "2026-12-02")
-    _escreve(repo, "docs/frentes/DEV-2026-171.md", "lixo\n")
-    _commit_tudo(repo, "docs/frentes")
     return repo
 
 
 def test_m2_cobre_todos_os_baldes(semana):
-    assert p.m2(semana, "main", DIA, gh=_gh)["valor"] == {
+    valor = p.m2(semana, "main", DIA, gh=_gh)["valor"]
+    sem = {113: 171, 114: 172, 115: 173, 116: 174}  # lixo, sem modelo, sem ledger, `aceite` inválido
+    assert {n: m.split(": ", 1)[1].split(":")[0] for n, m in ((int(k), v) for k, v in valor.pop("sem_dado").items())} \
+        == {n: f"docs/frentes/DEV-2026-{f}.md" for n, f in sem.items()}
+    assert valor == {
         "por_revisor": {"codex": [101], "deepseek": [102]},
         "sem_veredito": [103], "anterior_ao_esquema": [104], "externo": [105, 109],
         "sem_linha": [106, 111, 112], "antes_da_t6": [107],
-        "sem_dado": {"113": "cita a frente DEV-2026-171, que não carrega",
-                     "114": "cita a frente DEV-2026-172, que não carrega"},
     }
 
 
 def test_tela_do_placar_mostra_o_m2(semana):
     texto = p.tela(p.montar(semana, "main", DIA, semana / "memoria", gh=_gh))
-    assert "codex 1" in texto and "deepseek 1" in texto and "sem_linha 3" in texto and "sem_dado 2" in texto
+    assert "codex 1" in texto and "deepseek 1" in texto and "sem_linha 3" in texto and "sem_dado 4" in texto
     assert "M2 Defeito escapado: sem dado (sem --gh)" in p.tela(p.montar(semana, "main", DIA, semana / "memoria"))
 
 
@@ -207,7 +214,7 @@ def test_m2_sem_gh_ou_com_o_gh_falhando_e_sem_dado(semana):
 
 def test_m1_nao_muda_com_a_regex_importada(semana):
     r = p.m1(semana, "main", DIA)
-    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (11, 1, 12)
+    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (13, 1, 14)
 
 
 def test_m2_bom_ja_gravado_nao_e_sobrescrito_por_sem_dado(semana, tmp_path):

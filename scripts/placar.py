@@ -33,16 +33,18 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_commitments as cc  # noqa: E402
-from check_frentes import ESTADOS, TIPOS, _erros_tarefas  # noqa: E402
 
 SEM_DADO = "sem dado"
 LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
@@ -133,17 +135,13 @@ def gh_cli(repo: Path):
     return gh
 
 
-def frentes_do_ref(repo: Path, ref: str) -> tuple[list[cc.Frente], set[str]]:
-    """As frentes legíveis do ref e os ids das que não carregam."""
-    nomes = git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
-    cabs = {n: cabecalho(git(repo, "show", f"{ref}:{n}").decode(errors="replace")) for n in nomes if FRENTE_RE.fullmatch(n)}
-    def legivel(n: str, c: dict | None) -> bool:  # o mesmo que `ler_frente`, menos o ledger e o aceite (só git aqui)
-        return bool(c) and c.get("id") == Path(n).stem and c.get("tipo") in TIPOS and c.get("estado") in ESTADOS \
-            and not _erros_tarefas(c.get("tarefas"), n)
-
-    bons = {n: c for n, c in cabs.items() if legivel(n, c)}
-    return ([cc.Frente(c["id"], c["tipo"], c["estado"], tuple(c["tarefas"])) for c in bons.values()],
-            {Path(n).stem for n in cabs.keys() - bons.keys()})
+def frentes_do_ref(repo: Path, ref: str) -> tuple[list[cc.Frente], list[str]]:
+    """As frentes do ref lidas pela MESMA `carregar_frentes` da T6 (materializadas do git do ref) e os erros dela."""
+    pastas = [p for p in ("docs/frentes", "docs/coordination/commitments") if git(repo, "ls-tree", ref, "--", p).strip()]
+    with tempfile.TemporaryDirectory() as tmp:
+        if pastas:
+            tarfile.open(fileobj=io.BytesIO(git(repo, "archive", ref, "--", *pastas))).extractall(tmp, filter="data")
+        return cc.carregar_frentes(Path(tmp))
 
 
 def _json(gh, *args: str) -> dict:
@@ -169,17 +167,17 @@ def m2(repo: Path, ref: str, dia: dt.date, gh=None) -> dict:
         return {"definicao": definicao, "valor": SEM_DADO, "motivo": "sem --gh"}
     segunda = dia - dt.timedelta(days=dia.weekday())
     semana = [(n, titulo) for d, n, titulo in titulos_de_pr(repo, ref) if segunda <= d < segunda + dt.timedelta(days=7)]
-    frentes, ilegiveis = frentes_do_ref(repo, ref)
+    frentes, erros_frentes = frentes_do_ref(repo, ref)
     baldes: dict = {"por_revisor": {}, "sem_veredito": [], "anterior_ao_esquema": [], "externo": [],
                     "sem_linha": [], "antes_da_t6": [], "sem_dado": {}}
     try:
         for n, titulo in sorted(semana):
-            if not (cc.FIX_TITLE_RE.match(titulo) or any(f.tipo == "reparo" for f in frentes)):
+            if not (cc.FIX_TITLE_RE.match(titulo) or erros_frentes or any(f.tipo == "reparo" for f in frentes)):
                 continue
             info = _json(gh, "pr", "view", str(n), "--json", "body,createdAt")
             corpo = info.get("body") or ""
-            if quebrada := cc.refs_citadas(corpo) & ilegiveis:
-                baldes["sem_dado"][str(n)] = f"cita a frente {min(quebrada)}, que não carrega"
+            if ruins := [e for e in erros_frentes if any(r in e for r in cc.refs_citadas(corpo))]:
+                baldes["sem_dado"][str(n)] = f"frente citada não carrega: {ruins[0]}"
                 continue
             if not cc.eh_correcao(titulo, corpo, frentes):
                 continue
