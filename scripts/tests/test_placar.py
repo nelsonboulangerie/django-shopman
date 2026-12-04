@@ -135,10 +135,10 @@ def test_sem_gravar_nao_cria_arquivo(repo, tmp_path):
 # ── M2: defeito escapado (I6) ──────────────────────────────────────────────
 
 CRIADO = "2026-12-06T10:00:00Z"
-STATUS = {"sha50": [{"context": "revisor", "state": "success", "description": "codex · árvore abc"}],
+STATUS = {"sha50": [{"context": "revisor", "state": "success", "description": "codex · árvore tree" + "sha50"}],
           "sha51": [{"context": "ci", "state": "success"},
-                    {"context": "revisor", "state": "success", "description": "deepseek · árvore def"}],
-          "sha52": [{"context": "revisor", "state": "failure", "description": "codex · árvore ghi"}]}
+                    {"context": "revisor", "state": "success", "description": "deepseek · árvore treesha51"}],
+          "sha52": [{"context": "revisor", "state": "success", "description": "codex · árvore OUTRA"}]}
 CORPOS = {
     101: ("Origem do defeito: #50\n", CRIADO),
     102: ("Origem do defeito: #51\n", CRIADO), 103: ("Origem do defeito: #52\n", CRIADO),
@@ -150,6 +150,8 @@ CORPOS = {
 
 
 def _gh(*args: str) -> str:
+    if args[0] == "api" and not args[1].endswith("/status"):
+        return json.dumps({"commit": {"tree": {"sha": "tree" + args[1][-5:]}}})
     if args[0] == "api":
         return json.dumps({"statuses": STATUS[args[1].split("/")[-2]]})
     if args[3:] == ("--json", "headRefOid"):

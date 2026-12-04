@@ -147,10 +147,11 @@ def _json(gh, *args: str) -> dict:
 
 
 def revisor_da_origem(gh, n: int) -> str | None:
-    """O revisor que aprovou o PR `#n` no head dele (status `revisor` = success), ou ``None``."""
+    """O revisor que aprovou o PR `#n` (status `revisor` = success com a árvore do head, como a T4), ou ``None``."""
     head = _json(gh, "pr", "view", str(n), "--json", "headRefOid")["headRefOid"]
+    arvore = _json(gh, "api", f"repos/{{owner}}/{{repo}}/commits/{head}")["commit"]["tree"]["sha"]
     for s in _json(gh, "api", f"repos/{{owner}}/{{repo}}/commits/{head}/status").get("statuses") or []:
-        if s.get("context") == "revisor" and s.get("state") == "success":
+        if s.get("context") == "revisor" and s.get("state") == "success" and arvore in (s.get("description") or ""):
             return (s.get("description") or "").split(" · ")[0].strip() or "desconhecido"
     return None
 
