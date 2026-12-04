@@ -20068,7 +20068,9 @@
             "consume",
             "schedule_cancellation_settlement",
             "_ticket_is_prepared",
+            "_ticket_items",
             "unprepared_quantities",
+            "unprepared_quantities_by_line",
             "settle_cancellation"
           ]
         }
