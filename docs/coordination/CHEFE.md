@@ -4,9 +4,9 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- PAUSA (dono, 04/12): validar cedo, DEV-2026-185, antes de retomar frentes. Ficha em RASCUNHO com ataque cruzado feito (Codex e DeepSeek) e uma rodada de conferência. Ordem: 172 t3, 172 FECHADA, 185 aceite, depois 185 t2 a t4.
-- Implantação DEV-2026-165: no `main` I1 a I6, I5b, T1 por arquivo (#4063), cadeia de reserva (#4068), fila só de docs (#4064), 172 t2 (#4075). Reparos: 176 e 178 fechados; 177 t2 na fila (#4066). Parados até a 185: 172 t3, I7, I8 fase 2, I9, I10.
-- I9: remoções 180 e 181 no `main`; 184 na fila (#4079); 183 com PR #4078 parado (ficha errada no `weight_for`, #4080). Leitura de `shopman/shop` e `surfaces/` parada em 17 de 28 módulos (scratchpad do Chefe). Decisões ao Arquiteto: #4070; teste vivo: #4071; um modelo só: #4072.
+- PAUSA (dono, 04/12): validar cedo, DEV-2026-185 (PRONTA, #4081). Ordem: 172 t3; 172 a NO_AR e reparo DEV-2026-186 ABERTA (o teste da 172 prende o estado real); 186 entra; 172 e 186 FECHADA; aceite da 185; 185 t2 e t3; 185 t4.
+- Implantação DEV-2026-165: no `main` I1 a I6, I5b, T1 por arquivo (#4063), cadeia de reserva (#4068), fila só de docs (#4064), 172 t2 (#4075). Reparos: 176 e 178 fechados; 177 t2 na fila (#4066, escopo derivado no #4082). Parados até a 185: 172 t3, I7, I8 fase 2, I9, I10.
+- I9: remoções 180 e 181 no `main`; 184 na fila (#4079, escopo derivado no #4082); 183 com PR #4078 parado (ficha errada no `weight_for`, #4080). Leitura de `shopman/shop` e `surfaces/` parada em 17 de 28 módulos (scratchpad do Chefe). Decisões ao Arquiteto: #4070; teste vivo: #4071; um modelo só: #4072.
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
 - DEV-2026-170: fantasma também no operador, na Concierge (cópia local) e no Watchman (falha provocada); entra no I8.
 
