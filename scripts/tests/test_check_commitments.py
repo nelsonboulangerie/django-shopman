@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import subprocess
 from pathlib import Path
 
@@ -879,3 +880,118 @@ def test_branch_com_merge_do_main_devolve_so_o_arquivo_do_pr(tmp_path: Path, mon
 
     assert guard.pr_files(tmp_path, base) == ["a.py"]
     assert guard.pr_added(tmp_path, base) == {"a.py": 2}
+
+
+# ── T5: a frente só vai a ABERTA com o aceite pendente no main (DEV-2026-165, I5b) ───
+
+NOVO = "tests/test_b.py"
+ABRE = f"T5: frente {ID} abre sem o aceite pendente {PEND} no main"
+
+
+def _ficha(estado="ABERTA", tipo="frente", aceite=(FINAL,), pode=("a/**",)) -> str:
+    dado = {"id": ID, "tipo": tipo, "estado": estado, "aceite": list(aceite),
+            "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": list(pode)}]}
+    return f"---\n{json.dumps(dado)}\n---\n"
+
+
+def _commit(root: Path, arquivos: dict[str, str], msg: str = "c") -> str:
+    """`dir` vira diretório, `link` vira symlink; o resto é o conteúdo do arquivo."""
+    for caminho, conteudo in arquivos.items():
+        alvo = root / caminho
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        if conteudo == "dir":
+            alvo.mkdir()
+            (alvo / "x.py").write_text("x\n")
+        elif conteudo == "link":
+            alvo.symlink_to("x.txt")
+        else:
+            alvo.write_text(conteudo)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", msg)
+    return _git(root, "rev-parse", "HEAD").strip()
+
+
+def _abre(tmp_path: Path, main: dict[str, str], tipo="frente", aceite=(FINAL,), pode=("a/**",)) -> list[str]:
+    """O main (`base`) num repositório de verdade; a frente, ABERTA no HEAD do PR."""
+    root = tmp_path / str(len(list(tmp_path.iterdir())))
+    root.mkdir()
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "t@t")
+    _git(root, "config", "user.name", "t")
+    base = _commit(root, {"x.txt": "x\n", **main})
+    tarefas = ({"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": list(pode)},)
+    return guard.check_abertura(root, base, [guard.Frente(ID, tipo, "ABERTA", tarefas, tuple(aceite))])
+
+
+def test_t5_abertura_so_com_o_pendente_no_main_como_arquivo_regular(tmp_path: Path):
+    assert _abre(tmp_path, {PEND: "def test(): assert False\n"}) == []
+    assert _abre(tmp_path, {}) == [ABRE]  # nasce ABERTA sem o pendente
+    assert _abre(tmp_path, {PEND: "dir"}) == [ABRE]
+    assert _abre(tmp_path, {PEND: "link"}) == [ABRE]
+    assert _abre(tmp_path, {}, aceite=()) == [f"T5: frente {ID} abre sem aceite declarado em 'aceite'"]
+    assert _abre(tmp_path, {}, tipo="remocao", aceite=()) == []  # remocao não tem pendente
+
+
+def test_t5_abertura_aceita_o_final_ja_no_main_so_se_ja_era_do_aceite(tmp_path: Path):
+    ficha = f"docs/frentes/{ID}.md"
+    assert _abre(tmp_path, {FINAL: "x\n", ficha: _ficha("FECHADA")}) == []  # reabertura de frente entregue
+    assert _abre(tmp_path, {FINAL: "x\n", ficha: _ficha("FECHADA", aceite=())}) == [ABRE]  # caminho novo no aceite
+    assert _abre(tmp_path, {FINAL: "x\n"}) == [ABRE]  # frente nova citando um teste que já existe
+    assert _abre(tmp_path, {FINAL: "x\n"}, tipo="reparo", pode=("tests/**",)) == []  # aceite_alteravel do reparo
+    assert _abre(tmp_path, {FINAL: "x\n"}, tipo="reparo") == [ABRE]  # reparo sem o aceite no pode_tocar
+
+
+def test_t5_abertura_so_reconfere_a_aberta_que_mudou_tipo_ou_aceite(tmp_path: Path):
+    ficha = f"docs/frentes/{ID}.md"
+    assert _abre(tmp_path, {ficha: _ficha()}) == []  # já ABERTA, sem mudança: não se reconfere
+    novo = f"T5: frente {ID} abre sem o aceite pendente tests/pendente_test_b.py no main"
+    assert _abre(tmp_path, {ficha: _ficha()}, aceite=(FINAL, NOVO)) == [ABRE, novo]
+    assert _abre(tmp_path, {ficha: _ficha(), PEND: "x\n"}, aceite=(FINAL, NOVO)) == [novo]
+    assert _abre(tmp_path, {ficha: _ficha(tipo="remocao")}) == [ABRE]  # remocao virando frente
+    assert _abre(tmp_path, {ficha: _ficha(tipo="remocao", aceite=())}, tipo="remocao", aceite=()) == []
+
+
+def _pr_que_abre(tmp_path: Path, main_ganha: dict[str, str]) -> tuple[Path, str, Path]:
+    """B; o PR (só de docs) põe a frente ABERTA; o main ganha `main_ganha` depois de B; HEAD é o
+    merge do PR sobre o main novo, como o checkout da CI. Sem remoto: um fetch quebraria."""
+    tmp_path.mkdir()
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "config", "user.email", "t@t")
+    _git(tmp_path, "config", "user.name", "t")
+    ledger = tmp_path / guard.LEDGER_DIR / f"{ID}.json"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(guard.entry_json(_entry(_row(id=ID, revisar="2026-12-30"))), encoding="utf-8")
+    base = _commit(tmp_path, {"x.txt": "x\n"}, "B")
+    _git(tmp_path, "checkout", "-qb", "pr")
+    _commit(tmp_path, {f"docs/frentes/{ID}.md": _ficha()}, "abre a frente")
+    _git(tmp_path, "checkout", "-q", "main")
+    _commit(tmp_path, {"y.md": "y\n", **main_ganha}, "main andou")
+    _git(tmp_path, "merge", "-q", "--no-ff", "-m", "merge do PR", "pr")
+    corpo = tmp_path.parent / f"{tmp_path.name}-corpo.md"
+    corpo.write_text(f"Compromisso: {ID}\n")
+    return tmp_path, base, corpo
+
+
+def _gate(root: Path, base: str, corpo: Path, capsys) -> tuple[int, str]:
+    codigo = guard.main(["--root", str(root), "--pr-body", str(corpo), "--pr-base", base,
+                         "--pr-created", "2026-12-04", "--today", "2026-12-04", "--no-fail-overdue"])
+    return codigo, capsys.readouterr().out
+
+
+def test_t5_abertura_roda_pelo_main_no_pr_so_de_docs_contra_o_primeiro_pai(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_REF", "refs/pull/1/merge")
+    codigo, saida = _gate(*_pr_que_abre(tmp_path / "sem", {}), capsys)
+    assert codigo == 1 and [linha for linha in saida.splitlines() if linha.startswith("[FAIL]")] == [f"[FAIL] {ABRE}"]
+    # o pendente entrou no main depois do --pr-base: vale o primeiro pai do merge, sem fetch
+    codigo, saida = _gate(*_pr_que_abre(tmp_path / "com", {PEND: "x\n"}), capsys)
+    assert codigo == 0 and "[FAIL]" not in saida
+    monkeypatch.delenv("GITHUB_REF")  # fora da CI não há o main: não se confere, e o script diz
+    codigo, saida = _gate(*_pr_que_abre(tmp_path / "local", {}), capsys)
+    assert codigo == 0 and "[WARN] T5: a abertura de frente não se conferiu" in saida
+
+
+def test_t2_a_isencao_da_implantacao_acaba_por_data():
+    assert _t2("Compromisso: DEV-2026-165\n", created=guard.IMPLANTACAO_ATE - dt.timedelta(days=1)) == []
+    for created in (guard.IMPLANTACAO_ATE, None):  # PR de 05/12 em diante, ou sem data: reprova
+        erros = _t2("Compromisso: DEV-2026-165\n", created=created)
+        assert len(erros) == 1 and erros[0].startswith("T2: PR de código sem 'Compromisso:' de uma frente ABERTA")
