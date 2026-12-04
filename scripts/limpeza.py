@@ -237,18 +237,19 @@ def alvos_tmp(ctx: Contexto) -> list[Alvo]:
     return alvos
 
 
-def dentro_da_casa(caminho: Path, casa: Path) -> bool:
-    return caminho.resolve().is_relative_to(casa.resolve())
+def sem_link_no_caminho(caminho: Path) -> bool:
+    """Nenhum componente do caminho é link simbólico: o que se apaga é o que foi listado."""
+    return caminho.resolve() == Path(os.path.abspath(caminho))
 
 
 def alvos_caches(ctx: Contexto, puladas: list[str] | None = None) -> list[Alvo]:
     alvos, corte = [], ctx.agora - IDADE_MIN
     for rel in CACHES_USUARIO:
         raiz = ctx.casa / rel
-        if raiz.is_dir() and not raiz.is_symlink():
-            if not dentro_da_casa(raiz, ctx.casa):
+        if raiz.is_dir():
+            if not sem_link_no_caminho(raiz):
                 if puladas is not None:
-                    puladas.append(f"{rel}: um link no caminho leva para fora de $HOME")
+                    puladas.append(f"{rel}: caminho passa por link simbólico")
                 continue
             n = tamanho(raiz, corte)
             if n:
@@ -302,7 +303,7 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
     if os.path.islink(caminho) or protegido(caminho, ctx.casa):
         return 0
     if alvo.modo == "antigos":
-        if not dentro_da_casa(caminho, ctx.casa):
+        if not sem_link_no_caminho(caminho):
             return 0
         return remover_arvore(caminho, ctx.casa, ctx.agora - IDADE_MIN, cache=True)
     return remover_arvore(caminho, ctx.casa)

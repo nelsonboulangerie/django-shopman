@@ -307,9 +307,21 @@ def test_cache_atras_de_link_em_componente_acima_do_alvo_fica_com_motivo(tmp_pat
     ctx = _ctx(tmp_path)
     puladas: list[str] = []
     assert limpeza.alvos_caches(ctx, puladas) == []
-    assert any(".cache/uv" in p and "fora de $HOME" in p for p in puladas)
+    assert any(".cache/uv" in p and "link simbólico" in p for p in puladas)
     limpeza.apagar(ctx, limpeza.Alvo(str(casa / ".cache/uv"), "t", 1, "antigos"))
     assert velho.exists()
+
+
+def test_cache_atras_de_link_para_a_memoria_nao_apaga_nada(tmp_path):
+    casa = tmp_path / "casa"
+    memoria = _arq(casa / ".claude/projects/p/memory/uv/MEMORY.md", idade_h=48)  # dentro de $HOME
+    (casa / ".cache").symlink_to(casa / ".claude/projects/p/memory", target_is_directory=True)
+    ctx = _ctx(tmp_path)
+    puladas: list[str] = []
+    assert limpeza.alvos_caches(ctx, puladas) == []
+    assert any("link simbólico" in p for p in puladas)
+    limpeza.apagar(ctx, limpeza.Alvo(str(casa / ".cache/uv"), "t", 1, "antigos"))
+    assert memoria.exists()
 
 
 def test_hardlink_nao_soma_ao_liberado_nem_ao_ensaio(tmp_path):
