@@ -2439,7 +2439,6 @@ SHOPMAN_STOREFRONT_CHANNEL_REF = os.environ.get("SHOPMAN_STOREFRONT_CHANNEL_REF"
 SHOPMAN_BACKUP_SHEET_HOST = os.environ.get("SHOPMAN_BACKUP_SHEET_HOST", "")
 SHOPMAN_BACKUP_SHEET_URL = os.environ.get("SHOPMAN_BACKUP_SHEET_URL", "")
 
-SHOPMAN_CART_MUTATION_PERF_LOG_MS = float(os.environ.get("SHOPMAN_CART_MUTATION_PERF_LOG_MS", "0"))
 
 # ── Rules security — allowed module prefixes for RuleConfig.rule_path ──
 # Any rule_path not starting with one of these prefixes is rejected at clean()
