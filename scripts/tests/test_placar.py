@@ -138,7 +138,9 @@ CRIADO = "2026-12-06T10:00:00Z"
 STATUS = {"sha50": [{"context": "revisor", "state": "success", "description": "codex · árvore treesha50"}],
           "sha51": [{"context": "ci", "state": "success"},
                     {"context": "revisor", "state": "success", "description": "deepseek · árvore treesha51"}],
-          "sha52": [{"context": "revisor", "state": "success", "description": "codex · árvore OUTRA"}]}
+          "sha52": [{"context": "revisor", "state": "success", "description": "codex · árvore OUTRA"}],
+          **{f"sha{n}": [{"context": "revisor", "state": "success", "description": f"codex · árvore treesha{n}"}]
+             for n in (9000, 9001)}}
 CORPOS = {
     101: ("Origem do defeito: #50\n", CRIADO), 102: ("Origem do defeito: #51\n", CRIADO), 103: ("Origem do defeito: #52\n", CRIADO),
     104: ("Origem do defeito: anterior ao esquema\n", CRIADO), 105: ("Origem do defeito: Externo\n", CRIADO),
@@ -147,6 +149,7 @@ CORPOS = {
     **{n: (f"Compromisso: DEV-2026-{f}\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO)
        for n, f in {113: 171, 114: 172, 115: 173, 116: 174}.items()},
     107: ("sem linha, mas antiga\n", "2026-12-04T10:00:00Z"), 117: ("Compromisso: DEV-2026-171\n", "2026-12-04T10:00:00Z"),
+    118: ("Origem do defeito: #9000\n", CRIADO), 119: ("Origem do defeito: #9001\n", CRIADO),  # OPEN; base feature
     109: ("Compromisso: DEV-2026-170\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO),
 }
 
@@ -155,6 +158,9 @@ def _gh(*args: str) -> str:
     if args[0] == "api":
         sha = args[1].split("/")[-2 if args[1].endswith("/status") else -1]
         return json.dumps({"statuses": STATUS[sha]} if args[1].endswith("/status") else {"commit": {"tree": {"sha": f"tree{sha}"}}})
+    if args[3:] == ("--json", "state,mergedAt,baseRefName"):
+        estado, base = {"9000": ("OPEN", "main"), "9001": ("MERGED", "feature")}.get(args[2], ("MERGED", "main"))
+        return json.dumps({"state": estado, "mergedAt": "2026-12-01T10:00:00Z", "baseRefName": base})
     if args[3:] == ("--json", "headRefOid"):
         return json.dumps({"headRefOid": f"sha{args[2]}"})
     if int(args[2]) == 666:
@@ -182,7 +188,7 @@ def semana(repo):
     for n in range(101, 110):  # 108 é feat e 109 é test (reparo); o resto é fix
         _pr(repo, n, {108: "feat: x", 109: "test: x"}.get(n, "fix: x"), "2026-12-02")
     _pr(repo, 110, "fix(j): semana passada", "2026-11-25")
-    for n in range(111, 118):
+    for n in range(111, 120):
         _pr(repo, n, "fix: x", "2026-12-02")
     return repo
 
@@ -190,7 +196,9 @@ def semana(repo):
 def test_m2_cobre_todos_os_baldes(semana):
     valor = p.m2(semana, "main", DIA, gh=_gh)["valor"]
     sem = valor.pop("sem_dado")  # frentes 171 a 174: lixo, sem modelo, sem ledger, `aceite` inválido
-    assert sorted(sem) == ["113", "114", "115", "116"] and all("frente citada não carrega" in m for m in sem.values())
+    assert sorted(sem) == ["113", "114", "115", "116", "118", "119"]
+    assert all("frente citada não carrega" in sem[k] for k in ("113", "114", "115", "116"))
+    assert "origem inválida" in sem["118"] and "origem inválida" in sem["119"]  # `revisor=success`, mas OPEN / base feature
     assert valor == {
         "por_revisor": {"codex": [101], "deepseek": [102]},
         "sem_veredito": [103], "anterior_ao_esquema": [104], "externo": [105, 109],
@@ -200,7 +208,7 @@ def test_m2_cobre_todos_os_baldes(semana):
 
 def test_tela_do_placar_mostra_o_m2(semana):
     texto = p.tela(p.montar(semana, "main", DIA, semana / "memoria", gh=_gh))
-    assert "codex 1" in texto and "deepseek 1" in texto and "sem_linha 3" in texto and "sem_dado 4" in texto
+    assert "codex 1" in texto and "deepseek 1" in texto and "sem_linha 3" in texto and "sem_dado 6" in texto
     assert "M2 Defeito escapado: sem dado (sem --gh)" in p.tela(p.montar(semana, "main", DIA, semana / "memoria"))
 
 
@@ -213,7 +221,7 @@ def test_m2_sem_gh_ou_com_o_gh_falhando_e_sem_dado(semana):
 
 def test_m1_nao_muda_com_a_regex_importada(semana):
     r = p.m1(semana, "main", DIA)
-    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (14, 1, 15)
+    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (16, 1, 17)
 
 
 def test_m2_bom_ja_gravado_nao_e_sobrescrito_por_sem_dado(semana, tmp_path):

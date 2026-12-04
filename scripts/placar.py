@@ -150,6 +150,16 @@ def _json(gh, *args: str) -> dict:
         raise GhFalhou(f"gh {' '.join(args[:3])}: resposta ilegível") from exc
 
 
+def _como_run(gh):
+    """O `run` do `subprocess` sobre o `gh` injetado: a M2 valida a origem pela MESMA `origem_mergeada` da T6."""
+    def run(cmd, **_):
+        try:
+            return subprocess.CompletedProcess(cmd, 0, gh(*cmd[1:]), "")
+        except GhFalhou as exc:
+            return subprocess.CompletedProcess(cmd, 1, "", str(exc))
+    return run
+
+
 def revisor_da_origem(gh, n: int) -> str | None:
     """Quem aprovou o PR `#n` (status `revisor` = success com a árvore do head, como a T4), ou ``None``."""
     head = _json(gh, "pr", "view", str(n), "--json", "headRefOid")["headRefOid"]
@@ -189,8 +199,9 @@ def m2(repo: Path, ref: str, dia: dt.date, gh=None) -> dict:
             if not valor:
                 baldes["sem_linha"].append(n)
             elif valor.group("n"):
-                revisor = revisor_da_origem(gh, int(valor.group("n")))
-                if revisor is None:
+                if motivo := cc.origem_mergeada(int(valor.group("n")), run=_como_run(gh)):
+                    baldes["sem_dado"][str(n)] = f"origem inválida: {motivo}"
+                elif (revisor := revisor_da_origem(gh, int(valor.group("n")))) is None:
                     baldes["sem_veredito"].append(n)
                 else:
                     baldes["por_revisor"].setdefault(revisor, []).append(n)
