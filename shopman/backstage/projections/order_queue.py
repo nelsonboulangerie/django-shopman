@@ -1613,13 +1613,6 @@ COURIER_CANCEL_REASONS = (
 )
 
 
-def courier_cancel_state(order: Order) -> dict:
-    """O estado do cancelamento da corrida, igual no pedido e na seção Entregas."""
-    from shopman.shop.services import courier
-
-    return courier.cancel_state(order)
-
-
 def courier_can_cancel(order: Order, cancel: dict | None = None) -> bool:
     """Oferecer "Cancelar corrida"? Antes da coleta e sem cancelamento em curso.
 
