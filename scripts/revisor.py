@@ -9,10 +9,9 @@ não aprova, nem pelo mesmo modelo.
     python3 scripts/revisor.py veredito --pr N --arquivo <json>
     python3 scripts/revisor.py checar --pr N     # a T4, que o `make ready` e a fila leem
 
-`rodar` revisa numa cópia descartável da árvore do head, por `git archive` (`.revisor/diff.patch`,
-`spec.md` e `ordem.md`, o corpo de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa
-do executor; nada sai além do diff, da spec e do repositório público (§8: ambiente mínimo, e o
-DeepSeek e o Codex sob `sandbox-exec`, sem ler checkouts, segredos nem `.env`). `veredito` recusa árvore
+`rodar` revisa numa cópia por `git archive` do head (`.revisor/diff.patch`, `spec.md` e `ordem.md`, o corpo
+de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa do executor. Nada sai além do diff, da spec e
+do repositório público (§8): ambiente mínimo, e DeepSeek e Codex sob `sandbox-exec`. `veredito` recusa árvore
 que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 0.2.2-rc.1,
 `codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207.
 Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora,
@@ -59,10 +58,10 @@ ESTADO = {"deepseek": ".dsh", "codex": ".codex"}  # os externos, que rodam sob o
 GRAVA = {".dsh": r"((sessions|storages|logs|cache)(/|$)|profiles/headless/cordis\.yml$)",  # refeito a cada boot
          ".codex": r"((\.?tmp|cache|shell_snapshots|[a-z-]+-locks)(/|$)|[^/]+\.sqlite(-wal|-shm)?$"
                    r"|(installation_id|auth\.json|[^/]+\.lock|session_index\.jsonl|models_cache[^/]*\.json)$)"}
-# Histórico do dono e segredos que o CLI não usa aqui (a chave do `dsh` vai pelo ambiente): nem ler.
-HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",
+HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",  # histórico e credencial que não usa aqui (a chave vem no env)
              ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
+LINHAS_DO_ERRO = 12  # do fim do stderr: o motivo de um CLI que cai vem depois dos avisos
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
 
@@ -213,11 +212,8 @@ def na_copia(root: Path, head: str, chamar):
 
 def ambiente_minimo(tmp: Path, chave: str | None = None) -> dict[str, str]:
     """Todo o ambiente de um revisor (só o `dsh` leva chave): nada de `os.environ`, onde moram os tokens."""
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()),
-           "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": str(tmp)}
-    if chave:
-        env["DEEPSEEK_API_KEY"] = chave
-    return env
+    return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()), "TMPDIR": str(tmp),
+            "LANG": os.environ.get("LANG", "en_US.UTF-8"), **({"DEEPSEEK_API_KEY": chave} if chave else {})}
 
 
 def _sbpl(caminho: Path | str) -> str:  # aspas e barras escapadas como a SBPL lê
@@ -230,10 +226,8 @@ def checkouts(root: Path = ROOT) -> list[Path]:  # o principal primeiro, depois 
 
 
 def perfil_sandbox(copia: Path, estado: str, root: Path = ROOT) -> str:
-    """Perfil do `sandbox-exec`: lê tudo menos checkouts, segredos de casa, o estado dos outros CLIs
-    e `.env*` fora da cópia (a `.venv` do principal, só pacotes, serve ao aceite); escreve só na
-    cópia, em `/dev`, no cache do usuário (a rede do macOS grava nele) e no `GRAVA` do próprio CLI.
-    Na SBPL vale a última regra que casa: cada liberação vem depois da negação que ela fura."""
+    """Perfil do `sandbox-exec` (§8). Na SBPL vale a última regra que casa: cada liberação vem
+    depois da negação que ela fura; o cache do usuário é gravável porque a rede do macOS grava nele."""
     casa, pastas = Path.home().resolve(), checkouts(root)
     cache = run(["getconf", "DARWIN_USER_CACHE_DIR"]).stdout.strip()
     negar = [f"(subpath {_sbpl(p)})" for p in pastas]
@@ -249,7 +243,9 @@ def perfil_sandbox(copia: Path, estado: str, root: Path = ROOT) -> str:
         f"(allow file-read* (subpath {_sbpl(pastas[0] / '.venv')}))",
         f"(allow file-read-metadata (literal {_sbpl(pastas[0])}))",  # o realpath do python da .venv
         r'(deny file-read* (regex #"/\.env[^/]*(/|$)"))',  # depois da .venv: nem lá um `.env` se lê
-        f'(deny file-read* file-write* (regex #"^{prefixo}{HISTORICO[estado]}"))',  # o `dsh` roda sem gravar a sessão
+        f'(deny file-read* file-write* (regex #"^{prefixo}{HISTORICO[estado]}"))',  # o `dsh` lista e grava só a desta cópia:
+        *([f"(allow file-read* (require-all (subpath {_sbpl(casa / '.dsh/sessions')}) (vnode-type DIRECTORY)))", "(allow file-read* file-write* (subpath "
+           + _sbpl(casa / ".dsh/sessions" / ("-" + str(copia.resolve()).replace("/", "-") + "--")) + "))"] if estado == ".dsh" else []),
         f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
     ]) + "\n"
 
@@ -280,8 +276,7 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
     saida = copia / ".revisor" / "saida.json"
     esquema_na_copia = copia / ".revisor" / "esquema.json"  # o checkout é ilegível sob o sandbox
     esquema_na_copia.write_text(esquema, encoding="utf-8")
-    # O macOS não aninha Seatbelt (`sandbox_apply: Operation not permitted`): sob o nosso
-    # sandbox, o do próprio CLI não sobe. Quem confina leitura e escrita é o perfil abaixo.
+    # O macOS não aninha Seatbelt (`sandbox_apply: Operation not permitted`): quem confina é o nosso perfil.
     comandos = {
         "deepseek": [DSH, "--profile", "headless", "--permission-mode", "danger-full-access", "--approval-policy", "never", "-"],
         "codex": [CODEX, "exec", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral",
@@ -308,7 +303,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
         detalhe = (proc.stderr or proc.stdout).strip()
-        detalhe = (detalhe.replace(chave, "***") if chave else detalhe)[:400]  # apaga antes de cortar
+        detalhe = (detalhe.replace(chave, "***") if chave else detalhe).splitlines()  # apaga antes de cortar
+        detalhe = "\n".join(detalhe[-LINHAS_DO_ERRO:])[-2000:]
         raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {detalhe}")
     if revisor == "codex":
         return saida.read_text(encoding="utf-8") if saida.exists() else proc.stdout
@@ -395,7 +391,7 @@ def cmd_rodar(args) -> int:
         if cego:  # só o .meta.json, nunca um JSON de veredito: o teste conta a indisponibilidade
             nome = medidas.get("revisor") or args.revisor or config["revisor"]
             Path(saida).mkdir(parents=True, exist_ok=True)
-            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc).splitlines()[0][:200]}
+            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc)}
             (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
                 json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return 2
