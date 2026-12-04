@@ -14,8 +14,9 @@ NOVA, e a conta de quem o deixou não é achada por ele.
 As regras do cache que o conserto tem de seguir, uma por teste depois do caso do
 número reciclado: o cache sai em todo caminho que apaga o contato, não só no Admin;
 sai só quando nenhum contato da mesma família (telefone e WhatsApp, ou e-mail)
-ainda guarda o valor; sai só quando guarda exatamente o valor apagado; vale para
-telefone, WhatsApp e e-mail; e nunca rematerializa contato apagado.
+desse cadastro ainda guarda o valor; sai só quando guarda exatamente o valor
+apagado; vale para telefone, WhatsApp e e-mail; e nunca rematerializa contato
+apagado.
 """
 
 from __future__ import annotations
@@ -90,6 +91,34 @@ def test_whatsapp_que_sai_com_o_telefone_do_mesmo_numero_ficando_mantem_o_cache(
 
     ana.refresh_from_db()
     assert ana.phone == NUMERO_ANTIGO
+
+
+def test_whatsapp_que_sai_tira_o_numero_do_cache_mesmo_ficando_telefone_de_outro_numero():
+    # Ficar um contato da família não basta: ele tem de guardar o MESMO número.
+    ana = Customer.objects.create(ref="ANA-OUTRO-TELEFONE", first_name="Ana")
+    Customer.objects.filter(pk=ana.pk).update(phone=NUMERO_ANTIGO)
+    whatsapp = _contato(ana, ContactPoint.Type.WHATSAPP, NUMERO_ANTIGO, principal=True)
+    _contato(ana, ContactPoint.Type.PHONE, OUTRO_NUMERO)
+
+    delete_contact_point_from_admin(whatsapp)
+
+    ana.refresh_from_db()
+    assert ana.phone == ""
+    assert ContactPoint.objects.filter(
+        customer=ana, type=ContactPoint.Type.PHONE, value_normalized=OUTRO_NUMERO
+    ).exists()
+
+
+def test_whatsapp_do_mesmo_numero_em_outro_cadastro_nao_segura_o_cache():
+    # A família que conta é a do próprio cadastro, não a de quem mais guarda o número.
+    ana = Customer.objects.create(ref="ANA-OUTRO-CADASTRO", first_name="Ana", phone=NUMERO_ANTIGO)
+    bia = Customer.objects.create(ref="BIA-OUTRO-CADASTRO", first_name="Bia")
+    _contato(bia, ContactPoint.Type.WHATSAPP, NUMERO_ANTIGO, principal=True)
+
+    ContactPoint.objects.get(customer=ana, type=ContactPoint.Type.PHONE, value_normalized=NUMERO_ANTIGO).delete()
+
+    ana.refresh_from_db()
+    assert ana.phone == ""
 
 
 def test_contato_secundario_que_sai_nao_zera_o_cache_de_outro_numero():
