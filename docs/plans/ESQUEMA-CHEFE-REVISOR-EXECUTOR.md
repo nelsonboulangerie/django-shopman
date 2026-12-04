@@ -171,6 +171,9 @@ notas da tarefa, o `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Sub
    implementação errada desarma a T5 inteira (Chefe, 04/12, depois de três rodadas do aceite da
    DEV-2026-172). Vale até o placar de rodadas por tipo de tarefa e por modelo (#4000) dizer outra
    coisa.
+6. O PR da tarefa de aceite cita a frente em `PRONTA` (a T2 aceita PRONTA só para tarefa de
+   `papel: aceite`). A frente vai a `ABERTA` depois, por PR do Chefe, quando o pendente já está
+   no `main`.
 
 ### 3.5 Veredito do Revisor
 
@@ -178,8 +181,16 @@ O Revisor recebe a spec da frente, o diff e um checkout de leitura. Não recebe 
 do PR nem a conversa do executor. Ordem dele, em resumo (o texto inteiro mora em
 `.claude/agents/revisor.md`): desconfie; rode o aceite e os testes tocados você mesmo;
 procure teste afrouxado para passar, escopo estourado, camada errada, resíduo de rename;
-para cada achado dê `arquivo:linha` e o cenário concreto (entrada, o que sai errado); até
-cinco achados, do mais grave ao menos; sem palpite de estilo.
+para cada achado dê `arquivo:linha` e o cenário concreto (entrada, o que sai errado); todos
+os achados que confirmar, até quinze, do mais grave ao menos; sem palpite de estilo. O teto
+era cinco: com mais furos que isso, cada rodada mostrava só os cinco primeiros, e o resto
+aparecia em rodadas seguidas (DEV-2026-172 e I5, 04/12).
+
+O executor roda o Revisor em laço antes de devolver o trabalho (`revisor.py rodar
+--sem-publicar`): conserta o achado procedente, anota com motivo o que julga improcedente e
+roda de novo. Devolve ao Chefe com APROVA, com achado que pede decisão de spec ou repete a
+raiz de um anterior, ou depois de quatro rodadas. O veredito publicado no PR é o do Chefe,
+sobre a árvore final.
 
 Quem escreve a spec (o Chefe) não diz ao Revisor onde não procurar nem o que não suspeitar,
 e não afirma que algo já foi provado. Prova só como comando, teste ou roteiro que o Revisor
