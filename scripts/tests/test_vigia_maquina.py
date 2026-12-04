@@ -165,7 +165,8 @@ def test_pytest_sob_lancador_coverage_e_uv():
 
 def test_deteccao_por_presenca_das_formas_dos_reprovas_anteriores():
     for cmd in ("/opt/venv/bin/python /opt/venv/bin/pytest -n 8 shopman/shop",
-                "/v/bin/coverage run --source=x -m pytest -nauto x"):
+                "/v/bin/coverage run --source=x -m pytest -nauto x",
+                "python3.13t -m pytest -n 8 shopman/shop"):
         assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": cmd}) == "pytest com -n", cmd
     for cmd in ("python3 scripts/local_ci.py run --base origin/main preflight",
                 "python3 scripts/local_ci.py run --base origin/main --keep-going full"):

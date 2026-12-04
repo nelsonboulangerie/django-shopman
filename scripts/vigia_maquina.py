@@ -106,7 +106,7 @@ def _argumentos_do_pytest(partes: list[str]) -> list[str] | None:
     se o 1º token é um lançador e algum token é `pytest`/`py.test` (pelo nome do arquivo) ou
     `-mpytest`. Devolve os tokens depois dele, ou ``None``. Errar para mais (mostrar um processo a
     mais) é aceito, pois o vigia nunca mata; errar para menos é defeito."""
-    if not partes or not re.fullmatch(r"python[\d.]*|pytest|py\.test|coverage|uv", _nome(partes[0])):
+    if not partes or not re.fullmatch(r"python.*|pytest|py\.test|coverage|uv", _nome(partes[0])):
         return None
     for i, token in enumerate(partes):
         if _nome(token) in ("pytest", "py.test") or token == "-mpytest":
