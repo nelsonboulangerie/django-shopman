@@ -8,7 +8,6 @@ from shopman.doorman.models import PinCredential
 from shopman.backstage.services.operator import (
     eligible_operators,
     resolve_operator_by_badge,
-    verify_manager_pin,
     verify_operator_pin,
 )
 
@@ -58,16 +57,6 @@ class OperatorPinTests(TestCase):
         self.op.is_active = False
         self.op.save(update_fields=["is_active"])
         self.assertFalse(verify_operator_pin(User.objects.get(pk=self.op.pk), "1234"))
-
-    def test_manager_pin_requires_adjust_perm(self):
-        mgr = User.objects.create_user("gerente", password="x", is_staff=True)
-        PinCredential.set_for(mgr, "9999")
-        # only operate_pos → cannot authorize overrides
-        mgr = _grant(mgr, "operate_pos")
-        self.assertFalse(verify_manager_pin(mgr, "9999"))
-        # grant adjust_shift → can
-        mgr = _grant(mgr, "adjust_shift")
-        self.assertTrue(verify_manager_pin(mgr, "9999"))
 
     def test_eligible_operators_lists_only_pinned_permitted_staff(self):
         # op qualifies; others miss a requirement

@@ -12,12 +12,12 @@ from datetime import date, timedelta
 import pytest
 from django.contrib.auth.models import Permission, User
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import F
 from django.urls import reverse
 from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe
 
 from shopman.backstage.models import OperatorAlert
-from shopman.backstage.services import alerts as alert_service
 from shopman.shop.models import Shop
 
 
@@ -419,10 +419,8 @@ def test_ack_rejects_an_alert_changed_after_projection(client, operator, alert):
     client.force_login(operator)
     projection = client.get(reverse("api-backstage-alerts")).json()
     stale_body = _ack_body(projection, alert.pk, key="stale-alert")
-    alert_service.escalate_alert(
-        alert.pk,
-        severity="critical",
-        message="Perigo crítico atualizado",
+    OperatorAlert.objects.filter(pk=alert.pk).update(
+        severity="critical", message="Perigo crítico atualizado", rev=F("rev") + 1
     )
 
     stale = client.post(

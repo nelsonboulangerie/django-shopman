@@ -207,23 +207,6 @@ def _cash_landed(shift, order_ref: str) -> bool:
     ).exists()
 
 
-def sale_cash_summary(shift, order_ref: str) -> dict:
-    """O dinheiro e o troco da venda, do livro: o cartão "Dinheiro da comanda" lê daqui."""
-    from shopman.cashman.models import Entry
-
-    entry = (
-        Entry.objects.filter(shift=shift, kind=Entry.Kind.SALE, order_ref=order_ref).order_by("id").first()
-    )
-    if entry is None:
-        return {}
-    payload = entry.payload or {}
-    return {
-        "cash_q": int(entry.amount_q or 0),
-        "received_q": int(payload.get("received_q") or 0),
-        "change_q": int(payload.get("change_q") or 0),
-    }
-
-
 def _canonical(value) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
 

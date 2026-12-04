@@ -98,17 +98,6 @@ def stamp_recent_days(*, days: int = 7, force: bool = False) -> int:
     return stamped
 
 
-def open_minutes_for(day: date) -> int | None:
-    """Minutos de expediente do dia, do carimbo. ``None`` = não sabemos."""
-    from shopman.backstage.models import DayContext
-
-    return (
-        DayContext.objects.filter(date=day)
-        .values_list("open_minutes", flat=True)
-        .first()
-    )
-
-
 def _stamped_values(day: date) -> dict | None:
     """O expediente já congelado de ``day``, ou ``None`` se ainda não há carimbo."""
     from shopman.backstage.models import DayContext
