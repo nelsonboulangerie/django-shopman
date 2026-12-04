@@ -426,3 +426,20 @@ def test_o_ensaio_do_mesmo_dia_substitui_o_anterior_e_a_trava_le_o_ultimo(tmp_pa
     limpeza.rodar(ctx, ensaio=False, saida=saida.append)
     assert any("não listou" in s for s in saida)
     assert (wt / "surfaces/kds/node_modules").exists()
+
+
+def test_log_legado_sem_modo_nunca_libera_a_de_verdade(tmp_path):
+    pasta = tmp_path / "casa" / ".shopman-limpeza"
+    pasta.mkdir(parents=True)
+    arq = pasta / f"{datetime.fromtimestamp(AGORA).strftime('%Y-%m-%d')}.ensaio.jsonl"
+    antigo = [  # formato do #3979: append, sem `modo`; 1º ensaio com alvo, 2º só com o gc do git
+        {"caminho": "/wt/node_modules", "bytes": 5, "motivo": "worktree liberável", "ensaio": True},
+        {"caminho": "/repo", "bytes": 0, "motivo": "git worktree prune e git gc --prune=14.days.ago",
+         "ensaio": True},
+    ]
+    arq.write_text("".join(json.dumps(x) + "\n" for x in antigo))
+    assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None
+    wt = _wt(tmp_path)
+    limpeza.rodar(_ctx(tmp_path), ensaio=False, saida=lambda _s: None)
+    assert (wt / "surfaces/kds/node_modules").exists()
+    assert limpeza._listou_alvo(arq)  # regravado no formato novo

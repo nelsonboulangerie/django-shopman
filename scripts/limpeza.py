@@ -313,14 +313,18 @@ ENSAIOS_VAZIOS_MAX = 7  # dias de ensaio vazio até a de verdade poder rodar
 
 
 def _listou_alvo(arquivo: Path) -> bool:
+    achou = False
     for ln in arquivo.read_text().splitlines():
         try:
             x = json.loads(ln)
         except ValueError:
             continue
-        if "caminho" in x and x.get("modo") != "git" and "gc --prune" not in x.get("motivo", ""):
-            return True  # (o log antigo não tinha `modo`: o motivo do alvo do git o denuncia)
-    return False
+        if "caminho" not in x:
+            continue
+        if "modo" not in x:
+            return False  # log do formato antigo (append, vários ensaios): não dá para saber qual é o último
+        achou = achou or x["modo"] != "git"
+    return achou
 
 
 def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
