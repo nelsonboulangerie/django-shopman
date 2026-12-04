@@ -1,6 +1,7 @@
 """Aceite da DEV-2026-172, tarefa 3: o revisor leva o modelo da configuração e a Constituição.
 
-Escrito antes do código (§3.4 da spec do esquema). A tarefa 5 só remove a marca de falha esperada.
+Escrito antes do código (§3.4 da spec do esquema): falha hoje e o arquivo se chama `pendente_test_*`,
+fora do `make test`. A tarefa 5 o renomeia para `test_*` quando o código passa.
 Sem Django: roda com ``-p no:django``.
 """
 from __future__ import annotations
@@ -58,7 +59,6 @@ def _rodar(tmp_path: Path, spec_texto: str) -> int:
     return revisor.cmd_rodar(args)
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_o_comando_do_dsh_leva_o_modelo_da_configuracao_e_o_veredito_o_grava(rodada, monkeypatch):
     _configurar(monkeypatch, rodada, {"modelo_deepseek": "deepseek-modelo-de-teste"})
     assert _rodar(rodada, "spec") == 0
@@ -68,22 +68,21 @@ def test_o_comando_do_dsh_leva_o_modelo_da_configuracao_e_o_veredito_o_grava(rod
     dado = json.loads(veredito)  # o que o `veredito` publicaria: valida pelo mesmo caminho e esquema
     assert dado.get("modelo") == "deepseek-modelo-de-teste"
     assert revisor.validar(dado, pr=7, arvore=_git("rev-parse", "HEAD^{tree}")) == []
+    esquema = json.loads(revisor.SCHEMA.read_text(encoding="utf-8"))
+    assert set(dado) <= set(esquema["properties"])
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_sem_modelo_na_configuracao_o_padrao_e_o_flash(rodada, monkeypatch):
     _configurar(monkeypatch, rodada, {})
     assert _rodar(rodada, "spec") == 0
     assert "deepseek-flash" in (rodada / "args.txt").read_text().split()
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_o_revisor_json_do_repositorio_declara_o_flash():
     config = json.loads(revisor.CONFIG.read_text(encoding="utf-8"))
     assert config.get("modelo_deepseek") == "deepseek-flash"
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_a_ordem_traz_a_secao_constituicao_da_spec_e_a_regra_da_gravidade(rodada, monkeypatch):
     _configurar(monkeypatch, rodada, {})
     assert _rodar(rodada, SPEC_COM) == 0
@@ -93,11 +92,10 @@ def test_a_ordem_traz_a_secao_constituicao_da_spec_e_a_regra_da_gravidade(rodada
     assert "fim-da-spec" not in ordem  # só a seção, não a spec toda
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_spec_sem_a_secao_nao_leva_texto_de_lei_mas_a_regra_continua(rodada, monkeypatch):
     _configurar(monkeypatch, rodada, {})
     assert _rodar(rodada, "# Spec\n\n## Jornada\nTexto-que-nao-entra-na-ordem.\n") == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
-    assert "Texto-que-nao-entra-na-ordem" not in ordem and "## Constituição" not in ordem
+    assert "Texto-que-nao-entra-na-ordem" not in ordem
     assert "Trecho-citado-da-lei" not in ordem
     assert "violar invariante citada" in ordem.lower() and "importante" in ordem

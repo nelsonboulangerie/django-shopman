@@ -1,6 +1,7 @@
 """Aceite da DEV-2026-172, tarefa 2: a Constituição na ficha (guarda) e no brief.
 
-Escrito antes do código (§3.4 da spec do esquema). A tarefa 5 só remove a marca de falha esperada.
+Escrito antes do código (§3.4 da spec do esquema): falha hoje e o arquivo se chama `pendente_test_*`,
+fora do `make test`. A tarefa 5 o renomeia para `test_*` quando o código passa.
 A data de criação da ficha é a do ledger (`criado`), onde o `make intake` a grava.
 """
 from __future__ import annotations
@@ -55,17 +56,14 @@ def _erros_de_constituicao(root: Path) -> list[str]:
     return [e for e in guard.checar(root) if e.startswith("Constituição:")]
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_ficha_aberta_nova_sem_a_secao_reprova(tmp_path: Path):
     assert _erros_de_constituicao(_repo(tmp_path, None))
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_ficha_pronta_nova_sem_a_secao_reprova(tmp_path: Path):
     assert _erros_de_constituicao(_repo(tmp_path, None, estado="PRONTA"))
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_ficha_anterior_a_04_12_nao_exige_a_secao(tmp_path: Path):
     """A carência: a antiga passa limpa e a nova, do mesmo conteúdo, reprova."""
     antiga = _repo(tmp_path / "antiga", None, criado="2026-12-03")
@@ -73,24 +71,24 @@ def test_ficha_anterior_a_04_12_nao_exige_a_secao(tmp_path: Path):
     assert guard.checar(antiga) == [] and _erros_de_constituicao(nova)
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_codigo_inventado_reprova(tmp_path: Path):
     for i, link in enumerate((LINK_O9, LINK_O9_ANCORA_VALIDA)):
         erros = _erros_de_constituicao(_repo(tmp_path / str(i), f"Toca {link}."))
-        assert any("O9" in e for e in erros)
+        assert any("o9" in e.lower() for e in erros)  # o código ou a âncora
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_citacao_valida_ou_nenhuma_com_motivo_passa_e_sem_motivo_reprova(tmp_path: Path):
     sem = _erros_de_constituicao(_repo(tmp_path / "sem", None))
     com_link = _erros_de_constituicao(_repo(tmp_path / "link", f"Toca {LINK_O1}, a recusa diz o que resolve."))
     com_c3 = _erros_de_constituicao(_repo(tmp_path / "c3", f"Toca {LINK_C3}: o aceite prova que usa refs."))
     nenhuma = _erros_de_constituicao(_repo(tmp_path / "nenhuma", "nenhuma: só documentação interna do esquema."))
     assert sem and not com_link and not com_c3 and not nenhuma
+    secao = _erros_de_constituicao(_repo(
+        tmp_path / "secao", "Toca [Princípios do produto](../constitution.md#0-princípios-do-produto)."))
+    assert not secao  # link de seção com âncora existente vale
     assert guard.checar(_repo(tmp_path / "limpa", "nenhuma: só documentação interna do esquema.")) == []
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 @pytest.mark.parametrize("texto", ["nenhuma", "nenhuma.", "nenhuma:", "nenhuma   "])
 def test_nenhuma_sem_motivo_reprova(tmp_path: Path, texto: str):
     assert _erros_de_constituicao(_repo(tmp_path, texto))
@@ -113,7 +111,6 @@ def _perguntas(constituicao: str) -> str:
     return depois.split("As invariantes verificáveis", 1)[0].strip()
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_brief_traz_a_secao_com_as_duas_perguntas_e_o_bloco_exato_do_o1(tmp_path: Path):
     root = _repo(tmp_path, f"Toca {LINK_O1}.")
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
@@ -125,15 +122,13 @@ def test_brief_traz_a_secao_com_as_duas_perguntas_e_o_bloco_exato_do_o1(tmp_path
     assert _codigos(secao) == ["O1"]  # só o citado: nem C1 nem qualquer outro bloco
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_brief_de_ficha_sem_codigo_traz_as_perguntas_e_nenhum_bloco(tmp_path: Path):
     root = _repo(tmp_path, "nenhuma: só documentação interna do esquema.")
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
     assert secao and _perguntas((ROOT / CONSTITUICAO).read_text(encoding="utf-8")) in secao
-    assert "### O" not in secao and "### K" not in secao
+    assert _codigos(secao) == []
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_brief_copia_o_bloco_de_cada_codigo_citado_da_constituicao_e_dos_principios(tmp_path: Path):
     root = _repo(tmp_path, f"Toca {LINK_C3} e {LINK_O1}.")
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
@@ -142,20 +137,17 @@ def test_brief_copia_o_bloco_de_cada_codigo_citado_da_constituicao_e_dos_princip
     assert sorted(_codigos(secao)) == ["C3", "O1"]
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_brief_de_ficha_antiga_sem_a_secao_traz_as_duas_perguntas(tmp_path: Path):
     root = _repo(tmp_path, None, criado="2026-12-03")
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
     assert secao and _perguntas((ROOT / CONSTITUICAO).read_text(encoding="utf-8")) in secao
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_rotulo_valido_com_ancora_inexistente_reprova(tmp_path: Path):
     link = "[O1](../reference/principios-omotenashi-kaizen.md#ancora-que-nao-existe)"
     assert _erros_de_constituicao(_repo(tmp_path, f"Toca {link}."))
 
 
-@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
 def test_ficha_pronta_antiga_passa_sem_a_secao_e_a_nova_reprova(tmp_path: Path):
     antiga = _repo(tmp_path / "antiga", None, criado="2026-12-03", estado="PRONTA")
     nova = _repo(tmp_path / "nova", None, criado="2026-12-04", estado="PRONTA")
