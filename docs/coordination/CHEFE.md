@@ -4,8 +4,7 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- Implantação DEV-2026-165: no `main` I1 a I4, I7 revisores (DeepSeek revisa, Codex reserva; placar em `docs/coordination/placar/`), I8 fase 1, modo às cegas, limpeza (DEV-2026-169, #3979 e #3987; ligada pelo Chefe em 04/12 depois de ler o ensaio, 15,17 GB em 246 itens, só o que se regenera: roda todo dia na tarefa agendada das 9h, com registro em `~/.shopman-limpeza/`), T9 sem marca (DEV-2026-171, #3988). Com executor: I5 (#3973). A seguir: DEV-2026-172 (Constituição na ficha, brief e revisor), rodada às cegas do `deepseek-v4-pro`, travas da #4000, I7 executores, I6, I9, I10.
-- DEV-2026-173: reparo do teste que reprova a fila entre 21h e 24h (#4008).
+- Implantação DEV-2026-165: no `main` I1 a I4, I7 revisores (DeepSeek revisa, Codex reserva; placar em `docs/coordination/placar/`), I8 fase 1, modo às cegas, limpeza (DEV-2026-169, #3979 e #3987; ligada pelo Chefe em 04/12 depois de ler o ensaio, 15,17 GB em 246 itens, só o que se regenera: roda todo dia na tarefa agendada das 9h, com registro em `~/.shopman-limpeza/`), T9 sem marca (DEV-2026-171, #3988). Com executor: I5 (#3973); revisor seguro com teto de 15 achados e laço no `executor.md`; aceite da DEV-2026-172 (Opus, #4012, refeito sobre o campo tipado `"constituicao"`). Depois do I5: I5b (#4028, um veredito por revisor). Em rascunho: fichas de reparo e o plano do I9. A seguir: DEV-2026-172 tarefas 2 e 3, rodada às cegas do `deepseek-v4-pro`, travas da #4000, I7 executores, I6, I9, I10, vigia da máquina (carga, memória e disco no `make estado`, com alerta). Executor novo roda na nuvem por padrão; a máquina local (8 GB) fica com `check-fast` e o Revisor.
 - DEV-2026-168: alerta quando revisor externo (DeepSeek, Codex), o `claude` de linha de comando ou o Jev caem por saldo, chave ou login. Caso real em 03/12: DeepSeek sem saldo, e o `revisor.py` cortava o motivo (guarda o começo do stderr, o erro vem no fim).
 - DEV-2026-170: fantasma também no operador, na Concierge (cópia local) e no Watchman (falha provocada); entra no I8.
 
@@ -13,6 +12,8 @@
 - Nada.
 
 ## Passagem
+- Um PR de estado do esquema por rodada (ficha, `CHEFE.md` e spec juntos), não um por decisão. Em 03 e 04/12, 19 de 23 grupos da fila foram puxados por PR só de docs, com média de 18 min. Medir de novo em 07/12.
+- O executor roda o Revisor em laço antes de devolver (§3.5); o Chefe só recebe APROVA, decisão de spec ou raiz repetida.
 - D1 decidida em 03/12 (DEV-2026-166): duas semanas sem funcionalidade nova, até o I11 (17/12).
 - Revisor: preferência do dono DeepSeek, depois Codex, Opus de reserva; a prova é a §8 (I7). Prazo dado ao dono: números do teste de revisores entre 05 e 06/12; 10 a 11/12 é o limite.
 - Gabarito do teste de revisores (20 com defeito, 10 controles) fica FORA do repositório, na pasta de notas da sessão do Chefe (`gabarito-revisores-2026-12.json`).
