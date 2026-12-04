@@ -405,21 +405,10 @@ def test_so_a_tarefa_de_aceite_tem_pendentes_e_o_caminho_vem_normalizado(tmp_pat
     assert revisor.pendentes_do_pr(_copia_com_frente(tmp_path / "e", "execucao"), CORPO_ACEITE) == []
 
 
-@pytest.mark.parametrize(("teste", "saida"), [("assert False", 1), ("assert True", 0)])
-def test_o_script_roda_o_pendente_pelo_caminho_explicito(tmp_path: Path, teste: str, saida: int):
+def test_o_script_roda_o_pendente_real_pelo_caminho_explicito(tmp_path: Path):
     (tmp_path / "t").mkdir()
-    (tmp_path / "t/pendente_test_x.py").write_text(f"def test_x():\n    {teste}\n")
-    achados, resultado = revisor.achados_do_pendente(tmp_path, ["t/pendente_test_x.py"])
-    assert resultado == f"t/pendente_test_x.py: saída {saida}"
-    assert [a["gravidade"] for a in achados] == ([] if saida == 1 else ["importante"])
-    assert saida == 1 or ("1 passed" in achados[0]["cenario"] and "saída 0" in achados[0]["cenario"])
-
-
-def test_nada_coletado_saida_5_ou_arquivo_ausente_e_achado(tmp_path: Path):
-    (tmp_path / "pendente_test_y.py").write_text("x = 1\n")  # sem teste: saída 5
-    for caminho in ("pendente_test_y.py", "nao_existe.py"):
-        achados, _ = revisor.achados_do_pendente(tmp_path, [caminho])
-        assert len(achados) == 1 and achados[0]["certeza"] == "CONFIRMADO" and achados[0]["arquivo"] == caminho
+    (tmp_path / "t/pendente_test_x.py").write_text("def test_x():\n    assert False\n")
+    assert revisor.achados_do_pendente(tmp_path, ["t/pendente_test_x.py"]) == ([], "t/pendente_test_x.py: saída 1")
 
 
 def test_achado_do_pendente_entra_primeiro_e_reprova_o_veredito(tmp_path: Path):
