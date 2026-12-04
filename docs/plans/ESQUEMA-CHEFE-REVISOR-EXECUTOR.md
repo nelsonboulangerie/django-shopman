@@ -203,11 +203,11 @@ os achados que confirmar, até quinze, do mais grave ao menos; sem palpite de es
 era cinco: com mais furos que isso, cada rodada mostrava só os cinco primeiros, e o resto
 aparecia em rodadas seguidas (DEV-2026-172 e I5, 04/12).
 
-O executor roda o Revisor em laço antes de devolver o trabalho (`revisor.py rodar
---sem-publicar`): conserta o achado procedente, anota com motivo o que julga improcedente e
-roda de novo. Devolve ao Chefe com APROVA, com achado que pede decisão de spec ou repete a
-raiz de um anterior, ou depois de quatro rodadas. Essas rodadas não são publicadas e não
-contam como reprovação. O veredito publicado vem de uma rodada que o Chefe roda (`rodar`)
+O executor roda o Revisor uma vez antes de devolver o trabalho (`revisor.py rodar
+--sem-publicar`), nunca em laço "até APROVA": cada rodada de modelo é uma amostra, e repetir até
+passar escolhe a amostra que aprova (04/12: a mesma árvore teve APROVA e REPROVA em ao menos três PRs;
+§3.7). O primeiro passo de cada conserto é pôr no PR o teste que mostra o defeito, falhando. Essa
+rodada não é publicada e não conta como reprovação. O veredito publicado vem de uma rodada que o Chefe roda (`rodar`)
 sobre a árvore final; o JSON do executor nunca é publicado. O Chefe põe na spec dessa rodada
 os achados importantes das rodadas anteriores, para o Revisor julgar um a um se ainda valem
 (o executor não decide sozinho que um achado é improcedente).
@@ -260,6 +260,33 @@ Um arquivo, um escritor (o Chefe), teto de 80 linhas (T7). Quatro seções e nad
 `make estado` imprime este arquivo mais o que se deriva por comando (frentes por estado,
 PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec e roda
 `make estado`. Deve bastar; se não bastar, o defeito é do `CHEFE.md`.
+
+### 3.7 Validar cedo (DEV-2026-185, 04/12)
+
+Medido em 04/12: 110 vereditos em 24 PRs, 64 REPROVA, só 10 PRs sem reprovação, o #4012 com 16
+rodadas, e quatro fichas com afirmação falsa ou escopo sem o registro acoplado, todas achadas no
+preflight ou na revisão. A raiz é uma só: o esquema validava tarde e por amostra, em vez de fechar o
+contrato e prová-lo executável antes do código. O revisor achava caso novo a cada rodada porque o
+contrato deixava o domínio aberto e o mandato dele não tinha fronteira: ele fazia o desenho da spec em
+parcelas, pago com preflight.
+
+As quatro peças, cada uma travada pela tarefa da DEV-2026-185 que a implanta:
+
+1. **Contrato e provas na ficha.** A seção `## Contrato` fecha o domínio de entrada, os limites e as
+   invariantes; toda afirmação de fato da ficha é uma prova que roda (`"provas"` no cabeçalho). O
+   ataque do Auditor (§3.3) passa a ser o veredito do revisor no PR que leva a ficha a `PRONTA`, na
+   árvore exata (T4, sem isenção para esse PR): a máquina roda as provas no sandbox e o modelo ataca o
+   contrato. Spec mudada depois é árvore nova e veredito novo.
+2. **Achado com teste.** Achado `importante` só reprova se a máquina rodou o teste dele no sandbox e
+   viu o defeito. O que o contrato não decide é `lacuna`: não reprova, volta ao Chefe uma vez e, se
+   muda o contrato, a ficha muda pelo item 1. Um veredito publicado por árvore.
+3. **Brief que recusa.** O brief entrega o contrato ao executor e recusa tarefa fora do estado ou com
+   dependência (`"depende_de"`) fora do `main`. O Chefe despacha só pelo brief.
+4. **Escopo e fila que olham o lugar certo.** Registro que um portão confere (manifesto do
+   orquestrador, pesos de shard) entra no escopo sozinho e roda no `make check-fast`; o `make ready`
+   busca o `main` antes de conferir o ledger.
+
+Até cada peça entrar, o Chefe a aplica à mão (`CHEFE.md`, Passagem).
 
 ## 4. O ciclo de uma frente
 
