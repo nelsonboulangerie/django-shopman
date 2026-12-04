@@ -667,26 +667,26 @@ def _garante_commit(root: Path, sha: str, run=subprocess.run) -> None:
         git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", sha)
 
 
-def _comparar_com(root: Path, base: str, run=subprocess.run) -> str:
-    """Contra o que medir o PR. Na CI o HEAD é o merge do PR sobre o main de agora: o primeiro
-    pai é esse main, e pai1..HEAD é só o PR. A `base` do evento fica velha quando o main anda
-    depois (ou no check rodado de novo) e traria o que o main ganhou. Sem dois pais, a base.
-    Os pais saem do objeto cru (`cat-file`): `rev-list` e `HEAD^1` respeitam o enxerto do
-    checkout raso e o mostram sem pai (mesma razão de `check_adr015._head_parents`)."""
+def _comparar_com(root: Path, base: str, run=subprocess.run) -> list[str]:
+    """Os argumentos de `git diff` que isolam o PR. Na CI de `pull_request` o checkout é o merge
+    do PR sobre o main de agora (`GITHUB_REF` = `refs/pull/<n>/merge`): o primeiro pai é esse
+    main, e pai1..HEAD é só o PR; a `base` do evento fica velha quando o main anda depois. Os
+    pais saem do objeto cru (`cat-file`): `rev-list` e `HEAD^1` respeitam o enxerto do checkout
+    raso (mesma razão de `check_adr015._head_parents`). Em qualquer outro caso (local, branch
+    com merge do main) vale a mudança líquida do branch: `base...HEAD`, sem adivinhar por pais."""
+    if not re.fullmatch(r"refs/pull/[^/]+/merge", os.environ.get("GITHUB_REF", "")):
+        return [f"{base}...HEAD"]
     header = run(["git", "cat-file", "commit", "HEAD"], cwd=root, check=True,
                  capture_output=True, text=True).stdout.split("\n\n", 1)[0]
-    parents = [line.split()[1] for line in header.splitlines() if line.startswith("parent ")]
-    if len(parents) != 2:
-        return base
-    _garante_commit(root, parents[0], run)
-    return parents[0]
+    parent = next(line.split()[1] for line in header.splitlines() if line.startswith("parent "))
+    _garante_commit(root, parent, run)
+    return [parent, "HEAD"]
 
 
 def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
     """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre o main."""
     _garante_commit(root, base, run)
-    base = _comparar_com(root, base, run)
-    out = run(["git", "diff", "--name-only", "--no-renames", base, "HEAD"], cwd=root, check=True,
+    out = run(["git", "diff", "--name-only", "--no-renames", *_comparar_com(root, base, run)], cwd=root, check=True,
               capture_output=True, text=True).stdout
     return [line for line in out.splitlines() if line]
 
@@ -694,7 +694,7 @@ def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
 def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]:
     """Linhas adicionadas por arquivo (`None` em binário). Chame depois de `pr_files`, que
     garante a base no repositório (sem fetch aqui)."""
-    out = run(["git", "diff", "--numstat", "--no-renames", _comparar_com(root, base, run), "HEAD"],
+    out = run(["git", "diff", "--numstat", "--no-renames", *_comparar_com(root, base, run)],
               cwd=root, check=True, capture_output=True, text=True).stdout
     added: dict[str, int | None] = {}
     for line in out.splitlines():

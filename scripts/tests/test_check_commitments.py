@@ -552,7 +552,8 @@ def test_t2_pr_de_codigo_que_mexe_em_frente_reprova():
         (False, "false", ["git", "fetch", "--no-tags", "origin", "abc123"]),  # nunca raseia
     ],
 )
-def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fetch):
+def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fetch, monkeypatch):
+    monkeypatch.delenv("GITHUB_REF", raising=False)
     calls: list[list[str]] = []
 
     def run(cmd, **kwargs):
@@ -563,7 +564,7 @@ def test_t2_lista_os_arquivos_contra_a_base(tmp_path: Path, present, shallow, fe
 
     assert guard.pr_files(tmp_path, "abc123", run=run) == ["a.py", "docs/b.md"]
     assert [cmd for cmd in calls if cmd[1] == "fetch"] == ([fetch] if fetch else [])
-    assert calls[-1] == ["git", "diff", "--name-only", "--no-renames", "abc123", "HEAD"]
+    assert calls[-1] == ["git", "diff", "--name-only", "--no-renames", "abc123...HEAD"]
 
 
 def _t3(files: list[str], added: dict | None = None, pode: list[str] | None = None, **tarefa) -> list[str]:
@@ -642,11 +643,10 @@ def test_t3_mover_arquivo_de_fora_do_escopo_reprova_citando_o_caminho_antigo(tmp
     ]
 
 
-def test_t3_pr_added_le_numstat_e_binario_vira_none():
+def test_t3_pr_added_le_numstat_e_binario_vira_none(monkeypatch):
+    monkeypatch.delenv("GITHUB_REF", raising=False)
     def run(cmd, **kwargs):
-        if cmd[:3] == ["git", "cat-file", "commit"]:
-            return subprocess.CompletedProcess(cmd, 0, stdout="tree t\nparent p\n\nmsg\n", stderr="")
-        assert cmd == ["git", "diff", "--numstat", "--no-renames", "abc", "HEAD"]
+        assert cmd == ["git", "diff", "--numstat", "--no-renames", "abc...HEAD"]
         return subprocess.CompletedProcess(cmd, 0, stdout="12\t3\ta.py\n-\t-\tlogo.png\n", stderr="")
 
     assert guard.pr_added(Path("."), "abc", run=run) == {"a.py": 12, "logo.png": None}
@@ -657,7 +657,8 @@ def test_t2_a_ci_passa_a_base_do_pr():
     assert "PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}" in workflow
 
 
-def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path: Path):
+def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("GITHUB_REF", "refs/pull/1/merge")
     """Base B; o PR muda a.py; o main ganha b.md depois de B; HEAD = merge do PR sobre o main novo."""
     def git(*args):
         return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
@@ -687,3 +688,32 @@ def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path
     subprocess.run(["git", "clone", "-q", "--depth=1", f"file://{tmp_path}", str(raso)], check=True)
     assert guard.pr_files(raso, base) == ["a.py"]
     assert guard.pr_added(raso, base) == {"a.py": 2}
+
+
+def test_branch_com_merge_do_main_devolve_so_o_arquivo_do_pr(tmp_path: Path, monkeypatch):
+    """Fora do merge ref (GITHUB_REF vazio), HEAD de dois pais é merge do main no branch."""
+    monkeypatch.delenv("GITHUB_REF", raising=False)
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    (tmp_path / "base.txt").write_text("x\n")
+    git("add", "base.txt")
+    git("commit", "-qm", "B")
+    git("checkout", "-qb", "pr")
+    (tmp_path / "a.py").write_text("a1\na2\n")
+    git("add", "a.py")
+    git("commit", "-qm", "pr")
+    git("checkout", "-q", "main")
+    (tmp_path / "b.md").write_text("b\n")
+    git("add", "b.md")
+    git("commit", "-qm", "main andou")
+    base = git("rev-parse", "HEAD")  # a base do evento: o main que o branch absorve
+    git("checkout", "-q", "pr")
+    git("merge", "-q", "--no-ff", "-m", "main no branch", "main")
+
+    assert guard.pr_files(tmp_path, base) == ["a.py"]
+    assert guard.pr_added(tmp_path, base) == {"a.py": 2}
