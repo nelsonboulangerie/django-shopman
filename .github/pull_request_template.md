@@ -29,6 +29,11 @@ Por que não é remendo: <por que a mudança fica na camada certa, e não onde o
          --body "Deixado de fora por #<este PR>. Motivo: <por quê>. Pronto quando: <critério>."
      Parágrafo no relatório não conta: some no chat e o trabalho dorme. -->
 
+## Origem do defeito
+
+<!-- SÓ em PR de correção (título `fix` ou reparo de execução): uma linha, fora deste comentário,
+     e nada depois do valor: `Origem do defeito: #123` (o PR mergeado que criou o defeito), `... anterior ao esquema` ou `... externo`. -->
+
 ## Checklist Omotenashi
 
 - [ ] **Copy**: mudanças em texto UI usam `{% omotenashi KEY %}`, ou têm `{# copy-ok: <razão> #}` justificando a exceção.
