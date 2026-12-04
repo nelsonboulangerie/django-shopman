@@ -14,6 +14,11 @@ O contrato vale para toda a família de transporte, pelas duas portas que leem o
 - ``OSError`` que não é reset (``ConnectionAbortedError``) e ``HTTPException`` que não
   é ``OSError`` (``IncompleteRead``) também não derrubam a nota. ``RemoteDisconnected``
   sozinha não separa nada: é ``ConnectionResetError`` e ``HTTPException`` ao mesmo tempo.
+- A lista não se enumera exceção a exceção: o cano quebrado (``BrokenPipeError``), a
+  rede fora (``OSError`` puro) e a linha de status inválida (``BadStatusLine``) também
+  não derrubam a nota. A família é ``OSError`` e ``HTTPException``.
+- O endereço do XML malformado (``ValueError`` ao montar o pedido) também não derruba a
+  nota: o XML só completa a hora.
 - A queda fica registrada (K2): um aviso do adapter carrega a própria exceção em
   ``exc_info``. Não se lê o texto do aviso.
 - Defeito que não é de transporte não vira "nota sem hora": escapa, sem
@@ -22,8 +27,9 @@ O contrato vale para toda a família de transporte, pelas duas portas que leem o
 
 from __future__ import annotations
 
+import errno
 import logging
-from http.client import IncompleteRead, RemoteDisconnected
+from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
 from unittest.mock import patch
 
 import pytest
@@ -45,6 +51,9 @@ QUEDAS_DE_TRANSPORTE = {
     "remote_disconnected": lambda: RemoteDisconnected("Remote end closed connection without response"),
     "incomplete_read": lambda: IncompleteRead(b"<nfe", 100),
     "conexao_abortada": lambda: ConnectionAbortedError(53, "Software caused connection abort"),
+    "pipe_quebrado": lambda: BrokenPipeError(errno.EPIPE, "Broken pipe"),
+    "rede_fora": lambda: OSError(errno.ENETDOWN, "Network is down"),
+    "linha_de_status_invalida": lambda: BadStatusLine("HTTP/1.1 ???"),
 }
 
 
@@ -169,3 +178,39 @@ def test_defeito_que_nao_e_de_transporte_nao_vira_nota_sem_hora(porta):
         pytest.raises(RuntimeError),
     ):
         _chamar(porta)
+
+
+@pytest.mark.parametrize("porta", ["emit", "query_status"])
+def test_endereco_do_xml_malformado_nao_derruba_a_nota(porta):
+    """A Focus devolve ``caminho_xml_nota_fiscal`` que não é URL: montar o pedido levanta
+    ``ValueError``. A nota segue autorizada, sem a hora, e o aviso leva o ``ValueError``."""
+    resposta = _authorized_response()
+    resposta["caminho_xml_nota_fiscal"] = "https://[focus/nota.xml"
+    avisos = _AvisosDoAdapter()
+    logger_do_adapter = logging.getLogger(LOGGER_DO_ADAPTER)
+    logger_do_adapter.addHandler(avisos)
+    escapou = None
+    with (
+        patch("shopman.shop.adapters.fiscal_focusnfe._request", return_value=resposta),
+        patch(
+            "shopman.shop.adapters.fiscal_focusnfe.urlopen",
+            side_effect=_falha_ao_abrir(ValueError("unknown url type")),
+        ),
+        override_settings(SHOPMAN_FOCUS_NFE=_settings()),
+    ):
+        try:
+            result = _chamar(porta)
+        except Exception as exc:  # o defeito: o ValueError escapa da porta
+            escapou = exc
+            result = None
+        finally:
+            logger_do_adapter.removeHandler(avisos)
+
+    assert escapou is None, f"{porta} levantou {type(escapou).__name__}: a nota autorizada se perdeu"
+    assert result.success is True
+    assert result.access_key == "NFC-E-KEY"
+    assert result.authorization_date is None
+    assert any(
+        registro.levelno == logging.WARNING and registro.exc_info and isinstance(registro.exc_info[1], ValueError)
+        for registro in avisos.registros
+    ), "o endereço malformado do XML não ficou registrado no aviso do adapter"
