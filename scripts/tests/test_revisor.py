@@ -242,8 +242,8 @@ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys
     monkeypatch.setattr(revisor, "chamar_revisor", chamar)
     args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True})
     assert revisor.cmd_rodar(args) == 0
-    assert chamados == ["deepseek", "opus"] and not (base / "dsh.chave").exists()
-    assert "caio para a reserva, opus" in capsys.readouterr().err
+    assert chamados == ["deepseek", "codex"] and not (base / "dsh.chave").exists()
+    assert "caio para a reserva, codex" in capsys.readouterr().err
 
 
 def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
@@ -373,7 +373,7 @@ def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monk
     assert meta["indisponivel"] == "deepseek: sem chave" and meta["revisor"] == "deepseek"
     chamados.clear()
     assert revisor.cmd_rodar(_args(spec, revisor="deepseek", sem_publicar=True)) == 2
-    assert chamados == ["deepseek", "opus"]  # sem --cego a reserva segue valendo
+    assert chamados == ["deepseek", "codex"]  # sem --cego a reserva segue valendo
 
 
 def test_codex_as_cegas_leva_skip_git_repo_check_e_fora_do_cego_nao(cenario):
