@@ -108,7 +108,10 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
 - `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta no limite)
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
-- `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito.
+- `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito. Se o
+  conserto muda um comportamento que testes existentes afirmam, a ficha lista esses testes pelo
+  nome antes de o executor começar; só eles podem mudar. Teste de aceite alterado fora da lista
+  é achado importante (é o que a T5 protege).
 - `remocao`: o diff só tem linhas removidas (e ajuste de import); o aceite é a suíte verde.
 - Tarefa cabe num PR de até `teto_linhas` linhas adicionadas (padrão 600, fora arquivo
   gerado). Não cabe: a frente está grande, o Chefe a parte.
@@ -183,6 +186,12 @@ Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau). Segundo acha
 raiz de um anterior não volta ao executor: volta ao desenho, porque é o desenho que mente (casos
 de 03/12: a T9 adivinhando o commit pelo texto do comando, #3972; a limpeza usando log antigo
 como prova de que alguém leu a lista, #3987).
+
+Spec mudada depois de um REPROVA: quem escreve a spec é quem publica o veredito, então a
+mudança não se julga sozinha. A ordem da revisão seguinte leva o diff da spec e a pergunta
+"esta mudança esclarece uma decisão que já estava tomada, ou apaga o achado?", que o revisor
+responde como achado normal. O placar conta à parte o REPROVA resolvido por mudança de spec e o
+resolvido por mudança de código; o primeiro crescendo é sinal para o I11 (caso de 04/12: #3988).
 
 ### 3.6 Estado do Chefe: `docs/coordination/CHEFE.md`
 
