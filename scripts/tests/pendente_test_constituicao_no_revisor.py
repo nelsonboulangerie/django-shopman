@@ -36,6 +36,9 @@ from check_frentes import cabecalho  # noqa: E402
 
 REGRA = "Violar invariante citada é achado importante."
 FICHA = "docs/frentes/DEV-2026-172.md"
+CONSTITUICAO = "docs/constitution.md"
+PRINCIPIOS = "docs/reference/principios-omotenashi-kaizen.md"
+LEI_DO_PR = "Lei-mudada-pelo-PR."
 # opções do app `headless`: o que vem antes da primeira delas é do lançador (`--profile`, `--patch`)
 OPCOES_DO_APP = {"--json", "--session-id", "--permission-mode", "--approval-policy", "--add-dir", "-"}
 
@@ -280,21 +283,23 @@ def test_spec_sem_a_secao_nao_leva_texto_de_lei_mas_a_regra_continua(rodada):
     assert _paragrafo_da_regra(ordem)
 
 
-def _commit_com(tmp_path: Path, caminho: str, texto: str) -> str:
-    """Um commit solto, filho do HEAD, com `caminho` trocado por `texto` (o head de um PR falso)."""
+def _commit_com(tmp_path: Path, arquivos: dict[str, str]) -> str:
+    """Um commit solto, filho do HEAD, com cada caminho trocado pelo texto dado (o head de um PR falso)."""
     env = {**os.environ, "GIT_INDEX_FILE": str(tmp_path / "index"), "GIT_AUTHOR_NAME": "aceite",
            "GIT_AUTHOR_EMAIL": "aceite@example.invalid", "GIT_COMMITTER_NAME": "aceite",
            "GIT_COMMITTER_EMAIL": "aceite@example.invalid"}
-    blob = _git("hash-object", "-w", "--stdin", input=texto, env=env)
     _git("read-tree", "HEAD", env=env)
-    _git("update-index", "--cacheinfo", f"100644,{blob},{caminho}", env=env)
+    for caminho, texto in arquivos.items():
+        blob = _git("hash-object", "-w", "--stdin", input=texto, env=env)
+        _git("update-index", "--cacheinfo", f"100644,{blob},{caminho}", env=env)
     arvore = _git("write-tree", env=env)
     return _git("commit-tree", arvore, "-p", "HEAD", "-m", "PR falso do aceite da DEV-2026-172", env=env)
 
 
 def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, monkeypatch):
-    """A ordem traz `brief.constituicao(...)` do campo da ficha no `main` (o checkout que roda o revisor e
-    a base do PR), nunca o da cópia do PR: o PR que muda o campo da própria ficha não muda o que o julga."""
+    """A ordem traz `brief.constituicao(campo, revisor.ROOT)`: o campo da ficha no `main` (o checkout que roda
+    o revisor e a base do PR) e a lei do `main`, nunca as da cópia do PR. O PR que muda o campo da própria
+    ficha, a Constituição ou os princípios não muda o que o julga."""
     texto_main = (revisor.ROOT / FICHA).read_text(encoding="utf-8")
     campo_main = cabecalho(texto_main)["constituicao"]
     esperado = brief.constituicao(campo_main, revisor.ROOT)
@@ -304,12 +309,21 @@ def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, mon
     texto_pr = texto_main.replace(
         f'"constituicao": {json.dumps(campo_main, ensure_ascii=False)}', f'"constituicao": ["{campo_pr}"]', 1)
     assert cabecalho(texto_pr)["constituicao"] == [campo_pr]
-    head = _commit_com(rodada, FICHA, texto_pr)
+    # o PR também muda a lei: as perguntas da §0 (que todo brief traz) e os cabeçalhos dos princípios
+    constituicao_main = (revisor.ROOT / CONSTITUICAO).read_text(encoding="utf-8")
+    principios_main = (revisor.ROOT / PRINCIPIOS).read_text(encoding="utf-8")
+    assert constituicao_main.count("\n1. A pessoa") == 1 and "\n### " in principios_main
+    head = _commit_com(rodada, {
+        FICHA: texto_pr,
+        CONSTITUICAO: constituicao_main.replace("\n1. A pessoa", f"\n1. {LEI_DO_PR} A pessoa"),
+        PRINCIPIOS: principios_main.replace("\n### ", f"\n### {LEI_DO_PR} "),
+    })
     _pr(monkeypatch, head, _git("rev-parse", "HEAD"), "Compromisso: DEV-2026-172\nTarefa: 3\n")
     assert _rodar(rodada, None) == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
     pedido = (rodada / "dsh_stdin.txt").read_text(encoding="utf-8")
     for texto in (ordem, pedido):
         assert esperado in texto
+        assert LEI_DO_PR not in texto
         assert not re.search(rf"^{re.escape(cabecalho_pr)}", texto, re.MULTILINE)
     assert _paragrafo_da_regra(ordem)

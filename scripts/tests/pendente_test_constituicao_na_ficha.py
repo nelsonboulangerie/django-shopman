@@ -184,6 +184,11 @@ CASOS = [
     # estado
     ("fechada_sem_o_campo", AUSENTE, "FECHADA", False),
     ("cancelada_sem_o_campo", AUSENTE, "CANCELADA", False),
+    # o guarda não olha ficha fechada: nem o campo presente e inválido
+    ("fechada_com_ancora_inexistente", [INEXISTENTE], "FECHADA", False),
+    ("cancelada_com_ancora_inexistente", [INEXISTENTE], "CANCELADA", False),
+    ("fechada_com_campo_de_outro_tipo", 172, "FECHADA", False),
+    ("cancelada_com_lista_vazia", [], "CANCELADA", False),
     ("rascunho_sem_o_campo", AUSENTE, "RASCUNHO", True),
     ("pronta_sem_o_campo", AUSENTE, "PRONTA", True),
     ("aberta_sem_o_campo", AUSENTE, "ABERTA", True),
@@ -212,6 +217,36 @@ def test_a_prosa_nao_e_conferida(tmp_path: Path, prosa):
     """O guarda lê o campo, nunca a seção em prosa: campo válido passa, qualquer que seja a prosa."""
     assert _erros(_repo(tmp_path / "ficha", [O1, C3], prosa=prosa)) == []
     assert _erros(_repo(tmp_path / "controle", AUSENTE, prosa=PROSA_PERFEITA))
+
+
+# (documento, cabeçalho novo e a âncora dele, cabeçalho que existe hoje e a citação dele)
+DOCUMENTOS_DO_ROOT = [
+    (CONSTITUICAO, "### C12. Cláusula-só-da-cópia", "constitution.md#c12-cláusula-só-da-cópia",
+     "### C3. Identidade cross-domain usa refs textuais", C3),
+    (PRINCIPIOS, "### O7. Invariante-só-da-cópia", "principios-omotenashi-kaizen.md#o7-invariante-só-da-cópia",
+     "### O1. Toda recusa diz o que aconteceu e o que resolve", O1),
+]
+
+
+@pytest.mark.parametrize(("doc", "novo", "citacao_nova", "existente", "citacao_existente"), DOCUMENTOS_DO_ROOT,
+                         ids=["constituicao", "principios"])
+def test_as_ancoras_vem_do_documento_do_root(tmp_path: Path, doc, novo, citacao_nova, existente, citacao_existente):
+    """As âncoras se calculam do documento do `root` (`markdown_anchors`), não de um conjunto fixo nem do
+    repositório: um cabeçalho novo na cópia passa a valer, e um cabeçalho tirado da cópia deixa de valer."""
+    com_novo = _base(tmp_path / "com_novo")
+    caminho = com_novo / doc
+    caminho.write_text(caminho.read_text(encoding="utf-8").rstrip("\n") + f"\n\n{novo}\n\nCorpo novo.\n",
+                       encoding="utf-8")
+    assert _erros(_ficha(com_novo, [citacao_nova])) == []
+    assert _erros(_repo(tmp_path / "sem_o_novo", [citacao_nova]))  # controle: o documento real não o tem
+
+    sem_existente = _base(tmp_path / "sem_existente")
+    caminho = sem_existente / doc
+    texto = caminho.read_text(encoding="utf-8")
+    assert texto.count(f"{existente}\n") == 1
+    caminho.write_text(texto.replace(f"{existente}\n", f"{existente.lstrip('# ')}\n"), encoding="utf-8")
+    assert _erros(_ficha(sem_existente, [citacao_existente]))
+    assert _erros(_repo(tmp_path / "com_existente", [citacao_existente])) == []  # controle: no real ela vale
 
 
 def test_o_erro_nomeia_a_ficha_que_falha(tmp_path: Path):
@@ -313,6 +348,24 @@ def test_constituicao_do_brief_e_exatamente_as_perguntas_e_os_blocos(tmp_path: P
     root = _root_do_brief(tmp_path)
     _sanidade_do_recorte(root)
     assert brief.constituicao(campo, root) == _esperado(root, partes)
+
+
+PERGUNTAS_DA_COPIA = "1. Pergunta-só-da-cópia, com recuo\n   e quebra?\n2. Segunda-pergunta-só-da-cópia?"
+
+
+@pytest.mark.parametrize("campo", [[O1], {"nenhuma": "documentação"}], ids=["citacao", "nenhuma"])
+def test_as_perguntas_vem_do_documento_do_root(tmp_path: Path, campo):
+    """As perguntas se copiam da Constituição do `root`, entre os dois delimitadores: trocadas na cópia, o
+    brief devolve as trocadas."""
+    root = _root_do_brief(tmp_path)
+    caminho = root / CONSTITUICAO
+    texto = caminho.read_text(encoding="utf-8")
+    real = _perguntas(root)
+    assert texto.count(real) == 1
+    caminho.write_text(texto.replace(real, PERGUNTAS_DA_COPIA), encoding="utf-8")
+    assert _perguntas(root) == PERGUNTAS_DA_COPIA
+    resto = "nenhuma: documentação" if isinstance(campo, dict) else _bloco(root, PRINCIPIOS, "### O1.")
+    assert brief.constituicao(campo, root) == f"{PERGUNTAS_DA_COPIA}\n\n{resto}"
 
 
 def test_constituicao_do_brief_com_nenhuma(tmp_path: Path):
