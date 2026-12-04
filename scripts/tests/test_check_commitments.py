@@ -713,6 +713,24 @@ def test_t5_so_e_marca_o_que_o_desenho_diz():
     assert not guard.aceite_marcado(TS, ID, "t.txt")  # outra extensão nunca tem marca
 
 
+def test_t5_falha_fechado_com_skip_pytestmark_e_comentario_de_bloco():
+    base = f"import pytest\n{XF}\ndef test_a(): ...\n"
+    assert guard.aceite_marcado(base, ID, "t.py")
+    for extra in (
+        "from pytest import mark\n@mark.skipif(True, reason='x')\n",  # alias de import
+        "pytestmark = pytest.mark.skip\n",
+        "@pytest.mark.skip\nclass TestB:\n    ...\n",  # decorador de classe
+        "def test_b():\n    pytest.skip('x')\n",
+        "x = pytest.importorskip('y')\n",
+        "from pytest import skip\ndef test_b():\n    skip()\n",
+        "@pytest.mark.xfail(reason='y')\ndef test_c(): ...\n",
+    ):
+        assert not guard.aceite_marcado(extra + base, ID, "t.py"), extra
+    assert not _saiu(extra + base, extra + "import pytest\ndef test_a(): ...\n", "t.py")
+    for bloco in (f"/*\ntest.fail();\n*/\n{TS}", f"{TS}/* x */\n", f"{TS.replace('(', '(/**/', 1)}"):
+        assert not guard.aceite_marcado(bloco, ID, "t.ts"), bloco
+
+
 def _t5(papel="execucao", tipo="frente", base=PY, head=PY_LIMPO, pode=None, textos=True) -> list[str]:
     frente = guard.Frente(
         ID, tipo, "ABERTA",
@@ -767,6 +785,8 @@ def test_t5_abertura_exige_marca_no_main_e_le_da_base_do_pr(tmp_path: Path):
     assert guard.check_abertura([guard.Frente(ID, "frente", "ABERTA")], tmp_path) == erro  # sem aceite
     assert guard.check_abertura([_frente_aceite(tmp_path, PY)], tmp_path) == []
     assert guard.check_abertura([_frente_aceite(tmp_path, TS, "t.spec.ts")], tmp_path) == []
+    assert guard.check_abertura([_frente_aceite(tmp_path, "/*\ntest.fail();\n*/\n" + TS, "t.spec.ts")], tmp_path) == [
+        "T5: aceite t.spec.ts tem comentário de bloco; use //"]
 
     def run(cmd, **kwargs):
         assert cmd == ["git", "show", "base1:t.py"]

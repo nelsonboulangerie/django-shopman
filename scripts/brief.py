@@ -32,7 +32,7 @@ ACEITE_POR_CASO = {
     "execucao": "O teste de aceite não se altera: você só remove a marca de falha estrita.",
     "reparo": "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova.",
     "aceite": 'O teste de aceite nasce marcado como falha estrita (`xfail(strict=True, reason="<id da frente>")`, '
-              "`it.fails` ou `test.fail()`): a execução é que tira a marca.",
+              "`it.fails` ou `test.fail();`): a execução é que tira a marca.",
 }
 
 

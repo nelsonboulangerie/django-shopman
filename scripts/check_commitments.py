@@ -127,7 +127,7 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
 # T5 (passo I5): o aceite nasce marcado como falha estrita e a execução só tira a marca: o
 # arquivo do head é exatamente o da base sem a marca (`sem_marca`), nunca uma leitura de diff.
 Textos = tuple[str | None, str | None]  # (arquivo na base do PR, arquivo no head); None = não é texto
-DECORADORES_DE_FALHA = ("pytest.mark.skip", "pytest.mark.skipif", "pytest.mark.xfail")
+NOMES_PROIBIDOS = {"skip", "skipif", "xfail", "importorskip", "pytestmark"}  # fora do decorador marca
 EXT_PY, EXT_JS = (".py",), (".ts", ".js", ".mjs")
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
@@ -677,8 +677,9 @@ def _marca_py(dec: ast.expr, frente_id: str) -> bool:
 
 
 def _py_sem_marca(texto: str, frente_id: str) -> tuple[str, int] | None:
-    """(`ast.dump` sem as marcas, quantas tirou) ou None se não é Python. A marca só vale em
-    função `test*` sem outro `skip`, `skipif` ou `xfail`."""
+    """(`ast.dump` sem as marcas, quantas tirou) ou None se não é Python, ou se, tirada a marca,
+    o módulo ainda tem nome ou atributo `skip`, `skipif`, `xfail`, `importorskip` ou `pytestmark`
+    (alias de import, `pytestmark`, decorador de classe e `pytest.skip()` no corpo): falha fechada."""
     try:
         arvore = ast.parse(texto)
     except (SyntaxError, ValueError):
@@ -686,11 +687,11 @@ def _py_sem_marca(texto: str, frente_id: str) -> tuple[str, int] | None:
     tiradas = 0
     for no in ast.walk(arvore):
         if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)) and no.name.startswith("test"):
-            falhas = [d for d in no.decorator_list
-                      if ast.unparse(d.func if isinstance(d, ast.Call) else d) in DECORADORES_DE_FALHA]
-            if len(falhas) == 1 and _marca_py(falhas[0], frente_id):
-                no.decorator_list.remove(falhas[0])
-                tiradas += 1
+            marcas = [d for d in no.decorator_list if _marca_py(d, frente_id)]
+            no.decorator_list = [d for d in no.decorator_list if d not in marcas]
+            tiradas += len(marcas)
+    if any(getattr(n, "id", getattr(n, "attr", None)) in NOMES_PROIBIDOS for n in ast.walk(arvore)):
+        return None
     return ast.dump(arvore), tiradas
 
 
@@ -698,11 +699,14 @@ def sem_marca(texto: str, frente_id: str, path: str) -> tuple[str, int] | None:
     """O arquivo de aceite sem a marca de falha estrita e quantas marcas tirou. `.py`: pela árvore.
     `.ts`, `.js`, `.mjs` (sem `ast` na stdlib): a linha que começa (depois do recuo) com `it.fails(`
     ou `test.fails(` e cita o id vira `it(`/`test(`; a linha `test.fail();` some. Comentário ou
-    texto no meio da linha nunca é marca. Outra extensão: nunca há marca."""
+    texto no meio da linha nunca é marca; comentário de bloco `/*` em qualquer lugar não vale (None).
+    Outra extensão: nunca há marca."""
     if path.endswith(EXT_PY):
         return _py_sem_marca(texto, frente_id)
     if not path.endswith(EXT_JS):
         return texto, 0
+    if "/*" in texto:
+        return None
     saida, tiradas = [], 0
     for linha in texto.splitlines(keepends=True):
         recuada = linha.lstrip()
@@ -793,7 +797,9 @@ def check_abertura(abrindo: list[Frente], root: Path, base: str | None = None, r
     erros = []
     for frente in abrindo:
         path_ok = [p for p in frente.aceite if aceite_marcado(ler(p), frente.id, p)]
-        if not frente.aceite or len(path_ok) != len(frente.aceite):
+        blocos = [p for p in frente.aceite if p.endswith(EXT_JS) and "/*" in ler(p)]
+        erros += [f"T5: aceite {p} tem comentário de bloco; use //" for p in blocos]
+        if not blocos and (not frente.aceite or len(path_ok) != len(frente.aceite)):
             erros.append(f"T5: frente {frente.id} abre sem aceite marcado como falha estrita no main")
     return erros
 
