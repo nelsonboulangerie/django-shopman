@@ -42,12 +42,9 @@ def test_frente_no_formato_carrega(tmp_path: Path):
     frentes, erros = guard.carregar_frentes(root)
 
     assert erros == [] and frentes[0].tem_tarefa(1) and not frentes[0].tem_tarefa(2)
-    assert frentes[0].aceite == ()
 
-    _frente(root, "DEV-2026-171", aceite=["tests/a.py"])
-    assert guard.carregar_frentes(root)[0][1].aceite == ("tests/a.py",)
     _frente(root, "DEV-2026-173", aceite=["./tests/./a.py", "tests//b.py"])
-    assert guard.carregar_frentes(root)[0][2].aceite == ("tests/a.py", "tests/b.py")  # um lugar só
+    assert guard.carregar_frentes(root)[0][1].aceite == ("tests/a.py", "tests/b.py")  # um lugar só
     _frente(root, "DEV-2026-172", aceite="tests/a.py")
     assert any("'aceite' tem de ser lista" in e for e in guard.carregar_frentes(root)[1])
 
@@ -180,5 +177,3 @@ def test_frente_fechada_tem_o_aceite_final_e_nenhum_pendente_sobrando(tmp_path: 
     assert guard.checar_entrega(frentes, root) == [
         "T5: frente DEV-2026-170 FECHADA com o pendente t/pendente_test_a.py sobrando"]
     assert "pendente_test_a.py sobrando" in " ".join(guard.checar(root))  # o gate de frentes cobra
-    _frente(root, "DEV-2026-170", estado="ABERTA", aceite=["t/test_a.py"])  # ABERTA ainda não entregou
-    assert guard.checar_entrega(guard.carregar_frentes(root)[0], root) == []

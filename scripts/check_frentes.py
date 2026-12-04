@@ -64,15 +64,13 @@ def normalizar_caminho(caminho: str) -> str:
 
 
 def caminho_pendente(final: str) -> str:
-    """Onde o aceite espera a entrega: `pendente_<nome>` ao lado do caminho final da ficha. Sem
-    marca dentro dele e fora da coleta do pytest; entregar é `git mv` para o nome final."""
+    """Onde o aceite espera a entrega: `pendente_<nome>` ao lado do final; entregar é `git mv`."""
     pasta, _, nome = final.rpartition("/")
     return f"{pasta}/pendente_{nome}" if pasta else f"pendente_{nome}"
 
 
 def aceite_da_ficha(dado: dict) -> tuple[str, ...]:
-    """O `aceite` da ficha, normalizado; ValueError se não é lista de caminhos. Um lugar só: o
-    gate, o brief e o revisor herdam."""
+    """O `aceite` da ficha, normalizado; ValueError se não é lista de caminhos (um lugar só)."""
     aceite = dado.get("aceite") or []
     if not isinstance(aceite, list) or not all(isinstance(c, str) for c in aceite):
         raise ValueError("'aceite' tem de ser lista de caminhos")

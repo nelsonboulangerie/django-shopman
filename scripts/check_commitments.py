@@ -584,7 +584,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
                entrega: dict[str, Entrega] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
-    T5: e, se é execução, só remove a marca de falha estrita do aceite (`check_aceite`).
+    T5: e, se é execução, o aceite só se entrega por `git mv` (`check_aceite`).
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
@@ -765,9 +765,8 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
 
 
 def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
-    """Para cada aceite pendente das frentes: existe na base, o destino se o git o viu renomeado sem
-    mudar um byte (`-M100%`, `R100`) e se o par pendente/final foi mexido por outra coisa. Chame
-    depois de `pr_files`, que garante a base."""
+    """Por aceite: o pendente existe na base, para onde o git o renomeou (`-M100%`, `R100`), se o
+    par foi mexido por outra coisa, se o final já existe. Chame depois de `pr_files`."""
     saida = run(["git", "diff", "--name-status", "-M100%", base, "HEAD"], cwd=root, check=True,
                 capture_output=True, text=True).stdout
     renomeados, outros = {}, set()
@@ -789,7 +788,7 @@ def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run)
 
 
 def garantir_ref(root: Path, ref: str = "origin/main", run=subprocess.run) -> str:
-    """O `ref` no repositório, buscando-o só se falta (raso só em repositório já raso, como `pr_files`)."""
+    """O `ref` no repositório, buscado só se falta (raso só se já raso, como `pr_files`)."""
     def git(*args: str, check: bool = True):
         return run(["git", *args], cwd=root, check=check, capture_output=True, text=True)
 

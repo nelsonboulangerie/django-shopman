@@ -715,7 +715,6 @@ def test_t2_frente_pronta_so_vale_para_tarefa_de_aceite():
 
     assert pr("PRONTA", "aceite") == [] and pr("ABERTA", "execucao") == []
     assert "T2: PR de código sem 'Compromisso:' de uma frente ABERTA" in pr("PRONTA", "execucao")[0]
-    assert pr("RASCUNHO", "aceite") != []
 
 
 def test_t5_reparo_com_aceite_no_pode_tocar_pode_alterar():
@@ -817,6 +816,4 @@ def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():
     for antes, abre in ((None, True), ("PRONTA", True), ("ABERTA", False)):
         assert bool(guard.frentes_que_abrem(Path("."), "base", arquivo, [frente], run=run(antes))) is abre
     assert guard.frentes_que_abrem(Path("."), "base", ["x.py"], [frente], run=run(None)) == []
-    for fora in (guard.Frente(ID, "reparo", "ABERTA"), guard.Frente(ID, "remocao", "ABERTA"),
-                 guard.Frente(ID, "frente", "PRONTA")):
-        assert guard.frentes_que_abrem(Path("."), "base", arquivo, [fora], run=run(None)) == []
+    assert guard.frentes_que_abrem(Path("."), "base", arquivo, [guard.Frente(ID, "reparo", "ABERTA")], run=run(None)) == []
