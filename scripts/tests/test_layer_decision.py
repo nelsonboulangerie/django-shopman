@@ -442,3 +442,41 @@ def test_marking_never_writes_in_another_repository_and_a_failed_write_keeps_the
     assert _marked(main) == []
     message = check(_edit(main, "shopman/x.py"), main)
     assert message and message.startswith(_CHEFE_MSG)
+
+
+
+def test_the_role_is_read_without_a_subprocess_in_a_linked_worktree_and_in_the_main_checkout(tmp_path, monkeypatch):
+    import layer_decision_guard as guard
+
+    main, work = _hooked(tmp_path, marked=False)
+    _chefe(main)
+
+    def forbidden(*a, **k):
+        raise AssertionError(f"o caminho quente chamou subprocesso: {a}")
+
+    monkeypatch.setattr(guard.subprocess, "run", forbidden)
+    for where in (work, main):
+        message = check(_edit(where, "shopman/x.py"), where)
+        assert message and message.startswith(_CHEFE_MSG), where
+    assert check(_edit(work, "shopman/x.py", "outra"), work) is not None  # sessão sem papel: regra de sempre
+    assert check(_bash(work, 'git commit -m "x"'), work) is None  # o commit do Chefe é do hook do git
+
+
+def test_a_git_timeout_in_the_commit_check_blocks_the_commit_and_leaves_a_record(tmp_path, monkeypatch):
+    import layer_decision_guard as guard
+
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    monkeypatch.chdir(_repo(tmp_path / "repo"))
+
+    def slow(cmd, *a, **k):
+        raise subprocess.TimeoutExpired(cmd, 10)
+
+    monkeypatch.setattr(guard.subprocess, "run", slow)
+    message = guard.commit_check()
+    assert message and message.startswith("a trava não conseguiu consultar o git (") and "tente de novo" in message
+    records = list((tmp_path / "casa" / ".shopman-trava").glob("*.jsonl"))
+    assert len(records) == 1
+    line = json.loads(records[0].read_text(encoding="utf-8").splitlines()[0])
+    assert set(line) == {"hora", "worktree", "comando", "motivo", "duracao_s"}
+    assert line["comando"].startswith("git diff --cached") and line["motivo"] == "passou de 10s"
+    assert Path(line["worktree"]).resolve() == (tmp_path / "repo").resolve()

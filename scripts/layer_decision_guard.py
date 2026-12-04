@@ -15,6 +15,11 @@ que tem o arquivo ``papel`` com ``chefe`` no git-dir. Essa marca só nasce de ge
 sobre a worktree: a skill ``/chefe`` chamada dentro dela, ou o ``PostToolUse`` do ``EnterWorktree``
 (``--entered-worktree``). Olhar dentro da worktree de outra sessão nunca a marca.
 
+O caminho quente (``Edit``/``Write``, em toda sessão) não chama o git: o papel é lido de arquivo,
+achando o git-dir comum pelo ``.git`` do próprio caminho. Só o ``--commit``, que já roda dentro do
+git, consulta o git; se ele falhar ou passar do prazo, o commit é barrado e a barragem vira uma
+linha em ``~/.shopman-trava/<data>.jsonl``.
+
 Livre: documentação (``docs/``, ``*.md``), o próprio ``.claude/`` e arquivo fora do
 repositório (memória, rascunho). A regra e o porquê moram em ``scripts/layer_decision.py``.
 
@@ -35,6 +40,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -101,20 +108,40 @@ def decision_path(root: Path, session_id: str) -> Path:
     return root / ".claude" / "layer-decisions" / f"{session_id or 'sem-sessao'}.md"
 
 
-def _common_dir(where: Path | str) -> Path | None:
-    out = _git("-C", str(where), "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return Path(out[0]).resolve() if out else None
+def _git_dirs(start: Path) -> tuple[Path, Path, Path] | None:
+    """(raiz da árvore, git-dir, git-dir comum) do repositório que contém ``start``, sem subprocesso.
+
+    Sobe até o ``.git``: pasta é o git-dir comum; arquivo traz ``gitdir: X`` e, numa worktree ligada,
+    ``X/commondir`` diz o comum, relativo a ``X``. Qualquer erro de leitura: ``None``."""
+    try:
+        for top in (start, *start.parents):
+            dot = top / ".git"
+            if dot.is_dir():
+                return top.resolve(), dot.resolve(), dot.resolve()
+            if dot.is_file():
+                text = dot.read_text(encoding="utf-8").strip()
+                if not text.startswith("gitdir:"):
+                    return None
+                git_dir = top / text[len("gitdir:"):].strip()
+                link = git_dir / "commondir"
+                common = git_dir / link.read_text(encoding="utf-8").strip() if link.is_file() else git_dir
+                return top.resolve(), git_dir.resolve(), common.resolve()
+    except (OSError, ValueError):
+        return None
+    return None
 
 
-def _is_chefe(root: Path, payload: dict) -> bool:
-    """A sessão principal (sem ``agent_id``) com o papel ``chefe`` em ``<git-common-dir>/shopman-papeis/``.
+def _is_chefe(start: Path, payload: dict) -> bool:
+    """A sessão principal (sem ``agent_id``) com o papel ``chefe`` em ``<git-dir comum>/shopman-papeis/``.
 
-    Um lugar só, comum a todas as worktrees do repositório e fora de todas elas."""
+    Um lugar só, comum a todas as worktrees do repositório e fora de todas elas; o repositório é o de
+    ``start`` (o arquivo editado ou o ``cwd``). Erro de leitura: não é Chefe, e isso é seguro, porque o
+    papel só existe se a skill ``/chefe`` o gravou."""
     session = str(payload.get("session_id") or "")
-    if payload.get("agent_id") or not session or "/" in session or (common := _common_dir(root)) is None:
+    if payload.get("agent_id") or not session or "/" in session or (dirs := _git_dirs(start)) is None:
         return False
     try:
-        return (common / "shopman-papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
+        return (dirs[2] / "shopman-papeis" / session).read_text(encoding="utf-8").strip() == "chefe"
     except OSError:
         return False
 
@@ -131,14 +158,13 @@ def entered_worktree(payload: dict, root: Path) -> None:
     de outro repositório. Erro ao gravar não marca e segue."""
     response = payload.get("tool_response")
     path = response.get("worktreePath") if isinstance(response, dict) else None
-    if payload.get("tool_name") != "EnterWorktree" or not path or not Path(path).is_dir() or not _is_chefe(root, payload):
+    if payload.get("tool_name") != "EnterWorktree" or not path or not _is_chefe(root, payload):
         return
-    git_dir = _git("-C", path, "rev-parse", "--path-format=absolute", "--git-dir")
-    common = _common_dir(path)
-    if not git_dir or common is None or common != _common_dir(root) or Path(git_dir[0]).resolve() == common:
+    here, mine = _git_dirs(Path(path)), _git_dirs(root)
+    if here is None or mine is None or here[0] != Path(path).resolve() or here[1] == here[2] or here[2] != mine[2]:
         return
     try:
-        (Path(git_dir[0]) / "papel").write_text("chefe\n", encoding="utf-8")
+        (here[1] / "papel").write_text("chefe\n", encoding="utf-8")
     except OSError:
         pass
 
@@ -146,11 +172,11 @@ def entered_worktree(payload: dict, root: Path) -> None:
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
-    chefe = _is_chefe(root, payload)
+    cwd = Path(payload.get("cwd") or root)
     if payload.get("tool_name") == "Bash":
-        if chefe:
+        if _is_chefe(cwd, payload):
             return None  # o commit do Chefe é do hook do git (``--commit``); o merge do main que traz código passa
-        staged = committed_files(str(tool_input.get("command") or ""), Path(payload.get("cwd") or root))
+        staged = committed_files(str(tool_input.get("command") or ""), cwd)
         code = [f for f in staged if _is_code(f)]
         return _blocked(root, payload, f"commit com código ({', '.join(code[:3])})") if code else None
     if payload.get("tool_name") not in TOOLS:
@@ -158,8 +184,8 @@ def check(payload: dict, root: Path) -> str | None:
     raw = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     if not raw:
         return None
-    target = Path(raw) if os.path.isabs(raw) else Path(payload.get("cwd") or root) / raw
-    if chefe and needs_decision(target, root, _is_code_for_chefe):
+    target = Path(raw) if os.path.isabs(raw) else cwd / raw
+    if needs_decision(target, root, _is_code_for_chefe) and _is_chefe(target.parent, payload):
         return _chefe_blocked(f"edição de {raw}")
     if not needs_decision(target, root):
         return None
@@ -181,12 +207,37 @@ def _blocked(root: Path, payload: dict, what: str) -> str | None:
     )
 
 
+class GitUnavailable(Exception):
+    """O git não rodou ou não respondeu a tempo: o ``--commit`` barra (falha fechada)."""
+
+    def __init__(self, command: str, reason: str, seconds: float):
+        super().__init__(f"`{command}`: {reason}")
+        self.command, self.reason, self.seconds = command, reason, seconds
+
+
 def _git(*args: str) -> list[str]:
+    started = time.monotonic()
     try:
         out = subprocess.run(["git", "-c", "core.quotePath=off", *args], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
+    except subprocess.TimeoutExpired:
+        raise GitUnavailable(f"git {' '.join(args)}", "passou de 10s", time.monotonic() - started) from None
+    except (OSError, subprocess.SubprocessError) as error:
+        raise GitUnavailable(f"git {' '.join(args)}", str(error), time.monotonic() - started) from None
     return [line for line in out.splitlines() if line]
+
+
+def _record(error: GitUnavailable) -> None:
+    """Uma linha por barragem por falha do git, em ``~/.shopman-trava/<data>.jsonl``; gravar é melhor esforço."""
+    now = datetime.now().astimezone()
+    try:
+        line = {"hora": now.isoformat(timespec="seconds"), "worktree": os.getcwd(), "comando": error.command,
+                "motivo": error.reason, "duracao_s": round(error.seconds, 3)}
+        folder = Path.home() / ".shopman-trava"
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / f"{now.date().isoformat()}.jsonl").open("a", encoding="utf-8") as out:
+            out.write(json.dumps(line, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 
 def commit_check() -> str | None:
@@ -195,7 +246,16 @@ def commit_check() -> str | None:
     Quem sabe o que entra no commit é o git, no instante dele: lê o índice verdadeiro, sem ler
     comando. Num merge só conta o arquivo que o merge automático do git não produziria (o conflito
     de código resolvido à mão); trazer o ``main`` passa, mesmo mexendo no que o branch já mexeu.
-    Sem ``git merge-tree --write-tree`` (git < 2.38), vale a interseção dos dois pais."""
+    Sem ``git merge-tree --write-tree`` (git < 2.38), vale a interseção dos dois pais. Git que não
+    responde barra o commit (falha fechada) e deixa o registro."""
+    try:
+        return _commit_check()
+    except GitUnavailable as error:
+        _record(error)
+        return f"a trava não conseguiu consultar o git ({error}): tente de novo; se persistir, confira o repositório."
+
+
+def _commit_check() -> str | None:
     files = _git("diff", "--cached", "--name-only", "--no-renames")
     merging = bool(_git("rev-parse", "-q", "--verify", "MERGE_HEAD"))
     fallback = False
