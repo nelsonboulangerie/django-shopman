@@ -167,24 +167,27 @@ def _veredito(**extra) -> dict:
 
 
 def _modelo_passado_ao_dsh(rodada: Path) -> str | None:
-    """O modelo que o `dsh` recebeu de verdade: a camada `--patch`, na parte do lançador, que dá ao
-    `agent-default-model` o `provider` `deepseek-official` e o `model` (JSON ou YAML, como o `dsh` aceita)."""
+    """O modelo que o `dsh` recebeu de verdade: um `--patch .revisor/modelo.yml` só, na parte do lançador,
+    e o arquivo é exatamente o overlay da ficha, com uma entrada só (JSON ou YAML, como o `dsh` aceita):
+    `[{id: agent-default-model, config: {provider: deepseek-official, model: <modelo>}}]`. Nenhuma
+    entrada a mais (outro plugin trocado ou desligado) e nenhuma chave a mais."""
     argv = (rodada / "dsh_args.txt").read_text(encoding="utf-8").splitlines()
     lancador = argv[:next((i for i, a in enumerate(argv) if a in OPCOES_DO_APP), len(argv))]
-    modelo = None
-    for n in range(1, lancador.count("--patch") + 1):
-        texto = (rodada / f"patch{n}").read_text(encoding="utf-8")
-        try:
-            camada = json.loads(texto)
-        except ValueError:
-            import yaml  # YAML só quando não é JSON
+    assert argv.count("--patch") == 1 and lancador.count("--patch") == 1, argv
+    caminho = Path(lancador[lancador.index("--patch") + 1])
+    assert caminho.parts[-2:] == (".revisor", "modelo.yml"), caminho
+    texto = (rodada / "patch1").read_text(encoding="utf-8")
+    try:
+        camada = json.loads(texto)
+    except ValueError:
+        import yaml  # YAML só quando não é JSON
 
-            camada = yaml.safe_load(texto)
-        for entrada in camada if isinstance(camada, list) else []:
-            if isinstance(entrada, dict) and entrada.get("id") == "agent-default-model":
-                config = entrada.get("config")
-                assert isinstance(config, dict) and config.get("provider") == "deepseek-official", config
-                modelo = config.get("model")
+        camada = yaml.safe_load(texto)
+    assert isinstance(camada, list) and len(camada) == 1, camada
+    (entrada,) = camada
+    modelo = entrada.get("config", {}).get("model") if isinstance(entrada, dict) else None
+    assert entrada == {"id": "agent-default-model",
+                       "config": {"provider": "deepseek-official", "model": modelo}}, entrada
     return modelo
 
 
