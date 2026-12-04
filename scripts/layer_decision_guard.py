@@ -10,10 +10,9 @@ Sessão de papel ``chefe`` (arquivo ``<git-common-dir>/shopman-papeis/<session_i
 skill ``/chefe``; fora da árvore de trabalho, porque o app copia o ``.claude/`` não rastreado para
 toda worktree nova) não edita código: o hook barra, e o trabalho vai a um executor. Subagente
 (``agent_id`` no stdin) não é o Chefe e segue a regra comum. O commit de código do Chefe é barrado
-pelo git, não aqui: ``scripts/git-hooks/prepare-commit-msg`` chama ``--commit`` e vale na worktree
-que tem o arquivo ``papel`` com ``chefe`` no git-dir. Essa marca só nasce de gesto do próprio Chefe
-sobre a worktree: a skill ``/chefe`` chamada dentro dela, ou o ``PostToolUse`` do ``EnterWorktree``
-(``--entered-worktree``). Olhar dentro da worktree de outra sessão nunca a marca.
+pelo git, não aqui: ``scripts/git-hooks/prepare-commit-msg`` chama ``--commit``, que pergunta sem
+gravar nada: a sessão do ambiente (``CLAUDE_CODE_SESSION_ID``) tem o papel ``chefe``, e a worktree
+não é ``agent-*`` (a do executor, nome dado pelo harness)? Nenhuma worktree guarda estado de papel.
 
 O caminho quente (``Edit``/``Write``, em toda sessão) não chama o git: o papel é lido de arquivo,
 achando o git-dir comum pelo ``.git`` do próprio caminho. Só o ``--commit``, que já roda dentro do
@@ -150,27 +149,6 @@ def _chefe_blocked(what: str) -> str:
     return f"o Chefe não edita código: distribua por `make brief` ({what})."
 
 
-def entered_worktree(payload: dict, root: Path) -> None:
-    """``PostToolUse`` do ``EnterWorktree``: a worktree em que a sessão do Chefe acabou de entrar ganha ``papel``.
-
-    O caminho é o ``tool_response.worktreePath`` que o Claude Code entrega, nunca o ``cwd``. Só marca a
-    worktree que a ferramenta criou: entrar numa que já existe (``path`` em ``tool_input``) nunca marca,
-    nem a ``agent-*`` do executor. Nada para subagente (``agent_id``), sessão sem papel, checkout
-    principal (git-dir igual ao comum) ou outro repositório. Erro ao gravar não marca e segue."""
-    response = payload.get("tool_response")
-    path = response.get("worktreePath") if isinstance(response, dict) else None
-    if (payload.get("tool_name") != "EnterWorktree" or not path or (payload.get("tool_input") or {}).get("path")
-            or Path(path).name.startswith("agent-") or not _is_chefe(root, payload)):
-        return
-    here, mine = _git_dirs(Path(path)), _git_dirs(root)
-    if here is None or mine is None or here[0] != Path(path).resolve() or here[1] == here[2] or here[2] != mine[2]:
-        return
-    try:
-        (here[1] / "papel").write_text("chefe\n", encoding="utf-8")
-    except OSError:
-        pass
-
-
 def check(payload: dict, root: Path) -> str | None:
     """A mensagem que barra a ferramenta, ou ``None`` quando ela pode rodar."""
     tool_input = payload.get("tool_input") or {}
@@ -247,13 +225,16 @@ def _record(error: GitUnavailable) -> None:
 
 
 def commit_check() -> str | None:
-    """Chamado pelo hook ``prepare-commit-msg`` (``scripts/git-hooks/``) da worktree do Chefe.
+    """Chamado pelo hook ``prepare-commit-msg`` (``scripts/git-hooks/``), que o git roda na raiz da worktree.
 
-    Quem sabe o que entra no commit é o git, no instante dele: lê o índice verdadeiro, sem ler
-    comando. Num merge só conta o arquivo que o merge automático do git não produziria (o conflito
+    Sem ``CLAUDE_CODE_SESSION_ID`` com papel ``chefe``, ou numa worktree ``agent-*``, passa. Quem
+    sabe o que entra no commit é o git, no instante dele: lê o índice verdadeiro, sem ler comando. Num merge só conta o arquivo que o merge automático do git não produziria (o conflito
     de código resolvido à mão); trazer o ``main`` passa, mesmo mexendo no que o branch já mexeu.
     Git que falha (inclusive sem ``merge-tree --write-tree``, git < 2.38) barra o commit (falha
     fechada) e deixa o registro."""
+    session = {"session_id": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
+    if not _is_chefe(Path.cwd(), session) or Path.cwd().name.startswith("agent-"):
+        return None
     try:
         return _commit_check()
     except GitUnavailable as error:
@@ -289,9 +270,6 @@ def main() -> int:
     except (json.JSONDecodeError, ValueError):
         return 0  # pedido ilegível não é decisão; outras travas seguem valendo
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".")
-    if "--entered-worktree" in sys.argv[1:]:
-        entered_worktree(payload, root)
-        return 0
     message = check(payload, root)
     if message is None:
         return 0

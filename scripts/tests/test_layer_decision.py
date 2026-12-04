@@ -213,15 +213,24 @@ def test_non_chefe_git_mv_commit_reads_only_the_stage_as_before(tmp_path):
 _SCRIPTS = Path(__file__).resolve().parents[1]
 
 
-def _g(where: Path, *args: str):
-    import subprocess
+_CHEFE_AT: set[Path] = set()  # worktrees onde quem roda o git é a sessão do Chefe (s1)
 
+
+def _g(where: Path, *args: str, session: str | None = None):
+    """O git rodado por uma sessão: ``CLAUDE_CODE_SESSION_ID`` é ``session``, ``s1`` na worktree do Chefe, ou nenhuma."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+    if session is None and Path(where).resolve() in _CHEFE_AT:
+        session = "s1"
+    if session:
+        env["CLAUDE_CODE_SESSION_ID"] = session
     return subprocess.run(["git", "-C", str(where), "-c", "user.email=a@b", "-c", "user.name=a", *args],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
-def _hooked(tmp_path: Path, marked: bool = True) -> tuple[Path, Path]:
-    """Um repositório com o hook instalado e uma worktree marcada ``chefe``. Devolve (principal, worktree)."""
+def _hooked(tmp_path: Path, chefe: bool = True) -> tuple[Path, Path]:
+    """Um repositório com o hook instalado e uma worktree onde a sessão ``s1`` (Chefe, se ``chefe``) roda o git.
+
+    Devolve (principal, worktree)."""
     import shutil
 
     main = tmp_path / "repo com espaço"  # o espaço faz parte do caso
@@ -241,9 +250,9 @@ def _hooked(tmp_path: Path, marked: bool = True) -> tuple[Path, Path]:
     hook.chmod(0o755)
     work = tmp_path / "wt com espaço"  # `-C`/`cd` com espaço: o hook roda dentro do commit, sem ler caminho
     _g(main, "worktree", "add", "-q", str(work), "-b", "wt")
-    if marked:
-        git_dir = _g(work, "rev-parse", "--absolute-git-dir").stdout.strip()
-        (Path(git_dir) / "papel").write_text("chefe\n")
+    _CHEFE_AT.add(work.resolve())
+    if chefe:
+        _chefe(main)
     return main, work
 
 
@@ -267,7 +276,7 @@ def test_git_hook_refuses_cherry_picked_code_and_hand_resolved_code_conflict(tmp
     main, work = _hooked(tmp_path)
     _g(main, "checkout", "-q", "-b", "outro")
     (main / "shopman" / "x.py").write_text("x = 3\n")
-    _g(main, "commit", "-qam", "codigo do executor")  # o checkout principal não tem papel: livre
+    _g(main, "commit", "-qam", "codigo do executor")  # o executor, sem a sessão do Chefe: livre
     _g(main, "checkout", "-q", "main")
     _refused(_g(work, "cherry-pick", "outro"))
     _g(work, "cherry-pick", "--abort")
@@ -347,127 +356,52 @@ def _skill(where: Path, session: str = "s1"):
                           env={**os.environ, "CLAUDE_CODE_SESSION_ID": session})
 
 
-def _git_dir(where: Path) -> Path:
-    return Path(_g(where, "rev-parse", "--absolute-git-dir").stdout.strip())
-
-
-def _marked(main: Path) -> list[str]:
-    return sorted(p.parent.name for p in (main / ".git").rglob("papel"))
-
-
-def test_the_chefe_looking_inside_another_sessions_worktree_does_not_mark_it(tmp_path):
-    main, work = _hooked(tmp_path, marked=False)  # "wt com espaço": nome livre, não `agent-*`
-    _chefe(main)
-    message = check(_edit(work, "shopman/x.py"), work)
-    assert message and message.startswith(_CHEFE_MSG)  # é o Chefe, e o cwd dele está na worktree da outra sessão
-    for root in (main, work):
-        for call in (_call(work), _bash(work, "git status"), _edit(work, "docs/a.md")):
-            assert check(call, root) is None
-    assert _marked(main) == []
-    (work / "shopman" / "x.py").write_text("x = 2\n")
-    assert _g(work, "commit", "-qam", "código da outra sessão").returncode == 0
-
-
-def test_the_skill_marks_the_worktree_where_it_is_called_and_refuses_the_main_checkout(tmp_path):
-    main, work = _hooked(tmp_path, marked=False)
-    (main / ".git" / "hooks" / "prepare-commit-msg").unlink()  # a skill instala
-    refused = _skill(main)
-    assert refused.returncode != 0 and "entre numa worktree" in refused.stderr, refused
-    assert _marked(main) == [] and not (main / ".git" / "shopman-papeis").exists()
-    done = _skill(work)
-    assert done.returncode == 0, done.stderr
-    assert (_git_dir(work) / "papel").read_text().strip() == "chefe"
-    assert (main / ".git" / "shopman-papeis" / "s1").read_text().strip() == "chefe"
-    assert (main / ".git" / "hooks" / "prepare-commit-msg").exists()
-    message = check(_edit(work, "shopman/x.py"), work)
-    assert message and message.startswith(_CHEFE_MSG)
-
-
 def test_chefe_does_not_commit_code(tmp_path):
-    main, work = _hooked(tmp_path, marked=False)
+    main, work = _hooked(tmp_path, chefe=False)
+    (main / ".git" / "hooks" / "prepare-commit-msg").unlink()  # a skill instala
     assert _skill(work).returncode == 0
+    assert (main / ".git" / "shopman-papeis" / "s1").read_text().strip() == "chefe"
+    assert (main / ".git" / "hooks" / "prepare-commit-msg").exists() and not list((main / ".git").rglob("papel"))
+    for where in (work, main):  # (a) worktree comum ou o checkout principal: barrado
+        (where / "shopman" / "x.py").write_text("x = 2\n")
+        _refused(_g(where, "commit", "-qam", "código do Chefe", session="s1"))
+
+
+def test_without_the_chefes_session_code_commits_pass_wherever_the_chefe_has_been(tmp_path):
+    main, work = _hooked(tmp_path)
+    for call in (_call(work), _bash(work, "git status"), _edit(work, "docs/a.md")):
+        assert check(call, main) is None  # o Chefe olha e roda comandos na worktree
+    (work / "docs" / "a.md").write_text("b\n")
+    assert _g(work, "commit", "-qam", "docs do Chefe").returncode == 0
     (work / "shopman" / "x.py").write_text("x = 2\n")
-    _refused(_g(work, "commit", "-qam", "código do Chefe"))
-
-
-def _entered(path: Path, root: Path, **extra):
-    """O ``PostToolUse`` do ``EnterWorktree``, pelo comando que o settings roda."""
-    payload = {"hook_event_name": "PostToolUse", "tool_name": "EnterWorktree", "session_id": "s1", "cwd": str(path),
-               "tool_input": {"name": path.name},
-               "tool_response": {"worktreePath": str(path), "worktreeBranch": path.name, "message": "Entered"}, **extra}
-    return subprocess.run([sys.executable, str(root / "scripts" / "layer_decision_guard.py"), "--entered-worktree"],
-                          input=json.dumps(payload), capture_output=True, text=True,
-                          env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)})
-
-
-def test_post_tool_use_of_enter_worktree_marks_the_chefes_new_worktree_and_not_a_subagents(tmp_path):
-    main, work = _hooked(tmp_path, marked=False)
-    _chefe(main)
-    sub = tmp_path / "sub"
-    _g(main, "worktree", "add", "-q", str(sub), "-b", "sub")
-    for result in (_entered(sub, main, agent_id="a1"), _entered(main, main), _entered(work, main, session_id="outra")):
-        assert result.returncode == 0, result.stderr
-    assert _marked(main) == []  # subagente, checkout principal e sessão sem papel: nada
-    assert _entered(work, main).returncode == 0
-    assert _marked(main) == [_git_dir(work).name]
-    (work / "shopman" / "x.py").write_text("x = 2\n")
-    _refused(_g(work, "commit", "-qam", "código"))
-    (sub / "shopman" / "x.py").write_text("x = 3\n")
-    assert _g(sub, "commit", "-qam", "código do subagente").returncode == 0
+    assert _g(work, "commit", "-qam", "código", session="s2").returncode == 0  # (c) sessão sem papel
+    (work / "shopman" / "x.py").write_text("x = 3\n")
+    assert _g(work, "commit", "-qam", "código", session="").returncode == 0  # (d) sem a variável
+    old = main / ".claude" / "papeis" / "s1"  # o que o app copia do `.claude/` não rastreado
+    old.parent.mkdir(parents=True)
+    old.write_text("chefe\n")
+    new = tmp_path / "nova"
+    _g(main, "worktree", "add", "-q", str(new), "-b", "nova")
+    (new / "shopman" / "x.py").write_text("x = 4\n")
+    assert _g(new, "commit", "-qam", "código", session="s2").returncode == 0  # (e) nada a herdar
 
 
 def test_git_hook_passes_a_docs_commit_with_an_accented_name_and_the_executors_agent_worktree_is_not_marked(tmp_path):
-    main, work = _hooked(tmp_path, marked=False)
+    main, work = _hooked(tmp_path)
     (work / "docs" / "café.md").write_text("c\n")
     assert _g(work, "add", "docs/café.md").returncode == 0
     assert _g(work, "commit", "-qm", "docs com acento").returncode == 0
-    _chefe(main)
     agent = tmp_path / "agent-x"  # nome que o harness dá à worktree do subagente
     _g(main, "worktree", "add", "-q", str(agent), "-b", "agent-x")
     assert check(_call(agent), main) is None
-    assert _entered(agent, main).returncode == 0  # nem quando o EnterWorktree a cria
-    assert _entered(agent, main, tool_input={"path": str(agent)}).returncode == 0
-    assert _skill(agent).returncode != 0 and _marked(main) == []  # por caminho nenhum
-    assert _entered(work, main).returncode == 0  # a do Chefe, de nome comum, criada pela ferramenta, marca
-    assert _marked(main) == [_git_dir(work).name]
-
-
-def test_entering_an_existing_worktree_by_path_never_marks_it(tmp_path):
-    main, work = _hooked(tmp_path, marked=False)
-    _chefe(main)
-    assert _entered(work, main, tool_input={"path": str(work)}).returncode == 0
-    assert _marked(main) == []
-
-
-def test_marking_never_writes_in_another_repository_and_a_failed_write_keeps_the_edit_wall(tmp_path, monkeypatch):
-    import layer_decision_guard as guard
-
-    main, work = _hooked(tmp_path / "um", marked=False)
-    other, other_work = _hooked(tmp_path / "outro", marked=False)
-    _chefe(main)
-    assert _entered(other_work, main).returncode == 0  # worktree de outro repositório: não grava lá
-    assert _marked(other) == []
-    real = Path.write_text
-
-    def deny(self, *a, **k):
-        if self.name == "papel":
-            raise PermissionError("negado")
-        return real(self, *a, **k)
-
-    monkeypatch.setattr(Path, "write_text", deny)
-    entered = {"tool_name": "EnterWorktree", "session_id": "s1", "tool_response": {"worktreePath": str(work)}}
-    assert guard.entered_worktree(entered, main) is None  # git-dir não gravável: não marca e não derruba
-    assert _marked(main) == []
-    message = check(_edit(main, "shopman/x.py"), main)
-    assert message and message.startswith(_CHEFE_MSG)
-
+    (agent / "shopman" / "x.py").write_text("x = 2\n")  # (b) a mesma sessão do Chefe, na `agent-*`: passa
+    assert _g(agent, "commit", "-qam", "código do executor", session="s1").returncode == 0
 
 
 def test_the_role_is_read_without_a_subprocess_in_a_linked_worktree_and_in_the_main_checkout(tmp_path, monkeypatch):
     import layer_decision_guard as guard
 
-    main, work = _hooked(tmp_path, marked=False)
-    _chefe(main)
+    main, work = _hooked(tmp_path)
 
     def forbidden(*a, **k):
         raise AssertionError(f"o caminho quente chamou subprocesso: {a}")
@@ -484,7 +418,9 @@ def test_a_git_timeout_in_the_commit_check_blocks_the_commit_and_leaves_a_record
     import layer_decision_guard as guard
 
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.chdir(_repo(tmp_path / "repo"))
+    _chefe(tmp_path / "repo")
 
     def slow(cmd, *a, **k):
         raise subprocess.TimeoutExpired(cmd, 10)
@@ -518,7 +454,8 @@ def test_a_git_that_exits_nonzero_in_the_commit_check_blocks_the_commit_and_leav
         (work / "shopman" / "x.py").write_text("x = 2\n")
         _g(work, "add", "shopman/x.py")
     # o que o `prepare-commit-msg` roda; pelo commit, o git põe o exec-path dele à frente do PATH
-    env = {**os.environ, "HOME": str(tmp_path / "casa"), "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"}
+    env = {**os.environ, "HOME": str(tmp_path / "casa"), "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}",
+           "CLAUDE_CODE_SESSION_ID": "s1"}
     result = subprocess.run([sys.executable, str(main / "scripts" / "layer_decision_guard.py"), "--commit"],
                             cwd=work, env=env, capture_output=True, text=True)
     assert result.returncode != 0 and "a trava não conseguiu consultar o git" in result.stderr, result
