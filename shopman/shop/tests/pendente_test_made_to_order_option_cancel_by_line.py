@@ -176,6 +176,30 @@ def test_a_fracao_do_adicional_e_a_da_quantidade_da_linha(
     assert _saldo_de_ovos() == saldo_final
 
 
+def test_a_venda_congela_a_linha_no_movimento_e_o_acerto_le_o_congelado():
+    from shopman.stockman.models import Move
+
+    order = _pedido_com_dois_croques("LINHA-CONGELADA", qtys=(2, 1))
+    made_to_order.consume(order)
+    ovo = Move.objects.get(quant__sku="OVOS", metadata__source=made_to_order.SOURCE_SALE)
+    assert (ovo.metadata.get("line_id"), ovo.metadata.get("line_qty")) == ("1", "2")
+    # Depois da baixa, a linha 1 passa a dizer 1 croque (no snapshot e no item). O
+    # acerto lê a linha que a venda congelou no movimento (2 croques, 100 g), não a de agora.
+    snapshot = order.snapshot
+    snapshot["items"][0]["qty"] = 1
+    Order.objects.filter(pk=order.pk).update(snapshot=snapshot)
+    OrderItem.objects.filter(order=order, line_id="1").update(qty=1, line_total_q=500)
+    _ticket(order, "1", preparado=True, qty=1)
+    _ticket(order, "1", preparado=False, qty=1)
+    _ticket(order, "2", preparado=True)
+
+    settlement = _cancelar(order)
+
+    assert settlement["returned"] == {"OVOS": "50.000"}
+    assert settlement["wasted"] == {"OVOS": "50.000"}
+    assert _saldo_de_ovos() == Decimal("950")
+
+
 def test_o_movimento_antigo_sem_linha_segue_pela_regua_do_sku():
     order = _pedido_com_dois_croques("LINHA-ANTIGA")
     # Movimento gravado antes do reparo (o ledger é imutável): sem line_id nem line_qty.
