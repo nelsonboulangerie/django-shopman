@@ -21,7 +21,9 @@ Este script:
    este script não o duplica. Com os arquivos do PR (`--pr-base`, na CI), aplica
    a T2 do esquema Chefe/Revisor/Executor: PR de código cita uma frente ABERTA
    de `docs/frentes/` e uma `Tarefa: <n>` dela; e a T3: o diff cabe no `pode_tocar` e no
-   `teto_linhas` dessa tarefa; e a T6: PR de correção nomeia a `Origem do defeito:` (`--t6-pr N`: fila);
+   `teto_linhas` dessa tarefa; e a T5 da abertura (`abertura_do_pr`, também no PR só de docs):
+   frente que vai a ABERTA tem o aceite pendente no main; e a T6: PR de correção nomeia a
+   `Origem do defeito:` (`--t6-pr N`: fila);
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -44,7 +46,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_frentes import Frente, caminho_pendente, carregar_frentes  # noqa: E402
+from check_frentes import (  # noqa: E402
+    FRENTES_DIR,
+    Frente,
+    aceite_da_ficha,
+    cabecalho,
+    caminho_pendente,
+    carregar_frentes,
+)
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,9 +113,11 @@ BOT_LOGINS = {"app/dependabot", "dependabot[bot]"}
 # Isentos, declarados aqui e em nenhum outro lugar: PR sem arquivo de código (só `docs/`,
 # `*.md`, ledger), o Dependabot (BOT_LOGINS, acima) e a própria implantação.
 FRENTES_GATE_START = dt.date(2026, 12, 4)
-# A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
-# que removerá esta isenção.
+# A implantação do esquema (passos I2 a I11) é isenta da T2 só no PR criado antes de
+# `IMPLANTACAO_ATE` (o I5b e o I6 nasceram em 04/12); do I7 em diante ela entra por ficha. Sem a
+# data do PR, a isenção não vale.
 IMPLANTACAO = "DEV-2026-165"
+IMPLANTACAO_ATE = dt.date(2026, 12, 5)
 # T6 (passo I6): PR de correção nomeia a origem do defeito. Isentos: só o Dependabot e o PR criado
 # antes desta data (fixa: PR criado entre ela e o merge do I6 também se cobra); nem `isencao()` nem `IMPLANTACAO`.
 T6_GATE_START = dt.date(2026, 12, 5)
@@ -666,7 +677,8 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
     """Por que o PR está fora das travas por PR (T2, T3, T4), ou ``None``. Declarado só aqui:
     o PR em voo criado antes de `FRENTES_GATE_START`, o Dependabot e o PR sem arquivo de código.
     Agente, skill e `settings.json` do `.claude/` mudam o comportamento dos agentes: contam
-    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até o passo I5."""
+    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até `IMPLANTACAO_ATE`.
+    Nada daqui isenta a abertura (`abertura_do_pr`)."""
     if created is not None and created < FRENTES_GATE_START:
         return f"PR criado antes de {FRENTES_GATE_START}, regra antiga"
     if author in BOT_LOGINS:
@@ -687,7 +699,8 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
     """
-    if files is None or frentes is None or isencao(files, created=created) or IMPLANTACAO in refs:
+    implantacao = IMPLANTACAO in refs and created is not None and created < IMPLANTACAO_ATE
+    if files is None or frentes is None or isencao(files, created=created) or implantacao:
         return []
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):
@@ -872,6 +885,67 @@ def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run)
         return blob(commit, caminho_pendente(final)), blob(commit, final)
 
     return {f: (par(esquerda, f), par("HEAD", f)) for fr in frentes for f in fr.aceite}
+
+
+def blobs_regulares(root: Path, ref: str, caminhos: list[str], run=subprocess.run) -> set[str]:
+    """Os `caminhos` que existem em `ref` como arquivo regular (modo 100644 ou 100755; nunca árvore,
+    symlink nem submódulo), por `git ls-tree`, sem ler o conteúdo."""
+    saida = run(["git", "ls-tree", "-z", ref, "--", *caminhos], cwd=root, check=True,
+                capture_output=True, text=True).stdout if caminhos else ""
+    itens = (item.partition("\t") for item in saida.split("\0") if item)
+    return {caminho for meta, _, caminho in itens if meta.split()[0] in ("100644", "100755")}
+
+
+def frentes_que_abrem(root: Path, base: str, frentes: list[Frente],
+                      run=subprocess.run) -> list[tuple[Frente, tuple[str, ...]]]:
+    """As frentes ABERTA no HEAD que, na `base`, não existiam, não estavam ABERTA, tinham outro
+    `tipo` ou outro `aceite`; cada uma com o `aceite` que tinha na base."""
+    abrindo = []
+    for frente in frentes:
+        if frente.estado != "ABERTA":
+            continue
+        show = run(["git", "show", f"{base}:{FRENTES_DIR}/{frente.id}.md"], cwd=root, capture_output=True, text=True)
+        try:
+            antes = cabecalho(show.stdout) if show.returncode == 0 else {}
+            aceite_antes = aceite_da_ficha(antes)
+        except ValueError:
+            antes, aceite_antes = {}, ()
+        if (antes.get("estado"), antes.get("tipo"), aceite_antes) != ("ABERTA", frente.tipo, frente.aceite):
+            abrindo.append((frente, aceite_antes))
+    return abrindo
+
+
+def check_abertura(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> list[str]:
+    """T5: a frente só vai a ABERTA com a prova no main (`base`): o pendente de cada `aceite` como
+    arquivo regular; ou o final, se já estava no `aceite` dela na base (reabertura) ou se um reparo
+    pode alterá-lo (`aceite_alteravel`). `remocao` não tem pendente."""
+    erros = []
+    for frente, aceite_antes in frentes_que_abrem(root, base, frentes, run):
+        if frente.tipo == "remocao":
+            continue
+        if not frente.aceite:
+            erros.append(f"T5: frente {frente.id} abre sem aceite declarado em 'aceite'")
+        no_main = blobs_regulares(root, base, [c for f in frente.aceite for c in (caminho_pendente(f), f)], run)
+        livres = {f for tarefa in frente.tarefas for f in aceite_alteravel(frente, tarefa)}
+        erros += [f"T5: frente {frente.id} abre sem o aceite pendente {caminho_pendente(f)} no main"
+                  for f in frente.aceite if caminho_pendente(f) not in no_main
+                  and not (f in no_main and (f in aceite_antes or f in livres))]
+    return erros
+
+
+def abertura_do_pr(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> tuple[list[str], list[str]]:
+    """(erros, avisos) da T5 da abertura, num caminho próprio do `main` (roda também no PR só de
+    docs; `isencao` não a isenta). A base e o "main" são o ref esquerdo de `_comparar_com`: na CI,
+    o primeiro pai do merge do PR, que `pr_files` já deixou no checkout (nenhum fetch aqui). Fora
+    da CI esse ref não existe e a abertura não se confere. A fila e o `make ready` não passam
+    `--pr-base`: lá ela não roda."""
+    try:
+        alvo = _comparar_com(root, base, run)
+        if len(alvo) != 2:
+            return [], ["T5: a abertura de frente não se conferiu: o main dela é o primeiro pai do merge do PR, só na CI"]
+        return check_abertura(root, alvo[0], frentes, run), []
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return [f"T5: não deu para conferir a abertura de frente contra o main: {exc}"], []
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1307,6 +1381,8 @@ def main(argv: list[str] | None = None) -> int:
                     entrega = pr_entrega(root, args.pr_base, frentes)
                 except (OSError, subprocess.CalledProcessError) as exc:
                     errors.append(f"T5: não deu para ler o aceite pendente contra {args.pr_base[:12]}: {exc}")
+            abertura, aviso = abertura_do_pr(root, args.pr_base, frentes)
+            errors, warnings = errors + abertura, warnings + aviso
         errors += check_pr_body(
             body,
             entries,
