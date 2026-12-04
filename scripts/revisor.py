@@ -20,7 +20,6 @@ Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou rev
 from __future__ import annotations
 
 import argparse
-import builtins
 import datetime as dt
 import io
 import json
@@ -398,6 +397,7 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
 
 COLETA = re.compile(r"^_+ ERROR collecting .*?$(.*?)(?=^(?:_{3,}|={3,}) |\Z)", re.MULTILINE | re.DOTALL)
 RESUMO = re.compile(r"^=+ short test summary info =+$", re.MULTILINE)
+MOTIVOS = ("failed", "error_de_coleta", "saida_0", "saida_5", "sem_resumo", "conftest", "timeout", "outra")  # o que publica
 QUADRO = re.compile(r'^(\S+\.py):\d+: in |File "([^"]+)", line \d+', re.MULTILINE)  # frame do traceback
 
 
@@ -425,36 +425,33 @@ def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
     raise Indisponivel(f"sem test_*.py no main de {pendente} até a raiz para a rodada de controle")
 
 
-def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str | None:
-    """None se a saída prova que o aceite falha antes; senão o motivo. Só contam as linhas FAILED/ERROR logo
-    depois do último resumo do `-rfE` no stdout; o que o teste imprime fora dele não prova nada."""
+def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> tuple[bool, str]:
+    """(prova, motivo de `MOTIVOS`). Só contam as linhas FAILED/ERROR logo depois do último resumo do
+    `-rfE` no stdout; o que o teste imprime fora dele não prova nada."""
     saida, nome, partes = proc.stdout + proc.stderr, re.escape(pendente), RESUMO.split(proc.stdout)
     resumo = re.match(r"(?:(?:FAILED|ERROR) .*\n?)*", partes[-1].lstrip("\n")).group() if len(partes) > 1 else ""
     if proc.returncode == 1 and re.search(rf"^FAILED {nome}::", resumo, re.MULTILINE):
-        return None
+        return True, "failed"
     if proc.returncode == 2 and re.search(rf"^ERROR {nome}(?: |$)", resumo, re.MULTILINE):
         frames = [a or b for secao in COLETA.findall(saida) for a, b in QUADRO.findall(secao)]
         ate = next((i for i, f in enumerate(frames) if f == pendente or f"/{f}".endswith(f"/{pendente}")
                     or pendente.endswith(f"/{f}")), None)  # o cabeçalho e os frames são relativos ao rootdir
         ruins = [f for f in frames if Path(f).name == "conftest.py" or "site-packages" in f] + (
             ["nenhum frame do pendente"] if ate is None else [f for f in frames[:ate] if "/importlib/" not in f])
-        return "a coleta não sai do próprio pendente (conftest, plugin ou frame fora dele)" if ruins else None
-    return f"saída {proc.returncode}, sem a linha FAILED {pendente}:: (saída 1) nem ERROR {pendente} (saída 2)"
+        return (False, "conftest") if ruins else (True, "error_de_coleta")
+    return False, {0: "saida_0", 5: "saida_5", 1: "sem_resumo", 2: "sem_resumo"}.get(proc.returncode, "outra")
 
 
-def resumo_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str:
-    conta = {k: int(n) for n, k in re.findall(r"(\d+) (failed|passed)", proc.stdout.strip().rsplit("\n", 1)[-1])}
+def classe_da_falha(proc: subprocess.CompletedProcess) -> str:
+    """`AssertionError` se toda falha termina nela; senão `outra`. Contagens, nomes e mensagens ficam no `.meta.json`."""
     falhas = re.findall(r"^_{3,} \S+ _{3,}$(.*?)(?=^_{3,} |^={3,} |\Z)", proc.stdout, re.MULTILINE | re.DOTALL)
-    # ao veredito só vai nome de exceção embutida: nome de teste, mensagem e exceção própria vêm do pendente
-    excecoes = [n if isinstance(e := getattr(builtins, n, None), type) and issubclass(e, BaseException) else "outra exceção"
-                for corpo in falhas for n in re.findall(r"^\S+:\d+: ([A-Za-z_][\w.]*)$", corpo, re.MULTILINE)[-1:]]
-    return (f"{pendente}: saída {proc.returncode}, {conta.get('failed', 0)} falharam, {conta.get('passed', 0)} passaram"
-            + (f" ({' | '.join(excecoes)})" if excecoes else ""))
+    nomes = {n for corpo in falhas for n in re.findall(r"^\S+:\d+: ([A-Za-z_][\w.]*)$", corpo, re.MULTILINE)[-1:]}
+    return "AssertionError" if nomes == {"AssertionError"} else "outra"
 
 
 def achado_medido(pendente: str, motivo: str) -> dict:
     return {"arquivo": pendente, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
-            "cenario": f"medido pelo revisor.py: o aceite pendente não prova que falha antes da implementação ({motivo})"}
+            "cenario": f"medido pelo revisor.py: o aceite pendente não prova que falha antes da implementação (motivo {motivo})"}
 
 
 def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
@@ -476,10 +473,15 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
             raise Indisponivel(f"pytest sob o sandbox não rodou: {exc}") from exc
 
     achados, resultados, controlados, crua = [], [], set(), {}
+
+    def medido(pendente: str, prova: bool, motivo: str, classe: str = "outra", saida: str = "") -> None:
+        resultados.append(f"{pendente}: prova {'sim' if prova else 'não'}, motivo {motivo}, falha {classe}")
+        crua[pendente] = saida  # só no .meta.json local
+        achados.extend([] if prova else [achado_medido(pendente, motivo)])
+
     for pendente in pendentes:
         if not (copia / pendente).is_file():
-            achados.append(achado_medido(pendente, "o arquivo não existe no head"))
-            resultados.append(f"{pendente}: ausente")
+            medido(pendente, False, "outra", saida="o arquivo não existe no head")
             continue
         if (irmao := irmao_no_main(pendente, base)) not in controlados:
             try:
@@ -493,13 +495,9 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
         try:
             proc = pytest("-rfE", "-q", pendente)
         except subprocess.TimeoutExpired:
-            achados.append(achado_medido(pendente, f"timeout de {LIMITE_PENDENTE}s"))
-            resultados.append(f"{pendente}: timeout")
+            medido(pendente, False, "timeout", saida=f"timeout de {LIMITE_PENDENTE}s")
             continue
-        resultados.append(resumo_do_pendente(pendente, proc))
-        crua[pendente] = proc.stdout + proc.stderr  # só no .meta.json local
-        if motivo := prova_do_pendente(pendente, proc):
-            achados.append(achado_medido(pendente, motivo))
+        medido(pendente, *prova_do_pendente(pendente, proc), classe_da_falha(proc), proc.stdout + proc.stderr)
     return achados, "; ".join(resultados), crua
 
 

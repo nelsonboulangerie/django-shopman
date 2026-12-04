@@ -543,15 +543,19 @@ def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_fal
         achados, resultado, _ = revisor.medir_pendentes(copia, [PEND], "base", rodar)
         assert (achados == []) is prova, (codigo, saida)
         assert prova or achados[0]["gravidade"] == "importante" and achados[0]["certeza"] == "CONFIRMADO"
-        assert resultado.startswith(f"{PEND}: saída {codigo}")
+        assert resultado.startswith(f"{PEND}: prova {'sim' if prova else 'não'}, motivo ")
+        assert resultado.split("motivo ")[1].split(",")[0] in revisor.MOTIVOS
 
 
-def test_ao_veredito_vai_so_o_nome_da_excecao_e_a_saida_crua_fica_no_meta(pytest_falso, tmp_path):
+def test_ao_veredito_vai_so_prova_motivo_e_classe_e_a_saida_crua_fica_no_meta(pytest_falso, tmp_path):
     copia, _, saidas, rodar = pytest_falso
-    saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: MARCA-42\n{PEND}:4: AssertionError\n___ test_MARCA_42 ___\n"
-                       f"{PEND}:9: MARCA42Error\n=== short test summary info ===\nFAILED {PEND}::test_x - MARCA-42\n2 failed, 2 passed")
-    medicao = revisor.medir_pendentes(copia, [PEND], "base", rodar)
-    assert medicao[1] == f"{PEND}: saída 1, 2 falharam, 2 passaram (AssertionError | outra exceção)"
+    publicados = set()
+    for passaram in (0, 2, 7):  # contagens diferentes, o mesmo JSON publicado
+        saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: MARCA-42\n{PEND}:4: AssertionError\n___ test_MARCA_42 ___\n"
+                           f"{PEND}:9: MARCA42Error\n=== short test summary info ===\nFAILED {PEND}::test_x - MARCA-42\n2 failed, {passaram} passed")
+        medicao = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+        publicados.add(json.dumps(revisor.com_medicao({**EXEMPLO, "achados": []}, medicao)))
+    assert len(publicados) == 1 and medicao[1] == f"{PEND}: prova sim, motivo failed, falha outra"
     saidas[PEND] = (0, "MARCA-42 1 passed")  # o achado medido também não leva a saída
     nao_prova = revisor.medir_pendentes(copia, [PEND], "base", rodar)
     dado = revisor.com_medicao({**EXEMPLO, "achados": []}, nao_prova)
@@ -590,7 +594,7 @@ def test_timeout_de_um_nao_impede_os_outros_e_o_de_pacote_casa_pelo_resumo(pytes
     saidas.update({PEND: ("timeout", ""), pacote: (2, coleta(pacote))})
     achados, resultado, _ = revisor.medir_pendentes(copia, [PEND, pacote, "t/pendente_test_sumiu.py"], "base", rodar)
     assert [a["arquivo"] for a in achados] == [PEND, "t/pendente_test_sumiu.py"]
-    assert "timeout" in achados[0]["cenario"] and f"{pacote}: saída 2" in resultado
+    assert "timeout" in achados[0]["cenario"] and f"{pacote}: prova sim, motivo error_de_coleta" in resultado
 
 
 def test_o_pytest_do_pendente_roda_isolado_com_o_python_da_raiz(pytest_falso, monkeypatch):
