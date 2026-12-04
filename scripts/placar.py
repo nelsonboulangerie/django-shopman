@@ -15,8 +15,8 @@ Medidas deste passo (M3, M6 e M8 entram nos passos I7 e seguintes da spec):
 - M2 Defeito escapado (`--gh`): PRs de correção mergeados na semana (o predicado da T6, `eh_correcao`)
   por balde da `Origem do defeito:`, cada um com os números de PR: `por_revisor` (o `#N` tem status
   `revisor` = success no head; o revisor sai da descrição), `sem_veredito`, `anterior_ao_esquema`,
-  `externo`, `sem_linha`, `antes_da_t6`, `sem_dado` (PR -> motivo: frente citada que não carrega). Sem `--gh` ou com o `gh` falhando = "sem dado", que nunca
-  sobrescreve o M2 já gravado da mesma semana.
+  `externo`, `sem_linha`, `antes_da_t6`, `sem_dado` (PR -> motivo: frente citada que não carrega). Sem
+  `--gh` ou com o `gh` falhando = "sem dado", que nunca sobrescreve o M2 já gravado da semana.
 - M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/DEV-AAAA-NNN.md` no ref (cabeçalho JSON entre linhas
   `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo contra
   o limite (frente 2, reparo 3, remocao 2). Sem data de fechamento no formato, M4 conta o total
@@ -41,14 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_commitments import (  # noqa: E402
-    FIX_TITLE_RE,
-    T6_GATE_START,
-    Frente,
-    eh_correcao,
-    refs_citadas,
-    valor_de_origem,
-)
+import check_commitments as cc  # noqa: E402
 from check_frentes import ESTADOS, TIPOS, _erros_tarefas  # noqa: E402
 
 SEM_DADO = "sem dado"
@@ -99,7 +92,7 @@ def contar(prs: list[tuple[dt.date, int, str]], ini: dt.date, fim: dt.date) -> d
     for dia, _, titulo in prs:
         if not (ini <= dia < fim):
             continue
-        if FIX_TITLE_RE.match(titulo):
+        if cc.FIX_TITLE_RE.match(titulo):
             fix += 1
         elif RE_FEAT.match(titulo):
             feat += 1
@@ -140,7 +133,7 @@ def gh_cli(repo: Path):
     return gh
 
 
-def frentes_do_ref(repo: Path, ref: str) -> tuple[list[Frente], set[str]]:
+def frentes_do_ref(repo: Path, ref: str) -> tuple[list[cc.Frente], set[str]]:
     """As frentes legíveis do ref e os ids das que não carregam."""
     nomes = git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
     cabs = {n: cabecalho(git(repo, "show", f"{ref}:{n}").decode(errors="replace")) for n in nomes if FRENTE_RE.fullmatch(n)}
@@ -149,7 +142,7 @@ def frentes_do_ref(repo: Path, ref: str) -> tuple[list[Frente], set[str]]:
             and not _erros_tarefas(c.get("tarefas"), n)
 
     bons = {n: c for n, c in cabs.items() if legivel(n, c)}
-    return ([Frente(c["id"], c["tipo"], c["estado"], tuple(c["tarefas"])) for c in bons.values()],
+    return ([cc.Frente(c["id"], c["tipo"], c["estado"], tuple(c["tarefas"])) for c in bons.values()],
             {Path(n).stem for n in cabs.keys() - bons.keys()})
 
 
@@ -181,19 +174,19 @@ def m2(repo: Path, ref: str, dia: dt.date, gh=None) -> dict:
                     "sem_linha": [], "antes_da_t6": [], "sem_dado": {}}
     try:
         for n, titulo in sorted(semana):
-            if not (FIX_TITLE_RE.match(titulo) or any(f.tipo == "reparo" for f in frentes)):
+            if not (cc.FIX_TITLE_RE.match(titulo) or any(f.tipo == "reparo" for f in frentes)):
                 continue
             info = _json(gh, "pr", "view", str(n), "--json", "body,createdAt")
             corpo = info.get("body") or ""
-            if quebrada := refs_citadas(corpo) & ilegiveis:
+            if quebrada := cc.refs_citadas(corpo) & ilegiveis:
                 baldes["sem_dado"][str(n)] = f"cita a frente {min(quebrada)}, que não carrega"
                 continue
-            if not eh_correcao(titulo, corpo, frentes):
+            if not cc.eh_correcao(titulo, corpo, frentes):
                 continue
-            if dt.date.fromisoformat(str(info.get("createdAt"))[:10]) < T6_GATE_START:
+            if dt.date.fromisoformat(str(info.get("createdAt"))[:10]) < cc.T6_GATE_START:
                 baldes["antes_da_t6"].append(n)
                 continue
-            _, valor = valor_de_origem(corpo)
+            _, valor = cc.valor_de_origem(corpo)
             if not valor:
                 baldes["sem_linha"].append(n)
             elif valor.group("n"):
