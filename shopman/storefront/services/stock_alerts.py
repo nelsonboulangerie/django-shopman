@@ -912,14 +912,6 @@ def _suppress_pending_deliveries(sub, *, reason: str) -> int:
     )
 
 
-def _globally_opted_out(sub) -> bool:
-    if not sub.customer_ref:
-        return False
-    from shopman.shop.services.communication_consent import customer_is_opted_out
-
-    return customer_is_opted_out(sub.customer_ref, sub.delivery_channel)
-
-
 def _owned_by(sub, *, customer=None, phone: str = "") -> bool:
     customer_ref = (getattr(customer, "ref", "") or "").strip()
     contact = normalize_user_phone(phone or getattr(customer, "phone", "") or "")

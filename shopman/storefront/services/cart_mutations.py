@@ -111,17 +111,6 @@ def _cart_qty_of(cart: dict, sku: str) -> int:
     return total
 
 
-def parse_cart_qty(raw, *, minimum: int) -> int | None:
-    """Parse a storefront cart quantity and clamp it to the public max."""
-    try:
-        qty = int(raw)
-    except (TypeError, ValueError):
-        return None
-    if qty < minimum:
-        qty = minimum
-    return min(qty, MAX_CART_LINE_QTY)
-
-
 @transaction.atomic
 def set_qty_by_sku(
     request: HttpRequest,
