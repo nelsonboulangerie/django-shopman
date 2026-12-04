@@ -655,8 +655,17 @@ def check_scope(frente_id: str, tarefa: dict, files: list[str],
     return errors
 
 
+def _comparar_com(root: Path, base: str, run=subprocess.run) -> str:
+    """Contra o que medir o PR. Na CI o HEAD é o merge do PR sobre o main de agora: o primeiro
+    pai é esse main, e HEAD^1..HEAD é só o PR. A `base` do evento fica velha quando o main anda
+    depois (ou no check rodado de novo) e traria o que o main ganhou. Sem dois pais, a base."""
+    parents = run(["git", "rev-list", "--parents", "-n1", "HEAD"], cwd=root, check=True,
+                  capture_output=True, text=True).stdout.split()
+    return "HEAD^1" if len(parents) == 3 else base
+
+
 def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
-    """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre a base.
+    """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre o main.
 
     Busca a base só se ela falta, e raso só em repositório já raso (o checkout da CI): fetch
     `--depth=1` num repositório completo grava `.git/shallow` e corta o histórico de todas as
@@ -668,13 +677,14 @@ def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
     if git("cat-file", "-e", f"{base}^{{commit}}", check=False).returncode != 0:
         shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
         git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", base)
+    base = _comparar_com(root, base, run)
     return [line for line in git("diff", "--name-only", "--no-renames", base, "HEAD").stdout.splitlines() if line]
 
 
 def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]:
     """Linhas adicionadas por arquivo (`None` em binário). Chame depois de `pr_files`, que
     garante a base no repositório (sem fetch aqui)."""
-    out = run(["git", "diff", "--numstat", "--no-renames", base, "HEAD"], cwd=root, check=True,
+    out = run(["git", "diff", "--numstat", "--no-renames", _comparar_com(root, base, run), "HEAD"], cwd=root, check=True,
               capture_output=True, text=True).stdout
     added: dict[str, int | None] = {}
     for line in out.splitlines():

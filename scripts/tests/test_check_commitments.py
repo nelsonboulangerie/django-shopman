@@ -644,6 +644,8 @@ def test_t3_mover_arquivo_de_fora_do_escopo_reprova_citando_o_caminho_antigo(tmp
 
 def test_t3_pr_added_le_numstat_e_binario_vira_none():
     def run(cmd, **kwargs):
+        if cmd[:3] == ["git", "rev-list", "--parents"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="h p\n", stderr="")
         assert cmd == ["git", "diff", "--numstat", "--no-renames", "abc", "HEAD"]
         return subprocess.CompletedProcess(cmd, 0, stdout="12\t3\ta.py\n-\t-\tlogo.png\n", stderr="")
 
@@ -653,3 +655,29 @@ def test_t3_pr_added_le_numstat_e_binario_vira_none():
 def test_t2_a_ci_passa_a_base_do_pr():
     workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/runtime-gate.yml").read_text()
     assert "PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}" in workflow
+
+
+def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path: Path):
+    """Base B; o PR muda a.py; o main ganha b.md depois de B; HEAD = merge do PR sobre o main novo."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    (tmp_path / "base.txt").write_text("x\n")
+    git("add", "base.txt")
+    git("commit", "-qm", "B")
+    base = git("rev-parse", "HEAD")
+    git("checkout", "-qb", "pr")
+    (tmp_path / "a.py").write_text("a1\na2\n")
+    git("add", "a.py")
+    git("commit", "-qm", "pr")
+    git("checkout", "-q", "main")
+    (tmp_path / "b.md").write_text("b\n")
+    git("add", "b.md")
+    git("commit", "-qm", "main andou")
+    git("merge", "-q", "--no-ff", "-m", "merge do PR", "pr")
+
+    assert guard.pr_files(tmp_path, base) == ["a.py"]
+    assert guard.pr_added(tmp_path, base) == {"a.py": 2}
