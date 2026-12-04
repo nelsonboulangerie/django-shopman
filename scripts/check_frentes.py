@@ -265,7 +265,7 @@ def _erros_constituicao(campo: object, root: Path) -> list[str]:
     """O que falta no campo tipado `"constituicao"`: `{"nenhuma": "<motivo>"}` ou lista de citações."""
     if isinstance(campo, dict):
         motivo = campo.get("nenhuma")
-        if list(campo) == ["nenhuma"] and isinstance(motivo, str) and re.search(r"\w", motivo):
+        if list(campo) == ["nenhuma"] and isinstance(motivo, str) and re.search(r"[^\W\d_]", motivo):
             return []
         return ['o campo "constituicao" em objeto é só {"nenhuma": "<motivo com ao menos uma palavra>"}']
     if not isinstance(campo, list) or not campo:

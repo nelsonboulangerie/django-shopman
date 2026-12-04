@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commitments import aceite_alteravel, aceites_da_tarefa, matches_scope  # noqa: E402
 from check_frentes import (  # noqa: E402
+    ESTADOS_SEM_CONSTITUICAO,
     FRENTES_DIR,
     ROOT,
     Frente,
@@ -163,11 +164,14 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
     except ValueError as exc:
         raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
     frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (tarefa,), aceite)
+    # FECHADA e CANCELADA são isentas do campo (guarda de check_frentes): sem ele, o brief sai sem a seção.
+    sem_lei = dado.get("estado") in ESTADOS_SEM_CONSTITUICAO and "constituicao" not in dado
+    secao_lei = [] if sem_lei else [f"## Constituição\n{constituicao(dado.get('constituicao'), root)}"]
     partes = [
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",
         f"## Pronto é\n{corpo['Pronto é']}",
-        f"## Constituição\n{constituicao(dado.get('constituicao'), root)}",
+        *secao_lei,
         f"## Notas da tarefa {n}\n{notas}",
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
         f"## Teto de linhas adicionadas\n{tarefa.get('teto_linhas', TETO_PADRAO)}",

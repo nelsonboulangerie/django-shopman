@@ -130,3 +130,14 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     py = {**HEAD, "aceite": ["tests/test_x.py", "tests/test_z.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(py)}\n---\n{CORPO}", encoding="utf-8")
     assert "(`pytest tests/pendente_test_x.py tests/pendente_test_z.py`)" in brief.montar("DEV-2026-170", 1, root)  # cada pendente
+
+
+@pytest.mark.parametrize("estado", ["FECHADA", "CANCELADA"])
+def test_ficha_fechada_ou_cancelada_sem_o_campo_sai_sem_a_secao(root: Path, estado: str):
+    ficha = {k: v for k, v in HEAD.items() if k != "constituicao"} | {"estado": estado}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    assert "## Constituição" not in brief.montar("DEV-2026-170", 1, root)
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 0
+    ficha["estado"] = "ABERTA"  # controle: aberta sem o campo continua sendo erro
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 2
