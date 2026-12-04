@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-178",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Revisão retroativa do #2029 (Chefe, 04/12): queda de conexão no XML faz o emit de nota já autorizada levantar em fiscal_focusnfe",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
