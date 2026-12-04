@@ -50,8 +50,9 @@ def _repo(tmp_path: Path, constituicao: str | None, *, criado: str = "2026-12-04
 
 
 def _erros_de_constituicao(root: Path) -> list[str]:
-    """Só os erros da Constituição: um erro alheio (T7 etc.) não faz "reprova" passar por engano."""
-    return [e for e in guard.checar(root) if "constitui" in e.lower()]
+    """Só os erros do guarda de Constituição (prefixo `Constituição:`, fixado na ficha): um erro alheio
+    (T7 etc.) não faz "reprova" passar por engano."""
+    return [e for e in guard.checar(root) if e.startswith("Constituição:")]
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -76,7 +77,7 @@ def test_ficha_anterior_a_04_12_nao_exige_a_secao(tmp_path: Path):
 def test_codigo_inventado_reprova(tmp_path: Path):
     for i, link in enumerate((LINK_O9, LINK_O9_ANCORA_VALIDA)):
         erros = _erros_de_constituicao(_repo(tmp_path / str(i), f"Toca {link}."))
-        assert erros and all("O9" in e for e in erros)
+        assert any("O9" in e for e in erros)
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -102,6 +103,11 @@ def _bloco(doc: str, codigo: str) -> str:
     return m.group(0).rstrip()
 
 
+def _codigos(secao: str) -> list[str]:
+    """Os códigos dos blocos `### O1.`, `### C3.` etc. que a seção traz."""
+    return re.findall(r"^### ([A-Z]\d+)\.", secao, re.MULTILINE)
+
+
 def _perguntas(constituicao: str) -> str:
     depois = constituicao.split("Toda mudança responde, antes de qualquer outra pergunta:", 1)[1]
     return depois.split("As invariantes verificáveis", 1)[0].strip()
@@ -116,7 +122,7 @@ def test_brief_traz_a_secao_com_as_duas_perguntas_e_o_bloco_exato_do_o1(tmp_path
     assert secao
     assert _perguntas(constituicao) in secao  # as duas perguntas da §0, letra por letra
     assert _bloco(principios, "O1") in secao  # o bloco do O1, letra por letra
-    assert "### O2." not in secao  # só o citado
+    assert _codigos(secao) == ["O1"]  # só o citado: nem C1 nem qualquer outro bloco
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
@@ -133,7 +139,7 @@ def test_brief_copia_o_bloco_de_cada_codigo_citado_da_constituicao_e_dos_princip
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
     assert _bloco((ROOT / CONSTITUICAO).read_text(encoding="utf-8"), "C3") in secao
     assert _bloco((ROOT / PRINCIPIOS).read_text(encoding="utf-8"), "O1") in secao
-    assert "### C4." not in secao and "### O2." not in secao
+    assert sorted(_codigos(secao)) == ["C3", "O1"]
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")

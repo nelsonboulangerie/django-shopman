@@ -66,9 +66,8 @@ def test_o_comando_do_dsh_leva_o_modelo_da_configuracao_e_o_veredito_o_grava(rod
     veredito = next((rodada / "saida").glob("7-*.json")).read_text(encoding="utf-8")
     assert "deepseek-modelo-de-teste" in veredito
     dado = json.loads(veredito)  # o que o `veredito` publicaria: valida pelo mesmo caminho e esquema
-    assert revisor.validar(dado, pr=7, arvore=dado["arvore"]) == []
-    esquema = json.loads(revisor.SCHEMA.read_text(encoding="utf-8"))
-    assert "deepseek-modelo-de-teste" in json.dumps(dado) and set(dado) <= set(esquema["properties"])
+    assert dado.get("modelo") == "deepseek-modelo-de-teste"
+    assert revisor.validar(dado, pr=7, arvore=_git("rev-parse", "HEAD^{tree}")) == []
 
 
 @pytest.mark.xfail(strict=True, reason="DEV-2026-172")
