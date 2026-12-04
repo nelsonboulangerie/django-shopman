@@ -241,6 +241,19 @@ def test_modelo_e_opcional_no_esquema_do_veredito():
     """Com `modelo` o veredito vale; sem ele também (os vereditos antigos seguem publicáveis)."""
     assert revisor.validar(_veredito(modelo="deepseek-flash")) == []
     assert revisor.validar(_veredito()) == []
+    assert revisor.validar(_veredito(modelo=123))  # o nome de um modelo é string
+
+
+def test_o_modelo_se_grava_depois_da_validacao(rodada, monkeypatch):
+    """A resposta do DeepSeek se valida como veio: `modelo` inválido nela é resposta inválida (duas vezes:
+    saída 3, nada gravado), e não some debaixo do modelo da configuração antes da validação."""
+    monkeypatch.setattr(revisor, "DSH", _dsh(rodada, extra=', "modelo": 123'))
+    assert _rodar(rodada, "spec") == 3
+    assert not list((rodada / "saida").glob("7-*.json"))
+    # controle: a mesma resposta com `modelo` string vale, e o gravado é o da configuração
+    monkeypatch.setattr(revisor, "DSH", _dsh(rodada, extra=MODELO_ESCRITO))
+    assert _rodar(rodada, "spec") == 0
+    assert _veredito_gravado(rodada).get("modelo") == "deepseek-flash"
 
 
 def test_o_esquema_dado_ao_codex_e_o_do_repositorio_sem_modelo(rodada):
