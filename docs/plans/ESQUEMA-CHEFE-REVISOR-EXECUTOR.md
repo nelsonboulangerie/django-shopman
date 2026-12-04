@@ -366,9 +366,10 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
 - **Resultado (03/12, `docs/coordination/placar/revisores-2026-12.json`).** Defeito conhecido
   apontado: DeepSeek 7 de 20, Codex 4, Opus 2; os três com zero alarme falso (todo controle
   reprovado tinha defeito real, confirmado no código por um juiz só: provisório até o reparo
-  de cada um ter o teste que falha no `main`; o que ninguém conseguir provar vira alarme falso). Revisor: DeepSeek; reserva: Codex; o Opus
-  sai da reserva. DeepSeek fora e Codex fora: PR de código de risco espera, nunca entra com
-  aprovação mais fraca. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
+  de cada um ter o teste que falha no `main`; o que ninguém conseguir provar vira alarme falso). Revisor: DeepSeek; reserva: Codex, depois
+  Opus, na `ordem` de `scripts/revisor.json`, cada um no modelo medido de `modelos` (decisão do dono em 04/12: quem cai
+  passa ao próximo sem travar o fluxo); os três fora, o Chefe revisa interinamente com o agente revisor e publica pelo
+  `veredito`. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
   revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
   (T3) e o fantasma (§6); o revisor é mais uma.
 - **Canário, toda semana.** O Chefe passa ao revisor em uso um diff sorteado entre os defeitos
