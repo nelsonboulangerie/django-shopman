@@ -105,6 +105,13 @@ def _argumentos_do_pytest(partes: list[str]) -> list[str] | None:
     exe = partes[0].rsplit("/", 1)[-1]
     if exe in ("pytest", "py.test"):
         return partes[1:]
+    if exe == "coverage":  # `coverage run [opções] -m pytest`
+        return _argumentos_do_pytest(["python", "-m", *partes])
+    if exe == "uv" and "run" in partes:  # `uv run [opções] pytest|python -m pytest|coverage run ...`
+        resto, i = partes[partes.index("run") + 1 :], 0
+        while i < len(resto) and resto[i].startswith("-"):
+            i += 2 if resto[i] in ("--with", "--python", "-p", "--project", "--directory", "--group", "--extra") else 1
+        return _argumentos_do_pytest(resto[i:])
     if not re.fullmatch(r"python[\d.]*", exe):
         return None
     i, via_coverage = 1, False

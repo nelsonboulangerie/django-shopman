@@ -146,3 +146,18 @@ def test_pytest_sob_coverage_e_preflight_com_opcao_antes_do_nivel():
     pre = {"pid": 2, "segundos": 5, "cmd": "python3 scripts/local_ci.py run --keep-going preflight"}
     assert "preflight local" in v.motivo_pesado(pre)
     assert v.motivo_pesado({**pre, "cmd": "python3 scripts/local_ci.py run --keep-going fast"}) is None
+
+
+def test_pytest_sob_lancador_coverage_e_uv():
+    for cmd in (
+        "coverage run -m pytest -n 8 shopman/shop",
+        "/v/bin/coverage run --source=x -m pytest -nauto x",
+        "python -m coverage run -m pytest -n 8 shopman/shop",
+        "uv run pytest -n 8 shopman/shop",
+        "uv run --with foo python -m pytest -n 8 x",
+    ):
+        assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": cmd}) == "pytest com -n", cmd
+    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "uv run pytest scripts/tests"}) is None
+    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "coverage report -m"}) is None
+    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "uv run grep -n pytest x"}) is None
+    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "uv pip install pytest -n 3"}) is None
