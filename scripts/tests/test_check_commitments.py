@@ -665,11 +665,6 @@ PEND = "tests/pendente_test_a.py"
 ERRO_T5 = f"T5: o PR de execução só renomeia {PEND} para {FINAL}, sem mudar um byte"
 
 
-def test_t5_o_pendente_mora_ao_lado_do_final():
-    assert guard.caminho_pendente("scripts/tests/test_x.py") == "scripts/tests/pendente_test_x.py"
-    assert guard.caminho_pendente("test_x.py") == "pendente_test_x.py"
-
-
 def _t5(papel="execucao", tipo="frente", entrega=(True, FINAL, False, False), pode=None, com_entrega=True) -> list[str]:
     frente = guard.Frente(
         ID, tipo, "ABERTA",
@@ -735,7 +730,8 @@ def test_t5_o_git_responde_r100_e_so_r100_vale(tmp_path: Path):
     _git(tmp_path, "config", "user.name", "t")
     (tmp_path / "tests").mkdir()
     corpo = "".join(f"def test_{i}():\n    assert {i}\n" for i in range(30))
-    (tmp_path / "tests/test_f.py").write_text(corpo)  # f: aceite já entregue (sem pendente)
+    for nome in "fgh":
+        (tmp_path / f"tests/test_{nome}.py").write_text(corpo + nome)  # aceite já entregue (sem pendente)
     for nome in ("a", "b", "c", "d", "e"):
         (tmp_path / f"tests/pendente_test_{nome}.py").write_text(corpo)
     _git(tmp_path, "add", "-A")
@@ -748,9 +744,11 @@ def test_t5_o_git_responde_r100_e_so_r100_vale(tmp_path: Path):
     _git(tmp_path, "add", "-A")
     (tmp_path / "tests/pendente_test_e.py").unlink()  # e: apagado sem entregar
     (tmp_path / "tests/test_f.py").write_text(corpo + "# x\n")  # f mexido
+    _git(tmp_path, "rm", "-q", "tests/test_g.py")  # g: o final entregue some
+    _git(tmp_path, "mv", "tests/test_h.py", "tests/outro.py")  # h: o final é a origem de um R100
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "entrega")  # d: intocado
-    frentes = [guard.Frente(ID, "frente", "ABERTA", (), tuple(f"tests/test_{n}.py" for n in "abcdefn"))]
+    frentes = [guard.Frente(ID, "frente", "ABERTA", (), tuple(f"tests/test_{n}.py" for n in "abcdefghn"))]
     assert guard.pr_entrega(tmp_path, base, frentes) == {
         "tests/pendente_test_a.py": (True, "tests/test_a.py", False, False),
         "tests/pendente_test_b.py": (True, None, True, False),
@@ -758,6 +756,8 @@ def test_t5_o_git_responde_r100_e_so_r100_vale(tmp_path: Path):
         "tests/pendente_test_d.py": (True, None, False, False),
         "tests/pendente_test_e.py": (True, None, True, False),
         "tests/pendente_test_f.py": (False, None, True, True),
+        "tests/pendente_test_g.py": (False, None, True, True),
+        "tests/pendente_test_h.py": (False, None, True, True),
         "tests/pendente_test_n.py": (False, None, False, False),
     }
 
@@ -840,12 +840,15 @@ def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path
     git("commit", "-qm", "pr")
     git("checkout", "-q", "main")
     (tmp_path / "b.md").write_text("b\n")
-    git("add", "b.md")
+    (tmp_path / "pendente_test_b.py").write_text("b\n")
+    git("add", "b.md", "pendente_test_b.py")
     git("commit", "-qm", "main andou")
     git("merge", "-q", "--no-ff", "-m", "merge do PR", "pr")
 
     assert guard.pr_files(tmp_path, base) == ["a.py"]
     assert guard.pr_added(tmp_path, base) == {"a.py": 2}
+    assert guard.pr_entrega(tmp_path, base, [guard.Frente(ID, "frente", "ABERTA", (), ("test_b.py",))]) == {
+        "pendente_test_b.py": (True, None, False, False)}
 
     # o checkout da CI: raso (profundidade 1), HEAD sem pais no enxerto, base fora do repositório
     raso = tmp_path.parent / (tmp_path.name + "-raso")

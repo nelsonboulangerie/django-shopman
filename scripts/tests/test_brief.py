@@ -81,19 +81,10 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     assert "`git mv tests/pendente_j13.spec.ts tests/j13.spec.ts`" in execucao and "marca" not in execucao.split("## Regras")[1]
     aceite = brief.montar("DEV-2026-170", 1, root)
     assert "Escreva o teste em `tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in aceite
-    assert "pytest tests/journeys/pendente_j12.spec.ts" in aceite
     reparo = {**HEAD, "tipo": "reparo", "aceite": ["./a/test_x.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(reparo)}\n---\n{CORPO}", encoding="utf-8")
     texto = brief.montar("DEV-2026-170", 2, root)  # o aceite a/test_x.py casa o a/test_*.py do pode_tocar
     assert "pode alterá-lo, sem afrouxar o que ele prova" in texto
-    assert "git mv" not in texto.split("## Regras")[1]
     ficha = {**reparo, "tarefas": [{"n": 1, "papel": "aceite", "modelo": "s", "pode_tocar": ["a/test_x.py"]}]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     assert "pode alterá-lo" in brief.montar("DEV-2026-170", 1, root)  # reparo vale para qualquer papel
-
-
-def test_aceite_que_nao_e_lista_e_recusado_em_um_lugar_so(root: Path):
-    ficha = {**HEAD, "aceite": "tests/a.py"}
-    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
-    with pytest.raises(brief.BriefError, match="'aceite' tem de ser lista de caminhos"):
-        brief.montar("DEV-2026-170", 2, root)

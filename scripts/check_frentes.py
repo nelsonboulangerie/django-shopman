@@ -71,7 +71,7 @@ def caminho_pendente(final: str) -> str:
 
 def aceite_da_ficha(dado: dict) -> tuple[str, ...]:
     """O `aceite` da ficha, normalizado; ValueError se não é lista de caminhos (um lugar só)."""
-    aceite = dado.get("aceite") or []
+    aceite = dado.get("aceite", [])
     if not isinstance(aceite, list) or not all(isinstance(c, str) for c in aceite):
         raise ValueError("'aceite' tem de ser lista de caminhos")
     return tuple(normalizar_caminho(c) for c in aceite)

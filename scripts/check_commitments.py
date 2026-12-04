@@ -787,7 +787,8 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
 def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
     """Por aceite: o pendente existe na base, para onde o git o renomeou (`-M100%`, `R100`), se o
     par foi mexido por outra coisa, se o final já existe. Chame depois de `pr_files`."""
-    saida = run(["git", "diff", "--name-status", "-M100%", base, "HEAD"], cwd=root, check=True,
+    alvo = _comparar_com(root, base, run)
+    saida = run(["git", "diff", "--name-status", "-M100%", *alvo], cwd=root, check=True,
                 capture_output=True, text=True).stdout
     renomeados, outros = {}, set()
     for linha in saida.splitlines():
@@ -799,11 +800,13 @@ def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run)
     pares = {caminho_pendente(f): f for fr in frentes for f in fr.aceite}
 
     def na_base(caminho: str) -> bool:
-        return run(["git", "cat-file", "-e", f"{base}:{caminho}"], cwd=root, capture_output=True).returncode == 0
+        return run(["git", "cat-file", "-e", f"{alvo[0] if len(alvo) == 2 else base}:{caminho}"],
+                   cwd=root, capture_output=True).returncode == 0
 
-    return {p: (na_base(p), renomeados.get(p),
-                bool({p, f} & outros) or (p in renomeados and renomeados[p] != f) or (f in renomeados.values() and renomeados.get(p) != f),
-                na_base(f))
+    def sujo(p: str, f: str) -> bool:  # o par mexido por algo que não é o R100 p -> f
+        return bool({p, f} & outros) or any({p, f} & {a, b} and (a, b) != (p, f) for a, b in renomeados.items())
+
+    return {p: (na_base(p), renomeados.get(p), sujo(p, f), na_base(f))
             for p, f in pares.items()}
 
 

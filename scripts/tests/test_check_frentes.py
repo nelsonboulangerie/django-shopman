@@ -45,8 +45,9 @@ def test_frente_no_formato_carrega(tmp_path: Path):
 
     _frente(root, "DEV-2026-173", aceite=["./tests/./a.py", "tests//b.py"])
     assert guard.carregar_frentes(root)[0][1].aceite == ("tests/a.py", "tests/b.py")  # um lugar só
-    _frente(root, "DEV-2026-172", aceite="tests/a.py")
-    assert any("'aceite' tem de ser lista" in e for e in guard.carregar_frentes(root)[1])
+    for ruim in ("tests/a.py", "", 0, False, {}, [1]):  # só a chave ausente vale lista vazia
+        _frente(root, "DEV-2026-172", aceite=ruim)
+        assert any("'aceite' tem de ser lista" in e for e in guard.carregar_frentes(root)[1]), ruim
 
 
 def test_frente_fora_do_formato_reprova(tmp_path: Path):
