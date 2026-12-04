@@ -538,12 +538,46 @@ def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_fal
     ]
     for codigo, saida, prova in amostras:
         saidas[PEND] = (codigo, saida)
-        achados, resultado = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+        achados, resultado, _ = revisor.medir_pendentes(copia, [PEND], "base", rodar)
         assert (achados == []) is prova, (codigo, saida)
         assert prova or achados[0]["gravidade"] == "importante" and achados[0]["certeza"] == "CONFIRMADO"
         assert resultado.startswith(f"{PEND}: saída {codigo}")
-    saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: 2\n=== short ===\nFAILED {PEND}::test_x - As...\n1 failed, 2 passed")
-    assert revisor.medir_pendentes(copia, [PEND], "base", rodar)[1] == f"{PEND}: saída 1, 1 falharam, 2 passaram (test_x: AssertionError: 2)"
+
+
+def test_ao_veredito_vai_so_o_nome_da_excecao_e_a_saida_crua_fica_no_meta(pytest_falso, tmp_path):
+    copia, _, saidas, rodar = pytest_falso
+    saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: MARCA-42\n{PEND}:4: AssertionError\n=== short ===\n"
+                       f"FAILED {PEND}::test_x - AssertionError: MARCA-42\n1 failed, 2 passed")
+    medicao = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    assert medicao[1] == f"{PEND}: saída 1, 1 falharam, 2 passaram (test_x: AssertionError)"
+    saidas[PEND] = (0, "MARCA-42 1 passed")  # o achado medido também não leva a saída
+    nao_prova = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    dado = revisor.com_medicao({**EXEMPLO, "achados": []}, nao_prova)
+    assert "MARCA-42" not in json.dumps(revisor.com_medicao(dado, medicao)) and nao_prova[0]
+    revisor.guardar_crua(tmp_path / "v.json", medicao)
+    assert "MARCA-42" in json.loads((tmp_path / "v.meta.json").read_text())["saida_dos_pendentes"][PEND]
+
+
+def test_o_controle_sobe_ao_ancestral_mais_proximo_e_sem_nenhum_e_revisor_fora(tmp_path):
+    for arq in ("a/test_z.py", "a/b/test_y.py", "a/b/c/d/nada.py"):
+        (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / arq).write_text("")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "base")
+    assert revisor.irmao_no_main("a/b/c/d/pendente_test_x.py", "HEAD", tmp_path) == "a/b/test_y.py"
+    assert revisor.irmao_no_main("a/pendente_test_x.py", "HEAD", tmp_path) == "a/test_z.py"
+    with pytest.raises(revisor.Indisponivel, match="até a raiz"):
+        revisor.irmao_no_main("x/pendente_test_x.py", "HEAD", tmp_path)
+
+
+def test_a_medicao_roda_numa_copia_propria_do_head(tmp_path, monkeypatch):
+    vistas = []
+    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo: [PEND])
+    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: vistas.append((root, head)) or f(tmp_path / "nova"))
+    monkeypatch.setattr(revisor, "medir_pendentes", lambda copia, pendentes, base: (vistas.append(copia), [], "", {})[1:])
+    assert revisor.medir_pr(tmp_path / "do_modelo", "Tarefa: 1", "h" * 40, "b") == ([], "", {})
+    assert vistas == [(revisor.ROOT, "h" * 40), tmp_path / "nova"]  # nunca a cópia que o modelo revisa
 
 
 def test_timeout_de_um_nao_impede_os_outros_e_o_de_pacote_casa_pelo_resumo(pytest_falso):
@@ -552,7 +586,7 @@ def test_timeout_de_um_nao_impede_os_outros_e_o_de_pacote_casa_pelo_resumo(pytes
     (copia / pacote).parent.mkdir(parents=True)
     (copia / pacote).write_text("")
     saidas.update({PEND: ("timeout", ""), pacote: (2, coleta(pacote))})
-    achados, resultado = revisor.medir_pendentes(copia, [PEND, pacote, "t/pendente_test_sumiu.py"], "base", rodar)
+    achados, resultado, _ = revisor.medir_pendentes(copia, [PEND, pacote, "t/pendente_test_sumiu.py"], "base", rodar)
     assert [a["arquivo"] for a in achados] == [PEND, "t/pendente_test_sumiu.py"]
     assert "timeout" in achados[0]["cenario"] and f"{pacote}: saída 2" in resultado
 
@@ -595,13 +629,15 @@ def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa(tmp_path, monkeypatch):
     for arq in ("casa/qualquer", "copia/a.txt", "fora.txt"):
         (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / arq).write_text("x\n")
-    (tmp_path / "p.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", None))
+    (tmp_path / "p.sb").write_text(perfil := revisor.perfil_sandbox(tmp_path / "copia", None))
+    assert '(subpath "/opt/homebrew")' not in perfil and '(subpath "/private/var/db")' not in perfil
 
     def sob(comando: str) -> int:
-        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando], capture_output=True).returncode
+        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando], cwd=tmp_path / "copia", capture_output=True).returncode
 
     assert sob(f"cat {tmp_path}/copia/a.txt") == 0 and sob(f"cat {tmp_path}/casa/qualquer") != 0
-    assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 1") == 0
+    assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 'import sqlite3, ssl'") == 0
+    assert sob("ls /opt/homebrew/etc /opt/homebrew/var") != 0
     assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
     assert sob("cat /etc/hosts") != 0 and sob('touch "$(/usr/bin/getconf DARWIN_USER_CACHE_DIR)pendente"') != 0
 
@@ -610,7 +646,7 @@ def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeyp
     base, spec, vistas, arvore = rodada
     ordem = []
     medido = ([{"arquivo": PEND, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "passa"}],
-              f"{PEND}: saída 0")
+              f"{PEND}: saída 0", {PEND: "cru"})
     monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_: ordem.append("medir") or medido)
     chamar = revisor.chamar_revisor
     monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
@@ -625,7 +661,7 @@ def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeyp
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 2
     assert revisor.cmd_rodar(_args(None, sem_publicar=True)) == 2  # sem --spec e sem frente no corpo: revisor fora
     medidos = [{**EXEMPLO["achados"][0], "arquivo": PEND}] * 3  # o teto vale com os medidos na frente
-    dado = revisor.com_medicao({**EXEMPLO, "achados": EXEMPLO["achados"] * 15}, (medidos, "x"))
+    dado = revisor.com_medicao({**EXEMPLO, "achados": EXEMPLO["achados"] * 15}, (medidos, "x", {}))
     assert len(dado["achados"]) == 15 and dado["achados"][:3] == medidos and revisor.validar(dado) == []
 
 
@@ -643,7 +679,7 @@ def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, 
         return ""
 
     monkeypatch.setattr(revisor, "no_repositorio", lambda *a: None)
-    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: ([{**EXEMPLO["achados"][0], "arquivo": PEND}], "medido"))
+    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: ([{**EXEMPLO["achados"][0], "arquivo": PEND}], "medido", {}))
     assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 0
     assert PEND in publicado[0][-1] and "state=failure" in publicado[1]
     monkeypatch.setattr(revisor, "na_copia", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("controle")))

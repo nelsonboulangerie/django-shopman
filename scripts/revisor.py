@@ -70,7 +70,7 @@ HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",  # histórico e cr
              ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
 LIMITE_PENDENTE = 600  # por rodada de pytest do aceite pendente
-LEITURA_DO_PYTHON = ("/bin", "/usr", "/System", "/dev", "/private/etc/apache2", "/private/var/db", "/opt/homebrew")  # medido em 04/12/2026
+SISTEMA = ("/bin", "/usr", "/System", "/dev", "/private/etc/apache2", "/private/var/db/timezone")  # medido em 04/12/2026
 LINHAS_DO_ERRO = 12  # do fim do stderr: o motivo de um CLI que cai vem depois dos avisos
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
@@ -276,9 +276,22 @@ def perfil_sandbox(copia: Path, estado: str | None, root: Path = ROOT) -> str:
         f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
         *([] if estado else [  # o pendente lê dado só na cópia, na .venv e no Python; `file-read-data` vence `file-read*`
             '(deny file-read-data (subpath "/"))', *(f"(allow file-read-data (literal {_sbpl(p)}))" for p in copia.resolve().parents),
-            "(allow file-read-data " + " ".join(f"(subpath {_sbpl(p)})" for p in (*LEITURA_DO_PYTHON, pastas[0] / ".venv")) + ")",
+            "(allow file-read-data " + " ".join(f"(subpath {_sbpl(p)})" for p in (*SISTEMA, *leitura_do_python(
+                pastas[0] / ".venv/bin/python"), pastas[0] / ".venv")) + ")",
             r'(deny file-read-data (regex #"/\.env[^/]*(/|$)"))', f"(allow file-read-data (subpath {_sbpl(copia.resolve())}))"]),
     ]) + "\n"
+
+
+def leitura_do_python(python: Path) -> list[Path]:
+    """Fora do sistema, o que o interpretador lê: o prefixo real (`realpath(sys.base_prefix)`) e a pasta de
+    cada biblioteca que ele e os módulos dele carregam (`otool -L`); nunca o `/opt/homebrew` inteiro."""
+    base = run([str(python), "-c", "import os, sys; print(os.path.realpath(sys.base_prefix))"], env={}).stdout.strip()
+    if not base:
+        raise Indisponivel(f"{python} não diz o próprio prefixo")
+    binarios = [str(p) for p in (Path(base) / "Python", *Path(base).glob("lib/python*/lib-dynload/*.so")) if p.exists()]
+    libs = {linha.split()[0] for linha in run(["otool", "-L", *binarios]).stdout.splitlines() if linha.startswith("\t/")}
+    reais = {Path(os.path.realpath(lib)) for lib in libs if not lib.startswith(("/usr/lib/", "/System/")) and Path(lib).exists()}
+    return [Path(base), *sorted({lib.parents[1] for lib in reais if not lib.is_relative_to(base)})]
 
 
 def chave_deepseek() -> str | None:
@@ -398,13 +411,15 @@ def pythonpath_da_copia(copia: Path, root: Path = ROOT) -> str:
 
 
 def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
-    """O controle do ambiente: o primeiro `test_*.py` do diretório do pendente na base do PR."""
-    pasta = pendente.rpartition("/")[0]
-    nomes = run(["git", "ls-tree", "--name-only", base, f"{pasta}/" if pasta else "."], cwd=root).stdout.splitlines()
-    irmaos = sorted(n for n in nomes if re.fullmatch(r"test_[^/]*\.py", n.rpartition("/")[2]))
-    if not irmaos:
-        raise Indisponivel(f"sem test_*.py no main ao lado de {pendente} para a rodada de controle")
-    return irmaos[0]
+    """O controle do ambiente: o primeiro `test_*.py` no main do diretório do pendente ou, sem nenhum
+    ali, do ancestral mais próximo que tenha um."""
+    partes = pendente.split("/")[:-1]
+    for i in range(len(partes), -1, -1):
+        pasta = "/".join(partes[:i])
+        nomes = run(["git", "ls-tree", "--name-only", base, f"{pasta}/" if pasta else "."], cwd=root).stdout.splitlines()
+        if irmaos := sorted(n for n in nomes if re.fullmatch(r"test_[^/]*\.py", n.rpartition("/")[2])):
+            return irmaos[0]
+    raise Indisponivel(f"sem test_*.py no main de {pendente} até a raiz para a rodada de controle")
 
 
 def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str | None:
@@ -426,7 +441,8 @@ def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str |
 def resumo_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> str:
     conta = {k: int(n) for n, k in re.findall(r"(\d+) (failed|passed)", proc.stdout.strip().rsplit("\n", 1)[-1])}
     falhas = re.findall(r"^_{3,} (\S+) _{3,}$(.*?)(?=^_{3,} |^={3,} |\Z)", proc.stdout, re.MULTILINE | re.DOTALL)
-    excecoes = [f"{nome}: {m.group(1)[:200]}" for nome, corpo in falhas if (m := re.search(r"^E +(.+)$", corpo, re.MULTILINE))]
+    excecoes = [f"{nome}: {nomes[-1]}" for nome, corpo in falhas  # só o nome: a mensagem pode trazer o que o teste leu
+                if (nomes := re.findall(r"^\S+:\d+: ([A-Za-z_][\w.]*)$", corpo, re.MULTILINE))]
     return (f"{pendente}: saída {proc.returncode}, {conta.get('failed', 0)} falharam, {conta.get('passed', 0)} passaram"
             + (f" ({' | '.join(excecoes)})" if excecoes else ""))
 
@@ -436,7 +452,7 @@ def achado_medido(pendente: str, motivo: str) -> dict:
             "cenario": f"medido pelo revisor.py: o aceite pendente não prova que falha antes da implementação ({motivo})"}
 
 
-def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str]:
+def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
     """Roda cada pendente (código do PR) sob o sandbox, no ambiente mínimo, com o Python da `.venv` da raiz;
     antes, o controle (`--collect-only` de um irmão no main): ambiente quebrado é revisor fora, nunca REPROVA."""
     python = checkouts()[0] / ".venv" / "bin" / "python"
@@ -454,7 +470,7 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
         except OSError as exc:
             raise Indisponivel(f"pytest sob o sandbox não rodou: {exc}") from exc
 
-    achados, resultados, controlados = [], [], set()
+    achados, resultados, controlados, crua = [], [], set(), {}
     for pendente in pendentes:
         if not (copia / pendente).is_file():
             achados.append(achado_medido(pendente, "o arquivo não existe no head"))
@@ -476,21 +492,29 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
             resultados.append(f"{pendente}: timeout")
             continue
         resultados.append(resumo_do_pendente(pendente, proc))
+        crua[pendente] = proc.stdout + proc.stderr  # só no .meta.json local
         if motivo := prova_do_pendente(pendente, proc):
-            achados.append(achado_medido(pendente, f"{motivo}: {(proc.stdout + proc.stderr).strip()[-400:]}"))
-    return achados, "; ".join(resultados)
+            achados.append(achado_medido(pendente, motivo))
+    return achados, "; ".join(resultados), crua
 
 
-def medir_pr(copia: Path, corpo: str, head: str, base: str) -> tuple[list[dict], str] | None:
+def medir_pr(copia: Path, corpo: str, head: str, base: str) -> tuple[list[dict], str, dict] | None:
     """A medição do PR de aceite (None nos demais), antes do modelo, numa cópia própria: o código do PR
     não mexe na árvore que o modelo revisa."""
     pendentes = pendentes_do_pr(copia, corpo)
     return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
 
 
-def com_medicao(dado: dict, medicao: tuple[list[dict], str]) -> dict:
+def guardar_crua(arquivo: Path, medicao: tuple[list[dict], str, dict]) -> None:
+    """A saída crua do pytest do pendente fica só no `.meta.json` local, ao lado do veredito, que nunca a leva."""
+    meta = arquivo.with_suffix(".meta.json")
+    dado = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+    meta.write_text(json.dumps({**dado, "saida_dos_pendentes": medicao[2]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict]) -> dict:
     """Os achados medidos primeiro, no teto do esquema; achado importante confirmado reprova."""
-    achados, resultado = medicao
+    achados, resultado, _ = medicao
     teto = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["achados"]["maxItems"]
     todos = (achados + dado["achados"])[:teto]
     grave = any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in todos)
@@ -560,6 +584,8 @@ def cmd_rodar(args) -> int:
         meta = {"pr": args.pr, "revisor": medidas["revisor"], "segundos": round(time.monotonic() - inicio, 1),
                 "custo": medidas["custo"], **({"medicao": {"achados": medicao[0], "resultado": medicao[1]}} if medicao else {})}
         arquivo.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    if medicao:
+        guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
     if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), medir=False)):
         return falha
@@ -589,7 +615,9 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
             medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"]))
-            dado = com_medicao(dado, medicao) if medicao else dado
+            if medicao:
+                guardar_crua(Path(args.arquivo), medicao)
+                dado = com_medicao(dado, medicao)
         except Indisponivel as exc:
             print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
             return 2
