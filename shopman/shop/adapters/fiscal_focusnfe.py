@@ -13,6 +13,7 @@ import logging
 import re
 from base64 import b64encode
 from decimal import ROUND_HALF_UP, Decimal
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -920,7 +921,9 @@ def _with_authorization_date(result: FiscalDocumentResult, config: dict) -> Fisc
             timeout=int(config.get("timeout") or 30),
         ) as response:
             xml = response.read().decode("utf-8", errors="replace")
-    except (HTTPError, URLError, TimeoutError, ValueError):
+    # A queda no meio da resposta (reset, ``RemoteDisconnected``, ``IncompleteRead``) não vira
+    # ``URLError``: a família de transporte é ``OSError`` (já cobre HTTP/URL/timeout) e ``HTTPException``.
+    except (OSError, HTTPException, ValueError):
         logger.warning("focus_nfe_authorization_date_unreadable xml_url=%s", result.xml_url, exc_info=True)
         return result
     match = _DH_RECBTO.search(xml)
