@@ -15,6 +15,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 import revisor  # noqa: E402
+import test_constituicao_no_revisor as aceite_172  # noqa: E402
 
 ARVORE = "a" * 40
 EXEMPLO = {  # o exemplo da §3.5
@@ -845,3 +846,19 @@ def test_o_revisor_sobe_no_checkout_parcial_da_guarda_da_fila(tmp_path):
             shutil.copy(origem, tmp_path / caminho)
     proc = subprocess.run([sys.executable, "scripts/revisor.py", "--help"], cwd=tmp_path, capture_output=True, text=True)
     assert proc.returncode == 0 and "ModuleNotFoundError" not in proc.stderr, proc.stderr
+
+
+# os três revisores falsos do aceite da DEV-2026-172, sob outro nome (`rodada` já é fixture deste arquivo)
+rodada_falsa = pytest.fixture(name="rodada_falsa")(aceite_172.rodada._get_wrapped_function())
+
+
+def test_o_modelo_gravado_e_o_que_o_dsh_recebeu_mesmo_que_a_configuracao_mude(rodada_falsa, monkeypatch):
+    """Achado da rodada do #4084: uma fonte só para o fato. A configuração devolve outro modelo a cada leitura;
+    o veredito grava o que foi ao `--patch` do `dsh`, não o de uma leitura anterior."""
+    leituras = iter(f"modelo-{i}" for i in range(50))
+    monkeypatch.setattr(revisor, "configuracao", lambda: {
+        "ordem": ["deepseek", "codex", "opus"],
+        "modelos": {"deepseek": next(leituras), "codex": "c", "opus": "o"}})
+    assert aceite_172._rodar(rodada_falsa, "spec") == 0
+    enviado = aceite_172._modelo_passado_ao_dsh(rodada_falsa)
+    assert aceite_172._veredito_gravado(rodada_falsa).get("modelo") == enviado

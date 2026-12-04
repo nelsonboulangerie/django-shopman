@@ -362,6 +362,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
     esquema_na_copia.write_text(json.dumps(estrito, ensure_ascii=False, indent=2) + "\n" if revisor == "codex" else esquema,
                                 encoding="utf-8")
     modelo = configuracao().get("modelos", {}).get(revisor)  # o modelo medido no teste da §8, nunca o padrão do CLI
+    if medidas is not None:
+        medidas["modelo"] = modelo  # o que vai ao CLI é o que o veredito grava: uma fonte só
     fixar = {"deepseek": "--patch", "codex": "-m", "opus": "--model"}[revisor]
     fixado = [fixar, str(patch_do_dsh(copia, modelo)) if revisor == "deepseek" else modelo] if modelo else []
     # O macOS não aninha Seatbelt (`sandbox_apply: Operation not permitted`): quem confina é o nosso perfil.
@@ -633,8 +635,8 @@ def cmd_rodar(args) -> int:
         dado = com_medicao(dado, medicao)
     # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
     dado = {k: v for k, v in dado.items() if k != "modelo"}  # o modelo que escreveu não vale: só o da configuração
-    if medidas["revisor"] == "deepseek" and (modelo := config.get("modelos", {}).get("deepseek")):
-        dado["modelo"] = modelo  # depois da validação, só para quem respondeu pelo `dsh`
+    if medidas["revisor"] == "deepseek" and medidas.get("modelo"):
+        dado["modelo"] = medidas["modelo"]  # depois da validação, só para quem respondeu pelo `dsh`
     dado = {**dado, "revisor": medidas["revisor"] + (f" (caídos: {', '.join(caidos)})" if caidos else "")}
     if cego:  # a marca vai no próprio JSON: copiar só o arquivo não libera a publicação
         dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}
