@@ -172,3 +172,8 @@ def test_deteccao_por_presenca_das_formas_dos_reprovas_anteriores():
                 "python3 scripts/local_ci.py run --base origin/main --keep-going full"):
         assert "preflight local" in v.motivo_pesado({"pid": 2, "segundos": 5, "cmd": cmd}), cmd
     assert v.motivo_pesado({"pid": 2, "segundos": 5, "cmd": "python3 scripts/local_ci.py run --base origin/main fast"}) is None
+
+
+def test_opcao_desconhecida_ainda_sai_zero(capsys):
+    assert v.main(["--invalido"]) == 0
+    assert "== Máquina" in capsys.readouterr().out

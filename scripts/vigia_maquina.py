@@ -223,7 +223,7 @@ def notificar(alertas: list[str]) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--notificar", action="store_true", help="com alerta, notificação do macOS")
-    args = ap.parse_args(argv)
+    args, _ = ap.parse_known_args(argv)  # opção desconhecida não derruba o make estado
     try:
         linhas, alertas = relatorio(Path(__file__).resolve().parents[1])
         print("\n".join(linhas))
