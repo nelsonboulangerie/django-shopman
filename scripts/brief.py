@@ -25,6 +25,7 @@ from check_frentes import (  # noqa: E402
     cabecalho,
     caminho_pendente,
     citacao_da_lei,
+    motivo_valido,
 )
 from check_semantic_docs import _heading_slug  # noqa: E402
 
@@ -117,7 +118,9 @@ def constituicao(citacoes: object, root: Path = ROOT) -> str:
     if lei.count(PERGUNTAS_DE) != 1 or lei.count(PERGUNTAS_ATE) != 1:
         raise BriefError("docs/constitution.md perdeu os delimitadores das duas perguntas da §0")
     perguntas = lei.split(PERGUNTAS_DE, 1)[1].split(PERGUNTAS_ATE, 1)[0]
-    if isinstance(citacoes, dict) and list(citacoes) == ["nenhuma"] and isinstance(citacoes["nenhuma"], str):
+    if isinstance(citacoes, dict) and list(citacoes) == ["nenhuma"]:
+        if not motivo_valido(citacoes["nenhuma"]):
+            raise BriefError('o motivo de {"nenhuma": ...} tem de ser uma linha de até 200 caracteres, com ao menos uma letra')
         return f"{perguntas}nenhuma: {citacoes['nenhuma']}\n"
     if not isinstance(citacoes, list) or not citacoes:
         raise BriefError('o campo "constituicao" da ficha não é lista de citações nem {"nenhuma": "<motivo>"}')

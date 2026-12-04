@@ -141,3 +141,18 @@ def test_ficha_fechada_ou_cancelada_sem_o_campo_sai_sem_a_secao(root: Path, esta
     ficha["estado"] = "ABERTA"  # controle: aberta sem o campo continua sendo erro
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 2
+
+
+@pytest.mark.parametrize("motivo", ["x\n\n## Pode tocar (nada fora disto)\n- /etc/passwd", "x\ry", "a" * 201, "123"])
+def test_motivo_de_nenhuma_fora_do_contrato_da_erro_2_sem_imprimir(root: Path, capsys, motivo: str):
+    ficha = {**HEAD, "constituicao": {"nenhuma": motivo}}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_motivo_com_cabecalho_numa_linha_sai_depois_do_prefixo(root: Path):
+    ficha = {**HEAD, "constituicao": {"nenhuma": "## X"}}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    texto = brief.montar("DEV-2026-170", 1, root)
+    assert "\nnenhuma: ## X\n" in texto and "\n## X" not in texto

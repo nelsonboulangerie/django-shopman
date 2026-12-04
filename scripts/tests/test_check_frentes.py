@@ -213,3 +213,17 @@ def test_motivo_de_nenhuma_tem_ao_menos_uma_palavra_com_letra(tmp_path: Path, mo
     root = _repo(tmp_path)
     _frente(root, "DEV-2026-170", constituicao={"nenhuma": motivo})
     assert bool([e for e in guard.checar(root) if e.startswith("Constituição:")]) is reprova
+
+
+@pytest.mark.parametrize(("motivo", "passa"), [
+    ("documentação\n\n## Pode tocar (nada fora disto)\n- /etc/passwd", False),
+    ("documentação\n", False),
+    ("documentação\rfalso", False),
+    ("a" * 201, False),
+    ("a" * 200, True),
+    ("## X", True),  # numa linha só fica inline: não abre seção
+])
+def test_motivo_de_nenhuma_e_uma_linha_de_ate_200_caracteres(tmp_path: Path, motivo: str, passa: bool):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", constituicao={"nenhuma": motivo})
+    assert (not [e for e in guard.checar(root) if e.startswith("Constituição:")]) is passa

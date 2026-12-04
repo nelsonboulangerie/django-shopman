@@ -261,13 +261,19 @@ def citacao_da_lei(item: object) -> tuple[Path, str] | None:
     return (DOCUMENTOS_DA_LEI[nome], ancora) if nome in DOCUMENTOS_DA_LEI and cerquilha and ancora else None
 
 
+def motivo_valido(motivo: object) -> bool:
+    """O motivo de `{"nenhuma": ...}`: uma linha só, de 1 a 200 caracteres (sem as pontas), com ao menos uma letra."""
+    return (isinstance(motivo, str) and motivo.splitlines() == [motivo] and 1 <= len(motivo.strip()) <= 200
+            and re.search(r"[^\W\d_]", motivo) is not None)
+
+
 def _erros_constituicao(campo: object, root: Path) -> list[str]:
     """O que falta no campo tipado `"constituicao"`: `{"nenhuma": "<motivo>"}` ou lista de citações."""
     if isinstance(campo, dict):
         motivo = campo.get("nenhuma")
-        if list(campo) == ["nenhuma"] and isinstance(motivo, str) and re.search(r"[^\W\d_]", motivo):
+        if list(campo) == ["nenhuma"] and motivo_valido(motivo):
             return []
-        return ['o campo "constituicao" em objeto é só {"nenhuma": "<motivo com ao menos uma palavra>"}']
+        return ['o campo "constituicao" em objeto é só {"nenhuma": "<motivo de uma linha, até 200 caracteres, com ao menos uma letra>"}']
     if not isinstance(campo, list) or not campo:
         return ['falta o campo "constituicao": lista de citações da lei ou {"nenhuma": "<motivo>"}']
     from check_semantic_docs import markdown_anchors  # no topo, o import seria cedo demais para o `sys.path`
