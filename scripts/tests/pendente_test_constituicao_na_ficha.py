@@ -156,3 +156,34 @@ def test_ficha_pronta_antiga_passa_sem_a_secao_e_a_nova_reprova(tmp_path: Path):
 
 def test_secao_constituicao_vazia_reprova(tmp_path: Path):
     assert _erros_de_constituicao(_repo(tmp_path, ""))
+
+
+def test_prosa_sem_link_e_sem_nenhuma_reprova(tmp_path: Path):
+    assert _erros_de_constituicao(_repo(tmp_path, "Toca a Constituição: ela importa muito."))
+
+
+def test_link_sem_ancora_reprova(tmp_path: Path):
+    assert _erros_de_constituicao(_repo(tmp_path, "Toca [Constituição](../constitution.md)."))
+
+
+def _secao_zero(constituicao: str) -> str:
+    """O bloco `## 0. Princípios do produto` inteiro, até o próximo `## `."""
+    m = re.search(r"^## 0\. .*?(?=^## |\Z)", constituicao, re.MULTILINE | re.DOTALL)
+    assert m
+    return m.group(0).rstrip()
+
+
+def test_brief_com_link_de_secao_traz_o_bloco_inteiro_do_documento(tmp_path: Path):
+    link = "[Princípios do produto](../constitution.md#0-princípios-do-produto)"
+    texto = brief.montar("DEV-2026-190", 1, _repo(tmp_path, f"Toca {link}."))
+    bloco = _secao_zero((ROOT / CONSTITUICAO).read_text(encoding="utf-8"))
+    # o bloco traz o próprio `## 0.`, que `brief.secoes` cortaria: confere no texto do brief inteiro
+    assert bloco in texto and texto.index("## Constituição") < texto.index(bloco)
+
+
+def test_brief_com_link_de_secao_com_subsecoes_vai_ate_o_proximo_cabecalho_do_mesmo_nivel(tmp_path: Path):
+    link = "[Cláusulas pétreas](../constitution.md#2-cláusulas-pétreas)"
+    texto = brief.montar("DEV-2026-190", 1, _repo(tmp_path, f"Toca {link}."))
+    doc = (ROOT / CONSTITUICAO).read_text(encoding="utf-8")
+    bloco = re.search(r"^## 2\..*?(?=^## |\Z)", doc, re.MULTILINE | re.DOTALL).group(0).rstrip()
+    assert "### C11." in bloco and bloco in texto  # as subseções C1 a C11 vêm junto, até o `## 3.`
