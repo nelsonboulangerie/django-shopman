@@ -16,7 +16,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commitments import aceite_alteravel, aceites_da_tarefa, matches_scope  # noqa: E402
-from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
+from check_frentes import (  # noqa: E402
+    FRENTES_DIR,
+    ROOT,
+    Frente,
+    aceite_da_ficha,
+    cabecalho,
+    caminho_pendente,
+    citacao_da_lei,
+)
+from check_semantic_docs import _heading_slug  # noqa: E402
 
 TETO_PADRAO = 600
 BLOCO_FIXO = (
@@ -80,6 +89,48 @@ def secoes(texto: str) -> dict[str, str]:
     }
 
 
+CABECALHO_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+PERGUNTAS_DE = "Toda mudança responde, antes de qualquer outra pergunta:"
+PERGUNTAS_ATE = "As invariantes verificáveis"
+
+
+def _bloco_da_ancora(texto: str, ancora: str) -> str | None:
+    """Do cabeçalho que a âncora abre até o próximo de mesmo nível ou acima (as âncoras como `markdown_anchors`)."""
+    linhas, vistos, inicio, nivel = texto.splitlines(keepends=True), {}, None, 0
+    for i, linha in enumerate(linhas):
+        achado = CABECALHO_RE.match(linha)
+        if not achado:
+            continue
+        if inicio is not None and len(achado.group(1)) <= nivel:
+            return "".join(linhas[inicio:i])
+        base = _heading_slug(achado.group(2))
+        vistos[base] = vistos.get(base, 0) + 1
+        if inicio is None and (base if vistos[base] == 1 else f"{base}-{vistos[base] - 1}") == ancora:
+            inicio, nivel = i, len(achado.group(1))
+    return "".join(linhas[inicio:]) if inicio is not None else None
+
+
+def constituicao(citacoes: object, root: Path = ROOT) -> str:
+    """O corpo da seção `## Constituição` do brief: as duas perguntas da §0 e o texto exato do que a ficha cita."""
+    lei = (root / "docs/constitution.md").read_text(encoding="utf-8")
+    if lei.count(PERGUNTAS_DE) != 1 or lei.count(PERGUNTAS_ATE) != 1:
+        raise BriefError("docs/constitution.md perdeu os delimitadores das duas perguntas da §0")
+    perguntas = lei.split(PERGUNTAS_DE, 1)[1].split(PERGUNTAS_ATE, 1)[0]
+    if isinstance(citacoes, dict) and list(citacoes) == ["nenhuma"] and isinstance(citacoes["nenhuma"], str):
+        return f"{perguntas}nenhuma: {citacoes['nenhuma']}\n"
+    if not isinstance(citacoes, list) or not citacoes:
+        raise BriefError('o campo "constituicao" da ficha não é lista de citações nem {"nenhuma": "<motivo>"}')
+    blocos = []
+    for item in citacoes:
+        alvo = citacao_da_lei(item)
+        arquivo = root / alvo[0] if alvo else None
+        bloco = _bloco_da_ancora(arquivo.read_text(encoding="utf-8"), alvo[1]) if arquivo and arquivo.is_file() else None
+        if bloco is None:
+            raise BriefError(f"a citação {item!r} da Constituição não abre nenhum cabeçalho")
+        blocos.append(bloco)
+    return perguntas + "".join(blocos)
+
+
 def notas_da_tarefa(notas: str, n: int) -> str:
     """O bloco que começa em `### Tarefa <n>` e vai até o próximo `###` ou o fim."""
     achadas = list(re.finditer(r"^### (.*)$", notas, re.MULTILINE))
@@ -116,6 +167,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",
         f"## Pronto é\n{corpo['Pronto é']}",
+        f"## Constituição\n{constituicao(dado.get('constituicao'), root)}",
         f"## Notas da tarefa {n}\n{notas}",
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
         f"## Teto de linhas adicionadas\n{tarefa.get('teto_linhas', TETO_PADRAO)}",

@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
 from scripts import brief
 
-SPEC = Path(__file__).resolve().parents[2] / "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md"
+REPO = Path(__file__).resolve().parents[2]
+SPEC = REPO / "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md"
 HEAD = {
     "id": "DEV-2026-170", "tipo": "frente", "estado": "ABERTA",
+    "constituicao": ["constitution.md#0-princípios-do-produto"],
     "aceite": ["tests/journeys/j12.spec.ts", "tests/j13.spec.ts"],
     "tarefas": [
         {"n": 1, "papel": "aceite", "modelo": "sonnet", "pode_tocar": ["tests/**"]},
@@ -44,12 +47,15 @@ def root(tmp_path: Path) -> Path:
     pasta = tmp_path / "docs/frentes"
     pasta.mkdir(parents=True)
     (pasta / "DEV-2026-170.md").write_text(f"---\n{json.dumps(HEAD, indent=2)}\n---\n{CORPO}", encoding="utf-8")
+    for doc in ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md"):  # a lei que o brief copia
+        (tmp_path / doc).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / doc, tmp_path / doc)
     return tmp_path
 
 
 def test_brief_sai_inteiro_e_na_ordem(root: Path):
     texto = brief.montar("DEV-2026-170", 2, root)
-    marcas = ["Cliente aplica o cupom.", "Teste verde.", "Nota dois.\nSegunda linha.", "- a/b.py",
+    marcas = ["Cliente aplica o cupom.", "Teste verde.", "## Constituição\n", "Nota dois.\nSegunda linha.", "- a/b.py",
               "- a/test_*.py", "400", "- tests/journeys/j12.spec.ts", "- tests/j13.spec.ts",
               "Você implementa só esta tarefa.", "`BLOQUEADO: <motivo", "`ACHADO: ...`", "`make check-fast`",
               "Conjunto mínimo do Nuxt UI"]

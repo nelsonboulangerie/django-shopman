@@ -17,7 +17,7 @@ def _frente(root: Path, ident: str, tipo: str = "frente", estado: str = "ABERTA"
     (root / guard.LEDGER_DIR).mkdir(parents=True, exist_ok=True)
     (root / guard.LEDGER_DIR / f"{ident}.json").write_text("{}", encoding="utf-8")
     head = {
-        "id": ident, "tipo": tipo, "estado": estado,
+        "id": ident, "tipo": tipo, "estado": estado, "constituicao": {"nenhuma": "fixture do guarda"},
         "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a.py"]}],
         **extra,
     }

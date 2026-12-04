@@ -43,6 +43,10 @@ TETO_CLAUDE_MD = 235  # linhas do CLAUDE.md quando a T8 nasceu (03/12/2026); só
 # Arquivo encerrado em 03/12/2026: o registro vivo passou a ser a frente e o ledger. A
 # contagem de arquivos (fora o README.md do topo) fica congelada; apagar pode, somar não.
 ARQUIVO_ENCERRADO = {Path("docs/coordination/ROUNDS"): 160, Path("docs/coordination/ORDERS"): 5}
+# A lei que a ficha pode citar no campo `"constituicao"` (DEV-2026-172): nome na citação -> arquivo.
+DOCUMENTOS_DA_LEI = {"constitution.md": Path("docs/constitution.md"),
+                     "principios-omotenashi-kaizen.md": Path("docs/reference/principios-omotenashi-kaizen.md")}
+ESTADOS_SEM_CONSTITUICAO = ("FECHADA", "CANCELADA")
 ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -251,11 +255,54 @@ def checar_entrega(frentes: list[Frente], root: Path = ROOT) -> list[str]:
     return erros
 
 
+def citacao_da_lei(item: object) -> tuple[Path, str] | None:
+    """`constitution.md#<âncora>` (ou a dos princípios) vira (arquivo, âncora); outra coisa, ``None``."""
+    nome, cerquilha, ancora = item.partition("#") if isinstance(item, str) else ("", "", "")
+    return (DOCUMENTOS_DA_LEI[nome], ancora) if nome in DOCUMENTOS_DA_LEI and cerquilha and ancora else None
+
+
+def _erros_constituicao(campo: object, root: Path) -> list[str]:
+    """O que falta no campo tipado `"constituicao"`: `{"nenhuma": "<motivo>"}` ou lista de citações."""
+    if isinstance(campo, dict):
+        motivo = campo.get("nenhuma")
+        if list(campo) == ["nenhuma"] and isinstance(motivo, str) and re.search(r"\w", motivo):
+            return []
+        return ['o campo "constituicao" em objeto é só {"nenhuma": "<motivo com ao menos uma palavra>"}']
+    if not isinstance(campo, list) or not campo:
+        return ['falta o campo "constituicao": lista de citações da lei ou {"nenhuma": "<motivo>"}']
+    from check_semantic_docs import markdown_anchors  # no topo, o import seria cedo demais para o `sys.path`
+
+    erros: list[str] = []
+    for i, item in enumerate(campo):
+        alvo = citacao_da_lei(item)
+        if alvo is None:
+            erros.append(f"a citação {item!r} não é constitution.md#<âncora> nem principios-omotenashi-kaizen.md#<âncora>")
+        elif not (root / alvo[0]).is_file() or alvo[1] not in markdown_anchors(root / alvo[0]):
+            erros.append(f"a citação {item} aponta âncora que não existe em {alvo[0]}")
+        elif item in campo[:i]:
+            erros.append(f"a citação {item} está repetida")
+    return erros
+
+
+def checar_constituicao(root: Path = ROOT) -> list[str]:
+    """DEV-2026-172: toda ficha que não está FECHADA nem CANCELADA cita a lei em campo tipado, nunca na prosa."""
+    pasta = root / FRENTES_DIR
+    erros: list[str] = []
+    for path in sorted(pasta.glob("DEV-*.md")) if pasta.is_dir() else []:
+        try:
+            dado = cabecalho(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # a ficha ilegível já reprova em `carregar_frentes`
+        if dado.get("estado") not in ESTADOS_SEM_CONSTITUICAO:
+            erros += [f"Constituição: {FRENTES_DIR}/{path.name}: {e}" for e in _erros_constituicao(dado.get("constituicao"), root)]
+    return erros
+
+
 def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
     if so_estado:
         return checar_chefe(root)
     frentes, erros = carregar_frentes(root)
-    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
+    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_constituicao(root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
 
 
 def prs_abertos(run=subprocess.run) -> list[str]:
