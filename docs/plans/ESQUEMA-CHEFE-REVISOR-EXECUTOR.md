@@ -145,19 +145,24 @@ notas da tarefa, o `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Sub
 "Regras comuns" de `COORDENACAO-GO-LIVE.md` §2.
 
 > Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite
-> não se altera: você só remove a marca de "falha esperada". Travou, faltou informação ou a
+> não se altera: entregar é só renomear o aceite pendente para o nome final. Travou, faltou informação ou a
 > spec parece errada: pare e devolva `BLOQUEADO: <motivo em uma frase>`. Não improvise, não
 > amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`).
 > Termine com: o que mudou, a saída do `make check-fast`, o número do PR.
 
 ### 3.4 Aceite antes do código
 
-1. A tarefa de `papel: aceite` escreve o teste da jornada e o mergeia marcado como falha
-   esperada **estrita** (`pytest.mark.xfail(strict=True, reason="DEV-2026-170")` ou
-   `test.fail()` no Playwright). Estrita significa: se passar sem querer, reprova.
+1. A tarefa de `papel: aceite` escreve o teste da jornada com o nome `pendente_<nome final>`
+   (a ficha lista o nome final), sem marca nenhuma, e o mergeia. A suíte normal não o coleta. No
+   PR de aceite, o `revisor.py` roda o pendente pelo caminho explícito e exige que falhe (saída 1
+   ou 2 do pytest); passar sem implementação (0) ou não coletar nada (5) é achado `importante`.
 2. Quem escreve o aceite não é quem executa a tarefa de `execucao`.
-3. O PR de execução remove a marca. É a única mudança que ele pode fazer no arquivo de
-   aceite (T5).
+3. O PR de execução entrega o aceite com `git mv <pendente> <final>`, sem mudar um byte: a T5
+   pergunta ao git (`--name-status -M100%` tem de dar `R100` desse par). O arquivo de aceite é
+   congelado; a trava não lê o código do teste. Isso substitui a marca `xfail` estrita (Arquiteto,
+   04/12, depois de oito rodadas de revisão em que cada leitura do código abria uma fuga nova). O
+   que se perde: a falha estrita por teste, e o pendente não roda na suíte até a entrega. Vitest e
+   Playwright entram pelo mesmo princípio quando a primeira frente tiver aceite em TS.
 4. O aceite afirma sobre código de erro, campo estruturado ou prefixo fixado na ficha, nunca
    sobre a redação livre de uma mensagem. Se o aceite precisa ler uma mensagem, a ficha fixa o
    contrato dela antes (caso DEV-2026-172: todo erro do guarda começa com `Constituição:`).
@@ -252,7 +257,7 @@ na fila. Enquanto o passo não entrou, a trava não existe.
 | T2 | PR de código cita frente `ABERTA` e tarefa existente | estende o gate de `Compromisso:` (`check_commitments.py --pr-body`) | I2 |
 | T3 | O diff cabe no `pode_tocar` e no `teto_linhas` da tarefa | `scripts/check_frentes.py --escopo` | I3 |
 | T4 | Sem veredito `APROVA` da árvore exata não enfileira nem mergeia | `make ready` + `queue-guard.yml` leem o status `revisor` | I4 |
-| T5 | Frente só abre com aceite no `main` marcado como falha estrita; execução só remove a marca | `check_frentes.py --aceite` | I5 |
+| T5 | Frente só abre com o aceite pendente no `main`; execução só renomeia o pendente para o nome final (`R100`) | `check_frentes.py --aceite` | I5 |
 | T6 | PR de correção declara `Origem do defeito:` (`#N`, `anterior ao esquema` ou `externo`) | gate de corpo do PR | I6 |
 | T7 | `CHEFE.md` com até 80 linhas e só as quatro seções | `check_frentes.py --estado` | I2 |
 | T8 | `CLAUDE.md` não cresce: teto no número de linhas de hoje (235), só desce | guarda de teto | I2 |
@@ -374,7 +379,7 @@ chamado à mão a partir do I4. Cada passo é um PR, com `Compromisso: DEV-2026-
 | I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova uma 3ª frente aberta e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
 | I3 | Guarda de escopo (T3) e `make brief` | teste: diff fora do `pode_tocar` reprova; brief de uma frente de exemplo sai inteiro | Sonnet |
 | I4 | `.claude/agents/revisor.md` (sem `Edit`/`Write`), `executor.md`, skill `/chefe`, `scripts/revisor.py`, trava no `make ready` e no `queue-guard.yml` (T4), papel da sessão no hook (T9); `.gitignore` passa a versionar `.claude/agents/` e `.claude/skills/` | `make ready` recusa PR sem veredito da árvore; sessão do Chefe barrada ao editar `.py` | Opus |
-| I5 | Convenção de falha estrita e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |
+| I5 | Aceite pendente por nome e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |
 | I6 | `Origem do defeito:` no gate de corpo do PR (T6); M2 no placar | PR `fix` sem a linha reprova | Sonnet |
 | I7 | Teste de revisores e executores (§8), decisão gravada | arquivo de resultado; revisor e executor fixados nas definições de agente | Chefe + candidatos |
 | I8 | Cliente fantasma fase 1 (§6) | uma madrugada rodada; achados no ledger | Sonnet |

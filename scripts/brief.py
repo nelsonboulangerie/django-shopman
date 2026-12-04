@@ -21,13 +21,13 @@ from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho,
 TETO_PADRAO = 600
 BLOCO_FIXO = (
     "Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite "
-    "não se altera: você só remove a marca de \"falha esperada\". Travou, faltou informação ou a "
+    "não se altera: entregar é só renomear o aceite pendente para o nome final. Travou, faltou informação ou a "
     "spec parece errada: pare e devolva `BLOQUEADO: <motivo em uma frase>`. Não improvise, não "
     "amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`). "
     "Termine com: o que mudou, a saída do `make check-fast`, o número do PR."
 )
 # A frase do aceite muda conforme o caso (T5, passo I5); o resto do bloco é o da spec §3.3.
-ACEITE_PADRAO = 'O teste de aceite não se altera: você só remove a marca de "falha esperada".'
+ACEITE_PADRAO = 'O teste de aceite não se altera: entregar é só renomear o aceite pendente para o nome final.'
 REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova."
 
 
