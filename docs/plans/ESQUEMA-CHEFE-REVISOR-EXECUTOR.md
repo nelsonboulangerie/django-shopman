@@ -97,6 +97,11 @@ O teste de aceite verde na fila e a prova mostrada ao dono (qual tela, qual gest
 ## O que a base já resolve
 Onde o Core ou o framework já fazem parte disto (a decisão de camada do CLAUDE.md §1.2).
 
+## Constituição
+As cláusulas e invariantes que a frente toca, pelo código (`C3`, `O1`, `K2`...), e como o
+aceite prova cada uma. Ex.: "O1: a recusa do cupom vencido diz o que aconteceu e o que fazer;
+o aceite confere o texto e a ação". Frente que não toca nenhuma diz `nenhuma` e por quê.
+
 ## Fora desta frente
 O que parece fazer parte e não faz.
 
@@ -109,6 +114,9 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
 - `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito.
+- A seção `## Constituição` é obrigatória ([constitution.md](../constitution.md): §0, O1 a O6,
+  K1 a K6, C1 a C11). O esquema liga a lei ao trabalho; nunca a muda. Mudar, resumir ou
+  reorganizar a Constituição é emenda pela §7 dela, com o sim do dono, em PR próprio.
 - `remocao`: o diff só tem linhas removidas (e ajuste de import); o aceite é a suíte verde.
 - Tarefa cabe num PR de até `teto_linhas` linhas adicionadas (padrão 600, fora arquivo
   gerado). Não cabe: a frente está grande, o Chefe a parte.
