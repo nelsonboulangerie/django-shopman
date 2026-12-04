@@ -85,6 +85,7 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     assert "`git mv tests/pendente_j13.spec.ts tests/j13.spec.ts`" in execucao and "marca" not in execucao.split("## Regras")[1]
     aceite = brief.montar("DEV-2026-170", 1, root)
     assert "Escreva o teste em `tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in aceite
+    assert "pytest" not in aceite.split("## Regras")[1]  # só aceite em Python tem o comando explícito do pytest
     reparo = {**HEAD, "tipo": "reparo", "aceite": ["./a/test_x.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(reparo)}\n---\n{CORPO}", encoding="utf-8")
     texto = brief.montar("DEV-2026-170", 2, root)  # o aceite a/test_x.py casa o a/test_*.py do pode_tocar
@@ -99,3 +100,7 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     sem = {**HEAD, "aceite": []}  # frente sem aceite (remoção): nada a entregar, nada de placeholder
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(sem)}\n---\n{CORPO}", encoding="utf-8")
     assert "Não toque no aceite." in brief.montar("DEV-2026-170", 2, root) and "<nome>" not in brief.montar("DEV-2026-170", 2, root)
+    assert "Não toque no aceite." in brief.montar("DEV-2026-170", 1, root)  # nem na tarefa de aceite, sem aceite
+    py = {**HEAD, "aceite": ["a/test_x.py"]}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(py)}\n---\n{CORPO}", encoding="utf-8")
+    assert "(`pytest a/pendente_test_x.py`)" in brief.montar("DEV-2026-170", 1, root)

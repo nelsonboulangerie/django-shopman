@@ -32,9 +32,11 @@ REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afro
 
 
 def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
-    pares = [(caminho_pendente(f), f) for f in frente.aceite] or [("pendente_<nome>", "<nome>")]
+    pares = [(caminho_pendente(f), f) for f in frente.aceite]
     if aceite_alteravel(frente, tarefa):  # reparo com o aceite no pode_tocar, qualquer papel
         return REPARO
+    if not pares:  # frente sem aceite (remoção): nada a escrever nem a entregar
+        return "Não toque no aceite."
     if tarefa.get("papel") == "execucao":
         a_entregar = [(p, f) for p, f in pares if (root / p).is_file()]  # sem pendente, o aceite já é final
         if not a_entregar:
@@ -42,8 +44,8 @@ def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
         entrega = "; ".join(f"`git mv {p} {f}`" for p, f in a_entregar)
         return f"Não toque no aceite: entregar é {entrega} no PR, sem mudar um byte."
     pendentes = ", ".join(f"`{p}`" for p, _ in pares)
-    return (f"Escreva o teste em {pendentes}, sem marca; ele tem de falhar pelo caminho explícito "
-            f"(`pytest {pares[0][0]}`).")
+    falha = f"; ele tem de falhar pelo caminho explícito (`pytest {pares[0][0]}`)" if pares[0][0].endswith(".py") else ""
+    return f"Escreva o teste em {pendentes}, sem marca{falha}."
 
 
 def bloco_fixo(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:

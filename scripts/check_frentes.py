@@ -74,7 +74,10 @@ def aceite_da_ficha(dado: dict) -> tuple[str, ...]:
     aceite = dado.get("aceite", [])
     if not isinstance(aceite, list) or not all(isinstance(c, str) for c in aceite):
         raise ValueError("'aceite' tem de ser lista de caminhos")
-    return tuple(normalizar_caminho(c) for c in aceite)
+    caminhos = tuple(normalizar_caminho(c) for c in aceite)
+    if any(c in (".", "..") or c.startswith(("/", "../")) for c in caminhos):  # `""` vira `.`: não é arquivo
+        raise ValueError("'aceite' tem de ser lista de caminhos")
+    return caminhos
 
 
 def cabecalho(texto: str) -> dict:
