@@ -181,14 +181,14 @@ def arquivos_versionados(root: Path = ROOT) -> tuple[str, ...]:
 def em_comum(a: list[str], b: list[str], arquivos: tuple[str, ...] = ()) -> str | None:
     """O que dois `pode_tocar` dividem, ou ``None``. Sobrepõem quando o prefixo literal de um padrão
     é prefixo do de outro: pega o arquivo que ainda não existe, e todo arquivo que casa os dois
-    passa por aí. O exemplo é um arquivo versionado que casa os dois; sem ele, o prefixo maior."""
+    passa por aí. O exemplo é um arquivo versionado que casa os dois; sem ele, o prefixo comum."""
     from check_commitments import matches_scope  # o casador da T3; no topo, o import seria circular
 
     for pa, pb in product(map(prefixo_literal, a), map(prefixo_literal, b)):
         if pa.startswith(pb) or pb.startswith(pa):
-            maior = max(pa, pb, key=len)
+            comum, maior = sorted((pa, pb), key=len)  # o arquivo dos dois começa pelo prefixo maior
             arquivo = next((c for c in arquivos if c.startswith(maior) and matches_scope(c, a) and matches_scope(c, b)), None)
-            return f"o arquivo {arquivo}" if arquivo else f"o prefixo '{maior}'"
+            return f"o arquivo {arquivo}" if arquivo else f"o prefixo '{comum}'"
     return None
 
 

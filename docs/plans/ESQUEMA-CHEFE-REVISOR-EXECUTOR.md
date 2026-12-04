@@ -409,7 +409,7 @@ chamado à mão a partir do I4. Cada passo é um PR, com `Compromisso: DEV-2026-
 |---|---|---|---|
 | I0 | O Chefe assume: lê esta spec, confere as quatro dúvidas de harness abaixo, leva D1 ao dono, deixa os PRs abertos de hoje terminarem pela regra antiga e não abre frente nova de funcionalidade | resposta do dono a D1; lista dos PRs em voo | Chefe |
 | I1 | `scripts/placar.py`, `make placar`, primeira linha de base gravada | `make placar` imprime M1, M4, M5, M7 do `main` de hoje; teste do script | Sonnet |
-| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova uma 3ª frente aberta e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
+| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova duas frentes abertas que dividem arquivo e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
 | I3 | Guarda de escopo (T3) e `make brief` | teste: diff fora do `pode_tocar` reprova; brief de uma frente de exemplo sai inteiro | Sonnet |
 | I4 | `.claude/agents/revisor.md` (sem `Edit`/`Write`), `executor.md`, skill `/chefe`, `scripts/revisor.py`, trava no `make ready` e no `queue-guard.yml` (T4), papel da sessão no hook (T9); `.gitignore` passa a versionar `.claude/agents/` e `.claude/skills/` | `make ready` recusa PR sem veredito da árvore; sessão do Chefe barrada ao editar `.py` | Opus |
 | I5 | Aceite pendente por nome e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |

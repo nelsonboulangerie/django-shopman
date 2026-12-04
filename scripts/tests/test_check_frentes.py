@@ -97,7 +97,7 @@ def test_duas_abertas_de_tipos_diferentes_que_dividem_arquivo_reprovam(tmp_path:
 
     assert guard.checar(root) == [
         "T1: DEV-2026-170 (tarefa 2) e DEV-2026-171 (tarefa 3) estão ABERTA e dividem o prefixo "
-        "'scripts/check_frentes.py'; uma espera a outra fechar"
+        "'scripts/'; uma espera a outra fechar"
     ]
     assert guard.checar_sobreposicao(guard.carregar_frentes(root)[0], ("scripts/a.py", "scripts/check_frentes.py")) == [
         "T1: DEV-2026-170 (tarefa 2) e DEV-2026-171 (tarefa 3) estão ABERTA e dividem o arquivo "
@@ -112,7 +112,7 @@ def test_prefixo_de_arquivo_novo_sobreposto_reprova(tmp_path: Path):
 
     assert guard.checar(root) == [
         "T1: DEV-2026-170 (tarefa 1) e DEV-2026-171 (tarefa 1) estão ABERTA e dividem o prefixo "
-        "'shopman/novo/modelo_'; uma espera a outra fechar"
+        "'shopman/novo/'; uma espera a outra fechar"
     ]
 
 
