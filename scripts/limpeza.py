@@ -327,6 +327,11 @@ def _listou_alvo(arquivo: Path) -> bool:
     return achou
 
 
+def _legado(arquivo: Path) -> bool:
+    """Log do formato do #3979: linhas de alvo sem `modo`."""
+    return any('"caminho"' in ln and '"modo"' not in ln for ln in arquivo.read_text().splitlines())
+
+
 def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
     """None se a rodada de verdade pode rodar; senão a frase de por que vira ensaio."""
     ensaios = sorted(pasta.glob("*.ensaio.jsonl"))
@@ -339,6 +344,9 @@ def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
         if _listou_alvo(f):
             vazios = vazios[:i]
             break
+    vazios = [f for f in vazios if not _legado(f)]  # o log antigo não prova que ficou vazio
+    if not vazios:
+        return "O último ensaio não listou nenhum alvo: rodando como ensaio."
     inicio = datetime.strptime(vazios[-1].name[:10], "%Y-%m-%d")
     if (datetime.fromtimestamp(agora) - inicio).days >= ENSAIOS_VAZIOS_MAX:
         return None

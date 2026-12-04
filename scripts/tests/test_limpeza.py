@@ -443,3 +443,8 @@ def test_log_legado_sem_modo_nunca_libera_a_de_verdade(tmp_path):
     limpeza.rodar(_ctx(tmp_path), ensaio=False, saida=lambda _s: None)
     assert (wt / "surfaces/kds/node_modules").exists()
     assert limpeza._listou_alvo(arq)  # regravado no formato novo
+    # o mesmo log com 10 dias: o antigo não prova 7 dias de vazio, a trava não cede
+    velho = pasta / f"{(datetime.fromtimestamp(AGORA) - timedelta(days=10)).strftime('%Y-%m-%d')}.ensaio.jsonl"
+    velho.write_text(json.dumps(antigo[0]) + "\n" + json.dumps(antigo[1]) + "\n")
+    arq.unlink()
+    assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None
