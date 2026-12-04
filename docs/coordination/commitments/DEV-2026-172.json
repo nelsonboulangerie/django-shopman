@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-172",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "tem aspectos específicos do projeto (Constituição) que são extremamente importantes e que devem guiar TUDO no código, de ponta a ponta, até a UX/UI. Idealmente, cada linha de código deve estar amparada pela constituição e honrá-la. Podemos reorganizar, aprimorar, resumir ou reformular as postulagens, mas jamais altera-la levianamente",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
