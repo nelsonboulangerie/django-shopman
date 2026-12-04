@@ -532,7 +532,7 @@ def test_t2_pr_de_codigo_citando_frente_nao_aberta_reprova():
 def test_t2_isentos_passam():
     assert _t2("Compromisso: DEV-2026-170\n", files=["docs/frentes/README.md", "CLAUDE.md"]) == []
     assert _t2("bump\n", author="app/dependabot") == []
-    assert len(_t2("Compromisso: DEV-2026-165\n")) == 1  # a implantação deixou de ser isenta (I5)
+    assert _t2("Compromisso: DEV-2026-165\n") == []
     assert _t2("Compromisso: DEV-2026-170\n", created=T2_DAY - dt.timedelta(days=1)) == []
     assert _t2("Compromisso: DEV-2026-170\n", files=None) == []  # fora da CI, sem a lista
 
@@ -704,7 +704,23 @@ def test_t5_a_regra_unica_compara_os_blobs_do_par():
     assert _t5(tipo="reparo", entrega=ruim) == []  # reparo com o aceite no pode_tocar pode alterá-lo
     assert ERRO_T5 in _t5(tipo="reparo", entrega=ruim, pode=["a/**"])  # aceite fora do pode_tocar: não
     assert _t5(tipo="frente", entrega=ruim) == [ERRO_T5]  # a exceção é só do reparo
-    assert _t5(com_entrega=False) == [] and _t5(papel="aceite", entrega=ruim) == []
+    assert _t5(com_entrega=False) == []
+    # na tarefa de aceite o pendente é escrito à vontade, o final nunca é escrito direto
+    for entrega, passa in ((((None, None), (X, None)), True), (((X, None), (Y, None)), True), (((X, None), (None, X)), True),
+                           ((VAZIO, (None, X)), False), (((None, X), (None, Y)), False), (((X, Y), (None, X)), False)):
+        assert _t5(papel="aceite", entrega=entrega) == ([] if passa else [ERRO_T5]), entrega
+    assert _t5(papel="revisao", entrega=ruim) == [ERRO_T5]  # qualquer outro papel vale como a execução
+
+
+def test_t5_confere_o_aceite_de_toda_frente_citada():
+    def frente(ident, aceite):
+        return guard.Frente(ident, "frente", "ABERTA", ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["a/**", "tests/**"]},), aceite)
+
+    erros = guard.check_pr_body(
+        "Compromisso: DEV-2026-001, DEV-2026-170\nTarefa: 2\n", [_entry(_row(id=ID)), _entry(_row(id="DEV-2026-001"))],
+        created=T2_DAY, files=["a/x.py"], frentes=[frente("DEV-2026-001", ()), frente(ID, (FINAL,))],
+        entrega={FINAL: ((X, None), (Y, None))})
+    assert ERRO_T5 in erros  # a segunda frente citada também é conferida
 
 
 def test_t5_o_par_entregue_conta_no_pode_tocar_e_nao_soma_linhas():
@@ -717,7 +733,6 @@ def test_t5_o_par_entregue_conta_no_pode_tocar_e_nao_soma_linhas():
 
     assert t3(["a/**", FINAL]) == []  # só o nome final listado; as 80 linhas do renomeio não contam
     assert f"T3: {FINAL} fora do pode_tocar da tarefa 2 de {ID}" in t3(["a/**"])  # o aceite de outra tarefa não sai do escopo
-    assert any("85 linhas" in e for e in t3(["a/**", FINAL, PEND], papel="aceite"))  # só a execução entrega
     sem = t3(["a/**", FINAL], entrega=((X, None), (None, Y)))  # não é a entrega: o pendente fica fora e as linhas contam
     assert f"T3: {PEND} fora do pode_tocar da tarefa 2 de {ID}" in sem and any("85 linhas" in e for e in sem)
     assert t3(["a/**", PEND], papel="aceite", added={"a/x.py": 5, PEND: 3}) == [

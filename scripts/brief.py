@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commitments import aceite_alteravel  # noqa: E402
+from check_commitments import aceite_alteravel, aceites_da_tarefa  # noqa: E402
 from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
 
 TETO_PADRAO = 600
@@ -38,7 +38,7 @@ def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
     if not pares:  # frente sem aceite (remoção): nada a escrever nem a entregar
         return "Não toque no aceite."
     if tarefa.get("papel") == "execucao":
-        a_entregar = [(p, f) for p, f in pares if (root / p).is_file()]  # sem pendente, o aceite já é final
+        a_entregar = [(caminho_pendente(f), f) for f in aceites_da_tarefa(frente, tarefa["n"]) if (root / caminho_pendente(f)).is_file()]
         if not a_entregar:
             return "Não toque no aceite."
         entrega = "; ".join(f"`git mv {p} {f}`" for p, f in a_entregar)
@@ -107,7 +107,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         aceite = aceite_da_ficha(dado)
     except ValueError as exc:
         raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
-    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (), aceite)
+    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (tarefa,), aceite)
     partes = [
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",

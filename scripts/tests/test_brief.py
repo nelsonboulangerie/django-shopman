@@ -80,9 +80,16 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     for pendente in ("tests/journeys/pendente_j12.spec.ts", "tests/pendente_j13.spec.ts"):
         (root / pendente).parent.mkdir(parents=True, exist_ok=True)
         (root / pendente).write_text("x", encoding="utf-8")
+    assert "Não toque no aceite." in brief.montar("DEV-2026-170", 2, root)  # os finais não estão no pode_tocar: outra tarefa
+    t2 = {**HEAD["tarefas"][1], "pode_tocar": ["a/b.py", "tests/journeys/j12.spec.ts"]}  # esta tarefa entrega só o j12
+    ficha = {**HEAD, "tarefas": [HEAD["tarefas"][0], t2]}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     execucao = brief.montar("DEV-2026-170", 2, root)
     assert "Não toque no aceite: entregar é `git mv tests/journeys/pendente_j12.spec.ts tests/journeys/j12.spec.ts`" in execucao
-    assert "`git mv tests/pendente_j13.spec.ts tests/j13.spec.ts`" in execucao and "marca" not in execucao.split("## Regras")[1]
+    assert "j13" not in execucao.split("## Regras")[1] and "marca" not in execucao.split("## Regras")[1]
+    (root / "tests/journeys/pendente_j12.spec.ts").unlink()  # já entregue: sem pendente, nada de git mv
+    assert "git mv" not in brief.montar("DEV-2026-170", 2, root).split("## Regras")[1]
+    (root / "tests/journeys/pendente_j12.spec.ts").write_text("x", encoding="utf-8")
     aceite = brief.montar("DEV-2026-170", 1, root)
     assert "Escreva o teste em `tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in aceite
     assert "pytest" not in aceite.split("## Regras")[1]  # só aceite em Python tem o comando explícito do pytest

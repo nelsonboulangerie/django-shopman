@@ -102,8 +102,8 @@ BOT_LOGINS = {"app/dependabot", "dependabot[bot]"}
 # Isentos, declarados aqui e em nenhum outro lugar: PR sem arquivo de código (só `docs/`,
 # `*.md`, ledger), o Dependabot (BOT_LOGINS, acima) e a própria implantação.
 FRENTES_GATE_START = dt.date(2026, 12, 4)
-# A implantação do esquema (passos I2 a I11) cita frente como todos desde o I5; a constante
-# fica porque o revisor a usa para achar o passo da spec.
+# A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
+# que removerá esta isenção.
 IMPLANTACAO = "DEV-2026-165"
 CODIGO_DE_AGENTE = (".claude/agents/", ".claude/skills/", ".claude/settings.json")
 TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -569,7 +569,7 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
     """Por que o PR está fora das travas por PR (T2, T3, T4), ou ``None``. Declarado só aqui:
     o PR em voo criado antes de `FRENTES_GATE_START`, o Dependabot e o PR sem arquivo de código.
     Agente, skill e `settings.json` do `.claude/` mudam o comportamento dos agentes: contam
-    como código. A implantação (`IMPLANTACAO`) não é isenta desde o I5."""
+    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até o passo I5."""
     if created is not None and created < FRENTES_GATE_START:
         return f"PR criado antes de {FRENTES_GATE_START}, regra antiga"
     if author in BOT_LOGINS:
@@ -590,7 +590,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
     """
-    if files is None or frentes is None or isencao(files, created=created):
+    if files is None or frentes is None or isencao(files, created=created) or IMPLANTACAO in refs:
         return []
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):
@@ -610,15 +610,15 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         ]
     if number is None:
         return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
-    for frente in cited:
-        if frente.tem_tarefa(number):
-            tarefa = next(t for t in frente.tarefas if t.get("n") == number)
-            entregues = frozenset(
-                p for f in frente.aceite for p in (caminho_pendente(f), f)
-                if tarefa.get("papel") == "execucao" and matches_scope(f, tarefa["pode_tocar"])  # o final liga o aceite à tarefa
-                and foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
-            return check_scope(frente.id, tarefa, files, added, entregues) + check_aceite(frente, tarefa, entrega)
-    return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    com_tarefa = [(f, next(t for t in f.tarefas if t.get("n") == number)) for f in cited if f.tem_tarefa(number)]
+    if not com_tarefa:
+        return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    frente, tarefa = com_tarefa[0]  # o escopo é o da primeira; o aceite (T5) é o de toda frente citada
+    entregues = frozenset(
+        p for f in aceites_da_tarefa(frente, number) for p in (caminho_pendente(f), f)
+        if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
+    return check_scope(frente.id, tarefa, files, added, entregues) + [
+        erro for fr, tr in com_tarefa for erro in check_aceite(fr, tr, entrega)]
 
 
 def _glob_regex(pattern: str) -> re.Pattern[str]:
@@ -686,17 +686,29 @@ def foi_entrega(antes: Blobs, depois: Blobs) -> bool:
     return antes[0] is not None and antes[1] is None and depois == (None, antes[0])
 
 
+def aceites_da_tarefa(frente: Frente, n: int) -> tuple[str, ...]:
+    """Os finais do `aceite` que a tarefa `n` entrega: os que casam o `pode_tocar` dela. Uma fonte
+    só, da T3 (o par entregue sai do escopo) e do brief (o `git mv` que o executor recebe)."""
+    tarefa = next((t for t in frente.tarefas if t.get("n") == n), None)
+    return tuple(f for f in frente.aceite if tarefa and matches_scope(f, tarefa["pode_tocar"]))
+
+
 def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | None) -> list[str]:
-    """T5: no PR de execução, o par pendente/final de cada aceite fica como está (outra tarefa o
-    entrega) ou o pendente vira o final sem mudar um byte; tudo o mais reprova (M, A, D, R para
-    outro lugar). A entrega se cobra no fechamento (`checar_entrega`). Sem a resposta do git (fora
-    da CI) não há o que conferir."""
-    if tarefa.get("papel") != "execucao" or entrega is None:
+    """T5, em qualquer papel: o final de cada aceite só muda por entrega do pendente, byte a byte
+    (exceção: o reparo com o aceite no `pode_tocar`). Fora da tarefa de aceite o par todo fica
+    como está ou o pendente vira o final; nela o pendente é escrito à vontade (T3 o limita), mas o
+    final não é escrito direto. A entrega se cobra no fechamento (`checar_entrega`). Sem a
+    resposta do git (fora da CI) não há o que conferir."""
+    if entrega is None:
         return []
     livres = aceite_alteravel(frente, tarefa)
+    escreve = tarefa.get("papel") == "aceite"
+
+    def ruim(par: tuple[Blobs, Blobs]) -> bool:
+        return not foi_entrega(*par) and (par[1][1] != par[0][1] if escreve else par[1] != par[0])
+
     return [f"T5: o aceite {final} só pode ficar como está ou ser renomeado do pendente, sem mudar um byte"
-            for final in frente.aceite
-            if final not in livres and (par := entrega.get(final)) and par[1] != par[0] and not foi_entrega(*par)]
+            for final in frente.aceite if final not in livres and (par := entrega.get(final)) and ruim(par)]
 
 
 def _garante_commit(root: Path, sha: str, run=subprocess.run) -> None:
