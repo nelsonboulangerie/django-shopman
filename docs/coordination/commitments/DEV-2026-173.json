@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-173",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "test_production_loss_parts reprova na fila entre 21h e 24h: o teste usa date.today() (UTC no runner) e o código a data local de São Paulo",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
