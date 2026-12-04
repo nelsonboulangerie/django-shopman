@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-169",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Outra coisa: há um problema constante: o disco enche e atrapalha o desempenho da maquina local. Precisa ter uma função periodica para fazer a limpeza, SEGURA, sem que ninguem tenha que pedir..",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "frente docs/frentes/DEV-2026-169.md (reparo)",
+  "estado": "EM_EXECUCAO",
+  "prova": "-"
+}

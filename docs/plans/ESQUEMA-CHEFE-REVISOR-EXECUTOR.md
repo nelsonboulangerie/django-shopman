@@ -97,6 +97,11 @@ O teste de aceite verde na fila e a prova mostrada ao dono (qual tela, qual gest
 ## O que a base já resolve
 Onde o Core ou o framework já fazem parte disto (a decisão de camada do CLAUDE.md §1.2).
 
+## Constituição
+As cláusulas e invariantes que a frente toca, em link com âncora (`[C3](../constitution.md#c3-identidade-cross-domain-usa-refs-textuais)`,
+`[O1](../reference/principios-omotenashi-kaizen.md#o1-toda-recusa-diz-o-que-aconteceu-e-o-que-resolve)`), e como o aceite prova cada uma. Ex.: "O1: a recusa do cupom vencido diz o que aconteceu e o que fazer;
+o aceite confere o texto e a ação". Frente que não toca nenhuma diz `nenhuma` e por quê.
+
 ## Fora desta frente
 O que parece fazer parte e não faz.
 
@@ -108,7 +113,16 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
 - `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta no limite)
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
-- `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito.
+- `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito. Se o
+  conserto muda um comportamento que testes existentes afirmam, a ficha lista esses testes pelo
+  nome antes de o executor começar; só eles podem mudar. Teste de aceite alterado fora da lista
+  é achado importante (é o que a T5 protege).
+- A seção `## Constituição` é obrigatória: cita, em link com âncora, os
+  [princípios do produto](../constitution.md#0-princípios-do-produto), as
+  [cláusulas pétreas](../constitution.md#2-cláusulas-pétreas) e as invariantes O1 a O6 e K1 a K6 dos
+  [princípios Omotenashi e Kaizen](../reference/principios-omotenashi-kaizen.md) que a frente toca. O esquema liga a lei ao trabalho;
+  nunca a muda. Mudar, resumir ou reorganizar a Constituição é [emenda](../constitution.md#7-emendas), com o sim
+  do dono, em PR próprio.
 - `remocao`: o diff só tem linhas removidas (e ajuste de import); o aceite é a suíte verde.
 - Tarefa cabe num PR de até `teto_linhas` linhas adicionadas (padrão 600, fora arquivo
   gerado). Não cabe: a frente está grande, o Chefe a parte.
@@ -154,6 +168,12 @@ procure teste afrouxado para passar, escopo estourado, camada errada, resíduo d
 para cada achado dê `arquivo:linha` e o cenário concreto (entrada, o que sai errado); até
 cinco achados, do mais grave ao menos; sem palpite de estilo.
 
+Quem escreve a spec (o Chefe) não diz ao Revisor onde não procurar nem o que não suspeitar,
+e não afirma que algo já foi provado. Prova só como comando, teste ou roteiro que o Revisor
+roda e lê sozinho.
+Quem encomenda não estreita a suspeita de quem revisa; a prova oferecida nunca rebaixa a
+certeza do Revisor.
+
 ```json
 {
   "pr": 3990, "arvore": "<git rev-parse HEAD^{tree}>", "revisor": "opus-5.5",
@@ -173,7 +193,16 @@ formato, confere `arvore` contra o HEAD do PR, publica o JSON como comentário e
 status `revisor` no commit.
 
 Duas reprovações na mesma tarefa: não vai uma terceira vez igual. Ou a spec está errada (o
-Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau).
+Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau). Segundo achado com a mesma
+raiz de um anterior não volta ao executor: volta ao desenho, porque é o desenho que mente (casos
+de 03/12: a T9 adivinhando o commit pelo texto do comando, #3972; a limpeza usando log antigo
+como prova de que alguém leu a lista, #3987).
+
+Spec mudada depois de um REPROVA: quem escreve a spec é quem publica o veredito, então a
+mudança não se julga sozinha. A ordem da revisão seguinte leva o diff da spec e a pergunta
+"esta mudança esclarece uma decisão que já estava tomada, ou apaga o achado?", que o revisor
+responde como achado normal. O placar conta à parte o REPROVA resolvido por mudança de spec e o
+resolvido por mudança de código; o primeiro crescendo é sinal para o I11 (caso de 04/12: #3988).
 
 ### 3.6 Estado do Chefe: `docs/coordination/CHEFE.md`
 
@@ -282,13 +311,22 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
   sem saber qual PR é controle.
 - **Nota.** Achou o defeito que a correção real consertou? Reprovou controle? Custo e
   tempo por PR.
-- **Regra de escolha.** Passa o corte quem reprova no máximo 2 dos 10 controles. Entre os
+- **Regra de escolha.** Passa o corte quem reprova no máximo 2 dos 10 controles **só por alarme
+  falso** (controle reprovado com achado que o código confirma conta como defeito achado, não
+  como alarme; mudou em 03/12 porque os controles não eram limpos). Entre os
   que passam, vale a preferência do dono; se um candidato de preferência menor acertar mais
   defeitos, o Chefe leva os números ao dono e ele decide. Preferência não dispensa prova:
-  quem não passa o corte não revisa. Opus fica de reserva para quando o escolhido estiver
-  fora. Se dois acertam defeitos diferentes, os dois revisam área de risco.
-- **Canário, toda semana.** O Chefe passa ao revisor em uso um diff da amostra pela mesma
-  entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
+  quem não passa o corte não revisa. A reserva é o segundo colocado que passou o corte. Se dois acertam defeitos diferentes, os dois revisam área de risco.
+- **Resultado (03/12, `docs/coordination/placar/revisores-2026-12.json`).** Defeito conhecido
+  apontado: DeepSeek 7 de 20, Codex 4, Opus 2; os três com zero alarme falso (todo controle
+  reprovado tinha defeito real, confirmado no código por um juiz só: provisório até o reparo
+  de cada um ter o teste que falha no `main`; o que ninguém conseguir provar vira alarme falso). Revisor: DeepSeek; reserva: Codex; o Opus
+  sai da reserva. DeepSeek fora e Codex fora: PR de código de risco espera, nunca entra com
+  aprovação mais fraca. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
+  revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
+  (T3) e o fantasma (§6); o revisor é mais uma.
+- **Canário, toda semana.** O Chefe passa ao revisor em uso um diff sorteado entre os defeitos
+  que ESSE revisor já pegou no teste (o DeepSeek pegou 7), pela mesma entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
 
 Executor, mesmo método: seis tarefas já resolvidas no `main`, refeitas com spec fechada em
 Sonnet 5.5, Haiku 5.5 e DeepSeek (decisão do dono em 03/12: barato e, a conferir, razoável

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-170",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "além da loja, o cliente fantasma poderia testar a Concierge também! Além disso, um operador fantasma também poderia testar os apps do backoffice!!! E algum tipo de gerador de eventos fantasma poderia testar o watchman!",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

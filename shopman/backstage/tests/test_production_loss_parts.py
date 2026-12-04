@@ -10,12 +10,14 @@ MESMA conta dos Relatórios (P2-16), e a soma bate com as baixas de perda do led
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import count
+from unittest import mock
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from shopman.craftsman.models import Recipe, WorkOrder, WorkOrderEvent
 from shopman.stockman.models import Move, Position
 
@@ -56,7 +58,7 @@ def _lote(recipe, quantity: str = "10") -> WorkOrder:
     _, ref, _, _ = production.apply_planned(
         recipe_id=recipe.pk,
         quantity=quantity,
-        target_date_value=date.today().isoformat(),
+        target_date_value=timezone.localdate().isoformat(),
         position_ref="forno",
         actor="production:ana",
         idempotency_key=f"perda-plan-{next(_keys)}",
@@ -86,7 +88,7 @@ def _fechar(work_order: WorkOrder, quantity: str, partition: list[dict], **devia
 
 
 def _dia():
-    today = date.today().isoformat()
+    today = timezone.localdate().isoformat()
     return build_production_reports({"date_from": today, "date_to": today})
 
 
@@ -142,7 +144,7 @@ def test_a_linha_fala_a_lingua_da_casa(recipe):
 
     row = next(row for row in _dia().history_rows if row.ref == com_perda.ref)
 
-    assert row.date_display == date.today().strftime("%d/%m")
+    assert row.date_display == timezone.localdate().strftime("%d/%m")
     assert row.operator_name == "Ana"
     assert row.position_name == "Forno da frente"
     assert (row.unit_label, row.qty_finished_display, row.qty_loss_display) == ("un.", "8 un.", "2 un.")
@@ -191,6 +193,13 @@ def test_diferenca_sem_causa_registrada_aparece_e_nunca_some(recipe):
     assert row.qty_loss == "3"
     [part] = row.loss_parts
     assert (part.kind_label, part.quantity, part.cause) == ("Rendeu menos", "3", LOSS_WITHOUT_CAUSE)
+
+
+def test_a_perda_do_dia_vale_com_o_relogio_em_02h_utc(recipe):
+    """Entre 21h e 24h em São Paulo o UTC já virou o dia: o teste não pode depender de ``date.today()``."""
+    duas_utc = datetime(2020, 1, 2, 2, 0, tzinfo=UTC)  # 2020-01-01 23h em São Paulo
+    with mock.patch("django.utils.timezone.now", return_value=duas_utc):
+        test_a_perda_do_dia_soma_as_duas_partes_e_bate_com_o_ledger(recipe)
 
 
 def test_rendeu_mais_aparece_com_a_causa_e_nao_abate_a_perda_declarada(recipe):

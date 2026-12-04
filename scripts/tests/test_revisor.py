@@ -233,17 +233,17 @@ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys
     chamados = []
     original = revisor.chamar_revisor
 
-    def chamar(nome, copia, texto):
+    def chamar(nome, copia, texto, medidas=None, cego=False):
         chamados.append(nome)
         if nome == "deepseek":
-            return original(nome, copia, texto)  # sem chave: levanta antes de chamar o dsh
+            return original(nome, copia, texto, medidas, cego)  # sem chave: levanta antes de chamar o dsh
         return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
 
     monkeypatch.setattr(revisor, "chamar_revisor", chamar)
     args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True})
     assert revisor.cmd_rodar(args) == 0
-    assert chamados == ["deepseek", "opus"] and not (base / "dsh.chave").exists()
-    assert "caio para a reserva, opus" in capsys.readouterr().err
+    assert chamados == ["deepseek", "codex"] and not (base / "dsh.chave").exists()
+    assert "caio para a reserva, codex" in capsys.readouterr().err
 
 
 def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
@@ -267,3 +267,119 @@ def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
     for linha in (f"{CHAVE_ARQ}  # chave", f"'{CHAVE_ARQ}'  # chave", f'"{CHAVE_ARQ}"#x'):
         arq.write_text(f"refs:\n  DEEPSEEK_API_KEY: {linha}\n")
         assert revisor.chave_deepseek() == CHAVE_ARQ
+
+
+# ── Modo às cegas (§8): árvore sem .git, nunca publica, saída própria ──
+
+
+@pytest.fixture
+def rodada(tmp_path, monkeypatch):
+    head = _git(revisor.ROOT, "rev-parse", "HEAD")
+    arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+    info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
+    monkeypatch.setattr(revisor, "gh", lambda *a: info)
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "padrao")
+    spec = tmp_path / "spec.md"
+    spec.write_text("spec")
+    vistas = []
+
+    def falso(nome, copia, texto, medidas=None, cego=False):
+        teto = {**os.environ, "GIT_CEILING_DIRECTORIES": str(copia.parent)}  # o que chamar_revisor faz
+        log = subprocess.run(["git", "log", "-1"], cwd=copia, capture_output=True, text=True, env=teto)
+        vistas.append({"copia": copia, "tem_git": (copia / ".git").exists(), "log_falhou": log.returncode != 0,
+                       "diff": (copia / ".revisor" / "diff.patch").exists(), "spec": (copia / ".revisor" / "spec.md").exists()})
+        return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
+
+    monkeypatch.setattr(revisor, "chamar_revisor", falso)
+    return tmp_path, spec, vistas, arvore
+
+
+def _args(spec, **extra):
+    return type("A", (), {"pr": 7, "revisor": "opus", "spec": spec, "sem_publicar": False, **extra})
+
+
+def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada):
+    base, spec, vistas, arvore = rodada
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    assert vistas[0]["tem_git"] is False and vistas[0]["log_falhou"] and vistas[0]["diff"] and vistas[0]["spec"]
+    assert not vistas[0]["copia"].exists() and not (base / "padrao").exists()
+    arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
+    meta = json.loads(arquivo.with_suffix(".meta.json").read_text())
+    assert arquivo.exists() and {"pr", "revisor", "segundos", "custo"} <= set(meta)
+    assert meta["pr"] == 7 and meta["revisor"] == "opus" and meta["custo"] is None
+    assert json.loads(arquivo.read_text())["revisor"] == "opus" + revisor.MARCA_CEGO
+
+
+def test_cego_sem_saida_e_recusado_e_sem_cego_nada_muda(rodada):
+    base, spec, vistas, arvore = rodada
+    assert revisor.cmd_rodar(_args(spec, cego=True)) == 2 and not vistas
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
+    assert vistas[0]["tem_git"] and not vistas[0]["log_falhou"]
+    assert (base / "padrao" / f"7-{arvore[:12]}.json").exists() and not list((base / "padrao").glob("*.meta.json"))
+
+
+def test_veredito_recusa_o_json_feito_as_cegas(rodada):
+    base, spec, _, arvore = rodada
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    chamadas = []
+    copiado = base / "so_o_json.json"  # sem o .meta.json ao lado: a marca está no próprio JSON
+    copiado.write_text((base / "s" / f"7-{arvore[:12]}-opus.json").read_text())
+    args = type("A", (), {"pr": 7, "arquivo": copiado})
+    assert revisor.cmd_veredito(args, gh=lambda *a: chamadas.append(a)) == 1 and not chamadas
+
+
+def test_opus_leva_o_custo_do_proprio_cli(cenario):
+    base, copia = cenario
+    (base / "bin" / "claude").write_text("#!/bin/sh\necho '{\"result\":\"{}\",\"total_cost_usd\":0.42}'\n")
+    medidas: dict = {}
+    revisor.chamar_revisor("opus", copia, "pedido", medidas)
+    assert medidas["custo"] == 0.42
+
+
+def test_o_revisor_nao_sobe_da_copia_ate_um_git_de_fora(cenario):
+    base, copia = cenario  # a cópia mora dentro de um repositório, como um TMPDIR dentro de um checkout
+    _git(base, "init", "-q", "-b", "main")
+    _git(base, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "c")
+    Path(revisor.DSH).write_text(f"#!/bin/sh\ngit log -1 >/dev/null 2>&1; echo $? > '{base}/log.codigo'\necho '{{}}'\n")
+    revisor.chamar_revisor("deepseek", copia / ".." / "copia", "pedido")
+    assert (base / "log.codigo").read_text().strip() != "0"
+
+
+def test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele(rodada, monkeypatch):
+    base, spec, vistas, _ = rodada
+    dentro = base / "checkout" / ".revisor" / "tmp"
+    dentro.mkdir(parents=True)
+    _git(base / "checkout", "init", "-q")
+    monkeypatch.setenv("TMPDIR", str(dentro))
+    monkeypatch.setattr("tempfile.tempdir", None)
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    copia = vistas[0]["copia"]
+    assert not str(copia).startswith(str(dentro)) and vistas[0]["log_falhou"]
+
+
+def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monkeypatch):
+    base, spec, vistas, arvore = rodada
+    chamados = []
+
+    def fora(nome, copia, texto, medidas=None, cego=False):
+        chamados.append(nome)
+        raise revisor.Indisponivel("deepseek: sem chave")
+
+    monkeypatch.setattr(revisor, "chamar_revisor", fora)
+    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", cego=True, saida=base / "s")) == 2
+    assert chamados == ["deepseek"]
+    assert [f.name for f in (base / "s").iterdir()] == [f"7-{arvore[:12]}-deepseek.meta.json"]
+    meta = json.loads((base / "s" / f"7-{arvore[:12]}-deepseek.meta.json").read_text())
+    assert meta["indisponivel"] == "deepseek: sem chave" and meta["revisor"] == "deepseek"
+    chamados.clear()
+    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", sem_publicar=True)) == 2
+    assert chamados == ["deepseek", "codex"]  # sem --cego a reserva segue valendo
+
+
+def test_codex_as_cegas_leva_skip_git_repo_check_e_fora_do_cego_nao(cenario):
+    base, copia = cenario
+    Path(revisor.CODEX).write_text(f"#!/bin/sh\necho \"$@\" > '{base}/codex.args'\necho '{{}}'\n")
+    revisor.chamar_revisor("codex", copia, "pedido", cego=True)
+    assert "--skip-git-repo-check" in (base / "codex.args").read_text()
+    revisor.chamar_revisor("codex", copia, "pedido")
+    assert "--skip-git-repo-check" not in (base / "codex.args").read_text()

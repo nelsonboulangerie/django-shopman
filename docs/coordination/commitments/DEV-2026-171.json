@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-171",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A marca de Chefe na worktree nasce de qualquer comando do Chefe com cwd nela (marca worktree de outra sessão e barra o commit do dono dela) e não nasce em sessão que não carregou o hook; achado pelo Arquiteto e pela segunda revisão do DeepSeek sobre o #3978 (03/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-03",
+  "revisar_em": "2026-12-10",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

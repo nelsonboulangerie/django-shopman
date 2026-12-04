@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -114,3 +120,344 @@ def test_commit_through_cd_or_dash_c_reads_that_repository(tmp_path):
     elsewhere = tmp_path
     assert check(_bash(elsewhere, f'cd {root} && git commit -m "x"'), root) is not None
     assert check(_bash(elsewhere, f'git -C {root} commit -m "x"'), root) is not None
+
+
+def _chefe(root: Path, session: str = "s1", role: str = "chefe") -> None:
+    """O papel da sessão, onde a skill grava: no git-dir comum, fora de toda árvore de trabalho."""
+    common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    note = Path(common) / "shopman-papeis" / session
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(f"{role}\n", encoding="utf-8")
+
+
+def _decided(root: Path, session: str = "s1") -> None:
+    note = root / ".claude" / "layer-decisions" / f"{session}.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(GOOD, encoding="utf-8")
+
+
+_CHEFE_MSG = "o Chefe não edita código: distribua por `make brief`"
+
+
+def test_chefe_does_not_edit_code_even_with_a_layer_decision(tmp_path):
+    _repo(tmp_path)
+    _chefe(tmp_path)
+    _decided(tmp_path)
+    for path in ("shopman/x.py", ".claude/skills/x/SKILL.md", ".claude/settings.json", ".CLAUDE/skills/x/SKILL.md",
+                 ".claude/worktrees/w1/shopman/x.py"):
+        message = check(_edit(tmp_path, path), tmp_path)
+        assert message and message.startswith(_CHEFE_MSG), path
+
+
+def test_chefe_may_edit_docs_and_a_subagent_of_the_chefe_may_edit_code(tmp_path):
+    _repo(tmp_path)
+    _chefe(tmp_path)
+    _decided(tmp_path)
+    assert check(_edit(tmp_path, "docs/x.md"), tmp_path) is None
+    assert check({**_edit(tmp_path, "shopman/x.py"), "agent_id": "a1"}, tmp_path) is None
+
+
+def test_other_role_or_no_role_behaves_as_before(tmp_path):
+    _repo(tmp_path)
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is not None  # sem decisão: barra pela decisão
+    _decided(tmp_path)
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+    _chefe(tmp_path, "s2")  # o papel é da sessão s2; s1 segue livre
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+    _chefe(tmp_path, "s1", "executor")
+    assert check(_edit(tmp_path, "shopman/x.py"), tmp_path) is None
+
+
+def test_the_session_role_written_in_one_worktree_holds_in_another_of_the_same_repository(tmp_path):
+    main = _repo(tmp_path / "main")
+    subprocess.run(["git", "-C", str(main), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i", "--allow-empty"], check=True)
+    one, two = tmp_path / "um", tmp_path / "dois"
+    for work in (one, two):
+        subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", "--detach", str(work)], check=True)
+    _chefe(one)  # gravado de dentro da worktree um
+    for where in (two, main):
+        message = check(_edit(where, "shopman/x.py"), where)
+        assert message and message.startswith(_CHEFE_MSG), where
+
+
+def test_an_old_role_file_in_dot_claude_papeis_makes_no_one_chefe(tmp_path):
+    root = _repo(tmp_path)  # o app copia o `.claude/` não rastreado para toda worktree nova: lá o papel é lixo
+    old = root / ".claude" / "papeis" / "s1"
+    old.parent.mkdir(parents=True)
+    old.write_text("chefe\n", encoding="utf-8")
+    _decided(root)
+    assert check(_edit(root, "shopman/x.py"), root) is None
+
+
+def test_chefe_bash_commit_is_the_git_hooks_business_not_the_pretooluse(tmp_path):
+    root = _repo(tmp_path)
+    _chefe(root)  # sem decisão de camada: o Chefe não escreve código, então a decisão não se aplica
+    subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root) is None
+    assert check(_bash(root, 'git commit -m "x"', "outra"), root) is not None  # sessão sem papel: regra de sempre
+
+
+def test_non_chefe_git_mv_commit_reads_only_the_stage_as_before(tmp_path):
+    import subprocess
+
+    root = _repo(tmp_path)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "i"], check=True)
+    subprocess.run(["git", "-C", str(root), "mv", "shopman/x.py", "docs/x.py"], check=True)
+    assert check(_bash(root, 'git commit -m "x"'), root) is None  # o rename conta como docs, como no main
+
+
+# O hook do git (``prepare-commit-msg``): repositórios temporários, nunca o real.
+
+_SCRIPTS = Path(__file__).resolve().parents[1]
+
+
+_CHEFE_AT: set[Path] = set()  # worktrees onde quem roda o git é a sessão do Chefe (s1)
+
+
+def _g(where: Path, *args: str, session: str | None = None):
+    """O git rodado por uma sessão: ``CLAUDE_CODE_SESSION_ID`` é ``session``, ``s1`` na worktree do Chefe, ou nenhuma."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+    if session is None and Path(where).resolve() in _CHEFE_AT:
+        session = "s1"
+    if session:
+        env["CLAUDE_CODE_SESSION_ID"] = session
+    return subprocess.run(["git", "-C", str(where), "-c", "user.email=a@b", "-c", "user.name=a", *args],
+                          capture_output=True, text=True, env=env)
+
+
+def _hooked(tmp_path: Path, chefe: bool = True) -> tuple[Path, Path]:
+    """Um repositório com o hook instalado e uma worktree onde a sessão ``s1`` (Chefe, se ``chefe``) roda o git.
+
+    Devolve (principal, worktree)."""
+    import shutil
+
+    main = tmp_path / "repo com espaço"  # o espaço faz parte do caso
+    (main / "scripts").mkdir(parents=True)
+    _g(main, "init", "-q", "-b", "main")
+    for name in ("layer_decision_guard.py", "layer_decision.py"):
+        shutil.copy(_SCRIPTS / name, main / "scripts" / name)
+    shutil.copytree(_SCRIPTS / "git-hooks", main / "scripts" / "git-hooks")  # a skill instala dali
+    (main / "shopman").mkdir()
+    (main / "shopman" / "x.py").write_text("x = 1\n")
+    (main / "docs").mkdir()
+    (main / "docs" / "a.md").write_text("a\n")
+    _g(main, "add", ".")
+    _g(main, "commit", "-q", "-m", "base")
+    hook = main / ".git" / "hooks" / "prepare-commit-msg"
+    shutil.copy(_SCRIPTS / "git-hooks" / "prepare-commit-msg", hook)
+    hook.chmod(0o755)
+    work = tmp_path / "wt com espaço"  # `-C`/`cd` com espaço: o hook roda dentro do commit, sem ler caminho
+    _g(main, "worktree", "add", "-q", str(work), "-b", "wt")
+    _CHEFE_AT.add(work.resolve())
+    if chefe:
+        _chefe(main)
+    return main, work
+
+
+def _refused(result) -> None:
+    assert result.returncode != 0 and "o Chefe não edita código" in result.stderr, result
+
+
+def test_git_hook_refuses_the_chefe_committing_code_however_it_was_written(tmp_path):
+    main, work = _hooked(tmp_path)
+    (work / "shopman" / "x.py").write_text("x = 2\n")  # escrito por Bash, sed, script: tanto faz
+    _refused(_g(work, "commit", "-a", "--no-verify", "-m", "# nada a ver"))  # --no-verify não pula este hook
+    _refused(_g(work, "commit", "shopman/x.py", "-m", "caminho no comando"))
+    _g(work, "checkout", "-q", "shopman/x.py")
+    assert _g(work, "mv", "shopman/x.py", "docs/x.md").returncode == 0  # git mv de código para docs, árvore limpa
+    _refused(_g(work, "commit", "-m", "mv"))
+    assert (work / "shopman" / "x.py").exists() is False  # o commit foi abortado, o índice segue como estava
+    _g(work, "reset", "-q", "--hard")
+
+
+def test_git_hook_refuses_cherry_picked_code_and_hand_resolved_code_conflict(tmp_path):
+    main, work = _hooked(tmp_path)
+    _g(main, "checkout", "-q", "-b", "outro")
+    (main / "shopman" / "x.py").write_text("x = 3\n")
+    _g(main, "commit", "-qam", "codigo do executor")  # o executor, sem a sessão do Chefe: livre
+    _g(main, "checkout", "-q", "main")
+    _refused(_g(work, "cherry-pick", "outro"))
+    _g(work, "cherry-pick", "--abort")
+    free = tmp_path / "free"  # sem papel: o executor commita código; o branch dele vira o do Chefe sem commit
+    _g(main, "worktree", "add", "-q", str(free), "-b", "ex")
+    (free / "shopman" / "x.py").write_text("x = 4\n")
+    _g(free, "commit", "-qam", "x")
+    _g(work, "reset", "-q", "--hard", "ex")
+    (main / "shopman" / "x.py").write_text("x = 5\n")
+    _g(main, "commit", "-qam", "outra mudança")
+    assert _g(work, "merge", "main", "--no-commit").returncode != 0  # conflito de código
+    (work / "shopman" / "x.py").write_text("x = 6\n")
+    _g(work, "add", "shopman/x.py")
+    result = _g(work, "commit", "--no-edit")
+    _refused(result)
+    assert "resolva o conflito no branch do executor" in result.stderr
+    assert "falhar fechado" in result.stderr and "-X ours" in result.stderr
+
+
+def test_git_hook_lets_docs_a_worktree_without_role_merges_of_main_and_docs_rebases_pass(tmp_path):
+    main, work = _hooked(tmp_path)
+    (work / "docs" / "a.md").write_text("b\n")
+    assert _g(work, "commit", "-qam", "docs").returncode == 0
+    assert _g(work, "commit", "--amend", "-qm", "docs de novo").returncode == 0
+    # worktree sem papel: código livre, o hook é nulo
+    free = tmp_path / "free"
+    _g(main, "worktree", "add", "-q", str(free), "-b", "free")
+    (free / "shopman" / "x.py").write_text("x = 7\n")
+    assert _g(free, "commit", "-qam", "código do executor").returncode == 0
+    # merge do main que traz código passa: o arquivo não difere dos dois pais
+    (main / "shopman" / "x.py").write_text("x = 8\n")
+    _g(main, "commit", "-qam", "código no main")
+    assert _g(work, "merge", "main", "--no-edit").returncode == 0
+    # rebase de commits de docs
+    (work / "docs" / "b.md").write_text("1\n")
+    _g(work, "add", "docs/b.md")
+    assert _g(work, "commit", "-qm", "b").returncode == 0
+    (main / "docs" / "c.md").write_text("2\n")
+    _g(main, "add", "docs/c.md")
+    _g(main, "commit", "-qm", "c")
+    assert _g(work, "rebase", "main").returncode == 0
+
+
+def test_git_hook_clean_merge_of_main_passes_even_in_a_file_the_branch_already_changed(tmp_path):
+    main, work = _hooked(tmp_path)
+    code = main / "shopman" / "x.py"
+    code.write_text("a = 1\nb = 2\nc = 3\n")
+    _g(main, "commit", "-qam", "três linhas")
+    _g(work, "merge", "-q", "main")  # o branch do Chefe herda a base nova
+    free = tmp_path / "free"
+    _g(main, "worktree", "add", "-q", str(free), "-b", "ex")
+    _g(free, "merge", "-q", "main")
+    (free / "shopman" / "x.py").write_text("a = 10\nb = 2\nc = 3\n")
+    _g(free, "commit", "-qam", "código do executor")
+    _g(work, "reset", "-q", "--hard", "ex")
+    code.write_text("a = 1\nb = 2\nc = 30\n")  # o main mexe em outro trecho do mesmo arquivo
+    (main / "shopman" / "novo.py").write_text("n = 1\n")  # e traz um arquivo de código novo
+    _g(main, "add", ".")
+    _g(main, "commit", "-qm", "main muda")
+    result = _g(work, "merge", "main", "--no-edit")
+    assert result.returncode == 0, result.stderr
+    assert (work / "shopman" / "x.py").read_text() == "a = 10\nb = 2\nc = 30\n"
+
+
+def _call(cwd: Path, **extra) -> dict:
+    return {"tool_name": "Read", "session_id": "s1", "cwd": str(cwd), "tool_input": {}, **extra}
+
+
+_SKILL = _SCRIPTS.parent / ".claude" / "skills" / "chefe" / "SKILL.md"
+
+
+def _skill(where: Path, session: str = "s1"):
+    """Roda o bloco ``sh`` da skill ``/chefe``, como o Chefe o roda, dentro de ``where``."""
+    block = re.search(r"```sh\n(.*?)```", _SKILL.read_text(encoding="utf-8"), re.S)
+    assert block, "a skill /chefe não tem o bloco sh que grava o papel"
+    return subprocess.run(["bash", "-c", block.group(1)], cwd=where, capture_output=True, text=True,
+                          env={**os.environ, "CLAUDE_CODE_SESSION_ID": session})
+
+
+def test_chefe_does_not_commit_code(tmp_path):
+    main, work = _hooked(tmp_path, chefe=False)
+    (main / ".git" / "hooks" / "prepare-commit-msg").unlink()  # a skill instala
+    assert _skill(work).returncode == 0
+    assert (main / ".git" / "shopman-papeis" / "s1").read_text().strip() == "chefe"
+    assert (main / ".git" / "hooks" / "prepare-commit-msg").exists() and not list((main / ".git").rglob("papel"))
+    for where in (work, main):  # (a) worktree comum ou o checkout principal: barrado
+        (where / "shopman" / "x.py").write_text("x = 2\n")
+        _refused(_g(where, "commit", "-qam", "código do Chefe", session="s1"))
+
+
+def test_without_the_chefes_session_code_commits_pass_wherever_the_chefe_has_been(tmp_path):
+    main, work = _hooked(tmp_path)
+    for call in (_call(work), _bash(work, "git status"), _edit(work, "docs/a.md")):
+        assert check(call, main) is None  # o Chefe olha e roda comandos na worktree
+    (work / "docs" / "a.md").write_text("b\n")
+    assert _g(work, "commit", "-qam", "docs do Chefe").returncode == 0
+    (work / "shopman" / "x.py").write_text("x = 2\n")
+    assert _g(work, "commit", "-qam", "código", session="s2").returncode == 0  # (c) sessão sem papel
+    (work / "shopman" / "x.py").write_text("x = 3\n")
+    assert _g(work, "commit", "-qam", "código", session="").returncode == 0  # (d) sem a variável
+    old = main / ".claude" / "papeis" / "s1"  # o que o app copia do `.claude/` não rastreado
+    old.parent.mkdir(parents=True)
+    old.write_text("chefe\n")
+    new = tmp_path / "nova"
+    _g(main, "worktree", "add", "-q", str(new), "-b", "nova")
+    (new / "shopman" / "x.py").write_text("x = 4\n")
+    assert _g(new, "commit", "-qam", "código", session="s2").returncode == 0  # (e) nada a herdar
+
+
+def test_git_hook_passes_a_docs_commit_with_an_accented_name_and_the_executors_agent_worktree_is_not_marked(tmp_path):
+    main, work = _hooked(tmp_path)
+    (work / "docs" / "café.md").write_text("c\n")
+    assert _g(work, "add", "docs/café.md").returncode == 0
+    assert _g(work, "commit", "-qm", "docs com acento").returncode == 0
+    agent = tmp_path / "agent-x"  # nome que o harness dá à worktree do subagente
+    _g(main, "worktree", "add", "-q", str(agent), "-b", "agent-x")
+    assert check(_call(agent), main) is None
+    (agent / "shopman" / "x.py").write_text("x = 2\n")  # (b) a mesma sessão do Chefe, na `agent-*`: passa
+    assert _g(agent, "commit", "-qam", "código do executor", session="s1").returncode == 0
+
+
+def test_the_role_is_read_without_a_subprocess_in_a_linked_worktree_and_in_the_main_checkout(tmp_path, monkeypatch):
+    import layer_decision_guard as guard
+
+    main, work = _hooked(tmp_path)
+
+    def forbidden(*a, **k):
+        raise AssertionError(f"o caminho quente chamou subprocesso: {a}")
+
+    monkeypatch.setattr(guard.subprocess, "run", forbidden)
+    for where in (work, main):
+        message = check(_edit(where, "shopman/x.py"), where)
+        assert message and message.startswith(_CHEFE_MSG), where
+    assert check(_edit(work, "shopman/x.py", "outra"), work) is not None  # sessão sem papel: regra de sempre
+    assert check(_bash(work, 'git commit -m "x"'), work) is None  # o commit do Chefe é do hook do git
+
+
+def test_a_git_timeout_in_the_commit_check_blocks_the_commit_and_leaves_a_record(tmp_path, monkeypatch):
+    import layer_decision_guard as guard
+
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.chdir(_repo(tmp_path / "repo"))
+    _chefe(tmp_path / "repo")
+
+    def slow(cmd, *a, **k):
+        raise subprocess.TimeoutExpired(cmd, 10)
+
+    monkeypatch.setattr(guard.subprocess, "run", slow)
+    message = guard.commit_check()
+    assert message and message.startswith("a trava não conseguiu consultar o git (") and "tente de novo" in message
+    records = list((tmp_path / "casa" / ".shopman-trava").glob("*.jsonl"))
+    assert len(records) == 1
+    line = json.loads(records[0].read_text(encoding="utf-8").splitlines()[0])
+    assert set(line) == {"hora", "worktree", "comando", "motivo", "duracao_s"}
+    assert line["comando"].startswith("git diff --cached") and line["motivo"] == "passou de 10s"
+    assert Path(line["worktree"]).resolve() == (tmp_path / "repo").resolve()
+
+
+@pytest.mark.parametrize("fails, merge", [("diff --cached", False), ("--git-path", False), ("merge-tree", True)])
+def test_a_git_that_exits_nonzero_in_the_commit_check_blocks_the_commit_and_leaves_a_record(tmp_path, fails, merge):
+    import shutil
+
+    main, work = _hooked(tmp_path)
+    fake = tmp_path / "bin" / "git"  # o git de verdade, menos `fails`, que sai 128
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\ncase " $* " in *" {fails} "*) echo "fatal: índice ilegível" >&2; exit 128;; esac\n'
+                    f'exec "{shutil.which("git")}" "$@"\n')
+    fake.chmod(0o755)
+    (main / "shopman" / "x.py").write_text("x = 9\n")
+    _g(main, "commit", "-qam", "código no main")
+    if merge:
+        assert _g(work, "merge", "main", "--no-commit", "--no-ff").returncode == 0  # limpo: sem a falha, passa
+    else:
+        (work / "shopman" / "x.py").write_text("x = 2\n")
+        _g(work, "add", "shopman/x.py")
+    # o que o `prepare-commit-msg` roda; pelo commit, o git põe o exec-path dele à frente do PATH
+    env = {**os.environ, "HOME": str(tmp_path / "casa"), "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}",
+           "CLAUDE_CODE_SESSION_ID": "s1"}
+    result = subprocess.run([sys.executable, str(main / "scripts" / "layer_decision_guard.py"), "--commit"],
+                            cwd=work, env=env, capture_output=True, text=True)
+    assert result.returncode != 0 and "a trava não conseguiu consultar o git" in result.stderr, result
+    line = json.loads(next((tmp_path / "casa" / ".shopman-trava").glob("*.jsonl")).read_text(encoding="utf-8"))
+    assert fails in line["comando"] and line["motivo"] == "saiu 128: fatal: índice ilegível"

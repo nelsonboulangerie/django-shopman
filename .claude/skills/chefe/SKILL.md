@@ -4,10 +4,18 @@ description: Assume o cargo de Chefe do esquema Chefe, Revisor e Executor: fala 
 ---
 Você assume agora o cargo de **Chefe** (spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`).
 
-1. Grave o papel desta sessão, antes de qualquer outra coisa:
-   `mkdir -p .claude/papeis && echo chefe > .claude/papeis/${CLAUDE_SESSION_ID}`
-   (a trava T9 lê este arquivo: com ele, edit de código e commit de código nesta sessão
-   são barrados).
+1. Antes de qualquer outra coisa, rode este bloco:
+
+   ```sh
+   c="$(git rev-parse --path-format=absolute --git-common-dir)"
+   mkdir -p "$c/shopman-papeis" "$c/hooks" && echo chefe > "$c/shopman-papeis/${CLAUDE_CODE_SESSION_ID:?sem id de sessão}" \
+     && install -m 755 "$(git rev-parse --show-toplevel)/scripts/git-hooks/prepare-commit-msg" "$c/hooks/"
+   ```
+
+   Ele grava o papel desta **sessão** (`shopman-papeis/` no git-dir comum, fora de toda árvore de
+   trabalho) e instala o hook do git. A trava T9 lê o papel dali: barra o seu edit de código e, pela
+   `CLAUDE_CODE_SESSION_ID` do ambiente, o seu commit de código em qualquer worktree que não seja
+   `agent-*` (a do executor). Nenhuma worktree guarda marca de papel.
 2. Leia a spec inteira e rode `make estado`. Isso deve bastar para retomar o fio; se não
    bastar, o defeito é do `docs/coordination/CHEFE.md`, e você o corrige.
 

@@ -5,6 +5,7 @@ Spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md` §3.5 e §8. Princípio 1: 
 não aprova, nem pelo mesmo modelo.
 
     python3 scripts/revisor.py rodar --pr N [--revisor deepseek|codex|opus] [--spec arq] [--sem-publicar]
+                                  [--cego --saida <dir>]   # teste da §8: sem .git, nunca publica
     python3 scripts/revisor.py veredito --pr N --arquivo <json>
     python3 scripts/revisor.py checar --pr N     # a T4, que o `make ready` e a fila leem
 
@@ -20,13 +21,16 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -46,6 +50,7 @@ TROCA = ("codex", "opus")  # quem revisa quando o escolhido é o modelo que exec
 DSH = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
 LIMITE_SEGUNDOS = 1800
+MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
 
 class Indisponivel(Exception):
@@ -169,19 +174,33 @@ def no_repositorio(root: Path, *shas: str) -> None:
             run(["git", "fetch", "-q", "--no-tags", "origin", sha], cwd=root, check=True)
 
 
-def na_copia(root: Path, head: str, chamar):
+def na_copia(root: Path, head: str, chamar, cego: bool = False):
     """Chama `chamar(copia)` numa worktree descartável no `head`, com a pasta `.revisor/`
-    criada; a cópia some ao fim, até em erro."""
-    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-"))
+    criada; a cópia some ao fim, até em erro. `cego`: só a árvore do head (`git archive`), sem
+    `.git`, histórico, refs nem remotes."""
+    base = None  # o TMPDIR pode morar dentro de um checkout: o `cego` pede um lugar sem `.git` acima
+    if cego:
+        base = next((d for d in (tempfile.gettempdir(), "/tmp") if run(["git", "-C", d, "rev-parse"]).returncode), None)
+        if base is None:
+            raise Indisponivel("cego: nenhum diretório temporário fora de um repositório git")
+    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-", dir=base))
     copia = pasta / "copia"
     try:
-        run(["git", "worktree", "add", "-q", "--detach", str(copia), head], cwd=root, check=True)
+        if cego:
+            copia.mkdir()
+            tar = subprocess.run(["git", "archive", "--format=tar", head], cwd=root, check=True, capture_output=True).stdout
+            with tarfile.open(fileobj=io.BytesIO(tar)) as arq:
+                arq.extractall(copia, filter="data")
+        else:
+            run(["git", "worktree", "add", "-q", "--detach", str(copia), head], cwd=root, check=True)
         (copia / ".revisor").mkdir()
         return chamar(copia)
     finally:
-        run(["git", "worktree", "remove", "--force", str(copia)], cwd=root)
+        if not cego:
+            run(["git", "worktree", "remove", "--force", str(copia)], cwd=root)
         shutil.rmtree(pasta, ignore_errors=True)
-        run(["git", "worktree", "prune"], cwd=root)
+        if not cego:
+            run(["git", "worktree", "prune"], cwd=root)
 
 
 def chave_deepseek() -> str | None:
@@ -205,7 +224,7 @@ def chave_deepseek() -> str | None:
     return None
 
 
-def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
+def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None, cego: bool = False) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
     comandos = {
@@ -215,10 +234,13 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
         "opus": ["claude", "-p", "--model", "opus", "--output-format", "json",
                  "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
     }
+    if cego and revisor == "codex":  # a cópia às cegas não tem `.git` de propósito: sem isso o codex recusa rodar
+        comandos["codex"].insert(2, "--skip-git-repo-check")
     # Escrita só dentro da cópia descartável (apagada depois): o tmp dos testes mora nela.
     tmp = copia / ".revisor" / "tmp"
     tmp.mkdir(exist_ok=True)
-    env = {**os.environ, "TMPDIR": str(tmp)}
+    # Cinto e suspensório: o teto impede o git de subir da cópia (sem `.git`) até um repositório de fora.
+    env = {**os.environ, "TMPDIR": str(tmp), "GIT_CEILING_DIRECTORIES": str(copia.parent)}
     chave = None
     if revisor == "deepseek":  # a chave vai só ao `dsh`: nunca ao codex nem ao opus
         if not (chave := chave_deepseek()):
@@ -240,6 +262,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str) -> str:
         envelope = json.loads(proc.stdout)
         if envelope.get("is_error"):
             raise Indisponivel(f"opus: {envelope.get('result')}")
+        if medidas is not None:
+            medidas["custo"] = envelope.get("total_cost_usd")
         estruturado = envelope.get("structured_output")
         return json.dumps(estruturado) if estruturado is not None else str(envelope.get("result", ""))
     return proc.stdout.replace(chave, "***") if chave else proc.stdout
@@ -256,11 +280,14 @@ def pedido(ordem: str, pr: int, arvore: str, revisor: str, erro: str = "") -> st
     return texto
 
 
-def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str) -> dict:
+def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas: dict | None = None,
+            cego: bool = False) -> dict:
     """Chama e valida; uma nova tentativa com o erro anexado. Inválida duas vezes: ValueError."""
     erro = ""
     for _ in range(2):
-        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro))
+        if medidas is not None:
+            medidas["revisor"] = revisor
+        resposta = chamar_revisor(revisor, copia, pedido(ordem, pr, arvore, revisor, erro), medidas, cego)
         try:
             dado = extrair_json(resposta)
             problemas = validar(dado, pr=pr, arvore=arvore)
@@ -274,6 +301,10 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str) -> dict
 
 
 def cmd_rodar(args) -> int:
+    cego, saida = getattr(args, "cego", False), getattr(args, "saida", None)
+    if cego and not saida:
+        print("✗ --cego pede --saida <dir>: o veredito às cegas nunca é publicado", file=sys.stderr)
+        return 2
     info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "headRefOid,baseRefOid,title,body"))
     head, base = info["headRefOid"], info["baseRefOid"]
     no_repositorio(ROOT, head, base)
@@ -281,6 +312,8 @@ def cmd_rodar(args) -> int:
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     ordem = ordem_do_revisor()
+    medidas: dict = {"custo": None}
+    inicio = time.monotonic()
 
     def tudo(copia: Path) -> dict:
         try:
@@ -294,26 +327,39 @@ def cmd_rodar(args) -> int:
         reserva = escolher(config["reserva"], executor)[0]
         print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
         try:
-            return revisar(revisor, copia, ordem, args.pr, arvore)
+            return revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego)
         except Indisponivel as exc:
-            if reserva == revisor:
+            if cego or reserva == revisor:  # às cegas o candidato é medido sozinho: sem reserva
                 raise
             print(f"⚠️ {exc}\nℹ️ {revisor} fora: caio para a reserva, {reserva}", file=sys.stderr)
-            return revisar(reserva, copia, ordem, args.pr, arvore)
+            return revisar(reserva, copia, ordem, args.pr, arvore, medidas)
 
     try:
-        dado = na_copia(ROOT, head, tudo)
+        dado = na_copia(ROOT, head, tudo, cego)
     except Indisponivel as exc:
         print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
+        if cego:  # só o .meta.json, nunca um JSON de veredito: o teste conta a indisponibilidade
+            nome = medidas.get("revisor") or args.revisor or config["revisor"]
+            Path(saida).mkdir(parents=True, exist_ok=True)
+            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc).splitlines()[0][:200]}
+            (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return 2
     except ValueError as exc:
         print(f"✗ resposta inválida duas vezes, nada publicado: {exc}", file=sys.stderr)
         return 3
-    SAIDA.mkdir(exist_ok=True)
-    arquivo = SAIDA / f"{args.pr}-{arvore[:12]}.json"
+    if cego:  # a marca vai no próprio JSON: copiar só o arquivo não libera a publicação
+        dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}
+    pasta = Path(saida) if saida else SAIDA
+    pasta.mkdir(parents=True, exist_ok=True)
+    arquivo = pasta / (f"{args.pr}-{arvore[:12]}-{medidas['revisor']}.json" if saida else f"{args.pr}-{arvore[:12]}.json")
     arquivo.write_text(json.dumps(dado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if saida:
+        meta = {"pr": args.pr, "revisor": medidas["revisor"], "segundos": round(time.monotonic() - inicio, 1),
+                "custo": medidas["custo"]}
+        arquivo.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not args.sem_publicar and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo))):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo))):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -328,6 +374,9 @@ def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
 
 def cmd_veredito(args, gh=gh) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+    if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
+        print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
+        return 1
     head, arvore = arvore_do_head(args.pr, gh)
     erros = validar(dado, pr=args.pr, arvore=arvore)
     if erros:
@@ -372,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
     subs["rodar"].add_argument("--revisor", choices=("deepseek", "codex", "opus"))
     subs["rodar"].add_argument("--spec", type=Path)
     subs["rodar"].add_argument("--sem-publicar", action="store_true")
+    subs["rodar"].add_argument("--cego", action="store_true")
+    subs["rodar"].add_argument("--saida", type=Path)
     subs["veredito"].add_argument("--arquivo", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.comando == "rodar":

@@ -1886,6 +1886,25 @@ confirmado acima da régua). Roda no `maintenance_worker` depois do
 `refresh_bi_daily_series`. As regras padrão vêm do `seed`/`setup_bi_reference` (a de importação
 nasce desligada: o export do Yooga é único até hoje).
 
+## `make limpeza` (disco local)
+
+Libera espaço só com o que se regenera por comando (`scripts/limpeza.py`, DEV-2026-169). Lista de
+permitidos: `node_modules`, `.nuxt`, `.output`, `.venv` e caches de Python de worktree limpa, sem
+commit fora do remoto, com PR MERGED ou CLOSED, sem sessão viva e parada há 24 h; subpastas de
+`/private/tmp/claude-*` paradas há 7 dias; arquivos com mais de 24 h dos caches de npm, pnpm, pip e
+uv; `git worktree prune` e `git gc --prune=14.days.ago`. Nunca toca memórias, dumps, `.env*`,
+cofre, `.git`, nem caminho que passe por link simbólico, nem mata processo.
+
+```bash
+make limpeza ensaio=1   # só lista o que sairia e o total
+make limpeza            # apaga (ensaio=0 também)
+```
+
+Cada rodada grava em `~/.shopman-limpeza/<data>.jsonl` (ensaio: `<data>.ensaio.jsonl`) o caminho,
+os bytes e o motivo. A rodada de verdade não depende de ensaio gravado: a segurança está na lista
+de permitidos. Quem acrescenta ou afrouxa uma classe de alvo traz no PR a saída do `make limpeza
+ensaio=1`.
+
 ## Wrappers de diagnóstico
 
 Os diagnosticos operacionais vivem em `scripts/diagnose_operational.py` e sao
