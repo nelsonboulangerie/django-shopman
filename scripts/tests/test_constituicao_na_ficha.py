@@ -135,3 +135,16 @@ def test_brief_de_ficha_antiga_sem_a_secao_traz_as_duas_perguntas(tmp_path: Path
     root = _repo(tmp_path, None, criado="2026-12-03")
     secao = brief.secoes(brief.montar("DEV-2026-190", 1, root)).get("Constituição", "")
     assert secao and _perguntas((ROOT / CONSTITUICAO).read_text(encoding="utf-8")) in secao
+
+
+@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
+def test_rotulo_valido_com_ancora_inexistente_reprova(tmp_path: Path):
+    link = "[O1](../reference/principios-omotenashi-kaizen.md#ancora-que-nao-existe)"
+    assert _erros_de_constituicao(_repo(tmp_path, f"Toca {link}."))
+
+
+@pytest.mark.xfail(strict=True, reason="DEV-2026-172")
+def test_ficha_pronta_antiga_passa_sem_a_secao_e_a_nova_reprova(tmp_path: Path):
+    antiga = _repo(tmp_path / "antiga", None, criado="2026-12-03", estado="PRONTA")
+    nova = _repo(tmp_path / "nova", None, criado="2026-12-04", estado="PRONTA")
+    assert guard.checar(antiga) == [] and _erros_de_constituicao(nova)
