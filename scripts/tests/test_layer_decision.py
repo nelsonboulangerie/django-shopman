@@ -416,11 +416,27 @@ def test_post_tool_use_of_enter_worktree_marks_the_chefes_new_worktree_and_not_a
     assert _g(sub, "commit", "-qam", "código do subagente").returncode == 0
 
 
-def test_git_hook_passes_a_docs_commit_with_an_accented_name(tmp_path):
-    main, work = _hooked(tmp_path)
+def test_git_hook_passes_a_docs_commit_with_an_accented_name_and_the_executors_agent_worktree_is_not_marked(tmp_path):
+    main, work = _hooked(tmp_path, marked=False)
     (work / "docs" / "café.md").write_text("c\n")
     assert _g(work, "add", "docs/café.md").returncode == 0
     assert _g(work, "commit", "-qm", "docs com acento").returncode == 0
+    _chefe(main)
+    agent = tmp_path / "agent-x"  # nome que o harness dá à worktree do subagente
+    _g(main, "worktree", "add", "-q", str(agent), "-b", "agent-x")
+    assert check(_call(agent), main) is None
+    assert _entered(agent, main).returncode == 0  # nem quando o EnterWorktree a cria
+    assert _entered(agent, main, tool_input={"path": str(agent)}).returncode == 0
+    assert _skill(agent).returncode != 0 and _marked(main) == []  # por caminho nenhum
+    assert _entered(work, main).returncode == 0  # a do Chefe, de nome comum, criada pela ferramenta, marca
+    assert _marked(main) == [_git_dir(work).name]
+
+
+def test_entering_an_existing_worktree_by_path_never_marks_it(tmp_path):
+    main, work = _hooked(tmp_path, marked=False)
+    _chefe(main)
+    assert _entered(work, main, tool_input={"path": str(work)}).returncode == 0
+    assert _marked(main) == []
 
 
 def test_marking_never_writes_in_another_repository_and_a_failed_write_keeps_the_edit_wall(tmp_path, monkeypatch):

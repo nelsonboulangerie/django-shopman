@@ -153,12 +153,14 @@ def _chefe_blocked(what: str) -> str:
 def entered_worktree(payload: dict, root: Path) -> None:
     """``PostToolUse`` do ``EnterWorktree``: a worktree em que a sessão do Chefe acabou de entrar ganha ``papel``.
 
-    O caminho é o ``tool_response.worktreePath`` que o Claude Code entrega, nunca o ``cwd``. Nada para
-    subagente (``agent_id``), sessão sem papel, checkout principal (git-dir igual ao comum) ou worktree
-    de outro repositório. Erro ao gravar não marca e segue."""
+    O caminho é o ``tool_response.worktreePath`` que o Claude Code entrega, nunca o ``cwd``. Só marca a
+    worktree que a ferramenta criou: entrar numa que já existe (``path`` em ``tool_input``) nunca marca,
+    nem a ``agent-*`` do executor. Nada para subagente (``agent_id``), sessão sem papel, checkout
+    principal (git-dir igual ao comum) ou outro repositório. Erro ao gravar não marca e segue."""
     response = payload.get("tool_response")
     path = response.get("worktreePath") if isinstance(response, dict) else None
-    if payload.get("tool_name") != "EnterWorktree" or not path or not _is_chefe(root, payload):
+    if (payload.get("tool_name") != "EnterWorktree" or not path or (payload.get("tool_input") or {}).get("path")
+            or Path(path).name.startswith("agent-") or not _is_chefe(root, payload)):
         return
     here, mine = _git_dirs(Path(path)), _git_dirs(root)
     if here is None or mine is None or here[0] != Path(path).resolve() or here[1] == here[2] or here[2] != mine[2]:
