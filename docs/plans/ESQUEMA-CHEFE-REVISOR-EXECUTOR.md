@@ -48,16 +48,19 @@ O dono não pode contratar um engenheiro. O papel de dono técnico é de um agen
 |---|---|---|---|---|
 | Dono | Pablo | Ordem da fila, aprova jornada, lê o placar, decide negócio | Revisar código, ler documento | nada: ele manda |
 | Chefe | Opus 5.5, esforço alto, uma sessão | Fala com o dono, escreve a spec de cada frente, distribui, lê vereditos, mantém estado e placar | Editar código | hook barra edit de código na sessão do Chefe (T9) |
+| Auditor | modelo diferente do Chefe, contexto zerado (Codex; DeepSeek ou Opus de reserva) | Está para o Chefe como o Revisor está para o Executor: ataca a spec de cada frente antes do executor (ambiguidade, contradição, escopo impossível, aceite que uma implementação preguiçosa passa) e confere toda mudança de spec que o Chefe faz depois de um REPROVA (§3.5) | Escrever ou corrigir a spec; decidir | agente sem `Edit`/`Write` (T4); o achado volta ao Chefe, que corrige ou descarta com motivo escrito |
 | Executor | Sonnet 5.5; Haiku 5.5 no mecânico; Opus 5.5 em área de risco; DeepSeek candidato pelo teste da §8, só depois do I5 | Implementa UMA tarefa de UMA spec fechada | Decidir escopo, tocar fora do `pode_tocar`, mudar o teste de aceite | guarda de escopo (T3) e de aceite (T5) |
 | Revisor | Preferência do dono: DeepSeek (externo); Codex em segundo; Opus 5.5 com contexto zerado de reserva quando o externo estiver fora. A preferência passa pelo teste da §8 | Tenta derrubar o diff, roda o aceite, dá veredito | Escrever a correção; revisar o que o mesmo modelo escreveu | agente sem `Edit`/`Write` (T4); externo numa cópia descartável do checkout |
-| Cliente fantasma | agente agendado | Usa o produto como cliente e operador e registra achados | Corrigir | só lê e registra |
+| Agente fantasma | agente agendado, com um papel por volta: cliente, operador ou evento (pagamento que volta, webhook atrasado, falta de estoque) | Usa o produto como quem ele faz de conta que é e registra achados (§6) | Corrigir | só lê e registra |
 | Arquiteto | Fable 5.2, por marco | Esta spec; revisão no fim do teste; desenho do repositório novo | Dia a dia | sessão só abre por marco (§11) |
 
 Área de risco (executor Opus, e dois revisores se a §8 mostrar que se complementam):
 `packages/`, dinheiro (`payman`, `cashman`, pagamento no `shop`), fiscal, `doorman`,
 migração de banco.
 
-**Revisor e executor nunca são o mesmo modelo.** Tarefa que o DeepSeek executou é revisada
+**Assistentes de rotina** são um papel, não um cargo: agentes curtos e mecânicos que o Chefe despacha para medir, buscar ou conferir (estado da fila, preflight, `make estado`). Não decidem, não escrevem spec nem código, e o que acham volta ao Chefe como fato.
+
+**Revisor e executor nunca são o mesmo modelo.** O mesmo vale para Auditor e Chefe. Tarefa que o DeepSeek executou é revisada
 por Codex ou Opus; o princípio 1 vale por modelo, não só por sessão.
 
 **Ponto único de contato.** O dono fala com o Chefe. Outra sessão que receba um pedido dele
@@ -68,7 +71,7 @@ Pergunta e coisa de poucos comandos se resolvem ali mesmo.
 
 ### 3.1 Frente: `docs/frentes/DEV-AAAA-NNN.md`
 
-Uma frente é uma jornada entregue. O ID é o do ledger (`make intake`): nada de numeração
+Uma frente é um pacote de trabalho (*work package*): uma jornada entregue, que contém as tarefas que a cumprem. O arquivo `docs/frentes/DEV-*.md` é a spec da frente. A palavra "ficha" não se usa para ela: no domínio, ficha é a ficha técnica (`Recipe`) e a ficha do cliente. O ID é o do ledger (`make intake`): nada de numeração
 nova. O arquivo abre com um cabeçalho JSON entre linhas `---` (JSON é YAML válido; o guarda
 lê com `json` da stdlib) e segue em prosa curta.
 
@@ -111,12 +114,12 @@ O que parece fazer parte e não faz.
 O que o executor da tarefa n precisa saber e não descobre sozinho.
 ```
 
-- `tipo`: `frente` (funcionalidade) · `reparo` (defeito) · `remocao` (só apaga código).
+- `tipo`: `frente` (funcionalidade) · `reparo` (defeito) · `remocao` (só apaga código). O valor `frente` passa a `funcionalidade` no I11 (#4044).
 - `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta no limite)
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
 - `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito. Se o
-  conserto muda um comportamento que testes existentes afirmam, a ficha lista esses testes pelo
+  conserto muda um comportamento que testes existentes afirmam, a spec da frente lista esses testes pelo
   nome antes de o executor começar; só eles podem mudar. Teste de aceite alterado fora da lista
   é achado importante (é o que a T5 protege).
 - A citação que a trava confere mora no cabeçalho, tipada: `"constituicao"` é a lista de
@@ -142,18 +145,20 @@ exige e ganha duas linhas:
 ```
 Compromisso: DEV-2026-170
 Tarefa: 2
-Origem do defeito: #3871        (só em PR de correção; ver T6)
+Origem do defeito: #3871
 ```
+
+A linha `Origem do defeito:` só existe em PR de correção (T6) e não leva nada depois do valor.
 
 ### 3.3 Brief do executor: `make brief frente=DEV-2026-170 tarefa=2`
 
 Gerado da spec, nunca escrito à mão. Imprime, nesta ordem: a jornada, o "pronto é", a
 `## Constituição` (as duas perguntas dos princípios do produto e o bloco de cada cláusula ou
-invariante citada na ficha, copiados sem mudar uma letra; DEV-2026-172), as notas da tarefa, o
+invariante citada na frente, copiados sem mudar uma letra; DEV-2026-172), as notas da tarefa, o
 `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Antes de ir ao executor, a spec passa
-por um ataque de desenho: um agente forte tenta achar ambiguidade, contradição ou escopo
-impossível, e o Chefe corrige. Em 04/12, o primeiro ataque (DEV-2026-172) achou 19 pontos antes
-de uma linha de código. Substitui as
+pelo Auditor (§2): ele tenta achar ambiguidade, contradição, escopo impossível ou aceite que
+uma implementação preguiçosa passa, e o Chefe corrige. Em 04/12, o primeiro ataque
+(DEV-2026-172) achou 19 pontos antes de uma linha de código. Substitui as
 "Regras comuns" de `COORDENACAO-GO-LIVE.md` §2.
 
 > Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite
@@ -165,7 +170,7 @@ de uma linha de código. Substitui as
 ### 3.4 Aceite antes do código
 
 1. A tarefa de `papel: aceite` escreve o teste da jornada com o nome `pendente_<nome final>`
-   (a ficha lista o nome final), sem marca nenhuma, e o mergeia. A suíte normal não o coleta. No
+   (a frente lista o nome final), sem marca nenhuma, e o mergeia. A suíte normal não o coleta. No
    PR de aceite, o `revisor.py` roda o pendente pelo caminho explícito e exige que falhe (saída 1
    ou 2 do pytest); passar sem implementação (0) ou não coletar nada (5) é achado `importante`.
 2. Quem escreve o aceite não é quem executa a tarefa de `execucao`.
@@ -175,11 +180,11 @@ de uma linha de código. Substitui as
    04/12, depois de oito rodadas de revisão em que cada leitura do código abria uma fuga nova). O
    que se perde: a falha estrita por teste, e o pendente não roda na suíte até a entrega. Vitest e
    Playwright entram pelo mesmo princípio quando a primeira frente tiver aceite em TS.
-4. O aceite afirma sobre código de erro, campo estruturado ou prefixo fixado na ficha, nunca
-   sobre a redação livre de uma mensagem. Se o aceite precisa ler uma mensagem, a ficha fixa o
+4. O aceite afirma sobre código de erro, campo estruturado ou prefixo fixado na frente, nunca
+   sobre a redação livre de uma mensagem. Se o aceite precisa ler uma mensagem, a frente fixa o
    contrato dela antes (caso DEV-2026-172: todo erro do guarda começa com `Constituição:`).
 5. A tarefa de `papel: aceite` de frente com `risco: true` vai para o executor mais forte (Opus);
-   a de execução segue no modelo da ficha. O aceite é pequeno em linhas, e um aceite que aprova
+   a de execução segue no modelo da frente. O aceite é pequeno em linhas, e um aceite que aprova
    implementação errada desarma a T5 inteira (Chefe, 04/12, depois de três rodadas do aceite da
    DEV-2026-172). Vale até o placar de rodadas por tipo de tarefa e por modelo (#4000) dizer outra
    coisa.
@@ -264,8 +269,8 @@ PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec 
 3. **Spec.** O Chefe lê o código que a frente toca, preenche o arquivo e as tarefas. Em
    `tipo: frente`, o Revisor lê a spec antes de abrir (o aceite prova a jornada? o
    `pode_tocar` é plausível?). Estado `PRONTA`.
-4. **Abre** quando há vaga no limite (T1). Estado `ABERTA`.
-5. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4).
+4. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4), com a frente ainda `PRONTA`.
+5. **Abre** quando há vaga no limite (T1) e o pendente já está no `main` (T5). Estado `ABERTA`.
 6. **Execução** (tarefas seguintes), cada uma com `make brief`, em worktree própria.
 7. **Revisão.** Veredito por PR. Reprovou: volta ao mesmo executor com os achados.
 8. **Fila de merge**, pelo `make ready`, que passa a exigir o veredito (T4).
@@ -289,10 +294,12 @@ na fila. Enquanto o passo não entrou, a trava não existe.
 | T8 | `CLAUDE.md` não cresce: teto no número de linhas de hoje (235), só desce | guarda de teto | I2 |
 | T9 | Sessão do Chefe não edita código | o `layer_decision_guard.py` passa a ler o papel da sessão | I4 |
 
-Fora das travas T2 a T5, declarado no guarda e em nenhum outro lugar: PR só de `docs/` do
-Chefe, Dependabot, e os PRs da própria implantação até o passo I5.
+Fora das travas T2 a T4, declarado no guarda e em nenhum outro lugar: PR só de `docs/` do
+Chefe, Dependabot, e os PRs da própria implantação criados antes de 05/12 (`IMPLANTACAO_ATE`).
+A abertura da T5 não tem isenção: o PR só de docs que passa uma frente a `ABERTA` é justamente o
+que ela confere (I5b, #4049).
 
-## 6. Cliente fantasma
+## 6. Agente fantasma
 
 Já existe `journeys-nightly.yml`: as jornadas roteirizadas da cliente na loja, contra uma
 pilha com seed, toda madrugada. O fantasma estende isso, não duplica:
@@ -408,7 +415,7 @@ chamado à mão a partir do I4. Cada passo é um PR, com `Compromisso: DEV-2026-
 | I5 | Aceite pendente por nome e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |
 | I6 | `Origem do defeito:` no gate de corpo do PR (T6); M2 no placar | PR `fix` sem a linha reprova | Sonnet |
 | I7 | Teste de revisores e executores (§8), decisão gravada | arquivo de resultado; revisor e executor fixados nas definições de agente | Chefe + candidatos |
-| I8 | Cliente fantasma fase 1 (§6) | uma madrugada rodada; achados no ledger | Sonnet |
+| I8 | Agente fantasma fase 1 (§6) | uma madrugada rodada; achados no ledger | Sonnet |
 | I9 | Encolher: leitura módulo a módulo, uma frente `remocao` por módulo | M7 desce; suíte verde | Sonnet, Opus em área de risco |
 | I10 | Triagem das 675 memórias e das regras em prosa: cada uma vira trava, linha de referência ou some | contagem antes e depois em M7 | Chefe distribui |
 | I11 | Fim das duas semanas: placar ao dono e revisão do Arquiteto (§12) | decisão: mantém, ajusta ou desmonta | Arquiteto |
@@ -456,7 +463,7 @@ O Chefe leva uma de cada vez, com assunto, contexto, opções, exemplo e recomen
 | # | Decisão | Recomendação |
 |---|---|---|
 | D1 | Duas semanas sem funcionalidade nova: só consertar, encolher e implantar o esquema | **decidida: sim, em 03/12 (DEV-2026-166), até o I11.** Pedido de funcionalidade nesse prazo se registra com `make intake` e espera; defeito se conserta |
-| D2 | Cliente fantasma escrever pedido de teste e falar com a Concierge no alpha | depois da fase 1 |
+| D2 | Agente fantasma escrever pedido de teste e falar com a Concierge no alpha | depois da fase 1 |
 | D3 | Revisor rodando na nuvem, com chave de API e custo por PR | decidir com o resultado da §8 |
 
 O que o dono recebe: o pedido de sim para cada jornada (três linhas), a prova de cada

@@ -660,22 +660,6 @@ def _anonymous_marker(request, subscription_ref: str) -> tuple[str, dict | None]
     return (str(marker.get("contact_phone") or "") if marker else "", marker)
 
 
-def _marker_for_subscription(markers: list[dict], sub) -> dict | None:
-    """Return the exact trusted session marker for ``sub``, if present."""
-
-    for marker in markers:
-        if not isinstance(marker, dict):
-            continue
-        if (
-            str(marker.get("ref") or "") == str(sub.ref)
-            and str(marker.get("sku") or "") == str(sub.sku)
-            and str(marker.get("alert_type") or "") == str(sub.alert_type)
-            and str(marker.get("contact_phone") or "") == str(sub.contact_phone)
-        ):
-            return marker
-    return None
-
-
 _MANAGEMENT_CAPABILITY_HEADER = OpenApiParameter(
     "X-Stock-Alert-Capability",
     str,

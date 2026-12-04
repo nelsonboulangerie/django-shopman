@@ -21,7 +21,8 @@ Este script:
    este script não o duplica. Com os arquivos do PR (`--pr-base`, na CI), aplica
    a T2 do esquema Chefe/Revisor/Executor: PR de código cita uma frente ABERTA
    de `docs/frentes/` e uma `Tarefa: <n>` dela; e a T3: o diff cabe no `pode_tocar` e no
-   `teto_linhas` dessa tarefa;
+   `teto_linhas` dessa tarefa; e a T5 da abertura (`abertura_do_pr`, também no PR só de docs):
+   frente que vai a ABERTA tem o aceite pendente no main;
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -42,7 +43,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_frentes import Frente, carregar_frentes  # noqa: E402
+from check_frentes import (  # noqa: E402
+    FRENTES_DIR,
+    Frente,
+    aceite_da_ficha,
+    cabecalho,
+    caminho_pendente,
+    carregar_frentes,
+)
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,9 +110,11 @@ BOT_LOGINS = {"app/dependabot", "dependabot[bot]"}
 # Isentos, declarados aqui e em nenhum outro lugar: PR sem arquivo de código (só `docs/`,
 # `*.md`, ledger), o Dependabot (BOT_LOGINS, acima) e a própria implantação.
 FRENTES_GATE_START = dt.date(2026, 12, 4)
-# A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
-# que removerá esta isenção.
+# A implantação do esquema (passos I2 a I11) é isenta da T2 só no PR criado antes de
+# `IMPLANTACAO_ATE` (o I5b e o I6 nasceram em 04/12); do I7 em diante ela entra por ficha. Sem a
+# data do PR, a isenção não vale.
 IMPLANTACAO = "DEV-2026-165"
+IMPLANTACAO_ATE = dt.date(2026, 12, 5)
 CODIGO_DE_AGENTE = (".claude/agents/", ".claude/skills/", ".claude/settings.json")
 TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
 # T3 (passo I3): `pode_tocar` são padrões de caminho relativo à raiz: `*` não atravessa `/`,
@@ -123,6 +133,11 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
 }
+# T5 (passo I5): o aceite pendente é congelado e quem responde é o git, por blob, nunca a leitura
+# do teste. Por aceite, o par (blob do pendente, blob do final), `None` onde o caminho não existe:
+# o do aceite na base e o dele no HEAD.
+Blobs = tuple[str | None, str | None]
+Entrega = tuple[Blobs, Blobs]
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -530,6 +545,7 @@ def check_pr_body(
     files: list[str] | None = None,
     frentes: list[Frente] | None = None,
     added: dict[str, int | None] | None = None,
+    entrega: dict[str, Entrega] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -555,7 +571,7 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega)
     return errors
 
 
@@ -563,7 +579,8 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
     """Por que o PR está fora das travas por PR (T2, T3, T4), ou ``None``. Declarado só aqui:
     o PR em voo criado antes de `FRENTES_GATE_START`, o Dependabot e o PR sem arquivo de código.
     Agente, skill e `settings.json` do `.claude/` mudam o comportamento dos agentes: contam
-    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até o passo I5."""
+    como código. A implantação (`IMPLANTACAO`) não entra: é isenta só da T2, até `IMPLANTACAO_ATE`.
+    Nada daqui isenta a abertura (`abertura_do_pr`)."""
     if created is not None and created < FRENTES_GATE_START:
         return f"PR criado antes de {FRENTES_GATE_START}, regra antiga"
     if author in BOT_LOGINS:
@@ -575,34 +592,46 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
 
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
-               added: dict[str, int | None] | None = None) -> list[str]:
+               added: dict[str, int | None] | None = None,
+               entrega: dict[str, Entrega] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
+    T5: e, se é execução, o aceite fica como está ou é renomeado do pendente (`check_aceite`).
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
     """
-    if files is None or frentes is None or isencao(files, created=created) or IMPLANTACAO in refs:
+    implantacao = IMPLANTACAO in refs and created is not None and created < IMPLANTACAO_ATE
+    if files is None or frentes is None or isencao(files, created=created) or implantacao:
         return []
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):
         return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
-    open_ids = {frente.id: frente for frente in frentes if frente.estado == "ABERTA"}
-    cited = [open_ids[ref] for ref in refs if ref in open_ids]
+    task = TASK_LINE_RE.search(body)
+    number = int(task.group("n")) if task else None
+
+    def aberta(frente: Frente) -> bool:  # bootstrap: a frente PRONTA só vale para tarefa de aceite
+        return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
+            t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
+
+    por_id = {frente.id: frente for frente in frentes if aberta(frente)}
+    cited = [por_id[ref] for ref in dict.fromkeys(refs) if ref in por_id]  # na ordem do corpo do PR
     if not cited:
         return [
             "T2: PR de código sem 'Compromisso:' de uma frente ABERTA em docs/frentes/ "
             f"(cita: {', '.join(refs) or 'nenhuma'}); quem abre a frente é o Chefe"
         ]
-    task = TASK_LINE_RE.search(body)
-    if not task:
+    if number is None:
         return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
-    number = int(task.group("n"))
-    for frente in cited:
-        if frente.tem_tarefa(number):
-            tarefa = next(t for t in frente.tarefas if t.get("n") == number)
-            return check_scope(frente.id, tarefa, files, added)
-    return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    com_tarefa = [(f, next(t for t in f.tarefas if t.get("n") == number)) for f in cited if f.tem_tarefa(number)]
+    if not com_tarefa:
+        return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
+    frente, tarefa = com_tarefa[0]  # o escopo é o da primeira; o aceite (T5) é o de toda frente citada
+    entregues = frozenset(
+        p for f in aceites_da_tarefa(frente, number) for p in (caminho_pendente(f), f)
+        if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
+    return check_scope(frente.id, tarefa, files, added, entregues) + [
+        erro for fr in cited for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
 
 
 def _glob_regex(pattern: str) -> re.Pattern[str]:
@@ -638,21 +667,61 @@ def is_generated(path: str) -> bool:
 
 
 def check_scope(frente_id: str, tarefa: dict, files: list[str],
-                added: dict[str, int | None] | None) -> list[str]:
-    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto."""
+                added: dict[str, int | None] | None, entregues: frozenset[str] = frozenset()) -> list[str]:
+    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto. Os
+    `entregues` (o par `R100 <pendente> <final>` de um aceite, T5) contam como dentro do escopo
+    e não somam linhas: um renomeio puro não acrescenta nenhuma."""
     errors = [
         f"T3: {path} fora do pode_tocar da tarefa {tarefa['n']} de {frente_id}"
-        for path in files if not matches_scope(path, tarefa["pode_tocar"])
+        for path in files if path not in entregues and not matches_scope(path, tarefa["pode_tocar"])
     ]
     if added is not None:
         teto = tarefa.get("teto_linhas", TETO_LINHAS_PADRAO)
-        total = sum(n or 0 for path, n in added.items() if not is_generated(path))
+        total = sum(n or 0 for path, n in added.items() if path not in entregues and not is_generated(path))
         if total > teto:
             errors.append(
                 f"T3: {total} linhas adicionadas, o teto da tarefa {tarefa['n']} de {frente_id} é {teto} "
                 "(sem lockfile, binário nem contrato gerado); a frente está grande, o Chefe a parte"
             )
     return errors
+
+
+def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
+    """Arquivos de aceite que esta tarefa pode alterar: reparo cujo defeito é o próprio teste
+    (o aceite está no `pode_tocar`, caso DEV-2026-167). Vazio para as demais."""
+    if frente.tipo != "reparo":
+        return []
+    return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
+
+
+def foi_entrega(antes: Blobs, depois: Blobs) -> bool:
+    """O pendente virou o final byte a byte: (X, None) na base, (None, X) no HEAD."""
+    return antes[0] is not None and antes[1] is None and depois == (None, antes[0])
+
+
+def aceites_da_tarefa(frente: Frente, n: int) -> tuple[str, ...]:
+    """Os finais do `aceite` que a tarefa `n` entrega: os que casam o `pode_tocar` dela. Uma fonte
+    só, da T3 (o par entregue sai do escopo) e do brief (o `git mv` que o executor recebe)."""
+    tarefa = next((t for t in frente.tarefas if t.get("n") == n), None)
+    return tuple(f for f in frente.aceite if tarefa and matches_scope(f, tarefa["pode_tocar"]))
+
+
+def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | None) -> list[str]:
+    """T5, em qualquer papel: o final de cada aceite só muda por entrega do pendente, byte a byte
+    (exceção: o reparo com o aceite no `pode_tocar`). Fora da tarefa de aceite o par todo fica
+    como está ou o pendente vira o final; nela o pendente é escrito à vontade (T3 o limita), mas o
+    final não é escrito direto. A entrega se cobra no fechamento (`checar_entrega`). Sem a
+    resposta do git (fora da CI) não há o que conferir."""
+    if entrega is None:
+        return []
+    livres = aceite_alteravel(frente, tarefa)
+    escreve = tarefa.get("papel") == "aceite"
+
+    def ruim(par: tuple[Blobs, Blobs]) -> bool:
+        return not foi_entrega(*par) and (par[1][1] != par[0][1] if escreve else par[1] != par[0])
+
+    return [f"T5: o aceite {final} só pode ficar como está ou ser renomeado do pendente, sem mudar um byte"
+            for final in frente.aceite if final not in livres and (par := entrega.get(final)) and ruim(par)]
 
 
 def _garante_commit(root: Path, sha: str, run=subprocess.run) -> None:
@@ -701,6 +770,84 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
         count, _, path = line.split("\t", 2)
         added[path] = None if count == "-" else int(count)
     return added
+
+
+def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
+    """Por aceite final: os blobs do par (pendente, final) na base e no HEAD (`git rev-parse`).
+    A base é a de `pr_files` e `pr_added` (`_comparar_com`). Chame depois de `pr_files`."""
+    alvo = _comparar_com(root, base, run)
+    esquerda = alvo[0] if len(alvo) == 2 else run(
+        ["git", "merge-base", base, "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def blob(commit: str, caminho: str) -> str | None:
+        saida = run(["git", "rev-parse", f"{commit}:{caminho}"], cwd=root, capture_output=True, text=True)
+        return saida.stdout.strip() if saida.returncode == 0 else None
+
+    def par(commit: str, final: str) -> Blobs:
+        return blob(commit, caminho_pendente(final)), blob(commit, final)
+
+    return {f: (par(esquerda, f), par("HEAD", f)) for fr in frentes for f in fr.aceite}
+
+
+def blobs_regulares(root: Path, ref: str, caminhos: list[str], run=subprocess.run) -> set[str]:
+    """Os `caminhos` que existem em `ref` como arquivo regular (modo 100644 ou 100755; nunca árvore,
+    symlink nem submódulo), por `git ls-tree`, sem ler o conteúdo."""
+    saida = run(["git", "ls-tree", "-z", ref, "--", *caminhos], cwd=root, check=True,
+                capture_output=True, text=True).stdout if caminhos else ""
+    itens = (item.partition("\t") for item in saida.split("\0") if item)
+    return {caminho for meta, _, caminho in itens if meta.split()[0] in ("100644", "100755")}
+
+
+def frentes_que_abrem(root: Path, base: str, frentes: list[Frente],
+                      run=subprocess.run) -> list[tuple[Frente, tuple[str, ...]]]:
+    """As frentes ABERTA no HEAD que, na `base`, não existiam, não estavam ABERTA, tinham outro
+    `tipo` ou outro `aceite`; cada uma com o `aceite` que tinha na base."""
+    abrindo = []
+    for frente in frentes:
+        if frente.estado != "ABERTA":
+            continue
+        show = run(["git", "show", f"{base}:{FRENTES_DIR}/{frente.id}.md"], cwd=root, capture_output=True, text=True)
+        try:
+            antes = cabecalho(show.stdout) if show.returncode == 0 else {}
+            aceite_antes = aceite_da_ficha(antes)
+        except ValueError:
+            antes, aceite_antes = {}, ()
+        if (antes.get("estado"), antes.get("tipo"), aceite_antes) != ("ABERTA", frente.tipo, frente.aceite):
+            abrindo.append((frente, aceite_antes))
+    return abrindo
+
+
+def check_abertura(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> list[str]:
+    """T5: a frente só vai a ABERTA com a prova no main (`base`): o pendente de cada `aceite` como
+    arquivo regular; ou o final, se já estava no `aceite` dela na base (reabertura) ou se um reparo
+    pode alterá-lo (`aceite_alteravel`). `remocao` não tem pendente."""
+    erros = []
+    for frente, aceite_antes in frentes_que_abrem(root, base, frentes, run):
+        if frente.tipo == "remocao":
+            continue
+        if not frente.aceite:
+            erros.append(f"T5: frente {frente.id} abre sem aceite declarado em 'aceite'")
+        no_main = blobs_regulares(root, base, [c for f in frente.aceite for c in (caminho_pendente(f), f)], run)
+        livres = {f for tarefa in frente.tarefas for f in aceite_alteravel(frente, tarefa)}
+        erros += [f"T5: frente {frente.id} abre sem o aceite pendente {caminho_pendente(f)} no main"
+                  for f in frente.aceite if caminho_pendente(f) not in no_main
+                  and not (f in no_main and (f in aceite_antes or f in livres))]
+    return erros
+
+
+def abertura_do_pr(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> tuple[list[str], list[str]]:
+    """(erros, avisos) da T5 da abertura, num caminho próprio do `main` (roda também no PR só de
+    docs; `isencao` não a isenta). A base e o "main" são o ref esquerdo de `_comparar_com`: na CI,
+    o primeiro pai do merge do PR, que `pr_files` já deixou no checkout (nenhum fetch aqui). Fora
+    da CI esse ref não existe e a abertura não se confere. A fila e o `make ready` não passam
+    `--pr-base`: lá ela não roda."""
+    try:
+        alvo = _comparar_com(root, base, run)
+        if len(alvo) != 2:
+            return [], ["T5: a abertura de frente não se conferiu: o main dela é o primeiro pai do merge do PR, só na CI"]
+        return check_abertura(root, alvo[0], frentes, run), []
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return [f"T5: não deu para conferir a abertura de frente contra o main: {exc}"], []
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1111,6 +1258,7 @@ def main(argv: list[str] | None = None) -> int:
         files: list[str] | None = None
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
+        entrega: dict[str, Entrega] | None = None
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1119,6 +1267,13 @@ def main(argv: list[str] | None = None) -> int:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
             frentes, _ = carregar_frentes(root)
+            if files is not None:
+                try:
+                    entrega = pr_entrega(root, args.pr_base, frentes)
+                except (OSError, subprocess.CalledProcessError) as exc:
+                    errors.append(f"T5: não deu para ler o aceite pendente contra {args.pr_base[:12]}: {exc}")
+            abertura, aviso = abertura_do_pr(root, args.pr_base, frentes)
+            errors, warnings = errors + abertura, warnings + aviso
         errors += check_pr_body(
             body,
             entries,
@@ -1128,6 +1283,7 @@ def main(argv: list[str] | None = None) -> int:
             files=files,
             frentes=frentes,
             added=added,
+            entrega=entrega,
         )
 
     expired = overdue(entries, today)

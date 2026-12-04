@@ -14,9 +14,9 @@
     "JEV"
   ],
   "totals": {
-    "settings": 307,
+    "settings": 306,
     "env": 24,
-    "settings_env": 170
+    "settings_env": 169
   },
   "files": {
     "config/asgi.py": {
@@ -42,7 +42,7 @@
       "env": 1
     },
     "config/settings.py": {
-      "settings_env": 169
+      "settings_env": 168
     },
     "config/settings_test.py": {
       "settings_env": 1
@@ -511,9 +511,6 @@
       "settings": 2
     },
     "shopman/storefront/management/commands/run_intent_pilot.py": {
-      "settings": 1
-    },
-    "shopman/storefront/perf.py": {
       "settings": 1
     },
     "shopman/storefront/presentation/checkout.py": {

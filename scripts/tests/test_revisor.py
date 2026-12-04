@@ -41,9 +41,10 @@ def test_reprova_se_e_so_se_ha_achado_importante_confirmado():
     assert revisor.validar({**EXEMPLO, "achados": []})
 
 
-def test_recusa_seis_achados_e_campo_fora_do_formato():
-    erros = revisor.validar({**EXEMPLO, "achados": EXEMPLO["achados"] * 6})
-    assert any("máximo é 5" in e for e in erros)
+def test_aceita_quinze_achados_recusa_dezesseis_e_campo_fora_do_formato():
+    assert revisor.validar({**EXEMPLO, "achados": EXEMPLO["achados"] * 15}) == []
+    erros = revisor.validar({**EXEMPLO, "achados": EXEMPLO["achados"] * 16})
+    assert any("máximo é 15" in e for e in erros)
     assert revisor.validar({**EXEMPLO, "veredito": "TALVEZ"})
     assert revisor.validar({**EXEMPLO, "extra": 1})
     assert revisor.validar({k: v for k, v in EXEMPLO.items() if k != "aceite_rodado"})
@@ -80,6 +81,11 @@ def test_ordem_do_revisor_e_o_agente_sem_frontmatter():
     assert not ordem.startswith("---") and "disallowedTools" not in ordem and '"veredito"' in ordem
 
 
+def sem_git() -> None:
+    if not (revisor.ROOT / ".git").exists():  # a cópia do revisor é um `git archive`, de propósito
+        pytest.skip("sem .git (a cópia do revisor): o teste precisa do repositório")
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -88,7 +94,9 @@ def test_a_copia_some_mesmo_quando_o_revisor_falha(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    _git(repo, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base")
+    (repo / "a.txt").write_text("a\n")  # o `git archive` de uma árvore vazia não é um tar
+    _git(repo, "add", "a.txt")
+    _git(repo, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "-m", "base")
     vista: list[Path] = []
 
     def revisor_falso(copia: Path):
@@ -176,6 +184,10 @@ def cenario(tmp_path, monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.setattr(revisor, "DSH", str(bin_ / "dsh"))
     monkeypatch.setattr(revisor, "CODEX", str(bin_ / "codex"))
+    sandbox = bin_ / "sandbox-exec"  # passa adiante e guarda os argumentos; o real tem teste próprio
+    sandbox.write_text(f"#!/bin/sh\necho \"$@\" > '{tmp_path}/sandbox.args'\nshift 2\nexec \"$@\"\n")
+    sandbox.chmod(0o755)
+    monkeypatch.setattr(revisor, "SANDBOX", str(sandbox))
     copia = tmp_path / "copia"
     (copia / ".revisor").mkdir(parents=True)
     return tmp_path, copia
@@ -222,6 +234,7 @@ def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
 
 def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys):
     base, _ = cenario
+    sem_git()
     (Path.home() / ".dsh" / ".credentials.yaml").unlink()
     head = _git(revisor.ROOT, "rev-parse", "HEAD")
     arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
@@ -233,10 +246,10 @@ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys
     chamados = []
     original = revisor.chamar_revisor
 
-    def chamar(nome, copia, texto, medidas=None, cego=False):
+    def chamar(nome, copia, texto, medidas=None):
         chamados.append(nome)
         if nome == "deepseek":
-            return original(nome, copia, texto, medidas, cego)  # sem chave: levanta antes de chamar o dsh
+            return original(nome, copia, texto, medidas)  # sem chave: levanta antes de chamar o dsh
         return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
 
     monkeypatch.setattr(revisor, "chamar_revisor", chamar)
@@ -262,6 +275,13 @@ def test_a_chave_no_fim_de_um_stderr_longo_nao_vaza_nem_o_prefixo(cenario):
     assert CHAVE_ARQ[:8] not in str(exc.value)
 
 
+def test_o_motivo_no_fim_de_um_stderr_longo_aparece(cenario):  # DEV-2026-168
+    base, copia = cenario
+    Path(revisor.DSH).write_text('#!/bin/sh\nfor i in $(seq 60); do echo "aviso $i" >&2; done\necho "MOTIVO: sem saldo" >&2\nexit 1\n')
+    with pytest.raises(revisor.Indisponivel, match="MOTIVO: sem saldo"):
+        revisor.chamar_revisor("deepseek", copia, "pedido")
+
+
 def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
     arq = Path.home() / ".dsh" / ".credentials.yaml"
     for linha in (f"{CHAVE_ARQ}  # chave", f"'{CHAVE_ARQ}'  # chave", f'"{CHAVE_ARQ}"#x'):
@@ -274,6 +294,7 @@ def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
 
 @pytest.fixture
 def rodada(tmp_path, monkeypatch):
+    sem_git()
     head = _git(revisor.ROOT, "rev-parse", "HEAD")
     arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
     info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
@@ -283,9 +304,8 @@ def rodada(tmp_path, monkeypatch):
     spec.write_text("spec")
     vistas = []
 
-    def falso(nome, copia, texto, medidas=None, cego=False):
-        teto = {**os.environ, "GIT_CEILING_DIRECTORIES": str(copia.parent)}  # o que chamar_revisor faz
-        log = subprocess.run(["git", "log", "-1"], cwd=copia, capture_output=True, text=True, env=teto)
+    def falso(nome, copia, texto, medidas=None):
+        log = subprocess.run(["git", "log", "-1"], cwd=copia, capture_output=True, text=True)
         vistas.append({"copia": copia, "tem_git": (copia / ".git").exists(), "log_falhou": log.returncode != 0,
                        "diff": (copia / ".revisor" / "diff.patch").exists(), "spec": (copia / ".revisor" / "spec.md").exists()})
         return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": []})
@@ -310,12 +330,12 @@ def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada)
     assert json.loads(arquivo.read_text())["revisor"] == "opus" + revisor.MARCA_CEGO
 
 
-def test_cego_sem_saida_e_recusado_e_sem_cego_nada_muda(rodada):
+def test_cego_sem_saida_e_recusado_e_sem_cego_a_copia_tambem_nao_tem_git(rodada):
     base, spec, vistas, arvore = rodada
     assert revisor.cmd_rodar(_args(spec, cego=True)) == 2 and not vistas
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
-    assert vistas[0]["tem_git"] and not vistas[0]["log_falhou"]
-    assert (base / "padrao" / f"7-{arvore[:12]}.json").exists() and not list((base / "padrao").glob("*.meta.json"))
+    assert not vistas[0]["tem_git"] and vistas[0]["log_falhou"]
+    assert (base / "padrao" / f"7-{arvore[:12]}-opus.json").exists() and not list((base / "padrao").glob("*.meta.json"))
 
 
 def test_veredito_recusa_o_json_feito_as_cegas(rodada):
@@ -336,15 +356,6 @@ def test_opus_leva_o_custo_do_proprio_cli(cenario):
     assert medidas["custo"] == 0.42
 
 
-def test_o_revisor_nao_sobe_da_copia_ate_um_git_de_fora(cenario):
-    base, copia = cenario  # a cópia mora dentro de um repositório, como um TMPDIR dentro de um checkout
-    _git(base, "init", "-q", "-b", "main")
-    _git(base, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "c")
-    Path(revisor.DSH).write_text(f"#!/bin/sh\ngit log -1 >/dev/null 2>&1; echo $? > '{base}/log.codigo'\necho '{{}}'\n")
-    revisor.chamar_revisor("deepseek", copia / ".." / "copia", "pedido")
-    assert (base / "log.codigo").read_text().strip() != "0"
-
-
 def test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele(rodada, monkeypatch):
     base, spec, vistas, _ = rodada
     dentro = base / "checkout" / ".revisor" / "tmp"
@@ -361,7 +372,7 @@ def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monk
     base, spec, vistas, arvore = rodada
     chamados = []
 
-    def fora(nome, copia, texto, medidas=None, cego=False):
+    def fora(nome, copia, texto, medidas=None):
         chamados.append(nome)
         raise revisor.Indisponivel("deepseek: sem chave")
 
@@ -376,10 +387,86 @@ def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monk
     assert chamados == ["deepseek", "codex"]  # sem --cego a reserva segue valendo
 
 
-def test_codex_as_cegas_leva_skip_git_repo_check_e_fora_do_cego_nao(cenario):
-    base, copia = cenario
+def test_codex_sempre_leva_skip_git_repo_check(cenario):
+    base, copia = cenario  # a cópia nunca tem `.git`: sem isso o codex recusa rodar
     Path(revisor.CODEX).write_text(f"#!/bin/sh\necho \"$@\" > '{base}/codex.args'\necho '{{}}'\n")
-    revisor.chamar_revisor("codex", copia, "pedido", cego=True)
-    assert "--skip-git-repo-check" in (base / "codex.args").read_text()
     revisor.chamar_revisor("codex", copia, "pedido")
-    assert "--skip-git-repo-check" not in (base / "codex.args").read_text()
+    assert "--skip-git-repo-check" in (base / "codex.args").read_text()
+    assert f"--output-schema {copia}/" in (base / "codex.args").read_text()  # o checkout é ilegível no sandbox
+
+
+# ── Revisor seguro (§8): ambiente mínimo, cópia sem `.git` e leitura restrita ──
+
+
+def test_o_ambiente_dos_revisores_e_so_o_minimo(cenario, monkeypatch):
+    base, copia = cenario
+    monkeypatch.setenv("SEGREDO_DE_TESTE", "nao-pode-sair")
+    vistos, original = {}, revisor.run
+
+    def registra(cmd, **kw):
+        nome = next((n for n, b in (("deepseek", revisor.DSH), ("codex", revisor.CODEX), ("opus", "claude")) if b in cmd), None)
+        vistos.update({nome: kw["env"]} if nome else {})  # o git e o getconf do perfil também passam aqui
+        return original(cmd, **kw)
+
+    monkeypatch.setattr(revisor, "run", registra)
+    for nome in ("deepseek", "codex", "opus"):
+        revisor.chamar_revisor(nome, copia, "pedido")
+    minimo = {"PATH", "HOME", "LANG", "TMPDIR"}
+    assert set(vistos["deepseek"]) == minimo | {"DEEPSEEK_API_KEY"} and set(vistos["codex"]) == set(vistos["opus"]) == minimo
+    assert all(env["TMPDIR"] == str(copia / ".revisor" / "tmp") for env in vistos.values())
+
+
+def test_os_externos_rodam_sob_o_sandbox_e_sem_ele_nao_rodam(cenario, monkeypatch):
+    base, copia = cenario
+    sandbox = revisor.SANDBOX
+    for nome, cli in (("deepseek", "dsh"), ("codex", "codex")):
+        revisor.chamar_revisor(nome, copia, "pedido")
+        assert (base / "sandbox.args").read_text().startswith(f"-f {copia / '.revisor' / 'perfil.sb'} ")
+        (base / "sandbox.args").unlink()
+        (base / f"{cli}.chave").unlink()
+        monkeypatch.setattr(revisor, "SANDBOX", str(base / "nao-existe"))
+        with pytest.raises(revisor.Indisponivel, match="leitura restrita"):
+            revisor.chamar_revisor(nome, copia, "pedido")
+        assert not (base / f"{cli}.chave").exists()  # nem chegou a rodar
+        monkeypatch.setattr(revisor, "SANDBOX", sandbox)
+
+
+def test_a_copia_nao_tem_git_e_nada_nela_volta_ao_checkout():
+    sem_git()
+
+    def olha(copia: Path, principal: Path = revisor.checkouts()[0]) -> bool:
+        assert not list(copia.rglob(".git")) and (copia / "scripts" / "revisor.py").exists()
+        limpo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        assert subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=copia, capture_output=True, env=limpo).returncode
+        return all(not f.resolve().is_relative_to(principal) for f in copia.rglob("*"))
+
+    assert revisor.na_copia(revisor.ROOT, _git(revisor.ROOT, "rev-parse", "HEAD"), olha) is True
+
+
+@pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
+def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path, monkeypatch):
+    (tmp_path / "real.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", ".dsh"))
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    _git(tmp_path, "init", "-q", "principal")
+    for arq in ("principal/CLAUDE.md", "principal/.venv/pacote.py", "principal/.venv/.env", ".env", ".env.d/token",
+                "copia/arquivo.txt", "copia/.env", "casa/.ssh/id", "casa/.codex/auth.json", "casa/.dsh/storages/s.json",
+                "casa/.dsh/sessions/s.jsonl", "casa/.dsh/.credentials.yaml", "casa/.dsh/profiles/headless/cordis.patch.yml"):
+        (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / arq).write_text("x\n")
+    (tmp_path / "falso.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", ".dsh", root=tmp_path / "principal"))
+
+    def sob(comando: str, perfil: str = "falso") -> int:
+        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / f"{perfil}.sb"), "/bin/sh", "-c", comando],
+                              cwd=tmp_path, capture_output=True).returncode
+
+    for lido in ("copia/arquivo.txt", "copia/.env", "principal/.venv/pacote.py", "casa/.dsh/storages/s.json"):
+        assert sob(f"cat {tmp_path}/{lido}") == 0, lido
+    for negado in ("principal/CLAUDE.md", "principal/.venv/.env", ".env", ".env.d/token", "casa/.ssh/id",
+                   "casa/.codex/auth.json", "casa/.dsh/sessions/s.jsonl", "casa/.dsh/.credentials.yaml"):
+        assert sob(f"cat {tmp_path}/{negado}") != 0, negado
+    for gravado in ("copia/novo.txt", "casa/.dsh/storages/s.json", f"casa/.dsh/sessions/-{str(tmp_path.resolve()).replace('/', '-')}-copia--/s"):
+        assert sob(f"mkdir -p $(dirname {tmp_path}/{gravado}) && echo x >> {tmp_path}/{gravado}") == 0, gravado
+    for negado in ("fora.txt", "casa/.dsh/profiles/headless/cordis.patch.yml"):  # config roda fora do sandbox depois
+        assert sob(f"echo x >> {tmp_path}/{negado}") != 0, negado
+    assert sob(f"stat {tmp_path}/principal") == 0 and sob(f"ls {tmp_path}/principal") != 0
+    assert sob(f"cat {revisor.ROOT}/CLAUDE.md", perfil="real") != 0
