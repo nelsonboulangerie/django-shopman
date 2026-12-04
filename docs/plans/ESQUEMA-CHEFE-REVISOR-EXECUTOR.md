@@ -4,8 +4,9 @@
 > que assume o cargo de Chefe e para os executores que implantam cada passo da §10. O dono
 > não lê este arquivo: o que é dele chega no chat, pelo Chefe.
 >
-> Estado: **aprovado pelo dono em 03/12/2026, não implantado.** Nada do que está aqui vale
-> como regra até o passo que o implanta entrar no `main`. Até lá vale o `CLAUDE.md`.
+> Estado: **aprovado pelo dono em 03/12/2026, implantação em curso pela §10.** Cada regra vale
+> a partir do passo que a implanta no `main`; o `docs/coordination/CHEFE.md` diz quais já valem.
+> O que ainda não vale segue pelo `CLAUDE.md`.
 
 ## 0. O problema, medido
 
@@ -80,6 +81,7 @@ lê com `json` da stdlib) e segue em prosa curta.
   "risco": false,
   "jornada_aprovada_em": "2026-12-05",
   "aceite": ["surfaces/storefront-nuxt/tests/journeys/j12-cupom.spec.ts"],
+  "constituicao": ["principios-omotenashi-kaizen.md#o1-toda-recusa-diz-o-que-aconteceu-e-o-que-resolve"],
   "tarefas": [
     {"n": 1, "papel": "aceite", "modelo": "sonnet",
      "pode_tocar": ["surfaces/storefront-nuxt/tests/journeys/j12-*"]},
@@ -117,6 +119,11 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
   conserto muda um comportamento que testes existentes afirmam, a ficha lista esses testes pelo
   nome antes de o executor começar; só eles podem mudar. Teste de aceite alterado fora da lista
   é achado importante (é o que a T5 protege).
+- A citação que a trava confere mora no cabeçalho, tipada: `"constituicao"` é a lista de
+  `constitution.md#<âncora>` e `principios-omotenashi-kaizen.md#<âncora>` que a frente toca, ou
+  `{"nenhuma": "<motivo>"}`. A seção `## Constituição` em prosa explica a quem lê como o aceite
+  prova cada uma; nenhuma trava lê a prosa (trava que lê texto livre abre uma fuga por leitura:
+  lição da T5 e do aceite da DEV-2026-172, 04/12).
 - A seção `## Constituição` é obrigatória: cita, em link com âncora, os
   [princípios do produto](../constitution.md#0-princípios-do-produto), as
   [cláusulas pétreas](../constitution.md#2-cláusulas-pétreas) e as invariantes O1 a O6 e K1 a K6 dos
@@ -140,8 +147,13 @@ Origem do defeito: #3871        (só em PR de correção; ver T6)
 
 ### 3.3 Brief do executor: `make brief frente=DEV-2026-170 tarefa=2`
 
-Gerado da spec, nunca escrito à mão. Imprime, nesta ordem: a jornada, o "pronto é", as
-notas da tarefa, o `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Substitui as
+Gerado da spec, nunca escrito à mão. Imprime, nesta ordem: a jornada, o "pronto é", a
+`## Constituição` (as duas perguntas dos princípios do produto e o bloco de cada cláusula ou
+invariante citada na ficha, copiados sem mudar uma letra; DEV-2026-172), as notas da tarefa, o
+`pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Antes de ir ao executor, a spec passa
+por um ataque de desenho: um agente forte tenta achar ambiguidade, contradição ou escopo
+impossível, e o Chefe corrige. Em 04/12, o primeiro ataque (DEV-2026-172) achou 19 pontos antes
+de uma linha de código. Substitui as
 "Regras comuns" de `COORDENACAO-GO-LIVE.md` §2.
 
 > Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite
@@ -189,8 +201,11 @@ aparecia em rodadas seguidas (DEV-2026-172 e I5, 04/12).
 O executor roda o Revisor em laço antes de devolver o trabalho (`revisor.py rodar
 --sem-publicar`): conserta o achado procedente, anota com motivo o que julga improcedente e
 roda de novo. Devolve ao Chefe com APROVA, com achado que pede decisão de spec ou repete a
-raiz de um anterior, ou depois de quatro rodadas. O veredito publicado no PR é o do Chefe,
-sobre a árvore final.
+raiz de um anterior, ou depois de quatro rodadas. Essas rodadas não são publicadas e não
+contam como reprovação. O veredito publicado vem de uma rodada que o Chefe roda (`rodar`)
+sobre a árvore final; o JSON do executor nunca é publicado. O Chefe põe na spec dessa rodada
+os achados importantes das rodadas anteriores, para o Revisor julgar um a um se ainda valem
+(o executor não decide sozinho que um achado é improcedente).
 
 Quem escreve a spec (o Chefe) não diz ao Revisor onde não procurar nem o que não suspeitar,
 e não afirma que algo já foi provado. Prova só como comando, teste ou roteiro que o Revisor
@@ -216,7 +231,7 @@ certeza do Revisor.
 formato, confere `arvore` contra o HEAD do PR, publica o JSON como comentário e marca o
 status `revisor` no commit.
 
-Duas reprovações na mesma tarefa: não vai uma terceira vez igual. Ou a spec está errada (o
+Duas reprovações publicadas na mesma tarefa: não vai uma terceira vez igual. Ou a spec está errada (o
 Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau). Segundo achado com a mesma
 raiz de um anterior não volta ao executor: volta ao desenho, porque é o desenho que mente (casos
 de 03/12: a T9 adivinhando o commit pelo texto do comando, #3972; a limpeza usando log antigo
@@ -250,7 +265,7 @@ PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec 
    `tipo: frente`, o Revisor lê a spec antes de abrir (o aceite prova a jornada? o
    `pode_tocar` é plausível?). Estado `PRONTA`.
 4. **Abre** quando há vaga no limite (T1). Estado `ABERTA`.
-5. **Aceite** (tarefa 1), mergeado como falha esperada estrita.
+5. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4).
 6. **Execução** (tarefas seguintes), cada uma com `make brief`, em worktree própria.
 7. **Revisão.** Veredito por PR. Reprovou: volta ao mesmo executor com os achados.
 8. **Fila de merge**, pelo `make ready`, que passa a exigir o veredito (T4).
