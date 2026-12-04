@@ -1,4 +1,4 @@
 #!/bin/sh
-# Hook do git do Chefe (instalado pela skill /chefe): nulo em worktree sem o papel.
-[ "$(cat "$(git rev-parse --git-dir)/papel" 2>/dev/null)" = chefe ] || exit 0
+# Hook do git do Chefe (instalado pela skill /chefe): nulo sem o papel chefe da sessão do ambiente.
+[ -n "$CLAUDE_CODE_SESSION_ID" ] && [ -f "$(git rev-parse --git-common-dir)/shopman-papeis/$CLAUDE_CODE_SESSION_ID" ] || exit 0
 exec python3 "$(git rev-parse --show-toplevel)/scripts/layer_decision_guard.py" --commit
