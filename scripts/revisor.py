@@ -6,16 +6,17 @@ não aprova, nem pelo mesmo modelo.
 
     python3 scripts/revisor.py rodar --pr N [--revisor deepseek|codex|opus] [--spec arq] [--sem-publicar]
                                   [--cego --saida <dir>]   # teste da §8: sem .git, nunca publica
-    python3 scripts/revisor.py veredito --pr N --arquivo <json>
+    python3 scripts/revisor.py veredito --pr N --arquivo <json>   # também o da revisão interina
     python3 scripts/revisor.py checar --pr N     # a T4, que o `make ready` e a fila leem
 
 `rodar` revisa numa cópia por `git archive` do head (`.revisor/diff.patch`, `spec.md` e `ordem.md`, o corpo
 de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa do executor. Nada sai além do diff, da spec e
 do repositório público (§8): ambiente mínimo, e DeepSeek e Codex sob `sandbox-exec`. `veredito` recusa árvore
 que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 0.2.2-rc.1,
-`codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207.
-Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora,
-3 resposta inválida duas vezes.
+`codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207. Quem revisa e com que modelo vem de `revisor.json`: a
+`ordem` é a cadeia de reserva (o que cai passa ao próximo) e `modelos` fixa o modelo de cada CLI.
+Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora (às cegas, ou frente
+que não se determina), 3 resposta inválida duas vezes ou todos da cadeia fora (pedido de revisão interina gravado).
 """
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ ORDEM = Path(".claude/agents/revisor.md")
 SPEC = Path("docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md")
 SAIDA = Path.home() / ".shopman-revisor"
 CONTEXTO = "revisor"
-TROCA = ("codex", "opus")  # quem revisa quando o escolhido é o modelo que executou
+REVISORES = ("deepseek", "codex", "opus")
 DSH = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
 SANDBOX = "/usr/bin/sandbox-exec"
@@ -77,6 +78,10 @@ MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o 
 
 class Indisponivel(Exception):
     """O revisor não respondeu: CLI ausente, sem login ou fora do ar."""
+
+
+class TodosFora(Indisponivel):
+    """Caiu toda a cadeia da `ordem`: a revisão fica com o Chefe, interina."""
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -141,11 +146,16 @@ def extrair_json(texto: str) -> object:
 # ── Escolha do revisor (princípio 1 por modelo) ──
 
 
-def escolher(revisor: str, executor: str | None) -> tuple[str, str | None]:
-    if executor != revisor:
-        return revisor, None
-    troca = next(r for r in TROCA if r != executor)
-    return troca, f"a tarefa foi executada por {executor}: quem revisa é {troca} (princípio 1 por modelo)"
+def configuracao() -> dict:
+    return json.loads(CONFIG.read_text(encoding="utf-8"))
+
+
+def cadeia(ordem: list[str], primeiro: str | None, executor: str | None) -> tuple[list[str], str | None]:
+    """Quem revisa, em ordem: o `--revisor` na frente e o resto da `ordem` de reserva; nunca o modelo que executou."""
+    nomes = list(dict.fromkeys([*([primeiro] if primeiro else []), *ordem]))
+    if executor not in nomes:
+        return nomes, None
+    return [n for n in nomes if n != executor], f"a tarefa foi executada por {executor}: {executor} não revisa (princípio 1 por modelo)"
 
 
 # ── Spec que o revisor recebe ──
@@ -314,17 +324,30 @@ def chave_deepseek() -> str | None:
     return None
 
 
+def patch_do_dsh(copia: Path, modelo: str) -> Path:
+    """O `dsh` não tem `--model`: o modelo vai num overlay do plugin `agent-default-model` (ele troca a config
+    inteira, por isso leva `provider`), fora da cópia, onde o código do PR não o reescreve."""
+    patch = copia.parent / "dsh-modelo.yml"
+    patch.write_text("- id: agent-default-model\n  config:\n    provider: deepseek-official\n"
+                     f"    model: {json.dumps(modelo)}\n", encoding="utf-8")  # string JSON é YAML válido
+    return patch
+
+
 def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
     esquema_na_copia = copia / ".revisor" / "esquema.json"  # o checkout é ilegível sob o sandbox
     esquema_na_copia.write_text(esquema, encoding="utf-8")
+    modelo = configuracao().get("modelos", {}).get(revisor)  # o modelo medido no teste da §8, nunca o padrão do CLI
+    fixar = {"deepseek": "--patch", "codex": "-m", "opus": "--model"}[revisor]
+    fixado = [fixar, str(patch_do_dsh(copia, modelo)) if revisor == "deepseek" else modelo] if modelo else []
     # O macOS não aninha Seatbelt (`sandbox_apply: Operation not permitted`): quem confina é o nosso perfil.
     comandos = {
-        "deepseek": [DSH, "--profile", "headless", "--permission-mode", "danger-full-access", "--approval-policy", "never", "-"],
-        "codex": [CODEX, "exec", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral",
+        "deepseek": [DSH, "--profile", "headless", *fixado, "--permission-mode", "danger-full-access",
+                     "--approval-policy", "never", "-"],
+        "codex": [CODEX, "exec", *fixado, "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral",
                   "-C", str(copia), "--output-schema", str(esquema_na_copia), "-o", str(saida), "-"],
-        "opus": ["claude", "-p", "--model", "opus", "--output-format", "json",
+        "opus": ["claude", "-p", *fixado, "--output-format", "json",
                  "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
     }
     tmp = copia / ".revisor" / "tmp"
@@ -534,9 +557,10 @@ def cmd_rodar(args) -> int:
     no_repositorio(ROOT, head, base)
     arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
-    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    config = configuracao()
     ordem = ordem_do_revisor()
     medidas: dict = {"custo": None}
+    caidos: list[str] = []
     inicio = time.monotonic()
 
     def tudo(copia: Path) -> dict:
@@ -545,26 +569,32 @@ def cmd_rodar(args) -> int:
                               else spec_do_pr(copia, info["title"], info["body"] or ""))
         except ValueError as exc:
             raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
+        medidas["spec"] = spec
         medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
-        revisor, aviso = escolher(args.revisor or config["revisor"], executor)
-        reserva = escolher(config["reserva"], executor)[0]
-        print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
-        try:
-            return revisar(revisor, copia, ordem, args.pr, arvore, medidas)
-        except Indisponivel as exc:
-            if cego or reserva == revisor:  # às cegas o candidato é medido sozinho: sem reserva
-                raise
-            print(f"⚠️ {exc}\nℹ️ {revisor} fora: caio para a reserva, {reserva}", file=sys.stderr)
-            return revisar(reserva, copia, ordem, args.pr, arvore, medidas)
+        nomes, aviso = cadeia(config["ordem"], args.revisor, executor)
+        nomes = nomes[:1] if cego else nomes  # às cegas o candidato é medido sozinho: sem reserva
+        print(*([f"ℹ️ {aviso}"] if aviso else []), f"ℹ️ revisor: {' → '.join(nomes)}", sep="\n", file=sys.stderr)
+        for nome in nomes:
+            try:
+                return revisar(nome, copia, ordem, args.pr, arvore, medidas)
+            except Indisponivel as exc:
+                if cego:
+                    raise
+                caidos.append(nome)
+                print(f"⚠️ {nome} fora: {exc}", file=sys.stderr)
+        raise Indisponivel("nenhum revisor na ordem") if cego else TodosFora(", ".join(caidos))
 
+    pasta = Path(saida) if saida else SAIDA
     try:
         dado = na_copia(ROOT, head, tudo)
+    except TodosFora:
+        return interino(pasta, args.pr, arvore, caidos, medidas["spec"], diff)
     except Indisponivel as exc:
         print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
         if cego:  # só o .meta.json, nunca um JSON de veredito: o teste conta a indisponibilidade
-            nome = medidas.get("revisor") or args.revisor or config["revisor"]
+            nome = medidas.get("revisor") or args.revisor or config["ordem"][0]
             Path(saida).mkdir(parents=True, exist_ok=True)
             meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc)}
             (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
@@ -576,22 +606,38 @@ def cmd_rodar(args) -> int:
     medicao = medidas.get("medicao")
     if medicao and not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
         dado = com_medicao(dado, medicao)
+    # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
+    dado = {**dado, "revisor": medidas["revisor"] + (f" (caídos: {', '.join(caidos)})" if caidos else "")}
     if cego:  # a marca vai no próprio JSON: copiar só o arquivo não libera a publicação
         dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}
-    pasta = Path(saida) if saida else SAIDA
     pasta.mkdir(parents=True, exist_ok=True)
     arquivo = pasta / f"{args.pr}-{arvore[:12]}-{medidas['revisor']}.json"  # dois revisores em paralelo não se sobrescrevem
     arquivo.write_text(json.dumps(dado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    if saida:
-        meta = {"pr": args.pr, "revisor": medidas["revisor"], "segundos": round(time.monotonic() - inicio, 1),
-                "custo": medidas["custo"], **({"medicao": {"achados": medicao[0], "resultado": medicao[1]}} if medicao else {})}
-        arquivo.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    meta = {"pr": args.pr, "revisor": medidas["revisor"], "caidos": caidos, "segundos": round(time.monotonic() - inicio, 1),
+            "custo": medidas["custo"], **({"medicao": {"achados": medicao[0], "resultado": medicao[1]}} if medicao else {})}
+    arquivo.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if medicao:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
     if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), medir=False)):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
+
+
+def interino(pasta: Path, pr: int, arvore: str, caidos: list[str], spec: str, diff: str) -> int:
+    """Toda a cadeia caiu: grava o pedido de revisão interina (a cópia some; spec e diff ficam ao lado) e sai 3."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    prefixo = pasta / f"{pr}-{arvore[:12]}"
+    spec_path, diff_path = Path(f"{prefixo}-spec.md"), Path(f"{prefixo}-diff.patch")
+    spec_path.write_text(spec, encoding="utf-8")
+    diff_path.write_text(diff, encoding="utf-8")
+    pedido_ = {"pr": pr, "arvore": arvore, "caidos": caidos, "spec_path": str(spec_path), "diff_path": str(diff_path)}
+    Path(f"{prefixo}-interino.json").write_text(json.dumps(pedido_, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"✗ todos os revisores fora ({', '.join(caidos) or 'nenhum na ordem'}): revisão interina pelo Chefe. Ele roda "
+          "o agente revisor (.claude/agents/revisor.md) na sessão e publica com: python3 scripts/revisor.py veredito "
+          f"--pr {pr} --arquivo {prefixo}-interino-claude.json (pedido em {prefixo}-interino.json; "
+          f"\"revisor\": \"interino-claude\", \"arvore\": \"{arvore}\")", file=sys.stderr)
+    return 3
 
 
 # ── Publicação e T4 ──
@@ -659,7 +705,7 @@ def main(argv: list[str] | None = None) -> int:
     subs = {nome: sub.add_parser(nome) for nome in ("rodar", "veredito", "checar")}
     for p in subs.values():
         p.add_argument("--pr", type=int, required=True)
-    subs["rodar"].add_argument("--revisor", choices=("deepseek", "codex", "opus"))
+    subs["rodar"].add_argument("--revisor", choices=REVISORES)
     subs["rodar"].add_argument("--spec", type=Path)
     subs["rodar"].add_argument("--sem-publicar", action="store_true")
     subs["rodar"].add_argument("--cego", action="store_true")

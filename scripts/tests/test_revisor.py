@@ -62,12 +62,13 @@ def test_extrai_o_json_da_resposta_com_texto_em_volta():
         revisor.extrair_json("sem json")
 
 
-def test_quem_executou_nao_revisa():
-    assert revisor.escolher("deepseek", "sonnet") == ("deepseek", None)
-    revisor_, aviso = revisor.escolher("deepseek", "deepseek")
-    assert revisor_ == "codex" and "deepseek" in aviso
-    assert revisor.escolher("codex", "codex")[0] == "opus"
-    assert revisor.escolher("opus", "opus")[0] == "codex"
+def test_quem_executou_nao_revisa_e_o_explicito_vai_na_frente_da_ordem():
+    ordem = ["deepseek", "codex", "opus"]
+    assert revisor.cadeia(ordem, None, "sonnet") == (ordem, None)
+    nomes, aviso = revisor.cadeia(ordem, None, "deepseek")
+    assert nomes == ["codex", "opus"] and "deepseek" in aviso
+    assert revisor.cadeia(ordem, "codex", "codex")[0] == ["deepseek", "opus"]
+    assert revisor.cadeia(ordem, "opus", None)[0] == ["opus", "deepseek", "codex"]
 
 
 def test_spec_da_implantacao_e_o_passo_da_secao_10():
@@ -256,7 +257,7 @@ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys
     args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True})
     assert revisor.cmd_rodar(args) == 0
     assert chamados == ["deepseek", "codex"] and not (base / "dsh.chave").exists()
-    assert "caio para a reserva, codex" in capsys.readouterr().err
+    assert "⚠️ deepseek fora: deepseek: sem DEEPSEEK_API_KEY" in capsys.readouterr().err
 
 
 def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
@@ -335,7 +336,8 @@ def test_cego_sem_saida_e_recusado_e_sem_cego_a_copia_tambem_nao_tem_git(rodada)
     assert revisor.cmd_rodar(_args(spec, cego=True)) == 2 and not vistas
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
     assert not vistas[0]["tem_git"] and vistas[0]["log_falhou"]
-    assert (base / "padrao" / f"7-{arvore[:12]}-opus.json").exists() and not list((base / "padrao").glob("*.meta.json"))
+    assert (base / "padrao" / f"7-{arvore[:12]}-opus.json").exists()
+    assert json.loads((base / "padrao" / f"7-{arvore[:12]}-opus.meta.json").read_text())["caidos"] == []
 
 
 def test_veredito_recusa_o_json_feito_as_cegas(rodada):
@@ -383,8 +385,8 @@ def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monk
     meta = json.loads((base / "s" / f"7-{arvore[:12]}-deepseek.meta.json").read_text())
     assert meta["indisponivel"] == "deepseek: sem chave" and meta["revisor"] == "deepseek"
     chamados.clear()
-    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", sem_publicar=True)) == 2
-    assert chamados == ["deepseek", "codex"]  # sem --cego a reserva segue valendo
+    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", sem_publicar=True)) == 3
+    assert chamados == ["deepseek", "codex", "opus"]  # sem --cego a cadeia segue valendo
 
 
 def test_codex_sempre_leva_skip_git_repo_check(cenario):
@@ -658,7 +660,7 @@ def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeyp
     chamar = revisor.chamar_revisor
     monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1 and ordem == ["medir", "modelo"]
-    dado = json.loads(next((base / "padrao").glob("*.json")).read_text())
+    dado = json.loads((base / "padrao" / f"7-{arvore[:12]}-opus.json").read_text())
     assert dado["achados"][0]["arquivo"] == PEND and f"{PEND}: saída 0" in dado["aceite_rodado"]["resultado"]
     assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
     arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
@@ -691,3 +693,119 @@ def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, 
     assert PEND in publicado[0][-1] and "state=failure" in publicado[1]
     monkeypatch.setattr(revisor, "na_copia", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("controle")))
     assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 2 and len(publicado) == 2
+
+
+# ── Cadeia de reserva (DEV-2026-182): quem cai passa ao próximo da `ordem`; todos fora, revisão interina ──
+
+
+def _caem(monkeypatch, fora: set[str]) -> list[str]:
+    """Dublê de `revisar`: levanta `Indisponivel` para quem está em `fora` e aprova pelos outros."""
+    chamados, original = [], revisor.revisar
+
+    def revisar(nome, copia, ordem, pr, arvore, medidas=None):
+        chamados.append(nome)
+        if nome in fora:
+            raise revisor.Indisponivel(f"{nome} saiu com 1: sem saldo")
+        return original(nome, copia, ordem, pr, arvore, medidas)
+
+    monkeypatch.setattr(revisor, "revisar", revisar)
+    return chamados
+
+
+def test_o_primeiro_cai_e_o_segundo_revisa(rodada, monkeypatch, capsys):
+    base, spec, _, arvore = rodada
+    chamados = _caem(monkeypatch, {"deepseek"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert chamados == ["deepseek", "codex"]
+    assert "⚠️ deepseek fora: deepseek saiu com 1: sem saldo" in capsys.readouterr().err
+    arquivo = base / "padrao" / f"7-{arvore[:12]}-codex.json"
+    assert json.loads(arquivo.read_text())["revisor"] == "codex (caídos: deepseek)"
+    meta = json.loads(arquivo.with_suffix(".meta.json").read_text())
+    assert meta["revisor"] == "codex" and meta["caidos"] == ["deepseek"]
+
+
+def test_os_dois_primeiros_caem_e_o_terceiro_revisa(rodada, monkeypatch):
+    base, spec, _, arvore = rodada
+    chamados = _caem(monkeypatch, {"deepseek", "codex"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert chamados == ["deepseek", "codex", "opus"]
+    meta = json.loads((base / "padrao" / f"7-{arvore[:12]}-opus.meta.json").read_text())
+    assert meta["caidos"] == ["deepseek", "codex"]
+
+
+def test_todos_caem_sai_3_e_grava_o_pedido_interino(rodada, monkeypatch, capsys):
+    base, spec, _, arvore = rodada
+    chamados = _caem(monkeypatch, set(revisor.REVISORES))
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 3
+    assert chamados == ["deepseek", "codex", "opus"]
+    pedido = json.loads((base / "padrao" / f"7-{arvore[:12]}-interino.json").read_text())
+    assert pedido["pr"] == 7 and pedido["arvore"] == arvore and pedido["caidos"] == ["deepseek", "codex", "opus"]
+    assert Path(pedido["spec_path"]).read_text() == "spec" and Path(pedido["diff_path"]).exists()
+    err = capsys.readouterr().err
+    assert "✗ todos os revisores fora (deepseek, codex, opus): revisão interina pelo Chefe" in err
+    assert ".claude/agents/revisor.md" in err and "python3 scripts/revisor.py veredito --pr 7 --arquivo " in err
+    assert not list((base / "padrao").glob(f"7-{arvore[:12]}-*.meta.json"))  # nenhum veredito de máquina
+
+
+def test_o_veredito_interino_escrito_a_mao_se_publica_com_a_mesma_validacao(tmp_path):
+    arquivo = tmp_path / "interino.json"
+    interino = {**EXEMPLO, "pr": 7, "revisor": "interino-claude", "veredito": "APROVA", "achados": []}
+    arquivo.write_text(json.dumps(interino))
+    publicado = []
+
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": ""})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return ARVORE
+        publicado.append(args)
+        return ""
+
+    args = type("A", (), {"pr": 7, "arquivo": arquivo})
+    assert revisor.cmd_veredito(args, gh=gh, medir=False) == 0 and "interino-claude" in publicado[1][-1]
+    arquivo.write_text(json.dumps({**interino, "veredito": "REPROVA"}))  # REPROVA sem achado: recusado
+    assert revisor.cmd_veredito(args, gh=gh, medir=False) == 1 and len(publicado) == 2
+
+
+def test_cego_nao_cai_para_o_proximo_da_ordem(rodada, monkeypatch):
+    base, spec, _, _ = rodada
+    chamados = _caem(monkeypatch, {"deepseek"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, cego=True, saida=base / "s")) == 2
+    assert chamados == ["deepseek"] and not list((base / "s").glob("*interino*"))
+
+
+def test_o_executor_nunca_revisa_o_proprio_pr_nem_como_reserva(rodada, monkeypatch):
+    base, spec, _, arvore = rodada
+    monkeypatch.setattr(revisor, "spec_do_pr", lambda copia, titulo, corpo: ("spec", "codex"))
+    chamados = _caem(monkeypatch, {"deepseek"})
+    assert revisor.cmd_rodar(_args(None, revisor="codex", sem_publicar=True)) == 0
+    assert chamados == ["deepseek", "opus"]
+    chamados.clear()
+    _caem(monkeypatch, set(revisor.REVISORES))
+    assert revisor.cmd_rodar(_args(None, revisor=None, sem_publicar=True)) == 3
+    assert json.loads((base / "padrao" / f"7-{arvore[:12]}-interino.json").read_text())["caidos"] == ["deepseek", "opus"]
+
+
+def test_o_modelo_fixado_chega_ao_comando_de_cada_cli(cenario, monkeypatch):
+    base, copia = cenario
+    config = base / "revisor.json"
+    config.write_text(json.dumps({"ordem": ["deepseek", "codex", "opus"],
+                                  "modelos": {"deepseek": "ds-x", "codex": "cx-y", "opus": "op-z"}}))
+    monkeypatch.setattr(revisor, "CONFIG", config)
+    for nome, binario in (("dsh", revisor.DSH), ("codex", revisor.CODEX), ("claude", base / "bin" / "claude")):
+        Path(binario).write_text(f"#!/bin/sh\necho \"$@\" > '{base}/{nome}.args'\necho '{{}}'\n")
+    for nome in ("deepseek", "codex", "opus"):
+        revisor.chamar_revisor(nome, copia, "pedido")
+    dsh = (base / "dsh.args").read_text().split()
+    patch = Path(dsh[dsh.index("--patch") + 1])
+    assert dsh[:dsh.index("--patch")] == ["--profile", "headless"] and not patch.is_relative_to(copia)
+    assert patch.read_text() == ("- id: agent-default-model\n  config:\n    provider: deepseek-official\n"
+                                 '    model: "ds-x"\n')
+    assert "exec -m cx-y " in (base / "codex.args").read_text()
+    assert "-p --model op-z " in (base / "claude.args").read_text()
+
+
+def test_a_configuracao_e_a_ordem_com_os_modelos_medidos():
+    config = revisor.configuracao()
+    assert set(config) == {"ordem", "modelos"} and config["ordem"] == ["deepseek", "codex", "opus"]
+    assert set(config["modelos"]) == set(revisor.REVISORES)
