@@ -70,7 +70,7 @@ HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",  # histórico e cr
              ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
 LIMITE_PENDENTE = 600  # por rodada de pytest do aceite pendente
-LEITURA_DO_PYTHON = ("/bin", "/usr", "/System", "/dev", "/private/etc", "/private/var/db", "/opt/homebrew")  # medido em 04/12/2026
+LEITURA_DO_PYTHON = ("/bin", "/usr", "/System", "/dev", "/private/etc/apache2", "/private/var/db", "/opt/homebrew")  # medido em 04/12/2026
 LINHAS_DO_ERRO = 12  # do fim do stderr: o motivo de um CLI que cai vem depois dos avisos
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
@@ -258,7 +258,7 @@ def perfil_sandbox(copia: Path, estado: str | None, root: Path = ROOT) -> str:
     negar = [f"(subpath {_sbpl(p)})" for p in pastas]
     negar += [f"(subpath {_sbpl(casa / p)})" for p in (*SEGREDOS_DE_CASA, *ESTADOS) if p != estado] if estado else [
         f"(subpath {_sbpl(casa)})"]
-    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", *([Path(cache).resolve()] if cache else []))]
+    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", *([Path(cache).resolve()] if cache and estado else []))]
     prefixo = re.sub(r"([][.(){}*+?|^$])", r"\\\1", f"{casa}/{estado}/")
     gravar += [f'(regex #"^{prefixo}{GRAVA[estado]}")'] if estado else []
     acima = [p for p in pastas[0].parents if p.is_relative_to(casa)] if not estado else []  # o caminho até a .venv
@@ -481,16 +481,11 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
     return achados, "; ".join(resultados)
 
 
-def medir_pr(copia: Path, corpo: str, base: str) -> tuple[list[dict], str] | None:
-    """A medição do PR de aceite (None nos demais), antes do modelo; o `.revisor/` que o PR tocou volta vazio."""
+def medir_pr(copia: Path, corpo: str, head: str, base: str) -> tuple[list[dict], str] | None:
+    """A medição do PR de aceite (None nos demais), antes do modelo, numa cópia própria: o código do PR
+    não mexe na árvore que o modelo revisa."""
     pendentes = pendentes_do_pr(copia, corpo)
-    if pendentes is None:
-        return None
-    try:
-        return medir_pendentes(copia, pendentes, base)
-    finally:
-        shutil.rmtree(copia / ".revisor", ignore_errors=True)
-        (copia / ".revisor").mkdir()
+    return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
 
 
 def com_medicao(dado: dict, medicao: tuple[list[dict], str]) -> dict:
@@ -523,8 +518,8 @@ def cmd_rodar(args) -> int:
             spec, executor = ((args.spec.read_text(encoding="utf-8"), None) if args.spec
                               else spec_do_pr(copia, info["title"], info["body"] or ""))
         except ValueError as exc:
-            raise SystemExit(f"✗ {exc}") from exc
-        medidas["medicao"] = medir_pr(copia, info["body"] or "", base)  # antes do modelo, na cópia intocada
+            raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
+        medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         revisor, aviso = escolher(args.revisor or config["revisor"], executor)
@@ -593,7 +588,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
         info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "baseRefOid,body"))
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
-            medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", info["baseRefOid"]))
+            medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"]))
             dado = com_medicao(dado, medicao) if medicao else dado
         except Indisponivel as exc:
             print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)

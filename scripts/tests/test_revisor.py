@@ -603,6 +603,7 @@ def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa(tmp_path, monkeypatch):
     assert sob(f"cat {tmp_path}/copia/a.txt") == 0 and sob(f"cat {tmp_path}/casa/qualquer") != 0
     assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 1") == 0
     assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
+    assert sob("cat /etc/hosts") != 0 and sob('touch "$(/usr/bin/getconf DARWIN_USER_CACHE_DIR)pendente"') != 0
 
 
 def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeypatch):
@@ -610,7 +611,7 @@ def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeyp
     ordem = []
     medido = ([{"arquivo": PEND, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "passa"}],
               f"{PEND}: saída 0")
-    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, base_: ordem.append("medir") or medido)
+    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_: ordem.append("medir") or medido)
     chamar = revisor.chamar_revisor
     monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1 and ordem == ["medir", "modelo"]
@@ -622,6 +623,7 @@ def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeyp
     assert json.loads(arquivo.with_suffix(".meta.json").read_text())["medicao"]["resultado"] == medido[1]
     monkeypatch.setattr(revisor, "medir_pr", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("indeterminável")))
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 2
+    assert revisor.cmd_rodar(_args(None, sem_publicar=True)) == 2  # sem --spec e sem frente no corpo: revisor fora
     medidos = [{**EXEMPLO["achados"][0], "arquivo": PEND}] * 3  # o teto vale com os medidos na frente
     dado = revisor.com_medicao({**EXEMPLO, "achados": EXEMPLO["achados"] * 15}, (medidos, "x"))
     assert len(dado["achados"]) == 15 and dado["achados"][:3] == medidos and revisor.validar(dado) == []
