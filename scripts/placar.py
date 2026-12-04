@@ -147,7 +147,7 @@ def _json(gh, *args: str) -> dict:
 
 
 def revisor_da_origem(gh, n: int) -> str | None:
-    """O revisor que aprovou o PR `#n` (status `revisor` = success com a árvore do head, como a T4), ou ``None``."""
+    """Quem aprovou o PR `#n` (status `revisor` = success com a árvore do head, como a T4), ou ``None``."""
     head = _json(gh, "pr", "view", str(n), "--json", "headRefOid")["headRefOid"]
     arvore = _json(gh, "api", f"repos/{{owner}}/{{repo}}/commits/{head}")["commit"]["tree"]["sha"]
     for s in _json(gh, "api", f"repos/{{owner}}/{{repo}}/commits/{head}/status").get("statuses") or []:
@@ -163,12 +163,11 @@ def m2(repo: Path, ref: str, dia: dt.date, gh=None) -> dict:
     segunda = dia - dt.timedelta(days=dia.weekday())
     semana = [(n, titulo) for d, n, titulo in titulos_de_pr(repo, ref) if segunda <= d < segunda + dt.timedelta(days=7)]
     frentes = frentes_do_ref(repo, ref)
-    reparos = any(f.tipo == "reparo" for f in frentes)
     baldes: dict = {"por_revisor": {}, "sem_veredito": [], "anterior_ao_esquema": [], "externo": [],
                     "sem_linha": [], "antes_da_t6": []}
     try:
         for n, titulo in sorted(semana):
-            if not (FIX_TITLE_RE.match(titulo) or reparos):
+            if not (FIX_TITLE_RE.match(titulo) or any(f.tipo == "reparo" for f in frentes)):
                 continue
             info = _json(gh, "pr", "view", str(n), "--json", "body,createdAt")
             corpo = info.get("body") or ""
