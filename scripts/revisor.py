@@ -37,7 +37,7 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 from check_commitments import COMMITMENT_LINE_RE, IMPLANTACAO, REF_RE, TASK_LINE_RE, isencao  # noqa: E402
-from check_frentes import aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
+from check_frentes import cabecalho  # noqa: E402
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -156,57 +156,6 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
             modelo = next((t.get("modelo") for t in cabecalho(texto).get("tarefas", []) if t.get("n") == n), None)
             return f"# Tarefa {n} da frente {ref}\n\n{texto}", modelo
     raise ValueError("o corpo do PR não cita uma frente de docs/frentes/ em 'Compromisso:': passe --spec")
-
-
-def pendentes_do_pr(copia: Path, corpo: str) -> list[str]:
-    """Os aceites pendentes da frente, se o PR é de uma tarefa `papel: aceite`; senão vazio."""
-    compromisso, tarefa = COMMITMENT_LINE_RE.search(corpo), TASK_LINE_RE.search(corpo)
-    if not (compromisso and tarefa):
-        return []
-    for ref in REF_RE.findall(compromisso.group("value")):
-        arquivo = copia / "docs" / "frentes" / f"{ref}.md"
-        if arquivo.exists():
-            dado = cabecalho(arquivo.read_text(encoding="utf-8"))
-            if any(t.get("n") == int(tarefa.group("n")) and t.get("papel") == "aceite" for t in dado.get("tarefas", [])):
-                try:
-                    return [caminho_pendente(a) for a in aceite_da_ficha(dado)]
-                except ValueError:
-                    return []
-    return []
-
-
-def python_do_projeto(copia: Path) -> Path | None:
-    """O interpretador do `make test`: a `.venv` da cópia ou, na worktree, a da raiz do repositório."""
-    comum = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT).stdout.strip()
-    for raiz in (copia, ROOT, Path(comum).parent if comum else ROOT):
-        if (raiz / ".venv/bin/python").exists():
-            return raiz / ".venv/bin/python"
-    return None
-
-
-def achados_do_pendente(copia: Path, pendentes: list[str], rodar=run) -> tuple[list[dict], str]:
-    """Roda cada pendente pelo caminho explícito, no ambiente do `make test` (a `.venv` da raiz com
-    a cópia e os pacotes no `PYTHONPATH`). Só duas saídas provam que o aceite falha antes: 1 com
-    uma linha `FAILED <pendente>::` ou 2 com `ERROR collecting <pendente>`. Qualquer outra (0, 5,
-    erro de conftest ou de setup) vira achado `importante`; é o script que mede, não o modelo."""
-    python = python_do_projeto(copia)
-    caminhos = [str(copia)] + [str(p) for p in sorted((copia / "packages").glob("*")) if p.is_dir()]
-    achados, resultados = [], []
-    for caminho in pendentes:
-        if python is None:
-            proc = subprocess.CompletedProcess([], 127, "", "sem .venv/bin/python na cópia nem na raiz")
-        else:
-            proc = rodar([str(python), "-m", "pytest", caminho, "-q", "-p", "no:cacheprovider"], cwd=copia,
-                         env={**os.environ, "PYTHONPATH": ":".join(caminhos)}, timeout=LIMITE_SEGUNDOS)
-        saida = proc.stdout + proc.stderr
-        resultados.append(f"{caminho}: saída {proc.returncode}")
-        prova = {1: rf"^FAILED {re.escape(caminho)}::", 2: rf"ERROR collecting {re.escape(caminho)}"}.get(proc.returncode)
-        if not (prova and re.search(prova, saida, re.MULTILINE)):
-            achados.append({"arquivo": caminho, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
-                            "cenario": f"não deu para provar que o aceite falha antes (pytest {caminho}, saída "
-                                       f"{proc.returncode}; esperado 1 com FAILED {caminho}:: ou 2 com ERROR "
-                                       f"collecting {caminho}): {saida.strip()[-600:]}"})
-    return achados, "; ".join(resultados)
 
 
 def ordem_do_revisor(root: Path = ROOT) -> str:
@@ -351,18 +300,6 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
     raise ValueError(erro)
 
 
-def com_pendente(dado: dict, copia: Path, pendentes: list[str], rodar=run) -> dict:
-    """Soma ao veredito o que o script mediu: achados do pendente (primeiro, no teto de 5) e o
-    resultado por pendente no `aceite_rodado`; achado importante confirmado reprova."""
-    if not pendentes:
-        return dado
-    achados, resultado = achados_do_pendente(copia, pendentes, rodar)
-    todos = (achados + dado["achados"])[:5]
-    veredito = "REPROVA" if any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in todos) else "APROVA"
-    aceite = {**dado["aceite_rodado"], "resultado": f"{dado['aceite_rodado']['resultado']}; {resultado}"}
-    return {**dado, "achados": todos, "veredito": veredito, "aceite_rodado": aceite}
-
-
 def cmd_rodar(args) -> int:
     cego, saida = getattr(args, "cego", False), getattr(args, "saida", None)
     if cego and not saida:
@@ -386,17 +323,16 @@ def cmd_rodar(args) -> int:
             raise SystemExit(f"✗ {exc}") from exc
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
-        pendentes = pendentes_do_pr(copia, info["body"] or "")
         revisor, aviso = escolher(args.revisor or config["revisor"], executor)
         reserva = escolher(config["reserva"], executor)[0]
         print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
         try:
-            return com_pendente(revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego), copia, pendentes)
+            return revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego)
         except Indisponivel as exc:
             if cego or reserva == revisor:  # às cegas o candidato é medido sozinho: sem reserva
                 raise
             print(f"⚠️ {exc}\nℹ️ {revisor} fora: caio para a reserva, {reserva}", file=sys.stderr)
-            return com_pendente(revisar(reserva, copia, ordem, args.pr, arvore, medidas), copia, pendentes)
+            return revisar(reserva, copia, ordem, args.pr, arvore, medidas)
 
     try:
         dado = na_copia(ROOT, head, tudo, cego)

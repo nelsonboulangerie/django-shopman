@@ -33,9 +33,9 @@ REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afro
 
 def aceite_por_caso(frente: Frente, tarefa: dict) -> str:
     pares = [(caminho_pendente(f), f) for f in frente.aceite] or [("pendente_<nome>", "<nome>")]
+    if aceite_alteravel(frente, tarefa):  # reparo com o aceite no pode_tocar, qualquer papel
+        return REPARO
     if tarefa.get("papel") == "execucao":
-        if aceite_alteravel(frente, tarefa):
-            return REPARO
         entrega = "; ".join(f"`git mv {p} {f}`" for p, f in pares)
         return f"Não toque no aceite: entregar é {entrega} no PR, sem mudar um byte."
     pendentes = ", ".join(f"`{p}`" for p, _ in pares)

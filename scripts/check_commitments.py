@@ -125,8 +125,8 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
 }
 # T5 (passo I5): o aceite pendente é congelado, quem responde é o git (nunca a leitura do teste).
 # Entrega: (o pendente existe na base do PR, para onde o git o viu renomeado sem mudar um byte,
-# se o par pendente/final foi mexido por algo que não é esse `R100`).
-Entrega = tuple[bool, str | None, bool]
+# se o par pendente/final foi mexido por algo que não é esse `R100`, o final já existe na base).
+Entrega = tuple[bool, str | None, bool, bool]
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -594,23 +594,27 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
     if any(path.startswith("docs/frentes/") for path in files):
         return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
-    open_ids = {frente.id: frente for frente in frentes if frente.estado == "ABERTA"}
-    cited = [open_ids[ref] for ref in refs if ref in open_ids]
+    task = TASK_LINE_RE.search(body)
+    number = int(task.group("n")) if task else None
+
+    def aberta(frente: Frente) -> bool:  # bootstrap: a frente PRONTA só vale para tarefa de aceite
+        return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
+            t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
+
+    cited = [frente for frente in frentes if frente.id in refs and aberta(frente)]
     if not cited:
         return [
             "T2: PR de código sem 'Compromisso:' de uma frente ABERTA em docs/frentes/ "
             f"(cita: {', '.join(refs) or 'nenhuma'}); quem abre a frente é o Chefe"
         ]
-    task = TASK_LINE_RE.search(body)
-    if not task:
+    if number is None:
         return [f"T2: PR de código sem a linha 'Tarefa: <n>' da frente {cited[0].id}"]
-    number = int(task.group("n"))
     for frente in cited:
         if frente.tem_tarefa(number):
             tarefa = next(t for t in frente.tarefas if t.get("n") == number)
             entregues = frozenset(
                 p for f in frente.aceite for p in (caminho_pendente(f), f)
-                if tarefa.get("papel") == "execucao" and (entrega or {}).get(caminho_pendente(f)) == (True, f, False))
+                if tarefa.get("papel") == "execucao" and (entrega or {}).get(caminho_pendente(f), ())[:3] == (True, f, False))
             return check_scope(frente.id, tarefa, files, added, entregues) + check_aceite(frente, tarefa, entrega)
     return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
 
@@ -686,9 +690,13 @@ def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | Non
     erros = []
     for final in frente.aceite:
         pendente = caminho_pendente(final)
-        existe, _, sujo = entrega.get(pendente, (False, None, False))
-        if final not in livres and existe and sujo:
+        existe, _, sujo, entregue = entrega.get(pendente, (False, None, False, False))
+        if final in livres or not sujo:
+            continue
+        if existe:
             erros.append(f"T5: o PR de execução só renomeia {pendente} para {final}, sem mudar um byte")
+        elif entregue:
+            erros.append(f"T5: o PR de execução não muda um byte do aceite já entregue {final}")
     return erros
 
 
@@ -770,9 +778,13 @@ def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run)
         else:
             outros.update(campos[1:])
     pares = {caminho_pendente(f): f for fr in frentes for f in fr.aceite}
-    return {p: (run(["git", "cat-file", "-e", f"{base}:{p}"], cwd=root, capture_output=True).returncode == 0,
-                renomeados.get(p),
-                bool({p, f} & outros) or (p in renomeados and renomeados[p] != f) or (f in renomeados.values() and renomeados.get(p) != f))
+
+    def na_base(caminho: str) -> bool:
+        return run(["git", "cat-file", "-e", f"{base}:{caminho}"], cwd=root, capture_output=True).returncode == 0
+
+    return {p: (na_base(p), renomeados.get(p),
+                bool({p, f} & outros) or (p in renomeados and renomeados[p] != f) or (f in renomeados.values() and renomeados.get(p) != f),
+                na_base(f))
             for p, f in pares.items()}
 
 
