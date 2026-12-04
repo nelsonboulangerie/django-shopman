@@ -2053,13 +2053,6 @@ def _paid_fulfillment_wait_message(
     )
 
 
-def _first_visible_action(actions: tuple[Action, ...]) -> Action | None:
-    for action in actions:
-        if action.enabled:
-            return action
-    return actions[0] if actions else None
-
-
 # ──────────────────────────────────────────────────────────────────────
 # Items, timeline, progress, fulfillments, pickup
 # ──────────────────────────────────────────────────────────────────────

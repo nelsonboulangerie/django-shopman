@@ -882,6 +882,126 @@ def test_branch_com_merge_do_main_devolve_so_o_arquivo_do_pr(tmp_path: Path, mon
     assert guard.pr_added(tmp_path, base) == {"a.py": 2}
 
 
+# ── T6: PR de correção nomeia a origem do defeito (DEV-2026-165, I6) ────
+
+T6_DAY = guard.T6_GATE_START
+ORIGEM = "Origem do defeito:"
+NENHUM = "Compromisso: nenhum\n"
+REPARO = "Compromisso: DEV-2026-170\nTarefa: 2\n"
+
+
+def _t6(body: str, title: str | None = "fix(loja): x", tarefa: str = "execucao", estado: str = "ABERTA",
+        files: list[str] | None = CODE, **kwargs) -> list[str]:
+    frente = guard.Frente("DEV-2026-170", "reparo", estado, ({"n": 2, "papel": tarefa, "pode_tocar": ["**"]},))
+    entries = [_entry(_row(id="DEV-2026-170")), _entry(_row(id="DEV-2026-165"))]
+    kwargs.setdefault("created", T6_DAY)
+    return [e for e in guard.check_pr_body(body, entries, files=files, frentes=[frente], title=title, **kwargs)
+            if e.startswith("T6:")]
+
+
+@pytest.mark.parametrize("valor", ["#4001", "anterior ao esquema", "Externo", "ANTERIOR AO ESQUEMA"])
+def test_t6_fix_sem_a_linha_reprova_e_com_cada_valor_passa(valor):
+    assert len(_t6(NENHUM)) == 1
+    assert _t6(f"{NENHUM}{ORIGEM} {valor}\n") == []
+
+
+@pytest.mark.parametrize("valor", ["#abc", "talvez", "#12 (comentário)", "externo, acho", ""])
+def test_t6_valor_invalido_reprova(valor):
+    assert len(_t6(f"{NENHUM}{ORIGEM} {valor}\n")) == 1
+
+
+@pytest.mark.parametrize("linha", [f" {ORIGEM} externo", f"- {ORIGEM} externo", "origem do defeito: externo",
+                                   f"{ORIGEM.upper()} externo"])
+def test_t6_rotulo_so_vale_exato_e_na_coluna_zero(linha):
+    assert len(_t6(f"{NENHUM}{linha}\n")) == 1  # conta como sem linha
+    assert _t6(f"{NENHUM}{ORIGEM}\texterno \t\n") == []
+    assert _t6(f"{NENHUM}{ORIGEM} externo\r\n") == []  # corpo de PR com CRLF
+    assert len(_t6(f"{NENHUM}{ORIGEM}\u00a0externo\n")) == 1  # espaço não separável não é espaço da gramática
+
+
+def test_t6_frente_citada_que_nao_carrega_reprova_com_o_motivo():
+    erro = _t6(f"{REPARO}{ORIGEM} externo\n", erros_frentes=["docs/frentes/DEV-2026-170.md: JSON ilegível"])
+    assert len(erro) == 1 and "não carrega" in erro[0] and "ilegível" in erro[0]
+
+
+def test_t6_duas_linhas_ou_linha_so_em_comentario_reprovam():
+    assert len(_t6(f"{NENHUM}{ORIGEM} externo\n{ORIGEM} #4001\n")) == len(_t6(f"{NENHUM}<!-- {ORIGEM} externo -->\n")) == 1
+    assert _t6(f"{NENHUM}<!-- exemplo\n{ORIGEM} #1\n-->\n{ORIGEM} externo\n") == []
+
+
+def test_t6_roda_tambem_sem_compromisso_e_os_erros_se_somam():
+    erros = guard.check_pr_body("", [], created=T6_DAY, title="fix: x")
+    assert [e[:3] for e in erros] == ["PR ", "T6:"]
+
+
+def test_t6_fix_so_de_docs_e_fix_da_implantacao_tambem_nomeiam():
+    assert len(_t6(NENHUM, title="fix(docs): x", files=["docs/x.md"])) == 1
+    assert len(_t6("Compromisso: DEV-2026-165\n", title="FIX!: x")) == 1
+
+
+def test_t6_reparo_de_execucao_reprova_em_pronta_e_aberta_e_o_resto_nao_e_cobrado():
+    for estado in ("PRONTA", "ABERTA"):
+        assert len(_t6(REPARO, title="test(loja): x", estado=estado)) == 1
+    assert _t6(f"{REPARO}{ORIGEM} externo\n", title="test(loja): x") == []
+    assert _t6(REPARO, title="test(loja): x", tarefa="aceite") == []
+    assert len(_t6("Compromisso: DEV-2026-165\n" + REPARO, title="test(loja): x")) == 1  # a frente é a 2ª linha
+    assert _t6(f"{NENHUM}{ORIGEM} lixo\n", title="feat(loja): x") == []  # a linha é ignorada
+    assert _t6(NENHUM, title=None) == []  # sem PR_TITLE só vale o reparo
+
+
+def test_t6_isencoes_sao_so_o_dependabot_e_a_data_e_a_origem_nao_e_o_proprio_pr():
+    assert _t6(NENHUM, author="app/dependabot") == []
+    assert _t6(NENHUM, created=T6_DAY - dt.timedelta(days=1)) == []
+    assert len(_t6(f"{NENHUM}{ORIGEM} #4050\n", number=4050)) == 1
+    assert _t6(f"{NENHUM}{ORIGEM} #4050\n") == []  # sem PR_NUMBER a checagem é pulada
+
+
+class _Run:
+    def __init__(self, stdout: str = "", stderr: str = "", code: int = 0, boom: bool = False):
+        self.out, self.err, self.code, self.boom, self.cmds = stdout, stderr, code, boom, []
+
+    def __call__(self, cmd, **_):
+        self.cmds.append(cmd)
+        if self.boom:
+            raise OSError("sem rede")
+        return type("Done", (), {"stdout": self.out, "stderr": self.err, "returncode": self.code})()
+
+
+def test_t6_com_gh_mergeado_passa_e_o_resto_reprova():
+    def com(run):
+        return _t6(f"{NENHUM}{ORIGEM} #4001\n", verificar_origem=lambda n: guard.origem_mergeada(n, run=run))
+    ok = _Run('{"state": "MERGED", "mergedAt": "2026-12-01T10:00:00Z", "baseRefName": "main"}')
+    assert com(ok) == [] and ok.cmds[0][:4] == ["gh", "pr", "view", "4001"]
+    assert "não é um PR mergeado" in com(_Run('{"state": "OPEN", "mergedAt": null}'))[0]
+    assert len(com(_Run('{"state": "MERGED", "mergedAt": "2026-12-01", "baseRefName": "x"}'))) == 1
+    assert "não é um PR" in com(_Run(stderr="Could not resolve to a PullRequest", code=1))[0]
+    for run in (_Run(stderr="HTTP 502", code=1), _Run(boom=True), _Run("lixo")):
+        assert len(com(run)) == 1
+
+
+def test_t6_main_le_titulo_e_numero_do_ambiente(tmp_path, monkeypatch):
+    for pasta in ("docs/frentes", "docs/coordination/commitments"):
+        (tmp_path / pasta).mkdir(parents=True)
+    monkeypatch.delenv("PR_BASE_SHA", raising=False)  # a CI do PR o exporta (`--pr-base` lê dele)
+    monkeypatch.setenv("PR_TITLE", "fix(x): y")
+    monkeypatch.setenv("PR_NUMBER", "77")
+    args = ["--root", str(tmp_path), "--pr-body-env", "--no-fail-overdue", "--pr-created", "2026-12-06"]
+    monkeypatch.setenv("PR_BODY", NENHUM)
+    assert guard.main(args) == 1
+    monkeypatch.setenv("PR_BODY", f"{NENHUM}{ORIGEM} externo\n")
+    assert guard.main(args) == 0
+
+
+def test_t6_fila_pr_renomeado_para_fix_sem_a_linha_reprova(tmp_path):
+    def pr(titulo, corpo, autor="pablo"):
+        return _Run(json.dumps({"title": titulo, "body": corpo, "author": {"login": autor},
+                                "createdAt": "2026-12-06T10:00:00Z"}))
+    assert len(guard.t6_do_pr(tmp_path, 4050, run=pr("fix(loja): x", NENHUM))) == 1
+    assert guard.t6_do_pr(tmp_path, 4050, run=pr("WIP: loja", NENHUM)) == []
+    assert guard.t6_do_pr(tmp_path, 4050, run=pr("fix: x", "", autor="app/dependabot")) == []
+    assert guard.t6_do_pr(tmp_path, 4050, run=pr("fix: x", f"{ORIGEM} externo\n")) == []
+    assert "não deu para ler" in guard.t6_do_pr(tmp_path, 4050, run=_Run(stderr="HTTP 502", code=1))[0]
+
 # ── T5: a frente só vai a ABERTA com o aceite pendente no main (DEV-2026-165, I5b) ───
 
 NOVO = "tests/test_b.py"
