@@ -88,3 +88,7 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     ficha = {**reparo, "tarefas": [{"n": 1, "papel": "aceite", "modelo": "s", "pode_tocar": ["a/test_x.py"]}]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     assert "pode alterá-lo" in brief.montar("DEV-2026-170", 1, root)  # reparo vale para qualquer papel
+    fora = {**reparo, "aceite": ["z/test_y.py"]}  # reparo cujo aceite está fora do pode_tocar: já é final no main
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(fora)}\n---\n{CORPO}", encoding="utf-8")
+    texto = brief.montar("DEV-2026-170", 2, root)
+    assert "Não toque no aceite." in texto and "pendente_" not in texto.split("## Regras")[1]

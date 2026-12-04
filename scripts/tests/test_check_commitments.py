@@ -662,10 +662,11 @@ def test_t2_a_ci_passa_a_base_do_pr():
 ID = "DEV-2026-170"
 FINAL = "tests/test_a.py"
 PEND = "tests/pendente_test_a.py"
-ERRO_T5 = f"T5: o PR de execução só renomeia {PEND} para {FINAL}, sem mudar um byte"
+ERRO_T5 = f"T5: o aceite {FINAL} só pode ficar como está ou ser renomeado do pendente, sem mudar um byte"
+X, Y, VAZIO = "bx", "by", (None, None)
 
 
-def _t5(papel="execucao", tipo="frente", entrega=(True, FINAL, False, False), pode=None, com_entrega=True) -> list[str]:
+def _t5(papel="execucao", tipo="frente", entrega=((X, None), (None, X)), pode=None, com_entrega=True) -> list[str]:
     frente = guard.Frente(
         ID, tipo, "ABERTA",
         ({"n": 2, "papel": papel, "modelo": "sonnet", "pode_tocar": pode or ["a/**", "tests/**"]},),
@@ -673,34 +674,51 @@ def _t5(papel="execucao", tipo="frente", entrega=(True, FINAL, False, False), po
     )
     return guard.check_pr_body(
         f"Compromisso: {ID}\nTarefa: 2\n", [_entry(_row(id=ID))], created=T2_DAY,
-        files=["a/x.py", FINAL, PEND], frentes=[frente], entrega={PEND: entrega} if com_entrega else None,
+        files=["a/x.py", FINAL, PEND], frentes=[frente], entrega={FINAL: entrega} if com_entrega else None,
     )
 
 
-def test_t5_execucao_so_entrega_por_renomeio_sem_mudar_um_byte():
-    assert _t5() == []  # R100 pendente -> final
-    assert _t5(entrega=(True, None, True, False)) == [ERRO_T5]  # M, D, A ou R < 100 (o git não a dá como R100)
-    assert _t5(entrega=(True, "tests/outro.py", True, False)) == [ERRO_T5]  # R100 para outro lugar
-    assert _t5(entrega=(True, None, False, False)) == []  # intocado: outra tarefa o entrega (item 8)
-    assert _t5(entrega=(False, None, False, False)) == []  # o pendente nem existe na base: não há o que entregar
-    entregue = f"T5: o PR de execução não muda um byte do aceite já entregue {FINAL}"
-    assert _t5(entrega=(False, None, True, True)) == [entregue]  # final já entregue e mexido
-    assert _t5(entrega=(False, None, False, True)) == [] and _t5(tipo="reparo", entrega=(False, None, True, True)) == []
-    assert _t5(com_entrega=False) == [] and _t5(papel="aceite", entrega=(True, None, True, False)) == []
+# (antes, depois) do par (pendente, final) -> passa? Só o intocado e o X renomeado byte a byte passam.
+CASOS_T5 = [
+    (((X, None), (None, X)), True),   # R100: entrega
+    (((X, None), (X, None)), True),   # intocado: outra tarefa o entrega
+    (((None, X), (None, X)), True),   # final já entregue, intocado
+    ((VAZIO, VAZIO), True),           # nem existe
+    (((X, None), (Y, None)), False),  # M do pendente
+    (((X, None), (None, Y)), False),  # R abaixo de 100
+    (((X, None), VAZIO), False),      # D do pendente
+    ((VAZIO, (None, X)), False),      # A do final sem pendente (achado 1 da 12ª rodada)
+    (((None, X), (None, Y)), False),  # M do final entregue
+    (((None, X), VAZIO), False),      # D do final entregue, ou origem de um R para outro lugar
+    (((None, X), (X, None)), False),  # entrega ao contrário
+    (((X, None), (X, X)), False),     # cópia: o final aparece e o pendente fica
+    (((X, Y), (None, Y)), False),     # os dois já existiam: não é entrega
+    (((X, Y), (None, X)), False),     # o pendente sobrescreve um final que já existia
+]
 
 
-def test_t5_o_par_r100_conta_no_pode_tocar_e_nao_soma_linhas():
-    def t3(pode, entrega=(True, FINAL, False, False), papel="execucao", added=None):
+def test_t5_a_regra_unica_compara_os_blobs_do_par():
+    for entrega, passa in CASOS_T5:
+        assert _t5(entrega=entrega) == ([] if passa else [ERRO_T5]), entrega
+    ruim = ((X, None), (Y, None))
+    assert _t5(tipo="reparo", entrega=ruim) == []  # reparo com o aceite no pode_tocar pode alterá-lo
+    assert ERRO_T5 in _t5(tipo="reparo", entrega=ruim, pode=["a/**"])  # aceite fora do pode_tocar: não
+    assert _t5(tipo="frente", entrega=ruim) == [ERRO_T5]  # a exceção é só do reparo
+    assert _t5(com_entrega=False) == [] and _t5(papel="aceite", entrega=ruim) == []
+
+
+def test_t5_o_par_entregue_conta_no_pode_tocar_e_nao_soma_linhas():
+    def t3(pode, entrega=((X, None), (None, X)), papel="execucao", added=None):
         frente = guard.Frente(ID, "frente", "ABERTA", ({"n": 2, "papel": papel, "modelo": "s", "pode_tocar": pode,
                                                          "teto_linhas": 10},), (FINAL,))
         return guard.check_pr_body(f"Compromisso: {ID}\nTarefa: 2\n", [_entry(_row(id=ID))], created=T2_DAY,
-                                   files=["a/x.py", FINAL, PEND], frentes=[frente], entrega={PEND: entrega},
+                                   files=["a/x.py", FINAL, PEND], frentes=[frente], entrega={FINAL: entrega},
                                    added=added or {"a/x.py": 5, FINAL: 80, PEND: 0})
 
     assert t3(["a/**", FINAL]) == []  # só o nome final listado; as 80 linhas do renomeio não contam
-    sem_r100 = t3(["a/**", FINAL], entrega=(True, None, True, False))  # não é R100: o pendente fica fora e as linhas contam
-    assert f"T3: {PEND} fora do pode_tocar da tarefa 2 de {ID}" in sem_r100 and any("85 linhas" in e for e in sem_r100)
-    assert t3(["a/**", PEND], papel="aceite", entrega=(False, None, False, False), added={"a/x.py": 5, PEND: 3}) == [
+    sem = t3(["a/**", FINAL], entrega=((X, None), (None, Y)))  # não é a entrega: o pendente fica fora e as linhas contam
+    assert f"T3: {PEND} fora do pode_tocar da tarefa 2 de {ID}" in sem and any("85 linhas" in e for e in sem)
+    assert t3(["a/**", PEND], papel="aceite", added={"a/x.py": 5, PEND: 3}) == [
         f"T3: {FINAL} fora do pode_tocar da tarefa 2 de {ID}"]  # na tarefa de aceite o pode_tocar lista o pendente
 
 
@@ -714,111 +732,43 @@ def test_t2_frente_pronta_so_vale_para_tarefa_de_aceite():
     assert "T2: PR de código sem 'Compromisso:' de uma frente ABERTA" in pr("PRONTA", "execucao")[0]
 
 
-def test_t5_reparo_com_aceite_no_pode_tocar_pode_alterar():
-    assert _t5(tipo="reparo", entrega=(True, None, True, False)) == []
-    assert ERRO_T5 in _t5(tipo="reparo", entrega=(True, None, True, False), pode=["a/**"])  # aceite fora do pode_tocar
-    assert _t5(tipo="frente", entrega=(True, None, True, False)) == [ERRO_T5]  # a exceção é só do reparo
-
-
 def _git(tmp_path: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
 
 
-def test_t5_o_git_responde_r100_e_so_r100_vale(tmp_path: Path):
+def test_t5_o_git_entrega_os_blobs_e_so_a_entrega_passa(tmp_path: Path):
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "user.email", "t@t")
     _git(tmp_path, "config", "user.name", "t")
     (tmp_path / "tests").mkdir()
     corpo = "".join(f"def test_{i}():\n    assert {i}\n" for i in range(30))
-    for nome in "fgh":
-        (tmp_path / f"tests/test_{nome}.py").write_text(corpo + nome)  # aceite já entregue (sem pendente)
-    for nome in ("a", "b", "c", "d", "e"):
+    for nome in "abcdeg":
         (tmp_path / f"tests/pendente_test_{nome}.py").write_text(corpo)
+    for nome in "fh":  # f, h: aceite já entregue (sem pendente)
+        (tmp_path / f"tests/test_{nome}.py").write_text(corpo)
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "base")
     base = _git(tmp_path, "rev-parse", "HEAD").strip()
     _git(tmp_path, "mv", "tests/pendente_test_a.py", "tests/test_a.py")  # R100
     _git(tmp_path, "mv", "tests/pendente_test_b.py", "tests/test_b.py")
-    (tmp_path / "tests/test_b.py").write_text(corpo.replace("assert 3", "assert 4"))  # um byte a mais: R < 100
+    (tmp_path / "tests/test_b.py").write_text(corpo.replace("assert 3", "assert 4"))  # R < 100
     (tmp_path / "tests/pendente_test_c.py").write_text(corpo + "# x\n")  # M, sem renomear
-    _git(tmp_path, "add", "-A")
-    (tmp_path / "tests/pendente_test_e.py").unlink()  # e: apagado sem entregar
-    (tmp_path / "tests/test_f.py").write_text(corpo + "# x\n")  # f mexido
-    _git(tmp_path, "rm", "-q", "tests/test_g.py")  # g: o final entregue some
-    _git(tmp_path, "mv", "tests/test_h.py", "tests/outro.py")  # h: o final é a origem de um R100
+    (tmp_path / "tests/pendente_test_e.py").unlink()  # D sem entregar
+    (tmp_path / "tests/test_f.py").write_text(corpo + "# x\n")  # final entregue, mexido
+    (tmp_path / "tests/test_n.py").write_text(corpo)  # A do final sem pendente nenhum
+    _git(tmp_path, "mv", "tests/test_h.py", "tests/outro.py")  # o final some, origem de um R100
+    (tmp_path / "tests/test_g.py").write_text(corpo)  # g: o final aparece e o pendente fica (cópia)
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "entrega")  # d: intocado
-    frentes = [guard.Frente(ID, "frente", "ABERTA", (), tuple(f"tests/test_{n}.py" for n in "abcdefghn"))]
-    assert guard.pr_entrega(tmp_path, base, frentes) == {
-        "tests/pendente_test_a.py": (True, "tests/test_a.py", False, False),
-        "tests/pendente_test_b.py": (True, None, True, False),
-        "tests/pendente_test_c.py": (True, None, True, False),
-        "tests/pendente_test_d.py": (True, None, False, False),
-        "tests/pendente_test_e.py": (True, None, True, False),
-        "tests/pendente_test_f.py": (False, None, True, True),
-        "tests/pendente_test_g.py": (False, None, True, True),
-        "tests/pendente_test_h.py": (False, None, True, True),
-        "tests/pendente_test_n.py": (False, None, False, False),
-    }
-
-
-def _abertura(tmp_path: Path, existentes: tuple[str, ...], aceite: tuple[str, ...], base=None, run=None) -> list[str]:
-    for caminho in existentes:
-        (tmp_path / caminho).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / caminho).write_text("def test_a():\n    assert False\n")
-    frente = guard.Frente(ID, "frente", "ABERTA", (), aceite)
-    return guard.check_abertura([frente], tmp_path, base, **({"run": run} if run else {}))
-
-
-def test_t5_abertura_so_pergunta_se_o_pendente_existe_no_main(tmp_path: Path):
-    assert _abertura(tmp_path, (PEND,), (FINAL,)) == []
-    assert _abertura(tmp_path, (), ("x/test_b.py",)) == [
-        f"T5: frente {ID} abre sem o aceite pendente x/pendente_test_b.py no main"]
-    assert _abertura(tmp_path, (), ()) == [f"T5: frente {ID} abre sem aceite declarado em 'aceite'"]
-    assert _abertura(tmp_path / "o", (FINAL,), (FINAL,)) != []  # o final no main não vale: tem de ser o pendente
-
-    def run(cmd, **kwargs):  # na CI, a base do PR: `git cat-file -e <base>:<pendente>`
-        assert cmd == ["git", "cat-file", "-e", f"base1:{PEND}"]
-        return subprocess.CompletedProcess(cmd, 128, stdout=b"", stderr=b"")
-
-    assert _abertura(tmp_path, (PEND,), (FINAL,), "base1", run) == [
-        f"T5: frente {ID} abre sem o aceite pendente {PEND} no main"]
-
-
-def test_t5_a_abertura_busca_o_main_so_se_falta(tmp_path: Path):
-    def run(presente, rasa):
-        chamadas = []
-
-        def _run(cmd, **kwargs):
-            chamadas.append(cmd)
-            codigo = 1 if cmd[1] == "cat-file" and not presente else 0
-            return subprocess.CompletedProcess(cmd, codigo, stdout="true" if rasa else "false", stderr="")
-        return _run, chamadas
-
-    for presente, rasa, busca in ((True, False, None),
-                                  (False, True, ["git", "fetch", "--no-tags", "--depth=1", "origin", "main"]),
-                                  (False, False, ["git", "fetch", "--no-tags", "origin", "main"])):
-        _run, chamadas = run(presente, rasa)
-        assert guard.garantir_ref(tmp_path, run=_run) == "origin/main"
-        assert [c for c in chamadas if c[1] == "fetch"] == ([busca] if busca else [])
-
-
-def test_t5_so_a_frente_que_passa_a_aberta_e_conferida():
-    def run(estado_antes):
-        def _run(cmd, **kwargs):
-            assert cmd[:2] == ["git", "show"]
-            if estado_antes is None:
-                return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="")
-            texto = f'---\n{{"estado": "{estado_antes}"}}\n---\n'
-            return subprocess.CompletedProcess(cmd, 0, stdout=texto, stderr="")
-        return _run
-
-    arquivo = [f"docs/frentes/{ID}.md"]
-    frente = guard.Frente(ID, "frente", "ABERTA", (), ("t.py",))
-    for antes, abre in ((None, True), ("PRONTA", True), ("ABERTA", False)):
-        assert bool(guard.frentes_que_abrem(Path("."), "base", arquivo, [frente], run=run(antes))) is abre
-    assert guard.frentes_que_abrem(Path("."), "base", ["x.py"], [frente], run=run(None)) == []
-    assert guard.frentes_que_abrem(Path("."), "base", arquivo, [guard.Frente(ID, "reparo", "ABERTA")], run=run(None)) == []
+    nomes = "abcdefghn"
+    frente = guard.Frente(ID, "frente", "ABERTA", ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["**"]},),
+                          tuple(f"tests/test_{n}.py" for n in nomes))
+    entrega = guard.pr_entrega(tmp_path, base, [frente])
+    passa = {n: guard.check_aceite(frente, frente.tarefas[0], {f"tests/test_{n}.py": entrega[f"tests/test_{n}.py"]}) == []
+             for n in nomes}
+    assert passa == {"a": True, "b": False, "c": False, "d": True, "e": False, "f": False, "g": False, "h": False, "n": False}
+    antes, depois = entrega["tests/test_a.py"]
+    assert antes[0] == depois[1] and antes[1] is None and depois[0] is None  # o mesmo blob mudou de nome
 
 
 def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path: Path, monkeypatch):
@@ -847,8 +797,8 @@ def test_pr_files_e_pr_added_ignoram_o_que_o_main_ganhou_depois_da_base(tmp_path
 
     assert guard.pr_files(tmp_path, base) == ["a.py"]
     assert guard.pr_added(tmp_path, base) == {"a.py": 2}
-    assert guard.pr_entrega(tmp_path, base, [guard.Frente(ID, "frente", "ABERTA", (), ("test_b.py",))]) == {
-        "pendente_test_b.py": (True, None, False, False)}
+    antes, depois = guard.pr_entrega(tmp_path, base, [guard.Frente(ID, "frente", "ABERTA", (), ("test_b.py",))])["test_b.py"]
+    assert antes == depois and antes[0] is not None and antes[1] is None
 
     # o checkout da CI: raso (profundidade 1), HEAD sem pais no enxerto, base fora do repositório
     raso = tmp_path.parent / (tmp_path.name + "-raso")

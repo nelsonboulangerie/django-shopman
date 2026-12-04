@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_frentes import FRENTES_DIR, Frente, cabecalho, caminho_pendente, carregar_frentes  # noqa: E402
+from check_frentes import Frente, caminho_pendente, carregar_frentes  # noqa: E402
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,10 +123,11 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
 }
-# T5 (passo I5): o aceite pendente é congelado, quem responde é o git (nunca a leitura do teste).
-# Entrega: (o pendente existe na base do PR, para onde o git o viu renomeado sem mudar um byte,
-# se o par pendente/final foi mexido por algo que não é esse `R100`, o final já existe na base).
-Entrega = tuple[bool, str | None, bool, bool]
+# T5 (passo I5): o aceite pendente é congelado e quem responde é o git, por blob, nunca a leitura
+# do teste. Por aceite, o par (blob do pendente, blob do final), `None` onde o caminho não existe:
+# o do aceite na base e o dele no HEAD.
+Blobs = tuple[str | None, str | None]
+Entrega = tuple[Blobs, Blobs]
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -584,7 +585,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
                entrega: dict[str, Entrega] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
-    T5: e, se é execução, o aceite só se entrega por `git mv` (`check_aceite`).
+    T5: e, se é execução, o aceite fica como está ou é renomeado do pendente (`check_aceite`).
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
@@ -614,7 +615,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
             tarefa = next(t for t in frente.tarefas if t.get("n") == number)
             entregues = frozenset(
                 p for f in frente.aceite for p in (caminho_pendente(f), f)
-                if tarefa.get("papel") == "execucao" and (entrega or {}).get(caminho_pendente(f), ())[:3] == (True, f, False))
+                if tarefa.get("papel") == "execucao" and foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
             return check_scope(frente.id, tarefa, files, added, entregues) + check_aceite(frente, tarefa, entrega)
     return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
 
@@ -679,61 +680,22 @@ def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
     return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
 
 
+def foi_entrega(antes: Blobs, depois: Blobs) -> bool:
+    """O pendente virou o final byte a byte: (X, None) na base, (None, X) no HEAD."""
+    return antes[0] is not None and antes[1] is None and depois == (None, antes[0])
+
+
 def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | None) -> list[str]:
-    """T5: no PR de execução, o aceite cujo pendente existe na base ou fica intocado (outra tarefa
-    o entrega) ou é entregue por `R100` (`git mv`, nenhum byte mudado); `M`, `D`, `A` e R abaixo
-    de 100 nesse par reprovam. A entrega se cobra no fechamento (`checar_entrega`). Sem a resposta
-    do git (fora da CI) não há o que conferir."""
+    """T5: no PR de execução, o par pendente/final de cada aceite fica como está (outra tarefa o
+    entrega) ou o pendente vira o final sem mudar um byte; tudo o mais reprova (M, A, D, R para
+    outro lugar). A entrega se cobra no fechamento (`checar_entrega`). Sem a resposta do git (fora
+    da CI) não há o que conferir."""
     if tarefa.get("papel") != "execucao" or entrega is None:
         return []
     livres = aceite_alteravel(frente, tarefa)
-    erros = []
-    for final in frente.aceite:
-        pendente = caminho_pendente(final)
-        existe, _, sujo, entregue = entrega.get(pendente, (False, None, False, False))
-        if final in livres or not sujo:
-            continue
-        if existe:
-            erros.append(f"T5: o PR de execução só renomeia {pendente} para {final}, sem mudar um byte")
-        elif entregue:
-            erros.append(f"T5: o PR de execução não muda um byte do aceite já entregue {final}")
-    return erros
-
-
-def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
-                      run=subprocess.run) -> list[Frente]:
-    """Frentes `tipo: frente` que o PR leva a ABERTA: o arquivo muda no PR, está ABERTA agora e
-    não estava na base (ou não existia nela)."""
-    abrindo = []
-    for frente in frentes:
-        caminho = f"{FRENTES_DIR}/{frente.id}.md"
-        if frente.tipo != "frente" or frente.estado != "ABERTA" or caminho not in files:
-            continue
-        antes = run(["git", "show", f"{base}:{caminho}"], cwd=root, capture_output=True, text=True)
-        try:
-            estado_antes = cabecalho(antes.stdout).get("estado") if antes.returncode == 0 else None
-        except ValueError:
-            estado_antes = None
-        if estado_antes != "ABERTA":
-            abrindo.append(frente)
-    return abrindo
-
-
-def check_abertura(abrindo: list[Frente], root: Path, base: str | None = None, run=subprocess.run) -> list[str]:
-    """T5: a frente `tipo: frente` só abre se o aceite pendente de cada `aceite` existe no `main`
-    (`base`, o ref `origin/main` na CI; o checkout, sem ele). Nada se procura dentro do arquivo."""
-    def existe(caminho: str) -> bool:
-        if base is None:
-            return (root / caminho).is_file()
-        return run(["git", "cat-file", "-e", f"{base}:{caminho}"], cwd=root, capture_output=True).returncode == 0
-
-    erros = []
-    for frente in abrindo:
-        if not frente.aceite:
-            erros.append(f"T5: frente {frente.id} abre sem aceite declarado em 'aceite'")
-        erros += [f"T5: frente {frente.id} abre sem o aceite pendente {caminho_pendente(f)} no main"
-                  for f in frente.aceite if not existe(caminho_pendente(f))]
-    return erros
+    return [f"T5: o aceite {final} só pode ficar como está ou ser renomeado do pendente, sem mudar um byte"
+            for final in frente.aceite
+            if final not in livres and (par := entrega.get(final)) and par[1] != par[0] and not foi_entrega(*par)]
 
 
 def _garante_commit(root: Path, sha: str, run=subprocess.run) -> None:
@@ -785,41 +747,20 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
 
 
 def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
-    """Por aceite: o pendente existe na base, para onde o git o renomeou (`-M100%`, `R100`), se o
-    par foi mexido por outra coisa, se o final já existe. Chame depois de `pr_files`."""
+    """Por aceite final: os blobs do par (pendente, final) na base e no HEAD (`git rev-parse`).
+    A base é a de `pr_files` e `pr_added` (`_comparar_com`). Chame depois de `pr_files`."""
     alvo = _comparar_com(root, base, run)
-    saida = run(["git", "diff", "--name-status", "-M100%", *alvo], cwd=root, check=True,
-                capture_output=True, text=True).stdout
-    renomeados, outros = {}, set()
-    for linha in saida.splitlines():
-        campos = linha.split("\t")
-        if campos[0] == "R100" and len(campos) == 3:
-            renomeados[campos[1]] = campos[2]
-        else:
-            outros.update(campos[1:])
-    pares = {caminho_pendente(f): f for fr in frentes for f in fr.aceite}
+    esquerda = alvo[0] if len(alvo) == 2 else run(
+        ["git", "merge-base", base, "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
 
-    def na_base(caminho: str) -> bool:
-        return run(["git", "cat-file", "-e", f"{alvo[0] if len(alvo) == 2 else base}:{caminho}"],
-                   cwd=root, capture_output=True).returncode == 0
+    def blob(commit: str, caminho: str) -> str | None:
+        saida = run(["git", "rev-parse", f"{commit}:{caminho}"], cwd=root, capture_output=True, text=True)
+        return saida.stdout.strip() if saida.returncode == 0 else None
 
-    def sujo(p: str, f: str) -> bool:  # o par mexido por algo que não é o R100 p -> f
-        return bool({p, f} & outros) or any({p, f} & {a, b} and (a, b) != (p, f) for a, b in renomeados.items())
+    def par(commit: str, final: str) -> Blobs:
+        return blob(commit, caminho_pendente(final)), blob(commit, final)
 
-    return {p: (na_base(p), renomeados.get(p), sujo(p, f), na_base(f))
-            for p, f in pares.items()}
-
-
-def garantir_ref(root: Path, ref: str = "origin/main", run=subprocess.run) -> str:
-    """O `ref` no repositório, buscado só se falta (raso só se já raso, como `pr_files`)."""
-    def git(*args: str, check: bool = True):
-        return run(["git", *args], cwd=root, check=check, capture_output=True, text=True)
-
-    if git("cat-file", "-e", f"{ref}^{{commit}}", check=False).returncode != 0:
-        shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
-        remoto, _, ramo = ref.partition("/")
-        git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), remoto, ramo)
-    return ref
+    return {f: (par(esquerda, f), par("HEAD", f)) for fr in frentes for f in fr.aceite}
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1242,7 +1183,6 @@ def main(argv: list[str] | None = None) -> int:
             if files is not None:
                 try:
                     entrega = pr_entrega(root, args.pr_base, frentes)
-                    errors += check_abertura(frentes_que_abrem(root, args.pr_base, files, frentes), root, garantir_ref(root))
                 except (OSError, subprocess.CalledProcessError) as exc:
                     errors.append(f"T5: não deu para ler o aceite pendente contra {args.pr_base[:12]}: {exc}")
         errors += check_pr_body(
