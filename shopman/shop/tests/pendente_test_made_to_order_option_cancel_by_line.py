@@ -33,6 +33,7 @@ pytestmark = pytest.mark.django_db
 # line_id de forma livre, como o do pedido real: nunca a posição da linha nem um número.
 L1 = "L-AAA"
 L2 = "L-BBB"
+L_MEIO = "L-MMM"
 L_COMBO = "L-CMB"
 
 OVO_FRITO = {
@@ -384,3 +385,46 @@ def test_unprepared_quantities_segue_devolvendo_o_nao_preparado_por_sku():
     _ticket(order, L2, preparado=False, sku="CROQF", qty=1)
 
     assert made_to_order.unprepared_quantities(order) == {"CQMO": Decimal("4"), "CROQF": Decimal("1")}
+
+
+@pytest.mark.parametrize(
+    ("primeira_preparada", "segunda_preparada", "devolvido", "perdido", "saldo_final"),
+    [
+        # L-AAA: 1 croque com ovo (50 g); L-MMM: 1 croque sem ovo, nunca começado;
+        # L-BBB: 2 croques com ovo (100 g). Quantidades diferentes: trocar as linhas erra.
+        (True, True, {}, {"OVOS": "150.000"}, Decimal("850")),
+        (True, False, {"OVOS": "100.000"}, {"OVOS": "50.000"}, Decimal("950")),
+        (False, True, {"OVOS": "50.000"}, {"OVOS": "100.000"}, Decimal("900")),
+        (False, False, {"OVOS": "150.000"}, {}, Decimal("1000")),
+    ],
+    ids=["P-P", "P-N", "N-P", "N-N"],
+)
+def test_cada_linha_com_adicional_segue_so_o_preparo_do_par_dela(
+    primeira_preparada, segunda_preparada, devolvido, perdido, saldo_final,
+):
+    # Contrato (12): o resultado de cada linha depende só do preparo do par (line_id, sku)
+    # dela. Duas linhas do MESMO SKU, as duas com o ovo, e uma sem adicional entre elas.
+    ref = f"LINHA-MATRIZ-{primeira_preparada}-{segunda_preparada}"
+    rows = [(L1, {"options": [OVO_FRITO]}, 1), (L_MEIO, {}, 1), (L2, {"options": [OVO_FRITO]}, 2)]
+    order = Order.objects.create(
+        ref=ref, channel_ref="pdv", session_key=f"SESS-{ref}", status=Order.Status.ACCEPTED,
+        total_q=2000, data={},
+        snapshot={"items": [{"line_id": n, "sku": "CQMO", "qty": q, "meta": meta} for n, meta, q in rows]},
+    )
+    for n, meta, q in rows:
+        OrderItem.objects.create(
+            order=order, line_id=n, sku="CQMO", name="CQMO", qty=q, unit_price_q=500,
+            line_total_q=500 * q, meta=meta,
+        )
+    made_to_order.consume(order)
+    assert _saldo_de_ovos() == Decimal("850")
+    # Os tickets saem fora da ordem das linhas.
+    _ticket(order, L2, preparado=segunda_preparada, qty=2)
+    _ticket(order, L_MEIO, preparado=False)
+    _ticket(order, L1, preparado=primeira_preparada)
+
+    settlement = _cancelar(order)
+
+    assert settlement["returned"] == devolvido
+    assert settlement["wasted"] == perdido
+    assert _saldo_de_ovos() == saldo_final
