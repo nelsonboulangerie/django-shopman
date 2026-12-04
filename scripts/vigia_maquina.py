@@ -97,13 +97,32 @@ def _usa_n(argumentos: list[str]) -> bool:
     return any(re.fullmatch(r"-n\d*|-nauto|--numprocesses(=.*)?|-n=.*", a) for a in argumentos)
 
 
+def _argumentos_do_pytest(partes: list[str]) -> list[str] | None:
+    """Argumentos do pytest se o processo É o pytest (executável ou `python [flags] -m pytest`),
+    ou ``None``. Um `pytest` solto como argumento (`grep -n pytest x`) não conta."""
+    if not partes:
+        return None
+    exe = partes[0].rsplit("/", 1)[-1]
+    if exe in ("pytest", "py.test"):
+        return partes[1:]
+    if not re.fullmatch(r"python[\d.]*", exe):
+        return None
+    i = 1
+    while i < len(partes) and partes[i].startswith("-"):
+        if partes[i] == "-mpytest" or (partes[i] == "-m" and partes[i + 1 : i + 2] == ["pytest"]):
+            return partes[i + (1 if partes[i] == "-mpytest" else 2) :]
+        i += 2 if partes[i] in ("-W", "-X", "-m", "-c") else 1
+    return None
+
+
 def motivo_pesado(proc: dict, proprio: int = -1) -> str | None:
     """Por que este processo viola a regra, ou ``None``."""
     if proc["pid"] == proprio:
         return None
     partes = proc["cmd"].split()
-    if any(re.search(r"(^|/)(py\.test|pytest)$", p) for p in partes[:3]) or "pytest" in partes[1:3]:
-        if _usa_n(partes):
+    argumentos_pytest = _argumentos_do_pytest(partes)
+    if argumentos_pytest is not None:
+        if _usa_n(argumentos_pytest):
             return "pytest com -n"
         if proc["segundos"] > LIMITE_PYTEST_MIN * 60:
             return f"pytest há mais de {LIMITE_PYTEST_MIN} min"

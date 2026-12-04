@@ -120,3 +120,20 @@ def test_notificar_no_macos_so_com_alerta(monkeypatch):
     assert chamadas == []
     v.notificar(['PID 1 "x"'])
     assert chamadas and chamadas[0][0] == "osascript"
+
+
+def test_pytest_com_n_em_qualquer_forma_mesmo_curto():
+    formas = [
+        "python3 -u -m pytest -n 8 shopman/shop",
+        "python3 -mpytest -n8 x",
+        "/v/bin/python -W ignore -m pytest -nauto x",
+        "/v/bin/pytest --numprocesses=4 x",
+        "py.test -n 2",
+    ]
+    for cmd in formas:
+        assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": cmd}) == "pytest com -n", cmd
+
+
+def test_argumento_pytest_nao_e_o_executavel():
+    for cmd in ("grep -n pytest scripts", "vim pytest.ini -n 3", "python3 script.py -m pytest -n 8"):
+        assert v.motivo_pesado({"pid": 1, "segundos": 5000, "cmd": cmd}) is None, cmd
