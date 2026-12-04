@@ -823,3 +823,25 @@ def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, 
     monkeypatch.setattr(revisor, "ROOT", vazio)
     with pytest.raises(revisor.Indisponivel):
         revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
+
+
+def test_o_revisor_sobe_no_checkout_parcial_da_guarda_da_fila(tmp_path):
+    """O `checar` roda na CI só com os arquivos do `sparse-checkout` de queue-guard.yml: o `revisor.py` tem de
+    importar nesse recorte (sem `scripts/brief.py`, por exemplo)."""
+    workflow = (revisor.ROOT / ".github/workflows/queue-guard.yml").read_text(encoding="utf-8")
+    bloco = workflow.split("sparse-checkout: |\n", 1)[1]
+    caminhos = []
+    for linha in bloco.splitlines():
+        if not linha.startswith(" " * 12):
+            break
+        caminhos.append(linha.strip())
+    assert "scripts/revisor.py" in caminhos
+    for caminho in caminhos:
+        origem = revisor.ROOT / caminho
+        if origem.is_dir():
+            shutil.copytree(origem, tmp_path / caminho)
+        elif origem.exists():
+            (tmp_path / caminho).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(origem, tmp_path / caminho)
+    proc = subprocess.run([sys.executable, "scripts/revisor.py", "--help"], cwd=tmp_path, capture_output=True, text=True)
+    assert proc.returncode == 0 and "ModuleNotFoundError" not in proc.stderr, proc.stderr

@@ -37,7 +37,6 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
-import brief  # noqa: E402
 from check_commitments import (  # noqa: E402
     COMMITMENT_LINE_RE,
     IMPLANTACAO,
@@ -194,6 +193,8 @@ def lei_da_spec(spec: str | None, corpo: str, copia: Path) -> str:
     if spec is not None:
         achou = re.search(r"^## Constituição[ \t]*\n(.*?)(?=^## |\Z)", spec, re.MULTILINE | re.DOTALL)
         return f"\n{achou.group(1).strip()}\n" if achou else ""
+    import brief  # aqui e não no topo: o `checar` roda no checkout parcial da fila (queue-guard.yml), sem brief.py
+
     par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])
     if par is None:
         return ""  # sem ficha determinada (PR de implantação): a spec não cita lei
