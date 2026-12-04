@@ -35,7 +35,7 @@ O dono não pode contratar um engenheiro. O papel de dono técnico é de um agen
 2. **O estado mora no repositório.** Qualquer sessão assume qualquer cargo lendo dois
    arquivos. Nada essencial vive em memória de sessão.
 3. **Poder é trava de máquina.** Regra que não é guarda, teste ou hook não conta como regra.
-4. **Poucas frentes, até o fim.** Limite de trabalho aberto, contado por máquina.
+4. **Poucas frentes por arquivo, até o fim.** Trabalho aberto não divide arquivo, contado por máquina.
 5. **Aceite antes do código.** A jornada vira teste vermelho antes de alguém implementar.
 6. **Todo defeito nomeia a origem.** Correção cita o PR que criou o defeito. É disso que o
    placar e a escolha do revisor se alimentam.
@@ -115,7 +115,7 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
 ```
 
 - `tipo`: `frente` (funcionalidade) · `reparo` (defeito) · `remocao` (só apaga código). O valor `frente` passa a `funcionalidade` no I11 (#4044).
-- `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta no limite)
+- `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta na T1)
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
 - `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito. Se o
@@ -270,7 +270,7 @@ PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec 
    `tipo: frente`, o Revisor lê a spec antes de abrir (o aceite prova a jornada? o
    `pode_tocar` é plausível?). Estado `PRONTA`.
 4. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4), com a frente ainda `PRONTA`.
-5. **Abre** quando há vaga no limite (T1) e o pendente já está no `main` (T5). Estado `ABERTA`.
+5. **Abre** quando não divide arquivo com outra `ABERTA` (T1) e o pendente já está no `main` (T5). Estado `ABERTA`.
 6. **Execução** (tarefas seguintes), cada uma com `make brief`, em worktree própria.
 7. **Revisão.** Veredito por PR. Reprovou: volta ao mesmo executor com os achados.
 8. **Fila de merge**, pelo `make ready`, que passa a exigir o veredito (T4).
@@ -284,7 +284,7 @@ na fila. Enquanto o passo não entrou, a trava não existe.
 
 | # | Regra | Trava | Passo |
 |---|---|---|---|
-| T1 | Limite de abertas: 2 `frente`, 3 `reparo`, 2 `remocao` | `scripts/check_frentes.py` conta `estado: ABERTA` em `docs/frentes/` | I2 |
+| T1 | Frentes ABERTA não dividem arquivo (`pode_tocar` sem sobreposição) | `scripts/check_frentes.py` compara o `pode_tocar` das `estado: ABERTA` em `docs/frentes/` | I2 |
 | T2 | PR de código cita frente `ABERTA` e tarefa existente | estende o gate de `Compromisso:` (`check_commitments.py --pr-body`) | I2 |
 | T3 | O diff cabe no `pode_tocar` e no `teto_linhas` da tarefa | `scripts/check_frentes.py --escopo` | I3 |
 | T4 | Sem veredito `APROVA` da árvore exata não enfileira nem mergeia | `make ready` + `queue-guard.yml` leem o status `revisor` | I4 |
@@ -324,7 +324,7 @@ grava `docs/coordination/placar/AAAA-Wnn.json`. Semana fecha na segunda.
 | M2 | Defeito escapado | reparos cuja `Origem do defeito` é PR aprovado sob o esquema, por revisor | sem dado | cai toda semana |
 | M3 | Quem achou primeiro | achados da semana por fonte: dono, fantasma, revisor, CI | sem dado | dono = 0 |
 | M4 | Frentes fechadas | `FECHADA` na semana, com prova; e dias da `PRONTA` à prova (mediana) | sem dado | sobe, depois estabiliza |
-| M5 | Abertas agora | por tipo, contra o limite | sem limite | dentro do limite |
+| M5 | Abertas agora | abertas por tipo e sobreposições | — | 0 |
 | M6 | Reprovações por tarefa | vereditos `REPROVA` ÷ tarefas | sem dado | abaixo de 0,5 |
 | M7 | Tamanho | linhas versionadas, linhas do `CLAUDE.md`, arquivos de memória | 1,4 mi · 235 · 675 | só desce |
 | M8 | Spec corrigida depois de aberta | frentes cuja spec mudou após `ABERTA` | sem dado | abaixo de 1 em 5 |
@@ -409,7 +409,7 @@ chamado à mão a partir do I4. Cada passo é um PR, com `Compromisso: DEV-2026-
 |---|---|---|---|
 | I0 | O Chefe assume: lê esta spec, confere as quatro dúvidas de harness abaixo, leva D1 ao dono, deixa os PRs abertos de hoje terminarem pela regra antiga e não abre frente nova de funcionalidade | resposta do dono a D1; lista dos PRs em voo | Chefe |
 | I1 | `scripts/placar.py`, `make placar`, primeira linha de base gravada | `make placar` imprime M1, M4, M5, M7 do `main` de hoje; teste do script | Sonnet |
-| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova uma 3ª frente aberta e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
+| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova duas frentes abertas que dividem arquivo e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
 | I3 | Guarda de escopo (T3) e `make brief` | teste: diff fora do `pode_tocar` reprova; brief de uma frente de exemplo sai inteiro | Sonnet |
 | I4 | `.claude/agents/revisor.md` (sem `Edit`/`Write`), `executor.md`, skill `/chefe`, `scripts/revisor.py`, trava no `make ready` e no `queue-guard.yml` (T4), papel da sessão no hook (T9); `.gitignore` passa a versionar `.claude/agents/` e `.claude/skills/` | `make ready` recusa PR sem veredito da árvore; sessão do Chefe barrada ao editar `.py` | Opus |
 | I5 | Aceite pendente por nome e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |

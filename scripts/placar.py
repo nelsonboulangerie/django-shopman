@@ -17,9 +17,10 @@ Medidas deste passo (M3, M6 e M8 entram nos passos I7 e seguintes da spec):
   sai da descrição), `sem_veredito`, `anterior_ao_esquema`, `externo`, `sem_linha`, `antes_da_t6`, `sem_dado`
   (PR -> motivo). Sem `--gh` ou com o `gh` falhando = "sem dado", que nunca sobrescreve o M2 gravado da semana.
 - M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/DEV-AAAA-NNN.md` no ref (cabeçalho JSON entre linhas
-  `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo contra
-  o limite (frente 2, reparo 3, remocao 2). Sem data de fechamento no formato, M4 conta o total
-  `FECHADA` (não só o da semana).
+  `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo e
+  lista as sobreposições de `pode_tocar` entre elas pela MESMA `checar_sobreposicao` da T1,
+  sobre os arquivos do ref. Sem data de fechamento no formato, M4 conta o total `FECHADA` (não só o
+  da semana).
 - M7 Tamanho: soma das linhas dos arquivos rastreados no ref com extensão .py, .ts, .vue ou .js,
   excluindo: qualquer caminho com `node_modules`, `.nuxt`, `.output`, `dist`, `generated` ou
   `__generated__` como pasta; lockfiles (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
@@ -44,9 +45,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_commitments as cc  # noqa: E402
+import check_frentes as cf  # noqa: E402
 
 SEM_DADO = "sem dado"
-LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
 FRENTE_RE = re.compile(r"docs/frentes/DEV-\d{4}-\d{3}\.md")
 EXTENSOES = (".py", ".ts", ".vue", ".js")
 PASTAS_FORA = {"node_modules", ".nuxt", ".output", "dist", "generated", "__generated__"}
@@ -229,6 +230,9 @@ def cabecalho(texto: str) -> dict | None:
     return None
 
 
+DEFINICAO_M5 = "frentes ABERTA por tipo e as sobreposicoes de pode_tocar entre elas (T1)"
+
+
 def m4_m5(repo: Path, ref: str) -> tuple[dict, dict]:
     nomes = [
         n for n in git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
@@ -236,7 +240,7 @@ def m4_m5(repo: Path, ref: str) -> tuple[dict, dict]:
     ]
     if not nomes:
         return ({"definicao": "frentes FECHADA em docs/frentes/", "valor": SEM_DADO},
-                {"definicao": "frentes ABERTA por tipo contra o limite", "valor": SEM_DADO, "limites": LIMITES})
+                {"definicao": DEFINICAO_M5, "valor": SEM_DADO, "sobreposicoes": SEM_DADO})
     fechadas = 0
     abertas: dict[str, int] = {}
     ilegiveis = 0
@@ -250,16 +254,12 @@ def m4_m5(repo: Path, ref: str) -> tuple[dict, dict]:
         elif cab.get("estado") == "ABERTA":
             tipo = str(cab.get("tipo", "?"))
             abertas[tipo] = abertas.get(tipo, 0) + 1
-    por_tipo = {t: {"abertas": abertas.get(t, 0), "limite": lim, "dentro": abertas.get(t, 0) <= lim}
-                for t, lim in LIMITES.items()}
-    for t, n in abertas.items():
-        if t not in LIMITES:
-            por_tipo[t] = {"abertas": n, "limite": None, "dentro": None}
+    arquivos = tuple(c for c in git(repo, "ls-tree", "-r", "--name-only", "-z", ref).decode().split("\0") if c)
     return (
         {"definicao": "frentes FECHADA em docs/frentes/ (total: o formato ainda nao tem data de fechamento)",
          "valor": fechadas, "arquivos_ilegiveis": ilegiveis},
-        {"definicao": "frentes ABERTA por tipo contra o limite", "valor": por_tipo, "limites": LIMITES,
-         "arquivos_ilegiveis": ilegiveis},
+        {"definicao": DEFINICAO_M5, "valor": {**dict.fromkeys(cf.TIPOS, 0), **abertas},
+         "sobreposicoes": cf.checar_sobreposicao(frentes_do_ref(repo, ref)[0], arquivos), "arquivos_ilegiveis": ilegiveis},
     )
 
 
@@ -345,13 +345,13 @@ def tela(p: dict) -> str:
             f"{b} {len(ns)}" for b, ns in {**v, **v["por_revisor"]}.items() if b != "por_revisor"))
     v = m["M4"]["valor"]
     out.append(f"M4 Frentes fechadas: {v if v == SEM_DADO else f'{v} (total; sem data de fechamento no formato)'}")
-    v = m["M5"]["valor"]
+    v, sobre = m["M5"]["valor"], m["M5"]["sobreposicoes"]
     if v == SEM_DADO:
         out.append(f"M5 Abertas agora: {SEM_DADO}")
     else:
-        out.append("M5 Abertas agora: " + ", ".join(
-            f"{t} {x['abertas']}/{x['limite']}" if x["limite"] is not None else f"{t} {x['abertas']}"
-            for t, x in v.items()))
+        out.append("M5 Abertas por tipo: " + ", ".join(f"{t} {n}" for t, n in v.items())
+                   + f"; sobreposições: {len(sobre)}")
+        out += [f"   {linha}" for linha in sobre]
     t = m["M7"]
     out.append(f"M7 Tamanho: {t['linhas_versionadas']:,} linhas em {t['arquivos_contados']:,} arquivos".replace(",", "."))
     out.append("   " + ", ".join(f"{e} {n:,}".replace(",", ".") for e, n in t["linhas_por_extensao"].items()))

@@ -3,8 +3,8 @@
 
 Spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`. Reprova, uma linha por violação, código 1:
 frente fora do formato da §3.1 (`docs/frentes/DEV-AAAA-NNN.md`, cabeçalho JSON entre linhas
-`---`, `id` igual ao nome e no ledger, `tipo`, `estado`, `tarefas`); **T1**, abertas acima do
-limite por tipo; **T7**, `CHEFE.md` acima de 80 linhas ou com seção `##` fora das quatro;
+`---`, `id` igual ao nome e no ledger, `tipo`, `estado`, `tarefas`); **T1**, duas frentes ABERTA com
+`pode_tocar` sobreposto (`em_comum`); **T7**, `CHEFE.md` acima de 80 linhas ou com seção `##` fora das quatro;
 **T8**, `CLAUDE.md` acima de `TETO_CLAUDE_MD`; e arquivo novo em `ROUNDS/` ou `ORDERS/`.
 
 O `TETO_CLAUDE_MD` só desce: baixá-lo é edição consciente num PR, depois de o `CLAUDE.md`
@@ -24,7 +24,10 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from itertools import combinations, product
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # `em_comum` importa o casador da T3
 
 ROOT = Path(__file__).resolve().parents[1]
 FRENTES_DIR = Path("docs/frentes")
@@ -33,7 +36,6 @@ CHEFE = Path("docs/coordination/CHEFE.md")
 CLAUDE_MD = Path("CLAUDE.md")
 TIPOS = ("frente", "reparo", "remocao")
 ESTADOS = ("RASCUNHO", "PRONTA", "ABERTA", "NO_AR", "FECHADA", "CANCELADA")
-LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
 CAMPOS_TAREFA = ("n", "papel", "modelo", "pode_tocar")
 SECOES_CHEFE = ("Fila", "Abertas", "Esperando o dono", "Passagem")
 TETO_CHEFE = 80
@@ -44,6 +46,7 @@ ARQUIVO_ENCERRADO = {Path("docs/coordination/ROUNDS"): 160, Path("docs/coordinat
 ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
+CURINGA_RE = re.compile(r"[*?]")  # os curingas do casador da T3
 
 
 @dataclass(frozen=True)
@@ -161,13 +164,44 @@ def contar(frentes: list[Frente], tipo: str, estado: str = "ABERTA") -> list[str
     return [f.id for f in frentes if f.tipo == tipo and f.estado == estado]
 
 
-def checar_limites(frentes: list[Frente]) -> list[str]:
-    """T1: o trabalho aberto cabe no limite de cada tipo."""
+def prefixo_literal(padrao: str) -> str:
+    """A parte do padrão do `pode_tocar` antes do primeiro curinga (o padrão inteiro, se não tem)."""
+    return CURINGA_RE.split(padrao, maxsplit=1)[0]
+
+
+def arquivos_versionados(root: Path = ROOT) -> tuple[str, ...]:
+    """Os arquivos que o git rastreia em `root`; vazio fora de um repositório."""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple(c for c in proc.stdout.split("\0") if c) if proc.returncode == 0 else ()
+
+
+def em_comum(a: list[str], b: list[str], arquivos: tuple[str, ...] = ()) -> str | None:
+    """O que dois `pode_tocar` dividem, ou ``None``. Sobrepõem quando o prefixo literal de um padrão
+    é prefixo do de outro: pega o arquivo que ainda não existe, e todo arquivo que casa os dois
+    passa por aí. O exemplo é um arquivo versionado que casa os dois; sem ele, o prefixo comum."""
+    from check_commitments import matches_scope  # o casador da T3; no topo, o import seria circular
+
+    pares = [sorted(par, key=len) for par in product(map(prefixo_literal, a), map(prefixo_literal, b))
+             if par[0].startswith(par[1]) or par[1].startswith(par[0])]
+    if not pares:
+        return None
+    maiores = tuple(maior for _, maior in pares)  # o arquivo que casa os dois começa por um destes
+    arquivo = next((c for c in arquivos if c.startswith(maiores) and matches_scope(c, a) and matches_scope(c, b)), None)
+    return f"o arquivo {arquivo}" if arquivo else f"o prefixo '{max((comum for comum, _ in pares), key=len)}'"
+
+
+def checar_sobreposicao(frentes: list[Frente], arquivos: tuple[str, ...] = ()) -> list[str]:
+    """T1: frentes ABERTA não dividem arquivo; tarefas de duas delas têm `pode_tocar` disjuntos."""
+    abertas = [f for f in frentes if f.estado == "ABERTA"]
     return [
-        f"T1: {len(ids)} '{tipo}' ABERTA, o limite é {LIMITES[tipo]} ({', '.join(ids)}); "
-        "feche uma antes de abrir outra"
-        for tipo in TIPOS
-        if len(ids := contar(frentes, tipo)) > LIMITES[tipo]
+        f"T1: {a.id} (tarefa {ta['n']}) e {b.id} (tarefa {tb['n']}) estão ABERTA e dividem {comum}; "
+        "uma espera a outra fechar"
+        for a, b in combinations(abertas, 2)
+        for ta, tb in product(a.tarefas, b.tarefas)
+        if (comum := em_comum(ta["pode_tocar"], tb["pode_tocar"], arquivos))
     ]
 
 
@@ -221,7 +255,7 @@ def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
     if so_estado:
         return checar_chefe(root)
     frentes, erros = carregar_frentes(root)
-    return erros + checar_limites(frentes) + checar_entrega(frentes, root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
+    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
 
 
 def prs_abertos(run=subprocess.run) -> list[str]:
@@ -244,10 +278,10 @@ def painel(root: Path = ROOT, run=subprocess.run) -> str:
     path = root / CHEFE
     partes = [path.read_text(encoding="utf-8").rstrip() if path.exists() else f"({CHEFE} não existe)"]
     frentes, _ = carregar_frentes(root)
-    partes.append("\n== Frentes por tipo (abertas contra o limite) e estado")
+    partes.append("\n== Frentes por tipo e estado")
     for tipo in TIPOS:
         estados = [f"{e} {n}" for e in ESTADOS if (n := len(contar(frentes, tipo, e)))]
-        partes.append(f"{tipo:8} abertas {len(contar(frentes, tipo))}/{LIMITES[tipo]}  {' · '.join(estados) or 'nenhuma'}")
+        partes.append(f"{tipo:8} abertas {len(contar(frentes, tipo))}  {' · '.join(estados) or 'nenhuma'}")
     partes += ["\n== Travas (check_frentes.py)", *(checar(root) or ["ok"])]
     partes += ["\n== PRs abertos", *prs_abertos(run)]
     return "\n".join(partes) + "\n"
