@@ -152,3 +152,7 @@ def test_ficha_pronta_antiga_passa_sem_a_secao_e_a_nova_reprova(tmp_path: Path):
     antiga = _repo(tmp_path / "antiga", None, criado="2026-12-03", estado="PRONTA")
     nova = _repo(tmp_path / "nova", None, criado="2026-12-04", estado="PRONTA")
     assert guard.checar(antiga) == [] and _erros_de_constituicao(nova)
+
+
+def test_secao_constituicao_vazia_reprova(tmp_path: Path):
+    assert _erros_de_constituicao(_repo(tmp_path, ""))

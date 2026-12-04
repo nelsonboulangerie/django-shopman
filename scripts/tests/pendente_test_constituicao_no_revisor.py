@@ -46,6 +46,12 @@ def rodada(tmp_path, monkeypatch):
     return tmp_path
 
 
+def _regra_da_gravidade(ordem: str) -> bool:
+    """Violar invariante citada e `importante` na mesma frase (mesmo parágrafo), não soltos no arquivo."""
+    return any("violar invariante citada" in p.lower() and "importante" in p.lower()
+               for p in ordem.split("\n\n"))
+
+
 def _configurar(monkeypatch, tmp_path: Path, config: dict) -> None:
     arquivo = tmp_path / "revisor.json"
     arquivo.write_text(json.dumps({"revisor": "deepseek", "reserva": "codex", **config}), encoding="utf-8")
@@ -76,6 +82,8 @@ def test_sem_modelo_na_configuracao_o_padrao_e_o_flash(rodada, monkeypatch):
     _configurar(monkeypatch, rodada, {})
     assert _rodar(rodada, "spec") == 0
     assert "deepseek-flash" in (rodada / "args.txt").read_text().split()
+    dado = json.loads(next((rodada / "saida").glob("7-*.json")).read_text(encoding="utf-8"))
+    assert dado.get("modelo") == "deepseek-flash"
 
 
 def test_o_revisor_json_do_repositorio_declara_o_flash():
@@ -88,7 +96,7 @@ def test_a_ordem_traz_a_secao_constituicao_da_spec_e_a_regra_da_gravidade(rodada
     assert _rodar(rodada, SPEC_COM) == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
     assert "Trecho-citado-da-lei: ### O1. Toda recusa diz o que aconteceu e o que resolve." in ordem
-    assert "violar invariante citada" in ordem.lower() and "importante" in ordem
+    assert _regra_da_gravidade(ordem)
     assert "fim-da-spec" not in ordem  # só a seção, não a spec toda
 
 
@@ -98,4 +106,4 @@ def test_spec_sem_a_secao_nao_leva_texto_de_lei_mas_a_regra_continua(rodada, mon
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
     assert "Texto-que-nao-entra-na-ordem" not in ordem
     assert "Trecho-citado-da-lei" not in ordem
-    assert "violar invariante citada" in ordem.lower() and "importante" in ordem
+    assert _regra_da_gravidade(ordem)
