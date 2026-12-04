@@ -76,6 +76,10 @@ def test_frente_ou_tarefa_inexistente_da_codigo_2(root: Path, capsys):
 
 
 def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
+    assert "Não toque no aceite." in brief.montar("DEV-2026-170", 2, root)  # sem pendente no disco: já é final
+    for pendente in ("tests/journeys/pendente_j12.spec.ts", "tests/pendente_j13.spec.ts"):
+        (root / pendente).parent.mkdir(parents=True, exist_ok=True)
+        (root / pendente).write_text("x", encoding="utf-8")
     execucao = brief.montar("DEV-2026-170", 2, root)
     assert "Não toque no aceite: entregar é `git mv tests/journeys/pendente_j12.spec.ts tests/journeys/j12.spec.ts`" in execucao
     assert "`git mv tests/pendente_j13.spec.ts tests/j13.spec.ts`" in execucao and "marca" not in execucao.split("## Regras")[1]
@@ -92,3 +96,6 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(fora)}\n---\n{CORPO}", encoding="utf-8")
     texto = brief.montar("DEV-2026-170", 2, root)
     assert "Não toque no aceite." in texto and "pendente_" not in texto.split("## Regras")[1]
+    sem = {**HEAD, "aceite": []}  # frente sem aceite (remoção): nada a entregar, nada de placeholder
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(sem)}\n---\n{CORPO}", encoding="utf-8")
+    assert "Não toque no aceite." in brief.montar("DEV-2026-170", 2, root) and "<nome>" not in brief.montar("DEV-2026-170", 2, root)
