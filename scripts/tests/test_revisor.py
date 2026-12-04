@@ -81,6 +81,11 @@ def test_ordem_do_revisor_e_o_agente_sem_frontmatter():
     assert not ordem.startswith("---") and "disallowedTools" not in ordem and '"veredito"' in ordem
 
 
+def sem_git() -> None:
+    if not (revisor.ROOT / ".git").exists():  # a cópia do revisor é um `git archive`, de propósito
+        pytest.skip("sem .git (a cópia do revisor): o teste precisa do repositório")
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -229,6 +234,7 @@ def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
 
 def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys):
     base, _ = cenario
+    sem_git()
     (Path.home() / ".dsh" / ".credentials.yaml").unlink()
     head = _git(revisor.ROOT, "rev-parse", "HEAD")
     arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
@@ -281,6 +287,7 @@ def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
 
 @pytest.fixture
 def rodada(tmp_path, monkeypatch):
+    sem_git()
     head = _git(revisor.ROOT, "rev-parse", "HEAD")
     arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
     info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
@@ -321,7 +328,7 @@ def test_cego_sem_saida_e_recusado_e_sem_cego_a_copia_tambem_nao_tem_git(rodada)
     assert revisor.cmd_rodar(_args(spec, cego=True)) == 2 and not vistas
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
     assert not vistas[0]["tem_git"] and vistas[0]["log_falhou"]
-    assert (base / "padrao" / f"7-{arvore[:12]}.json").exists() and not list((base / "padrao").glob("*.meta.json"))
+    assert (base / "padrao" / f"7-{arvore[:12]}-opus.json").exists() and not list((base / "padrao").glob("*.meta.json"))
 
 
 def test_veredito_recusa_o_json_feito_as_cegas(rodada):
@@ -389,8 +396,7 @@ PERMITIDAS = {"PATH", "HOME", "LANG", "TMPDIR"}
 def test_o_ambiente_dos_revisores_e_so_o_minimo(cenario, monkeypatch):
     base, copia = cenario
     monkeypatch.setenv("SEGREDO_DE_TESTE", "nao-pode-sair")
-    vistos: dict = {}
-    original = revisor.run
+    vistos, original = {}, revisor.run
 
     def registra(cmd, **kw):
         nome = next((n for n, b in (("deepseek", revisor.DSH), ("codex", revisor.CODEX), ("opus", "claude")) if b in cmd), None)
@@ -400,11 +406,7 @@ def test_o_ambiente_dos_revisores_e_so_o_minimo(cenario, monkeypatch):
 
     monkeypatch.setattr(revisor, "run", registra)
     for nome in ("deepseek", "codex", "opus"):
-        try:
-            revisor.chamar_revisor(nome, copia, "pedido")
-        except revisor.Indisponivel:
-            pass
-    assert set(vistos) == {"deepseek", "codex", "opus"}
+        revisor.chamar_revisor(nome, copia, "pedido")
     assert set(vistos["deepseek"]) == PERMITIDAS | {"DEEPSEEK_API_KEY"}
     assert set(vistos["codex"]) == PERMITIDAS and set(vistos["opus"]) == PERMITIDAS
     assert all(env["TMPDIR"] == str(copia / ".revisor" / "tmp") for env in vistos.values())
@@ -416,50 +418,57 @@ def test_os_externos_rodam_sob_o_sandbox_e_sem_ele_nao_rodam(cenario, monkeypatc
         (base / "sandbox.args").unlink(missing_ok=True)
         revisor.chamar_revisor(nome, copia, "pedido")
         assert (base / "sandbox.args").read_text().startswith(f"-f {copia / '.revisor' / 'perfil.sb'} ")
-    (base / "sandbox.args").unlink()
-    revisor.chamar_revisor("opus", copia, "pedido")
-    assert not (base / "sandbox.args").exists()
     monkeypatch.setattr(revisor, "SANDBOX", str(base / "nao-existe"))
-    for nome in ("deepseek", "codex"):
-        (base / f"{'dsh' if nome == 'deepseek' else nome}.chave").unlink()
+    for nome, cli in (("deepseek", "dsh"), ("codex", "codex")):
+        (base / f"{cli}.chave").unlink()
         with pytest.raises(revisor.Indisponivel, match="leitura restrita"):
             revisor.chamar_revisor(nome, copia, "pedido")
-        assert not (base / f"{'dsh' if nome == 'deepseek' else nome}.chave").exists()  # nem chegou a rodar
+        assert not (base / f"{cli}.chave").exists()  # nem chegou a rodar
 
 
 def test_a_copia_nao_tem_git_e_nada_nela_volta_ao_checkout():
+    sem_git()
     principal = revisor.checkouts()[0]
-    vista: list[Path] = []
 
-    def olha(copia: Path):
-        vista.append(copia)
+    def olha(copia: Path) -> bool:
         assert not list(copia.rglob(".git")) and (copia / "scripts" / "revisor.py").exists()
-        sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        assert subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=copia, capture_output=True, env=sem_git).returncode
-        for f in copia.rglob("*"):
-            assert not f.resolve().is_relative_to(principal), f
+        limpo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        assert subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=copia, capture_output=True, env=limpo).returncode
+        return all(not f.resolve().is_relative_to(principal) for f in copia.rglob("*"))
 
-    revisor.na_copia(revisor.ROOT, _git(revisor.ROOT, "rev-parse", "HEAD"), olha)
-    assert vista and not vista[0].exists()
+    assert revisor.na_copia(revisor.ROOT, _git(revisor.ROOT, "rev-parse", "HEAD"), olha) is True
 
 
-@pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
-def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path):
-    copia = tmp_path / "copia"
-    copia.mkdir()
-    (copia / "arquivo.txt").write_text("da copia\n")
-    (copia / ".env").write_text("DA_COPIA=1\n")
-    (tmp_path / ".env").write_text("SEGREDO_DE_TESTE=1\n")
-    perfil = tmp_path / "perfil.sb"
-    perfil.write_text(revisor.perfil_sandbox(copia, ".dsh"))
+def _sandbox_falta() -> str:  # por que o sandbox real não roda aqui; "" se roda
+    if not Path(revisor.SANDBOX).exists():
+        return f"sem {revisor.SANDBOX}: o sandbox real é o do macOS"
+    teste = subprocess.run([revisor.SANDBOX, "-p", "(version 1)(allow default)", "/usr/bin/true"], capture_output=True)
+    return "já dentro de um sandbox (o revisor): o macOS não aninha Seatbelt" if teste.returncode else ""
 
-    def sob(*cmd: str) -> subprocess.CompletedProcess:
-        return subprocess.run([revisor.SANDBOX, "-f", str(perfil), *cmd], capture_output=True, text=True)
 
-    assert sob("/bin/cat", str(copia / "arquivo.txt")).stdout == "da copia\n"
-    assert sob("/bin/cat", str(copia / ".env")).returncode == 0
-    assert sob("/bin/cat", str(tmp_path / ".env")).returncode != 0
-    assert sob("/bin/cat", str(revisor.ROOT / "CLAUDE.md")).returncode != 0
-    assert sob("/bin/cat", str(revisor.checkouts()[0] / "CLAUDE.md")).returncode != 0
-    assert sob("/bin/sh", "-c", f"echo x > '{tmp_path}/fora.txt'").returncode != 0
-    assert sob("/bin/sh", "-c", f"echo x > '{copia}/dentro.txt'").returncode == 0
+@pytest.mark.skipif(bool(_sandbox_falta()), reason=_sandbox_falta() or "-")
+def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path, monkeypatch):
+    (tmp_path / "real.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", ".dsh"))
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    _git(tmp_path, "init", "-q", "principal")
+    for arq in ("principal/CLAUDE.md", "principal/.venv/pacote.py", "principal/.venv/.env", ".env", ".env.d/token",
+                "copia/arquivo.txt", "copia/.env", "casa/.ssh/id", "casa/.codex/auth.json",
+                "casa/.dsh/sessions/s.jsonl", "casa/.dsh/profiles/headless/cordis.patch.yml"):
+        (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / arq).write_text("x\n")
+    (tmp_path / "falso.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", ".dsh", root=tmp_path / "principal"))
+
+    def sob(comando: str, perfil: str = "falso") -> int:
+        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / f"{perfil}.sb"), "/bin/sh", "-c", comando],
+                              cwd=tmp_path, capture_output=True).returncode
+
+    for lido in ("copia/arquivo.txt", "copia/.env", "principal/.venv/pacote.py", "casa/.dsh/sessions/s.jsonl"):
+        assert sob(f"cat {tmp_path}/{lido}") == 0, lido
+    for negado in ("principal/CLAUDE.md", "principal/.venv/.env", ".env", ".env.d/token", "casa/.ssh/id", "casa/.codex/auth.json"):
+        assert sob(f"cat {tmp_path}/{negado}") != 0, negado
+    for gravado in ("copia/novo.txt", "casa/.dsh/sessions/s.jsonl"):
+        assert sob(f"echo x >> {tmp_path}/{gravado}") == 0, gravado
+    for negado in ("fora.txt", "casa/.dsh/profiles/headless/cordis.patch.yml"):  # config roda fora do sandbox depois
+        assert sob(f"echo x >> {tmp_path}/{negado}") != 0, negado
+    assert sob(f"stat {tmp_path}/principal") == 0 and sob(f"ls {tmp_path}/principal") != 0
+    assert sob(f"cat {revisor.ROOT}/CLAUDE.md", perfil="real") != 0

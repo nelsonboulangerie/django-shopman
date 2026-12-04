@@ -11,9 +11,8 @@ não aprova, nem pelo mesmo modelo.
 
 `rodar` revisa numa cópia descartável da árvore do head, por `git archive` (`.revisor/diff.patch`,
 `spec.md` e `ordem.md`, o corpo de `.claude/agents/revisor.md`), sem o corpo do PR nem a conversa
-do executor; nada sai além do diff, da spec e do repositório público. O revisor recebe só PATH,
-HOME, LANG, TMPDIR e a própria chave; o DeepSeek e o Codex rodam sob `sandbox-exec`, sem ler
-checkouts, chaves de casa nem `.env` (§8). `veredito` recusa árvore
+do executor; nada sai além do diff, da spec e do repositório público (§8: ambiente mínimo, e o
+DeepSeek e o Codex sob `sandbox-exec`, sem ler checkouts, segredos nem `.env`). `veredito` recusa árvore
 que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 0.2.2-rc.1,
 `codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207.
 Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora,
@@ -52,8 +51,14 @@ TROCA = ("codex", "opus")  # quem revisa quando o escolhido é o modelo que exec
 DSH = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
 SANDBOX = "/usr/bin/sandbox-exec"
+SEGREDOS_DE_CASA = (".ssh", ".config/gh", "Library/Keychains", ".aws", ".netrc", ".npmrc", ".pypirc", ".docker",
+                    ".gnupg", ".kube", ".zsh_history", ".bash_history")  # relativos a ~, ilegíveis ao revisor
 ESTADOS = (".codex", ".dsh", ".claude")  # login e histórico de cada CLI: um revisor não lê o do outro
 ESTADO = {"deepseek": ".dsh", "codex": ".codex"}  # os externos, que rodam sob o sandbox
+# O que cada CLI grava no estado (medido em 04/12/2026); config e plugins, que rodam depois fora do sandbox, não
+GRAVA = {".dsh": r"((sessions|storages|logs|cache)(/|$)|profiles/headless/cordis\.yml$)",  # refeito a cada boot
+         ".codex": r"((\.?tmp|cache|shell_snapshots|sessions|[a-z-]+-locks)(/|$)|[^/]+\.sqlite(-wal|-shm)?$"
+                   r"|(installation_id|auth\.json|[^/]+\.lock|session_index\.jsonl|models_cache[^/]*\.json)$)"}
 LIMITE_SEGUNDOS = 1800
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
@@ -204,8 +209,7 @@ def na_copia(root: Path, head: str, chamar):
 
 
 def ambiente_minimo(tmp: Path, chave: str | None = None) -> dict[str, str]:
-    """O ambiente inteiro de um revisor: PATH, HOME, LANG, o TMPDIR próprio e, só ao `dsh`, a
-    chave dele. Nada mais do `os.environ` (chaves, senhas e tokens da sessão ficam de fora)."""
+    """Todo o ambiente de um revisor (só o `dsh` leva chave): nada de `os.environ`, onde moram os tokens."""
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()),
            "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": str(tmp)}
     if chave:
@@ -213,34 +217,35 @@ def ambiente_minimo(tmp: Path, chave: str | None = None) -> dict[str, str]:
     return env
 
 
-def _sbpl(caminho: Path | str) -> str:
-    return json.dumps(str(caminho))  # aspas e barras escapadas como a SBPL lê
+def _sbpl(caminho: Path | str) -> str:  # aspas e barras escapadas como a SBPL lê
+    return json.dumps(str(caminho))
 
 
-def checkouts(root: Path = ROOT) -> list[Path]:
-    """O checkout principal (o primeiro) e todas as worktrees dele, em caminho real."""
+def checkouts(root: Path = ROOT) -> list[Path]:  # o principal primeiro, depois as worktrees
     saida = run(["git", "worktree", "list", "--porcelain"], cwd=root).stdout
     return [Path(linha[9:]).resolve() for linha in saida.splitlines() if linha.startswith("worktree ")] or [root.resolve()]
 
 
 def perfil_sandbox(copia: Path, estado: str, root: Path = ROOT) -> str:
-    """Perfil do `sandbox-exec`. Lê tudo menos: checkouts e worktrees, chaves de casa, o estado
-    dos outros CLIs e todo `.env*` fora da cópia; a `.venv` do checkout principal (só pacotes)
-    fica legível para o aceite. Escreve só na cópia (o TMPDIR mora nela), em `/dev`, no cache
-    do usuário (a rede do macOS grava nele) e em `~/<estado>`, o do próprio CLI. Na SBPL vale
-    a última regra que casa: as liberações vêm depois das negações."""
+    """Perfil do `sandbox-exec`: lê tudo menos checkouts, segredos de casa, o estado dos outros CLIs
+    e `.env*` fora da cópia (a `.venv` do principal, só pacotes, serve ao aceite); escreve só na
+    cópia, em `/dev`, no cache do usuário (a rede do macOS grava nele) e no `GRAVA` do próprio CLI.
+    Na SBPL vale a última regra que casa: cada liberação vem depois da negação que ela fura."""
     casa, pastas = Path.home().resolve(), checkouts(root)
     cache = run(["getconf", "DARWIN_USER_CACHE_DIR"]).stdout.strip()
     negar = [f"(subpath {_sbpl(p)})" for p in pastas]
-    negar += [f"(subpath {_sbpl(casa / p)})" for p in (".ssh", ".config/gh", "Library/Keychains", *ESTADOS) if p != estado]
-    negar += [f"(prefix {_sbpl(casa / '.shopman')})", r'(regex #"/\.env[^/]*$")']
-    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", casa / estado, *([Path(cache).resolve()] if cache else []))]
+    negar += [f"(subpath {_sbpl(casa / p)})" for p in (*SEGREDOS_DE_CASA, *ESTADOS) if p != estado]
+    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", *([Path(cache).resolve()] if cache else []))]
+    prefixo = re.sub(r"([][.(){}*+?|^$])", r"\\\1", f"{casa}/{estado}/")
+    gravar.append(f'(regex #"^{prefixo}{GRAVA[estado]}")')
     return "\n".join([
         "(version 1)", "(allow default)",
-        "(deny file-read* " + " ".join(negar) + ")",
+        "(deny file-read* " + " ".join(negar) + f" (prefix {_sbpl(casa / '.shopman')}))",
         "(deny file-write*)",
         "(allow file-write* " + " ".join(gravar) + ")",
         f"(allow file-read* (subpath {_sbpl(pastas[0] / '.venv')}))",
+        f"(allow file-read-metadata (literal {_sbpl(pastas[0])}))",  # o realpath do python da .venv
+        r'(deny file-read* (regex #"/\.env[^/]*(/|$)"))',  # depois da .venv: nem lá um `.env` se lê
         f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
     ]) + "\n"
 
@@ -397,7 +402,7 @@ def cmd_rodar(args) -> int:
         dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}
     pasta = Path(saida) if saida else SAIDA
     pasta.mkdir(parents=True, exist_ok=True)
-    arquivo = pasta / (f"{args.pr}-{arvore[:12]}-{medidas['revisor']}.json" if saida else f"{args.pr}-{arvore[:12]}.json")
+    arquivo = pasta / f"{args.pr}-{arvore[:12]}-{medidas['revisor']}.json"  # dois revisores em paralelo não se sobrescrevem
     arquivo.write_text(json.dumps(dado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if saida:
         meta = {"pr": args.pr, "revisor": medidas["revisor"], "segundos": round(time.monotonic() - inicio, 1),
