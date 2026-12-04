@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-184",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "I9 (DEV-2026-165): remover código morto confirmado por dois modelos em shopman/backstage (projections, permissions, models e operator)",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
