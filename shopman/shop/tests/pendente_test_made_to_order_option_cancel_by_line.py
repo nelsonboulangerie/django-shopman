@@ -387,24 +387,19 @@ def test_unprepared_quantities_segue_devolvendo_o_nao_preparado_por_sku():
     assert made_to_order.unprepared_quantities(order) == {"CQMO": Decimal("4"), "CROQF": Decimal("1")}
 
 
-@pytest.mark.parametrize(
-    ("primeira_preparada", "segunda_preparada", "devolvido", "perdido", "saldo_final"),
-    [
-        # L-AAA: 1 croque com ovo (50 g); L-MMM: 1 croque sem ovo, nunca começado;
-        # L-BBB: 2 croques com ovo (100 g). Quantidades diferentes: trocar as linhas erra.
-        (True, True, {}, {"OVOS": "150.000"}, Decimal("850")),
-        (True, False, {"OVOS": "100.000"}, {"OVOS": "50.000"}, Decimal("950")),
-        (False, True, {"OVOS": "50.000"}, {"OVOS": "100.000"}, Decimal("900")),
-        (False, False, {"OVOS": "150.000"}, {}, Decimal("1000")),
-    ],
-    ids=["P-P", "P-N", "N-P", "N-N"],
-)
-def test_cada_linha_com_adicional_segue_so_o_preparo_do_par_dela(
-    primeira_preparada, segunda_preparada, devolvido, perdido, saldo_final,
-):
-    # Contrato (12): o resultado de cada linha depende só do preparo do par (line_id, sku)
-    # dela. Duas linhas do MESMO SKU, as duas com o ovo, e uma sem adicional entre elas.
-    ref = f"LINHA-MATRIZ-{primeira_preparada}-{segunda_preparada}"
+
+# A matriz do contrato (12): L-AAA (1 croque com ovo, 50 g), L-MMM (1 croque sem ovo, nunca
+# começado) e L-BBB (2 croques com ovo, 100 g), todos CQMO. Quantidades diferentes: trocar as
+# linhas erra. Célula: (primeira preparada, segunda preparada, devolvido, perdido, saldo final).
+MATRIZ = {
+    "P-P": (True, True, {}, {"OVOS": "150.000"}, Decimal("850")),
+    "P-N": (True, False, {"OVOS": "100.000"}, {"OVOS": "50.000"}, Decimal("950")),
+    "N-P": (False, True, {"OVOS": "50.000"}, {"OVOS": "100.000"}, Decimal("900")),
+    "N-N": (False, False, {"OVOS": "150.000"}, {}, Decimal("1000")),
+}
+
+
+def _vende_a_matriz(ref: str, primeira_preparada: bool, segunda_preparada: bool) -> Order:
     rows = [(L1, {"options": [OVO_FRITO]}, 1), (L_MEIO, {}, 1), (L2, {"options": [OVO_FRITO]}, 2)]
     order = Order.objects.create(
         ref=ref, channel_ref="pdv", session_key=f"SESS-{ref}", status=Order.Status.ACCEPTED,
@@ -422,6 +417,36 @@ def test_cada_linha_com_adicional_segue_so_o_preparo_do_par_dela(
     _ticket(order, L2, preparado=segunda_preparada, qty=2)
     _ticket(order, L_MEIO, preparado=False)
     _ticket(order, L1, preparado=primeira_preparada)
+    return order
+
+
+@pytest.mark.parametrize("celula", list(MATRIZ))
+def test_cada_linha_com_adicional_segue_so_o_preparo_do_par_dela(celula):
+    # Contrato (12): o resultado de cada linha depende só do preparo do par (line_id, sku)
+    # dela. Duas linhas do MESMO SKU, as duas com o ovo, e uma sem adicional entre elas.
+    primeira_preparada, segunda_preparada, devolvido, perdido, saldo_final = MATRIZ[celula]
+    order = _vende_a_matriz(f"LINHA-MATRIZ-{celula}", primeira_preparada, segunda_preparada)
+
+    settlement = _cancelar(order)
+
+    assert settlement["returned"] == devolvido
+    assert settlement["wasted"] == perdido
+    assert _saldo_de_ovos() == saldo_final
+
+
+@pytest.mark.parametrize("celula", ["P-N", "N-P"])
+def test_o_acerto_le_a_linha_do_movimento_e_do_ticket_nunca_a_do_pedido(celula):
+    # Contrato (13): as únicas entradas do acerto por linha são o Move.metadata da venda e os
+    # itens de ticket. Depois da venda, as linhas do pedido trocam de ordem e de line_id; os
+    # movimentos e os tickets ficam como estavam. O resultado é o da mesma célula sem a troca.
+    primeira_preparada, segunda_preparada, devolvido, perdido, saldo_final = MATRIZ[celula]
+    order = _vende_a_matriz(f"LINHA-TROCA-{celula}", primeira_preparada, segunda_preparada)
+    novos = {L1: "L-ZZZ", L_MEIO: "L-YYY", L2: "L-XXX"}
+    snapshot = order.snapshot
+    snapshot["items"] = [{**item, "line_id": novos[item["line_id"]]} for item in reversed(snapshot["items"])]
+    Order.objects.filter(pk=order.pk).update(snapshot=snapshot)
+    for antigo, novo in novos.items():
+        OrderItem.objects.filter(order=order, line_id=antigo).update(line_id=novo)
 
     settlement = _cancelar(order)
 
