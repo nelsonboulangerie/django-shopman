@@ -363,7 +363,8 @@ def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     linhas += [{"ferramenta_ausente": f, "ensaio": ensaio} for f in sorted(FALTANTES)]
     pasta.mkdir(parents=True, exist_ok=True)
     nome = datetime.fromtimestamp(ctx.agora).strftime("%Y-%m-%d") + (".ensaio" if ensaio else "")
-    with open(pasta / f"{nome}.jsonl", "a") as fh:
+    # o ensaio do dia substitui o anterior: a trava lê o ÚLTIMO ensaio, não a soma dos do dia
+    with open(pasta / f"{nome}.jsonl", "w" if ensaio else "a") as fh:
         fh.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas)
     saida(f"Total {'que sairia' if ensaio else 'liberado'}: {total / 1e9:.2f} GB ({len(alvos)} itens)")
     return 0

@@ -411,3 +411,18 @@ def test_ferramenta_ausente_e_duvida_sem_traceback_e_o_log_diz_qual(tmp_path, mo
     assert limpeza._gh_estados(tmp_path, "x") is None and "gh" in limpeza.FALTANTES
     limpeza.FALTANTES.clear()
     limpeza._abertos.cache_clear()
+
+
+def test_o_ensaio_do_mesmo_dia_substitui_o_anterior_e_a_trava_le_o_ultimo(tmp_path):
+    wt = _wt(tmp_path)
+    ctx = _ctx(tmp_path)
+    limpeza.rodar(ctx, ensaio=True, saida=lambda _s: None)  # lista o node_modules
+    for a in _alvos(ctx)[0]:
+        limpeza.apagar(ctx, a)
+    limpeza.rodar(ctx, ensaio=True, saida=lambda _s: None)  # agora só o git: zero alvos
+    assert not limpeza._listou_alvo(next((ctx.casa / ".shopman-limpeza").glob("*.ensaio.jsonl")))
+    _wt(tmp_path)  # outro node_modules elegível aparece depois do ensaio vazio
+    saida: list[str] = []
+    limpeza.rodar(ctx, ensaio=False, saida=saida.append)
+    assert any("não listou" in s for s in saida)
+    assert (wt / "surfaces/kds/node_modules").exists()
