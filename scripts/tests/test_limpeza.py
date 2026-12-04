@@ -448,3 +448,14 @@ def test_log_legado_sem_modo_nunca_libera_a_de_verdade(tmp_path):
     velho.write_text(json.dumps(antigo[0]) + "\n" + json.dumps(antigo[1]) + "\n")
     arq.unlink()
     assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None
+    # cenário do revisor: vazio novo há 14 dias, legado há 9, vazios há 1 e 0 dia: a contagem recomeça
+    # depois do legado, então 1 dia de vazios não libera
+    velho.unlink()
+    hoje = datetime.fromtimestamp(AGORA)
+    for dias, legado in ((14, False), (9, True), (1, False), (0, False)):
+        dia = (hoje - timedelta(days=dias)).strftime("%Y-%m-%d")
+        if legado:
+            (pasta / f"{dia}.ensaio.jsonl").write_text(json.dumps(antigo[1]) + "\n")
+        else:
+            _ensaio(tmp_path / "casa", dia, 0)
+    assert limpeza.ensaio_libera_a_de_verdade(pasta, AGORA) is not None

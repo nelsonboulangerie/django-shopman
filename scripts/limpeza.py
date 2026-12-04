@@ -341,10 +341,9 @@ def ensaio_libera_a_de_verdade(pasta: Path, agora: float) -> str | None:
         return None
     vazios = ensaios[::-1]  # do mais novo: a sequência de vazios acaba no ensaio com alvo
     for i, f in enumerate(vazios):
-        if _listou_alvo(f):
+        if _listou_alvo(f) or _legado(f):  # o log antigo não prova vazio: interrompe a sequência
             vazios = vazios[:i]
             break
-    vazios = [f for f in vazios if not _legado(f)]  # o log antigo não prova que ficou vazio
     if not vazios:
         return "O último ensaio não listou nenhum alvo: rodando como ensaio."
     inicio = datetime.strptime(vazios[-1].name[:10], "%Y-%m-%d")
