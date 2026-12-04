@@ -618,7 +618,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         p for f in aceites_da_tarefa(frente, number) for p in (caminho_pendente(f), f)
         if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
     return check_scope(frente.id, tarefa, files, added, entregues) + [
-        erro for fr, tr in com_tarefa for erro in check_aceite(fr, tr, entrega)]
+        erro for fr in cited for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
 
 
 def _glob_regex(pattern: str) -> re.Pattern[str]:

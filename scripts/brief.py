@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commitments import aceite_alteravel, aceites_da_tarefa  # noqa: E402
+from check_commitments import aceite_alteravel, aceites_da_tarefa, matches_scope  # noqa: E402
 from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
 
 TETO_PADRAO = 600
@@ -44,9 +44,12 @@ def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
             return "Não toque no aceite."
         entrega = "; ".join(f"`git mv {p} {f}`" for p, f in a_entregar)
         return f"Não toque no aceite: entregar é {entrega} no PR, sem mudar um byte."
-    pendentes = ", ".join(f"`{p}`" for p, _ in pares)
-    falha = f"; ele tem de falhar pelo caminho explícito (`pytest {pares[0][0]}`)" if pares[0][0].endswith(".py") else ""
-    return f"Escreva o teste em {pendentes}, sem marca{falha}."
+    escrever = [p for p, f in pares if matches_scope(p, tarefa["pode_tocar"]) and not (root / f).is_file()]  # final no main: já é final
+    if not escrever:
+        return "Não toque no aceite."
+    py = " ".join(p for p in escrever if p.endswith(".py"))
+    falha = f"; ele tem de falhar pelo caminho explícito (`pytest {py}`)" if py else ""
+    return f"Escreva o teste em {', '.join(f'`{p}`' for p in escrever)}, sem marca{falha}."
 
 
 def bloco_fixo(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:

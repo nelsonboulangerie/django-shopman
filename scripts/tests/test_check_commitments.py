@@ -713,14 +713,19 @@ def test_t5_a_regra_unica_compara_os_blobs_do_par():
 
 
 def test_t5_confere_o_aceite_de_toda_frente_citada():
-    def frente(ident, aceite):
-        return guard.Frente(ident, "frente", "ABERTA", ({"n": 2, "papel": "execucao", "modelo": "s", "pode_tocar": ["a/**", "tests/**"]},), aceite)
+    def frente(ident, aceite, n=2):
+        return guard.Frente(ident, "frente", "ABERTA", ({"n": n, "papel": "execucao", "modelo": "s", "pode_tocar": ["a/**", "tests/**"]},), aceite)
 
     erros = guard.check_pr_body(
         "Compromisso: DEV-2026-001, DEV-2026-170\nTarefa: 2\n", [_entry(_row(id=ID)), _entry(_row(id="DEV-2026-001"))],
         created=T2_DAY, files=["a/x.py"], frentes=[frente("DEV-2026-001", ()), frente(ID, (FINAL,))],
         entrega={FINAL: ((X, None), (Y, None))})
     assert ERRO_T5 in erros  # a segunda frente citada também é conferida
+    erros = guard.check_pr_body(
+        "Compromisso: DEV-2026-001, DEV-2026-170\nTarefa: 2\n", [_entry(_row(id=ID)), _entry(_row(id="DEV-2026-001"))],
+        created=T2_DAY, files=["a/x.py"], frentes=[frente("DEV-2026-001", ()), frente(ID, (FINAL,), n=9)],
+        entrega={FINAL: ((X, None), (Y, None))})
+    assert ERRO_T5 in erros  # mesmo sem a tarefa citada nela
 
 
 def test_t5_o_par_entregue_conta_no_pode_tocar_e_nao_soma_linhas():

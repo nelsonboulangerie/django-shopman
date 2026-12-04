@@ -93,7 +93,9 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     (root / "tests/journeys/j12.spec.ts").write_text("x", encoding="utf-8")  # o final já está no main
     assert "git mv" not in brief.montar("DEV-2026-170", 2, root).split("## Regras")[1]
     aceite = brief.montar("DEV-2026-170", 1, root)
-    assert "Escreva o teste em `tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in aceite
+    assert "Escreva o teste em `tests/pendente_j13.spec.ts`, sem marca." in aceite  # o j12 já é final no main
+    (root / "tests/journeys/j12.spec.ts").unlink()
+    assert "`tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in brief.montar("DEV-2026-170", 1, root)
     assert "pytest" not in aceite.split("## Regras")[1]  # só aceite em Python tem o comando explícito do pytest
     reparo = {**HEAD, "tipo": "reparo", "aceite": ["./a/test_x.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(reparo)}\n---\n{CORPO}", encoding="utf-8")
@@ -108,10 +110,11 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     (root / "z/pendente_test_y.py").write_text("x", encoding="utf-8")  # o pendente existe, mas o aceite não é desta tarefa
     texto = brief.montar("DEV-2026-170", 2, root)
     assert "Não toque no aceite." in texto and "pendente_" not in texto.split("## Regras")[1]
+    assert "Não toque no aceite." in brief.montar("DEV-2026-170", 1, root)  # nem a tarefa de aceite escreve o que não é dela
     sem = {**HEAD, "aceite": []}  # frente sem aceite (remoção): nada a entregar, nada de placeholder
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(sem)}\n---\n{CORPO}", encoding="utf-8")
     assert "Não toque no aceite." in brief.montar("DEV-2026-170", 2, root) and "<nome>" not in brief.montar("DEV-2026-170", 2, root)
     assert "Não toque no aceite." in brief.montar("DEV-2026-170", 1, root)  # nem na tarefa de aceite, sem aceite
-    py = {**HEAD, "aceite": ["a/test_x.py"]}
+    py = {**HEAD, "aceite": ["tests/test_x.py", "tests/test_z.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(py)}\n---\n{CORPO}", encoding="utf-8")
-    assert "(`pytest a/pendente_test_x.py`)" in brief.montar("DEV-2026-170", 1, root)
+    assert "(`pytest tests/pendente_test_x.py tests/pendente_test_z.py`)" in brief.montar("DEV-2026-170", 1, root)  # cada pendente
