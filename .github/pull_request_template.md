@@ -32,8 +32,7 @@ Por que não é remendo: <por que a mudança fica na camada certa, e não onde o
 ## Origem do defeito
 
 <!-- SÓ em PR de correção (título `fix` ou reparo de execução): uma linha, fora deste comentário,
-     e nada depois do valor: `Origem do defeito: #123` (o PR mergeado que criou o defeito),
-     `Origem do defeito: anterior ao esquema` ou `Origem do defeito: externo`. -->
+     e nada depois do valor: `Origem do defeito: #123` (o PR mergeado que criou o defeito), `... anterior ao esquema` ou `... externo`. -->
 
 ## Checklist Omotenashi
 

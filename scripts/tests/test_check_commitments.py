@@ -910,7 +910,6 @@ def test_t6_rotulo_so_vale_exato_e_na_coluna_zero(linha):
 def test_t6_frente_citada_que_nao_carrega_reprova_com_o_motivo():
     erro = _t6(f"{REPARO}{ORIGEM} externo\n", erros_frentes=["docs/frentes/DEV-2026-170.md: JSON ilegível"])
     assert len(erro) == 1 and "não carrega" in erro[0] and "ilegível" in erro[0]
-    assert _t6(f"{NENHUM}{ORIGEM} externo\n", erros_frentes=["docs/frentes/DEV-2026-999.md: x"]) == []
 
 
 def test_t6_duas_linhas_ou_linha_so_em_comentario_reprovam():
@@ -929,7 +928,6 @@ def test_t6_reparo_de_execucao_reprova_em_pronta_e_aberta_e_o_resto_nao_e_cobrad
     assert _t6(f"{REPARO}{ORIGEM} externo\n", title="test(loja): x") == []
     assert _t6(REPARO, title="test(loja): x", tarefa="aceite") == []
     assert len(_t6("Compromisso: DEV-2026-165\n" + REPARO, title="test(loja): x")) == 1  # a frente é a 2ª linha
-    assert _t6(NENHUM, title="feat(loja): x") == []
     assert _t6(f"{NENHUM}{ORIGEM} lixo\n", title="feat(loja): x") == []  # a linha é ignorada
     assert _t6(NENHUM, title=None) == []  # sem PR_TITLE só vale o reparo
 

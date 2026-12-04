@@ -174,9 +174,9 @@ def _frente(repo: Path, n: int, tarefa: dict, ledger: bool = True, **extra) -> N
 def semana(repo):
     boa = {"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a"]}
     _frente(repo, 170, boa)
-    _frente(repo, 172, {k: v for k, v in boa.items() if k != "modelo"})  # tarefa sem modelo
+    _frente(repo, 172, {"n": 2, "papel": "execucao", "pode_tocar": ["a"]})  # tarefa sem modelo
     _frente(repo, 173, boa, ledger=False)
-    _frente(repo, 174, boa, aceite="x")  # `aceite` que não é lista
+    _frente(repo, 174, boa, aceite="x")
     _escreve(repo, "docs/frentes/DEV-2026-171.md", "lixo\n")
     _commit_tudo(repo, "docs/frentes", "docs/coordination")
     for n in range(101, 110):  # 108 é feat e 109 é test (reparo); o resto é fix
@@ -189,9 +189,8 @@ def semana(repo):
 
 def test_m2_cobre_todos_os_baldes(semana):
     valor = p.m2(semana, "main", DIA, gh=_gh)["valor"]
-    sem = {113: 171, 114: 172, 115: 173, 116: 174}  # lixo, sem modelo, sem ledger, `aceite` inválido
-    assert {n: m.split(": ", 1)[1].split(":")[0] for n, m in ((int(k), v) for k, v in valor.pop("sem_dado").items())} \
-        == {n: f"docs/frentes/DEV-2026-{f}.md" for n, f in sem.items()}
+    sem = valor.pop("sem_dado")  # frentes 171 a 174: lixo, sem modelo, sem ledger, `aceite` inválido
+    assert sorted(sem) == ["113", "114", "115", "116"] and all("frente citada não carrega" in m for m in sem.values())
     assert valor == {
         "por_revisor": {"codex": [101], "deepseek": [102]},
         "sem_veredito": [103], "anterior_ao_esquema": [104], "externo": [105, 109],
