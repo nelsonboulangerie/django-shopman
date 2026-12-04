@@ -4,8 +4,9 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- Implantação DEV-2026-165: no `main` I1 a I4, I7 revisores (DeepSeek revisa, Codex reserva; placar em `docs/coordination/placar/`), I8 fase 1, modo às cegas, limpeza (DEV-2026-169, #3979 e #3987; ligada pelo Chefe em 04/12 depois de ler o ensaio, 15,17 GB em 246 itens, só o que se regenera: roda todo dia na tarefa agendada das 9h, com registro em `~/.shopman-limpeza/`), T9 sem marca (DEV-2026-171, #3988). Com executor: I5 (#3973); revisor seguro com teto de 15 achados e laço no `executor.md`; aceite da DEV-2026-172 (Opus, #4012, refeito sobre o campo tipado `"constituicao"`). Depois do I5: I5b (#4028, um veredito por revisor). Em rascunho: fichas de reparo e o plano do I9. A seguir: DEV-2026-172 tarefas 2 e 3, rodada às cegas do `deepseek-v4-pro`, travas da #4000, I7 executores, I6, I9, I10, vigia da máquina (carga, memória e disco no `make estado`, com alerta). Executor novo roda na nuvem por padrão; a máquina local (8 GB) fica com `check-fast` e o Revisor.
-- DEV-2026-168: alerta quando revisor externo (DeepSeek, Codex), o `claude` de linha de comando ou o Jev caem por saldo, chave ou login. Caso real em 03/12: DeepSeek sem saldo, e o `revisor.py` cortava o motivo (guarda o começo do stderr, o erro vem no fim).
+- Implantação DEV-2026-165: no `main` I1 a I6, I5b (A e B), aceite da 172 (#4012), T1 por arquivo em comum (#4063), cadeia de reserva do revisor (#4068, na fila), fila só de docs pula o pesado (#4064, na fila). Reparos: 176 e 178 fechados (#4065, #4067), 177 t2 na fila (#4066). A seguir: 172 t2 e t3, I7 executores, I8 fase 2, I9, I10, I11 (17/12).
+- I9: remoções 180 e 181 no `main`; 183 (serviços do backstage) e 184 (projections e o resto do backstage) abertas, em paralelo. Leitura de `shopman/shop` e `surfaces/` rodando (DeepSeek lê, Codex confere). Decisões ao Arquiteto: #4070; itens com teste vivo: #4071; achados de um modelo só: #4072.
+- DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
 - DEV-2026-170: fantasma também no operador, na Concierge (cópia local) e no Watchman (falha provocada); entra no I8.
 
 ## Esperando o dono
@@ -30,3 +31,7 @@
 - Outros modelos como braços na implantação (dono, 04/12): Codex e DeepSeek leem (I9, levantamentos) e executam tarefas de spec fechada, sob o Chefe. Quem escreve nunca revisa, e toda análise de um modelo é conferida pelo outro (rodada invertida: CONFIRMA, REFUTA ou DECISÃO, cada um com prova própria). Nada da memória do dono vai a modelo externo. Primeiro caso: remoção 180 (#4056), escrita pelo Codex e revisada pelo DeepSeek.
 - Spec que volta duas vezes pela mesma família de raiz fecha pelo CONTRATO, não pelo caso: a 177 só parou de deixar conserto preguiçoso passar quando a ficha fixou as entradas do acerto (matriz de preparo, linha lida do movimento e do ticket), #4050 e #4053.
 - Prova ao revisor só em forma que ele roda (#3971); escopo decidido depois da revisão vira lacuna no `## Ficou de fora` com issue.
+- Decide o Chefe, sem perguntar (dono, 04/12): escopo, critério de vaga, desempenho da CI, ordem e modelos. Ao dono só credencial dele, reseed, produto ou escopo, apagar dado e Core.
+- Vaga se decide por arquivo em comum (T1, #4063), não por número. Revisor nunca para: DeepSeek, Codex, Opus e, se todos caírem, o Chefe revisa interinamente (#4068).
+- `isolation: "remote"` do Agent rodou LOCAL sem aviso (04/12): nuvem de verdade é sessão de nuvem ou o preflight. No zsh, refspec é `"${h}:refs/..."` (`$h:r` corta o SHA). `codex exec` precisa de `</dev/null`.
+- Símbolo novo de nível superior em `shopman/shop/` exige o manifesto `docs/architecture/orchestrator-units.json` no `pode_tocar` (#4066).
