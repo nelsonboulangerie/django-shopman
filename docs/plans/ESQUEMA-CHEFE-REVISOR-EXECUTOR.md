@@ -97,6 +97,11 @@ O teste de aceite verde na fila e a prova mostrada ao dono (qual tela, qual gest
 ## O que a base já resolve
 Onde o Core ou o framework já fazem parte disto (a decisão de camada do CLAUDE.md §1.2).
 
+## Constituição
+As cláusulas e invariantes que a frente toca, em link com âncora (`[C3](../constitution.md#c3-identidade-cross-domain-usa-refs-textuais)`,
+`[O1](../reference/principios-omotenashi-kaizen.md#o1-toda-recusa-diz-o-que-aconteceu-e-o-que-resolve)`), e como o aceite prova cada uma. Ex.: "O1: a recusa do cupom vencido diz o que aconteceu e o que fazer;
+o aceite confere o texto e a ação". Frente que não toca nenhuma diz `nenhuma` e por quê.
+
 ## Fora desta frente
 O que parece fazer parte e não faz.
 
@@ -109,6 +114,12 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
 - `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito.
+- A seção `## Constituição` é obrigatória: cita, em link com âncora, os
+  [princípios do produto](../constitution.md#0-princípios-do-produto), as
+  [cláusulas pétreas](../constitution.md#2-cláusulas-pétreas) e as invariantes O1 a O6 e K1 a K6 dos
+  [princípios Omotenashi e Kaizen](../reference/principios-omotenashi-kaizen.md) que a frente toca. O esquema liga a lei ao trabalho;
+  nunca a muda. Mudar, resumir ou reorganizar a Constituição é [emenda](../constitution.md#7-emendas), com o sim
+  do dono, em PR próprio.
 - `remocao`: o diff só tem linhas removidas (e ajuste de import); o aceite é a suíte verde.
 - Tarefa cabe num PR de até `teto_linhas` linhas adicionadas (padrão 600, fora arquivo
   gerado). Não cabe: a frente está grande, o Chefe a parte.
