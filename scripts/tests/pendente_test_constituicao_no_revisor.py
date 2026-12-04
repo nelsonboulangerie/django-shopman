@@ -189,8 +189,9 @@ def _modelo_passado_ao_dsh(rodada: Path) -> str | None:
 
 
 def _paragrafo_da_regra(texto: str) -> bool:
-    """A frase da regra abre um parágrafo próprio (bloco entre linhas em branco), fora de outro item."""
-    return any(p.strip().startswith(REGRA) for p in re.split(r"\n[ \t]*\n", texto))
+    """Um parágrafo (bloco entre linhas em branco) é exatamente a frase da regra, e nada mais: nem item,
+    nem texto que a anule ou a rebaixe no mesmo parágrafo. A ficha fixa a frase, não um parágrafo maior."""
+    return any(p.strip() == REGRA for p in re.split(r"\n[ \t]*\n", texto))
 
 
 # ── Modelo (tarefa 3.1) ──

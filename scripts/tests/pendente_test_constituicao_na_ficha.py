@@ -197,14 +197,28 @@ CASOS = [
     ("pronta_com_ancora_inexistente", [INEXISTENTE], "PRONTA", True),
     ("no_ar_com_documento_que_nao_e_a_lei", [GLOSSARIO_OFFERMAN], "NO_AR", True),
 ]
+# Âncora que não existe no documento citado: o erro traz a citação inteira, como está no campo (2.3: "com
+# o código e a âncora quando existirem"), para quem corrige saber qual falhou. Só isso; o resto da redação é livre.
+CITADA_NO_ERRO = {
+    "ancora_dos_principios_com_prefixo_da_constituicao": f"constitution.md#{O1_SO_ANCORA}",
+    "ancora_da_constituicao_com_prefixo_dos_principios": f"principios-omotenashi-kaizen.md#{C0_SO_ANCORA}",
+    "ancora_inexistente_na_constituicao": INEXISTENTE,
+    "ancora_inexistente_nos_principios": "principios-omotenashi-kaizen.md#o9-codigo-que-nao-existe",
+    "valida_e_ancora_inexistente": INEXISTENTE,
+    "ancora_com_maiuscula": "constitution.md#0-Princípios-do-produto",
+    "pronta_com_ancora_inexistente": INEXISTENTE,
+}
 
 
-@pytest.mark.parametrize(("campo", "estado", "reprova"), [c[1:] for c in CASOS], ids=[c[0] for c in CASOS])
-def test_guarda_do_campo_constituicao(tmp_path: Path, campo, estado, reprova):
+@pytest.mark.parametrize(("nome", "campo", "estado", "reprova"), CASOS, ids=[c[0] for c in CASOS])
+def test_guarda_do_campo_constituicao(tmp_path: Path, nome, campo, estado, reprova):
     _sanidade_das_ancoras()
     erros = _erros(_repo(tmp_path / "ficha", campo, estado=estado))
     if reprova:
         assert erros, f"devia reprovar com um erro 'Constituição: {guard.FRENTES_DIR}/{ID}.md: ...'"
+        if nome in CITADA_NO_ERRO:
+            assert CITADA_NO_ERRO[nome] in campo  # a citação do erro é a do campo
+            assert any(CITADA_NO_ERRO[nome] in e for e in erros), erros
     else:
         assert erros == []
         # controle: a mesma ficha, ABERTA e sem o campo, reprova (é o campo, ou o estado, que faz passar)
@@ -245,7 +259,7 @@ def test_as_ancoras_vem_do_documento_do_root(tmp_path: Path, doc, novo, citacao_
     texto = caminho.read_text(encoding="utf-8")
     assert texto.count(f"{existente}\n") == 1
     caminho.write_text(texto.replace(f"{existente}\n", f"{existente.lstrip('# ')}\n"), encoding="utf-8")
-    assert _erros(_ficha(sem_existente, [citacao_existente]))
+    assert any(citacao_existente in e for e in _erros(_ficha(sem_existente, [citacao_existente])))
     assert _erros(_repo(tmp_path / "com_existente", [citacao_existente])) == []  # controle: no real ela vale
 
 
@@ -253,7 +267,7 @@ def test_o_erro_nomeia_a_ficha_que_falha(tmp_path: Path):
     """Duas fichas no mesmo repositório: o erro sai no prefixo da que falha, e só nela."""
     root = _repo(tmp_path, [C0])
     _ficha(root, [INEXISTENTE], ident="DEV-2026-191")
-    assert _erros(root, "DEV-2026-191")
+    assert any(INEXISTENTE in e for e in _erros(root, "DEV-2026-191"))
     assert _erros(root, ID) == []
 
 
