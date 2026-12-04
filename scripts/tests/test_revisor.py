@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,6 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 import revisor  # noqa: E402
-import test_constituicao_no_revisor as aceite_172  # noqa: E402
 
 ARVORE = "a" * 40
 EXEMPLO = {  # o exemplo da §3.5
@@ -848,17 +848,30 @@ def test_o_revisor_sobe_no_checkout_parcial_da_guarda_da_fila(tmp_path):
     assert proc.returncode == 0 and "ModuleNotFoundError" not in proc.stderr, proc.stderr
 
 
-# os três revisores falsos do aceite da DEV-2026-172, sob outro nome (`rodada` já é fixture deste arquivo)
-rodada_falsa = pytest.fixture(name="rodada_falsa")(aceite_172.rodada._get_wrapped_function())
+CHAMAR_REVISOR = revisor.chamar_revisor  # o de verdade: o fixture `rodada` o troca por um falso
 
 
-def test_o_modelo_gravado_e_o_que_o_dsh_recebeu_mesmo_que_a_configuracao_mude(rodada_falsa, monkeypatch):
+def test_o_modelo_gravado_e_o_que_o_dsh_recebeu_mesmo_que_a_configuracao_mude(rodada, monkeypatch):
     """Achado da rodada do #4084: uma fonte só para o fato. A configuração devolve outro modelo a cada leitura;
     o veredito grava o que foi ao `--patch` do `dsh`, não o de uma leitura anterior."""
+    base, spec, _, arvore = rodada
+    monkeypatch.setattr(revisor, "chamar_revisor", CHAMAR_REVISOR)
     leituras = iter(f"modelo-{i}" for i in range(50))
     monkeypatch.setattr(revisor, "configuracao", lambda: {
         "ordem": ["deepseek", "codex", "opus"],
         "modelos": {"deepseek": next(leituras), "codex": "c", "opus": "o"}})
-    assert aceite_172._rodar(rodada_falsa, "spec") == 0
-    enviado = aceite_172._modelo_passado_ao_dsh(rodada_falsa)
-    assert aceite_172._veredito_gravado(rodada_falsa).get("modelo") == enviado
+    verdict = json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": "deepseek", "veredito": "APROVA", "achados": []})
+    dsh = base / "dsh"
+    dsh.write_text(f"#!/bin/sh\nfor a in \"$@\"; do [ \"$p\" = --patch ] && cp \"$a\" '{base}/patch'; p=\"$a\"; done\n"
+                   f"cat > /dev/null\necho '{verdict}'\n")
+    dsh.chmod(0o755)
+    sandbox = base / "sandbox-exec"  # passa adiante, como o do `cenario`
+    sandbox.write_text("#!/bin/sh\nshift 2\nexec \"$@\"\n")
+    sandbox.chmod(0o755)
+    monkeypatch.setattr(revisor, "DSH", str(dsh))
+    monkeypatch.setattr(revisor, "SANDBOX", str(sandbox))
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-teste-" + "4" * 20)
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    enviado = re.search(r'model: "(.*)"', (base / "patch").read_text(encoding="utf-8")).group(1)
+    (arquivo,) = [a for a in (base / "padrao").glob("7-*.json") if not a.name.endswith(".meta.json")]
+    assert json.loads(arquivo.read_text(encoding="utf-8")).get("modelo") == enviado
