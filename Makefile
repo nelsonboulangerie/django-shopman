@@ -851,8 +851,8 @@ estado: ## Estado do Chefe: o CHEFE.md, as frentes por tipo e estado contra o li
 brief: ## Brief do executor gerado da frente: make brief frente=DEV-AAAA-NNN tarefa=N (jornada, pronto é, notas, pode_tocar, teto, aceite, regras)
 	@$(PYTHON) scripts/brief.py --frente "$(frente)" --tarefa "$(tarefa)"
 
-placar: ## Placar do esquema Chefe/Revisor/Executor (M1, M4, M5, M7) lido do origin/main; grava docs/coordination/placar/AAAA-Wnn.json
-	@$(PYTHON) scripts/placar.py $(if $(ref),--ref $(ref)) $(if $(data),--data $(data))
+placar: ## Placar do esquema Chefe/Revisor/Executor (M1, M2, M4, M5, M7) lido do origin/main; grava docs/coordination/placar/AAAA-Wnn.json
+	@$(PYTHON) scripts/placar.py --gh $(if $(ref),--ref $(ref)) $(if $(data),--data $(data))
 
 # ── Local primeiro: o que a CI vai reprovar, visto antes do push ──────────
 # DEV-2026-098, plano em docs/plans/CI-DX-LOCAL-FIRST-PLAN.md. Mesma

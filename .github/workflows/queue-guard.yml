@@ -56,6 +56,8 @@ jobs:
             scripts/check_commitments.py
             scripts/check_frentes.py
             scripts/ci_scope.py
+            docs/frentes/
+            docs/coordination/commitments/
           sparse-checkout-cone-mode: false
 
       - name: "T4: veredito APROVA do revisor para a árvore do head"
@@ -65,6 +67,15 @@ jobs:
           pr=$(printf '%s' "$REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
           test -n "$pr" || { echo "::error::grupo sem número de PR em $REF"; exit 1; }
           python3 scripts/revisor.py checar --pr "$pr"
+
+      # T6 (DEV-2026-165, I6): o runtime-gate não roda na fila nem na edição de título; aqui o título é o final.
+      - name: "T6: PR de correção nomeia a origem do defeito"
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          pr=$(printf '%s' "$REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+          test -n "$pr" || { echo "::error::grupo sem número de PR em $REF"; exit 1; }
+          python3 scripts/check_commitments.py --t6-pr "$pr"
 
       - name: Três grupos seguidos com o mesmo consultivo vermelho reprovam
         run: python3 scripts/ci_nonrequired_watch.py --gate --current "${{ github.ref_name }}" --out gate.md
