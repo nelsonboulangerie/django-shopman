@@ -194,7 +194,7 @@ def listar_worktrees(ctx: Contexto) -> list[tuple[Path, str | None, bool]]:
 def regeneraveis_em(wt: Path):
     for d, dirs, _files in os.walk(wt, followlinks=False):
         for x in dirs:
-            if x in REGENERAVEIS and not os.path.islink(Path(d, x)):
+            if x in REGENERAVEIS:
                 yield Path(d, x)
         dirs[:] = [x for x in dirs if x not in REGENERAVEIS and x != ".git"]
 
@@ -209,6 +209,9 @@ def alvos_worktrees(ctx: Contexto, puladas: list[str]) -> list[Alvo]:
             puladas.append(f"{wt.name}: {motivo}")
             continue
         for alvo in regeneraveis_em(wt):
+            if not sem_link_no_caminho(alvo):
+                puladas.append(f"{wt.name}: {alvo.name} {MOTIVO_LINK}")
+                continue
             alvos.append(Alvo(str(alvo), f"worktree {wt.name} liberável ({alvo.name} se regenera)",
                               tamanho(alvo)))
     return alvos
@@ -224,6 +227,8 @@ def alvos_tmp(ctx: Contexto) -> list[Alvo]:
         for filho in sorted(pasta.iterdir()):
             if not filho.is_dir() or filho.is_symlink():
                 continue
+            if not sem_link_no_caminho(filho):
+                continue
             velho = ctx.agora - ultima_modificacao(filho) > IDADE_TMP
             if velho and not em_uso(filho, vivos):
                 alvos.append(Alvo(str(filho), "saída antiga em /private/tmp (mais de 7 dias)",
@@ -235,6 +240,9 @@ def alvos_tmp(ctx: Contexto) -> list[Alvo]:
         if raiz.is_dir() and not raiz.is_symlink():
             descer(raiz, 1)
     return alvos
+
+
+MOTIVO_LINK = "caminho passa por link simbólico"
 
 
 def sem_link_no_caminho(caminho: Path) -> bool:
@@ -249,7 +257,7 @@ def alvos_caches(ctx: Contexto, puladas: list[str] | None = None) -> list[Alvo]:
         if raiz.is_dir():
             if not sem_link_no_caminho(raiz):
                 if puladas is not None:
-                    puladas.append(f"{rel}: caminho passa por link simbólico")
+                    puladas.append(f"{rel}: {MOTIVO_LINK}")
                 continue
             n = tamanho(raiz, corte)
             if n:
@@ -300,11 +308,9 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
         ctx.git(["worktree", "prune"], ctx.repo)
         ctx.git(["gc", f"--prune={GC_IDADE}", "--quiet"], ctx.repo)
         return max(0, antes - tamanho(ctx.repo / ".git"))
-    if os.path.islink(caminho) or protegido(caminho, ctx.casa):
+    if not sem_link_no_caminho(caminho) or protegido(caminho, ctx.casa):
         return 0
     if alvo.modo == "antigos":
-        if not sem_link_no_caminho(caminho):
-            return 0
         return remover_arvore(caminho, ctx.casa, ctx.agora - IDADE_MIN, cache=True)
     return remover_arvore(caminho, ctx.casa)
 

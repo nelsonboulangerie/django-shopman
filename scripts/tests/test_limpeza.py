@@ -312,6 +312,23 @@ def test_cache_atras_de_link_em_componente_acima_do_alvo_fica_com_motivo(tmp_pat
     assert velho.exists()
 
 
+def test_node_modules_de_worktree_que_e_link_fica_com_motivo_e_apagar_recusa(tmp_path):
+    wt = _wt(tmp_path)
+    fora = tmp_path / "trabalho"
+    _arq(fora / "precioso.txt")
+    (wt / "surfaces/kds/node_modules").rename(wt / "surfaces/kds/nm_velho")
+    (wt / "surfaces/kds/node_modules").symlink_to(fora, target_is_directory=True)
+    _envelhecer(wt)
+    ctx = _ctx(tmp_path)
+    alvos, puladas = _alvos(ctx)
+    assert all("kds/node_modules" not in a.caminho for a in alvos)
+    assert any("node_modules" in p and "link simbólico" in p for p in puladas)
+    link = wt / "surfaces/kds/node_modules"
+    assert limpeza.apagar(ctx, limpeza.Alvo(str(link), "t", 1)) == 0
+    assert limpeza.apagar(ctx, limpeza.Alvo(str(link / "precioso.txt"), "t", 1)) == 0  # caminho por link
+    assert (fora / "precioso.txt").exists()
+
+
 def test_cache_atras_de_link_para_a_memoria_nao_apaga_nada(tmp_path):
     casa = tmp_path / "casa"
     memoria = _arq(casa / ".claude/projects/p/memory/uv/MEMORY.md", idade_h=48)  # dentro de $HOME
