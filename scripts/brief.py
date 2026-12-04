@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commitments import aceite_alteravel  # noqa: E402
-from check_frentes import FRENTES_DIR, ROOT, Frente, cabecalho, normalizar_caminho  # noqa: E402
+from check_frentes import FRENTES_DIR, ROOT, Frente, cabecalho, caminho_pendente, normalizar_caminho  # noqa: E402
 
 TETO_PADRAO = 600
 BLOCO_FIXO = (
@@ -28,22 +28,23 @@ BLOCO_FIXO = (
 )
 # A frase do aceite muda conforme o caso (T5, passo I5); o resto do bloco é o da spec §3.3.
 ACEITE_PADRAO = 'O teste de aceite não se altera: você só remove a marca de "falha esperada".'
-ACEITE_POR_CASO = {
-    "execucao": "O teste de aceite não se altera: você só remove a marca de falha estrita.",
-    "reparo": "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova.",
-    "aceite": 'O teste de aceite nasce marcado como falha estrita (`xfail(strict=True, reason="<id da frente>")`, '
-              "`it.fails` ou `test.fail();`): a execução é que tira a marca.",
-}
+REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova."
 
 
-def caso_do_aceite(frente: Frente, tarefa: dict) -> str:
+def aceite_por_caso(frente: Frente, tarefa: dict) -> str:
+    pares = [(caminho_pendente(f), f) for f in frente.aceite] or [("pendente_<nome>", "<nome>")]
     if tarefa.get("papel") == "execucao":
-        return "reparo" if aceite_alteravel(frente, tarefa) else "execucao"
-    return "aceite"
+        if aceite_alteravel(frente, tarefa):
+            return REPARO
+        entrega = "; ".join(f"`git mv {p} {f}`" for p, f in pares)
+        return f"Não toque no aceite: entregar é {entrega} no PR, sem mudar um byte."
+    pendentes = ", ".join(f"`{p}`" for p, _ in pares)
+    return (f"Escreva o teste em {pendentes}, sem marca; ele tem de falhar pelo caminho explícito "
+            f"(`pytest {pares[0][0]}`).")
 
 
-def bloco_fixo(caso: str) -> str:
-    return BLOCO_FIXO.replace(ACEITE_PADRAO, ACEITE_POR_CASO[caso])
+def bloco_fixo(frente: Frente, tarefa: dict) -> str:
+    return BLOCO_FIXO.replace(ACEITE_PADRAO, aceite_por_caso(frente, tarefa))
 
 
 # Convenções técnicas vivas da antiga §2 de COORDENACAO-GO-LIVE.md que nenhuma trava ou regra
@@ -107,7 +108,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
         f"## Teto de linhas adicionadas\n{tarefa.get('teto_linhas', TETO_PADRAO)}",
         "## Aceite\n" + ("\n".join(f"- {p}" for p in aceite) or "(a frente não declara aceite)"),
-        f"## Regras do executor\n{bloco_fixo(caso_do_aceite(frente, tarefa))}",
+        f"## Regras do executor\n{bloco_fixo(frente, tarefa)}",
         "## Convenções\n" + "\n".join(f"- {c}" for c in CONVENCOES),
     ]
     return "\n\n".join(partes) + "\n"

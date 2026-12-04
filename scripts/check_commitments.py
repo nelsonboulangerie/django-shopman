@@ -31,7 +31,6 @@ Sem Django e sem dependência externa: roda antes do install.
 from __future__ import annotations
 
 import argparse
-import ast
 import datetime as dt
 import json
 import os
@@ -43,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_frentes import FRENTES_DIR, Frente, cabecalho, carregar_frentes  # noqa: E402
+from check_frentes import FRENTES_DIR, Frente, cabecalho, caminho_pendente, carregar_frentes  # noqa: E402
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,12 +123,9 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
 }
-# T5 (passo I5): o aceite nasce marcado como falha estrita e a execução só tira a marca: o
-# arquivo do head é exatamente o da base sem a marca (`sem_marca`), nunca uma leitura de diff.
-Textos = tuple[str | None, str | None]  # (arquivo na base do PR, arquivo no head); None = não é texto
-NOMES_PROIBIDOS = {"skip", "skipif", "xfail", "importorskip", "pytestmark", "__import__", "importlib"}
-MODULOS_DE_TESTE = {"pytest", "_pytest", "importlib"}  # só entram como `import pytest`
-EXT_PY, EXT_JS = (".py",), (".ts", ".js", ".mjs")
+# T5 (passo I5): o aceite pendente é congelado, quem responde é o git (nunca a leitura do teste).
+# Entrega: tupla (o pendente existe na base do PR, para onde o git o viu renomeado sem mudar um byte).
+Entrega = tuple[bool, str | None]
 ISSUE_LABELS = ("ficou-de-fora", "helpdesk", "dev", "decisao", "achado")
 
 
@@ -537,7 +533,7 @@ def check_pr_body(
     files: list[str] | None = None,
     frentes: list[Frente] | None = None,
     added: dict[str, int | None] | None = None,
-    textos: dict[str, Textos] | None = None,
+    entrega: dict[str, Entrega] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -563,7 +559,7 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, textos=textos)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega)
     return errors
 
 
@@ -584,7 +580,7 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
                added: dict[str, int | None] | None = None,
-               textos: dict[str, Textos] | None = None) -> list[str]:
+               entrega: dict[str, Entrega] | None = None) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
     T5: e, se é execução, só remove a marca de falha estrita do aceite (`check_aceite`).
@@ -611,7 +607,10 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     for frente in cited:
         if frente.tem_tarefa(number):
             tarefa = next(t for t in frente.tarefas if t.get("n") == number)
-            return check_scope(frente.id, tarefa, files, added) + check_aceite(frente, tarefa, files, textos)
+            entregues = frozenset(
+                p for f in frente.aceite for p in (caminho_pendente(f), f)
+                if tarefa.get("papel") == "execucao" and (entrega or {}).get(caminho_pendente(f)) == (True, f))
+            return check_scope(frente.id, tarefa, files, added, entregues) + check_aceite(frente, tarefa, entrega)
     return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
 
 
@@ -648,99 +647,23 @@ def is_generated(path: str) -> bool:
 
 
 def check_scope(frente_id: str, tarefa: dict, files: list[str],
-                added: dict[str, int | None] | None) -> list[str]:
-    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto."""
+                added: dict[str, int | None] | None, entregues: frozenset[str] = frozenset()) -> list[str]:
+    """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto. Os
+    `entregues` (o par `R100 <pendente> <final>` de um aceite, T5) contam como dentro do escopo
+    e não somam linhas: um renomeio puro não acrescenta nenhuma."""
     errors = [
         f"T3: {path} fora do pode_tocar da tarefa {tarefa['n']} de {frente_id}"
-        for path in files if not matches_scope(path, tarefa["pode_tocar"])
+        for path in files if path not in entregues and not matches_scope(path, tarefa["pode_tocar"])
     ]
     if added is not None:
         teto = tarefa.get("teto_linhas", TETO_LINHAS_PADRAO)
-        total = sum(n or 0 for path, n in added.items() if not is_generated(path))
+        total = sum(n or 0 for path, n in added.items() if path not in entregues and not is_generated(path))
         if total > teto:
             errors.append(
                 f"T3: {total} linhas adicionadas, o teto da tarefa {tarefa['n']} de {frente_id} é {teto} "
                 "(sem lockfile, binário nem contrato gerado); a frente está grande, o Chefe a parte"
             )
     return errors
-
-
-def _marca_py(dec: ast.expr, frente_id: str) -> bool:
-    """`@pytest.mark.xfail(strict=True, reason="...<id>...")` e mais nada: sem argumento
-    posicional, sem `run=`, `raises=` nem condição."""
-    if not isinstance(dec, ast.Call) or ast.unparse(dec.func) != "pytest.mark.xfail" or dec.args:
-        return False
-    kw = {k.arg: k.value for k in dec.keywords}
-    estrita, razao = kw.get("strict"), kw.get("reason")
-    return (set(kw) == {"strict", "reason"} and len(dec.keywords) == 2
-            and isinstance(estrita, ast.Constant) and estrita.value is True
-            and isinstance(razao, ast.Constant) and isinstance(razao.value, str) and frente_id in razao.value)
-
-
-def _py_sem_marca(texto: str, frente_id: str) -> tuple[str, int] | None:
-    """(`ast.dump` sem as marcas, quantas tirou) ou None se não é Python, ou se, tirada a marca,
-    o módulo ainda tem nome ou atributo de `NOMES_PROIBIDOS`, ou importa o pytest (ou `importlib`)
-    de outro jeito que `import pytest`, ou a função tem mais de um decorador marca: falha fechada.
-    Fechada a porta de entrada, todo skip passa por `pytest.<nome>`, que a checagem de nomes vê."""
-    try:
-        arvore = ast.parse(texto)
-    except (SyntaxError, ValueError):
-        return None
-    tiradas = 0
-    for no in ast.walk(arvore):
-        if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)) and no.name.startswith("test"):
-            marcas = [d for d in no.decorator_list if _marca_py(d, frente_id)]
-            if len(marcas) > 1:
-                return None
-            no.decorator_list = [d for d in no.decorator_list if d not in marcas]
-            tiradas += len(marcas)
-    for no in ast.walk(arvore):
-        if isinstance(no, ast.Import) and any(a.name.split(".")[0] in MODULOS_DE_TESTE and (a.name != "pytest" or a.asname)
-                                              for a in no.names):
-            return None
-        if isinstance(no, ast.ImportFrom) and (no.module or "").split(".")[0] in MODULOS_DE_TESTE:
-            return None
-    if any(getattr(n, "id", getattr(n, "attr", None)) in NOMES_PROIBIDOS for n in ast.walk(arvore)):
-        return None
-    return ast.dump(arvore), tiradas
-
-
-def sem_marca(texto: str, frente_id: str, path: str) -> tuple[str, int] | None:
-    """O arquivo de aceite sem a marca de falha estrita e quantas marcas tirou. `.py`: pela árvore.
-    `.ts`, `.js`, `.mjs` (sem `ast` na stdlib): a linha que começa (depois do recuo) com `it.fails(`
-    ou `test.fails(` e cita o id vira `it(`/`test(`; a linha `test.fail();` some. Comentário ou
-    texto no meio da linha nunca é marca; comentário de bloco `/*` em qualquer lugar não vale (None).
-    Outra extensão: nunca há marca."""
-    if path.endswith(EXT_PY):
-        return _py_sem_marca(texto, frente_id)
-    if not path.endswith(EXT_JS):
-        return texto, 0
-    if "/*" in texto:
-        return None
-    saida, tiradas = [], 0
-    for linha in texto.splitlines(keepends=True):
-        recuada = linha.lstrip()
-        if recuada.rstrip("\r\n") == "test.fail();":
-            tiradas += 1
-        elif recuada.startswith(("it.fails(", "test.fails(")) and frente_id in linha:
-            saida.append(linha.replace(".fails(", "(", 1))
-            tiradas += 1
-        else:
-            saida.append(linha)
-    return "".join(saida), tiradas
-
-
-def so_a_marca_saiu(base: str, head: str, frente_id: str, path: str) -> bool:
-    """O head é exatamente a base com a marca tirada (e havia marca para tirar)."""
-    tirado = sem_marca(base, frente_id, path)
-    if tirado is None or tirado[1] == 0:
-        return False
-    if path.endswith(EXT_PY):
-        try:
-            return tirado[0] == ast.dump(ast.parse(head))
-        except (SyntaxError, ValueError):
-            return False
-    return tirado[0] == head
 
 
 def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
@@ -751,27 +674,20 @@ def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
     return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
 
 
-def check_aceite(frente: Frente, tarefa: dict, files: list[str], textos: dict[str, Textos] | None) -> list[str]:
-    """T5: no PR de execução cada arquivo de aceite é a base com a marca tirada (`so_a_marca_saiu`);
-    arquivo que não é texto nos dois lados também reprova. Sem os textos (fora da CI) não há o
-    que conferir."""
-    if tarefa.get("papel") != "execucao" or textos is None:
+def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | None) -> list[str]:
+    """T5: no PR de execução, cada aceite cujo pendente existe na base é entregue por `R100`
+    (`git mv`, nenhum byte mudado); `M`, `D`+`A`, R abaixo de 100 e o pendente intocado reprovam.
+    Sem a resposta do git (fora da CI) não há o que conferir."""
+    if tarefa.get("papel") != "execucao" or entrega is None:
         return []
     livres = aceite_alteravel(frente, tarefa)
     erros = []
-    for path in frente.aceite:
-        if path not in files or path in livres:
-            continue
-        base, head = textos.get(path, (None, None))
-        if base is None or head is None or not so_a_marca_saiu(base, head, frente.id, path):
-            erros.append(f"T5: o PR de execução só remove a marca de falha estrita do aceite {path}")
+    for final in frente.aceite:
+        pendente = caminho_pendente(final)
+        existe, destino = entrega.get(pendente, (False, None))
+        if final not in livres and existe and destino != final:
+            erros.append(f"T5: o PR de execução só renomeia {pendente} para {final}, sem mudar um byte")
     return erros
-
-
-def aceite_marcado(texto: str, frente_id: str, path: str) -> bool:
-    """O arquivo do `main` tem ao menos uma marca de falha estrita que cita o id da frente."""
-    tirado = sem_marca(texto, frente_id, path)
-    return tirado is not None and tirado[1] > 0
 
 
 def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Frente],
@@ -794,33 +710,19 @@ def frentes_que_abrem(root: Path, base: str, files: list[str], frentes: list[Fre
 
 
 def check_abertura(abrindo: list[Frente], root: Path, base: str | None = None, run=subprocess.run) -> list[str]:
-    """T5: frente que abre tem cada arquivo de `aceite` no `main` marcado como falha estrita
-    citando o id. Com `base` (a CI), lê o arquivo da base do PR (`git show`), nunca do checkout
-    do PR; sem ela, do checkout."""
-    def ler(path: str) -> bytes | None:
+    """T5: a frente `tipo: frente` só abre se o aceite pendente de cada `aceite` existe no `main`
+    (a base do PR, na CI; o checkout, sem ela). Nada se procura dentro do arquivo."""
+    def existe(caminho: str) -> bool:
         if base is None:
-            arquivo = root / path
-            return arquivo.read_bytes() if arquivo.is_file() else None
-        proc = run(["git", "show", f"{base}:{path}"], cwd=root, capture_output=True)
-        return proc.stdout if proc.returncode == 0 else None
+            return (root / caminho).is_file()
+        return run(["git", "cat-file", "-e", f"{base}:{caminho}"], cwd=root, capture_output=True).returncode == 0
 
     erros = []
     for frente in abrindo:
-        textos: dict[str, str | None] = {}
-        for p in frente.aceite:
-            bruto = ler(p)
-            try:
-                textos[p] = bruto.decode("utf-8") if bruto is not None else ""
-            except UnicodeDecodeError:
-                textos[p] = None
-        ruins = [f"T5: aceite {p} não é UTF-8" for p, t in textos.items() if t is None]
-        ruins += [f"T5: aceite {p} tem comentário de bloco; use //" for p, t in textos.items()
-                  if t and p.endswith(EXT_JS) and "/*" in t]
-        marcado = [p for p, t in textos.items() if t and aceite_marcado(t, frente.id, p)]
-        if ruins:
-            erros += ruins
-        elif not frente.aceite or len(marcado) != len(frente.aceite):
-            erros.append(f"T5: frente {frente.id} abre sem aceite marcado como falha estrita no main")
+        if not frente.aceite:
+            erros.append(f"T5: frente {frente.id} abre sem aceite declarado em 'aceite'")
+        erros += [f"T5: frente {frente.id} abre sem o aceite pendente {caminho_pendente(f)} no main"
+                  for f in frente.aceite if not existe(caminho_pendente(f))]
     return erros
 
 
@@ -852,16 +754,19 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
     return added
 
 
-def pr_textos(root: Path, base: str, paths: list[str], run=subprocess.run) -> dict[str, Textos]:
-    """O texto de cada arquivo na base do PR e no head; None se falta ou não é UTF-8."""
-    def ler(ref: str, path: str) -> str | None:
-        proc = run(["git", "show", f"{ref}:{path}"], cwd=root, capture_output=True)
-        try:
-            return proc.stdout.decode("utf-8") if proc.returncode == 0 else None
-        except UnicodeDecodeError:
-            return None
-
-    return {path: (ler(base, path), ler("HEAD", path)) for path in paths}
+def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
+    """Para cada aceite pendente das frentes: existe na base e, se o git o viu renomeado sem
+    mudar um byte (`-M100%`, `R100`), o destino. Chame depois de `pr_files`, que garante a base."""
+    saida = run(["git", "diff", "--name-status", "-M100%", base, "HEAD"], cwd=root, check=True,
+                capture_output=True, text=True).stdout
+    renomeados = {}
+    for linha in saida.splitlines():
+        campos = linha.split("\t")
+        if campos[0] == "R100" and len(campos) == 3:
+            renomeados[campos[1]] = campos[2]
+    pendentes = {caminho_pendente(f) for fr in frentes for f in fr.aceite}
+    return {p: (run(["git", "cat-file", "-e", f"{base}:{p}"], cwd=root, capture_output=True).returncode == 0,
+                renomeados.get(p)) for p in pendentes}
 
 
 # ── ID novo sem colisão com o que está em voo ─────────────────────────
@@ -1272,7 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
         files: list[str] | None = None
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
-        textos: dict[str, Textos] | None = None
+        entrega: dict[str, Entrega] | None = None
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1283,11 +1188,10 @@ def main(argv: list[str] | None = None) -> int:
             frentes, _ = carregar_frentes(root)
             if files is not None:
                 try:
-                    tocados = [p for f in frentes for p in f.aceite if p in files]
-                    textos = pr_textos(root, args.pr_base, tocados)
+                    entrega = pr_entrega(root, args.pr_base, frentes)
                     errors += check_abertura(frentes_que_abrem(root, args.pr_base, files, frentes), root, args.pr_base)
                 except (OSError, subprocess.CalledProcessError) as exc:
-                    errors.append(f"T5: não deu para ler o aceite contra {args.pr_base[:12]}: {exc}")
+                    errors.append(f"T5: não deu para ler o aceite pendente contra {args.pr_base[:12]}: {exc}")
         errors += check_pr_body(
             body,
             entries,
@@ -1297,7 +1201,7 @@ def main(argv: list[str] | None = None) -> int:
             files=files,
             frentes=frentes,
             added=added,
-            textos=textos,
+            entrega=entrega,
         )
 
     expired = overdue(entries, today)

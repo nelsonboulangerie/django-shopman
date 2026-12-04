@@ -383,3 +383,50 @@ def test_codex_as_cegas_leva_skip_git_repo_check_e_fora_do_cego_nao(cenario):
     assert "--skip-git-repo-check" in (base / "codex.args").read_text()
     revisor.chamar_revisor("codex", copia, "pedido")
     assert "--skip-git-repo-check" not in (base / "codex.args").read_text()
+
+
+# ── I5: o aceite pendente tem de falhar antes (saída 1 ou 2), medido pelo script ──
+
+CORPO_ACEITE = "Compromisso: DEV-2026-170\nTarefa: 1\n"
+
+
+def _copia_com_frente(tmp_path: Path, papel: str = "aceite") -> Path:
+    (tmp_path / "docs/frentes").mkdir(parents=True)
+    ficha = {"id": "DEV-2026-170", "tipo": "frente", "estado": "ABERTA", "aceite": ["./t/test_x.py"],
+             "tarefas": [{"n": 1, "papel": papel, "modelo": "sonnet", "pode_tocar": ["t/**"]}]}
+    (tmp_path / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_so_a_tarefa_de_aceite_tem_pendentes_e_o_caminho_vem_normalizado(tmp_path: Path):
+    assert revisor.pendentes_do_pr(_copia_com_frente(tmp_path), CORPO_ACEITE) == ["t/pendente_test_x.py"]
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-170\nTarefa: 2\n") == []
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-170\n") == []
+    assert revisor.pendentes_do_pr(_copia_com_frente(tmp_path / "e", "execucao"), CORPO_ACEITE) == []
+
+
+@pytest.mark.parametrize(("teste", "saida"), [("assert False", 1), ("assert True", 0)])
+def test_o_script_roda_o_pendente_pelo_caminho_explicito(tmp_path: Path, teste: str, saida: int):
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/pendente_test_x.py").write_text(f"def test_x():\n    {teste}\n")
+    achados, resultado = revisor.achados_do_pendente(tmp_path, ["t/pendente_test_x.py"])
+    assert resultado == f"t/pendente_test_x.py: saída {saida}"
+    assert [a["gravidade"] for a in achados] == ([] if saida == 1 else ["importante"])
+    assert saida == 1 or "passa sem implementação" in achados[0]["cenario"] and "saída 0" in achados[0]["cenario"]
+
+
+def test_nada_coletado_saida_5_ou_arquivo_ausente_e_achado(tmp_path: Path):
+    (tmp_path / "pendente_test_y.py").write_text("x = 1\n")  # sem teste: saída 5
+    for caminho in ("pendente_test_y.py", "nao_existe.py"):
+        achados, _ = revisor.achados_do_pendente(tmp_path, [caminho])
+        assert len(achados) == 1 and achados[0]["certeza"] == "CONFIRMADO" and achados[0]["arquivo"] == caminho
+
+
+def test_achado_do_pendente_entra_primeiro_e_reprova_o_veredito(tmp_path: Path):
+    aprova = {**EXEMPLO, "veredito": "APROVA", "achados": []}
+    (tmp_path / "pendente_test_z.py").write_text("def test_z():\n    assert True\n")
+    dado = revisor.com_pendente(aprova, tmp_path, ["pendente_test_z.py"])
+    assert dado["veredito"] == "REPROVA" and dado["achados"][0]["arquivo"] == "pendente_test_z.py"
+    assert "pendente_test_z.py: saída 0" in dado["aceite_rodado"]["resultado"]
+    assert revisor.validar(dado, pr=3990, arvore=ARVORE) == []
+    assert revisor.com_pendente(aprova, tmp_path, []) == aprova  # PR que não é de aceite: nada muda

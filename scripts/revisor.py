@@ -37,7 +37,7 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 from check_commitments import COMMITMENT_LINE_RE, IMPLANTACAO, REF_RE, TASK_LINE_RE, isencao  # noqa: E402
-from check_frentes import cabecalho  # noqa: E402
+from check_frentes import cabecalho, caminho_pendente, normalizar_caminho  # noqa: E402
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -156,6 +156,38 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
             modelo = next((t.get("modelo") for t in cabecalho(texto).get("tarefas", []) if t.get("n") == n), None)
             return f"# Tarefa {n} da frente {ref}\n\n{texto}", modelo
     raise ValueError("o corpo do PR não cita uma frente de docs/frentes/ em 'Compromisso:': passe --spec")
+
+
+def pendentes_do_pr(copia: Path, corpo: str) -> list[str]:
+    """Os aceites pendentes da frente, se o PR é de uma tarefa `papel: aceite`; senão vazio."""
+    compromisso, tarefa = COMMITMENT_LINE_RE.search(corpo), TASK_LINE_RE.search(corpo)
+    if not (compromisso and tarefa):
+        return []
+    for ref in REF_RE.findall(compromisso.group("value")):
+        arquivo = copia / "docs" / "frentes" / f"{ref}.md"
+        if arquivo.exists():
+            dado = cabecalho(arquivo.read_text(encoding="utf-8"))
+            if any(t.get("n") == int(tarefa.group("n")) and t.get("papel") == "aceite" for t in dado.get("tarefas", [])):
+                return [caminho_pendente(normalizar_caminho(a)) for a in dado.get("aceite") or []]
+    return []
+
+
+def achados_do_pendente(copia: Path, pendentes: list[str], rodar=run) -> tuple[list[dict], str]:
+    """Roda cada pendente pelo caminho explícito (`pytest <pendente>`): o aceite tem de falhar
+    antes da implementação, saída 1 (ou 2, interrompido). Saída 0 (passa sem implementação) ou 5
+    (nada coletado) vira achado `importante`; é o script que mede, não o modelo."""
+    achados, resultados = [], []
+    for caminho in pendentes:
+        proc = rodar([sys.executable, "-m", "pytest", caminho, "-q", "-p", "no:cacheprovider"], cwd=copia,
+                     env={**os.environ, "PYTHONPATH": str(copia)}, timeout=LIMITE_SEGUNDOS)
+        resultados.append(f"{caminho}: saída {proc.returncode}")
+        if proc.returncode not in (1, 2):
+            motivo = "passa sem implementação" if proc.returncode == 0 else "não coletou nenhum teste ou não rodou"
+            cauda = (proc.stdout + proc.stderr).strip()[-600:]
+            achados.append({"arquivo": caminho, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
+                            "cenario": f"o aceite pendente {motivo} (pytest {caminho}, saída {proc.returncode}, "
+                                       f"esperado 1 ou 2): {cauda}"})
+    return achados, "; ".join(resultados)
 
 
 def ordem_do_revisor(root: Path = ROOT) -> str:
@@ -300,6 +332,18 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
     raise ValueError(erro)
 
 
+def com_pendente(dado: dict, copia: Path, pendentes: list[str], rodar=run) -> dict:
+    """Soma ao veredito o que o script mediu: achados do pendente (primeiro, no teto de 5) e o
+    resultado por pendente no `aceite_rodado`; achado importante confirmado reprova."""
+    if not pendentes:
+        return dado
+    achados, resultado = achados_do_pendente(copia, pendentes, rodar)
+    todos = (achados + dado["achados"])[:5]
+    veredito = "REPROVA" if any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in todos) else "APROVA"
+    aceite = {**dado["aceite_rodado"], "resultado": f"{dado['aceite_rodado']['resultado']}; {resultado}"}
+    return {**dado, "achados": todos, "veredito": veredito, "aceite_rodado": aceite}
+
+
 def cmd_rodar(args) -> int:
     cego, saida = getattr(args, "cego", False), getattr(args, "saida", None)
     if cego and not saida:
@@ -323,16 +367,17 @@ def cmd_rodar(args) -> int:
             raise SystemExit(f"✗ {exc}") from exc
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
+        pendentes = [] if args.spec else pendentes_do_pr(copia, info["body"] or "")
         revisor, aviso = escolher(args.revisor or config["revisor"], executor)
         reserva = escolher(config["reserva"], executor)[0]
         print(f"ℹ️ {aviso}" if aviso else f"ℹ️ revisor: {revisor}", file=sys.stderr)
         try:
-            return revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego)
+            return com_pendente(revisar(revisor, copia, ordem, args.pr, arvore, medidas, cego), copia, pendentes)
         except Indisponivel as exc:
             if cego or reserva == revisor:  # às cegas o candidato é medido sozinho: sem reserva
                 raise
             print(f"⚠️ {exc}\nℹ️ {revisor} fora: caio para a reserva, {reserva}", file=sys.stderr)
-            return revisar(reserva, copia, ordem, args.pr, arvore, medidas)
+            return com_pendente(revisar(reserva, copia, ordem, args.pr, arvore, medidas), copia, pendentes)
 
     try:
         dado = na_copia(ROOT, head, tudo, cego)

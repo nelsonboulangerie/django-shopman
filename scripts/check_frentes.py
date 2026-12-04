@@ -63,6 +63,13 @@ def normalizar_caminho(caminho: str) -> str:
     return posixpath.normpath(caminho)
 
 
+def caminho_pendente(final: str) -> str:
+    """Onde o aceite espera a entrega: `pendente_<nome>` ao lado do caminho final da ficha. Sem
+    marca dentro dele e fora da coleta do pytest; entregar é `git mv` para o nome final."""
+    pasta, _, nome = final.rpartition("/")
+    return f"{pasta}/pendente_{nome}" if pasta else f"pendente_{nome}"
+
+
 def cabecalho(texto: str) -> dict:
     """O objeto JSON entre a primeira linha `---` e a seguinte; ValueError se não houver."""
     linhas = texto.splitlines()
