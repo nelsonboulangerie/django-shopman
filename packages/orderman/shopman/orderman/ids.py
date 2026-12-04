@@ -133,6 +133,16 @@ def generate_line_id() -> str:
     return _generate_id("L", 8)
 
 
+def generate_issue_id() -> str:
+    """Gera ID único para Issue. Formato: ISS-XXXXXXXX"""
+    return _generate_id("ISS", 8)
+
+
+def generate_action_id() -> str:
+    """Gera ID único para Action. Formato: ACT-XXXXXXXX"""
+    return _generate_id("ACT", 8)
+
+
 def generate_idempotency_key() -> str:
     """Gera chave de idempotência. Formato: IDEM-XXXXXXXXXXXXXXXX"""
     return _generate_id("IDEM", 16)
