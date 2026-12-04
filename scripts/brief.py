@@ -15,16 +15,47 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_frentes import FRENTES_DIR, ROOT, cabecalho  # noqa: E402
+from check_commitments import aceite_alteravel, aceites_da_tarefa, matches_scope  # noqa: E402
+from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
 
 TETO_PADRAO = 600
 BLOCO_FIXO = (
     "Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite "
-    "não se altera: você só remove a marca de \"falha esperada\". Travou, faltou informação ou a "
+    "não se altera: entregar é só renomear o aceite pendente para o nome final. Travou, faltou informação ou a "
     "spec parece errada: pare e devolva `BLOQUEADO: <motivo em uma frase>`. Não improvise, não "
     "amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`). "
     "Termine com: o que mudou, a saída do `make check-fast`, o número do PR."
 )
+# A frase do aceite muda conforme o caso (T5, passo I5); o resto do bloco é o da spec §3.3.
+ACEITE_PADRAO = 'O teste de aceite não se altera: entregar é só renomear o aceite pendente para o nome final.'
+REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova."
+
+
+def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
+    pares = [(caminho_pendente(f), f) for f in frente.aceite]
+    if aceite_alteravel(frente, tarefa):  # reparo com o aceite no pode_tocar, qualquer papel
+        return REPARO
+    if not pares:  # frente sem aceite (remoção): nada a escrever nem a entregar
+        return "Não toque no aceite."
+    if tarefa.get("papel") != "aceite":  # qualquer papel que não escreve o aceite só o entrega (T5)
+        a_entregar = [(caminho_pendente(f), f) for f in aceites_da_tarefa(frente, tarefa["n"])
+                      if (root / caminho_pendente(f)).is_file() and not (root / f).is_file()]  # final no main: já entregue
+        if not a_entregar:
+            return "Não toque no aceite."
+        entrega = "; ".join(f"`git mv {p} {f}`" for p, f in a_entregar)
+        return f"Não toque no aceite: entregar é {entrega} no PR, sem mudar um byte."
+    escrever = [p for p, f in pares if matches_scope(p, tarefa["pode_tocar"]) and not (root / f).is_file()]  # final no main: já é final
+    if not escrever:
+        return "Não toque no aceite."
+    py = " ".join(p for p in escrever if p.endswith(".py"))
+    falha = f"; ele tem de falhar pelo caminho explícito (`pytest {py}`)" if py else ""
+    return f"Escreva o teste em {', '.join(f'`{p}`' for p in escrever)}, sem marca{falha}."
+
+
+def bloco_fixo(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
+    return BLOCO_FIXO.replace(ACEITE_PADRAO, aceite_por_caso(frente, tarefa, root))
+
+
 # Convenções técnicas vivas da antiga §2 de COORDENACAO-GO-LIVE.md que nenhuma trava ou regra
 # do CLAUDE.md cobre. Curtas; a fonte de cada uma é o documento citado.
 CONVENCOES = (
@@ -76,7 +107,11 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         if not valor:
             raise BriefError(f"{frente_id} não tem a seção '{nome}'")
     notas = notas_da_tarefa(corpo.get("Notas por tarefa", ""), n) or "(sem notas para esta tarefa)"
-    aceite = dado.get("aceite") or []
+    try:
+        aceite = aceite_da_ficha(dado)
+    except ValueError as exc:
+        raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
+    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (tarefa,), aceite)
     partes = [
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",
@@ -85,7 +120,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
         f"## Teto de linhas adicionadas\n{tarefa.get('teto_linhas', TETO_PADRAO)}",
         "## Aceite\n" + ("\n".join(f"- {p}" for p in aceite) or "(a frente não declara aceite)"),
-        f"## Regras do executor\n{BLOCO_FIXO}",
+        f"## Regras do executor\n{bloco_fixo(frente, tarefa, root)}",
         "## Convenções\n" + "\n".join(f"- {c}" for c in CONVENCOES),
     ]
     return "\n\n".join(partes) + "\n"
