@@ -276,21 +276,21 @@ def perfil_sandbox(copia: Path, estado: str | None, root: Path = ROOT) -> str:
         f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
         *([] if estado else [  # o pendente lê dado só na cópia, na .venv e no Python; `file-read-data` vence `file-read*`
             '(deny file-read-data (subpath "/"))', *(f"(allow file-read-data (literal {_sbpl(p)}))" for p in copia.resolve().parents),
-            "(allow file-read-data " + " ".join(f"(subpath {_sbpl(p)})" for p in (*SISTEMA, *leitura_do_python(
-                pastas[0] / ".venv/bin/python"), pastas[0] / ".venv")) + ")",
+            "(allow file-read-data " + " ".join([*(f"(subpath {_sbpl(p)})" for p in (*SISTEMA, pastas[0] / ".venv")),
+                                                 *leitura_do_python(pastas[0] / ".venv/bin/python")]) + ")",
             r'(deny file-read-data (regex #"/\.env[^/]*(/|$)"))', f"(allow file-read-data (subpath {_sbpl(copia.resolve())}))"]),
     ]) + "\n"
 
 
-def leitura_do_python(python: Path) -> list[Path]:
-    """Fora do sistema, o que o Python lê: o prefixo real e a pasta de cada biblioteca que ele carrega (`otool -L`)."""
+def leitura_do_python(python: Path) -> list[str]:
+    """Fora do sistema, o que o Python lê (filtros SBPL): o prefixo real e só o arquivo de cada biblioteca que ele carrega."""
     base = run([str(python), "-c", "import os, sys; print(os.path.realpath(sys.base_prefix))"], env={}).stdout.strip()
     if not base:
         raise Indisponivel(f"{python} não diz o próprio prefixo")
     binarios = [str(p) for p in (Path(base) / "Python", *Path(base).glob("lib/python*/lib-dynload/*.so")) if p.exists()]
     libs = {linha.split()[0] for linha in run(["otool", "-L", *binarios]).stdout.splitlines() if linha.startswith("\t/")}
     reais = {Path(os.path.realpath(lib)) for lib in libs if not lib.startswith(("/usr/lib/", "/System/")) and Path(lib).exists()}
-    return [Path(base), *sorted({lib.parents[1] for lib in reais if not lib.is_relative_to(base)})]
+    return [f"(subpath {_sbpl(base)})", *(f"(literal {_sbpl(lib)})" for lib in sorted(reais) if not lib.is_relative_to(base))]
 
 
 def chave_deepseek() -> str | None:

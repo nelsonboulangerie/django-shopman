@@ -636,8 +636,10 @@ def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa_e_o_pythonpath_vem_do_mak
         return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando], cwd=tmp_path / "copia", capture_output=True).returncode
 
     assert sob(f"cat {tmp_path}/copia/a.txt") == 0 and sob(f"cat {tmp_path}/casa/qualquer") != 0
-    assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 'import sqlite3, ssl'") == 0
+    assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 'import sqlite3, ssl, decimal, lzma, hashlib'") == 0
     assert sob("ls /opt/homebrew/etc /opt/homebrew/var") != 0
+    lib = next(x.split('"')[1] for x in revisor.leitura_do_python(revisor.checkouts()[0] / ".venv/bin/python") if x.startswith("(literal"))
+    assert sob(f"cat {lib} > /dev/null") == 0 and sob(f"ls {Path(lib).parent}") != 0  # da biblioteca, só o arquivo
     assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
     assert sob("cat /etc/hosts") != 0 and sob('touch "$(/usr/bin/getconf DARWIN_USER_CACHE_DIR)pendente"') != 0
     texto = (revisor.ROOT / "Makefile").read_text(encoding="utf-8")
