@@ -21,7 +21,8 @@ Este script:
    este script não o duplica. Com os arquivos do PR (`--pr-base`, na CI), aplica
    a T2 do esquema Chefe/Revisor/Executor: PR de código cita uma frente ABERTA
    de `docs/frentes/` e uma `Tarefa: <n>` dela; e a T3: o diff cabe no `pode_tocar` e no
-   `teto_linhas` dessa tarefa;
+   `teto_linhas` dessa tarefa; e a T6: PR de correção (título `fix` ou reparo de execução)
+   nomeia a origem do defeito (`Origem do defeito:`); `--t6-pr N` roda só a T6 na fila;
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -37,7 +38,9 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -105,6 +108,13 @@ FRENTES_GATE_START = dt.date(2026, 12, 4)
 # A implantação do esquema (passos I2 a I11) ainda não tem frente: isenta até o passo I5,
 # que removerá esta isenção.
 IMPLANTACAO = "DEV-2026-165"
+# T6 (passo I6): PR de correção nomeia a origem do defeito. Isentos: só o Dependabot e o PR criado
+# antes desta data (o Chefe a ajusta para o dia seguinte ao merge do I6); nem `isencao()` nem `IMPLANTACAO`.
+T6_GATE_START = dt.date(2026, 12, 5)
+FIX_TITLE_RE = re.compile(r"^\s*fix(\([^)]*\))?!?\s*:", re.IGNORECASE)  # o M1 do placar importa esta
+ORIGEM_RE = re.compile(r"^[ \t]*Origem do defeito:(?P<value>.*)$", re.MULTILINE | re.IGNORECASE)
+ORIGEM_VALOR_RE = re.compile(r"#(?P<n>\d+)|anterior ao esquema|externo", re.IGNORECASE)
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 CODIGO_DE_AGENTE = (".claude/agents/", ".claude/skills/", ".claude/settings.json")
 TASK_LINE_RE = re.compile(r"^\s*Tarefa:\s*(?P<n>\d+)\s*$", re.MULTILINE | re.IGNORECASE)
 # T3 (passo I3): `pode_tocar` são padrões de caminho relativo à raiz: `*` não atravessa `/`,
@@ -536,10 +546,13 @@ def check_pr_body(
     frentes: list[Frente] | None = None,
     added: dict[str, int | None] | None = None,
     entrega: dict[str, Entrega] | None = None,
+    title: str | None = None,
+    number: int | None = None,
+    verificar_origem: Callable[[int], str | None] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
-    Com `files` e `frentes`, também a T2 (`check_task`). A declaração do que ficou de
+    Com `files` e `frentes`, também a T2 (`check_task`); e a T6 (`check_origem`). A declaração do que ficou de
     fora é outro gate (`Ficou de fora declarado`); este aqui não a duplica.
     """
     errors: list[str] = []
@@ -561,8 +574,83 @@ def check_pr_body(
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
+    errors += check_origem(body, title=title, number=number, created=created, author=author,
+                           frentes=frentes, verificar=verificar_origem)
     errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega)
     return errors
+
+
+def eh_correcao(title: str | None, body: str, frentes: list[Frente] | None) -> bool:
+    """Correção: título `fix`, ou frente `tipo: reparo` citada com a `Tarefa:` de execução (cada uma basta)."""
+    if title and FIX_TITLE_RE.match(title):
+        return True
+    citado, tarefa = COMMITMENT_LINE_RE.search(body), TASK_LINE_RE.search(body)
+    if not citado or not tarefa or not frentes:
+        return False
+    refs, n = set(REF_RE.findall(citado.group("value"))), int(tarefa.group("n"))
+    return any(f.id in refs and f.tipo == "reparo" and any(
+        t.get("n") == n and t.get("papel") == "execucao" for t in f.tarefas) for f in frentes)
+
+
+def origem_mergeada(n: int, run=subprocess.run) -> str | None:
+    """Por que `#N` não serve de origem (não é PR, não mergeou, `gh` falhou), ou ``None``."""
+    try:
+        done = run(["gh", "pr", "view", str(n), "--json", "state,mergedAt"], capture_output=True, text=True)
+        if done.returncode != 0:
+            raise OSError((done.stderr or "").strip())
+        info = json.loads(done.stdout)
+    except (OSError, ValueError) as exc:
+        if re.search(r"resolve to a pullrequest|no pull requests", str(exc), re.IGNORECASE):
+            return f"#{n} não é um PR; a origem do defeito é o PR que o criou"
+        return f"não deu para consultar #{n} no gh: {str(exc)[:160]}"
+    if info.get("state") != "MERGED" or not info.get("mergedAt"):
+        return f"#{n} não foi mergeado; a origem do defeito é um PR que entrou"
+    return None
+
+
+def valor_de_origem(body: str) -> tuple[list[str], re.Match[str] | None]:
+    """As linhas `Origem do defeito:` fora de comentário HTML e o casamento do valor (se for uma só)."""
+    linhas = [m.group("value").strip() for m in ORIGEM_RE.finditer(HTML_COMMENT_RE.sub("", body))]
+    return linhas, (ORIGEM_VALOR_RE.fullmatch(linhas[0]) if len(linhas) == 1 else None)
+
+
+def check_origem(body: str, *, title: str | None = None, number: int | None = None,
+                 created: dt.date | None = None, author: str = "",
+                 frentes: list[Frente] | None = None,
+                 verificar: Callable[[int], str | None] | None = None) -> list[str]:
+    """T6: o PR de correção tem UMA linha `Origem do defeito: #N | anterior ao esquema | externo`."""
+    if author in BOT_LOGINS or (created is not None and created < T6_GATE_START):
+        return []
+    if not eh_correcao(title, body, frentes):
+        return []
+    linhas, valor = valor_de_origem(body)
+    aviso = "T6: PR de correção sem uma linha 'Origem do defeito: #N' (ou 'anterior ao esquema', ou 'externo')"
+    if not valor:
+        return [f"{aviso}; achei {len(linhas)}" + (f": '{linhas[0][:60]}'" if linhas else "")]
+    if valor.group("n"):
+        n = int(valor.group("n"))
+        if number is not None and n == number:
+            return ["T6: a origem do defeito não pode ser o próprio PR"]
+        if verificar and (motivo := verificar(n)):
+            return [f"T6: {motivo}"]
+    return []
+
+
+def t6_do_pr(root: Path, pr: int, run=subprocess.run) -> list[str]:
+    """T6 na fila: título e corpo finais, por `gh pr view` (nada passa pelo shell)."""
+    try:
+        done = run(["gh", "pr", "view", str(pr), "--json", "title,body,number,author,createdAt"],
+                   capture_output=True, text=True)
+        if done.returncode != 0:
+            raise OSError((done.stderr or "").strip()[:160])
+        info = json.loads(done.stdout)
+        created = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
+    except (OSError, ValueError, KeyError) as exc:
+        return [f"T6: não deu para ler o PR #{pr} ({exc})"]
+    frentes, _ = carregar_frentes(root)
+    return check_origem(info.get("body") or "", title=info.get("title"), number=pr, created=created,
+                        author=(info.get("author") or {}).get("login", ""), frentes=frentes,
+                        verificar=partial(origem_mergeada, run=run))
 
 
 def isencao(files: list[str] | None, author: str = "", created: dt.date | None = None) -> str | None:
@@ -1066,6 +1154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr-body-env", action="store_true", help="lê o corpo de PR_BODY")
     parser.add_argument("--pr-created", help="data de criação do PR (YYYY-MM-DD)")
     parser.add_argument("--author", default="", help="login do autor do PR")
+    parser.add_argument("--t6-pr", type=int, help="só a T6 deste PR, lendo título e corpo por gh (a fila)")
     parser.add_argument(
         "--pr-base",
         default=os.environ.get("PR_BASE_SHA", ""),
@@ -1113,6 +1202,12 @@ def main(argv: list[str] | None = None) -> int:
 
     today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
     root = args.root
+
+    if args.t6_pr:
+        errors = t6_do_pr(root, args.t6_pr)
+        for error in errors:
+            print(f"[FAIL] {error}", file=sys.stderr)
+        return 1 if errors else 0
 
     if args.migrate_legacy:
         created = migrate_legacy(root)
@@ -1171,8 +1266,12 @@ def main(argv: list[str] | None = None) -> int:
         }
 
     body = None
+    title: str | None = None
+    number: int | None = None
     if args.pr_body_env:
         body = os.environ.get("PR_BODY", "")
+        title = os.environ.get("PR_TITLE") or None  # título e número vêm por ambiente, nunca pelo shell
+        number = int(os.environ["PR_NUMBER"]) if os.environ.get("PR_NUMBER", "").isdigit() else None
     elif args.pr_body:
         if not args.pr_body.exists():
             errors.append(f"corpo de PR não encontrado: {args.pr_body}")
@@ -1186,6 +1285,7 @@ def main(argv: list[str] | None = None) -> int:
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
         entrega: dict[str, Entrega] | None = None
+        frentes, _ = carregar_frentes(root)  # a T6 lê o reparo; sempre que há corpo
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1193,7 +1293,6 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, subprocess.CalledProcessError) as exc:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
-            frentes, _ = carregar_frentes(root)
             if files is not None:
                 try:
                     entrega = pr_entrega(root, args.pr_base, frentes)
@@ -1209,6 +1308,9 @@ def main(argv: list[str] | None = None) -> int:
             frentes=frentes,
             added=added,
             entrega=entrega,
+            title=title,
+            number=number,
+            verificar_origem=origem_mergeada if args.with_issues else None,
         )
 
     expired = overdue(entries, today)
