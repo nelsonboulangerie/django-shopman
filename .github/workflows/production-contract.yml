@@ -24,6 +24,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -39,7 +40,8 @@ jobs:
   production-contract:
     name: Production Contract
     needs: scope
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code != 'false') }}
+    # Grupo da fila só de docs/ pula: contrato de produção e migrações não leem docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.code != 'false') }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:

@@ -47,6 +47,7 @@ jobs:
       pull-requests: read
     outputs:
       surfaces: ${{ steps.scope.outputs.surfaces }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -126,7 +127,9 @@ jobs:
         id: matrix
         env:
           CI_HEAVY: ${{ github.event_name != 'pull_request' }}
-          CI_SURFACES: ${{ github.event_name == 'pull_request' && needs.scope.outputs.surfaces || 'all' }}
+          # Grupo da fila só de docs/: só o `operator-kit` (lê docs/) roda inteiro; os apps saem
+          # com `skip` (verde, mesmo nome) (DEV-2026-182, docs/reference/ci-escopo.md).
+          CI_SURFACES: ${{ (github.event_name == 'pull_request' || needs.scope.outputs.docs_only == 'true') && needs.scope.outputs.surfaces || 'all' }}
         run: |
           echo "quality=$(node scripts/surface_contract.mjs matrix quality)" >> "$GITHUB_OUTPUT"
           echo "pwa=$(node scripts/surface_contract.mjs matrix pwa)" >> "$GITHUB_OUTPUT"
@@ -204,9 +207,10 @@ jobs:
   # é a única exceção, e cada entrada tem prazo e motivo.
   supply-chain:
     name: Supply chain — ${{ matrix.id }}
-    needs: surface-contract
+    needs: [scope, surface-contract]
     # Só na fila; quem barra é o agregador "Supply chain" (obrigatório), no fim do arquivo.
-    if: github.event_name != 'pull_request'
+    # Grupo só de docs/ pula: o audit lê lockfile, não docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
 
@@ -266,7 +270,7 @@ jobs:
       - name: Fora do escopo deste PR
         if: matrix.skip
         working-directory: .
-        run: echo "${{ matrix.id }} não mudou neste PR; a suíte inteira roda na fila (merge_group)." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "${{ matrix.id }} não mudou neste PR (a suíte inteira roda na fila) ou o grupo da fila é só de docs/ e este app não lê docs/." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout
         if: ${{ !matrix.skip }}
@@ -472,9 +476,10 @@ jobs:
 
   pwa-quality:
     name: PWA — ${{ matrix.id }}
-    needs: surface-contract
+    needs: [scope, surface-contract]
     # Só na fila; quem barra é o agregador "PWA" (obrigatório), no fim do arquivo.
-    if: github.event_name != 'pull_request'
+    # Grupo só de docs/ pula: o build e o PWA não leem docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
 
@@ -565,7 +570,7 @@ jobs:
   # inteira verde, e app novo com PWA entra sozinho pelo contrato.
   pwa-gate:
     name: PWA
-    needs: [surface-contract, pwa-quality]
+    needs: [scope, surface-contract, pwa-quality]
     if: ${{ !cancelled() }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -574,10 +579,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           RESULT: ${{ needs.pwa-quality.result }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
         run: |
           echo "PWA — matriz: $RESULT ($EVENT)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$EVENT" = "pull_request" ] && [ "$RESULT" = "skipped" ]; then
             echo "PWA só roda na fila (docs/reference/ci-escopo.md)."
+            exit 0
+          fi
+          if [ "$DOCS_ONLY" = "true" ] && [ "$RESULT" = "skipped" ]; then
+            echo "Grupo da fila só de docs/: PWA pulado (docs/reference/ci-escopo.md)."
             exit 0
           fi
           if [ "$RESULT" != "success" ]; then
@@ -590,7 +600,7 @@ jobs:
   # Vulnerabilidade aceita entra por escrito em surfaces/npm-audit-allowlist.json.
   supply-chain-gate:
     name: Supply chain
-    needs: [surface-contract, supply-chain]
+    needs: [scope, surface-contract, supply-chain]
     if: ${{ !cancelled() }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -599,10 +609,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           RESULT: ${{ needs.supply-chain.result }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
         run: |
           echo "Supply chain — matriz: $RESULT ($EVENT)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$EVENT" = "pull_request" ] && [ "$RESULT" = "skipped" ]; then
             echo "Supply chain só roda na fila (docs/reference/ci-escopo.md)."
+            exit 0
+          fi
+          if [ "$DOCS_ONLY" = "true" ] && [ "$RESULT" = "skipped" ]; then
+            echo "Grupo da fila só de docs/: supply chain pulado (docs/reference/ci-escopo.md)."
             exit 0
           fi
           if [ "$RESULT" != "success" ]; then

@@ -217,7 +217,8 @@ function scoped(entry) {
     security: false,
   };
   const out = heavy ? { ...entry, skip: false } : light;
-  if (wanted && !wanted.has(entry.dir)) return { ...out, skip: true, component: false };
+  // Pulado: sem fase nenhuma (nem as pesadas), pois o job nem faz checkout nem `npm ci`.
+  if (wanted && !wanted.has(entry.dir)) return { ...light, skip: true, component: false };
   return out;
 }
 

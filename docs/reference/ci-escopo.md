@@ -38,6 +38,18 @@ importa, a fila, e tira do PR o que ele repetia.
    arquivo de infraestrutura ou pasta que a tabela não conhece ligam todo o leve. Um
    job de escopo que falha também não pula nada: só um `false` explícito pula.
 
+5. **Na fila, grupo só de `docs/` pula os portões pesados que não leem `docs/`** (decisão do
+   dono, 04/12/2026, "Pode pular, ok"; medido: grupo de 14 min para ~2 min). O escopo calcula os
+   arquivos do grupo inteiro (diff de `base_sha` a `head_sha`); só `docs/` (não qualquer `*.md`)
+   conta, e lista vazia, erro ao calcular ou um arquivo fora de `docs/` roda tudo. Pulam, com o
+   mesmo nome de contexto: Production Contract, CodeQL, PWA, Supply chain, os apps de
+   `surfaces/` exceto o `operator-kit`, Browser QA, Admin CSP, Docker deploy image, PostgreSQL +
+   Redis runtime stress, as suítes `test-cores` e `test-counter-agent` e o Coverage Gate (nenhum
+   código mudou). Rodam só o que lê `docs/`: `test-storefront` e os shards de shop e backstage
+   executam apenas os testes de `python3 scripts/local_ci.py readers <app>` (os que citam `docs/`
+   ou percorrem o repositório), num shard por app. Não pulam: `operator-kit`, Admin/Unfold,
+   Storefront E2E (o SSR read contract roda teste de `docs/reports/`) e os portões leves.
+
 ## Quem decide o escopo
 
 Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local

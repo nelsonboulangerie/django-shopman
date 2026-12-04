@@ -11,6 +11,9 @@ outputs:
   heavy:
     description: true fora do pull_request; liga as suítes pesadas
     value: ${{ steps.scope.outputs.heavy }}
+  docs_only:
+    description: true só no merge_group cujo grupo inteiro mexe apenas em docs/ (pula os portões pesados que não leem docs/)
+    value: ${{ steps.scope.outputs.docs_only }}
   code:
     description: algum arquivo que não é documentação
     value: ${{ steps.scope.outputs.code }}
@@ -36,10 +39,25 @@ runs:
             - '**'
         list-files: json
 
+    # Na fila, o grupo inteiro: diff de base_sha até head_sha (todos os PRs do
+    # grupo). `--no-renames` lista origem e destino (mover arquivo de fora para
+    # docs/ não pode parecer só docs). Erro ao calcular = lista vazia = roda tudo.
+    - name: Arquivos do grupo
+      id: group
+      if: github.event_name == 'merge_group'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+      run: |
+        files=$(git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA" \
+          && git -c core.quotepath=off diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA") || files=""
+        echo "changed_files=$(printf '%s' "$files" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().splitlines()))')" >> "$GITHUB_OUTPUT"
+
     - name: Classificar
       id: scope
       shell: bash
       env:
         CI_EVENT: ${{ github.event_name }}
-        CI_FILES: ${{ steps.files.outputs.changed_files }}
+        CI_FILES: ${{ steps.files.outputs.changed_files || steps.group.outputs.changed_files }}
       run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
