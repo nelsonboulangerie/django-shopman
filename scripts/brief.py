@@ -37,7 +37,7 @@ def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
         return REPARO
     if not pares:  # frente sem aceite (remoção): nada a escrever nem a entregar
         return "Não toque no aceite."
-    if tarefa.get("papel") == "execucao":
+    if tarefa.get("papel") != "aceite":  # qualquer papel que não escreve o aceite só o entrega (T5)
         a_entregar = [(caminho_pendente(f), f) for f in aceites_da_tarefa(frente, tarefa["n"])
                       if (root / caminho_pendente(f)).is_file() and not (root / f).is_file()]  # final no main: já entregue
         if not a_entregar:

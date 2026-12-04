@@ -177,4 +177,8 @@ def test_frente_fechada_tem_o_aceite_final_e_nenhum_pendente_sobrando(tmp_path: 
     (root / "t/pendente_test_a.py").write_text("x\n")
     assert guard.checar_entrega(frentes, root) == [
         "T5: frente DEV-2026-170 FECHADA com o pendente t/pendente_test_a.py sobrando"]
+    (root / "t/pendente_test_a.py").unlink()
+    (root / "t/pendente_test_a.py").symlink_to("nada")  # symlink quebrado também é pendente rastreado
+    assert guard.checar_entrega(frentes, root) == [
+        "T5: frente DEV-2026-170 FECHADA com o pendente t/pendente_test_a.py sobrando"]
     assert "pendente_test_a.py sobrando" in " ".join(guard.checar(root))  # o gate de frentes cobra

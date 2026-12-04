@@ -51,7 +51,8 @@ def test_brief_sai_inteiro_e_na_ordem(root: Path):
     texto = brief.montar("DEV-2026-170", 2, root)
     marcas = ["Cliente aplica o cupom.", "Teste verde.", "Nota dois.\nSegunda linha.", "- a/b.py",
               "- a/test_*.py", "400", "- tests/journeys/j12.spec.ts", "- tests/j13.spec.ts",
-              "Você implementa só esta tarefa.", "Conjunto mínimo do Nuxt UI"]
+              "Você implementa só esta tarefa.", "`BLOQUEADO: <motivo", "`ACHADO: ...`", "`make check-fast`",
+              "Conjunto mínimo do Nuxt UI"]
     posicoes = [texto.index(m) for m in marcas]
     assert posicoes == sorted(posicoes)
     assert "Nota um." not in texto and "Nota três." not in texto and "Nada." not in texto
@@ -96,6 +97,11 @@ def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
     assert "Escreva o teste em `tests/pendente_j13.spec.ts`, sem marca." in aceite  # o j12 já é final no main
     (root / "tests/journeys/j12.spec.ts").unlink()
     assert "`tests/journeys/pendente_j12.spec.ts`, `tests/pendente_j13.spec.ts`, sem marca" in brief.montar("DEV-2026-170", 1, root)
+    revisao = {**t2, "papel": "revisao", "pode_tocar": ["tests/journeys/pendente_j12.spec.ts"]}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(
+        f"---\n{json.dumps({**HEAD, 'tarefas': [HEAD['tarefas'][0], revisao]})}\n---\n{CORPO}", encoding="utf-8")
+    assert "Escreva o teste" not in brief.montar("DEV-2026-170", 2, root)  # só a tarefa de aceite escreve o pendente
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     assert "pytest" not in aceite.split("## Regras")[1]  # só aceite em Python tem o comando explícito do pytest
     reparo = {**HEAD, "tipo": "reparo", "aceite": ["./a/test_x.py"]}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(reparo)}\n---\n{CORPO}", encoding="utf-8")

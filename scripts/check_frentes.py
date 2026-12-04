@@ -212,7 +212,7 @@ def checar_entrega(frentes: list[Frente], root: Path = ROOT) -> list[str]:
         for final in frente.aceite if frente.estado == "FECHADA" else ():
             if not (root / final).is_file():
                 erros.append(f"T5: frente {frente.id} FECHADA sem o aceite final {final}")
-            if (root / caminho_pendente(final)).exists():
+            if (root / caminho_pendente(final)).exists() or (root / caminho_pendente(final)).is_symlink():
                 erros.append(f"T5: frente {frente.id} FECHADA com o pendente {caminho_pendente(final)} sobrando")
     return erros
 
