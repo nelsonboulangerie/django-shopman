@@ -195,9 +195,11 @@ def lei_da_spec(spec: str | None, corpo: str, copia: Path) -> str:
         achou = re.search(r"^## Constituição[ \t]*\n(.*?)(?=^## |\Z)", spec, re.MULTILINE | re.DOTALL)
         return f"\n{achou.group(1).strip()}\n" if achou else ""
     par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])
-    ficha = ROOT / FRENTES_DIR / f"{par[0].id}.md" if par else None
-    if ficha is None or not ficha.exists():
-        return ""
+    if par is None:
+        return ""  # sem ficha determinada (PR de implantação): a spec não cita lei
+    ficha = ROOT / FRENTES_DIR / f"{par[0].id}.md"
+    if not ficha.exists():
+        raise Indisponivel(f"{par[0].id}: a ficha não está no main; a lei do revisor vem do main")
     try:
         return brief.constituicao(cabecalho(ficha.read_text(encoding="utf-8")).get("constituicao"), ROOT)
     except (ValueError, brief.BriefError) as exc:

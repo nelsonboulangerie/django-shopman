@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -809,3 +810,16 @@ def test_a_configuracao_e_a_ordem_com_os_modelos_medidos():
     config = revisor.configuracao()
     assert set(config) == {"ordem", "modelos"} and config["ordem"] == ["deepseek", "codex", "opus"]
     assert set(config["modelos"]) == set(revisor.REVISORES)
+
+
+def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, monkeypatch):
+    """Achado do revisor (#4084): a ficha existe na cópia do PR mas não no `main` (ROOT): a ordem não pode
+    seguir sem a seção Constituição; o revisor fica indisponível (saída 2)."""
+    copia, vazio = tmp_path / "copia", tmp_path / "main"
+    (copia / "docs/frentes").mkdir(parents=True)
+    vazio.mkdir()
+    shutil.copytree(revisor.ROOT / "docs/coordination", copia / "docs/coordination")  # o ledger que a ficha exige
+    shutil.copy(revisor.ROOT / "docs/frentes/DEV-2026-172.md", copia / "docs/frentes")
+    monkeypatch.setattr(revisor, "ROOT", vazio)
+    with pytest.raises(revisor.Indisponivel):
+        revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
