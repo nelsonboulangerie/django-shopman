@@ -179,7 +179,10 @@ formato, confere `arvore` contra o HEAD do PR, publica o JSON como comentário e
 status `revisor` no commit.
 
 Duas reprovações na mesma tarefa: não vai uma terceira vez igual. Ou a spec está errada (o
-Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau).
+Chefe corrige e conta em M8) ou o modelo é pouco (sobe um degrau). Segundo achado com a mesma
+raiz de um anterior não volta ao executor: volta ao desenho, porque é o desenho que mente (casos
+de 03/12: a T9 adivinhando o commit pelo texto do comando, #3972; a limpeza usando log antigo
+como prova de que alguém leu a lista, #3987).
 
 ### 3.6 Estado do Chefe: `docs/coordination/CHEFE.md`
 
