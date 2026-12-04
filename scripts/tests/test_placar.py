@@ -143,6 +143,8 @@ CORPOS = {
     101: ("Origem do defeito: #50\n", CRIADO), 102: ("Origem do defeito: #51\n", CRIADO), 103: ("Origem do defeito: #52\n", CRIADO),
     104: ("Origem do defeito: anterior ao esquema\n", CRIADO), 105: ("Origem do defeito: Externo\n", CRIADO),
     106: ("sem a linha\n<!-- Origem do defeito: #50 -->\n", CRIADO),
+    111: ("Origem do defeito: externo\nOrigem do defeito: #50\n", CRIADO), 112: ("Origem do defeito: talvez\n", CRIADO),
+    113: ("Compromisso: DEV-2026-171\nTarefa: 1\nOrigem do defeito: externo\n", CRIADO),
     107: ("sem linha, mas antiga\n", "2026-12-04T10:00:00Z"),
     109: ("Compromisso: DEV-2026-170\nTarefa: 2\nOrigem do defeito: externo\n", CRIADO),
 }
@@ -169,6 +171,10 @@ def semana(repo):
     for n in range(101, 110):  # 108 é feat e 109 é test (reparo); o resto é fix
         _pr(repo, n, {108: "feat: x", 109: "test: x"}.get(n, "fix: x"), "2026-12-02")
     _pr(repo, 110, "fix(j): semana passada", "2026-11-25")
+    for n in (111, 112, 113):
+        _pr(repo, n, "fix: x", "2026-12-02")
+    _escreve(repo, "docs/frentes/DEV-2026-171.md", "lixo\n")
+    _commit_tudo(repo, "docs/frentes")
     return repo
 
 
@@ -176,8 +182,15 @@ def test_m2_cobre_todos_os_baldes(semana):
     assert p.m2(semana, "main", DIA, gh=_gh)["valor"] == {
         "por_revisor": {"codex": [101], "deepseek": [102]},
         "sem_veredito": [103], "anterior_ao_esquema": [104], "externo": [105, 109],
-        "sem_linha": [106], "antes_da_t6": [107],
+        "sem_linha": [106, 111, 112], "antes_da_t6": [107],
+        "sem_dado": {"113": "cita a frente DEV-2026-171, que não carrega"},
     }
+
+
+def test_tela_do_placar_mostra_o_m2(semana):
+    texto = p.tela(p.montar(semana, "main", DIA, semana / "memoria", gh=_gh))
+    assert "codex 1" in texto and "deepseek 1" in texto and "sem_linha 3" in texto and "sem_dado 1" in texto
+    assert "M2 Defeito escapado: sem dado (sem --gh)" in p.tela(p.montar(semana, "main", DIA, semana / "memoria"))
 
 
 def test_m2_sem_gh_ou_com_o_gh_falhando_e_sem_dado(semana):
@@ -189,7 +202,7 @@ def test_m2_sem_gh_ou_com_o_gh_falhando_e_sem_dado(semana):
 
 def test_m1_nao_muda_com_a_regex_importada(semana):
     r = p.m1(semana, "main", DIA)
-    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (7, 1, 8)
+    assert (r["semana"]["fix"], r["semana"]["feat"], r["janela_30_dias"]["fix"]) == (10, 1, 11)
 
 
 def test_m2_bom_ja_gravado_nao_e_sobrescrito_por_sem_dado(semana, tmp_path):

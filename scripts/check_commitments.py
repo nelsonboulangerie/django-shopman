@@ -108,10 +108,10 @@ FRENTES_GATE_START = dt.date(2026, 12, 4)
 # que removerá esta isenção.
 IMPLANTACAO = "DEV-2026-165"
 # T6 (passo I6): PR de correção nomeia a origem do defeito. Isentos: só o Dependabot e o PR criado
-# antes desta data (o Chefe a ajusta para o dia seguinte ao merge do I6); nem `isencao()` nem `IMPLANTACAO`.
+# antes desta data (fixa: PR criado entre ela e o merge do I6 também se cobra); nem `isencao()` nem `IMPLANTACAO`.
 T6_GATE_START = dt.date(2026, 12, 5)
 FIX_TITLE_RE = re.compile(r"^\s*fix(\([^)]*\))?!?\s*:", re.IGNORECASE)  # o M1 do placar importa esta
-ORIGEM_RE = re.compile(r"^[ \t]*Origem do defeito:(?P<value>.*)$", re.MULTILINE | re.IGNORECASE)
+ORIGEM_RE = re.compile(r"^Origem do defeito:(?P<value>.*)$", re.MULTILINE)  # rótulo exato, na coluna 0
 ORIGEM_VALOR_RE = re.compile(r"#(?P<n>\d+)|anterior ao esquema|externo", re.IGNORECASE)
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 CODIGO_DE_AGENTE = (".claude/agents/", ".claude/skills/", ".claude/settings.json")
@@ -547,6 +547,7 @@ def check_pr_body(
     entrega: dict[str, Entrega] | None = None,
     title: str | None = None,
     number: int | None = None,
+    erros_frentes: list[str] | None = None,
     verificar_origem: Callable[[int], str | None] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
@@ -574,9 +575,13 @@ def check_pr_body(
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
     errors += check_origem(body, title=title, number=number, created=created, author=author,
-                           frentes=frentes, verificar=verificar_origem)
+                           frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
     errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega)
     return errors
+
+
+def refs_citadas(body: str) -> set[str]:
+    return {r for m in COMMITMENT_LINE_RE.finditer(body) for r in REF_RE.findall(m.group("value"))}
 
 
 def eh_correcao(title: str | None, body: str, frentes: list[Frente] | None) -> bool:
@@ -586,7 +591,7 @@ def eh_correcao(title: str | None, body: str, frentes: list[Frente] | None) -> b
     tarefa = TASK_LINE_RE.search(body)
     if not tarefa or not frentes:
         return False
-    refs = {r for m in COMMITMENT_LINE_RE.finditer(body) for r in REF_RE.findall(m.group("value"))}
+    refs = refs_citadas(body)
     return any(f.id in refs and f.tipo == "reparo" and any(
         t.get("n") == int(tarefa.group("n")) and t.get("papel") == "execucao" for t in f.tarefas) for f in frentes)
 
@@ -594,7 +599,7 @@ def eh_correcao(title: str | None, body: str, frentes: list[Frente] | None) -> b
 def origem_mergeada(n: int, run=subprocess.run) -> str | None:
     """Por que `#N` não serve de origem (não é PR, não mergeou, `gh` falhou), ou ``None``."""
     try:
-        done = run(["gh", "pr", "view", str(n), "--json", "state,mergedAt"], capture_output=True, text=True)
+        done = run(["gh", "pr", "view", str(n), "--json", "state,mergedAt,baseRefName"], capture_output=True, text=True)
         if done.returncode != 0:
             raise OSError((done.stderr or "").strip())
         info = json.loads(done.stdout)
@@ -602,8 +607,8 @@ def origem_mergeada(n: int, run=subprocess.run) -> str | None:
         if re.search(r"resolve to a pullrequest|no pull requests", str(exc), re.IGNORECASE):
             return f"#{n} não é um PR; a origem do defeito é o PR que o criou"
         return f"não deu para consultar #{n} no gh: {str(exc)[:160]}"
-    if info.get("state") != "MERGED" or not info.get("mergedAt"):
-        return f"#{n} não foi mergeado; a origem do defeito é um PR que entrou"
+    if info.get("state") != "MERGED" or not info.get("mergedAt") or info.get("baseRefName") != "main":
+        return f"#{n} não é um PR mergeado no main; a origem do defeito é um PR que entrou"
     return None
 
 
@@ -615,11 +620,14 @@ def valor_de_origem(body: str) -> tuple[list[str], re.Match[str] | None]:
 
 def check_origem(body: str, *, title: str | None = None, number: int | None = None,
                  created: dt.date | None = None, author: str = "",
-                 frentes: list[Frente] | None = None,
+                 frentes: list[Frente] | None = None, erros_frentes: list[str] | None = None,
                  verificar: Callable[[int], str | None] | None = None) -> list[str]:
     """T6: o PR de correção tem UMA linha `Origem do defeito: #N | anterior ao esquema | externo`."""
     if author in BOT_LOGINS or (created is not None and created < T6_GATE_START):
         return []
+    refs = refs_citadas(body)
+    if ruins := [e for e in erros_frentes or [] if any(r in e for r in refs)]:
+        return [f"T6: frente citada não carrega: {ruins[0]}"]
     if not eh_correcao(title, body, frentes):
         return []
     linhas, valor = valor_de_origem(body)
@@ -646,10 +654,10 @@ def t6_do_pr(root: Path, pr: int, run=subprocess.run) -> list[str]:
         created = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
     except (OSError, ValueError, KeyError) as exc:
         return [f"T6: não deu para ler o PR #{pr} ({exc})"]
-    frentes, _ = carregar_frentes(root)
+    frentes, erros = carregar_frentes(root)
     return check_origem(info.get("body") or "", title=info.get("title"), number=pr, created=created,
                         author=(info.get("author") or {}).get("login", ""), frentes=frentes,
-                        verificar=partial(origem_mergeada, run=run))
+                        erros_frentes=erros, verificar=partial(origem_mergeada, run=run))
 
 
 def isencao(files: list[str] | None, author: str = "", created: dt.date | None = None) -> str | None:
@@ -1284,7 +1292,7 @@ def main(argv: list[str] | None = None) -> int:
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
         entrega: dict[str, Entrega] | None = None
-        frentes, _ = carregar_frentes(root)  # a T6 lê o reparo; sempre que há corpo
+        frentes, erros_frentes = carregar_frentes(root)  # a T6 lê o reparo; sempre que há corpo
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
@@ -1305,6 +1313,7 @@ def main(argv: list[str] | None = None) -> int:
             known_issues=known_issues,
             files=files,
             frentes=frentes,
+            erros_frentes=erros_frentes,
             added=added,
             entrega=entrega,
             title=title,

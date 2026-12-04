@@ -898,6 +898,19 @@ def test_t6_valor_invalido_reprova(valor):
     assert len(_t6(f"{NENHUM}{ORIGEM} {valor}\n")) == 1
 
 
+@pytest.mark.parametrize("linha", [f" {ORIGEM} externo", f"- {ORIGEM} externo", "origem do defeito: externo",
+                                   f"{ORIGEM.upper()} externo"])
+def test_t6_rotulo_so_vale_exato_e_na_coluna_zero(linha):
+    assert len(_t6(f"{NENHUM}{linha}\n")) == 1  # conta como sem linha
+    assert _t6(f"{NENHUM}{ORIGEM}\texterno \t\n") == []
+
+
+def test_t6_frente_citada_que_nao_carrega_reprova_com_o_motivo():
+    erro = _t6(f"{REPARO}{ORIGEM} externo\n", erros_frentes=["docs/frentes/DEV-2026-170.md: JSON ilegível"])
+    assert len(erro) == 1 and "não carrega" in erro[0] and "ilegível" in erro[0]
+    assert _t6(f"{NENHUM}{ORIGEM} externo\n", erros_frentes=["docs/frentes/DEV-2026-999.md: x"]) == []
+
+
 def test_t6_duas_linhas_ou_linha_so_em_comentario_reprovam():
     assert len(_t6(f"{NENHUM}{ORIGEM} externo\n{ORIGEM} #4001\n")) == len(_t6(f"{NENHUM}<!-- {ORIGEM} externo -->\n")) == 1
     assert _t6(f"{NENHUM}<!-- exemplo\n{ORIGEM} #1\n-->\n{ORIGEM} externo\n") == []
@@ -940,9 +953,10 @@ class _Run:
 def test_t6_com_gh_mergeado_passa_e_o_resto_reprova():
     def com(run):
         return _t6(f"{NENHUM}{ORIGEM} #4001\n", verificar_origem=lambda n: guard.origem_mergeada(n, run=run))
-    ok = _Run('{"state": "MERGED", "mergedAt": "2026-12-01T10:00:00Z"}')
+    ok = _Run('{"state": "MERGED", "mergedAt": "2026-12-01T10:00:00Z", "baseRefName": "main"}')
     assert com(ok) == [] and ok.cmds[0][:4] == ["gh", "pr", "view", "4001"]
-    assert "não foi mergeado" in com(_Run('{"state": "OPEN", "mergedAt": null}'))[0]
+    assert "não é um PR mergeado" in com(_Run('{"state": "OPEN", "mergedAt": null}'))[0]
+    assert len(com(_Run('{"state": "MERGED", "mergedAt": "2026-12-01", "baseRefName": "x"}'))) == 1
     assert "não é um PR" in com(_Run(stderr="Could not resolve to a PullRequest", code=1))[0]
     for run in (_Run(stderr="HTTP 502", code=1), _Run(boom=True), _Run("lixo")):
         assert len(com(run)) == 1

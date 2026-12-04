@@ -15,7 +15,7 @@ Medidas deste passo (M3, M6 e M8 entram nos passos I7 e seguintes da spec):
 - M2 Defeito escapado (`--gh`): PRs de correção mergeados na semana (o predicado da T6, `eh_correcao`)
   por balde da `Origem do defeito:`, cada um com os números de PR: `por_revisor` (o `#N` tem status
   `revisor` = success no head; o revisor sai da descrição), `sem_veredito`, `anterior_ao_esquema`,
-  `externo`, `sem_linha`, `antes_da_t6`. Sem `--gh` ou com o `gh` falhando = "sem dado", que nunca
+  `externo`, `sem_linha`, `antes_da_t6`, `sem_dado` (PR -> motivo: frente citada que não carrega). Sem `--gh` ou com o `gh` falhando = "sem dado", que nunca
   sobrescreve o M2 já gravado da mesma semana.
 - M4 Frentes fechadas e M5 abertas agora: lê `docs/frentes/DEV-AAAA-NNN.md` no ref (cabeçalho JSON entre linhas
   `---`, campos `tipo` e `estado`). Diretório ausente = "sem dado". M5 conta `ABERTA` por tipo contra
@@ -41,7 +41,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_commitments import FIX_TITLE_RE, T6_GATE_START, Frente, eh_correcao, valor_de_origem  # noqa: E402
+from check_commitments import (  # noqa: E402
+    FIX_TITLE_RE,
+    T6_GATE_START,
+    Frente,
+    eh_correcao,
+    refs_citadas,
+    valor_de_origem,
+)
 
 SEM_DADO = "sem dado"
 LIMITES = {"frente": 2, "reparo": 3, "remocao": 2}
@@ -132,11 +139,12 @@ def gh_cli(repo: Path):
     return gh
 
 
-def frentes_do_ref(repo: Path, ref: str) -> list[Frente]:
+def frentes_do_ref(repo: Path, ref: str) -> tuple[list[Frente], set[str]]:
+    """As frentes legíveis do ref e os ids das que não carregam."""
     nomes = git(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/frentes/").decode().splitlines()
-    cabs = [cabecalho(git(repo, "show", f"{ref}:{n}").decode(errors="replace")) for n in nomes if FRENTE_RE.fullmatch(n)]
-    return [Frente(str(c.get("id")), str(c.get("tipo")), str(c.get("estado")), tuple(c.get("tarefas") or ()))
-            for c in cabs if c]
+    cabs = {n: cabecalho(git(repo, "show", f"{ref}:{n}").decode(errors="replace")) for n in nomes if FRENTE_RE.fullmatch(n)}
+    return ([Frente(str(c.get("id")), str(c.get("tipo")), str(c.get("estado")), tuple(c.get("tarefas") or ()))
+             for c in cabs.values() if c], {Path(n).stem for n, c in cabs.items() if not c})
 
 
 def _json(gh, *args: str) -> dict:
@@ -162,15 +170,18 @@ def m2(repo: Path, ref: str, dia: dt.date, gh=None) -> dict:
         return {"definicao": definicao, "valor": SEM_DADO, "motivo": "sem --gh"}
     segunda = dia - dt.timedelta(days=dia.weekday())
     semana = [(n, titulo) for d, n, titulo in titulos_de_pr(repo, ref) if segunda <= d < segunda + dt.timedelta(days=7)]
-    frentes = frentes_do_ref(repo, ref)
+    frentes, ilegiveis = frentes_do_ref(repo, ref)
     baldes: dict = {"por_revisor": {}, "sem_veredito": [], "anterior_ao_esquema": [], "externo": [],
-                    "sem_linha": [], "antes_da_t6": []}
+                    "sem_linha": [], "antes_da_t6": [], "sem_dado": {}}
     try:
         for n, titulo in sorted(semana):
             if not (FIX_TITLE_RE.match(titulo) or any(f.tipo == "reparo" for f in frentes)):
                 continue
             info = _json(gh, "pr", "view", str(n), "--json", "body,createdAt")
             corpo = info.get("body") or ""
+            if quebrada := refs_citadas(corpo) & ilegiveis:
+                baldes["sem_dado"][str(n)] = f"cita a frente {min(quebrada)}, que não carrega"
+                continue
             if not eh_correcao(titulo, corpo, frentes):
                 continue
             if dt.date.fromisoformat(str(info.get("createdAt"))[:10]) < T6_GATE_START:
