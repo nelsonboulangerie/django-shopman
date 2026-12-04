@@ -36,8 +36,16 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
-from check_commitments import COMMITMENT_LINE_RE, IMPLANTACAO, REF_RE, TASK_LINE_RE, isencao  # noqa: E402
-from check_frentes import cabecalho  # noqa: E402
+from check_commitments import (  # noqa: E402
+    COMMITMENT_LINE_RE,
+    IMPLANTACAO,
+    REF_RE,
+    TASK_LINE_RE,
+    isencao,
+    matches_scope,
+    tarefa_do_pr,
+)
+from check_frentes import FRENTES_DIR, caminho_pendente, carregar_frentes  # noqa: E402
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -61,6 +69,8 @@ GRAVA = {".dsh": r"((sessions|storages|logs|cache)(/|$)|profiles/headless/cordis
 HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",  # histórico e credencial que não usa aqui (a chave vem no env)
              ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
+LIMITE_PENDENTE = 600  # por rodada de pytest do aceite pendente
+SISTEMA = ("/bin", "/usr", "/System", "/dev", "/private/etc/apache2", "/private/var/db/timezone")  # medido em 04/12/2026
 LINHAS_DO_ERRO = 12  # do fim do stderr: o motivo de um CLI que cai vem depois dos avisos
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
@@ -159,15 +169,29 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
         if not passo:
             raise ValueError(f"PR de {IMPLANTACAO} sem o passo (I<n>) no título: passe --spec")
         return spec_implantacao((copia / SPEC).read_text(encoding="utf-8"), passo.group(1)), None
-    tarefa = TASK_LINE_RE.search(corpo)
-    for ref in refs:
-        arquivo = copia / "docs" / "frentes" / f"{ref}.md"
-        if arquivo.exists():
-            texto = arquivo.read_text(encoding="utf-8")
-            n = int(tarefa.group("n")) if tarefa else None
-            modelo = next((t.get("modelo") for t in cabecalho(texto).get("tarefas", []) if t.get("n") == n), None)
-            return f"# Tarefa {n} da frente {ref}\n\n{texto}", modelo
-    raise ValueError("o corpo do PR não cita uma frente de docs/frentes/ em 'Compromisso:': passe --spec")
+    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])  # a regra da T2: uma só
+    if par is None:
+        raise ValueError("o corpo do PR não cita frente aberta de docs/frentes/ com a 'Tarefa:': passe --spec")
+    frente, tarefa = par
+    texto = (copia / FRENTES_DIR / f"{frente.id}.md").read_text(encoding="utf-8")
+    return f"# Tarefa {tarefa['n']} da frente {frente.id}\n\n{texto}", tarefa.get("modelo")
+
+
+def pendentes_do_pr(copia: Path, corpo: str) -> list[str] | None:
+    """Os pendentes que casam o `pode_tocar` da tarefa de aceite do PR; None se o PR não é de aceite."""
+    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])
+    compromisso = COMMITMENT_LINE_RE.search(corpo)
+    citadas = [r for r in REF_RE.findall(compromisso.group("value") if compromisso else "")
+               if (copia / FRENTES_DIR / f"{r}.md").exists()]
+    if par is None and (citadas or TASK_LINE_RE.search(corpo)):  # cita frente ou tarefa: tem de se determinar
+        raise Indisponivel(f"o PR cita {', '.join(citadas) or 'uma Tarefa:'}, mas a frente e a tarefa não se determinam")
+    if par is None or par[1].get("papel") != "aceite":
+        return None
+    frente, tarefa = par
+    pendentes = [caminho_pendente(f) for f in frente.aceite if matches_scope(caminho_pendente(f), tarefa["pode_tocar"])]
+    if not pendentes:
+        raise Indisponivel(f"tarefa de aceite {tarefa['n']} de {frente.id} sem pendente no pode_tocar")
+    return pendentes
 
 
 def ordem_do_revisor(root: Path = ROOT) -> str:
@@ -225,29 +249,48 @@ def checkouts(root: Path = ROOT) -> list[Path]:  # o principal primeiro, depois 
     return [Path(linha[9:]).resolve() for linha in saida.splitlines() if linha.startswith("worktree ")] or [root.resolve()]
 
 
-def perfil_sandbox(copia: Path, estado: str, root: Path = ROOT) -> str:
+def perfil_sandbox(copia: Path, estado: str | None, root: Path = ROOT) -> str:
     """Perfil do `sandbox-exec` (§8). Na SBPL vale a última regra que casa: cada liberação vem
-    depois da negação que ela fura; o cache do usuário é gravável porque a rede do macOS grava nele."""
+    depois da negação que ela fura; o cache do usuário é gravável porque a rede do macOS grava nele.
+    Sem `estado`, o do pytest do aceite pendente (código do PR): sem rede e sem ler nada da casa."""
     casa, pastas = Path.home().resolve(), checkouts(root)
     cache = run(["getconf", "DARWIN_USER_CACHE_DIR"]).stdout.strip()
     negar = [f"(subpath {_sbpl(p)})" for p in pastas]
-    negar += [f"(subpath {_sbpl(casa / p)})" for p in (*SEGREDOS_DE_CASA, *ESTADOS) if p != estado]
-    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", *([Path(cache).resolve()] if cache else []))]
+    negar += [f"(subpath {_sbpl(casa / p)})" for p in (*SEGREDOS_DE_CASA, *ESTADOS) if p != estado] if estado else [
+        f"(subpath {_sbpl(casa)})"]
+    gravar = [f"(subpath {_sbpl(p)})" for p in ("/dev", *([Path(cache).resolve()] if cache and estado else []))]
     prefixo = re.sub(r"([][.(){}*+?|^$])", r"\\\1", f"{casa}/{estado}/")
-    gravar.append(f'(regex #"^{prefixo}{GRAVA[estado]}")')
+    gravar += [f'(regex #"^{prefixo}{GRAVA[estado]}")'] if estado else []
+    acima = [p for p in pastas[0].parents if p.is_relative_to(casa)] if not estado else []  # o caminho até a .venv
     return "\n".join([
-        "(version 1)", "(allow default)",
+        "(version 1)", "(allow default)", *([] if estado else ["(deny network*)"]),
         "(deny file-read* " + " ".join(negar) + f" (prefix {_sbpl(casa / '.shopman')}))",
         "(deny file-write*)",
         "(allow file-write* " + " ".join(gravar) + ")",
         f"(allow file-read* (subpath {_sbpl(pastas[0] / '.venv')}))",
-        f"(allow file-read-metadata (literal {_sbpl(pastas[0])}))",  # o realpath do python da .venv
+        *(f"(allow file-read-metadata (literal {_sbpl(p)}))" for p in (pastas[0], *acima)),  # o realpath do python da .venv
         r'(deny file-read* (regex #"/\.env[^/]*(/|$)"))',  # depois da .venv: nem lá um `.env` se lê
-        f'(deny file-read* file-write* (regex #"^{prefixo}{HISTORICO[estado]}"))',  # o `dsh` lista e grava só a desta cópia:
+        *([f'(deny file-read* file-write* (regex #"^{prefixo}{HISTORICO[estado]}"))'] if estado else []),  # o `dsh` lista e grava só a desta cópia:
         *([f"(allow file-read* (require-all (subpath {_sbpl(casa / '.dsh/sessions')}) (vnode-type DIRECTORY)))", "(allow file-read* file-write* (subpath "
            + _sbpl(casa / ".dsh/sessions" / ("-" + str(copia.resolve()).replace("/", "-") + "--")) + "))"] if estado == ".dsh" else []),
         f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
+        *([] if estado else [  # o pendente lê dado só na cópia, na .venv e no Python; `file-read-data` vence `file-read*`
+            '(deny file-read-data (subpath "/"))', *(f"(allow file-read-data (literal {_sbpl(p)}))" for p in copia.resolve().parents),
+            "(allow file-read-data " + " ".join([*(f"(subpath {_sbpl(p)})" for p in (*SISTEMA, pastas[0] / ".venv")),
+                                                 *leitura_do_python(pastas[0] / ".venv/bin/python")]) + ")",
+            r'(deny file-read-data (regex #"/\.env[^/]*(/|$)"))', f"(allow file-read-data (subpath {_sbpl(copia.resolve())}))"]),
     ]) + "\n"
+
+
+def leitura_do_python(python: Path) -> list[str]:
+    """Fora do sistema, o que o Python lê (filtros SBPL): o prefixo real e só o arquivo de cada biblioteca que ele carrega."""
+    base = run([str(python), "-c", "import os, sys; print(os.path.realpath(sys.base_prefix))"], env={}).stdout.strip()
+    if not base:
+        raise Indisponivel(f"{python} não diz o próprio prefixo")
+    binarios = [str(p) for p in (Path(base) / "Python", *Path(base).glob("lib/python*/lib-dynload/*.so")) if p.exists()]
+    libs = {linha.split()[0] for linha in run(["otool", "-L", *binarios]).stdout.splitlines() if linha.startswith("\t/")}
+    reais = {Path(os.path.realpath(lib)) for lib in libs if not lib.startswith(("/usr/lib/", "/System/")) and Path(lib).exists()}
+    return [f"(subpath {_sbpl(base)})", *(f"(literal {_sbpl(lib)})" for lib in sorted(reais) if not lib.is_relative_to(base))]
 
 
 def chave_deepseek() -> str | None:
@@ -350,6 +393,137 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
     raise ValueError(erro)
 
 
+# ── O aceite pendente, medido pelo script antes do modelo (§3.4.1): só a falha prova ──
+
+COLETA = re.compile(r"^_+ ERROR collecting .*?$(.*?)(?=^(?:_{3,}|={3,}) |\Z)", re.MULTILINE | re.DOTALL)
+RESUMO = re.compile(r"^=+ short test summary info =+$", re.MULTILINE)
+MOTIVOS = ("failed", "error_de_coleta", "saida_0", "saida_5", "sem_resumo", "conftest", "timeout", "outra")  # o que publica
+QUADRO = re.compile(r'^(\S+\.py):\d+: in |File "([^"]+)", line \d+', re.MULTILINE)  # frame do traceback
+
+
+def pythonpath_da_copia(copia: Path, perfil: Path, env: dict) -> str:
+    """`make pythonpath` do head, na cópia e sob o perfil do pendente (o Makefile é código do PR), com o make real."""
+    try:
+        make = run(["xcrun", "--find", "make"]).stdout.strip() or "make"
+        saida = run([SANDBOX, "-f", str(perfil), make, "-s", "--no-print-directory", "pythonpath"],
+                    cwd=copia, env=env, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Indisponivel(f"`make pythonpath` não rodou: {exc}") from exc
+    if saida.returncode or not saida.stdout.strip():
+        raise Indisponivel(f"`make pythonpath` saiu com {saida.returncode}: {saida.stderr.strip()[-300:]}")
+    return saida.stdout.strip()
+
+
+def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
+    """O controle: o primeiro `test_*.py` no main na pasta do pendente ou no ancestral mais próximo com um."""
+    partes = pendente.split("/")[:-1]
+    for i in range(len(partes), -1, -1):
+        pasta = "/".join(partes[:i])
+        nomes = run(["git", "ls-tree", "--name-only", base, f"{pasta}/" if pasta else "."], cwd=root).stdout.splitlines()
+        if irmaos := sorted(n for n in nomes if re.fullmatch(r"test_[^/]*\.py", n.rpartition("/")[2])):
+            return irmaos[0]
+    raise Indisponivel(f"sem test_*.py no main de {pendente} até a raiz para a rodada de controle")
+
+
+def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> tuple[bool, str]:
+    """(prova, motivo de `MOTIVOS`). Só contam as linhas FAILED/ERROR logo depois do último resumo do
+    `-rfE` no stdout; o que o teste imprime fora dele não prova nada."""
+    saida, nome, partes = proc.stdout + proc.stderr, re.escape(pendente), RESUMO.split(proc.stdout)
+    resumo = re.match(r"(?:(?:FAILED|ERROR) .*\n?)*", partes[-1].lstrip("\n")).group() if len(partes) > 1 else ""
+    if proc.returncode == 1 and re.search(rf"^FAILED {nome}::", resumo, re.MULTILINE):
+        return True, "failed"
+    if proc.returncode == 2 and re.search(rf"^ERROR {nome}(?: |$)", resumo, re.MULTILINE):
+        frames = [a or b for secao in COLETA.findall(saida) for a, b in QUADRO.findall(secao)]
+        ate = next((i for i, f in enumerate(frames) if f == pendente or f"/{f}".endswith(f"/{pendente}")
+                    or pendente.endswith(f"/{f}")), None)  # o cabeçalho e os frames são relativos ao rootdir
+        ruins = [f for f in frames if Path(f).name == "conftest.py" or "site-packages" in f] + (
+            ["nenhum frame do pendente"] if ate is None else [f for f in frames[:ate] if "/importlib/" not in f])
+        return (False, "conftest") if ruins else (True, "error_de_coleta")
+    return False, {0: "saida_0", 5: "saida_5", 1: "sem_resumo", 2: "sem_resumo"}.get(proc.returncode, "outra")
+
+
+def classe_da_falha(proc: subprocess.CompletedProcess) -> str:
+    """`AssertionError` se toda falha termina nela; senão `outra`. Contagens, nomes e mensagens ficam no `.meta.json`."""
+    falhas = re.findall(r"^_{3,} \S+ _{3,}$(.*?)(?=^_{3,} |^={3,} |\Z)", proc.stdout, re.MULTILINE | re.DOTALL)
+    nomes = {n for corpo in falhas for n in re.findall(r"^\S+:\d+: ([A-Za-z_][\w.]*)$", corpo, re.MULTILINE)[-1:]}
+    return "AssertionError" if nomes == {"AssertionError"} else "outra"
+
+
+def achado_medido(pendente: str, motivo: str) -> dict:
+    return {"arquivo": pendente, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
+            "cenario": f"medido pelo revisor.py: o aceite pendente não prova que falha antes da implementação (motivo {motivo})"}
+
+
+def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
+    """Cada pendente sob o sandbox, com o Python da raiz, depois do controle: ambiente quebrado é revisor fora."""
+    python = checkouts()[0] / ".venv" / "bin" / "python"
+    if not python.exists() or not Path(SANDBOX).exists():
+        raise Indisponivel(f"sem {python} ou sem {SANDBOX}: o aceite pendente não se mede")
+    perfil = copia.parent / "pendente.sb"  # fora da cópia: o código do PR não o reescreve entre rodadas
+    perfil.write_text(perfil_sandbox(copia, None), encoding="utf-8")
+    (pasta := copia / ".revisor" / "medicao").mkdir(parents=True, exist_ok=True)  # o HOME e o TMPDIR descartáveis
+    env = {**ambiente_minimo(pasta), "HOME": str(pasta)}
+    env["PYTHONPATH"] = pythonpath_da_copia(copia, perfil, env)
+
+    def pytest(*args: str) -> subprocess.CompletedProcess:
+        try:
+            return rodar([SANDBOX, "-f", str(perfil), str(python), "-m", "pytest", "-p", "no:cacheprovider", *args],
+                         cwd=copia, env=env, timeout=LIMITE_PENDENTE)
+        except OSError as exc:
+            raise Indisponivel(f"pytest sob o sandbox não rodou: {exc}") from exc
+
+    achados, resultados, controlados, crua = [], [], set(), {}
+
+    def medido(pendente: str, prova: bool, motivo: str, classe: str = "outra", saida: str = "") -> None:
+        resultados.append(f"{pendente}: prova {'sim' if prova else 'não'}, motivo {motivo}, falha {classe}")
+        crua[pendente] = saida  # só no .meta.json local
+        achados.extend([] if prova else [achado_medido(pendente, motivo)])
+
+    for pendente in pendentes:
+        if not (copia / pendente).is_file():
+            medido(pendente, False, "outra", saida="o arquivo não existe no head")
+            continue
+        if (irmao := irmao_no_main(pendente, base)) not in controlados:
+            try:
+                controle = pytest("--collect-only", "-q", irmao)
+            except subprocess.TimeoutExpired as exc:
+                raise Indisponivel(f"rodada de controle ({irmao}) passou de {LIMITE_PENDENTE}s") from exc
+            if controle.returncode:
+                raise Indisponivel(f"rodada de controle (pytest --collect-only {irmao}) saiu com {controle.returncode}: "
+                                   f"{(controle.stdout + controle.stderr).strip()[-600:]}")
+            controlados.add(irmao)
+        try:
+            proc = pytest("-rfE", "-q", pendente)
+        except subprocess.TimeoutExpired:
+            medido(pendente, False, "timeout", saida=f"timeout de {LIMITE_PENDENTE}s")
+            continue
+        medido(pendente, *prova_do_pendente(pendente, proc), classe_da_falha(proc), proc.stdout + proc.stderr)
+    return achados, "; ".join(resultados), crua
+
+
+def medir_pr(copia: Path, corpo: str, head: str, base: str) -> tuple[list[dict], str, dict] | None:
+    """A medição do PR de aceite (None nos demais), numa cópia própria, longe da que o modelo revisa."""
+    pendentes = pendentes_do_pr(copia, corpo)
+    return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
+
+
+def guardar_crua(arquivo: Path, medicao: tuple[list[dict], str, dict]) -> None:
+    """A saída crua do pytest do pendente fica só no `.meta.json` local, ao lado do veredito, que nunca a leva."""
+    meta = arquivo.with_suffix(".meta.json")
+    dado = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+    meta.write_text(json.dumps({**dado, "saida_dos_pendentes": medicao[2]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict]) -> dict:
+    """Os achados medidos primeiro, no teto do esquema; achado importante confirmado reprova."""
+    achados, resultado, _ = medicao
+    teto = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["achados"]["maxItems"]
+    todos = (achados + dado["achados"])[:teto]
+    grave = any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in todos)
+    aceite = {**dado["aceite_rodado"], "resultado": f"{dado['aceite_rodado']['resultado']}; pendentes: {resultado}"}
+    return {**dado, "achados": todos, "veredito": "REPROVA" if grave else "APROVA", "aceite_rodado": aceite}
+
+
 def cmd_rodar(args) -> int:
     cego, saida = getattr(args, "cego", False), getattr(args, "saida", None)
     if cego and not saida:
@@ -370,7 +544,8 @@ def cmd_rodar(args) -> int:
             spec, executor = ((args.spec.read_text(encoding="utf-8"), None) if args.spec
                               else spec_do_pr(copia, info["title"], info["body"] or ""))
         except ValueError as exc:
-            raise SystemExit(f"✗ {exc}") from exc
+            raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
+        medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         revisor, aviso = escolher(args.revisor or config["revisor"], executor)
@@ -398,6 +573,9 @@ def cmd_rodar(args) -> int:
     except ValueError as exc:
         print(f"✗ resposta inválida duas vezes, nada publicado: {exc}", file=sys.stderr)
         return 3
+    medicao = medidas.get("medicao")
+    if medicao and not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
+        dado = com_medicao(dado, medicao)
     if cego:  # a marca vai no próprio JSON: copiar só o arquivo não libera a publicação
         dado = {**dado, "revisor": f"{dado['revisor']}{MARCA_CEGO}"}
     pasta = Path(saida) if saida else SAIDA
@@ -406,10 +584,12 @@ def cmd_rodar(args) -> int:
     arquivo.write_text(json.dumps(dado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if saida:
         meta = {"pr": args.pr, "revisor": medidas["revisor"], "segundos": round(time.monotonic() - inicio, 1),
-                "custo": medidas["custo"]}
+                "custo": medidas["custo"], **({"medicao": {"achados": medicao[0], "resultado": medicao[1]}} if medicao else {})}
         arquivo.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    if medicao:
+        guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo))):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), medir=False)):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -422,7 +602,7 @@ def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
     return head, gh("api", f"repos/{REPO_SLUG}/commits/{head}", "--jq", ".commit.tree.sha")
 
 
-def cmd_veredito(args, gh=gh) -> int:
+def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -432,6 +612,17 @@ def cmd_veredito(args, gh=gh) -> int:
     if erros:
         print("✗ veredito recusado (commit novo pede veredito novo):\n  - " + "\n  - ".join(erros), file=sys.stderr)
         return 1
+    if medir:  # JSON escrito à mão: no PR de tarefa de aceite a medição soma antes de publicar
+        info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "baseRefOid,body"))
+        try:
+            no_repositorio(ROOT, head, info["baseRefOid"])
+            medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"]))
+            if medicao:
+                guardar_crua(Path(args.arquivo), medicao)
+                dado = com_medicao(dado, medicao)
+        except Indisponivel as exc:
+            print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
+            return 2
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
     corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
              f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
