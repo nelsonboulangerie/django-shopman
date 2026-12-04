@@ -158,6 +158,14 @@ notas da tarefa, o `pode_tocar`, o caminho do aceite, e o bloco fixo abaixo. Sub
 2. Quem escreve o aceite não é quem executa a tarefa de `execucao`.
 3. O PR de execução remove a marca. É a única mudança que ele pode fazer no arquivo de
    aceite (T5).
+4. O aceite afirma sobre código de erro, campo estruturado ou prefixo fixado na ficha, nunca
+   sobre a redação livre de uma mensagem. Se o aceite precisa ler uma mensagem, a ficha fixa o
+   contrato dela antes (caso DEV-2026-172: todo erro do guarda começa com `Constituição:`).
+5. A tarefa de `papel: aceite` de frente com `risco: true` vai para o executor mais forte (Opus);
+   a de execução segue no modelo da ficha. O aceite é pequeno em linhas, e um aceite que aprova
+   implementação errada desarma a T5 inteira (Chefe, 04/12, depois de três rodadas do aceite da
+   DEV-2026-172). Vale até o placar de rodadas por tipo de tarefa e por modelo (#4000) dizer outra
+   coisa.
 
 ### 3.5 Veredito do Revisor
 
