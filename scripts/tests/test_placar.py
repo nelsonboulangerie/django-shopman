@@ -84,9 +84,31 @@ def test_m4_m5_com_dois_arquivos(repo):
     m4, m5 = p.m4_m5(repo, "main")
     assert m4["valor"] == 1
     assert m4["arquivos_ilegiveis"] == 0  # o README.md não é frente
-    assert m5["valor"]["frente"] == {"abertas": 1, "limite": 2, "dentro": True}
-    assert m5["valor"]["reparo"]["abertas"] == 0
-    assert m5["valor"]["remocao"]["limite"] == 2
+    assert m5["valor"] == {"frente": 1, "reparo": 0, "remocao": 0}
+    assert m5["sobreposicoes"] == [] and "limites" not in m5
+
+
+def test_m5_lista_as_sobreposicoes_da_t1(repo):
+    def frente(i, tipo, estado, tocar):
+        cab = json.dumps({"id": f"DEV-2026-{i}", "tipo": tipo, "estado": estado,
+                          "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": tocar}]})
+        _escreve(repo, f"docs/frentes/DEV-2026-{i}.md", f"---\n{cab}\n---\ncorpo\n")
+        _escreve(repo, f"docs/coordination/commitments/DEV-2026-{i}.json", "{}")
+    frente(170, "remocao", "ABERTA", ["scripts/*.py"])
+    frente(171, "reparo", "ABERTA", ["scripts/a.py"])
+    frente(172, "frente", "RASCUNHO", ["scripts/a.py"])
+    _escreve(repo, "scripts/a.py", "x\n")
+    _commit_tudo(repo, "docs", "scripts")
+    _, m5 = p.m4_m5(repo, "main")
+    assert m5["valor"] == {"frente": 0, "reparo": 1, "remocao": 1}
+    assert m5["sobreposicoes"] == [
+        "T1: DEV-2026-170 (tarefa 1) e DEV-2026-171 (tarefa 1) estão ABERTA e dividem o arquivo scripts/a.py; "
+        "uma espera a outra fechar"
+    ]
+    placar = {"ref": "main", "sha": "0" * 40, "data": "2026-12-03", "semana": "2026-W49",
+              "medidas": {"M1": p.m1(repo, "main", DIA), "M2": p.m2(repo, "main", DIA), "M4": {"valor": 0},
+                          "M5": m5, "M7": p.m7(repo, "main", repo / "nada")}}
+    assert "M5 Abertas por tipo: frente 0, reparo 1, remocao 1; sobreposições: 1" in p.tela(placar)
 
 
 def test_m7_respeita_o_filtro(repo, tmp_path):
