@@ -2,28 +2,45 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
+import yaml
+
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+TITULO = "github.event.pull_request.title"
 
 
-def _runs(texto: str):
-    linhas = texto.splitlines()
-    for i, linha in enumerate(linhas):
-        if achado := re.match(r"^(\s*)(?:-\s+)?run:", linha):
-            recuo = len(achado.group(1))
-            fim = next((j for j in range(i + 1, len(linhas))
-                        if linhas[j].strip() and len(linhas[j]) - len(linhas[j].lstrip()) <= recuo), len(linhas))
-            yield "\n".join(linhas[i:fim])
+def _runs(no):
+    """Todo valor de `run` do YAML carregado, em qualquer profundidade e qualquer forma de escrita."""
+    if isinstance(no, dict):
+        for chave, valor in no.items():
+            if chave == "run":
+                yield str(valor)
+            yield from _runs(valor)
+    elif isinstance(no, list):
+        for item in no:
+            yield from _runs(item)
+
+
+def _titulos_em_run(texto: str) -> list[str]:
+    return [run for run in _runs(yaml.safe_load(texto)) if TITULO in run]
+
+
+def _arquivos(pasta: Path) -> list[Path]:
+    return sorted([*pasta.glob("*.yml"), *pasta.glob("*.yaml")])
 
 
 def test_nenhum_run_de_workflow_interpola_o_titulo_do_pr():
-    arquivos = sorted(WORKFLOWS.glob("*.yml"))
-    ruins = [a.name for a in arquivos for run in _runs(a.read_text(encoding="utf-8"))
-             if "github.event.pull_request.title" in run]
-    assert arquivos and ruins == []
-    assert list(_runs("- run: |\n    echo ${{ github.event.pull_request.title }}\n"))  # o guarda enxerga um run
+    arquivos = _arquivos(WORKFLOWS)
+    assert arquivos and [a.name for a in arquivos if _titulos_em_run(a.read_text(encoding="utf-8"))] == []
+
+
+def test_o_guarda_enxerga_run_em_qualquer_forma_e_arquivo_yaml(tmp_path):
+    ruim = f"jobs:\n  j:\n    steps:\n      - run : |\n          echo ${{{{ {TITULO} }}}}\n      - run: echo ${{{{ {TITULO} }}}}\n"
+    assert len(_titulos_em_run(ruim)) == 2
+    assert _titulos_em_run(f"jobs:\n  j:\n    steps:\n      - env:\n          T: ${{{{ {TITULO} }}}}\n        run: echo ok\n") == []
+    (tmp_path / "x.yaml").write_text(ruim)
+    assert [a.name for a in _arquivos(tmp_path) if _titulos_em_run(a.read_text())] == ["x.yaml"]
 
 
 def test_t6_esta_ligada_nos_workflows():

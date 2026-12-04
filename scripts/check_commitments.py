@@ -567,7 +567,8 @@ def check_pr_body(
             "PR sem a linha 'Compromisso: DEV-AAAA-NNN' (ou 'Compromisso: #2300'), ou "
             "'Compromisso: nenhum'; a solicitação do dono é registrada antes do trabalho"
         )
-        return errors
+        return errors + check_origem(body, title=title, number=number, created=created, author=author,
+                                     frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
     value = match.group("value").strip()
     refs: list[str] = []
     if value.lower() != "nenhum":

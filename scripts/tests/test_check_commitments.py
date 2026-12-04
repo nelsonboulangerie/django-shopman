@@ -917,6 +917,11 @@ def test_t6_duas_linhas_ou_linha_so_em_comentario_reprovam():
     assert _t6(f"{NENHUM}<!-- exemplo\n{ORIGEM} #1\n-->\n{ORIGEM} externo\n") == []
 
 
+def test_t6_roda_tambem_sem_compromisso_e_os_erros_se_somam():
+    erros = guard.check_pr_body("", [], created=T6_DAY, title="fix: x")
+    assert [e[:3] for e in erros] == ["PR ", "T6:"]
+
+
 def test_t6_fix_so_de_docs_e_fix_da_implantacao_tambem_nomeiam():
     assert len(_t6(NENHUM, title="fix(docs): x", files=["docs/x.md"])) == 1
     assert len(_t6("Compromisso: DEV-2026-165\n", title="FIX!: x")) == 1
