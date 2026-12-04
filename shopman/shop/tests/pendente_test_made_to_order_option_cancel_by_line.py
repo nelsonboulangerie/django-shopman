@@ -1,0 +1,214 @@
+"""O cancelamento acerta o adicional pela LINHA que o levou, não pelo SKU (reparo do #1950).
+
+O adicional (``meta["options"]``, "+ Ovo frito") é escolha de uma linha. Duas
+linhas do mesmo produto podem ter adicionais diferentes e sair em tickets
+diferentes do KDS (a comanda que pede o segundo croque depois). O acerto do
+cancelamento (``settle_cancellation``) lê o preparo por SKU e aplica ao adicional a
+proporção do SKU inteiro: com um croque com ovo já preparado e um croque sem ovo
+ainda não começado, devolve metade do ovo que foi frito; no caso inverso, perde
+metade do ovo que nunca saiu da geladeira. A regra do dono (20/10/2026) é "antes
+ou depois de preparado": o ovo segue o preparo da linha dele.
+
+A ficha (insumo do produto) é igual em toda unidade do SKU e segue pela régua do SKU. O
+adicional sem linha provada no KDS (movimento antigo, ou linha fora dos tickets) também.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from django.utils import timezone
+from shopman.craftsman.models import ProductionMode, Recipe, RecipeItem
+from shopman.orderman.models import Order, OrderItem
+from shopman.stockman import stock
+from shopman.stockman.models import Position, Quant
+from shopman.stockman.models.enums import PositionKind
+
+from shopman.backstage.models import KDSInstance, KDSTicket
+from shopman.shop.services import made_to_order
+
+pytestmark = pytest.mark.django_db
+
+OVO_FRITO = {
+    "group": "adicionais", "group_label": "Adicionais", "ref": "ovo-frito", "name": "Ovo frito",
+    "qty": 1, "unit_price_q": 400, "consumes": [{"sku": "OVOS", "qty": "50", "unit": "g"}],
+}
+
+
+@pytest.fixture(autouse=True)
+def catalogo(db):
+    from shopman.offerman.models import Product
+
+    from shopman.shop.models import Channel
+
+    Channel.objects.create(ref="pdv", name="PDV", is_active=True)
+    for sku in ("CQMO", "CROQF"):
+        Product.objects.create(sku=sku, name=sku, base_price_q=500, is_published=True, is_sellable=True)
+    ficha = Recipe.objects.create(
+        ref="croqf", name="croqf", output_sku="CROQF", batch_size=Decimal("1"),
+        is_active=True, production_mode=ProductionMode.MADE_TO_ORDER,
+    )
+    RecipeItem.objects.create(recipe=ficha, input_sku="FARI", quantity=Decimal("100"), unit="g", sort_order=0)
+    position = Position.objects.create(
+        ref="deposito-linha", name="Depósito", kind=PositionKind.PHYSICAL, is_saleable=False,
+    )
+    stock.receive(quantity=Decimal("1000"), sku="OVOS", position=position, reason="compra")
+    stock.receive(quantity=Decimal("1000"), sku="FARI", position=position, reason="compra")
+
+
+def _pedido_com_dois_croques(ref: str, *, sku: str = "CQMO", qtys: tuple[int, int] = (1, 1)) -> Order:
+    """Linha 1: croque com ovo frito. Linha 2: croque sem adicional."""
+    rows = [("1", {"options": [OVO_FRITO]}, qtys[0]), ("2", {}, qtys[1])]
+    order = Order.objects.create(
+        ref=ref, channel_ref="pdv", session_key=f"SESS-{ref}", status=Order.Status.ACCEPTED,
+        total_q=1400, data={},
+        snapshot={"items": [{"line_id": n, "sku": sku, "qty": q, "meta": meta} for n, meta, q in rows]},
+    )
+    for n, meta, q in rows:
+        OrderItem.objects.create(
+            order=order, line_id=n, sku=sku, name=sku, qty=q, unit_price_q=500,
+            line_total_q=500 * q, meta=meta,
+        )
+    return order
+
+
+def _ticket(order: Order, line_id: str | None, *, preparado: bool, sku: str = "CQMO", qty: int = 1) -> KDSTicket:
+    station, _ = KDSInstance.objects.get_or_create(ref="cozinha-linha", defaults={"name": "Cozinha", "type": "prep"})
+    estado = (
+        {"status": "done", "completed_at": timezone.now()}
+        if preparado
+        else {"status": "cancelled", "cancelled_at": timezone.now()}
+    )
+    return KDSTicket.objects.create(
+        session_key=order.session_key, kds_instance=station,
+        items=[{"sku": sku, "qty": qty, **({"line_id": line_id} if line_id else {})}], **estado,
+    )
+
+
+def _saldo(sku: str) -> Decimal:
+    return sum((q.quantity for q in Quant.objects.filter(sku=sku)), Decimal("0"))
+
+
+def _saldo_de_ovos() -> Decimal:
+    return _saldo("OVOS")
+
+
+def _cancelar(order: Order) -> dict:
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
+    order.refresh_from_db()
+    return made_to_order.settle_cancellation(order)
+
+
+@pytest.mark.parametrize(
+    ("ovo_preparado", "devolvido", "perdido", "saldo_final"),
+    [
+        # O croque com ovo já foi frito; o sem ovo nem começou: o ovo é perda inteira.
+        (True, {}, {"OVOS": "50.000"}, Decimal("950")),
+        # O croque com ovo nem começou; o sem ovo já foi feito: o ovo volta inteiro.
+        (False, {"OVOS": "50.000"}, {}, Decimal("1000")),
+    ],
+    ids=["ovo_frito_vira_perda", "ovo_nao_usado_volta"],
+)
+def test_o_adicional_segue_o_preparo_da_linha_dele(ovo_preparado, devolvido, perdido, saldo_final):
+    order = _pedido_com_dois_croques("LINHA-1" if ovo_preparado else "LINHA-2")
+    made_to_order.consume(order)
+    assert _saldo_de_ovos() == Decimal("950")
+    _ticket(order, "1", preparado=ovo_preparado)
+    _ticket(order, "2", preparado=not ovo_preparado)
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
+    order.refresh_from_db()
+
+    settlement = made_to_order.settle_cancellation(order)
+
+    assert settlement["returned"] == devolvido
+    assert settlement["wasted"] == perdido
+    assert _saldo_de_ovos() == saldo_final
+
+
+@pytest.mark.parametrize(
+    ("qty_do_ticket_nao_preparado", "devolvido", "perdido", "saldo_final"),
+    [
+        # A linha tem 2 croques com ovo (100 g): um já foi frito, o outro nem começou.
+        # A fração é a da linha: metade do ovo volta, metade é perda.
+        (1, {"OVOS": "50.000"}, {"OVOS": "50.000"}, Decimal("950")),
+        # O ticket não preparado diz 3, a linha só tem 2: nunca volta mais que o ovo inteiro.
+        (3, {"OVOS": "100.000"}, {}, Decimal("1000")),
+    ],
+    ids=["linha_de_2_parcialmente_preparada", "ticket_maior_que_a_linha_nao_passa_do_ovo_inteiro"],
+)
+def test_a_fracao_do_adicional_e_a_da_quantidade_da_linha(
+    qty_do_ticket_nao_preparado, devolvido, perdido, saldo_final,
+):
+    order = _pedido_com_dois_croques("LINHA-Q", qtys=(2, 1))
+    made_to_order.consume(order)
+    assert _saldo_de_ovos() == Decimal("900")
+    _ticket(order, "1", preparado=True, qty=1)
+    _ticket(order, "1", preparado=False, qty=qty_do_ticket_nao_preparado)
+    _ticket(order, "2", preparado=True)
+
+    settlement = _cancelar(order)
+
+    assert settlement["returned"] == devolvido
+    assert settlement["wasted"] == perdido
+    assert _saldo_de_ovos() == saldo_final
+
+
+def test_o_movimento_antigo_sem_linha_segue_pela_regua_do_sku():
+    order = _pedido_com_dois_croques("LINHA-ANTIGA")
+    # Movimento gravado antes do reparo (o ledger é imutável): sem line_id nem line_qty.
+    made_to_order._issue_sale(
+        "OVOS", Decimal("50"), reason="Consumo de venda (adicional Ovo frito)",
+        metadata={
+            "source": made_to_order.SOURCE_SALE, "order_ref": order.ref, "sold_sku": "CQMO",
+            "sold_qty": "2", "option_group": "adicionais", "option_ref": "ovo-frito",
+        },
+    )
+    assert _saldo_de_ovos() == Decimal("950")
+    _ticket(order, "1", preparado=True)
+    _ticket(order, "2", preparado=False)
+
+    settlement = _cancelar(order)
+
+    # Régua do SKU: 1 dos 2 croques não começou, então metade do ovo volta.
+    assert settlement["returned"] == {"OVOS": "25.000"}
+    assert settlement["wasted"] == {"OVOS": "25.000"}
+    assert _saldo_de_ovos() == Decimal("975")
+
+
+def test_a_ficha_segue_pela_regua_do_sku_e_o_adicional_pela_linha():
+    order = _pedido_com_dois_croques("LINHA-FICHA", sku="CROQF")
+    made_to_order.consume(order)
+    assert _saldo("FARI") == Decimal("800")
+    assert _saldo_de_ovos() == Decimal("950")
+    _ticket(order, "1", preparado=True, sku="CROQF")
+    _ticket(order, "2", preparado=False, sku="CROQF")
+
+    settlement = _cancelar(order)
+
+    # Ficha: 1 dos 2 croques não começou, metade da farinha volta (régua do SKU).
+    # Adicional: o ovo é da linha 1, que foi preparada, então é perda inteira.
+    assert settlement["returned"] == {"FARI": "100.000"}
+    assert settlement["wasted"] == {"FARI": "100.000", "OVOS": "50.000"}
+    assert _saldo("FARI") == Decimal("900")
+    assert _saldo_de_ovos() == Decimal("950")
+
+
+@pytest.mark.parametrize("tickets", ["sem_line_id", "so_da_outra_linha"])
+def test_a_linha_do_adicional_fora_dos_tickets_segue_pela_regua_do_sku(tickets):
+    order = _pedido_com_dois_croques(f"LINHA-{tickets}")
+    made_to_order.consume(order)
+    if tickets == "sem_line_id":
+        # Ticket de antes do line_id: o item só diz o SKU.
+        _ticket(order, None, preparado=False)
+        _ticket(order, None, preparado=True)
+    else:
+        # A linha 1 não está em nenhum item de ticket; só a linha 2 aparece.
+        _ticket(order, "2", preparado=False)
+
+    settlement = _cancelar(order)
+
+    # Régua do SKU: 1 dos 2 croques não começou, metade do ovo volta.
+    assert settlement["returned"] == {"OVOS": "25.000"}
+    assert settlement["wasted"] == {"OVOS": "25.000"}
+    assert _saldo_de_ovos() == Decimal("975")
