@@ -21,6 +21,12 @@ Este script só CLASSIFICA. Recebe a lista de arquivos do PR (o
               tocou, com o ``operator-kit`` sempre junto (os guardrails dele
               leem os apps irmãos).
 ``heavy``     true fora do ``pull_request``: a fila, o push e o disparo manual.
+``docs_only`` true só no ``merge_group`` cujo grupo inteiro mexe SÓ em ``docs/``
+              (decisão do dono, 04/12/2026, "Pode pular, ok"). Quem liga os
+              portões pesados que não leem ``docs/`` pula neste caso; os que
+              leem (suítes Python de shop, backstage e storefront, Admin/Unfold,
+              Storefront E2E, ``operator-kit``) continuam rodando. Lista vazia
+              ou qualquer arquivo fora de ``docs/`` é ``false``: na dúvida, roda.
 
 Desconhecido vira ``full``, nunca "pula": errar para o lado de rodar custa
 minutos; errar para o lado de pular solta código sem teste.
@@ -45,6 +51,11 @@ DOC_PREFIXES = ("docs/", "evidence/", "prototypes/")
 
 def is_doc(path: str) -> bool:
     return path.startswith(DOC_PREFIXES) or path.endswith(".md")
+
+
+def is_docs_only_group(event: str, files: list[str]) -> bool:
+    """Grupo da fila só de ``docs/``. Estrito: ``*.md`` fora de ``docs/`` não conta."""
+    return event == "merge_group" and bool(files) and all(f.startswith("docs/") for f in files)
 
 
 def classify(event: str, files: list[str]) -> dict[str, str]:
@@ -73,15 +84,21 @@ def classify(event: str, files: list[str]) -> dict[str, str]:
     if surfaces:
         surfaces.add("operator-kit")
 
+    docs_only = is_docs_only_group(event, files)
+    if docs_only:
+        # O `operator-kit` lê `docs/` (ledger de componentes); os apps não.
+        surfaces = {"operator-kit"}
+
     def flag(value: bool) -> str:
         return "true" if value else "false"
 
     return {
         "full": flag(full),
         "heavy": flag(heavy),
+        "docs_only": flag(docs_only),
         "code": flag(full or code),
         "python": flag(full or python),
-        "surfaces": "all" if full else json.dumps(sorted(surfaces)),
+        "surfaces": "all" if full and not docs_only else json.dumps(sorted(surfaces)),
     }
 
 

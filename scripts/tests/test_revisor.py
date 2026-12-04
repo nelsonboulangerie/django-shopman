@@ -62,12 +62,13 @@ def test_extrai_o_json_da_resposta_com_texto_em_volta():
         revisor.extrair_json("sem json")
 
 
-def test_quem_executou_nao_revisa():
-    assert revisor.escolher("deepseek", "sonnet") == ("deepseek", None)
-    revisor_, aviso = revisor.escolher("deepseek", "deepseek")
-    assert revisor_ == "codex" and "deepseek" in aviso
-    assert revisor.escolher("codex", "codex")[0] == "opus"
-    assert revisor.escolher("opus", "opus")[0] == "codex"
+def test_quem_executou_nao_revisa_e_o_explicito_vai_na_frente_da_ordem():
+    ordem = ["deepseek", "codex", "opus"]
+    assert revisor.cadeia(ordem, None, "sonnet") == (ordem, None)
+    nomes, aviso = revisor.cadeia(ordem, None, "deepseek")
+    assert nomes == ["codex", "opus"] and "deepseek" in aviso
+    assert revisor.cadeia(ordem, "codex", "codex")[0] == ["deepseek", "opus"]
+    assert revisor.cadeia(ordem, "opus", None)[0] == ["opus", "deepseek", "codex"]
 
 
 def test_spec_da_implantacao_e_o_passo_da_secao_10():
@@ -256,7 +257,7 @@ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys
     args = type("A", (), {"pr": 7, "revisor": "deepseek", "spec": spec, "sem_publicar": True})
     assert revisor.cmd_rodar(args) == 0
     assert chamados == ["deepseek", "codex"] and not (base / "dsh.chave").exists()
-    assert "caio para a reserva, codex" in capsys.readouterr().err
+    assert "⚠️ deepseek fora: deepseek: sem DEEPSEEK_API_KEY" in capsys.readouterr().err
 
 
 def test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada(cenario):
@@ -335,7 +336,8 @@ def test_cego_sem_saida_e_recusado_e_sem_cego_a_copia_tambem_nao_tem_git(rodada)
     assert revisor.cmd_rodar(_args(spec, cego=True)) == 2 and not vistas
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
     assert not vistas[0]["tem_git"] and vistas[0]["log_falhou"]
-    assert (base / "padrao" / f"7-{arvore[:12]}-opus.json").exists() and not list((base / "padrao").glob("*.meta.json"))
+    assert (base / "padrao" / f"7-{arvore[:12]}-opus.json").exists()
+    assert json.loads((base / "padrao" / f"7-{arvore[:12]}-opus.meta.json").read_text())["caidos"] == []
 
 
 def test_veredito_recusa_o_json_feito_as_cegas(rodada):
@@ -383,8 +385,8 @@ def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monk
     meta = json.loads((base / "s" / f"7-{arvore[:12]}-deepseek.meta.json").read_text())
     assert meta["indisponivel"] == "deepseek: sem chave" and meta["revisor"] == "deepseek"
     chamados.clear()
-    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", sem_publicar=True)) == 2
-    assert chamados == ["deepseek", "codex"]  # sem --cego a reserva segue valendo
+    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", sem_publicar=True)) == 3
+    assert chamados == ["deepseek", "codex", "opus"]  # sem --cego a cadeia segue valendo
 
 
 def test_codex_sempre_leva_skip_git_repo_check(cenario):
@@ -470,3 +472,340 @@ def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path, 
         assert sob(f"echo x >> {tmp_path}/{negado}") != 0, negado
     assert sob(f"stat {tmp_path}/principal") == 0 and sob(f"ls {tmp_path}/principal") != 0
     assert sob(f"cat {revisor.ROOT}/CLAUDE.md", perfil="real") != 0
+
+
+# ── I5b: o aceite pendente medido pelo script, antes do modelo e isolado ──
+
+PEND = "t/pendente_test_x.py"
+
+
+def test_pendentes_saem_da_regra_unica_e_so_da_tarefa_de_aceite_citada(tmp_path):
+    for ident, aceite, *tarefas in (("DEV-2026-170", ["t/test_x.py"], ("execucao", ["t/**"])), (
+            "DEV-2026-171", ["t/test_a.py", "t/test_b.py"], ("aceite", ["t/pendente_test_a.py"]),
+            ("aceite", ["t/pendente_test_b.py"]), ("execucao", ["t/**"]))):
+        dado = {"id": ident, "tipo": "frente", "estado": "ABERTA", "aceite": aceite,
+                "tarefas": [{"n": n, "papel": p, "modelo": "s", "pode_tocar": t} for n, (p, t) in enumerate(tarefas, 1)]}
+        for arq, texto in ((f"docs/frentes/{ident}.md", f"---\n{json.dumps(dado)}\n---\n"),
+                           (f"docs/coordination/commitments/{ident}.json", "{}")):
+            (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / arq).write_text(texto, encoding="utf-8")
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-171\nTarefa: 2\n") == ["t/pendente_test_b.py"]
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-170, DEV-2026-171\nTarefa: 1\n") is None  # 1ª: execução
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-171\nTarefa: 3\n") is None  # PR de execução não mede
+    assert revisor.pendentes_do_pr(tmp_path, "Compromisso: DEV-2026-165\n") is None  # sem frente nem tarefa
+    for corpo in ("Compromisso: DEV-2026-171\nTarefa: 9\n", "Compromisso: DEV-2026-171\n", "Tarefa: 1\n"):
+        with pytest.raises(revisor.Indisponivel, match="não se determinam"):
+            revisor.pendentes_do_pr(tmp_path, corpo)
+
+
+@pytest.fixture
+def pytest_falso(tmp_path, monkeypatch):  # a cópia tem uma `.venv` que não pode ser usada
+    raiz, copia = tmp_path / "raiz", tmp_path / "pasta" / "copia"
+    for arq in (raiz / ".venv/bin/python", copia / ".venv/bin/python", copia / PEND, tmp_path / "sandbox-exec"):
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text("")
+    monkeypatch.setattr(revisor, "checkouts", lambda root=None: [raiz])
+    monkeypatch.setattr(revisor, "SANDBOX", str(tmp_path / "sandbox-exec"))
+    monkeypatch.setattr(revisor, "irmao_no_main", lambda pendente, base: "t/test_irmao.py")
+    monkeypatch.setattr(revisor, "pythonpath_da_copia", lambda c, perfil, env: f"{c}:{c}/packages/doorman")
+    monkeypatch.setattr(revisor, "perfil_sandbox", lambda c, estado: f"perfil {estado}")
+    chamadas, saidas = [], {"t/test_irmao.py": (0, "")}
+
+    def rodar(cmd, **kw):
+        chamadas.append((cmd, kw))
+        codigo, saida = saidas[cmd[-1]]
+        if codigo == "timeout":
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return subprocess.CompletedProcess(cmd, codigo, saida, "")
+
+    return copia, chamadas, saidas, rodar
+
+
+def coleta(pendente: str, frame: str = "", proprio: bool = True) -> str:  # cabeçalho e frames: rootdir; resumo: cwd
+    relativo = pendente.split("packages/doorman/")[-1]
+    return (f"___ ERROR collecting {relativo} ___\n{frame}" + (f"{relativo}:1: in <module>\n" if proprio else "")
+            + "    import nao_existe\nE   ModuleNotFoundError\n"
+            f"=== short test summary info ===\nERROR {pendente}\n1 error in 0.1s\n")
+
+
+def test_so_falha_do_proprio_pendente_prova_e_o_resto_e_achado_medido(pytest_falso):
+    copia, _, saidas, rodar = pytest_falso
+    amostras = [  # (código, saída, prova?)
+        (1, f"=== short test summary info ===\nFAILED {PEND}::test_x - assert False\n1 failed in 0.1s", True), (2, coleta(PEND), True),
+        (1, f"FAILED {PEND}::test_x\n=== short test summary info ===\nERROR {PEND}::test_x - RuntimeError\n1 error", False),
+        (1, f"=== short test summary info ===\nERROR {PEND}::test_x - RuntimeError\n1 error\nFAILED {PEND}::test_x", False),
+        (2, coleta(PEND, "t/conftest.py:3: in <module>\n"), False), (0, "1 passed", False), (5, "no tests ran", False),
+        (2, coleta(PEND, "/v/site-packages/pytest_django/plugin.py:9: in x\n"), False), (1, "ImproperlyConfigured", False),
+        (2, coleta(PEND, "/py/lib/python3.12/importlib/__init__.py:90: in import_module\n"), True),
+        (2, coleta(PEND, "t/meu_plugin.py:7: in pytest_collect_file\n"), False), (2, coleta(PEND, proprio=False), False),
+        (1, "FAILED t/outro.py::test_y - assert False", False), (2, "ERROR t/outro.py", False), (2, "ERROR collecting " + PEND, False),
+    ]
+    for codigo, saida, prova in amostras:
+        saidas[PEND] = (codigo, saida)
+        achados, resultado, _ = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+        assert (achados == []) is prova, (codigo, saida)
+        assert prova or achados[0]["gravidade"] == "importante" and achados[0]["certeza"] == "CONFIRMADO"
+        assert resultado.startswith(f"{PEND}: prova {'sim' if prova else 'não'}, motivo ")
+        assert resultado.split("motivo ")[1].split(",")[0] in revisor.MOTIVOS
+
+
+def test_ao_veredito_vai_so_prova_motivo_e_classe_e_a_saida_crua_fica_no_meta(pytest_falso, tmp_path):
+    copia, _, saidas, rodar = pytest_falso
+    publicados = set()
+    for passaram in (0, 2, 7):  # contagens diferentes, o mesmo JSON publicado
+        saidas[PEND] = (1, f"___ test_x ___\nE   AssertionError: MARCA-42\n{PEND}:4: AssertionError\n___ test_MARCA_42 ___\n"
+                           f"{PEND}:9: MARCA42Error\n=== short test summary info ===\nFAILED {PEND}::test_x - MARCA-42\n2 failed, {passaram} passed")
+        medicao = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+        publicados.add(json.dumps(revisor.com_medicao({**EXEMPLO, "achados": []}, medicao)))
+    assert len(publicados) == 1 and medicao[1] == f"{PEND}: prova sim, motivo failed, falha outra"
+    saidas[PEND] = (0, "MARCA-42 1 passed")  # o achado medido também não leva a saída
+    nao_prova = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    dado = revisor.com_medicao({**EXEMPLO, "achados": []}, nao_prova)
+    assert "MARCA-42" not in json.dumps(revisor.com_medicao(dado, medicao)) and nao_prova[0]
+    revisor.guardar_crua(tmp_path / "v.json", medicao)
+    assert "MARCA-42" in json.loads((tmp_path / "v.meta.json").read_text())["saida_dos_pendentes"][PEND]
+
+
+def test_o_controle_sobe_ao_ancestral_mais_proximo_e_sem_nenhum_e_revisor_fora(tmp_path):
+    for arq in ("a/test_z.py", "a/b/test_y.py", "a/b/c/d/nada.py"):
+        (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / arq).write_text("")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "base")
+    assert revisor.irmao_no_main("a/b/c/d/pendente_test_x.py", "HEAD", tmp_path) == "a/b/test_y.py"
+    assert revisor.irmao_no_main("a/pendente_test_x.py", "HEAD", tmp_path) == "a/test_z.py"
+    with pytest.raises(revisor.Indisponivel, match="até a raiz"):
+        revisor.irmao_no_main("x/pendente_test_x.py", "HEAD", tmp_path)
+
+
+def test_a_medicao_roda_numa_copia_propria_do_head(tmp_path, monkeypatch):
+    vistas = []
+    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo: [PEND])
+    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: vistas.append((root, head)) or f(tmp_path / "nova"))
+    monkeypatch.setattr(revisor, "medir_pendentes", lambda copia, pendentes, base: (vistas.append(copia), [], "", {})[1:])
+    assert revisor.medir_pr(tmp_path / "do_modelo", "Tarefa: 1", "h" * 40, "b") == ([], "", {})
+    assert vistas == [(revisor.ROOT, "h" * 40), tmp_path / "nova"]  # nunca a cópia que o modelo revisa
+
+
+def test_timeout_de_um_nao_impede_os_outros_e_o_de_pacote_casa_pelo_resumo(pytest_falso):
+    copia, _, saidas, rodar = pytest_falso
+    pacote = "packages/doorman/shopman/doorman/tests/pendente_test_d.py"
+    (copia / pacote).parent.mkdir(parents=True)
+    (copia / pacote).write_text("")
+    saidas.update({PEND: ("timeout", ""), pacote: (2, coleta(pacote))})
+    achados, resultado, _ = revisor.medir_pendentes(copia, [PEND, pacote, "t/pendente_test_sumiu.py"], "base", rodar)
+    assert [a["arquivo"] for a in achados] == [PEND, "t/pendente_test_sumiu.py"]
+    assert "timeout" in achados[0]["cenario"] and f"{pacote}: prova sim, motivo error_de_coleta" in resultado
+
+
+def test_o_pytest_do_pendente_roda_isolado_com_o_python_da_raiz(pytest_falso, monkeypatch):
+    copia, chamadas, saidas, rodar = pytest_falso
+    for nome in ("GH_TOKEN", "GITHUB_TOKEN", "DATABASE_URL", "REDIS_URL", "DEEPSEEK_API_KEY", "PYTHONPATH"):
+        monkeypatch.setenv(nome, "segredo")
+    saidas[PEND] = (1, f"FAILED {PEND}::test_x")
+    revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    (controle, kw_c), (cmd, kw) = chamadas
+    assert controle[-3:] == ["--collect-only", "-q", "t/test_irmao.py"] and kw_c["env"] == kw["env"]
+    assert cmd[:3] == [revisor.SANDBOX, "-f", str(copia.parent / "pendente.sb")] and kw["cwd"] == copia
+    assert cmd[3:] == [str(revisor.checkouts()[0] / ".venv/bin/python"), "-m", "pytest", "-p", "no:cacheprovider", "-rfE", "-q", PEND]
+    assert set(kw["env"]) == {"PATH", "HOME", "LANG", "TMPDIR", "PYTHONPATH"} and "segredo" not in kw["env"].values()
+    assert kw["env"]["HOME"].startswith(str(copia)) and kw["env"]["PYTHONPATH"] == f"{copia}:{copia}/packages/doorman"
+    assert (copia.parent / "pendente.sb").read_text() == "perfil None"  # fora da cópia: o PR não o reescreve
+
+
+def test_controle_que_falha_e_venv_ausente_sao_revisor_fora(pytest_falso, tmp_path):
+    copia, chamadas, saidas, rodar = pytest_falso
+    saidas["t/test_irmao.py"] = (4, "ImportError while loading conftest")
+    with pytest.raises(revisor.Indisponivel, match="rodada de controle"):
+        revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    assert len(chamadas) == 1  # o pendente nem rodou
+    (tmp_path / "raiz/.venv/bin/python").unlink()
+    with pytest.raises(revisor.Indisponivel, match="não se mede"):
+        revisor.medir_pendentes(copia, [PEND], "base", rodar)
+
+
+@pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
+def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa_e_o_pythonpath_vem_do_makefile_do_head(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    for arq in ("casa/qualquer", "copia/a.txt", "fora.txt"):
+        (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / arq).write_text("x\n")
+    (tmp_path / "p.sb").write_text(perfil := revisor.perfil_sandbox(tmp_path / "copia", None))
+    assert '(subpath "/opt/homebrew")' not in perfil and '(subpath "/private/var/db")' not in perfil
+
+    def sob(comando: str) -> int:
+        return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / "p.sb"), "/bin/sh", "-c", comando], cwd=tmp_path / "copia", capture_output=True).returncode
+
+    assert sob(f"cat {tmp_path}/copia/a.txt") == 0 and sob(f"cat {tmp_path}/casa/qualquer") != 0
+    assert sob(f"cat {tmp_path}/fora.txt") != 0 and sob(f"{revisor.checkouts()[0]}/.venv/bin/python -c 'import sqlite3, ssl, decimal, lzma, hashlib'") == 0
+    assert sob("ls /opt/homebrew/etc /opt/homebrew/var") != 0
+    lib = next(x.split('"')[1] for x in revisor.leitura_do_python(revisor.checkouts()[0] / ".venv/bin/python") if x.startswith("(literal"))
+    assert sob(f"cat {lib} > /dev/null") == 0 and sob(f"ls {Path(lib).parent}") != 0  # da biblioteca, só o arquivo
+    assert sob("/usr/bin/curl -s --max-time 3 http://1.1.1.1") != 0
+    assert sob("cat /etc/hosts") != 0 and sob('touch "$(/usr/bin/getconf DARWIN_USER_CACHE_DIR)pendente"') != 0
+    texto = (revisor.ROOT / "Makefile").read_text(encoding="utf-8")
+    linha = next(x for x in texto.splitlines() if x.startswith("SHOPMAN_PYTHONPATH :="))
+    (tmp_path / "copia/Makefile").write_text(texto.replace(linha, linha + ":$(CURDIR)/novo"))  # o head muda a lista
+    esperado = (linha.split(":=", 1)[1].strip() + ":$(CURDIR)/novo").replace("$(CURDIR)", str((tmp_path / "copia").resolve()))
+    assert revisor.pythonpath_da_copia(tmp_path / "copia", tmp_path / "p.sb", revisor.ambiente_minimo(tmp_path)) == esperado
+
+
+def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeypatch):
+    base, spec, vistas, arvore = rodada
+    ordem = []
+    medido = ([{"arquivo": PEND, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "passa"}],
+              f"{PEND}: saída 0", {PEND: "cru"})
+    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_: ordem.append("medir") or medido)
+    chamar = revisor.chamar_revisor
+    monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1 and ordem == ["medir", "modelo"]
+    dado = json.loads((base / "padrao" / f"7-{arvore[:12]}-opus.json").read_text())
+    assert dado["achados"][0]["arquivo"] == PEND and f"{PEND}: saída 0" in dado["aceite_rodado"]["resultado"]
+    assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+    arquivo = base / "s" / f"7-{arvore[:12]}-opus.json"
+    assert json.loads(arquivo.read_text())["achados"] == []
+    assert json.loads(arquivo.with_suffix(".meta.json").read_text())["medicao"]["resultado"] == medido[1]
+    monkeypatch.setattr(revisor, "medir_pr", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("indeterminável")))
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 2
+    assert revisor.cmd_rodar(_args(None, sem_publicar=True)) == 2  # sem --spec e sem frente no corpo: revisor fora
+    medidos = [{**EXEMPLO["achados"][0], "arquivo": PEND}] * 3  # o teto vale com os medidos na frente
+    dado = revisor.com_medicao({**EXEMPLO, "achados": EXEMPLO["achados"] * 15}, (medidos, "x", {}))
+    assert len(dado["achados"]) == 15 and dado["achados"][:3] == medidos and revisor.validar(dado) == []
+
+
+def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, monkeypatch):
+    arquivo = tmp_path / "v.json"
+    arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "veredito": "APROVA", "achados": []}))
+    publicado = []
+
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": "Compromisso: DEV-2026-171\n"})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return ARVORE
+        publicado.append(args)
+        return ""
+
+    monkeypatch.setattr(revisor, "no_repositorio", lambda *a: None)
+    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: ([{**EXEMPLO["achados"][0], "arquivo": PEND}], "medido", {}))
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 0
+    assert PEND in publicado[0][-1] and "state=failure" in publicado[1]
+    monkeypatch.setattr(revisor, "na_copia", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("controle")))
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 2 and len(publicado) == 2
+
+
+# ── Cadeia de reserva (DEV-2026-182): quem cai passa ao próximo da `ordem`; todos fora, revisão interina ──
+
+
+def _caem(monkeypatch, fora: set[str]) -> list[str]:
+    """Dublê de `revisar`: levanta `Indisponivel` para quem está em `fora` e aprova pelos outros."""
+    chamados, original = [], revisor.revisar
+
+    def revisar(nome, copia, ordem, pr, arvore, medidas=None):
+        chamados.append(nome)
+        if nome in fora:
+            raise revisor.Indisponivel(f"{nome} saiu com 1: sem saldo")
+        return original(nome, copia, ordem, pr, arvore, medidas)
+
+    monkeypatch.setattr(revisor, "revisar", revisar)
+    return chamados
+
+
+def test_o_primeiro_cai_e_o_segundo_revisa(rodada, monkeypatch, capsys):
+    base, spec, _, arvore = rodada
+    chamados = _caem(monkeypatch, {"deepseek"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert chamados == ["deepseek", "codex"]
+    assert "⚠️ deepseek fora: deepseek saiu com 1: sem saldo" in capsys.readouterr().err
+    arquivo = base / "padrao" / f"7-{arvore[:12]}-codex.json"
+    assert json.loads(arquivo.read_text())["revisor"] == "codex (caídos: deepseek)"
+    meta = json.loads(arquivo.with_suffix(".meta.json").read_text())
+    assert meta["revisor"] == "codex" and meta["caidos"] == ["deepseek"]
+
+
+def test_os_dois_primeiros_caem_e_o_terceiro_revisa(rodada, monkeypatch):
+    base, spec, _, arvore = rodada
+    chamados = _caem(monkeypatch, {"deepseek", "codex"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert chamados == ["deepseek", "codex", "opus"]
+    meta = json.loads((base / "padrao" / f"7-{arvore[:12]}-opus.meta.json").read_text())
+    assert meta["caidos"] == ["deepseek", "codex"]
+
+
+def test_todos_caem_sai_3_e_grava_o_pedido_interino(rodada, monkeypatch, capsys):
+    base, spec, _, arvore = rodada
+    chamados = _caem(monkeypatch, set(revisor.REVISORES))
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 3
+    assert chamados == ["deepseek", "codex", "opus"]
+    pedido = json.loads((base / "padrao" / f"7-{arvore[:12]}-interino.json").read_text())
+    assert pedido["pr"] == 7 and pedido["arvore"] == arvore and pedido["caidos"] == ["deepseek", "codex", "opus"]
+    assert Path(pedido["spec_path"]).read_text() == "spec" and Path(pedido["diff_path"]).exists()
+    err = capsys.readouterr().err
+    assert "✗ todos os revisores fora (deepseek, codex, opus): revisão interina pelo Chefe" in err
+    assert ".claude/agents/revisor.md" in err and "python3 scripts/revisor.py veredito --pr 7 --arquivo " in err
+    assert not list((base / "padrao").glob(f"7-{arvore[:12]}-*.meta.json"))  # nenhum veredito de máquina
+
+
+def test_o_veredito_interino_escrito_a_mao_se_publica_com_a_mesma_validacao(tmp_path):
+    arquivo = tmp_path / "interino.json"
+    interino = {**EXEMPLO, "pr": 7, "revisor": "interino-claude", "veredito": "APROVA", "achados": []}
+    arquivo.write_text(json.dumps(interino))
+    publicado = []
+
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": ""})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return ARVORE
+        publicado.append(args)
+        return ""
+
+    args = type("A", (), {"pr": 7, "arquivo": arquivo})
+    assert revisor.cmd_veredito(args, gh=gh, medir=False) == 0 and "interino-claude" in publicado[1][-1]
+    arquivo.write_text(json.dumps({**interino, "veredito": "REPROVA"}))  # REPROVA sem achado: recusado
+    assert revisor.cmd_veredito(args, gh=gh, medir=False) == 1 and len(publicado) == 2
+
+
+def test_cego_nao_cai_para_o_proximo_da_ordem(rodada, monkeypatch):
+    base, spec, _, _ = rodada
+    chamados = _caem(monkeypatch, {"deepseek"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, cego=True, saida=base / "s")) == 2
+    assert chamados == ["deepseek"] and not list((base / "s").glob("*interino*"))
+
+
+def test_o_executor_nunca_revisa_o_proprio_pr_nem_como_reserva(rodada, monkeypatch):
+    base, spec, _, arvore = rodada
+    monkeypatch.setattr(revisor, "spec_do_pr", lambda copia, titulo, corpo: ("spec", "codex"))
+    chamados = _caem(monkeypatch, {"deepseek"})
+    assert revisor.cmd_rodar(_args(None, revisor="codex", sem_publicar=True)) == 0
+    assert chamados == ["deepseek", "opus"]
+    chamados.clear()
+    _caem(monkeypatch, set(revisor.REVISORES))
+    assert revisor.cmd_rodar(_args(None, revisor=None, sem_publicar=True)) == 3
+    assert json.loads((base / "padrao" / f"7-{arvore[:12]}-interino.json").read_text())["caidos"] == ["deepseek", "opus"]
+
+
+def test_o_modelo_fixado_chega_ao_comando_de_cada_cli(cenario, monkeypatch):
+    base, copia = cenario
+    config = base / "revisor.json"
+    config.write_text(json.dumps({"ordem": ["deepseek", "codex", "opus"],
+                                  "modelos": {"deepseek": "ds-x", "codex": "cx-y", "opus": "op-z"}}))
+    monkeypatch.setattr(revisor, "CONFIG", config)
+    for nome, binario in (("dsh", revisor.DSH), ("codex", revisor.CODEX), ("claude", base / "bin" / "claude")):
+        Path(binario).write_text(f"#!/bin/sh\necho \"$@\" > '{base}/{nome}.args'\necho '{{}}'\n")
+    for nome in ("deepseek", "codex", "opus"):
+        revisor.chamar_revisor(nome, copia, "pedido")
+    dsh = (base / "dsh.args").read_text().split()
+    patch = Path(dsh[dsh.index("--patch") + 1])
+    assert dsh[:dsh.index("--patch")] == ["--profile", "headless"] and not patch.is_relative_to(copia)
+    assert patch.read_text() == ("- id: agent-default-model\n  config:\n    provider: deepseek-official\n"
+                                 '    model: "ds-x"\n')
+    assert "exec -m cx-y " in (base / "codex.args").read_text()
+    assert "-p --model op-z " in (base / "claude.args").read_text()
+
+
+def test_a_configuracao_e_a_ordem_com_os_modelos_medidos():
+    config = revisor.configuracao()
+    assert set(config) == {"ordem", "modelos"} and config["ordem"] == ["deepseek", "codex", "opus"]
+    assert set(config["modelos"]) == set(revisor.REVISORES)

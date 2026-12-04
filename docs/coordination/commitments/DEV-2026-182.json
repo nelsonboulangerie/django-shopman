@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-182",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o gargalo ou regra de limitação não deveria ter critérios mais robustos do que um número arbitrário, uma vez que queremos acelerar explorando plenamente os recursos disponiveis; se um modelo falhar por queda ou saldo, o outro entra liso, sem travar o fluxo; se os dois cairem, um modelo disponivel claude assume interinamente para que o trabalho não pare",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

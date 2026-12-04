@@ -35,7 +35,7 @@ O dono não pode contratar um engenheiro. O papel de dono técnico é de um agen
 2. **O estado mora no repositório.** Qualquer sessão assume qualquer cargo lendo dois
    arquivos. Nada essencial vive em memória de sessão.
 3. **Poder é trava de máquina.** Regra que não é guarda, teste ou hook não conta como regra.
-4. **Poucas frentes, até o fim.** Limite de trabalho aberto, contado por máquina.
+4. **Poucas frentes por arquivo, até o fim.** Trabalho aberto não divide arquivo, contado por máquina.
 5. **Aceite antes do código.** A jornada vira teste vermelho antes de alguém implementar.
 6. **Todo defeito nomeia a origem.** Correção cita o PR que criou o defeito. É disso que o
    placar e a escolha do revisor se alimentam.
@@ -115,7 +115,7 @@ O que o executor da tarefa n precisa saber e não descobre sozinho.
 ```
 
 - `tipo`: `frente` (funcionalidade) · `reparo` (defeito) · `remocao` (só apaga código). O valor `frente` passa a `funcionalidade` no I11 (#4044).
-- `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta no limite)
+- `estado`: `RASCUNHO` → `PRONTA` (jornada aprovada, na fila) → `ABERTA` (conta na T1)
   → `NO_AR` (mergeada e publicada, falta a prova) → `FECHADA`. Ou `CANCELADA`, com motivo.
 - Só o Chefe escreve em `docs/frentes/` e muda `estado`.
 - `reparo` dispensa a aprovação de jornada: o "aceite" é o teste que reproduz o defeito. Se o
@@ -203,11 +203,11 @@ os achados que confirmar, até quinze, do mais grave ao menos; sem palpite de es
 era cinco: com mais furos que isso, cada rodada mostrava só os cinco primeiros, e o resto
 aparecia em rodadas seguidas (DEV-2026-172 e I5, 04/12).
 
-O executor roda o Revisor em laço antes de devolver o trabalho (`revisor.py rodar
---sem-publicar`): conserta o achado procedente, anota com motivo o que julga improcedente e
-roda de novo. Devolve ao Chefe com APROVA, com achado que pede decisão de spec ou repete a
-raiz de um anterior, ou depois de quatro rodadas. Essas rodadas não são publicadas e não
-contam como reprovação. O veredito publicado vem de uma rodada que o Chefe roda (`rodar`)
+O executor roda o Revisor uma vez antes de devolver o trabalho (`revisor.py rodar
+--sem-publicar`), nunca em laço "até APROVA": cada rodada de modelo é uma amostra, e repetir até
+passar escolhe a amostra que aprova (04/12: a mesma árvore teve APROVA e REPROVA em ao menos três PRs;
+§3.7). O primeiro passo de cada conserto é pôr no PR o teste que mostra o defeito, falhando. Essa
+rodada não é publicada e não conta como reprovação. O veredito publicado vem de uma rodada que o Chefe roda (`rodar`)
 sobre a árvore final; o JSON do executor nunca é publicado. O Chefe põe na spec dessa rodada
 os achados importantes das rodadas anteriores, para o Revisor julgar um a um se ainda valem
 (o executor não decide sozinho que um achado é improcedente).
@@ -261,6 +261,33 @@ Um arquivo, um escritor (o Chefe), teto de 80 linhas (T7). Quatro seções e nad
 PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec e roda
 `make estado`. Deve bastar; se não bastar, o defeito é do `CHEFE.md`.
 
+### 3.7 Validar cedo (DEV-2026-185, 04/12)
+
+Medido em 04/12: 110 vereditos em 24 PRs, 64 REPROVA, só 10 PRs sem reprovação, o #4012 com 16
+rodadas, e quatro fichas com afirmação falsa ou escopo sem o registro acoplado, todas achadas no
+preflight ou na revisão. A raiz é uma só: o esquema validava tarde e por amostra, em vez de fechar o
+contrato e prová-lo executável antes do código. O revisor achava caso novo a cada rodada porque o
+contrato deixava o domínio aberto e o mandato dele não tinha fronteira: ele fazia o desenho da spec em
+parcelas, pago com preflight.
+
+As quatro peças, cada uma travada pela tarefa da DEV-2026-185 que a implanta:
+
+1. **Contrato e provas na ficha.** A seção `## Contrato` fecha o domínio de entrada, os limites e as
+   invariantes; toda afirmação de fato da ficha é uma prova que roda (`"provas"` no cabeçalho). O
+   ataque do Auditor (§3.3) passa a ser o veredito do revisor no PR que leva a ficha a `PRONTA`, na
+   árvore exata (T4, sem isenção para esse PR): a máquina roda as provas no sandbox e o modelo ataca o
+   contrato. Spec mudada depois é árvore nova e veredito novo.
+2. **Achado com teste.** Achado `importante` só reprova se a máquina rodou o teste dele no sandbox e
+   viu o defeito. O que o contrato não decide é `lacuna`: não reprova, volta ao Chefe uma vez e, se
+   muda o contrato, a ficha muda pelo item 1. Um veredito publicado por árvore.
+3. **Brief que recusa.** O brief entrega o contrato ao executor e recusa tarefa fora do estado ou com
+   dependência (`"depende_de"`) fora do `main`. O Chefe despacha só pelo brief.
+4. **Escopo e fila que olham o lugar certo.** Registro que um portão confere (manifesto do
+   orquestrador, pesos de shard) entra no escopo sozinho e roda no `make check-fast`; o `make ready`
+   busca o `main` antes de conferir o ledger.
+
+Até cada peça entrar, o Chefe a aplica à mão (`CHEFE.md`, Passagem).
+
 ## 4. O ciclo de uma frente
 
 1. **Pedido.** O dono fala. O Chefe roda `make intake` e responde em uma linha.
@@ -270,7 +297,7 @@ PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec 
    `tipo: frente`, o Revisor lê a spec antes de abrir (o aceite prova a jornada? o
    `pode_tocar` é plausível?). Estado `PRONTA`.
 4. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4), com a frente ainda `PRONTA`.
-5. **Abre** quando há vaga no limite (T1) e o pendente já está no `main` (T5). Estado `ABERTA`.
+5. **Abre** quando não divide arquivo com outra `ABERTA` (T1) e o pendente já está no `main` (T5). Estado `ABERTA`.
 6. **Execução** (tarefas seguintes), cada uma com `make brief`, em worktree própria.
 7. **Revisão.** Veredito por PR. Reprovou: volta ao mesmo executor com os achados.
 8. **Fila de merge**, pelo `make ready`, que passa a exigir o veredito (T4).
@@ -284,7 +311,7 @@ na fila. Enquanto o passo não entrou, a trava não existe.
 
 | # | Regra | Trava | Passo |
 |---|---|---|---|
-| T1 | Limite de abertas: 2 `frente`, 3 `reparo`, 2 `remocao` | `scripts/check_frentes.py` conta `estado: ABERTA` em `docs/frentes/` | I2 |
+| T1 | Frentes ABERTA não dividem arquivo (`pode_tocar` sem sobreposição) | `scripts/check_frentes.py` compara o `pode_tocar` das `estado: ABERTA` em `docs/frentes/` | I2 |
 | T2 | PR de código cita frente `ABERTA` e tarefa existente | estende o gate de `Compromisso:` (`check_commitments.py --pr-body`) | I2 |
 | T3 | O diff cabe no `pode_tocar` e no `teto_linhas` da tarefa | `scripts/check_frentes.py --escopo` | I3 |
 | T4 | Sem veredito `APROVA` da árvore exata não enfileira nem mergeia | `make ready` + `queue-guard.yml` leem o status `revisor` | I4 |
@@ -324,7 +351,7 @@ grava `docs/coordination/placar/AAAA-Wnn.json`. Semana fecha na segunda.
 | M2 | Defeito escapado | reparos cuja `Origem do defeito` é PR aprovado sob o esquema, por revisor | sem dado | cai toda semana |
 | M3 | Quem achou primeiro | achados da semana por fonte: dono, fantasma, revisor, CI | sem dado | dono = 0 |
 | M4 | Frentes fechadas | `FECHADA` na semana, com prova; e dias da `PRONTA` à prova (mediana) | sem dado | sobe, depois estabiliza |
-| M5 | Abertas agora | por tipo, contra o limite | sem limite | dentro do limite |
+| M5 | Abertas agora | abertas por tipo e sobreposições | — | 0 |
 | M6 | Reprovações por tarefa | vereditos `REPROVA` ÷ tarefas | sem dado | abaixo de 0,5 |
 | M7 | Tamanho | linhas versionadas, linhas do `CLAUDE.md`, arquivos de memória | 1,4 mi · 235 · 675 | só desce |
 | M8 | Spec corrigida depois de aberta | frentes cuja spec mudou após `ABERTA` | sem dado | abaixo de 1 em 5 |
@@ -366,9 +393,10 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
 - **Resultado (03/12, `docs/coordination/placar/revisores-2026-12.json`).** Defeito conhecido
   apontado: DeepSeek 7 de 20, Codex 4, Opus 2; os três com zero alarme falso (todo controle
   reprovado tinha defeito real, confirmado no código por um juiz só: provisório até o reparo
-  de cada um ter o teste que falha no `main`; o que ninguém conseguir provar vira alarme falso). Revisor: DeepSeek; reserva: Codex; o Opus
-  sai da reserva. DeepSeek fora e Codex fora: PR de código de risco espera, nunca entra com
-  aprovação mais fraca. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
+  de cada um ter o teste que falha no `main`; o que ninguém conseguir provar vira alarme falso). Revisor: DeepSeek; reserva: Codex, depois
+  Opus, na `ordem` de `scripts/revisor.json`, cada um no modelo medido de `modelos` (decisão do dono em 04/12: quem cai
+  passa ao próximo sem travar o fluxo); os três fora, o Chefe revisa interinamente com o agente revisor e publica pelo
+  `veredito`. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
   revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
   (T3) e o fantasma (§6); o revisor é mais uma.
 - **Canário, toda semana.** O Chefe passa ao revisor em uso um diff sorteado entre os defeitos
@@ -409,7 +437,7 @@ chamado à mão a partir do I4. Cada passo é um PR, com `Compromisso: DEV-2026-
 |---|---|---|---|
 | I0 | O Chefe assume: lê esta spec, confere as quatro dúvidas de harness abaixo, leva D1 ao dono, deixa os PRs abertos de hoje terminarem pela regra antiga e não abre frente nova de funcionalidade | resposta do dono a D1; lista dos PRs em voo | Chefe |
 | I1 | `scripts/placar.py`, `make placar`, primeira linha de base gravada | `make placar` imprime M1, M4, M5, M7 do `main` de hoje; teste do script | Sonnet |
-| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova uma 3ª frente aberta e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
+| I2 | `docs/frentes/` com o formato da §3.1, `check_frentes.py` (T1, T2, T7, T8), `CHEFE.md`, `make estado`; aposenta o que a §9 marca I2; `CLAUDE.md` troca as linhas correspondentes sem crescer | guarda reprova duas frentes abertas que dividem arquivo e um PR sem tarefa (teste); `make docs-governance` verde | Opus |
 | I3 | Guarda de escopo (T3) e `make brief` | teste: diff fora do `pode_tocar` reprova; brief de uma frente de exemplo sai inteiro | Sonnet |
 | I4 | `.claude/agents/revisor.md` (sem `Edit`/`Write`), `executor.md`, skill `/chefe`, `scripts/revisor.py`, trava no `make ready` e no `queue-guard.yml` (T4), papel da sessão no hook (T9); `.gitignore` passa a versionar `.claude/agents/` e `.claude/skills/` | `make ready` recusa PR sem veredito da árvore; sessão do Chefe barrada ao editar `.py` | Opus |
 | I5 | Aceite pendente por nome e T5 | teste: execução que altera o corpo do aceite reprova | Sonnet |

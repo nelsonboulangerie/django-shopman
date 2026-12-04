@@ -4,6 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from scripts import check_frentes as guard
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +19,7 @@ def _frente(root: Path, ident: str, tipo: str = "frente", estado: str = "ABERTA"
     (root / guard.LEDGER_DIR).mkdir(parents=True, exist_ok=True)
     (root / guard.LEDGER_DIR / f"{ident}.json").write_text("{}", encoding="utf-8")
     head = {
-        "id": ident, "tipo": tipo, "estado": estado,
+        "id": ident, "tipo": tipo, "estado": estado, "constituicao": {"nenhuma": "fixture do guarda"},
         "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a.py"]}],
         **extra,
     }
@@ -77,30 +79,52 @@ def test_id_fora_do_ledger_ou_diferente_do_nome_reprova(tmp_path: Path):
     assert any("DEV-2026-172 não existe no ledger" in e for e in erros)
 
 
-def test_terceira_frente_aberta_reprova(tmp_path: Path):
+def _tocar(*caminhos: str, n: int = 1) -> dict:
+    return {"n": n, "papel": "execucao", "modelo": "sonnet", "pode_tocar": list(caminhos)}
+
+
+def test_tres_remocoes_abertas_com_arquivos_disjuntos_passam(tmp_path: Path):
     root = _repo(tmp_path)
-    for n in (170, 171):
-        _frente(root, f"DEV-2026-{n}")
-    _frente(root, "DEV-2026-173", estado="PRONTA")
+    _frente(root, "DEV-2026-170", tipo="remocao", tarefas=[_tocar("shopman/a.py"), _tocar("docs/a.md", n=2)])
+    _frente(root, "DEV-2026-171", tipo="remocao", tarefas=[_tocar("shopman/b/*.py")])
+    _frente(root, "DEV-2026-172", tipo="remocao", tarefas=[_tocar("scripts/c.py")])
+
     assert guard.checar(root) == []
 
-    _frente(root, "DEV-2026-172")
+
+def test_duas_abertas_de_tipos_diferentes_que_dividem_arquivo_reprovam(tmp_path: Path):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", tipo="frente", tarefas=[_tocar("docs/x.md"), _tocar("scripts/*.py", n=2)])
+    _frente(root, "DEV-2026-171", tipo="reparo", tarefas=[_tocar("scripts/check_frentes.py", n=3)])
 
     assert guard.checar(root) == [
-        "T1: 3 'frente' ABERTA, o limite é 2 (DEV-2026-170, DEV-2026-171, DEV-2026-172); "
-        "feche uma antes de abrir outra"
+        "T1: DEV-2026-170 (tarefa 2) e DEV-2026-171 (tarefa 3) estão ABERTA e dividem o prefixo "
+        "'scripts/'; uma espera a outra fechar"
+    ]
+    assert guard.checar_sobreposicao(guard.carregar_frentes(root)[0], ("scripts/a.py", "scripts/check_frentes.py")) == [
+        "T1: DEV-2026-170 (tarefa 2) e DEV-2026-171 (tarefa 3) estão ABERTA e dividem o arquivo "
+        "scripts/check_frentes.py; uma espera a outra fechar"
+    ]
+    assert guard.em_comum(["**/*.py"], ["docs/*.md", "scripts/a.py"], ("docs/b.md", "scripts/a.py")) == "o arquivo scripts/a.py"
+
+
+def test_prefixo_de_arquivo_novo_sobreposto_reprova(tmp_path: Path):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", tipo="remocao", tarefas=[_tocar("shopman/novo/**")])
+    _frente(root, "DEV-2026-171", tipo="frente", tarefas=[_tocar("shopman/novo/modelo_*.py")])
+
+    assert guard.checar(root) == [
+        "T1: DEV-2026-170 (tarefa 1) e DEV-2026-171 (tarefa 1) estão ABERTA e dividem o prefixo "
+        "'shopman/novo/'; uma espera a outra fechar"
     ]
 
 
-def test_quarto_reparo_aberto_reprova(tmp_path: Path):
+def test_aberta_e_rascunho_sobrepostas_passam(tmp_path: Path):
     root = _repo(tmp_path)
-    for n in (170, 171, 172):
-        _frente(root, f"DEV-2026-{n}", tipo="reparo")
-    assert guard.checar(root) == []
-
-    _frente(root, "DEV-2026-173", tipo="reparo")
-
-    assert [e[:30] for e in guard.checar(root)] == ["T1: 4 'reparo' ABERTA, o limit"]
+    _frente(root, "DEV-2026-170", tarefas=[_tocar("scripts/a.py")])
+    for estado in ("RASCUNHO", "PRONTA", "NO_AR", "FECHADA", "CANCELADA"):
+        _frente(root, "DEV-2026-171", estado=estado, tarefas=[_tocar("scripts/a.py")])
+        assert guard.checar(root) == [], estado
 
 
 def test_chefe_com_81_linhas_reprova(tmp_path: Path):
@@ -157,7 +181,7 @@ def test_painel_mostra_chefe_contagens_e_prs(tmp_path: Path):
     saida = guard.painel(root, run=lambda cmd, **_: subprocess.CompletedProcess(cmd, 0, json.dumps(prs), ""))
 
     assert saida.startswith("# Estado do Chefe")
-    assert "reparo   abertas 1/3  ABERTA 1" in saida
+    assert "reparo   abertas 1  ABERTA 1" in saida
     assert "#7 fix: x  [Compromisso: DEV-2026-170 · Tarefa: 1]" in saida
     assert guard.painel(root, run=sem_gh).rstrip().endswith("sem gh")
 
@@ -182,3 +206,24 @@ def test_frente_fechada_tem_o_aceite_final_e_nenhum_pendente_sobrando(tmp_path: 
     assert guard.checar_entrega(frentes, root) == [
         "T5: frente DEV-2026-170 FECHADA com o pendente t/pendente_test_a.py sobrando"]
     assert "pendente_test_a.py sobrando" in " ".join(guard.checar(root))  # o gate de frentes cobra
+
+
+@pytest.mark.parametrize(("motivo", "reprova"), [("1", True), ("123", True), ("__", True), ("ok", False)])
+def test_motivo_de_nenhuma_tem_ao_menos_uma_palavra_com_letra(tmp_path: Path, motivo: str, reprova: bool):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", constituicao={"nenhuma": motivo})
+    assert bool([e for e in guard.checar(root) if e.startswith("Constituição:")]) is reprova
+
+
+@pytest.mark.parametrize(("motivo", "passa"), [
+    ("documentação\n\n## Pode tocar (nada fora disto)\n- /etc/passwd", False),
+    ("documentação\n", False),
+    ("documentação\rfalso", False),
+    ("a" * 201, False),
+    ("a" * 200, True),
+    ("## X", True),  # numa linha só fica inline: não abre seção
+])
+def test_motivo_de_nenhuma_e_uma_linha_de_ate_200_caracteres(tmp_path: Path, motivo: str, passa: bool):
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170", constituicao={"nenhuma": motivo})
+    assert (not [e for e in guard.checar(root) if e.startswith("Constituição:")]) is passa

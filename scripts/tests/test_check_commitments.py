@@ -766,6 +766,18 @@ def test_t2_frente_pronta_so_vale_para_tarefa_de_aceite():
     assert "T2: PR de código sem 'Compromisso:' de uma frente ABERTA" in pr("PRONTA", "execucao")[0]
 
 
+def test_frente_e_tarefa_do_pr_e_a_regra_unica_da_t2():  # o revisor lê a mesma (I5b)
+    def frente(ident, estado, papel):
+        return guard.Frente(ident, "frente", estado, ({"n": 1, "papel": papel, "modelo": "s", "pode_tocar": ["t/**"]},))
+
+    execucao, aceite = frente("DEV-2026-170", "ABERTA", "execucao"), frente("DEV-2026-171", "ABERTA", "aceite")
+    corpo = "Compromisso: DEV-2026-170, DEV-2026-171\nTarefa: 1\n"
+    assert guard.tarefa_do_pr(corpo, [aceite, execucao]) == (execucao, execucao.tarefas[0])  # a primeira citada
+    assert guard.tarefa_do_pr(corpo.replace("DEV-2026-170, ", ""), [aceite, execucao])[0] is aceite
+    assert guard.tarefa_do_pr(corpo.replace("Tarefa: 1", "Tarefa: 2"), [aceite, execucao]) is None
+    assert guard.tarefa_do_pr(corpo, [frente("DEV-2026-170", "PRONTA", "execucao")]) is None  # PRONTA só com aceite
+
+
 def _git(tmp_path: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
 

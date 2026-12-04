@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-183",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "I9 (DEV-2026-165): remover código morto confirmado por dois modelos em shopman/backstage/services",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

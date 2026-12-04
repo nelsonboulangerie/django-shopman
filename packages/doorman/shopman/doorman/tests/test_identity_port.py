@@ -162,6 +162,7 @@ def test_resolve_secondary_handle_preserves_existing_primary(customer):
         is_primary=True,
         is_verified=True,
     )
+    primary.set_as_primary()
     secondary = ContactPoint.objects.create(
         customer=customer,
         type=ContactPoint.Type.WHATSAPP,
