@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-179",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Revisão retroativa do #1874 (Chefe, 04/12): ContactPoint.save nunca promove o primeiro contato do tipo porque o pk é UUID com default",
+  "dono": "Engenharia",
+  "criado": "2026-12-04",
+  "revisar_em": "2026-12-11",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
