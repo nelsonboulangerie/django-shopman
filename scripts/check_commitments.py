@@ -21,8 +21,7 @@ Este script:
    este script não o duplica. Com os arquivos do PR (`--pr-base`, na CI), aplica
    a T2 do esquema Chefe/Revisor/Executor: PR de código cita uma frente ABERTA
    de `docs/frentes/` e uma `Tarefa: <n>` dela; e a T3: o diff cabe no `pode_tocar` e no
-   `teto_linhas` dessa tarefa; e a T6: PR de correção (título `fix` ou reparo de execução)
-   nomeia a origem do defeito (`Origem do defeito:`); `--t6-pr N` roda só a T6 na fila;
+   `teto_linhas` dessa tarefa; e a T6: PR de correção nomeia a `Origem do defeito:` (`--t6-pr N`: fila);
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -584,12 +583,12 @@ def eh_correcao(title: str | None, body: str, frentes: list[Frente] | None) -> b
     """Correção: título `fix`, ou frente `tipo: reparo` citada com a `Tarefa:` de execução (cada uma basta)."""
     if title and FIX_TITLE_RE.match(title):
         return True
-    citado, tarefa = COMMITMENT_LINE_RE.search(body), TASK_LINE_RE.search(body)
-    if not citado or not tarefa or not frentes:
+    tarefa = TASK_LINE_RE.search(body)
+    if not tarefa or not frentes:
         return False
-    refs, n = set(REF_RE.findall(citado.group("value"))), int(tarefa.group("n"))
+    refs = {r for m in COMMITMENT_LINE_RE.finditer(body) for r in REF_RE.findall(m.group("value"))}
     return any(f.id in refs and f.tipo == "reparo" and any(
-        t.get("n") == n and t.get("papel") == "execucao" for t in f.tarefas) for f in frentes)
+        t.get("n") == int(tarefa.group("n")) and t.get("papel") == "execucao" for t in f.tarefas) for f in frentes)
 
 
 def origem_mergeada(n: int, run=subprocess.run) -> str | None:

@@ -913,6 +913,7 @@ def test_t6_reparo_de_execucao_reprova_em_pronta_e_aberta_e_o_resto_nao_e_cobrad
         assert len(_t6(REPARO, title="test(loja): x", estado=estado)) == 1
     assert _t6(f"{REPARO}{ORIGEM} externo\n", title="test(loja): x") == []
     assert _t6(REPARO, title="test(loja): x", tarefa="aceite") == []
+    assert len(_t6("Compromisso: DEV-2026-165\n" + REPARO, title="test(loja): x")) == 1  # a frente é a 2ª linha
     assert _t6(NENHUM, title="feat(loja): x") == []
     assert _t6(f"{NENHUM}{ORIGEM} lixo\n", title="feat(loja): x") == []  # a linha é ignorada
     assert _t6(NENHUM, title=None) == []  # sem PR_TITLE só vale o reparo
