@@ -97,34 +97,28 @@ def _usa_n(argumentos: list[str]) -> bool:
     return any(re.fullmatch(r"-n\d*|-nauto|--numprocesses(=.*)?|-n=.*", a) for a in argumentos)
 
 
+def _nome(token: str) -> str:
+    return token.rsplit("/", 1)[-1]
+
+
 def _argumentos_do_pytest(partes: list[str]) -> list[str] | None:
-    """Argumentos do pytest se o processo É o pytest (executável ou `python [flags] -m pytest`),
-    ou ``None``. Um `pytest` solto como argumento (`grep -n pytest x`) não conta."""
-    if not partes:
+    """Detecção por PRESENÇA de palavra, nunca por gramática (DEV-2026-175): o processo é pytest
+    se o 1º token é um lançador e algum token é `pytest`/`py.test` (pelo nome do arquivo) ou
+    `-mpytest`. Devolve os tokens depois dele, ou ``None``. Errar para mais (mostrar um processo a
+    mais) é aceito, pois o vigia nunca mata; errar para menos é defeito."""
+    if not partes or not re.fullmatch(r"python[\d.]*|pytest|py\.test|coverage|uv", _nome(partes[0])):
         return None
-    exe = partes[0].rsplit("/", 1)[-1]
-    if exe in ("pytest", "py.test"):
-        return partes[1:]
-    if exe == "coverage":  # `coverage run [opções] -m pytest`
-        return _argumentos_do_pytest(["python", "-m", "coverage", *partes[1:]])
-    if exe == "uv" and "run" in partes:  # `uv run [opções] pytest|python -m pytest|coverage run ...`
-        resto, i = partes[partes.index("run") + 1 :], 0
-        while i < len(resto) and resto[i].startswith("-"):
-            i += 2 if resto[i] in ("--with", "--python", "-p", "--project", "--directory", "--group", "--extra") else 1
-        return _argumentos_do_pytest(resto[i:])
-    if not re.fullmatch(r"python[\d.]*", exe):
-        return None
-    i, via_coverage = 1, False
-    while i < len(partes):
-        t = partes[i]
-        if t == "-mpytest" or (t == "-m" and partes[i + 1 : i + 2] == ["pytest"]):
-            return partes[i + (1 if t == "-mpytest" else 2) :]
-        if t == "-mcoverage" or (t == "-m" and partes[i + 1 : i + 2] == ["coverage"]):
-            via_coverage = True  # `python -m coverage run [opções] -m pytest ...`
-        elif not t.startswith("-") and not via_coverage:
-            return None  # um script: o que vem depois é argumento dele
-        i += 2 if t in ("-W", "-X", "-m", "-c") else 1
+    for i, token in enumerate(partes):
+        if _nome(token) in ("pytest", "py.test") or token == "-mpytest":
+            return partes[i + 1 :]
     return None
+
+
+def _preflight_local(partes: list[str]) -> str | None:
+    """Nível pesado do `local_ci.py run`, em qualquer posição depois do `run`."""
+    if "run" not in partes or not any(_nome(p) == "local_ci.py" for p in partes):
+        return None
+    return next((a for a in partes[partes.index("run") + 1 :] if a in NIVEIS_PESADOS), None)
 
 
 def motivo_pesado(proc: dict, proprio: int = -1) -> str | None:
@@ -138,11 +132,8 @@ def motivo_pesado(proc: dict, proprio: int = -1) -> str | None:
             return "pytest com -n"
         if proc["segundos"] > LIMITE_PYTEST_MIN * 60:
             return f"pytest há mais de {LIMITE_PYTEST_MIN} min"
-    if any(p.endswith("local_ci.py") for p in partes[:3]) and "run" in partes:
-        nivel = next((a for a in partes[partes.index("run") + 1 :] if not a.startswith("-")), None)
-        if nivel in NIVEIS_PESADOS:
-            return f"preflight local ({nivel})"
-    return None
+    nivel = _preflight_local(partes)
+    return f"preflight local ({nivel})" if nivel else None
 
 
 def formatar_tempo(segundos: int) -> str:

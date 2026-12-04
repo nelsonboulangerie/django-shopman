@@ -135,7 +135,7 @@ def test_pytest_com_n_em_qualquer_forma_mesmo_curto():
 
 
 def test_argumento_pytest_nao_e_o_executavel():
-    for cmd in ("grep -n pytest scripts", "vim pytest.ini -n 3", "python3 script.py -m pytest -n 8"):
+    for cmd in ("grep -n pytest scripts", "vim pytest.ini -n 3", "ls -n pytest"):
         assert v.motivo_pesado({"pid": 1, "segundos": 5000, "cmd": cmd}) is None, cmd
 
 
@@ -159,5 +159,15 @@ def test_pytest_sob_lancador_coverage_e_uv():
         assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": cmd}) == "pytest com -n", cmd
     assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "uv run pytest scripts/tests"}) is None
     assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "coverage report -m"}) is None
-    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "uv run grep -n pytest x"}) is None
-    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "uv pip install pytest -n 3"}) is None
+    # falso positivo aceito pelo desenho (o vigia só mostra): script com `-m pytest -n`
+    assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": "python3 script.py -m pytest -n 8"}) == "pytest com -n"
+
+
+def test_deteccao_por_presenca_das_formas_dos_reprovas_anteriores():
+    for cmd in ("/opt/venv/bin/python /opt/venv/bin/pytest -n 8 shopman/shop",
+                "/v/bin/coverage run --source=x -m pytest -nauto x"):
+        assert v.motivo_pesado({"pid": 1, "segundos": 5, "cmd": cmd}) == "pytest com -n", cmd
+    for cmd in ("python3 scripts/local_ci.py run --base origin/main preflight",
+                "python3 scripts/local_ci.py run --base origin/main --keep-going full"):
+        assert "preflight local" in v.motivo_pesado({"pid": 2, "segundos": 5, "cmd": cmd}), cmd
+    assert v.motivo_pesado({"pid": 2, "segundos": 5, "cmd": "python3 scripts/local_ci.py run --base origin/main fast"}) is None
