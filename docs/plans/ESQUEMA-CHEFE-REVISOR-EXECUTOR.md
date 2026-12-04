@@ -145,8 +145,10 @@ exige e ganha duas linhas:
 ```
 Compromisso: DEV-2026-170
 Tarefa: 2
-Origem do defeito: #3871        (só em PR de correção; ver T6)
+Origem do defeito: #3871
 ```
+
+A linha `Origem do defeito:` só existe em PR de correção (T6) e não leva nada depois do valor.
 
 ### 3.3 Brief do executor: `make brief frente=DEV-2026-170 tarefa=2`
 
@@ -267,8 +269,8 @@ PRs por tarefa, o que `make inflight` acusa). Quem assume o cargo lê esta spec 
 3. **Spec.** O Chefe lê o código que a frente toca, preenche o arquivo e as tarefas. Em
    `tipo: frente`, o Revisor lê a spec antes de abrir (o aceite prova a jornada? o
    `pode_tocar` é plausível?). Estado `PRONTA`.
-4. **Abre** quando há vaga no limite (T1). Estado `ABERTA`.
-5. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4).
+4. **Aceite** (tarefa 1), mergeado como pendente, sem marca (§3.4), com a frente ainda `PRONTA`.
+5. **Abre** quando há vaga no limite (T1) e o pendente já está no `main` (T5). Estado `ABERTA`.
 6. **Execução** (tarefas seguintes), cada uma com `make brief`, em worktree própria.
 7. **Revisão.** Veredito por PR. Reprovou: volta ao mesmo executor com os achados.
 8. **Fila de merge**, pelo `make ready`, que passa a exigir o veredito (T4).
@@ -292,8 +294,10 @@ na fila. Enquanto o passo não entrou, a trava não existe.
 | T8 | `CLAUDE.md` não cresce: teto no número de linhas de hoje (235), só desce | guarda de teto | I2 |
 | T9 | Sessão do Chefe não edita código | o `layer_decision_guard.py` passa a ler o papel da sessão | I4 |
 
-Fora das travas T2 a T5, declarado no guarda e em nenhum outro lugar: PR só de `docs/` do
-Chefe, Dependabot, e os PRs da própria implantação até o passo I5.
+Fora das travas T2 a T4, declarado no guarda e em nenhum outro lugar: PR só de `docs/` do
+Chefe, Dependabot, e os PRs da própria implantação criados antes de 05/12 (`IMPLANTACAO_ATE`).
+A abertura da T5 não tem isenção: o PR só de docs que passa uma frente a `ABERTA` é justamente o
+que ela confere (I5b, #4049).
 
 ## 6. Agente fantasma
 
