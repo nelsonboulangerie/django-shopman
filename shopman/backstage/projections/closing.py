@@ -44,17 +44,6 @@ class ClosingItemProjection:
 
 
 @dataclass(frozen=True)
-class ClosingSnapshotItemProjection:
-    """A single SKU row from a completed closing snapshot."""
-
-    sku: str
-    qty_remaining: int
-    qty_kept: int
-    qty_expired: int
-    qty_nonconforming: int
-
-
-@dataclass(frozen=True)
 class ReconciliationError:
     """A discrepancy between what was sold and what was available on closing.
 

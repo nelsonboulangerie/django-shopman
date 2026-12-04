@@ -4865,22 +4865,6 @@ def _ingredient_name(
     return product_names.get(sku) or sku
 
 
-def _ingredient_label(
-    sku: str,
-    *,
-    active_recipes: dict[str, Recipe],
-    product_names: dict[str, str],
-) -> str:
-    """Nome e SKU numa linha só — para superfície SEM campo separado para o código.
-
-    É o caso da etiqueta de pesagem: ali o padeiro tem uma linha por insumo e nada
-    mais, e distinguir dois pré-preparos de nome parecido depende do código estar
-    à vista. Quando o nome JÁ é o SKU (sem cadastro), não se repete.
-    """
-    name = _ingredient_name(sku, active_recipes=active_recipes, product_names=product_names)
-    return name if name == sku else f"{name} ({sku})"
-
-
 def _product_names(skus: set[str]) -> dict[str, str]:
     if not skus:
         return {}
