@@ -132,3 +132,33 @@ def test_leitores_de_docs_sao_testes_do_app():
         files = local_ci.docs_readers(root, app)
         assert files, app
         assert all(f.startswith(f"shopman/{app}/") and Path(f).name.startswith("test_") for f in files)
+    # Leitores que montam o caminho por partes (`REPO_ROOT / "docs" / ...`) também entram.
+    assert "shopman/storefront/tests/test_remote_multisurface_contract.py" in local_ci.docs_readers(root, "storefront")
+    shop = local_ci.docs_readers(root, "shop")
+    for name in ("test_architecture_map.py", "test_golive_ensaio.py", "test_manychat_template_contract.py"):
+        assert f"shopman/shop/tests/{name}" in shop, name
+
+
+def test_pr_com_app_pulado_nao_leva_fase_pesada():
+    """No pull_request o app fora do diff já saía leve; o conserto do `scoped()` não muda isso."""
+    import os
+    import subprocess
+
+    root = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "CI_HEAVY": "false", "CI_SURFACES": '["operator-kit"]'}
+    out = subprocess.run(
+        ["node", "scripts/surface_contract.mjs", "matrix", "quality"],
+        cwd=root, env=env, capture_output=True, text=True, check=True,
+    ).stdout
+    for entry in json.loads(out)["include"]:
+        if entry["dir"] == "operator-kit":
+            continue
+        assert entry["skip"] is True, entry["dir"]
+        for phase in ("visual", "geometry", "browser", "browser_suite", "a11y", "security", "catalog"):
+            assert entry[phase] is False, (entry["dir"], phase)
+
+
+def test_push_e_agenda_so_de_docs_rodam_tudo():
+    for event in ("push", "workflow_dispatch", "schedule"):
+        scope = classify(event, ["docs/a.md"])
+        assert scope["full"] == "true" and scope["surfaces"] == "all" and scope["docs_only"] == "false", event

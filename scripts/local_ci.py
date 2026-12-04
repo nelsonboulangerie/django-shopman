@@ -412,7 +412,10 @@ def docs_readers(root: Path, app: str) -> list[str]:
     É o que um grupo da fila só de ``docs/`` roda no lugar da suíte inteira do app
     (DEV-2026-182, docs/reference/ci-escopo.md): o resto não enxerga mudança em ``docs/``.
     """
-    hits = tests_reading(root, r"docs/") + tests_reading(root, r"rglob\(|os\.walk\(|git ls-files")
+    hits = (
+        tests_reading(root, r"docs/|[\"']docs[\"']")  # `docs/...` e `REPO_ROOT / "docs" / ...`
+        + tests_reading(root, r"rglob\(|os\.walk\(|git ls-files")
+    )
     return sorted({h for h in hits if h.startswith(f"shopman/{app}/")})
 
 
