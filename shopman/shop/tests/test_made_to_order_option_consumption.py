@@ -122,6 +122,7 @@ def test_o_adicional_baixa_o_insumo_dele_junto_da_ficha(deposito):
     assert ovo.metadata == {
         "source": "sale", "order_ref": "OPT-1", "sold_sku": "CQMO", "sold_qty": "2",
         "option_group": "adicionais", "option_ref": "ovo-frito",
+        "line_id": "1", "line_qty": "2",
     }
     option_lines = [line for line in record["lines"] if "option" in line]
     assert option_lines[0] == {
