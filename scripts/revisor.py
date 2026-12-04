@@ -57,8 +57,11 @@ ESTADOS = (".codex", ".dsh", ".claude")  # login e histórico de cada CLI: um re
 ESTADO = {"deepseek": ".dsh", "codex": ".codex"}  # os externos, que rodam sob o sandbox
 # O que cada CLI grava no estado (medido em 04/12/2026); config e plugins, que rodam depois fora do sandbox, não
 GRAVA = {".dsh": r"((sessions|storages|logs|cache)(/|$)|profiles/headless/cordis\.yml$)",  # refeito a cada boot
-         ".codex": r"((\.?tmp|cache|shell_snapshots|sessions|[a-z-]+-locks)(/|$)|[^/]+\.sqlite(-wal|-shm)?$"
+         ".codex": r"((\.?tmp|cache|shell_snapshots|[a-z-]+-locks)(/|$)|[^/]+\.sqlite(-wal|-shm)?$"
                    r"|(installation_id|auth\.json|[^/]+\.lock|session_index\.jsonl|models_cache[^/]*\.json)$)"}
+# Histórico do dono e segredos que o CLI não usa aqui (a chave do `dsh` vai pelo ambiente): nem ler.
+HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",
+             ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
 MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o `veredito` o recusa
 
@@ -246,6 +249,7 @@ def perfil_sandbox(copia: Path, estado: str, root: Path = ROOT) -> str:
         f"(allow file-read* (subpath {_sbpl(pastas[0] / '.venv')}))",
         f"(allow file-read-metadata (literal {_sbpl(pastas[0])}))",  # o realpath do python da .venv
         r'(deny file-read* (regex #"/\.env[^/]*(/|$)"))',  # depois da .venv: nem lá um `.env` se lê
+        f'(deny file-read* file-write* (regex #"^{prefixo}{HISTORICO[estado]}"))',  # o `dsh` roda sem gravar a sessão
         f"(allow file-read* file-write* (subpath {_sbpl(copia.resolve())}))",
     ]) + "\n"
 

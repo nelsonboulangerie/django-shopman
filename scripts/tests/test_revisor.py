@@ -439,21 +439,15 @@ def test_a_copia_nao_tem_git_e_nada_nela_volta_ao_checkout():
     assert revisor.na_copia(revisor.ROOT, _git(revisor.ROOT, "rev-parse", "HEAD"), olha) is True
 
 
-def _sandbox_falta() -> str:  # por que o sandbox real não roda aqui; "" se roda
-    if not Path(revisor.SANDBOX).exists():
-        return f"sem {revisor.SANDBOX}: o sandbox real é o do macOS"
-    teste = subprocess.run([revisor.SANDBOX, "-p", "(version 1)(allow default)", "/usr/bin/true"], capture_output=True)
-    return "já dentro de um sandbox (o revisor): o macOS não aninha Seatbelt" if teste.returncode else ""
-
-
-@pytest.mark.skipif(bool(_sandbox_falta()), reason=_sandbox_falta() or "-")
+@pytest.mark.skipif(not Path(revisor.SANDBOX).exists(), reason=f"sem {revisor.SANDBOX}: o sandbox real é o do macOS")
 def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path, monkeypatch):
     (tmp_path / "real.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", ".dsh"))
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
     _git(tmp_path, "init", "-q", "principal")
     for arq in ("principal/CLAUDE.md", "principal/.venv/pacote.py", "principal/.venv/.env", ".env", ".env.d/token",
                 "copia/arquivo.txt", "copia/.env", "casa/.ssh/id", "casa/.codex/auth.json",
-                "casa/.dsh/sessions/s.jsonl", "casa/.dsh/profiles/headless/cordis.patch.yml"):
+                "casa/.dsh/storages/s.json", "casa/.dsh/sessions/s.jsonl", "casa/.dsh/.credentials.yaml",
+                "casa/.dsh/profiles/headless/cordis.patch.yml"):
         (tmp_path / arq).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / arq).write_text("x\n")
     (tmp_path / "falso.sb").write_text(revisor.perfil_sandbox(tmp_path / "copia", ".dsh", root=tmp_path / "principal"))
@@ -462,11 +456,12 @@ def test_sob_o_sandbox_le_a_copia_e_nao_le_env_de_fora_nem_o_checkout(tmp_path, 
         return subprocess.run([revisor.SANDBOX, "-f", str(tmp_path / f"{perfil}.sb"), "/bin/sh", "-c", comando],
                               cwd=tmp_path, capture_output=True).returncode
 
-    for lido in ("copia/arquivo.txt", "copia/.env", "principal/.venv/pacote.py", "casa/.dsh/sessions/s.jsonl"):
+    for lido in ("copia/arquivo.txt", "copia/.env", "principal/.venv/pacote.py", "casa/.dsh/storages/s.json"):
         assert sob(f"cat {tmp_path}/{lido}") == 0, lido
-    for negado in ("principal/CLAUDE.md", "principal/.venv/.env", ".env", ".env.d/token", "casa/.ssh/id", "casa/.codex/auth.json"):
+    for negado in ("principal/CLAUDE.md", "principal/.venv/.env", ".env", ".env.d/token", "casa/.ssh/id",
+                   "casa/.codex/auth.json", "casa/.dsh/sessions/s.jsonl", "casa/.dsh/.credentials.yaml"):
         assert sob(f"cat {tmp_path}/{negado}") != 0, negado
-    for gravado in ("copia/novo.txt", "casa/.dsh/sessions/s.jsonl"):
+    for gravado in ("copia/novo.txt", "casa/.dsh/storages/s.json"):
         assert sob(f"echo x >> {tmp_path}/{gravado}") == 0, gravado
     for negado in ("fora.txt", "casa/.dsh/profiles/headless/cordis.patch.yml"):  # config roda fora do sandbox depois
         assert sob(f"echo x >> {tmp_path}/{negado}") != 0, negado
