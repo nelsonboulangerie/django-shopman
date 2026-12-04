@@ -1905,6 +1905,10 @@ os bytes e o motivo. A rodada de verdade não depende de ensaio gravado: a segur
 de permitidos. Quem acrescenta ou afrouxa uma classe de alvo traz no PR a saída do `make limpeza
 ensaio=1`.
 
+## `make estado` (vigia da máquina)
+
+Depois do painel, `scripts/vigia_maquina.py` (DEV-2026-175) imprime `== Máquina`: carga, swap, disco e `pytest -n`/preflight local com PID, tempo e worktree; `ALERTA:` acima dos limites do topo do arquivo; `make estado notificar=1` avisa pelo macOS; nunca mata processo e sai sempre 0.
+
 ## Wrappers de diagnóstico
 
 Os diagnosticos operacionais vivem em `scripts/diagnose_operational.py` e sao
