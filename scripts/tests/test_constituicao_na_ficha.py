@@ -283,19 +283,28 @@ def test_o_erro_nomeia_a_ficha_que_falha(tmp_path: Path):
     assert _erros(root, ID) == []
 
 
-def _sem_o_campo(texto: str) -> str:
-    """O texto da ficha com o cabeçalho reescrito sem a chave "constituicao"."""
-    head = guard.cabecalho(texto)
-    assert "constituicao" in head, "a ficha real da 172 tem o campo (PR #4029)"
-    del head["constituicao"]
+def _reescrita(texto: str, head: dict) -> str:
+    """O texto da ficha com o cabeçalho trocado por `head`."""
     linhas = texto.splitlines(keepends=True)
     fim = next(i for i in range(1, len(linhas)) if linhas[i].strip() == "---")
     return f"---\n{json.dumps(head, ensure_ascii=False, indent=2)}\n" + "".join(linhas[fim:])
 
 
+def _sem_o_campo(texto: str) -> str:
+    """O texto da ficha com o cabeçalho reescrito sem a chave "constituicao"."""
+    head = guard.cabecalho(texto)
+    assert "constituicao" in head, "a ficha real da 172 tem o campo (PR #4029)"
+    del head["constituicao"]
+    return _reescrita(texto, head)
+
+
+def _aberta(texto: str) -> str:
+    """O texto da ficha com o estado forçado a ABERTA: o guarda vale qualquer que seja o estado real."""
+    return _reescrita(texto, {**guard.cabecalho(texto), "estado": "ABERTA"})
+
+
 def test_a_ficha_real_da_172_passa(tmp_path: Path):
-    real = (ROOT / guard.FRENTES_DIR / "DEV-2026-172.md").read_text(encoding="utf-8")
-    assert guard.cabecalho(real)["estado"] not in ("FECHADA", "CANCELADA"), "a 172 não está fechada: o guarda vale"
+    real = _aberta((ROOT / guard.FRENTES_DIR / "DEV-2026-172.md").read_text(encoding="utf-8"))
     for nome, texto, reprova in (("como_esta", real, False), ("sem_o_campo", _sem_o_campo(real), True)):
         root = _base(tmp_path / nome)
         (root / guard.LEDGER_DIR / "DEV-2026-172.json").write_text(
