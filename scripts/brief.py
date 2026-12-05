@@ -10,7 +10,9 @@ Frente ou tarefa inexistente: erro em stderr e código 2.
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -144,18 +146,93 @@ def notas_da_tarefa(notas: str, n: int) -> str:
     return ""
 
 
-def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
-    path = root / FRENTES_DIR / f"{frente_id}.md"
-    if not path.is_file():
-        raise BriefError(f"frente {frente_id} não existe em {FRENTES_DIR}/")
-    texto = path.read_text(encoding="utf-8")
+def ler_ficha(frente_id: str, root: Path, local: bool) -> str:
+    """O texto da ficha: do `origin/main` (`git show`), ou do checkout com `local`."""
+    caminho = f"{FRENTES_DIR}/{frente_id}.md"
+    if re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3}", frente_id) is None:
+        raise BriefError(f"frente {frente_id!r} fora do formato DEV-AAAA-NNN")
+    if local:
+        try:
+            return (root / caminho).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise BriefError(f"frente {frente_id} não existe em {FRENTES_DIR}/ do checkout") from exc
     try:
-        dado = cabecalho(texto)
-    except ValueError as exc:
-        raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
+        proc = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{caminho}"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BriefError(f"não consegui ler origin/main com o git ({exc})") from exc
+    if proc.returncode != 0:
+        raise BriefError(f"frente {frente_id} não existe em origin/main (--local lê o checkout, como rascunho)")
+    return proc.stdout
+
+
+def _tarefa(dado: dict, frente_id: str, n: int) -> dict:
     tarefa = next((t for t in dado.get("tarefas", []) if isinstance(t, dict) and t.get("n") == n), None)
     if tarefa is None:
         raise BriefError(f"a tarefa {n} não existe em {frente_id}")
+    return tarefa
+
+
+def _origem(root: Path) -> str:
+    """O `--repo` do `gh`: `OWNER/REPO` do remoto `origin` (a URL inteira se não for do GitHub)."""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BriefError(f"não consegui ler o remoto origin ({exc})") from exc
+    url = proc.stdout.strip()
+    if proc.returncode != 0 or not url:
+        raise BriefError("o checkout não tem o remoto origin")
+    achado = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return achado.group(1) if achado else url
+
+
+def _mergeada(frente: str, n: int, origem: str) -> bool:
+    busca = f'"Compromisso: {frente}" "Tarefa: {n}" in:body'
+    cmd = ["gh", "pr", "list", "--repo", origem, "--base", "main", "--state", "merged", "--search", busca, "--json", "body"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            raise BriefError(f"gh falhou ao buscar {frente} tarefa {n}: {proc.stderr.strip()[:200]}")
+        corpos = [pr["body"] or "" for pr in json.loads(proc.stdout or "[]")]
+        if not all(isinstance(c, str) for c in corpos):
+            raise ValueError("body que não é texto")
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise BriefError(f"não consegui consultar o gh para {frente} tarefa {n} ({exc})") from exc
+    exatas = (f"Compromisso: {frente}", f"Tarefa: {n}")
+    return any(all(linha in [x.rstrip() for x in corpo.splitlines()] for linha in exatas) for corpo in corpos)
+
+
+def conferir(dado: dict, frente_id: str, tarefa: dict, root: Path) -> None:
+    """Estado da ficha pelo papel da tarefa e dependências já mergeadas no `main`; BriefError se não."""
+    estado = dado.get("estado")
+    liberados = ("PRONTA", "ABERTA") if tarefa.get("papel") == "aceite" else ("ABERTA",)
+    if estado not in liberados:
+        raise BriefError(f"a tarefa {tarefa['n']} ({tarefa.get('papel')}) só sai com a ficha em {' ou '.join(liberados)}; {frente_id} está {estado}")
+    depende = tarefa.get("depende_de")
+    if depende is None:
+        return
+    if not isinstance(depende, list) or not depende:
+        raise BriefError("'depende_de' não é lista não vazia")
+    origem = _origem(root)
+    for item in depende:
+        if not (isinstance(item, dict) and isinstance(item.get("tarefa"), int) and isinstance(item.get("frente", frente_id), str)):
+            raise BriefError(f"'depende_de' tem o item {item!r} fora do formato")
+        frente, n = item.get("frente", frente_id), item["tarefa"]
+        if not _mergeada(frente, n, origem):
+            raise BriefError(f"{frente} tarefa {n} não está mergeada no main (PR com 'Compromisso: {frente}' e 'Tarefa: {n}')")
+
+
+def montar(frente_id: str, n: int, root: Path = ROOT, texto: str | None = None) -> str:
+    if texto is None:
+        path = root / FRENTES_DIR / f"{frente_id}.md"
+        if not path.is_file():
+            raise BriefError(f"frente {frente_id} não existe em {FRENTES_DIR}/")
+        texto = path.read_text(encoding="utf-8")
+    try:
+        dado = cabecalho(texto)
+    except ValueError as exc:
+        raise BriefError(f"{FRENTES_DIR}/{frente_id}.md: {exc}") from exc
+    tarefa = _tarefa(dado, frente_id, n)
+    path = root / FRENTES_DIR / f"{frente_id}.md"
     corpo = secoes(texto.split("\n---", 1)[1] if texto.startswith("---") else texto)
     jornada = next((v for k, v in corpo.items() if k.startswith("Jornada")), "")
     for nome, valor in (("## Jornada", jornada), ("## Pronto é", corpo.get("Pronto é", ""))):
@@ -174,6 +251,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",
         f"## Pronto é\n{corpo['Pronto é']}",
+        *([f"## Contrato\n{corpo['Contrato']}"] if corpo.get("Contrato") else []),
         *secao_lei,
         f"## Notas da tarefa {n}\n{notas}",
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
@@ -190,12 +268,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--frente", required=True, help="DEV-AAAA-NNN")
     parser.add_argument("--tarefa", required=True, type=int, help="número da tarefa")
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--local", action="store_true", help="lê a ficha do checkout (rascunho), não do origin/main")
     args = parser.parse_args(argv)
     try:
-        print(montar(args.frente, args.tarefa, args.root), end="")
+        texto = ler_ficha(args.frente, args.root, args.local)
+        try:
+            dado = cabecalho(texto)
+        except ValueError as exc:
+            raise BriefError(f"{FRENTES_DIR}/{args.frente}.md: {exc}") from exc
+        conferir(dado, args.frente, _tarefa(dado, args.frente, args.tarefa), args.root)
+        saida = montar(args.frente, args.tarefa, args.root, texto)
     except BriefError as exc:
-        print(f"brief: {exc}", file=sys.stderr)
+        print(f"Brief: {exc}", file=sys.stderr)
         return 2
+    print(("RASCUNHO LOCAL, não despachar\n" if args.local else "") + saida, end="")
     return 0
 
 
