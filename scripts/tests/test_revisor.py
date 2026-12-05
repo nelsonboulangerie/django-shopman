@@ -16,6 +16,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 import revisor  # noqa: E402
+from check_frentes import cabecalho  # noqa: E402
 
 ARVORE = "a" * 40
 EXEMPLO = {  # o exemplo da §3.5
@@ -837,7 +838,11 @@ def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, 
     (copia / "docs/frentes").mkdir(parents=True)
     vazio.mkdir()
     shutil.copytree(revisor.ROOT / "docs/coordination", copia / "docs/coordination")  # o ledger que a ficha exige
-    shutil.copy(revisor.ROOT / "docs/frentes/DEV-2026-172.md", copia / "docs/frentes")
+    ficha = (revisor.ROOT / "docs/frentes/DEV-2026-172.md").read_text(encoding="utf-8")  # fechada: a cópia reabre
+    corpo = ficha.split("\n---\n", 1)[1]
+    (copia / "docs/frentes/DEV-2026-172.md").write_text(
+        f"---\n{json.dumps({**cabecalho(ficha), 'estado': 'ABERTA'}, ensure_ascii=False, indent=2)}\n---\n{corpo}",
+        encoding="utf-8")
     monkeypatch.setattr(revisor, "ROOT", vazio)
     with pytest.raises(revisor.Indisponivel):
         revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
