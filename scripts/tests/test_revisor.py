@@ -1044,3 +1044,11 @@ def test_commit_vazio_com_a_mesma_arvore_nao_fura_a_publicacao_unica():  # achad
 
     assert "já tem veredito" in revisor.publicado(novo, arvore, gh_com(publicado), 7)  # mesma árvore, outro SHA
     assert revisor.publicado(novo, arvore, gh_com(outra), 7) is None  # outra árvore não impede
+
+
+def test_em_bash_o_caminho_no_comentario_nao_cita_o_repositorio():  # achado do revisor 4107 (codex), rodada 2
+    raiz = revisor.ROOT
+    assert not revisor.cita_o_repositorio("false # scripts/revisor.py", raiz, [raiz])  # só comentário: nao_medido
+    assert not revisor.cita_o_repositorio("false\n# scripts/revisor.py\n", raiz, [raiz])
+    assert revisor.cita_o_repositorio("grep -q x scripts/revisor.py # nota", raiz, [raiz])  # argumento real conta
+    assert revisor.cita_o_repositorio("bash -c 'cat scripts/revisor.py'", raiz, [raiz])  # dentro de aspas também

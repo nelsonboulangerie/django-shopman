@@ -26,6 +26,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -604,7 +605,13 @@ def guardar_crua(arquivo: Path, medicao: tuple[list[dict], str, dict]) -> None:
 
 
 def cita_o_repositorio(teste: str, copia: Path, raizes: list[Path]) -> bool:
-    """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH."""
+    """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH. Em shell, o
+    comentário não conta (`false # scripts/x.py` não exercita nada); no pytest o comentário do cabeçalho conta."""
+    if "def test_" not in teste:
+        try:
+            teste = " ".join(shlex.split(teste, comments=True))
+        except ValueError:
+            return False
     for token in re.findall(r"[\w.\-/]+", teste):
         alvo = (copia / token).resolve()
         if "/" in token and not token.startswith("/") and alvo.is_relative_to(copia.resolve()) and alvo.exists():
