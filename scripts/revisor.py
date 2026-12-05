@@ -116,14 +116,19 @@ def _esquema(valor, esq: dict, onde: str = "$") -> list[str]:
     return erros
 
 
+def sem_medido(dado: object) -> object:
+    """O registro sem `medido` e `rebaixado`: são da máquina, o que o modelo põe neles se descarta."""
+    if not (isinstance(dado, dict) and isinstance(dado.get("achados"), list)):
+        return dado
+    return {**dado, "achados": [{k: v for k, v in a.items() if k not in ("medido", "rebaixado")} if isinstance(a, dict) else a
+                                for a in dado["achados"]]}
+
+
 def validar(dado: object, *, pr: int | None = None, arvore: str | None = None) -> list[str]:
-    """Erros do veredito: esquema da §3.5, regra do REPROVA, PR e árvore esperados."""
-    erros = _esquema(dado, json.loads(SCHEMA.read_text(encoding="utf-8")))
+    """Erros do veredito: esquema da §3.5, PR e árvore esperados. O veredito é da máquina (`reprova`), não do modelo."""
+    erros = _esquema(sem_medido(dado), json.loads(SCHEMA.read_text(encoding="utf-8")))
     if erros:
         return erros
-    grave = any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
-    if grave != (dado["veredito"] == "REPROVA"):  # se e só se
-        erros.append("REPROVA se e só se houver achado importante CONFIRMADO")
     if pr is not None and dado["pr"] != pr:
         erros.append(f"'pr' {dado['pr']} diferente do PR #{pr}")
     if arvore is not None and dado["arvore"] != arvore:
@@ -497,26 +502,40 @@ def classe_da_falha(proc: subprocess.CompletedProcess) -> str:
     return "AssertionError" if nomes == {"AssertionError"} else "outra"
 
 
-def achado_medido(pendente: str, motivo: str) -> dict:
-    return {"arquivo": pendente, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO",
-            "cenario": f"medido pelo revisor.py: o aceite pendente não prova que falha antes da implementação (motivo {motivo})"}
+CI = ("GITHUB_REF", "PR_BASE_SHA", "PR_BODY", "PR_TITLE", "PR_NUMBER")  # o ambiente da CI, falso (DEV-2026-189)
+LIMITE_TESTE = 300  # por `teste` do modelo e por prova de ficha
+SEGURAM = ("ambiente", "estouro")  # o que, num `defeito` importante `nao_medido`, segura a publicação
 
 
-def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
-    """Cada pendente sob o sandbox, com o Python da raiz, depois do controle: ambiente quebrado é revisor fora."""
+def achado_medido(pendente: str, motivo: str, sob_ci: bool = False) -> dict:
+    cenario = (f"o aceite pendente muda de resultado sob o ambiente da CI ({', '.join(CI)}): {motivo}" if sob_ci else
+               f"o aceite pendente não prova que falha antes da implementação (motivo {motivo})")
+    return {"arquivo": pendente, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "classe": "defeito",
+            "medido": "maquina", "cenario": f"medido pelo revisor.py: {cenario}"}
+
+
+def ambiente_da_medicao(copia: Path) -> tuple[Path, Path, dict]:
+    """(Python da raiz, perfil, env) da medição sob o sandbox do pendente: ambiente quebrado é revisor fora."""
     python = checkouts()[0] / ".venv" / "bin" / "python"
     if not python.exists() or not Path(SANDBOX).exists():
-        raise Indisponivel(f"sem {python} ou sem {SANDBOX}: o aceite pendente não se mede")
+        raise Indisponivel(f"sem {python} ou sem {SANDBOX}: a medição (aceite pendente, teste, prova) não se mede")
     perfil = copia.parent / "pendente.sb"  # fora da cópia: o código do PR não o reescreve entre rodadas
     perfil.write_text(perfil_sandbox(copia, None), encoding="utf-8")
     (pasta := copia / ".revisor" / "medicao").mkdir(parents=True, exist_ok=True)  # o HOME e o TMPDIR descartáveis
     env = {**ambiente_minimo(pasta), "HOME": str(pasta)}
-    env["PYTHONPATH"] = pythonpath_da_copia(copia, perfil, env)
+    return python, perfil, {**env, "PYTHONPATH": pythonpath_da_copia(copia, perfil, env)}
 
-    def pytest(*args: str) -> subprocess.CompletedProcess:
+
+def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
+    """Cada pendente sob o sandbox, com o Python da raiz, depois do controle; e de novo sob o ambiente da CI."""
+    python, perfil, env = ambiente_da_medicao(copia)
+    em_ci = {**env, "GITHUB_REF": "refs/pull/1/merge", "PR_BASE_SHA": base, "PR_BODY": "Compromisso: DEV-2099-999\n",
+             "PR_TITLE": "chore: x", "PR_NUMBER": "1"}
+
+    def pytest(*args: str, ambiente: dict = env) -> subprocess.CompletedProcess:
         try:
             return rodar([SANDBOX, "-f", str(perfil), str(python), "-m", "pytest", "-p", "no:cacheprovider", *args],
-                         cwd=copia, env=env, timeout=LIMITE_PENDENTE)
+                         cwd=copia, env=ambiente, timeout=LIMITE_PENDENTE)
         except OSError as exc:
             raise Indisponivel(f"pytest sob o sandbox não rodou: {exc}") from exc
 
@@ -528,7 +547,11 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
         achados.extend([] if prova else [achado_medido(pendente, motivo)])
 
     for pendente in pendentes:
+        pasta, _, nome = pendente.rpartition("/")
         if not (copia / pendente).is_file():
+            if (copia / pasta / nome.removeprefix("pendente_")).is_file():  # promovido por tarefa anterior: já é o teste final
+                resultados.append(f"{pendente}: já entregue como teste final")
+                continue
             medido(pendente, False, "outra", saida="o arquivo não existe no head")
             continue
         if (irmao := irmao_no_main(pendente, base)) not in controlados:
@@ -545,12 +568,22 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
         except subprocess.TimeoutExpired:
             medido(pendente, False, "timeout", saida=f"timeout de {LIMITE_PENDENTE}s")
             continue
-        medido(pendente, *prova_do_pendente(pendente, proc), classe_da_falha(proc), proc.stdout + proc.stderr)
+        visto = prova_do_pendente(pendente, proc)
+        medido(pendente, *visto, classe_da_falha(proc), proc.stdout + proc.stderr)
+        try:
+            em_ci_visto = prova_do_pendente(pendente, pytest("-rfE", "-q", pendente, ambiente=em_ci))
+        except subprocess.TimeoutExpired:
+            em_ci_visto = (False, "timeout")
+        if em_ci_visto != visto:  # o que passa local e quebra na CI (caso do aceite da t3 no #4100)
+            achados.append(achado_medido(pendente, f"{visto[1]} local, {em_ci_visto[1]} na CI", sob_ci=True))
     return achados, "; ".join(resultados), crua
 
 
-def medir_pr(copia: Path, corpo: str, head: str, base: str) -> tuple[list[dict], str, dict] | None:
-    """A medição do PR de aceite (None nos demais), numa cópia própria, longe da que o modelo revisa."""
+def medir_pr(copia: Path, corpo: str, head: str, base: str, fichas: dict | None = None) -> tuple[list[dict], str, dict] | None:
+    """A medição do PR (None se não há o que medir), numa cópia própria, longe da que o modelo revisa: as provas das
+    fichas auditadas, ou o aceite pendente do PR de aceite."""
+    if fichas:
+        return na_copia(ROOT, head, lambda nova: medir_provas(nova, fichas))
     pendentes = pendentes_do_pr(copia, corpo)
     return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
 
@@ -562,14 +595,142 @@ def guardar_crua(arquivo: Path, medicao: tuple[list[dict], str, dict]) -> None:
     meta.write_text(json.dumps({**dado, "saida_dos_pendentes": medicao[2]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict]) -> dict:
-    """Os achados medidos primeiro, no teto do esquema; achado importante confirmado reprova."""
-    achados, resultado, _ = medicao
+# ── Achado com teste (§3.5) e modo auditoria (§3.7): a máquina mede, o modelo não decide o veredito ──
+
+
+def cita_o_repositorio(teste: str, copia: Path, raizes: list[Path]) -> bool:
+    """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH."""
+    for token in re.findall(r"[\w.\-/]+", teste):
+        alvo = (copia / token).resolve()
+        if "/" in token and not token.startswith("/") and alvo.is_relative_to(copia.resolve()) and alvo.exists():
+            return True
+    modulos = re.findall(r"^\s*(?:from|import)\s+([\w]+)", teste, re.MULTILINE)
+    return any((r / m).is_dir() or (r / f"{m}.py").is_file() for m in modulos for r in raizes)
+
+
+def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
+    """Cada achado do modelo com `medido`: só o `importante` `defeito` com `teste` se roda, no sandbox do pendente e com
+    teto de `LIMITE_TESTE` (pytest se o texto tem `def test_`, senão `bash -c`). `rebaixado` diz por que não se mediu."""
+    saida = [{**{k: v for k, v in a.items() if k not in ("medido", "rebaixado")}, "medido": "nao_medido"} for a in achados]
+    alvos = [(i, a) for i, a in enumerate(saida) if a["gravidade"] == "importante" and a["classe"] == "defeito" and a["teste"].strip()]
+    if not alvos:
+        return saida
+    try:
+        python, perfil, env = ambiente_da_medicao(copia)
+    except Indisponivel:
+        for _, a in alvos:
+            a["rebaixado"] = "ambiente"
+        return saida
+    raizes = [copia, *(Path(r) for r in env["PYTHONPATH"].split(":") if r)]
+    for i, a in alvos:
+        if not cita_o_repositorio(a["teste"], copia, raizes):
+            a["rebaixado"] = "o teste não cita caminho nem módulo do repositório"
+            continue
+        arquivo = copia / ".revisor" / "achados" / f"test_achado_{i}.py"
+        pytest_ = "def test_" in a["teste"]
+        if pytest_:
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            arquivo.write_text(a["teste"], encoding="utf-8")
+        comando = [str(python), "-m", "pytest", "-p", "no:cacheprovider", "-q", str(arquivo.relative_to(copia))] if pytest_ \
+            else ["bash", "-c", a["teste"]]
+        try:
+            codigo = run([SANDBOX, "-f", str(perfil), *comando], cwd=copia, env=env, timeout=LIMITE_TESTE).returncode
+        except subprocess.TimeoutExpired:
+            a["rebaixado"] = "estouro"
+        except OSError:
+            a["rebaixado"] = "ambiente"
+        else:
+            if pytest_ and codigo not in (0, 1):  # coleta (2, 5): o defeito é do teste; o resto é o ambiente
+                a["rebaixado"] = "coleta" if codigo in (2, 5) else "ambiente"
+            else:
+                a["medido"] = "nao_reproduz" if codigo == 0 else "reproduz"
+    return saida
+
+
+def fichas_mudadas(base: str, head: str, root: Path = ROOT) -> dict[str, str | None]:
+    """As fichas que o PR audita (§3.7): `docs/frentes/DEV-*.md` que muda de conteúdo (ignorando só o valor de `estado`)
+    ou chega a `PRONTA`. Valor: o texto no head, `None` se a ficha foi apagada."""
+    def git(*args: str) -> str:
+        return run(["git", *args], cwd=root, check=True).stdout
+
+    def ler(ref: str, caminho: str) -> str | None:
+        proc = run(["git", "show", f"{ref}:{caminho}"], cwd=root)
+        return proc.stdout if proc.returncode == 0 else None
+
+    def estado(texto: str | None) -> str | None:
+        achou = re.search(r'"estado"\s*:\s*"([^"]*)"', texto or "")
+        return achou.group(1) if achou else None
+
+    def sem_estado(texto: str | None) -> str | None:
+        return None if texto is None else re.sub(r'("estado"\s*:\s*)"[^"]*"', r'\1""', texto, count=1)
+
+    achadas, origem = {}, git("merge-base", base, head).strip()
+    for caminho in git("diff", "--name-only", "--no-renames", f"{base}...{head}", "--", FRENTES_DIR.as_posix()).split():
+        if re.fullmatch(r"docs/frentes/DEV-[^/]+\.md", caminho):
+            antes, depois = ler(origem, caminho), ler(head, caminho)
+            if sem_estado(antes) != sem_estado(depois) or (estado(depois) == "PRONTA" and estado(antes) != "PRONTA"):
+                achadas[caminho] = depois
+    return achadas
+
+
+def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
+    """Roda cada prova da ficha no sandbox, na cópia; prova com saída diferente da declarada vira achado da máquina."""
+    if not provas:
+        return []
+    python, perfil, env = ambiente_da_medicao(copia)
+    achados = []
+    for prova in provas:
+        try:
+            codigo = run([SANDBOX, "-f", str(perfil), "bash", "-c", prova["comando"]], cwd=copia, env=env, timeout=LIMITE_TESTE).returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Indisponivel(f"a prova `{prova['comando']}` não rodou: {exc}") from exc
+        if codigo != prova["saida"]:
+            achados.append({"arquivo": caminho, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "classe": "defeito",
+                            "medido": "maquina", "cenario": f"medido pelo revisor.py: a prova `{prova['comando']}` saiu {codigo}, "
+                                                            f"a ficha declara {prova['saida']}"})
+    return achados
+
+
+def medir_provas(copia: Path, fichas: dict[str, str | None]) -> tuple[list[dict], str, dict]:
+    """As provas de cada ficha mudada que existe no head; a apagada não tem o que rodar (só o modelo a audita)."""
+    achados, rodadas = [], []
+    for caminho, texto in fichas.items():
+        try:
+            provas = (cabecalho(texto).get("provas") or []) if texto else []
+        except ValueError:
+            provas = []  # ficha ilegível é da `check_frentes`, não das provas
+        achados += confere_provas(copia, caminho, provas)
+        rodadas.append(f"{caminho}: {len(provas)} prova(s)")
+    return achados, "; ".join(rodadas), {}
+
+
+def reprova(a: dict, auditoria: bool) -> bool:
+    """Na auditoria, `importante` CONFIRMADO reprova (a ficha é o produto); no código, só `defeito` visto: `reproduz` ou `maquina`."""
+    if a["gravidade"] != "importante":
+        return False
+    return a["certeza"] == "CONFIRMADO" if auditoria else a.get("classe") == "defeito" and a.get("medido") in ("reproduz", "maquina")
+
+
+def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict | None:
+    """O veredito, numa função só: os achados da máquina na frente, no teto do esquema; REPROVA se e só se `reprova`.
+    None: um `defeito` importante ficou `nao_medido` por ambiente ou estouro, e isso segura a publicação."""
+    achados, resultado, _ = medicao or ([], "", {})
+    if not auditoria and any(a["gravidade"] == "importante" and a.get("rebaixado") in SEGURAM for a in dado["achados"]):
+        return None
     teto = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["achados"]["maxItems"]
     todos = (achados + dado["achados"])[:teto]
-    grave = any(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in todos)
-    aceite = {**dado["aceite_rodado"], "resultado": f"{dado['aceite_rodado']['resultado']}; pendentes: {resultado}"}
-    return {**dado, "achados": todos, "veredito": "REPROVA" if grave else "APROVA", "aceite_rodado": aceite}
+    aceite = {**dado["aceite_rodado"], "resultado": f"{dado['aceite_rodado']['resultado']}; pendentes: {resultado}"} if medicao else dado["aceite_rodado"]
+    return {**dado, "achados": todos, "veredito": "REPROVA" if any(reprova(a, auditoria) for a in todos) else "APROVA", "aceite_rodado": aceite}
+
+
+def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict | None:
+    """Mede o `teste` de cada achado do modelo (numa cópia própria do head) e decide o veredito; None segura a publicação."""
+    achados = [{k: v for k, v in a.items() if k not in ("medido", "rebaixado")} for a in dado["achados"]]
+    if not auditoria and any(a["gravidade"] == "importante" and a["classe"] == "defeito" and a["teste"].strip() for a in achados):
+        achados = na_copia(ROOT, head, lambda copia: medir_testes(copia, achados))
+    else:
+        achados = [{**a, "medido": "nao_medido"} for a in achados]
+    return com_medicao({**dado, "achados": achados}, medicao, auditoria)
 
 
 def cmd_rodar(args) -> int:
@@ -581,8 +742,12 @@ def cmd_rodar(args) -> int:
     head, base = info["headRefOid"], info["baseRefOid"]
     no_repositorio(ROOT, head, base)
     arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
+    if not (cego or args.sem_publicar) and (vale := publicado(head, arvore, gh)):
+        print(f"✗ {vale}", file=sys.stderr)
+        return 3
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
     config = configuracao()
+    fichas = fichas_mudadas(base, head)  # não vazio: modo auditoria (§3.7), o diff é a ficha
     ordem = ordem_do_revisor()
     medidas: dict = {"custo": None}
     caidos: list[str] = []
@@ -591,16 +756,19 @@ def cmd_rodar(args) -> int:
     def tudo(copia: Path) -> dict:
         try:
             spec, executor = ((args.spec.read_text(encoding="utf-8"), None) if args.spec
+                              else ("# Fichas auditadas\n\n" + "\n\n".join(f"## {c}\n\n{t or '(apagada neste PR)'}" for c, t in fichas.items()), None) if fichas
                               else spec_do_pr(copia, info["title"], info["body"] or ""))
         except ValueError as exc:
             raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
         medidas["spec"] = spec
-        lei = lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", copia)
-        ordem_pedida = ordem + (f"\n## Constituição\n{lei}" if lei.strip() else "")
-        medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
+        lei = "" if fichas and not args.spec else lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", copia)
+        ordem_pedida = ordem + (f"\n## Constituição\n{lei}" if lei.strip() else "") + (
+            "\n## Modo desta revisão\nAuditoria de ficha: siga a ordem do modo auditoria; o `diff.patch` é a ficha.\n" if fichas else "")
+        medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base, fichas)  # antes do modelo
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
-        nomes, aviso = cadeia(config["ordem"], args.revisor, executor)
+        auditor = config.get("auditor", [])  # nunca Claude: quem escreve ficha é o Chefe
+        nomes, aviso = cadeia(auditor if fichas else config["ordem"], args.revisor if not fichas or args.revisor in auditor else None, executor)
         nomes = nomes[:1] if cego else nomes  # às cegas o candidato é medido sozinho: sem reserva
         print(*([f"ℹ️ {aviso}"] if aviso else []), f"ℹ️ revisor: {' → '.join(nomes)}", sep="\n", file=sys.stderr)
         for nome in nomes:
@@ -616,7 +784,12 @@ def cmd_rodar(args) -> int:
     pasta = Path(saida) if saida else SAIDA
     try:
         dado = na_copia(ROOT, head, tudo)
+        if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
+            dado = decidir(dado, head, medidas.get("medicao"), bool(fichas))
     except TodosFora:
+        if fichas:
+            print(f"✗ auditor fora ({', '.join(caidos)}): nada publicado, rode de novo (a auditoria nunca cai para Claude)", file=sys.stderr)
+            return 3
         return interino(pasta, args.pr, arvore, caidos, medidas["spec"], diff)
     except Indisponivel as exc:
         print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
@@ -630,9 +803,10 @@ def cmd_rodar(args) -> int:
     except ValueError as exc:
         print(f"✗ resposta inválida duas vezes, nada publicado: {exc}", file=sys.stderr)
         return 3
+    if dado is None:
+        print("✗ o `teste` de um achado não pôde ser medido (ambiente ou estouro): nada publicado, rode a mesma árvore de novo", file=sys.stderr)
+        return 3
     medicao = medidas.get("medicao")
-    if medicao and not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
-        dado = com_medicao(dado, medicao)
     # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
     dado = {k: v for k, v in dado.items() if k != "modelo"}  # o modelo que escreveu não vale: só o da configuração
     if medidas["revisor"] == "deepseek" and medidas.get("modelo"):
@@ -649,7 +823,7 @@ def cmd_rodar(args) -> int:
     if medicao:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), medir=False)):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False)):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -678,6 +852,14 @@ def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
     return head, gh("api", f"repos/{REPO_SLUG}/commits/{head}", "--jq", ".commit.tree.sha")
 
 
+def publicado(head: str, arvore: str, gh=gh) -> str | None:
+    """Quando a árvore exata já tem status `revisor` success ou failure: o que vale (o de outro commit não conta)."""
+    status = json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{head}/status")).get("statuses", [])
+    achou = next((s for s in status if s.get("context") == CONTEXTO and s.get("state") in ("success", "failure")
+                  and arvore in (s.get("description") or "")), None)
+    return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
+
+
 def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
@@ -688,17 +870,24 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
     if erros:
         print("✗ veredito recusado (commit novo pede veredito novo):\n  - " + "\n  - ".join(erros), file=sys.stderr)
         return 1
-    if medir:  # JSON escrito à mão: no PR de tarefa de aceite a medição soma antes de publicar
+    if vale := publicado(head, arvore, gh):
+        print(f"✗ {vale}", file=sys.stderr)
+        return 3
+    if medir:  # JSON escrito à mão: a máquina refaz a medição (do arquivo só vêm os achados do modelo) e o veredito
         info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "baseRefOid,body"))
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
-            medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"]))
+            fichas = fichas_mudadas(info["baseRefOid"], head)
+            medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"], fichas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
-                dado = com_medicao(dado, medicao)
+            dado = decidir(dado, head, medicao, bool(fichas))
         except Indisponivel as exc:
             print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
             return 2
+        if dado is None:
+            print("✗ o `teste` de um achado não pôde ser medido (ambiente ou estouro): nada publicado, rode de novo", file=sys.stderr)
+            return 3
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
     corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
              f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
@@ -713,9 +902,14 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
 def t4(pr: int, gh=gh) -> str | None:
     """A recusa da T4, ou ``None``: status `revisor` success no head, com a árvore exata dele."""
     try:
-        info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "files,author,createdAt"))
+        info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "files,author,createdAt,headRefOid,baseRefOid"))
         criado = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
-        motivo = isencao([f["path"] for f in info.get("files") or []], (info.get("author") or {}).get("login", ""), criado)
+        arquivos = [f["path"] for f in info.get("files") or []]
+        auditoria = any(re.fullmatch(r"docs/frentes/DEV-[^/]+\.md", f) for f in arquivos)
+        if auditoria:  # ficha que muda de conteúdo ou chega a PRONTA não é "PR sem código" (§3.7)
+            no_repositorio(ROOT, info["headRefOid"], info["baseRefOid"])
+            auditoria = bool(fichas_mudadas(info["baseRefOid"], info["headRefOid"]))
+        motivo = isencao(None if auditoria else arquivos, (info.get("author") or {}).get("login", ""), criado)
         if motivo:
             print(f"ℹ️ T4: PR #{pr} isento ({motivo})")
             return None
@@ -729,12 +923,27 @@ def t4(pr: int, gh=gh) -> str | None:
     return f"sem veredito APROVA do revisor para a árvore {arvore[:12]}: rode `python3 scripts/revisor.py rodar --pr {pr}`"
 
 
+def cmd_provar(args) -> int:
+    """As provas da ficha do checkout (com o que está por commitar), no sandbox, sem modelo; 0 só se todas baterem."""
+    ficha = ROOT / FRENTES_DIR / f"{args.frente}.md"
+    try:
+        provas = cabecalho(ficha.read_text(encoding="utf-8")).get("provas") or []
+        head = run(["git", "stash", "create"], cwd=ROOT).stdout.strip() or "HEAD"  # só cria o objeto: não toca a pilha
+        achados = na_copia(ROOT, head, lambda copia: confere_provas(copia, f"{FRENTES_DIR}/{args.frente}.md", provas))
+    except (OSError, ValueError, Indisponivel) as exc:
+        print(f"✗ provar {args.frente}: {exc}", file=sys.stderr)
+        return 2
+    print(*(f"✗ {a['cenario']}" for a in achados), f"{len(provas) - len(achados)}/{len(provas)} prova(s) batem", sep="\n")
+    return 1 if achados else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="comando", required=True)
     subs = {nome: sub.add_parser(nome) for nome in ("rodar", "veredito", "checar")}
     for p in subs.values():
         p.add_argument("--pr", type=int, required=True)
+    sub.add_parser("provar").add_argument("--frente", required=True)
     subs["rodar"].add_argument("--revisor", choices=REVISORES)
     subs["rodar"].add_argument("--spec", type=Path)
     subs["rodar"].add_argument("--sem-publicar", action="store_true")
@@ -742,6 +951,8 @@ def main(argv: list[str] | None = None) -> int:
     subs["rodar"].add_argument("--saida", type=Path)
     subs["veredito"].add_argument("--arquivo", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.comando == "provar":
+        return cmd_provar(args)
     if args.comando == "rodar":
         return cmd_rodar(args)
     if args.comando == "veredito":

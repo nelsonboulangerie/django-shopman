@@ -218,3 +218,21 @@ def test_gh_com_saida_fora_do_formato_sai_2_com_prefixo(tmp_path: Path, monkeypa
     assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(raiz)]) == 2
     captura = capsys.readouterr()
     assert captura.out == "" and any(linha.startswith("Brief:") for linha in captura.err.splitlines())
+
+
+def test_teste_citado_no_manifesto_dentro_do_pode_tocar_lista_os_registros_do_orquestrador(root: Path):
+    alvo = "shopman/shop/tests/test_citado.py"
+    manifesto = root / "docs/architecture/orchestrator-units.json"
+    manifesto.parent.mkdir(parents=True)
+    manifesto.write_text(json.dumps({"units": [{"tests": [f"{alvo}::Classe::caso"]}]}), encoding="utf-8")
+    ficha = {**HEAD, "tarefas": [HEAD["tarefas"][0], {**HEAD["tarefas"][1], "pode_tocar": [alvo, "a/b.py"]}]}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x"),
+                 ("update-ref", "refs/remotes/origin/main", "HEAD")):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+    texto = brief.montar("DEV-2026-170", 2, root)
+    corpo = texto.split("## Registros derivados\n", 1)[1].split("\n## ", 1)[0]
+    assert {linha for linha in corpo.splitlines() if linha} >= {  # o `test_*.py` novo também puxa os de custo
+        f"- docs/architecture/{r} (portão orchestrator-governance, fonte {alvo})"
+        for r in ("orchestrator-units.json", "orchestrator-inventory.json", "orchestrator-unit.schema.json",
+                  "orchestrator-instance-debt.json")}
