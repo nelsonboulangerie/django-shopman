@@ -4,7 +4,7 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- PAUSA (dono, 04/12): validar cedo, DEV-2026-185 (ABERTA desde 05/12). 172 e reparo 186 FECHADA (#4084, #4086). Ordem: aceite da 185 (t1, opus); 185 t2 e t3 em paralelo; 185 t4.
+- PAUSA (dono, 04/12): validar cedo, DEV-2026-185 (PRONTA, #4081). 172 e reparo 186 FECHADA (#4084, #4086). Ordem: aceite da 185 (t1, opus) com a ficha PRONTA; com os pendentes no `main`, 185 ABERTA; t2 e t3 em paralelo; t4.
 - Implantação DEV-2026-165: no `main` I1 a I6, I5b, T1 por arquivo (#4063), cadeia de reserva (#4068), fila só de docs (#4064), 172 t2 (#4075). Reparos: 176 e 178 fechados; 177 t2 no `main` (#4066). Parados até a 185: I7, I8 fase 2, I9, I10.
 - I9: remoções 180 e 181 no `main`; 184 no `main` (#4079); 183 com PR #4078 parado (ficha errada no `weight_for`, #4080). Leitura de `shopman/shop` e `surfaces/` parada em 17 de 28 módulos (scratchpad do Chefe). Decisões ao Arquiteto: #4070; teste vivo: #4071; um modelo só: #4072.
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
