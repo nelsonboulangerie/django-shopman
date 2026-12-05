@@ -176,7 +176,7 @@ def test_editar_test_py_ou_tocar_outro_codigo_nao_puxa_os_pesos(tmp_path, monkey
 
 @pytest.mark.parametrize("registro", [UNITS, CUSTO[0]])
 def test_fonte_no_diff_mas_fora_do_pode_tocar_nao_puxa_o_registro(tmp_path, monkeypatch, capsys, registro):
-    fonte, livre = ((SERVICO, "shopman/shop/services/outro.py") if registro == UNITS
+    fonte, livre = ((SERVICO, "docs/livre.md") if registro == UNITS
                     else ("shopman/backstage/tests/test_novo.py", "docs/livre.md"))
     base = {livre: "x\n", registro: "{}\n"}
     pr = {fonte: _linhas(5), livre: "y\n", registro: '{"a": 1}\n'}  # a fonte entra no diff, fora do pode_tocar
