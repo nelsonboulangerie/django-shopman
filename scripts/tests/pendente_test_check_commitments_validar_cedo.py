@@ -93,6 +93,13 @@ def _commit(root: Path, arquivos: dict[str, str | None], msg: str) -> str:
     return _git(root, "rev-parse", "HEAD")
 
 
+@pytest.fixture(autouse=True)
+def _sem_ambiente_da_ci(monkeypatch):
+    """Na CI de pull_request o ambiente traz GITHUB_REF e PR_*; o gate os lê como padrão e o teste não depende deles."""
+    for nome in ("GITHUB_REF", "PR_BASE_SHA", "PR_BODY", "PR_TITLE", "PR_NUMBER"):
+        monkeypatch.delenv(nome, raising=False)
+
+
 def escopo(tmp_path: Path, monkeypatch, capsys, base: dict[str, str], pr: dict[str, str | None],
            pode: list[str], teto: int = 600) -> list[str]:
     """Os erros `T3:` do gate de corpo (`main --format json`) num PR de código que muda `pr` sobre `base`."""
