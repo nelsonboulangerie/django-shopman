@@ -1072,15 +1072,32 @@ def test_t4_acha_o_aprova_da_mesma_arvore_em_commit_anterior_do_pr():  # rodada 
     assert revisor.t4(7, gh) is not None
 
 
-def test_saida_127_e_126_sao_ambiente_e_seguram_a_publicacao(monkeypatch, tmp_path):  # rodada 3, achado 2
-    raiz = revisor.ROOT
+@pytest.mark.parametrize("codigo", [2, 71, 126, 127, -9])
+def test_em_shell_so_a_saida_1_reproduz_e_qualquer_outra_nao_zero_e_ambiente(monkeypatch, tmp_path, codigo):  # rodada 5
     monkeypatch.setattr(revisor, "ambiente_da_medicao", lambda copia: (Path("python"), tmp_path / "p.sb", {"PYTHONPATH": ""}))
-    for codigo in (126, 127):
-        monkeypatch.setattr(revisor, "run", lambda *a, c=codigo, **k: subprocess.CompletedProcess(a, c, "", ""))
-        achado = {**EXEMPLO["achados"][0], "teste": "comando-inexistente scripts/revisor.py"}
-        visto = revisor.medir_testes(raiz, [achado])[0]
-        assert visto["medido"] == "nao_medido" and visto["rebaixado"] == "ambiente"
-        assert revisor.com_medicao({**EXEMPLO, "achados": [visto]}, None) is None  # saída 3, sem publicar
+    achado = {**EXEMPLO["achados"][0], "teste": "grep -q x scripts/revisor.py"}
+    for saida, medido in ((1, "reproduz"), (0, "nao_reproduz")):
+        monkeypatch.setattr(revisor, "run", lambda *a, c=saida, **k: subprocess.CompletedProcess(a, c, "", ""))
+        assert revisor.medir_testes(revisor.ROOT, [achado])[0]["medido"] == medido
+    monkeypatch.setattr(revisor, "run", lambda *a, **k: subprocess.CompletedProcess(a, codigo, "", ""))
+    visto = revisor.medir_testes(revisor.ROOT, [achado])[0]
+    assert visto["medido"] == "nao_medido" and visto["rebaixado"] == "ambiente"
+    assert revisor.com_medicao({**EXEMPLO, "achados": [visto]}, None) is None  # saída 3, sem publicar
+
+
+def test_veredito_a_mao_na_auditoria_recusa_revisor_fora_da_cadeia_auditor(tmp_path):  # rodada 5
+    sem_git()
+    ficha = '---\n{"provas": []}\n---\n'
+    base = _commit_sobre(_git(revisor.ROOT, "rev-parse", "HEAD"), {FICHA_T4: ficha + "a"}, tmp_path)
+    head = _commit_sobre(base, {FICHA_T4: ficha + "b"}, tmp_path)
+    posts: list = []
+    gh = _gh_do_pr(head, base, [FICHA_T4], [], posts)
+    arvore = _git(revisor.ROOT, "rev-parse", f"{head}^{{tree}}")
+    arquivo = tmp_path / "v.json"
+    for quem, codigo in (("interino-claude", 3), ("codex", 0)):
+        arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": quem, "veredito": "APROVA", "achados": []}))
+        assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == codigo
+        assert bool(posts) is (codigo == 0)  # o recusado não publica nada
 
 
 def test_citacao_dentro_de_bash_c_tambem_ignora_o_comentario_do_shell_interno():  # rodada 3, achado 3

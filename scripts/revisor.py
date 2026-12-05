@@ -659,10 +659,8 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
         except OSError:
             a["rebaixado"] = "ambiente"
         else:
-            if not pytest_ and codigo in (126, 127):  # não executável, comando inexistente: ambiente, não defeito
-                a["rebaixado"] = "ambiente"
-            elif pytest_ and codigo not in (0, 1):  # coleta (2, 5): o defeito é do teste; o resto é o ambiente
-                a["rebaixado"] = "coleta" if codigo in (2, 5) else "ambiente"
+            if codigo not in (0, 1):  # lista do que vale: só 0 e 1 medem; coleta do pytest (2, 5) é do teste, o resto é ambiente
+                a["rebaixado"] = "coleta" if pytest_ and codigo in (2, 5) else "ambiente"
             else:
                 a["medido"] = "nao_reproduz" if codigo == 0 else "reproduz"
     return saida
@@ -915,6 +913,9 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
             fichas = fichas_mudadas(info["baseRefOid"], head)
+            if fichas and dado["revisor"].split(" ")[0] not in configuracao().get("auditor", []):
+                print(f"✗ auditoria: o revisor {dado['revisor']} está fora da cadeia auditor, nada publicado", file=sys.stderr)
+                return 3
             medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"], fichas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
