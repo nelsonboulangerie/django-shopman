@@ -1,0 +1,288 @@
+"""Aceite da DEV-2026-185, tarefa 2 (`check_frentes.py`, `brief.py`): contrato e provas na ficha, brief que recusa.
+
+Cada item do `## Contrato` da tarefa 2 tem um caso que passa e um que reprova. Afirma só o código de saída, o
+stdout vazio e os prefixos fixados (`Ficha: docs/frentes/<id>.md:`, `Brief:`). O `gh` entra por dublê no
+`subprocess.run`; o `git` é de verdade, num repositório com remoto. Sem Django: roda com ``-p no:django``.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts import brief
+from scripts import check_frentes as guard
+
+REPO = Path(__file__).resolve().parents[2]
+ID, OUTRA = "DEV-2026-170", "DEV-2026-171"
+CHEFE_OK = "# Estado do Chefe\n\n## Fila\n- Vazia.\n\n## Abertas\n- Nada.\n\n## Esperando o dono\n- Nada.\n\n## Passagem\n- Nada.\n"
+CONTRATO = ("**Entrada.** `cupom` vencido ou `None`.\n- Vencido: recusa.\n  continua na mesma linha lógica.\n\n"
+            "### Limites\n- até 3 por pedido; `0` é ausência.")
+PRONTO = "Teste verde."
+PROVA = {"afirma": "o guarda existe", "comando": "test -f scripts/check_frentes.py", "saida": 0}
+
+
+def prefixo(ident: str = ID) -> str:
+    return f"Ficha: docs/frentes/{ident}.md:"
+
+
+def corpo(contrato: str | None = CONTRATO, pronto: str = PRONTO) -> str:
+    secao = f"## Contrato\n{contrato}\n\n" if contrato is not None else ""
+    return (f"## Jornada (aprovada pelo dono)\nCliente aplica o cupom.\n\n## Pronto é\n{pronto}\n\n{secao}"
+            "## Notas por tarefa\n### Tarefa 1\nNota um.\n\n### Tarefa 2\nNota dois.\n")
+
+
+def cabeca(ident: str = ID, estado: str = "ABERTA", tipo: str = "frente", tarefas: list | None = None, **extra) -> dict:
+    return {"id": ident, "tipo": tipo, "estado": estado, "constituicao": {"nenhuma": "fixture do guarda"},
+            "tarefas": tarefas or [{"n": 1, "papel": "aceite", "modelo": "opus", "pode_tocar": [f"t/{ident}/pendente_test_a.py"]},
+                                   {"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": [f"src/{ident}.py"]}],
+            **extra}
+
+
+def ficha(dado: dict, texto: str | None = None) -> str:
+    return f"---\n{json.dumps(dado, indent=2, ensure_ascii=False)}\n---\n{corpo() if texto is None else texto}"
+
+
+# ── checar(root): provas, depende_de e ## Contrato ──
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    (tmp_path / guard.CHEFE).parent.mkdir(parents=True)
+    (tmp_path / guard.CHEFE).write_text(CHEFE_OK, encoding="utf-8")
+    (tmp_path / guard.CLAUDE_MD).write_text("# CLAUDE.md\n", encoding="utf-8")
+    (tmp_path / guard.FRENTES_DIR).mkdir(parents=True)
+    (tmp_path / guard.LEDGER_DIR).mkdir(parents=True)
+    return tmp_path
+
+
+def grava(root: Path, dado: dict, texto: str | None = None) -> None:
+    (root / guard.LEDGER_DIR / f"{dado['id']}.json").write_text("{}", encoding="utf-8")
+    (root / guard.FRENTES_DIR / f"{dado['id']}.md").write_text(ficha(dado, texto), encoding="utf-8")
+
+
+def erros_da_ficha(root: Path, *ids: str) -> list[str]:
+    return [e for e in guard.checar(root) if e.startswith(tuple(prefixo(i) for i in (ids or (ID,))))]
+
+
+def test_provas_no_formato_passam_e_ausentes_tambem(root: Path):
+    limite = {**PROVA, "afirma": "  " + "a" * 200 + "  ", "comando": "grep -q x y", "saida": 255}  # 200 sem as pontas
+    grava(root, cabeca(provas=[PROVA, limite]))
+    grava(root, cabeca(OUTRA))  # sem a chave: vale
+    assert guard.checar(root) == []
+
+
+@pytest.mark.parametrize("provas", [
+    {"afirma": "x", "comando": "true", "saida": 0},  # objeto, não lista
+    ["true"],  # item que não é objeto
+    [{"comando": "true", "saida": 0}],  # chave a menos
+    [{**PROVA, "por_que": "x"}],  # chave a mais
+    *([{**PROVA, "afirma": v}] for v in ("", "   ", "a" * 201, "1234", "duas\nlinhas", 1)),
+    *([{**PROVA, "comando": v}] for v in ("", "a\nb", ["true"])),
+    *([{**PROVA, "saida": v}] for v in (True, -1, 256, "0", 0.0)),
+    [PROVA, {**PROVA, "afirma": "outra afirmação", "saida": 1}],  # dois itens com o mesmo comando
+])
+def test_provas_fora_do_formato_reprovam_com_o_prefixo_da_ficha(root: Path, provas):
+    grava(root, cabeca(provas=provas))
+    assert erros_da_ficha(root), provas
+
+
+@pytest.mark.parametrize("depende", [
+    [], {"tarefa": 1}, [1], [{}], [{"tarefa": 0}], [{"tarefa": -1}], [{"tarefa": True}], [{"tarefa": "1"}],
+    [{"tarefa": 1.0}], [{"n": 1}], [{"tarefa": 1, "motivo": "x"}], [{"frente": OUTRA}],
+    [{"tarefa": 2}],  # de si mesma
+    [{"frente": ID, "tarefa": 2}],  # de si mesma, pela frente
+    [{"frente": "DEV-2026-999", "tarefa": 1}],  # frente sem arquivo em docs/frentes/
+    [{"frente": OUTRA, "tarefa": 9}],  # tarefa inexistente na frente citada
+    [{"tarefa": 9}],  # tarefa inexistente na própria frente
+])
+def test_depende_de_fora_do_formato_reprova(root: Path, depende):
+    tarefas = cabeca()["tarefas"]
+    grava(root, cabeca(OUTRA))
+    grava(root, cabeca(tarefas=[tarefas[0], {**tarefas[1], "depende_de": depende}]))
+    assert erros_da_ficha(root), depende
+
+
+def test_depende_de_no_formato_passa_e_ciclo_dentro_ou_entre_frentes_reprova(root: Path):
+    (t1, t2), (o1, o2) = cabeca()["tarefas"], cabeca(OUTRA)["tarefas"]
+    grava(root, cabeca(tarefas=[t1, {**t2, "depende_de": [{"tarefa": 1}, {"frente": OUTRA, "tarefa": 2}]}]))
+    grava(root, cabeca(OUTRA, tarefas=[o1, {**o2, "depende_de": [{"tarefa": 1}]}]))
+    assert guard.checar(root) == []  # a cadeia sem volta, dentro e entre frentes
+    grava(root, cabeca(OUTRA, tarefas=[o1, {**o2, "depende_de": [{"frente": ID, "tarefa": 2}]}]))
+    assert erros_da_ficha(root, ID, OUTRA)  # ciclo entre frentes
+    grava(root, cabeca(OUTRA))
+    grava(root, cabeca(tarefas=[{**t1, "depende_de": [{"tarefa": 2}]}, {**t2, "depende_de": [{"tarefa": 1}]}]))
+    assert erros_da_ficha(root)  # ciclo dentro da frente
+
+
+@pytest.mark.parametrize("tipo", ["frente", "reparo"])
+@pytest.mark.parametrize("estado", ["PRONTA", "ABERTA"])
+def test_contrato_obrigatorio_em_frente_e_reparo_pronta_ou_aberta(root: Path, tipo, estado):
+    grava(root, cabeca(estado=estado, tipo=tipo))
+    assert guard.checar(root) == []
+    grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato=None))
+    assert erros_da_ficha(root)
+    grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato="\n   \n"))  # só linha vazia até o próximo `## `
+    assert erros_da_ficha(root)
+
+
+@pytest.mark.parametrize("tipo,estado", [("remocao", "ABERTA"), ("frente", "RASCUNHO"), ("reparo", "NO_AR"),
+                                         ("frente", "FECHADA"), ("frente", "CANCELADA")])
+def test_sem_contrato_fora_da_regra_passa(root: Path, tipo, estado):
+    grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato=None))
+    assert guard.checar(root) == []
+
+
+# ── make brief: lido do origin/main, recusa estado e dependência, imprime o ## Contrato ──
+
+RUN_ORIGINAL = subprocess.run
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return RUN_ORIGINAL(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch) -> Path:
+    """Um checkout com remoto `origin` de verdade; o `gh` real nunca roda (o do PATH sai 97)."""
+    falso = tmp_path / "bin"
+    falso.mkdir()
+    (falso / "gh").write_text("#!/bin/sh\necho 'gh real chamado no teste' >&2\nexit 97\n")
+    (falso / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{falso}:{os.environ['PATH']}")
+    origem, root = tmp_path / "origem.git", tmp_path / "root"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origem))
+    _git(tmp_path, "init", "-q", "-b", "main", str(root))
+    _git(root, "config", "user.email", "t@t")
+    _git(root, "config", "user.name", "t")
+    _git(root, "remote", "add", "origin", str(origem))
+    for doc in ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md"):
+        (root / doc).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / doc, root / doc)
+    (root / guard.FRENTES_DIR).mkdir(parents=True)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "base")
+    _git(root, "push", "-q", "origin", "main")
+    monkeypatch.setattr(subprocess, "run", Gh())  # sem dependência, o gh não é chamado; quem precisa troca o dublê
+    return root
+
+
+def no_main(root: Path, dado: dict, texto: str | None = None) -> None:
+    so_no_checkout(root, dado, texto)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", f"ficha {dado['id']}")
+    _git(root, "push", "-q", "origin", "main")
+
+
+def so_no_checkout(root: Path, dado: dict, texto: str | None = None) -> None:
+    (root / guard.FRENTES_DIR / f"{dado['id']}.md").write_text(ficha(dado, texto), encoding="utf-8")
+
+
+class Gh:
+    """Dublê do `gh pr list` do brief: `corpos` por frente e tarefa citadas na busca; `fora` simula gh ausente ou rede."""
+
+    def __init__(self, corpos: dict[tuple[str, int], list[str]] | None = None, fora: str | None = None):
+        self.corpos, self.fora, self.chamadas = corpos or {}, fora, []
+
+    def __call__(self, cmd, *args, **kwargs):
+        if not (isinstance(cmd, (list, tuple)) and cmd and Path(str(cmd[0])).name == "gh"):
+            return RUN_ORIGINAL(cmd, *args, **kwargs)
+        self.chamadas.append([str(c) for c in cmd])
+        if self.fora == "ausente":
+            raise FileNotFoundError(2, "No such file or directory", "gh")
+        if self.fora == "rede":
+            return subprocess.CompletedProcess(cmd, 1, "", "error connecting to api.github.com\n")
+        busca = " ".join(map(str, cmd))
+        corpos = [b for (frente, n), bs in self.corpos.items()
+                  if f'"Compromisso: {frente}" "Tarefa: {n}" in:body' in busca for b in bs]
+        return subprocess.CompletedProcess(cmd, 0, json.dumps([{"body": b} for b in corpos]), "")
+
+
+def rodar(root: Path, capsys, tarefa: int = 2, *extra: str) -> tuple[int, str, str]:
+    codigo = brief.main(["--frente", ID, "--tarefa", str(tarefa), "--root", str(root), *extra])
+    saida = capsys.readouterr()
+    return codigo, saida.out, saida.err
+
+
+def recusou(resultado: tuple[int, str, str]) -> bool:
+    codigo, out, err = resultado
+    return codigo == 2 and out == "" and any(linha.startswith("Brief:") for linha in err.splitlines())
+
+
+def test_le_a_ficha_do_origin_main_e_nao_do_checkout(repo: Path, capsys, monkeypatch):
+    no_main(repo, cabeca(), corpo(pronto="Pronto do main."))
+    so_no_checkout(repo, cabeca(), corpo(pronto="Pronto do checkout."))
+    codigo, out, _ = rodar(repo, capsys)
+    assert codigo == 0 and "Pronto do main." in out and "Pronto do checkout." not in out
+    assert out.splitlines()[0] != "RASCUNHO LOCAL, não despachar"
+
+
+def test_ficha_ausente_no_origin_main_recusa_e_local_le_do_checkout(repo: Path, capsys, monkeypatch):
+    so_no_checkout(repo, cabeca(), corpo(pronto="Só no checkout."))
+    assert recusou(rodar(repo, capsys))
+    codigo, out, _ = rodar(repo, capsys, 2, "--local")
+    assert codigo == 0 and out.splitlines()[0] == "RASCUNHO LOCAL, não despachar" and "Só no checkout." in out
+
+
+@pytest.mark.parametrize("estado,tarefa,sai", [
+    ("PRONTA", 1, True), ("ABERTA", 1, True), ("RASCUNHO", 1, False), ("NO_AR", 1, False),
+    ("ABERTA", 2, True), ("PRONTA", 2, False), ("RASCUNHO", 2, False), ("FECHADA", 2, False),
+])
+def test_aceite_sai_em_pronta_ou_aberta_e_execucao_so_em_aberta(repo: Path, capsys, monkeypatch, estado, tarefa, sai):
+    no_main(repo, cabeca(estado=estado))
+    resultado = rodar(repo, capsys, tarefa)
+    assert (resultado[0] == 0) if sai else recusou(resultado), resultado
+
+
+def test_imprime_o_contrato_inteiro_logo_depois_do_pronto_e(repo: Path, capsys, monkeypatch):
+    no_main(repo, cabeca())
+    codigo, out, _ = rodar(repo, capsys)
+    assert codigo == 0
+    fim_do_pronto = out.index(f"## Pronto é\n{PRONTO}") + len(f"## Pronto é\n{PRONTO}")
+    assert out[fim_do_pronto:].lstrip("\n").startswith(f"## Contrato\n{CONTRATO}\n")
+
+
+DEPENDE = [{"tarefa": 1}, {"frente": OUTRA, "tarefa": 3}]
+
+
+def com_dependencias(depende: list) -> dict:
+    t1, t2 = cabeca()["tarefas"]
+    return cabeca(tarefas=[t1, {**t2, "depende_de": depende}])
+
+
+def test_dependencias_mergeadas_no_main_liberam_e_a_busca_e_a_do_contrato(repo: Path, capsys, monkeypatch):
+    gh = Gh({(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"x\nCompromisso: {OUTRA}\nTarefa: 3\n## Camada\n"]})
+    monkeypatch.setattr(subprocess, "run", gh)
+    no_main(repo, com_dependencias(DEPENDE))
+    assert rodar(repo, capsys)[0] == 0
+    buscas = [" ".join(c) for c in gh.chamadas]
+    for frente, n in ((ID, 1), (OUTRA, 3)):
+        assert any(f'"Compromisso: {frente}" "Tarefa: {n}" in:body' in b and "merged" in b and "main" in b for b in buscas)
+
+
+@pytest.mark.parametrize("corpos", [
+    {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"]},  # a da outra frente não está no main
+    {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Compromisso: {OUTRA}\nTarefa: 31\n"]},
+    {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Compromisso: {OUTRA}, {ID}\nTarefa: 3\n"]},
+    {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Tarefa: 3 e 4\nCompromisso: {OUTRA}\n"]},
+])
+def test_dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa(repo: Path, capsys, monkeypatch, corpos):
+    monkeypatch.setattr(subprocess, "run", Gh(corpos))
+    no_main(repo, com_dependencias(DEPENDE))
+    assert recusou(rodar(repo, capsys))
+
+
+@pytest.mark.parametrize("fora", ["ausente", "rede"])
+def test_gh_ausente_ou_erro_de_rede_recusa(repo: Path, capsys, monkeypatch, fora):
+    if fora == "ausente":  # nem no PATH: só o git
+        so_git = repo.parent / "so-git"
+        so_git.mkdir()
+        (so_git / "git").symlink_to(shutil.which("git"))
+        monkeypatch.setenv("PATH", str(so_git))
+    monkeypatch.setattr(subprocess, "run", Gh(fora=fora))
+    no_main(repo, com_dependencias([{"tarefa": 1}]))
+    assert recusou(rodar(repo, capsys))
