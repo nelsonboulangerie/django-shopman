@@ -745,7 +745,7 @@ def cmd_rodar(args) -> int:
     head, base = info["headRefOid"], info["baseRefOid"]
     no_repositorio(ROOT, head, base)
     arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
-    if not (cego or args.sem_publicar) and (vale := publicado(head, arvore, gh)):
+    if not (cego or args.sem_publicar) and (vale := publicado(head, arvore, gh, args.pr)):
         print(f"✗ {vale}", file=sys.stderr)
         return 3
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
@@ -855,12 +855,19 @@ def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
     return head, gh("api", f"repos/{REPO_SLUG}/commits/{head}", "--jq", ".commit.tree.sha")
 
 
-def publicado(head: str, arvore: str, gh=gh) -> str | None:
-    """Quando a árvore exata já tem status `revisor` success ou failure: o que vale (o de outro commit não conta)."""
-    status = json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{head}/status")).get("statuses", [])
-    achou = next((s for s in status if s.get("context") == CONTEXTO and s.get("state") in ("success", "failure")
-                  and arvore in (s.get("description") or "")), None)
-    return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
+def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | None:
+    """Quando a ÁRVORE já tem status `revisor` success ou failure em qualquer commit do PR (commit vazio muda o SHA e
+    mantém a árvore): o que vale. Status de commit com outra árvore não conta."""
+    commits = [head]
+    if pr is not None:
+        commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits")).get("commits", [])] or commits
+    for oid in dict.fromkeys([*commits, head]):
+        status = json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{oid}/status")).get("statuses", [])
+        achou = next((s for s in status if s.get("context") == CONTEXTO and s.get("state") in ("success", "failure")
+                      and arvore in (s.get("description") or "")), None)
+        if achou:
+            return f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
+    return None
 
 
 def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
@@ -873,7 +880,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
     if erros:
         print("✗ veredito recusado (commit novo pede veredito novo):\n  - " + "\n  - ".join(erros), file=sys.stderr)
         return 1
-    if vale := publicado(head, arvore, gh):
+    if vale := publicado(head, arvore, gh, args.pr):
         print(f"✗ {vale}", file=sys.stderr)
         return 3
     if medir:  # JSON escrito à mão: a máquina refaz a medição (do arquivo só vêm os achados do modelo) e o veredito

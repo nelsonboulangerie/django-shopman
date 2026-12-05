@@ -1027,4 +1027,20 @@ def test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar(tmp_path, monkeypa
     _modelo_falso(monkeypatch, arvore, [])
     assert revisor.cmd_rodar(_args(_spec(tmp_path))) == 1  # REPROVA publicado, não recusado pela validação
     assert any("state=failure" in p for post in posts for p in post)
-    assert revisor.validar(json.loads(next((tmp_path / "saida").glob("*.json")).read_text())) == []
+    assert revisor.validar(json.loads(next((tmp_path / "saida").glob("*-opus.json")).read_text())) == []
+
+
+def test_commit_vazio_com_a_mesma_arvore_nao_fura_a_publicacao_unica():  # achado do revisor 4107 (codex)
+    novo, velho, arvore = "n" * 40, "v" * 40, "t" * 40
+    publicado = {"context": "revisor", "state": "success", "description": "codex · árvore " + arvore}
+    outra = {**publicado, "description": "codex · árvore " + "o" * 40}
+
+    def gh_com(status_do_velho):
+        def gh(*a):
+            if a[:2] == ("pr", "view"):
+                return json.dumps({"commits": [{"oid": velho}, {"oid": novo}]})
+            return json.dumps({"statuses": [status_do_velho] if f"/{velho}/" in a[1] else []})
+        return gh
+
+    assert "já tem veredito" in revisor.publicado(novo, arvore, gh_com(publicado), 7)  # mesma árvore, outro SHA
+    assert revisor.publicado(novo, arvore, gh_com(outra), 7) is None  # outra árvore não impede
