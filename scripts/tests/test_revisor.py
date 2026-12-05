@@ -94,22 +94,25 @@ def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def test_a_ordem_diz_como_se_julga_o_pr_de_aceite():  # DEV-2026-187
+def test_a_ordem_diz_como_se_julga_o_pr_de_aceite():  # DEV-2026-187, refeito no DEV-2026-188
     assert "**PR de aceite**" in revisor.ordem_do_revisor()  # a marca literal, sem normalizar
     ordem = " ".join(revisor.ordem_do_revisor().split()).lower()
     for trecho in (
-        "tabela de classes",  # o critério de completude é a tabela do docstring do arquivo de aceite
-        "docstring",
-        "classe do contrato sem linha na tabela",  # lacuna: importante
-        "linha sem caso",
-        "`importante`",
-        "combinação de borda fora das classes",  # borda fora da tabela: menor, não reprova
+        "só reprova por defeito do próprio aceite que a máquina pode ver",
+        "passa contra o código atual",  # caso que não falha pelo motivo do contrato
+        "falha que não é `assertionerror`",
+        "coleta que quebra",
+        "redação livre",
+        "falta de classe, de par ou de borda",  # cobertura da tabela: menor, não reprova
         "`menor`",
         "não reprova",
+        "entrega ao executor da tarefa",  # o Chefe entrega a lacuna a quem escreve o caso
         "entrega a outra tarefa",  # borda que a ficha já entrega a outra tarefa: não é achado
         "não é achado",
     ):
         assert trecho in ordem, trecho
+    for velho in ("linha sem caso, é `importante`", "classe do contrato sem linha na tabela, ou linha sem caso"):
+        assert velho not in ordem, velho  # o 187 dava `importante` à falta de cobertura: não converge
 
 
 def test_a_copia_some_mesmo_quando_o_revisor_falha(tmp_path):
