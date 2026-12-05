@@ -417,12 +417,18 @@ def test_constituicao_do_brief_com_nenhuma(tmp_path: Path):
     [f"principios-omotenashi-kaizen.md#{C0_SO_ANCORA}"],
     [O1, "principios-omotenashi-kaizen.md#o9-codigo-que-nao-existe"],
 ], ids=["inexistente", "dos_principios_na_constituicao", "da_constituicao_nos_principios", "segunda_inexistente"])
-def test_ancora_que_nao_abre_nada_da_brief_error(tmp_path: Path, campo):
+def test_ancora_que_nao_abre_nada_da_brief_error(tmp_path: Path, capsys, campo):
     root = _root_do_brief(tmp_path)
     with pytest.raises(brief.BriefError):
         brief.constituicao(campo, root)
+    argv = ["--frente", ID, "--tarefa", "1", "--root", str(root), "--local"]  # sem `--local` morre no `git show`, antes da âncora
+    _ficha(root, [O1])
+    assert brief.main(argv) == 0  # controle: com a âncora válida o mesmo caminho passa
+    capsys.readouterr()
     _ficha(root, campo)
-    assert brief.main(["--frente", ID, "--tarefa", "1", "--root", str(root)]) == 2
+    assert brief.main(argv) == 2
+    erro = capsys.readouterr().err
+    assert erro.startswith("Brief:") and "Constituição" in erro and "origin/main" not in erro
 
 
 @pytest.mark.parametrize(("campo", "partes"), [
