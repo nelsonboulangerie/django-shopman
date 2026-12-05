@@ -95,6 +95,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def test_a_ordem_diz_como_se_julga_o_pr_de_aceite():  # DEV-2026-187
+    assert "**PR de aceite**" in revisor.ordem_do_revisor()  # a marca literal, sem normalizar
     ordem = " ".join(revisor.ordem_do_revisor().split()).lower()
     for trecho in (
         "tabela de classes",  # o critério de completude é a tabela do docstring do arquivo de aceite

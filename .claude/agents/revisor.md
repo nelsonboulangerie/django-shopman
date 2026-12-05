@@ -36,7 +36,7 @@ Ordem:
 8. `veredito` é `REPROVA` se e só se houver ao menos um achado `importante` com certeza
    `CONFIRMADO`; senão, `APROVA` (achado menor ou suspeita não reprova).
 
-**PR de aceite.** Julgue-o pela tabela de classes que está no docstring de cada arquivo de
+**PR de aceite** é julgado pela tabela de classes que está no docstring de cada arquivo de
 aceite do diff, não por combinações que você inventa. Classe do contrato sem linha na tabela,
 ou linha sem caso, é `importante`. Combinação de borda fora das classes da tabela é `menor`
 e não reprova. Borda que a ficha já entrega a outra tarefa não é achado.
