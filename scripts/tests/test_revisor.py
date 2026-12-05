@@ -40,6 +40,8 @@ def test_reprova_se_e_so_se_ha_defeito_importante_visto_pela_maquina():  # o ver
     assert revisor.com_medicao({**EXEMPLO, "veredito": "APROVA", "achados": [achado]}, None)["veredito"] == "REPROVA"
     for visto in ({"medido": "nao_reproduz"}, {"medido": "nao_medido"}, {"classe": "lacuna"}, {"gravidade": "menor"}):
         assert revisor.com_medicao({**EXEMPLO, "achados": [{**achado, **visto}]}, None)["veredito"] == "APROVA", visto
+    for classe, medido, veredito in (("defeito", "nao_reproduz", "APROVA"), ("lacuna", "nao_medido", "REPROVA")):  # rodada 7: na auditoria o defeito se mede igual
+        assert revisor.com_medicao({**EXEMPLO, "achados": [{**achado, "classe": classe, "medido": medido}]}, None, True)["veredito"] == veredito
     assert revisor.validar({**EXEMPLO, "veredito": "APROVA"}) == []  # a regra antiga do `validar` não vale mais
 
 
@@ -1122,3 +1124,4 @@ def test_auditoria_com_os_dois_auditores_fora_sai_3_sem_medir_mesmo_sem_sandbox(
 
     monkeypatch.setattr(revisor, "chamar_revisor", fora)
     assert revisor.cmd_rodar(_args(_spec(tmp_path), sem_publicar=True)) == 3  # sem auditor não se mede nada
+

@@ -722,17 +722,16 @@ def medir_provas(copia: Path, fichas: dict[str, str | None]) -> tuple[list[dict]
 
 
 def reprova(a: dict, auditoria: bool) -> bool:
-    """Na auditoria, `importante` CONFIRMADO reprova (a ficha é o produto); no código, só `defeito` visto: `reproduz` ou `maquina`."""
-    if a["gravidade"] != "importante":
-        return False
-    return a["certeza"] == "CONFIRMADO" if auditoria else a.get("classe") == "defeito" and a.get("medido") in ("reproduz", "maquina")
+    """REPROVA: `defeito` importante visto (`reproduz` ou `maquina`); na auditoria, também a `lacuna` importante (a ficha é o produto)."""
+    visto = a.get("classe") == "defeito" and a.get("medido") in ("reproduz", "maquina")
+    return a["gravidade"] == "importante" and (visto or (auditoria and a.get("classe") == "lacuna"))
 
 
 def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict | None:
     """O veredito, numa função só: os achados da máquina na frente, no teto do esquema; REPROVA se e só se `reprova`.
     None: um `defeito` importante ficou `nao_medido` por ambiente ou estouro, e isso segura a publicação."""
     achados, resultado, _ = medicao or ([], "", {})
-    if not auditoria and any(a["gravidade"] == "importante" and a.get("rebaixado") in SEGURAM for a in dado["achados"]):
+    if any(a["gravidade"] == "importante" and a.get("rebaixado") in SEGURAM for a in dado["achados"]):
         return None
     teto = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["achados"]["maxItems"]
     todos = (achados + dado["achados"])[:teto]
@@ -743,10 +742,8 @@ def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict] | None, audito
 def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict | None:
     """Mede o `teste` de cada achado do modelo (numa cópia própria do head) e decide o veredito; None segura a publicação."""
     achados = [{k: v for k, v in a.items() if k not in ("medido", "rebaixado")} for a in dado["achados"]]
-    if not auditoria and any(a["gravidade"] == "importante" and a["classe"] == "defeito" and a["teste"].strip() for a in achados):
-        achados = na_copia(ROOT, head, lambda copia: medir_testes(copia, achados))
-    else:
-        achados = [{**a, "medido": "nao_medido"} for a in achados]
+    mede = any(a["gravidade"] == "importante" and a["classe"] == "defeito" and a["teste"].strip() for a in achados)
+    achados = na_copia(ROOT, head, lambda copia: medir_testes(copia, achados)) if mede else [{**a, "medido": "nao_medido"} for a in achados]
     return com_medicao({**dado, "achados": achados}, medicao, auditoria)
 
 
