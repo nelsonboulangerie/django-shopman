@@ -1115,3 +1115,49 @@ def test_t2_a_isencao_da_implantacao_acaba_por_data():
     for created in (guard.IMPLANTACAO_ATE, None):  # PR de 05/12 em diante, ou sem data: reprova
         erros = _t2("Compromisso: DEV-2026-165\n", created=created)
         assert len(erros) == 1 and erros[0].startswith("T2: PR de código sem 'Compromisso:' de uma frente ABERTA")
+
+
+# ── DEV-2026-185 t3: registros derivados (bordas que o aceite deixou ao executor) ──
+
+UNITS_JSON = "docs/architecture/orchestrator-units.json"
+ORQUESTRADOR_4 = {UNITS_JSON, "docs/architecture/orchestrator-inventory.json",
+                  "docs/architecture/orchestrator-unit.schema.json", "docs/architecture/orchestrator-instance-debt.json"}
+CUSTO_2 = {"scripts/test-shard-weights.json", "scripts/test-cost-baseline.json"}
+
+
+def _derivados(caminhos, pode, status=None, citados=()):
+    return {d.registro for d in guard.registros_derivados(caminhos, pode, status, frozenset(citados))}
+
+
+def test_teste_citado_apagado_em_qualquer_caminho_puxa_os_registros():
+    citado = "shopman/storefront/tests/test_cupom.py"
+    assert _derivados([citado], [citado], {citado: "D"}, {citado}) == ORQUESTRADOR_4 | CUSTO_2
+
+
+def test_teste_citado_so_editado_ou_nao_citado_apagado_nao_puxa_o_manifesto():
+    citado, outro = "shopman/storefront/tests/test_cupom.py", "shopman/storefront/tests/test_outro.py"
+    assert _derivados([citado], [citado], {citado: "M"}, {citado}) == set()
+    assert not _derivados([outro], [outro], {outro: "D"}, {citado}) & ORQUESTRADOR_4
+
+
+def test_test_py_so_editado_nao_puxa_o_custo():
+    t = "shopman/backstage/tests/test_x.py"
+    assert _derivados([t], [t], {t: "M"}) == set()
+    assert _derivados([t], [t], {t: "A"}) == CUSTO_2
+
+
+def test_fonte_fora_do_pode_tocar_nao_puxa():
+    assert _derivados(["shopman/shop/services/cupom.py"], ["docs/*.md"], {}) == set()
+
+
+def test_sem_status_o_caminho_vale_para_qualquer_gesto():
+    t = "shopman/shop/tests/test_a.py"
+    assert _derivados([t], [t], None, {t}) == ORQUESTRADOR_4 | CUSTO_2
+
+
+def test_runtime_gate_executa_os_curingas_num_passo_de_run():
+    import yaml
+    wf = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/runtime-gate.yml").read_text())
+    runs = "\n".join(s.get("run", "") for j in wf["jobs"].values() for s in j.get("steps", []))
+    for nome in ("test_check_frentes", "test_check_commitments", "test_brief", "test_revisor"):
+        assert f"scripts/tests/{nome}*.py" in runs
