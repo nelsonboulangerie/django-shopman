@@ -1089,3 +1089,19 @@ def test_citacao_dentro_de_bash_c_tambem_ignora_o_comentario_do_shell_interno():
     assert not cita("bash -c 'false # scripts/revisor.py'")
     assert not cita("sh -c \"bash -c 'false # scripts/revisor.py'\"")
     assert cita("bash -c 'grep -q x scripts/revisor.py # nota'")
+
+
+def test_auditoria_com_os_dois_auditores_fora_sai_3_sem_medir_mesmo_sem_sandbox(tmp_path, monkeypatch):  # preflight Linux, run 47537968096
+    sem_git()
+    ficha = lambda t: '---\n{"provas": [{"afirma": "x", "comando": "true", "saida": 0}]}\n---\n' + t  # noqa: E731
+    base = _commit_sobre(_git(revisor.ROOT, "rev-parse", "HEAD"), {FICHA_T4: ficha("a")}, tmp_path)
+    head = _commit_sobre(base, {FICHA_T4: ficha("b")}, tmp_path)
+    monkeypatch.setattr(revisor, "gh", _gh_do_pr(head, base, [FICHA_T4], []))
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(revisor, "SANDBOX", str(tmp_path / "sem-sandbox-exec"))  # como no ubuntu-latest
+
+    def fora(nome, *a, **k):
+        raise revisor.Indisponivel(f"{nome} fora do ar")
+
+    monkeypatch.setattr(revisor, "chamar_revisor", fora)
+    assert revisor.cmd_rodar(_args(_spec(tmp_path), sem_publicar=True)) == 3  # sem auditor não se mede nada

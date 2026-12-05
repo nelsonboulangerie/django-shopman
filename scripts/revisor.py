@@ -783,7 +783,8 @@ def cmd_rodar(args) -> int:
         lei = "" if fichas and not args.spec else lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", copia)
         ordem_pedida = ordem + (f"\n## Constituição\n{lei}" if lei.strip() else "") + (
             "\n## Modo desta revisão\nAuditoria de ficha: siga a ordem do modo auditoria; o `diff.patch` é a ficha.\n" if fichas else "")
-        medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base, fichas)  # antes do modelo
+        if not fichas:  # na auditoria, só depois de haver auditor: sem ele não se mede nada (saída 3, haja sandbox ou não)
+            medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         auditor = config.get("auditor", [])  # nunca Claude: quem escreve ficha é o Chefe
@@ -792,12 +793,16 @@ def cmd_rodar(args) -> int:
         print(*([f"ℹ️ {aviso}"] if aviso else []), f"ℹ️ revisor: {' → '.join(nomes)}", sep="\n", file=sys.stderr)
         for nome in nomes:
             try:
-                return revisar(nome, copia, ordem_pedida, args.pr, arvore, medidas)
+                resposta = revisar(nome, copia, ordem_pedida, args.pr, arvore, medidas)
             except Indisponivel as exc:
                 if cego:
                     raise
                 caidos.append(nome)
                 print(f"⚠️ {nome} fora: {exc}", file=sys.stderr)
+            else:
+                if fichas:  # a falta de ambiente da medição é revisor fora (saída 2), não o auditor que caiu
+                    medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base, fichas)
+                return resposta
         raise Indisponivel("nenhum revisor na ordem") if cego else TodosFora(", ".join(caidos))
 
     pasta = Path(saida) if saida else SAIDA
