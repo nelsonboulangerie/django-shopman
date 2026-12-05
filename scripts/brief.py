@@ -17,7 +17,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commitments import aceite_alteravel, aceites_da_tarefa, matches_scope  # noqa: E402
+from check_commitments import (  # noqa: E402
+    aceite_alteravel,
+    aceites_da_tarefa,
+    citados_no_manifesto,
+    matches_scope,
+    registros_derivados,
+)
 from check_frentes import (  # noqa: E402
     ESTADOS_SEM_CONSTITUICAO,
     FRENTES_DIR,
@@ -135,6 +141,18 @@ def constituicao(citacoes: object, root: Path = ROOT) -> str:
             raise BriefError(f"a citação {item!r} da Constituição não abre nenhum cabeçalho")
         blocos.append(bloco)
     return perguntas + "".join(blocos)
+
+
+REPRESENTANTES = ("shopman/shop/x.py", "shopman/x/test_x.py", "packages/x/test_x.py")  # um por família de `registros_derivados`
+
+
+def registros_derivados_do_brief(pode_tocar: list[str], root: Path) -> list[str]:
+    """A seção `## Registros derivados`: os que o `pode_tocar` puxa pela função da T3 (fonte casada por item); vazia sem nenhum."""
+    citados = citados_no_manifesto(root, "origin/main")
+    # o próprio item, o teste citado que o curinga casa e um caminho representativo de cada família (todo curinga que o casa)
+    caminhos = [*pode_tocar, *sorted(c for c in citados if matches_scope(c, pode_tocar)), *REPRESENTANTES]
+    achados = registros_derivados(caminhos, pode_tocar, citados=citados)
+    return ["## Registros derivados\n" + "\n".join(f"- {d.registro} (portão {d.portao}, fonte {d.fonte})" for d in achados)] if achados else []
 
 
 def notas_da_tarefa(notas: str, n: int) -> str:
@@ -255,6 +273,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT, texto: str | None = None) 
         *secao_lei,
         f"## Notas da tarefa {n}\n{notas}",
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
+        *registros_derivados_do_brief(tarefa["pode_tocar"], root),
         f"## Teto de linhas adicionadas\n{tarefa.get('teto_linhas', TETO_PADRAO)}",
         "## Aceite\n" + ("\n".join(f"- {p}" for p in aceite) or "(a frente não declara aceite)"),
         f"## Regras do executor\n{bloco_fixo(frente, tarefa, root)}",
