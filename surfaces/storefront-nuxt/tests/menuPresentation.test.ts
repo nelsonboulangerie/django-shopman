@@ -141,7 +141,7 @@ describe('menu presentation — tileBadge', () => {
     expect(tileBadge(item())).toBeNull()
   })
 
-  it('diz a hora do item disponível cuja promessa traz frase', () => {
+  it('diz a hora do item disponível com promessa de fornada de hoje', () => {
     const later = item({
       availability: 'available',
       promise: { kind: 'batch', date: '2026-11-17', ready_at: '15:00', day_label: 'hoje', text: 'Disponível a partir das 15h' }
@@ -149,8 +149,12 @@ describe('menu presentation — tileBadge', () => {
     expect(tileBadge(later)).toEqual({ label: 'Disponível a partir das 15h', variant: 'outline' })
   })
 
-  it('não anuncia o item disponível sem frase na promessa', () => {
-    expect(tileBadge(item({ availability: 'available', promise: { kind: 'ready', date: null, ready_at: null, day_label: '', text: '' } }))).toBeNull()
+  it('não anuncia o item pronto nem o item sem promessa', () => {
+    const ready = item({
+      availability: 'available',
+      promise: { kind: 'ready', date: '2026-11-17', ready_at: null, day_label: 'hoje', text: 'Disponível agora' }
+    })
+    expect(tileBadge(ready)).toBeNull()
     expect(tileBadge(item({ availability: 'available' }))).toBeNull()
   })
 

@@ -305,7 +305,7 @@ const managementHref = computed(() => managementUrl.value || (
   <BottomSheet
     v-model:open="sheetOpen"
     max-width="sm"
-    :title="props.name ? `Ative seu aviso de ${props.name}` : 'Ative seu aviso'"
+    :title="props.name?.trim() ? `Ative seu aviso de ${props.name.trim()}` : 'Ative seu aviso'"
     :description="isAuthenticated
       ? 'Usaremos o WhatsApp confirmado na sua conta. O aviso continua ativo até você pausar ou cancelar.'
       : 'Confirme a maioridade uma única vez. Depois de entrar, concluiremos o aviso automaticamente com seu WhatsApp confirmado.'"

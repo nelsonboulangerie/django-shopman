@@ -264,7 +264,9 @@ describe('StockNotifyButton', () => {
   })
   it.each([
     { name: 'Baguette de Tradition', title: 'Ative seu aviso de Baguette de Tradition' },
-    { name: undefined, title: 'Ative seu aviso' }
+    { name: undefined, title: 'Ative seu aviso' },
+    { name: '   ', title: 'Ative seu aviso' },
+    { name: '  Pão  ', title: 'Ative seu aviso de Pão' }
   ])('abre a folha do aviso com o título "$title"', async ({ name, title }) => {
     await setAuthenticated(true)
     const wrapper = await mountStockNotify({ sku: 'PAO', name, pill: true })
@@ -274,5 +276,6 @@ describe('StockNotifyButton', () => {
       .map(el => el.textContent?.trim())
       .filter(text => text?.startsWith('Ative seu aviso'))
     expect(heading).toContain(title)
+    if (title === 'Ative seu aviso') expect(heading).not.toContainEqual(expect.stringMatching(/ de /))
   })
 })
