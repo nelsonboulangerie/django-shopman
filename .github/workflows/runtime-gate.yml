@@ -160,7 +160,7 @@ jobs:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_instance_descriptors.py -q
           python scripts/check_canonical_docs.py
           .venv/bin/python scripts/check_frentes.py
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_frentes.py -q
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_frentes*.py scripts/tests/test_brief*.py scripts/tests/test_revisor*.py -q
 
       # Gate de nascimento dos compromissos: PR que adia trabalho numa seção
       # "Fora deste PR / Seguimento / Pendências" precisa citar um DEV-AAAA-NNN
@@ -183,7 +183,7 @@ jobs:
           .venv/bin/python scripts/check_commitments.py --pr-body-env --no-fail-overdue --with-issues \
             --pr-created "${{ github.event.pull_request.created_at }}" \
             --author "${{ github.event.pull_request.user.login }}"
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_commitments.py -q
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_commitments*.py -q
 
       - name: "T6: M2 do placar e guarda dos workflows"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py -q
