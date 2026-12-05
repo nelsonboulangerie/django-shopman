@@ -1,8 +1,29 @@
 """Aceite da DEV-2026-185, tarefa 3 (`check_commitments.py`, `local_ci.py`, `runtime-gate.yml`): escopo, ledger e CI.
 
-Cada item do `## Contrato` da tarefa 3 tem um caso que passa e um que reprova. Afirma só o código de saída, o campo
-`errors` do `--format json` (prefixo `T3:`) e os passos do plano. O `git` é de verdade, num repositório de teste; o
-`gh` e as conferências do `make ready` entram por dublê. Sem Django: roda com ``-p no:django``.
+Afirma só o código de saída, o campo `errors` do `--format json` (prefixo `T3:`) e os passos do plano. O `git` é de
+verdade, num repositório de teste; o `gh` e as conferências do `make ready` entram por dublê. Sem Django: ``-p no:django``.
+
+Tabela de classes (item do contrato: classe → teste[caso]); ✓ passa, ✗ reprova. Prefixo dos testes: `test_`.
+orquestrador, fonte de produção: `.py` de `shopman/shop/` editado, adicionado, apagado puxa os quatro ✓ → fonte_de_producao_do_orquestrador_no_diff_e_no_pode_tocar_puxa_os_quatro_registros[edita, adiciona, apaga]
+orquestrador, sem fonte: cada um dos quatro registros com teste, migração, `tests/` aninhado, não `.py` em `shopman/shop/`, `.py` fora dele ✗ → registro_do_orquestrador_sem_fonte_de_producao_no_diff_fica_fora[<fonte>-<registro>]
+orquestrador, teste citado: renomear puxa os quatro (e o custo) ✓ → renomear_teste_citado_no_manifesto_puxa_o_registro
+orquestrador, teste citado: apagar puxa ✓ → apagar_teste_citado_puxa_e_teste_nao_citado_nao_puxa
+orquestrador, teste citado: editar o citado, apagar ou renomear o não citado ✗ → editar_teste_citado_ou_mover_nao_citado_nao_puxa_o_registro[edita_citado, apaga_nao_citado, renomeia_nao_citado]
+custo: adicionar, apagar, renomear `test_*.py` × `shopman/`, `packages/` ✓ → adicionar_renomear_ou_apagar_test_py_puxa_os_pesos_e_o_custo[<pasta>-<gesto>]
+custo: cada um dos dois registros com `test_*.py` editado, código que não é teste, `test_*.py` adicionado fora de `shopman/` e `packages/`, não `test_*.py` adicionado em `tests/` ✗ → editar_test_py_ou_tocar_outro_codigo_nao_puxa_os_pesos[<fonte>-<gesto>-<registro>]
+par fonte no diff × no `pode_tocar`: os dois ✓ (acima); no diff e fora do `pode_tocar` ✗ → fonte_no_diff_mas_fora_do_pode_tocar_nao_puxa_o_registro[orchestrator-units.json, scripts/test-shard-weights.json]
+par fonte no diff × no `pode_tocar`: no `pode_tocar` e fora do diff ✗ → fonte_no_pode_tocar_mas_fora_do_diff_nao_puxa_o_registro[*]
+par as duas famílias: renomear teste citado de `shopman/` puxa os seis juntos ✓ → renomear_teste_citado_no_manifesto_puxa_o_registro
+teto: as linhas do registro contam; dentro ✓, estoura ✗ → as_linhas_do_registro_derivado_contam_no_teto
+check-fast, orquestrador: fonte de produção, cada um dos quatro registros → check_fast_roda_o_script_do_portao_sem_a_suite_dele[files0 a files4]
+check-fast, teste citado sem tocar o manifesto: apagar, renomear → orquestrador e custo → check_fast_roda_o_script_do_portao_sem_a_suite_dele[files5, files6]
+check-fast, custo: adicionar teste em `packages/`, os dois registros, apagar teste → check_fast_roda_o_script_do_portao_sem_a_suite_dele[files7, files9 a files11]
+check-fast, as duas famílias: fonte de produção e registro de custo juntos → check_fast_roda_o_script_do_portao_sem_a_suite_dele[files8]
+check-fast, nenhum portão: docs, migração, `surfaces/`, `.py` fora de `shopman/shop/`, não `.py` em `shopman/shop/` → check_fast_nao_roda_portao_que_o_diff_nao_toca[files0 a files4]
+make ready: `fetch_main` antes de toda conferência → ready_busca_o_main_antes_de_qualquer_conferencia
+make ready: ID no checkout ✓, só no `origin/main` ✓, em nenhum ✗ → id_citado_existe_no_checkout_ou_no_origin_main[DEV-2026-170-0, DEV-2026-171-0, DEV-2026-172-1]
+runtime-gate: os quatro curingas presentes, nenhum nome exato → runtime_gate_roda_os_testes_do_esquema_por_curinga[*]
+As bordas da ficha em "Bordas que o executor cobre primeiro" não entram neste aceite.
 """
 from __future__ import annotations
 

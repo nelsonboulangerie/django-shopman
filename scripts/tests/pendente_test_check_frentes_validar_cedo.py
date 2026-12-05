@@ -1,8 +1,41 @@
 """Aceite da DEV-2026-185, tarefa 2 (`check_frentes.py`, `brief.py`): contrato e provas na ficha, brief que recusa.
 
-Cada item do `## Contrato` da tarefa 2 tem um caso que passa e um que reprova. Afirma só o código de saída, o
-stdout vazio e os prefixos fixados (`Ficha: docs/frentes/<id>.md:`, `Brief:`). O `gh` entra por dublê no
-`subprocess.run`; o `git` é de verdade, num repositório com remoto. Sem Django: roda com ``-p no:django``.
+Afirma só o código de saída, o stdout vazio e os prefixos fixados (`Ficha: docs/frentes/<id>.md:`, `Brief:`). O `gh`
+entra por dublê no `subprocess.run`; o `git` é de verdade, num repositório com remoto. Sem Django: ``-p no:django``.
+
+Tabela de classes (item do contrato: classe → teste[caso]); ✓ passa, ✗ reprova. Prefixo dos testes: `test_`.
+provas: ausente ✓; no formato, `afirma` de 1 letra e de 200 depois do strip, `saida` 0 e 255 ✓ → provas_no_formato_passam_e_ausentes_tambem
+provas: objeto e não lista ✗ → provas_fora_do_formato_reprovam_com_o_prefixo_da_ficha[provas0]
+provas: `[]` ✗ → provas_fora_do_formato_reprovam_com_o_prefixo_da_ficha[provas1]
+provas: item que não é objeto, chave a menos, chave a mais ✗ → provas_fora_do_formato_...[provas2, provas3, provas4]
+provas: `afirma` vazia, só espaço, 201, sem letra, duas linhas, tipo errado ✗ → provas_fora_do_formato_...[provas5 a provas10]
+provas: `comando` vazio, só espaço, duas linhas, lista, None ✗ → provas_fora_do_formato_...[provas11 a provas15]
+provas: `saida` booleano, -1, 256, string, float ✗ → provas_fora_do_formato_...[provas16 a provas20]
+provas: dois itens com o mesmo `comando` ✗ → provas_fora_do_formato_...[provas21]
+depende_de: ausente, local e de outra frente, cadeia sem volta ✓ → depende_de_no_formato_passa_e_ciclo_dentro_ou_entre_frentes_reprova
+depende_de: ciclo entre frentes, dentro da frente, misto (arestas dentro e entre na mesma volta) ✗ → depende_de_no_formato_passa_e_ciclo_...
+depende_de: `[]`, objeto, item escalar, `{}` ✗ → depende_de_fora_do_formato_reprova[depende0 a depende3]
+depende_de: `tarefa` 0, -1, booleano, string, float ✗ → depende_de_fora_do_formato_reprova[depende4 a depende8]
+depende_de: chave errada, chave a mais, `frente` sem `tarefa`, `frente` de tipo errado ✗ → depende_de_fora_...[depende9 a depende12]
+depende_de: `frente` fora do formato (minúscula, achável em disco sem caixa) ✗ → depende_de_fora_do_formato_reprova[depende13]
+depende_de: de si mesma, local e pela frente ✗ → depende_de_fora_do_formato_reprova[depende14, depende15]
+depende_de: frente sem arquivo, tarefa inexistente na citada e na própria ✗ → depende_de_fora_do_formato_reprova[depende16 a depende18]
+## Contrato: tipo {frente, reparo} × estado {PRONTA, ABERTA} com a seção ✓, sem ela ✗, só linha vazia ✗ → contrato_obrigatorio_em_frente_e_reparo_pronta_ou_aberta[*]
+## Contrato: última seção com conteúdo até o fim do arquivo ✓, última seção vazia ✗ → contrato_obrigatorio_em_frente_e_reparo_pronta_ou_aberta[*]
+## Contrato: fora da regra sem a seção ✓ → sem_contrato_fora_da_regra_passa[remocao-ABERTA, remocao-PRONTA, frente-RASCUNHO, reparo-RASCUNHO, reparo-NO_AR, frente-FECHADA, frente-CANCELADA]
+prefixo `Ficha:`: todo erro de `checar(root)` nos casos ✗ leva o prefixo da ficha → `erros_da_ficha`, em todo caso ✗ acima
+T1 inalterada: `pode_tocar` disjuntos que puxariam o mesmo registro ✓; o mesmo arquivo ✗ (`T1:`) → t1_compara_so_o_pode_tocar_declarado
+fonte do brief: ficha diferente no `origin/main` e no checkout: lê a do main, sem `RASCUNHO LOCAL` → le_a_ficha_do_origin_main_e_nao_do_checkout
+fonte do brief: só no checkout ✗; `--local` lê o checkout, primeira linha `RASCUNHO LOCAL`, o mesmo `## Contrato` → ficha_ausente_no_origin_main_recusa_e_local_le_do_checkout
+fonte do brief: commitada no `main` local sem push ✗ → ficha_commitada_so_no_main_local_recusa
+estado × papel × fonte: aceite em PRONTA, ABERTA ✓; RASCUNHO, NO_AR, FECHADA, CANCELADA ✗; com e sem `--local` → aceite_sai_em_pronta_ou_aberta_e_execucao_so_em_aberta[<estado>-1-*-main|local]
+estado × papel × fonte: execução em ABERTA ✓; PRONTA, RASCUNHO, FECHADA, NO_AR, CANCELADA ✗; com e sem `--local` → aceite_sai_em_pronta_ou_aberta_e_execucao_so_em_aberta[<estado>-2-*-main|local]
+## Contrato no brief: inteiro (subseção, linha em branco, crase), logo depois do `## Pronto é` → imprime_o_contrato_inteiro_logo_depois_do_pronto_e
+dependências: todas no main, local e de outra frente ✓; a busca é a do contrato (`merged`, `main`, as duas linhas) → dependencias_mergeadas_no_main_liberam_e_a_busca_e_a_do_contrato
+dependências: uma fora do main, `Tarefa: 31`, `Compromisso` com dois IDs, `Tarefa: 3 e 4` ✗; com e sem `--local` → dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa[corpos0 a corpos3]
+dependências: uma linha sem a outra, as duas linhas em dois corpos ✗; com e sem `--local` → dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa[corpos4, corpos5]
+`gh` fora: ausente do PATH, erro de rede ✗ → gh_ausente_ou_erro_de_rede_recusa[ausente, rede]
+As bordas da ficha em "Bordas que o executor cobre primeiro" não entram neste aceite.
 """
 from __future__ import annotations
 

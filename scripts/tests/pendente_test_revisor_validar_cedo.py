@@ -3,6 +3,38 @@
 Afirma só o código de saída, os campos do registro e do status `revisor` publicado e o `auditor`. O `gh` e o estouro
 do teto entram por dublê no `subprocess.run` (o `gh` do PATH sai 97), o modelo por `chamar_revisor`; medição e provas
 usam o `sandbox-exec` real e pulam sem ele. A ficha auditada é um commit solto (sem ref) sobre o HEAD.
+
+Tabela de classes (item do contrato: classe → teste[caso]); ✓ passa, ✗ reprova. Prefixo dos testes: `test_`.
+schema: exige `classe` e `teste`, `classe` em {defeito, lacuna}, `teste` string, sem `medido` → o_schema_do_modelo_exige_classe_e_teste_e_nao_tem_medido
+resposta: válida ✓; sem as duas, sem `teste`, `classe` fora do enum, `teste` nulo: 3 → resposta_com_classe_e_teste_vale_e_sem_eles_e_recusada[sem_as_duas, sem_teste, classe_fora, teste_nulo]
+medição, quem se mede: lacuna sem e com teste, defeito menor, defeito importante sem teste não reprovam → lacuna_menor_e_defeito_sem_teste_nao_reprovam_pr_de_codigo[*]
+medição, executor: `bash -c` falha e passa; pytest falha, passa e coleta (onde o `bash -c` erraria) → a_maquina_roda_o_teste_no_sandbox_e_so_o_defeito_visto_reprova[bash_falha, bash_passa, pytest_falha, pytest_passa, pytest_coleta]
+medição, citação: sem caminho nem módulo, por `bash` e por pytest (`nao_medido`, `rebaixado`); só módulo (`reproduz`) → a_maquina_roda_...[sem_caminho, pytest_sem_caminho, pytest_so_modulo]
+medição, teste vazio: só espaço não se mede nem reprova → a_maquina_roda_o_teste_no_sandbox_e_so_o_defeito_visto_reprova[so_espaco]
+pendente medido: passa antes e pendente ausente saem `defeito`, `maquina`, e reprovam → achado_da_medicao_do_pendente_e_defeito_medido_pela_maquina[passa_antes, pendente_ausente]
+pendente medido × `veredito --arquivo`: zero achados do modelo, aceite ausente: publica REPROVA com o `defeito` `maquina` → veredito_do_arquivo_sem_achado_do_modelo_mede_o_pendente
+segurar a publicação: estouro (teto 300) sozinho e junto com achado que reproduz: 3, depois publica → medicao_que_estoura_nao_publica_e_a_mesma_arvore_roda_de_novo[so_ele, com_um_que_reproduz]
+segurar a publicação: sandbox ausente, intérprete ausente: 3, depois publica → ambiente_indisponivel_nao_publica_e_depois_publica[sandbox, interprete]
+segurar a publicação: erro de coleta não segura → erro_de_coleta_nao_segura_a_publicacao
+publicação única: `revisor` success, failure: `rodar` e `veredito` recusam (3), `--sem-publicar` roda → arvore_com_veredito_publicado_recusa_rodar_e_veredito[success, failure]
+publicação única: outro contexto, `revisor` pending não impedem → status_de_outro_contexto_nao_impede_publicar[outro, pending]
+`veredito --arquivo`: o `medido` do modelo mente nos dois sentidos e a máquina refaz → veredito_do_arquivo_descarta_o_medido_do_modelo_e_refaz_a_medicao[diz_reproduz, diz_nao_reproduz]
+gatilho da auditoria (conteúdo × estado): conteúdo em PRONTA, ABERTA, RASCUNHO; nova PRONTA, RASCUNHO; leva a PRONTA, volta a PRONTA; conteúdo e estado juntos ✗ na T4 → t4_sem_veredito_recusa_a_ficha_auditada_e_isenta_so_o_estado_adiante[conteudo, conteudo_aberta, conteudo_rascunho, nova_ja_pronta, nova_rascunho, leva_a_pronta, volta_a_pronta, conteudo_e_estado]
+gatilho da auditoria: só o estado adiante, arquivo de `docs/frentes/` fora de `DEV-*.md`: isento → t4_sem_veredito_...[pronta_a_aberta, aberta_a_no_ar, fora_de_dev]
+gatilho da auditoria em `rodar`: conteúdo PRONTA, ABERTA, leva a PRONTA, conteúdo e estado: auditor codex → auditoria_com_provas_verdes_e_sem_achado_aprova_pelo_auditor[conteudo_pronta, conteudo_aberta, leva_a_pronta, conteudo_e_estado]
+gatilho da auditoria em `rodar`: só PRONTA para ABERTA usa a `ordem` de sempre → so_o_estado_de_pronta_a_aberta_nao_e_auditoria
+provas na auditoria: verdes com `saida` 0 e 1 ✓ (acima); sai 1 declarada 0, sai 0 declarada 1 ✗ `defeito` `maquina` → auditoria_prova_com_saida_diferente_da_declarada_e_defeito_da_maquina[sai_1_declarada_0, sai_0_declarada_1]
+provas na auditoria: a vermelha na segunda de duas fichas mudadas ✗ → auditoria_roda_as_provas_de_cada_ficha_mudada
+auditor: `["codex", "deepseek"]` → o_auditor_e_codex_depois_deepseek_nunca_claude
+auditor: codex fora usa o deepseek → auditoria_com_codex_fora_usa_o_deepseek
+auditor: os dois fora, 3 sem publicar e sem Claude → auditoria_com_codex_e_deepseek_fora_nao_publica_e_nao_cai_para_claude
+lacuna na auditoria: importante ✗, menor ✓ → auditoria_com_provas_verdes_e_lacuna_importante_reprova[importante-1, menor-0]
+T4 com veredito: `success` da árvore libera a ficha auditada → t4_libera_a_ficha_auditada_com_aprova_da_arvore
+provar: todas batem 0; uma não bate ≠ 0; sem modelo → provar_sai_0_so_se_todas_as_provas_batem
+prosa (só nomes de campo): `revisor.md` e o último parágrafo do `executor.md` → a_ordem_do_revisor_nomeia_os_campos_novos
+registros no brief: fonte do orquestrador e item de teste listados, logo depois do `pode_tocar` → brief_lista_os_registros_derivados_logo_depois_do_pode_tocar
+registros no brief: sem registro, sem seção → brief_sem_registro_derivado_nao_tem_a_secao
+As bordas da ficha em "Bordas que o executor cobre primeiro" não entram neste aceite.
 """
 from __future__ import annotations
 
@@ -332,13 +364,23 @@ def test_status_de_outro_contexto_nao_impede_publicar(cena, contexto, estado):
 
 @SANDBOX_REAL
 @pytest.mark.parametrize("teste,falso,visto,estado", [(PASSA, "reproduz", "nao_reproduz", "success"),
-                                                      (FALHA, "nao_reproduz", "reproduz", "failure")])
+                                                      (FALHA, "nao_reproduz", "reproduz", "failure")], ids=["diz_reproduz", "diz_nao_reproduz"])
 def test_veredito_do_arquivo_descarta_o_medido_do_modelo_e_refaz_a_medicao(cena, teste, falso, visto, estado):
     montar, _, tmp = cena
     mundo, _ = montar()
     arquivo = _veredito_em_arquivo(tmp, mundo, [achado("defeito", teste, medido=falso)])  # o `medido` do modelo mente
     principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo))
     assert mundo.estados() == [estado] and mundo.publicado()["achados"][0].get("medido") == visto
+
+
+def test_veredito_do_arquivo_sem_achado_do_modelo_mede_o_pendente(cena, monkeypatch):
+    montar, _, tmp = cena
+    mundo, _ = montar()
+    monkeypatch.setattr(revisor, "medir_pr", lambda *a, **k: ([revisor.achado_medido(PEND, "outra")], "x", {PEND: ""}))
+    principal("veredito", "--pr", str(PR), "--arquivo", str(_veredito_em_arquivo(tmp, mundo, [])))  # aceite ausente
+    assert mundo.estados() == ["failure"] and mundo.comentarios
+    medido = [a for a in mundo.publicado()["achados"] if a["arquivo"] == PEND]
+    assert medido and medido[0].get("classe") == "defeito" and medido[0].get("medido") == "maquina"
 
 
 # ── Modo auditoria: a ficha mudada é o produto revisado ──
