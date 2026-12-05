@@ -339,6 +339,8 @@ pilha com seed, toda madrugada. O fantasma estende isso, não duplica:
   fala com a Concierge, que hoje só responde a ele.
 - Todo achado vira `make intake tipo=achado` com o passo a passo e a captura. O Chefe
   transforma em `reparo` ou descarta com motivo.
+- Todo fantasma roda autônomo: comandos pré-liberados um a um, nenhum pedido de aprovação, modelo
+  Opus explícito (regra em `scripts/fantasma/README.md`, dono, 05/12).
 
 ## 7. O placar
 
