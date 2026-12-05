@@ -202,3 +202,19 @@ def test_gh_pr_list_leva_o_repo_da_origem(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(raiz)]) == 0
     assert chamadas and all("--repo" in c and "acme/loja" in c[c.index("--repo") + 1] for c in chamadas)
+
+
+@pytest.mark.parametrize("saida", ["null", '[{"body": 1}]', "{}"])
+def test_gh_com_saida_fora_do_formato_sai_2_com_prefixo(tmp_path: Path, monkeypatch, capsys, saida: str):
+    raiz = _repo_com_origem(tmp_path, "git@github.com:acme/loja.git")
+    original = subprocess.run
+
+    def run(cmd, *args, **kwargs):
+        if Path(str(cmd[0])).name != "gh":
+            return original(cmd, *args, **kwargs)
+        return subprocess.CompletedProcess(cmd, 0, saida, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(raiz)]) == 2
+    captura = capsys.readouterr()
+    assert captura.out == "" and any(linha.startswith("Brief:") for linha in captura.err.splitlines())

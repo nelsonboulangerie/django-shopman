@@ -235,3 +235,13 @@ def test_dois_comandos_iguais_depois_do_strip_reprovam(tmp_path: Path):
     prova = {"afirma": "o guarda existe", "comando": "true", "saida": 0}
     _frente(root, "DEV-2026-170", provas=[prova, {**prova, "afirma": "outra afirmação", "comando": "  true\t"}])
     assert any(e.startswith("Ficha: docs/frentes/DEV-2026-170.md:") for e in guard.checar(root))
+
+
+@pytest.mark.parametrize("imitacao", ["```md\n## Contrato\n- y\n```\n", "<!--\n## Contrato\n- y\n-->\n"])
+def test_contrato_dentro_de_bloco_de_codigo_ou_comentario_nao_conta(tmp_path: Path, imitacao: str):
+    """Achado do revisor (#4099): o cabeçalho imitado não é a seção obrigatória."""
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170")
+    ficha = root / guard.FRENTES_DIR / "DEV-2026-170.md"
+    ficha.write_text(ficha.read_text(encoding="utf-8").split("## Contrato")[0] + imitacao, encoding="utf-8")
+    assert any(e.startswith("Ficha: docs/frentes/DEV-2026-170.md:") for e in guard.checar(root))

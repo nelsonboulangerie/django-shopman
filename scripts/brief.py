@@ -192,8 +192,10 @@ def _mergeada(frente: str, n: int, origem: str) -> bool:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         if proc.returncode != 0:
             raise BriefError(f"gh falhou ao buscar {frente} tarefa {n}: {proc.stderr.strip()[:200]}")
-        corpos = [pr.get("body") or "" for pr in json.loads(proc.stdout or "[]")]
-    except (OSError, subprocess.SubprocessError, ValueError, AttributeError) as exc:
+        corpos = [pr["body"] or "" for pr in json.loads(proc.stdout or "[]")]
+        if not all(isinstance(c, str) for c in corpos):
+            raise ValueError("body que não é texto")
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise BriefError(f"não consegui consultar o gh para {frente} tarefa {n} ({exc})") from exc
     exatas = (f"Compromisso: {frente}", f"Tarefa: {n}")
     return any(all(linha in [x.rstrip() for x in corpo.splitlines()] for linha in exatas) for corpo in corpos)

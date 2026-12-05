@@ -380,7 +380,7 @@ def _ciclos(grafo: dict[tuple[str, int], list[tuple[str, int]]]) -> list[list[tu
 
 
 def _tem_contrato(texto: str) -> bool:
-    corpo = corpo_da_ficha(texto)
+    corpo = re.sub(r"^```.*?^```[^\n]*$|<!--.*?-->", "", corpo_da_ficha(texto), flags=re.MULTILINE | re.DOTALL)
     for achada in re.finditer(r"^## Contrato[ \t]*$", corpo, re.MULTILINE):
         proxima = SECAO_RE.search(corpo, achada.end())
         if corpo[achada.end(): proxima.start() if proxima else len(corpo)].strip():
