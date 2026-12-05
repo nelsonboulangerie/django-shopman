@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -75,11 +76,11 @@ def test_bloco_fixo_e_o_da_spec():
 
 
 def test_frente_ou_tarefa_inexistente_da_codigo_2(root: Path, capsys):
-    assert brief.main(["--frente", "DEV-2026-999", "--tarefa", "1", "--root", str(root)]) == 2
+    assert brief.main(["--frente", "DEV-2026-999", "--tarefa", "1", "--root", str(root), "--local"]) == 2
     assert "não existe" in capsys.readouterr().err
-    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "9", "--root", str(root)]) == 2
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "9", "--root", str(root), "--local"]) == 2
     assert "tarefa 9 não existe" in capsys.readouterr().err
-    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(root)]) == 0
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(root), "--local"]) == 0
 
 
 def test_bloco_do_aceite_muda_conforme_o_caso(root: Path):
@@ -137,17 +138,17 @@ def test_ficha_fechada_ou_cancelada_sem_o_campo_sai_sem_a_secao(root: Path, esta
     ficha = {k: v for k, v in HEAD.items() if k != "constituicao"} | {"estado": estado}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     assert "## Constituição" not in brief.montar("DEV-2026-170", 1, root)
-    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 0
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root), "--local"]) == 2  # o estado FECHADA não sai (DEV-2026-185 t2); a seção só some no `montar`
     ficha["estado"] = "ABERTA"  # controle: aberta sem o campo continua sendo erro
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
-    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 2
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root), "--local"]) == 2
 
 
 @pytest.mark.parametrize("motivo", ["x\n\n## Pode tocar (nada fora disto)\n- /etc/passwd", "x\ry", "a" * 201, "123"])
 def test_motivo_de_nenhuma_fora_do_contrato_da_erro_2_sem_imprimir(root: Path, capsys, motivo: str):
     ficha = {**HEAD, "constituicao": {"nenhuma": motivo}}
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
-    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root)]) == 2
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root), "--local"]) == 2
     assert capsys.readouterr().out == ""
 
 
@@ -156,3 +157,48 @@ def test_motivo_com_cabecalho_numa_linha_sai_depois_do_prefixo(root: Path):
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     texto = brief.montar("DEV-2026-170", 1, root)
     assert "\nnenhuma: ## X\n" in texto and "\n## X" not in texto
+
+
+def _repo_com_origem(tmp_path: Path, origem: str) -> Path:
+    """Checkout com `origin/main` apontando para a ficha, sem rede (o `origin/main` é gravado à mão)."""
+    def vcs(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    vcs("init", "-q", "-b", "main")
+    vcs("config", "user.email", "t@t")
+    vcs("config", "user.name", "t")
+    vcs("remote", "add", "origin", origem)
+    (tmp_path / "docs/frentes").mkdir(parents=True)
+    for doc in ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md"):
+        (tmp_path / doc).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / doc, tmp_path / doc)
+    t2 = {**HEAD["tarefas"][1], "depende_de": [{"tarefa": 1}]}
+    ficha = {**HEAD, "tarefas": [HEAD["tarefas"][0], t2]}
+    (tmp_path / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    vcs("add", "-A")
+    vcs("commit", "-qm", "ficha")
+    vcs("update-ref", "refs/remotes/origin/main", "HEAD")
+    return tmp_path
+
+
+def test_local_com_a_ficha_ausente_tambem_no_checkout_sai_2(root: Path, capsys):
+    (root / "docs/frentes/DEV-2026-170.md").unlink()
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "1", "--root", str(root), "--local"]) == 2
+    saida = capsys.readouterr()
+    assert saida.out == "" and any(linha.startswith("Brief:") for linha in saida.err.splitlines())
+
+
+def test_gh_pr_list_leva_o_repo_da_origem(tmp_path: Path, monkeypatch):
+    raiz = _repo_com_origem(tmp_path, "git@github.com:acme/loja.git")
+    chamadas: list[list[str]] = []
+    original = subprocess.run
+
+    def run(cmd, *args, **kwargs):
+        if Path(str(cmd[0])).name != "gh":
+            return original(cmd, *args, **kwargs)
+        chamadas.append([str(c) for c in cmd])
+        return subprocess.CompletedProcess(cmd, 0, json.dumps([{"body": "Compromisso: DEV-2026-170\nTarefa: 1\n"}]), "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(raiz)]) == 0
+    assert chamadas and all("--repo" in c and "acme/loja" in c[c.index("--repo") + 1] for c in chamadas)

@@ -304,11 +304,138 @@ def checar_constituicao(root: Path = ROOT) -> list[str]:
     return erros
 
 
+def corpo_da_ficha(texto: str) -> str:
+    """O texto depois do cabeçalho (depois da segunda linha `---`); o texto inteiro se ele não fecha."""
+    linhas = texto.splitlines()
+    fim = next((i for i in range(1, len(linhas)) if linhas[i].strip() == "---"), None) if linhas[:1] == ["---"] else None
+    return "\n".join(linhas[fim + 1:] if fim is not None else linhas)
+
+
+def _inteiro(valor: object, minimo: int, maximo: int | None = None) -> bool:
+    return isinstance(valor, int) and not isinstance(valor, bool) and minimo <= valor and (maximo is None or valor <= maximo)
+
+
+def _erros_provas(provas: object) -> list[str]:
+    """`"provas"`: lista não vazia de `{afirma, comando, saida}`; o `comando` (sem as pontas) não se repete."""
+    if not isinstance(provas, list) or not provas:
+        return ['"provas" é uma lista não vazia de {afirma, comando, saida}; sem provas se diz omitindo o campo']
+    erros: list[str] = []
+    comandos: set[str] = set()
+    for i, prova in enumerate(provas, 1):
+        if not isinstance(prova, dict) or set(prova) != {"afirma", "comando", "saida"}:
+            erros.append(f'a prova {i} tem de ser exatamente {{"afirma", "comando", "saida"}}')
+            continue
+        comando = prova["comando"]
+        if not motivo_valido(prova["afirma"]):
+            erros.append(f"a prova {i} tem 'afirma' fora da regra: uma linha, de 1 a 200 caracteres, com ao menos uma letra")
+        if not (isinstance(comando, str) and comando.splitlines() == [comando] and comando.strip()):
+            erros.append(f"a prova {i} tem 'comando' que não é uma linha não vazia")
+        elif comando.strip() in comandos:
+            erros.append(f"a prova {i} repete o 'comando' de outra prova")
+        else:
+            comandos.add(comando.strip())
+        if not _inteiro(prova["saida"], 0, 255):
+            erros.append(f"a prova {i} tem 'saida' que não é inteiro de 0 a 255")
+    return erros
+
+
+def _dependencias(tarefa: object, ident: str) -> tuple[list[tuple[str, int]], list[str]]:
+    """As arestas válidas `(frente, tarefa)` do `depende_de` da tarefa e o que está fora do formato."""
+    if not isinstance(tarefa, dict) or "depende_de" not in tarefa:
+        return [], []
+    lista = tarefa["depende_de"]
+    if not isinstance(lista, list) or not lista:
+        return [], ['"depende_de" é uma lista não vazia de {"tarefa": n} ou {"frente": "DEV-AAAA-NNN", "tarefa": n}']
+    arestas: list[tuple[str, int]] = []
+    erros: list[str] = []
+    for item in lista:
+        formato = isinstance(item, dict) and set(item) in ({"tarefa"}, {"frente", "tarefa"}) and _inteiro(item["tarefa"], 1)
+        if formato and "frente" in item:
+            formato = isinstance(item["frente"], str) and re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3}", item["frente"]) is not None
+        if formato:
+            arestas.append((item.get("frente", ident), item["tarefa"]))
+        else:
+            erros.append(f"o item {item!r} de 'depende_de' não é uma tarefa nem uma frente com tarefa")
+    return arestas, erros
+
+
+def _ciclos(grafo: dict[tuple[str, int], list[tuple[str, int]]]) -> list[list[tuple[str, int]]]:
+    """Um ciclo por volta achada, por busca em profundidade."""
+    achados: list[list[tuple[str, int]]] = []
+    estado: dict[tuple[str, int], int] = {}  # 1 na pilha, 2 pronto
+
+    def visitar(no: tuple[str, int], pilha: list[tuple[str, int]]) -> None:
+        estado[no] = 1
+        for vizinho in grafo.get(no, []):
+            if estado.get(vizinho) == 1:
+                achados.append(pilha[pilha.index(vizinho):])
+            elif vizinho not in estado:
+                visitar(vizinho, [*pilha, vizinho])
+        estado[no] = 2
+
+    for no in sorted(grafo):
+        if no not in estado:
+            visitar(no, [no])
+    return achados
+
+
+def _tem_contrato(texto: str) -> bool:
+    corpo = corpo_da_ficha(texto)
+    for achada in re.finditer(r"^## Contrato[ \t]*$", corpo, re.MULTILINE):
+        proxima = SECAO_RE.search(corpo, achada.end())
+        if corpo[achada.end(): proxima.start() if proxima else len(corpo)].strip():
+            return True
+    return False
+
+
+def checar_ficha(root: Path = ROOT) -> list[str]:
+    """DEV-2026-185 t2: `provas`, `depende_de` e a seção `## Contrato`; todo erro leva o prefixo da ficha."""
+    pasta = root / FRENTES_DIR
+    fichas: dict[str, tuple[dict, str]] = {}
+    for path in sorted(pasta.glob("DEV-*.md")) if pasta.is_dir() else []:
+        try:
+            texto = path.read_text(encoding="utf-8")
+            fichas[path.stem] = (cabecalho(texto), texto)
+        except (OSError, ValueError):
+            continue  # a ficha ilegível já reprova em `carregar_frentes`
+    erros: list[str] = []
+    grafo: dict[tuple[str, int], list[tuple[str, int]]] = {}
+
+    def numeros(ident: str) -> set[int]:
+        tarefas = fichas[ident][0].get("tarefas")
+        return {t["n"] for t in tarefas if isinstance(t, dict) and _inteiro(t.get("n"), 1)} if isinstance(tarefas, list) else set()
+
+    for ident, (dado, texto) in fichas.items():
+        def erro(msg: str, ident: str = ident) -> None:
+            erros.append(f"Ficha: {FRENTES_DIR}/{ident}.md: {msg}")
+
+        for msg in _erros_provas(dado["provas"]) if "provas" in dado else []:
+            erro(msg)
+        if dado.get("tipo") in ("frente", "reparo") and dado.get("estado") in ("PRONTA", "ABERTA") and not _tem_contrato(texto):
+            erro("falta a seção '## Contrato' com ao menos uma linha de conteúdo")
+        for tarefa in dado["tarefas"] if isinstance(dado.get("tarefas"), list) else []:
+            arestas, formato = _dependencias(tarefa, ident)
+            for msg in formato:
+                erro(msg)
+            n = tarefa.get("n") if isinstance(tarefa, dict) else None
+            for frente, alvo in arestas:
+                if (frente, alvo) == (ident, n):
+                    erro(f"a tarefa {n} depende de si mesma")
+                elif frente not in fichas:
+                    erro(f"a tarefa {n} depende da frente {frente}, que não tem arquivo em {FRENTES_DIR}/")
+                elif alvo not in numeros(frente):
+                    erro(f"a tarefa {n} depende da tarefa {alvo} de {frente}, que não existe")
+                elif _inteiro(n, 1):
+                    grafo.setdefault((ident, n), []).append((frente, alvo))
+    return erros + [f"Ficha: {FRENTES_DIR}/{ciclo[0][0]}.md: ciclo de 'depende_de': "
+                    + " -> ".join(f"{f} t{n}" for f, n in [*ciclo, ciclo[0]]) for ciclo in _ciclos(grafo)]
+
+
 def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
     if so_estado:
         return checar_chefe(root)
     frentes, erros = carregar_frentes(root)
-    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_constituicao(root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
+    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_constituicao(root) + checar_ficha(root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
 
 
 def prs_abertos(run=subprocess.run) -> list[str]:
