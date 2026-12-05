@@ -10,6 +10,13 @@ explora a loja como cliente e grava achados. Não há chave de IA na CI; por iss
   Pagamento, WhatsApp e mapas são os falsos do harness E2E, os mesmos de `journeys-nightly.yml`.
 - **Nunca dado real.** O seed é o `qa`; telefones e pedidos criados na volta morrem com a pilha.
 - **Nunca corrigir nada.** O fantasma só olha e registra; o Chefe transforma achado em reparo.
+- **Autônomo, sempre** (dono, 05/12/2026). Todo fantasma (cliente, operador, evento) roda sem
+  ninguém aprovar nada: a rodada de 05/12 perdeu o Pix pago esperando aprovação. A tarefa agendada
+  nasce com (1) a lista exata dos comandos que roda, liberados um a um em `permissions.allow` do
+  `~/.claude/settings.json`, e as pastas dela em `additionalDirectories`; (2) o prompt mandando usar
+  exatamente essas formas, caminho absoluto, um comando por chamada, Read e Write para arquivo; (3)
+  comando que faltou vai ao resumo, nunca a um pedido; (4) modelo Opus explícito (sem modelo, a
+  tarefa herda o padrão do app). Exemplo vivo: a tarefa `shopman-cliente-fantasma`.
 
 ## O que há aqui
 
