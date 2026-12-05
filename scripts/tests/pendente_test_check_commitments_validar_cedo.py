@@ -99,15 +99,16 @@ def test_registro_do_orquestrador_sem_fonte_de_producao_no_diff_fica_fora(tmp_pa
 
 def test_renomear_teste_citado_no_manifesto_puxa_o_registro(tmp_path, monkeypatch, capsys):
     novo = "shopman/shop/tests/test_renomeado.py"
-    base = {CITADO: _linhas(3), UNITS: _units(CITADO)}
-    assert escopo(tmp_path, monkeypatch, capsys, base, {CITADO: None, novo: _linhas(3), UNITS: _units(novo)},
-                  ["shopman/shop/tests/*.py"]) == []
+    base = {CITADO: _linhas(3), **dict.fromkeys(ORQUESTRADOR, "{}\n"), UNITS: _units(CITADO)}
+    pr = {CITADO: None, novo: _linhas(3), **dict.fromkeys(ORQUESTRADOR, '{"a": 1}\n'), UNITS: _units(novo)}
+    assert escopo(tmp_path, monkeypatch, capsys, base, pr, ["shopman/shop/tests/*.py"]) == []  # os quatro registros
 
 
 def test_apagar_teste_citado_puxa_e_teste_nao_citado_nao_puxa(tmp_path, monkeypatch, capsys):
     outro = "shopman/shop/tests/test_outro.py"
-    base = {CITADO: _linhas(3), outro: _linhas(3), UNITS: _units(CITADO)}
-    assert escopo(tmp_path / "a", monkeypatch, capsys, base, {CITADO: None, UNITS: _units()}, ["shopman/shop/tests/*.py"]) == []
+    base = {CITADO: _linhas(3), outro: _linhas(3), **dict.fromkeys(ORQUESTRADOR, "{}\n"), UNITS: _units(CITADO)}
+    apaga = {CITADO: None, **dict.fromkeys(ORQUESTRADOR, '{"a": 1}\n'), UNITS: _units()}
+    assert escopo(tmp_path / "a", monkeypatch, capsys, base, apaga, ["shopman/shop/tests/*.py"]) == []
     pr = {outro: None, UNITS: _units(CITADO).replace("test_x", "test_y")}
     assert escopo(tmp_path / "b", monkeypatch, capsys, base, pr, ["shopman/shop/tests/*.py"])
 

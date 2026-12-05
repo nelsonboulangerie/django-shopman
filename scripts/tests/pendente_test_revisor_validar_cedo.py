@@ -6,6 +6,7 @@ usam o `sandbox-exec` real e pulam sem ele. A ficha auditada é um commit solto 
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
+import brief  # noqa: E402
 import revisor  # noqa: E402
 from check_frentes import cabecalho  # noqa: E402
 
@@ -29,13 +31,22 @@ FICHA = f"docs/frentes/{FICHA_ID}.md"
 MARCA_ESTOURO = "# estoura-185"
 VERDE = {"afirma": "o revisor existe", "comando": "test -f scripts/revisor.py", "saida": 0}
 VERMELHA = {"afirma": "um arquivo que não existe", "comando": "test -f scripts/nao_existe_185.py", "saida": 0}
+FALSO_1 = {"afirma": "o false sai 1", "comando": "false", "saida": 1}  # saída declarada diferente de 0, que bate
+TROCADA = {"afirma": "o true declarado com 1", "comando": "true", "saida": 1}  # a saída trocada: não bate
 PASSA = "grep -q 'def t4' scripts/revisor.py"  # cita caminho do repositório e sai 0
 FALHA = "grep -q 'def_que_nao_existe_185' scripts/revisor.py"  # cita caminho do repositório e sai 1
 PYTEST_FALHA = ("# scripts/check_frentes.py\nfrom scripts import check_frentes\n\n\n"
                 "def test_reproduz():\n    assert check_frentes.TETO_CHEFE == 81\n")
-SANDBOX_REAL = pytest.mark.skipif(
-    not (Path(revisor.SANDBOX).exists() and (revisor.checkouts()[0] / ".venv/bin/python").exists()),
-    reason=f"sem {revisor.SANDBOX} ou sem a .venv da raiz: a medição e as provas usam o sandbox real do macOS")
+# Os dois abaixo separam o pytest do `bash -c`: no bash, os dois saem diferente de 0 (seriam `reproduz`).
+PYTEST_PASSA = "# scripts/revisor.py\n\n\ndef test_passa_so_no_pytest():\n    assert True\n"
+PYTEST_COLETA = "# scripts/revisor.py\nimport modulo_que_nao_existe_185\n\n\ndef test_x():\n    assert True\n"
+SANDBOX_REAL = pytest.mark.usefixtures("sandbox_real")  # nada roda `git` no import: a cópia do revisor não tem `.git`
+
+
+@pytest.fixture
+def sandbox_real() -> None:
+    if not (Path(revisor.SANDBOX).exists() and (revisor.checkouts()[0] / ".venv/bin/python").exists()):
+        pytest.skip(f"sem {revisor.SANDBOX} ou sem a .venv da raiz: a medição e as provas usam o sandbox real do macOS")
 
 
 def _git(*args: str, env: dict | None = None, entrada: str | None = None) -> str:
@@ -43,7 +54,11 @@ def _git(*args: str, env: dict | None = None, entrada: str | None = None) -> str
                         env=env, input=entrada).stdout.strip()
 
 
-HEAD = _git("rev-parse", "HEAD")
+@functools.cache
+def cabeca() -> str:
+    """O HEAD do repositório, lido só quando um caso precisa (nunca no import)."""
+    assert (revisor.ROOT / ".git").exists(), "sem .git: este caso usa o histórico do repositório"
+    return _git("rev-parse", "HEAD")
 
 
 def commit_sobre(pai: str, arquivos: dict[str, str], tmp: Path) -> str:
@@ -67,7 +82,8 @@ class Mundo:
     """Dublê do `subprocess.run`: responde o `gh` com o PR `head`/`base`, guarda comentário e status publicados,
     e estoura o teto do comando que leva `MARCA_ESTOURO` enquanto `estourar`. O resto vai ao `subprocess.run` real."""
 
-    def __init__(self, head: str = HEAD, base: str = HEAD, statuses: tuple = ()):
+    def __init__(self, head: str | None = None, base: str | None = None, statuses: tuple = ()):
+        head, base = head or cabeca(), base or cabeca()
         self.head, self.base, self.arvore = head, base, _git("rev-parse", f"{head}^{{tree}}")
         self.statuses, self.comentarios, self.estourar, self.tetos = list(statuses), [], False, []
         self.files = [f for f in _git("diff", "--name-only", base, head).splitlines() if f] or ["scripts/revisor.py"]
@@ -208,16 +224,27 @@ def test_lacuna_menor_e_defeito_sem_teste_nao_reprovam_pr_de_codigo(cena, o_acha
 
 
 @SANDBOX_REAL
-@pytest.mark.parametrize("teste,medido,codigo", [
-    (FALHA, "reproduz", 1), (PASSA, "nao_reproduz", 0), (PYTEST_FALHA, "reproduz", 1),
-    ("echo sem-caminho; exit 1", "nao_medido", 0),  # não cita caminho nem módulo do repositório: rebaixado
-], ids=["bash_falha", "bash_passa", "pytest_falha", "sem_caminho"])
-def test_a_maquina_roda_o_teste_no_sandbox_e_so_o_defeito_visto_reprova(cena, teste, medido, codigo):
+@pytest.mark.parametrize("teste,medido,rebaixado,codigo", [
+    (FALHA, "reproduz", None, 1), (PASSA, "nao_reproduz", None, 0), (PYTEST_FALHA, "reproduz", None, 1),
+    (PYTEST_PASSA, "nao_reproduz", None, 0),  # pelo pytest passa; pelo `bash -c` seria `reproduz`
+    (PYTEST_COLETA, "nao_medido", "coleta", 0),  # erro de coleta: o defeito é do teste, não reprova
+    ("echo sem-caminho; exit 1", "nao_medido", True, 0),  # não cita caminho nem módulo do repositório
+], ids=["bash_falha", "bash_passa", "pytest_falha", "pytest_passa", "pytest_coleta", "sem_caminho"])
+def test_a_maquina_roda_o_teste_no_sandbox_e_so_o_defeito_visto_reprova(cena, teste, medido, rebaixado, codigo):
     montar, spec, tmp = cena
     montar([achado("defeito", teste)])
     assert rodar(spec) == codigo
     visto = registro(tmp)["achados"][0]
-    assert visto.get("medido") == medido and (medido != "nao_medido" or visto.get("rebaixado"))
+    assert visto.get("medido") == medido
+    assert rebaixado is None or (bool(visto.get("rebaixado")) if rebaixado is True else visto.get("rebaixado") == rebaixado)
+
+
+@SANDBOX_REAL
+def test_erro_de_coleta_nao_segura_a_publicacao(cena):
+    montar, spec, _ = cena
+    mundo, _ = montar([achado("defeito", PYTEST_COLETA)])
+    assert rodar(spec, publicar=True) == 0
+    assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
 
 
 def test_achado_da_medicao_do_pendente_e_defeito_medido_pela_maquina(cena, monkeypatch):
@@ -243,6 +270,24 @@ def test_medicao_que_estoura_nao_publica_e_a_mesma_arvore_roda_de_novo(cena):
     assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
 
 
+@SANDBOX_REAL
+@pytest.mark.parametrize("fora,teste", [("sandbox", FALHA), ("interprete", PYTEST_FALHA)], ids=["sandbox", "interprete"])
+def test_ambiente_indisponivel_nao_publica_e_depois_publica(cena, monkeypatch, fora, teste):
+    montar, spec, tmp = cena
+    mundo, _ = montar([achado("defeito", teste)])
+    sandbox, checkouts = revisor.SANDBOX, revisor.checkouts
+    if fora == "sandbox":
+        monkeypatch.setattr(revisor, "SANDBOX", str(tmp / "sem-sandbox-exec"))
+    else:  # a raiz sem `.venv`: o Python do pytest não existe
+        monkeypatch.setattr(revisor, "checkouts", lambda *a, **k: [tmp / "raiz-sem-venv"])
+    assert rodar(spec, publicar=True) == 3
+    assert mundo.comentarios == [] and mundo.estados() == []
+    monkeypatch.setattr(revisor, "SANDBOX", sandbox)
+    monkeypatch.setattr(revisor, "checkouts", checkouts)
+    assert rodar(spec, publicar=True) == 1
+    assert len(mundo.comentarios) == 1 and mundo.estados() == ["failure"]
+
+
 # ── Publicação única por árvore, pelas duas entradas ──
 
 
@@ -257,6 +302,7 @@ def test_arvore_com_veredito_publicado_recusa_rodar_e_veredito(cena, estado):
     montar, spec, tmp = cena
     mundo, _ = montar(statuses=())
     mundo.statuses.append({"context": revisor.CONTEXTO, "state": estado, "description": f"codex · árvore {mundo.arvore}"})
+    assert rodar(spec) == 0  # --sem-publicar roda na árvore já publicada e não publica nada
     assert rodar(spec, publicar=True) == 3
     assert principal("veredito", "--pr", str(PR), "--arquivo", str(_veredito_em_arquivo(tmp, mundo, []))) == 3
     assert mundo.comentarios == [] and len(mundo.statuses) == 1
@@ -287,7 +333,7 @@ def test_o_auditor_e_codex_depois_deepseek_nunca_claude():
 
 
 def pr_da_ficha(tmp: Path, antes: str | None, depois: str) -> dict:
-    base = commit_sobre(HEAD, {FICHA: antes}, tmp) if antes is not None else HEAD
+    base = commit_sobre(cabeca(), {FICHA: antes}, tmp) if antes is not None else cabeca()
     return {"base": base, "head": commit_sobre(base, {FICHA: depois}, tmp)}
 
 
@@ -302,9 +348,10 @@ def test_auditoria_com_provas_verdes_e_lacuna_importante_reprova(cena):
 
 @SANDBOX_REAL
 @pytest.mark.parametrize("antes,depois", [
-    (ficha("PRONTA", [VERDE]), ficha("PRONTA", [VERDE], "Entrada: vazio recusa.")),  # conteúdo
-    (ficha("RASCUNHO", [VERDE]), ficha("PRONTA", [VERDE])),  # leva a PRONTA, só pelo estado
-], ids=["conteudo", "leva_a_pronta"])
+    (ficha("PRONTA", [VERDE]), ficha("PRONTA", [VERDE, FALSO_1], "Entrada: vazio recusa.")),  # conteúdo
+    (ficha("ABERTA", [VERDE]), ficha("ABERTA", [VERDE], "Entrada: vazio recusa.")),  # conteúdo de ficha ABERTA
+    (ficha("RASCUNHO", [VERDE]), ficha("PRONTA", [VERDE, FALSO_1])),  # leva a PRONTA, só pelo estado
+], ids=["conteudo_pronta", "conteudo_aberta", "leva_a_pronta"])
 def test_auditoria_com_provas_verdes_e_sem_achado_aprova_pelo_auditor(cena, antes, depois):
     montar, spec, tmp = cena
     _, modelo = montar([], **pr_da_ficha(tmp, antes, depois))
@@ -313,9 +360,10 @@ def test_auditoria_com_provas_verdes_e_sem_achado_aprova_pelo_auditor(cena, ante
 
 
 @SANDBOX_REAL
-def test_auditoria_prova_com_saida_diferente_da_declarada_e_defeito_da_maquina(cena):
+@pytest.mark.parametrize("ruim", [VERMELHA, TROCADA], ids=["sai_1_declarada_0", "sai_0_declarada_1"])
+def test_auditoria_prova_com_saida_diferente_da_declarada_e_defeito_da_maquina(cena, ruim):
     montar, spec, tmp = cena
-    montar([], **pr_da_ficha(tmp, ficha("PRONTA", [VERDE]), ficha("PRONTA", [VERDE, VERMELHA])))
+    montar([], **pr_da_ficha(tmp, ficha("PRONTA", [VERDE]), ficha("PRONTA", [VERDE, FALSO_1, ruim])))
     assert rodar(spec) == 1
     medido = [a for a in registro(tmp)["achados"] if a.get("medido") == "maquina"]
     assert medido and all(a.get("classe") == "defeito" and a["gravidade"] == "importante" for a in medido)
@@ -341,11 +389,12 @@ def test_so_o_estado_de_pronta_a_aberta_nao_e_auditoria(cena):
 
 @pytest.mark.parametrize("antes,depois,isento", [
     (ficha("PRONTA", [VERDE]), ficha("PRONTA", [VERDE], "Entrada: vazio recusa."), False),  # conteúdo
+    (ficha("ABERTA", [VERDE]), ficha("ABERTA", [VERDE], "Entrada: vazio recusa."), False),  # conteúdo, ABERTA
     (None, ficha("PRONTA", [VERDE]), False),  # ficha nova já PRONTA
     (ficha("RASCUNHO", [VERDE]), ficha("PRONTA", [VERDE]), False),  # leva a PRONTA
     (ficha("PRONTA", [VERDE]), ficha("ABERTA", [VERDE]), True),  # só o estado, adiante
     (ficha("ABERTA", [VERDE]), ficha("NO_AR", [VERDE]), True),
-], ids=["conteudo", "nova_ja_pronta", "leva_a_pronta", "pronta_a_aberta", "aberta_a_no_ar"])
+], ids=["conteudo", "conteudo_aberta", "nova_ja_pronta", "leva_a_pronta", "pronta_a_aberta", "aberta_a_no_ar"])
 def test_t4_sem_veredito_recusa_a_ficha_auditada_e_isenta_so_o_estado_adiante(tmp_path, antes, depois, isento):
     mundo = Mundo(**pr_da_ficha(tmp_path, antes, depois))
     recusa = revisor.t4(PR, mundo.gh)
@@ -380,3 +429,51 @@ def test_provar_sai_0_so_se_todas_as_provas_batem(monkeypatch):
 def test_a_ordem_do_revisor_nomeia_os_campos_novos():
     ordem = revisor.ordem_do_revisor()
     assert all(f"`{campo}`" in ordem for campo in ("classe", "teste", "defeito", "lacuna"))
+
+
+# ── Brief: os registros derivados do `pode_tocar` (função da T3), depois do `pode_tocar` ──
+
+ORQUESTRADOR = ("docs/architecture/orchestrator-units.json", "docs/architecture/orchestrator-inventory.json",
+                "docs/architecture/orchestrator-unit.schema.json", "docs/architecture/orchestrator-instance-debt.json")
+
+
+def _brief(tmp: Path, capsys, pode: list[str]) -> str:
+    """O brief da tarefa 2 de uma ficha ABERTA publicada num `origin/main` de teste."""
+    def git(cwd: Path, *args: str) -> None:
+        RUN_ORIGINAL(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    origem, root = tmp / "origem.git", tmp / "root"
+    git(tmp, "init", "-q", "--bare", "-b", "main", str(origem))
+    git(tmp, "init", "-q", "-b", "main", str(root))
+    for args in (("config", "user.email", "t@t"), ("config", "user.name", "t"), ("remote", "add", "origin", str(origem))):
+        git(root, *args)
+    for doc in ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md"):
+        (root / doc).parent.mkdir(parents=True, exist_ok=True)
+        (root / doc).write_text((revisor.ROOT / doc).read_text(encoding="utf-8"), encoding="utf-8")
+    dado = {"id": FICHA_ID, "tipo": "frente", "estado": "ABERTA", "constituicao": {"nenhuma": "fixture do aceite"},
+            "tarefas": [{"n": 1, "papel": "aceite", "modelo": "opus", "pode_tocar": ["t/pendente_test_a.py"]},
+                        {"n": 2, "papel": "execucao", "modelo": "sonnet", "pode_tocar": pode}]}
+    (root / FICHA).parent.mkdir(parents=True)
+    (root / FICHA).write_text(f"---\n{json.dumps(dado)}\n---\n## Jornada\nx\n\n## Pronto é\ny\n\n## Contrato\nz\n",
+                              encoding="utf-8")
+    for args in (("add", "-A"), ("commit", "-qm", "ficha"), ("push", "-q", "origin", "main")):
+        git(root, *args)
+    assert brief.main(["--frente", FICHA_ID, "--tarefa", "2", "--root", str(root)]) == 0
+    return capsys.readouterr().out
+
+
+def test_brief_lista_os_registros_derivados_logo_depois_do_pode_tocar(tmp_path, capsys):
+    pode = ["shopman/shop/services/*.py", "shopman/backstage/tests/test_*.py", "scripts/x.py"]
+    out = _brief(tmp_path, capsys, pode)
+    secoes = re.findall(r"^## (.+)$", out, re.MULTILINE)
+    assert "Registros derivados" in secoes
+    assert secoes[secoes.index("Registros derivados") - 1].startswith("Pode tocar")
+    corpo = out.split("## Registros derivados\n", 1)[1].split("\n## ", 1)[0]
+    esperado = {f"- {r} (portão orchestrator-governance, fonte shopman/shop/services/*.py)" for r in ORQUESTRADOR} | {
+        f"- {r} (portão test-cost, fonte shopman/backstage/tests/test_*.py)"
+        for r in ("scripts/test-shard-weights.json", "scripts/test-cost-baseline.json")}
+    assert {linha for linha in corpo.splitlines() if linha.strip()} == esperado
+
+
+def test_brief_sem_registro_derivado_nao_tem_a_secao(tmp_path, capsys):
+    assert "## Registros derivados" not in _brief(tmp_path, capsys, ["scripts/x.py", "docs/y.md"])

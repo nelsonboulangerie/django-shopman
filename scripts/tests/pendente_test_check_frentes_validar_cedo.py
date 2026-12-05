@@ -78,6 +78,7 @@ def test_provas_no_formato_passam_e_ausentes_tambem(root: Path):
 
 @pytest.mark.parametrize("provas", [
     {"afirma": "x", "comando": "true", "saida": 0},  # objeto, não lista
+    [],  # sem provas se diz omitindo o campo
     ["true"],  # item que não é objeto
     [{"comando": "true", "saida": 0}],  # chave a menos
     [{**PROVA, "por_que": "x"}],  # chave a mais
@@ -203,7 +204,10 @@ class Gh:
 
 
 def rodar(root: Path, capsys, tarefa: int = 2, *extra: str) -> tuple[int, str, str]:
-    codigo = brief.main(["--frente", ID, "--tarefa", str(tarefa), "--root", str(root), *extra])
+    try:
+        codigo = brief.main(["--frente", ID, "--tarefa", str(tarefa), "--root", str(root), *extra])
+    except SystemExit as exc:  # opção que ainda não existe (`--local`): erro de uso do argparse
+        codigo = exc.code if isinstance(exc.code, int) else 2
     saida = capsys.readouterr()
     return codigo, saida.out, saida.err
 
@@ -228,13 +232,14 @@ def test_ficha_ausente_no_origin_main_recusa_e_local_le_do_checkout(repo: Path, 
     assert codigo == 0 and out.splitlines()[0] == "RASCUNHO LOCAL, não despachar" and "Só no checkout." in out
 
 
+@pytest.mark.parametrize("local", [False, True], ids=["main", "local"])
 @pytest.mark.parametrize("estado,tarefa,sai", [
     ("PRONTA", 1, True), ("ABERTA", 1, True), ("RASCUNHO", 1, False), ("NO_AR", 1, False),
     ("ABERTA", 2, True), ("PRONTA", 2, False), ("RASCUNHO", 2, False), ("FECHADA", 2, False),
 ])
-def test_aceite_sai_em_pronta_ou_aberta_e_execucao_so_em_aberta(repo: Path, capsys, monkeypatch, estado, tarefa, sai):
-    no_main(repo, cabeca(estado=estado))
-    resultado = rodar(repo, capsys, tarefa)
+def test_aceite_sai_em_pronta_ou_aberta_e_execucao_so_em_aberta(repo: Path, capsys, estado, tarefa, sai, local):
+    (so_no_checkout if local else no_main)(repo, cabeca(estado=estado))  # `--local` confere como o modo normal
+    resultado = rodar(repo, capsys, tarefa, *(["--local"] if local else []))
     assert (resultado[0] == 0) if sai else recusou(resultado), resultado
 
 
@@ -274,6 +279,7 @@ def test_dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa(repo: Path
     monkeypatch.setattr(subprocess, "run", Gh(corpos))
     no_main(repo, com_dependencias(DEPENDE))
     assert recusou(rodar(repo, capsys))
+    assert recusou(rodar(repo, capsys, 2, "--local"))  # `--local` confere o `depende_de` como o modo normal
 
 
 @pytest.mark.parametrize("fora", ["ausente", "rede"])
