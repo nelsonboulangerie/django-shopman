@@ -846,7 +846,7 @@ def registros_derivados(caminhos: Iterable[str], pode_tocar: list[str], status: 
         gesto = None if status is None else status.get(caminho, "M")
         partes, nome = caminho.split("/"), caminho.rsplit("/", 1)[-1]
         cria_ou_apaga = gesto in (None, "A", "D")
-        orquestrador = (caminho.startswith("shopman/shop/") and nome.endswith(".py") and not nome.startswith("test_")
+        orquestrador = (caminho.startswith("shopman/shop/") and nome.endswith(".py")
                         and not {"tests", "migrations"} & set(partes[:-1])
                         or caminho in citados and gesto in (None, "D"))
         custo = (nome.startswith("test_") and nome.endswith(".py") and caminho.startswith(("shopman/", "packages/"))

@@ -1161,3 +1161,9 @@ def test_runtime_gate_executa_os_curingas_num_passo_de_run():
     runs = "\n".join(s.get("run", "") for j in wf["jobs"].values() for s in j.get("steps", []))
     for nome in ("test_check_frentes", "test_check_commitments", "test_brief", "test_revisor"):
         assert f"scripts/tests/{nome}*.py" in runs
+
+
+def test_py_com_nome_de_teste_fora_de_tests_e_fonte_de_producao_do_orquestrador():
+    # `production_sources` só exclui `tests/` e `migrations/`: o nome `test_*.py` não decide
+    f = "shopman/shop/test_foo.py"
+    assert _derivados([f], [f], {f: "M"}) == ORQUESTRADOR_4

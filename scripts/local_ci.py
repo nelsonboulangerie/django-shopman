@@ -504,8 +504,11 @@ def portoes_derivados(root: Path, py: Path, diff: Diff) -> list[Step]:
     manifesto = root / check_commitments.UNITS_MANIFESTO
     citados = check_commitments.citados_no_manifesto(root, diff.merge_base)
     if manifesto.exists():
-        citados |= frozenset(t.split("::")[0] for u in json.loads(manifesto.read_text(encoding="utf-8")).get("units", [])
-                             for t in u.get("tests", []))
+        try:  # manifesto inválido é do portão reportar, não deste plano
+            citados |= frozenset(t.split("::")[0] for u in json.loads(manifesto.read_text(encoding="utf-8")).get("units", [])
+                                 for t in u.get("tests", []))
+        except (ValueError, AttributeError, TypeError):
+            pass
     derivados = check_commitments.registros_derivados(diff.files, ["**"], diff.status or None, citados)
     tocados = {d.portao for d in derivados}
     tocados |= {"orchestrator-governance" for f in diff.files if f in check_commitments.REGISTROS_ORQUESTRADOR}

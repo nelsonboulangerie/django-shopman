@@ -1081,3 +1081,11 @@ def test_ready_chama_fetch_main_antes_de_qualquer_gh_ou_git(monkeypatch, tmp_pat
     with pytest.raises(RuntimeError):
         local_ci.cmd_ready(tmp_path, Path("/v/bin/python"), 7, None, True)
     assert eventos[0] == "fetch_main"
+
+
+def test_manifesto_invalido_nao_derruba_o_plano_e_o_portao_roda(tmp_path):
+    (tmp_path / "docs/architecture").mkdir(parents=True)
+    (tmp_path / "docs/architecture/orchestrator-units.json").write_text("{not json")
+    diff = local_ci.Diff("origin/main", "0" * 40, ["docs/architecture/orchestrator-units.json"], [], "t" * 40)
+    passos = local_ci.portoes_derivados(tmp_path, Path("/v/bin/python"), diff)
+    assert any("check_orchestrator_units.py" in p.cmd for p in passos)
