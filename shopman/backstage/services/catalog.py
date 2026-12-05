@@ -416,17 +416,6 @@ def set_products_active(products: list[dict], *, is_active: bool, actor) -> dict
         "undo_until": (now + timedelta(seconds=10)).isoformat(),
     }
 
-def set_product(sku: str, *, is_published: bool | None = None, is_sellable: bool | None = None, actor: str = ""):
-    """Compatibility facade; global flags use the canonical partial product writer."""
-    from shopman.offerman.models import Product
-
-    patch = {field: value for field, value in {"is_published": is_published, "is_sellable": is_sellable}.items() if value is not None}
-    if not patch:
-        raise CatalogError("Nada a atualizar (informe is_published e/ou is_sellable).")
-    update_product_detail(sku, patch, actor=actor)
-    return Product.objects.get(sku=sku)
-
-
 def bulk_set(
     skus: list[str],
     surface_ref: str,
@@ -555,29 +544,6 @@ def bulk_set(
     return count
 
 
-def bulk_set_collection(
-    collection_ref: str,
-    surface_ref: str,
-    *,
-    is_published: bool | None = None,
-    is_sellable: bool | None = None,
-    actor: str = "",
-) -> int:
-    """Bulk scoped a uma COLEÇÃO (manual ou smart) numa superfície.
-
-    Resolve os produtos da coleção (regra ou explícitos) e aplica em lote.
-    """
-    from shopman.offerman.models import Collection
-
-    coll = Collection.objects.filter(ref=collection_ref).first()
-    if coll is None:
-        raise CatalogError(f"Coleção '{collection_ref}' não encontrada.")
-    skus = list(coll.product_queryset().values_list("sku", flat=True))
-    return bulk_set(
-        skus, surface_ref, is_published=is_published, is_sellable=is_sellable, actor=actor
-    )
-
-
 _PRICE_OPS = ("set", "pct", "delta")
 
 
@@ -660,24 +626,6 @@ def bulk_price(
         _reconcile_if_projected(surface_ref)
         _notify_surface(surface_ref)
     return len(changed)
-
-
-def bulk_price_collection(
-    collection_ref: str,
-    surface_ref: str,
-    *,
-    op: str,
-    value: int,
-    actor: str = "",
-) -> int:
-    """Reprecificação em lote scoped a uma COLEÇÃO (manual ou smart)."""
-    from shopman.offerman.models import Collection
-
-    coll = Collection.objects.filter(ref=collection_ref).first()
-    if coll is None:
-        raise CatalogError(f"Coleção '{collection_ref}' não encontrada.")
-    skus = list(coll.product_queryset().values_list("sku", flat=True))
-    return bulk_price(skus, surface_ref, op=op, value=value, actor=actor)
 
 
 # ── detalhe do produto (edição completa no Gestor) ─────────────────────────────

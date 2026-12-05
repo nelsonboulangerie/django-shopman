@@ -158,25 +158,3 @@ def test_list_and_count_share_the_same_audience_scope():
 
     assert alerts.list_active_alerts(user=operator) == [production]
     assert alerts.active_counts(user=operator) == alerts.AlertCounts(active=1, critical=0)
-
-
-@pytest.mark.django_db
-def test_escalate_alert_updates_severity_and_message():
-    alert = OperatorAlert.objects.create(type="stock_low", severity="warning", message="Estoque baixo")
-
-    updated = alerts.escalate_alert(alert.pk, severity="critical", message="Estoque crítico")
-
-    assert updated.severity == "critical"
-    assert updated.message == "Estoque crítico"
-    assert updated.rev == 1
-
-
-@pytest.mark.django_db
-def test_escalate_alert_validates_inputs():
-    alert = OperatorAlert.objects.create(type="stock_low", severity="warning", message="Estoque baixo")
-
-    with pytest.raises(AlertError):
-        alerts.escalate_alert(alert.pk, severity="fatal")
-
-    with pytest.raises(AlertError):
-        alerts.escalate_alert(999999)

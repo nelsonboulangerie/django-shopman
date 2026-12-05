@@ -208,15 +208,6 @@ def unlock_refusal_detail(target_user, *, badge: bool) -> str:
     return "PIN incorreto. Confira e tente de novo."
 
 
-def verify_manager_pin(user, raw_pin: str) -> bool:
-    """True if ``user`` may authorize overrides (cash-shift adjust) and the PIN matches.
-
-    Used by the anti-fraud override gates (void sent item, discount/price,
-    refund/cancel, cash-out/no-sale).
-    """
-    return _verify_with_perm(user, raw_pin, ADJUST_SHIFT)
-
-
 #: Quem assina o fechamento de um lote com falta de insumo (decisão 3 do dono,
 #: D-042): a Gerente e o Dono, escolhidos da lista, cada um com o próprio PIN.
 OVERRIDE_PRODUCTION_SHORTAGE = "backstage.override_production_shortage"
