@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-190",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "escolha. (frente de produto: o cardápio diz 'Disponível a partir das 15h' no cartão antes do +, e o aviso 'Ative seu aviso' diz de qual produto é; achados do cliente fantasma de 05/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-05",
+  "revisar_em": "2026-12-12",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
