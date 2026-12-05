@@ -25,7 +25,7 @@ def _frente(root: Path, ident: str, tipo: str = "frente", estado: str = "ABERTA"
     }
     (root / guard.FRENTES_DIR).mkdir(parents=True, exist_ok=True)
     (root / guard.FRENTES_DIR / f"{ident}.md").write_text(
-        f"---\n{json.dumps(head, indent=2)}\n---\n## Jornada\nTrês linhas.\n", encoding="utf-8"
+        f"---\n{json.dumps(head, indent=2)}\n---\n## Jornada\nTrês linhas.\n\n## Contrato\nFixture do guarda.\n", encoding="utf-8"
     )
 
 
@@ -227,3 +227,21 @@ def test_motivo_de_nenhuma_e_uma_linha_de_ate_200_caracteres(tmp_path: Path, mot
     root = _repo(tmp_path)
     _frente(root, "DEV-2026-170", constituicao={"nenhuma": motivo})
     assert (not [e for e in guard.checar(root) if e.startswith("Constituição:")]) is passa
+
+
+def test_dois_comandos_iguais_depois_do_strip_reprovam(tmp_path: Path):
+    """DEV-2026-185 t2: o `comando` repetido só difere nas pontas; é duplicata do mesmo jeito."""
+    root = _repo(tmp_path)
+    prova = {"afirma": "o guarda existe", "comando": "true", "saida": 0}
+    _frente(root, "DEV-2026-170", provas=[prova, {**prova, "afirma": "outra afirmação", "comando": "  true\t"}])
+    assert any(e.startswith("Ficha: docs/frentes/DEV-2026-170.md:") for e in guard.checar(root))
+
+
+@pytest.mark.parametrize("imitacao", ["```md\n## Contrato\n- y\n```\n", "<!--\n## Contrato\n- y\n-->\n"])
+def test_contrato_dentro_de_bloco_de_codigo_ou_comentario_nao_conta(tmp_path: Path, imitacao: str):
+    """Achado do revisor (#4099): o cabeçalho imitado não é a seção obrigatória."""
+    root = _repo(tmp_path)
+    _frente(root, "DEV-2026-170")
+    ficha = root / guard.FRENTES_DIR / "DEV-2026-170.md"
+    ficha.write_text(ficha.read_text(encoding="utf-8").split("## Contrato")[0] + imitacao, encoding="utf-8")
+    assert any(e.startswith("Ficha: docs/frentes/DEV-2026-170.md:") for e in guard.checar(root))
