@@ -141,6 +141,19 @@ describe('menu presentation — tileBadge', () => {
     expect(tileBadge(item())).toBeNull()
   })
 
+  it('diz a hora do item disponível cuja promessa traz frase', () => {
+    const later = item({
+      availability: 'available',
+      promise: { kind: 'batch', date: '2026-11-17', ready_at: '15:00', day_label: 'hoje', text: 'Disponível a partir das 15h' }
+    })
+    expect(tileBadge(later)).toEqual({ label: 'Disponível a partir das 15h', variant: 'outline' })
+  })
+
+  it('não anuncia o item disponível sem frase na promessa', () => {
+    expect(tileBadge(item({ availability: 'available', promise: { kind: 'ready', date: null, ready_at: null, day_label: '', text: '' } }))).toBeNull()
+    expect(tileBadge(item({ availability: 'available' }))).toBeNull()
+  })
+
   it('keeps server copy for meaningful states', () => {
     expect(tileBadge(item({ availability: 'low_stock', availability_label: 'Últimas 3 unidades' })))
       .toEqual({ label: 'Últimas 3 unidades', variant: 'warning' })

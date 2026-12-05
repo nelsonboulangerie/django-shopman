@@ -247,7 +247,8 @@ export function tileBadge (
     return { label: promiseBadgeLabel(item.promise) || item.availability_label, variant: 'outline' }
   }
   if (item.availability === 'unavailable') return { label: item.availability_label, variant: 'destructive' }
-  return null
+  const hora = item.availability === 'available' ? item.promise?.text : ''
+  return hora ? { label: hora, variant: 'outline' } : null
 }
 
 export function uniqueItemsBySku (items: ReadonlyArray<CatalogItemProjection>): CatalogItemProjection[] {

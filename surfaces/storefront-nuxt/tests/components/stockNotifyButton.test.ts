@@ -262,4 +262,17 @@ describe('StockNotifyButton', () => {
     const wrapper = await mountStockNotify({ sku: 'PAO', name: 'Pão', pill: true })
     expect(wrapper.get('button').attributes('aria-label')).toBe('Me avise sempre que Pão voltar')
   })
+  it.each([
+    { name: 'Baguette de Tradition', title: 'Ative seu aviso de Baguette de Tradition' },
+    { name: undefined, title: 'Ative seu aviso' }
+  ])('abre a folha do aviso com o título "$title"', async ({ name, title }) => {
+    await setAuthenticated(true)
+    const wrapper = await mountStockNotify({ sku: 'PAO', name, pill: true })
+    await wrapper.get('button').trigger('click')
+    await flush()
+    const heading = [...document.body.querySelectorAll('h1, h2, h3, [role="dialog"] *')]
+      .map(el => el.textContent?.trim())
+      .filter(text => text?.startsWith('Ative seu aviso'))
+    expect(heading).toContain(title)
+  })
 })
