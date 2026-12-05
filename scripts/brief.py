@@ -145,7 +145,9 @@ def constituicao(citacoes: object, root: Path = ROOT) -> str:
 
 def registros_derivados_do_brief(pode_tocar: list[str], root: Path) -> list[str]:
     """A seção `## Registros derivados`: os que o `pode_tocar` puxa pela função da T3 (fonte casada por item); vazia sem nenhum."""
-    achados = registros_derivados(pode_tocar, pode_tocar, citados=citados_no_manifesto(root, "origin/main"))
+    citados = citados_no_manifesto(root, "origin/main")
+    caminhos = [*pode_tocar, *sorted(c for c in citados if matches_scope(c, pode_tocar))]  # o teste citado casa o curinga
+    achados = registros_derivados(caminhos, pode_tocar, citados=citados)
     return ["## Registros derivados\n" + "\n".join(f"- {d.registro} (portão {d.portao}, fonte {d.fonte})" for d in achados)] if achados else []
 
 

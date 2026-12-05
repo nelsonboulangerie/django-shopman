@@ -1052,3 +1052,40 @@ def test_em_bash_o_caminho_no_comentario_nao_cita_o_repositorio():  # achado do 
     assert not revisor.cita_o_repositorio("false\n# scripts/revisor.py\n", raiz, [raiz])
     assert revisor.cita_o_repositorio("grep -q x scripts/revisor.py # nota", raiz, [raiz])  # argumento real conta
     assert revisor.cita_o_repositorio("bash -c 'cat scripts/revisor.py'", raiz, [raiz])  # dentro de aspas também
+
+
+def test_t4_acha_o_aprova_da_mesma_arvore_em_commit_anterior_do_pr():  # rodada 3, achado 1: commit vazio depois do APROVA
+    a, b, arvore = "a" * 40, "b" * 40, "t" * 40
+    aprova = {"context": "revisor", "state": "success", "description": "codex · árvore " + arvore}
+
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"files": [{"path": "shopman/x.py"}], "author": {"login": "pablo"}, "createdAt": "2026-12-05T09:00:00Z",
+                               "headRefOid": b, "baseRefOid": a, "commits": [{"oid": a}, {"oid": b}]})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return arvore
+        return json.dumps({"statuses": [aprova] if f"/{a}/" in args[1] else []})
+
+    assert revisor.t4(7, gh) is None
+    reprova = {**aprova, "state": "failure"}
+    aprova.update(reprova)  # só o failure da árvore: a T4 continua recusando
+    assert revisor.t4(7, gh) is not None
+
+
+def test_saida_127_e_126_sao_ambiente_e_seguram_a_publicacao(monkeypatch, tmp_path):  # rodada 3, achado 2
+    raiz = revisor.ROOT
+    monkeypatch.setattr(revisor, "ambiente_da_medicao", lambda copia: (Path("python"), tmp_path / "p.sb", {"PYTHONPATH": ""}))
+    for codigo in (126, 127):
+        monkeypatch.setattr(revisor, "run", lambda *a, c=codigo, **k: subprocess.CompletedProcess(a, c, "", ""))
+        achado = {**EXEMPLO["achados"][0], "teste": "comando-inexistente scripts/revisor.py"}
+        visto = revisor.medir_testes(raiz, [achado])[0]
+        assert visto["medido"] == "nao_medido" and visto["rebaixado"] == "ambiente"
+        assert revisor.com_medicao({**EXEMPLO, "achados": [visto]}, None) is None  # saída 3, sem publicar
+
+
+def test_citacao_dentro_de_bash_c_tambem_ignora_o_comentario_do_shell_interno():  # rodada 3, achado 3
+    raiz = revisor.ROOT
+    cita = lambda t: revisor.cita_o_repositorio(t, raiz, [raiz])  # noqa: E731
+    assert not cita("bash -c 'false # scripts/revisor.py'")
+    assert not cita("sh -c \"bash -c 'false # scripts/revisor.py'\"")
+    assert cita("bash -c 'grep -q x scripts/revisor.py # nota'")

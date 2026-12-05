@@ -604,12 +604,19 @@ def guardar_crua(arquivo: Path, medicao: tuple[list[dict], str, dict]) -> None:
 # ── Achado com teste (§3.5) e modo auditoria (§3.7): a máquina mede, o modelo não decide o veredito ──
 
 
+def sem_comentarios(texto: str) -> str:
+    """O shell sem comentários, também dentro do argumento de `bash -c` e `sh -c` (recursivo); ValueError se não se lê."""
+    tokens = shlex.split(texto, comments=True)
+    return " ".join(sem_comentarios(t) if i and tokens[i - 1] == "-c" and i > 1 and Path(tokens[i - 2]).name in ("bash", "sh", "zsh")
+                    else t for i, t in enumerate(tokens))
+
+
 def cita_o_repositorio(teste: str, copia: Path, raizes: list[Path]) -> bool:
     """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH. Em shell, o
     comentário não conta (`false # scripts/x.py` não exercita nada); no pytest o comentário do cabeçalho conta."""
     if "def test_" not in teste:
         try:
-            teste = " ".join(shlex.split(teste, comments=True))
+            teste = sem_comentarios(teste)
         except ValueError:
             return False
     for token in re.findall(r"[\w.\-/]+", teste):
@@ -652,7 +659,9 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
         except OSError:
             a["rebaixado"] = "ambiente"
         else:
-            if pytest_ and codigo not in (0, 1):  # coleta (2, 5): o defeito é do teste; o resto é o ambiente
+            if not pytest_ and codigo in (126, 127):  # não executável, comando inexistente: ambiente, não defeito
+                a["rebaixado"] = "ambiente"
+            elif pytest_ and codigo not in (0, 1):  # coleta (2, 5): o defeito é do teste; o resto é o ambiente
                 a["rebaixado"] = "coleta" if codigo in (2, 5) else "ambiente"
             else:
                 a["medido"] = "nao_reproduz" if codigo == 0 else "reproduz"
@@ -862,9 +871,9 @@ def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
     return head, gh("api", f"repos/{REPO_SLUG}/commits/{head}", "--jq", ".commit.tree.sha")
 
 
-def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | None:
-    """Quando a ÁRVORE já tem status `revisor` success ou failure em qualquer commit do PR (commit vazio muda o SHA e
-    mantém a árvore): o que vale. Status de commit com outra árvore não conta."""
+def veredito_da_arvore(head: str, arvore: str, gh=gh, pr: int | None = None) -> dict | None:
+    """O status `revisor` success ou failure da ÁRVORE em qualquer commit do PR (commit vazio muda o SHA e mantém a
+    árvore); status de commit com outra árvore não conta. Uma busca só, para `publicado` e para a `t4`."""
     commits = [head]
     if pr is not None:
         commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits")).get("commits", [])] or commits
@@ -873,8 +882,14 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
         achou = next((s for s in status if s.get("context") == CONTEXTO and s.get("state") in ("success", "failure")
                       and arvore in (s.get("description") or "")), None)
         if achou:
-            return f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
+            return achou
     return None
+
+
+def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | None:
+    """Quando a árvore já tem veredito publicado: o que vale."""
+    achou = veredito_da_arvore(head, arvore, gh, pr)
+    return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
 def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
@@ -931,11 +946,10 @@ def t4(pr: int, gh=gh) -> str | None:
             print(f"ℹ️ T4: PR #{pr} isento ({motivo})")
             return None
         head, arvore = arvore_do_head(pr, gh)
-        status = json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{head}/status"))
+        vale = veredito_da_arvore(head, arvore, gh, pr)
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
         return f"T4: não deu para ler o veredito do revisor do PR #{pr} ({exc})"
-    if any(s.get("context") == CONTEXTO and s.get("state") == "success" and arvore in (s.get("description") or "")
-           for s in status.get("statuses", [])):
+    if vale and vale["state"] == "success":
         return None
     return f"sem veredito APROVA do revisor para a árvore {arvore[:12]}: rode `python3 scripts/revisor.py rodar --pr {pr}`"
 
