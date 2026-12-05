@@ -1032,22 +1032,6 @@ def test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar(tmp_path, monkeypa
     assert revisor.validar(json.loads(next((tmp_path / "saida").glob("*-opus.json")).read_text())) == []
 
 
-def test_commit_vazio_com_a_mesma_arvore_nao_fura_a_publicacao_unica():  # achado do revisor 4107 (codex)
-    novo, velho, arvore = "n" * 40, "v" * 40, "t" * 40
-    publicado = {"context": "revisor", "state": "success", "description": "codex · árvore " + arvore}
-    outra = {**publicado, "description": "codex · árvore " + "o" * 40}
-
-    def gh_com(status_do_velho):
-        def gh(*a):
-            if a[:2] == ("pr", "view"):
-                return json.dumps({"commits": [{"oid": velho}, {"oid": novo}]})
-            return json.dumps({"statuses": [status_do_velho] if f"/{velho}/" in a[1] else []})
-        return gh
-
-    assert "já tem veredito" in revisor.publicado(novo, arvore, gh_com(publicado), 7)  # mesma árvore, outro SHA
-    assert revisor.publicado(novo, arvore, gh_com(outra), 7) is None  # outra árvore não impede
-
-
 def test_em_bash_o_caminho_no_comentario_nao_cita_o_repositorio():  # achado do revisor 4107 (codex), rodada 2
     raiz = revisor.ROOT
     assert not revisor.cita_o_repositorio("false # scripts/revisor.py", raiz, [raiz])  # só comentário: nao_medido
@@ -1069,6 +1053,7 @@ def test_t4_acha_o_aprova_da_mesma_arvore_em_commit_anterior_do_pr():  # rodada 
         return json.dumps({"statuses": [aprova] if f"/{a}/" in args[1] else []})
 
     assert revisor.t4(7, gh) is None
+    assert "já tem veredito" in revisor.publicado(b, arvore, gh, 7)  # a publicação única olha a mesma árvore em outro SHA
     reprova = {**aprova, "state": "failure"}
     aprova.update(reprova)  # só o failure da árvore: a T4 continua recusando
     assert revisor.t4(7, gh) is not None
@@ -1124,4 +1109,17 @@ def test_auditoria_com_os_dois_auditores_fora_sai_3_sem_medir_mesmo_sem_sandbox(
 
     monkeypatch.setattr(revisor, "chamar_revisor", fora)
     assert revisor.cmd_rodar(_args(_spec(tmp_path), sem_publicar=True)) == 3  # sem auditor não se mede nada
+
+
+def test_provar_leva_o_arquivo_novo_nao_rastreado_e_nao_toca_o_indice_real(tmp_path, monkeypatch):  # rodada 8, #4113
+    (tmp_path / "docs/frentes").mkdir(parents=True)
+    (tmp_path / "docs/frentes/DEV-2099-002.md").write_text('---\n{"provas": []}\n---\n'), (tmp_path / ".gitignore").write_text("ignorado.txt\n")
+    for cmd in (("init", "-q"), ("add", "-A"), ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")):
+        _git(tmp_path, *cmd)
+    (tmp_path / "novo.txt").write_text("só no checkout"), (tmp_path / "ignorado.txt").write_text("não vai")
+    vista = {}
+    monkeypatch.setattr(revisor, "ROOT", tmp_path)
+    monkeypatch.setattr(revisor, "confere_provas", lambda copia, *a: vista.update(novo=(copia / "novo.txt").exists(), ignorado=(copia / "ignorado.txt").exists()) or [])
+    assert revisor.cmd_provar(_args(None, frente="DEV-2099-002")) == 0
+    assert vista == {"novo": True, "ignorado": False} and "?? novo.txt" in _git(tmp_path, "status", "--porcelain")
 

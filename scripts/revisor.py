@@ -962,9 +962,12 @@ def cmd_provar(args) -> int:
     ficha = ROOT / FRENTES_DIR / f"{args.frente}.md"
     try:
         provas = cabecalho(ficha.read_text(encoding="utf-8")).get("provas") or []
-        head = run(["git", "stash", "create"], cwd=ROOT).stdout.strip() or "HEAD"  # só cria o objeto: não toca a pilha
+        with tempfile.TemporaryDirectory() as tmp:  # índice próprio: leva o não rastreado, respeita o .gitignore, não toca o real
+            env = {**os.environ, "GIT_INDEX_FILE": f"{tmp}/indice"}
+            run(["git", "add", "-A"], cwd=ROOT, env=env)
+            head = run(["git", "write-tree"], cwd=ROOT, env=env).stdout.strip()
         achados = na_copia(ROOT, head, lambda copia: confere_provas(copia, f"{FRENTES_DIR}/{args.frente}.md", provas))
-    except (OSError, ValueError, Indisponivel) as exc:
+    except (OSError, ValueError, Indisponivel, subprocess.CalledProcessError) as exc:
         print(f"✗ provar {args.frente}: {exc}", file=sys.stderr)
         return 2
     print(*(f"✗ {a['cenario']}" for a in achados), f"{len(provas) - len(achados)}/{len(provas)} prova(s) batem", sep="\n")
