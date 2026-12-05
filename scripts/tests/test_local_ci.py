@@ -1036,3 +1036,56 @@ def test_promotable_so_aceita_preflight_ou_full_verde():
     assert not local_ci.promotable({"status": "pass", "level": "fast"})
     assert not local_ci.promotable({"status": "fail", "level": "preflight"})
     assert not local_ci.promotable(None)
+
+
+# ── DEV-2026-185 t3 ──────────────────────────────────────────────────────────
+
+
+def _passos_dos_portoes(files, status=None, deleted=()):
+    diff = local_ci.Diff("origin/main", "0" * 40, list(files), list(deleted), "t" * 40, status or {})
+    plano = local_ci.build_plan(ROOT, Path("/v/bin/python"), "fast", diff, 4)
+    return {n for n in ("check_orchestrator_units.py", "check_test_cost.py")
+            for p in plano.steps if f"scripts/{n}" in p.cmd and "pytest" not in p.cmd}
+
+
+def test_check_fast_agenda_so_o_portao_da_familia_tocada():
+    assert _passos_dos_portoes(["scripts/test-shard-weights.json"]) == {"check_test_cost.py"}
+    assert _passos_dos_portoes(["docs/architecture/orchestrator-units.json"]) == {"check_orchestrator_units.py"}
+
+
+def test_test_py_so_editado_nao_agenda_custo_e_adicionado_agenda():
+    t = "packages/stockman/stockman/tests/test_novo_185.py"
+    assert _passos_dos_portoes([t], {t: "M"}) == set()
+    assert _passos_dos_portoes([t], {t: "A"}) == {"check_test_cost.py"}
+
+
+def test_compute_diff_guarda_o_status_por_arquivo(repo):
+    (repo / "a.py").write_text("x = 2\n")
+    (repo / "old.py").unlink()
+    (repo / "new.py").write_text("z = 1\n")
+    _git(repo, "add", ".")
+    d = local_ci.compute_diff(repo, "main")
+    assert d.status["a.py"] == "M" and d.status["old.py"] == "D" and d.status["new.py"] == "A"
+
+
+def test_ready_chama_fetch_main_antes_de_qualquer_gh_ou_git(monkeypatch, tmp_path):
+    eventos = []
+
+    def para(*a):
+        eventos.append("gh")
+        raise RuntimeError("para")
+
+    monkeypatch.setattr(local_ci, "fetch_main", lambda root: eventos.append("fetch_main"))
+    monkeypatch.setattr(local_ci, "gh", para)
+    monkeypatch.setattr(local_ci, "git", lambda *a, **k: eventos.append("git") or "")
+    with pytest.raises(RuntimeError):
+        local_ci.cmd_ready(tmp_path, Path("/v/bin/python"), 7, None, True)
+    assert eventos[0] == "fetch_main"
+
+
+def test_manifesto_invalido_nao_derruba_o_plano_e_o_portao_roda(tmp_path):
+    (tmp_path / "docs/architecture").mkdir(parents=True)
+    (tmp_path / "docs/architecture/orchestrator-units.json").write_text("{not json")
+    diff = local_ci.Diff("origin/main", "0" * 40, ["docs/architecture/orchestrator-units.json"], [], "t" * 40)
+    passos = local_ci.portoes_derivados(tmp_path, Path("/v/bin/python"), diff)
+    assert any("check_orchestrator_units.py" in p.cmd for p in passos)

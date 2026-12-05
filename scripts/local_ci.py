@@ -74,6 +74,7 @@ from pathlib import Path
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+import check_commitments  # noqa: E402  (os registros derivados: a mesma função do escopo da T3)
 import revisor  # noqa: E402  (a T4: o mesmo cheque da fila)
 from ci_scope import classify, is_doc  # noqa: E402  (a MESMA classificação da CI)
 
@@ -179,6 +180,7 @@ class Diff:
     files: list[str]
     deleted: list[str]
     tree: str
+    status: dict[str, str] = field(default_factory=dict)  # `A`/`M`/`D` por arquivo (`--name-status`)
 
 
 def working_tree_hash(root: Path) -> str:
@@ -197,16 +199,22 @@ def compute_diff(root: Path, base_ref: str) -> Diff:
     merge_base = git("merge-base", "HEAD", base_ref, cwd=root)
     files: set[str] = set()
     deleted: set[str] = set()
+    gesto: dict[str, str] = {}
     # Contra a base comum, incluindo o que ainda não foi commitado.
     for line in git("diff", "--name-status", "-M", merge_base, cwd=root).splitlines():
         status, *paths = line.split("\t")
         files.update(paths)  # renomeação: os DOIS lados
+        gesto[paths[0]] = "D" if status[0] in "DR" else status[0]
+        if status[0] == "R":
+            gesto[paths[1]] = "A"
         if status.startswith("D"):
             deleted.update(paths)
         if status.startswith("R"):
             deleted.add(paths[0])
-    files.update(git("ls-files", "--others", "--exclude-standard", cwd=root).splitlines())
-    return Diff(base_ref, merge_base, sorted(f for f in files if f), sorted(deleted), working_tree_hash(root))
+    novos = git("ls-files", "--others", "--exclude-standard", cwd=root).splitlines()
+    files.update(novos)
+    gesto.update((f, "A") for f in novos if f)
+    return Diff(base_ref, merge_base, sorted(f for f in files if f), sorted(deleted), working_tree_hash(root), gesto)
 
 
 # ── Passos ────────────────────────────────────────────────────────────────
@@ -490,6 +498,26 @@ def queue_domains(level: str, files: list[str]) -> set[str]:
     return domains
 
 
+def portoes_derivados(root: Path, py: Path, diff: Diff) -> list[Step]:
+    """DEV-2026-185 t3: o script do portão (sem a suíte dele) quando o diff toca a fonte ou o registro dele.
+    Só o portão da família tocada: a fonte vem de `check_commitments.registros_derivados`, o registro, do próprio diff."""
+    manifesto = root / check_commitments.UNITS_MANIFESTO
+    citados = check_commitments.citados_no_manifesto(root, diff.merge_base)
+    if manifesto.exists():
+        try:  # manifesto inválido é do portão reportar, não deste plano
+            citados |= frozenset(t.split("::")[0] for u in json.loads(manifesto.read_text(encoding="utf-8")).get("units", [])
+                                 for t in u.get("tests", []))
+        except (ValueError, AttributeError, TypeError):
+            pass
+    derivados = check_commitments.registros_derivados(diff.files, ["**"], diff.status or None, citados)
+    tocados = {d.portao for d in derivados}
+    tocados |= {"orchestrator-governance" for f in diff.files if f in check_commitments.REGISTROS_ORQUESTRADOR}
+    tocados |= {"test-cost" for f in diff.files if f in check_commitments.REGISTROS_CUSTO}
+    scripts = {"orchestrator-governance": "check_orchestrator_units.py", "test-cost": "check_test_cost.py"}
+    return [Step(f"portão {portao} (script)", f"{shlex.quote(str(py))} scripts/{scripts[portao]}", origin=f"Makefile#{portao}")
+            for portao in sorted(tocados)]
+
+
 def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Plan:
     files = diff.files
     pr = classify("pull_request", files)
@@ -526,6 +554,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
             if others:
                 xdist = " -n auto" if cwd == "." and len(others) > 3 else ""
                 steps.append(Step(f"testes do que mudou ({cwd})", f"{pytest}{xdist} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
+        steps += portoes_derivados(root, py, diff)
         if any(f.endswith(".md") for f in files):
             # Plano novo sem índice, link morto, ADR fora do padrão: reprovam no
             # `quality` e custam segundos aqui (25/11: o plano desta frente).
@@ -1112,6 +1141,7 @@ def veredito_problem(pr: int) -> str | None:
 
 def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run: bool) -> int:
     """Promove o PR à fila só com evidência para o HEAD exato."""
+    fetch_main(root)  # antes de qualquer gh/git: o ledger e a base que se conferem são os do main de agora
     problems: list[str] = []
     info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "headRefOid,headRefName,isDraft,state,baseRefName,body,mergeable,author,createdAt"))
     head = info["headRefOid"]
@@ -1164,7 +1194,6 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     recusa = veredito_problem(pr)
     if recusa:
         problems.append(recusa)
-    fetch_main(root)
     behind = int(git("rev-list", "--count", f"{head}..origin/main", cwd=root) or 0)
     if behind:
         mine = set(git("diff", "--name-only", f"{git('merge-base', head, 'origin/main', cwd=root)}", head, cwd=root).splitlines())
