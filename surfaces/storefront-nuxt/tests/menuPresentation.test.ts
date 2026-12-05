@@ -149,6 +149,14 @@ describe('menu presentation — tileBadge', () => {
     expect(tileBadge(later)).toEqual({ label: 'Disponível a partir das 15h', variant: 'outline' })
   })
 
+  it('diz o dia do item disponível com promessa de fornada de amanhã', () => {
+    const tomorrow = item({
+      availability: 'available',
+      promise: { kind: 'batch', date: '2026-11-18', ready_at: '15:00', day_label: 'amanhã, quarta', text: 'Disponível amanhã, quarta, a partir das 15h' }
+    })
+    expect(tileBadge(tomorrow)).toEqual({ label: 'Disponível amanhã', variant: 'outline' })
+  })
+
   it('não anuncia o item pronto nem o item sem promessa', () => {
     const ready = item({
       availability: 'available',

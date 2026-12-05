@@ -75,6 +75,8 @@ const fomo = computed(() => product.value && product.value.availability !== 'una
   ? fomoBadgeViews(product.value.fomo_badges, now.value)
   : [])
 const badge = computed(() => {
+  // Disponível: a hora já está na linha da promessa, o selo repetiria.
+  if (product.value?.availability === 'available') return null
   const base = product.value ? tileBadge(product.value) : null
   return base && product.value?.availability === 'low_stock' && fomoCoversLowStock(product.value.fomo_badges) ? null : base
 })
