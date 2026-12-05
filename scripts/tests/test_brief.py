@@ -237,3 +237,12 @@ def test_teste_citado_no_manifesto_dentro_do_pode_tocar_lista_os_registros_do_or
         f"- docs/architecture/{r} (portão orchestrator-governance, fonte {item})"
         for r in ("orchestrator-units.json", "orchestrator-inventory.json", "orchestrator-unit.schema.json",
                   "orchestrator-instance-debt.json")}
+
+
+@pytest.mark.parametrize("item,orquestrador", [("shopman/**/*.py", True), ("shopman/shop/*.py", True), ("shopman/backstage/*.py", False)])
+def test_curinga_do_pode_tocar_e_fonte_da_familia_que_ele_alcanca(root: Path, item: str, orquestrador: bool):  # rodada 6
+    ficha = {**HEAD, "tarefas": [HEAD["tarefas"][0], {**HEAD["tarefas"][1], "pode_tocar": [item]}]}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    texto = brief.montar("DEV-2026-170", 2, root)
+    assert (f"- docs/architecture/orchestrator-units.json (portão orchestrator-governance, fonte {item})" in texto) is orquestrador
+    assert orquestrador or "## Registros derivados" not in texto
