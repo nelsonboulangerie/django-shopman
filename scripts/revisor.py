@@ -507,11 +507,16 @@ LIMITE_TESTE = 300  # por `teste` do modelo e por prova de ficha
 SEGURAM = ("ambiente", "estouro")  # o que, num `defeito` importante `nao_medido`, segura a publicação
 
 
+def achado_da_maquina(arquivo: str, cenario: str) -> dict:
+    """O achado que o `revisor.py` mede: `defeito` `importante` `maquina`, já no formato do esquema (`teste` vazio)."""
+    return {"arquivo": arquivo, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "classe": "defeito",
+            "teste": "", "medido": "maquina", "cenario": f"medido pelo revisor.py: {cenario}"}
+
+
 def achado_medido(pendente: str, motivo: str, sob_ci: bool = False) -> dict:
     cenario = (f"o aceite pendente muda de resultado sob o ambiente da CI ({', '.join(CI)}): {motivo}" if sob_ci else
                f"o aceite pendente não prova que falha antes da implementação (motivo {motivo})")
-    return {"arquivo": pendente, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "classe": "defeito",
-            "medido": "maquina", "cenario": f"medido pelo revisor.py: {cenario}"}
+    return achado_da_maquina(pendente, cenario)
 
 
 def ambiente_da_medicao(copia: Path) -> tuple[Path, Path, dict]:
@@ -685,9 +690,7 @@ def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Indisponivel(f"a prova `{prova['comando']}` não rodou: {exc}") from exc
         if codigo != prova["saida"]:
-            achados.append({"arquivo": caminho, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "classe": "defeito",
-                            "medido": "maquina", "cenario": f"medido pelo revisor.py: a prova `{prova['comando']}` saiu {codigo}, "
-                                                            f"a ficha declara {prova['saida']}"})
+            achados.append(achado_da_maquina(caminho, f"a prova `{prova['comando']}` saiu {codigo}, a ficha declara {prova['saida']}"))
     return achados
 
 

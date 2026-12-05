@@ -1016,3 +1016,15 @@ def test_o_pendente_que_muda_de_resultado_sob_o_ambiente_da_ci_e_achado_importan
 
     achados, _, _ = revisor.medir_pendentes(copia, [PEND], "base", rodar)
     assert achados and achados[0]["gravidade"] == "importante" and "CI" in achados[0]["cenario"]
+
+
+def test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar(tmp_path, monkeypatch):  # achado do revisor 4107: sem `teste`
+    sem_git()
+    head, arvore, posts = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}"), []
+    monkeypatch.setattr(revisor, "gh", _gh_do_pr(head, head, ["scripts/revisor.py"], [], posts))
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(revisor, "medir_pr", lambda *a, **k: ([revisor.achado_medido(PEND, "saida_0")], "x", {}))
+    _modelo_falso(monkeypatch, arvore, [])
+    assert revisor.cmd_rodar(_args(_spec(tmp_path))) == 1  # REPROVA publicado, não recusado pela validação
+    assert any("state=failure" in p for post in posts for p in post)
+    assert revisor.validar(json.loads(next((tmp_path / "saida").glob("*.json")).read_text())) == []
