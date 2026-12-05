@@ -66,12 +66,14 @@ def grava(root: Path, dado: dict, texto: str | None = None) -> None:
 
 
 def erros_da_ficha(root: Path, *ids: str) -> list[str]:
-    return [e for e in guard.checar(root) if e.startswith(tuple(prefixo(i) for i in (ids or (ID,))))]
+    """Os erros de `checar(root)`, só se todos levam o prefixo (a raiz da fixture fica limpa sem a ficha ruim)."""
+    erros = guard.checar(root)
+    return erros if all(e.startswith(tuple(prefixo(i) for i in (ids or (ID,)))) for e in erros) else []
 
 
 def test_provas_no_formato_passam_e_ausentes_tambem(root: Path):
     limite = {**PROVA, "afirma": "  " + "a" * 200 + "  ", "comando": "grep -q x y", "saida": 255}  # 200 sem as pontas
-    grava(root, cabeca(provas=[PROVA, limite]))
+    grava(root, cabeca(provas=[PROVA, limite, {"afirma": "é", "comando": "true", "saida": 0}]))  # 1 letra
     grava(root, cabeca(OUTRA))  # sem a chave: vale
     assert guard.checar(root) == []
 
@@ -83,7 +85,7 @@ def test_provas_no_formato_passam_e_ausentes_tambem(root: Path):
     [{"comando": "true", "saida": 0}],  # chave a menos
     [{**PROVA, "por_que": "x"}],  # chave a mais
     *([{**PROVA, "afirma": v}] for v in ("", "   ", "a" * 201, "1234", "duas\nlinhas", 1)),
-    *([{**PROVA, "comando": v}] for v in ("", "a\nb", ["true"])),
+    *([{**PROVA, "comando": v}] for v in ("", "   ", "a\nb", ["true"], None)),  # vazio depois do strip é vazio
     *([{**PROVA, "saida": v}] for v in (True, -1, 256, "0", 0.0)),
     [PROVA, {**PROVA, "afirma": "outra afirmação", "saida": 1}],  # dois itens com o mesmo comando
 ])
@@ -94,7 +96,8 @@ def test_provas_fora_do_formato_reprovam_com_o_prefixo_da_ficha(root: Path, prov
 
 @pytest.mark.parametrize("depende", [
     [], {"tarefa": 1}, [1], [{}], [{"tarefa": 0}], [{"tarefa": -1}], [{"tarefa": True}], [{"tarefa": "1"}],
-    [{"tarefa": 1.0}], [{"n": 1}], [{"tarefa": 1, "motivo": "x"}], [{"frente": OUTRA}],
+    [{"tarefa": 1.0}], [{"n": 1}], [{"tarefa": 1, "motivo": "x"}], [{"frente": OUTRA}], [{"frente": 171, "tarefa": 1}],
+    [{"frente": OUTRA.lower(), "tarefa": 1}],  # fora do formato, mesmo com o arquivo achável num disco sem caixa
     [{"tarefa": 2}],  # de si mesma
     [{"frente": ID, "tarefa": 2}],  # de si mesma, pela frente
     [{"frente": "DEV-2026-999", "tarefa": 1}],  # frente sem arquivo em docs/frentes/
@@ -118,6 +121,9 @@ def test_depende_de_no_formato_passa_e_ciclo_dentro_ou_entre_frentes_reprova(roo
     grava(root, cabeca(OUTRA))
     grava(root, cabeca(tarefas=[{**t1, "depende_de": [{"tarefa": 2}]}, {**t2, "depende_de": [{"tarefa": 1}]}]))
     assert erros_da_ficha(root)  # ciclo dentro da frente
+    grava(root, cabeca(OUTRA, tarefas=[{**o1, "depende_de": [{"frente": ID, "tarefa": 2}]}, {**o2, "depende_de": [{"tarefa": 1}]}]))
+    grava(root, cabeca(tarefas=[{**t1, "depende_de": [{"frente": OUTRA, "tarefa": 2}]}, {**t2, "depende_de": [{"tarefa": 1}]}]))
+    assert erros_da_ficha(root, ID, OUTRA)  # ciclo misto: arestas dentro e entre frentes na mesma volta
 
 
 @pytest.mark.parametrize("tipo", ["frente", "reparo"])
@@ -129,13 +135,30 @@ def test_contrato_obrigatorio_em_frente_e_reparo_pronta_ou_aberta(root: Path, ti
     assert erros_da_ficha(root)
     grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato="\n   \n"))  # só linha vazia até o próximo `## `
     assert erros_da_ficha(root)
+    grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato=None) + "\n## Contrato\n- no fim do arquivo.\n")
+    assert guard.checar(root) == []  # a última seção vai até o fim do arquivo
+    grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato=None) + "\n## Contrato\n  \n")
+    assert erros_da_ficha(root)
 
 
-@pytest.mark.parametrize("tipo,estado", [("remocao", "ABERTA"), ("frente", "RASCUNHO"), ("reparo", "NO_AR"),
-                                         ("frente", "FECHADA"), ("frente", "CANCELADA")])
+@pytest.mark.parametrize("tipo,estado", [("remocao", "ABERTA"), ("remocao", "PRONTA"), ("frente", "RASCUNHO"),
+                                         ("reparo", "RASCUNHO"), ("reparo", "NO_AR"), ("frente", "FECHADA"),
+                                         ("frente", "CANCELADA")])
 def test_sem_contrato_fora_da_regra_passa(root: Path, tipo, estado):
     grava(root, cabeca(estado=estado, tipo=tipo), corpo(contrato=None))
     assert guard.checar(root) == []
+
+
+def test_t1_compara_so_o_pode_tocar_declarado(root: Path):
+    """Duas frentes ABERTA com `pode_tocar` disjuntos que puxariam o mesmo registro derivado não colidem na T1."""
+    def com(ident: str, arquivo: str) -> dict:
+        t1, t2 = cabeca(ident)["tarefas"]
+        return cabeca(ident, tarefas=[t1, {**t2, "pode_tocar": [arquivo]}])
+    grava(root, com(ID, "shopman/shop/services/a.py"))
+    grava(root, com(OUTRA, "shopman/shop/services/b.py"))
+    assert guard.checar(root) == []
+    grava(root, com(OUTRA, "shopman/shop/services/a.py"))
+    assert any(e.startswith("T1:") for e in guard.checar(root))
 
 
 # ── make brief: lido do origin/main, recusa estado e dependência, imprime o ## Contrato ──
@@ -230,12 +253,22 @@ def test_ficha_ausente_no_origin_main_recusa_e_local_le_do_checkout(repo: Path, 
     assert recusou(rodar(repo, capsys))
     codigo, out, _ = rodar(repo, capsys, 2, "--local")
     assert codigo == 0 and out.splitlines()[0] == "RASCUNHO LOCAL, não despachar" and "Só no checkout." in out
+    assert f"## Contrato\n{CONTRATO}\n" in out  # o `--local` imprime o mesmo `## Contrato`
+
+
+def test_ficha_commitada_so_no_main_local_recusa(repo: Path, capsys):
+    so_no_checkout(repo, cabeca())
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ficha sem push")  # o `main` local andou, o `origin/main` não
+    assert recusou(rodar(repo, capsys))
 
 
 @pytest.mark.parametrize("local", [False, True], ids=["main", "local"])
 @pytest.mark.parametrize("estado,tarefa,sai", [
     ("PRONTA", 1, True), ("ABERTA", 1, True), ("RASCUNHO", 1, False), ("NO_AR", 1, False),
-    ("ABERTA", 2, True), ("PRONTA", 2, False), ("RASCUNHO", 2, False), ("FECHADA", 2, False),
+    ("FECHADA", 1, False), ("CANCELADA", 1, False),
+    ("ABERTA", 2, True), ("PRONTA", 2, False), ("RASCUNHO", 2, False), ("FECHADA", 2, False), ("NO_AR", 2, False),
+    ("CANCELADA", 2, False),
 ])
 def test_aceite_sai_em_pronta_ou_aberta_e_execucao_so_em_aberta(repo: Path, capsys, estado, tarefa, sai, local):
     (so_no_checkout if local else no_main)(repo, cabeca(estado=estado))  # `--local` confere como o modo normal
@@ -274,6 +307,8 @@ def test_dependencias_mergeadas_no_main_liberam_e_a_busca_e_a_do_contrato(repo: 
     {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Compromisso: {OUTRA}\nTarefa: 31\n"]},
     {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Compromisso: {OUTRA}, {ID}\nTarefa: 3\n"]},
     {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Tarefa: 3 e 4\nCompromisso: {OUTRA}\n"]},
+    {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Compromisso: {OUTRA}\n"]},  # uma linha sem a outra
+    {(ID, 1): [f"Compromisso: {ID}\nTarefa: 1\n"], (OUTRA, 3): [f"Compromisso: {OUTRA}\n", "Tarefa: 3\n"]},  # em dois corpos
 ])
 def test_dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa(repo: Path, capsys, monkeypatch, corpos):
     monkeypatch.setattr(subprocess, "run", Gh(corpos))

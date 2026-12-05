@@ -28,6 +28,9 @@ ORQUESTRADOR = (UNITS, "docs/architecture/orchestrator-inventory.json", "docs/ar
                 "docs/architecture/orchestrator-instance-debt.json")
 CUSTO = ("scripts/test-shard-weights.json", "scripts/test-cost-baseline.json")
 CITADO, SERVICO = "shopman/shop/tests/test_citado.py", "shopman/shop/services/cupom.py"
+# Um teste que o manifesto real cita (lido do arquivo, sem `git`): o `check-fast` planeja contra o repositório.
+CITADO_REAL = next(t.split("::")[0] for u in json.loads((REPO / UNITS).read_text(encoding="utf-8"))["units"]
+                   for t in u.get("tests", []) if t.startswith("shopman/"))
 
 
 def _git(root: Path, *args: str) -> str:
@@ -83,25 +86,29 @@ def escopo(tmp_path: Path, monkeypatch, capsys, base: dict[str, str], pr: dict[s
     return [e for e in json.loads(capsys.readouterr().out)["errors"] if e.startswith("T3:")]
 
 
-def test_fonte_de_producao_do_orquestrador_no_diff_e_no_pode_tocar_puxa_os_quatro_registros(tmp_path, monkeypatch, capsys):
-    base = {SERVICO: _linhas(3), **dict.fromkeys(ORQUESTRADOR, "{}\n")}
-    pr = {SERVICO: _linhas(5), **dict.fromkeys(ORQUESTRADOR, '{"a": 1}\n')}
+@pytest.mark.parametrize("gesto", ["edita", "adiciona", "apaga"])
+def test_fonte_de_producao_do_orquestrador_no_diff_e_no_pode_tocar_puxa_os_quatro_registros(tmp_path, monkeypatch, capsys,
+                                                                                            gesto):
+    base = {**({} if gesto == "adiciona" else {SERVICO: _linhas(3)}), **dict.fromkeys(ORQUESTRADOR, "{}\n")}
+    pr = {SERVICO: None if gesto == "apaga" else _linhas(5), **dict.fromkeys(ORQUESTRADOR, '{"a": 1}\n')}
     assert escopo(tmp_path, monkeypatch, capsys, base, pr, ["shopman/shop/services/*.py"]) == []
 
 
+@pytest.mark.parametrize("registro", ORQUESTRADOR)
 @pytest.mark.parametrize("fonte", ["shopman/shop/tests/test_a.py", "shopman/shop/migrations/0002_x.py",
+                                   "shopman/shop/services/tests/helpers.py", "shopman/shop/templates/x.html",
                                    "shopman/storefront/views.py"])
-def test_registro_do_orquestrador_sem_fonte_de_producao_no_diff_fica_fora(tmp_path, monkeypatch, capsys, fonte):
-    base = {fonte: _linhas(3), UNITS: _units(CITADO)}
-    pr = {fonte: _linhas(5), UNITS: _units(CITADO).replace("test_x", "test_y")}
-    assert escopo(tmp_path, monkeypatch, capsys, base, pr, [fonte])
+def test_registro_do_orquestrador_sem_fonte_de_producao_no_diff_fica_fora(tmp_path, monkeypatch, capsys, fonte, registro):
+    base = {fonte: _linhas(3), registro: "{}\n"}
+    pr = {fonte: _linhas(5), registro: '{"a": 1}\n'}
+    assert any(registro in e for e in escopo(tmp_path, monkeypatch, capsys, base, pr, [fonte]))
 
 
 def test_renomear_teste_citado_no_manifesto_puxa_o_registro(tmp_path, monkeypatch, capsys):
     novo = "shopman/shop/tests/test_renomeado.py"
-    base = {CITADO: _linhas(3), **dict.fromkeys(ORQUESTRADOR, "{}\n"), UNITS: _units(CITADO)}
-    pr = {CITADO: None, novo: _linhas(3), **dict.fromkeys(ORQUESTRADOR, '{"a": 1}\n'), UNITS: _units(novo)}
-    assert escopo(tmp_path, monkeypatch, capsys, base, pr, ["shopman/shop/tests/*.py"]) == []  # os quatro registros
+    base = {CITADO: _linhas(3), **dict.fromkeys(ORQUESTRADOR + CUSTO, "{}\n"), UNITS: _units(CITADO)}
+    pr = {CITADO: None, novo: _linhas(3), **dict.fromkeys(ORQUESTRADOR + CUSTO, '{"a": 1}\n'), UNITS: _units(novo)}
+    assert escopo(tmp_path, monkeypatch, capsys, base, pr, ["shopman/shop/tests/*.py"]) == []  # os seis: as duas famílias
 
 
 def test_apagar_teste_citado_puxa_e_teste_nao_citado_nao_puxa(tmp_path, monkeypatch, capsys):
@@ -109,8 +116,16 @@ def test_apagar_teste_citado_puxa_e_teste_nao_citado_nao_puxa(tmp_path, monkeypa
     base = {CITADO: _linhas(3), outro: _linhas(3), **dict.fromkeys(ORQUESTRADOR, "{}\n"), UNITS: _units(CITADO)}
     apaga = {CITADO: None, **dict.fromkeys(ORQUESTRADOR, '{"a": 1}\n'), UNITS: _units()}
     assert escopo(tmp_path / "a", monkeypatch, capsys, base, apaga, ["shopman/shop/tests/*.py"]) == []
-    pr = {outro: None, UNITS: _units(CITADO).replace("test_x", "test_y")}
-    assert escopo(tmp_path / "b", monkeypatch, capsys, base, pr, ["shopman/shop/tests/*.py"])
+
+
+@pytest.mark.parametrize("gesto", ["edita_citado", "apaga_nao_citado", "renomeia_nao_citado"])
+def test_editar_teste_citado_ou_mover_nao_citado_nao_puxa_o_registro(tmp_path, monkeypatch, capsys, gesto):
+    outro = "shopman/shop/tests/test_outro.py"
+    base = {CITADO: _linhas(3), outro: _linhas(3), UNITS: _units(CITADO)}
+    pr = {"edita_citado": {CITADO: _linhas(5)}, "apaga_nao_citado": {outro: None},
+          "renomeia_nao_citado": {outro: None, "shopman/shop/tests/test_novo.py": _linhas(3)}}[gesto]
+    pr[UNITS] = _units(CITADO).replace("test_x", "test_y")
+    assert any(UNITS in e for e in escopo(tmp_path, monkeypatch, capsys, base, pr, ["shopman/shop/tests/*.py"]))
 
 
 @pytest.mark.parametrize("gesto", ["adiciona", "apaga", "renomeia"])
@@ -123,19 +138,33 @@ def test_adicionar_renomear_ou_apagar_test_py_puxa_os_pesos_e_o_custo(tmp_path, 
     assert escopo(tmp_path, monkeypatch, capsys, base, pr, [f"{pasta}/*.py"]) == []
 
 
-@pytest.mark.parametrize("fonte", ["packages/stockman/stockman/tests/test_velho.py", "shopman/shop/services/cupom.py",
-                                   "scripts/tests/test_novo.py"])
-def test_editar_test_py_ou_tocar_outro_codigo_nao_puxa_os_pesos(tmp_path, monkeypatch, capsys, fonte):
-    base = {fonte: _linhas(3), **dict.fromkeys(CUSTO, "{}\n")}
-    pr = {fonte: _linhas(5), **dict.fromkeys(CUSTO, '{"a": 1}\n')}
-    assert escopo(tmp_path, monkeypatch, capsys, base, pr, [fonte])
+@pytest.mark.parametrize("registro", CUSTO)
+@pytest.mark.parametrize("fonte,gesto", [
+    ("packages/stockman/stockman/tests/test_velho.py", "edita"), ("shopman/shop/services/cupom.py", "edita"),
+    ("scripts/tests/test_novo.py", "adiciona"),  # test_*.py fora de shopman/ e packages/
+    ("shopman/backstage/tests/helpers.py", "adiciona"),  # sob shopman/, mas não test_*.py
+])
+def test_editar_test_py_ou_tocar_outro_codigo_nao_puxa_os_pesos(tmp_path, monkeypatch, capsys, fonte, gesto, registro):
+    base = {**({fonte: _linhas(3)} if gesto == "edita" else {}), registro: "{}\n"}
+    pr = {fonte: _linhas(5), registro: '{"a": 1}\n'}
+    assert any(registro in e for e in escopo(tmp_path, monkeypatch, capsys, base, pr, [fonte]))
 
 
-def test_fonte_no_diff_mas_fora_do_pode_tocar_nao_puxa_o_registro(tmp_path, monkeypatch, capsys):
-    base = {SERVICO: _linhas(3), "shopman/shop/services/outro.py": _linhas(3), UNITS: "{}\n"}
-    pr = {SERVICO: _linhas(5), "shopman/shop/services/outro.py": _linhas(5), UNITS: '{"a": 1}\n'}
-    erros = escopo(tmp_path, monkeypatch, capsys, base, pr, ["shopman/shop/services/outro.py"])
-    assert any(UNITS in e for e in erros)  # o caminho do registro é dado, não redação
+@pytest.mark.parametrize("registro", [UNITS, CUSTO[0]])
+def test_fonte_no_diff_mas_fora_do_pode_tocar_nao_puxa_o_registro(tmp_path, monkeypatch, capsys, registro):
+    fonte, livre = ((SERVICO, "shopman/shop/services/outro.py") if registro == UNITS
+                    else ("shopman/backstage/tests/test_novo.py", "docs/livre.md"))
+    base = {livre: "x\n", registro: "{}\n"}
+    pr = {fonte: _linhas(5), livre: "y\n", registro: '{"a": 1}\n'}  # a fonte entra no diff, fora do pode_tocar
+    erros = escopo(tmp_path, monkeypatch, capsys, base, pr, [livre])
+    assert any(registro in e for e in erros)  # o caminho do registro é dado, não redação
+
+
+@pytest.mark.parametrize("registro,pode", [(UNITS, "shopman/shop/services/*.py"), (CUSTO[0], "shopman/backstage/tests/*.py")])
+def test_fonte_no_pode_tocar_mas_fora_do_diff_nao_puxa_o_registro(tmp_path, monkeypatch, capsys, registro, pode):
+    base = {"scripts/x.py": "x\n", registro: "{}\n"}  # código, não PR só de docs
+    pr = {"scripts/x.py": "y\n", registro: '{"a": 1}\n'}
+    assert any(registro in e for e in escopo(tmp_path, monkeypatch, capsys, base, pr, [pode, "scripts/x.py"]))
 
 
 def test_as_linhas_do_registro_derivado_contam_no_teto(tmp_path, monkeypatch, capsys):
@@ -159,8 +188,11 @@ def portoes_no_fast(files: list[str], deleted: list[str] = ()) -> set[str]:
 
 @pytest.mark.parametrize("files,deleted,esperado", [
     (["shopman/shop/adapters/_payment_link.py"], [], {"orquestrador"}),
-    ([UNITS], [], {"orquestrador"}),
-    (["docs/architecture/orchestrator-instance-debt.json"], [], {"orquestrador"}),
+    *(([r], [], {"orquestrador"}) for r in ORQUESTRADOR),
+    ([CITADO_REAL], [CITADO_REAL], {"orquestrador", "custo"}),  # apaga teste citado, sem tocar o manifesto
+    ([CITADO_REAL, "shopman/shop/tests/test_renomeado_185.py"], [CITADO_REAL], {"orquestrador", "custo"}),  # renomeia
+    (["packages/stockman/stockman/tests/test_novo_185.py"], [], {"custo"}),  # adiciona
+    (["shopman/shop/adapters/_payment_link.py", "scripts/test-shard-weights.json"], [], {"orquestrador", "custo"}),
     (["scripts/test-shard-weights.json"], [], {"custo"}),
     (["scripts/test-cost-baseline.json"], [], {"custo"}),
     (["shopman/backstage/tests/test_some_que_sumiu.py"], ["shopman/backstage/tests/test_some_que_sumiu.py"], {"custo"}),
@@ -169,7 +201,8 @@ def test_check_fast_roda_o_script_do_portao_sem_a_suite_dele(files, deleted, esp
     assert portoes_no_fast(files, deleted) >= esperado
 
 
-@pytest.mark.parametrize("files", [["docs/x.md"], ["shopman/shop/migrations/0001_initial.py"], ["surfaces/x/a.ts"]])
+@pytest.mark.parametrize("files", [["docs/x.md"], ["shopman/shop/migrations/0001_initial.py"], ["surfaces/x/a.ts"],
+                                   ["shopman/storefront/views.py"], ["shopman/shop/templates/x.html"]])
 def test_check_fast_nao_roda_portao_que_o_diff_nao_toca(files):
     assert portoes_no_fast(files) == set()
 

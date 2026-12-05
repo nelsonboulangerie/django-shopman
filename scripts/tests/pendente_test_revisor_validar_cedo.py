@@ -28,6 +28,7 @@ RUN_ORIGINAL = subprocess.run
 PR, PEND = 7, "t/pendente_test_x.py"
 FICHA_ID = "DEV-2099-001"
 FICHA = f"docs/frentes/{FICHA_ID}.md"
+FICHA_2 = "docs/frentes/DEV-2099-002.md"
 MARCA_ESTOURO = "# estoura-185"
 VERDE = {"afirma": "o revisor existe", "comando": "test -f scripts/revisor.py", "saida": 0}
 VERMELHA = {"afirma": "um arquivo que não existe", "comando": "test -f scripts/nao_existe_185.py", "saida": 0}
@@ -40,6 +41,8 @@ PYTEST_FALHA = ("# scripts/check_frentes.py\nfrom scripts import check_frentes\n
 # Os dois abaixo separam o pytest do `bash -c`: no bash, os dois saem diferente de 0 (seriam `reproduz`).
 PYTEST_PASSA = "# scripts/revisor.py\n\n\ndef test_passa_so_no_pytest():\n    assert True\n"
 PYTEST_COLETA = "# scripts/revisor.py\nimport modulo_que_nao_existe_185\n\n\ndef test_x():\n    assert True\n"
+PYTEST_SO_MODULO = "from scripts import check_frentes\n\n\ndef test_reproduz():\n    assert check_frentes.TETO_CHEFE == 81\n"
+PYTEST_SEM_CAMINHO = "def test_sem_caminho():\n    assert False\n"
 SANDBOX_REAL = pytest.mark.usefixtures("sandbox_real")  # nada roda `git` no import: a cópia do revisor não tem `.git`
 
 
@@ -72,8 +75,8 @@ def commit_sobre(pai: str, arquivos: dict[str, str], tmp: Path) -> str:
     return _git("commit-tree", _git("write-tree", env=env), "-p", pai, "-m", "fixture do aceite DEV-2026-185", env=env)
 
 
-def ficha(estado: str, provas: list[dict], contrato: str = "Entrada: `x` inteiro; vazio recusa.") -> str:
-    dado = {"id": FICHA_ID, "tipo": "frente", "estado": estado, "constituicao": {"nenhuma": "fixture do aceite"},
+def ficha(estado: str, provas: list[dict], contrato: str = "Entrada: `x` inteiro; vazio recusa.", ident: str = FICHA_ID) -> str:
+    dado = {"id": ident, "tipo": "frente", "estado": estado, "constituicao": {"nenhuma": "fixture do aceite"},
             "provas": provas, "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["scripts/x.py"]}]}
     return f"---\n{json.dumps(dado, indent=2)}\n---\n## Jornada\nx\n\n## Pronto é\ny\n\n## Contrato\n{contrato}\n"
 
@@ -198,12 +201,16 @@ def test_o_schema_do_modelo_exige_classe_e_teste_e_nao_tem_medido():
     assert "medido" not in item["properties"] and "rebaixado" not in item["properties"]
 
 
-def test_resposta_com_classe_e_teste_vale_e_sem_eles_e_recusada(cena):
+@pytest.mark.parametrize("invalido", [
+    {k: v for k, v in achado("defeito", "").items() if k not in ("classe", "teste")},  # sem as duas chaves
+    {k: v for k, v in achado("defeito", "").items() if k != "teste"},  # uma sem a outra
+    achado("bug", ""), achado("defeito", None),  # tipo ou valor fora do enum
+], ids=["sem_as_duas", "sem_teste", "classe_fora", "teste_nulo"])
+def test_resposta_com_classe_e_teste_vale_e_sem_eles_e_recusada(cena, invalido):
     montar, spec, _ = cena
     montar([achado("defeito", "", gravidade="menor")])
     assert rodar(spec) == 0
-    sem = {k: v for k, v in achado("defeito", "").items() if k not in ("classe", "teste")}
-    montar([sem])
+    montar([invalido])
     assert rodar(spec) == 3  # resposta inválida duas vezes: nada publicado
 
 
@@ -229,7 +236,11 @@ def test_lacuna_menor_e_defeito_sem_teste_nao_reprovam_pr_de_codigo(cena, o_acha
     (PYTEST_PASSA, "nao_reproduz", None, 0),  # pelo pytest passa; pelo `bash -c` seria `reproduz`
     (PYTEST_COLETA, "nao_medido", "coleta", 0),  # erro de coleta: o defeito é do teste, não reprova
     ("echo sem-caminho; exit 1", "nao_medido", True, 0),  # não cita caminho nem módulo do repositório
-], ids=["bash_falha", "bash_passa", "pytest_falha", "pytest_passa", "pytest_coleta", "sem_caminho"])
+    (PYTEST_SEM_CAMINHO, "nao_medido", True, 0),  # o mesmo, pelo pytest
+    (PYTEST_SO_MODULO, "reproduz", None, 1),  # cita só o módulo, sem caminho
+    ("   ", "nao_medido", None, 0),  # só espaço é vazio: não se mede, não reprova
+], ids=["bash_falha", "bash_passa", "pytest_falha", "pytest_passa", "pytest_coleta", "sem_caminho", "pytest_sem_caminho",
+        "pytest_so_modulo", "so_espaco"])
 def test_a_maquina_roda_o_teste_no_sandbox_e_so_o_defeito_visto_reprova(cena, teste, medido, rebaixado, codigo):
     montar, spec, tmp = cena
     montar([achado("defeito", teste)])
@@ -247,27 +258,30 @@ def test_erro_de_coleta_nao_segura_a_publicacao(cena):
     assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
 
 
-def test_achado_da_medicao_do_pendente_e_defeito_medido_pela_maquina(cena, monkeypatch):
+@pytest.mark.parametrize("motivo", ["saida_0", "outra"], ids=["passa_antes", "pendente_ausente"])
+def test_achado_da_medicao_do_pendente_e_defeito_medido_pela_maquina(cena, monkeypatch, motivo):
     montar, spec, tmp = cena
     montar()
     monkeypatch.setattr(revisor, "medir_pr", lambda *a, **k: ([], "pendentes: ok", {}))
     assert rodar(spec) == 0
-    monkeypatch.setattr(revisor, "medir_pr", lambda *a, **k: ([revisor.achado_medido(PEND, "saida_0")], "x", {PEND: ""}))
+    monkeypatch.setattr(revisor, "medir_pr", lambda *a, **k: ([revisor.achado_medido(PEND, motivo)], "x", {PEND: ""}))
     assert rodar(spec) == 1
     medido = next(a for a in registro(tmp)["achados"] if a["arquivo"] == PEND)
     assert medido.get("classe") == "defeito" and medido.get("medido") == "maquina"
 
 
 @SANDBOX_REAL
-def test_medicao_que_estoura_nao_publica_e_a_mesma_arvore_roda_de_novo(cena):
+@pytest.mark.parametrize("outros,codigo,estado", [([], 0, "success"), ([achado("defeito", FALHA)], 1, "failure")],
+                         ids=["so_ele", "com_um_que_reproduz"])  # o estouro segura mesmo com outro achado que reprova
+def test_medicao_que_estoura_nao_publica_e_a_mesma_arvore_roda_de_novo(cena, outros, codigo, estado):
     montar, spec, _ = cena
-    mundo, _ = montar([achado("defeito", f"{PASSA} {MARCA_ESTOURO}")])
+    mundo, _ = montar([achado("defeito", f"{PASSA} {MARCA_ESTOURO}"), *outros])
     mundo.estourar = True
     assert rodar(spec, publicar=True) == 3
     assert mundo.tetos == [300] and mundo.comentarios == [] and mundo.estados() == []
     mundo.estourar = False
-    assert rodar(spec, publicar=True) == 0
-    assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
+    assert rodar(spec, publicar=True) == codigo
+    assert len(mundo.comentarios) == 1 and mundo.estados() == [estado]
 
 
 @SANDBOX_REAL
@@ -308,21 +322,23 @@ def test_arvore_com_veredito_publicado_recusa_rodar_e_veredito(cena, estado):
     assert mundo.comentarios == [] and len(mundo.statuses) == 1
 
 
-def test_status_de_outro_contexto_nao_impede_publicar(cena):
+@pytest.mark.parametrize("contexto,estado", [("ci", "success"), (revisor.CONTEXTO, "pending")], ids=["outro", "pending"])
+def test_status_de_outro_contexto_nao_impede_publicar(cena, contexto, estado):
     montar, spec, tmp = cena
-    mundo, _ = montar(statuses=({"context": "ci", "state": "success", "description": "x"},))
+    mundo, _ = montar(statuses=({"context": contexto, "state": estado, "description": "x"},))
     assert rodar(spec, publicar=True) == 0
-    assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
+    assert len(mundo.comentarios) == 1 and mundo.estados()[-1] == "success"
 
 
 @SANDBOX_REAL
-def test_veredito_do_arquivo_descarta_o_medido_do_modelo_e_refaz_a_medicao(cena):
+@pytest.mark.parametrize("teste,falso,visto,estado", [(PASSA, "reproduz", "nao_reproduz", "success"),
+                                                      (FALHA, "nao_reproduz", "reproduz", "failure")])
+def test_veredito_do_arquivo_descarta_o_medido_do_modelo_e_refaz_a_medicao(cena, teste, falso, visto, estado):
     montar, _, tmp = cena
     mundo, _ = montar()
-    falso = achado("defeito", PASSA, medido="reproduz")  # o modelo diz que reproduz; a máquina vê que passa
-    arquivo = _veredito_em_arquivo(tmp, mundo, [falso])
-    assert principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo)) == 0
-    assert mundo.estados() == ["success"] and mundo.publicado()["achados"][0].get("medido") == "nao_reproduz"
+    arquivo = _veredito_em_arquivo(tmp, mundo, [achado("defeito", teste, medido=falso)])  # o `medido` do modelo mente
+    principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo))
+    assert mundo.estados() == [estado] and mundo.publicado()["achados"][0].get("medido") == visto
 
 
 # ── Modo auditoria: a ficha mudada é o produto revisado ──
@@ -332,18 +348,36 @@ def test_o_auditor_e_codex_depois_deepseek_nunca_claude():
     assert json.loads(revisor.CONFIG.read_text(encoding="utf-8")).get("auditor") == ["codex", "deepseek"]
 
 
-def pr_da_ficha(tmp: Path, antes: str | None, depois: str) -> dict:
-    base = commit_sobre(cabeca(), {FICHA: antes}, tmp) if antes is not None else cabeca()
-    return {"base": base, "head": commit_sobre(base, {FICHA: depois}, tmp)}
+def pr_da_ficha(tmp: Path, antes: str | None, depois: str, caminho: str = FICHA) -> dict:
+    base = commit_sobre(cabeca(), {caminho: antes}, tmp) if antes is not None else cabeca()
+    return {"base": base, "head": commit_sobre(base, {caminho: depois}, tmp)}
 
 
 @SANDBOX_REAL
-def test_auditoria_com_provas_verdes_e_lacuna_importante_reprova(cena):
+@pytest.mark.parametrize("gravidade,codigo", [("importante", 1), ("menor", 0)])
+def test_auditoria_com_provas_verdes_e_lacuna_importante_reprova(cena, gravidade, codigo):
     montar, spec, tmp = cena
-    lacuna = {**achado("lacuna", ""), "arquivo": FICHA, "cenario": "a entrada vazia não tem resultado no contrato"}
+    lacuna = {**achado("lacuna", "", gravidade), "arquivo": FICHA, "cenario": "a entrada vazia não tem resultado no contrato"}
     _, modelo = montar([lacuna], **pr_da_ficha(tmp, None, ficha("PRONTA", [VERDE])))
-    assert rodar(spec) == 1
+    assert rodar(spec) == codigo
     assert modelo.chamados[0] == "codex" and "opus" not in modelo.chamados
+
+
+@SANDBOX_REAL
+def test_auditoria_roda_as_provas_de_cada_ficha_mudada(cena, tmp_path):
+    montar, spec, _ = cena
+    duas = {FICHA: ficha("PRONTA", [VERDE]), FICHA_2: ficha("PRONTA", [VERDE, VERMELHA], ident="DEV-2099-002")}
+    montar([], base=cabeca(), head=commit_sobre(cabeca(), duas, tmp_path))  # a vermelha está na segunda
+    assert rodar(spec) == 1
+
+
+@SANDBOX_REAL
+def test_auditoria_com_codex_fora_usa_o_deepseek(cena):
+    montar, spec, tmp = cena
+    _, modelo = montar([], fora=("codex",), **pr_da_ficha(tmp, ficha("PRONTA", [VERDE]),
+                                                          ficha("PRONTA", [VERDE], "Entrada: vazio recusa.")))
+    assert rodar(spec) == 0
+    assert modelo.chamados == ["codex", "deepseek"]
 
 
 @SANDBOX_REAL
@@ -351,7 +385,8 @@ def test_auditoria_com_provas_verdes_e_lacuna_importante_reprova(cena):
     (ficha("PRONTA", [VERDE]), ficha("PRONTA", [VERDE, FALSO_1], "Entrada: vazio recusa.")),  # conteúdo
     (ficha("ABERTA", [VERDE]), ficha("ABERTA", [VERDE], "Entrada: vazio recusa.")),  # conteúdo de ficha ABERTA
     (ficha("RASCUNHO", [VERDE]), ficha("PRONTA", [VERDE, FALSO_1])),  # leva a PRONTA, só pelo estado
-], ids=["conteudo_pronta", "conteudo_aberta", "leva_a_pronta"])
+    (ficha("PRONTA", [VERDE]), ficha("ABERTA", [VERDE], "Entrada: vazio recusa.")),  # conteúdo e estado adiante
+], ids=["conteudo_pronta", "conteudo_aberta", "leva_a_pronta", "conteudo_e_estado"])
 def test_auditoria_com_provas_verdes_e_sem_achado_aprova_pelo_auditor(cena, antes, depois):
     montar, spec, tmp = cena
     _, modelo = montar([], **pr_da_ficha(tmp, antes, depois))
@@ -392,11 +427,18 @@ def test_so_o_estado_de_pronta_a_aberta_nao_e_auditoria(cena):
     (ficha("ABERTA", [VERDE]), ficha("ABERTA", [VERDE], "Entrada: vazio recusa."), False),  # conteúdo, ABERTA
     (None, ficha("PRONTA", [VERDE]), False),  # ficha nova já PRONTA
     (ficha("RASCUNHO", [VERDE]), ficha("PRONTA", [VERDE]), False),  # leva a PRONTA
+    (ficha("RASCUNHO", [VERDE]), ficha("RASCUNHO", [VERDE], "Entrada: vazio recusa."), False),  # conteúdo, RASCUNHO
+    (None, ficha("RASCUNHO", [VERDE]), False),  # ficha nova: base contra head muda o conteúdo
+    (ficha("PRONTA", [VERDE]), ficha("ABERTA", [VERDE], "Entrada: vazio recusa."), False),  # conteúdo e estado juntos
+    (ficha("ABERTA", [VERDE]), ficha("PRONTA", [VERDE]), False),  # só o estado, mas leva a PRONTA
     (ficha("PRONTA", [VERDE]), ficha("ABERTA", [VERDE]), True),  # só o estado, adiante
     (ficha("ABERTA", [VERDE]), ficha("NO_AR", [VERDE]), True),
-], ids=["conteudo", "conteudo_aberta", "nova_ja_pronta", "leva_a_pronta", "pronta_a_aberta", "aberta_a_no_ar"])
+    ("x\n", "y\n", True),  # docs/frentes/ fora de DEV-*.md
+], ids=["conteudo", "conteudo_aberta", "nova_ja_pronta", "leva_a_pronta", "conteudo_rascunho", "nova_rascunho",
+        "conteudo_e_estado", "volta_a_pronta", "pronta_a_aberta", "aberta_a_no_ar", "fora_de_dev"])
 def test_t4_sem_veredito_recusa_a_ficha_auditada_e_isenta_so_o_estado_adiante(tmp_path, antes, depois, isento):
-    mundo = Mundo(**pr_da_ficha(tmp_path, antes, depois))
+    caminho = FICHA if depois.startswith("---") else "docs/frentes/README.md"
+    mundo = Mundo(**pr_da_ficha(tmp_path, antes, depois, caminho))
     recusa = revisor.t4(PR, mundo.gh)
     assert (recusa is None) if isento else (recusa is not None)
 
@@ -427,8 +469,11 @@ def test_provar_sai_0_so_se_todas_as_provas_batem(monkeypatch):
 
 
 def test_a_ordem_do_revisor_nomeia_os_campos_novos():
+    """Prosa: só os nomes de campo citados contam, nunca a redação (a substância é do revisor do PR da tarefa 4)."""
     ordem = revisor.ordem_do_revisor()
-    assert all(f"`{campo}`" in ordem for campo in ("classe", "teste", "defeito", "lacuna"))
+    assert all(f"`{campo}`" in ordem for campo in ("classe", "teste", "defeito", "lacuna", "provas", "pode_tocar"))
+    executor = (revisor.ROOT / ".claude/agents/executor.md").read_text(encoding="utf-8").rstrip().rsplit("\n\n", 1)[-1]
+    assert "--sem-publicar" in executor and "`teste`" in executor
 
 
 # ── Brief: os registros derivados do `pode_tocar` (função da T3), depois do `pode_tocar` ──
@@ -472,7 +517,11 @@ def test_brief_lista_os_registros_derivados_logo_depois_do_pode_tocar(tmp_path, 
     esperado = {f"- {r} (portão orchestrator-governance, fonte shopman/shop/services/*.py)" for r in ORQUESTRADOR} | {
         f"- {r} (portão test-cost, fonte shopman/backstage/tests/test_*.py)"
         for r in ("scripts/test-shard-weights.json", "scripts/test-cost-baseline.json")}
-    assert {linha for linha in corpo.splitlines() if linha.strip()} == esperado
+    linhas = {linha for linha in corpo.splitlines() if linha.strip()}
+    assert esperado <= linhas and not any(linha.endswith("fonte scripts/x.py)") for linha in linhas)
+    # Item de teste que o manifesto cita (renomear puxaria o orquestrador): o contrato não decide; nada além disso.
+    assert linhas - esperado <= {f"- {r} (portão orchestrator-governance, fonte shopman/backstage/tests/test_*.py)"
+                                 for r in ORQUESTRADOR}
 
 
 def test_brief_sem_registro_derivado_nao_tem_a_secao(tmp_path, capsys):
