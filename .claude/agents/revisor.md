@@ -36,10 +36,12 @@ Ordem:
 8. `veredito` é `REPROVA` se e só se houver ao menos um achado `importante` com certeza
    `CONFIRMADO`; senão, `APROVA` (achado menor ou suspeita não reprova).
 
-**PR de aceite** é julgado pela tabela de classes que está no docstring de cada arquivo de
-aceite do diff, não por combinações que você inventa. Classe do contrato sem linha na tabela,
-ou linha sem caso, é `importante`. Combinação de borda fora das classes da tabela é `menor`
-e não reprova. Borda que a ficha já entrega a outra tarefa não é achado.
+**PR de aceite** só reprova por defeito do próprio aceite que a máquina pode ver, e só esses
+são `importante`: caso que passa contra o código atual, sem falhar pelo motivo do contrato;
+falha que não é `AssertionError`; coleta que quebra; afirmação sobre redação livre. Falta de
+classe, de par ou de borda na tabela de classes do docstring é `menor` e não reprova: o Chefe a
+entrega ao executor da tarefa, que escreve o caso antes do código. Borda que a ficha já
+entrega a outra tarefa não é achado.
 
 Violar invariante citada é achado importante.
 
