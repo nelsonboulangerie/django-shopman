@@ -4,7 +4,7 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- PAUSA (dono, 04/12): validar cedo, DEV-2026-185 (PRONTA, #4081). 172 t3 no `main` (#4084); 172 em NO_AR e reparo DEV-2026-186 ABERTA. Ordem: 186 entra; 172 e 186 FECHADA; aceite da 185; 185 t2 e t3; 185 t4.
+- PAUSA (dono, 04/12): validar cedo, DEV-2026-185 (PRONTA, #4081). 172 e reparo 186 FECHADA (#4084, #4086). Ordem: aceite da 185 (t1, opus) com a ficha PRONTA; com os pendentes no `main`, 185 ABERTA; t2 e t3 em paralelo; t4.
 - Implantação DEV-2026-165: no `main` I1 a I6, I5b, T1 por arquivo (#4063), cadeia de reserva (#4068), fila só de docs (#4064), 172 t2 (#4075). Reparos: 176 e 178 fechados; 177 t2 no `main` (#4066). Parados até a 185: I7, I8 fase 2, I9, I10.
 - I9: remoções 180 e 181 no `main`; 184 no `main` (#4079); 183 com PR #4078 parado (ficha errada no `weight_for`, #4080). Leitura de `shopman/shop` e `surfaces/` parada em 17 de 28 módulos (scratchpad do Chefe). Decisões ao Arquiteto: #4070; teste vivo: #4071; um modelo só: #4072.
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
@@ -38,3 +38,5 @@
 - Símbolo novo de nível superior em `shopman/shop/` exige o manifesto `docs/architecture/orchestrator-units.json` no `pode_tocar` (#4066).
 - Até a 185 entrar, à mão: ficha nova só vai a PRONTA com ataque cruzado e provas rodadas; despacho só pelo `make brief`; um veredito publicado por árvore, nunca o JSON do executor; `make ready` de worktree em `origin/main` (lia o ledger do checkout velho, #4079).
 - Ficha errou quatro vezes em 04/12 (184 pesos de shard, 183 `weight_for`, 177 manifesto, 172 t3 ordem): afirmação de fato sem execução é hipótese. Falha repetida do mesmo tipo é defeito do processo: o Chefe para e redesenha sem esperar o dono (185).
+- Toda espera em segundo plano sai em QUALQUER desfecho: merge, check vermelho (só o resultado mais recente de cada check), fora da fila sem auto-merge, verde e fora da fila há 15 min, ou prazo vencido (`vigia-pr.sh` na pasta de notas). O #4085 ficou 2h verde, com auto-merge e fora da fila, e o laço que só esperava "MERGED" não acordou ninguém (dono, 04/12: "não queria ter que ser babá"). Executor despachado tem prazo com despertador.
+- Corpo de PR de reparo ou correção leva `Origem do defeito: #N` (T6, #4086). Corpo editado depois do check não vale por `rerun`, que relê o evento antigo: feche e reabra o PR (mesmo HEAD).
