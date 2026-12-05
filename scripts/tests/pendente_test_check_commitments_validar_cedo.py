@@ -23,7 +23,10 @@ check-fast, nenhum portão: docs, migração, `surfaces/`, `.py` fora de `shopma
 make ready: `fetch_main` antes de toda conferência → ready_busca_o_main_antes_de_qualquer_conferencia
 make ready: ID no checkout ✓, só no `origin/main` ✓, em nenhum ✗ → id_citado_existe_no_checkout_ou_no_origin_main[DEV-2026-170-0, DEV-2026-171-0, DEV-2026-172-1]
 runtime-gate: os quatro curingas presentes, nenhum nome exato → runtime_gate_roda_os_testes_do_esquema_por_curinga[*]
-As bordas da ficha em "Bordas que o executor cobre primeiro" não entram neste aceite.
+fora do aceite (entregue à t3 pela ficha): teste citado em `orchestrator-units.json` em qualquer caminho (também `shopman/storefront/`), renomeado ou apagado, puxa os registros e agenda `check_orchestrator_units.py`
+fora do aceite (entregue à t3 pela ficha): `test_*.py` só editado não agenda custo (`local_ci.Diff` com o status por arquivo, de `git diff --name-status`)
+fora do aceite (entregue à t3 pela ficha): `check-fast` agenda só o portão da família tocada (igualdade, não contém)
+fora do aceite (entregue à t3 pela ficha): o `runtime-gate.yml` executa os curingas num passo de `run`, não em comentário
 """
 from __future__ import annotations
 

@@ -19,6 +19,7 @@ segurar a publicação: erro de coleta não segura → erro_de_coleta_nao_segura
 publicação única: `revisor` success, failure: `rodar` e `veredito` recusam (3), `--sem-publicar` roda → arvore_com_veredito_publicado_recusa_rodar_e_veredito[success, failure]
 publicação única: outro contexto, `revisor` pending não impedem → status_de_outro_contexto_nao_impede_publicar[outro, pending]
 `veredito --arquivo`: o `medido` do modelo mente nos dois sentidos e a máquina refaz → veredito_do_arquivo_descarta_o_medido_do_modelo_e_refaz_a_medicao[diz_reproduz, diz_nao_reproduz]
+`veredito --arquivo` × registro inválido: achado com `teste` e sem `classe` não publica (como a resposta inválida no `rodar`) → veredito_do_arquivo_com_registro_invalido_nao_publica
 gatilho da auditoria (conteúdo × estado): conteúdo em PRONTA, ABERTA, RASCUNHO; nova PRONTA, RASCUNHO; leva a PRONTA, volta a PRONTA; conteúdo e estado juntos ✗ na T4 → t4_sem_veredito_recusa_a_ficha_auditada_e_isenta_so_o_estado_adiante[conteudo, conteudo_aberta, conteudo_rascunho, nova_ja_pronta, nova_rascunho, leva_a_pronta, volta_a_pronta, conteudo_e_estado]
 gatilho da auditoria: só o estado adiante, arquivo de `docs/frentes/` fora de `DEV-*.md`: isento → t4_sem_veredito_...[pronta_a_aberta, aberta_a_no_ar, fora_de_dev]
 gatilho da auditoria em `rodar`: conteúdo PRONTA, ABERTA, leva a PRONTA, conteúdo e estado: auditor codex → auditoria_com_provas_verdes_e_sem_achado_aprova_pelo_auditor[conteudo_pronta, conteudo_aberta, leva_a_pronta, conteudo_e_estado]
@@ -34,7 +35,8 @@ provar: todas batem 0; uma não bate ≠ 0; sem modelo → provar_sai_0_so_se_to
 prosa (só nomes de campo): `revisor.md` e o último parágrafo do `executor.md` → a_ordem_do_revisor_nomeia_os_campos_novos
 registros no brief: fonte do orquestrador e item de teste listados, logo depois do `pode_tocar` → brief_lista_os_registros_derivados_logo_depois_do_pode_tocar
 registros no brief: sem registro, sem seção → brief_sem_registro_derivado_nao_tem_a_secao
-As bordas da ficha em "Bordas que o executor cobre primeiro" não entram neste aceite.
+fora do aceite (entregue à t4 pela ficha): ficha apagada no PR entra em auditoria, só pelo modelo (não há provas a rodar)
+fora do aceite (entregue à t4 pela ficha): teste citado no manifesto dentro do `pode_tocar` lista os quatro registros do orquestrador no brief
 """
 from __future__ import annotations
 
@@ -371,6 +373,16 @@ def test_veredito_do_arquivo_descarta_o_medido_do_modelo_e_refaz_a_medicao(cena,
     arquivo = _veredito_em_arquivo(tmp, mundo, [achado("defeito", teste, medido=falso)])  # o `medido` do modelo mente
     principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo))
     assert mundo.estados() == [estado] and mundo.publicado()["achados"][0].get("medido") == visto
+
+
+def test_veredito_do_arquivo_com_registro_invalido_nao_publica(cena):
+    montar, _, tmp = cena
+    mundo, _ = montar()
+    sem_classe = {k: v for k, v in achado("defeito", PASSA, "menor").items() if k != "classe"}  # tem `teste`, sem `classe`
+    assert principal("veredito", "--pr", str(PR), "--arquivo", str(_veredito_em_arquivo(tmp, mundo, [sem_classe]))) != 0
+    assert mundo.comentarios == [] and mundo.estados() == []
+    valido = _veredito_em_arquivo(tmp, mundo, [achado("defeito", "", gravidade="menor")])  # o mesmo arquivo, válido
+    assert principal("veredito", "--pr", str(PR), "--arquivo", str(valido)) == 0 and mundo.estados() == ["success"]
 
 
 def test_veredito_do_arquivo_sem_achado_do_modelo_mede_o_pendente(cena, monkeypatch):

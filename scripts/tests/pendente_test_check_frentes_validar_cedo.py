@@ -35,7 +35,9 @@ dependências: todas no main, local e de outra frente ✓; a busca é a do contr
 dependências: uma fora do main, `Tarefa: 31`, `Compromisso` com dois IDs, `Tarefa: 3 e 4` ✗; com e sem `--local` → dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa[corpos0 a corpos3]
 dependências: uma linha sem a outra, as duas linhas em dois corpos ✗; com e sem `--local` → dependencia_fora_do_main_ou_sem_as_duas_linhas_exatas_recusa[corpos4, corpos5]
 `gh` fora: ausente do PATH, erro de rede ✗ → gh_ausente_ou_erro_de_rede_recusa[ausente, rede]
-As bordas da ficha em "Bordas que o executor cobre primeiro" não entram neste aceite.
+fora do aceite (entregue à t2 pela ficha): dois `comando` iguais depois do strip são duplicata e reprovam
+fora do aceite (entregue à t2 pela ficha): `--local` com a ficha ausente também no checkout sai 2 com `Brief:`
+fora do aceite (entregue à t2 pela ficha): o `gh pr list` leva `--repo <origem>` (o dublê confere)
 """
 from __future__ import annotations
 
