@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-187",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reparo da ordem do revisor: PR de aceite se julga pela tabela de classes no docstring do aceite; classe sem caso é importante, borda fora da tabela é menor",
+  "dono": "Engenharia",
+  "criado": "2026-12-05",
+  "revisar_em": "2026-12-12",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
