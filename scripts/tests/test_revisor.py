@@ -16,6 +16,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 import revisor  # noqa: E402
+from check_frentes import cabecalho  # noqa: E402
 
 ARVORE = "a" * 40
 EXEMPLO = {  # o exemplo da §3.5
@@ -91,6 +92,24 @@ def sem_git() -> None:
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_a_ordem_diz_como_se_julga_o_pr_de_aceite():  # DEV-2026-187
+    assert "**PR de aceite**" in revisor.ordem_do_revisor()  # a marca literal, sem normalizar
+    ordem = " ".join(revisor.ordem_do_revisor().split()).lower()
+    for trecho in (
+        "tabela de classes",  # o critério de completude é a tabela do docstring do arquivo de aceite
+        "docstring",
+        "classe do contrato sem linha na tabela",  # lacuna: importante
+        "linha sem caso",
+        "`importante`",
+        "combinação de borda fora das classes",  # borda fora da tabela: menor, não reprova
+        "`menor`",
+        "não reprova",
+        "entrega a outra tarefa",  # borda que a ficha já entrega a outra tarefa: não é achado
+        "não é achado",
+    ):
+        assert trecho in ordem, trecho
 
 
 def test_a_copia_some_mesmo_quando_o_revisor_falha(tmp_path):
@@ -820,7 +839,11 @@ def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, 
     (copia / "docs/frentes").mkdir(parents=True)
     vazio.mkdir()
     shutil.copytree(revisor.ROOT / "docs/coordination", copia / "docs/coordination")  # o ledger que a ficha exige
-    shutil.copy(revisor.ROOT / "docs/frentes/DEV-2026-172.md", copia / "docs/frentes")
+    ficha = (revisor.ROOT / "docs/frentes/DEV-2026-172.md").read_text(encoding="utf-8")  # fechada: a cópia reabre
+    corpo = ficha.split("\n---\n", 1)[1]
+    (copia / "docs/frentes/DEV-2026-172.md").write_text(
+        f"---\n{json.dumps({**cabecalho(ficha), 'estado': 'ABERTA'}, ensure_ascii=False, indent=2)}\n---\n{corpo}",
+        encoding="utf-8")
     monkeypatch.setattr(revisor, "ROOT", vazio)
     with pytest.raises(revisor.Indisponivel):
         revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
