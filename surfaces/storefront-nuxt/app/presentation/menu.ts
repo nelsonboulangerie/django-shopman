@@ -97,12 +97,31 @@ function allSearchTokensMatchText (tokens: string[], text: string): boolean {
   const haystackTokens = searchTokens(text)
   return tokens.every(token => searchTokenCandidates(token).some(candidate => {
     if (text.includes(candidate)) return true
-    if (candidate.length < 5) return false
-    const maxDistance = candidate.length >= 9 ? 2 : 1
-    return haystackTokens.some(haystackToken =>
-      editDistanceWithin(candidate, haystackToken, maxDistance) || missingLettersOnly(candidate, haystackToken)
-    )
+    if (candidate.length >= 5) {
+      const maxDistance = candidate.length >= 9 ? 2 : 1
+      if (haystackTokens.some(haystackToken =>
+        editDistanceWithin(candidate, haystackToken, maxDistance) || missingLettersOnly(candidate, haystackToken)
+      )) return true
+    }
+    const folded = foldSpelling(candidate)
+    if (folded.length < 5) return false
+    const foldedDistance = folded.length >= 9 ? 2 : 1
+    return haystackTokens.some(haystackToken => {
+      const foldedToken = foldSpelling(haystackToken)
+      return editDistanceWithin(folded, foldedToken, foldedDistance) || missingLettersOnly(folded, foldedToken)
+    })
   }))
+}
+
+// Quem escreve como ouve ("croasant", "briox") cai na mesma grafia de quem escreve
+// certo: "ch" e "sh" soam "x", "ph" soa "f", "y" soa "i" e letra dobrada vale uma.
+// Texto já normalizado (minúsculo, sem acento); a ordem das trocas importa.
+export function foldSpelling (word: string): string {
+  return word
+    .replace(/[cs]h/g, 'x')
+    .replace(/ph/g, 'f')
+    .replace(/y/g, 'i')
+    .replace(/(.)\1+/g, '$1')
 }
 
 // Letra que faltou é o erro mais comum de quem digita no celular: "crosant" é

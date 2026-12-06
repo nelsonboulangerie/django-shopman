@@ -292,6 +292,39 @@ describe('menu presentation — sections and filters', () => {
     expect(searchTextMatches('xyzwvut', 'Croissant')).toBe(false)
   })
 
+  it('DEV-2026-192: quem escreve como ouve acha o produto (ch/sh = x, ph = f, y = i, letra dobrada)', () => {
+    const casos: Array<[string, string]> = [
+      ['croasant', 'Croissant'],
+      ['ratatuie', 'Ratatouille 90g'],
+      ['briox', 'Brioche'],
+      ['brioxe', 'Brioche Burger Bun'],
+      ['xocolate', 'Pain au Chocolat'],
+      ['xocupan', 'Shokupan'],
+      ['sofie', 'Chá Sophie'],
+      ['sidnei', 'Sydney'],
+      ['aabcdefghij', 'abxdeyghij'],
+      ['croasant manteiga', 'Croissant de manteiga'],
+      ['xocola', 'Chocolate']
+    ]
+    for (const [busca, texto] of casos) expect(searchTextMatches(busca, texto), `${busca} / ${texto}`).toBe(true)
+
+    const falsos: Array<[string, string]> = [
+      ['crosant', 'crocante'],
+      ['xa', 'Chá'],
+      ['briox', 'Brigadeiro'],
+      ['croasant inexistente', 'Croissant'],
+      ['paaoo', 'Pau'],
+      ['aabbc', 'abd'],
+      ['abbcdefgh', 'abxdefgj']
+    ]
+    for (const [busca, texto] of falsos) expect(searchTextMatches(busca, texto), `${busca} / ${texto}`).toBe(false)
+
+    const bySpelling = filteredSections(sections, 'croasant', [], sectionsBySku)
+    expect(bySpelling.flatMap(s => s.items).map(i => i.sku)).toEqual(['CROIS-001'])
+    const options = productSearchOptions(allItems, 'croasant', sectionBySku, sectionsBySku)
+    expect(options.map(o => o.value)).toEqual(['CROIS-001'])
+  })
+
   it('applies multi-select filters as OR', () => {
     const keys = [filterKey('product', 'PAO-001'), filterKey('keyword', 'chocolate')]
     expect(itemMatchesAnyFilter(item(), sections[0], keys, sectionsBySku)).toBe(true)
