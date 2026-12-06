@@ -123,6 +123,7 @@ class Mundo:
         head, base = head or cabeca(), base or cabeca()
         self.head, self.base, self.arvore = head, base, _git("rev-parse", f"{head}^{{tree}}")
         self.statuses, self.comentarios, self.estourar, self.tetos = list(statuses), [], False, []
+        self.issues, self.issue_falha, self.abertas = [], False, []
         self.files = [f for f in _git("diff", "--name-only", base, head).splitlines() if f] or ["scripts/revisor.py"]
 
     def gh(self, *args: str) -> str:
@@ -130,7 +131,14 @@ class Mundo:
         if a[:2] == ["pr", "view"]:
             return json.dumps({"number": PR, "headRefOid": self.head, "baseRefOid": self.base, "title": "t", "body": "",
                                "files": [{"path": f} for f in self.files], "author": {"login": "pablo"},
-                               "createdAt": "2026-12-05T09:00:00Z", "headRefName": "x", "state": "OPEN"})
+                               "createdAt": "2026-12-05T09:00:00Z", "headRefName": "x", "state": "OPEN", "commits": [{"oid": self.head}]})
+        if a[:2] == ["issue", "list"]:
+            return json.dumps(self.abertas)
+        if a[:2] == ["issue", "create"]:
+            if self.issue_falha:
+                raise subprocess.CalledProcessError(1, ["gh", *a])
+            self.issues.append(a)
+            return "https://github.com/x/y/issues/9"
         if a[:2] == ["pr", "comment"]:
             self.comentarios.append(a[a.index("--body") + 1])
             return ""
@@ -415,6 +423,90 @@ def test_auditoria_com_provas_verdes_e_lacuna_importante_reprova(cena, gravidade
     _, modelo = montar([lacuna], **pr_da_ficha(tmp, None, ficha("PRONTA", [VERDE])))
     assert rodar(spec) == codigo
     assert modelo.chamados[0] == "codex" and "opus" not in modelo.chamados
+
+
+def _status(arvore: str, estado: str = "failure", contexto: str | None = None) -> dict:
+    return {"state": estado, "context": contexto or revisor.CONTEXTO, "description": f"codex · árvore {arvore * 40}"}
+
+
+def test_rodadas_publicadas_conta_arvores_distintas_com_status_do_revisor():
+    def com(por_commit: dict, comentarios: list[str] = ()):
+        def fake(*a):
+            if a[:2] == ("pr", "view"):
+                return json.dumps({"commits": [{"oid": o} for o in por_commit], "comments": [{"body": c} for c in comentarios]})
+            return json.dumps({"statuses": por_commit[a[1].split("/")[-2]]})
+        return fake
+
+    assert revisor.rodadas_publicadas(PR, gh=com({"c1": []})) == 0
+    gh_ = com({"c1": [_status("a"), _status("a", "success"), _status("c", "success", "ci/x")], "c2": [_status("b"), _status("e", "pending")]},
+              ["Revisor humano: **APROVA** para a árvore " + "d" * 40])
+    assert revisor.rodadas_publicadas(PR, gh=gh_) == 2
+
+    def cai(*a):
+        raise subprocess.CalledProcessError(1, a)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        revisor.rodadas_publicadas(PR, gh=cai)
+
+
+@SANDBOX_REAL
+@pytest.mark.parametrize("entrada", ["rodar", "veredito"])
+@pytest.mark.parametrize("anteriores,veredito,codigo,issues", [(1, "REPROVA", 1, 0), (2, "APROVA", 0, 1)])
+def test_auditoria_so_reprova_a_lacuna_importante_nas_duas_primeiras_rodadas(cena, entrada, anteriores, veredito, codigo, issues):
+    montar, spec, tmp = cena
+    lacuna = {**achado("lacuna", ""), "arquivo": FICHA, "cenario": "a entrada vazia não tem resultado no contrato"}
+    mundo, _ = montar([lacuna], statuses=[_status("a"), _status("b", "success")][:anteriores], **pr_da_ficha(tmp, None, ficha("PRONTA", [VERDE])))
+    if entrada == "rodar":
+        assert rodar(spec, publicar=True) == codigo
+    else:
+        arquivo = _veredito_em_arquivo(tmp, mundo, [lacuna])
+        arquivo.write_text(json.dumps({**json.loads(arquivo.read_text()), "revisor": "codex"}), encoding="utf-8")
+        principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo))
+    assert mundo.publicado()["veredito"] == veredito and len(mundo.issues) == issues
+    assert ("issues/9" in mundo.comentarios[-1]) == bool(issues)
+    assert mundo.comentarios[-1].startswith("Revisor ")
+
+
+def _no_teto(cena, entrada: str, n: int = 1, prova: dict = VERDE):
+    """Duas rodadas já publicadas e `n` lacunas importantes do modelo, pela entrada `rodar` ou `veredito`."""
+    montar, spec, tmp = cena
+    lacunas = [{**achado("lacuna", ""), "arquivo": FICHA, "cenario": f"lacuna {i}: a entrada vazia não tem resultado"} for i in range(n)]
+    mundo, _ = montar(lacunas, statuses=[_status("a"), _status("b")], **pr_da_ficha(tmp, None, ficha("PRONTA", [prova])))
+    if entrada == "rodar":
+        return mundo, lambda: rodar(spec, publicar=True)
+    arquivo = _veredito_em_arquivo(tmp, mundo, lacunas)
+    arquivo.write_text(json.dumps({**json.loads(arquivo.read_text()), "revisor": "codex"}), encoding="utf-8")
+    return mundo, lambda: principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo))
+
+
+@SANDBOX_REAL
+@pytest.mark.parametrize("entrada", ["rodar", "veredito"])
+def test_auditoria_no_teto_com_a_issue_falhando_nao_publica_e_sai_3(cena, entrada):
+    mundo, executa = _no_teto(cena, entrada)
+    mundo.issue_falha = True
+    assert executa() == 3 and not mundo.comentarios and mundo.estados() == ["failure", "failure"]
+
+
+@SANDBOX_REAL
+def test_auditoria_no_teto_reusa_a_issue_aberta_de_mesmo_titulo(cena):
+    mundo, executa = _no_teto(cena, "rodar")
+    titulo = f"Lacunas da auditoria do PR #{PR}, árvore {mundo.arvore[:12]}"
+    mundo.abertas = [{"number": 3, "title": titulo + " (outra)", "url": "u/outra"}, {"number": 4, "title": titulo, "url": "u/4"}]
+    assert executa() == 0 and not mundo.issues and "u/4" in mundo.comentarios[-1]
+
+
+@SANDBOX_REAL
+@pytest.mark.parametrize("entrada", ["rodar", "veredito"])
+def test_issue_guarda_todas_as_lacunas_mesmo_com_a_medicao_ocupando_o_teto(cena, entrada):
+    mundo, executa = _no_teto(cena, entrada, n=15, prova=VERMELHA)
+    executa()
+    assert len(json.loads(next(a[a.index("--body") + 1] for a in mundo.issues))) == 15 and len(mundo.publicado()["achados"]) == 15
+
+
+@SANDBOX_REAL
+def test_auditoria_no_teto_com_prova_vermelha_da_ficha_ainda_reprova(cena):
+    mundo, executa = _no_teto(cena, "rodar", prova=VERMELHA)
+    assert executa() == 1 and mundo.publicado()["veredito"] == "REPROVA"
 
 
 @SANDBOX_REAL
