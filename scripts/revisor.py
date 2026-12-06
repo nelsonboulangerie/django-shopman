@@ -820,11 +820,12 @@ def cmd_rodar(args) -> int:
         raise Indisponivel("nenhum revisor na ordem") if cego else TodosFora(", ".join(caidos))
 
     pasta = Path(saida) if saida else SAIDA
-    rebaixada = False
+    lacunas: list[dict] = []
     try:
         dado = na_copia(ROOT, head, tudo)
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
             rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
     except TodosFora:
         if fichas:
@@ -863,7 +864,7 @@ def cmd_rodar(args) -> int:
     if medicao:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, rebaixada=rebaixada)):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas)):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -913,7 +914,7 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
     return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
-def cmd_veredito(args, gh=gh, medir: bool = True, rebaixada: bool = False) -> int:
+def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -938,6 +939,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, rebaixada: bool = False) -> in
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
             rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medicao, bool(fichas) and not rebaixada)
         except Indisponivel as exc:
             print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
@@ -947,7 +949,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, rebaixada: bool = False) -> in
             return 3
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
     aviso = ""
-    if lacunas := lacunas_rebaixadas(dado, rebaixada):  # antes de publicar: sem a issue, nada sai (saída 3)
+    if lacunas:  # antes de publicar: sem a issue, nada sai (saída 3)
         titulo = f"Lacunas da auditoria do PR #{args.pr}, árvore {arvore[:12]}"
         try:  # uma issue por árvore: repetir a publicação reusa a aberta de mesmo título
             abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",

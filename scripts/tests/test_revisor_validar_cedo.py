@@ -467,13 +467,14 @@ def test_auditoria_so_reprova_a_lacuna_importante_nas_duas_primeiras_rodadas(cen
     assert mundo.comentarios[-1].startswith("Revisor ")
 
 
-def _no_teto(cena, entrada: str):
+def _no_teto(cena, entrada: str, n: int = 1, prova: dict = VERDE):
+    """Duas rodadas já publicadas e `n` lacunas importantes do modelo, pela entrada `rodar` ou `veredito`."""
     montar, spec, tmp = cena
-    lacuna = {**achado("lacuna", ""), "arquivo": FICHA, "cenario": "a entrada vazia não tem resultado no contrato"}
-    mundo, _ = montar([lacuna], statuses=[_status("a"), _status("b")], **pr_da_ficha(tmp, None, ficha("PRONTA", [VERDE])))
+    lacunas = [{**achado("lacuna", ""), "arquivo": FICHA, "cenario": f"lacuna {i}: a entrada vazia não tem resultado"} for i in range(n)]
+    mundo, _ = montar(lacunas, statuses=[_status("a"), _status("b")], **pr_da_ficha(tmp, None, ficha("PRONTA", [prova])))
     if entrada == "rodar":
         return mundo, lambda: rodar(spec, publicar=True)
-    arquivo = _veredito_em_arquivo(tmp, mundo, [lacuna])
+    arquivo = _veredito_em_arquivo(tmp, mundo, lacunas)
     arquivo.write_text(json.dumps({**json.loads(arquivo.read_text()), "revisor": "codex"}), encoding="utf-8")
     return mundo, lambda: principal("veredito", "--pr", str(PR), "--arquivo", str(arquivo))
 
@@ -495,11 +496,17 @@ def test_auditoria_no_teto_reusa_a_issue_aberta_de_mesmo_titulo(cena):
 
 
 @SANDBOX_REAL
+@pytest.mark.parametrize("entrada", ["rodar", "veredito"])
+def test_issue_guarda_todas_as_lacunas_mesmo_com_a_medicao_ocupando_o_teto(cena, entrada):
+    mundo, executa = _no_teto(cena, entrada, n=15, prova=VERMELHA)
+    executa()
+    assert len(json.loads(next(a[a.index("--body") + 1] for a in mundo.issues))) == 15 and len(mundo.publicado()["achados"]) == 15
+
+
+@SANDBOX_REAL
 def test_auditoria_no_teto_com_prova_vermelha_da_ficha_ainda_reprova(cena):
-    montar, spec, tmp = cena
-    lacuna = {**achado("lacuna", ""), "arquivo": FICHA, "cenario": "a entrada vazia não tem resultado no contrato"}
-    mundo, _ = montar([lacuna], statuses=[_status("a"), _status("b")], **pr_da_ficha(tmp, None, ficha("PRONTA", [VERMELHA])))
-    assert rodar(spec, publicar=True) == 1 and mundo.publicado()["veredito"] == "REPROVA"
+    mundo, executa = _no_teto(cena, "rodar", prova=VERMELHA)
+    assert executa() == 1 and mundo.publicado()["veredito"] == "REPROVA"
 
 
 @SANDBOX_REAL
