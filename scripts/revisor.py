@@ -447,6 +447,72 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
     raise ValueError(erro)
 
 
+# ── Revisor que cai avisa o dono (DEV-2026-168): o canal das vigias, uma issue fixa que fecha sozinha ──
+
+ALERTA = "Revisor parado: {}"  # título da issue, uma por revisor
+CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
+    ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
+    ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|sem DEEPSEEK_API_KEY"),
+    ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita"),
+)
+ACOES = {
+    **{(r, "ausente"): "reinstalar ou atualizar o app do revisor (o caminho está no motivo)" for r in REVISORES},
+    **{(r, "fora"): "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha "
+                    "quando o revisor voltar a responder" for r in REVISORES},
+    ("deepseek", "saldo"): "recarregar o saldo do DeepSeek em https://platform.deepseek.com/top_up",
+    ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em "
+                           "refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
+    ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar; "
+                        "até lá a revisão segue pela reserva",
+    ("codex", "chave"): "entrar de novo no Codex: codex login (o CLI do app ChatGPT)",
+    ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar; até lá a revisão segue pela reserva",
+    ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login",
+}
+
+
+SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
+
+
+def causa_do_motivo(motivo: str) -> str:
+    return next((causa for causa, regex in CAUSAS if re.search(regex, motivo, re.IGNORECASE)), "fora")
+
+
+def sem_segredo(texto: str) -> str:
+    """O que o Codex ou o Claude leem do próprio login e ecoam no stderr não vai à issue."""
+    return re.sub(SEGREDO, "***", texto)
+
+
+def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
+    """`motivo` (caiu): abre a issue do revisor, se não há aberta. `None` (respondeu): fecha a aberta. Nunca levanta."""
+    titulo = ALERTA.format(nome)
+    try:
+        abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search",
+                                f'"{titulo}" in:title', "--json", "number,title") or "[]")
+        aberta = next((str(i["number"]) for i in abertas if i["title"] == titulo), None)  # a busca é aproximada
+        if motivo is None:
+            if aberta:
+                gh("issue", "comment", aberta, "-R", REPO_SLUG, "--body",
+                   f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando.")
+                gh("issue", "close", aberta, "-R", REPO_SLUG)
+            return
+        if aberta:
+            return
+        causa = causa_do_motivo(motivo)
+        corpo = (f"Causa: {causa}\nAção: {ACOES[(nome, causa)]}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n"
+                 f"```text\n{sem_segredo(motivo)}\n```\n\nEsta issue fecha sozinha quando o {nome} voltar a responder. DEV-2026-168.\n")
+        criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
+        try:
+            dono = gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG)
+            if dono:
+                gh(*criar, "--assignee", dono)
+                return
+        except subprocess.CalledProcessError:  # sem a variável ou dono recusado: o aviso sai sem dono
+            pass
+        gh(*criar)
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
+
+
 # ── O aceite pendente, medido pelo script antes do modelo (§3.4.1): só a falha prova ──
 
 COLETA = re.compile(r"^_+ ERROR collecting .*?$(.*?)(?=^(?:_{3,}|={3,}) |\Z)", re.MULTILINE | re.DOTALL)
@@ -809,11 +875,13 @@ def cmd_rodar(args) -> int:
             try:
                 resposta = revisar(nome, copia, ordem_pedida, args.pr, arvore, medidas)
             except Indisponivel as exc:
+                avisar_dono(nome, str(exc), args.pr, arvore)  # às cegas também: mesmo CLI, mesmo saldo
                 if cego:
                     raise
                 caidos.append(nome)
                 print(f"⚠️ {nome} fora: {exc}", file=sys.stderr)
             else:
+                avisar_dono(nome, None, args.pr, arvore)
                 if fichas:  # a falta de ambiente da medição é revisor fora (saída 2), não o auditor que caiu
                     medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base, fichas)
                 return resposta
