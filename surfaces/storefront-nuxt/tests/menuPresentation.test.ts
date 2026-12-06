@@ -26,6 +26,7 @@ import {
   searchTokens,
   sectionEntries,
   sectionPublicSlug,
+  productPageBadge,
   tileBadge,
   uniqueItemsBySku
 } from '~/presentation/menu'
@@ -157,6 +158,14 @@ describe('menu presentation — tileBadge', () => {
     expect(tileBadge(tomorrow)).toEqual({ label: 'Disponível amanhã', variant: 'outline' })
   })
 
+  it('diz o dia do item disponível com promessa preorder de amanhã', () => {
+    const preorder = item({
+      availability: 'available',
+      promise: { kind: 'preorder', date: '2026-11-18', ready_at: '07:00', day_label: 'amanhã, quarta', text: 'Disponível amanhã, quarta, a partir das 7h' }
+    })
+    expect(tileBadge(preorder)).toEqual({ label: 'Disponível amanhã', variant: 'outline' })
+  })
+
   it('não anuncia o item pronto nem o item sem promessa', () => {
     const ready = item({
       availability: 'available',
@@ -199,6 +208,26 @@ describe('menu presentation — tileBadge', () => {
 
     expect(tileBadge(paused)).toEqual(tileBadge(soldOut))
     expect(tileBadge(paused)).toEqual({ label: 'Não disponível agora', variant: 'destructive' })
+  })
+})
+
+describe('menu presentation — productPageBadge', () => {
+  it('cala o disponível, que a promiseLine da página já diz', () => {
+    const later = item({
+      availability: 'available',
+      promise: { kind: 'batch', date: '2026-11-17', ready_at: '15:00', day_label: 'hoje', text: 'Disponível a partir das 15h' }
+    })
+    expect(productPageBadge(later)).toBeNull()
+  })
+
+  it.each([
+    { availability: 'low_stock' as const, availability_label: 'Últimas 3 unidades' },
+    { availability: 'planned_ok' as const, availability_label: 'Encomenda para amanhã' },
+    { availability: 'unavailable' as const, availability_label: 'Esgotado' }
+  ])('em $availability é o mesmo selo do cartão', (overrides) => {
+    const it_ = item(overrides)
+    expect(productPageBadge(it_)).toEqual(tileBadge(it_))
+    expect(productPageBadge(it_)).not.toBeNull()
   })
 })
 

@@ -251,6 +251,11 @@ export function tileBadge (
   return label ? { label, variant: 'outline' } : null
 }
 
+// Na página do produto a promiseLine já diz a hora: o selo do disponível repetiria.
+export function productPageBadge (item: Parameters<typeof tileBadge>[0]): TileBadge | null {
+  return item.availability === 'available' ? null : tileBadge(item)
+}
+
 export function uniqueItemsBySku (items: ReadonlyArray<CatalogItemProjection>): CatalogItemProjection[] {
   const seen = new Set<string>()
   return items.filter(item => {

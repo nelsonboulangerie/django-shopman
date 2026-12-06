@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fomoBadgeViews, fomoCoversLowStock } from '~/presentation/fomo'
-import { tileBadge } from '~/presentation/menu'
+import { productPageBadge } from '~/presentation/menu'
 import { detailDescription, galleryImages, nutritionTable } from '~/presentation/product'
 import { inCartWhenLine, pickupStoreLines, productPromiseLine, promiseAddLabel } from '~/presentation/promise'
 import {
@@ -75,9 +75,7 @@ const fomo = computed(() => product.value && product.value.availability !== 'una
   ? fomoBadgeViews(product.value.fomo_badges, now.value)
   : [])
 const badge = computed(() => {
-  // Disponível: a hora já está na linha da promessa, o selo repetiria.
-  if (product.value?.availability === 'available') return null
-  const base = product.value ? tileBadge(product.value) : null
+  const base = product.value ? productPageBadge(product.value) : null
   return base && product.value?.availability === 'low_stock' && fomoCoversLowStock(product.value.fomo_badges) ? null : base
 })
 // Quando fica pronto e onde retirar (WP-L02, #2652): a promessa do servidor
