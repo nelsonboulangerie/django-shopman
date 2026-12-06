@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   buildSectionsBySku,
@@ -228,6 +229,14 @@ describe('menu presentation — productPageBadge', () => {
     const it_ = item(overrides)
     expect(productPageBadge(it_)).toEqual(tileBadge(it_))
     expect(productPageBadge(it_)).not.toBeNull()
+  })
+})
+
+describe('página do produto — selo', () => {
+  it('usa productPageBadge e não o tileBadge do cartão', () => {
+    const page = readFileSync(new URL('../app/pages/produto/[sku].vue', import.meta.url), 'utf8')
+    expect(page).toContain('productPageBadge(')
+    expect(page).not.toContain('tileBadge(')
   })
 })
 
