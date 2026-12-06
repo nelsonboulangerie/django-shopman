@@ -270,24 +270,6 @@ def _actor_ref(user) -> str:
     return str(value or "")[:100]
 
 
-def escalate_alert(pk: int, *, severity: str = "critical", message: str | None = None):
-    from shopman.backstage.models import OperatorAlert
-
-    _validate_choice(severity, {choice for choice, _ in OperatorAlert.SEVERITY_CHOICES}, "severidade")
-    with transaction.atomic():
-        alert = OperatorAlert.objects.select_for_update().filter(pk=pk).first()
-        if alert is None:
-            raise AlertError("Alerta não encontrado.")
-        alert.severity = severity
-        update_fields = ["severity", "rev"]
-        if message is not None:
-            alert.message = message.strip()
-            update_fields.append("message")
-        alert.rev += 1
-        alert.save(update_fields=update_fields)
-        return alert
-
-
 def resolve_alerts(
     type: str,
     *,
