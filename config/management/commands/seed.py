@@ -3831,13 +3831,17 @@ class Command(BaseCommand):
         from shopman.stockman.shelflife import shelf_life_days_for
 
         vitrine = positions["vitrine"]
+        # O dia que o seed abriu é lido uma vez: a conferência da compra web confere este
+        # dia, mesmo que a meia-noite passe no meio da execução.
+        opened_on = timezone.localdate()
+        self._stock_opened_on = opened_on
 
         for sku, qty in STOCK_VITRINE.items():
             if sku in products:
                 batch_ref = ""
                 shelf_life_days = shelf_life_days_for(sku)
                 if shelf_life_days is not None:
-                    received_on = timezone.localdate()
+                    received_on = opened_on
                     batch_ref = _ensure_seed_standard_batch(
                         ref=f"{sku}-{received_on:%Y%m%d}-SEED",
                         sku=sku,
@@ -3854,7 +3858,7 @@ class Command(BaseCommand):
 
         from datetime import timedelta as _td
 
-        yesterday = timezone.localdate() - _td(days=1)
+        yesterday = opened_on - _td(days=1)
         for sku, qty in LEFTOVER_ITEMS:
             if sku not in products:
                 continue
@@ -6675,7 +6679,11 @@ class Command(BaseCommand):
             is_sellable=True,
         ).order_by("sku")
         for product in products:
-            raw_availability = catalog_context.availability_for_sku(product.sku, channel_ref=STOREFRONT_REF)
+            raw_availability = catalog_context.availability_for_sku(
+                product.sku,
+                channel_ref=STOREFRONT_REF,
+                target_date=self._stock_opened_on,
+            )
             availability = catalog_context.storefront_availability(
                 raw_availability,
                 is_sellable=product.is_sellable,

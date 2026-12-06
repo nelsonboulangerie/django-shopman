@@ -8,7 +8,7 @@
   "shopman/backstage/tests/test_ficha_feita_na_hora.py": 1,
   "shopman/backstage/tests/test_manual_labels_match_piece_weight.py": 2,
   "shopman/backstage/tests/test_massa_de_cada_peca.py": 1,
-  "shopman/backstage/tests/test_nelson_seed_operational.py": 8,
+  "shopman/backstage/tests/test_nelson_seed_operational.py": 9,
   "shopman/backstage/tests/test_refresh_seed_dates.py": 1,
   "shopman/backstage/tests/test_seed_bootstrap_recipe_book.py": 1,
   "shopman/backstage/tests/test_seed_flush_keeps_alias_curation.py": 1,
