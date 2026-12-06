@@ -23,6 +23,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
 from django.utils import timezone
 
+from shopman.backstage.bi.canonical import CanonicalSale, CanonicalSaleLine, SalesWindow
 from shopman.backstage.models import (
     Beverage,
     ConsumptionRole,
@@ -103,24 +104,22 @@ def _sale(when: datetime, lines, *, is_delivery=False, total_q=None):
 
 
 def _basket(lines, *, is_delivery=False):
-    """Uma cesta em memória, para testar a regra sem banco."""
-    facts = rule.sku_facts()
-    readings = {k: f.reading for k, f in facts.items()}
-    beverages = {k: f.beverage for k, f in facts.items()}
-    weights = {k: f.weight for k, f in facts.items()}
-    return rule.Basket(
-        source="yooga", sale_id=0, local=_local(1, 10), total_q=0, is_delivery=is_delivery,
-        channel="", lines=tuple(
-            rule.BasketLine(
-                key=rule.line_key(sku, name), sku=sku, name=name, category=category,
-                reading=rule.reading_for(sku, category, readings, name=name),
-                beverage=rule.beverage_for(sku, category, beverages, name=name),
-                qty=Decimal(1), line_total_q=100,
-                weight=rule.weight_for(sku, category, weights, name=name),
-            )
-            for sku, name, category in lines
-        ),
+    """Uma cesta pelo caminho de produção (``baskets_for``), sem gravar a venda."""
+    when = _local(1, 10)
+    sale = CanonicalSale(
+        source="yooga", key=0, ref="yooga:0", occurred_at=when, day=when.date(), channel_key="",
+        is_delivery=is_delivery, total_q=0, payments=(), payment_known=False, is_cash=False, change_q=None,
     )
+    window = SalesWindow(
+        date_from=when.date(), date_to=when.date(), sales=(sale,), native_days=frozenset(),
+        historical_days={}, historical_dropped={}, source_conflicts=(), cancelled_native=0,
+        _lines=[
+            CanonicalSaleLine(source="yooga", sale_key=0, product_ref="", external_sku=sku, name=name,
+                              category=category, qty=Decimal(1), line_total_q=100)
+            for sku, name, category in lines
+        ],
+    )
+    return rule.baskets_for(window)[0]
 
 
 # ── As três leituras ─────────────────────────────────────────────────────────
