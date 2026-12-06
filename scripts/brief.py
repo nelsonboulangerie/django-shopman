@@ -10,6 +10,8 @@ Frente ou tarefa inexistente: erro em stderr e código 2.
 from __future__ import annotations
 
 import argparse
+import functools
+import itertools
 import json
 import re
 import subprocess
@@ -146,11 +148,57 @@ def constituicao(citacoes: object, root: Path = ROOT) -> str:
 REPRESENTANTES = ("shopman/shop/x.py", "shopman/x/test_x.py", "packages/x/test_x.py")  # um por família de `registros_derivados`
 
 
+TESTE_NOVO = ("shopman/**/tests/**/test_*.py", "packages/**/tests/**/test_*.py")  # onde nasce teste (#4112)
+
+
+def _fichas(glob: str) -> list[list[str]]:
+    """As leituras do glob em fichas (`**`, `*`, `?` ou um caractere); cada `**/` vale vazio ou `**` e `/`."""
+    i = glob.find("**/")
+    if i < 0:
+        return [re.findall(r"\*\*|\*|\?|.", glob)]
+    cabeca = re.findall(r"\*\*|\*|\?|.", glob[:i])
+    return [cabeca + meio + resto for meio in ([], ["**", "/"]) for resto in _fichas(glob[i + 3:])]
+
+
+def _comum(x: list[str], y: list[str]) -> str | None:
+    """Um texto que as duas listas de fichas casam, ou None: o curinga fica vazio ou come uma letra do outro lado."""
+    @functools.cache
+    def comum(i: int, j: int) -> str | None:
+        if i == len(x) and j == len(y):
+            return ""
+        for p, k, q, m, anda, come in ((x, i, y, j, (i + 1, j), (i, j + 1)), (y, j, x, i, (i, j + 1), (i + 1, j))):
+            if k < len(p) and p[k] in ("*", "**"):
+                if (r := comum(*anda)) is not None:
+                    return r
+                if m < len(q) and q[m] not in ("*", "**") and (q[m] != "/" or p[k] == "**"):
+                    if (r := comum(*come)) is not None:
+                        return ("x" if q[m] == "?" else q[m]) + r
+        u, v = x[i] if i < len(x) else "*", y[j] if j < len(y) else "*"  # o fim não casa letra
+        if "*" not in u + v and (u == v or u == "?" != v != "/" or v == "?" != u != "/"):
+            if (r := comum(i + 1, j + 1)) is not None:
+                return ("x" if u == v == "?" else v if u == "?" else u) + r
+        return None
+    return comum(0, 0)
+
+
+def caminho_comum(a: str, b: str) -> str | None:
+    """Um caminho que os dois globs do `pode_tocar` casam, ou None (`*` e `?` não passam de `/`; `**` passa)."""
+    return next((c for x, y in itertools.product(_fichas(a), _fichas(b)) if (c := _comum(x, y)) is not None), None)
+
+
+def testes_do_item(item: str) -> list[str]:
+    """Um teste novo que o item deixa criar em cada lugar de `TESTE_NOVO`: um `test_*.py` numa pasta `tests`,
+    onde mora todo teste de `shopman/` e `packages/` (#4112)."""
+    return [c for lugar in TESTE_NOVO if (c := caminho_comum(item, lugar)) is not None]
+
+
 def registros_derivados_do_brief(pode_tocar: list[str], root: Path) -> list[str]:
     """A seção `## Registros derivados`: os que o `pode_tocar` puxa pela função da T3 (fonte casada por item); vazia sem nenhum."""
     citados = citados_no_manifesto(root, "origin/main")
-    # o próprio item, o teste citado que o curinga casa e um caminho representativo de cada família (todo curinga que o casa)
-    caminhos = [*pode_tocar, *sorted(c for c in citados if matches_scope(c, pode_tocar)), *REPRESENTANTES]
+    # o próprio item, o teste citado que o curinga casa, um caminho representativo de cada família (todo curinga que o
+    # casa) e o teste novo que cada item alcança
+    caminhos = [*pode_tocar, *sorted(c for c in citados if matches_scope(c, pode_tocar)), *REPRESENTANTES,
+                *(c for item in pode_tocar for c in testes_do_item(item))]
     achados = registros_derivados(caminhos, pode_tocar, citados=citados)
     return ["## Registros derivados\n" + "\n".join(f"- {d.registro} (portão {d.portao}, fonte {d.fonte})" for d in achados)] if achados else []
 

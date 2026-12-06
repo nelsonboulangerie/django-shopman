@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts import brief
+from scripts.check_commitments import matches_scope
 
 REPO = Path(__file__).resolve().parents[2]
 SPEC = REPO / "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md"
@@ -246,3 +247,38 @@ def test_curinga_do_pode_tocar_e_fonte_da_familia_que_ele_alcanca(root: Path, it
     texto = brief.montar("DEV-2026-170", 2, root)
     assert (f"- docs/architecture/orchestrator-units.json (portão orchestrator-governance, fonte {item})" in texto) is orquestrador
     assert orquestrador or "## Registros derivados" not in texto
+
+
+def _brief_com_pode_tocar(root: Path, item: str) -> str:
+    ficha = {**HEAD, "tarefas": [HEAD["tarefas"][0], {**HEAD["tarefas"][1], "pode_tocar": [item]}]}
+    (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
+    return brief.montar("DEV-2026-170", 2, root)
+
+
+ALCANCAM_TESTS = ["packages/*/tests/*.py", "packages/offerman/tests/*.py", "packages/*/shopman/*/tests/*.py",
+                  "packages/**/tests/*.py", "packages/offerman/**", "shopman/backstage/tests/*.py",
+                  "packages/*/shopman/*/*.py", "packages/*/tests/*_special.py", "packages/offerman/tests/test_novo.py"]
+NAO_ALCANCAM = ["shopman/backstage/*.py", "packages/offerman/shopman/offerman/*.py", "packages/*/tests/conftest.py",
+                "packages/*_api/*.py", "Makefile"]
+
+
+@pytest.mark.parametrize("item", ALCANCAM_TESTS)
+def test_curinga_que_alcanca_pasta_tests_lista_os_registros_de_custo(root: Path, item: str):  # #4112
+    corpo = _brief_com_pode_tocar(root, item).split("## Registros derivados\n", 1)[1].split("\n## ", 1)[0]
+    assert {linha for linha in corpo.splitlines() if linha} == {
+        f"- scripts/{r} (portão test-cost, fonte {item})" for r in ("test-shard-weights.json", "test-cost-baseline.json")}
+    assert brief.testes_do_item(item) and all(
+        matches_scope(c, [item]) and matches_scope(c, list(brief.TESTE_NOVO)) for c in brief.testes_do_item(item))
+
+
+@pytest.mark.parametrize("item", NAO_ALCANCAM)
+def test_curinga_que_nao_alcanca_pasta_tests_segue_sem_registro(root: Path, item: str):
+    assert "## Registros derivados" not in _brief_com_pode_tocar(root, item)
+    assert brief.testes_do_item(item) == []
+
+
+@pytest.mark.parametrize("a,b,comum", [("a/*", "a/b", "a/b"), ("**", "a/b", "a/b"), ("a/**/c", "a/c", "a/c"),
+                                       ("a/?", "a/b", "a/b"), ("a/*", "b/*", None), ("*", "a/b", None),
+                                       ("a?b", "a/b", None), ("a/*.py", "a/*.ts", None)])
+def test_caminho_comum_casa_os_dois_globs_ou_diz_none(a: str, b: str, comum: str | None):
+    assert brief.caminho_comum(a, b) == comum
