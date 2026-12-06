@@ -279,7 +279,9 @@ As quatro peças, cada uma travada pela tarefa da DEV-2026-185 que a implanta:
    contrato. Spec mudada depois é árvore nova e veredito novo.
 2. **Achado com teste.** Achado `importante` só reprova se a máquina rodou o teste dele no sandbox e
    viu o defeito. O que o contrato não decide é `lacuna`: não reprova, volta ao Chefe uma vez e, se
-   muda o contrato, a ficha muda pelo item 1. Um veredito publicado por árvore.
+   muda o contrato, a ficha muda pelo item 1. Um veredito publicado por árvore. Na auditoria de ficha,
+   a lacuna importante reprova nas duas primeiras rodadas do PR; da terceira em diante fica só no veredito
+   publicado (`TETO_LACUNA_AUDITORIA`), e só o `defeito` medido reprova.
 3. **Brief que recusa.** O brief entrega o contrato ao executor e recusa tarefa fora do estado ou com
    dependência (`"depende_de"`) fora do `main`. O Chefe despacha só pelo brief.
 4. **Escopo e fila que olham o lugar certo.** Registro que um portão confere (manifesto do
