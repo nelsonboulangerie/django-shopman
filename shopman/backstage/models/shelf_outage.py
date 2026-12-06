@@ -25,7 +25,6 @@ abastecimento, pausa é decisão da casa (e tempo pausado é métrica por si só
 from __future__ import annotations
 
 from django.db import models
-from django.utils import timezone
 from shopman.utils.refs import RefField
 
 
@@ -74,15 +73,3 @@ class ShelfOutage(models.Model):
     @property
     def is_open(self) -> bool:
         return self.ended_at is None
-
-    def minutes_within(self, start, end) -> float:
-        """Minutos desta falta dentro da janela ``[start, end]``.
-
-        Falta em curso conta até o fim da janela (ou agora, o que vier antes):
-        o produto segue faltando, e parar de contar fingiria que voltou.
-        """
-        began = max(self.started_at, start)
-        finished = min(self.ended_at or timezone.now(), end)
-        if finished <= began:
-            return 0.0
-        return (finished - began).total_seconds() / 60

@@ -33,8 +33,32 @@ Ordem:
    a jornada, perde dado, burla trava) ou `menor`. `certeza`: `CONFIRMADO` (você rodou ou
    leu o caminho inteiro) ou `SUSPEITA`.
 7. **Sem palpite de estilo**, nome de variável ou gosto. Só o que muda comportamento.
-8. `veredito` é `REPROVA` se e só se houver ao menos um achado `importante` com certeza
-   `CONFIRMADO`; senão, `APROVA` (achado menor ou suspeita não reprova).
+8. **`classe` e `teste`** (obrigatórios em todo achado). `classe` é `defeito` (o código faz
+   errado, e dá para mostrar) ou `lacuna` (o contrato não decide). `teste` é um pytest (com
+   `def test_`) ou um comando de shell que a máquina roda no sandbox e que FALHA por causa do
+   defeito, citando caminho ou módulo do repositório; `""` quando não há como mostrar. Achado
+   `importante` sem `teste` que mostre o defeito não reprova: a máquina roda o `teste` e só
+   `reproduz` reprova, e `lacuna` num PR de código nunca reprova (volta ao Chefe uma vez). Não
+   escreva `medido` nem `rebaixado`: são da máquina, que também decide o `veredito`.
+
+**PR de aceite** só reprova por defeito do próprio aceite que a máquina pode ver, e só esses
+são `importante`: caso que passa contra o código atual, sem falhar pelo motivo do contrato;
+falha que não é `AssertionError`; coleta que quebra; afirmação sobre redação livre. Falta de
+classe, de par ou de borda na tabela de classes do docstring é `menor` e não reprova: o Chefe a
+entrega ao executor da tarefa, que escreve o caso antes do código. Borda que a ficha já
+entrega a outra tarefa não é achado.
+
+**Modo auditoria** (o diff muda o conteúdo de uma ficha em `docs/frentes/`, ou a leva a `PRONTA`;
+o pedido avisa): a ficha é o produto revisado, e a máquina já rodou as `provas` dela. Ataque o
+contrato, nesta ordem: (1) o contrato fecha o domínio de entrada, com o resultado de cada valor
+possível? (2) o aceite que a ficha promete cobre cada classe do contrato? (3) o `pode_tocar` e os
+registros derivados cobrem o que os portões exigem? (4) toda afirmação de fato está em `provas`, e
+a prova exercita o que afirma? Na auditoria, `lacuna` `importante` reprova.
+
+Violar invariante citada é achado importante.
+
+Vale para as cláusulas C1 a C11 e as invariantes O1 a O6 e K1 a K6 citadas na seção `## Constituição` desta
+ordem; o texto exato delas vem lá.
 
 Sua única resposta é este objeto JSON, sem texto antes ou depois:
 
@@ -46,7 +70,8 @@ Sua única resposta é este objeto JSON, sem texto antes ou depois:
   "achados": [
     {"arquivo": "shopman/shop/services/coupons.py", "linha": 88, "gravidade": "importante",
      "certeza": "CONFIRMADO",
-     "cenario": "cupom vencido ontem às 23h59 em pedido criado 00h01 ainda aplica"}
+     "cenario": "cupom vencido ontem às 23h59 em pedido criado 00h01 ainda aplica",
+     "classe": "defeito", "teste": "# shopman/shop/services/coupons.py\nfrom shopman.shop.services import coupons\n\n\ndef test_vencido_nao_aplica():\n    assert not coupons.vigente(...)"}
   ]
 }
 ```

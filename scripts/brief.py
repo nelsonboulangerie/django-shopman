@@ -10,13 +10,32 @@ Frente ou tarefa inexistente: erro em stderr e código 2.
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commitments import aceite_alteravel, aceites_da_tarefa, matches_scope  # noqa: E402
-from check_frentes import FRENTES_DIR, ROOT, Frente, aceite_da_ficha, cabecalho, caminho_pendente  # noqa: E402
+from check_commitments import (  # noqa: E402
+    aceite_alteravel,
+    aceites_da_tarefa,
+    citados_no_manifesto,
+    matches_scope,
+    registros_derivados,
+)
+from check_frentes import (  # noqa: E402
+    ESTADOS_SEM_CONSTITUICAO,
+    FRENTES_DIR,
+    ROOT,
+    Frente,
+    aceite_da_ficha,
+    cabecalho,
+    caminho_pendente,
+    citacao_da_lei,
+    motivo_valido,
+)
+from check_semantic_docs import _heading_slug  # noqa: E402
 
 TETO_PADRAO = 600
 BLOCO_FIXO = (
@@ -80,6 +99,62 @@ def secoes(texto: str) -> dict[str, str]:
     }
 
 
+CABECALHO_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+PERGUNTAS_DE = "Toda mudança responde, antes de qualquer outra pergunta:"
+PERGUNTAS_ATE = "As invariantes verificáveis"
+
+
+def _bloco_da_ancora(texto: str, ancora: str) -> str | None:
+    """Do cabeçalho que a âncora abre até o próximo de mesmo nível ou acima (as âncoras como `markdown_anchors`)."""
+    linhas, vistos, inicio, nivel = texto.splitlines(keepends=True), {}, None, 0
+    for i, linha in enumerate(linhas):
+        achado = CABECALHO_RE.match(linha)
+        if not achado:
+            continue
+        if inicio is not None and len(achado.group(1)) <= nivel:
+            return "".join(linhas[inicio:i])
+        base = _heading_slug(achado.group(2))
+        vistos[base] = vistos.get(base, 0) + 1
+        if inicio is None and (base if vistos[base] == 1 else f"{base}-{vistos[base] - 1}") == ancora:
+            inicio, nivel = i, len(achado.group(1))
+    return "".join(linhas[inicio:]) if inicio is not None else None
+
+
+def constituicao(citacoes: object, root: Path = ROOT) -> str:
+    """O corpo da seção `## Constituição` do brief: as duas perguntas da §0 e o texto exato do que a ficha cita."""
+    lei = (root / "docs/constitution.md").read_text(encoding="utf-8")
+    if lei.count(PERGUNTAS_DE) != 1 or lei.count(PERGUNTAS_ATE) != 1:
+        raise BriefError("docs/constitution.md perdeu os delimitadores das duas perguntas da §0")
+    perguntas = lei.split(PERGUNTAS_DE, 1)[1].split(PERGUNTAS_ATE, 1)[0]
+    if isinstance(citacoes, dict) and list(citacoes) == ["nenhuma"]:
+        if not motivo_valido(citacoes["nenhuma"]):
+            raise BriefError('o motivo de {"nenhuma": ...} tem de ser uma linha de até 200 caracteres, com ao menos uma letra')
+        return f"{perguntas}nenhuma: {citacoes['nenhuma']}\n"
+    if not isinstance(citacoes, list) or not citacoes:
+        raise BriefError('o campo "constituicao" da ficha não é lista de citações nem {"nenhuma": "<motivo>"}')
+    blocos = []
+    for item in citacoes:
+        alvo = citacao_da_lei(item)
+        arquivo = root / alvo[0] if alvo else None
+        bloco = _bloco_da_ancora(arquivo.read_text(encoding="utf-8"), alvo[1]) if arquivo and arquivo.is_file() else None
+        if bloco is None:
+            raise BriefError(f"a citação {item!r} da Constituição não abre nenhum cabeçalho")
+        blocos.append(bloco)
+    return perguntas + "".join(blocos)
+
+
+REPRESENTANTES = ("shopman/shop/x.py", "shopman/x/test_x.py", "packages/x/test_x.py")  # um por família de `registros_derivados`
+
+
+def registros_derivados_do_brief(pode_tocar: list[str], root: Path) -> list[str]:
+    """A seção `## Registros derivados`: os que o `pode_tocar` puxa pela função da T3 (fonte casada por item); vazia sem nenhum."""
+    citados = citados_no_manifesto(root, "origin/main")
+    # o próprio item, o teste citado que o curinga casa e um caminho representativo de cada família (todo curinga que o casa)
+    caminhos = [*pode_tocar, *sorted(c for c in citados if matches_scope(c, pode_tocar)), *REPRESENTANTES]
+    achados = registros_derivados(caminhos, pode_tocar, citados=citados)
+    return ["## Registros derivados\n" + "\n".join(f"- {d.registro} (portão {d.portao}, fonte {d.fonte})" for d in achados)] if achados else []
+
+
 def notas_da_tarefa(notas: str, n: int) -> str:
     """O bloco que começa em `### Tarefa <n>` e vai até o próximo `###` ou o fim."""
     achadas = list(re.finditer(r"^### (.*)$", notas, re.MULTILINE))
@@ -89,18 +164,93 @@ def notas_da_tarefa(notas: str, n: int) -> str:
     return ""
 
 
-def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
-    path = root / FRENTES_DIR / f"{frente_id}.md"
-    if not path.is_file():
-        raise BriefError(f"frente {frente_id} não existe em {FRENTES_DIR}/")
-    texto = path.read_text(encoding="utf-8")
+def ler_ficha(frente_id: str, root: Path, local: bool) -> str:
+    """O texto da ficha: do `origin/main` (`git show`), ou do checkout com `local`."""
+    caminho = f"{FRENTES_DIR}/{frente_id}.md"
+    if re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3}", frente_id) is None:
+        raise BriefError(f"frente {frente_id!r} fora do formato DEV-AAAA-NNN")
+    if local:
+        try:
+            return (root / caminho).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise BriefError(f"frente {frente_id} não existe em {FRENTES_DIR}/ do checkout") from exc
     try:
-        dado = cabecalho(texto)
-    except ValueError as exc:
-        raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
+        proc = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{caminho}"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BriefError(f"não consegui ler origin/main com o git ({exc})") from exc
+    if proc.returncode != 0:
+        raise BriefError(f"frente {frente_id} não existe em origin/main (--local lê o checkout, como rascunho)")
+    return proc.stdout
+
+
+def _tarefa(dado: dict, frente_id: str, n: int) -> dict:
     tarefa = next((t for t in dado.get("tarefas", []) if isinstance(t, dict) and t.get("n") == n), None)
     if tarefa is None:
         raise BriefError(f"a tarefa {n} não existe em {frente_id}")
+    return tarefa
+
+
+def _origem(root: Path) -> str:
+    """O `--repo` do `gh`: `OWNER/REPO` do remoto `origin` (a URL inteira se não for do GitHub)."""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BriefError(f"não consegui ler o remoto origin ({exc})") from exc
+    url = proc.stdout.strip()
+    if proc.returncode != 0 or not url:
+        raise BriefError("o checkout não tem o remoto origin")
+    achado = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return achado.group(1) if achado else url
+
+
+def _mergeada(frente: str, n: int, origem: str) -> bool:
+    busca = f'"Compromisso: {frente}" "Tarefa: {n}" in:body'
+    cmd = ["gh", "pr", "list", "--repo", origem, "--base", "main", "--state", "merged", "--search", busca, "--json", "body"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            raise BriefError(f"gh falhou ao buscar {frente} tarefa {n}: {proc.stderr.strip()[:200]}")
+        corpos = [pr["body"] or "" for pr in json.loads(proc.stdout or "[]")]
+        if not all(isinstance(c, str) for c in corpos):
+            raise ValueError("body que não é texto")
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise BriefError(f"não consegui consultar o gh para {frente} tarefa {n} ({exc})") from exc
+    exatas = (f"Compromisso: {frente}", f"Tarefa: {n}")
+    return any(all(linha in [x.rstrip() for x in corpo.splitlines()] for linha in exatas) for corpo in corpos)
+
+
+def conferir(dado: dict, frente_id: str, tarefa: dict, root: Path) -> None:
+    """Estado da ficha pelo papel da tarefa e dependências já mergeadas no `main`; BriefError se não."""
+    estado = dado.get("estado")
+    liberados = ("PRONTA", "ABERTA") if tarefa.get("papel") == "aceite" else ("ABERTA",)
+    if estado not in liberados:
+        raise BriefError(f"a tarefa {tarefa['n']} ({tarefa.get('papel')}) só sai com a ficha em {' ou '.join(liberados)}; {frente_id} está {estado}")
+    depende = tarefa.get("depende_de")
+    if depende is None:
+        return
+    if not isinstance(depende, list) or not depende:
+        raise BriefError("'depende_de' não é lista não vazia")
+    origem = _origem(root)
+    for item in depende:
+        if not (isinstance(item, dict) and isinstance(item.get("tarefa"), int) and isinstance(item.get("frente", frente_id), str)):
+            raise BriefError(f"'depende_de' tem o item {item!r} fora do formato")
+        frente, n = item.get("frente", frente_id), item["tarefa"]
+        if not _mergeada(frente, n, origem):
+            raise BriefError(f"{frente} tarefa {n} não está mergeada no main (PR com 'Compromisso: {frente}' e 'Tarefa: {n}')")
+
+
+def montar(frente_id: str, n: int, root: Path = ROOT, texto: str | None = None) -> str:
+    if texto is None:
+        path = root / FRENTES_DIR / f"{frente_id}.md"
+        if not path.is_file():
+            raise BriefError(f"frente {frente_id} não existe em {FRENTES_DIR}/")
+        texto = path.read_text(encoding="utf-8")
+    try:
+        dado = cabecalho(texto)
+    except ValueError as exc:
+        raise BriefError(f"{FRENTES_DIR}/{frente_id}.md: {exc}") from exc
+    tarefa = _tarefa(dado, frente_id, n)
+    path = root / FRENTES_DIR / f"{frente_id}.md"
     corpo = secoes(texto.split("\n---", 1)[1] if texto.startswith("---") else texto)
     jornada = next((v for k, v in corpo.items() if k.startswith("Jornada")), "")
     for nome, valor in (("## Jornada", jornada), ("## Pronto é", corpo.get("Pronto é", ""))):
@@ -112,12 +262,18 @@ def montar(frente_id: str, n: int, root: Path = ROOT) -> str:
     except ValueError as exc:
         raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
     frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (tarefa,), aceite)
+    # FECHADA e CANCELADA são isentas do campo (guarda de check_frentes): sem ele, o brief sai sem a seção.
+    sem_lei = dado.get("estado") in ESTADOS_SEM_CONSTITUICAO and "constituicao" not in dado
+    secao_lei = [] if sem_lei else [f"## Constituição\n{constituicao(dado.get('constituicao'), root)}"]
     partes = [
         f"# Brief: {frente_id}, tarefa {n} ({tarefa.get('papel', '?')}, {tarefa.get('modelo', '?')})",
         f"## Jornada\n{jornada}",
         f"## Pronto é\n{corpo['Pronto é']}",
+        *([f"## Contrato\n{corpo['Contrato']}"] if corpo.get("Contrato") else []),
+        *secao_lei,
         f"## Notas da tarefa {n}\n{notas}",
         "## Pode tocar (nada fora disto)\n" + "\n".join(f"- {p}" for p in tarefa["pode_tocar"]),
+        *registros_derivados_do_brief(tarefa["pode_tocar"], root),
         f"## Teto de linhas adicionadas\n{tarefa.get('teto_linhas', TETO_PADRAO)}",
         "## Aceite\n" + ("\n".join(f"- {p}" for p in aceite) or "(a frente não declara aceite)"),
         f"## Regras do executor\n{bloco_fixo(frente, tarefa, root)}",
@@ -131,12 +287,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--frente", required=True, help="DEV-AAAA-NNN")
     parser.add_argument("--tarefa", required=True, type=int, help="número da tarefa")
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--local", action="store_true", help="lê a ficha do checkout (rascunho), não do origin/main")
     args = parser.parse_args(argv)
     try:
-        print(montar(args.frente, args.tarefa, args.root), end="")
+        texto = ler_ficha(args.frente, args.root, args.local)
+        try:
+            dado = cabecalho(texto)
+        except ValueError as exc:
+            raise BriefError(f"{FRENTES_DIR}/{args.frente}.md: {exc}") from exc
+        conferir(dado, args.frente, _tarefa(dado, args.frente, args.tarefa), args.root)
+        saida = montar(args.frente, args.tarefa, args.root, texto)
     except BriefError as exc:
-        print(f"brief: {exc}", file=sys.stderr)
+        print(f"Brief: {exc}", file=sys.stderr)
         return 2
+    print(("RASCUNHO LOCAL, não despachar\n" if args.local else "") + saida, end="")
     return 0
 
 

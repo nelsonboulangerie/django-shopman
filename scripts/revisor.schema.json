@@ -7,6 +7,7 @@
     "pr": {"type": "integer"},
     "arvore": {"type": "string"},
     "revisor": {"type": "string"},
+    "modelo": {"type": "string"},
     "veredito": {"type": "string", "enum": ["APROVA", "REPROVA"]},
     "aceite_rodado": {
       "type": "object",
@@ -23,13 +24,15 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["arquivo", "linha", "gravidade", "certeza", "cenario"],
+        "required": ["arquivo", "linha", "gravidade", "certeza", "cenario", "classe", "teste"],
         "properties": {
           "arquivo": {"type": "string"},
           "linha": {"type": "integer"},
           "gravidade": {"type": "string", "enum": ["importante", "menor"]},
           "certeza": {"type": "string", "enum": ["CONFIRMADO", "SUSPEITA"]},
-          "cenario": {"type": "string"}
+          "cenario": {"type": "string"},
+          "classe": {"type": "string", "enum": ["defeito", "lacuna"]},
+          "teste": {"type": "string"}
         }
       }
     }

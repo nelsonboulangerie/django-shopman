@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +16,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 import revisor  # noqa: E402
+from check_frentes import cabecalho  # noqa: E402
 
 ARVORE = "a" * 40
 EXEMPLO = {  # o exemplo da §3.5
@@ -23,7 +26,7 @@ EXEMPLO = {  # o exemplo da §3.5
     "achados": [
         {"arquivo": "shopman/shop/services/coupons.py", "linha": 88, "gravidade": "importante",
          "certeza": "CONFIRMADO",
-         "cenario": "cupom vencido ontem às 23h59 em pedido criado 00h01 ainda aplica"}
+         "cenario": "cupom vencido ontem às 23h59 em pedido criado 00h01 ainda aplica", "classe": "defeito", "teste": ""}
     ],
 }
 
@@ -32,13 +35,14 @@ def test_aceita_o_exemplo_da_spec():
     assert revisor.validar(EXEMPLO, pr=3990, arvore=ARVORE) == []
 
 
-def test_reprova_se_e_so_se_ha_achado_importante_confirmado():
-    erros = revisor.validar({**EXEMPLO, "veredito": "APROVA"})
-    assert any("REPROVA" in e for e in erros)
-    suspeita = {**EXEMPLO["achados"][0], "certeza": "SUSPEITA"}
-    assert revisor.validar({**EXEMPLO, "veredito": "APROVA", "achados": [suspeita]}) == []
-    assert revisor.validar({**EXEMPLO, "achados": [suspeita]})  # REPROVA sem achado grave
-    assert revisor.validar({**EXEMPLO, "achados": []})
+def test_reprova_se_e_so_se_ha_defeito_importante_visto_pela_maquina():  # o veredito é da máquina, não do modelo
+    achado = {**EXEMPLO["achados"][0], "medido": "reproduz"}
+    assert revisor.com_medicao({**EXEMPLO, "veredito": "APROVA", "achados": [achado]}, None)["veredito"] == "REPROVA"
+    for visto in ({"medido": "nao_reproduz"}, {"medido": "nao_medido"}, {"classe": "lacuna"}, {"gravidade": "menor"}):
+        assert revisor.com_medicao({**EXEMPLO, "achados": [{**achado, **visto}]}, None)["veredito"] == "APROVA", visto
+    for classe, medido, veredito in (("defeito", "nao_reproduz", "APROVA"), ("lacuna", "nao_medido", "REPROVA")):  # rodada 7: na auditoria o defeito se mede igual
+        assert revisor.com_medicao({**EXEMPLO, "achados": [{**achado, "classe": classe, "medido": medido}]}, None, True)["veredito"] == veredito
+    assert revisor.validar({**EXEMPLO, "veredito": "APROVA"}) == []  # a regra antiga do `validar` não vale mais
 
 
 def test_aceita_quinze_achados_recusa_dezesseis_e_campo_fora_do_formato():
@@ -89,6 +93,27 @@ def sem_git() -> None:
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_a_ordem_diz_como_se_julga_o_pr_de_aceite():  # DEV-2026-187, refeito no DEV-2026-188
+    assert "**PR de aceite**" in revisor.ordem_do_revisor()  # a marca literal, sem normalizar
+    ordem = " ".join(revisor.ordem_do_revisor().split()).lower()
+    for trecho in (
+        "só reprova por defeito do próprio aceite que a máquina pode ver",
+        "passa contra o código atual",  # caso que não falha pelo motivo do contrato
+        "falha que não é `assertionerror`",
+        "coleta que quebra",
+        "redação livre",
+        "falta de classe, de par ou de borda",  # cobertura da tabela: menor, não reprova
+        "`menor`",
+        "não reprova",
+        "entrega ao executor da tarefa",  # o Chefe entrega a lacuna a quem escreve o caso
+        "entrega a outra tarefa",  # borda que a ficha já entrega a outra tarefa: não é achado
+        "não é achado",
+    ):
+        assert trecho in ordem, trecho
+    for velho in ("linha sem caso, é `importante`", "classe do contrato sem linha na tabela, ou linha sem caso"):
+        assert velho not in ordem, velho  # o 187 dava `importante` à falta de cobertura: não converge
 
 
 def test_a_copia_some_mesmo_quando_o_revisor_falha(tmp_path):
@@ -605,7 +630,8 @@ def test_o_pytest_do_pendente_roda_isolado_com_o_python_da_raiz(pytest_falso, mo
         monkeypatch.setenv(nome, "segredo")
     saidas[PEND] = (1, f"FAILED {PEND}::test_x")
     revisor.medir_pendentes(copia, [PEND], "base", rodar)
-    (controle, kw_c), (cmd, kw) = chamadas
+    (controle, kw_c), (cmd, kw), (_, kw_ci) = chamadas  # a segunda rodada do pendente é sob o ambiente da CI
+    assert set(kw_ci["env"]) - set(kw["env"]) == set(revisor.CI)
     assert controle[-3:] == ["--collect-only", "-q", "t/test_irmao.py"] and kw_c["env"] == kw["env"]
     assert cmd[:3] == [revisor.SANDBOX, "-f", str(copia.parent / "pendente.sb")] and kw["cwd"] == copia
     assert cmd[3:] == [str(revisor.checkouts()[0] / ".venv/bin/python"), "-m", "pytest", "-p", "no:cacheprovider", "-rfE", "-q", PEND]
@@ -654,9 +680,8 @@ def test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa_e_o_pythonpath_vem_do_mak
 def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeypatch):
     base, spec, vistas, arvore = rodada
     ordem = []
-    medido = ([{"arquivo": PEND, "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "passa"}],
-              f"{PEND}: saída 0", {PEND: "cru"})
-    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_: ordem.append("medir") or medido)
+    medido = ([revisor.achado_medido(PEND, "saida_0")], f"{PEND}: saída 0", {PEND: "cru"})
+    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_, fichas=None: ordem.append("medir") or medido)
     chamar = revisor.chamar_revisor
     monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1 and ordem == ["medir", "modelo"]
@@ -684,11 +709,14 @@ def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, 
             return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": "Compromisso: DEV-2026-171\n"})
         if args[-2:] == ("--jq", ".commit.tree.sha"):
             return ARVORE
+        if args[0] == "api" and "-X" not in args:
+            return "{}"  # os statuses: nenhum
         publicado.append(args)
         return ""
 
     monkeypatch.setattr(revisor, "no_repositorio", lambda *a: None)
-    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: ([{**EXEMPLO["achados"][0], "arquivo": PEND}], "medido", {}))
+    monkeypatch.setattr(revisor, "fichas_mudadas", lambda *a: {})
+    monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: ([revisor.achado_medido(PEND, "saida_0")], "medido", {}))
     assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 0
     assert PEND in publicado[0][-1] and "state=failure" in publicado[1]
     monkeypatch.setattr(revisor, "na_copia", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("controle")))
@@ -758,12 +786,14 @@ def test_o_veredito_interino_escrito_a_mao_se_publica_com_a_mesma_validacao(tmp_
             return json.dumps({"headRefOid": "h" * 40, "baseRefOid": "b" * 40, "body": ""})
         if args[-2:] == ("--jq", ".commit.tree.sha"):
             return ARVORE
+        if args[0] == "api" and "-X" not in args:
+            return "{}"  # os statuses: nenhum
         publicado.append(args)
         return ""
 
     args = type("A", (), {"pr": 7, "arquivo": arquivo})
     assert revisor.cmd_veredito(args, gh=gh, medir=False) == 0 and "interino-claude" in publicado[1][-1]
-    arquivo.write_text(json.dumps({**interino, "veredito": "REPROVA"}))  # REPROVA sem achado: recusado
+    arquivo.write_text(json.dumps({**interino, "veredito": "TALVEZ"}))  # fora do enum: recusado
     assert revisor.cmd_veredito(args, gh=gh, medir=False) == 1 and len(publicado) == 2
 
 
@@ -807,5 +837,289 @@ def test_o_modelo_fixado_chega_ao_comando_de_cada_cli(cenario, monkeypatch):
 
 def test_a_configuracao_e_a_ordem_com_os_modelos_medidos():
     config = revisor.configuracao()
-    assert set(config) == {"ordem", "modelos"} and config["ordem"] == ["deepseek", "codex", "opus"]
+    assert set(config) == {"ordem", "auditor", "modelos"} and config["ordem"] == ["deepseek", "codex", "opus"]
     assert set(config["modelos"]) == set(revisor.REVISORES)
+
+
+def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, monkeypatch):
+    """Achado do revisor (#4084): a ficha existe na cópia do PR mas não no `main` (ROOT): a ordem não pode
+    seguir sem a seção Constituição; o revisor fica indisponível (saída 2)."""
+    copia, vazio = tmp_path / "copia", tmp_path / "main"
+    (copia / "docs/frentes").mkdir(parents=True)
+    vazio.mkdir()
+    shutil.copytree(revisor.ROOT / "docs/coordination", copia / "docs/coordination")  # o ledger que a ficha exige
+    ficha = (revisor.ROOT / "docs/frentes/DEV-2026-172.md").read_text(encoding="utf-8")  # fechada: a cópia reabre
+    corpo = ficha.split("\n---\n", 1)[1]
+    (copia / "docs/frentes/DEV-2026-172.md").write_text(
+        f"---\n{json.dumps({**cabecalho(ficha), 'estado': 'ABERTA'}, ensure_ascii=False, indent=2)}\n---\n{corpo}",
+        encoding="utf-8")
+    monkeypatch.setattr(revisor, "ROOT", vazio)
+    with pytest.raises(revisor.Indisponivel):
+        revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
+
+
+def test_o_revisor_sobe_no_checkout_parcial_da_guarda_da_fila(tmp_path):
+    """O `checar` roda na CI só com os arquivos do `sparse-checkout` de queue-guard.yml: o `revisor.py` tem de
+    importar nesse recorte (sem `scripts/brief.py`, por exemplo)."""
+    workflow = (revisor.ROOT / ".github/workflows/queue-guard.yml").read_text(encoding="utf-8")
+    bloco = workflow.split("sparse-checkout: |\n", 1)[1]
+    caminhos = []
+    for linha in bloco.splitlines():
+        if not linha.startswith(" " * 12):
+            break
+        caminhos.append(linha.strip())
+    assert "scripts/revisor.py" in caminhos
+    for caminho in caminhos:
+        origem = revisor.ROOT / caminho
+        if origem.is_dir():
+            shutil.copytree(origem, tmp_path / caminho)
+        elif origem.exists():
+            (tmp_path / caminho).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(origem, tmp_path / caminho)
+    proc = subprocess.run([sys.executable, "scripts/revisor.py", "--help"], cwd=tmp_path, capture_output=True, text=True)
+    assert proc.returncode == 0 and "ModuleNotFoundError" not in proc.stderr, proc.stderr
+
+
+CHAMAR_REVISOR = revisor.chamar_revisor  # o de verdade: o fixture `rodada` o troca por um falso
+
+
+def test_o_modelo_gravado_e_o_que_o_dsh_recebeu_mesmo_que_a_configuracao_mude(rodada, monkeypatch):
+    """Achado da rodada do #4084: uma fonte só para o fato. A configuração devolve outro modelo a cada leitura;
+    o veredito grava o que foi ao `--patch` do `dsh`, não o de uma leitura anterior."""
+    base, spec, _, arvore = rodada
+    monkeypatch.setattr(revisor, "chamar_revisor", CHAMAR_REVISOR)
+    leituras = iter(f"modelo-{i}" for i in range(50))
+    monkeypatch.setattr(revisor, "configuracao", lambda: {
+        "ordem": ["deepseek", "codex", "opus"],
+        "modelos": {"deepseek": next(leituras), "codex": "c", "opus": "o"}})
+    verdict = json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": "deepseek", "veredito": "APROVA", "achados": []})
+    dsh = base / "dsh"
+    dsh.write_text(f"#!/bin/sh\nfor a in \"$@\"; do [ \"$p\" = --patch ] && cp \"$a\" '{base}/patch'; p=\"$a\"; done\n"
+                   f"cat > /dev/null\necho '{verdict}'\n")
+    dsh.chmod(0o755)
+    sandbox = base / "sandbox-exec"  # passa adiante, como o do `cenario`
+    sandbox.write_text("#!/bin/sh\nshift 2\nexec \"$@\"\n")
+    sandbox.chmod(0o755)
+    monkeypatch.setattr(revisor, "DSH", str(dsh))
+    monkeypatch.setattr(revisor, "SANDBOX", str(sandbox))
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-teste-" + "4" * 20)
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    enviado = re.search(r'model: "(.*)"', (base / "patch").read_text(encoding="utf-8")).group(1)
+    (arquivo,) = [a for a in (base / "padrao").glob("7-*.json") if not a.name.endswith(".meta.json")]
+    assert json.loads(arquivo.read_text(encoding="utf-8")).get("modelo") == enviado
+
+
+# ── DEV-2026-185 t4: bordas que a ficha entrega à tarefa (o resto está no aceite) ──
+
+FICHA_T4 = "docs/frentes/DEV-2099-001.md"
+
+
+def _commit_sobre(pai: str, arquivos: dict, tmp: Path) -> str:  # commit solto (sem ref); texto None apaga o arquivo
+    env = {**os.environ, "GIT_INDEX_FILE": str(tmp / f"i{len(list(tmp.iterdir()))}"), "GIT_AUTHOR_NAME": "t",
+           "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def g(*a, entrada=None):
+        return subprocess.run(["git", *a], cwd=revisor.ROOT, check=True, capture_output=True, text=True, env=env,
+                              input=entrada).stdout.strip()
+
+    g("read-tree", pai)
+    for caminho, texto in arquivos.items():
+        if texto is None:
+            g("update-index", "--force-remove", caminho)
+        else:
+            g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', entrada=texto)},{caminho}")
+    return g("commit-tree", g("write-tree"), "-p", pai, "-m", "fixture t4")
+
+
+def _gh_do_pr(head: str, base: str, files: list[str], statuses: list, posts: list | None = None):
+    def gh(*a):
+        a = [str(x) for x in a]
+        if a[:2] == ["pr", "view"]:
+            return json.dumps({"headRefOid": head, "baseRefOid": base, "title": "t", "body": "", "author": {"login": "pablo"},
+                               "createdAt": "2026-12-05T09:00:00Z", "files": [{"path": f} for f in files]})
+        if "--jq" in a:
+            return _git(revisor.ROOT, "rev-parse", f"{head}^{{tree}}")
+        if a[0] == "api" and "-X" not in a:
+            return json.dumps({"statuses": statuses})
+        if posts is not None:
+            posts.append(a)
+        return ""
+    return gh
+
+
+def _modelo_falso(monkeypatch, arvore: str, nomes: list, achados=()):
+    def falso(nome, copia, texto, medidas=None):
+        nomes.append(nome)
+        return json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": list(achados)})
+    monkeypatch.setattr(revisor, "chamar_revisor", falso)
+
+
+def _spec(tmp: Path) -> Path:
+    (spec := tmp / "spec.md").write_text("spec")
+    return spec
+
+
+def test_ficha_apagada_entra_em_auditoria_so_pelo_modelo_e_a_t4_a_recusa(tmp_path, monkeypatch):
+    sem_git()
+    base = _commit_sobre(_git(revisor.ROOT, "rev-parse", "HEAD"), {FICHA_T4: "---\n{}\n---\n"}, tmp_path)
+    head = _commit_sobre(base, {FICHA_T4: None}, tmp_path)
+    gh, nomes = _gh_do_pr(head, base, [FICHA_T4], []), []
+    monkeypatch.setattr(revisor, "gh", gh)
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    _modelo_falso(monkeypatch, _git(revisor.ROOT, "rev-parse", f"{head}^{{tree}}"), nomes)
+    assert revisor.cmd_rodar(_args(_spec(tmp_path), sem_publicar=True)) == 0
+    assert nomes[0] == "codex"  # o auditor, não a `ordem` de sempre; sem provas a rodar
+    assert revisor.t4(7, gh) is not None  # PR só de docs, mas ficha apagada: não é isento
+
+
+def test_resposta_com_teste_e_sem_classe_e_recusada_e_com_o_par_vale(rodada, monkeypatch):
+    _, spec, _, arvore = rodada
+    achado = {**EXEMPLO["achados"][0], "gravidade": "menor", "classe": "defeito", "teste": ""}
+    sem_classe = {k: v for k, v in achado.items() if k != "classe"} | {"teste": "echo x"}
+    for dado, codigo in ((achado, 0), (sem_classe, 3)):
+        monkeypatch.setattr(revisor, "chamar_revisor", lambda nome, c, t, m=None, d=dado: json.dumps(
+            {**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": nome, "veredito": "APROVA", "achados": [d]}))
+        assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == codigo
+
+
+def test_publicacao_unica_olha_so_a_arvore_exata_do_head(tmp_path, monkeypatch):
+    sem_git()
+    head, arvore = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+    anterior = {"context": "revisor", "state": "success", "description": "codex · árvore " + "b" * 40}  # outra árvore
+    posts: list = []
+    monkeypatch.setattr(revisor, "gh", _gh_do_pr(head, head, ["scripts/revisor.py"], [anterior], posts))
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    _modelo_falso(monkeypatch, arvore, [])
+    assert revisor.cmd_rodar(_args(_spec(tmp_path))) == 0
+    assert any("state=success" in p for post in posts for p in post)  # publicou
+    exata = {**anterior, "description": "codex · árvore " + arvore}
+    monkeypatch.setattr(revisor, "gh", _gh_do_pr(head, head, ["scripts/revisor.py"], [exata], posts))
+    assert revisor.cmd_rodar(_args(_spec(tmp_path))) == 3  # a árvore exata já tem veredito
+
+
+def test_pendente_promovido_nao_se_mede_nem_vira_achado_e_o_ausente_sem_final_vira(pytest_falso):
+    copia, chamadas, _, rodar = pytest_falso
+    (copia / PEND).unlink()
+    (copia / "t/test_x.py").write_text("")  # a tarefa anterior já entregou o final
+    assert revisor.medir_pendentes(copia, [PEND], "base", rodar)[0] == []
+    assert not any(PEND in c[0] for c in chamadas)
+    (copia / "t/test_x.py").unlink()
+    assert revisor.medir_pendentes(copia, [PEND], "base", rodar)[0][0]["arquivo"] == PEND
+
+
+def test_o_pendente_que_muda_de_resultado_sob_o_ambiente_da_ci_e_achado_importante(pytest_falso):
+    copia, _, _, _ = pytest_falso
+    falha = f"=== short test summary info ===\nFAILED {PEND}::test_x - assert False\n1 failed in 0.1s"
+
+    def rodar(cmd, **kw):  # como o aceite da t3 no #4100: só quebra com as variáveis da CI
+        ci = {"GITHUB_REF", "PR_BASE_SHA", "PR_BODY", "PR_TITLE", "PR_NUMBER"} <= set(kw["env"])
+        quebra = cmd[-1] == PEND
+        return subprocess.CompletedProcess(cmd, 1 if quebra and not ci else 0, falha if quebra and not ci else "", "")
+
+    achados, _, _ = revisor.medir_pendentes(copia, [PEND], "base", rodar)
+    assert achados and achados[0]["gravidade"] == "importante" and "CI" in achados[0]["cenario"]
+
+
+def test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar(tmp_path, monkeypatch):  # achado do revisor 4107: sem `teste`
+    sem_git()
+    head, arvore, posts = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}"), []
+    monkeypatch.setattr(revisor, "gh", _gh_do_pr(head, head, ["scripts/revisor.py"], [], posts))
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(revisor, "medir_pr", lambda *a, **k: ([revisor.achado_medido(PEND, "saida_0")], "x", {}))
+    _modelo_falso(monkeypatch, arvore, [])
+    assert revisor.cmd_rodar(_args(_spec(tmp_path))) == 1  # REPROVA publicado, não recusado pela validação
+    assert any("state=failure" in p for post in posts for p in post)
+    assert revisor.validar(json.loads(next((tmp_path / "saida").glob("*-opus.json")).read_text())) == []
+
+
+def test_em_bash_o_caminho_no_comentario_nao_cita_o_repositorio():  # achado do revisor 4107 (codex), rodada 2
+    raiz = revisor.ROOT
+    assert not revisor.cita_o_repositorio("false # scripts/revisor.py", raiz, [raiz])  # só comentário: nao_medido
+    assert not revisor.cita_o_repositorio("false\n# scripts/revisor.py\n", raiz, [raiz])
+    assert revisor.cita_o_repositorio("grep -q x scripts/revisor.py # nota", raiz, [raiz])  # argumento real conta
+    assert revisor.cita_o_repositorio("bash -c 'cat scripts/revisor.py'", raiz, [raiz])  # dentro de aspas também
+
+
+def test_t4_acha_o_aprova_da_mesma_arvore_em_commit_anterior_do_pr():  # rodada 3, achado 1: commit vazio depois do APROVA
+    a, b, arvore = "a" * 40, "b" * 40, "t" * 40
+    aprova = {"context": "revisor", "state": "success", "description": "codex · árvore " + arvore}
+
+    def gh(*args):
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"files": [{"path": "shopman/x.py"}], "author": {"login": "pablo"}, "createdAt": "2026-12-05T09:00:00Z",
+                               "headRefOid": b, "baseRefOid": a, "commits": [{"oid": a}, {"oid": b}]})
+        if args[-2:] == ("--jq", ".commit.tree.sha"):
+            return arvore
+        return json.dumps({"statuses": [aprova] if f"/{a}/" in args[1] else []})
+
+    assert revisor.t4(7, gh) is None
+    assert "já tem veredito" in revisor.publicado(b, arvore, gh, 7)  # a publicação única olha a mesma árvore em outro SHA
+    reprova = {**aprova, "state": "failure"}
+    aprova.update(reprova)  # só o failure da árvore: a T4 continua recusando
+    assert revisor.t4(7, gh) is not None
+
+
+@pytest.mark.parametrize("codigo", [2, 71, 126, 127, -9])
+def test_em_shell_so_a_saida_1_reproduz_e_qualquer_outra_nao_zero_e_ambiente(monkeypatch, tmp_path, codigo):  # rodada 5
+    monkeypatch.setattr(revisor, "ambiente_da_medicao", lambda copia: (Path("python"), tmp_path / "p.sb", {"PYTHONPATH": ""}))
+    achado = {**EXEMPLO["achados"][0], "teste": "grep -q x scripts/revisor.py"}
+    for saida, medido in ((1, "reproduz"), (0, "nao_reproduz")):
+        monkeypatch.setattr(revisor, "run", lambda *a, c=saida, **k: subprocess.CompletedProcess(a, c, "", ""))
+        assert revisor.medir_testes(revisor.ROOT, [achado])[0]["medido"] == medido
+    monkeypatch.setattr(revisor, "run", lambda *a, **k: subprocess.CompletedProcess(a, codigo, "", ""))
+    visto = revisor.medir_testes(revisor.ROOT, [achado])[0]
+    assert visto["medido"] == "nao_medido" and visto["rebaixado"] == "ambiente"
+    assert revisor.com_medicao({**EXEMPLO, "achados": [visto]}, None) is None  # saída 3, sem publicar
+
+
+def test_veredito_a_mao_na_auditoria_recusa_revisor_fora_da_cadeia_auditor(tmp_path):  # rodada 5
+    sem_git()
+    ficha = '---\n{"provas": []}\n---\n'
+    base = _commit_sobre(_git(revisor.ROOT, "rev-parse", "HEAD"), {FICHA_T4: ficha + "a"}, tmp_path)
+    head = _commit_sobre(base, {FICHA_T4: ficha + "b"}, tmp_path)
+    posts: list = []
+    gh = _gh_do_pr(head, base, [FICHA_T4], [], posts)
+    arvore = _git(revisor.ROOT, "rev-parse", f"{head}^{{tree}}")
+    arquivo = tmp_path / "v.json"
+    for quem, codigo in (("interino-claude", 3), ("codex", 0)):
+        arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "revisor": quem, "veredito": "APROVA", "achados": []}))
+        assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == codigo
+        assert bool(posts) is (codigo == 0)  # o recusado não publica nada
+
+
+def test_citacao_dentro_de_bash_c_tambem_ignora_o_comentario_do_shell_interno():  # rodada 3, achado 3
+    raiz = revisor.ROOT
+    cita = lambda t: revisor.cita_o_repositorio(t, raiz, [raiz])  # noqa: E731
+    assert not cita("bash -c 'false # scripts/revisor.py'")
+    assert not cita("sh -c \"bash -c 'false # scripts/revisor.py'\"")
+    assert cita("bash -c 'grep -q x scripts/revisor.py # nota'")
+
+
+def test_auditoria_com_os_dois_auditores_fora_sai_3_sem_medir_mesmo_sem_sandbox(tmp_path, monkeypatch):  # preflight Linux, run 47537968096
+    sem_git()
+    ficha = lambda t: '---\n{"provas": [{"afirma": "x", "comando": "true", "saida": 0}]}\n---\n' + t  # noqa: E731
+    base = _commit_sobre(_git(revisor.ROOT, "rev-parse", "HEAD"), {FICHA_T4: ficha("a")}, tmp_path)
+    head = _commit_sobre(base, {FICHA_T4: ficha("b")}, tmp_path)
+    monkeypatch.setattr(revisor, "gh", _gh_do_pr(head, base, [FICHA_T4], []))
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(revisor, "SANDBOX", str(tmp_path / "sem-sandbox-exec"))  # como no ubuntu-latest
+
+    def fora(nome, *a, **k):
+        raise revisor.Indisponivel(f"{nome} fora do ar")
+
+    monkeypatch.setattr(revisor, "chamar_revisor", fora)
+    assert revisor.cmd_rodar(_args(_spec(tmp_path), sem_publicar=True)) == 3  # sem auditor não se mede nada
+
+
+def test_provar_leva_o_arquivo_novo_nao_rastreado_e_nao_toca_o_indice_real(tmp_path, monkeypatch):  # rodada 8, #4113
+    (tmp_path / "docs/frentes").mkdir(parents=True)
+    (tmp_path / "docs/frentes/DEV-2099-002.md").write_text('---\n{"provas": []}\n---\n'), (tmp_path / ".gitignore").write_text("ignorado.txt\n")
+    for cmd in (("init", "-q"), ("add", "-A"), ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")):
+        _git(tmp_path, *cmd)
+    (tmp_path / "novo.txt").write_text("só no checkout"), (tmp_path / "ignorado.txt").write_text("não vai")
+    vista = {}
+    monkeypatch.setattr(revisor, "ROOT", tmp_path)
+    monkeypatch.setattr(revisor, "confere_provas", lambda copia, *a: vista.update(novo=(copia / "novo.txt").exists(), ignorado=(copia / "ignorado.txt").exists()) or [])
+    assert revisor.cmd_provar(_args(None, frente="DEV-2099-002")) == 0
+    assert vista == {"novo": True, "ignorado": False} and "?? novo.txt" in _git(tmp_path, "status", "--porcelain")
+

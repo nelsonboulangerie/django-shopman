@@ -39,10 +39,11 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -560,6 +561,9 @@ def check_pr_body(
     number: int | None = None,
     erros_frentes: list[str] | None = None,
     verificar_origem: Callable[[int], str | None] | None = None,
+    status: dict[str, str] | None = None,
+    citados: frozenset[str] = frozenset(),
+    existe_no_main: Callable[[str], bool] | None = None,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -585,10 +589,13 @@ def check_pr_body(
     if value.lower() != "nenhum":
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
+        if existe_no_main:  # o checkout pode estar atrás do main: o arquivo do ledger lá também vale
+            known |= {ref for ref in refs if ref not in known and existe_no_main(ref)}
         errors += _check_refs(refs, issues, known, known_issues, "Compromisso")
     errors += check_origem(body, title=title, number=number, created=created, author=author,
                            frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
-    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega)
+    errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega,
+                        status=status, citados=citados)
     return errors
 
 
@@ -691,7 +698,9 @@ def isencao(files: list[str] | None, author: str = "", created: dt.date | None =
 def check_task(body: str, refs: list[str], *, created: dt.date | None,
                files: list[str] | None, frentes: list[Frente] | None,
                added: dict[str, int | None] | None = None,
-               entrega: dict[str, Entrega] | None = None) -> list[str]:
+               entrega: dict[str, Entrega] | None = None,
+               status: dict[str, str] | None = None,
+               citados: frozenset[str] = frozenset()) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
     T5: e, se é execução, o aceite fica como está ou é renomeado do pendente (`check_aceite`).
@@ -723,7 +732,8 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     entregues = frozenset(
         p for f in aceites_da_tarefa(frente, number) for p in (caminho_pendente(f), f)
         if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
-    return check_scope(frente.id, tarefa, files, added, entregues) + [
+    derivados = frozenset(d.registro for d in registros_derivados(files, tarefa["pode_tocar"], status, citados))
+    return check_scope(frente.id, tarefa, files, added, entregues, derivados) + [
         erro for fr in cited for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
 
 
@@ -780,13 +790,16 @@ def is_generated(path: str) -> bool:
 
 
 def check_scope(frente_id: str, tarefa: dict, files: list[str],
-                added: dict[str, int | None] | None, entregues: frozenset[str] = frozenset()) -> list[str]:
+                added: dict[str, int | None] | None, entregues: frozenset[str] = frozenset(),
+                derivados: frozenset[str] = frozenset()) -> list[str]:
     """T3: cada arquivo do PR casa um padrão do `pode_tocar`; linhas adicionadas até o teto. Os
     `entregues` (o par `R100 <pendente> <final>` de um aceite, T5) contam como dentro do escopo
-    e não somam linhas: um renomeio puro não acrescenta nenhuma."""
+    e não somam linhas: um renomeio puro não acrescenta nenhuma. Os `derivados` (registros que a fonte
+    do diff puxa, `registros_derivados`) entram no escopo, e as linhas deles contam no teto."""
     errors = [
         f"T3: {path} fora do pode_tocar da tarefa {tarefa['n']} de {frente_id}"
-        for path in files if path not in entregues and not matches_scope(path, tarefa["pode_tocar"])
+        for path in files
+        if path not in entregues and path not in derivados and not matches_scope(path, tarefa["pode_tocar"])
     ]
     if added is not None:
         teto = tarefa.get("teto_linhas", TETO_LINHAS_PADRAO)
@@ -797,6 +810,62 @@ def check_scope(frente_id: str, tarefa: dict, files: list[str],
                 "(sem lockfile, binário nem contrato gerado); a frente está grande, o Chefe a parte"
             )
     return errors
+
+
+# DEV-2026-185 t3: registros que um portão confere e que mudam quando a FONTE dele muda. Um registro
+# derivado está no escopo da T3 só quando a fonte está no diff E dentro do `pode_tocar`.
+UNITS_MANIFESTO = "docs/architecture/orchestrator-units.json"
+REGISTROS_ORQUESTRADOR = (UNITS_MANIFESTO, "docs/architecture/orchestrator-inventory.json",
+                          "docs/architecture/orchestrator-unit.schema.json",
+                          "docs/architecture/orchestrator-instance-debt.json")
+REGISTROS_CUSTO = ("scripts/test-shard-weights.json", "scripts/test-cost-baseline.json")
+
+
+class Derivado(NamedTuple):
+    registro: str
+    portao: str
+    fonte: str  # o item do `pode_tocar` que casa o caminho de origem
+
+
+def registros_derivados(caminhos: Iterable[str], pode_tocar: list[str], status: dict[str, str] | None = None,
+                        citados: frozenset[str] = frozenset()) -> list[Derivado]:
+    """Os registros derivados que `caminhos` puxa, cada um com o portão e a fonte (item do `pode_tocar`).
+
+    `orchestrator-governance`: os quatro registros do orquestrador quando o caminho é `.py` de
+    `shopman/shop/` fora de `tests/` e `migrations/`, ou teste citado em `orchestrator-units.json`
+    (`citados`, lido da base) apagado ou renomeado. `test-cost`: os dois de custo quando `test_*.py`
+    sob `shopman/` ou `packages/` é adicionado ou apagado (renomear é as duas coisas).
+    `status` é o de `git diff --name-status --no-renames` (`A`/`M`/`D`); sem ele (o brief, que
+    aplica isto aos itens do `pode_tocar`) o caminho vale para qualquer gesto. Só vale o caminho
+    que casa algum item do `pode_tocar`. Fonte única do escopo da T3 e do brief da T4."""
+    achados: dict[str, Derivado] = {}
+    for caminho in caminhos:
+        item = next((p for p in pode_tocar if p == caminho or matches_scope(caminho, [p])), None)
+        if item is None:
+            continue
+        gesto = None if status is None else status.get(caminho, "M")
+        partes, nome = caminho.split("/"), caminho.rsplit("/", 1)[-1]
+        cria_ou_apaga = gesto in (None, "A", "D")
+        orquestrador = (caminho.startswith("shopman/shop/") and nome.endswith(".py")
+                        and not {"tests", "migrations"} & set(partes[:-1])
+                        or caminho in citados and gesto in (None, "D"))
+        custo = (nome.startswith("test_") and nome.endswith(".py") and caminho.startswith(("shopman/", "packages/"))
+                 and cria_ou_apaga)
+        for achou, portao, registros in ((orquestrador, "orchestrator-governance", REGISTROS_ORQUESTRADOR),
+                                         (custo, "test-cost", REGISTROS_CUSTO)):
+            for registro in registros if achou else ():
+                achados.setdefault(registro, Derivado(registro, portao, item))
+    return list(achados.values())
+
+
+def citados_no_manifesto(root: Path, ref: str, run=subprocess.run) -> frozenset[str]:
+    """Os testes que `orchestrator-units.json` cita em `ref` (vazio se o arquivo não existe lá)."""
+    show = run(["git", "show", f"{ref}:{UNITS_MANIFESTO}"], cwd=root, capture_output=True, text=True)
+    try:
+        units = json.loads(show.stdout)["units"] if show.returncode == 0 else []
+    except (ValueError, KeyError, TypeError):
+        units = []
+    return frozenset(t.split("::")[0] for u in units for t in u.get("tests", []))
 
 
 def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
@@ -885,12 +954,30 @@ def pr_added(root: Path, base: str, run=subprocess.run) -> dict[str, int | None]
     return added
 
 
+def _esquerda(root: Path, base: str, run=subprocess.run) -> str:
+    """O lado da base da comparação de `pr_files`."""
+    alvo = _comparar_com(root, base, run)
+    return alvo[0] if len(alvo) == 2 else run(
+        ["git", "merge-base", base, "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def pr_status(root: Path, base: str, run=subprocess.run) -> dict[str, str]:
+    """Gesto por arquivo (`A`, `M`, `D`; renomear é `D` e `A`), da mesma comparação de `pr_files`."""
+    out = run(["git", "diff", "--name-status", "--no-renames", *_comparar_com(root, base, run)], cwd=root,
+              check=True, capture_output=True, text=True).stdout
+    return {path: line[0] for line in out.splitlines() if line for path in [line.split("\t", 1)[1]]}
+
+
+def ledger_no_origin_main(root: Path, ref: str, run=subprocess.run) -> bool:
+    """O arquivo do ledger de `ref` existe em `origin/main` (`git cat-file -e`)."""
+    return run(["git", "cat-file", "-e", f"origin/main:{LEDGER_DIR}/{ref}.json"], cwd=root,
+               capture_output=True).returncode == 0
+
+
 def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run) -> dict[str, Entrega]:
     """Por aceite final: os blobs do par (pendente, final) na base e no HEAD (`git rev-parse`).
     A base é a de `pr_files` e `pr_added` (`_comparar_com`). Chame depois de `pr_files`."""
-    alvo = _comparar_com(root, base, run)
-    esquerda = alvo[0] if len(alvo) == 2 else run(
-        ["git", "merge-base", base, "HEAD"], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+    esquerda = _esquerda(root, base, run)
 
     def blob(commit: str, caminho: str) -> str | None:
         saida = run(["git", "rev-parse", f"{commit}:{caminho}"], cwd=root, capture_output=True, text=True)
@@ -1383,11 +1470,15 @@ def main(argv: list[str] | None = None) -> int:
         frentes: list[Frente] | None = None
         added: dict[str, int | None] | None = None
         entrega: dict[str, Entrega] | None = None
+        status: dict[str, str] | None = None
+        citados: frozenset[str] = frozenset()
         frentes, erros_frentes = carregar_frentes(root)  # a T6 lê o reparo; sempre que há corpo
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
                 added = pr_added(root, args.pr_base)
+                status = pr_status(root, args.pr_base)
+                citados = citados_no_manifesto(root, _esquerda(root, args.pr_base))
             except (OSError, subprocess.CalledProcessError) as exc:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
@@ -1409,6 +1500,9 @@ def main(argv: list[str] | None = None) -> int:
             erros_frentes=erros_frentes,
             added=added,
             entrega=entrega,
+            status=status,
+            citados=citados,
+            existe_no_main=partial(ledger_no_origin_main, root),
             title=title,
             number=number,
             verificar_origem=origem_mergeada if args.with_issues else None,

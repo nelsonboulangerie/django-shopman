@@ -843,13 +843,6 @@ def _available_display(available: int, target: date | None, *, requested: Decima
     return f"{available} {'disponível' if available == 1 else 'disponíveis'} hoje"
 
 
-def _one_of(parts: list[str]) -> str:
-    """ "A", "A ou B", "A, B ou C"."""
-    if len(parts) <= 1:
-        return "".join(parts)
-    return f"{', '.join(parts[:-1])} ou {parts[-1]}"
-
-
 def _all_of(parts: list[str]) -> str:
     """ "A", "A e B", "A, B e C"."""
     if len(parts) <= 1:

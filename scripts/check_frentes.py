@@ -43,6 +43,10 @@ TETO_CLAUDE_MD = 235  # linhas do CLAUDE.md quando a T8 nasceu (03/12/2026); só
 # Arquivo encerrado em 03/12/2026: o registro vivo passou a ser a frente e o ledger. A
 # contagem de arquivos (fora o README.md do topo) fica congelada; apagar pode, somar não.
 ARQUIVO_ENCERRADO = {Path("docs/coordination/ROUNDS"): 160, Path("docs/coordination/ORDERS"): 5}
+# A lei que a ficha pode citar no campo `"constituicao"` (DEV-2026-172): nome na citação -> arquivo.
+DOCUMENTOS_DA_LEI = {"constitution.md": Path("docs/constitution.md"),
+                     "principios-omotenashi-kaizen.md": Path("docs/reference/principios-omotenashi-kaizen.md")}
+ESTADOS_SEM_CONSTITUICAO = ("FECHADA", "CANCELADA")
 ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -251,11 +255,187 @@ def checar_entrega(frentes: list[Frente], root: Path = ROOT) -> list[str]:
     return erros
 
 
+def citacao_da_lei(item: object) -> tuple[Path, str] | None:
+    """`constitution.md#<âncora>` (ou a dos princípios) vira (arquivo, âncora); outra coisa, ``None``."""
+    nome, cerquilha, ancora = item.partition("#") if isinstance(item, str) else ("", "", "")
+    return (DOCUMENTOS_DA_LEI[nome], ancora) if nome in DOCUMENTOS_DA_LEI and cerquilha and ancora else None
+
+
+def motivo_valido(motivo: object) -> bool:
+    """O motivo de `{"nenhuma": ...}`: uma linha só, de 1 a 200 caracteres (sem as pontas), com ao menos uma letra."""
+    return (isinstance(motivo, str) and motivo.splitlines() == [motivo] and 1 <= len(motivo.strip()) <= 200
+            and re.search(r"[^\W\d_]", motivo) is not None)
+
+
+def _erros_constituicao(campo: object, root: Path) -> list[str]:
+    """O que falta no campo tipado `"constituicao"`: `{"nenhuma": "<motivo>"}` ou lista de citações."""
+    if isinstance(campo, dict):
+        motivo = campo.get("nenhuma")
+        if list(campo) == ["nenhuma"] and motivo_valido(motivo):
+            return []
+        return ['o campo "constituicao" em objeto é só {"nenhuma": "<motivo de uma linha, até 200 caracteres, com ao menos uma letra>"}']
+    if not isinstance(campo, list) or not campo:
+        return ['falta o campo "constituicao": lista de citações da lei ou {"nenhuma": "<motivo>"}']
+    from check_semantic_docs import markdown_anchors  # no topo, o import seria cedo demais para o `sys.path`
+
+    erros: list[str] = []
+    for i, item in enumerate(campo):
+        alvo = citacao_da_lei(item)
+        if alvo is None:
+            erros.append(f"a citação {item!r} não é constitution.md#<âncora> nem principios-omotenashi-kaizen.md#<âncora>")
+        elif not (root / alvo[0]).is_file() or alvo[1] not in markdown_anchors(root / alvo[0]):
+            erros.append(f"a citação {item} aponta âncora que não existe em {alvo[0]}")
+        elif item in campo[:i]:
+            erros.append(f"a citação {item} está repetida")
+    return erros
+
+
+def checar_constituicao(root: Path = ROOT) -> list[str]:
+    """DEV-2026-172: toda ficha que não está FECHADA nem CANCELADA cita a lei em campo tipado, nunca na prosa."""
+    pasta = root / FRENTES_DIR
+    erros: list[str] = []
+    for path in sorted(pasta.glob("DEV-*.md")) if pasta.is_dir() else []:
+        try:
+            dado = cabecalho(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # a ficha ilegível já reprova em `carregar_frentes`
+        if dado.get("estado") not in ESTADOS_SEM_CONSTITUICAO:
+            erros += [f"Constituição: {FRENTES_DIR}/{path.name}: {e}" for e in _erros_constituicao(dado.get("constituicao"), root)]
+    return erros
+
+
+def corpo_da_ficha(texto: str) -> str:
+    """O texto depois do cabeçalho (depois da segunda linha `---`); o texto inteiro se ele não fecha."""
+    linhas = texto.splitlines()
+    fim = next((i for i in range(1, len(linhas)) if linhas[i].strip() == "---"), None) if linhas[:1] == ["---"] else None
+    return "\n".join(linhas[fim + 1:] if fim is not None else linhas)
+
+
+def _inteiro(valor: object, minimo: int, maximo: int | None = None) -> bool:
+    return isinstance(valor, int) and not isinstance(valor, bool) and minimo <= valor and (maximo is None or valor <= maximo)
+
+
+def _erros_provas(provas: object) -> list[str]:
+    """`"provas"`: lista não vazia de `{afirma, comando, saida}`; o `comando` (sem as pontas) não se repete."""
+    if not isinstance(provas, list) or not provas:
+        return ['"provas" é uma lista não vazia de {afirma, comando, saida}; sem provas se diz omitindo o campo']
+    erros: list[str] = []
+    comandos: set[str] = set()
+    for i, prova in enumerate(provas, 1):
+        if not isinstance(prova, dict) or set(prova) != {"afirma", "comando", "saida"}:
+            erros.append(f'a prova {i} tem de ser exatamente {{"afirma", "comando", "saida"}}')
+            continue
+        comando = prova["comando"]
+        if not motivo_valido(prova["afirma"]):
+            erros.append(f"a prova {i} tem 'afirma' fora da regra: uma linha, de 1 a 200 caracteres, com ao menos uma letra")
+        if not (isinstance(comando, str) and comando.splitlines() == [comando] and comando.strip()):
+            erros.append(f"a prova {i} tem 'comando' que não é uma linha não vazia")
+        elif comando.strip() in comandos:
+            erros.append(f"a prova {i} repete o 'comando' de outra prova")
+        else:
+            comandos.add(comando.strip())
+        if not _inteiro(prova["saida"], 0, 255):
+            erros.append(f"a prova {i} tem 'saida' que não é inteiro de 0 a 255")
+    return erros
+
+
+def _dependencias(tarefa: object, ident: str) -> tuple[list[tuple[str, int]], list[str]]:
+    """As arestas válidas `(frente, tarefa)` do `depende_de` da tarefa e o que está fora do formato."""
+    if not isinstance(tarefa, dict) or "depende_de" not in tarefa:
+        return [], []
+    lista = tarefa["depende_de"]
+    if not isinstance(lista, list) or not lista:
+        return [], ['"depende_de" é uma lista não vazia de {"tarefa": n} ou {"frente": "DEV-AAAA-NNN", "tarefa": n}']
+    arestas: list[tuple[str, int]] = []
+    erros: list[str] = []
+    for item in lista:
+        formato = isinstance(item, dict) and set(item) in ({"tarefa"}, {"frente", "tarefa"}) and _inteiro(item["tarefa"], 1)
+        if formato and "frente" in item:
+            formato = isinstance(item["frente"], str) and re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3}", item["frente"]) is not None
+        if formato:
+            arestas.append((item.get("frente", ident), item["tarefa"]))
+        else:
+            erros.append(f"o item {item!r} de 'depende_de' não é uma tarefa nem uma frente com tarefa")
+    return arestas, erros
+
+
+def _ciclos(grafo: dict[tuple[str, int], list[tuple[str, int]]]) -> list[list[tuple[str, int]]]:
+    """Um ciclo por volta achada, por busca em profundidade."""
+    achados: list[list[tuple[str, int]]] = []
+    estado: dict[tuple[str, int], int] = {}  # 1 na pilha, 2 pronto
+
+    def visitar(no: tuple[str, int], pilha: list[tuple[str, int]]) -> None:
+        estado[no] = 1
+        for vizinho in grafo.get(no, []):
+            if estado.get(vizinho) == 1:
+                achados.append(pilha[pilha.index(vizinho):])
+            elif vizinho not in estado:
+                visitar(vizinho, [*pilha, vizinho])
+        estado[no] = 2
+
+    for no in sorted(grafo):
+        if no not in estado:
+            visitar(no, [no])
+    return achados
+
+
+def _tem_contrato(texto: str) -> bool:
+    corpo = re.sub(r"^```.*?^```[^\n]*$|<!--.*?-->", "", corpo_da_ficha(texto), flags=re.MULTILINE | re.DOTALL)
+    for achada in re.finditer(r"^## Contrato[ \t]*$", corpo, re.MULTILINE):
+        proxima = SECAO_RE.search(corpo, achada.end())
+        if corpo[achada.end(): proxima.start() if proxima else len(corpo)].strip():
+            return True
+    return False
+
+
+def checar_ficha(root: Path = ROOT) -> list[str]:
+    """DEV-2026-185 t2: `provas`, `depende_de` e a seção `## Contrato`; todo erro leva o prefixo da ficha."""
+    pasta = root / FRENTES_DIR
+    fichas: dict[str, tuple[dict, str]] = {}
+    for path in sorted(pasta.glob("DEV-*.md")) if pasta.is_dir() else []:
+        try:
+            texto = path.read_text(encoding="utf-8")
+            fichas[path.stem] = (cabecalho(texto), texto)
+        except (OSError, ValueError):
+            continue  # a ficha ilegível já reprova em `carregar_frentes`
+    erros: list[str] = []
+    grafo: dict[tuple[str, int], list[tuple[str, int]]] = {}
+
+    def numeros(ident: str) -> set[int]:
+        tarefas = fichas[ident][0].get("tarefas")
+        return {t["n"] for t in tarefas if isinstance(t, dict) and _inteiro(t.get("n"), 1)} if isinstance(tarefas, list) else set()
+
+    for ident, (dado, texto) in fichas.items():
+        def erro(msg: str, ident: str = ident) -> None:
+            erros.append(f"Ficha: {FRENTES_DIR}/{ident}.md: {msg}")
+
+        for msg in _erros_provas(dado["provas"]) if "provas" in dado else []:
+            erro(msg)
+        if dado.get("tipo") in ("frente", "reparo") and dado.get("estado") in ("PRONTA", "ABERTA") and not _tem_contrato(texto):
+            erro("falta a seção '## Contrato' com ao menos uma linha de conteúdo")
+        for tarefa in dado["tarefas"] if isinstance(dado.get("tarefas"), list) else []:
+            arestas, formato = _dependencias(tarefa, ident)
+            for msg in formato:
+                erro(msg)
+            n = tarefa.get("n") if isinstance(tarefa, dict) else None
+            for frente, alvo in arestas:
+                if (frente, alvo) == (ident, n):
+                    erro(f"a tarefa {n} depende de si mesma")
+                elif frente not in fichas:
+                    erro(f"a tarefa {n} depende da frente {frente}, que não tem arquivo em {FRENTES_DIR}/")
+                elif alvo not in numeros(frente):
+                    erro(f"a tarefa {n} depende da tarefa {alvo} de {frente}, que não existe")
+                elif _inteiro(n, 1):
+                    grafo.setdefault((ident, n), []).append((frente, alvo))
+    return erros + [f"Ficha: {FRENTES_DIR}/{ciclo[0][0]}.md: ciclo de 'depende_de': "
+                    + " -> ".join(f"{f} t{n}" for f, n in [*ciclo, ciclo[0]]) for ciclo in _ciclos(grafo)]
+
+
 def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
     if so_estado:
         return checar_chefe(root)
     frentes, erros = carregar_frentes(root)
-    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
+    return erros + checar_sobreposicao(frentes, arquivos_versionados(root)) + checar_entrega(frentes, root) + checar_constituicao(root) + checar_ficha(root) + checar_chefe(root) + checar_claude_md(root) + checar_arquivo_encerrado(root)
 
 
 def prs_abertos(run=subprocess.run) -> list[str]:
