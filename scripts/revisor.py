@@ -747,6 +747,25 @@ def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None,
     return com_medicao({**dado, "achados": achados}, medicao, auditoria)
 
 
+TETO_LACUNA_AUDITORIA = 2  # §3.7: a lacuna importante reprova nas duas primeiras rodadas do PR; depois fica só no veredito publicado
+
+
+def rodadas_publicadas(pr: int, gh=gh) -> int:
+    """Árvores distintas do PR com status `revisor` success ou failure (a rodada; comentário não conta, qualquer um o escreve)."""
+    commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits")).get("commits", [])]
+    arvores: set[str] = set()
+    for oid in commits:
+        for st in json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{oid}/status")).get("statuses", []):
+            if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure"):
+                arvores.update(re.findall(r"\b[0-9a-f]{40}\b", st.get("description") or ""))
+    return len(arvores)
+
+
+def lacunas_rebaixadas(dado: dict, rebaixada: bool) -> list[dict]:
+    """As lacunas importantes que o teto de rodadas deixou de fazer reprovar (K2: viram issue, não somem)."""
+    return [a for a in dado["achados"] if rebaixada and a["gravidade"] == "importante" and a.get("classe") == "lacuna"]
+
+
 def cmd_rodar(args) -> int:
     cego, saida = getattr(args, "cego", False), getattr(args, "saida", None)
     if cego and not saida:
@@ -801,10 +820,12 @@ def cmd_rodar(args) -> int:
         raise Indisponivel("nenhum revisor na ordem") if cego else TodosFora(", ".join(caidos))
 
     pasta = Path(saida) if saida else SAIDA
+    rebaixada = False
     try:
         dado = na_copia(ROOT, head, tudo)
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
-            dado = decidir(dado, head, medidas.get("medicao"), bool(fichas))
+            rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
     except TodosFora:
         if fichas:
             print(f"✗ auditor fora ({', '.join(caidos)}): nada publicado, rode de novo (a auditoria nunca cai para Claude)", file=sys.stderr)
@@ -842,7 +863,7 @@ def cmd_rodar(args) -> int:
     if medicao:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False)):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, rebaixada=rebaixada)):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -892,7 +913,7 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
     return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
-def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
+def cmd_veredito(args, gh=gh, medir: bool = True, rebaixada: bool = False) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -916,7 +937,8 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
             medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"], fichas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
-            dado = decidir(dado, head, medicao, bool(fichas))
+            rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            dado = decidir(dado, head, medicao, bool(fichas) and not rebaixada)
         except Indisponivel as exc:
             print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
             return 2
@@ -924,8 +946,21 @@ def cmd_veredito(args, gh=gh, medir: bool = True) -> int:
             print("✗ o `teste` de um achado não pôde ser medido (ambiente ou estouro): nada publicado, rode de novo", file=sys.stderr)
             return 3
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
+    aviso = ""
+    if lacunas := lacunas_rebaixadas(dado, rebaixada):  # antes de publicar: sem a issue, nada sai (saída 3)
+        titulo = f"Lacunas da auditoria do PR #{args.pr}, árvore {arvore[:12]}"
+        try:  # uma issue por árvore: repetir a publicação reusa a aberta de mesmo título
+            abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
+                                    "--json", "number,title,url") or "[]")
+            url = next((i["url"] for i in abertas if i["title"] == titulo), None) or gh(
+                "issue", "create", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--title", titulo,
+                "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
+        except subprocess.CalledProcessError as exc:
+            print(f"✗ a issue das lacunas não abriu ({exc}): nada publicado, rode de novo", file=sys.stderr)
+            return 3
+        aviso = f"Lacunas importantes que o teto de rodadas não deixou reprovar: {url}\n"
     corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
-             f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
+             f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n{aviso}\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
     gh("pr", "comment", str(args.pr), "-R", REPO_SLUG, "--body", corpo)
     estado = "success" if dado["veredito"] == "APROVA" else "failure"
     gh("api", "-X", "POST", f"repos/{REPO_SLUG}/statuses/{head}", "-f", f"state={estado}",
