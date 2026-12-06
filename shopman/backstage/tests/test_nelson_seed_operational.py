@@ -747,6 +747,60 @@ def test_nelson_seed_provisions_operators_with_pins(monkeypatch):
 
 
 @pytest.mark.django_db
+def test_nelson_seed_finishes_when_the_day_turns_mid_run(monkeypatch):
+    """O seed que cruza a meia-noite termina: lotes e conferência da compra web usam o dia
+    que o seed abriu, e a conferência segue barrando o produto sem estoque no dia aberto."""
+    monkeypatch.setenv("ADMIN_PASSWORD", "strong-seed-admin-password")
+    real_now = timezone.now
+    one_day = timedelta(days=1)
+    opened = []
+    original_stock = Command._seed_stock
+    original_check = Command._assert_storefront_products_orderable
+
+    def stock_when_day_turns(self, *args, **kwargs):
+        def clock():
+            if not opened:
+                opened.append(real_now())
+                return opened[0]
+            return opened[0] + one_day
+
+        monkeypatch.setattr("django.utils.timezone.now", clock)
+        try:
+            return original_stock(self, *args, **kwargs)
+        finally:
+            monkeypatch.setattr("django.utils.timezone.now", real_now)
+
+    def check_next_day(self, *args, **kwargs):
+        monkeypatch.setattr("django.utils.timezone.now", lambda: real_now() + one_day)
+        try:
+            return original_check(self, *args, **kwargs)
+        finally:
+            monkeypatch.setattr("django.utils.timezone.now", real_now)
+
+    monkeypatch.setattr(Command, "_seed_stock", stock_when_day_turns)
+    monkeypatch.setattr(Command, "_assert_storefront_products_orderable", check_next_day)
+
+    call_command("seed", "--flush", stdout=StringIO())
+
+    opened_on = timezone.localtime(opened[0]).date()
+    seed_batches = Batch.objects.filter(ref__endswith="-SEED")
+    leftovers = Batch.objects.filter(ref__endswith="-SOBRA")
+    assert seed_batches.exists() and leftovers.exists()
+    assert {b.production_date for b in seed_batches} == {opened_on}
+    assert {b.production_date for b in leftovers} == {opened_on - one_day}
+
+    command = Command()
+    command.stdout = StringIO()
+    command._stock_opened_on = opened_on + one_day
+    with pytest.raises(CommandError) as barred:
+        original_check(command)
+    assert str(barred.value).startswith(
+        "Seed storefront incompleto. Produtos publicados/vendáveis sem compra web: "
+    )
+    assert "MELON" in str(barred.value)
+
+
+@pytest.mark.django_db
 def test_nelson_seed_carries_the_concierge_keywords_the_owner_approved(monkeypatch):
     """O seed grava as palavras-chave aprovadas (24/11/2026) como o ``--write`` gravou no ar:
     só nos produtos publicados, o teste vê o que o cliente vê ("madalena" acha a Madeleine)
