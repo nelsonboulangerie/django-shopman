@@ -1130,8 +1130,8 @@ LOGIN = "dono-de-teste"
 QUOTA = "deepseek saiu com 1: QUOTA: Insufficient Balance"
 
 
-def gh_do_aviso(abertas: dict[str, int], *, dono: str = LOGIN, falha: frozenset[str] = frozenset()):
-    """Dublê do `gh`: `pr view` com o PR, `variable get` com o dono, `issue list` pelo `abertas` (título → número,
+def gh_do_aviso(abertas: list[dict], *, dono: str = LOGIN, falha: frozenset[str] = frozenset()):
+    """Dublê do `gh`: `pr view` com o PR, `variable get` com o dono, `issue list` pelo `abertas` (number, title, body;
     mais uma de título parecido, que não vale); o resto grava e devolve "". `falha`: o que levanta."""
     head = _git(revisor.ROOT, "rev-parse", "HEAD")
     info = json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""})
@@ -1147,8 +1147,7 @@ def gh_do_aviso(abertas: dict[str, int], *, dono: str = LOGIN, falha: frozenset[
         if tipo == "variable get":
             return dono
         if tipo == "issue list":
-            return json.dumps([{"number": n, "title": t} for t, n in abertas.items()]
-                              + [{"number": 1, "title": "Revisor parado: deepseek (outro)"}])
+            return json.dumps([*abertas, {"number": 1, "title": "Revisor parado: deepseek (outro)", "body": ""}])
         return ""
 
     return gh, chamadas
@@ -1209,7 +1208,7 @@ def test_a_causa_sai_do_motivo_que_o_revisor_ja_escreve(cenario, monkeypatch):
 
 def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodada, monkeypatch):
     base, spec, _, arvore = rodada
-    abertas: dict[str, int] = {}
+    abertas: list[dict] = []
     gh, chamadas = gh_do_aviso(abertas)
     monkeypatch.setattr(revisor, "gh", gh)
     motivos = {"deepseek": QUOTA}
@@ -1221,19 +1220,36 @@ def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodad
     linhas = _valor(criadas[0], "--body").splitlines()
     assert "Causa: saldo" in linhas and f"Ação: {revisor.ACOES[('deepseek', 'saldo')]}" in linhas
     assert "PR: #7" in linhas and f"Árvore: {arvore[:12]}" in linhas and QUOTA in linhas
-    assert not _da_issue(chamadas, "comment", "close")  # o codex respondeu sem issue aberta: nada a fechar
+    assert not _da_issue(chamadas, "comment", "close", "edit")  # o codex respondeu sem issue aberta: nada a fechar
 
     chamadas.clear()
-    abertas["Revisor parado: deepseek"] = 50
+    abertas.append({"number": 50, "title": "Revisor parado: deepseek", "body": _valor(criadas[0], "--body")})
     assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
-    assert not _da_issue(chamadas, "create", "comment", "close")  # caiu de novo com a issue aberta: nada
+    assert not _da_issue(chamadas, "create", "edit", "comment", "close")  # mesma causa com a issue aberta: nada
+
+    chamadas.clear()
+    motivos["deepseek"] = "deepseek saiu com 1: 401 Unauthorized"  # o saldo voltou e a chave venceu
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert [c[:3] for c in _da_issue(chamadas, "create", "edit", "comment", "close")] == [
+        ("issue", "edit", "50"), ("issue", "comment", "50")]
+    linhas = _valor(_da_issue(chamadas, "edit")[0], "--body").splitlines()
+    assert "Causa: chave" in linhas and f"Ação: {revisor.ACOES[('deepseek', 'chave')]}" in linhas
 
     chamadas.clear()
     motivos.clear()
     assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
-    assert [c[:3] for c in _da_issue(chamadas, "create", "comment", "close")] == [
+    assert [c[:3] for c in _da_issue(chamadas, "create", "edit", "comment", "close")] == [
         ("issue", "comment", "50"), ("issue", "close", "50")]
     assert "voltou a responder" in _valor(_da_issue(chamadas, "comment")[0], "--body")
+
+
+def test_duas_issues_abertas_do_mesmo_revisor_fecham_as_duas(rodada, monkeypatch):
+    base, spec, _, _ = rodada
+    gh, chamadas = gh_do_aviso([{"number": n, "title": "Revisor parado: deepseek", "body": "Causa: saldo"} for n in (50, 51)])
+    monkeypatch.setattr(revisor, "gh", gh)
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert [c[:3] for c in _da_issue(chamadas, "create", "edit", "comment", "close")] == [
+        ("issue", "comment", "50"), ("issue", "close", "50"), ("issue", "comment", "51"), ("issue", "close", "51")]
 
 
 def test_a_tabela_de_acoes_e_a_da_ficha():
@@ -1260,7 +1276,7 @@ def test_o_motivo_vai_a_issue_sem_segredo(rodada, monkeypatch):
     base, spec, _, _ = rodada
     segredos = ("sk-ant-oat01-" + "a1B2c3" * 5, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJh", "Bearer abc.def",
                 "Q9w8E7r6T5y4U3i2O1p0" * 2)
-    gh, chamadas = gh_do_aviso({})
+    gh, chamadas = gh_do_aviso([])
     monkeypatch.setattr(revisor, "gh", gh)
     _cai(monkeypatch, {"deepseek": QUOTA + "\n" + " ".join(segredos)})
     assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
@@ -1272,7 +1288,7 @@ def test_sem_dono_ou_com_dono_recusado_a_issue_abre_sem_atribuir(rodada, monkeyp
     base, spec, _, _ = rodada
     _cai(monkeypatch, {"deepseek": QUOTA})
     for dono, falha in (("", frozenset()), (LOGIN, frozenset({"variable get"})), (LOGIN, frozenset({"assignee"}))):
-        gh, chamadas = gh_do_aviso({}, dono=dono, falha=falha)
+        gh, chamadas = gh_do_aviso([], dono=dono, falha=falha)
         monkeypatch.setattr(revisor, "gh", gh)
         assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
         criada = _da_issue(chamadas, "create")[-1]
@@ -1281,7 +1297,7 @@ def test_sem_dono_ou_com_dono_recusado_a_issue_abre_sem_atribuir(rodada, monkeyp
 
 def test_o_aviso_que_falha_nao_muda_o_rodar(rodada, monkeypatch, capsys):
     base, spec, _, arvore = rodada
-    gh, _ = gh_do_aviso({}, falha=frozenset({"issue list"}))
+    gh, _ = gh_do_aviso([], falha=frozenset({"issue list"}))
     monkeypatch.setattr(revisor, "gh", gh)
     _cai(monkeypatch, {"deepseek": QUOTA})
     assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
@@ -1292,7 +1308,7 @@ def test_o_aviso_que_falha_nao_muda_o_rodar(rodada, monkeypatch, capsys):
 
 def test_as_cegas_o_revisor_que_cai_tambem_avisa(rodada, monkeypatch):
     base, spec, _, arvore = rodada
-    gh, chamadas = gh_do_aviso({})
+    gh, chamadas = gh_do_aviso([])
     monkeypatch.setattr(revisor, "gh", gh)
     _cai(monkeypatch, {"deepseek": QUOTA})
     assert revisor.cmd_rodar(_args(spec, revisor="deepseek", cego=True, saida=base / "s")) == 2

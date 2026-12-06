@@ -483,23 +483,30 @@ def sem_segredo(texto: str) -> str:
 
 
 def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
-    """`motivo` (caiu): abre a issue do revisor, se não há aberta. `None` (respondeu): fecha a aberta. Nunca levanta."""
+    """`motivo` (caiu): abre a issue do revisor, ou atualiza a aberta se a causa mudou. `None` (respondeu): fecha
+    as abertas. Nunca levanta."""
     titulo = ALERTA.format(nome)
     try:
-        abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search",
-                                f'"{titulo}" in:title', "--json", "number,title") or "[]")
-        aberta = next((str(i["number"]) for i in abertas if i["title"] == titulo), None)  # a busca é aproximada
+        abertas = [i for i in json.loads(gh("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search",
+                                            f'"{titulo}" in:title', "--json", "number,title,body") or "[]")
+                   if i["title"] == titulo]  # a busca é aproximada; duas, se dois `rodar` em paralelo abriram
         if motivo is None:
-            if aberta:
-                gh("issue", "comment", aberta, "-R", REPO_SLUG, "--body",
+            for aberta in abertas:
+                gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body",
                    f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando.")
-                gh("issue", "close", aberta, "-R", REPO_SLUG)
-            return
-        if aberta:
+                gh("issue", "close", str(aberta["number"]), "-R", REPO_SLUG)
             return
         causa = causa_do_motivo(motivo)
-        corpo = (f"Causa: {causa}\nAção: {ACOES[(nome, causa)]}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n"
+        acao = ACOES[(nome, causa)]
+        corpo = (f"Causa: {causa}\nAção: {acao}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n"
                  f"```text\n{sem_segredo(motivo)}\n```\n\nEsta issue fecha sozinha quando o {nome} voltar a responder. DEV-2026-168.\n")
+        if abertas:
+            for aberta in abertas:  # a causa mudou (o saldo voltou e a chave venceu): o aviso diz a de agora
+                if f"Causa: {causa}" not in (aberta.get("body") or "").splitlines():
+                    gh("issue", "edit", str(aberta["number"]), "-R", REPO_SLUG, "--body", corpo)
+                    gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body",
+                       f"A causa mudou para {causa}. Ação: {acao}")
+            return
         criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
         try:
             dono = gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG)
