@@ -17,7 +17,6 @@ from shopman.backstage.projections.marketing_actions import (
     CampaignActionContext,
     PlatformActionContext,
     resolve_actions,
-    resolve_notification_actions,
     with_resolved_actions,
 )
 from shopman.backstage.projections.marketing_v2 import (
@@ -389,7 +388,7 @@ def test_notification_never_turns_stored_input_into_an_action_or_crosses_owner()
         is_actionable=True,
     )
 
-    actions = resolve_notification_actions(notification, actor=owner)
+    actions = resolve_actions(notification, actor=owner)
     assert [action.kind for action in actions] == [
         "open_announcement",
         "mark_notification_seen",
@@ -397,7 +396,7 @@ def test_notification_never_turns_stored_input_into_an_action_or_crosses_owner()
     ]
     assert all(action.method in {"GET", "POST"} for action in actions)
     assert all(action.href.startswith("/") and not action.href.startswith("//") for action in actions)
-    assert resolve_notification_actions(notification, actor=stranger) == ()
+    assert resolve_actions(notification, actor=stranger) == ()
 
 
 def test_v2_board_attaches_actions_and_does_not_infer_permission(client):
