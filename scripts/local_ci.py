@@ -499,41 +499,54 @@ def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
     return found
 
 
-def _conftest_reach(root: Path, conftest: str, tests: dict[str, ast.Module]) -> dict[str, set[str]]:
-    """O que `conftest` dá a cada teste de `tests` (#4214). A todos: o próprio conftest (o pytest o carrega antes
+def _conftest_reach(root: Path, conftests: tuple[str, ...], tests: dict[str, ast.Module]) -> dict[str, set[str]]:
+    """O que os ``conftests`` dão a cada teste de `tests` (#4214). A todos: cada conftest (o pytest o carrega antes
     de coletar; o apagado ainda escolhe todos) e o que ele importa fora das fixtures pedidas pelo nome (o nível de
     módulo, os ganchos ``pytest_*``, a fixture ``autouse`` e a de ``name=`` que só se sabe rodando). A quem pede uma
-    fixture pelo nome (argumento ou texto, como no ``usefixtures``): o que ela importa."""
-    if not (root / conftest).is_file():
-        return {rel: {conftest} for rel in tests}
-    body = ast.parse((root / conftest).read_bytes(), filename=conftest).body
-    aliases = {"fixture"} | {a.asname for n in body if isinstance(n, ast.ImportFrom) and n.module == "pytest"
-                             for a in n.names if a.name == "fixture" and a.asname}  # from pytest import fixture as fx
-    common: list[ast.stmt] = []
-    fixtures: dict[str, list[ast.stmt]] = {}
-    for node in body:
-        named = None
-        for deco in getattr(node, "decorator_list", []):
-            func = deco.func if isinstance(deco, ast.Call) else deco
-            if getattr(func, "attr", None) == "fixture" or getattr(func, "id", None) in aliases:
-                kw = {k.arg: k.value for k in getattr(deco, "keywords", [])}
-                value = getattr(kw.get("name", ast.Constant(node.name)), "value", None)  # o nome que o pytest registra
-                autouse = getattr(kw.get("autouse"), "value", False) is True
-                named = value if isinstance(value, str) and not autouse else None
-        if named:
-            fixtures.setdefault(named, []).append(node)
-        elif isinstance(node, ast.Assign) and [getattr(x, "id", None) for x in node.targets] == ["pytest_plugins"]:
-            plugins = ast.literal_eval(node.value)  # os módulos que o pytest importa para todos
-            common.append(ast.Import(names=[ast.alias(m) for m in ([plugins] if isinstance(plugins, str) else plugins)]))
-        else:
-            common.append(node)
-    everyone = {conftest} | _imported_files(root, conftest, ast.Module(body=common, type_ignores=[]))
+    fixture pelo nome (argumento ou texto, como no ``usefixtures``): o que ela importa, e o mesmo para cada fixture
+    que ela pede, de qualquer dos conftests, até o fim da cadeia (#4290)."""
+    everyone: set[str] = set()
+    fixtures: dict[str, list[tuple[str, ast.stmt]]] = {}
+    for conftest in conftests:
+        everyone.add(conftest)
+        if not (root / conftest).is_file():
+            continue
+        body = ast.parse((root / conftest).read_bytes(), filename=conftest).body
+        aliases = {"fixture"} | {a.asname for n in body if isinstance(n, ast.ImportFrom) and n.module == "pytest"
+                                 for a in n.names if a.name == "fixture" and a.asname}  # from pytest import fixture as fx
+        common: list[ast.stmt] = []
+        for node in body:
+            named = None
+            for deco in getattr(node, "decorator_list", []):
+                func = deco.func if isinstance(deco, ast.Call) else deco
+                if getattr(func, "attr", None) == "fixture" or getattr(func, "id", None) in aliases:
+                    kw = {k.arg: k.value for k in getattr(deco, "keywords", [])}
+                    value = getattr(kw.get("name", ast.Constant(node.name)), "value", None)  # o nome que o pytest registra
+                    autouse = getattr(kw.get("autouse", ast.Constant(False)), "value", None) is not False  # #4284
+                    named = value if isinstance(value, str) and not autouse else None
+            if named:
+                fixtures.setdefault(named, []).append((conftest, node))
+            elif isinstance(node, ast.Assign) and [getattr(x, "id", None) for x in node.targets] == ["pytest_plugins"]:
+                plugins = ast.literal_eval(node.value)  # os módulos que o pytest importa para todos
+                common.append(ast.Import(names=[ast.alias(m) for m in ([plugins] if isinstance(plugins, str) else plugins)]))
+            else:
+                common.append(node)
+        everyone |= _imported_files(root, conftest, ast.Module(body=common, type_ignores=[]))
+    gives: dict[str, set[str]] = {}
+    for name, defs in fixtures.items():
+        gives[name] = set().union(*(_imported_files(root, c, ast.Module(body=[n], type_ignores=[])) for c, n in defs))
     out = {}
     for rel, tree in tests.items():
         asked = {getattr(n, "arg", None) or getattr(n, "value", None)
                  for n in ast.walk(tree) if isinstance(n, (ast.arg, ast.Constant))}
-        own = [node for name, nodes in fixtures.items() if name in asked for node in nodes]
-        out[rel] = everyone | _imported_files(root, conftest, ast.Module(body=own, type_ignores=[]))
+        todo = [name for name in fixtures if name in asked]
+        while todo:  # a fixture que pede outra pelo argumento (#4290)
+            for _, node in fixtures[todo.pop()]:
+                for arg in ast.walk(node):  # os argumentos dela (os de dentro também: sobra, não falta)
+                    if isinstance(arg, ast.arg) and arg.arg in fixtures and arg.arg not in asked:
+                        asked.add(arg.arg)
+                        todo.append(arg.arg)
+        out[rel] = everyone.union(*(gives[name] for name in fixtures if name in asked))
     return out
 
 
@@ -561,11 +574,11 @@ def scripts_tests_exercising(root: Path) -> dict[str, Exercised]:
     found = sorted((root / "scripts" / "tests").glob("test_*.py"))
     tests = {rel: tree(rel) for rel in (t.relative_to(root).as_posix() for t in found)}
     # Os conftest.py que o pytest carrega para um teste de scripts/tests: o da pasta e o de cada pasta acima.
-    conftests = [_conftest_reach(root, c, tests) for c in ("scripts/tests/conftest.py", "scripts/conftest.py", "conftest.py")]
+    conftests = _conftest_reach(root, ("scripts/tests/conftest.py", "scripts/conftest.py", "conftest.py"), tests)
     out: dict[str, Exercised] = {}
     for rel in tests:
         seen = {rel} | {f"scripts/{s}.py" for s in stems if Path(rel).stem.startswith(f"test_{s}")}
-        seen |= set().union(*(reach[rel] for reach in conftests))
+        seen |= conftests[rel]
         todo = sorted(seen)
         while todo:
             current = todo.pop()  # o conftest não se segue: o que ele dá a este teste já está em `seen`
