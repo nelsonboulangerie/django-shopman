@@ -202,6 +202,7 @@ def cena(tmp_path: Path, monkeypatch):
     (falso / "gh").chmod(0o755)
     monkeypatch.setenv("PATH", f"{falso}:{os.environ['PATH']}")
     monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(revisor, "avisar_dono", lambda *a: None)  # o aviso ao dono tem teste próprio (DEV-2026-168)
     spec = tmp_path / "spec.md"
     spec.write_text("spec\n", encoding="utf-8")
 
