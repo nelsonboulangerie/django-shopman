@@ -1266,3 +1266,164 @@ def test_todo_revisor_da_cadeia_que_cai_avisa_com_a_propria_acao(rodada, monkeyp
     assert list(criadas) == [f"Revisor parado: {n}" for n in ("deepseek", "codex", "opus")]
     for nome, causa in (("deepseek", "saldo"), ("codex", "chave"), ("opus", "chave")):
         assert f"Ação: {revisor.ACOES[(nome, causa)]}" in criadas[f"Revisor parado: {nome}"], nome
+
+
+# ── DEV-2026-212 (#4016): a frente, a tarefa e a spec vêm do origin/main, não da cópia do head ──
+
+FRENTE_MAIN = "DEV-2099-001"
+PEND_MAIN = "t/pendente_test_x.py"
+
+
+def _ficha_main(teto: int = 100, motivo: str = "motivo novo", papel: str = "execucao") -> str:
+    dado = {"id": FRENTE_MAIN, "tipo": "reparo", "estado": "ABERTA", "aceite": ["t/test_x.py"],
+            "constituicao": {"nenhuma": motivo},
+            "tarefas": [{"n": 1, "papel": papel, "modelo": "sonnet", "teto_linhas": teto, "pode_tocar": ["t/**"]}]}
+    return f"---\n{json.dumps(dado)}\n---\n## Jornada (aprovada pelo dono)\nteto {teto}\n"
+
+
+@pytest.fixture
+def no_main(tmp_path, monkeypatch):
+    """Repositório temporário: um commit é o head do PR; o seguinte, em `refs/remotes/origin/main`, é o checkout de
+    ROOT. `montar(ficha_no_head, ficha_no_main)` grava os dois (None: sem a ficha) e devolve o head."""
+    raiz = tmp_path / "repo"
+    for lei in ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md"):  # a lei vem de ROOT
+        (raiz / lei).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(revisor.ROOT / lei, raiz / lei)
+    (raiz / "docs/frentes").mkdir(parents=True)
+    (raiz / "docs/coordination/commitments").mkdir(parents=True)
+    (raiz / "docs/coordination/commitments" / f"{FRENTE_MAIN}.json").write_text("{}", encoding="utf-8")
+    (raiz / "t").mkdir()
+    (raiz / PEND_MAIN).write_text("def test_x():\n    assert False\n", encoding="utf-8")
+    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@t"), ("config", "user.name", "t")):
+        _git(raiz, *args)
+    monkeypatch.setattr(revisor, "ROOT", raiz)
+    monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
+    monkeypatch.setattr(revisor, "fichas_mudadas", lambda base, head, root=None: {})
+    vistos: dict[str, list] = {"spec": [], "ordem": [], "pendentes": []}
+    estado: dict[str, str] = {}
+
+    def falso(nome, copia, texto, medidas=None):
+        vistos["spec"].append((copia / ".revisor" / "spec.md").read_text(encoding="utf-8"))
+        vistos["ordem"].append((copia / ".revisor" / "ordem.md").read_text(encoding="utf-8"))
+        return json.dumps({**EXEMPLO, "pr": 7, "arvore": estado["arvore"], "revisor": nome, "veredito": "APROVA",
+                           "achados": []})
+
+    monkeypatch.setattr(revisor, "chamar_revisor", falso)
+    monkeypatch.setattr(revisor, "medir_pendentes",
+                        lambda copia, pendentes, base, rodar=None: (vistos["pendentes"].append(pendentes), ([], "medido", {}))[1])
+
+    def commit(ficha: str | None, mensagem: str) -> str:
+        alvo = raiz / "docs/frentes" / f"{FRENTE_MAIN}.md"
+        if ficha is None:
+            alvo.unlink(missing_ok=True)
+        else:
+            alvo.write_text(ficha, encoding="utf-8")
+        _git(raiz, "add", "-A")
+        _git(raiz, "commit", "-q", "--allow-empty", "-m", mensagem)
+        return _git(raiz, "rev-parse", "HEAD")
+
+    def montar(no_head: str | None, no_main_: str | None) -> str:
+        head = commit(no_head, "head do PR")
+        _git(raiz, "update-ref", "refs/remotes/origin/main", commit(no_main_, "o main andou"))
+        estado["arvore"] = _git(raiz, "rev-parse", f"{head}^{{tree}}")
+        info = {"headRefOid": head, "baseRefOid": head, "title": "t", "body": f"Compromisso: {FRENTE_MAIN}\nTarefa: 1\n"}
+        monkeypatch.setattr(revisor, "gh", lambda *a: estado["arvore"] if "--jq" in a else "{}" if a[0] == "api"
+                            else json.dumps({**info, "commits": [{"oid": head}]}))
+        return head
+
+    return montar, vistos, commit, raiz
+
+
+def _rodar_no_main() -> int:
+    return revisor.cmd_rodar(type("A", (), {"pr": 7, "revisor": "opus", "spec": None, "sem_publicar": True}))
+
+
+def test_frente_so_no_origin_main_chega_ao_revisor_sem_merge_no_branch(no_main):
+    montar, vistos, _, _ = no_main
+    montar(None, _ficha_main())
+    assert _rodar_no_main() == 0
+    assert len(vistos["spec"]) == 1 and f"# Tarefa 1 da frente {FRENTE_MAIN}" in vistos["spec"][0]
+
+
+def test_frente_mudada_no_origin_main_depois_do_push_vale_o_teto_do_main(no_main):
+    montar, vistos, _, _ = no_main
+    montar(_ficha_main(teto=50), _ficha_main(teto=100))
+    assert _rodar_no_main() == 0
+    assert '"teto_linhas": 100' in vistos["spec"][0] and '"teto_linhas": 50' not in vistos["spec"][0]
+
+
+def test_a_lei_vem_da_mesma_ficha_do_origin_main(no_main):
+    montar, vistos, _, _ = no_main
+    montar(_ficha_main(motivo="motivo velho"), _ficha_main(motivo="motivo novo"))
+    assert _rodar_no_main() == 0
+    assert "motivo novo" in vistos["ordem"][0] and "motivo velho" not in vistos["ordem"][0]
+
+
+@pytest.mark.parametrize("no_head", [_ficha_main(), None], ids=["so_no_head", "em_nenhum"])
+def test_frente_fora_do_origin_main_deixa_o_revisor_fora_sem_cair_para_o_head(no_main, no_head):
+    montar, vistos, _, _ = no_main
+    montar(no_head, None)
+    assert _rodar_no_main() == 2 and not vistos["spec"]
+
+
+def test_checkout_de_root_atras_do_origin_main_leva_a_lei_da_ficha_do_main(no_main):
+    montar, vistos, commit, raiz = no_main
+    montar(None, _ficha_main(motivo="motivo do checkout"))
+    _git(raiz, "update-ref", "refs/remotes/origin/main", commit(_ficha_main(motivo="motivo do main"), "o main andou de novo"))
+    _git(raiz, "reset", "-q", "--hard", "HEAD~1")  # o checkout de ROOT fica um commit atrás
+    assert _rodar_no_main() == 0
+    assert "motivo do main" in vistos["ordem"][0] and "motivo do checkout" not in vistos["ordem"][0]
+
+
+def test_sem_remoto_vale_o_origin_main_que_houver_e_sem_ele_o_revisor_fica_fora(no_main):
+    montar, vistos, _, raiz = no_main
+    montar(None, _ficha_main())
+    assert _git(raiz, "remote") == ""  # a busca do main falha
+    assert _rodar_no_main() == 0 and len(vistos["spec"]) == 1
+    _git(raiz, "update-ref", "-d", "refs/remotes/origin/main")
+    assert _rodar_no_main() == 2 and len(vistos["spec"]) == 1
+
+
+def test_a_busca_traz_a_ficha_nova_do_remoto_para_a_ref_velha(no_main, tmp_path):
+    montar, vistos, _, raiz = no_main
+    montar(None, _ficha_main())
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(raiz, "remote", "add", "origin", str(remoto))
+    _git(raiz, "push", "-q", "origin", "HEAD:main")  # o remoto tem a ficha
+    _git(raiz, "update-ref", "refs/remotes/origin/main", "HEAD~1")  # a ref local ficou para trás, sem ela
+    assert _rodar_no_main() == 0 and f"# Tarefa 1 da frente {FRENTE_MAIN}" in vistos["spec"][0]
+    assert _git(raiz, "rev-parse", "refs/remotes/origin/main") == _git(raiz, "rev-parse", "HEAD")
+
+
+def test_a_pasta_do_origin_main_traz_so_as_frentes_e_o_ledger(no_main):
+    montar, _, _, raiz = no_main
+    montar(None, _ficha_main())
+    with revisor.frentes_do_main() as pasta:
+        assert sorted(str(p.relative_to(pasta)) for p in pasta.rglob("*") if p.is_file()) == [
+            f"docs/coordination/commitments/{FRENTE_MAIN}.json", f"docs/frentes/{FRENTE_MAIN}.md"]
+    assert (raiz / PEND_MAIN).exists() and (raiz / "docs/constitution.md").exists()
+
+
+def test_o_aceite_pendente_se_mede_pela_frente_do_origin_main(no_main, tmp_path):
+    montar, vistos, _, _ = no_main
+    montar(None, _ficha_main(papel="aceite").replace('"pode_tocar": ["t/**"]', f'"pode_tocar": ["{PEND_MAIN}"]'))
+    assert _rodar_no_main() == 0 and vistos["pendentes"] == [[PEND_MAIN]]
+    arquivo = tmp_path / "v.json"
+    arvore = _git(revisor.ROOT, "rev-parse", "HEAD~1^{tree}")  # a do head do PR
+    arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "veredito": "APROVA", "achados": []}))
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=revisor.gh) == 0
+    assert vistos["pendentes"] == [[PEND_MAIN], [PEND_MAIN]]
+
+
+def test_a_pasta_do_origin_main_some_ao_sair_ate_em_erro(no_main):
+    montar, _, _, _ = no_main
+    montar(None, _ficha_main())
+    pastas: list[Path] = []
+    with revisor.frentes_do_main() as pasta:
+        pastas.append(pasta)
+        assert (pasta / "docs/frentes" / f"{FRENTE_MAIN}.md").is_file()
+    with pytest.raises(RuntimeError), revisor.frentes_do_main() as pasta:
+        pastas.append(pasta)
+        raise RuntimeError("no meio")
+    assert len(pastas) == 2 and not any(p.exists() for p in pastas)

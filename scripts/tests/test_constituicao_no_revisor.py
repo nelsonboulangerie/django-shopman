@@ -20,9 +20,11 @@ do Chefe em 04/12): `{"ordem": [...], "modelos": {...}}`; do `--patch` vale o co
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -362,6 +364,12 @@ def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, mon
         CONSTITUICAO: constituicao_main.replace("\n1. A pessoa", f"\n1. {LEI_DO_PR} A pessoa"),
         PRINCIPIOS: principios_main.replace("\n### ", f"\n### {LEI_DO_PR} "),
     })
+    # a 172 está FECHADA no origin/main: as frentes do PR vêm do main (#4016), então o main dela é a reaberta
+    main = rodada / "main"
+    shutil.copytree(revisor.ROOT / "docs/coordination", main / "docs/coordination")
+    (main / FICHA).parent.mkdir(parents=True)
+    (main / FICHA).write_text(texto_pr if muda_o_campo else _aberta(texto_main), encoding="utf-8")
+    monkeypatch.setattr(revisor, "frentes_do_main", lambda root=None: contextlib.nullcontext(main))
     _pr(monkeypatch, rodada, head, _git("rev-parse", "HEAD"), "Compromisso: DEV-2026-172\nTarefa: 3\n")
     assert _rodar(rodada, None) == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
