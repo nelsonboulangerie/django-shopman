@@ -17,8 +17,7 @@ title="Compromissos vencidos"
 
 count="$(sed -n 's/.*commitments-overdue: \([0-9][0-9]*\).*/\1/p' "${report}" | head -1)"
 count="${count:-0}"
-number="$(gh issue list --repo "${repo}" --state open --search "${title} in:title" \
-  --json number --jq '.[0].number // empty')"
+number="$(GH_REPO="${repo}" python3 "$(dirname "$0")/issue_aberta.py" "${title}")"
 
 if [ "${count}" -gt 0 ]; then
   if [ -n "${number}" ]; then

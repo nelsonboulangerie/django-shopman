@@ -22,6 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from issue_aberta import issue_aberta
+
 ISSUE_TITLE = "Supply chain: alerta npm novo no main"
 GHSA = re.compile(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", re.I)
 RECIPE = (
@@ -69,9 +71,7 @@ def build_body(failing: dict[str, str], gh, run_url: str) -> tuple[str, set[str]
 
 
 def reconcile(failing: dict[str, str], gh, run_url: str) -> str:
-    found = gh("issue", "list", "--state", "open", "--search", f'in:title "{ISSUE_TITLE}"',
-               "--json", "number,body", "--jq", ".[0] // empty").strip()
-    issue = json.loads(found) if found else None
+    issue = issue_aberta(gh, ISSUE_TITLE, "body")
     if failing:
         body, ids = build_body(failing, gh, run_url)
         if not issue:

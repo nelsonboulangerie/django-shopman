@@ -470,6 +470,89 @@ def test_vigia_abre_a_sua_com_issue_de_titulo_parecido_aberta():
     assert not _tocou_parecida(gh)
 
 
+# ── As vigias de issue fixa pegam só a de título igual (DEV-2026-205, #4165) ──
+
+
+def _parecidas(t):
+    return [{"number": 3900, "title": f"{t} em novembro"}, {"number": 3901, "title": f"Investigar por que {t.lower()}"}]
+
+
+def test_issue_aberta_e_so_a_de_titulo_exato():
+    from issue_aberta import issue_aberta
+
+    t = browser.ISSUE_TITLE
+    gh = _FakeGh(issues=[*({**p, "body": "x"} for p in PARECIDAS), {"number": 77, "title": t, "body": "b"}])
+    assert issue_aberta(gh, t)["number"] == 77
+    assert issue_aberta(_FakeGh(issues=PARECIDAS), t) is None
+    assert issue_aberta(gh, t, "body")["body"] == "b"
+    assert gh.calls[-1] == ("issue", "list", "--state", "open", "--search", f'in:title "{t}"', "--json", "number,title,body")
+
+
+def test_issue_aberta_na_linha_de_comando(gh_falso):
+    t = browser.ISSUE_TITLE
+    argv = ["python3", "scripts/issue_aberta.py", t]
+    proc, _ = gh_falso(argv, [*_parecidas(t), {"number": 77, "title": t}], ROOT)
+    assert (proc.returncode, proc.stdout) == (0, "77\n")
+    proc, _ = gh_falso(argv, _parecidas(t), ROOT)
+    assert (proc.returncode, proc.stdout) == (0, "\n")
+    proc, _ = gh_falso(argv, _parecidas(t), ROOT, {"GH_FALSO_FALHA": "1"})
+    assert proc.returncode != 0 and proc.stdout == ""  # falha do gh não vira "nenhuma issue"
+
+
+def _workflow(nome):
+    return yaml.safe_load((ROOT / ".github" / "workflows" / nome).read_text(encoding="utf-8"))
+
+
+def _rodar_passo(tmp_path, gh_falso, passo, t, exata, env):
+    """Roda o `run` do passo como o Actions, com as parecidas na frente (e a exata depois, se pedida)."""
+    pasta = tmp_path / "vigia"
+    if not pasta.exists():
+        pasta.mkdir()
+        (pasta / "scripts").symlink_to(SCRIPTS)
+        for arquivo in ("report.md", "cost.txt", "nonrequired.md"):
+            (pasta / arquivo).write_text("## Orçamento de tempo\nrelatório\n", encoding="utf-8")
+    issues = [*_parecidas(t), *([{"number": 77, "title": t, "body": "corpo"}] if exata else [])]
+    proc, chamadas = gh_falso(["bash", "-eo", "pipefail", "-c", passo["run"]], issues, pasta, {"RUN_URL": "u", "ASSIGNEE": "", **env})
+    assert proc.returncode == 0, proc.stderr
+    assert not any(n in c for c in chamadas for n in ("3900", "3901"))
+    return chamadas
+
+
+def _cria(chamadas):
+    return [c for c in chamadas if c[:2] == ("issue", "create")]
+
+
+def test_vigia_do_tempo_da_ci_so_toca_a_issue_de_titulo_exato(tmp_path, gh_falso):
+    job = _workflow("ci-time-watch.yml")["jobs"]["watch"]
+    passo, t = next(s for s in job["steps"] if s.get("name") == "Abrir, comentar ou fechar a issue"), job["env"]["TITLE"]
+    viva, morta = {"TITLE": t, "OVER": "true", "DRIFT": "false"}, {"TITLE": t, "OVER": "false", "DRIFT": "false"}
+    assert _cria(_rodar_passo(tmp_path, gh_falso, passo, t, False, viva)) == [("issue", "create", "--title", t, "--body-file", "body.md")]
+    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, viva)
+    assert not _cria(chamadas) and ("issue", "comment", "77", "--body-file", "body.md") in chamadas
+    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, morta)
+    assert ("issue", "close", "77") in chamadas and any(c[:3] == ("issue", "comment", "77") for c in chamadas)
+
+
+def test_vigia_dos_jobs_nao_obrigatorios_so_toca_a_issue_de_titulo_exato(tmp_path, gh_falso):
+    passo = next(s for s in _workflow("ci-time-watch.yml")["jobs"]["watch"]["steps"]
+                 if s.get("name") == "Abrir, atualizar ou fechar a issue dos jobs não obrigatórios")
+    t = passo["env"]["NR_TITLE"]
+    viva, morta = {"NR_TITLE": t, "RED": "true"}, {"NR_TITLE": t, "RED": "false"}
+    assert _cria(_rodar_passo(tmp_path, gh_falso, passo, t, False, viva)) == [("issue", "create", "--title", t, "--body-file", "nonrequired.md")]
+    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, viva)
+    assert not _cria(chamadas) and ("issue", "edit", "77", "--body-file", "nonrequired.md") in chamadas
+    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, morta)
+    assert ("issue", "close", "77") in chamadas and any(c[:3] == ("issue", "comment", "77") for c in chamadas)
+
+
+def test_vigia_dos_retratos_so_toca_a_issue_de_titulo_exato(tmp_path, gh_falso):
+    passo, t = _workflow("surfaces-visual-pinned.yml")["jobs"]["report"]["steps"][-1], "Retratos presos ao macOS reprovaram no main"
+    cria = _cria(_rodar_passo(tmp_path, gh_falso, passo, t, False, {}))
+    assert len(cria) == 1 and cria[0][2:4] == ("--title", t) and "docs/reference/operator-visual-baselines.md" in cria[0][5]
+    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, {})
+    assert not _cria(chamadas) and any(c[:3] == ("issue", "comment", "77") for c in chamadas)
+
+
 def test_passo_de_escolha_que_falhou_tambem_alarma():
     gh = _FakeGh()  # sem ALERT: a escolha falhou e não deixou saída
     assert browser.notify({**PILOT, "RUN_URL": "u"}, gh) == "issue aberta"
