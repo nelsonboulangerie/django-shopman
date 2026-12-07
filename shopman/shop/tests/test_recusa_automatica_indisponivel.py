@@ -150,7 +150,7 @@ class RecusaSemCancelamentoNoCanalTests(TestCase):
     """A recusa no commit é cancelar o pedido novo: o canal que liga ``stock.check_on_commit``
     e tira ``new → cancelled`` das transições é configuração contraditória, recusada na origem."""
 
-    PREFIX = 'stock.check_on_commit exige "cancelled" em lifecycle.transitions.new'
+    PREFIX = 'lifecycle.transitions.new precisa de "cancelled"'
     CONFIG = {
         "confirmation": {"mode": "immediate"},
         "payment": {"method": "cash", "timing": "external"},
@@ -216,8 +216,8 @@ class RecusaSemCancelamentoNoCanalTests(TestCase):
         from shopman.shop.models import Channel
 
         valid = self._config(lifecycle={"transitions": {"new": ["accepted", "cancelled"], "accepted": ["cancelled"]}})
-        # Mapa vazio (ausente, ``{}`` ou ``[]``) é o padrão do Core, em que o pedido novo se cancela.
-        empty = (self._config(), self._config(lifecycle={"transitions": {}}), self._config(lifecycle={"transitions": []}))
+        # Mapa vazio (ausente ou ``{}``) é o padrão do Core, em que o pedido novo se cancela.
+        empty = (self._config(), self._config(lifecycle={"transitions": {}}))
         for n, config in enumerate((valid, *empty)):
             ChannelConfig.from_dict(config).validate()
             Channel(ref=f"recusa-valida-{n}", name="Recusa", config=config).full_clean()
@@ -271,3 +271,111 @@ class RecusaNoIfoodSoltaAReservaNoCanTests(TestCase):
         self.assertEqual(order.data["cancelled_by"], "system:ifood")
         self.assertEqual(cancel_reasons.reason_key_of(order.data), OUT_OF_STOCK)
         self.assertEqual(hold.status, HoldStatus.RELEASED)
+
+
+class MapaDoCanalDeixaCancelarTests(TestCase):
+    """O mapa do canal deixa cancelar o pedido novo e o aceito (DEV-2026-228, #4272, #4278).
+
+    O sistema cancela sozinho o pedido novo (falta no commit, prazo de aceite vencido,
+    cobrança vencida) e o aceito (cobrança vencida, também a do link do PDV). Todos passam
+    por ``cancellation.cancel``, que recusa sem gravar quando o mapa do pedido não leva a
+    ``cancelled``: o pedido seguia ativo, sem motivo e sem saída. O canal que declara esse
+    mapa é configuração contraditória, recusada na origem.
+    """
+
+    WEB = {
+        "confirmation": {"mode": "auto_cancel", "timeout_minutes": 5},
+        "payment": {"method": ["pix", "card"], "timing": "at_commit"},
+    }
+    BALCAO = {"confirmation": {"mode": "immediate"}, "payment": {"method": "cash", "timing": "external"}}
+    SEM_NEW = {"new": ["accepted"], "accepted": ["cancelled"]}
+    # Mapa declarado sem a chave ``new``: o Core o usa inteiro, e o pedido novo não sai.
+    SEM_CHAVE_NEW = {"completed": []}
+    SEM_ACCEPTED = {"new": ["accepted", "cancelled"], "accepted": ["ready"]}
+    # ``accepted`` só como alvo de outro status, sem a chave: o pedido chega lá e não sai.
+    SEM_ACCEPTED_INDIRETO = {"new": ["preparing", "cancelled"], "preparing": ["accepted"]}
+    RECUSA = {
+        "new": 'lifecycle.transitions.new precisa de "cancelled"',
+        "accepted": 'lifecycle.transitions.accepted precisa de "cancelled"',
+    }
+
+    def setUp(self):
+        _make_shop()
+
+    @staticmethod
+    def _with(base: dict, transitions) -> dict:
+        return {**base, "lifecycle": {"transitions": transitions}}
+
+    def test_o_mapa_que_nao_cancela_nao_se_salva(self) -> None:
+        from django.core.exceptions import ValidationError
+
+        from shopman.shop.config import ChannelConfig
+        from shopman.shop.models import Channel
+
+        for name, base in (("web", self.WEB), ("balcao", self.BALCAO)):
+            for status, mapa in (
+                ("new", self.SEM_NEW), ("new", self.SEM_CHAVE_NEW),
+                ("accepted", self.SEM_ACCEPTED), ("accepted", self.SEM_ACCEPTED_INDIRETO),
+            ):
+                config = self._with(base, mapa)
+                with self.subTest(canal=name, mapa=mapa):
+                    with self.assertRaises(ValueError) as caught:
+                        ChannelConfig.from_dict(config).validate()
+                    self.assertTrue(str(caught.exception).startswith(self.RECUSA[status]), caught.exception)
+                    with self.assertRaises(ValidationError) as invalid:
+                        Channel(ref=f"mapa-{name}", name="Mapa", config=config).full_clean()
+                    self.assertTrue(invalid.exception.message_dict["config"][0].startswith(self.RECUSA[status]))
+
+    def test_o_pedido_nao_nasce_no_canal_que_nao_cancela(self) -> None:
+        from shopman.orderman.tests.commit_support import seal_for
+
+        from shopman.shop.services import sessions
+
+        # Gravado direto, como um descritor ou o banco fariam sem passar pelo Admin.
+        channel = _make_channel("mapa-sem-cancelar", config=self._with(self.BALCAO, self.SEM_NEW))
+        _make_tracked_product("MAPA-SEM-CANCELAR", qty=5)
+        _open_session(channel.ref, "MAPA-SEM-CANCELAR-S", "MAPA-SEM-CANCELAR", qty=1)
+        with self.assertRaises(ValueError) as caught:
+            with self.captureOnCommitCallbacks(execute=True):
+                sessions.commit_session(
+                    session_key="MAPA-SEM-CANCELAR-S", channel_ref=channel.ref,
+                    idempotency_key="MAPA-SEM-CANCELAR-K", seal=seal_for("MAPA-SEM-CANCELAR-S", channel.ref),
+                )
+        self.assertTrue(str(caught.exception).startswith(self.RECUSA["new"]), caught.exception)
+        self.assertFalse(Order.objects.filter(channel_ref=channel.ref).exists())
+
+    def test_o_mapa_fora_do_formato_nao_se_salva(self) -> None:
+        from shopman.shop.config import ChannelConfig
+
+        for mapa in (
+            False, 0, "", [], "cancelled", ["x"], {"new": "cancelled"}, {"new": [None]},
+            {"new": [["cancelled"]]}, {"new": ["cancelado"]}, {"novo": ["cancelled"]},
+        ):
+            with self.subTest(transitions=mapa):
+                with self.assertRaises(ValueError) as caught:
+                    ChannelConfig.from_dict(self._with(self.BALCAO, mapa)).validate()
+                message = str(caught.exception)
+                self.assertTrue(message.startswith("lifecycle"), message)
+                self.assertIn("cancelled, returned", message)
+
+    def test_o_mapa_valido_salva(self) -> None:
+        from config.instance_descriptors import declared_channel, load_descriptor
+        from config.management.commands.seed import NELSON_INSTANCE_DESCRIPTOR
+        from shopman.shop.config import ChannelConfig
+        from shopman.shop.models import Channel
+
+        web = declared_channel(load_descriptor(NELSON_INSTANCE_DESCRIPTOR), "web")
+        declared = web["config"]["overrides"]["lifecycle"]["transitions"]
+        configs = (
+            self.WEB,
+            {**self.WEB, "lifecycle": {}},
+            self._with(self.WEB, None),
+            self._with(self.WEB, {}),
+            # Sem ``accepted`` no mapa, ele não precisa de ``cancelled``.
+            self._with(self.BALCAO, {"new": ["completed", "cancelled"], "completed": []}),
+            self._with(self.WEB, declared),
+        )
+        for n, config in enumerate(configs):
+            with self.subTest(config=config):
+                ChannelConfig.from_dict(config).validate()
+                Channel(ref=f"mapa-valido-{n}", name="Mapa", config=config).full_clean()
