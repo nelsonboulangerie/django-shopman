@@ -1162,9 +1162,8 @@ def test_a_causa_sai_do_motivo_que_o_revisor_ja_escreve(cenario, monkeypatch):
             revisor.chamar_revisor(nome, copia, "pedido")
         vistos.append(str(exc.value))
     casos = {QUOTA: "saldo", "codex saiu com 1: ERROR: You've hit your usage limit.": "saldo", vistos[1]: "chave",  # sem chave
-             "codex saiu com 1: 401 Unauthorized": "chave", "opus: Invalid API key · Please run /login": "chave",
-             "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", vistos[2]: "ausente", vistos[0]: "fora",
-             "deepseek saiu com 1: 503 Service Unavailable": "fora"}
+             "codex saiu com 1: 401 Unauthorized": "chave", "opus: Invalid API key · Please run /login": "chave", vistos[0]: "fora",
+             "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", vistos[2]: "ausente", "deepseek saiu com 1: 503 Service Unavailable": "fora"}
     assert {m: revisor.causa_do_motivo(m) for m in casos} == casos
 
 def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodada, monkeypatch):
@@ -1207,15 +1206,14 @@ def test_duas_issues_abertas_do_mesmo_revisor_fecham_as_duas(rodada, monkeypatch
     assert "⚠️ aviso ao dono não saiu (deepseek): " in capsys.readouterr().err
 
 def test_a_tabela_de_acoes_e_a_da_ficha():
-    reserva = "; até lá a revisão segue pela reserva"
     assert revisor.ACOES == {**{(r, c): t for r in ("deepseek", "codex", "opus") for c, t in (
         ("ausente", "reinstalar ou atualizar o app do revisor (o caminho está no motivo)"),
         ("fora", "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha quando o revisor voltar a responder"))},
         ("deepseek", "saldo"): "recarregar o saldo do DeepSeek em https://platform.deepseek.com/top_up",
         ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
-        ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar" + reserva,
+        ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar; até lá a revisão segue pela reserva",
         ("codex", "chave"): "entrar de novo no Codex: codex login (o CLI do app ChatGPT)",
-        ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar" + reserva,
+        ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar; até lá a revisão segue pela reserva",
         ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login"}
 
 def test_o_motivo_vai_a_issue_sem_segredo(rodada, monkeypatch):
@@ -1237,6 +1235,9 @@ def test_o_aviso_que_falha_nao_muda_o_rodar(rodada, monkeypatch, capsys):
     assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
     assert json.loads((base / "padrao" / f"7-{arvore[:12]}-codex.json").read_text())["revisor"] == "codex (caídos: deepseek)"
     assert any(linha.startswith("⚠️ aviso ao dono não saiu (deepseek): ") for linha in capsys.readouterr().err.splitlines())
+    monkeypatch.setattr(revisor, "gh", lambda *a: "não é JSON")  # a saída que não é JSON também só se diz no stderr
+    revisor.avisar_dono("deepseek", QUOTA, 7, arvore)
+    assert capsys.readouterr().err.startswith("⚠️ aviso ao dono não saiu (deepseek): ")
 
 def test_as_cegas_o_revisor_que_cai_tambem_avisa(rodada, monkeypatch):
     base, spec, _, arvore = rodada

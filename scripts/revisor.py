@@ -21,6 +21,7 @@ que não se determina), 3 resposta inválida duas vezes ou todos da cadeia fora 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import io
 import json
@@ -481,15 +482,15 @@ def sem_segredo(texto: str) -> str:
 def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     """`motivo` (caiu): abre a issue, ou a atualiza se a causa mudou. `None` (respondeu): fecha as abertas. Nunca levanta."""
     titulo = ALERTA.format(nome)
-    def tentar(*args: str) -> str | None:  # cada chamada ao GitHub vale por si: a que falha não impede as outras
+    def tentar(*args: str, ler=str):  # cada chamada ao GitHub vale por si: a que falha não impede as outras
         try:
-            return gh(*args)
-        except (subprocess.CalledProcessError, OSError) as exc:
+            return ler(gh(*args))
+        except (subprocess.CalledProcessError, OSError, ValueError) as exc:  # ValueError: saída que não é JSON
             print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
             return None
-    if (lista := tentar("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number,title,body")) is None:
+    if (lista := tentar("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number,title,body", ler=lambda s: json.loads(s or "[]"))) is None:
         return
-    abertas = [i for i in json.loads(lista or "[]") if isinstance(i, dict) and i.get("title") == titulo]  # a busca é aproximada
+    abertas = [i for i in (lista if isinstance(lista, list) else []) if isinstance(i, dict) and i.get("title") == titulo]  # busca aproximada
     causa = causa_do_motivo(motivo) if motivo is not None else None
     acao = ACOES.get((nome, causa))
     corpo = (f"Causa: {causa}\nAção: {acao}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n```text\n{sem_segredo(motivo or '')}\n```\n\n"
@@ -506,12 +507,10 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     if motivo is None or abertas:
         return
     criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
-    try:
+    with contextlib.suppress(subprocess.CalledProcessError, OSError):  # sem a variável ou dono recusado: o aviso sai sem dono
         if dono := gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG):
             gh(*criar, "--assignee", dono)
             return
-    except (subprocess.CalledProcessError, OSError):  # sem a variável ou dono recusado: o aviso sai sem dono
-        pass
     tentar(*criar)
 
 
