@@ -396,12 +396,22 @@ def test_jobs_do_piloto_nunca_pulam_check_obrigatorio():
 
 
 class _FakeGh:
-    def __init__(self, open_issue=""):
-        self.open_issue, self.calls = open_issue, []
+    def __init__(self, issues=()):
+        self.issues, self.calls = list(issues), []
 
     def __call__(self, *args):
         self.calls.append(args)
-        return self.open_issue if args[:2] == ("issue", "list") else ""
+        if args[:2] != ("issue", "list"):
+            return ""
+        assert "--jq" not in args  # o falso não aplica jq: devolve o JSON que o gh devolveria
+        campos = args[args.index("--json") + 1].split(",")
+        return json.dumps([{c: issue[c] for c in campos} for issue in self.issues])
+
+
+PARECIDAS = [  # a busca do GitHub casa o título que contém a frase: as parecidas vêm na frente
+    {"number": 3813, "title": "Recalibrar o custo por grupo do piloto da Ubicloud com a fatura de novembro"},
+    {"number": 3900, "title": f"{browser.ISSUE_TITLE} em novembro"},
+]
 
 
 def test_queda_nao_pedida_abre_uma_issue_so():
@@ -409,7 +419,7 @@ def test_queda_nao_pedida_abre_uma_issue_so():
     gh = _FakeGh()
     assert browser.notify(env, gh) == "issue aberta"
     assert any(c[:2] == ("issue", "create") for c in gh.calls)
-    gh2 = _FakeGh(open_issue="77")  # já existe: não duplica nem comenta a cada grupo
+    gh2 = _FakeGh(issues=[{"number": 77, "title": browser.ISSUE_TITLE}])  # já existe: não duplica nem comenta a cada grupo
     assert browser.notify(env, gh2) == "estado já registrado: nada a fazer"
     assert not any(c[:2] in {("issue", "create"), ("issue", "comment")} for c in gh2.calls)
 
@@ -436,9 +446,28 @@ def test_atribuir_que_falha_nao_cala_o_aviso():
 
 
 def test_voltou_ao_pago_fecha_a_issue():
-    gh = _FakeGh(open_issue="77")
+    gh = _FakeGh(issues=[{"number": 77, "title": browser.ISSUE_TITLE}])
     assert browser.notify({**PILOT, "ALERT": "false", "RUN_URL": "u"}, gh) == "issue #77 fechada"
     assert ("issue", "close", "77") in gh.calls
+
+
+def _tocou_parecida(gh):
+    return any(n in c for c in gh.calls for n in ("3813", "3900"))
+
+
+def test_vigia_fecha_so_a_issue_de_titulo_exato():
+    gh = _FakeGh(issues=[*PARECIDAS, {"number": 77, "title": browser.ISSUE_TITLE}])
+    assert browser.notify({**PILOT, "ALERT": "false", "RUN_URL": "u"}, gh) == "issue #77 fechada"
+    assert ("issue", "close", "77") in gh.calls and not _tocou_parecida(gh)
+
+
+def test_vigia_abre_a_sua_com_issue_de_titulo_parecido_aberta():
+    gh = _FakeGh(issues=PARECIDAS)
+    assert browser.notify({**PILOT, "ALERT": "true", "RUN_URL": "u"}, gh) == "issue aberta"
+    assert any(c[:2] == ("issue", "create") for c in gh.calls) and not _tocou_parecida(gh)
+    gh = _FakeGh(issues=PARECIDAS)
+    assert browser.notify({**PILOT, "ALERT": "false", "RUN_URL": "u"}, gh) == "estado já registrado: nada a fazer"
+    assert not _tocou_parecida(gh)
 
 
 def test_passo_de_escolha_que_falhou_tambem_alarma():
