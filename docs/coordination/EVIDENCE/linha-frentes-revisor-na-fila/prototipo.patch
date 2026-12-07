@@ -1,0 +1,98 @@
+diff --git a/scripts/tests/conftest.py b/scripts/tests/conftest.py
+index 807da9fee..166e42c07 100644
+--- a/scripts/tests/conftest.py
++++ b/scripts/tests/conftest.py
+@@ -91,3 +91,18 @@ def copia_guardada():
+     yield na_copia
+     for copia in guardadas.values():
+         shutil.rmtree(copia.parent, ignore_errors=True)
++
++
++@pytest.fixture
++def copia_nova():
++    """Marca do teste que pede o `revisor.na_copia` de verdade (#4208): o que observa a cópia (some ao fim, nasce fora
++    do checkout) ou mede nela (a medição grava na cópia inteira). A `na_copia_guardada` não troca nada nele."""
++
++
++@pytest.fixture
++def na_copia_guardada(request, monkeypatch):
++    """Troca o `revisor.na_copia` pela `copia_guardada` no teste, salvo no que pede `copia_nova` (#4208)."""
++    if "copia_nova" not in request.fixturenames:
++        import revisor
++
++        monkeypatch.setattr(revisor, "na_copia", request.getfixturevalue("copia_guardada"))
+diff --git a/scripts/tests/test_revisor.py b/scripts/tests/test_revisor.py
+index a4e6ec52e..bbde34175 100644
+--- a/scripts/tests/test_revisor.py
++++ b/scripts/tests/test_revisor.py
+@@ -271,6 +271,7 @@ def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
+     assert not (base / "dsh.chave").exists()
+ 
+ 
++@pytest.mark.usefixtures("na_copia_guardada")
+ def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys):
+     base, _ = cenario
+     sem_git()
+@@ -332,7 +333,7 @@ def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
+ 
+ 
+ @pytest.fixture
+-def rodada(tmp_path, monkeypatch):
++def rodada(tmp_path, monkeypatch, na_copia_guardada):
+     sem_git()
+     head = _git(revisor.ROOT, "rev-parse", "HEAD")
+     arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+@@ -357,6 +358,7 @@ def _args(spec, **extra):
+     return type("A", (), {"pr": 7, "revisor": "opus", "spec": spec, "sem_publicar": False, **extra})
+ 
+ 
++@pytest.mark.usefixtures("copia_nova")
+ def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada):
+     base, spec, vistas, arvore = rodada
+     assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
+@@ -396,6 +398,7 @@ def test_opus_leva_o_custo_do_proprio_cli(cenario):
+     assert medidas["custo"] == 0.42
+ 
+ 
++@pytest.mark.usefixtures("copia_nova")
+ def test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele(rodada, monkeypatch):
+     base, spec, vistas, _ = rodada
+     dentro = base / "checkout" / ".revisor" / "tmp"
+@@ -995,6 +998,7 @@ def test_resposta_com_teste_e_sem_classe_e_recusada_e_com_o_par_vale(rodada, mon
+         assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == codigo
+ 
+ 
++@pytest.mark.usefixtures("na_copia_guardada")
+ def test_publicacao_unica_olha_so_a_arvore_exata_do_head(tmp_path, monkeypatch):
+     sem_git()
+     head, arvore = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
+@@ -1033,6 +1037,7 @@ def test_o_pendente_que_muda_de_resultado_sob_o_ambiente_da_ci_e_achado_importan
+     assert achados and achados[0]["gravidade"] == "importante" and "CI" in achados[0]["cenario"]
+ 
+ 
++@pytest.mark.usefixtures("na_copia_guardada")
+ def test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar(tmp_path, monkeypatch):  # achado do revisor 4107: sem `teste`
+     sem_git()
+     head, arvore, posts = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}"), []
+diff --git a/scripts/tests/test_revisor_validar_cedo.py b/scripts/tests/test_revisor_validar_cedo.py
+index 47a520177..93698feeb 100644
+--- a/scripts/tests/test_revisor_validar_cedo.py
++++ b/scripts/tests/test_revisor_validar_cedo.py
+@@ -89,7 +89,7 @@ PYTEST_PASSA = "# scripts/revisor.py\n\n\ndef test_passa_so_no_pytest():\n    as
+ PYTEST_COLETA = "# scripts/revisor.py\nimport modulo_que_nao_existe_185\n\n\ndef test_x():\n    assert True\n"
+ PYTEST_SO_MODULO = "from scripts import check_frentes\n\n\ndef test_reproduz():\n    assert check_frentes.TETO_CHEFE == 81\n"
+ PYTEST_SEM_CAMINHO = "def test_sem_caminho():\n    assert False\n"
+-SANDBOX_REAL = pytest.mark.usefixtures("sandbox_real")  # nada roda `git` no import: a cópia do revisor não tem `.git`
++SANDBOX_REAL = pytest.mark.usefixtures("sandbox_real", "copia_nova")  # nada roda `git` no import: a cópia do revisor não tem `.git`
+ 
+ 
+ @pytest.fixture
+@@ -207,7 +207,7 @@ class Modelo:
+ 
+ 
+ @pytest.fixture
+-def cena(tmp_path: Path, monkeypatch):
++def cena(tmp_path: Path, monkeypatch, na_copia_guardada):
+     falso = tmp_path / "bin"
+     falso.mkdir()
+     (falso / "gh").write_text("#!/bin/sh\necho 'gh real chamado no teste' >&2\nexit 97\n")
