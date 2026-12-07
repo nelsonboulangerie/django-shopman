@@ -4583,6 +4583,7 @@
             "_REPAIR_ACTOR_PREFIX",
             "_alert_coupon_over_redeemed",
             "_alert_if_card_authorization_held",
+            "_cancel_out_of_stock",
             "_card_authorization_is_held",
             "_check_availability",
             "_closed_by_repair",
