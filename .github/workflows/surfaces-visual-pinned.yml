@@ -147,12 +147,16 @@ jobs:
     permissions:
       issues: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/issue_aberta.py
+          sparse-checkout-cone-mode: false
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Retratos presos ao macOS reprovaram no main"
-          n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          n="$(python3 scripts/issue_aberta.py "$title")"
           body="A rodada noturna dos retratos (pos-nuxt / marketing-nuxt, macos-15) reprovou: $RUN_URL. Separe regressão real de retrato velho antes de regerar (docs/reference/operator-visual-baselines.md)."
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi

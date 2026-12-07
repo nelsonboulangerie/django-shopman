@@ -1167,3 +1167,26 @@ def test_py_com_nome_de_teste_fora_de_tests_e_fonte_de_producao_do_orquestrador(
     # `production_sources` só exclui `tests/` e `migrations/`: o nome `test_*.py` não decide
     f = "shopman/shop/test_foo.py"
     assert _derivados([f], [f], {f: "M"}) == ORQUESTRADOR_4
+
+
+def test_issue_semanal_so_toca_a_de_titulo_exato(tmp_path: Path, gh_falso):
+    script = Path(__file__).resolve().parents[1] / "commitments_issue.sh"
+    parecidas = [{"number": 3900, "title": "Revisar compromissos vencidos da Concierge"},
+                 {"number": 3901, "title": "Compromissos vencidos de novembro"}]
+    exata = {"number": 2542, "title": "Compromissos vencidos"}
+    env = {"GITHUB_REPOSITORY": "dono/repo"}
+
+    def semana(vencidos: int, issues: list[dict]):
+        relatorio = tmp_path / "overdue.md"
+        relatorio.write_text(f"<!-- commitments-overdue: {vencidos} -->\nrelatório\n", encoding="utf-8")
+        proc, chamadas = gh_falso(["bash", str(script), str(relatorio)], [*parecidas, *issues], tmp_path, env)
+        assert proc.returncode == 0, proc.stderr
+        assert not any(n in c for c in chamadas for n in ("3900", "3901"))
+        return proc.stdout.strip(), chamadas
+
+    saida, chamadas = semana(2, [])
+    assert saida == "issue criada (2 vencidos)" and any(c[:2] == ("issue", "create") for c in chamadas)
+    saida, chamadas = semana(2, [exata])
+    assert saida == "issue #2542 atualizada (2 vencidos)" and any(c[:3] == ("issue", "edit", "2542") for c in chamadas)
+    saida, chamadas = semana(0, [exata])
+    assert saida == "issue #2542 fechada" and any(c[:3] == ("issue", "close", "2542") for c in chamadas)
