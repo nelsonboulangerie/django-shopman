@@ -651,6 +651,24 @@ class ChannelConfig:
             or self.stock.expiry_margin_days < 0
         ):
             raise ValueError("stock.expiry_margin_days deve ser um inteiro >= 0")
+        # O mapa de transições vai para o snapshot do pedido, e o Core o lê como
+        # objeto de listas. Mapa vazio é o padrão do Core, em que o pedido novo
+        # se cancela.
+        if not isinstance(self.lifecycle, dict):
+            raise ValueError("lifecycle deve ser um objeto")
+        transitions = self.lifecycle.get("transitions")
+        if transitions and (
+            not isinstance(transitions, dict) or not all(isinstance(v, list) for v in transitions.values())
+        ):
+            raise ValueError("lifecycle.transitions deve ser um objeto {status: [status, ...]}")
+        # A recusa no commit é cancelar o pedido novo. Sem ``new → cancelled`` no
+        # mapa do canal, o pedido sem estoque seguiria ativo, sem motivo e sem o
+        # fato do cancelamento.
+        if self.stock.check_on_commit and transitions and "cancelled" not in (transitions.get("new") or []):
+            raise ValueError(
+                "stock.check_on_commit exige \"cancelled\" em lifecycle.transitions.new: "
+                "a recusa no commit cancela o pedido novo"
+            )
         # Só backends REGISTRADOS no registry — "webhook"/"push" validavam mas
         # nunca existiram, quebrando em runtime com "Backend not found".
         if self.notifications.backend not in {"manychat", "email", "console", "sms", "none"}:
