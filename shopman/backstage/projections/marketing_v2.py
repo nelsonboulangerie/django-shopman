@@ -79,7 +79,6 @@ TriggerCode = Literal[
 ]
 ReasonCode = Literal["", "review_required", "review_window_expired"]
 ActionKind = Literal[
-    "acknowledge_alert",
     "acknowledge_notification",
     "cancel_announcement",
     "configure_platform",
