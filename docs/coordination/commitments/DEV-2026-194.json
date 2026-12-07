@@ -7,6 +7,6 @@
   "criado": "2026-12-06",
   "revisar_em": "2026-12-13",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4148 (execução) no main, fechou #4131 (job Quality 843 s → 384 s na fila de 07/12); ficha DEV-2026-194 FECHADA no #4152"
 }
