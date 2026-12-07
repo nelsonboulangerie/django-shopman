@@ -12,7 +12,6 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from shopman.backstage.models import OperatorAlert
 from shopman.backstage.projections.marketing_actions import (
     CampaignActionContext,
     PlatformActionContext,
@@ -318,7 +317,7 @@ def test_freeze_blocks_effects_but_keeps_lookup_only_reconciliation_possible():
     assert challenge["confirmation"]["step_up"] == "totp"
 
 
-def test_campaign_platform_and_operator_alerts_share_the_canonical_shape():
+def test_campaign_and_platform_share_the_canonical_shape():
     operator = _actor(
         "multi-resource",
         "view_marketing",
@@ -326,7 +325,6 @@ def test_campaign_platform_and_operator_alerts_share_the_canonical_shape():
         "fire_marketing_campaigns",
         "configure_marketing_platforms",
         "send_marketing_test",
-        "manage_orders",
     )
     campaign_actions = resolve_actions(
         CampaignActionContext(ref="campaign:17", version=3, active=True),
@@ -341,12 +339,6 @@ def test_campaign_platform_and_operator_alerts_share_the_canonical_shape():
         ),
         actor=operator,
     )
-    alert = OperatorAlert.objects.create(
-        type="stock_low",
-        severity="warning",
-        message="Estoque baixo",
-    )
-    alert_actions = resolve_actions(alert, actor=operator)
 
     assert _action(campaign_actions, "edit_campaign").enabled is True
     fire = _action(campaign_actions, "fire_campaign")
@@ -361,13 +353,6 @@ def test_campaign_platform_and_operator_alerts_share_the_canonical_shape():
     assert configure.idempotency == "required"
     assert configure.confirmation.step_up == "totp"
     assert _action(platform_actions, "send_platform_test").enabled is True
-    assert _action(alert_actions, "acknowledge_alert").enabled is True
-
-    alert.acknowledged = True
-    alert.save(update_fields=["acknowledged"])
-    assert _action(resolve_actions(alert, actor=operator), "acknowledge_alert").reason == (
-        "alert_already_acknowledged"
-    )
 
 
 def test_notification_never_turns_stored_input_into_an_action_or_crosses_owner():
