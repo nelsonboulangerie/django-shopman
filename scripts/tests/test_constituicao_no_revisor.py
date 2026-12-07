@@ -38,6 +38,17 @@ import brief  # noqa: E402
 import revisor  # noqa: E402
 from check_frentes import cabecalho  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-225).
+EXERCISES = (
+    ".claude/agents/revisor.md",
+    "docs/constitution.md",
+    "docs/frentes/DEV-2026-172.md",
+    "docs/reference/principios-omotenashi-kaizen.md",
+    "scripts/revisor.json",
+    "scripts/revisor.schema.json",
+)
+HEAVY = "cada head que o teste revisa monta uma cópia da árvore inteira pelo git archive, e o teste revisa vários (DEV-2026-225)"
+
 REGRA = "Violar invariante citada é achado importante."
 FICHA = "docs/frentes/DEV-2026-172.md"
 CONSTITUICAO = "docs/constitution.md"
@@ -431,3 +442,14 @@ def test_a_copia_guardada_e_so_do_repositorio_e_solta_o_head_que_falhou(rodada, 
     sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     outra = revisor.na_copia(repo, sha, lambda c: c)
     assert not outra.exists() and sha not in revisor.na_copia.montagens
+
+
+def test_o_check_fast_nomeia_este_teste_quando_o_que_ele_le_muda():
+    """DEV-2026-225 (#4215): o check-fast escolhe este teste pelo que ele lê do checkout e o nomeia pesado."""
+    import local_ci
+
+    este = "scripts/tests/test_constituicao_no_revisor.py"
+    for caminho in (".claude/agents/revisor.md", "docs/constitution.md", "docs/frentes/DEV-2026-172.md",
+                    "docs/reference/principios-omotenashi-kaizen.md", "scripts/revisor.json", "scripts/revisor.schema.json"):
+        assert este in local_ci.focused_tests(revisor.ROOT, [caminho]).get(".", []), caminho
+    assert "git archive" in local_ci.scripts_tests_exercising(revisor.ROOT)[este].heavy
