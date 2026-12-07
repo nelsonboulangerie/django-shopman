@@ -150,34 +150,6 @@ def category_readings() -> tuple[tuple[str, str], ...]:
     )
 
 
-def reading_for(
-    sku: str,
-    category: str,
-    sku_readings: dict[str, str],
-    *,
-    name: str = "",
-    category_rules: tuple[tuple[str, str], ...] | None = None,
-) -> str | None:
-    """A leitura de UMA linha: etiqueta do SKU primeiro, categoria como reserva.
-
-    ⚠️ A reserva não é luxo: **27.177 linhas do histórico não têm SKU** — 11.688
-    delas são bebidas (Coca-Cola 350ml, chás gelados) e 3.670 são cafés. Sem a
-    reserva, essas linhas ficam invisíveis para a regra, e as vendas em que elas
-    aparecem deixam de ser consumo local. Medido sobre os dois anos: 19,2% → 23,5%
-    de "consumiu aqui", e o não classificado cai de 7,3% para 6,1%.
-
-    A etiqueta vence sempre que existe: ela é curadoria, a categoria é o rótulo
-    do sistema antigo. Linha sem SKU procura a etiqueta pelo nome
-    (``nome:<produto>``) antes de cair na categoria — é assim que os combos do
-    Yooga, sem SKU e sem categoria, deixam de ser invisíveis.
-    """
-    etiqueta = sku_readings.get(line_key(sku or "", name or ""))
-    if etiqueta is not None:
-        return etiqueta
-    rules = category_rules if category_rules is not None else category_readings()
-    return _category_match(category, rules)
-
-
 def beverage_for(
     sku: str, category: str, sku_beverages: dict[str, str], *, name: str = ""
 ) -> str:
@@ -397,6 +369,10 @@ def baskets_for(sales_window) -> list[Basket]:
         category = line.category or (native_categories.get(line.product_ref, "") if line.source == "shopman" else "")
         reading = pick(readings, line)
         if reading is None:
+            # ⚠️ A reserva por categoria não é luxo: 27.177 linhas do histórico não têm SKU (11.688
+            # bebidas, 3.670 cafés). Sem ela, nos dois anos, "consumiu aqui" cai de 23,5% para 19,2% e o
+            # não classificado sobe de 6,1% para 7,3% (medido no staging em 18/08/2026; a conta está na
+            # mensagem do commit 65dccc336 e o retrato em docs/plans/completed/BI-CONSUMPTION-PROFILES.md §1).
             reading = _category_match(category, rules)
         beverage = pick(beverages, line) or _category_match(category, CATEGORY_BEVERAGE) or BEVERAGE_NONE
         weight = pick(weights, line)
