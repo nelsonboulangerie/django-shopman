@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4281 (execução) no main; ficha DEV-2026-214 no #4223, FECHADA no PR de fechamento; Dependabot #4060, #4061, #4076, #4077, #4150, #4151 e #4192 absorvidos pelo #4281"
 }
