@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-219",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O relógio do atendimento dos testes (service_hours_clock) anda atrás da parede depois das 10h e os defaults timezone.now dos modelos ficam no futuro: o test_persona_2_loyal falha e para a fila",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

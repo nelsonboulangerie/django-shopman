@@ -208,7 +208,8 @@ def test_as_linhas_do_registro_derivado_contam_no_teto(tmp_path, monkeypatch, ca
     assert escopo(tmp_path / "b", monkeypatch, capsys, base, pr, ["shopman/shop/services/*.py"], teto=50)
 
 
-# ── make check-fast: o script do portão roda quando o diff toca a fonte ou o registro ──
+# ── make check-fast: o portão roda quando o diff toca a fonte ou o registro, pelo script ou pela suíte que o
+# roda inteiro (#4213) ──
 
 PORTOES = {"orquestrador": r"(?<!test_)check_orchestrator_units\.py", "custo": r"(?<!test_)check_test_cost\.py"}
 
@@ -218,6 +219,12 @@ def portoes_no_fast(files: list[str], deleted: list[str] = ()) -> set[str]:
     plano = local_ci.build_plan(REPO, Path("/v/bin/python"), "fast", diff, 4)
     return {nome for nome, padrao in PORTOES.items()
             for passo in plano.steps if re.search(padrao, passo.cmd) and "pytest" not in passo.cmd}
+
+
+def suite_do_orquestrador_no_fast(files: list[str], deleted: list[str] = ()) -> bool:
+    diff = local_ci.Diff("origin/main", "0" * 40, list(files), list(deleted), "t" * 40)
+    plano = local_ci.build_plan(REPO, Path("/v/bin/python"), "fast", diff, 4)
+    return any("pytest" in p.cmd and "scripts/tests/test_check_orchestrator_units.py" in p.cmd for p in plano.steps)
 
 
 @pytest.mark.parametrize("files,deleted,esperado", [
@@ -231,8 +238,10 @@ def portoes_no_fast(files: list[str], deleted: list[str] = ()) -> set[str]:
     (["scripts/test-cost-baseline.json"], [], {"custo"}),
     (["shopman/backstage/tests/test_some_que_sumiu.py"], ["shopman/backstage/tests/test_some_que_sumiu.py"], {"custo"}),
 ])
-def test_check_fast_roda_o_script_do_portao_sem_a_suite_dele(files, deleted, esperado):
-    assert portoes_no_fast(files, deleted) >= esperado
+def test_check_fast_roda_o_portao_que_o_diff_toca(files, deleted, esperado):
+    scripts, suite = portoes_no_fast(files, deleted), suite_do_orquestrador_no_fast(files, deleted)
+    assert scripts | ({"orquestrador"} if suite else set()) >= esperado
+    assert not ("orquestrador" in scripts and suite)
 
 
 @pytest.mark.parametrize("files", [["docs/x.md"], ["shopman/shop/migrations/0001_initial.py"], ["surfaces/x/a.ts"],
