@@ -246,7 +246,6 @@ def test_curinga_do_pode_tocar_e_fonte_da_familia_que_ele_alcanca(root: Path, it
     (root / "docs/frentes/DEV-2026-170.md").write_text(f"---\n{json.dumps(ficha)}\n---\n{CORPO}", encoding="utf-8")
     texto = brief.montar("DEV-2026-170", 2, root)
     assert (f"- docs/architecture/orchestrator-units.json (portão orchestrator-governance, fonte {item})" in texto) is orquestrador
-    assert orquestrador or "## Registros derivados" not in texto
 
 
 def _brief_com_pode_tocar(root: Path, item: str) -> str:
@@ -255,16 +254,18 @@ def _brief_com_pode_tocar(root: Path, item: str) -> str:
     return brief.montar("DEV-2026-170", 2, root)
 
 
-ALCANCAM_TESTS = ["packages/*/tests/*.py", "packages/offerman/tests/*.py", "packages/*/shopman/*/tests/*.py",
-                  "packages/**/tests/*.py", "packages/offerman/**", "shopman/backstage/tests/*.py",
-                  "packages/*/shopman/*/*.py", "packages/*/tests/*_special.py", "packages/offerman/tests/test_novo.py",
-                  "packages/***/tests/*.py", "packages/**/**/tests/*.py"]  # `***` lido como no casador: `**` e `*`
-NAO_ALCANCAM = ["shopman/backstage/*.py", "packages/offerman/shopman/offerman/*.py", "packages/*/tests/conftest.py",
-                "packages/*_api/*.py", "Makefile"]
+COBRADOS = ["packages/*/tests/*.py", "packages/offerman/tests/*.py", "packages/*/shopman/*/tests/*.py",
+            "packages/**/tests/*.py", "packages/offerman/**", "shopman/backstage/tests/*.py",
+            "packages/*/shopman/*/*.py", "packages/*/tests/*_special.py", "packages/offerman/tests/test_novo.py",
+            "packages/***/tests/*.py", "packages/**/**/tests/*.py",  # `***` lido como no casador: `**` e `*`
+            "shopman/backstage/*.py", "packages/offerman/shopman/offerman/*.py", "packages/*_api/*.py", "shopman/*",
+            "packages/*/tests/*_test.py"]  # fora de pasta `tests` o portão também cobra (#4142); o `*` pode ser `test_`
+NAO_COBRADOS = ["packages/*/tests/conftest.py", "Makefile", "scripts/tests/test_*.py", "shopman/**/*.ts",
+                "shopman/backstage/tests/fixtures.py"]
 
 
-@pytest.mark.parametrize("item", ALCANCAM_TESTS)
-def test_curinga_que_alcanca_pasta_tests_lista_os_registros_de_custo(root: Path, item: str):  # #4112
+@pytest.mark.parametrize("item", COBRADOS)
+def test_curinga_que_alcanca_teste_cobrado_lista_os_registros_de_custo(root: Path, item: str):  # #4112, #4142
     corpo = _brief_com_pode_tocar(root, item).split("## Registros derivados\n", 1)[1].split("\n## ", 1)[0]
     assert {linha for linha in corpo.splitlines() if linha} == {
         f"- scripts/{r} (portão test-cost, fonte {item})" for r in ("test-shard-weights.json", "test-cost-baseline.json")}
@@ -272,8 +273,8 @@ def test_curinga_que_alcanca_pasta_tests_lista_os_registros_de_custo(root: Path,
         matches_scope(c, [item]) and matches_scope(c, list(brief.TESTE_NOVO)) for c in brief.testes_do_item(item))
 
 
-@pytest.mark.parametrize("item", NAO_ALCANCAM)
-def test_curinga_que_nao_alcanca_pasta_tests_segue_sem_registro(root: Path, item: str):
+@pytest.mark.parametrize("item", NAO_COBRADOS)
+def test_curinga_que_nao_alcanca_teste_cobrado_segue_sem_registro(root: Path, item: str):
     assert "## Registros derivados" not in _brief_com_pode_tocar(root, item)
     assert brief.testes_do_item(item) == []
 
