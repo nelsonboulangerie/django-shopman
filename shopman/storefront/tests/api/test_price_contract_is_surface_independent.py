@@ -26,7 +26,7 @@ from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import displayed_total_q
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 
 def _add_item(client, qty: int = 2) -> None:

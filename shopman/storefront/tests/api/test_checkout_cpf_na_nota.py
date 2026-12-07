@@ -27,7 +27,7 @@ from shopman.storefront.tests._checkout_baseline import with_baseline
 from shopman.storefront.tests._pickup_today import today_pickup_slot
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 CPF = "52998224725"
 OUTRO_CPF = "11144477735"
