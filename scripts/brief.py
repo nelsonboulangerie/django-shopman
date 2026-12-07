@@ -152,12 +152,12 @@ TESTE_NOVO = ("shopman/**/tests/**/test_*.py", "packages/**/tests/**/test_*.py")
 
 
 def _fichas(glob: str) -> list[list[str]]:
-    """As leituras do glob em fichas (`**`, `*`, `?` ou um caractere); cada `**/` vale vazio ou `**` e `/`."""
-    i = glob.find("**/")
-    if i < 0:
-        return [re.findall(r"\*\*|\*|\?|.", glob)]
-    cabeca = re.findall(r"\*\*|\*|\?|.", glob[:i])
-    return [cabeca + meio + resto for meio in ([], ["**", "/"]) for resto in _fichas(glob[i + 3:])]
+    """As leituras do glob em fichas (`**`, `*`, `?` ou um caractere), lidas da esquerda como no `_glob_regex` do
+    casador (`***` é `**` e `*`); cada `**/` vale vazio ou `**` e `/`."""
+    leituras: list[list[str]] = [[]]
+    for ficha in re.findall(r"\*\*/|\*\*|\*|\?|.", glob):
+        leituras = [lida + mais for lida in leituras for mais in (([], ["**", "/"]) if ficha == "**/" else ([ficha],))]
+    return leituras
 
 
 def _comum(x: list[str], y: list[str]) -> str | None:

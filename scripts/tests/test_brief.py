@@ -257,7 +257,8 @@ def _brief_com_pode_tocar(root: Path, item: str) -> str:
 
 ALCANCAM_TESTS = ["packages/*/tests/*.py", "packages/offerman/tests/*.py", "packages/*/shopman/*/tests/*.py",
                   "packages/**/tests/*.py", "packages/offerman/**", "shopman/backstage/tests/*.py",
-                  "packages/*/shopman/*/*.py", "packages/*/tests/*_special.py", "packages/offerman/tests/test_novo.py"]
+                  "packages/*/shopman/*/*.py", "packages/*/tests/*_special.py", "packages/offerman/tests/test_novo.py",
+                  "packages/***/tests/*.py", "packages/**/**/tests/*.py"]  # `***` lido como no casador: `**` e `*`
 NAO_ALCANCAM = ["shopman/backstage/*.py", "packages/offerman/shopman/offerman/*.py", "packages/*/tests/conftest.py",
                 "packages/*_api/*.py", "Makefile"]
 
@@ -279,6 +280,7 @@ def test_curinga_que_nao_alcanca_pasta_tests_segue_sem_registro(root: Path, item
 
 @pytest.mark.parametrize("a,b,comum", [("a/*", "a/b", "a/b"), ("**", "a/b", "a/b"), ("a/**/c", "a/c", "a/c"),
                                        ("a/?", "a/b", "a/b"), ("a/*", "b/*", None), ("*", "a/b", None),
-                                       ("a?b", "a/b", None), ("a/*.py", "a/*.ts", None)])
+                                       ("a?b", "a/b", None), ("a/*.py", "a/*.ts", None),
+                                       ("a/***/c", "a/c", None), ("a/***/c", "a/b/c", "a/b/c")])
 def test_caminho_comum_casa_os_dois_globs_ou_diz_none(a: str, b: str, comum: str | None):
     assert brief.caminho_comum(a, b) == comum
