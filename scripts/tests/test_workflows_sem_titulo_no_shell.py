@@ -6,6 +6,9 @@ from pathlib import Path
 
 import yaml
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (".github/workflows/*.y*ml",)
+
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 TITULO = "github.event.pull_request.title"
 

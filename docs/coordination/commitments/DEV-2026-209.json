@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4241 (execução) no main, fechou #4190; ficha DEV-2026-209 no #4210, FECHADA aqui; a última linha do passo em 8 grupos da fila depois do merge (runs 47796501032 a 47803545866) levou de 13,74 a 24,48 s, mediana 17,58 s, contra 46,39 s antes e o teto de 40 s"
 }

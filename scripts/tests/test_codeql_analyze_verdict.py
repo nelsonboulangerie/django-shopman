@@ -6,6 +6,9 @@ import stat
 import subprocess
 from pathlib import Path
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = ("scripts/codeql_analyze_verdict.sh",)
+
 SCRIPT = Path(__file__).resolve().parents[1] / "codeql_analyze_verdict.sh"
 
 

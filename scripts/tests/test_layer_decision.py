@@ -17,6 +17,9 @@ from check_camada import is_code, problems_in_text  # noqa: E402
 from layer_decision import missing  # noqa: E402
 from layer_decision_guard import check  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (".claude/skills/chefe/SKILL.md", "scripts/git-hooks/prepare-commit-msg")
+
 GOOD = """Camada: framework (packages/conversational-commerce), movimento inform
 A base já resolve: a porta commerce_read.promise já lê o estoque; falta só o molde
 Por que não é remendo: a regra vale para qualquer casa e o caminho antigo não cresce

@@ -6,6 +6,15 @@ import importlib.util
 import json
 from pathlib import Path
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    "scripts/surface_contract.mjs",
+    "surfaces/contracts.json",
+    "surfaces/registry.json",
+    "surfaces/*/package.json",
+    ".github/workflows/surfaces-gate.yml",
+)
+
 _SPEC = importlib.util.spec_from_file_location(
     "ci_scope", Path(__file__).resolve().parents[1] / "ci_scope.py"
 )
