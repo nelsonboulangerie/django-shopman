@@ -9,6 +9,9 @@ import pytest
 
 from scripts import check_commitments as guard
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (".github/workflows/runtime-gate.yml", "scripts/commitments_issue.sh")
+
 TODAY = dt.date(2026, 11, 12)
 
 

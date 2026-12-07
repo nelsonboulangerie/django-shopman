@@ -32,6 +32,16 @@ from scripts import brief
 from scripts import check_frentes as guard
 from scripts.check_semantic_docs import markdown_anchors
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    "CLAUDE.md",
+    "docs/constitution.md",
+    "docs/coordination/CHEFE.md",
+    "docs/frentes/*.md",
+    "docs/reference/glossary.md",
+    "docs/reference/principios-omotenashi-kaizen.md",
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 CONSTITUICAO = Path("docs/constitution.md")
 PRINCIPIOS = Path("docs/reference/principios-omotenashi-kaizen.md")

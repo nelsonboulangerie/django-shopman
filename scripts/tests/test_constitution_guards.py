@@ -14,6 +14,23 @@ from pathlib import Path
 
 import pytest
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    "docs/reference/guard-map.md",
+    "scripts/constitution-baseline.json",
+    "scripts/guard_baseline.py",
+    "scripts/check_decision_authority.py",
+    "scripts/check_signal_on_commit.py",
+    "scripts/check_ledger_immutability.py",
+    "scripts/check_cross_kernel_refs.py",
+    "scripts/check_order_lifecycle_owner.py",
+    "scripts/check_money_integer.py",
+    "scripts/check_lifecycle_functional.py",
+    "scripts/check_read_side_immutability.py",
+    "scripts/check_guard_map.py",
+    "scripts/check_refusal_has_detail.py",
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
