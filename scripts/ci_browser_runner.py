@@ -107,8 +107,9 @@ def notify(env: dict, gh) -> str:
     # Passo de escolha que falhou não deixa saída: também é queda não pedida.
     alert = env.get("ALERT", "") != "false"
     reason = env.get("REASON") or "o passo que escolhe o runner falhou (sem motivo registrado)"
-    found = gh("issue", "list", "--state", "open", "--search", f'in:title "{ISSUE_TITLE}"',
-               "--json", "number", "--jq", ".[0].number").strip()
+    abertas = json.loads(gh("issue", "list", "--state", "open", "--search", f'in:title "{ISSUE_TITLE}"',
+                            "--json", "number,title") or "[]")
+    found = next((str(i["number"]) for i in abertas if i.get("title") == ISSUE_TITLE), "")  # busca aproximada
     if alert and not found:
         body = (
             f"O piloto da Ubicloud está LIGADO (`CI_BROWSER_RUNNER={env.get('CI_BROWSER_RUNNER')}`), "
