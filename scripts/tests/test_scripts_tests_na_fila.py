@@ -24,8 +24,9 @@ LINHA_DE_PYTHON = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*\S*python3?\s")
 #: opção (`--co`, `-k`, `--ignore X`), comentário, variável ou redirecionamento: a linha não conta (DEV-2026-207).
 OPCOES = r"-p no:django|-p xdist|-n auto|-W ignore::pytest\.PytestConfigWarning|-q"
 LINHA_DE_PYTEST = re.compile(rf"\s*PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \.venv/bin/python -m pytest((?: (?:{OPCOES}|[\w./*-]+\.py))+)\s*")
-#: Chave que deixa o passo não rodar (`if`, `needs`), tolera a falha ou troca o shell padrão, o `bash -e` (DEV-2026-207).
-NAO_BARRA = ("if", "needs", "continue-on-error", "shell", "defaults")
+#: Chave que deixa o passo não rodar (`if`, `needs`), tolera a falha ou troca o shell padrão, o `bash -e` (DEV-2026-207),
+#: ou muda o diretório de onde o caminho relativo se lê (`working-directory`, DEV-2026-217).
+NAO_BARRA = ("if", "needs", "continue-on-error", "shell", "defaults", "working-directory")
 
 
 def _barra(no: dict) -> bool:
@@ -147,6 +148,7 @@ CASOS = {
     "defaults_no_workflow": ({}, {}, {"defaults": {"run": {"shell": "bash {0}"}}}),
     "ignore_separado": ({}, {"run": pytest_de("test_coberto.py --ignore scripts/tests/test_caso.py")}, {}),
     "matriz_com_include": ({"strategy": {"matrix": {"include": [{"x": "1"}]}}}, {}, {}),
+    "working_directory": ({}, {"working-directory": "nested"}, {}),
 }
 
 
@@ -154,7 +156,8 @@ CASOS = {
 def test_trava_conta_so_o_job_obrigatorio_que_a_falha_reprova(tmp_path, caso):
     """#4171 e #4175: job consultivo ou só coberto por agregador, job pulado pelo `needs`, linha depois de
     `exit 0`, shell trocado, `continue-on-error` escrito, `--ignore X`, nome que o leitor não monta, comentário,
-    opção fora da lista e `PYTEST*` no ambiente não contam; o job obrigatório ao lado conta."""
+    opção fora da lista, `PYTEST*` no ambiente e `working-directory` (#4206) não contam; o job obrigatório ao lado
+    conta."""
     no_job, no_passo, no_workflow = CASOS[caso]
     passo = {**PASSO, **no_passo}
     caso_yml = {"on": ["merge_group"], **no_workflow, "jobs": {
