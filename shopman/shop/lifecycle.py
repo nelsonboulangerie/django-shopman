@@ -1573,8 +1573,9 @@ def _verify_holds(order) -> bool:
             rejected=[(sku, "missing_hold") for sku in sorted(missing)],
         )
         _create_alert(order, "rejected_oos")
+        # As reservas voltam no ``on_cancelled``, quando o pedido se cancela de
+        # fato: no iFood real ele espera a confirmação de lá, com as reservas.
         _cancel_out_of_stock(order, "auto_reject_oos")
-        stock.release(order)
         return False
 
     return True

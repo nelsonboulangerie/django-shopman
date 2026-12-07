@@ -12,8 +12,11 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from shopman.orderman.models import Directive, Order
+from shopman.stockman.models import Hold, HoldStatus
 
-from shopman.shop.services import cancel_reasons
+from shopman.shop import lifecycle
+from shopman.shop.projections import order_tracking
+from shopman.shop.services import cancel_reasons, ifood_callbacks, ifood_cancellation
 from shopman.shop.tests.test_commit_stock_gate import (
     _commit,
     _make_channel,
@@ -55,6 +58,10 @@ class RecusaAutomaticaIndisponivelTests(TestCase):
         )
         self.assertEqual(notice.payload["reason_key"], OUT_OF_STOCK)
         self.assertEqual(cancel_reasons.reason_key_of(order.data), OUT_OF_STOCK)
+        self.assertEqual(
+            order_tracking._cancellation_customer_text(order.data),
+            cancel_reasons.cancel_reason(OUT_OF_STOCK).customer_text,
+        )
         self.assertEqual(order.data["cancelled_by"], actor)
 
     def test_item_que_falta_no_commit_chega_ao_cliente_como_indisponivel(self) -> None:
@@ -92,25 +99,39 @@ class RecusaAutomaticaIndisponivelTests(TestCase):
         order = Order.objects.get(ref=result.order_ref)
         self.assertEqual(order.data["availability_decision"]["source"], "stock.verify_holds")
         self._assert_customer_reads_out_of_stock(order, actor="auto_reject_oos")
+        # A reserva que se confirmou volta no cancelamento.
+        (kept,) = order.data["hold_ids"]
+        hold = Hold.objects.get(pk=int(kept["hold_id"].split(":")[1]))
+        self.assertEqual(hold.status, HoldStatus.RELEASED)
 
 
 class RecusaAutomaticaNoIfoodTests(TestCase):
-    """No pedido real do iFood, a recusa pede o cancelamento lá com o código de "Acabou um item"."""
+    """No pedido real do iFood, a recusa pede o cancelamento lá com o código de "Acabou um item"
+    e o pedido espera a confirmação de lá, com as reservas que tem."""
 
-    def test_recusa_do_ifood_real_pede_o_cancelamento_com_o_codigo_de_item_que_falta(self) -> None:
-        from shopman.shop import lifecycle
-        from shopman.shop.services import ifood_callbacks, ifood_cancellation
-
-        order = Order.objects.create(
-            ref="RECUSA-IFOOD", channel_ref="ifood", external_ref="ifood-order", status="new",
-            snapshot={"items": [{"sku": "RECUSA-IFOOD-SKU", "qty": 1}]}, data={},
+    def _ifood_order(self, ref: str, data: dict) -> Order:
+        return Order.objects.create(
+            ref=ref, channel_ref="ifood", external_ref=f"ifood-{ref}", status="new",
+            snapshot={"items": [{"sku": "RECUSA-IFOOD-SKU", "qty": 1}]}, data=data,
         )
-        rejected = {"approved": False, "reason_code": "insufficient_supply", "available_qty": 0}
-        with patch("shopman.shop.lifecycle.availability.decide", return_value=rejected):
-            self.assertFalse(lifecycle._check_availability(order, lifecycle.ChannelConfig()))
 
+    def _assert_asks_ifood_with_out_of_stock(self, order) -> None:
         order.refresh_from_db()
         request = order.data[ifood_cancellation.KEY]
         self.assertEqual(request["code"], ifood_callbacks.resolve_cancellation_code(OUT_OF_STOCK))
         self.assertEqual(request["context"]["cancellation_reason_key"], OUT_OF_STOCK)
         self.assertEqual(order.status, Order.Status.NEW)  # espera o iFood confirmar
+
+    def test_item_que_falta_pede_o_cancelamento_ao_ifood(self) -> None:
+        order = self._ifood_order("RECUSA-IFOOD-1", {})
+        rejected = {"approved": False, "reason_code": "insufficient_supply", "available_qty": 0}
+        with patch("shopman.shop.lifecycle.availability.decide", return_value=rejected):
+            self.assertFalse(lifecycle._check_availability(order, lifecycle.ChannelConfig()))
+        self._assert_asks_ifood_with_out_of_stock(order)
+
+    def test_reserva_que_nao_se_confirma_pede_o_cancelamento_ao_ifood_sem_soltar_a_reserva(self) -> None:
+        order = self._ifood_order("RECUSA-IFOOD-2", {"hold_ids": [{"sku": "OUTRO-SKU", "hold_id": "hold:1"}]})
+        with patch("shopman.shop.lifecycle.stock.release") as release:
+            self.assertFalse(lifecycle._verify_holds(order))
+        self._assert_asks_ifood_with_out_of_stock(order)
+        release.assert_not_called()
