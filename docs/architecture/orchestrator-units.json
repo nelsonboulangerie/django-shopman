@@ -1131,7 +1131,8 @@
       ],
       "domains": [
         "craftsman",
-        "offerman"
+        "offerman",
+        "orderman"
       ],
       "ports": [],
       "events": [
@@ -17454,7 +17455,9 @@
       "touchpoints": [
         "outro"
       ],
-      "domains": [],
+      "domains": [
+        "orderman"
+      ],
       "ports": [],
       "events": [],
       "directives": [],
@@ -18024,6 +18027,7 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [],
@@ -18063,6 +18067,7 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [],

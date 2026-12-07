@@ -652,23 +652,37 @@ class ChannelConfig:
         ):
             raise ValueError("stock.expiry_margin_days deve ser um inteiro >= 0")
         # O mapa de transições vai para o snapshot do pedido, e o Core o lê como
-        # objeto de listas. Mapa vazio é o padrão do Core, em que o pedido novo
-        # se cancela.
+        # objeto {status: [status, ...]} com os status do pedido. Ausente, null ou
+        # ``{}`` é o padrão do Core, em que o pedido novo e o aceito se cancelam.
+        from shopman.orderman.models import Order
+
         if not isinstance(self.lifecycle, dict):
             raise ValueError("lifecycle deve ser um objeto")
         transitions = self.lifecycle.get("transitions")
-        if transitions and (
-            not isinstance(transitions, dict) or not all(isinstance(v, list) for v in transitions.values())
+        transitions = {} if transitions is None else transitions
+        statuses = set(Order.Status.values)
+        if not isinstance(transitions, dict) or not all(
+            status in statuses and isinstance(targets, list)
+            and all(isinstance(target, str) and target in statuses for target in targets)
+            for status, targets in transitions.items()
         ):
-            raise ValueError("lifecycle.transitions deve ser um objeto {status: [status, ...]}")
-        # A recusa no commit é cancelar o pedido novo. Sem ``new → cancelled`` no
-        # mapa do canal, o pedido sem estoque seguiria ativo, sem motivo e sem o
-        # fato do cancelamento.
-        if self.stock.check_on_commit and transitions and "cancelled" not in (transitions.get("new") or []):
             raise ValueError(
-                "stock.check_on_commit exige \"cancelled\" em lifecycle.transitions.new: "
-                "a recusa no commit cancela o pedido novo"
+                "lifecycle.transitions deve ser um objeto {status: [status, ...]} com os status do pedido: "
+                + ", ".join(Order.Status.values)
             )
+        # O sistema cancela sozinho o pedido novo (falta no commit, prazo de aceite,
+        # cobrança vencida) e o aceito (cobrança vencida, também a do link do PDV).
+        # Sem ``cancelled`` ali, o ``cancel`` recusa e o pedido segue ativo, sem
+        # motivo e sem o fato do cancelamento.
+        if transitions:
+            # ``accepted`` conta quando aparece no mapa: todo caminho até ele passa por um alvo.
+            seen = "accepted" in transitions or any("accepted" in targets for targets in transitions.values())
+            for status in ("new", "accepted") if seen else ("new",):
+                if "cancelled" not in transitions.get(status, []):
+                    raise ValueError(
+                        f'lifecycle.transitions.{status} precisa de "cancelled": o sistema cancela sozinho '
+                        "o pedido novo e o aceito (falta no commit, prazo de aceite, cobrança vencida)"
+                    )
         # Só backends REGISTRADOS no registry — "webhook"/"push" validavam mas
         # nunca existiram, quebrando em runtime com "Backend not found".
         if self.notifications.backend not in {"manychat", "email", "console", "sms", "none"}:
