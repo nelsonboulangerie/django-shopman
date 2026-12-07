@@ -89,6 +89,7 @@ def _row(key: str, *, title: str = "", message: str = "", active: bool = True) -
         ("CART_CHECKOUT_BLOCK_UNAVAILABLE", "", "Esgotado"),
         ("KINTSUGI_SHORTAGE_GENERIC", "Não está disponível agora.", "Acabou o croissant."),
         ("KINTSUGI_SHORTAGE_GENERIC", "Ficou indisponível.", ""),
+        ("AVAILABILITY_UNAVAILABLE", "Sem estoque", ""),
         # O motivo no campo que a Loja não mostra também para: a linha é uma só.
         ("AVAILABILITY_UNAVAILABLE", "", "Esgotado"),
         ("CART_CHECKOUT_BLOCK_UNAVAILABLE", "Esgotado", ""),
@@ -118,6 +119,11 @@ def test_campo_mostrado_vazio_cai_no_texto_do_codigo_e_passa():
 def test_motivo_fora_da_lista_passa_ate_a_4237():
     """O limite escrito na DEV-2026-216: a lista é a do dono; o motivo livre é a decisão da #4237."""
     _row("AVAILABILITY_UNAVAILABLE", title="Não disponível agora porque o forno quebrou.").clean()
+
+
+@pytest.mark.django_db
+def test_chave_fora_da_regra_nao_muda():
+    _row("CART_EMPTY", title="", message="Sacola vazia.").clean()
 
 
 def _codes(form) -> list[str]:
