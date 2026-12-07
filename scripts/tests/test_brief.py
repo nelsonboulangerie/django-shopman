@@ -10,6 +10,13 @@ import pytest
 from scripts import brief
 from scripts.check_commitments import matches_scope
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    "docs/constitution.md",
+    "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md",
+    "docs/reference/principios-omotenashi-kaizen.md",
+)
+
 REPO = Path(__file__).resolve().parents[2]
 SPEC = REPO / "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md"
 HEAD = {

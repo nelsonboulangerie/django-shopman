@@ -46,6 +46,9 @@ sys.path.insert(0, str(SCRIPTS))
 
 import local_ci  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (".github/workflows/runtime-gate.yml", "docs/architecture/orchestrator-units.json")
+
 ID = "DEV-2026-170"
 UNITS = "docs/architecture/orchestrator-units.json"
 ORQUESTRADOR = (UNITS, "docs/architecture/orchestrator-inventory.json", "docs/architecture/orchestrator-unit.schema.json",

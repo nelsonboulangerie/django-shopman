@@ -44,3 +44,50 @@ def gh_falso(tmp_path):
         return proc, [tuple(json.loads(linha)) for linha in log.read_text(encoding="utf-8").splitlines()]
 
     return rodar
+
+
+@pytest.fixture(scope="module")
+def copia_guardada():
+    """`revisor.na_copia` que monta a cópia de cada head uma vez por módulo (DEV-2026-209, #4190).
+
+    O `na_copia` de verdade extrai a árvore inteira do head (mais de 200 MB) a cada chamada; no
+    `test_constituicao_no_revisor.py` eram 15 cópias por rodada, quase todo o tempo da linha na fila. Aqui
+    a primeira chamada de um head monta a cópia pela função real e a guarda; as seguintes a reusam com a
+    `.revisor/` vazia de novo. Serve só a revisor falso, que não grava fora da `.revisor/`: o de verdade, sob o
+    sandbox, grava na cópia inteira, e por isso no produto cada rodada monta a sua. A chamada aninhada no mesmo
+    head (a medição da auditoria, dentro da revisão) e a de outro `root` vão à função real: cópia própria, como no
+    produto.
+    O mecanismo da cópia (sem `.git`, nada volta ao checkout) se prova no `test_revisor.py`."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import revisor
+
+    real, guardadas, em_uso, montagens = revisor.na_copia, {}, set(), []
+
+    def guardar(copia: Path) -> Path:  # tira a cópia da pasta que a real apaga, no mesmo disco
+        destino = Path(tempfile.mkdtemp(prefix="shopman-revisor-guardada-", dir=copia.parent.parent)) / "copia"
+        copia.rename(destino)
+        return destino
+
+    def na_copia(root, head, chamar):
+        if root != revisor.ROOT or head in em_uso:
+            return real(root, head, chamar)
+        if head not in guardadas:
+            montagens.append(head)
+            guardadas[head] = real(root, head, guardar)
+        copia = guardadas[head]
+        shutil.rmtree(copia / ".revisor")
+        (copia / ".revisor").mkdir()
+        em_uso.add(head)
+        try:
+            return chamar(copia)
+        finally:
+            em_uso.discard(head)
+
+    na_copia.montagens = montagens
+    yield na_copia
+    for copia in guardadas.values():
+        shutil.rmtree(copia.parent, ignore_errors=True)

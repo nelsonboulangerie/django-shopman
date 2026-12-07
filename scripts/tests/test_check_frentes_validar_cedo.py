@@ -52,6 +52,9 @@ import pytest
 from scripts import brief
 from scripts import check_frentes as guard
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md")
+
 REPO = Path(__file__).resolve().parents[2]
 ID, OUTRA = "DEV-2026-170", "DEV-2026-171"
 CHEFE_OK = "# Estado do Chefe\n\n## Fila\n- Vazia.\n\n## Abertas\n- Nada.\n\n## Esperando o dono\n- Nada.\n\n## Passagem\n- Nada.\n"

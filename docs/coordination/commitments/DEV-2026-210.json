@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-210",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "check-fast não puxa os testes de scripts quando o código testado mora fora de scripts/: mudança em shopman/shop/policies não puxa scripts/tests/test_check_orchestrator_units.py, e mudança em .claude/agents/revisor.md ou nos módulos que o revisor.py importa não puxa os testes dele (issue #4195)",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4227 (execução) no main; ficha DEV-2026-210 no #4216, FECHADA no PR de fechamento"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-216",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Texto de indisponibilidade editado no Admin (OmotenashiCopy) pode voltar a dizer o motivo ao cliente: o clean() só exige título ou mensagem; trava que reprova a linha ativa que diz o motivo (issue #4217)",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

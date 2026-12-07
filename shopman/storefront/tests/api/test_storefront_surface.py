@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client as DjangoClient
+from django.utils import timezone
 from shopman.offerman.models import Collection, CollectionItem, Listing, ListingItem, Product
 
 from shopman.shop.models import Channel, Shop
@@ -372,6 +372,6 @@ def _seed_stock(sku: str, qty: Decimal) -> None:
         quantity=qty,
         sku=sku,
         position=position,
-        target_date=date.today(),
+        target_date=timezone.localdate(),
         reason="api storefront surface test seed stock",
     )
