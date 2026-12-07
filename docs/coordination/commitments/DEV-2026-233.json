@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-233",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Issue #4070: três símbolos sem chamador de produção que um documento vivo manda usar (_expected_rev, settings_screen_urls, can_expedite): decidir cada um como Arquiteto (ligar, apagar ou corrigir o documento) e fazer a frente até o fechamento",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
