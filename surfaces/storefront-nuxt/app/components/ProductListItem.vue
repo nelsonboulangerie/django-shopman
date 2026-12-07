@@ -50,7 +50,7 @@ const badge = computed(() => {
     const label = menuDayItemBadge(props.item)
     return label ? { label, variant: 'outline' as const } : null
   }
-  const base = tileBadge(props.item)
+  const base = null
   return base && props.item.availability === 'low_stock' && fomoCoversLowStock(props.item.fomo_badges) ? null : base
 })
 </script>
