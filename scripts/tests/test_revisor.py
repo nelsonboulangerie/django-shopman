@@ -1123,3 +1123,133 @@ def test_provar_leva_o_arquivo_novo_nao_rastreado_e_nao_toca_o_indice_real(tmp_p
     assert revisor.cmd_provar(_args(None, frente="DEV-2099-002")) == 0
     assert vista == {"novo": True, "ignorado": False} and "?? novo.txt" in _git(tmp_path, "status", "--porcelain")
 
+
+# ── Aviso ao dono quando um revisor da cadeia cai (DEV-2026-168, #4042) ──
+
+LOGIN, QUOTA, TITULO = "dono-de-teste", "deepseek saiu com 1: QUOTA: Insufficient Balance", "Revisor parado: deepseek"
+
+def _aviso(monkeypatch, motivos: dict[str, str], abertas: list[dict] = (), *, dono: str = LOGIN, falha: set[str] = frozenset()) -> list:
+    """Dublês do `gh` (grava; levanta o que está em `falha`) e do `revisar` (quem está em `motivos` cai com aquele motivo)."""
+    head, chamadas, original = _git(revisor.ROOT, "rev-parse", "HEAD"), [], revisor.revisar
+    def gh(*args):
+        chamadas.append(args)
+        tipo = " ".join(args[:2])
+        if {tipo, " ".join(args[:3])} & falha or (tipo == "issue create" and "--assignee" in args and "assignee" in falha):
+            raise {"variable get": KeyError("dono"), "issue list": TypeError("lista")}.get(tipo, subprocess.CalledProcessError(1, ["gh", *args]))
+        return {"pr view": json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""}), "variable get": dono,
+                "issue list": json.dumps([*abertas, {"number": 1, "title": TITULO + " (outro)", "body": ""}])}.get(tipo, "")
+    monkeypatch.setattr(revisor, "gh", gh)
+    monkeypatch.setattr(revisor, "revisar", lambda nome, *a, **k: original(nome, *a, **k) if nome not in motivos
+                        else (_ for _ in ()).throw(revisor.Indisponivel(motivos[nome])))
+    return chamadas
+
+def _valor(args: tuple[str, ...], opcao: str) -> str:
+    return args[args.index(opcao) + 1]
+
+def _da_issue(chamadas, *tipos: str) -> list[tuple[str, ...]]:
+    return [c for c in chamadas if c[:2] in {("issue", t) for t in tipos}]
+
+def test_a_causa_sai_do_motivo_que_o_revisor_ja_escreve(cenario, monkeypatch):
+    base, copia = cenario
+    original = revisor.run  # só o CLI estoura o tempo; o git do perfil roda de verdade
+    monkeypatch.setattr(revisor, "run", lambda cmd, **kw: original(cmd, **kw) if cmd[0] != revisor.SANDBOX
+                        else (_ for _ in ()).throw(subprocess.TimeoutExpired(cmd, revisor.LIMITE_SEGUNDOS)))
+    vistos = []
+    for nome, preparar in (("deepseek", lambda: None), ("deepseek", (Path.home() / ".dsh" / ".credentials.yaml").unlink),
+                           ("codex", lambda: monkeypatch.setattr(revisor, "SANDBOX", str(base / "nao-existe")))):
+        preparar()
+        with pytest.raises(revisor.Indisponivel) as exc:
+            revisor.chamar_revisor(nome, copia, "pedido")
+        vistos.append(str(exc.value))
+    casos = {QUOTA: "saldo", "codex saiu com 1: ERROR: You've hit your usage limit.": "saldo", vistos[1]: "chave",  # sem chave
+             "codex saiu com 1: 401 Unauthorized": "chave", "opus: Invalid API key · Please run /login": "chave", vistos[0]: "fora",
+             "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", vistos[2]: "ausente", "deepseek saiu com 1: 503 Service Unavailable": "fora"}
+    assert {m: revisor.causa_do_motivo(m) for m in casos} == casos
+
+def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodada, monkeypatch):
+    base, spec, _, arvore = rodada
+    abertas, motivos, falha = [], {"deepseek": QUOTA}, set()
+    chamadas = _aviso(monkeypatch, motivos, abertas, falha=falha)
+    def rodar():
+        chamadas.clear()
+        assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+        return _da_issue(chamadas, "create", "edit", "comment", "close")
+    criadas = rodar()  # o codex respondeu sem issue aberta: nada a fechar
+    assert [c[:2] for c in criadas] == [("issue", "create")] and _valor(criadas[0], "--title") == TITULO
+    linhas = _valor(criadas[0], "--body").splitlines()
+    assert _valor(criadas[0], "--assignee") == LOGIN and "Causa: saldo" in linhas and QUOTA in linhas
+    assert {f"Ação: {revisor.ACOES[('deepseek', 'saldo')]}", "PR: #7", f"Árvore: {arvore[:12]}"} <= set(linhas)
+    abertas.append({"number": 50, "title": TITULO, "body": _valor(criadas[0], "--body")})
+    assert rodar() == []  # mesma causa com a issue aberta: nada
+    motivos["deepseek"] = "deepseek saiu com 1: 401 Unauthorized"  # o saldo voltou e a chave venceu
+    falha.add("issue comment 50")  # o GitHub recusa só o comentário: a edição sai, marcada pendente, e a próxima comenta
+    mudou = rodar()
+    assert [c[:3] for c in mudou] == [("issue", "edit", "50"), ("issue", "comment", "50")]
+    abertas[0]["body"] = _valor(mudou[0], "--body")
+    assert "Causa: chave" in abertas[0]["body"] and revisor.PENDENTE in abertas[0]["body"]
+    falha.clear()
+    mudou = rodar()
+    assert [c[:3] for c in mudou] == [("issue", "edit", "50"), ("issue", "comment", "50"), ("issue", "edit", "50")]
+    assert {"Causa: chave", f"Ação: {revisor.ACOES[('deepseek', 'chave')]}"} <= set(linhas := _valor(mudou[2], "--body").splitlines()) and revisor.PENDENTE not in linhas
+    motivos.clear()
+    falha.add("issue comment 50")  # o comentário da volta falha e o fechamento sai assim mesmo
+    voltou = rodar()
+    assert [c[:3] for c in voltou] == [("issue", "comment", "50"), ("issue", "close", "50")]
+    assert "voltou a responder" in _valor(voltou[0], "--body")
+
+def test_duas_issues_abertas_do_mesmo_revisor_fecham_as_duas(rodada, monkeypatch, capsys):  # e a 50 que falha não cala a 51
+    chamadas = _aviso(monkeypatch, {}, [{"number": n, "title": TITULO, "body": "Causa: saldo"} for n in (50, 51)],
+                      falha=frozenset({"issue close 50"}))
+    assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 0
+    assert [c[:3] for c in _da_issue(chamadas, "create", "edit", "comment", "close")] == [
+        ("issue", "comment", "50"), ("issue", "close", "50"), ("issue", "comment", "51"), ("issue", "close", "51")]
+    assert "⚠️ aviso ao dono não saiu (deepseek): " in capsys.readouterr().err
+
+def test_a_tabela_de_acoes_e_a_da_ficha():
+    assert revisor.ACOES == {**{(r, c): t for r in ("deepseek", "codex", "opus") for c, t in (
+        ("ausente", "reinstalar ou atualizar o app do revisor (o caminho está no motivo)"),
+        ("fora", "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha quando o revisor voltar a responder"))},
+        ("deepseek", "saldo"): "recarregar o saldo do DeepSeek em https://platform.deepseek.com/top_up",
+        ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
+        ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar; até lá a revisão segue pela reserva",
+        ("codex", "chave"): "entrar de novo no Codex: codex login (o CLI do app ChatGPT)",
+        ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar; até lá a revisão segue pela reserva",
+        ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login"}
+
+def test_o_motivo_vai_a_issue_sem_segredo(rodada, monkeypatch):
+    segredos = ("sk-ant-oat01-" + "a1B2c3" * 5, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJh", "Bearer abc.def", "Q9w8E7r6T5y4U3i2O1p0" * 2)
+    chamadas = _aviso(monkeypatch, {"deepseek": QUOTA + "\n" + " ".join(segredos)})
+    assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 0
+    corpo = _valor(_da_issue(chamadas, "create")[0], "--body")
+    assert not [s for s in segredos if s in corpo] and "***" in corpo and "QUOTA: Insufficient Balance" in corpo
+
+def test_sem_dono_ou_com_dono_recusado_a_issue_abre_sem_atribuir(rodada, monkeypatch):
+    for dono, falha in (("", frozenset()), (LOGIN, frozenset({"variable get"})), (LOGIN, frozenset({"assignee"}))):
+        chamadas = _aviso(monkeypatch, {"deepseek": QUOTA}, dono=dono, falha=falha)
+        assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 0
+        assert "--assignee" not in _da_issue(chamadas, "create")[-1] and _valor(_da_issue(chamadas, "create")[-1], "--title") == TITULO, (dono, falha)
+
+def test_o_aviso_que_falha_nao_muda_o_rodar(rodada, monkeypatch, capsys):
+    base, spec, _, arvore = rodada
+    _aviso(monkeypatch, {"deepseek": QUOTA}, falha=frozenset({"issue list"}))
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
+    assert json.loads((base / "padrao" / f"7-{arvore[:12]}-codex.json").read_text())["revisor"] == "codex (caídos: deepseek)"
+    assert any(linha.startswith("⚠️ aviso ao dono não saiu (deepseek): ") for linha in capsys.readouterr().err.splitlines())
+    monkeypatch.setattr(revisor, "gh", lambda *a: "não é JSON")  # a saída que não é JSON também só se diz no stderr
+    revisor.avisar_dono("deepseek", QUOTA, 7, arvore)
+    assert capsys.readouterr().err.startswith("⚠️ aviso ao dono não saiu (deepseek): ")
+
+def test_as_cegas_o_revisor_que_cai_tambem_avisa(rodada, monkeypatch):
+    base, spec, _, arvore = rodada
+    chamadas = _aviso(monkeypatch, {"deepseek": QUOTA})
+    assert revisor.cmd_rodar(_args(spec, revisor="deepseek", cego=True, saida=base / "s")) == 2
+    assert [f.name for f in (base / "s").iterdir()] == [f"7-{arvore[:12]}-deepseek.meta.json"]
+    assert [_valor(c, "--title") for c in _da_issue(chamadas, "create")] == [TITULO]
+
+def test_todo_revisor_da_cadeia_que_cai_avisa_com_a_propria_acao(rodada, monkeypatch):  # lacuna da auditoria, rodada 3
+    chamadas = _aviso(monkeypatch, {"deepseek": QUOTA, "codex": "codex saiu com 1: 401 Unauthorized", "opus": "opus: Invalid API key · Please run /login"})
+    assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 3  # todos fora: revisão interina
+    criadas = {_valor(c, "--title"): _valor(c, "--body").splitlines() for c in _da_issue(chamadas, "create")}
+    assert list(criadas) == [f"Revisor parado: {n}" for n in ("deepseek", "codex", "opus")]
+    for nome, causa in (("deepseek", "saldo"), ("codex", "chave"), ("opus", "chave")):
+        assert f"Ação: {revisor.ACOES[(nome, causa)]}" in criadas[f"Revisor parado: {nome}"], nome
