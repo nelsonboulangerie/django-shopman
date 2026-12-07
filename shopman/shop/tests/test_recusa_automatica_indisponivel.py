@@ -28,6 +28,13 @@ from shopman.shop.tests.test_commit_stock_gate import (
 OUT_OF_STOCK = "out_of_stock"
 
 
+def _assert_operator_alert(order, alert_type: str) -> None:
+    """O Gestor recebe o alerta da recusa automática, como antes."""
+    from shopman.backstage.models import OperatorAlert
+
+    assert OperatorAlert.objects.filter(type=alert_type, order_ref=order.ref).exists(), alert_type
+
+
 class RecusaAutomaticaIndisponivelTests(TestCase):
     SKU = "RECUSA-AUTO-SKU"
     OTHER_SKU = "RECUSA-AUTO-OUTRO"
@@ -43,8 +50,9 @@ class RecusaAutomaticaIndisponivelTests(TestCase):
             },
         )
 
-    def _assert_customer_reads_out_of_stock(self, order, *, actor: str) -> None:
+    def _assert_customer_reads_out_of_stock(self, order, *, actor: str, alert: str) -> None:
         order.refresh_from_db()
+        _assert_operator_alert(order, alert)
         self.assertEqual(order.status, Order.Status.CANCELLED)
         notice = Directive.objects.get(
             topic="notification.send",
@@ -72,7 +80,7 @@ class RecusaAutomaticaIndisponivelTests(TestCase):
 
         order = Order.objects.get(ref=result.order_ref)
         self.assertEqual(order.data["availability_decision"]["source"], "stock.promise_decision")
-        self._assert_customer_reads_out_of_stock(order, actor="auto_reject_unavailable")
+        self._assert_customer_reads_out_of_stock(order, actor="auto_reject_unavailable", alert="rejected_unavailable")
 
     def test_reserva_que_nao_se_confirma_chega_ao_cliente_como_indisponivel(self) -> None:
         from shopman.shop.services import stock
@@ -98,7 +106,7 @@ class RecusaAutomaticaIndisponivelTests(TestCase):
 
         order = Order.objects.get(ref=result.order_ref)
         self.assertEqual(order.data["availability_decision"]["source"], "stock.verify_holds")
-        self._assert_customer_reads_out_of_stock(order, actor="auto_reject_oos")
+        self._assert_customer_reads_out_of_stock(order, actor="auto_reject_oos", alert="rejected_oos")
         # A reserva que se confirmou volta no cancelamento.
         (kept,) = order.data["hold_ids"]
         hold = Hold.objects.get(pk=int(kept["hold_id"].split(":")[1]))
@@ -115,8 +123,9 @@ class RecusaAutomaticaNoIfoodTests(TestCase):
             snapshot={"items": [{"sku": "RECUSA-IFOOD-SKU", "qty": 1}]}, data=data,
         )
 
-    def _assert_asks_ifood_with_out_of_stock(self, order) -> None:
+    def _assert_asks_ifood_with_out_of_stock(self, order, *, alert: str) -> None:
         order.refresh_from_db()
+        _assert_operator_alert(order, alert)
         request = order.data[ifood_cancellation.KEY]
         self.assertEqual(request["code"], ifood_callbacks.resolve_cancellation_code(OUT_OF_STOCK))
         self.assertEqual(request["context"]["cancellation_reason_key"], OUT_OF_STOCK)
@@ -127,11 +136,11 @@ class RecusaAutomaticaNoIfoodTests(TestCase):
         rejected = {"approved": False, "reason_code": "insufficient_supply", "available_qty": 0}
         with patch("shopman.shop.lifecycle.availability.decide", return_value=rejected):
             self.assertFalse(lifecycle._check_availability(order, lifecycle.ChannelConfig()))
-        self._assert_asks_ifood_with_out_of_stock(order)
+        self._assert_asks_ifood_with_out_of_stock(order, alert="rejected_unavailable")
 
     def test_reserva_que_nao_se_confirma_pede_o_cancelamento_ao_ifood_sem_soltar_a_reserva(self) -> None:
         order = self._ifood_order("RECUSA-IFOOD-2", {"hold_ids": [{"sku": "OUTRO-SKU", "hold_id": "hold:1"}]})
         with patch("shopman.shop.lifecycle.stock.release") as release:
             self.assertFalse(lifecycle._verify_holds(order))
-        self._assert_asks_ifood_with_out_of_stock(order)
+        self._assert_asks_ifood_with_out_of_stock(order, alert="rejected_oos")
         release.assert_not_called()
