@@ -46,4 +46,57 @@ def test_todo_default_do_relogio_anda_com_o_atendimento(parede_as_15h, request):
     for field in campos.values():
         field.get_default()  # o callable fica no cache, como depois de um teste anterior
     request.getfixturevalue("service_hours_clock")
-    assert [nome for nome, field in campos.items() if field.get_default() > timezone.now()] == []
+    agora = timezone.now()
+    assert agora == timezone.make_aware(datetime.combine(timezone.localdate(), time(10, 0)))
+    # Os dois caminhos do Django: o ``default`` do campo e o cache que o ``get_default`` lê (#4276, #4279).
+    assert [nome for nome, field in campos.items() if not field.default() == field.get_default() == agora] == []
+
+
+def test_o_relogio_do_atendimento_nao_toca_os_outros_defaults(request):
+    """Só anda quem capturou a parede: a expiração, a retenção e o default fixo seguem os seus (#4279)."""
+    outros = {
+        f"{model.__name__}.{field.name}": (field, field.default)
+        for model in apps.get_models()
+        for field in model._meta.concrete_fields
+        if field.default is not timezone.now
+    }
+    assert {
+        "UserNotification.retention_until",
+        "VerificationCode.expires_at",
+        "TOTPDevice.throttling_failure_timestamp",
+    } <= set(outros)
+    for field, _ in outros.values():
+        field.get_default()
+    caches = {nome: field.__dict__.get("_get_default") for nome, (field, _) in outros.items()}
+    request.getfixturevalue("service_hours_clock")
+    assert [
+        nome
+        for nome, (field, default) in outros.items()
+        if field.default is not default or field.__dict__.get("_get_default") is not caches[nome]
+    ] == []
+
+
+@pytest.mark.parametrize("cache", ["cheio", "vazio"])
+def test_o_relogio_do_atendimento_devolve_os_defaults_ao_sair(monkeypatch, request, cache):
+    """Depois do teardown da fixture, todo default volta à parede, com ou sem cache antes (#4276)."""
+    parede = timezone.now
+    campos = {
+        f"{model.__name__}.{field.name}": field
+        for model in apps.get_models()
+        for field in model._meta.concrete_fields
+        if field.default is parede
+    }
+    assert len(campos) >= 15
+    for field in campos.values():
+        if cache == "cheio":
+            field.get_default()
+        else:
+            field.__dict__.pop("_get_default", None)  # o cached_property refaz o cache no próximo uso
+    request.getfixturevalue("service_hours_clock")
+    for field in campos.values():
+        field.get_default()  # o uso durante o teste, que enche o cache se estava vazio
+    monkeypatch.undo()  # o teardown da fixture, que desfaz o que ela trocou pelo monkeypatch
+    assert timezone.now is parede
+    assert [
+        nome for nome, field in campos.items() if not (field.default is parede and field._get_default is parede)
+    ] == []
