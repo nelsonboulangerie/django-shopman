@@ -1,0 +1,27 @@
+============================= slowest 25 durations =============================
+9.45s call     scripts/tests/test_revisor.py::test_ficha_apagada_entra_em_auditoria_so_pelo_modelo_e_a_t4_a_recusa
+9.33s call     scripts/tests/test_revisor.py::test_veredito_a_mao_na_auditoria_recusa_revisor_fora_da_cadeia_auditor
+5.37s call     scripts/tests/test_revisor.py::test_auditoria_com_os_dois_auditores_fora_sai_3_sem_medir_mesmo_sem_sandbox
+4.66s call     scripts/tests/test_revisor.py::test_a_copia_nao_tem_git_e_nada_nela_volta_ao_checkout
+4.20s call     scripts/tests/test_revisor.py::test_sem_chave_o_rodar_cai_para_a_reserva_e_diz
+3.95s call     scripts/tests/test_revisor.py::test_cego_sem_saida_e_recusado_e_sem_cego_a_copia_tambem_nao_tem_git
+3.89s call     scripts/tests/test_revisor.py::test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele
+3.79s call     scripts/tests/test_revisor.py::test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir
+1.17s call     scripts/tests/test_revisor.py::test_a_chave_do_arquivo_chega_so_ao_dsh
+1.12s teardown scripts/tests/test_revisor.py::test_a_pasta_do_origin_main_some_ao_sair_ate_em_erro
+0.97s call     scripts/tests/test_revisor.py::test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta
+0.89s call     scripts/tests/test_revisor.py::test_o_ambiente_dos_revisores_e_so_o_minimo
+0.87s call     scripts/tests/test_revisor.py::test_o_modelo_fixado_chega_ao_comando_de_cada_cli
+0.71s call     scripts/tests/test_revisor.py::test_os_externos_rodam_sob_o_sandbox_e_sem_ele_nao_rodam
+0.61s call     scripts/tests/test_revisor.py::test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao
+0.60s call     scripts/tests/test_revisor.py::test_sem_dono_ou_com_dono_recusado_a_issue_abre_sem_atribuir
+0.54s call     scripts/tests/test_revisor.py::test_o_modelo_gravado_e_o_que_o_dsh_recebeu_mesmo_que_a_configuracao_mude
+0.52s call     scripts/tests/test_revisor.py::test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta
+0.48s call     scripts/tests/test_revisor.py::test_resposta_com_teste_e_sem_classe_e_recusada_e_com_o_par_vale
+0.48s call     scripts/tests/test_revisor.py::test_sob_o_perfil_do_pendente_nao_ha_rede_nem_casa_e_o_pythonpath_vem_do_makefile_do_head
+0.47s call     scripts/tests/test_revisor.py::test_codex_sempre_leva_skip_git_repo_check
+0.46s call     scripts/tests/test_revisor.py::test_o_aceite_pendente_se_mede_pela_frente_do_origin_main
+0.43s call     scripts/tests/test_revisor.py::test_o_motivo_no_fim_de_um_stderr_longo_aparece
+0.43s call     scripts/tests/test_revisor.py::test_a_chave_que_o_dsh_ecoar_na_resposta_e_apagada
+0.43s call     scripts/tests/test_revisor.py::test_a_chave_no_fim_de_um_stderr_longo_nao_vaza_nem_o_prefixo
+93 passed in 64.44s (0:01:04)
