@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-222",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "make estado: linha com as barragens da trava por falha do git (#4001): quantas barragens nas últimas 24 h e a última, para saber se a trava virou causa de sessão parada",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
