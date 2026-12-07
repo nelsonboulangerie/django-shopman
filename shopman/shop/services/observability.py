@@ -309,6 +309,9 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
             cache.set(keys["count"], 1, timeout=timeout)
             count = 1
     cache.add(keys["first"], now, timeout=timeout)
+    # Enquanto a série vive, as marcas dela vivem: renova o prazo de cada uma que existe.
+    for name in ("first", "pk", "bell", "alerting"):
+        cache.touch(keys[name], timeout=timeout)
     first = cache.get(keys["first"]) or now
     previous_klass = cache.get(keys["klass"]) or klass
     cache.set(keys["last"], now, timeout=timeout)

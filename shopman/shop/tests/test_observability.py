@@ -272,3 +272,33 @@ def test_concurrent_stale_read_does_not_hide_the_open_alert_from_the_next_reject
 
     assert OperatorAlert.objects.filter(type="webhook_failed", resolved_at__isnull=True).count() == 1
     cache.clear()
+
+
+@pytest.mark.django_db
+def test_long_series_keeps_its_first_rejection_and_open_alert_past_the_cache_timeout(monkeypatch) -> None:
+    """Uma recusa a cada 10 min por mais de 61 min: as marcas da série não expiram no meio dela (#4364)."""
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from django.core.cache import cache
+    from django.core.cache.backends import base as cache_base
+    from django.core.cache.backends import locmem
+    from django.utils import timezone
+
+    start = datetime(2026, 12, 2, 17, 10, tzinfo=UTC)
+    clock = {"now": start}
+    monkeypatch.setattr(timezone, "now", lambda: clock["now"])
+    # Só o relógio do cache em memória anda com o teste; o resto do processo segue o relógio real.
+    shim = SimpleNamespace(time=lambda: clock["now"].timestamp())
+    monkeypatch.setattr(locmem, "time", shim)
+    monkeypatch.setattr(cache_base, "time", shim)
+    cache.clear()
+
+    for _ in range(9):
+        observability.observe_webhook_response("long-run", 401)
+        clock["now"] += timedelta(minutes=10)
+
+    assert cache.get("webhook_rejections:long-run:first") == start
+    assert cache.get("webhook_rejections:long-run:pk") is not None
+    assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="desde 02/12 às 14h10").count() == 1
+    cache.clear()
