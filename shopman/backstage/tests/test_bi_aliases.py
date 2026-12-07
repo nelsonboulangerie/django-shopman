@@ -16,6 +16,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from shopman.offerman.models import Product
 
+from shopman.backstage.bi.canonical import CanonicalSale, CanonicalSaleLine, SalesWindow
 from shopman.backstage.bi.mapping import (
     normalize_name,
     suggest_categories,
@@ -31,7 +32,7 @@ from shopman.backstage.models import (
     ProductAlias,
 )
 from shopman.backstage.projections.bi_payments import normalize_historical_payment
-from shopman.backstage.services.consumption import category_readings, reading_for
+from shopman.backstage.services.consumption import baskets_for
 from shopman.backstage.tests.support import historical_batch, install_bi_vocabularies
 
 
@@ -61,6 +62,22 @@ def _history(*lines):
             qty=Decimal("1"), unit_price_q=100, line_total_q=100,
         )
     return sale
+
+
+def _reading(category):
+    """A leitura de uma linha sem SKU e sem etiqueta pelo caminho de produção (``baskets_for``)."""
+    when = timezone.localtime()
+    sale = CanonicalSale(
+        source="yooga", key=0, ref="yooga:0", occurred_at=when, day=when.date(), channel_key="",
+        is_delivery=False, total_q=0, payments=(), payment_known=False, is_cash=False, change_q=None,
+    )
+    window = SalesWindow(
+        date_from=when.date(), date_to=when.date(), sales=(sale,), native_days=frozenset(),
+        historical_days={}, historical_dropped={}, source_conflicts=(), cancelled_native=0,
+        _lines=[CanonicalSaleLine(source="yooga", sale_key=0, product_ref="", external_sku="", name="",
+                                  category=category, qty=Decimal(1), line_total_q=100)],
+    )
+    return baskets_for(window)[0].lines[0].reading
 
 
 # ── Sugestão de produto ─────────────────────────────────────────────────────
@@ -159,18 +176,18 @@ def test_uncovered_category_and_payment_are_queued_without_meaning():
 @pytest.mark.django_db
 def test_only_confirmed_rules_read(db):
     CategoryAlias.objects.create(pattern="bebida", reading="anchor", position=10)  # proposed
-    assert reading_for("", "Bebidas", {}, category_rules=category_readings()) is None
+    assert _reading("Bebidas") is None
     alias = CategoryAlias.objects.get()
     alias.status = AliasStatus.CONFIRMED
     alias.save()
-    assert reading_for("", "Bebidas", {}, category_rules=category_readings()) == "anchor"
+    assert _reading("Bebidas") == "anchor"
 
 
 @pytest.mark.django_db
 def test_order_is_the_rule_specific_before_generic(db):
     CategoryAlias.objects.create(pattern="pão", reading="takeaway", position=90, status="confirmed")
     CategoryAlias.objects.create(pattern="pães finos", reading="hybrid", position=10, status="confirmed")
-    assert reading_for("", "Pães Finos", {}, category_rules=category_readings()) == "hybrid"
+    assert _reading("Pães Finos") == "hybrid"
 
 
 @pytest.mark.django_db
@@ -204,4 +221,4 @@ def test_seed_installs_the_vocabularies_confirmed_and_idempotent():
     assert PaymentMethodAlias.objects.count() == 15
     assert not CategoryAlias.objects.exclude(status=AliasStatus.CONFIRMED).exists()
     assert normalize_historical_payment("Cartão de Crédito")[0] == "credit"
-    assert reading_for("", "Pães Finos", {}, category_rules=category_readings()) == "hybrid"
+    assert _reading("Pães Finos") == "hybrid"
