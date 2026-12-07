@@ -150,6 +150,9 @@ jobs:
       #
       # A última linha roda os testes de scripts sem passo próprio; o
       # test_scripts_tests_na_fila.py reprova o teste de scripts/tests que a fila não roda.
+      - name: "Medida #4190: durações do pytest"
+        run: echo "PYTEST_ADDOPTS=--durations=30" >> "$GITHUB_ENV"
+
       - name: Canonical go-live docs have no drift
         run: |
           .venv/bin/python scripts/check_adr_governance.py
