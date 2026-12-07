@@ -35,16 +35,14 @@ jobs:
         id: diff
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base="$PR_BASE_SHA"
-          if [ "$EVENT_NAME" = "merge_group" ]; then base="$MERGE_GROUP_BASE_SHA"; fi
-          test -n "$base"
+          # A base do check_adr015 (pai 1 do merge do PR; base_sha na fila), nunca o
+          # pull_request.base.sha do evento, que fica parado quando o main anda (#4015).
+          base="$(python3 scripts/diff_base.py)"
           if git diff --quiet "$base" HEAD -- \
             surfaces/operator-router/ \
             surfaces/Dockerfile.operator-group \
