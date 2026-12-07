@@ -43,5 +43,7 @@ def test_todo_default_do_relogio_anda_com_o_atendimento(parede_as_15h, request):
     do_shopman = [nome for nome, field in campos.items() if field.model.__module__.startswith("shopman.")]
     assert len(do_shopman) >= 15
     assert {"Directive.available_at", "OvenRun.armed_at", "Move.timestamp", "Shift.opened_at"} <= set(do_shopman)
+    for field in campos.values():
+        field.get_default()  # o callable fica no cache, como depois de um teste anterior
     request.getfixturevalue("service_hours_clock")
-    assert [nome for nome, field in campos.items() if field.default() > timezone.now()] == []
+    assert [nome for nome, field in campos.items() if field.get_default() > timezone.now()] == []

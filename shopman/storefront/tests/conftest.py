@@ -71,6 +71,8 @@ def service_hours_clock(monkeypatch):
         for field in model._meta.concrete_fields:
             if field.default is _RELOGIO_DOS_MODELOS:
                 monkeypatch.setattr(field, "default", now)
+                # O Django guarda o callable no cached_property ``_get_default``.
+                monkeypatch.setitem(field.__dict__, "_get_default", now)
 
 
 @pytest.fixture(autouse=True)
