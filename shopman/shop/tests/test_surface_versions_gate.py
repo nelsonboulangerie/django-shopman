@@ -287,3 +287,22 @@ def test_quarentena_sem_issue_o_script_recusa(root: Path) -> None:
 
     assert result.returncode == 2
     assert "sem o #issue" in result.stderr
+
+
+# terser e node-forge são transitivos: a trava acima não os vê. Piso, não igualdade,
+# para o Dependabot subir depois sem quebrar (DEV-2026-214, #3900).
+PISOS = {
+    "terser": ((5, 51, 4), ("production-nuxt", "kds-nuxt", "purchase-nuxt", "pos-nuxt")),
+    "node-forge": ((1, 4, 4), ("production-nuxt", "kds-nuxt", "purchase-nuxt", "status-nuxt", "marketing-nuxt")),
+}
+
+
+def test_terser_e_node_forge_nao_voltam_abaixo_do_piso() -> None:
+    abaixo = []
+    for package, (floor, apps) in PISOS.items():
+        for app in apps:
+            lock = json.loads((REPO_ROOT / "surfaces" / app / "package-lock.json").read_text(encoding="utf-8"))
+            version = lock["packages"][f"node_modules/{package}"]["version"]
+            if tuple(int(part) for part in version.split(".")) < floor:
+                abaixo.append(f"{app}: {package} {version} abaixo do piso {'.'.join(map(str, floor))}")
+    assert not abaixo, "\n".join(abaixo)
