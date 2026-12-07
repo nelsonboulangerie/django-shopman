@@ -20,7 +20,6 @@ from shopman.backstage.projections.production import (
     build_production_dashboard,
     build_production_kds,
     build_production_reports,
-    build_work_order_card,
     resolve_production_access,
 )
 from shopman.shop.handlers.production_alerts import (
@@ -242,7 +241,8 @@ def test_work_order_card_preserves_decimal_quantities(recipe):
     craft.start(work_order, quantity=Decimal("1.25"), position_ref="forno", expected_rev=0)
     craft.finish(work_order, finished=Decimal("1.125"), actor="test")
 
-    card = build_work_order_card(work_order.ref)
+    board = build_production_board(selected_date=work_order.target_date)
+    card = next(card for card in board.work_orders if card.ref == work_order.ref)
 
     assert card.planned_qty == "1.5"
     assert card.started_qty == "1.25"

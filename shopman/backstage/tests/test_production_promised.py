@@ -19,7 +19,7 @@ from shopman.craftsman.models import Recipe
 from shopman.orderman.models import Order
 from shopman.stockman.models import Hold, HoldStatus, Quant
 
-from shopman.backstage.projections.production import build_production_board, build_qc_kiosk, build_work_order_card
+from shopman.backstage.projections.production import build_production_board, build_qc_kiosk
 
 pytestmark = pytest.mark.django_db
 
@@ -98,8 +98,8 @@ def test_a_encomenda_de_amanha_aparece_no_lote_de_amanha_e_nao_no_de_hoje(recipe
     assert today_promised is not None
     assert today_promised.ordered_qty == "0"
     assert today_promised.orders == ()
-    assert build_work_order_card(today_lot.ref).promised.orders == ()
-    assert build_work_order_card(tomorrow_lot.ref).promised.orders[0].ref == "ENC-1"
+    assert next(card for card in today.work_orders if card.ref == today_lot.ref).promised.orders == ()
+    assert next(card for card in tomorrow.work_orders if card.ref == tomorrow_lot.ref).promised.orders[0].ref == "ENC-1"
 
 
 def test_data_sem_lote_traz_a_demanda(recipe):
