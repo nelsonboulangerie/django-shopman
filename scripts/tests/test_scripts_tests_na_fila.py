@@ -7,34 +7,62 @@ Sem Django: roda com ``-p no:django``, como os outros testes de ``scripts/``.
 from __future__ import annotations
 
 import fnmatch
+import json
 import re
+from itertools import pairwise
 from pathlib import Path
 
+import pytest
 import yaml
+
+from scripts import check_canonical_docs as leitor
 
 ROOT = Path(__file__).resolve().parents[2]
 
-#: Linha que roda o pytest: variáveis de ambiente na frente, um Python e `-m pytest`.
-LINHA_DE_PYTEST = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*\S*python3?\s+-m\s+pytest\s")
+#: Linha que chama o Python: variáveis de ambiente na frente e um `python` ou `python3`.
+LINHA_DE_PYTHON = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*\S*python3?\s")
+#: Linha que roda o pytest: a chamada do Python seguida de `-m pytest`.
+LINHA_DE_PYTEST = re.compile(LINHA_DE_PYTHON.pattern + r"+-m\s+pytest\s")
+#: Chave que deixa o passo não rodar (`if`, `needs`), tolera a falha ou troca o shell padrão, o `bash -e` (DEV-2026-207).
+NAO_BARRA = ("if", "needs", "continue-on-error", "shell", "defaults")
+
+
+def _obrigatorio(job_id: str, bloco: list[str], contextos: set[str]) -> bool:
+    """O job publica um check obrigatório: um nome que o leitor do check_canonical_docs monta está nos `contexts`."""
+    try:
+        return bool(leitor._job_check_names(job_id, bloco) & contextos)
+    except ValueError:  # nome que o leitor não sabe montar: na dúvida, órfão
+        return False
 
 
 def _testes_na_fila(root: Path) -> set[str]:
-    """Os `scripts/tests/<...>.py` que a fila roda e cuja falha reprova: workflow com `merge_group` no `on`, job e
-    passo sem `if:` nem `continue-on-error`, linha que começa pela chamada do pytest e não tem `|`, `;`, `&` nem
-    `\\` (pipe, `|| true`, `; true`, `&&` no meio do script e linha continuada engolem ou escondem a falha). Conta
-    só o argumento do pytest que é o caminho inteiro (nem valor de variável, nem `--ignore=`). Na dúvida, órfão."""
+    """Os `scripts/tests/<...>.py` que a fila roda e cuja falha reprova: workflow com `merge_group` no `on`, job
+    obrigatório (`contexts` de `.github/required-status-checks.json`), nenhuma chave de `NAO_BARRA` no workflow, no
+    job e no passo, e o passo todo feito de chamadas do Python sem `|`, `;`, `&` nem `\\` (pipe, `|| true`,
+    `; true`, `exit 0` e linha continuada engolem ou escondem a falha). Conta só o argumento do pytest que é o
+    caminho inteiro e não vem logo depois de uma opção (nem valor de variável, nem `--ignore=`, nem `--ignore X`).
+    Na dúvida, órfão."""
+    contextos = set(json.loads((root / ".github/required-status-checks.json").read_text(encoding="utf-8"))["contexts"])
     caminhos: set[str] = set()
     for arquivo in sorted((root / ".github/workflows").glob("*.y*ml")):
-        wf = yaml.safe_load(arquivo.read_text(encoding="utf-8")) or {}
-        if "merge_group" not in (wf.get("on", wf.get(True)) or {}):  # `on:` sem aspas vira True no YAML 1.1
+        texto = arquivo.read_text(encoding="utf-8")
+        wf = yaml.safe_load(texto) or {}
+        if "merge_group" not in (wf.get("on", wf.get(True)) or {}) or "defaults" in wf:  # `on:` vira True no YAML 1.1
             continue
-        for job in (wf.get("jobs") or {}).values():
-            for passo in [] if "if" in job or job.get("continue-on-error") else job.get("steps") or []:
-                if "if" not in passo and not passo.get("continue-on-error"):
-                    for linha in str(passo.get("run", "")).splitlines():
-                        if (chamada := LINHA_DE_PYTEST.match(linha)) and not re.search(r"[|;&\\]", linha):
-                            caminhos.update(a for a in linha[chamada.end():].split()
-                                            if re.fullmatch(r"scripts/tests/\S+\.py", a))
+        blocos = leitor._job_blocks(texto.splitlines())
+        for job_id, job in (wf.get("jobs") or {}).items():
+            if any(k in job for k in NAO_BARRA) or not _obrigatorio(job_id, blocos.get(job_id, []), contextos):
+                continue
+            for passo in job.get("steps") or []:
+                linhas = [linha for linha in str(passo.get("run", "")).splitlines() if linha.strip()]
+                if any(k in passo for k in NAO_BARRA) or not all(
+                        LINHA_DE_PYTHON.match(linha) and not re.search(r"[|;&\\]", linha) for linha in linhas):
+                    continue
+                for linha in linhas:
+                    if chamada := LINHA_DE_PYTEST.match(linha):
+                        args = ["pytest", *linha[chamada.end():].split()]
+                        caminhos.update(a for antes, a in pairwise(args)
+                                        if re.fullmatch(r"scripts/tests/\S+\.py", a) and not antes.startswith("-"))
     return caminhos
 
 
@@ -44,6 +72,19 @@ def _orfaos(root: Path) -> list[str]:
     return [t for t in testes if not any(fnmatch.fnmatch(t, c) for c in caminhos)]
 
 
+def _repo(root: Path, testes: list[str], workflows: dict[str, str], checks: dict) -> None:
+    (root / "scripts/tests").mkdir(parents=True)
+    for nome in testes:
+        (root / f"scripts/tests/test_{nome}.py").write_text("")
+    (root / ".github/workflows").mkdir(parents=True)
+    (root / ".github/required-status-checks.json").write_text(json.dumps(checks))
+    for nome, texto in workflows.items():
+        (root / f".github/workflows/{nome}").write_text(texto)
+
+
+pytest_de = "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django scripts/tests/{} -q".format
+
+
 def test_todo_teste_de_scripts_roda_na_fila():
     assert _orfaos(ROOT) == []
 
@@ -51,11 +92,6 @@ def test_todo_teste_de_scripts_roda_na_fila():
 def test_trava_dos_orfaos_ve_o_que_a_fila_nao_roda(tmp_path):
     orfaos = ("comentario", "continuada", "e_echo", "echo", "ignorado", "job_if", "ou_true", "passo_pr",
               "passo_sem_fila", "pipe", "ponto_e_virgula", "sem_fila", "tolerado", "variavel")
-    (tmp_path / "scripts/tests").mkdir(parents=True)
-    for nome in ("nome", "curinga_1", *orfaos):
-        (tmp_path / f"scripts/tests/test_{nome}.py").write_text("")
-    (tmp_path / ".github/workflows").mkdir(parents=True)
-    pytest_de = "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django scripts/tests/{} -q".format
     fila = {"on": {"pull_request": None, "merge_group": None}, "jobs": {
         "a": {"steps": [{"run": pytest_de("test_nome.py scripts/tests/test_curinga*.py")},
                         {"run": "X=scripts/tests/test_variavel.py " + pytest_de("test_nome.py --ignore=scripts/tests/test_ignorado.py")},
@@ -68,7 +104,41 @@ def test_trava_dos_orfaos_ve_o_que_a_fila_nao_roda(tmp_path):
                         {"if": "github.event_name != 'merge_group'", "run": pytest_de("test_passo_sem_fila.py")},
                         {"continue-on-error": True, "run": pytest_de("test_tolerado.py")}]},
         "b": {"if": "always()", "steps": [{"run": pytest_de("test_job_if.py")}]}}}
-    (tmp_path / ".github/workflows/fila.yml").write_text(yaml.safe_dump(fila))
-    (tmp_path / ".github/workflows/so_pr.yml").write_text(
-        "on: pull_request\njobs:\n  c:\n    steps:\n      - run: " + pytest_de("test_sem_fila.py") + "\n")
+    _repo(tmp_path, ["nome", "curinga_1", *orfaos], {
+        "fila.yml": yaml.safe_dump(fila),
+        "so_pr.yml": "on: pull_request\njobs:\n  c:\n    steps:\n      - run: " + pytest_de("test_sem_fila.py") + "\n"},
+        {"contexts": ["a", "b", "c"]})
     assert _orfaos(tmp_path) == [f"scripts/tests/test_{n}.py" for n in orfaos]
+
+
+#: Caso → (o que muda no job do caso, no passo dele, no workflow dele).
+CASOS = {
+    "consultivo": ({"name": "Consultivo"}, {}, {}),
+    "coberto_por_agregador": ({"name": "Shard scripts"}, {}, {}),
+    "needs": ({"needs": "preparo"}, {}, {}),
+    "exit_0": ({}, {"run": "exit 0\n" + pytest_de("test_caso.py")}, {}),
+    "shell": ({}, {"shell": "bash {0}"}, {}),
+    "continue_on_error_falso": ({}, {"continue-on-error": False}, {}),
+    "defaults_no_job": ({"defaults": {"run": {"shell": "bash {0}"}}}, {}, {}),
+    "defaults_no_workflow": ({}, {}, {"defaults": {"run": {"shell": "bash {0}"}}}),
+    "ignore_separado": ({}, {"run": pytest_de("test_coberto.py --ignore scripts/tests/test_caso.py")}, {}),
+    "matriz_com_include": ({"strategy": {"matrix": {"include": [{"x": "1"}]}}}, {}, {}),
+}
+
+
+@pytest.mark.parametrize("caso", CASOS)
+def test_trava_conta_so_o_job_obrigatorio_que_a_falha_reprova(tmp_path, caso):
+    """#4171 e #4175: job consultivo ou só coberto por agregador, job pulado pelo `needs`, linha depois de
+    `exit 0`, shell trocado, `continue-on-error` escrito, `--ignore X` e nome que o leitor não monta não contam;
+    o job obrigatório ao lado conta."""
+    no_job, no_passo, no_workflow = CASOS[caso]
+    passo = {"run": pytest_de("test_caso.py") + "\n.venv/bin/python scripts/check.py", **no_passo}
+    caso_yml = {"on": ["merge_group"], **no_workflow, "jobs": {
+        "preparo": {"name": "Preparo", "if": "github.event_name == 'pull_request'", "steps": [{"run": "true"}]},
+        "caso": {"name": "Tambem obrigatorio", "steps": [passo], **no_job}}}
+    fila_yml = {"on": ["merge_group"], "jobs": {"obrigatorio": {"name": "Obrigatorio", "steps": [
+        {"run": pytest_de("test_coberto.py")}]}}}
+    _repo(tmp_path, ["coberto", "caso"], {"fila.yml": yaml.safe_dump(fila_yml), "caso.yml": yaml.safe_dump(caso_yml)},
+          {"contexts": ["Preparo", "Obrigatorio", "Tambem obrigatorio"], "covered_by": {"Shard *": "Obrigatorio"},
+           "advisory": {"Consultivo": "não barra o merge, só avisa"}})
+    assert _orfaos(tmp_path) == ["scripts/tests/test_caso.py"]
