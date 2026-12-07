@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from django.utils import timezone
 from shopman.orderman.models import Order
 from shopman.stockman.models import Hold
 
@@ -95,6 +96,11 @@ def test_perishable_preorder_with_batch_planned_on_date_reserves_it(client):
     assert any(h.quant is not None for h in holds), "expected a planned reservation"
 
 
+def _plan_today_batch(product):
+    """Um lote planejado para hoje, no dia que o checkout lê: o SKU passa a ser rastreado."""
+    J.plan_stock(product, 5, timezone.localdate())
+
+
 def test_perishable_preorder_without_plan_for_the_date_registers_demand(client):
     _seed_shop()
     collection = J.seed_collection()
@@ -105,7 +111,7 @@ def test_perishable_preorder_without_plan_for_the_date_registers_demand(client):
     # A batch planned for *today* makes the SKU tracked, but a perishable batch is
     # only valid on its production day — so a +3 delivery has no valid supply and
     # the commit registers pure demand for that date.
-    J.plan_stock(product, 5, date.today())
+    _plan_today_batch(product)
     J.otp_login(client)
 
     J.set_cart_qty(client, FRESCA, 2)
