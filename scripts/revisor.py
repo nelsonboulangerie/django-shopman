@@ -848,15 +848,49 @@ def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None,
 TETO_LACUNA_AUDITORIA = 2  # §3.7: a lacuna importante reprova nas duas primeiras rodadas do PR; depois fica só no veredito publicado
 
 
+FORCE_PUSHES = ("query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){"
+                "pullRequest(number:$number){timelineItems(itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT],first:100,after:$endCursor){"
+                "pageInfo{hasNextPage endCursor} nodes{... on HeadRefForcePushedEvent{beforeCommit{oid}}}}}}}")
+
+
+def commits_que_o_pr_teve(pr: int, gh=gh) -> list[str]:
+    """Os commits do PR hoje e os que um force-push ou squash tirou dele (o GitHub os guarda; DEV-2026-246)."""
+    info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits,baseRefOid"))
+    commits = [c["oid"] for c in info.get("commits", [])]
+    dono, nome = REPO_SLUG.split("/")
+    paginas = json.loads(gh("api", "graphql", "--paginate", "--slurp", "-f", f"query={FORCE_PUSHES}",
+                            "-F", f"owner={dono}", "-F", f"name={nome}", "-F", f"number={pr}"))
+    for pagina in paginas:
+        for evento in pagina["data"]["repository"]["pullRequest"]["timelineItems"]["nodes"]:
+            if antes := (evento.get("beforeCommit") or {}).get("oid"):  # entra mesmo se a base já o contém (compare vazio)
+                historico = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/compare/{info['baseRefOid']}...{antes}?per_page=100"))
+                commits += [antes, *(c["sha"] for parte in historico for c in parte.get("commits", []))]
+    return list(dict.fromkeys(commits))
+
+
 def rodadas_publicadas(pr: int, gh=gh) -> int:
-    """Árvores distintas do PR com status `revisor` success ou failure (a rodada; comentário não conta, qualquer um o escreve)."""
-    commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits")).get("commits", [])]
+    """Árvores distintas com status `revisor` success ou failure de auditoria deste PR, em todo commit que ele teve (a
+    rodada; comentário não conta, qualquer um o escreve). Status sem marca é anterior à DEV-2026-246 e conta como antes."""
     arvores: set[str] = set()
-    for oid in commits:
+    for oid in commits_que_o_pr_teve(pr, gh):
         for st in json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{oid}/status")).get("statuses", []):
-            if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure"):
-                arvores.update(re.findall(r"\b[0-9a-f]{40}\b", st.get("description") or ""))
+            m = re.search(r"árvore ([0-9a-f]{40})(?: · PR #(\d+) · (\w+))?$", st.get("description") or "")
+            if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure") and m and (
+                    m[2] is None or (int(m[2]) == pr and m[3] == "auditoria")):
+                arvores.add(m[1])
     return len(arvores)
+
+
+def lacunas_registradas(issue: dict) -> list:
+    """Os itens das listas JSON do corpo e dos comentários da issue; texto que não é lista JSON não conta."""
+    itens = []
+    for texto in [issue.get("body") or "", *((c.get("body") or "") for c in issue.get("comments") or [])]:
+        try:
+            dado = json.loads(texto)
+        except ValueError:
+            continue
+        itens += dado if isinstance(dado, list) else []
+    return itens
 
 
 def lacunas_rebaixadas(dado: dict, rebaixada: bool) -> list[dict]:
@@ -966,7 +1000,8 @@ def cmd_rodar(args) -> int:
     if medicao:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas)):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas,
+                                                                 auditoria=bool(fichas))):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -1016,7 +1051,7 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
     return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
-def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> int:
+def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -1034,6 +1069,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
             fichas = fichas_mudadas(info["baseRefOid"], head)
+            auditoria = bool(fichas)
             if fichas and dado["revisor"].split(" ")[0] not in configuracao().get("auditor", []):
                 print(f"✗ auditoria: o revisor {dado['revisor']} está fora da cadeia auditor, nada publicado", file=sys.stderr)
                 return 3
@@ -1057,10 +1093,14 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
         titulo = f"Lacunas da auditoria do PR #{args.pr}, árvore {arvore[:12]}"
         try:  # uma issue por árvore: repetir a publicação reusa a aberta de mesmo título
             abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
-                                    "--json", "number,title,url") or "[]")
-            url = next((i["url"] for i in abertas if i["title"] == titulo), None) or gh(
-                "issue", "create", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--title", titulo,
-                "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
+                                    "--json", "number,title,url,body,comments") or "[]")
+            if aberta := next((i for i in abertas if i["title"] == titulo), None):
+                url = aberta["url"]  # a repetição que acha lacuna nova a acrescenta por comentário (K2); nada se edita
+                if faltam := [a for a in lacunas if a not in lacunas_registradas(aberta)]:
+                    gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body", json.dumps(faltam, ensure_ascii=False, indent=2))
+            else:
+                url = gh("issue", "create", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--title", titulo,
+                         "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
         except subprocess.CalledProcessError as exc:
             print(f"✗ a issue das lacunas não abriu ({exc}): nada publicado, rode de novo", file=sys.stderr)
             return 3
@@ -1070,7 +1110,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
     gh("pr", "comment", str(args.pr), "-R", REPO_SLUG, "--body", corpo)
     estado = "success" if dado["veredito"] == "APROVA" else "failure"
     gh("api", "-X", "POST", f"repos/{REPO_SLUG}/statuses/{head}", "-f", f"state={estado}",
-       "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore}")
+       "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore} · PR #{args.pr} · {'auditoria' if auditoria else 'código'}")
     print(f"✓ veredito publicado no PR #{args.pr} e status '{CONTEXTO}' = {estado} em {head[:9]}")
     return 0
 
