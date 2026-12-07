@@ -1135,7 +1135,7 @@ def _aviso(monkeypatch, motivos: dict[str, str], abertas: list[dict] = (), *, do
         chamadas.append(args)
         tipo = " ".join(args[:2])
         if {tipo, " ".join(args[:3])} & falha or (tipo == "issue create" and "--assignee" in args and "assignee" in falha):
-            raise OSError("fora") if tipo == "variable get" else subprocess.CalledProcessError(1, ["gh", *args])
+            raise {"variable get": KeyError("dono"), "issue list": TypeError("lista")}.get(tipo, subprocess.CalledProcessError(1, ["gh", *args]))
         return {"pr view": json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""}), "variable get": dono,
                 "issue list": json.dumps([*abertas, {"number": 1, "title": TITULO + " (outro)", "body": ""}])}.get(tipo, "")
     monkeypatch.setattr(revisor, "gh", gh)

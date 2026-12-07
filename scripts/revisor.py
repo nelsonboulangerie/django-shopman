@@ -485,7 +485,7 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     def tentar(*args: str, ler=str):  # cada chamada ao GitHub vale por si: a que falha não impede as outras
         try:
             return ler(gh(*args))
-        except (subprocess.CalledProcessError, OSError, ValueError) as exc:  # ValueError: saída que não é JSON
+        except Exception as exc:  # o aviso nunca levanta: qualquer falha só se diz no stderr
             print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
             return None
     if (lista := tentar("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number,title,body", ler=lambda s: json.loads(s or "[]"))) is None:
@@ -507,7 +507,7 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     if motivo is None or abertas:
         return
     criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
-    with contextlib.suppress(subprocess.CalledProcessError, OSError):  # sem a variável ou dono recusado: o aviso sai sem dono
+    with contextlib.suppress(Exception):  # sem a variável ou dono recusado: o aviso sai sem dono
         if dono := gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG):
             gh(*criar, "--assignee", dono)
             return
