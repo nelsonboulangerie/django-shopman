@@ -2503,6 +2503,13 @@ LOGGING = {
             "level": "DEBUG" if DEBUG else "INFO",
             "propagate": False,
         },
+        # O fato operacional (webhook.rejected, operator_alert.*) chega ao console uma
+        # vez só, qualquer que seja o estado de propagação do pai: quem religa a raiz
+        # (outra suíte no mesmo processo) não o duplica no caplog nem no Sentry.
+        "shopman.operational": {
+            "handlers": ["console"],
+            "propagate": False,
+        },
     },
 }
 
