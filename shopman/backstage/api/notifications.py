@@ -30,11 +30,11 @@ from shopman.backstage.api.marketing_cursor import (
 )
 from shopman.backstage.api.projections import projection_data
 from shopman.backstage.projections.marketing_actions import (
-    resolve_notification_actions_for,
+    resolve_actions,
+    resolve_actions_for,
 )
 from shopman.shop.models import (
     PUSH_SURFACE_CATEGORIES,
-    Announcement,
     NotificationCategory,
     NotificationLifecycle,
     NotificationSeverity,
@@ -157,32 +157,11 @@ class NotificationListView(APIView):
 
         limit = _limit(request)
         notifications = list(queryset[:limit])
-        announcement_ids = {
-            announcement_id
-            for notification in notifications
-            if (announcement_id := _announcement_id(notification)) is not None
-        }
-        announcements = {
-            announcement.pk: announcement
-            for announcement in Announcement.objects.filter(pk__in=announcement_ids).only(
-                "pk",
-                "version",
-                "status",
-                "expires_at",
-            )
-        }
-        actions = resolve_notification_actions_for(
-            notifications,
-            actor=request.user,
-            announcements=announcements,
-        )
+        actions = resolve_actions_for(notifications, actor=request.user)
         return Response({
             "notifications": [
-                _notification_dict(
-                    notification,
-                    actions=actions[notification.pk],
-                )
-                for notification in notifications
+                _notification_dict(notification, actions=notification_actions)
+                for notification, notification_actions in zip(notifications, actions, strict=True)
             ],
             "unread_count": _own(request).filter(is_read=False).count(),
             # Campo v1 preservado até o MKT-037 trocar o cliente. O contador
@@ -258,32 +237,14 @@ class NotificationListV2View(APIView):
                 pk=last.pk,
             ))
 
-        announcement_ids = {
-            announcement_id
-            for notification in page_rows
-            if (announcement_id := _announcement_id(notification)) is not None
-        }
-        announcements = {
-            announcement.pk: announcement
-            for announcement in Announcement.objects.filter(pk__in=announcement_ids).only(
-                "pk",
-                "version",
-                "status",
-                "expires_at",
-            )
-        }
-        actions = resolve_notification_actions_for(
-            page_rows,
-            actor=request.user,
-            announcements=announcements,
-        )
+        actions = resolve_actions_for(page_rows, actor=request.user)
         return Response({
             "schema_version": 2,
             "shop_timezone": configured_timezone_name(),
             "as_of": cursor.as_of.isoformat(),
             "notifications": [
-                _notification_dict(notification, actions=actions[notification.pk])
-                for notification in page_rows
+                _notification_dict(notification, actions=notification_actions)
+                for notification, notification_actions in zip(page_rows, actions, strict=True)
             ],
             "page": {
                 "limit": limit,
@@ -444,8 +405,15 @@ class NotificationActionView(APIView):
                 {"detail": "Ação desconhecida.", "field": "action"}, status=400
             )
 
-        announcement_id = _announcement_id(notification)
-        if announcement_id is None:
+        open_announcement = next(
+            (
+                resolved
+                for resolved in resolve_actions(notification, actor=request.user)
+                if resolved.kind == "open_announcement"
+            ),
+            None,
+        )
+        if open_announcement is None:
             return Response(
                 {"detail": "Esta notificação não aponta para nenhum announcement."}, status=400
             )
@@ -462,10 +430,7 @@ class NotificationActionView(APIView):
             {
                 "detail": "A decisão agora é feita no anúncio, com a versão e a consequência visíveis.",
                 "code": "notification_action_moved",
-                "action": {
-                    "kind": "open_announcement",
-                    "href": f"/announcements/{announcement_id}#review",
-                },
+                "action": {"kind": open_announcement.kind, "href": open_announcement.href},
             },
             status=410,
         )
@@ -712,17 +677,6 @@ def _unresolved(request) -> int:
     return _own(request).filter(
         lifecycle__in=ACTIVE_NOTIFICATION_STATES,
     ).exclude(severity=NotificationSeverity.INFORMATION).count()
-
-
-def _announcement_id(notification: UserNotification) -> int | None:
-    if not notification.is_actionable or not isinstance(notification.action_data, dict):
-        return None
-    raw = notification.action_data.get("announcement_id")
-    try:
-        value = int(raw)
-    except (TypeError, ValueError):
-        return None
-    return value if value > 0 else None
 
 
 def _limit(request) -> int:

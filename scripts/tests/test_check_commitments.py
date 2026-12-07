@@ -1193,3 +1193,61 @@ def test_issue_semanal_so_toca_a_de_titulo_exato(tmp_path: Path, gh_falso):
     assert saida == "issue #2542 atualizada (2 vencidos)" and any(c[:3] == ("issue", "edit", "2542") for c in chamadas)
     saida, chamadas = semana(0, [exata])
     assert saida == "issue #2542 fechada" and any(c[:3] == ("issue", "close", "2542") for c in chamadas)
+
+
+# ── DEV-2026-212 (#4016): o ledger do origin/main vale para o DEV que o branch ainda não tem; o que falta nos dois
+# ledgers segue reprovando ──
+
+
+def _git_cc(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def branch_sem_o_ledger(tmp_path):
+    """Um repositório cujo branch não tem o arquivo do ledger; `publicar(ref)` o põe só no `origin/main`."""
+    raiz = tmp_path / "repo"
+    (raiz / guard.LEDGER_DIR).mkdir(parents=True)
+    (raiz / "README.md").write_text("x\n", encoding="utf-8")
+    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@t"), ("config", "user.name", "t"),
+                 ("add", "-A"), ("commit", "-q", "-m", "branch")):
+        _git_cc(raiz, *args)
+
+    def publicar(ref: str) -> None:
+        (raiz / guard.LEDGER_DIR / f"{ref}.json").write_text("{}", encoding="utf-8")
+        _git_cc(raiz, "add", "-A")
+        _git_cc(raiz, "commit", "-q", "-m", "a ficha entra no main")
+        _git_cc(raiz, "update-ref", "refs/remotes/origin/main", "HEAD")
+        _git_cc(raiz, "reset", "-q", "--hard", "HEAD~1")  # o branch segue sem o arquivo
+
+    return raiz, publicar
+
+
+def test_ledger_no_origin_main_le_o_arquivo_do_main_e_nao_o_da_arvore(branch_sem_o_ledger):
+    raiz, publicar = branch_sem_o_ledger
+    assert guard.ledger_no_origin_main(raiz, "DEV-2099-001") is False  # sem origin/main
+    publicar("DEV-2099-001")
+    assert not (raiz / guard.LEDGER_DIR / "DEV-2099-001.json").exists()
+    assert guard.ledger_no_origin_main(raiz, "DEV-2099-001") is True
+    assert guard.ledger_no_origin_main(raiz, "DEV-2099-002") is False
+
+
+def test_dev_so_no_main_passa_e_o_que_falta_nos_dois_ledgers_reprova(branch_sem_o_ledger):
+    from functools import partial
+
+    raiz, publicar = branch_sem_o_ledger
+    publicar("DEV-2099-001")
+    no_main = partial(guard.ledger_no_origin_main, raiz)
+    assert guard.check_pr_body("Compromisso: DEV-2099-001\n", [], existe_no_main=no_main) == []
+    for corpo in ("Compromisso: DEV-2099-002\n", "Compromisso: DEV-2099-001, DEV-2099-002\n"):
+        erros = guard.check_pr_body(corpo, [], existe_no_main=no_main)
+        assert len(erros) == 1 and "DEV-2099-002" in erros[0] and "não existe no ledger" in erros[0], erros
+
+
+def test_dev_no_ledger_da_arvore_passa_sem_consultar_o_main():
+    def nunca(ref: str) -> bool:
+        raise AssertionError(f"consultou o main por {ref}")
+
+    entrada = guard.Entry(id="DEV-2099-003", tipo="solicitacao", origem="chat", compromisso="x", dono="Engenharia",
+                          criado="2026-12-07", revisar_em="2026-12-14", gatilho="-", estado="ABERTO", prova="-")
+    assert guard.check_pr_body("Compromisso: DEV-2099-003\n", [entrada], existe_no_main=nunca) == []

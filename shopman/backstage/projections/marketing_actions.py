@@ -52,7 +52,6 @@ _EMPTY_CONFIRMATION = ActionConfirmationProjectionV2(
     step_up="none",
     dual_control=False,
 )
-_NOT_PROVIDED = object()
 # A projeção aceita um código de domínio mais largo do que o contexto de autorização
 # (que só admite ``[a-z0-9_]`` até 32). Passar um ref fora disso levantaria ``ValueError``
 # e derrubaria o quadro inteiro, então ele é descartado aqui: sem plataforma, o servidor
@@ -159,27 +158,7 @@ def resolve_actions_for(
             for announcement in announcements
         )
     if all(isinstance(resource, UserNotification) for resource in items):
-        notification_ids = {
-            announcement_id
-            for notification in items
-            if (announcement_id := _notification_announcement_id(notification)) > 0
-        }
-        announcements = {
-            announcement.pk: announcement
-            for announcement in Announcement.objects.filter(
-                pk__in=notification_ids,
-            ).only("pk", "version", "status", "expires_at")
-        }
-        return tuple(
-            _notification_actions(
-                notification,
-                actor=current_actor,
-                announcement=announcements.get(
-                    _notification_announcement_id(notification)
-                ),
-            )
-            for notification in items
-        )
+        return _notifications_actions(items, actor=current_actor)
     return tuple(
         _resolve_actions(resource, actor=current_actor, now=clock)
         for resource in items
@@ -216,47 +195,13 @@ def _resolve_actions(
     if isinstance(resource, PlatformActionContext):
         return _platform_actions(resource, actor=actor)
     if isinstance(resource, UserNotification):
-        return _notification_actions(resource, actor=actor)
+        return _notifications_actions((resource,), actor=actor)[0]
 
     from shopman.backstage.models import OperatorAlert
 
     if isinstance(resource, OperatorAlert):
         return _operator_alert_actions(resource, actor=actor)
     raise TypeError(f"Unsupported Marketing Action resource: {type(resource).__name__}")
-
-
-def resolve_notification_actions(
-    notification: UserNotification,
-    *,
-    actor,
-    announcement: Announcement | None | object = _NOT_PROVIDED,
-) -> tuple[MarketingActionProjectionV2, ...]:
-    """Resolve an alert without an implicit approve or arbitrary stored href."""
-
-    return _notification_actions(
-        notification,
-        actor=_fresh_actor(actor),
-        announcement=announcement,
-    )
-
-
-def resolve_notification_actions_for(
-    notifications,
-    *,
-    actor,
-    announcements: dict[int, Announcement],
-) -> dict[int, tuple[MarketingActionProjectionV2, ...]]:
-    """Resolve one notification page with constant authority/source queries."""
-
-    current_actor = _fresh_actor(actor)
-    return {
-        notification.pk: _notification_actions(
-            notification,
-            actor=current_actor,
-            announcement=announcements.get(_notification_announcement_id(notification)),
-        )
-        for notification in notifications
-    }
 
 
 def _announcement_actions(
@@ -621,11 +566,39 @@ def _platform_actions(
     return tuple(actions)
 
 
+def _notifications_actions(
+    notifications: tuple[UserNotification, ...],
+    *,
+    actor,
+) -> tuple[tuple[MarketingActionProjectionV2, ...], ...]:
+    """A única busca do anúncio de cada notificação, uma consulta por lote."""
+
+    announcement_ids = {
+        announcement_id
+        for notification in notifications
+        if (announcement_id := _notification_announcement_id(notification)) > 0
+    }
+    announcements = {
+        announcement.pk: announcement
+        for announcement in Announcement.objects.filter(pk__in=announcement_ids).only(
+            "pk", "version", "status", "expires_at"
+        )
+    }
+    return tuple(
+        _notification_actions(
+            notification,
+            actor=actor,
+            announcement=announcements.get(_notification_announcement_id(notification)),
+        )
+        for notification in notifications
+    )
+
+
 def _notification_actions(
     notification: UserNotification,
     *,
     actor,
-    announcement: Announcement | None | object = _NOT_PROVIDED,
+    announcement: Announcement | None,
 ) -> tuple[MarketingActionProjectionV2, ...]:
     if getattr(actor, "pk", None) != notification.user_id:
         return ()
@@ -660,17 +633,7 @@ def _notification_actions(
             idempotency="supported",
             actor=actor,
         ))
-    announcement_id = _notification_announcement_id(notification)
-    if announcement_id <= 0:
-        return tuple(actions)
-    if announcement is _NOT_PROVIDED:
-        announcement = Announcement.objects.filter(pk=announcement_id).only(
-            "pk",
-            "version",
-            "status",
-            "expires_at",
-        ).first()
-    if not isinstance(announcement, Announcement):
+    if announcement is None:
         return tuple(actions)
     expired = announcement.is_expired()
     actions.insert(0, _action(

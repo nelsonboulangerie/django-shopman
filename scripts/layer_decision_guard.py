@@ -70,11 +70,11 @@ def _unquote(path: str) -> str:
     return path[1:-1] if len(path) > 1 and path[0] == path[-1] and path[0] in "\"'" else path
 
 
-def committed_files(command: str, cwd: Path) -> list[str]:
-    """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado."""
+def commit_dir(command: str, cwd: Path) -> Path | None:
+    """Onde o ``git commit`` do comando roda (os ``cd`` antes dele e o ``-C``), ou ``None`` sem commit."""
     match = _COMMIT.search(command)
     if match is None:
-        return []
+        return None
     where = cwd
     for cd in _CD.finditer(command[: match.start()]):
         target = _unquote(cd.group("dir"))
@@ -82,6 +82,14 @@ def committed_files(command: str, cwd: Path) -> list[str]:
     if match.group("dir"):
         target = _unquote(match.group("dir"))
         where = Path(target) if os.path.isabs(target) else where / target
+    return where
+
+
+def committed_files(command: str, cwd: Path) -> list[str]:
+    """Os arquivos que o ``git commit`` do comando levaria: o stage, e com ``-a`` também o modificado."""
+    where = commit_dir(command, cwd)
+    if where is None:
+        return []
     args = [["diff", "--cached", "--name-only"]]
     if _ALL.search(command):
         args.append(["diff", "--name-only"])
@@ -156,9 +164,14 @@ def check(payload: dict, root: Path) -> str | None:
     if payload.get("tool_name") == "Bash":
         if _is_chefe(cwd, payload):
             return None  # o commit do Chefe é do hook do git (``--commit``); o merge do main que traz código passa
-        staged = committed_files(str(tool_input.get("command") or ""), cwd)
-        code = [f for f in staged if _is_code(f)]
-        return _blocked(root, payload, f"commit com código ({', '.join(code[:3])})") if code else None
+        command = str(tool_input.get("command") or "")
+        code = [f for f in committed_files(command, cwd) if _is_code(f)]
+        if not code or (message := _blocked(root, payload, f"commit com código ({', '.join(code[:3])})")) is None:
+            return None
+        # #4009: com o `cwd` fora do repositório, o papel se lê onde o commit roda; barra igual, com a mensagem do Chefe
+        if _is_chefe(commit_dir(command, cwd), payload):
+            return _chefe_blocked(f"commit com código: {', '.join(code[:3])}; o código é do executor")
+        return message
     if payload.get("tool_name") not in TOOLS:
         return None
     raw = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
