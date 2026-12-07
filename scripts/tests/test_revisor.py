@@ -1315,3 +1315,16 @@ def test_as_cegas_o_revisor_que_cai_tambem_avisa(rodada, monkeypatch):
     assert [f.name for f in (base / "s").iterdir()] == [f"7-{arvore[:12]}-deepseek.meta.json"]
     assert [_valor(c, "--title") for c in _da_issue(chamadas, "create")] == ["Revisor parado: deepseek"]
 
+
+def test_todo_revisor_da_cadeia_que_cai_avisa_com_a_propria_acao(rodada, monkeypatch):  # lacuna da auditoria, rodada 3
+    base, spec, _, _ = rodada
+    gh, chamadas = gh_do_aviso([])
+    monkeypatch.setattr(revisor, "gh", gh)
+    _cai(monkeypatch, {"deepseek": QUOTA, "codex": "codex saiu com 1: 401 Unauthorized",
+                       "opus": "opus: Invalid API key · Please run /login"})
+    assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 3  # todos fora: revisão interina
+    criadas = {_valor(c, "--title"): _valor(c, "--body").splitlines() for c in _da_issue(chamadas, "create")}
+    assert list(criadas) == [f"Revisor parado: {n}" for n in ("deepseek", "codex", "opus")]
+    for nome, causa in (("deepseek", "saldo"), ("codex", "chave"), ("opus", "chave")):
+        assert f"Ação: {revisor.ACOES[(nome, causa)]}" in criadas[f"Revisor parado: {nome}"], nome
+
