@@ -95,10 +95,10 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "CODE_ONLY_EVENTS",
             "SafeFormatMap",
             "_MARKDOWN_BOLD",
             "_payment_deadline",
-            "_with_critical_alert_step",
             "_with_fiscal_note",
             "_with_stock_alert_management",
             "db_template",
@@ -180,6 +180,7 @@
             "create",
             "email_home",
             "exists",
+            "get",
             "handled_at",
             "handled_since",
             "oldest_open_created_at",
@@ -10165,9 +10166,11 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "EMAIL_KEYS",
             "INLINE_RETRY_SECONDS",
             "NO_LINK_STEP",
             "_debounce_key",
+            "_delivery_context",
             "_email_context",
             "_existing_task",
             "_run_inline",
