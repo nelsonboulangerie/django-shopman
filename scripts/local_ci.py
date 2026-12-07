@@ -440,40 +440,110 @@ class Exercised(NamedTuple):
     heavy: str
 
 
-def _module_constant(tree: ast.Module, name: str, default):
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == [name]:
-            return ast.literal_eval(node.value)
-    return default
+def _module_constant(tree: ast.Module, name: str, default, rel: str):
+    """O ``EXERCISES`` (tupla de texto) ou o ``HEAVY`` (texto com o motivo) do nível de módulo de `rel`.
+
+    Declaração é a atribuição do nível de módulo (encadeada ou anotada também). Valor de outro tipo, ``HEAVY`` sem
+    motivo ou o nome declarado duas vezes levantam ``ValueError`` que começa por ``<rel>: <nome>`` (#4224): a tupla
+    tomada por verdadeira tiraria o teste do ``check-fast`` com uma instrução inválida."""
+    found = [node.value for node in tree.body
+             if (isinstance(node, ast.Assign) and name in [getattr(t, "id", None) for t in node.targets])
+             or (isinstance(node, ast.AnnAssign) and node.value and getattr(node.target, "id", None) == name)]
+    if not found:
+        return default
+    value = ast.literal_eval(found[0])
+    if isinstance(default, str):
+        ok = isinstance(value, str) and value.strip() != ""
+    else:
+        ok = isinstance(value, tuple) and all(isinstance(v, str) for v in value)
+    if len(found) > 1:
+        raise ValueError(f"{rel}: {name} declarado {len(found)} vezes; declare uma vez só")
+    if not ok:
+        raise ValueError(f"{rel}: {name} = {value!r}; o contrato pede "
+                         f"{'o motivo em texto' if isinstance(default, str) else 'uma tupla de textos'}")
+    return value
 
 
 def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
-    """Arquivos do repositório que `rel` importa (sem seguir), resolvidos pelo nome."""
+    """Arquivos do repositório que `rel` importa (sem seguir), resolvidos pelo nome como o Python resolve.
+
+    Cada nome vira o módulo (o pacote antes do arquivo) e o ``__init__.py`` de cada pacote pai, que o Python
+    também roda (#4214). O primeiro componente escolhe as bases: o pacote regular ou o módulo da primeira base vence
+    a porção namespace de qualquer base; sem nenhum, o nome se procura em todas as porções, na ordem. O import
+    relativo parte da pasta de quem importa (o Python o resolve também no pacote namespace, sem ``__init__.py``)."""
+    here = Path(rel).parent
+    path = (Path("scripts/tests"), Path("scripts"), Path("."))  # o sys.path do processo do teste, para todo arquivo
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            names = [a.name for a in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+            bases, names = path, [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            bases, names = path, [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+        elif isinstance(node, ast.ImportFrom) and node.level - 2 < len(here.parents):
+            prefix = f"{node.module}." if node.module else ""
+            bases = (here.parents[node.level - 2] if node.level > 1 else here,)
+            names = [*([node.module] if node.module else []), *(f"{prefix}{a.name}" for a in node.names)]
         else:
             continue
         for name in names:
-            candidates = [c for base in (Path(rel).parent, Path("scripts"), Path("."))
-                          for module in [base.joinpath(*name.split("."))]
-                          for c in (module.with_suffix(".py"), module / "__init__.py")]
-            hit = next((c for c in candidates if (root / c).is_file()), None)
+            parts = name.split(".")
+            regular = next((b for b in bases if (root / b / parts[0] / "__init__.py").is_file()
+                            or (root / b / f"{parts[0]}.py").is_file()), None)
+            search = (regular,) if regular is not None else bases
+            module = {b: (b.joinpath(*parts, "__init__.py"), b.joinpath(*parts[:-1], f"{parts[-1]}.py")) for b in search}
+            hit = next(((b, c) for b in search for c in module[b] if (root / c).is_file()), None)
             # Sem arquivo, entram todos os candidatos: o módulo apagado ainda escolhe quem o importa.
-            found.update(c.as_posix() for c in ([hit] if hit else candidates))
+            for b in [hit[0]] if hit else search:
+                found.update(b.joinpath(*parts[:i], "__init__.py").as_posix() for i in range(1, len(parts)))
+                found.update(c.as_posix() for c in ([hit[1]] if hit else module[b]))
     return found
+
+
+def _conftest_reach(root: Path, conftest: str, tests: dict[str, ast.Module]) -> dict[str, set[str]]:
+    """O que `conftest` dá a cada teste de `tests` (#4214). A todos: o próprio conftest (o pytest o carrega antes
+    de coletar; o apagado ainda escolhe todos) e o que ele importa fora das fixtures pedidas pelo nome (o nível de
+    módulo, os ganchos ``pytest_*``, a fixture ``autouse`` e a de ``name=`` que só se sabe rodando). A quem pede uma
+    fixture pelo nome (argumento ou texto, como no ``usefixtures``): o que ela importa."""
+    if not (root / conftest).is_file():
+        return {rel: {conftest} for rel in tests}
+    body = ast.parse((root / conftest).read_bytes(), filename=conftest).body
+    aliases = {"fixture"} | {a.asname for n in body if isinstance(n, ast.ImportFrom) and n.module == "pytest"
+                             for a in n.names if a.name == "fixture" and a.asname}  # from pytest import fixture as fx
+    common: list[ast.stmt] = []
+    fixtures: dict[str, list[ast.stmt]] = {}
+    for node in body:
+        named = None
+        for deco in getattr(node, "decorator_list", []):
+            func = deco.func if isinstance(deco, ast.Call) else deco
+            if getattr(func, "attr", None) == "fixture" or getattr(func, "id", None) in aliases:
+                kw = {k.arg: k.value for k in getattr(deco, "keywords", [])}
+                value = getattr(kw.get("name", ast.Constant(node.name)), "value", None)  # o nome que o pytest registra
+                autouse = getattr(kw.get("autouse"), "value", False) is True
+                named = value if isinstance(value, str) and not autouse else None
+        if named:
+            fixtures.setdefault(named, []).append(node)
+        elif isinstance(node, ast.Assign) and [getattr(x, "id", None) for x in node.targets] == ["pytest_plugins"]:
+            plugins = ast.literal_eval(node.value)  # os módulos que o pytest importa para todos
+            common.append(ast.Import(names=[ast.alias(m) for m in ([plugins] if isinstance(plugins, str) else plugins)]))
+        else:
+            common.append(node)
+    everyone = {conftest} | _imported_files(root, conftest, ast.Module(body=common, type_ignores=[]))
+    out = {}
+    for rel, tree in tests.items():
+        asked = {getattr(n, "arg", None) or getattr(n, "value", None)
+                 for n in ast.walk(tree) if isinstance(n, (ast.arg, ast.Constant))}
+        own = [node for name, nodes in fixtures.items() if name in asked for node in nodes]
+        out[rel] = everyone | _imported_files(root, conftest, ast.Module(body=own, type_ignores=[]))
+    return out
 
 
 def scripts_tests_exercising(root: Path) -> dict[str, Exercised]:
     """O que cada ``scripts/tests/test_*.py`` exercita (#4195, DEV-2026-210).
 
     Arquivos: o próprio teste, o ``scripts/<s>.py`` do nome (``test_<s>*``) e o que ele alcança por import
-    estático, seguindo só pelos módulos de ``scripts/`` (o de fora entra e não se segue, como o ``git grep`` dos
-    testes de ``shopman/``). Padrões: o ``EXERCISES`` do teste, o que ele lê do checkout sem importar. Pesado: o
-    ``HEAVY`` do teste, o motivo de o ``check-fast`` só o nomear."""
+    estático, seguindo pelos módulos de ``scripts/`` e de ``shopman/`` (o de fora entra e não se segue), e o que os
+    ``conftest.py`` lhe dão (``_conftest_reach``). Padrões: o ``EXERCISES`` do teste, o que ele lê do checkout sem
+    importar. Pesado: o ``HEAVY`` do teste, o motivo de o ``check-fast`` só o nomear."""
     trees: dict[str, ast.Module] = {}
     imports: dict[str, set[str]] = {}
 
@@ -488,19 +558,24 @@ def scripts_tests_exercising(root: Path) -> dict[str, Exercised]:
         return imports[rel]
 
     stems = [p.stem for p in (root / "scripts").glob("*.py")]
+    found = sorted((root / "scripts" / "tests").glob("test_*.py"))
+    tests = {rel: tree(rel) for rel in (t.relative_to(root).as_posix() for t in found)}
+    # Os conftest.py que o pytest carrega para um teste de scripts/tests: o da pasta e o de cada pasta acima.
+    conftests = [_conftest_reach(root, c, tests) for c in ("scripts/tests/conftest.py", "scripts/conftest.py", "conftest.py")]
     out: dict[str, Exercised] = {}
-    for test in sorted((root / "scripts" / "tests").glob("test_*.py")):
-        rel = test.relative_to(root).as_posix()
-        seen = {rel} | {f"scripts/{s}.py" for s in stems if test.stem.startswith(f"test_{s}")}
+    for rel in tests:
+        seen = {rel} | {f"scripts/{s}.py" for s in stems if Path(rel).stem.startswith(f"test_{s}")}
+        seen |= set().union(*(reach[rel] for reach in conftests))
         todo = sorted(seen)
         while todo:
-            current = todo.pop()
-            if current == rel or (current.startswith("scripts/") and (root / current).is_file()):
+            current = todo.pop()  # o conftest não se segue: o que ele dá a este teste já está em `seen`
+            if current == rel or (current.startswith(("scripts/", "shopman/")) and Path(current).name != "conftest.py"
+                                  and (root / current).is_file()):
                 new = imported(current) - seen
                 seen |= new
                 todo += sorted(new)
-        out[rel] = Exercised(frozenset(seen), tuple(_module_constant(tree(rel), "EXERCISES", ())),
-                             _module_constant(tree(rel), "HEAVY", ""))
+        out[rel] = Exercised(frozenset(seen), _module_constant(tree(rel), "EXERCISES", (), rel),
+                             _module_constant(tree(rel), "HEAVY", "", rel))
     return out
 
 
@@ -633,7 +708,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
             others = [t for t in targets if not t.startswith("scripts/")]
             light = []
             for t in scripts_only:  # o pesado sai nomeado, com a linha que o roda à mão (#4195)
-                heavy = _module_constant(ast.parse((root / t).read_bytes(), filename=t), "HEAVY", "")
+                heavy = _module_constant(ast.parse((root / t).read_bytes(), filename=t), "HEAVY", "", t)
                 if heavy:
                     remote.append(f"{t} exercita o que mudou e é pesado ({heavy}); à mão: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "
                                   f".venv/bin/python -m pytest -p no:django {t}")
