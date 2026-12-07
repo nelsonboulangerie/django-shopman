@@ -10,7 +10,6 @@ QUANDO, não POR QUÊ. A Concierge tem trava própria
 
 from __future__ import annotations
 
-import re
 from types import SimpleNamespace
 
 import pytest
@@ -23,14 +22,10 @@ from shopman.shop.backup.resources import OmotenashiCopyResource
 from shopman.shop.models import OmotenashiCopy
 from shopman.shop.omotenashi import resolve_copy
 from shopman.shop.omotenashi.copy import default_for
+from shopman.shop.omotenashi.unavailable import PHRASE, REASONS, UNAVAILABLE_COPY_FIELDS
 from shopman.shop.services.cancel_reasons import OPERATOR_CANCEL_REASONS, cancel_reason
 from shopman.storefront.api.availability import _badge_for
 from shopman.storefront.api.surface import _skipped_reorder_items, _stock_reason
-
-#: O motivo que o cliente nunca lê.
-REASONS = re.compile(r"esgot|acab(ou|aram)|pausad|fora de venda|à venda|fora da fornada|sem estoque", re.IGNORECASE)
-#: A frase do dono, no selo ("Não disponível agora") e na frase ("não está(ão) disponível(is) agora").
-PHRASE = re.compile(r"não (está |estão )?disponíve(l|is) agora", re.IGNORECASE)
 
 
 def _says_only_the_phrase(text: str) -> None:
@@ -43,14 +38,7 @@ def test_selo_da_disponibilidade_diz_a_frase_do_dono():
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "key,field",
-    [
-        ("AVAILABILITY_UNAVAILABLE", "title"),
-        ("KINTSUGI_SHORTAGE_GENERIC", "title"),
-        ("CART_CHECKOUT_BLOCK_UNAVAILABLE", "message"),
-    ],
-)
+@pytest.mark.parametrize("key,field", UNAVAILABLE_COPY_FIELDS.items())
 def test_frases_do_registro_nao_dizem_o_motivo(key, field):
     text = getattr(resolve_copy(key, moment="*", audience="*"), field)
     _says_only_the_phrase(text)
