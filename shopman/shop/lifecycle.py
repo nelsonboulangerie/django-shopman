@@ -1538,12 +1538,20 @@ def _check_availability(order, config: ChannelConfig) -> bool:
             decisions=item_decisions,
         )
         _create_alert(order, "rejected_unavailable")
-        # A porta única de cancelamento grava o motivo: o cliente lê o texto de
-        # "Acabou um item" da lista única, nunca o de "Outro motivo".
-        cancellation.cancel(order, "auto_reject_unavailable", actor="auto_reject_unavailable")
+        _cancel_out_of_stock(order, "auto_reject_unavailable")
         return False
 
     return True
+
+
+def _cancel_out_of_stock(order, actor: str) -> None:
+    """Recusa automática por item que falta, pela porta única de cancelamento.
+
+    Com o motivo "Acabou um item" da lista única, como o operador o escolhe: o
+    cliente lê "não está disponível agora", nunca o texto de "Outro motivo", e o
+    pedido real do iFood pede o cancelamento lá com o código desse motivo.
+    """
+    cancellation.cancel(order, actor, actor=actor, extra_data={"cancellation_reason_key": "out_of_stock"})
 
 
 def _verify_holds(order) -> bool:
@@ -1565,7 +1573,7 @@ def _verify_holds(order) -> bool:
             rejected=[(sku, "missing_hold") for sku in sorted(missing)],
         )
         _create_alert(order, "rejected_oos")
-        cancellation.cancel(order, "auto_reject_oos", actor="auto_reject_oos")
+        _cancel_out_of_stock(order, "auto_reject_oos")
         stock.release(order)
         return False
 

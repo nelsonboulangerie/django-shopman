@@ -92,3 +92,25 @@ class RecusaAutomaticaIndisponivelTests(TestCase):
         order = Order.objects.get(ref=result.order_ref)
         self.assertEqual(order.data["availability_decision"]["source"], "stock.verify_holds")
         self._assert_customer_reads_out_of_stock(order, actor="auto_reject_oos")
+
+
+class RecusaAutomaticaNoIfoodTests(TestCase):
+    """No pedido real do iFood, a recusa pede o cancelamento lá com o código de "Acabou um item"."""
+
+    def test_recusa_do_ifood_real_pede_o_cancelamento_com_o_codigo_de_item_que_falta(self) -> None:
+        from shopman.shop import lifecycle
+        from shopman.shop.services import ifood_callbacks, ifood_cancellation
+
+        order = Order.objects.create(
+            ref="RECUSA-IFOOD", channel_ref="ifood", external_ref="ifood-order", status="new",
+            snapshot={"items": [{"sku": "RECUSA-IFOOD-SKU", "qty": 1}]}, data={},
+        )
+        rejected = {"approved": False, "reason_code": "insufficient_supply", "available_qty": 0}
+        with patch("shopman.shop.lifecycle.availability.decide", return_value=rejected):
+            self.assertFalse(lifecycle._check_availability(order, lifecycle.ChannelConfig()))
+
+        order.refresh_from_db()
+        request = order.data[ifood_cancellation.KEY]
+        self.assertEqual(request["code"], ifood_callbacks.resolve_cancellation_code(OUT_OF_STOCK))
+        self.assertEqual(request["context"]["cancellation_reason_key"], OUT_OF_STOCK)
+        self.assertEqual(order.status, Order.Status.NEW)  # espera o iFood confirmar

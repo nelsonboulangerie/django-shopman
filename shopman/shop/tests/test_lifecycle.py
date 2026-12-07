@@ -460,6 +460,7 @@ class TestOnCommitAvailabilityCheck:
         # Pela porta única de cancelamento, com o código que vira "Acabou um item".
         mock_cancellation.cancel.assert_called_once_with(
             order, "auto_reject_unavailable", actor="auto_reject_unavailable",
+            extra_data={"cancellation_reason_key": "out_of_stock"},
         )
         order.transition_status.assert_not_called()
         mock_stock.hold.assert_not_called()
