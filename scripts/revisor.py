@@ -48,7 +48,7 @@ from check_commitments import (  # noqa: E402
     matches_scope,
     tarefa_do_pr,
 )
-from check_frentes import FRENTES_DIR, cabecalho, caminho_pendente, carregar_frentes  # noqa: E402
+from check_frentes import FRENTES_DIR, LEDGER_DIR, cabecalho, caminho_pendente, carregar_frentes  # noqa: E402
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -194,20 +194,21 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
     return f"# Tarefa {tarefa['n']} da frente {frente.id}\n\n{texto}", tarefa.get("modelo")
 
 
-def lei_da_spec(spec: str | None, corpo: str, copia: Path) -> str:
+def lei_da_spec(spec: str | None, corpo: str, fonte: Path) -> str:
     """A Constituição que entra na ordem: com `--spec`, a seção `## Constituição` do arquivo até o próximo `## `;
-    com a ficha do PR, `brief.constituicao` do campo da ficha e da lei no `main` (ROOT), nunca os da cópia do PR."""
+    com a ficha do PR, `brief.constituicao` do campo da ficha da `fonte` (a do `origin/main`, a mesma da spec) e da
+    lei no `main` (ROOT), nunca os da cópia do PR."""
     if spec is not None:
         achou = re.search(r"^## Constituição[ \t]*\n(.*?)(?=^## |\Z)", spec, re.MULTILINE | re.DOTALL)
         return f"\n{achou.group(1).strip()}\n" if achou else ""
     import brief  # aqui e não no topo: o `checar` roda no checkout parcial da fila (queue-guard.yml), sem brief.py
 
-    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])
+    par = tarefa_do_pr(corpo, carregar_frentes(fonte)[0])
     if par is None:
         return ""  # sem ficha determinada (PR de implantação): a spec não cita lei
-    ficha = ROOT / FRENTES_DIR / f"{par[0].id}.md"
-    if not ficha.exists():
+    if not (ROOT / FRENTES_DIR / f"{par[0].id}.md").exists():
         raise Indisponivel(f"{par[0].id}: a ficha não está no main; a lei do revisor vem do main")
+    ficha = fonte / FRENTES_DIR / f"{par[0].id}.md"  # o campo da mesma ficha da spec (#4016)
     try:
         return brief.constituicao(cabecalho(ficha.read_text(encoding="utf-8")).get("constituicao"), ROOT)
     except (ValueError, brief.BriefError) as exc:
@@ -247,15 +248,45 @@ def no_repositorio(root: Path, *shas: str) -> None:
             run(["git", "fetch", "-q", "--no-tags", "origin", sha], cwd=root, check=True)
 
 
+def _fora_de_checkout() -> str:
+    """Um diretório temporário sem `.git` acima: o TMPDIR pode morar dentro de um checkout."""
+    base = next((d for d in (tempfile.gettempdir(), "/tmp") if run(["git", "-C", d, "rev-parse"]).returncode), None)
+    if base is None:
+        raise Indisponivel("nenhum diretório temporário fora de um repositório git para a cópia")
+    return base
+
+
+@contextlib.contextmanager
+def frentes_do_main(root: Path | None = None):
+    """As frentes e o ledger do `origin/main` numa pasta própria, apagada ao sair (DEV-2026-212, #4016): a frente, a
+    tarefa e a spec do revisor são as da ficha em vigor, a mesma da árvore de merge da CI, e não as da cópia do head,
+    que pode ter nascido antes da ficha ou de uma correção dela. Sem rede, vale o `origin/main` que houver."""
+    root = root or ROOT  # na hora da chamada: o ROOT de quem chama, não o da importação
+    run(["git", "fetch", "-q", "--no-tags", "origin", "main"], cwd=root)
+    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-main-", dir=_fora_de_checkout()))
+    try:
+        tar = subprocess.run(["git", "archive", "--format=tar", "origin/main", str(FRENTES_DIR), str(LEDGER_DIR)],
+                             cwd=root, capture_output=True)
+        if tar.returncode:
+            raise Indisponivel(f"as frentes do origin/main não se leem: {tar.stderr.decode(errors='replace').strip()[:160]}")
+        with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as arq:
+            arq.extractall(pasta, filter="data")
+        yield pasta
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def frentes_do_pr(corpo: str, fichas: dict | None):
+    """De onde vêm as frentes do PR: do `origin/main` quando o corpo cita uma `Tarefa:` (fora da auditoria); senão
+    nada a determinar, e quem chama usa a cópia, como antes."""
+    return frentes_do_main() if not fichas and TASK_LINE_RE.search(corpo) else contextlib.nullcontext()
+
+
 def na_copia(root: Path, head: str, chamar):
     """Chama `chamar(copia)` numa cópia descartável no `head`, com a pasta `.revisor/` criada; a
     cópia some ao fim, até em erro. Sempre só a árvore do head (`git archive`): sem `.git`,
     histórico, refs, remotes nem caminho de volta ao checkout principal, onde mora o `.env`."""
-    # o TMPDIR pode morar dentro de um checkout: a cópia pede um lugar sem `.git` acima
-    base = next((d for d in (tempfile.gettempdir(), "/tmp") if run(["git", "-C", d, "rev-parse"]).returncode), None)
-    if base is None:
-        raise Indisponivel("nenhum diretório temporário fora de um repositório git para a cópia")
-    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-", dir=base))
+    pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-", dir=_fora_de_checkout()))
     copia = pasta / "copia"
     try:
         copia.mkdir()
@@ -652,12 +683,12 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
     return achados, "; ".join(resultados), crua
 
 
-def medir_pr(copia: Path, corpo: str, head: str, base: str, fichas: dict | None = None) -> tuple[list[dict], str, dict] | None:
+def medir_pr(fonte: Path, corpo: str, head: str, base: str, fichas: dict | None = None) -> tuple[list[dict], str, dict] | None:
     """A medição do PR (None se não há o que medir), numa cópia própria, longe da que o modelo revisa: as provas das
-    fichas auditadas, ou o aceite pendente do PR de aceite."""
+    fichas auditadas, ou o aceite pendente do PR de aceite (as frentes vêm de `fonte`, `frentes_do_pr`)."""
     if fichas:
         return na_copia(ROOT, head, lambda nova: medir_provas(nova, fichas))
-    pendentes = pendentes_do_pr(copia, corpo)
+    pendentes = pendentes_do_pr(fonte, corpo)
     return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
 
 
@@ -853,19 +884,20 @@ def cmd_rodar(args) -> int:
     caidos: list[str] = []
     inicio = time.monotonic()
 
-    def tudo(copia: Path) -> dict:
+    def tudo(copia: Path, main: Path | None) -> dict:
+        frentes = main or copia  # as frentes do origin/main quando o PR cita uma tarefa (#4016)
         try:
             spec, executor = ((args.spec.read_text(encoding="utf-8"), None) if args.spec
                               else ("# Fichas auditadas\n\n" + "\n\n".join(f"## {c}\n\n{t or '(apagada neste PR)'}" for c, t in fichas.items()), None) if fichas
-                              else spec_do_pr(copia, info["title"], info["body"] or ""))
+                              else spec_do_pr(frentes, info["title"], info["body"] or ""))
         except ValueError as exc:
             raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
         medidas["spec"] = spec
-        lei = "" if fichas and not args.spec else lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", copia)
+        lei = "" if fichas and not args.spec else lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", frentes)
         ordem_pedida = ordem + (f"\n## Constituição\n{lei}" if lei.strip() else "") + (
             "\n## Modo desta revisão\nAuditoria de ficha: siga a ordem do modo auditoria; o `diff.patch` é a ficha.\n" if fichas else "")
         if not fichas:  # na auditoria, só depois de haver auditor: sem ele não se mede nada (saída 3, haja sandbox ou não)
-            medidas["medicao"] = medir_pr(copia, info["body"] or "", head, base)  # antes do modelo
+            medidas["medicao"] = medir_pr(frentes, info["body"] or "", head, base)  # antes do modelo
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida)):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         auditor = config.get("auditor", [])  # nunca Claude: quem escreve ficha é o Chefe
@@ -891,7 +923,8 @@ def cmd_rodar(args) -> int:
     pasta = Path(saida) if saida else SAIDA
     lacunas: list[dict] = []
     try:
-        dado = na_copia(ROOT, head, tudo)
+        with frentes_do_pr(info["body"] or "", fichas) as main:
+            dado = na_copia(ROOT, head, lambda copia: tudo(copia, main))
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
             rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
             lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
@@ -1004,7 +1037,9 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
             if fichas and dado["revisor"].split(" ")[0] not in configuracao().get("auditor", []):
                 print(f"✗ auditoria: o revisor {dado['revisor']} está fora da cadeia auditor, nada publicado", file=sys.stderr)
                 return 3
-            medicao = na_copia(ROOT, head, lambda copia: medir_pr(copia, info.get("body") or "", head, info["baseRefOid"], fichas))
+            with frentes_do_pr(info.get("body") or "", fichas) as main:
+                medicao = na_copia(ROOT, head, lambda copia: medir_pr(main or copia, info.get("body") or "", head,
+                                                                      info["baseRefOid"], fichas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
             rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
