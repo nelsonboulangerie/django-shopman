@@ -810,6 +810,25 @@ def test_fases_concorrentes_da_fila_rodam_em_serie_no_local(tmp_path):
     assert not any("juntas" in s.name for s in steps)
 
 
+def test_dependencias_de_sistema_do_contrato_vao_ao_instalador(tmp_path):
+    """#3900/#3920: sem as bibliotecas do sistema, o WebKit não abre no runner Linux da nuvem."""
+    (tmp_path / "surfaces" / "production-nuxt" / "node_modules").mkdir(parents=True)
+    entry = {"id": "production", "dir": "production-nuxt", "browser_suite": True, "browser_engines": "chromium webkit"}
+
+    def install_cmd(e):
+        steps = local_ci.surface_steps(tmp_path, [e], local_ci.BROWSER_PHASES, [], set(), install=False)
+        names = [s.name for s in steps]
+        at = names.index("production-nuxt › navegadores do Playwright (chromium webkit)")
+        assert names[at + 1] == "production-nuxt › browserSuite"
+        assert (steps[at].cwd, steps[at].slot) == ("surfaces/production-nuxt", "none")
+        return steps[at].cmd
+
+    cmd = "node ../../scripts/install_playwright_browsers.mjs 'chromium webkit'"
+    assert install_cmd({**entry, "browser_with_deps": True}) == cmd + " --with-deps"
+    assert install_cmd(entry) == cmd
+    assert install_cmd({**entry, "browser_with_deps": False}) == cmd  # a matriz real manda o booleano
+
+
 def test_sem_fase_de_navegador_nao_instala_motor(tmp_path):
     (tmp_path / "surfaces" / "pos-nuxt" / "node_modules").mkdir(parents=True)
     entry = {"id": "pos", "dir": "pos-nuxt", "browser_engines": "chromium"}
