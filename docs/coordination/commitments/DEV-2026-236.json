@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-236",
+  "tipo": "achado",
+  "origem": "cliente fantasma 05/12 (achados/2026-12-05.json)",
+  "compromisso": "Loja, revisão do pedido no celular (375 px): a palavra 'Subtotal' quebra em duas linhas, 'Subtot' / 'al' (O5, detalhe). Visto em 05/12 e de novo em 07/12 16h01 no main e91988ca0. Captura 2026-12-05-revisao-subtotal-quebrado.png",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
