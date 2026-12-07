@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4323 (execução) no main, fechou #4208, Deploy Images verde (run 47894365029); ficha DEV-2026-227 no #4308, FECHADA aqui; a linha das frentes, do brief e do revisor em 8 grupos da fila depois do merge (runs 47893828100 a 47908784403) levou de 22,48 a 39,70 s, mediana 31,75 s, contra 124,55 s antes e o teto de 40 s"
 }
