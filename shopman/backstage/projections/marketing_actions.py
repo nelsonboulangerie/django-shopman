@@ -10,7 +10,6 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count, Exists, OuterRef
 from django.utils import timezone
 
-from shopman.backstage.permissions import can_view_operator_alerts
 from shopman.backstage.projections.marketing_v2 import (
     ActionConfirmationProjectionV2,
     AnnouncementProjectionV2,
@@ -121,7 +120,7 @@ def resolve_actions(
     actor,
     now: datetime | None = None,
 ) -> tuple[MarketingActionProjectionV2, ...]:
-    """Resolve every supported Marketing/alert resource through one dispatch point."""
+    """Resolve every supported Marketing resource through one dispatch point."""
 
     return _resolve_actions(
         resource,
@@ -196,11 +195,6 @@ def _resolve_actions(
         return _platform_actions(resource, actor=actor)
     if isinstance(resource, UserNotification):
         return _notifications_actions((resource,), actor=actor)[0]
-
-    from shopman.backstage.models import OperatorAlert
-
-    if isinstance(resource, OperatorAlert):
-        return _operator_alert_actions(resource, actor=actor)
     raise TypeError(f"Unsupported Marketing Action resource: {type(resource).__name__}")
 
 
@@ -663,23 +657,6 @@ def _notification_actions(
     return tuple(actions)
 
 
-def _operator_alert_actions(alert, *, actor) -> tuple[MarketingActionProjectionV2, ...]:
-    return (
-        _action(
-            resource_ref=f"operator_alert:{alert.pk}",
-            version=1,
-            kind="acknowledge_alert",
-            priority="quiet",
-            href=f"/api/v1/backstage/alerts/{alert.pk}/ack/",
-            method="POST",
-            idempotency="supported",
-            actor=actor,
-            allowed_override=can_view_operator_alerts(actor),
-            unavailable_reason="alert_already_acknowledged" if alert.acknowledged else "",
-        ),
-    )
-
-
 def _action(
     *,
     resource_ref: str,
@@ -698,13 +675,8 @@ def _action(
     frozen: bool = False,
     blocked_by_freeze: bool = False,
     creates_external_effect: bool = False,
-    allowed_override: bool | None = None,
 ) -> MarketingActionProjectionV2:
-    allowed = (
-        allowed_override
-        if allowed_override is not None
-        else all(_has_perm(actor, capability) for capability in capabilities)
-    )
+    allowed = all(_has_perm(actor, capability) for capability in capabilities)
     reason = ""
     if not allowed:
         reason = "missing_capability"

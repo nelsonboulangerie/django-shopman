@@ -745,7 +745,6 @@
         },
         "kind": {
           "enum": [
-            "acknowledge_alert",
             "acknowledge_notification",
             "cancel_announcement",
             "configure_platform",
