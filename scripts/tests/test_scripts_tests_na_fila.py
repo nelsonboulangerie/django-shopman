@@ -9,7 +9,6 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -21,10 +20,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 #: Linha que chama o Python: variáveis de ambiente na frente e um `python` ou `python3`.
 LINHA_DE_PYTHON = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*\S*python3?\s")
-#: Linha que roda o pytest: a chamada do Python seguida de `-m pytest`.
-LINHA_DE_PYTEST = re.compile(LINHA_DE_PYTHON.pattern + r"+-m\s+pytest\s")
+#: A linha do pytest que conta, fechada na forma que o Quality usa: estas opções e caminhos `.py`, nada mais. Outra
+#: opção (`--co`, `-k`, `--ignore X`), comentário, variável ou redirecionamento: a linha não conta (DEV-2026-207).
+OPCOES = r"-p no:django|-p xdist|-n auto|-W ignore::pytest\.PytestConfigWarning|-q"
+LINHA_DE_PYTEST = re.compile(rf"\s*PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \.venv/bin/python -m pytest((?: (?:{OPCOES}|[\w./*-]+\.py))+)\s*")
 #: Chave que deixa o passo não rodar (`if`, `needs`), tolera a falha ou troca o shell padrão, o `bash -e` (DEV-2026-207).
 NAO_BARRA = ("if", "needs", "continue-on-error", "shell", "defaults")
+
+
+def _barra(no: dict) -> bool:
+    """Workflow, job ou passo sem chave de `NAO_BARRA` e sem variável `PYTEST*` no `env` (que muda o que o pytest roda)."""
+    return not any(k in no for k in NAO_BARRA) and "PYTEST" not in str(no.get("env", ""))
 
 
 def _obrigatorio(job_id: str, blocos: dict[str, list[str]], contextos: set[str]) -> bool:
@@ -40,32 +46,29 @@ def _obrigatorio(job_id: str, blocos: dict[str, list[str]], contextos: set[str])
 
 def _testes_na_fila(root: Path) -> set[str]:
     """Os `scripts/tests/<...>.py` que a fila roda e cuja falha reprova: workflow com `merge_group` no `on`, job
-    obrigatório (`contexts` de `.github/required-status-checks.json`), nenhuma chave de `NAO_BARRA` no workflow, no
-    job e no passo, e o passo todo feito de chamadas do Python sem `|`, `;`, `&` nem `\\` (pipe, `|| true`,
-    `; true`, `exit 0` e linha continuada engolem ou escondem a falha). Conta só o argumento do pytest que é o
-    caminho inteiro e não vem logo depois de uma opção (nem valor de variável, nem `--ignore=`, nem `--ignore X`).
-    Na dúvida, órfão."""
+    obrigatório (`contexts` de `.github/required-status-checks.json`) que não escreve no `GITHUB_ENV`, `_barra` no
+    workflow, no job e no passo, e o passo todo feito de chamadas do Python sem `|`, `;`, `&` nem `\\` (pipe,
+    `|| true`, `; true`, `exit 0` e linha continuada engolem ou escondem a falha). Conta só o caminho de uma linha
+    inteira em `LINHA_DE_PYTEST`. Na dúvida, órfão."""
     contextos = set(json.loads((root / ".github/required-status-checks.json").read_text(encoding="utf-8"))["contexts"])
     caminhos: set[str] = set()
     for arquivo in sorted((root / ".github/workflows").glob("*.y*ml")):
         texto = arquivo.read_text(encoding="utf-8")
         wf = yaml.safe_load(texto) or {}
-        if "merge_group" not in (wf.get("on", wf.get(True)) or {}) or "defaults" in wf:  # `on:` vira True no YAML 1.1
+        if "merge_group" not in (wf.get("on", wf.get(True)) or {}) or not _barra(wf):  # `on:` vira True no YAML 1.1
             continue
         blocos = leitor._job_blocks(texto.splitlines())
         for job_id, job in (wf.get("jobs") or {}).items():
-            if any(k in job for k in NAO_BARRA) or not _obrigatorio(job_id, blocos, contextos):
+            if not _barra(job) or "GITHUB_ENV" in str(job.get("steps")) or not _obrigatorio(job_id, blocos, contextos):
                 continue
             for passo in job.get("steps") or []:
                 linhas = [linha for linha in str(passo.get("run", "")).splitlines() if linha.strip()]
-                if any(k in passo for k in NAO_BARRA) or not all(
+                if not _barra(passo) or not all(
                         LINHA_DE_PYTHON.match(linha) and not re.search(r"[|;&\\]", linha) for linha in linhas):
                     continue
                 for linha in linhas:
-                    if chamada := LINHA_DE_PYTEST.match(linha):
-                        args = ["pytest", *linha[chamada.end():].split()]
-                        caminhos.update(a for antes, a in pairwise(args)
-                                        if re.fullmatch(r"scripts/tests/\S+\.py", a) and not antes.startswith("-"))
+                    if chamada := LINHA_DE_PYTEST.fullmatch(linha):
+                        caminhos.update(a for a in chamada.group(1).split() if re.fullmatch(r"scripts/tests/\S+\.py", a))
     return caminhos
 
 
@@ -114,8 +117,13 @@ def test_trava_dos_orfaos_ve_o_que_a_fila_nao_roda(tmp_path):
     assert _orfaos(tmp_path) == [f"scripts/tests/test_{n}.py" for n in orfaos]
 
 
+PASSO = {"run": pytest_de("test_caso.py") + "\n.venv/bin/python scripts/check.py"}
 #: Caso → (o que muda no job do caso, no passo dele, no workflow dele).
 CASOS = {
+    "comentario_no_fim": ({}, {"run": pytest_de("test_coberto.py") + " # scripts/tests/test_caso.py"}, {}),
+    "opcao_fora_da_lista": ({}, {"run": pytest_de("test_caso.py --co")}, {}),
+    "pytest_no_env": ({}, {"env": {"PYTEST_ADDOPTS": "--co"}}, {}),
+    "github_env": ({"steps": [{"run": "echo PYTEST_ADDOPTS=--co >> $GITHUB_ENV"}, PASSO]}, {}, {}),
     "consultivo": ({"name": "Consultivo"}, {}, {}),
     "coberto_por_agregador": ({"name": "Shard scripts"}, {}, {}),
     "needs": ({"needs": "preparo"}, {}, {}),
@@ -132,10 +140,10 @@ CASOS = {
 @pytest.mark.parametrize("caso", CASOS)
 def test_trava_conta_so_o_job_obrigatorio_que_a_falha_reprova(tmp_path, caso):
     """#4171 e #4175: job consultivo ou só coberto por agregador, job pulado pelo `needs`, linha depois de
-    `exit 0`, shell trocado, `continue-on-error` escrito, `--ignore X` e nome que o leitor não monta não contam;
-    o job obrigatório ao lado conta."""
+    `exit 0`, shell trocado, `continue-on-error` escrito, `--ignore X`, nome que o leitor não monta, comentário,
+    opção fora da lista e `PYTEST*` no ambiente não contam; o job obrigatório ao lado conta."""
     no_job, no_passo, no_workflow = CASOS[caso]
-    passo = {"run": pytest_de("test_caso.py") + "\n.venv/bin/python scripts/check.py", **no_passo}
+    passo = {**PASSO, **no_passo}
     caso_yml = {"on": ["merge_group"], **no_workflow, "jobs": {
         "preparo": {"name": "Preparo", "if": "github.event_name == 'pull_request'", "steps": [{"run": "true"}]},
         "caso": {"name": "Tambem obrigatorio", "steps": [passo], **no_job}}}
