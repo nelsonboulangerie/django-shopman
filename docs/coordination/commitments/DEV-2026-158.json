@@ -7,6 +7,6 @@
   "criado": "2026-12-02",
   "revisar_em": "2026-12-09",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #3946 no main (loja e iFood); trava shopman/storefront/tests/test_indisponivel_sem_motivo.py (8 passed em 07/12) e surfaces/storefront-nuxt/tests/guardrails.indisponivel.test.ts; #3939 fechada pelo PR de registro; sobra do Admin em #4217"
 }
