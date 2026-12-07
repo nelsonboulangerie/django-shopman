@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-194",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Apenas siga, trabalhando autonomamente! (sem perda de tempo!) [frente seguinte: #4131, orçamento de tempo da CI estourou no Quality + deploy contract]",
+  "dono": "Engenharia",
+  "criado": "2026-12-06",
+  "revisar_em": "2026-12-13",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
