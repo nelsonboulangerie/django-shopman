@@ -29,6 +29,7 @@ from shopman.doorman.models import PinCredential
 
 from shopman.backstage.projections.pos import build_pos
 from shopman.backstage.services import pos as pos_service
+from shopman.backstage.services.drawer_pulse import PURPOSE_NO_SALE, VIA_LOCAL, open_drawer
 from shopman.backstage.services.exceptions import POSError
 from shopman.shop.services.pos_intent import PosIntentError
 
@@ -145,7 +146,7 @@ def test_pedidos_acumulam_sem_apagar_o_anterior(operator):
 
 def test_pedido_e_abertura_de_gaveta_convivem_no_mesmo_livro(operator):
     """Os dois vizinhos são linhas do mesmo turno; uma não apaga a outra."""
-    pos_service.register_drawer_opening(operator=operator, reason="Conferência")
+    open_drawer(operator=operator, purpose=PURPOSE_NO_SALE, reason="Conferência", via=VIA_LOCAL)
     pos_service.request_change(operator=operator, amount_raw="50", denominations=[50])
 
     shift = cash.open_shift_for_terminal(Terminal.default())

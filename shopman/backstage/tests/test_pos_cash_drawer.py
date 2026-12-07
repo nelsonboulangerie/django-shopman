@@ -14,7 +14,7 @@ from django.urls import reverse
 from shopman.cashman import services as cash
 from shopman.cashman.models import Entry, Shift, Terminal
 
-from shopman.backstage.services import pos as pos_service
+from shopman.backstage.services.drawer_pulse import PURPOSE_NO_SALE, VIA_LOCAL, open_drawer
 from shopman.backstage.services.exceptions import POSError
 from shopman.backstage.services.pos_hardware import CashDrawerConfig, DeviceAgentConfig
 from shopman.backstage.services.pos_terminal import runtime_profile
@@ -278,7 +278,7 @@ def _openings(operator) -> list[Entry]:
 
 def test_abrir_sem_venda_deixa_rastro_de_quem_quando_e_por_que(operator):
     """É o único dos quatro momentos que não tem venda nem movimento contando a história."""
-    entry = pos_service.register_drawer_opening(operator=operator, reason="Troco para cliente")
+    entry, _job = open_drawer(operator=operator, purpose=PURPOSE_NO_SALE, reason="Troco para cliente", via=VIA_LOCAL)
 
     openings = _openings(operator)
     assert len(openings) == 1
@@ -293,25 +293,25 @@ def test_abrir_sem_venda_deixa_rastro_de_quem_quando_e_por_que(operator):
 def test_abrir_sem_motivo_e_recusado(operator):
     """Trilha com motivo em branco não é trilha, é ruído."""
     with pytest.raises(POSError, match="motivo"):
-        pos_service.register_drawer_opening(operator=operator, reason="   ")
+        open_drawer(operator=operator, purpose=PURPOSE_NO_SALE, reason="   ", via=VIA_LOCAL)
 
 
 def test_abrir_sem_caixa_aberto_e_recusado():
     user = get_user_model().objects.create_user(username="sem-turno", password="x")
     with pytest.raises(POSError, match="Caixa não aberto"):
-        pos_service.register_drawer_opening(operator=user, reason="curiosidade")
+        open_drawer(operator=user, purpose=PURPOSE_NO_SALE, reason="curiosidade", via=VIA_LOCAL)
 
 
 def test_aberturas_acumulam_sem_apagar_a_anterior(operator):
-    pos_service.register_drawer_opening(operator=operator, reason="primeira")
-    pos_service.register_drawer_opening(operator=operator, reason="segunda")
+    open_drawer(operator=operator, purpose=PURPOSE_NO_SALE, reason="primeira", via=VIA_LOCAL)
+    open_drawer(operator=operator, purpose=PURPOSE_NO_SALE, reason="segunda", via=VIA_LOCAL)
 
     assert [o.reason for o in _openings(operator)] == ["primeira", "segunda"]
 
 
 def test_abrir_sem_venda_nao_mexe_no_dinheiro_esperado(operator):
     """Abrir a gaveta não é movimento: o fechamento cego não pode sentir isso."""
-    pos_service.register_drawer_opening(operator=operator, reason="conferência")
+    open_drawer(operator=operator, purpose=PURPOSE_NO_SALE, reason="conferência", via=VIA_LOCAL)
 
     shift = cash.open_shift_for_terminal(Terminal.default())
     assert not Entry.objects.filter(shift=shift, kind__in=[Entry.Kind.CASH_OUT, Entry.Kind.CASH_IN]).exists()
