@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-214",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Subir o terser 5.51.4, o node-forge 1.4.4 e o build-tooling (vue-router 5.5.3 e companhia) na superfície de Produção reprova os testes WebKit tablet do preflight; os PRs do Dependabot #4060, #4061, #4076, #4077, #4150 e #4151 estão parados. Ache a causa medindo na nuvem e conserte na camada certa, sem prender versão (issues #3900 e #3920).",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
