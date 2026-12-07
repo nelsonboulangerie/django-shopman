@@ -125,8 +125,9 @@ def _claude(t: Path) -> str:
 
 
 @pytest.fixture
-def rodada(tmp_path, monkeypatch):
+def rodada(tmp_path, monkeypatch, copia_guardada):
     """`cmd_rodar` com os três revisores falsos, a saída no tmp e o PR #7 no HEAD do repositório."""
+    monkeypatch.setattr(revisor, "na_copia", copia_guardada)  # a cópia do head, uma vez por módulo (#4190)
     head = _git("rev-parse", "HEAD")
     _pr(monkeypatch, tmp_path, head, head, "")
     monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
@@ -372,3 +373,53 @@ def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, mon
         assert LEI_DO_PR not in texto
         assert not re.search(rf"^{re.escape(cabecalho_pr)}", texto, re.MULTILINE)
     assert _paragrafo_da_regra(ordem)
+
+
+# ── Custo guardado (DEV-2026-209, #4190): a cópia do head se monta uma vez por módulo ──
+
+
+def test_a_copia_do_head_se_monta_uma_vez_por_modulo(rodada):
+    assert _rodar(rodada, "spec") == 0
+    assert _rodar(rodada, "spec") == 0
+    assert revisor.na_copia.montagens.count(_git("rev-parse", "HEAD")) == 1
+
+
+def test_a_chamada_aninhada_no_mesmo_head_tem_copia_propria(rodada):
+    """A medição da auditoria roda dentro da revisão, no mesmo head: no produto ela tem cópia própria, e aqui também."""
+    head, vistas = _git("rev-parse", "HEAD"), []
+
+    def dentro(copia: Path) -> None:
+        vistas.append(copia)
+        assert copia.is_dir()
+
+    def fora(copia: Path) -> None:
+        vistas.append(copia)
+        revisor.na_copia(revisor.ROOT, head, dentro)
+
+    revisor.na_copia(revisor.ROOT, head, fora)
+    de_fora, de_dentro = vistas
+    assert de_fora != de_dentro
+    assert de_fora.is_dir()  # a guardada
+    assert not de_dentro.exists()  # a própria, apagada ao fim
+
+
+def test_a_copia_guardada_e_so_do_repositorio_e_solta_o_head_que_falhou(rodada, tmp_path):
+    head = _git("rev-parse", "HEAD")
+
+    def falha(copia: Path) -> None:
+        raise RuntimeError("o chamar falhou")
+
+    with pytest.raises(RuntimeError):
+        revisor.na_copia(revisor.ROOT, head, falha)
+    copia = revisor.na_copia(revisor.ROOT, head, lambda c: c)
+    assert copia.is_dir() and revisor.na_copia.montagens.count(head) == 1
+    # outro repositório: a função real, cópia própria que some ao fim
+    repo = tmp_path / "outro"
+    repo.mkdir()
+    (repo / "a.txt").write_text("a\n", encoding="utf-8")
+    git = ["git", "-c", "user.name=aceite", "-c", "user.email=aceite@example.invalid", "-C", str(repo)]
+    for args in (["init", "-q"], ["add", "a.txt"], ["commit", "-q", "-m", "um"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    outra = revisor.na_copia(repo, sha, lambda c: c)
+    assert not outra.exists() and sha not in revisor.na_copia.montagens

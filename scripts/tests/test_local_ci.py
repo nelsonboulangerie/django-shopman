@@ -19,6 +19,15 @@ sys.path.insert(0, str(SCRIPTS))
 import ci_baseline  # noqa: E402
 import local_ci  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    ".github/workflows/*.y*ml",
+    ".github/required-status-checks.json",
+    "docs/architecture/orchestrator-units.json",
+    "scripts/surface_contract.mjs",
+    "scripts/install_playwright_browsers.mjs",
+)
+
 yaml = pytest.importorskip("yaml")
 
 
@@ -121,7 +130,7 @@ def test_testes_focados_incluem_quem_importa_o_modulo():
     found = local_ci.focused_tests(ROOT, ["shopman/shop/lifecycle.py"])
     hits = found["."]
     assert any(h.endswith("test_lifecycle.py") or "lifecycle" in h for h in hits)
-    assert all(h.startswith("shopman/") for h in hits)
+    assert all(h.startswith(("shopman/", "scripts/tests/")) for h in hits)
 
 
 def test_plano_doc_so_e_leve_e_nao_roda_suite_python(monkeypatch):
@@ -1182,7 +1191,46 @@ def _passos_dos_portoes(files, status=None, deleted=()):
 
 def test_check_fast_agenda_so_o_portao_da_familia_tocada():
     assert _passos_dos_portoes(["scripts/test-shard-weights.json"]) == {"check_test_cost.py"}
-    assert _passos_dos_portoes(["docs/architecture/orchestrator-units.json"]) == {"check_orchestrator_units.py"}
+    # A suíte do orquestrador está no plano e roda o script inteiro (#4213).
+    assert _passos_dos_portoes(["docs/architecture/orchestrator-units.json"]) == set()
+
+
+def _plano_fast(root: Path, files, deleted=(), status=None):
+    diff = local_ci.Diff("origin/main", "0" * 40, list(files), list(deleted), "t" * 40, status or {})
+    return local_ci.build_plan(root, Path("/v/bin/python"), "fast", diff, 4)
+
+
+SCRIPT_DO_ORQUESTRADOR = "portão orchestrator-governance (script)"
+SUITE_DO_ORQUESTRADOR = "scripts/tests/test_check_orchestrator_units.py"
+
+
+def test_check_fast_nao_repete_o_portao_que_a_suite_ja_roda():
+    for caminho in ("shopman/shop/policies/promotion.py", "docs/architecture/orchestrator-units.json"):
+        passos = {s.name: s.cmd for s in _plano_fast(ROOT, [caminho]).steps}
+        assert SUITE_DO_ORQUESTRADOR in passos["testes do que mudou (scripts)"], caminho
+        assert SCRIPT_DO_ORQUESTRADOR not in passos, caminho
+    units = json.loads((ROOT / "docs/architecture/orchestrator-units.json").read_text(encoding="utf-8"))["units"]
+    citado = next(t.split("::")[0] for u in units for t in u.get("tests", [])
+                  if not t.startswith(("shopman/shop/", "scripts/")))
+    passos = _plano_fast(ROOT, [citado], [citado], {citado: "D"}).steps
+    assert any(s.name == SCRIPT_DO_ORQUESTRADOR for s in passos), citado
+    assert not any("test_check_orchestrator_units.py" in s.cmd for s in passos), citado
+
+
+def test_portoes_derivados_pula_so_o_portao_cuja_suite_roda(tmp_path):
+    diff = local_ci.Diff("origin/main", "0" * 40, ["docs/architecture/orchestrator-units.json",
+                                                    "scripts/test-shard-weights.json"], [], "t" * 40)
+    nomes = lambda rodando: [p.name for p in local_ci.portoes_derivados(tmp_path, Path("/v/bin/python"), diff, rodando)]  # noqa: E731
+    assert nomes(()) == [SCRIPT_DO_ORQUESTRADOR, "portão test-cost (script)"]
+    assert nomes([SUITE_DO_ORQUESTRADOR]) == ["portão test-cost (script)"]
+
+
+def test_suite_pesada_do_portao_nao_tira_o_script(tmp_path):
+    root = _repo_falso(tmp_path, {SUITE_DO_ORQUESTRADOR: 'EXERCISES = ("docs/architecture/*.json",)\nHEAVY = "medido"\n',
+                                  "docs/architecture/orchestrator-units.json": "{}\n"})
+    plano = _plano_fast(root, ["docs/architecture/orchestrator-units.json"])
+    assert any(s.name == SCRIPT_DO_ORQUESTRADOR for s in plano.steps)
+    assert any(r.startswith(f"{SUITE_DO_ORQUESTRADOR} exercita o que mudou e é pesado (medido)") for r in plano.remote)
 
 
 def test_test_py_so_editado_nao_agenda_custo_e_adicionado_agenda():
@@ -1221,3 +1269,117 @@ def test_manifesto_invalido_nao_derruba_o_plano_e_o_portao_roda(tmp_path):
     diff = local_ci.Diff("origin/main", "0" * 40, ["docs/architecture/orchestrator-units.json"], [], "t" * 40)
     passos = local_ci.portoes_derivados(tmp_path, Path("/v/bin/python"), diff)
     assert any("check_orchestrator_units.py" in p.cmd for p in passos)
+
+
+# ── A escolha de scripts/tests pelo que o teste exercita (#4195, DEV-2026-210) ──
+
+
+def _repo_falso(root: Path, arquivos: dict[str, str]) -> Path:
+    for caminho, texto in arquivos.items():
+        (root / caminho).parent.mkdir(parents=True, exist_ok=True)
+        (root / caminho).write_text(texto, encoding="utf-8")
+    return root
+
+
+def _escolhidos(root: Path, caminho: str) -> list[str]:
+    return sorted(t for v in local_ci.focused_tests(root, [caminho]).values() for t in v if t.startswith("scripts/tests/"))
+
+
+def test_choice_follows_static_imports_and_exercises(tmp_path):
+    root = _repo_falso(tmp_path, {
+        "scripts/a.py": "def f():\n    import b\n",
+        "scripts/b.py": "from shopman import m\n",
+        "shopman/__init__.py": "", "shopman/m.py": "", "shopman/n.py": "",
+        "scripts/tests/test_x.py": 'import a\n\nEXERCISES = ("docs/*.json", ".claude/agents/r.md")\n',
+        "scripts/tests/test_a_extra.py": "",
+        "docs/y.json": "{}", "docs/sub/y.json": "{}", ".claude/agents/r.md": "",
+    })
+    dois = ["scripts/tests/test_a_extra.py", "scripts/tests/test_x.py"]
+    assert _escolhidos(root, "scripts/a.py") == dois  # pelo nome e pelo import
+    assert _escolhidos(root, "scripts/b.py") == dois  # o import de dentro de função do a.py
+    assert _escolhidos(root, "shopman/m.py") == dois  # o nome pontilhado num módulo de scripts/
+    for caminho in ("docs/y.json", ".claude/agents/r.md"):
+        assert _escolhidos(root, caminho) == ["scripts/tests/test_x.py"]
+    for caminho in ("docs/sub/y.json", "shopman/n.py", "scripts/c.py"):
+        assert _escolhidos(root, caminho) == []
+    (root / "scripts/b.py").unlink()
+    assert _escolhidos(root, "scripts/b.py") == dois  # o módulo apagado ainda escolhe quem o importa
+
+
+def test_choice_resolves_names_like_the_contract(tmp_path):
+    root = _repo_falso(tmp_path, {
+        "scripts/tests/test_y.py": "import shopman.pkg.mod\nfrom scripts import c, d\nfrom . import helper\n"
+                                   "import json\nimport util\nimport pkg\n",
+        "shopman/__init__.py": "", "shopman/pkg/__init__.py": "", "shopman/pkg/mod.py": "",
+        "scripts/c.py": "", "scripts/d.py": "", "scripts/tests/helper.py": "", "scripts/tests/util.py": "",
+        "scripts/util.py": "", "scripts/pkg.py": "", "scripts/pkg/__init__.py": "",
+    })
+    for caminho in ("shopman/pkg/mod.py", "scripts/c.py", "scripts/d.py", "scripts/tests/util.py", "scripts/pkg.py"):
+        assert _escolhidos(root, caminho) == ["scripts/tests/test_y.py"], caminho
+    for caminho in ("scripts/tests/helper.py", "scripts/util.py", "scripts/pkg/__init__.py"):
+        assert _escolhidos(root, caminho) == [], caminho
+    errado = _repo_falso(tmp_path / "errado", {"scripts/tests/test_z.py": "EXERCISES = make_patterns()\n", "docs/a.md": ""})
+    with pytest.raises(ValueError):
+        local_ci.focused_tests(errado, ["docs/a.md"])
+
+
+def test_choice_of_issue_4195_cases():
+    politica = local_ci.focused_tests(ROOT, ["shopman/shop/policies/promotion.py"])["."]
+    assert {"scripts/tests/test_check_orchestrator_units.py", "scripts/tests/test_promotion_eligibility_policy.py",
+            "scripts/tests/test_promotion_minimum_policy.py"} <= set(politica)
+    revisor = {"scripts/tests/test_revisor.py", "scripts/tests/test_revisor_validar_cedo.py"}
+    assert revisor <= set(local_ci.focused_tests(ROOT, [".claude/agents/revisor.md"])["."])
+    for caminho in ("scripts/check_commitments.py", "scripts/brief.py"):  # o brief o revisor importa dentro de função
+        assert revisor | {"scripts/tests/test_constituicao_no_revisor.py"} <= set(local_ci.focused_tests(ROOT, [caminho])["."])
+
+
+def _padroes_mortos(root: Path) -> list[str]:
+    versionados = _git(root, "ls-files").splitlines()
+    return [f"{teste}: {padrao}" for teste, ex in local_ci.scripts_tests_exercising(root).items() for padrao in ex.patterns
+            if not isinstance(padrao, str) or not any(local_ci.check_commitments.matches_scope(v, [padrao]) for v in versionados)]
+
+
+def test_exercises_point_to_tracked_files():
+    if not (ROOT / ".git").exists():  # a cópia do revisor é um `git archive`, de propósito
+        pytest.skip("sem .git (a cópia do revisor): o teste precisa do repositório")
+    assert _padroes_mortos(ROOT) == []
+
+
+def test_exercises_lock_reports_a_dead_pattern(tmp_path):
+    _repo_falso(tmp_path, {"scripts/tests/test_x.py": 'EXERCISES = ("docs/existe.md", "docs/sumiu.md")\n', "docs/existe.md": ""})
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    assert _padroes_mortos(tmp_path) == ["scripts/tests/test_x.py: docs/sumiu.md"]
+
+
+def _passo_de_scripts(root: Path, caminho: str):
+    plan = local_ci.build_plan(root, Path("/v/bin/python"), "fast", local_ci.Diff("origin/main", "0" * 40, [caminho], [], "t" * 40), 4)
+    return next((s for s in plan.steps if s.name == "testes do que mudou (scripts)"), None), plan
+
+
+def test_scripts_step_uses_xdist_only_above_three_targets(tmp_path):
+    assert "-p no:django -p xdist -n auto" in _passo_de_scripts(ROOT, "scripts/check_commitments.py")[0].cmd
+    assert "xdist" not in _passo_de_scripts(ROOT, "scripts/vigia_maquina.py")[0].cmd
+    root = _repo_falso(tmp_path, {"scripts/m3.py": "import m4\n", "scripts/m4.py": "",
+                                  **{f"scripts/tests/test_p{n}.py": "import m3\n" for n in (1, 2, 3)},
+                                  "scripts/tests/test_p4.py": "import m4\n"})
+    assert "xdist" not in _passo_de_scripts(root, "scripts/m3.py")[0].cmd
+    assert "-p no:django -p xdist -n auto" in _passo_de_scripts(root, "scripts/m4.py")[0].cmd
+
+
+def test_heavy_scripts_test_is_named_not_run(tmp_path):
+    passo, plan = _passo_de_scripts(ROOT, ".claude/agents/revisor.md")
+    assert passo is None
+    for nome in ("test_revisor.py", "test_revisor_validar_cedo.py"):
+        teste = f"scripts/tests/{nome}"
+        heavy = local_ci.scripts_tests_exercising(ROOT)[teste].heavy
+        assert (f"{teste} exercita o que mudou e é pesado ({heavy}); à mão: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "
+                f".venv/bin/python -m pytest -p no:django {teste}") in plan.remote
+    root = _repo_falso(tmp_path, {"scripts/m.py": "", "scripts/tests/test_leve.py": "import m\n",
+                                  "scripts/tests/test_pesado.py": 'import m\n\nHEAVY = "medido"\n'})
+    passo, plan = _passo_de_scripts(root, "scripts/m.py")
+    assert "test_leve.py" in passo.cmd and "test_pesado.py" not in passo.cmd
+    assert any(r.startswith("scripts/tests/test_pesado.py exercita o que mudou e é pesado (medido)") for r in plan.remote)
+    (root / "scripts/tests/test_leve.py").unlink()
+    passo, plan = _passo_de_scripts(root, "scripts/m.py")
+    assert passo is None and any("test_pesado.py" in r for r in plan.remote)

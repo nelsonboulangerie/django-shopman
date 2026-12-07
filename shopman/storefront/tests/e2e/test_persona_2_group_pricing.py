@@ -18,7 +18,7 @@ Correção (ver ``PERSONA_FINDINGS.md``):
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -63,7 +63,7 @@ def _seed_stock(sku: str) -> None:
         quantity=Decimal("1000"),
         sku=sku,
         position=position,
-        target_date=date.today(),
+        target_date=timezone.localdate(),
         reason="e2e seed",
     )
 

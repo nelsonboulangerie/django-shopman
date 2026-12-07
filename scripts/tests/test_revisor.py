@@ -18,6 +18,19 @@ sys.path.insert(0, str(SCRIPTS))
 import revisor  # noqa: E402
 from check_frentes import cabecalho  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    ".claude/agents/revisor.md",
+    ".github/required-status-checks.json",
+    ".github/workflows/queue-guard.yml",
+    "Makefile",
+    "docs/frentes/DEV-2026-172.md",
+    "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md",
+    "scripts/revisor.json",
+    "scripts/revisor.schema.json",
+)
+HEAVY = "cada rodar do revisor copia a árvore inteira pelo git archive, e este teste chama o rodar muitas vezes (DEV-2026-210)"
+
 ARVORE = "a" * 40
 EXEMPLO = {  # o exemplo da §3.5
     "pr": 3990, "arvore": ARVORE, "revisor": "opus-5.5",

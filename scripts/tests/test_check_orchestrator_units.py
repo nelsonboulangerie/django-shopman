@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = ("shopman/shop/**/*.py", "docs/architecture/*.json", ".github/workflows/runtime-gate.yml", "Makefile")
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).with_name("fixtures") / "orchestrator_units"
 SPEC = importlib.util.spec_from_file_location("check_orchestrator_units", ROOT / "scripts/check_orchestrator_units.py")
@@ -33,9 +36,15 @@ def _unit(manifests, unit_id):
     return next(unit for unit in manifests["units"] if unit["id"] == unit_id)
 
 
-def test_canonical_inventory_is_valid():
+def test_canonical_gate_validates_once_and_publishes_its_counts(capsys, monkeypatch):
+    """A árvore real se valida inteira uma vez: o script (`main`) e as contas que ele produziu (#4213)."""
     inventory, manifests = _canonical()
-    counts = gate.validate(inventory, manifests, root=ROOT)
+    seen, real = [], gate.validate
+    monkeypatch.setattr(gate, "validate", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1])
+
+    assert gate.main([]) == 0
+
+    (counts,) = seen
     expected_responsibilities = Counter(
         responsibility for source in inventory["sources"] for responsibility in source["responsibilities"]
     )
@@ -47,18 +56,27 @@ def test_canonical_inventory_is_valid():
     assert counts["owner_prefixes"] == Counter(
         unit["owner"].partition(".")[0] for unit in manifests["units"]
     )
-
-
-def test_canonical_gate_publishes_owner_prefix_distribution(capsys):
-    _inventory, manifests = _canonical()
     expected = dict(
         sorted(Counter(unit["owner"].partition(".")[0] for unit in manifests["units"]).items())
     )
-
-    assert gate.main([]) == 0
-
     output = capsys.readouterr().out
     assert f"unit_owner_prefixes={expected}" in output
+
+
+def test_gate_main_reports_what_the_gate_accuses(capsys, tmp_path):
+    assert gate.main(["--manifests", str(tmp_path / "ausente.json")]) == 1
+    assert capsys.readouterr().err.startswith("[manifest-unreadable]")
+
+
+def test_orchestrator_governance_target_runs_the_gate_once():
+    receita = (ROOT / "Makefile").read_text().split("\norchestrator-governance:", 1)[1].split("\n", 1)[1]
+    linhas = [linha for linha in receita.split("\n\n")[0].splitlines() if linha.startswith("\t")]
+    assert linhas == [
+        "\tPYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $(PYTHON) -m pytest -p no:django -W ignore::pytest.PytestConfigWarning "
+        "scripts/tests/test_check_orchestrator_units.py scripts/tests/test_promotion_minimum_policy.py "
+        "scripts/tests/test_promotion_eligibility_policy.py -q"
+    ]
+    assert not any("scripts/check_orchestrator_units.py" in linha for linha in linhas)
 
 
 def test_policy_namespace_rejects_a_non_policy_unit():
@@ -1245,7 +1263,6 @@ def test_canonical_docs_step_runs_the_script_tests_in_parallel():
         f"{ser} {S}test_check_docs_governance.py -q",
         f"{py} scripts/check_business_data_in_docs.py",
         f"{ser} {S}test_check_business_data_in_docs.py -q",
-        f"{py} scripts/check_orchestrator_units.py",
         f"{par} {S}test_check_orchestrator_units.py {S}test_promotion_minimum_policy.py {S}test_promotion_eligibility_policy.py -q",
         f"{py} scripts/check_instance_descriptors.py",
         f"{ser} {S}test_check_instance_descriptors.py -q",

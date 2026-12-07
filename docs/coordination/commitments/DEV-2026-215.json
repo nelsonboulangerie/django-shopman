@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-215",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Recusa automática por falta de estoque manda ao cliente 'Sentimos muito pelo imprevisto' em vez de 'não está disponível agora'",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4257 (execução) no main, fechou #4234; ficha DEV-2026-215 no #4236, emendada no #4250, FECHADA no PR de fechamento; trava shopman/shop/tests/test_recusa_automatica_indisponivel.py (4 passed em 07/12); lacunas da auditoria em #4247 e #4252"
+}

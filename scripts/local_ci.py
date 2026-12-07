@@ -54,6 +54,7 @@ Garantias que a CI não pode dar e esta ferramenta dá:
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import datetime as dt
 import fcntl
@@ -68,8 +69,10 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 SCRIPTS = Path(__file__).resolve().parent
@@ -431,6 +434,76 @@ def docs_readers(root: Path, app: str) -> list[str]:
     return sorted({h for h in hits if h.startswith(f"shopman/{app}/")})
 
 
+class Exercised(NamedTuple):
+    files: frozenset[str]
+    patterns: tuple[str, ...]
+    heavy: str
+
+
+def _module_constant(tree: ast.Module, name: str, default):
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == [name]:
+            return ast.literal_eval(node.value)
+    return default
+
+
+def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
+    """Arquivos do repositório que `rel` importa (sem seguir), resolvidos pelo nome."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+        else:
+            continue
+        for name in names:
+            candidates = [c for base in (Path(rel).parent, Path("scripts"), Path("."))
+                          for module in [base.joinpath(*name.split("."))]
+                          for c in (module.with_suffix(".py"), module / "__init__.py")]
+            hit = next((c for c in candidates if (root / c).is_file()), None)
+            # Sem arquivo, entram todos os candidatos: o módulo apagado ainda escolhe quem o importa.
+            found.update(c.as_posix() for c in ([hit] if hit else candidates))
+    return found
+
+
+def scripts_tests_exercising(root: Path) -> dict[str, Exercised]:
+    """O que cada ``scripts/tests/test_*.py`` exercita (#4195, DEV-2026-210).
+
+    Arquivos: o próprio teste, o ``scripts/<s>.py`` do nome (``test_<s>*``) e o que ele alcança por import
+    estático, seguindo só pelos módulos de ``scripts/`` (o de fora entra e não se segue, como o ``git grep`` dos
+    testes de ``shopman/``). Padrões: o ``EXERCISES`` do teste, o que ele lê do checkout sem importar. Pesado: o
+    ``HEAVY`` do teste, o motivo de o ``check-fast`` só o nomear."""
+    trees: dict[str, ast.Module] = {}
+    imports: dict[str, set[str]] = {}
+
+    def tree(rel: str) -> ast.Module:
+        if rel not in trees:
+            trees[rel] = ast.parse((root / rel).read_bytes(), filename=rel)
+        return trees[rel]
+
+    def imported(rel: str) -> set[str]:
+        if rel not in imports:
+            imports[rel] = _imported_files(root, rel, tree(rel))
+        return imports[rel]
+
+    stems = [p.stem for p in (root / "scripts").glob("*.py")]
+    out: dict[str, Exercised] = {}
+    for test in sorted((root / "scripts" / "tests").glob("test_*.py")):
+        rel = test.relative_to(root).as_posix()
+        seen = {rel} | {f"scripts/{s}.py" for s in stems if test.stem.startswith(f"test_{s}")}
+        todo = sorted(seen)
+        while todo:
+            current = todo.pop()
+            if current == rel or (current.startswith("scripts/") and (root / current).is_file()):
+                new = imported(current) - seen
+                seen |= new
+                todo += sorted(new)
+        out[rel] = Exercised(frozenset(seen), tuple(_module_constant(tree(rel), "EXERCISES", ())),
+                             _module_constant(tree(rel), "HEAVY", ""))
+    return out
+
+
 def focused_tests(root: Path, files: list[str]) -> dict[str, list[str]]:
     """Testes do que mudou. Devolve {diretório de execução: [alvos]}.
 
@@ -441,7 +514,8 @@ def focused_tests(root: Path, files: list[str]) -> dict[str, list[str]]:
     * ``shopman/``, ``tools/``, ``config/``: o próprio arquivo de teste, os
       ``test_<módulo>*`` do app e os testes que importam o módulo pelo nome
       pontilhado;
-    * ``scripts/``: ``scripts/tests/test_<script>*``.
+    * ``scripts/tests``: os testes que exercitam um caminho do diff, exista ou não
+      (``scripts_tests_exercising``: o nome, o import estático e o ``EXERCISES``).
     """
     out: dict[str, set[str]] = {}
     for path in files:
@@ -456,11 +530,9 @@ def focused_tests(root: Path, files: list[str]) -> dict[str, list[str]]:
         if p.name.startswith("test_"):
             out.setdefault(".", set()).add(str(p))
             continue
-        if p.name in ("__init__.py", "apps.py", "conftest.py") or "migrations" in p.parts:
+        if p.parts[0] == "scripts" or p.name in ("__init__.py", "apps.py", "conftest.py") or "migrations" in p.parts:
             continue
-        if p.parts[0] == "scripts":
-            top = root / "scripts" / "tests"
-        elif p.parts[0] == "shopman" and len(p.parts) > 2:
+        if p.parts[0] == "shopman" and len(p.parts) > 2:
             top = root / "shopman" / p.parts[1]
         else:
             top = root / p.parts[0]
@@ -473,6 +545,10 @@ def focused_tests(root: Path, files: list[str]) -> dict[str, list[str]]:
             ).stdout.split()
             hits.update(g for g in grep if (root / g).exists())
         out.setdefault(".", set()).update(hits)
+    if files:
+        for test, ex in scripts_tests_exercising(root).items():
+            if any(f in ex.files or check_commitments.matches_scope(f, list(ex.patterns)) for f in files):
+                out.setdefault(".", set()).add(test)
     return {k: sorted(v) for k, v in out.items() if v}
 
 
@@ -502,9 +578,14 @@ def queue_domains(level: str, files: list[str]) -> set[str]:
     return domains
 
 
-def portoes_derivados(root: Path, py: Path, diff: Diff) -> list[Step]:
+# A suíte que roda o script do portão inteiro: com ela no plano, o script à parte repete o trabalho (#4213).
+SUITE_DO_PORTAO = {"orchestrator-governance": "scripts/tests/test_check_orchestrator_units.py"}
+
+
+def portoes_derivados(root: Path, py: Path, diff: Diff, rodando: Collection[str] = ()) -> list[Step]:
     """DEV-2026-185 t3: o script do portão (sem a suíte dele) quando o diff toca a fonte ou o registro dele.
-    Só o portão da família tocada: a fonte vem de `check_commitments.registros_derivados`, o registro, do próprio diff."""
+    Só o portão da família tocada: a fonte vem de `check_commitments.registros_derivados`, o registro, do próprio diff.
+    O portão cuja suíte (`SUITE_DO_PORTAO`) está em `rodando` fica com ela, que roda o script inteiro (#4213)."""
     manifesto = root / check_commitments.UNITS_MANIFESTO
     citados = check_commitments.citados_no_manifesto(root, diff.merge_base)
     if manifesto.exists():
@@ -519,7 +600,7 @@ def portoes_derivados(root: Path, py: Path, diff: Diff) -> list[Step]:
     tocados |= {"test-cost" for f in diff.files if f in check_commitments.REGISTROS_CUSTO}
     scripts = {"orchestrator-governance": "check_orchestrator_units.py", "test-cost": "check_test_cost.py"}
     return [Step(f"portão {portao} (script)", f"{shlex.quote(str(py))} scripts/{scripts[portao]}", origin=f"Makefile#{portao}")
-            for portao in sorted(tocados)]
+            for portao in sorted(tocados) if SUITE_DO_PORTAO.get(portao) not in rodando]
 
 
 def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Plan:
@@ -545,20 +626,31 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
         py_files = [f for f in files if f.endswith(".py") and (root / f).exists()]
         if py_files:
             steps.append(Step("ruff (arquivos tocados)", f"{q(str(py.parent / 'ruff'))} check " + " ".join(map(q, py_files)), origin="runtime-gate.yml#quality"))
+        rodando: list[str] = []  # os alvos leves de scripts/ que o plano roda (#4213)
         for cwd, targets in focused_tests(root, files).items():
             pytest = f"{q(str(py))} -m pytest -q -p no:cacheprovider"
             scripts_only = [t for t in targets if t.startswith("scripts/")]
             others = [t for t in targets if not t.startswith("scripts/")]
-            if scripts_only:
+            light = []
+            for t in scripts_only:  # o pesado sai nomeado, com a linha que o roda à mão (#4195)
+                heavy = _module_constant(ast.parse((root / t).read_bytes(), filename=t), "HEAVY", "")
+                if heavy:
+                    remote.append(f"{t} exercita o que mudou e é pesado ({heavy}); à mão: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "
+                                  f".venv/bin/python -m pytest -p no:django {t}")
+                else:
+                    light.append(t)
+            if light:
+                rodando += light
+                xdist = " -p xdist -n auto" if len(light) > 3 else ""
                 steps.append(Step(
                     "testes do que mudou (scripts)",
-                    f"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 {pytest} -p no:django -W ignore::pytest.PytestConfigWarning " + " ".join(map(q, scripts_only)),
+                    f"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 {pytest} -p no:django{xdist} -W ignore::pytest.PytestConfigWarning " + " ".join(map(q, light)),
                     slot="cpu", origin="local",
                 ))
             if others:
                 xdist = " -n auto" if cwd == "." and len(others) > 3 else ""
                 steps.append(Step(f"testes do que mudou ({cwd})", f"{pytest}{xdist} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
-        steps += portoes_derivados(root, py, diff)
+        steps += portoes_derivados(root, py, diff, rodando)
         if any(f.endswith(".md") for f in files):
             # Plano novo sem índice, link morto, ADR fora do padrão: reprovam no
             # `quality` e custam segundos aqui (25/11: o plano desta frente).

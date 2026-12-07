@@ -8,6 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fantasma"))
 
 import validar_achados  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = ("scripts/fantasma/achados.schema.json", "scripts/fantasma/validar_achados.py")
+
 BOM = {
     "papel": "cliente com pressa no celular",
     "url": "http://127.0.0.1:3765/pedido/NB-1",

@@ -7,6 +7,9 @@ import pytest
 
 from scripts import check_canonical_docs as guard
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (".github/workflows/*.y*ml", ".github/required-status-checks.json", "surfaces/contracts.json")
+
 
 @pytest.fixture
 def surface_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
