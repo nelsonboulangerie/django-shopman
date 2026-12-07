@@ -67,7 +67,7 @@ def _email_context(alert) -> dict:
 
 
 def enqueue(alert):
-    recipient =str(getattr(settings, "SHOPMAN_ALERT_EMAIL", "") or "").strip()
+    recipient = str(getattr(settings, "SHOPMAN_ALERT_EMAIL", "") or "").strip()
     if not recipient:
         # Alerta crítico sem ninguém para receber o e-mail: só o Admin e o
         # sino sem recorte (``scope``) sabem dele.
