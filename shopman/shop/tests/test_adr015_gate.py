@@ -14,10 +14,12 @@ from __future__ import annotations
 import datetime
 import importlib.util
 import json
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 _SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "check_adr015.py"
 _spec = importlib.util.spec_from_file_location("check_adr015", _SCRIPT)
@@ -535,3 +537,150 @@ def test_main_reprova_so_o_pr_que_toca_o_vencido(tagged_repo, monkeypatch, capsy
     assert "app/compat.py:1" in saida
     assert ("[FAIL] adr015.deprecated_deadline" in saida) is touch_compat
     assert ("[WARN] adr015.deprecated_deadline" in saida) is not touch_compat
+
+
+# ---------------------------------------------------------------------------
+# O escopo do Operator Groups Gate usa a mesma base (#4015, DEV-2026-213)
+# ---------------------------------------------------------------------------
+#
+# No `pull_request` o checkout é o merge do PR sobre o `main`, e o
+# `pull_request.base.sha` do evento fica parado: se o `main` andou, `git diff
+# <base do evento> HEAD` soma ao PR o que veio do `main`. Os testes rodam o `run`
+# do passo de escopo, lido do workflow, num repositório temporário com esse
+# histórico; o passo chama `scripts/diff_base.py`, que imprime esta base.
+
+_RAIZ = Path(__file__).resolve().parents[3]
+WORKFLOW = _RAIZ / ".github/workflows/operator-groups-gate.yml"
+ROTEADOR = "surfaces/operator-router/router.mjs"
+
+
+def _passo_de_escopo() -> str:
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    passos = [p for p in wf["jobs"]["scope"]["steps"] if p.get("id") == "diff"]
+    assert len(passos) == 1
+    return passos[0]["run"]
+
+
+def _git_do_escopo(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _commit(repo: Path, path: str, text: str) -> str:
+    alvo = repo / path
+    alvo.parent.mkdir(parents=True, exist_ok=True)
+    alvo.write_text(text, encoding="utf-8")
+    _git_do_escopo(repo, "add", path)
+    _git_do_escopo(repo, "commit", "-qm", f"muda {path}")
+    return _git_do_escopo(repo, "rev-parse", "HEAD")
+
+
+def _repo(tmp_path: Path, *, pr_muda: str, main_muda: str) -> tuple[Path, str, str]:
+    """Base B; o PR muda ``pr_muda``; o ``main`` ganha ``main_muda`` depois de B; HEAD é o merge do PR
+    sobre o ``main`` novo (pai 1 o ``main``, pai 2 o PR), como o checkout do ``pull_request``."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git_do_escopo(repo, "init", "-q", "-b", "main")
+    _git_do_escopo(repo, "config", "user.email", "t@t")
+    _git_do_escopo(repo, "config", "user.name", "t")
+    _commit(repo, ROTEADOR, "v1\n")
+    base = _commit(repo, "shopman/a.py", "v1\n")
+    _git_do_escopo(repo, "checkout", "-qb", "pr")
+    head = _commit(repo, pr_muda, "do PR\n")
+    _git_do_escopo(repo, "checkout", "-q", "main")
+    _commit(repo, main_muda, "do main\n")
+    _git_do_escopo(repo, "checkout", "-q", "--detach")
+    _git_do_escopo(repo, "merge", "-q", "--no-ff", "-m", "merge do PR", head)
+    (repo / "scripts").symlink_to(_RAIZ / "scripts")  # não rastreado: fora do diff entre commits
+    return repo, base, head
+
+
+def _escopo(repo: Path, tmp_path: Path, evento: str, payload: dict, **env: str) -> tuple[int, str, str]:
+    """Roda o passo e devolve (código de saída, o que ele escreveu no ``GITHUB_OUTPUT``, stderr)."""
+    caminho_do_evento = tmp_path / "event.json"
+    caminho_do_evento.write_text(json.dumps(payload), encoding="utf-8")
+    saida = tmp_path / "output"
+    saida.write_text("", encoding="utf-8")
+    ambiente = {
+        **os.environ,
+        "EVENT_NAME": evento,
+        "GITHUB_EVENT_NAME": evento,
+        "GITHUB_EVENT_PATH": str(caminho_do_evento),
+        "GITHUB_OUTPUT": str(saida),
+        "GITHUB_BASE_REF": "main",
+        "PR_BASE_SHA": "",
+        "MERGE_GROUP_BASE_SHA": "",
+        **env,
+    }
+    r = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", _passo_de_escopo()],
+        cwd=repo, env=ambiente, capture_output=True, text=True,
+    )
+    return r.returncode, saida.read_text(encoding="utf-8"), r.stderr
+
+
+def test_main_que_andou_nao_vira_mudanca_do_pr(tmp_path):
+    """#4015: o PR só mexe em ``shopman/a.py``; o roteador mudou no ``main`` depois da base do evento."""
+    repo, base, head = _repo(tmp_path, pr_muda="shopman/a.py", main_muda=ROTEADOR)
+    payload = {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}
+    codigo, saida, erro = _escopo(repo, tmp_path, "pull_request", payload, PR_BASE_SHA=base)
+    assert (codigo, saida) == (0, "relevant=false\n"), erro
+    assert any(linha.startswith("diff_base: ") for linha in erro.splitlines()), erro
+
+
+def test_pr_que_muda_o_grupo_e_relevante_mesmo_com_o_main_andando(tmp_path):
+    repo, base, head = _repo(tmp_path, pr_muda="surfaces/operator-kit/x.ts", main_muda="shopman/b.py")
+    payload = {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}
+    codigo, saida, erro = _escopo(repo, tmp_path, "pull_request", payload, PR_BASE_SHA=base)
+    assert (codigo, saida) == (0, "relevant=true\n"), erro
+
+
+def test_fila_usa_a_base_do_grupo(tmp_path):
+    """Na fila, a base é ``merge_group.base_sha``: o que já está nela não conta, o que o grupo traz conta."""
+    repo, _base, _head = _repo(tmp_path, pr_muda="shopman/a.py", main_muda=ROTEADOR)
+    base_do_grupo = _git_do_escopo(repo, "rev-parse", "HEAD^1")
+    payload = {"merge_group": {"base_sha": base_do_grupo}}
+    codigo, saida, erro = _escopo(repo, tmp_path, "merge_group", payload, MERGE_GROUP_BASE_SHA=base_do_grupo)
+    assert (codigo, saida) == (0, "relevant=false\n"), erro
+    _commit(repo, "surfaces/operator-router/novo.mjs", "do grupo\n")
+    codigo, saida, erro = _escopo(repo, tmp_path, "merge_group", payload, MERGE_GROUP_BASE_SHA=base_do_grupo)
+    assert (codigo, saida) == (0, "relevant=true\n"), erro
+
+
+def test_branch_com_merge_do_main_nao_cai_no_pai_1(tmp_path):
+    """Checkout no ``head.sha`` de um PR cujo branch fez merge do ``main``: o pai 1 é o próprio PR, e
+    compará-lo com o ``HEAD`` esconderia o que o PR mudou. O pai 1 só vale com o pai 2 igual ao ``head.sha``."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git_do_escopo(repo, "init", "-q", "-b", "main")
+    _git_do_escopo(repo, "config", "user.email", "t@t")
+    _git_do_escopo(repo, "config", "user.name", "t")
+    _commit(repo, ROTEADOR, "v1\n")
+    base = _commit(repo, "shopman/a.py", "v1\n")
+    _git_do_escopo(repo, "checkout", "-qb", "pr")
+    _commit(repo, "surfaces/operator-kit/x.ts", "do PR\n")
+    _git_do_escopo(repo, "checkout", "-q", "main")
+    _commit(repo, "shopman/b.py", "do main\n")
+    _git_do_escopo(repo, "checkout", "-q", "pr")
+    _git_do_escopo(repo, "merge", "-q", "--no-ff", "-m", "merge do main no PR", "main")
+    head = _git_do_escopo(repo, "rev-parse", "HEAD")
+    _git_do_escopo(repo, "checkout", "-q", "--detach")
+    (repo / "scripts").symlink_to(_RAIZ / "scripts")
+    payload = {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}
+    codigo, saida, erro = _escopo(repo, tmp_path, "pull_request", payload, PR_BASE_SHA=base)
+    assert (codigo, saida) == (0, "relevant=true\n"), erro
+
+
+def test_base_que_nao_se_resolve_reprova(tmp_path):
+    """Sem base, o passo falha: "não sei o que o PR mudou" nunca vira "nada de grupo mudou"."""
+    repo, _base, _head = _repo(tmp_path, pr_muda="shopman/a.py", main_muda="shopman/b.py")
+    for evento in ("pull_request", "merge_group"):
+        codigo, saida, erro = _escopo(repo, tmp_path, evento, {})
+        assert codigo == 1, evento
+        assert saida == "", evento
+        assert any(linha.startswith("diff_base: ") for linha in erro.splitlines()), erro
+
+
+def test_disparo_manual_e_sempre_relevante(tmp_path):
+    repo, _base, _head = _repo(tmp_path, pr_muda="shopman/a.py", main_muda="shopman/b.py")
+    codigo, saida, erro = _escopo(repo, tmp_path, "workflow_dispatch", {})
+    assert (codigo, saida) == (0, "relevant=true\n"), erro
