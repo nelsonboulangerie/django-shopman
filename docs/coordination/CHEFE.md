@@ -4,11 +4,11 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- PAUSA (dono, 04/12): validar cedo, DEV-2026-185 FECHADA (05/12, t4 #4107). Próximo: DEV-2026-189 (esteira do Chefe no repositório) de RASCUNHO a PRONTA, com ataque cruzado e provas; depois I7.
-- Implantação DEV-2026-165: no `main` I1 a I6, I5b, T1 por arquivo (#4063), cadeia de reserva (#4068), fila só de docs (#4064), 172 t2 (#4075). Reparos: 176 e 178 fechados; 177 t2 no `main` (#4066). Parados até a 185: I7, I8 fase 2, I9, I10.
-- I9: remoções 180 e 181 no `main`; 184 no `main` (#4079); 183 com PR #4078 parado (ficha errada no `weight_for`, #4080). Leitura de `shopman/shop` e `surfaces/` parada em 17 de 28 módulos (scratchpad do Chefe). Decisões ao Arquiteto: #4070; teste vivo: #4071; um modelo só: #4072.
+- Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 08/12 fecha a fila em curso e leva a DEV-2026-189 a PRONTA; 09 a 10/12 I7 (prazo ao dono 10 a 11/12); 09 a 12/12 I9 (11 de 28 módulos por ler, uma remoção por módulo); 10 a 11/12 189 em execução; 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.
+- Em curso em 07/12: 230 (T2 #4364), 232 e 233 em série (dividem `permissions.py`), 234, 244, 245, 246, 248; lacunas #4121, #4191, #4265, #4228. Esperam frente aberta: #3960 fatias 2 a 4 (230), #4343 (233), #4337 (232), #4345 e #4351 (234), #4108 (244, 246).
+- Implantação DEV-2026-165: no `main` I1 a I6 e I5b. Em 07/12 fecharam 37 frentes; M1 de 8 dias 1,24 (fix 67 ÷ feat 54).
+- I9: 183 com PR #4078 parado (ficha errada no `weight_for`, #4080); #4070 e #4072 viraram 233 e 232.
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
-- DEV-2026-170: fantasma também no operador, na Concierge (cópia local) e no Watchman (falha provocada); entra no I8.
 
 ## Esperando o dono
 - Nada.
