@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-223",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#4034: o scripts/brief.py (BLOCO_FIXO) carrega uma cópia do texto antigo de .claude/agents/executor.md; pronto quando o BLOCO_FIXO não puder divergir do executor.md (ler do executor.md, uma fonte só) e o teste do brief provar isso",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
