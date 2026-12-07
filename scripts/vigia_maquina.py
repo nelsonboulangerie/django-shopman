@@ -10,17 +10,22 @@ O `local_ci.py` EVITA a disputa (vagas por `flock` para quem passa por ele); est
 a máquina inteira, inclusive o que nunca passou pela trava. Só stdlib. Nunca mata processo.
 Saída sempre 0: medida impossível vira `não medido (<motivo>)`.
 
+A linha `trava do git:` (DEV-2026-222, #4001) lê o `~/.shopman-trava/<data>.jsonl` da trava do commit do Chefe
+(`layer_decision_guard._record`): as barragens por falha do git nas últimas 24 h e a última. Mostra, não alerta.
+
     python3 scripts/vigia_maquina.py [--notificar]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
 import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 LIMITE_CARGA_15 = 1.5  # carga de 15 min acima de N vezes os núcleos
@@ -28,6 +33,8 @@ LIMITE_SWAP_PCT = 75.0  # swap usado sobre o total
 LIMITE_DISCO_PCT = 85.0  # uso do volume do repositório
 LIMITE_PYTEST_MIN = 10  # pytest rodando há mais que isso é suíte pesada
 NIVEIS_PESADOS = ("preflight", "full")
+PASTA_TRAVA = ".shopman-trava"  # relativa ao Path.home(), resolvida na chamada
+JANELA_TRAVA_H = 24
 
 DICA_PESADO = "suíte pesada vai pelo preflight na nuvem: git push origin HEAD:refs/heads/ci-preflight/<nome>"
 
@@ -173,6 +180,43 @@ def listar_pesados(ps_texto: str, proprio: int = -1, cwd_de=cwd_do_processo) -> 
     return pesados
 
 
+def _barragem(texto: str, agora: datetime) -> dict | None:
+    """Uma linha do registro com as cinco chaves do gravador (``layer_decision_guard._record``), ou ``None``."""
+    try:
+        dado = json.loads(texto)
+        hora = datetime.fromisoformat(dado["hora"])
+        textos = [dado[chave] for chave in ("worktree", "comando", "motivo")]
+        duracao = dado["duracao_s"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    if hora.tzinfo is None or hora > agora or not all(isinstance(t, str) for t in textos) \
+            or isinstance(duracao, bool) or not isinstance(duracao, (int, float)):
+        return None
+    worktree, comando, motivo = (" ".join(t.split()) for t in textos)  # uma barragem, uma linha do painel
+    return {"hora": hora, "worktree": worktree, "comando": comando, "motivo": motivo, "duracao_s": duracao}
+
+
+def linha_da_trava(pasta: Path, agora: datetime) -> str:
+    """A linha da trava do git (DEV-2026-222): barragens nas últimas 24 h e a última, lidas de ``pasta/*.jsonl``.
+
+    Arquivo que não se lê (``OSError``, ``UnicodeDecodeError``) sobe: quem chama o mede."""
+    linhas = [ln for arq in sorted(pasta.glob("*.jsonl")) for ln in arq.read_text(encoding="utf-8").splitlines()
+              if ln.strip()]
+    barragens = [b for ln in linhas if (b := _barragem(ln, agora))]
+    ilegiveis = len(linhas) - len(barragens)
+    sufixo = f"; {ilegiveis} {'linha ilegível' if ilegiveis == 1 else 'linhas ilegíveis'}" if ilegiveis else ""
+    if not barragens:
+        return f"trava do git: nenhuma barragem registrada (nada em {pasta}){sufixo}"
+    ultima = max(reversed(barragens), key=lambda b: b["hora"])  # no empate, a gravada por último
+    quando = f"{ultima['hora'].astimezone():%d/%m/%Y às %H:%M}"
+    causa = f"{ultima['comando']}: {ultima['motivo']}"
+    recentes = sum(agora - b["hora"] <= timedelta(hours=JANELA_TRAVA_H) for b in barragens)
+    if not recentes:
+        return f"trava do git: nenhuma barragem nas últimas {JANELA_TRAVA_H} h; a última foi em {quando} ({causa}){sufixo}"
+    return (f"trava do git: {recentes} {'barragem' if recentes == 1 else 'barragens'} nas últimas {JANELA_TRAVA_H} h; a última em "
+            f"{quando}, em {ultima['worktree']} ({causa}, {ultima['duracao_s']} s); o registro está em {pasta}{sufixo}")
+
+
 def _so_mac():
     raise RuntimeError("só no macOS")
 
@@ -207,6 +251,8 @@ def relatorio(raiz: Path) -> tuple[list[str], list[str]]:
         linhas.append(f"processos pesados: não medido ({motivo})")
     for p in pesados:
         linhas.append(f"processo pesado: PID {p['pid']} há {formatar_tempo(p['segundos'])} em {p['cwd']} ({p['motivo']})")
+    trava, motivo = medir(lambda: linha_da_trava(Path.home() / PASTA_TRAVA, datetime.now().astimezone()))
+    linhas.append(trava or f"trava do git: não medido ({motivo})")
     alertas = avaliar(carga15, nucleos, swap, disco, pesados)
     linhas += [f"ALERTA: {a}" for a in alertas] or ["sem alerta: a máquina está folgada"]
     return linhas, alertas
