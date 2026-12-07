@@ -1203,3 +1203,53 @@ def test_modifiers_cannot_grow_past_its_budget(tmp_path):
         gate.check_source_budgets(tmp_path)
 
     assert caught.value.code == "source-budget"
+
+
+def _universes(tmp_path, monkeypatch, count):
+    calls, original = [], gate._qualified_dependencies
+    monkeypatch.setattr(gate, "_qualified_dependencies", lambda *a: calls.append(a[1]) or original(*a))
+    for n in range(count):
+        (tmp_path / f"u{n}/shopman/shop").mkdir(parents=True)
+        (tmp_path / f"u{n}/shopman/shop/example.py").write_text(f"def d{n}():\n    pass\n\ndef entry():\n    d{n}()\n")
+    return calls, [gate.collect_facts(tmp_path / f"u{n}") for n in range(count)]
+
+
+def test_reachable_symbols_reuses_the_dependency_graph(tmp_path, monkeypatch):
+    calls, universes = _universes(tmp_path, monkeypatch, 5)
+    def reach(n):  # (resultado, chamadas novas da _qualified_dependencies)
+        before = len(calls)
+        found = gate._reachable_symbols("shopman.shop.example:entry", {f"shopman.shop.example:d{n}"}, universes[n])
+        return found, len(calls) - before
+    first, fresh = reach(0)
+    assert first == {"shopman.shop.example:d0"} and fresh > 0 and reach(0) == (first, 0)
+    assert reach(1)[0] == {"shopman.shop.example:d1"} != first
+    assert [bool(reach(n)[1]) for n in (2, 3, 0, 4, 0, 1)] == [True, True, False, True, False, True]
+
+
+def test_reachable_symbols_records_unresolved_references_as_empty(tmp_path, monkeypatch):
+    calls, (facts,) = _universes(tmp_path, monkeypatch, 1)
+    for entry in ("sem_dois_pontos", "shopman.shop.fora:entry", "shopman.shop.example:inexistente"):
+        assert [gate._reachable_symbols(entry, {"a:b"}, facts) for _ in (0, 1)] == [set(), set()]
+        assert gate._dependency_graph(facts)[1][entry] == frozenset() and calls == []
+
+
+def test_canonical_docs_step_runs_the_script_tests_in_parallel():
+    text = (ROOT / ".github/workflows/runtime-gate.yml").read_text()
+    body = text.split("name: Canonical go-live docs have no drift\n        run: |\n")[1].split("\n\n")[0]
+    py, S = ".venv/bin/python", "scripts/tests/"
+    ser = f"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 {py} -m pytest -p no:django -W ignore::pytest.PytestConfigWarning"
+    par = ser.replace("no:django", "no:django -p xdist -n auto")
+    assert [line.strip() for line in body.splitlines()] == [
+        f"{py} scripts/check_adr_governance.py",
+        f"{py} scripts/check_docs_governance.py",
+        f"{ser} {S}test_check_docs_governance.py -q",
+        f"{py} scripts/check_business_data_in_docs.py",
+        f"{ser} {S}test_check_business_data_in_docs.py -q",
+        f"{py} scripts/check_orchestrator_units.py",
+        f"{par} {S}test_check_orchestrator_units.py {S}test_promotion_minimum_policy.py {S}test_promotion_eligibility_policy.py -q",
+        f"{py} scripts/check_instance_descriptors.py",
+        f"{ser} {S}test_check_instance_descriptors.py -q",
+        "python scripts/check_canonical_docs.py",
+        f"{py} scripts/check_frentes.py",
+        f"{par} {S}test_check_frentes*.py {S}test_brief*.py {S}test_revisor*.py -q",
+    ]
