@@ -6007,28 +6007,6 @@ class OrderCommentView(_OrderActionBase):
 # ── Production action endpoints ───────────────────────────────────────
 
 
-def _expected_rev(request) -> int | None:
-    """A revisão que a TELA leu, quando ela a informa.
-
-    ⚠️ `None` NÃO é zero: ele significa "não confira", que é o contrato documentado do
-    craftsman para uso standalone (last-write-wins). Zero é uma revisão legítima — a de
-    uma fornada recém-criada —, e confundir os dois faria toda mutação sem `rev` recusar
-    exatamente as fornadas novas.
-
-    Valor ilegível também vira `None` em vez de 400: o `rev` é reforço de concorrência,
-    e derrubar o gesto do forneiro por causa de um campo que a tela dele talvez nem
-    mande seria trocar uma corrida rara por uma parede diária.
-    """
-    bruto = (request.data if hasattr(request, "data") else {}) or {}
-    valor = bruto.get("expected_rev", bruto.get("rev"))
-    if valor is None or isinstance(valor, bool):
-        return None
-    try:
-        return int(valor)
-    except (TypeError, ValueError):
-        return None
-
-
 class _ProductionActionBase(APIView):
     """Shared effective-capability gate for production mutations."""
 
