@@ -200,3 +200,7 @@ def test_o_check_fast_escolhe_esta_trava_quando_a_fila_muda():
     for caminho in (".github/workflows/runtime-gate.yml", ".github/required-status-checks.json", "scripts/tests/test_novo.py",
                     ".github/workflows/novo.yaml"):
         assert "scripts/tests/test_scripts_tests_na_fila.py" in local_ci.focused_tests(ROOT, [caminho]).get(".", []), caminho
+    # a declaração exata, não só a pertença: `EXERCISES = ("**",)` ou um `HEAVY` reprovam (DEV-2026-231)
+    exercicio = local_ci.scripts_tests_exercising(ROOT)["scripts/tests/test_scripts_tests_na_fila.py"]
+    assert exercicio.patterns == (".github/workflows/*.y*ml", ".github/required-status-checks.json", "scripts/tests/test_*.py")
+    assert exercicio.heavy == ""
