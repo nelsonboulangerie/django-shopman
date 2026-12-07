@@ -43,6 +43,7 @@ from shopman.utils.monetary import format_money
 from shopman.shop.config import ChannelConfig
 from shopman.shop.services import (
     availability,
+    cancellation,
     customer,
     fiscal,
     fulfillment,
@@ -1537,7 +1538,9 @@ def _check_availability(order, config: ChannelConfig) -> bool:
             decisions=item_decisions,
         )
         _create_alert(order, "rejected_unavailable")
-        order.transition_status(Order.Status.CANCELLED, actor="auto_reject_unavailable")
+        # A porta única de cancelamento grava o motivo: o cliente lê o texto de
+        # "Acabou um item" da lista única, nunca o de "Outro motivo".
+        cancellation.cancel(order, "auto_reject_unavailable", actor="auto_reject_unavailable")
         return False
 
     return True
@@ -1562,7 +1565,7 @@ def _verify_holds(order) -> bool:
             rejected=[(sku, "missing_hold") for sku in sorted(missing)],
         )
         _create_alert(order, "rejected_oos")
-        order.transition_status(Order.Status.CANCELLED, actor="auto_reject_oos")
+        cancellation.cancel(order, "auto_reject_oos", actor="auto_reject_oos")
         stock.release(order)
         return False
 

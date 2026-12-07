@@ -1,0 +1,94 @@
+"""Recusa automática por item que falta: ao cliente, "não está disponível agora".
+
+Um canal com ``stock.check_on_commit`` recusa sozinho o pedido cujo item falta
+(``auto_reject_unavailable``) ou cuja reserva não se confirmou
+(``auto_reject_oos``). O cliente lê o texto do motivo "Acabou um item" da lista
+única (``services/cancel_reasons.py``), nunca o do "Outro motivo" (DEV-2026-215).
+"""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+from django.test import TestCase
+from shopman.orderman.models import Directive, Order
+
+from shopman.shop.services import cancel_reasons
+from shopman.shop.tests.test_commit_stock_gate import (
+    _commit,
+    _make_channel,
+    _make_shop,
+    _make_tracked_product,
+    _open_session,
+)
+
+OUT_OF_STOCK = "out_of_stock"
+
+
+class RecusaAutomaticaIndisponivelTests(TestCase):
+    SKU = "RECUSA-AUTO-SKU"
+    OTHER_SKU = "RECUSA-AUTO-OUTRO"
+
+    def setUp(self):
+        _make_shop()
+        self.channel = _make_channel(
+            "recusa-auto",
+            config={
+                "confirmation": {"mode": "immediate"},
+                "payment": {"method": "cash", "timing": "external"},
+                "stock": {"check_on_commit": True},
+            },
+        )
+
+    def _assert_customer_reads_out_of_stock(self, order, *, actor: str) -> None:
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        notice = Directive.objects.get(
+            topic="notification.send",
+            payload__order_ref=order.ref,
+            payload__template="order_cancelled",
+        )
+        # O aviso e a página do pedido leem a mesma chave da lista única.
+        self.assertEqual(
+            notice.payload["status_note"],
+            cancel_reasons.cancel_reason(OUT_OF_STOCK).customer_text,
+        )
+        self.assertEqual(notice.payload["reason_key"], OUT_OF_STOCK)
+        self.assertEqual(cancel_reasons.reason_key_of(order.data), OUT_OF_STOCK)
+        self.assertEqual(order.data["cancelled_by"], actor)
+
+    def test_item_que_falta_no_commit_chega_ao_cliente_como_indisponivel(self) -> None:
+        _make_tracked_product(self.SKU, qty=1)
+        _open_session(self.channel.ref, "RECUSA-AUTO-001", self.SKU, qty=3)
+        with self.captureOnCommitCallbacks(execute=True):
+            result = _commit("RECUSA-AUTO-001", self.channel.ref, "RECUSA-AUTO-KEY-001")
+
+        order = Order.objects.get(ref=result.order_ref)
+        self.assertEqual(order.data["availability_decision"]["source"], "stock.promise_decision")
+        self._assert_customer_reads_out_of_stock(order, actor="auto_reject_unavailable")
+
+    def test_reserva_que_nao_se_confirma_chega_ao_cliente_como_indisponivel(self) -> None:
+        from shopman.shop.services import stock
+
+        _make_tracked_product(self.SKU, qty=5)
+        _make_tracked_product(self.OTHER_SKU, qty=5)
+        session = _open_session(self.channel.ref, "RECUSA-AUTO-002", self.SKU, qty=1)
+        session.update_items([
+            *session.items,
+            {"line_id": "L-OUTRO", "sku": self.OTHER_SKU, "name": "Outro", "qty": 1, "unit_price_q": 1000},
+        ])
+        real_hold = stock.hold
+
+        def reserva_sem_um_item(order):
+            # A reserva de um dos itens não se confirma: só o outro fica reservado.
+            real_hold(order)
+            order.data["hold_ids"] = [h for h in order.data["hold_ids"] if h["sku"] != self.SKU]
+            order.save(update_fields=["data", "updated_at"])
+
+        with patch("shopman.shop.lifecycle.stock.hold", side_effect=reserva_sem_um_item):
+            with self.captureOnCommitCallbacks(execute=True):
+                result = _commit("RECUSA-AUTO-002", self.channel.ref, "RECUSA-AUTO-KEY-002")
+
+        order = Order.objects.get(ref=result.order_ref)
+        self.assertEqual(order.data["availability_decision"]["source"], "stock.verify_holds")
+        self._assert_customer_reads_out_of_stock(order, actor="auto_reject_oos")

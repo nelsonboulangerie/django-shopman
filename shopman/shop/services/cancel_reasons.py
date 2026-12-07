@@ -10,7 +10,7 @@ A lista mora aqui e só aqui. As telas (Gestor, PDV) a recebem pela projeção d
 pedido (``cancel_reasons``), nunca a duplicam.
 
 Os cancelamentos automáticos (Pix vencido, cliente que cancela sozinho, desfazer
-do balcão) gravam um código de máquina em ``cancellation_reason``;
+do balcão, recusa por item que falta) gravam um código de máquina em ``cancellation_reason``;
 :func:`reason_key_for` traduz esse código numa chave desta lista, para que o
 cliente sempre leia um texto revisado e nunca o código.
 
@@ -159,6 +159,10 @@ _MACHINE_REASON_KEYS = {
     "card_timeout": "payment_deadline_passed",
     "customer_requested": "customer_request",
     "confirmation_timeout": "store_did_not_confirm",
+    # Recusa automática do commit (``lifecycle._check_availability`` e
+    # ``_verify_holds``): ao cliente, um item que falta "não está disponível agora".
+    "auto_reject_unavailable": "out_of_stock",
+    "auto_reject_oos": "out_of_stock",
 }
 
 MISSING_REASON_MESSAGE = "Escolha o motivo do cancelamento."
