@@ -20,7 +20,8 @@ LINHA_DE_PYTEST = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*\S*python3?\s+-m\s+py
 
 def _testes_na_fila(root: Path) -> set[str]:
     """Os `scripts/tests/<...>.py` que a fila roda e cuja falha reprova: workflow com `merge_group` no `on`, job e
-    passo sem `if:` nem `continue-on-error`, linha que começa pela chamada do pytest, sem `||`. Na dúvida, órfão."""
+    passo sem `if:` nem `continue-on-error`, linha que começa pela chamada do pytest e não tem `|`, `;` nem `&`
+    (pipe, `|| true`, `; true` e `&&` no meio do script engolem a falha). Na dúvida, órfão."""
     caminhos: set[str] = set()
     for arquivo in sorted((root / ".github/workflows").glob("*.y*ml")):
         wf = yaml.safe_load(arquivo.read_text(encoding="utf-8")) or {}
@@ -30,7 +31,7 @@ def _testes_na_fila(root: Path) -> set[str]:
             for passo in [] if "if" in job or job.get("continue-on-error") else job.get("steps") or []:
                 if "if" not in passo and not passo.get("continue-on-error"):
                     caminhos.update(c for linha in str(passo.get("run", "")).splitlines()
-                                    if LINHA_DE_PYTEST.match(linha) and "||" not in linha
+                                    if LINHA_DE_PYTEST.match(linha) and not re.search(r"[|;&]", linha)
                                     for c in re.findall(r"scripts/tests/\S+\.py", linha))
     return caminhos
 
@@ -46,7 +47,8 @@ def test_todo_teste_de_scripts_roda_na_fila():
 
 
 def test_trava_dos_orfaos_ve_o_que_a_fila_nao_roda(tmp_path):
-    orfaos = ("comentario", "echo", "job_if", "ou_true", "passo_pr", "passo_sem_fila", "sem_fila", "tolerado")
+    orfaos = ("comentario", "e_echo", "echo", "job_if", "ou_true", "passo_pr", "passo_sem_fila", "pipe", "ponto_e_virgula",
+              "sem_fila", "tolerado")
     (tmp_path / "scripts/tests").mkdir(parents=True)
     for nome in ("nome", "curinga_1", *orfaos):
         (tmp_path / f"scripts/tests/test_{nome}.py").write_text("")
@@ -56,6 +58,8 @@ def test_trava_dos_orfaos_ve_o_que_a_fila_nao_roda(tmp_path):
         "a": {"steps": [{"run": pytest_de("test_nome.py scripts/tests/test_curinga*.py")},
                         {"run": "# " + pytest_de("test_comentario.py") + f"\necho '{pytest_de('test_echo.py')}'"},
                         {"run": pytest_de("test_ou_true.py") + " || true"},
+                        {"run": "\n".join([pytest_de("test_pipe.py") + " | tee log", pytest_de("test_ponto_e_virgula.py") + "; true",
+                                           pytest_de("test_e_echo.py") + " && echo ok", "echo fim"])},
                         {"if": "github.event_name == 'pull_request'", "run": pytest_de("test_passo_pr.py")},
                         {"if": "github.event_name != 'merge_group'", "run": pytest_de("test_passo_sem_fila.py")},
                         {"continue-on-error": True, "run": pytest_de("test_tolerado.py")}]},
