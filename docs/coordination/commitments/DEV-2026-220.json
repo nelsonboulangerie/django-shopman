@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4282 (execução, tarefa 1) no main, fechou #4247, #4252 e #4277; ficha DEV-2026-220 no #4273, FECHADA no PR de fechamento; trava shopman/shop/tests/test_recusa_automatica_indisponivel.py (9 passed, 8 subtests passed em 07/12; preflight run 47852762906 verde); ficou de fora em #4272 e #4278"
 }
