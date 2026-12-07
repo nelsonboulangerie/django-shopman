@@ -44,10 +44,16 @@ def _obrigatorio(job_id: str, blocos: dict[str, list[str]], contextos: set[str])
         return False
 
 
+def _mexe_no_ambiente(passo: dict) -> bool:
+    """O passo escreve no ambiente dos seguintes: cita `GITHUB_ENV` ou usa ação que não é checkout nem setup-python."""
+    acao = str(passo.get("uses", "actions/checkout")).split("@")[0]
+    return "GITHUB_ENV" in str(passo.get("run", "")) or acao not in ("actions/checkout", "actions/setup-python")
+
+
 def _testes_na_fila(root: Path) -> set[str]:
     """Os `scripts/tests/<...>.py` que a fila roda e cuja falha reprova: workflow com `merge_group` no `on`, job
-    obrigatório (`contexts` de `.github/required-status-checks.json`) que não escreve no `GITHUB_ENV`, `_barra` no
-    workflow, no job e no passo, e o passo todo feito de chamadas do Python sem `|`, `;`, `&` nem `\\` (pipe,
+    obrigatório (`contexts` de `.github/required-status-checks.json`), passo sem anterior que `_mexe_no_ambiente`,
+    `_barra` no workflow, no job e no passo, e o passo todo feito de chamadas do Python sem `|`, `;`, `&` nem `\\` (pipe,
     `|| true`, `; true`, `exit 0` e linha continuada engolem ou escondem a falha). Conta só o caminho de uma linha
     inteira em `LINHA_DE_PYTEST`. Na dúvida, órfão."""
     contextos = set(json.loads((root / ".github/required-status-checks.json").read_text(encoding="utf-8"))["contexts"])
@@ -59,11 +65,13 @@ def _testes_na_fila(root: Path) -> set[str]:
             continue
         blocos = leitor._job_blocks(texto.splitlines())
         for job_id, job in (wf.get("jobs") or {}).items():
-            if not _barra(job) or "GITHUB_ENV" in str(job.get("steps")) or not _obrigatorio(job_id, blocos, contextos):
+            if not _barra(job) or not _obrigatorio(job_id, blocos, contextos):
                 continue
+            ambiente_mexido = False  # um passo anterior escreveu no ambiente dos seguintes
             for passo in job.get("steps") or []:
                 linhas = [linha for linha in str(passo.get("run", "")).splitlines() if linha.strip()]
-                if not _barra(passo) or not all(
+                mexido_antes, ambiente_mexido = ambiente_mexido, ambiente_mexido or _mexe_no_ambiente(passo)
+                if mexido_antes or not _barra(passo) or not all(
                         LINHA_DE_PYTHON.match(linha) and not re.search(r"[|;&\\]", linha) for linha in linhas):
                     continue
                 for linha in linhas:
@@ -123,7 +131,12 @@ CASOS = {
     "comentario_no_fim": ({}, {"run": pytest_de("test_coberto.py") + " # scripts/tests/test_caso.py"}, {}),
     "opcao_fora_da_lista": ({}, {"run": pytest_de("test_caso.py --co")}, {}),
     "pytest_no_env": ({}, {"env": {"PYTEST_ADDOPTS": "--co"}}, {}),
+    "pytest_no_env_do_job": ({"env": {"PYTEST_ADDOPTS": "--co"}}, {}, {}),
+    "pytest_no_env_do_workflow": ({}, {}, {"env": {"PYTEST_ADDOPTS": "--co"}}),
+    "continue_on_error_no_job": ({"continue-on-error": False}, {}, {}),
     "github_env": ({"steps": [{"run": "echo PYTEST_ADDOPTS=--co >> $GITHUB_ENV"}, PASSO]}, {}, {}),
+    "acao_antes": ({"steps": [{"uses": "./.github/actions/configura-pytest"}, PASSO]}, {}, {}),
+    "python_de_fora": ({}, {"run": pytest_de("test_caso.py").replace(".venv/bin/python", "fakepython")}, {}),
     "consultivo": ({"name": "Consultivo"}, {}, {}),
     "coberto_por_agregador": ({"name": "Shard scripts"}, {}, {}),
     "needs": ({"needs": "preparo"}, {}, {}),
@@ -164,3 +177,11 @@ def test_id_de_job_entre_aspas_nao_vira_o_nome_do_check(tmp_path):
         "consultivo.yml": consultivo.format(pytest_de("test_caso.py"))},
         {"contexts": ["Obrigatorio"], "advisory": {"Consultivo": "não barra o merge, só avisa"}})
     assert _orfaos(tmp_path) == ["scripts/tests/test_caso.py"]
+
+
+def test_github_env_depois_do_passo_nao_tira_o_teste(tmp_path):
+    """O que um passo escreve no `GITHUB_ENV` vale para os seguintes: só o passo anterior tira o do pytest."""
+    passos = [{"run": pytest_de("test_caso.py")}, {"run": "echo FIM=1 >> $GITHUB_ENV"}]
+    _repo(tmp_path, ["caso"], {"fila.yml": yaml.safe_dump({"on": ["merge_group"], "jobs": {
+        "a": {"name": "Obrigatorio", "steps": passos}}})}, {"contexts": ["Obrigatorio"]})
+    assert _orfaos(tmp_path) == []
