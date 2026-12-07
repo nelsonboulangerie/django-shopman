@@ -873,7 +873,8 @@ def rodadas_publicadas(pr: int, gh=gh) -> int:
     rodada; comentário não conta, qualquer um o escreve). Status sem marca é anterior à DEV-2026-246 e conta como antes."""
     arvores: set[str] = set()
     for oid in commits_que_o_pr_teve(pr, gh):
-        for st in json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{oid}/status")).get("statuses", []):
+        paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/commits/{oid}/statuses?per_page=100"))
+        for st in (s for pagina in paginas for s in pagina):  # todos: o `/status` combinado guarda só o mais novo por contexto
             m = re.search(r"árvore ([0-9a-f]{40})(?: · PR #(\d+) · (\w+))?$", st.get("description") or "")
             if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure") and m and (
                     m[2] is None or (int(m[2]) == pr and m[3] == "auditoria")):

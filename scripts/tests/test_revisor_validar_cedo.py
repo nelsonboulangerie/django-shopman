@@ -170,6 +170,8 @@ class Mundo:
             caminho = next(x for x in a[1:] if x.startswith("repos/"))
             if "--jq" in a and ".commit.tree.sha" in a:
                 return self.arvore
+            if caminho.endswith("/statuses?per_page=100") and "--slurp" in a:  # paginado: os status numa página
+                return json.dumps([list(reversed(self.statuses))])
             if caminho.endswith(("/status", "/statuses")):
                 return json.dumps({"statuses": self.statuses} if caminho.endswith("/status") else self.statuses)
         raise AssertionError(f"gh inesperado no dublê: {a}")
@@ -485,7 +487,9 @@ def test_rodadas_publicadas_conta_arvores_distintas_com_status_do_revisor():
                 assert "--paginate" in a and "--slurp" in a and caminho.endswith("?per_page=100")
                 head = caminho.split("/compare/base...")[1].removesuffix("?per_page=100")
                 return json.dumps([{"commits": [{"sha": s} for s in parte]} for parte in historico[head]])
-            return json.dumps({"statuses": por_commit[caminho.split("/")[-2]]})
+            assert "--paginate" in a and "--slurp" in a and caminho.endswith("/statuses?per_page=100")
+            status = por_commit[caminho.split("/")[-2]]  # lista: uma página; tupla: as páginas
+            return json.dumps(list(status) if isinstance(status, tuple) else [status])
         return fake
 
     assert revisor.rodadas_publicadas(PR, gh=com({"c1": []})) == 0
@@ -501,6 +505,8 @@ def test_rodadas_publicadas_conta_arvores_distintas_com_status_do_revisor():
     assert revisor.rodadas_publicadas(PR, gh=dois) == 2  # dois force-push, um head auditado em cada página
     vazio = com(tirados, no_pr=("c3",), paginas=(("c2",),), historico={"c2": [[]]})  # a base já contém o head tirado
     assert revisor.rodadas_publicadas(PR, gh=vazio) == 1
+    outro_pr = {"c1": ([_status("9", marca=f"PR #{PR + 1} · auditoria")], [_status("a"), _status("b", "success")])}
+    assert revisor.rodadas_publicadas(PR, gh=com(outro_pr)) == 2  # o status mais novo de outro PR não esconde a rodada (#4356)
 
     def cai(*a):
         raise subprocess.CalledProcessError(1, a)
