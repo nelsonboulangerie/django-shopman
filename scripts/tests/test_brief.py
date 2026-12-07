@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,13 +13,14 @@ from scripts.check_commitments import matches_scope
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
 EXERCISES = (
+    ".claude/agents/executor.md",
     "docs/constitution.md",
-    "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md",
     "docs/reference/principios-omotenashi-kaizen.md",
 )
 
 REPO = Path(__file__).resolve().parents[2]
-SPEC = REPO / "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md"
+EXECUTOR = REPO / ".claude/agents/executor.md"
+ACEITE = "O teste de aceite não se altera: entregar é só `git mv` do aceite pendente para o nome final."
 HEAD = {
     "id": "DEV-2026-170", "tipo": "frente", "estado": "ABERTA",
     "constituicao": ["constitution.md#0-princípios-do-produto"],
@@ -77,10 +79,46 @@ def test_teto_padrao_quando_a_tarefa_nao_declara(root: Path):
     assert "## Teto de linhas adicionadas\n600" in brief.montar("DEV-2026-170", 1, root)
 
 
-def test_bloco_fixo_e_o_da_spec():
-    citacao = SPEC.read_text(encoding="utf-8").split("### 3.3", 1)[1].split("### 3.4", 1)[0]
-    bloco = " ".join(line[2:] for line in citacao.splitlines() if line.startswith("> "))
-    assert brief.BLOCO_FIXO == bloco
+def _secao_regras(texto: str) -> str:
+    return texto.split("## Regras do executor\n", 1)[1].split("\n## ", 1)[0].strip()
+
+
+def test_regras_sao_as_do_executor(root: Path):  # DEV-2026-223 (#4034): uma fonte só, o executor.md
+    corpo = EXECUTOR.read_text(encoding="utf-8").split("\n---\n", 1)[1].strip()
+    assert ACEITE in " ".join(corpo.split())
+    secao = _secao_regras(brief.montar("DEV-2026-170", 2, root))
+    assert " ".join(secao.split()) == " ".join(corpo.split()).replace(ACEITE, "Não toque no aceite.")
+    partes = secao.split("\n\n")
+    assert len(partes) == len(re.split(r"\n\s*\n", corpo)) and all("\n" not in p for p in partes)
+
+
+def test_o_brief_acompanha_o_executor(root: Path, tmp_path: Path, monkeypatch, capsys):
+    copia, original = tmp_path / "executor.md", EXECUTOR.read_text(encoding="utf-8")
+    monkeypatch.setattr(brief, "EXECUTOR", copia)
+    copia.write_text(original.rstrip() + "\n\nRegra nova, só deste teste.\n", encoding="utf-8")
+    assert _secao_regras(brief.montar("DEV-2026-170", 2, root)).split("\n\n")[-1] == "Regra nova, só deste teste."
+    final = "do aceite pendente para o nome final."  # o pedaço da frase do aceite que cabe numa linha do executor.md
+    assert original.count(final) == 1
+    copia.write_text(original.replace(final, "do aceite."), encoding="utf-8")
+    with pytest.raises(brief.BriefError, match="executor.md"):
+        brief.montar("DEV-2026-170", 2, root)
+    assert brief.main(["--frente", "DEV-2026-170", "--tarefa", "2", "--root", str(root), "--local"]) == 2
+    assert capsys.readouterr().out == ""
+    cabeca, corpo = original.split("\n---\n", 1)
+    for quebrado in (original.replace(final, f"{final} {ACEITE}"),  # a frase duas vezes
+                     corpo,  # sem a linha de abertura
+                     original.replace("\n---\n", "\n", 1),  # com a abertura, sem o fechamento
+                     f"{cabeca}\n---\n\n  \n\n",  # cabeçalho válido, corpo só de espaço
+                     b"---\nname: x\n---\n\xff\xfe\n"):  # bytes que não são UTF-8
+        if isinstance(quebrado, bytes):
+            copia.write_bytes(quebrado)
+        else:
+            copia.write_text(quebrado, encoding="utf-8")
+        with pytest.raises(brief.BriefError, match="executor.md"):
+            brief.montar("DEV-2026-170", 2, root)
+    monkeypatch.setattr(brief, "EXECUTOR", tmp_path / "nao-existe.md")
+    with pytest.raises(brief.BriefError, match="executor.md"):
+        brief.montar("DEV-2026-170", 2, root)
 
 
 def test_frente_ou_tarefa_inexistente_da_codigo_2(root: Path, capsys):
