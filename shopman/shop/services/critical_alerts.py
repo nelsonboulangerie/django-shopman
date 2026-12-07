@@ -38,6 +38,12 @@ def _debounce_key(alert) -> str:
 NO_LINK_STEP = "Abra o Admin e procure este alerta em Alertas operacionais."
 
 
+#: As chaves do texto de hoje (``notification_email``) que nunca saem vazias. O contexto
+#: que não as tem foi gravado com o texto de antes. ``order_line`` é vazio de propósito
+#: sem pedido: basta estar lá.
+EMAIL_KEYS = ("what", "since", "place", "step")
+
+
 def _email_context(alert) -> dict:
     """O que parou, desde quando e onde resolver (O2), só com vocabulário do sistema.
 
@@ -100,6 +106,27 @@ def enqueue(alert):
         return task
 
 
+def _delivery_context(payload) -> tuple[dict, str]:
+    """O contexto a mandar: o gravado, completado pelo aviso quando veio do texto de antes.
+
+    A Directive gravada antes de o texto mudar leva só as chaves daquele texto; mandada
+    como está, sairia com ``{what}`` e ``{step}`` crus (#4345). O gravado segue sendo o
+    fato do ``enqueue``: só o que vai ao envio é completado. Sem o aviso, devolve o
+    motivo de não mandar nada.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+
+    if not payload.get("alert_id"):
+        return {}, "no_alert_id"
+    alert = alert_adapter.get(payload["alert_id"])
+    if alert is None:
+        return {}, "alert_deleted"
+    context = dict(payload.get("context") or {})
+    if "order_line" in context and all(str(context.get(key) or "").strip() for key in EMAIL_KEYS):
+        return context, ""
+    return {**context, **_email_context(alert)}, ""
+
+
 def deliver(message):
     from shopman.shop.adapters import notification_email
 
@@ -107,17 +134,24 @@ def deliver(message):
         task = Directive.objects.select_for_update().get(pk=message.pk)
         payload = dict(task.payload or {})
         state = payload.get("critical_delivery")
-        if state == "accepted":
+        if state in {"accepted", "skipped"}:
             return
         if state in {"started", "unknown"}:
             raise DirectiveTerminalError("critical email acceptance unconfirmed; inspect original delivery")
+        context, skip_reason = _delivery_context(payload)
+        if skip_reason:
+            # Sem o aviso o passo apontaria para uma página que não existe. Nada sai,
+            # e o porquê fica gravado na Directive.
+            task.payload = {**payload, "critical_delivery": "skipped", "critical_skip_reason": skip_reason}
+            task.save(update_fields=["payload", "updated_at"])
+            return
         if not notification_email.is_available(payload["recipient"]):
             raise DirectiveTransientError("critical email backend unavailable")
         payload["critical_delivery"] = "started"
         task.payload = payload
         task.save(update_fields=["payload", "updated_at"])
     result = notify(event="operator_critical", recipient=payload["recipient"],
-                    context=payload["context"], backend="email")
+                    context=context, backend="email")
     state = "accepted" if result.success else "unknown" if result.outcome_unknown else "rejected"
     with transaction.atomic():
         task = Directive.objects.select_for_update().get(pk=message.pk)

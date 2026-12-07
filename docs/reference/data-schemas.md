@@ -1269,11 +1269,13 @@ O `operator_critical` é o e-mail do aviso crítico (`services/critical_alerts.e
 |-------|------|-------------|----------|
 | `recipient` | `string` | `critical_alerts.enqueue` (`SHOPMAN_ALERT_EMAIL`) | `critical_alerts.deliver` |
 | `backends` | `list[string]` | `critical_alerts.enqueue` (sempre `["email"]`) | evidência |
-| `alert_id` | `int` | `critical_alerts.enqueue` | `critical_alerts.deliver_now` (acha a Directive do aviso) |
-| `critical_delivery` | `string` | `critical_alerts.deliver` (`started`, `accepted`, `unknown`, `rejected`) | `critical_alerts.deliver` (cerca de entrega desconhecida) |
+| `alert_id` | `int` | `critical_alerts.enqueue` | `critical_alerts.deliver_now` (acha a Directive do aviso); `critical_alerts.deliver` (completa o texto pelo aviso quando o `context` não tem as chaves de hoje, ou as tem vazias) |
+| `critical_delivery` | `string` | `critical_alerts.deliver` (`started`, `accepted`, `unknown`, `rejected`, `skipped`: sem aviso a que apontar na hora da entrega) | `critical_alerts.deliver` (cerca de entrega desconhecida) |
+| `critical_skip_reason` | `string` | `critical_alerts.deliver`, junto com `skipped` (`alert_deleted`, `no_alert_id`) | evidência |
 
 O `context` dele só leva vocabulário do sistema; a mensagem do aviso nunca entra (pode trazer erro de
-provedor ou dado de cliente, e fica no Admin):
+provedor ou dado de cliente, e fica no Admin). O texto do `operator_critical` não se edita no Admin: o
+`db_template` não lê o banco para os `CODE_ONLY_EVENTS`.
 
 | Chave | Tipo | O que é |
 |-------|------|---------|

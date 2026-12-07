@@ -165,3 +165,11 @@ def test_the_tile_asks_what_the_app_door_asks(tile_ref: str, app: str) -> None:
     if app in TILE_WIDER_THAN_DOOR:
         return
     assert not spec.can_access(_UserWith(all_but=door)), f"{tile_ref}: o tile aparece para quem a porta de {app} recusa"
+
+
+@pytest.mark.parametrize("spec", _REGISTRY, ids=lambda spec: spec.ref)
+def test_app_short_label_is_the_registry_queue_label(spec) -> None:
+    from shopman.backstage.projections import hub
+
+    assert hub.app_short_label(spec.ref) == spec.queue_label
+    assert hub.app_short_label("nenhum") == ""
