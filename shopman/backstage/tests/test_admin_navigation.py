@@ -26,7 +26,7 @@ from django.contrib.auth.models import User
 from django.test import RequestFactory
 
 from shopman.backstage.admin.navigation import get_sidebar_navigation
-from shopman.backstage.projections.settings_hub import settings_screen_urls
+from shopman.backstage.projections.settings_hub import build_settings_hub
 
 # Telas cuja porta é uma página própria, não a changelist crua. A chave é o model;
 # o valor, a página que o apresenta melhor do que a tabela apresentaria.
@@ -61,7 +61,11 @@ def test_no_registered_screen_is_orphan():
     linked_paths = {
         item["link"].split("?")[0] for item in _menu_items(_superuser_request())
     }
-    linked_paths |= {url.split("?")[0] for url in settings_screen_urls()}
+    linked_paths |= {
+        card["url"].split("?")[0]
+        for group in build_settings_hub()["groups"]
+        for card in group["cards"]
+    }
 
     orphans = []
     for model in admin.site._registry:

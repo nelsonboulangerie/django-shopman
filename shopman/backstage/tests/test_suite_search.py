@@ -235,7 +235,7 @@ def test_groups_follow_the_type_order_and_count_per_app(client, maria_order):
 
 @override_settings(SHOPMAN_SURFACE_URLS=SURFACE_URLS)
 def test_kitchen_operator_reaches_orders_through_the_exit_but_not_customers_or_products(client, maria_order):
-    # Quem opera a Cozinha expede na Saída do Gestor (``can_expedite``): acha o pedido,
+    # Quem opera a Cozinha expede na Saída do Gestor (``EXPEDITE_PERMISSION``): acha o pedido,
     # como o acha no quadro. Clientes, Catálogo e o PDV não são portas dele.
     Customer.objects.create(ref="CLI-MARIA", first_name="Maria", last_name="Santos", phone="+5543991111111")
     Product.objects.create(sku="MARIA-MOLE", name="Maria-mole", base_price_q=500)
