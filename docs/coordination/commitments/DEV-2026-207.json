@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-207",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Issues #4171 e #4175: a trava test_scripts_tests_na_fila.py (DEV-2026-201, PR #4178) ainda conta como coberto job consultivo fora de required-status-checks.json, job pulado por needs e linha depois de exit 0 ou que engole a falha; só contar o que a base já declara obrigatório",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
