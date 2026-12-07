@@ -1130,13 +1130,12 @@ LOGIN, QUOTA, TITULO = "dono-de-teste", "deepseek saiu com 1: QUOTA: Insufficien
 
 def _aviso(monkeypatch, motivos: dict[str, str], abertas: list[dict] = (), *, dono: str = LOGIN,
            falha: frozenset[str] = frozenset()) -> list[tuple[str, ...]]:
-    """Dublês: o `gh` responde `pr view`, `variable get` (o dono) e `issue list` (as `abertas` e uma parecida, que não vale),
-    grava e levanta o que está em `falha`; no `revisar`, quem está em `motivos` (que pode mudar) cai com aquele motivo."""
+    """Dublês do `gh` (grava; levanta o que está em `falha`) e do `revisar` (quem está em `motivos` cai com aquele motivo)."""
     head, chamadas, original = _git(revisor.ROOT, "rev-parse", "HEAD"), [], revisor.revisar
     def gh(*args):
         chamadas.append(args)
         tipo = " ".join(args[:2])
-        if tipo in falha or (tipo == "issue create" and "--assignee" in args and "assignee" in falha):
+        if {tipo, " ".join(args[:3])} & falha or (tipo == "issue create" and "--assignee" in args and "assignee" in falha):
             raise subprocess.CalledProcessError(1, ["gh", *args])
         return {"pr view": json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""}), "variable get": dono,
                 "issue list": json.dumps([*abertas, {"number": 1, "title": TITULO + " (outro)", "body": ""}])}.get(tipo, "")
@@ -1174,12 +1173,10 @@ def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodad
     base, spec, _, arvore = rodada
     abertas, motivos = [], {"deepseek": QUOTA}
     chamadas = _aviso(monkeypatch, motivos, abertas)
-
     def rodar():
         chamadas.clear()
         assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
         return _da_issue(chamadas, "create", "edit", "comment", "close")
-
     criadas = rodar()  # o codex respondeu sem issue aberta: nada a fechar
     assert [c[:2] for c in criadas] == [("issue", "create")] and _valor(criadas[0], "--title") == TITULO
     linhas = _valor(criadas[0], "--body").splitlines()
@@ -1196,11 +1193,13 @@ def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodad
     assert [c[:3] for c in voltou] == [("issue", "comment", "50"), ("issue", "close", "50")]
     assert "voltou a responder" in _valor(voltou[0], "--body")
 
-def test_duas_issues_abertas_do_mesmo_revisor_fecham_as_duas(rodada, monkeypatch):
-    chamadas = _aviso(monkeypatch, {}, [{"number": n, "title": TITULO, "body": "Causa: saldo"} for n in (50, 51)])
+def test_duas_issues_abertas_do_mesmo_revisor_fecham_as_duas(rodada, monkeypatch, capsys):  # e a 50 que falha não cala a 51
+    chamadas = _aviso(monkeypatch, {}, [{"number": n, "title": TITULO, "body": "Causa: saldo"} for n in (50, 51)],
+                      falha=frozenset({"issue close 50"}))
     assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 0
     assert [c[:3] for c in _da_issue(chamadas, "create", "edit", "comment", "close")] == [
         ("issue", "comment", "50"), ("issue", "close", "50"), ("issue", "comment", "51"), ("issue", "close", "51")]
+    assert "⚠️ aviso ao dono não saiu (deepseek): " in capsys.readouterr().err
 
 def test_a_tabela_de_acoes_e_a_da_ficha():
     reserva = "; até lá a revisão segue pela reserva"

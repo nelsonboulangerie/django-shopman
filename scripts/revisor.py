@@ -480,26 +480,29 @@ def sem_segredo(texto: str) -> str:
 def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     """`motivo` (caiu): abre a issue, ou a atualiza se a causa mudou. `None` (respondeu): fecha as abertas. Nunca levanta."""
     titulo = ALERTA.format(nome)
-    try:
+    def tentar(fazer, *args) -> None:
+        try:
+            fazer(*args)
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
+    def na_issue(n: str, *passos: tuple[str, ...]) -> None:
+        for verbo, *resto in passos:
+            gh("issue", verbo, n, "-R", REPO_SLUG, *resto)
+    def avisar() -> None:
         abertas = [i for i in json.loads(gh("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search",
                                             f'"{titulo}" in:title', "--json", "number,title,body") or "[]")
                    if i["title"] == titulo]  # a busca é aproximada; duas, se dois `rodar` em paralelo abriram
-        if motivo is None:
-            for aberta in abertas:
-                gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body",
-                   f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando.")
-                gh("issue", "close", str(aberta["number"]), "-R", REPO_SLUG)
-            return
-        causa = causa_do_motivo(motivo)
-        acao = ACOES[(nome, causa)]
-        corpo = (f"Causa: {causa}\nAção: {acao}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n"
-                 f"```text\n{sem_segredo(motivo)}\n```\n\nEsta issue fecha sozinha quando o {nome} voltar a responder. DEV-2026-168.\n")
-        if abertas:
-            for aberta in abertas:  # a causa mudou (o saldo voltou e a chave venceu): o aviso diz a de agora
-                if f"Causa: {causa}" not in (aberta.get("body") or "").splitlines():
-                    gh("issue", "edit", str(aberta["number"]), "-R", REPO_SLUG, "--body", corpo)
-                    gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body",
-                       f"A causa mudou para {causa}. Ação: {acao}")
+        causa = causa_do_motivo(motivo) if motivo is not None else None
+        acao = ACOES.get((nome, causa))
+        corpo = (f"Causa: {causa}\nAção: {acao}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n```text\n{sem_segredo(motivo or '')}\n```\n\n"
+                 f"Esta issue fecha sozinha quando o {nome} voltar a responder. DEV-2026-168.\n")
+        for aberta in abertas:  # cada uma por si: a falha numa não impede as outras
+            n = str(aberta["number"])
+            if motivo is None:
+                tentar(na_issue, n, ("comment", "--body", f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando."), ("close",))
+            elif f"Causa: {causa}" not in (aberta.get("body") or "").splitlines():  # a causa mudou: o aviso diz a de agora
+                tentar(na_issue, n, ("edit", "--body", corpo), ("comment", "--body", f"A causa mudou para {causa}. Ação: {acao}"))
+        if motivo is None or abertas:
             return
         criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
         try:
@@ -510,8 +513,7 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
         except subprocess.CalledProcessError:  # sem a variável ou dono recusado: o aviso sai sem dono
             pass
         gh(*criar)
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as exc:
-        print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
+    tentar(avisar)
 
 
 # ── O aceite pendente, medido pelo script antes do modelo (§3.4.1): só a falha prova ──
