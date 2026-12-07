@@ -1260,7 +1260,30 @@ Templates de notificação: `"order_confirmed"`, `"order_cancelled"`, `"order_ca
 | `event` | `string` | stock alerts, _stock_receivers | NotificationSendHandler |
 | `context` | `dict` | stock alerts, _stock_receivers | NotificationSendHandler |
 
-Valores de `event`: `"stock.alert.triggered"`, `"system"`.
+Valores de `event`: `"stock.alert.triggered"`, `"system"`, `"operator_critical"`.
+
+O `operator_critical` é o e-mail do aviso crítico (`services/critical_alerts.enqueue`, entregue por
+`critical_alerts.deliver`). Além de `event` e `context`, o payload leva:
+
+| Chave | Tipo | Escrito por | Lido por |
+|-------|------|-------------|----------|
+| `recipient` | `string` | `critical_alerts.enqueue` (`SHOPMAN_ALERT_EMAIL`) | `critical_alerts.deliver` |
+| `backends` | `list[string]` | `critical_alerts.enqueue` (sempre `["email"]`) | evidência |
+| `alert_id` | `int` | `critical_alerts.enqueue` | `critical_alerts.deliver_now` (acha a Directive do aviso) |
+| `critical_delivery` | `string` | `critical_alerts.deliver` (`started`, `accepted`, `unknown`, `rejected`) | `critical_alerts.deliver` (cerca de entrega desconhecida) |
+
+O `context` dele só leva vocabulário do sistema; a mensagem do aviso nunca entra (pode trazer erro de
+provedor ou dado de cliente, e fica no Admin):
+
+| Chave | Tipo | O que é |
+|-------|------|---------|
+| `alert_type` | `string` | código do tipo; `deliver_pending` filtra por ele, e ele não vai ao texto |
+| `order_ref` | `string` | pedido (ou lote) do aviso, quando há |
+| `what` | `string` | o que parou: o nome do tipo em `OperatorAlert.TYPE_CHOICES` ("Webhook falhou"); `"Alerta sem nome"` para tipo fora do catálogo |
+| `since` | `string` | desde quando: o `created_at` do aviso, "07/12 às 14h32" |
+| `order_line` | `string` | `"\nPedido: <ref>."` ou vazio |
+| `place` | `string` | onde resolver: "Admin", o nome curto do app ("Gestor", "Produção") ou o host de fora |
+| `step` | `string` | `"<rótulo>: <endereço>"`, do mesmo mapa do botão do aviso (`projections/alerts.alert_email_home`); sem endereço, a frase que manda procurar no Admin |
 
 #### `notification.push`
 
