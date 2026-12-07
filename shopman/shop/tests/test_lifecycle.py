@@ -435,12 +435,13 @@ class TestOnCommit:
 
 class TestOnCommitAvailabilityCheck:
     @patch("shopman.shop.lifecycle.ChannelConfig")
+    @patch("shopman.shop.lifecycle.cancellation")
     @patch("shopman.shop.lifecycle.loyalty")
     @patch("shopman.shop.lifecycle.availability")
     @patch("shopman.shop.lifecycle.customer")
     @patch("shopman.shop.lifecycle.stock")
     def test_check_on_commit_rejects_unavailable(
-        self, mock_stock, mock_customer, mock_availability, mock_loyalty, mock_cc,
+        self, mock_stock, mock_customer, mock_availability, mock_loyalty, mock_cancellation, mock_cc,
     ):
         mock_cc.for_channel.return_value = _config(
             confirmation_mode="immediate", check_on_commit=True,
@@ -456,9 +457,12 @@ class TestOnCommitAvailabilityCheck:
         )
         dispatch(order, "on_commit")
 
-        order.transition_status.assert_called_once_with(
-            Order.Status.CANCELLED, actor="auto_reject_unavailable",
+        # Pela porta única de cancelamento, com o código que vira "Acabou um item".
+        mock_cancellation.cancel.assert_called_once_with(
+            order, "auto_reject_unavailable", actor="auto_reject_unavailable",
+            extra_data={"cancellation_reason_key": "out_of_stock"},
         )
+        order.transition_status.assert_not_called()
         mock_stock.hold.assert_not_called()
 
     @patch("shopman.shop.lifecycle.ChannelConfig")

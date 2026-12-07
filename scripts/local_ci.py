@@ -69,6 +69,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -573,9 +574,14 @@ def queue_domains(level: str, files: list[str]) -> set[str]:
     return domains
 
 
-def portoes_derivados(root: Path, py: Path, diff: Diff) -> list[Step]:
+# A suíte que roda o script do portão inteiro: com ela no plano, o script à parte repete o trabalho (#4213).
+SUITE_DO_PORTAO = {"orchestrator-governance": "scripts/tests/test_check_orchestrator_units.py"}
+
+
+def portoes_derivados(root: Path, py: Path, diff: Diff, rodando: Collection[str] = ()) -> list[Step]:
     """DEV-2026-185 t3: o script do portão (sem a suíte dele) quando o diff toca a fonte ou o registro dele.
-    Só o portão da família tocada: a fonte vem de `check_commitments.registros_derivados`, o registro, do próprio diff."""
+    Só o portão da família tocada: a fonte vem de `check_commitments.registros_derivados`, o registro, do próprio diff.
+    O portão cuja suíte (`SUITE_DO_PORTAO`) está em `rodando` fica com ela, que roda o script inteiro (#4213)."""
     manifesto = root / check_commitments.UNITS_MANIFESTO
     citados = check_commitments.citados_no_manifesto(root, diff.merge_base)
     if manifesto.exists():
@@ -590,7 +596,7 @@ def portoes_derivados(root: Path, py: Path, diff: Diff) -> list[Step]:
     tocados |= {"test-cost" for f in diff.files if f in check_commitments.REGISTROS_CUSTO}
     scripts = {"orchestrator-governance": "check_orchestrator_units.py", "test-cost": "check_test_cost.py"}
     return [Step(f"portão {portao} (script)", f"{shlex.quote(str(py))} scripts/{scripts[portao]}", origin=f"Makefile#{portao}")
-            for portao in sorted(tocados)]
+            for portao in sorted(tocados) if SUITE_DO_PORTAO.get(portao) not in rodando]
 
 
 def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Plan:
@@ -616,6 +622,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
         py_files = [f for f in files if f.endswith(".py") and (root / f).exists()]
         if py_files:
             steps.append(Step("ruff (arquivos tocados)", f"{q(str(py.parent / 'ruff'))} check " + " ".join(map(q, py_files)), origin="runtime-gate.yml#quality"))
+        rodando: list[str] = []  # os alvos leves de scripts/ que o plano roda (#4213)
         for cwd, targets in focused_tests(root, files).items():
             pytest = f"{q(str(py))} -m pytest -q -p no:cacheprovider"
             scripts_only = [t for t in targets if t.startswith("scripts/")]
@@ -629,6 +636,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
                 else:
                     light.append(t)
             if light:
+                rodando += light
                 xdist = " -p xdist -n auto" if len(light) > 3 else ""
                 steps.append(Step(
                     "testes do que mudou (scripts)",
@@ -638,7 +646,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
             if others:
                 xdist = " -n auto" if cwd == "." and len(others) > 3 else ""
                 steps.append(Step(f"testes do que mudou ({cwd})", f"{pytest}{xdist} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
-        steps += portoes_derivados(root, py, diff)
+        steps += portoes_derivados(root, py, diff, rodando)
         if any(f.endswith(".md") for f in files):
             # Plano novo sem índice, link morto, ADR fora do padrão: reprovam no
             # `quality` e custam segundos aqui (25/11: o plano desta frente).
