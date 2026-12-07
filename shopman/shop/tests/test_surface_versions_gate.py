@@ -297,12 +297,43 @@ PISOS = {
 }
 
 
-def test_terser_e_node_forge_nao_voltam_abaixo_do_piso() -> None:
+def abaixo_do_piso(root: Path) -> list[str]:
     abaixo = []
     for package, (floor, apps) in PISOS.items():
         for app in apps:
-            lock = json.loads((REPO_ROOT / "surfaces" / app / "package-lock.json").read_text(encoding="utf-8"))
+            lock = json.loads((root / "surfaces" / app / "package-lock.json").read_text(encoding="utf-8"))
             version = lock["packages"][f"node_modules/{package}"]["version"]
             if tuple(int(part) for part in version.split(".")) < floor:
                 abaixo.append(f"{app}: {package} {version} abaixo do piso {'.'.join(map(str, floor))}")
-    assert not abaixo, "\n".join(abaixo)
+    return abaixo
+
+
+def test_terser_e_node_forge_nao_voltam_abaixo_do_piso() -> None:
+    assert abaixo_do_piso(REPO_ROOT) == []
+
+
+def test_piso_aceita_subida_e_recusa_descida(tmp_path: Path) -> None:
+    apps = {app for _, (_, of) in PISOS.items() for app in of}
+
+    def locks(terser_pos: str) -> None:
+        for app in apps:
+            terser = terser_pos if app == "pos-nuxt" else "5.51.5"
+            packages = {"node_modules/terser": {"version": terser}, "node_modules/node-forge": {"version": "1.4.10"}}
+            (tmp_path / "surfaces" / app).mkdir(parents=True, exist_ok=True)
+            (tmp_path / "surfaces" / app / "package-lock.json").write_text(json.dumps({"packages": packages}))
+
+    locks("5.51.5")
+    assert abaixo_do_piso(tmp_path) == []  # subida do Dependabot; 1.4.10 não se compara como texto
+    locks("5.51.3")
+    [linha] = abaixo_do_piso(tmp_path)
+    assert "pos-nuxt" in linha and "terser" in linha and "5.51.3" in linha
+
+
+def test_producao_fora_da_quarentena() -> None:
+    """#3920 resolvida (DEV-2026-214): a Produção sobe com os irmãos."""
+    spec = importlib.util.spec_from_file_location("check_surface_versions", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert not [key for key in module.QUARANTINE if "production-nuxt" in key]
+    assert "_QUARANTINE_3920" not in SCRIPT.read_text(encoding="utf-8")

@@ -808,7 +808,11 @@ def test_dependencias_de_sistema_do_contrato_vao_ao_instalador(tmp_path):
 
     def install_cmd(e):
         steps = local_ci.surface_steps(tmp_path, [e], local_ci.BROWSER_PHASES, [], set(), install=False)
-        return next(s.cmd for s in steps if "navegadores do Playwright" in s.name)
+        names = [s.name for s in steps]
+        at = names.index("production-nuxt › navegadores do Playwright (chromium webkit)")
+        assert names[at + 1] == "production-nuxt › browserSuite"
+        assert (steps[at].cwd, steps[at].slot) == ("surfaces/production-nuxt", "none")
+        return steps[at].cmd
 
     cmd = "node ../../scripts/install_playwright_browsers.mjs 'chromium webkit'"
     assert install_cmd({**entry, "browser_with_deps": True}) == cmd + " --with-deps"
