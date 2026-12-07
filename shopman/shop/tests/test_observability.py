@@ -181,3 +181,30 @@ def test_record_payment_reconciliation_failure_creates_critical_alert() -> None:
     assert alert.severity == "critical"
     assert alert.order_ref == "ORD-OBS-1"
     assert "PAY-OBS-1" in alert.message
+
+
+@pytest.mark.django_db
+def test_webhook_rejection_bell_reaches_managers_and_closes_with_the_provider() -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Permission
+
+    from shopman.shop.models import UserNotification
+    from shopman.shop.services import webhook_rejection_alerts
+
+    manager = get_user_model().objects.create_user("gerente-obs", password="x", is_staff=True)
+    manager.user_permissions.add(Permission.objects.get(content_type__app_label="shop", codename="manage_orders"))
+
+    created = webhook_rejection_alerts.notify(
+        "acme", alert=SimpleNamespace(pk=7), since=datetime(2026, 12, 2, 17, 10, tzinfo=UTC)
+    )
+
+    assert created == 1
+    bell = UserNotification.objects.get(user=manager, source_ref="webhook:acme")
+    assert bell.title == "Acme: o sistema parou de receber"
+    assert "Não há o que fazer no balcão." in bell.message
+    assert webhook_rejection_alerts.resolve("acme", outcome_code="webhook_back") == 1
+    bell.refresh_from_db()
+    assert bell.lifecycle == "resolved"
