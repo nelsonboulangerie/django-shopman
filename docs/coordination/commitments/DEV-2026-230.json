@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-230",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Watchman, ou algo que o valha, deveria ter ciência de quando uma coisa pára de funcionar... precisaremos de um mecanismo para isso!",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
