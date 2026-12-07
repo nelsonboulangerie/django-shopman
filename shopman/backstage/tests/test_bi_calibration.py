@@ -461,6 +461,53 @@ def test_historical_scan_deduplicates_by_sku(roles):
     assert uncovered == ["XPTO"], f"SKU repetido na lista: {uncovered}"
 
 
+def _last_match(category, table):
+    """A regra trocada de propósito: a última que casa vence, não a primeira."""
+    hits = [value for needle, value in table if needle in (category or "").lower()]
+    return hits[-1] if hits else None
+
+
+@pytest.mark.parametrize("rule", [None, _last_match], ids=["regra-vigente", "regra-trocada"])
+@pytest.mark.django_db
+def test_historical_proposal_reads_the_category_like_the_bi(rule, monkeypatch):
+    """O comando propõe pela leitura de categoria que o B.I. usa (C5, #4158).
+
+    ``baskets_for`` lê a categoria crua por ``consumption._category_match``. Com a
+    regra vigente, comando e B.I. dizem o mesmo; com a regra trocada, também, porque
+    os dois decidem por ela. A ordem decide a leitura de "Mercearia Chai" ("mercearia"
+    e "chai") e a bebida de "Cafés e Bebidas" ("café" e "bebida").
+    """
+    from shopman.backstage.bi.canonical import read_sales
+    from shopman.backstage.management.commands.propose_consumption_tags import Command
+    from shopman.backstage.services import consumption
+    from shopman.backstage.tests.support import install_bi_vocabularies
+
+    install_bi_vocabularies()
+    if rule:
+        monkeypatch.setattr(consumption, "_category_match", rule)
+    sale = HistoricalSale.objects.create(
+        batch=historical_batch("yooga"), source="yooga", external_id=1, occurred_at=timezone.now(),
+        total_q=1000, payment="PIX",
+    )
+    for seq, category in enumerate((
+        "Pães Finos", "Pães Rústicos", "Cafés", "Sanduíches & Tartines", "Sobremesas", "Mercearia",
+        "Festival Chai", "Bebidas", "Mercearia Chai", "Cafés e Bebidas", "Categoria Que Ninguém Mapeou",
+    )):
+        HistoricalSaleItem.objects.create(
+            sale=sale, seq=seq, product_name=category, sku=f"H{seq}", category=category,
+            qty=Decimal("1"), unit_price_q=100, line_total_q=100,
+        )
+
+    proposals, uncovered = Command()._historical(set(), set(), [])
+    day = timezone.localtime(sale.occurred_at).date()
+    (basket,) = consumption.baskets_for(read_sales(day, day))
+    bi = {line.sku: (line.reading, line.beverage) for line in basket.lines}
+    assert {sku: (reading, beverage) for sku, reading, _source, beverage in proposals} == {
+        sku: facts for sku, facts in bi.items() if facts[0] is not None
+    }
+    assert uncovered == sorted(sku for sku, (reading, _beverage) in bi.items() if reading is None)
+
+
 class TestTaxaDeEntregaMarcaEntrega:
     """A linha de taxa é sinal de canal — o cabeçalho da venda não sabia disso.
 
