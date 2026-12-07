@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
-EXERCISES = ("shopman/shop/**/*.py", "docs/architecture/*.json", ".github/workflows/runtime-gate.yml", "Makefile")
+EXERCISES = ("shopman/shop/**/*.py", "docs/architecture/*.json", ".github/workflows/runtime-gate.yml", "Makefile",
+             "scripts/tests/fixtures/orchestrator_units/*.json")
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).with_name("fixtures") / "orchestrator_units"

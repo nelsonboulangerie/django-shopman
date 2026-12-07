@@ -28,7 +28,7 @@ só leitura, cache fora do git). Números desta rodada na seção 6; relatório 
 
 | Peça | Onde | Garantia |
 |---|---|---|
-| `make check-fast` | `scripts/local_ci.py run fast` | pinos, origem dos imports, colisão de migração, ruff e testes dos arquivos tocados (`test_<módulo>*`; em `scripts/tests`, o que o teste importa e o que declara em `EXERCISES`), unit do app Nuxt tocado. Segundos. |
+| `make check-fast` | `scripts/local_ci.py run fast` | pinos, origem dos imports, colisão de migração, ruff e testes dos arquivos tocados (`test_<módulo>*`; em `scripts/tests`, o que o teste importa, com o `conftest.py` de que depende e os pacotes pais, e o que declara em `EXERCISES`), unit do app Nuxt tocado. Segundos. |
 | `make check-impact` | `run impact` | paridade com o `pull_request`: passos de `runtime-gate.yml#quality`, `#silent-swallow-gate`, `#admin-gate`, `surfaces-gate.yml#surface-versions`, `surface_contract.mjs validate`, `test-cores/storefront/counter-agent`, e unit/component/lint/typecheck dos apps no escopo, pela **mesma** `ci_scope.classify()`. |
 | `make preflight` | `run preflight` | + o pesado da fila que o diff alcança: `test-shop`/`test-backstage` por domínio (Core, `config`, `shop` → os dois; `backstage` → ele), fases de navegador dos apps tocados, testes que varrem o repositório (`rglob`/`os.walk`/`git ls-files`) e, com doc mudado, os que leem `docs/`. |
 | `make ci-local` | `run full` | tudo o que esta máquina executa, como diff de infraestrutura (instala `node_modules` que faltarem). |
