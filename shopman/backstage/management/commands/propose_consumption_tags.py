@@ -139,7 +139,7 @@ class Command(BaseCommand):
 
     def _historical(self, already, proposed_skus, conflicted):
         from shopman.backstage.models import HistoricalSaleItem
-        from shopman.backstage.services.consumption import CATEGORY_BEVERAGE
+        from shopman.backstage.services.consumption import BEVERAGE_NONE, CATEGORY_BEVERAGE, _category_match
 
         proposals: list[tuple[str, str, str, str]] = []
         uncovered: set[str] = set()
@@ -156,21 +156,18 @@ class Command(BaseCommand):
             .values_list("sku", "category")
             .distinct()
         )
-        by_category = category_readings()
+        # A categoria se lê pela regra do B.I. (a mesma de `baskets_for`), nunca por cópia (C5).
+        rules = category_readings()
         for sku, category in rows:
             if sku in already or sku in proposed_skus or sku in conflicted or sku in seen:
                 continue
-            lowered = (category or "").lower()
-            for needle, reading in by_category:
-                if needle in lowered:
-                    seen[sku] = reading
-                    beverage = next(
-                        (kind for word, kind in CATEGORY_BEVERAGE if word in lowered), ""
-                    )
-                    proposals.append((sku, reading, "categoria do histórico", beverage))
-                    break
-            else:
+            reading = _category_match(category, rules)
+            if reading is None:
                 uncovered.add(sku)
+                continue
+            seen[sku] = reading
+            beverage = _category_match(category, CATEGORY_BEVERAGE) or BEVERAGE_NONE
+            proposals.append((sku, reading, "categoria do histórico", beverage))
         return proposals, sorted(uncovered)
 
     def _report(self, proposals, conflicted, uncovered, historical_uncovered, *, dry_run):
