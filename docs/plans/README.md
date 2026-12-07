@@ -58,6 +58,17 @@ as tabelas abaixo são a classificação semântica explícita.
 | [`PRODUCTION-FORECAST-BOARD-PLAN.md`](PRODUCTION-FORECAST-BOARD-PLAN.md) | Painel estilo aeroporto para vendas/encomendas (o que dá para prometer por data). |
 | [`STATUS-BAR-CTA-CONFIG-PLAN.md`](STATUS-BAR-CTA-CONFIG-PLAN.md) | CTA da status-bar (Ligar/Mensagem) configurável; base entregue no PR #21, resto aberto. |
 
+## Histórico citado pelas rodadas (📜)
+
+Ficam na árvore viva porque as rodadas de excelência os citam na seção "Histórico (não
+refaça)". Não são plano a executar; os itens não foram reconferidos um a um contra o código
+(#4342).
+
+| Plano | Estado |
+|-------|--------|
+| [`PRODUCTION-IRREPRESSIBLE-EXCELLENCE-PLAN-2026-09-08.md`](PRODUCTION-IRREPRESSIBLE-EXCELLENCE-PLAN-2026-09-08.md) | Plano adversarial da Produção de 08/09, com o registro de execução em [`production-irrepressible-excellence-execution/`](production-irrepressible-excellence-execution/). O laudo vigente do app é o [`EXCELENCIA-PRODUCAO-PLANO.md`](EXCELENCIA-PRODUCAO-PLANO.md) (DEV-2026-079, medido em 23/11/2026), e a rodada [`EXCELENCIA-PRODUCAO`](../coordination/ROUNDS/EXCELENCIA-PRODUCAO.md) o lista como histórico. |
+| [`backstage-app-audits-2026-08-29/`](backstage-app-audits-2026-08-29/README.md) | Auditoria por app de 29/08 (9 WPs, de Hub a Admin). As rodadas [`EXCELENCIA-GESTOR`](../coordination/ROUNDS/EXCELENCIA-GESTOR.md) (WP-03) e [`EXCELENCIA-PRODUCAO`](../coordination/ROUNDS/EXCELENCIA-PRODUCAO.md) (WP-05) a citam como histórico; o [`fallbacks-perigosos-go-live.md`](fallbacks-perigosos-go-live.md) cita o `agente_c` como origem. |
+
 
 ## Concluídos em 2026-10-19 (faxina da frente 10)
 
