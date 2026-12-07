@@ -1128,8 +1128,7 @@ def test_provar_leva_o_arquivo_novo_nao_rastreado_e_nao_toca_o_indice_real(tmp_p
 
 LOGIN, QUOTA, TITULO = "dono-de-teste", "deepseek saiu com 1: QUOTA: Insufficient Balance", "Revisor parado: deepseek"
 
-def _aviso(monkeypatch, motivos: dict[str, str], abertas: list[dict] = (), *, dono: str = LOGIN,
-           falha: frozenset[str] = frozenset()) -> list[tuple[str, ...]]:
+def _aviso(monkeypatch, motivos: dict[str, str], abertas: list[dict] = (), *, dono: str = LOGIN, falha: set[str] = frozenset()) -> list:
     """Dublês do `gh` (grava; levanta o que está em `falha`) e do `revisar` (quem está em `motivos` cai com aquele motivo)."""
     head, chamadas, original = _git(revisor.ROOT, "rev-parse", "HEAD"), [], revisor.revisar
     def gh(*args):
@@ -1162,17 +1161,16 @@ def test_a_causa_sai_do_motivo_que_o_revisor_ja_escreve(cenario, monkeypatch):
         with pytest.raises(revisor.Indisponivel) as exc:
             revisor.chamar_revisor(nome, copia, "pedido")
         vistos.append(str(exc.value))
-    tempo, sem_chave, sem_sandbox = vistos
-    casos = {QUOTA: "saldo", "codex saiu com 1: ERROR: You've hit your usage limit.": "saldo", sem_chave: "chave",
+    casos = {QUOTA: "saldo", "codex saiu com 1: ERROR: You've hit your usage limit.": "saldo", vistos[1]: "chave",  # sem chave
              "codex saiu com 1: 401 Unauthorized": "chave", "opus: Invalid API key · Please run /login": "chave",
-             "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", sem_sandbox: "ausente", tempo: "fora",
+             "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", vistos[2]: "ausente", vistos[0]: "fora",
              "deepseek saiu com 1: 503 Service Unavailable": "fora"}
     assert {m: revisor.causa_do_motivo(m) for m in casos} == casos
 
 def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodada, monkeypatch):
     base, spec, _, arvore = rodada
-    abertas, motivos = [], {"deepseek": QUOTA}
-    chamadas = _aviso(monkeypatch, motivos, abertas)
+    abertas, motivos, falha = [], {"deepseek": QUOTA}, set()
+    chamadas = _aviso(monkeypatch, motivos, abertas, falha=falha)
     def rodar():
         chamadas.clear()
         assert revisor.cmd_rodar(_args(spec, revisor=None, sem_publicar=True)) == 0
@@ -1185,9 +1183,12 @@ def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodad
     abertas.append({"number": 50, "title": TITULO, "body": _valor(criadas[0], "--body")})
     assert rodar() == []  # mesma causa com a issue aberta: nada
     motivos["deepseek"] = "deepseek saiu com 1: 401 Unauthorized"  # o saldo voltou e a chave venceu
+    falha.add("issue comment 50")
+    assert [c[:3] for c in rodar()] == [("issue", "comment", "50")]  # o comentário falhou: o corpo não muda, e a próxima tenta de novo
+    falha.clear()
     mudou = rodar()
-    assert [c[:3] for c in mudou] == [("issue", "edit", "50"), ("issue", "comment", "50")]
-    assert {"Causa: chave", f"Ação: {revisor.ACOES[('deepseek', 'chave')]}"} <= set(_valor(mudou[0], "--body").splitlines())
+    assert [c[:3] for c in mudou] == [("issue", "comment", "50"), ("issue", "edit", "50")]
+    assert {"Causa: chave", f"Ação: {revisor.ACOES[('deepseek', 'chave')]}"} <= set(_valor(mudou[1], "--body").splitlines())
     motivos.clear()
     voltou = rodar()
     assert [c[:3] for c in voltou] == [("issue", "comment", "50"), ("issue", "close", "50")]
@@ -1225,8 +1226,7 @@ def test_sem_dono_ou_com_dono_recusado_a_issue_abre_sem_atribuir(rodada, monkeyp
     for dono, falha in (("", frozenset()), (LOGIN, frozenset({"variable get"})), (LOGIN, frozenset({"assignee"}))):
         chamadas = _aviso(monkeypatch, {"deepseek": QUOTA}, dono=dono, falha=falha)
         assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 0
-        criada = _da_issue(chamadas, "create")[-1]
-        assert _valor(criada, "--title") == TITULO and "--assignee" not in criada, (dono, falha)
+        assert "--assignee" not in _da_issue(chamadas, "create")[-1] and _valor(_da_issue(chamadas, "create")[-1], "--title") == TITULO, (dono, falha)
 
 def test_o_aviso_que_falha_nao_muda_o_rodar(rodada, monkeypatch, capsys):
     base, spec, _, arvore = rodada

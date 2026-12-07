@@ -500,8 +500,8 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
             n = str(aberta["number"])
             if motivo is None:
                 tentar(na_issue, n, ("comment", "--body", f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando."), ("close",))
-            elif f"Causa: {causa}" not in (aberta.get("body") or "").splitlines():  # a causa mudou: o aviso diz a de agora
-                tentar(na_issue, n, ("edit", "--body", corpo), ("comment", "--body", f"A causa mudou para {causa}. Ação: {acao}"))
+            elif f"Causa: {causa}" not in (aberta.get("body") or "").splitlines():  # causa nova: avisa e só então reescreve
+                tentar(na_issue, n, ("comment", "--body", f"A causa mudou para {causa}. Ação: {acao}"), ("edit", "--body", corpo))
         if motivo is None or abertas:
             return
         criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
