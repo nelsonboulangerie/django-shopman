@@ -16,6 +16,9 @@ import yaml
 
 from scripts import check_canonical_docs as leitor
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-225).
+EXERCISES = (".github/workflows/*.y*ml", ".github/required-status-checks.json", "scripts/tests/test_*.py")
+
 ROOT = Path(__file__).resolve().parents[2]
 
 #: Linha que chama o Python: variáveis de ambiente na frente e um `python` ou `python3`.
@@ -188,3 +191,12 @@ def test_github_env_depois_do_passo_nao_tira_o_teste(tmp_path):
     _repo(tmp_path, ["caso"], {"fila.yml": yaml.safe_dump({"on": ["merge_group"], "jobs": {
         "a": {"name": "Obrigatorio", "steps": passos}}})}, {"contexts": ["Obrigatorio"]})
     assert _orfaos(tmp_path) == []
+
+
+def test_o_check_fast_escolhe_esta_trava_quando_a_fila_muda():
+    """DEV-2026-225 (#4215): workflow, contexts e teste novo de scripts/tests escolhem esta trava no check-fast."""
+    from scripts import local_ci
+
+    for caminho in (".github/workflows/runtime-gate.yml", ".github/required-status-checks.json", "scripts/tests/test_novo.py",
+                    ".github/workflows/novo.yaml"):
+        assert "scripts/tests/test_scripts_tests_na_fila.py" in local_ci.focused_tests(ROOT, [caminho]).get(".", []), caminho
