@@ -14,7 +14,7 @@ from shopman.orderman.models import Order, OrderItem
 from shopman.stockman.models import Position
 
 from shopman.backstage.projections.order_queue import build_operator_order
-from shopman.backstage.projections.production import build_work_order_card
+from shopman.backstage.projections.production import build_production_board
 from shopman.backstage.services.exceptions import ProductionConflict
 from shopman.backstage.services.production import (
     ProductionOrderShortError,
@@ -254,7 +254,8 @@ def test_work_order_card_does_not_publish_the_link(recipe):
     wo.meta = {WORK_ORDER_COMMITTED_ORDER_REFS_KEY: [first.ref]}
     wo.save(update_fields=["meta", "updated_at"])
 
-    card = build_work_order_card(wo.ref)
+    board = build_production_board(selected_date=wo.target_date)
+    card = next(card for card in board.work_orders if card.ref == wo.ref)
 
     assert not hasattr(card, "committed_qty")
     assert not hasattr(card, "order_commitments")

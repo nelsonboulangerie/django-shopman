@@ -3400,15 +3400,6 @@ def _linked_order_refs(wo: WorkOrder) -> tuple[str, ...]:
         return ()
 
 
-def build_work_order_card(ref: str) -> WorkOrderCardProjection:
-    """Build a single work order card by ref for cross-area projections."""
-    wo = WorkOrder.objects.select_related("recipe").prefetch_related("recipe__items", "events").get(ref=ref)
-    card = _build_wo_card(wo)
-    if wo.target_date is None:
-        return card
-    return _with_promised(card, _promised_on({wo.output_sku}, wo.target_date))
-
-
 # ── O prometido: a régua das reservas (WP-F08, plano 4.1) ─────────────
 
 
