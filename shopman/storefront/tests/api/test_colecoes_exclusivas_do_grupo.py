@@ -22,7 +22,7 @@ from shopman.offerman.models import Collection, CollectionItem, Listing, Listing
 from shopman.storefront.tests.api.test_account_summary import _login_as_customer
 from shopman.storefront.tests.web.test_catalog_nplus1_measure import _seed_catalog
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 DOCES = {"CROISSANT", "PAO-CHOCOLATE", "BOLO-CENOURA", "BRIGADEIRO", "SONHO"}
 

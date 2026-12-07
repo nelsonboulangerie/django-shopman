@@ -34,7 +34,7 @@ from shopman.stockman.services.planning import StockPlanning
 from shopman.shop.models import Channel, Shop
 from shopman.storefront.tests._checkout_baseline import with_baseline
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 SKU = "BAGUETE"
 

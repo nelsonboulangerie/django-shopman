@@ -29,3 +29,8 @@ def _reset_caches():
     yield
     cache.clear()
     invalidate_cache()
+
+
+@pytest.fixture(autouse=True)
+def _journey_in_service_hours(service_hours_clock):
+    """A jornada acontece num horário de atendimento: o checkout padrão é a retirada de hoje."""

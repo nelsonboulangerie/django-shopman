@@ -34,6 +34,31 @@ def pickup_grid_clock(monkeypatch):
     monkeypatch.setattr(business_calendar, "delivery_slots_for", pinned)
 
 
+@pytest.fixture
+def service_hours_clock(monkeypatch):
+    """O relógio do atendimento: o dia de hoje, a hora começa às 10:00 e anda.
+
+    O checkout de hoje lê o relógio para saber se a loja já fechou; com o de
+    parede, das 23:59 à meia-noite a loja de teste (aberta das 00:00 às 23:59)
+    está fechada e recusa o pedido que o teste monta (#4177). Às 10:00 todo
+    expediente que estes testes montam está aberto. Quem pede a retirada de hoje
+    (``_pickup_today``) usa este relógio.
+    """
+    from datetime import datetime, time
+
+    from django.utils import timezone
+
+    wall = timezone.now
+    started = wall()
+    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), time(10, 0)))
+
+    def now():
+        return opened + (wall() - started)
+
+    now.service_hours = True
+    monkeypatch.setattr("django.utils.timezone.now", now)
+
+
 @pytest.fixture(autouse=True)
 def concierge_reading_without_network(request, monkeypatch):
     """A leitura da Concierge nunca abre conexão em teste.
