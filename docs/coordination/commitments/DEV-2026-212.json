@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-212",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente da issue #4016: quando a ficha e o ledger da frente entram no main depois que o branch de execução nasceu, o make ready (e o revisor) leem da árvore do PR e forçam merge do main, revisão e preflight de novo; validar contra o origin/main sem afrouxar a trava",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
