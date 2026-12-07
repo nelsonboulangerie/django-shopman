@@ -125,8 +125,9 @@ def _claude(t: Path) -> str:
 
 
 @pytest.fixture
-def rodada(tmp_path, monkeypatch):
+def rodada(tmp_path, monkeypatch, copia_guardada):
     """`cmd_rodar` com os três revisores falsos, a saída no tmp e o PR #7 no HEAD do repositório."""
+    monkeypatch.setattr(revisor, "na_copia", copia_guardada)  # a cópia do head, uma vez por módulo (#4190)
     head = _git("rev-parse", "HEAD")
     _pr(monkeypatch, tmp_path, head, head, "")
     monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
