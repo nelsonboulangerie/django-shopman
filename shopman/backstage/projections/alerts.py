@@ -562,6 +562,39 @@ def alert_context_href(alert, *, surface: str, target_date: str = "") -> tuple[s
     return (href, label) if href else ("", "")
 
 
+def alert_email_home(alert) -> tuple[str, str, str]:
+    """(nome do lugar, rótulo do passo, endereço absoluto ou "") para quem lê fora dos apps.
+
+    É o mesmo mapa do botão do aviso (``_home_for``, caminho e filtro iguais), visto do
+    e-mail crítico (#4316). Aviso de sistema mora no Admin mesmo quando cita um pedido: o
+    Gestor não o mostra (``SYSTEM_TYPES``). Sem tela de operador, ou com o app sem endereço
+    configurado, o lugar é a página do próprio aviso no Admin.
+    """
+    from urllib.parse import urlsplit
+
+    from django.urls import reverse
+
+    from shopman.backstage.projections import hub
+    from shopman.backstage.services.alerts import SYSTEM_TYPES
+
+    surface, path, label = _home_for(alert, target_date="") or ("", "", "")
+    if surface == "admin":
+        href = admin_link(path)
+        if href:
+            return ("Admin", label, href)
+    elif surface and alert.type not in SYSTEM_TYPES:
+        if surface == "external":
+            return (urlsplit(path).netloc, label, path)
+        ref = _SURFACE_URL_KEYS.get(surface, surface)
+        href = hub.surface_link(ref, path)
+        if href:
+            # O nome curto do app é o da Central ("Gestor", "PDV", "Produção").
+            name = next((spec.queue_label for spec in hub._REGISTRY if spec.ref == ref), "")
+            return (name, label, href)
+    own_page = reverse("admin:backstage_operatoralert_change", args=[alert.pk])
+    return ("Admin", "Ver o alerta", admin_link(own_page))
+
+
 #: O aviso cujo gesto direto é aceitar o pedido (P2-19 do mapa de cenários): o pedido
 #: parado sem aceite traz o "Aceitar" pronto, sem precisar abrir o pedido antes.
 _ACCEPT_ALERT_TYPES = frozenset({"stale_new_order"})

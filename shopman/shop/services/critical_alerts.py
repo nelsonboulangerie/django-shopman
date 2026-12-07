@@ -18,6 +18,7 @@ from django.db.models import F
 from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive, IdempotencyKey
+from shopman.utils.formatting import format_local
 
 from shopman.shop.directives import NOTIFICATION_SEND
 from shopman.shop.notifications import notify
@@ -33,8 +34,40 @@ def _debounce_key(alert) -> str:
     return f"{alert.type}:{order_ref}" if order_ref else alert.type
 
 
+#: O passo quando não há endereço para pôr no e-mail: diz onde olhar, em palavras.
+NO_LINK_STEP = "Abra o Admin e procure este alerta em Alertas operacionais."
+
+
+def _email_context(alert) -> dict:
+    """O que parou, desde quando e onde resolver (O2), só com vocabulário do sistema.
+
+    A mensagem do aviso pode levar erro de provedor ou dado de cliente: ela fica no
+    Admin, a um toque do endereço que o e-mail traz, e nunca entra aqui.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+
+    try:
+        place, label, href = alert_adapter.email_home(alert)
+    except Exception:
+        # Sem o lugar o e-mail ainda sai: calar o aviso crítico é pior que apontar o Admin.
+        logger.exception("operator_alert.email_home_failed")
+        place, label, href = "Admin", "", ""
+    what = str(alert.get_type_display())
+    order_ref = str(alert.order_ref or "").strip()
+    return {
+        "alert_type": alert.type,
+        "order_ref": alert.order_ref,
+        # Tipo sem nome no catálogo devolve o próprio código, que não vai ao texto.
+        "what": "Alerta sem nome" if what == alert.type else what,
+        "since": format_local(alert.created_at, "%d/%m às {clock}"),
+        "order_line": f"\nPedido: {order_ref}." if order_ref else "",
+        "place": place,
+        "step": f"{label}: {href}" if href else NO_LINK_STEP,
+    }
+
+
 def enqueue(alert):
-    recipient = str(getattr(settings, "SHOPMAN_ALERT_EMAIL", "") or "").strip()
+    recipient =str(getattr(settings, "SHOPMAN_ALERT_EMAIL", "") or "").strip()
     if not recipient:
         # Alerta crítico sem ninguém para receber o e-mail: só o Admin e o
         # sino sem recorte (``scope``) sabem dele.
@@ -58,8 +91,7 @@ def enqueue(alert):
         task = Directive.objects.create(topic=NOTIFICATION_SEND, payload={
             "event": "operator_critical", "recipient": recipient, "backends": ["email"],
             "alert_id": alert.pk,
-            # Never copy arbitrary provider errors/customer data into an email.
-            "context": {"alert_type": alert.type, "order_ref": alert.order_ref},
+            "context": _email_context(alert),
         })
         receipt.status = "done"
         receipt.expires_at = now + timedelta(minutes=15)
