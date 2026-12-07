@@ -38,6 +38,7 @@ from shopman.doorman.models import PinCredential
 
 from shopman.backstage.projections.bi_cash import build_bi_cash
 from shopman.backstage.services import pos as pos_service
+from shopman.backstage.services.drawer_pulse import PURPOSE_NO_SALE, VIA_LOCAL, open_drawer
 from shopman.backstage.services.exceptions import POSError
 from shopman.shop.services.pos_intent import PosIntentError
 
@@ -128,7 +129,7 @@ def test_agente_forjado_respondendo_SEMPRE_fechada_e_denunciado_pelo_SILENCIO(ca
     impossível por hábito. O B.I. lê essa ausência e aponta o turno.
     """
     for _ in range(5):
-        pos_service.register_drawer_opening(operator=caixa, reason="troco")
+        open_drawer(operator=caixa, purpose=PURPOSE_NO_SALE, reason="troco", via=VIA_LOCAL)
     # Nenhum `drawer_blocked` — é exatamente o que o agente forjado produz.
 
     assert _notes("drawer_blocked") == []
@@ -140,7 +141,7 @@ def test_agente_forjado_respondendo_SEMPRE_fechada_e_denunciado_pelo_SILENCIO(ca
 def test_balcao_calmo_e_honesto_NAO_vira_anomalia(caixa):
     """A régua tem que poupar o balcão de verdade, senão vira alarme ignorado."""
     for _ in range(2):
-        pos_service.register_drawer_opening(operator=caixa, reason="troco")
+        open_drawer(operator=caixa, purpose=PURPOSE_NO_SALE, reason="troco", via=VIA_LOCAL)
 
     assert [a for a in _relatorio().drawer_anomalies if a.code == "drawer_never_blocked"] == []
 
@@ -148,7 +149,7 @@ def test_balcao_calmo_e_honesto_NAO_vira_anomalia(caixa):
 def test_quem_fecha_a_gaveta_direito_nao_e_acusado_de_nada(caixa):
     """Muitos movimentos COM bloqueios registrados é o padrão saudável."""
     for _ in range(6):
-        pos_service.register_drawer_opening(operator=caixa, reason="troco")
+        open_drawer(operator=caixa, purpose=PURPOSE_NO_SALE, reason="troco", via=VIA_LOCAL)
         pos_service.record_drawer_block(operator=caixa, duration_ms=3000, outcome="closed")
 
     assert _relatorio().drawer_anomalies == ()
@@ -370,9 +371,9 @@ def test_o_silencio_suspeito_tambem_e_por_pessoa(caixa):
     _grant(outro, "operate_pos")
 
     for _ in range(6):
-        pos_service.register_drawer_opening(operator=outro, reason="troco")
+        open_drawer(operator=outro, purpose=PURPOSE_NO_SALE, reason="troco", via=VIA_LOCAL)
     # A marina trabalha direito, no mesmo turno.
-    pos_service.register_drawer_opening(operator=caixa, reason="troco")
+    open_drawer(operator=caixa, purpose=PURPOSE_NO_SALE, reason="troco", via=VIA_LOCAL)
     pos_service.record_drawer_block(operator=caixa, duration_ms=2000, outcome="closed")
 
     silencios = [a for a in _relatorio().drawer_anomalies if a.code == "drawer_never_blocked"]

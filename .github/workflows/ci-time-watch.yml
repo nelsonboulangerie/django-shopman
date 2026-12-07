@@ -122,7 +122,7 @@ jobs:
           DRIFT: ${{ steps.weights.outputs.drift }}
           WEIGHTS_RUN: ${{ steps.weights.outputs.run_id }}
         run: |
-          n="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')"
+          n="$(python3 scripts/issue_aberta.py "$TITLE")"
           if [ "$OVER" = "true" ] || [ "$DRIFT" = "true" ]; then
             {
               echo "A vigia diária ($RUN_URL) encontrou a fila fora do orçamento versionado (DEV-2026-098)."
@@ -162,7 +162,7 @@ jobs:
           RED: ${{ steps.nonrequired.outputs.red }}
           NR_TITLE: Job não obrigatório vermelho na fila
         run: |
-          n="$(gh issue list --state open --search "in:title \"$NR_TITLE\"" --json number --jq '.[0].number')"
+          n="$(python3 scripts/issue_aberta.py "$NR_TITLE")"
           if [ "$RED" = "true" ]; then
             if [ -z "$n" ]; then
               if [ -n "$ASSIGNEE" ]; then
