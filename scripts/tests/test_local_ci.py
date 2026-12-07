@@ -457,8 +457,11 @@ def test_atribuir_que_falha_nao_cala_o_aviso():
 
 def test_voltou_ao_pago_fecha_a_issue():
     gh = _FakeGh(issues=[{"number": 77, "title": browser.ISSUE_TITLE}])
-    assert browser.notify({**PILOT, "ALERT": "false", "RUN_URL": "u"}, gh) == "issue #77 fechada"
-    assert ("issue", "close", "77") in gh.calls
+    env = {**PILOT, "ALERT": "false", "RUN_URL": "u", "REASON": "dentro do orçamento"}
+    assert browser.notify(env, gh) == "issue #77 fechada"
+    assert [c for c in gh.calls if c[:2] in {("issue", "comment"), ("issue", "close")}] == [  # a volta diz onde e por quê, antes de fechar
+        ("issue", "comment", "77", "--body", "Voltou ao pago neste grupo: u (dentro do orçamento). Fechando."),
+        ("issue", "close", "77")]
 
 
 def _tocou_parecida(gh):

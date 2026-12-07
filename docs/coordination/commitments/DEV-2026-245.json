@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-245",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4138 (#4145): a vigia do piloto da Ubicloud pode deixar de comentar a volta ao pago e os testes seguem verdes",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
