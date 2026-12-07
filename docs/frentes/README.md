@@ -15,5 +15,4 @@ Só o Chefe escreve aqui e muda `estado`. Trava: `scripts/check_frentes.py`; est
 - **`## Notas por tarefa`.** Um bloco por tarefa, abrindo com `### Tarefa <n>` (ex.: `### Tarefa 2`)
   e indo até o próximo `###`. O `make brief frente=<id> tarefa=<n>` imprime só o bloco da tarefa.
 - **`make brief`.** Lê a frente e imprime a jornada (`## Jornada ...`), o `## Pronto é`, as notas da
-  tarefa, o `pode_tocar`, o `teto_linhas`, o `aceite`, as regras do
-  `.claude/agents/executor.md` e as convenções vivas.
+  tarefa, o `pode_tocar`, o `teto_linhas`, o `aceite`, o bloco fixo da §3.3 e as convenções vivas.
