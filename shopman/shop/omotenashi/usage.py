@@ -31,6 +31,7 @@ EXCLUDED_SUFFIXES = (
     "shop/omotenashi/copy.py",
     "shop/omotenashi/usage.py",
     "shop/omotenashi/usage_map.py",
+    "shop/omotenashi/unavailable.py",  # a regra do indisponível cita as chaves; não é tela
     "shop/projections/copy.py",  # facade genérico (resolve_copy/title/message)
 )
 
