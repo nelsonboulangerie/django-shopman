@@ -343,6 +343,7 @@ Cada ação deve conter `ref`, `kind`, `label`, `priority`, `enabled`, `reason`,
 **Execução**
 
 1. Passar `expected_rev` ao Craftsman em start/finish/void e equivalentes; traduzir conflito para o envelope padrão.
+   Estado: feito em 08/09/2026 (`328c8a60c`). O `expected_rev` é campo exigido pelo serializer das mutações (`shopman/backstage/api/_production_mutations.py`) e nulo só no plano de célula vazia. Conferido em 07/12/2026 (DEV-2026-233).
 2. Refatorar `apply_advance_step` para transação, `select_for_update`, revisão e evento append-only; metadado material não pode ser a única trilha.
 3. Colocar cobertura de pedidos vinculados e ajuste de quantidade na mesma transação/trava. Exceção inesperada deve falhar fechada no caminho estrito.
 4. Implementar override explícito com capacidade, razão obrigatória, snapshot do impacto e evento de auditoria.

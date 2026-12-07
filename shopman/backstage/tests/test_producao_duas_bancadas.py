@@ -124,27 +124,6 @@ def test_o_card_publica_a_revisao_que_ele_leu(forneiro, fornada):
     assert all(isinstance(c.rev, int) for c in cards)
 
 
-def test_rev_ilegivel_nao_derruba_o_gesto_do_forneiro(forneiro, fornada):
-    """⚠️ `None` não é zero, e ilegível não é 400.
-
-    Zero é revisão legítima (fornada recém-criada): confundir os dois faria toda
-    mutação sem `rev` recusar exatamente as fornadas novas. E derrubar o gesto do
-    forneiro por um campo que a tela dele talvez nem mande trocaria uma corrida rara
-    por uma parede diária.
-    """
-    from shopman.backstage.api.operations import _expected_rev
-
-    class _Req:
-        def __init__(self, data):
-            self.data = data
-
-    assert _expected_rev(_Req({})) is None
-    assert _expected_rev(_Req({"expected_rev": "abacaxi"})) is None
-    assert _expected_rev(_Req({"expected_rev": True})) is None
-    assert _expected_rev(_Req({"expected_rev": 0})) == 0
-    assert _expected_rev(_Req({"expected_rev": "3"})) == 3
-
-
 def test_o_estorno_tambem_confere(forneiro, fornada):
     """Estornar a fornada que o colega acabou de fechar é a mesma corrida."""
     _receita, ordem = fornada
