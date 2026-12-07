@@ -6,6 +6,7 @@ Sem Django: roda com ``-p no:django``, como os outros testes de ``scripts/``.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -1360,19 +1361,20 @@ def test_choice_closes_issue_4224(tmp_path):
 
 _CONFTEST = ("import pytest\nfrom pytest import fixture\nfrom pytest import fixture as fx\n\n\n"
              "@pytest.fixture\ndef falso():\n    import m_falso\n\n\n"
-             '@fixture(scope="module")\ndef outro():\n    import m_outro\n\n\n@fx\ndef terceiro():\n    import m_terceiro\n')
+             '@fixture(scope="module")\ndef outro(base):\n    import m_outro\n\n\n@fx\ndef terceiro():\n    import m_terceiro\n\n\n'
+             "@pytest.fixture\ndef base():\n    import m_base\n")
 
 
 def test_choice_follows_conftest_and_packages(tmp_path):
     root = _repo_falso(tmp_path, {
         "scripts/tests/conftest.py": _CONFTEST,
-        **{f"scripts/m_{n}.py": "" for n in ("falso", "outro", "terceiro", "cliente", "topo", "plugin")},
+        **{f"scripts/m_{n}.py": "" for n in ("falso", "outro", "terceiro", "cliente", "topo", "base")},
         "scripts/tests/test_pede.py": "def test_a(falso):\n    pass\n",
         "scripts/tests/test_marca.py": 'import pytest\n\npytestmark = pytest.mark.usefixtures("outro")\n',
         "scripts/tests/test_nada.py": "def test_b(tmp_path):\n    pass\n",
         "scripts/tests/test_apelido.py": "def test_d(terceiro):\n    pass\n",
         "scripts/tests/test_cliente.py": "def test_c(cliente):\n    pass\n",
-        "conftest.py": 'import pytest\n\n\n@pytest.fixture(name="cliente")\ndef monta_cliente():\n    import m_cliente\n',
+        "conftest.py": 'import pytest\n\n\n@pytest.fixture(name="cliente")\ndef monta_cliente(base):\n    import m_cliente\n',
         "shopman/shop/__init__.py": "",
         "shopman/shop/pol.py": "from shopman.shop.dep import f\nfrom .rel import g\nfrom . import irma\n",
         "shopman/shop/dep.py": "", "shopman/shop/rel.py": "", "shopman/shop/irma.py": "", "shopman/shop/solta.py": "",
@@ -1385,14 +1387,17 @@ def test_choice_follows_conftest_and_packages(tmp_path):
     pede = {"falso": "pede", "outro": "marca", "terceiro": "apelido", "cliente": "cliente"}  # o que a fixture importa
     for fixture, teste in pede.items():
         assert _escolhidos(root, f"scripts/m_{fixture}.py") == [f"scripts/tests/test_{teste}.py"], fixture
+    # a fixture pedida por outra, no mesmo conftest e no da raiz (#4290)
+    assert _escolhidos(root, "scripts/m_base.py") == ["scripts/tests/test_cliente.py", "scripts/tests/test_marca.py"]
     _repo_falso(root, {"conftest.py": 'import pytest\n\nNOME = "cliente"\n\n\n@pytest.fixture(name=NOME)\ndef monta():\n    import m_cliente\n'})
     assert _escolhidos(root, "scripts/m_cliente.py") == todos  # o nome só se sabe rodando
     for extra in ("import m_topo\n", "\n\ndef pytest_configure(config):\n    import m_topo\n",
-                  '\npytest_plugins = ("m_topo",)\n'):  # o nível de módulo, o gancho e o plugin valem para todos
+                  '\npytest_plugins = ("m_topo",)\n', '\npytest_plugins = ["m_topo"]\n'):  # o nível de módulo, o gancho e o plugin valem para todos
         conftest.write_text(_CONFTEST + extra, encoding="utf-8")
         assert _escolhidos(root, "scripts/m_topo.py") == todos, extra
-    conftest.write_text(_CONFTEST.replace("@pytest.fixture\n", "@pytest.fixture(autouse=True)\n"), encoding="utf-8")
-    assert _escolhidos(root, "scripts/m_falso.py") == todos
+    for autouse in ("@pytest.fixture(autouse=True)\n", "FLAG = True\n\n\n@pytest.fixture(autouse=FLAG)\n"):  # #4284
+        conftest.write_text(_CONFTEST.replace("@pytest.fixture\ndef falso", f"{autouse}def falso"), encoding="utf-8")
+        assert _escolhidos(root, "scripts/m_falso.py") == todos, autouse
     conftest.unlink()
     assert _escolhidos(root, "scripts/tests/conftest.py") == todos
     _repo_falso(root, {"scripts/conftest.py": ""})
@@ -1408,6 +1413,41 @@ def test_choice_follows_conftest_and_packages(tmp_path):
         assert _escolhidos(porcao, caminho) == ["scripts/tests/test_q.py"], caminho
     for caminho in ("scripts/shopman/mod.py", "shopman/irmao.py"):  # a pasta do módulo de pacote não está no sys.path
         assert _escolhidos(porcao, caminho) == [], caminho
+    namespace = _repo_falso(tmp_path / "namespace", {"scripts/tests/test_y.py": "import pkg.mod\n", "scripts/pkg/mod.py": ""})
+    assert "scripts/pkg/__init__.py" in local_ci.scripts_tests_exercising(namespace)["scripts/tests/test_y.py"].files
+
+
+_ANOTA = 'import os\n\nwith open(os.environ["REGISTRO"], "a") as f:\n    f.write(__name__ + "\\n")\n'
+
+
+def test_choice_covers_what_pytest_imports(tmp_path):
+    """O modelo conferido contra o pytest de verdade (#4280): o que a rodada importa para o teste, mudar o escolhe."""
+    root = _repo_falso(tmp_path, {
+        "pytest.ini": "[pytest]\n",
+        **{f"scripts/m_{n}.py": _ANOTA for n in ("plugin", "cliente", "sombra_raiz", "sempre", "base", "sombra", "marca")},
+        "conftest.py": 'import pytest\n\npytest_plugins = ["m_plugin"]\n\n\n@pytest.fixture(name="cliente")\n'
+                       "def monta(base):\n    import m_cliente\n\n\n@pytest.fixture\ndef sombra():\n    import m_sombra_raiz\n",
+        "scripts/tests/conftest.py": "import pytest\n\nFLAG = True\n\n\n@pytest.fixture(autouse=FLAG)\ndef sempre():\n"
+                                     "    import m_sempre\n\n\n" + "".join(f"@pytest.fixture\ndef {n}():\n    import m_{n}\n\n\n"
+                                                                        for n in ("base", "sombra", "marca")),
+        "scripts/tests/test_cliente.py": "def test_c(cliente):\n    pass\n",
+        "scripts/tests/test_sombra.py": "def test_s(sombra):\n    pass\n",
+        "scripts/tests/test_marca.py": 'import pytest\n\npytestmark = pytest.mark.usefixtures("marca")\n\n\ndef test_m():\n    pass\n',
+        "scripts/tests/test_nada.py": "def test_n():\n    pass\n",
+    })
+    registros = {}
+    for teste in sorted((root / "scripts/tests").glob("test_*.py")):
+        rel, registro = teste.relative_to(root).as_posix(), tmp_path / f"{teste.stem}.log"
+        registro.write_text("", encoding="utf-8")
+        rodada = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", rel], cwd=root,
+                                env={**os.environ, "PYTHONPATH": "scripts", "REGISTRO": str(registro),
+                                     "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},  # só o pytest, como a CI
+                                capture_output=True, text=True)
+        assert rodada.returncode == 0, rodada.stdout + rodada.stderr
+        registros[rel] = set(registro.read_text(encoding="utf-8").split())
+        for modulo in registros[rel]:
+            assert rel in _escolhidos(root, f"scripts/{modulo}.py"), (rel, modulo)
+    assert registros["scripts/tests/test_cliente.py"] == {"m_plugin", "m_sempre", "m_base", "m_cliente"}
 
 
 def test_choice_of_issue_4214_cases():
