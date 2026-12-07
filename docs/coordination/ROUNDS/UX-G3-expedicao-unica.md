@@ -75,8 +75,10 @@ com `backstage.operate_kds`. O POSTO se chama "Expedição" (UX-POSTO1); a COLUN
   posto "Expedição" é da UX-POSTO1.
 - Quem só expede ainda recebe 403 silencioso de `channels/attention` (sinal de Canais) no
   quadro; não aparece na tela.
-- Tile do Gestor na Central passa a aparecer para quem expede (`can_expedite`): o tile pergunta o
-  que a porta pergunta (`test_hub_projection_identity`). A fila da Central (`hub_queue`) segue só
+- Tile do Gestor na Central passa a aparecer para quem expede: o tile pergunta o
+  que a porta pergunta (`test_hub_projection_identity`). Desde 17/10/2026 (`bbaac63f6`) quem responde é
+  `can_access_gestor` (o `gestor_surface_role`: pedidos, expedição ou catálogo); o `can_expedite` desta
+  rodada ficou sem chamador e saiu na DEV-2026-233. A fila da Central (`hub_queue`) segue só
   para quem gerencia.
 
 ## Pergunta ao dono

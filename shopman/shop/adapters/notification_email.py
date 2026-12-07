@@ -23,7 +23,7 @@ from shopman.shop.mailers import default_mailer
 logger = logging.getLogger(__name__)
 
 SUBJECT_TEMPLATES: dict[str, str] = {
-    "operator_critical": "Alerta crítico operacional: {alert_type}",
+    "operator_critical": "Alerta crítico: {what}",
     "stock_alert": "Alerta de estoque: {product_label}",
     "announcement_published": "Novidade na padaria",
     "purchase_request": "Pedido de compra {purchase_ref} · {shop_name}",
@@ -33,7 +33,7 @@ SUBJECT_TEMPLATES: dict[str, str] = {
 }
 
 BODY_TEMPLATES: dict[str, str] = {
-    "operator_critical": "O alerta {alert_type} exige atenção no Gestor. Referência: {order_ref}. Confira os alertas operacionais antes de repetir a operação.",
+    "operator_critical": "{what}, desde {since}.{order_line}\n\nOnde resolver: {place}.\n{step}\n",
     "stock_alert": (
         "Alerta de estoque\n\n"
         "Produto: {product_label}\nQuantidade atual: {available}\n"
