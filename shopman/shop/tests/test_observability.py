@@ -227,3 +227,48 @@ def test_concurrent_rejections_do_not_lose_count_to_a_stale_series_read(monkeypa
 
     assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="5 recusas seguidas").count() == 1
     cache.clear()
+
+
+@pytest.mark.django_db
+def test_concurrent_first_rejections_do_not_overwrite_each_others_count(monkeypatch) -> None:
+    """Duas primeiras recusas simultâneas leem a série ausente: a segunda não zera a conta da primeira (#4364)."""
+    from django.core.cache import cache
+
+    cache.clear()
+    key = "webhook_rejections:race-first"
+    real_get = cache.get
+    observability.observe_webhook_response("race-first", 401)
+    monkeypatch.setattr(cache, "get", lambda name, *a, **k: None if name == key else real_get(name, *a, **k))
+    observability.observe_webhook_response("race-first", 401)
+    monkeypatch.setattr(cache, "get", real_get)
+
+    for _ in range(3):
+        observability.observe_webhook_response("race-first", 401)
+
+    assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="Webhook race-first falhou").count() == 1
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_concurrent_stale_read_does_not_hide_the_open_alert_from_the_next_rejection(monkeypatch) -> None:
+    """A resposta que leu a série sem aviso não apaga o aviso que outra criou: fechado no Admin, a próxima recusa reabre (#4364)."""
+    from django.core.cache import cache
+
+    from shopman.backstage.services.alerts import resolve_alerts_matching
+
+    cache.clear()
+    key = "webhook_rejections:race-pk"
+    for _ in range(4):
+        observability.observe_webhook_response("race-pk", 401)
+    stale = cache.get(key)
+    observability.observe_webhook_response("race-pk", 401)
+    real_get = cache.get
+    monkeypatch.setattr(cache, "get", lambda name, *a, **k: stale if name == key else real_get(name, *a, **k))
+    observability.observe_webhook_response("race-pk", 401)
+    monkeypatch.setattr(cache, "get", real_get)
+
+    resolve_alerts_matching("webhook_failed", message_contains="Dedupe: race-pk:recusa_em_serie", actor="gerente")
+    observability.observe_webhook_response("race-pk", 401)
+
+    assert OperatorAlert.objects.filter(type="webhook_failed", resolved_at__isnull=True).count() == 1
+    cache.clear()

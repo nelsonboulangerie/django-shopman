@@ -237,15 +237,19 @@ def _rejection_timeout() -> int:
     return int(WEBHOOK_REJECTION_GAP.total_seconds()) + 60
 
 
+def _rejection_keys(provider: str) -> dict[str, str]:
+    base = _rejection_key(provider)
+    names = ("count", "first", "klass", "pk", "bell", "alerting")
+    return {"last": base, **{name: f"{base}:{name}" for name in names}}
+
+
 def _webhook_delivered(provider: str) -> None:
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services import webhook_rejection_alerts
 
-    key = _rejection_key(provider)
-    if cache.get(key) is not None:
-        cache.delete(key)
-        cache.delete(f"{key}:count")
-        cache.delete(f"{key}:alerting")
+    keys = _rejection_keys(provider)
+    if cache.get(keys["last"]) is not None or cache.get(keys["count"]) is not None:
+        cache.delete_many(list(keys.values()))
     # O fecho não depende do cache: aviso aberto, cache perdido e 2xx fecham do mesmo jeito.
     if alert_adapter.open_pk("webhook_failed") is not None:
         record_webhook_success(provider)
@@ -279,57 +283,59 @@ def _series_text(provider: str, *, count: int, status_code: int, since, klass: s
 
 
 def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
+    """Uma recusa: a conta e cada marca da série são chaves próprias do cache.
+
+    Nenhuma resposta regrava o estado inteiro: a conta é atômica (``add``/``incr``), o
+    ``pk`` do aviso só é escrito por quem ganhou a vez, e o resto é a marca do momento.
+    Duas respostas simultâneas não perdem recusa nem apagam o aviso uma da outra.
+    """
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services import webhook_rejection_alerts
 
     now = timezone.now()
-    key = _rejection_key(provider)
-    alerting_key = f"{key}:alerting"
-    count_key = f"{key}:count"
+    keys = _rejection_keys(provider)
     timeout = _rejection_timeout()
-    state = cache.get(key)
-    if not state or now - state["last"] > WEBHOOK_REJECTION_GAP:
-        state = {"first": now, "pk": None, "bell": False}
-        cache.set(count_key, 1, timeout=timeout)
+    last = cache.get(keys["last"])
+    if last is not None and now - last > WEBHOOK_REJECTION_GAP:
+        # Passou da janela: a série recomeça com a recusa que chegou.
+        cache.delete_many([keys[name] for name in ("count", "first", "pk", "bell", "alerting")])
+    if cache.add(keys["count"], 1, timeout=timeout):
         count = 1
     else:
-        # A conta é do cache e atômica: duas respostas simultâneas nunca contam a mesma recusa.
-        if cache.add(count_key, 1, timeout=timeout):
+        try:
+            count = cache.incr(keys["count"])
+            cache.touch(keys["count"], timeout=timeout)
+        except ValueError:
+            cache.set(keys["count"], 1, timeout=timeout)
             count = 1
-        else:
-            try:
-                count = cache.incr(count_key)
-                cache.touch(count_key, timeout=timeout)
-            except ValueError:
-                cache.set(count_key, 1, timeout=timeout)
-                count = 1
-    state.update(count=count, last=now)
-    previous_klass = state.get("klass", klass)
-    state["klass"] = klass
+    cache.add(keys["first"], now, timeout=timeout)
+    first = cache.get(keys["first"]) or now
+    previous_klass = cache.get(keys["klass"]) or klass
+    cache.set(keys["last"], now, timeout=timeout)
+    cache.set(keys["klass"], klass, timeout=timeout)
     operational_event(
         "webhook.rejected",
         level=logging.WARNING,
         provider=provider,
         status_code=status_code,
-        count=state["count"],
-        since=state["first"].isoformat(),
+        count=count,
+        since=first.isoformat(),
     )
 
     def text() -> str:
-        return _series_text(
-            provider, count=state["count"], status_code=status_code, since=state["first"], klass=klass
-        )
+        return _series_text(provider, count=count, status_code=status_code, since=first, klass=klass)
 
-    if state["pk"] is not None:
-        if _open_series_alert(provider) != state["pk"]:
+    pk = cache.get(keys["pk"])
+    if pk is not None:
+        if _open_series_alert(provider) != pk:
             # Fechado no Admin com a recusa de pé: a causa viva não fica sem aviso.
-            cache.delete(alerting_key)
-            state.update(pk=None, bell=False)
+            cache.delete_many([keys["pk"], keys["bell"], keys["alerting"]])
+            pk = None
         elif previous_klass != klass:
-            alert_adapter.revise(state["pk"], message=f"{text()}\n\nDedupe: {_series_marker(provider)}")
+            alert_adapter.revise(pk, message=f"{text()}\n\nDedupe: {_series_marker(provider)}")
 
-    if state["pk"] is None and state["count"] >= WEBHOOK_REJECTION_THRESHOLD:
-        if cache.add(alerting_key, 1, timeout=_rejection_timeout()):
+    if pk is None and count >= WEBHOOK_REJECTION_THRESHOLD:
+        if cache.add(keys["alerting"], 1, timeout=timeout):
             alert = create_operator_alert(
                 type="webhook_failed",
                 severity="critical",
@@ -337,28 +343,29 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
                 dedupe_key=_series_marker(provider),
             )
             if alert is not None:
-                state["pk"] = alert.pk
+                pk = alert.pk
                 operational_event(
                     "webhook.rejection_series",
                     level=logging.WARNING,
                     provider=provider,
                     status_code=status_code,
-                    count=state["count"],
-                    since=state["first"].isoformat(),
+                    count=count,
+                    since=first.isoformat(),
                 )
             else:
                 # Aviso ainda aberto (a série perdeu o cache): adota-o. Sem aviso: a criação falhou.
-                state["pk"] = _open_series_alert(provider)
-                if state["pk"] is None:
-                    cache.delete(alerting_key)
+                pk = _open_series_alert(provider)
+                if pk is None:
+                    cache.delete(keys["alerting"])
+            if pk is not None:
+                cache.set(keys["pk"], pk, timeout=timeout)
 
-    if state["pk"] is not None and not state["bell"]:
+    if pk is not None and not cache.get(keys["bell"]):
         try:
-            webhook_rejection_alerts.notify(provider, alert=SimpleNamespace(pk=state["pk"]), since=state["first"])
-            state["bell"] = True
+            webhook_rejection_alerts.notify(provider, alert=SimpleNamespace(pk=pk), since=first)
+            cache.set(keys["bell"], True, timeout=timeout)
         except Exception:
             logger.exception("webhook_rejection.bell_failed", extra={"provider": provider})
-    cache.set(key, {k: v for k, v in state.items() if k != "count"}, timeout=timeout)
 
 
 #: Nome legível de cada integração externa nos alertas/notificações. Fallback é
