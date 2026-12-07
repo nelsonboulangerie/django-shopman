@@ -1172,7 +1172,46 @@ def _passos_dos_portoes(files, status=None, deleted=()):
 
 def test_check_fast_agenda_so_o_portao_da_familia_tocada():
     assert _passos_dos_portoes(["scripts/test-shard-weights.json"]) == {"check_test_cost.py"}
-    assert _passos_dos_portoes(["docs/architecture/orchestrator-units.json"]) == {"check_orchestrator_units.py"}
+    # A suíte do orquestrador está no plano e roda o script inteiro (#4213).
+    assert _passos_dos_portoes(["docs/architecture/orchestrator-units.json"]) == set()
+
+
+def _plano_fast(root: Path, files, deleted=(), status=None):
+    diff = local_ci.Diff("origin/main", "0" * 40, list(files), list(deleted), "t" * 40, status or {})
+    return local_ci.build_plan(root, Path("/v/bin/python"), "fast", diff, 4)
+
+
+SCRIPT_DO_ORQUESTRADOR = "portão orchestrator-governance (script)"
+SUITE_DO_ORQUESTRADOR = "scripts/tests/test_check_orchestrator_units.py"
+
+
+def test_check_fast_nao_repete_o_portao_que_a_suite_ja_roda():
+    for caminho in ("shopman/shop/policies/promotion.py", "docs/architecture/orchestrator-units.json"):
+        passos = {s.name: s.cmd for s in _plano_fast(ROOT, [caminho]).steps}
+        assert SUITE_DO_ORQUESTRADOR in passos["testes do que mudou (scripts)"], caminho
+        assert SCRIPT_DO_ORQUESTRADOR not in passos, caminho
+    units = json.loads((ROOT / "docs/architecture/orchestrator-units.json").read_text(encoding="utf-8"))["units"]
+    citado = next(t.split("::")[0] for u in units for t in u.get("tests", [])
+                  if not t.startswith(("shopman/shop/", "scripts/")))
+    passos = _plano_fast(ROOT, [citado], [citado], {citado: "D"}).steps
+    assert any(s.name == SCRIPT_DO_ORQUESTRADOR for s in passos), citado
+    assert not any("test_check_orchestrator_units.py" in s.cmd for s in passos), citado
+
+
+def test_portoes_derivados_pula_so_o_portao_cuja_suite_roda(tmp_path):
+    diff = local_ci.Diff("origin/main", "0" * 40, ["docs/architecture/orchestrator-units.json",
+                                                    "scripts/test-shard-weights.json"], [], "t" * 40)
+    nomes = lambda rodando: [p.name for p in local_ci.portoes_derivados(tmp_path, Path("/v/bin/python"), diff, rodando)]  # noqa: E731
+    assert nomes(()) == [SCRIPT_DO_ORQUESTRADOR, "portão test-cost (script)"]
+    assert nomes([SUITE_DO_ORQUESTRADOR]) == ["portão test-cost (script)"]
+
+
+def test_suite_pesada_do_portao_nao_tira_o_script(tmp_path):
+    root = _repo_falso(tmp_path, {SUITE_DO_ORQUESTRADOR: 'EXERCISES = ("docs/architecture/*.json",)\nHEAVY = "medido"\n',
+                                  "docs/architecture/orchestrator-units.json": "{}\n"})
+    plano = _plano_fast(root, ["docs/architecture/orchestrator-units.json"])
+    assert any(s.name == SCRIPT_DO_ORQUESTRADOR for s in plano.steps)
+    assert any(r.startswith(f"{SUITE_DO_ORQUESTRADOR} exercita o que mudou e é pesado (medido)") for r in plano.remote)
 
 
 def test_test_py_so_editado_nao_agenda_custo_e_adicionado_agenda():
