@@ -1,4 +1,9 @@
 import pytest
+from django.utils import timezone as _timezone
+
+# O relógio de parede do Django, guardado antes de qualquer teste trocá-lo: é a
+# função que os campos ``default=timezone.now`` dos modelos capturaram.
+_RELOGIO_DOS_MODELOS = _timezone.now
 
 
 @pytest.fixture(autouse=True)
@@ -57,6 +62,15 @@ def service_hours_clock(monkeypatch):
 
     now.service_hours = True
     monkeypatch.setattr("django.utils.timezone.now", now)
+    # Quem capturou o relógio (``default=timezone.now``) anda junto: sem isto, a
+    # Directive nasce na hora da parede, à frente deste relógio, e o despacho a
+    # adia (#4199).
+    from django.apps import apps
+
+    for model in apps.get_models():
+        for field in model._meta.concrete_fields:
+            if field.default is _RELOGIO_DOS_MODELOS:
+                monkeypatch.setattr(field, "default", now)
 
 
 @pytest.fixture(autouse=True)
