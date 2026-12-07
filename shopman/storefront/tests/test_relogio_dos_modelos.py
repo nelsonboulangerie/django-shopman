@@ -55,15 +55,15 @@ def test_todo_default_do_relogio_anda_com_o_atendimento(parede_as_15h, request):
 def test_o_relogio_do_atendimento_nao_toca_os_outros_defaults(request):
     """Só anda quem capturou a parede: a expiração, a retenção e o default fixo seguem os seus (#4279)."""
     outros = {
-        f"{model.__name__}.{field.name}": (field, field.default)
+        f"{model._meta.label}.{field.name}": (field, field.default)
         for model in apps.get_models()
         for field in model._meta.concrete_fields
         if field.default is not timezone.now
     }
     assert {
-        "UserNotification.retention_until",
-        "VerificationCode.expires_at",
-        "TOTPDevice.throttling_failure_timestamp",
+        "shop.UserNotification.retention_until",
+        "doorman.VerificationCode.expires_at",
+        "otp_totp.TOTPDevice.throttling_failure_timestamp",
     } <= set(outros)
     for field, _ in outros.values():
         field.get_default()
@@ -81,7 +81,7 @@ def test_o_relogio_do_atendimento_devolve_os_defaults_ao_sair(monkeypatch, reque
     """Depois do teardown da fixture, todo default volta à parede, com ou sem cache antes (#4276)."""
     parede = timezone.now
     campos = {
-        f"{model.__name__}.{field.name}": field
+        f"{model._meta.label}.{field.name}": field
         for model in apps.get_models()
         for field in model._meta.concrete_fields
         if field.default is parede
