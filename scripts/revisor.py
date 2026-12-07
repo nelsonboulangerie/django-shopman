@@ -894,6 +894,13 @@ def lacunas_registradas(issue: dict) -> list:
     return itens
 
 
+def teto_atingido(dado: dict, fichas: dict, pr: int, gh=gh) -> bool:
+    """Auditoria no teto de rodadas. Só consulta o GitHub quando há lacuna importante a pesar: sem ela, o teto não
+    muda o veredito nem abre issue."""
+    lacuna = any(a["gravidade"] == "importante" and a.get("classe") == "lacuna" for a in dado["achados"])
+    return bool(fichas) and lacuna and rodadas_publicadas(pr, gh) >= TETO_LACUNA_AUDITORIA
+
+
 def lacunas_rebaixadas(dado: dict, rebaixada: bool) -> list[dict]:
     """As lacunas importantes que o teto de rodadas deixou de fazer reprovar (K2: viram issue, não somem)."""
     return [a for a in dado["achados"] if rebaixada and a["gravidade"] == "importante" and a.get("classe") == "lacuna"]
@@ -961,7 +968,7 @@ def cmd_rodar(args) -> int:
         with frentes_do_pr(info["body"] or "", fichas) as main:
             dado = na_copia(ROOT, head, lambda copia: tudo(copia, main))
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
-            rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            rebaixada = teto_atingido(dado, fichas, args.pr, gh)
             lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
     except TodosFora:
@@ -1079,7 +1086,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
                                                                       info["baseRefOid"], fichas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
-            rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            rebaixada = teto_atingido(dado, fichas, args.pr, gh)
             lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medicao, bool(fichas) and not rebaixada)
         except Indisponivel as exc:
