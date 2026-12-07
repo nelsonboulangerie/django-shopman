@@ -1667,5 +1667,5 @@ def test_check_fast_names_the_tree_guards_that_the_pr_runs():
     plano_ci = (ROOT / "docs/plans/CI-DX-LOCAL-FIRST-PLAN.md").read_text(encoding="utf-8")
     for titulo, issue in (("**Guardas que varrem a árvore fora do `check-fast`**", "#4212"),
                           ("**Sem trava de completude pelo gancho `open`**", "#4274")):
-        item = plano_ci.split(f"- {titulo}", 1)[1].split("\n- ", 1)[0]
+        item = " ".join(plano_ci.split(f"- {titulo}", 1)[1].split("\n- ", 1)[0].split())  # sem a quebra de linha
         assert "DEV-2026-248" in item and issue in item and "a confirmar com o dono" in item, titulo

@@ -451,13 +451,13 @@ def _module_constant(tree: ast.Module, name: str, default, rel: str):
              or (isinstance(node, ast.AnnAssign) and node.value and getattr(node.target, "id", None) == name)]
     if not found:
         return default
+    if len(found) > 1:  # antes do valor: a primeira declaração pode nem ser literal (#4340)
+        raise ValueError(f"{rel}: {name} declarado {len(found)} vezes; declare uma vez só")
     value = ast.literal_eval(found[0])
     if isinstance(default, str):
         ok = isinstance(value, str) and value.strip() != ""
     else:
         ok = isinstance(value, tuple) and all(isinstance(v, str) for v in value)
-    if len(found) > 1:
-        raise ValueError(f"{rel}: {name} declarado {len(found)} vezes; declare uma vez só")
     if not ok:
         raise ValueError(f"{rel}: {name} = {value!r}; o contrato pede "
                          f"{'o motivo em texto' if isinstance(default, str) else 'uma tupla de textos'}")
@@ -470,9 +470,12 @@ def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
     Cada nome vira o módulo (o pacote antes do arquivo) e o ``__init__.py`` de cada pacote pai, que o Python
     também roda (#4214). O primeiro componente escolhe as bases: o pacote regular ou o módulo da primeira base vence
     a porção namespace de qualquer base; sem nenhum, o nome se procura em todas as porções, na ordem. O import
-    relativo parte da pasta de quem importa (o Python o resolve também no pacote namespace, sem ``__init__.py``)."""
+    relativo parte da pasta de quem importa (o Python o resolve também no pacote namespace, sem ``__init__.py``).
+    O nome absoluto ``shopman.<...>`` se procura também em cada pasta de ``packages/``, depois da raiz: o instalador
+    editável põe ``shopman.<core>`` em ``packages/<core>/shopman/<core>`` (#4274)."""
     here = Path(rel).parent
     path = (Path("scripts/tests"), Path("scripts"), Path("."))  # o sys.path do processo do teste, para todo arquivo
+    cores = (*path, *sorted(p.relative_to(root) for p in (root / "packages").glob("*") if p.is_dir()))
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -487,9 +490,10 @@ def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
             continue
         for name in names:
             parts = name.split(".")
-            regular = next((b for b in bases if (root / b / parts[0] / "__init__.py").is_file()
+            where = cores if bases is path and parts[0] == "shopman" else bases
+            regular = next((b for b in where if (root / b / parts[0] / "__init__.py").is_file()
                             or (root / b / f"{parts[0]}.py").is_file()), None)
-            search = (regular,) if regular is not None else bases
+            search = (regular,) if regular is not None else where
             module = {b: (b.joinpath(*parts, "__init__.py"), b.joinpath(*parts[:-1], f"{parts[-1]}.py")) for b in search}
             hit = next(((b, c) for b in search for c in module[b] if (root / c).is_file()), None)
             # Sem arquivo, entram todos os candidatos: o módulo apagado ainda escolhe quem o importa.
@@ -504,9 +508,13 @@ def _conftest_reach(root: Path, conftests: tuple[str, ...], tests: dict[str, ast
     de coletar; o apagado ainda escolhe todos) e o que ele importa fora das fixtures pedidas pelo nome (o nível de
     módulo, os ganchos ``pytest_*``, a fixture ``autouse`` e a de ``name=`` que só se sabe rodando). A quem pede uma
     fixture pelo nome (argumento ou texto, como no ``usefixtures``): o que ela importa, e o mesmo para cada fixture
-    que ela pede, de qualquer dos conftests, até o fim da cadeia (#4290)."""
+    que ela pede, de qualquer dos conftests, até o fim da cadeia (#4290). A função do nível de módulo que não é
+    fixture nem gancho é auxiliar: o que ela importa vai com quem a cita pelo nome, até o fim da cadeia (#4350). A
+    fixture pede outra também pelo texto com o nome dela, como no ``request.getfixturevalue`` (#4331)."""
     everyone: set[str] = set()
     fixtures: dict[str, list[tuple[str, ast.stmt]]] = {}
+    helpers: dict[str, list[tuple[str, ast.stmt]]] = {}
+    commons: list[tuple[str, ast.Module]] = []
     for conftest in conftests:
         everyone.add(conftest)
         if not (root / conftest).is_file():
@@ -516,37 +524,57 @@ def _conftest_reach(root: Path, conftests: tuple[str, ...], tests: dict[str, ast
                                  for a in n.names if a.name == "fixture" and a.asname}  # from pytest import fixture as fx
         common: list[ast.stmt] = []
         for node in body:
-            named = None
+            named, fixture = None, False
             for deco in getattr(node, "decorator_list", []):
                 func = deco.func if isinstance(deco, ast.Call) else deco
                 if getattr(func, "attr", None) == "fixture" or getattr(func, "id", None) in aliases:
+                    fixture = True
                     kw = {k.arg: k.value for k in getattr(deco, "keywords", [])}
                     value = getattr(kw.get("name", ast.Constant(node.name)), "value", None)  # o nome que o pytest registra
                     autouse = getattr(kw.get("autouse", ast.Constant(False)), "value", None) is not False  # #4284
                     named = value if isinstance(value, str) and not autouse else None
             if named:
                 fixtures.setdefault(named, []).append((conftest, node))
+            elif (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not fixture
+                  and not node.name.startswith("pytest_")):
+                helpers.setdefault(node.name, []).append((conftest, node))
             elif isinstance(node, ast.Assign) and [getattr(x, "id", None) for x in node.targets] == ["pytest_plugins"]:
                 plugins = ast.literal_eval(node.value)  # os módulos que o pytest importa para todos
                 common.append(ast.Import(names=[ast.alias(m) for m in ([plugins] if isinstance(plugins, str) else plugins)]))
             else:
                 common.append(node)
-        everyone |= _imported_files(root, conftest, ast.Module(body=common, type_ignores=[]))
+        commons.append((conftest, ast.Module(body=common, type_ignores=[])))
+
+    def cited(nodes: list) -> set[str]:  # o que importam as auxiliares que `nodes` citam, até o fim da cadeia (#4350)
+        names, todo = set(), list(nodes)
+        while todo:
+            for n in ast.walk(todo.pop()):
+                if isinstance(n, ast.Name) and n.id in helpers and n.id not in names:
+                    names.add(n.id)
+                    todo += [d for _, d in helpers[n.id]]
+        return set().union(*(_imported_files(root, c, ast.Module(body=[d], type_ignores=[]))
+                             for name in names for c, d in helpers[name]))
+
+    for conftest, common in commons:
+        everyone |= _imported_files(root, conftest, common) | cited([common])
     gives: dict[str, set[str]] = {}
     for name, defs in fixtures.items():
         gives[name] = set().union(*(_imported_files(root, c, ast.Module(body=[n], type_ignores=[])) for c, n in defs))
+        gives[name] |= cited([n for _, n in defs])
     out = {}
     for rel, tree in tests.items():
-        asked = {getattr(n, "arg", None) or getattr(n, "value", None)
-                 for n in ast.walk(tree) if isinstance(n, (ast.arg, ast.Constant))}
+        nodes = list(ast.walk(tree))
+        asked = {getattr(n, "arg", None) or getattr(n, "value", None) for n in nodes if isinstance(n, (ast.arg, ast.Constant))}
         todo = [name for name in fixtures if name in asked]
-        while todo:  # a fixture que pede outra pelo argumento (#4290)
+        while todo:  # a fixture que pede outra pelo argumento (#4290) ou pelo texto (#4331)
             for _, node in fixtures[todo.pop()]:
-                for arg in ast.walk(node):  # os argumentos dela (os de dentro também: sobra, não falta)
-                    if isinstance(arg, ast.arg) and arg.arg in fixtures and arg.arg not in asked:
-                        asked.add(arg.arg)
-                        todo.append(arg.arg)
-        out[rel] = everyone.union(*(gives[name] for name in fixtures if name in asked))
+                for n in ast.walk(node):  # os argumentos e os textos dela, o getfixturevalue (#4331): sobra, não falta
+                    name = n.arg if isinstance(n, ast.arg) else n.value if isinstance(n, ast.Constant) else None
+                    if name in fixtures and name not in asked:
+                        asked.add(name)
+                        todo.append(name)
+        names = [n for n in nodes if isinstance(n, ast.Name) and n.id in helpers]  # o teste que chama a auxiliar
+        out[rel] = everyone.union(*(gives[name] for name in fixtures if name in asked)) | cited(names)
     return out
 
 
@@ -554,9 +582,9 @@ def scripts_tests_exercising(root: Path) -> dict[str, Exercised]:
     """O que cada ``scripts/tests/test_*.py`` exercita (#4195, DEV-2026-210).
 
     Arquivos: o próprio teste, o ``scripts/<s>.py`` do nome (``test_<s>*``) e o que ele alcança por import
-    estático, seguindo pelos módulos de ``scripts/`` e de ``shopman/`` (o de fora entra e não se segue), e o que os
-    ``conftest.py`` lhe dão (``_conftest_reach``). Padrões: o ``EXERCISES`` do teste, o que ele lê do checkout sem
-    importar. Pesado: o ``HEAVY`` do teste, o motivo de o ``check-fast`` só o nomear."""
+    estático, seguindo pelos módulos de ``scripts/``, de ``shopman/`` e de ``packages/`` (o de fora entra e não se
+    segue), e o que os ``conftest.py`` lhe dão (``_conftest_reach``). Padrões: o ``EXERCISES`` do teste, o que ele
+    lê do checkout sem importar. Pesado: o ``HEAVY`` do teste, o motivo de o ``check-fast`` só o nomear."""
     trees: dict[str, ast.Module] = {}
     imports: dict[str, set[str]] = {}
 
@@ -582,7 +610,7 @@ def scripts_tests_exercising(root: Path) -> dict[str, Exercised]:
         todo = sorted(seen)
         while todo:
             current = todo.pop()  # o conftest não se segue: o que ele dá a este teste já está em `seen`
-            if current == rel or (current.startswith(("scripts/", "shopman/")) and Path(current).name != "conftest.py"
+            if current == rel or (current.startswith(("scripts/", "shopman/", "packages/")) and Path(current).name != "conftest.py"
                                   and (root / current).is_file()):
                 new = imported(current) - seen
                 seen |= new
@@ -691,6 +719,13 @@ def portoes_derivados(root: Path, py: Path, diff: Diff, rodando: Collection[str]
             for portao in sorted(tocados) if SUITE_DO_PORTAO.get(portao) not in rodando]
 
 
+#: Os guardas que varrem a árvore inteira ficam fora do ``check-fast`` (DEV-2026-248, #4212): somaram cerca de 22 s
+#: numa rodada local (07/12), a cada iteração, e o ``quality`` do PR e o ``make check-impact`` já os rodam. O
+#: ``check-fast`` os nomeia.
+GUARDAS_DA_ARVORE = ("guardas que varrem a árvore inteira (porta de IA, experimentos, config da loja, Constituição): "
+                     "rodam no quality do PR e no make check-impact")
+
+
 def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Plan:
     files = diff.files
     pr = classify("pull_request", files)
@@ -751,6 +786,8 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
         if touched:
             entries = surface_matrix(root, heavy=False, surfaces=json.dumps(sorted(touched)))
             steps += surface_steps(root, entries, ("unit",), remote, touched, install=False)
+        if code and files:
+            remote.append(GUARDAS_DA_ARVORE)
         if not files:
             notes.append("nenhuma mudança contra a base: nada focado para rodar")
         return Plan(level, pr, steps, remote, notes)
