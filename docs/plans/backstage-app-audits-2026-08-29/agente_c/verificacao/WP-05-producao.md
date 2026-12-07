@@ -142,6 +142,10 @@ idade; o último POST vence, sem 409 e sem aviso.
 (c) o cliente envia o `rev` do card em plan/start/finish/void. **Não** tornar obrigatório no craftsman —
 `scheduling.py:194` documenta last-write-wins como aceitável para uso standalone.
 
+**Estado:** feito. Desde 08/09/2026 (`328c8a60c`) o `expected_rev` é exigido na borda, não opcional (nulo só no
+plano de célula vazia); o Craftsman segue aceitando `None` no uso standalone. Conferido em 07/12/2026
+(DEV-2026-233).
+
 ### C4 — `force` sem motivo, sem aprovador, sem parser estrito (P2)
 
 **Risco × esforço:** risco médio (o `force` do finish ignora falta de insumo e ainda assim escreve o consumo

@@ -299,23 +299,6 @@ def build_settings_hub(*, q: str = "", slug: str = "", request=None) -> dict:
     }
 
 
-def settings_screen_urls() -> set[str]:
-    """Os caminhos que esta tela alcança — usado pelo contrato de navegação.
-
-    O teste que proíbe tela órfã precisa saber que uma tela alcançada pela
-    Configuração não está órfã. Perguntar aqui, em vez de manter uma segunda
-    lista no teste, é o que impede as duas listas de divergirem.
-    """
-    urls = set()
-    for group in SETTINGS_MAP:
-        for entry in group.entries:
-            try:
-                urls.add(entry.url)
-            except NoReverseMatch:
-                continue
-    return urls
-
-
 def settings_nav_sections() -> tuple[dict, ...]:
     """Os escopos, para o menu lateral desenhar os mesmos sete que a tela mostra.
 
