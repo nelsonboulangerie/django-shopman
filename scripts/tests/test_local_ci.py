@@ -817,6 +817,7 @@ def test_dependencias_de_sistema_do_contrato_vao_ao_instalador(tmp_path):
     cmd = "node ../../scripts/install_playwright_browsers.mjs 'chromium webkit'"
     assert install_cmd({**entry, "browser_with_deps": True}) == cmd + " --with-deps"
     assert install_cmd(entry) == cmd
+    assert install_cmd({**entry, "browser_with_deps": False}) == cmd  # a matriz real manda o booleano
 
 
 def test_sem_fase_de_navegador_nao_instala_motor(tmp_path):
