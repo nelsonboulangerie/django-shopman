@@ -952,13 +952,24 @@ def _qualified_dependencies(
     return {reference for reference in result if reference.partition(":")[0] in facts_by_module}
 
 
+_DEPENDENCY_GRAPHS: list[tuple[dict, dict, dict]] = []
+
+
+def _dependency_graph(facts_by_path: dict[str, SourceFacts]) -> tuple[dict, dict[str, frozenset[str]]]:
+    """Grafo do universo (por identidade), preenchido sob demanda; LRU de 4 como a collect_facts."""
+    entry = next((e for e in _DEPENDENCY_GRAPHS if e[0] is facts_by_path), None)
+    entry = entry or (facts_by_path, {facts.module: facts for facts in facts_by_path.values()}, {})
+    _DEPENDENCY_GRAPHS[:] = [e for e in _DEPENDENCY_GRAPHS if e is not entry][-3:] + [entry]
+    return entry[1], entry[2]
+
+
 def _reachable_symbols(
     entrypoint: str,
     authorities: set[str],
     facts_by_path: dict[str, SourceFacts],
 ) -> set[str]:
     """Walk the qualified static dependency graph from one canonical entrypoint."""
-    facts_by_module = {facts.module: facts for facts in facts_by_path.values()}
+    facts_by_module, dependencies = _dependency_graph(facts_by_path)
     pending = [entrypoint]
     seen: set[str] = set()
     while pending:
@@ -966,11 +977,12 @@ def _reachable_symbols(
         if reference in seen:
             continue
         seen.add(reference)
-        module, separator, symbol = reference.partition(":")
-        facts = facts_by_module.get(module)
-        if not separator or facts is None or _resolve_symbol_node(facts, symbol) is None:
-            continue
-        pending.extend(_qualified_dependencies(facts, symbol, facts_by_module) - seen)
+        if reference not in dependencies:
+            module, separator, symbol = reference.partition(":")
+            facts = facts_by_module.get(module)
+            found = separator and facts is not None and _resolve_symbol_node(facts, symbol) is not None
+            dependencies[reference] = frozenset(_qualified_dependencies(facts, symbol, facts_by_module) if found else ())
+        pending.extend(dependencies[reference] - seen)
     return {
         authority
         for authority in authorities
