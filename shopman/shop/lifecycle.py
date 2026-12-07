@@ -43,6 +43,7 @@ from shopman.utils.monetary import format_money
 from shopman.shop.config import ChannelConfig
 from shopman.shop.services import (
     availability,
+    cancellation,
     customer,
     fiscal,
     fulfillment,
@@ -1537,10 +1538,20 @@ def _check_availability(order, config: ChannelConfig) -> bool:
             decisions=item_decisions,
         )
         _create_alert(order, "rejected_unavailable")
-        order.transition_status(Order.Status.CANCELLED, actor="auto_reject_unavailable")
+        _cancel_out_of_stock(order, "auto_reject_unavailable")
         return False
 
     return True
+
+
+def _cancel_out_of_stock(order, actor: str) -> None:
+    """Recusa automática por item que falta, pela porta única de cancelamento.
+
+    Com o motivo "Acabou um item" da lista única, como o operador o escolhe: o
+    cliente lê "não está disponível agora", nunca o texto de "Outro motivo", e o
+    pedido real do iFood pede o cancelamento lá com o código desse motivo.
+    """
+    cancellation.cancel(order, actor, actor=actor, extra_data={"cancellation_reason_key": "out_of_stock"})
 
 
 def _verify_holds(order) -> bool:
@@ -1562,8 +1573,9 @@ def _verify_holds(order) -> bool:
             rejected=[(sku, "missing_hold") for sku in sorted(missing)],
         )
         _create_alert(order, "rejected_oos")
-        order.transition_status(Order.Status.CANCELLED, actor="auto_reject_oos")
-        stock.release(order)
+        # As reservas voltam no ``on_cancelled``, quando o pedido se cancela de
+        # fato: no iFood real ele espera a confirmação de lá, com as reservas.
+        _cancel_out_of_stock(order, "auto_reject_oos")
         return False
 
     return True

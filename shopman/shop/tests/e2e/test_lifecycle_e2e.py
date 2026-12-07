@@ -321,7 +321,10 @@ class TestE2E5MarketplaceInsufficientStock(TransactionTestCase):
     """Marketplace on_commit rejects order when availability.check fails."""
 
     def setUp(self):
-        self.channel = _make_channel(ref="ifood", config=_MARKETPLACE_CONFIG)
+        # Marketplace genérico: o pedido daqui nasce de uma sessão, sem referência
+        # externa. O iFood real pede o cancelamento lá, e tem teste próprio em
+        # ``test_recusa_automatica_indisponivel.py``.
+        self.channel = _make_channel(ref="marketplace", config=_MARKETPLACE_CONFIG)
         self.patchers, self.mocks = _start_patches()
 
     def tearDown(self):
