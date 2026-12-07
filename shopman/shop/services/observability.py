@@ -244,6 +244,7 @@ def _webhook_delivered(provider: str) -> None:
     key = _rejection_key(provider)
     if cache.get(key) is not None:
         cache.delete(key)
+        cache.delete(f"{key}:count")
         cache.delete(f"{key}:alerting")
     # O fecho não depende do cache: aviso aberto, cache perdido e 2xx fecham do mesmo jeito.
     if alert_adapter.open_pk("webhook_failed") is not None:
@@ -284,10 +285,25 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
     now = timezone.now()
     key = _rejection_key(provider)
     alerting_key = f"{key}:alerting"
+    count_key = f"{key}:count"
+    timeout = _rejection_timeout()
     state = cache.get(key)
     if not state or now - state["last"] > WEBHOOK_REJECTION_GAP:
-        state = {"count": 0, "first": now, "pk": None, "bell": False}
-    state.update(count=state["count"] + 1, last=now)
+        state = {"first": now, "pk": None, "bell": False}
+        cache.set(count_key, 1, timeout=timeout)
+        count = 1
+    else:
+        # A conta é do cache e atômica: duas respostas simultâneas nunca contam a mesma recusa.
+        if cache.add(count_key, 1, timeout=timeout):
+            count = 1
+        else:
+            try:
+                count = cache.incr(count_key)
+                cache.touch(count_key, timeout=timeout)
+            except ValueError:
+                cache.set(count_key, 1, timeout=timeout)
+                count = 1
+    state.update(count=count, last=now)
     previous_klass = state.get("klass", klass)
     state["klass"] = klass
     operational_event(
@@ -342,7 +358,7 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
             state["bell"] = True
         except Exception:
             logger.exception("webhook_rejection.bell_failed", extra={"provider": provider})
-    cache.set(key, state, timeout=_rejection_timeout())
+    cache.set(key, {k: v for k, v in state.items() if k != "count"}, timeout=timeout)
 
 
 #: Nome legível de cada integração externa nos alertas/notificações. Fallback é

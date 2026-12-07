@@ -208,3 +208,22 @@ def test_webhook_rejection_bell_reaches_managers_and_closes_with_the_provider() 
     assert webhook_rejection_alerts.resolve("acme", outcome_code="webhook_back") == 1
     bell.refresh_from_db()
     assert bell.lifecycle == "resolved"
+
+
+@pytest.mark.django_db
+def test_concurrent_rejections_do_not_lose_count_to_a_stale_series_read(monkeypatch) -> None:
+    """Duas respostas simultâneas leem a mesma série velha: a conta é do cache, atômica (achado do revisor, #4364)."""
+    from django.core.cache import cache
+
+    cache.clear()
+    for _ in range(3):
+        observability.observe_webhook_response("efi", 401)
+    stale = cache.get("webhook_rejections:efi")
+    observability.observe_webhook_response("efi", 401)
+    real_get = cache.get
+    monkeypatch.setattr(cache, "get", lambda key, *a, **k: stale if key == "webhook_rejections:efi" else real_get(key, *a, **k))
+
+    observability.observe_webhook_response("efi", 401)
+
+    assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="5 recusas seguidas").count() == 1
+    cache.clear()
