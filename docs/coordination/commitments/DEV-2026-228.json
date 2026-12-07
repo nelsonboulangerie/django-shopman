@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-228",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cancelamento automático do pedido novo (auto_cancel, Pix vencido) num canal com lifecycle.transitions sem new→cancelled (#4272), mais as lacunas do revisor sobre a ficha DEV-2026-220 (#4278)",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
