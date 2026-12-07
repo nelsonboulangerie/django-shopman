@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "resolve_notification_actions saiu pelo #4259 (frente DEV-2026-208, que absorveu esta; ficha no #4209, FECHADA no #4301); OfferedDocument.headline e o registro de vias esperam o dono na #4181"
 }
