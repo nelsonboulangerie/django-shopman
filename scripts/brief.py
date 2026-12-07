@@ -3,8 +3,9 @@
 
 Spec: `docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md` §3.3 (DEV-2026-165, passo I3). Imprime, nesta
 ordem: a jornada, o "Pronto é", as notas da tarefa (bloco `### Tarefa <n>` dentro de
-`## Notas por tarefa`), o `pode_tocar` e o `teto_linhas`, o(s) caminho(s) do aceite, o bloco
-fixo da §3.3 e as convenções vivas. Nunca escrito à mão: o texto vem de `docs/frentes/<id>.md`.
+`## Notas por tarefa`), o `pode_tocar` e o `teto_linhas`, o(s) caminho(s) do aceite, as regras
+do `.claude/agents/executor.md` e as convenções vivas. Nunca escrito à mão: o texto vem de
+`docs/frentes/<id>.md`.
 Frente ou tarefa inexistente: erro em stderr e código 2.
 """
 from __future__ import annotations
@@ -40,15 +41,10 @@ from check_frentes import (  # noqa: E402
 from check_semantic_docs import _heading_slug  # noqa: E402
 
 TETO_PADRAO = 600
-BLOCO_FIXO = (
-    "Você implementa só esta tarefa. Toque só no que está em `pode_tocar`. O teste de aceite "
-    "não se altera: entregar é só renomear o aceite pendente para o nome final. Travou, faltou informação ou a "
-    "spec parece errada: pare e devolva `BLOQUEADO: <motivo em uma frase>`. Não improvise, não "
-    "amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`). "
-    "Termine com: o que mudou, a saída do `make check-fast`, o número do PR."
-)
-# A frase do aceite muda conforme o caso (T5, passo I5); o resto do bloco é o da spec §3.3.
-ACEITE_PADRAO = 'O teste de aceite não se altera: entregar é só renomear o aceite pendente para o nome final.'
+# As regras do executor moram no `.claude/agents/executor.md`, uma fonte só: o brief as lê dali (DEV-2026-223, #4034).
+EXECUTOR = ROOT / ".claude/agents/executor.md"
+# A frase do aceite muda conforme o caso (T5, passo I5); o resto é o corpo do executor.md.
+ACEITE_PADRAO = "O teste de aceite não se altera: entregar é só `git mv` do aceite pendente para o nome final."
 REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova."
 
 
@@ -73,8 +69,25 @@ def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
     return f"Escreva o teste em {', '.join(f'`{p}`' for p in escrever)}, sem marca{falha}."
 
 
+def regras_do_executor() -> str:
+    """O corpo do `.claude/agents/executor.md`, depois do cabeçalho: um parágrafo por linha, separados por linha em branco."""
+    try:
+        linhas = EXECUTOR.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BriefError(f"não li o .claude/agents/executor.md ({exc})") from exc
+    if not linhas or linhas[0] != "---" or "---" not in linhas[1:]:
+        raise BriefError("o .claude/agents/executor.md não abre com o cabeçalho entre duas linhas ---")
+    corpo = "\n".join(linhas[linhas.index("---", 1) + 1:]).strip()
+    if not corpo:
+        raise BriefError("o .claude/agents/executor.md não tem corpo depois do cabeçalho")
+    return "\n\n".join(" ".join(linha.strip() for linha in p.splitlines()) for p in re.split(r"\n\s*\n", corpo))
+
+
 def bloco_fixo(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
-    return BLOCO_FIXO.replace(ACEITE_PADRAO, aceite_por_caso(frente, tarefa, root))
+    regras = regras_do_executor()
+    if regras.count(ACEITE_PADRAO) != 1:
+        raise BriefError(f"o .claude/agents/executor.md perdeu a frase do aceite ({ACEITE_PADRAO})")
+    return regras.replace(ACEITE_PADRAO, aceite_por_caso(frente, tarefa, root))
 
 
 # Convenções técnicas vivas da antiga §2 de COORDENACAO-GO-LIVE.md que nenhuma trava ou regra
