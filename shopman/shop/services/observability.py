@@ -10,8 +10,10 @@ import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
@@ -194,6 +196,155 @@ def record_webhook_success(provider: str) -> int:
         return 0
 
 
+# ── Recusa em série num webhook de entrada (DEV-2026-230, #3960) ───────
+
+#: Quinta recusa seguida do mesmo provedor vira aviso; menos que isso é ruído de varredura.
+WEBHOOK_REJECTION_THRESHOLD = 5
+#: Duas recusas com mais que isso entre elas são séries diferentes.
+WEBHOOK_REJECTION_GAP = timedelta(minutes=60)
+
+_ACAO_CREDENCIAL = (
+    "Confira o segredo deste webhook no painel do provedor e no cofre: "
+    "o que ele manda não confere com o nosso."
+)
+
+
+def observe_webhook_response(provider: str, status_code: int) -> None:
+    """A resposta de um webhook de entrada: conta a recusa em série e fecha o aviso no 2xx.
+
+    Recusa é 401, 403 ou 5xx; só o 2xx quebra a série; todo outro status não mexe nela.
+    A série mora no cache (perdê-la recomeça a conta, o aviso só atrasa). Nunca levanta.
+    """
+    try:
+        status_code = int(status_code)
+        if 200 <= status_code < 300:
+            _webhook_delivered(provider)
+        elif status_code in (401, 403):
+            _webhook_rejected(provider, status_code, "credencial")
+        elif 500 <= status_code <= 599:
+            _webhook_rejected(provider, status_code, "servidor")
+    except Exception:
+        logger.exception("webhook_watch.failed", extra={"event": "webhook_watch.failed", "provider": provider})
+
+
+def _rejection_key(provider: str) -> str:
+    return f"webhook_rejections:{provider}"
+
+
+def _rejection_timeout() -> int:
+    # O padrão do cache (300 s) apagaria a série antes da hora, e o timeout igual ao
+    # intervalo a expiraria na borda dos 60 min. Quem decide é a hora da última recusa.
+    return int(WEBHOOK_REJECTION_GAP.total_seconds()) + 60
+
+
+def _webhook_delivered(provider: str) -> None:
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services import webhook_rejection_alerts
+
+    key = _rejection_key(provider)
+    if cache.get(key) is not None:
+        cache.delete(key)
+        cache.delete(f"{key}:alerting")
+    # O fecho não depende do cache: aviso aberto, cache perdido e 2xx fecham do mesmo jeito.
+    if alert_adapter.open_pk("webhook_failed") is not None:
+        record_webhook_success(provider)
+        webhook_rejection_alerts.resolve(provider, outcome_code="webhook_back")
+
+
+def _series_marker(provider: str) -> str:
+    return f"{provider}:recusa_em_serie"
+
+
+def _open_series_alert(provider: str) -> int | None:
+    from shopman.shop.adapters import alert as alert_adapter
+
+    marker = f"Dedupe: {_series_marker(provider)}"
+    for pk, _order_ref, message in alert_adapter.open_rows("webhook_failed"):
+        if marker in message:
+            return pk
+    return None
+
+
+def _series_text(provider: str, *, count: int, status_code: int, since, klass: str) -> str:
+    from shopman.utils.formatting import format_local
+
+    action = (
+        _ACAO_CREDENCIAL if klass == "credencial" else f"A falha é do nosso lado: veja o log do webhook {provider}."
+    )
+    return (
+        f"Webhook {provider} falhou (recusa em série): {count} recusas seguidas, "
+        f"a última com {status_code}, desde {format_local(since, '%d/%m às {clock}')}. {action}"
+    )
+
+
+def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services import webhook_rejection_alerts
+
+    now = timezone.now()
+    key = _rejection_key(provider)
+    alerting_key = f"{key}:alerting"
+    state = cache.get(key)
+    if not state or now - state["last"] > WEBHOOK_REJECTION_GAP:
+        state = {"count": 0, "first": now, "pk": None, "bell": False}
+    state.update(count=state["count"] + 1, last=now)
+    previous_klass = state.get("klass", klass)
+    state["klass"] = klass
+    operational_event(
+        "webhook.rejected",
+        level=logging.WARNING,
+        provider=provider,
+        status_code=status_code,
+        count=state["count"],
+        since=state["first"].isoformat(),
+    )
+
+    def text() -> str:
+        return _series_text(
+            provider, count=state["count"], status_code=status_code, since=state["first"], klass=klass
+        )
+
+    if state["pk"] is not None:
+        if _open_series_alert(provider) != state["pk"]:
+            # Fechado no Admin com a recusa de pé: a causa viva não fica sem aviso.
+            cache.delete(alerting_key)
+            state.update(pk=None, bell=False)
+        elif previous_klass != klass:
+            alert_adapter.revise(state["pk"], message=f"{text()}\n\nDedupe: {_series_marker(provider)}")
+
+    if state["pk"] is None and state["count"] >= WEBHOOK_REJECTION_THRESHOLD:
+        if cache.add(alerting_key, 1, timeout=_rejection_timeout()):
+            alert = create_operator_alert(
+                type="webhook_failed",
+                severity="critical",
+                message=text(),
+                dedupe_key=_series_marker(provider),
+            )
+            if alert is not None:
+                state["pk"] = alert.pk
+                operational_event(
+                    "webhook.rejection_series",
+                    level=logging.WARNING,
+                    provider=provider,
+                    status_code=status_code,
+                    count=state["count"],
+                    since=state["first"].isoformat(),
+                )
+            else:
+                # Aviso ainda aberto (a série perdeu o cache): adota-o. Sem aviso: a criação falhou.
+                state["pk"] = _open_series_alert(provider)
+                if state["pk"] is None:
+                    cache.delete(alerting_key)
+
+    if state["pk"] is not None and not state["bell"]:
+        try:
+            webhook_rejection_alerts.notify(provider, alert=SimpleNamespace(pk=state["pk"]), since=state["first"])
+            state["bell"] = True
+        except Exception:
+            logger.exception("webhook_rejection.bell_failed", extra={"provider": provider})
+    cache.set(key, state, timeout=_rejection_timeout())
+
+
 #: Nome legível de cada integração externa nos alertas/notificações. Fallback é
 #: o próprio ``provider`` — um slug cru ainda é melhor que aviso nenhum.
 _INTEGRATION_PROVIDER_LABELS = {
@@ -362,6 +513,7 @@ __all__ = [
     "operational_context",
     "operational_event_on_commit",
     "current_operational_context",
+    "observe_webhook_response",
     "record_integration_failure",
     "record_payment_reconciliation_failure",
     "record_webhook_failure",
