@@ -8319,15 +8319,23 @@
         {
           "responsibility": "leitura",
           "symbols": [
+            "MenuboardArt",
             "MenuboardError",
             "MenuboardGroup",
             "MenuboardItem",
             "MenuboardPage",
             "MenuboardProjection",
             "OFF_MESSAGE",
+            "SEAL_ICONS",
+            "SECTION_ICONS",
+            "TEXTURES",
+            "_art",
+            "_board",
             "_display",
             "_nonneg_int",
             "_paginate",
+            "_text",
+            "_texts",
             "build_menuboard",
             "resolve_menuboard"
           ]
