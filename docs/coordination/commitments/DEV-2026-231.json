@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-231",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas do revisor da #4310 (DEV-2026-225): as travas do check-fast do test_constituicao_no_revisor.py e do test_scripts_tests_na_fila.py aceitam EXERCISES amplo e HEAVY inexato",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
