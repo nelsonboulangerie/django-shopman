@@ -7329,6 +7329,28 @@
       ]
     },
     {
+      "path": "shopman/shop/omotenashi/unavailable.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "PHRASE",
+            "REASONS",
+            "UNAVAILABLE_COPY_FIELDS",
+            "says_only_the_phrase"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/omotenashi/usage.py",
       "touchpoints": [
         "outro"
