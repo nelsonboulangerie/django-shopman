@@ -390,12 +390,16 @@ def surface_steps(
             # O passo de instalação do workflow tem `${{ }}` e o espelho o pula: sem
             # isto, o motor que o contrato declara e a máquina não tem (WebKit da
             # Produção, medido 26/11 no F08) reprovava como defeito. Idempotente:
-            # com o motor já instalado, termina em segundos.
+            # com o motor já instalado, termina em segundos. `--with-deps` vem do
+            # contrato (`browserWithDeps`), a mesma opção da fila: sem as bibliotecas do
+            # sistema o WebKit não abre no runner Linux da nuvem (#3900, #3920). No Mac
+            # o instalador a ignora.
             browsers.add(e["dir"])
             engines = e.get("browser_engines") or "chromium"
+            deps = " --with-deps" if e.get("browser_with_deps") else ""
             steps.insert(browser_at, Step(
                 f"{e['dir']} › navegadores do Playwright ({engines})",
-                f"node ../../scripts/install_playwright_browsers.mjs {shlex.quote(engines)}",
+                f"node ../../scripts/install_playwright_browsers.mjs {shlex.quote(engines)}{deps}",
                 cwd=f"surfaces/{e['dir']}", origin="surfaces-gate.yml#quality (Instalar navegadores)",
             ))
         if e.get("visual"):
