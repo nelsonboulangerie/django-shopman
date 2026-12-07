@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-225",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente da issue #4215: declarar EXERCISES (e HEAVY, se ainda pesado, medido) em scripts/tests/test_constituicao_no_revisor.py e scripts/tests/test_scripts_tests_na_fila.py, que ficaram de fora da DEV-2026-210 por T1",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
