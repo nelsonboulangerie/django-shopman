@@ -13,6 +13,16 @@ from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def clear_request_throttle():
+    """O limite de checkouts por minuto conta no cache e vaza para o próximo módulo."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
 def test_o_relogio_do_atendimento_anda_com_o_de_parede(monkeypatch, request):
     wall = [timezone.now()]
     monkeypatch.setattr("django.utils.timezone.now", lambda: wall[0])
