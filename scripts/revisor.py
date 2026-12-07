@@ -450,6 +450,7 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
 # ── Revisor que cai avisa o dono (DEV-2026-168): o canal das vigias, uma issue fixa que fecha sozinha ──
 
 ALERTA = "Revisor parado: {}"  # título da issue, uma por revisor
+SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
 CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
     ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|sem DEEPSEEK_API_KEY"),
@@ -457,20 +458,14 @@ CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
 )
 ACOES = {
     **{(r, "ausente"): "reinstalar ou atualizar o app do revisor (o caminho está no motivo)" for r in REVISORES},
-    **{(r, "fora"): "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha "
-                    "quando o revisor voltar a responder" for r in REVISORES},
+    **{(r, "fora"): "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha quando o revisor voltar a responder" for r in REVISORES},
     ("deepseek", "saldo"): "recarregar o saldo do DeepSeek em https://platform.deepseek.com/top_up",
-    ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em "
-                           "refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
-    ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar; "
-                        "até lá a revisão segue pela reserva",
+    ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
+    ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar; até lá a revisão segue pela reserva",
     ("codex", "chave"): "entrar de novo no Codex: codex login (o CLI do app ChatGPT)",
     ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar; até lá a revisão segue pela reserva",
     ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login",
 }
-
-
-SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
 
 
 def causa_do_motivo(motivo: str) -> str:
@@ -483,8 +478,7 @@ def sem_segredo(texto: str) -> str:
 
 
 def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
-    """`motivo` (caiu): abre a issue do revisor, ou atualiza a aberta se a causa mudou. `None` (respondeu): fecha
-    as abertas. Nunca levanta."""
+    """`motivo` (caiu): abre a issue, ou a atualiza se a causa mudou. `None` (respondeu): fecha as abertas. Nunca levanta."""
     titulo = ALERTA.format(nome)
     try:
         abertas = [i for i in json.loads(gh("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search",
