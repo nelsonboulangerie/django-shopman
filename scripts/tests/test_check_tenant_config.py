@@ -4,6 +4,9 @@ import importlib.util
 import sys
 from pathlib import Path
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = ("scripts/tenant-config-baseline.json",)
+
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("check_tenant_config", ROOT / "scripts/check_tenant_config.py")
 gate = importlib.util.module_from_spec(SPEC)

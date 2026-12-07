@@ -8,6 +8,14 @@ import pytest
 
 from scripts import check_frentes as guard
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    "CLAUDE.md",
+    "docs/coordination/CHEFE.md",
+    "docs/frentes/*.md",
+    "docs/reference/principios-omotenashi-kaizen.md",
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 CHEFE_OK = (
     "# Estado do Chefe\n\n## Fila\n- Vazia.\n\n## Abertas\n- Nenhuma.\n\n"

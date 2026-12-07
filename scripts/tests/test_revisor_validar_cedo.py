@@ -58,6 +58,18 @@ import brief  # noqa: E402
 import revisor  # noqa: E402
 from check_frentes import cabecalho  # noqa: E402
 
+# O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
+EXERCISES = (
+    ".claude/agents/executor.md",
+    ".claude/agents/revisor.md",
+    "docs/constitution.md",
+    "docs/frentes/DEV-2026-185.md",
+    "docs/reference/principios-omotenashi-kaizen.md",
+    "scripts/revisor.json",
+    "scripts/revisor.schema.json",
+)
+HEAVY = "cada rodar do revisor copia a árvore inteira pelo git archive, e este teste chama o rodar muitas vezes (DEV-2026-210)"
+
 RUN_ORIGINAL = subprocess.run
 PR, PEND = 7, "t/pendente_test_x.py"
 FICHA_ID = "DEV-2099-001"
