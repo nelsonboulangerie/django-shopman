@@ -48,9 +48,6 @@ ROTULOS = {
 }
 
 
-# ── Ambiente ─────────────────────────────────────────────────────────────
-
-
 class Relogio:
     def __init__(self, agora: datetime):
         self.agora = agora
@@ -94,35 +91,41 @@ def operacional(caplog):
     logger.setLevel(previous)
 
 
+def _pessoa(nome: str, *, gerente: bool = True, ativo: bool = True):
+    user = get_user_model().objects.create_user(nome, password="x", is_staff=True, is_active=ativo)
+    if gerente:
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="shop", codename="manage_orders"))
+    return user
+
+
 @pytest.fixture
 def gerente():
-    user = get_user_model().objects.create_user("gina", password="x", is_staff=True, is_active=True)
-    user.user_permissions.add(Permission.objects.get(content_type__app_label="shop", codename="manage_orders"))
-    return user
+    return _pessoa("gina")
 
 
 @pytest.fixture
 def gerente2():
-    user = get_user_model().objects.create_user("gil", password="x", is_staff=True, is_active=True)
-    user.user_permissions.add(Permission.objects.get(content_type__app_label="shop", codename="manage_orders"))
-    return user
+    return _pessoa("gil")
+
+
+@pytest.fixture
+def gerente_inativo():
+    return _pessoa("ivo", ativo=False)
 
 
 @pytest.fixture
 def balconista():
-    return get_user_model().objects.create_user("bia", password="x", is_staff=True, is_active=True)
+    return _pessoa("bia", gerente=False)
 
 
 def _efi_recusa(client):
     r = client.post("/api/webhooks/efi/pix/?token=errado", data={"pix": []}, content_type="application/json")
     assert r.status_code == 401
-    return r
 
 
 def _efi_ok(client):
     r = client.post("/api/webhooks/efi/pix/?token=certo", data={"evento": "teste_webhook"}, content_type="application/json")
     assert r.status_code == 200
-    return r
 
 
 def _manychat_recusa(client):
@@ -131,7 +134,6 @@ def _manychat_recusa(client):
         HTTP_X_HUB_SIGNATURE_256="sha256=00",
     )
     assert r.status_code == 401
-    return r
 
 
 def _avisos(provider: str | None = None):
@@ -160,7 +162,25 @@ def _quando(instante: datetime) -> str:
 def _observe(provider: str, status: int) -> None:
     from shopman.shop.services import observability
 
-    observability.observe_webhook_response(provider, status)
+    observe = getattr(observability, "observe_webhook_response", None)
+    assert callable(observe), "contrato: observability.observe_webhook_response(provider, status_code)"
+    observe(provider, status)
+
+
+def _um(qs):
+    """O único registro da consulta: zero ou dois reprovam por asserção, não por exceção do ORM."""
+    achados = list(qs[:2])
+    assert len(achados) == 1, f"esperava um registro, achei {len(achados)}"
+    return achados[0]
+
+
+def _modulo_do_sino():
+    import importlib
+    import importlib.util
+
+    nome = "shopman.shop.services.webhook_rejection_alerts"
+    assert importlib.util.find_spec(nome) is not None, f"contrato: {nome}"
+    return importlib.import_module(nome)
 
 
 def _falha_na_primeira(original):
@@ -180,10 +200,9 @@ def _registros(caplog, event: str):
     return [r for r in caplog.records if getattr(r, "event", None) == event]
 
 
-# ── De ponta a ponta, pelas rotas reais ─────────────────────────────────
-
-
-def test_quinta_recusa_abre_aviso_critico_email_fato_e_sino(client, relogio, operacional, gerente, gerente2, balconista):
+def test_quinta_recusa_abre_aviso_critico_email_fato_e_sino(
+    client, relogio, operacional, gerente, gerente2, gerente_inativo, balconista
+):
     from shopman.orderman.models import Directive
 
     from shopman.shop.directives import NOTIFICATION_SEND
@@ -196,39 +215,42 @@ def test_quinta_recusa_abre_aviso_critico_email_fato_e_sino(client, relogio, ope
 
     _efi_recusa(client)
 
-    aviso = _avisos().get()
+    aviso = _um(_avisos())
     assert aviso.severity == "critical"
     assert aviso.message.startswith(PREFIXO_EFI)
     assert "5 recusas seguidas" in aviso.message
     assert "401" in aviso.message
     assert f"desde {_quando(INICIO)}" in aviso.message
     assert _texto(aviso).endswith(ACAO_CREDENCIAL)
-    assert Directive.objects.filter(topic=NOTIFICATION_SEND, payload__alert_id=aviso.pk).exists()
+    assert Directive.objects.filter(topic=NOTIFICATION_SEND, payload__alert_id=aviso.pk).count() == 1
 
     serie = _registros(operacional, "webhook.rejection_series")
-    assert serie
+    assert len(serie) == 1
     for campo in ("provider", "status_code", "count", "since"):
         assert getattr(serie[-1], campo, None) not in (None, "")
     assert serie[-1].provider == "efi"
 
     for pessoa in (gerente, gerente2):
-        sino = _sinos("efi", pessoa).get()
+        sino = _um(_sinos("efi", pessoa))
         assert sino.category == "system"
         assert sino.severity == "critical"
         assert sino.title == "Pix da Efí: o sistema parou de receber"
         assert sino.message.startswith(f"Desde {_quando(INICIO)}, o sistema recusa o que chega de Pix da Efí.")
         assert ROTULOS["efi"][1] in sino.message
+        assert sino.message.endswith(
+            "Quem cuida do sistema também recebeu este aviso. Ele some sozinho quando voltar a entrar."
+        )
     assert not _sinos("efi", balconista).exists()
+    assert not _sinos("efi", gerente_inativo).exists()
 
     recusas = _registros(operacional, "webhook.rejected")
     assert [r.count for r in recusas] == [1, 2, 3, 4, 5]
 
 
-@override_settings(
-    VAPID_PRIVATE_KEY="private-key-long-enough-for-tests-123456",
-    VAPID_PUBLIC_KEY="public-key-long-enough-for-tests-1234567",
-    VAPID_CLAIMS_EMAIL="ops@example.com",
-)
+VAPID = {"VAPID_PRIVATE_KEY": "k" * 40, "VAPID_PUBLIC_KEY": "p" * 40, "VAPID_CLAIMS_EMAIL": "ops@example.com"}
+
+
+@override_settings(**VAPID)
 def test_o_sino_chega_ao_celular(client, relogio, gerente, django_capture_on_commit_callbacks):
     import json
     from unittest.mock import patch
@@ -239,19 +261,14 @@ def test_o_sino_chega_ao_celular(client, relogio, gerente, django_capture_on_com
     from shopman.shop.models import PushSubscription
 
     PushSubscription.objects.create(
-        user=gerente,
-        endpoint="https://fcm.googleapis.com/fcm/send/celular-da-gerente",
-        p256dh="device-public-key",
-        auth="device-auth",
-        surface_ref="orders",
-        device_label="Celular da gerente",
-        categories=["system"],
+        user=gerente, endpoint="https://fcm.googleapis.com/fcm/send/gerente", p256dh="chave", auth="auth",
+        surface_ref="orders", device_label="Celular da gerente", categories=["system"],
     )
     with django_capture_on_commit_callbacks(execute=True):
         for _ in range(5):
             _efi_recusa(client)
             relogio.anda(minutes=1)
-    sino = _sinos("efi", gerente).get()
+    sino = _um(_sinos("efi", gerente))
     directive = Directive.objects.filter(topic="notification.push").order_by("pk").last()
     assert directive is not None
     with patch("shopman.shop.handlers.notification_push.webpush") as webpush:
@@ -262,12 +279,18 @@ def test_o_sino_chega_ao_celular(client, relogio, gerente, django_capture_on_com
     assert payload["severity"] == "critical"
 
 
-def test_dez_recusas_ainda_um_aviso_e_um_sino(client, relogio, gerente):
+def test_dez_recusas_ainda_um_aviso_e_um_sino(client, relogio, gerente, operacional):
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import NOTIFICATION_SEND
+
     for _ in range(10):
         _efi_recusa(client)
         relogio.anda(minutes=1)
     assert _avisos("efi").count() == 1
     assert _sinos("efi", gerente).count() == 1
+    assert Directive.objects.filter(topic=NOTIFICATION_SEND).count() == 1
+    assert len(_registros(operacional, "webhook.rejection_series")) == 1
 
 
 def test_dois_provedores_de_camadas_diferentes_cada_um_com_o_seu(client, relogio, gerente):
@@ -299,14 +322,14 @@ def test_2xx_fecha_aviso_e_sino_e_a_serie_recomeca(client, relogio, gerente):
     for _ in range(5):
         _efi_recusa(client)
         relogio.anda(minutes=1)
-    aviso = _avisos("efi").get()
+    aviso = _um(_avisos("efi"))
 
     _efi_ok(client)
 
     aviso.refresh_from_db()
     assert aviso.resolved_at is not None
     assert aviso.resolved_by == "sistema: webhook efi voltou a entregar"
-    assert _sinos("efi", gerente).get().lifecycle == "resolved"
+    assert _um(_sinos("efi", gerente)).lifecycle == "resolved"
 
     for _ in range(4):
         _efi_recusa(client)
@@ -326,7 +349,7 @@ def test_5xx_conta_com_a_acao_do_nosso_lado(client, relogio, monkeypatch):
         r = client.post("/api/webhooks/efi/pix/?token=certo", data={"pix": []}, content_type="application/json")
         assert r.status_code == 500
         relogio.anda(minutes=1)
-    aviso = _avisos("efi").get()
+    aviso = _um(_avisos("efi"))
     assert _texto(aviso).endswith("A falha é do nosso lado: veja o log do webhook efi.")
 
 
@@ -367,7 +390,7 @@ def test_webhook_novo_tambem_e_vigiado(client, relogio, gerente):
             assert client.post("/api/webhooks/acme/events/", data="{}", content_type="application/json").status_code == 401
             relogio.anda(minutes=1)
     assert _avisos("acme").count() == 1
-    sino = _sinos("acme", gerente).get()
+    sino = _um(_sinos("acme", gerente))
     assert sino.title == "Acme: o sistema parou de receber"
     assert "Não há o que fazer no balcão." in sino.message
 
@@ -387,16 +410,25 @@ def test_webhook_failed_continua_fora_do_painel_do_gerente():
     assert "webhook_failed" in SYSTEM_TYPES
 
 
-# ── Pela função, com o tempo controlado ─────────────────────────────────
-
-
-def test_403_conta_como_credencial(relogio):
+@pytest.mark.parametrize(
+    "status, acao",
+    [(403, ACAO_CREDENCIAL), *((s, "A falha é do nosso lado: veja o log do webhook efi.") for s in (501, 503, 599))],
+)
+def test_403_e_toda_a_faixa_5xx_contam(relogio, status, acao):
     for _ in range(5):
-        _observe("efi", 403)
+        _observe("efi", status)
         relogio.anda(minutes=1)
-    aviso = _avisos("efi").get()
-    assert "403" in aviso.message
-    assert _texto(aviso).endswith(ACAO_CREDENCIAL)
+    aviso = _um(_avisos("efi"))
+    assert str(status) in aviso.message
+    assert _texto(aviso).endswith(acao)
+
+
+def test_204_tambem_quebra_a_serie(relogio):
+    for _ in range(4):
+        _observe("efi", 401)
+    _observe("efi", 204)
+    _observe("efi", 401)
+    assert not _avisos().exists()
 
 
 def test_outros_status_nao_contam_nem_quebram_a_serie(relogio):
@@ -411,20 +443,13 @@ def test_outros_status_nao_contam_nem_quebram_a_serie(relogio):
     assert _avisos("efi").count() == 1
 
 
-def test_borda_de_60_minutos_exatos_continua(relogio):
+@pytest.mark.parametrize("intervalo, avisos", [(timedelta(minutes=60), 1), (timedelta(minutes=60, seconds=1), 0)])
+def test_borda_de_60_minutos(relogio, intervalo, avisos):
     for _ in range(4):
         _observe("efi", 401)
-    relogio.anda(minutes=60)
+    relogio.agora += intervalo
     _observe("efi", 401)
-    assert _avisos("efi").count() == 1
-
-
-def test_mais_de_60_minutos_recomeca(relogio):
-    for _ in range(4):
-        _observe("efi", 401)
-    relogio.anda(minutes=60, seconds=1)
-    _observe("efi", 401)
-    assert not _avisos().exists()
+    assert _avisos("efi").count() == avisos
 
 
 def test_cache_perdido_recomeca_e_o_aviso_nasce_depois(relogio):
@@ -443,8 +468,8 @@ def test_aviso_aberto_cache_perdido_e_2xx_fecha(relogio, gerente):
         _observe("efi", 401)
     cache.clear()
     _observe("efi", 200)
-    assert _avisos("efi").get().resolved_at is not None
-    assert _sinos("efi", gerente).get().lifecycle == "resolved"
+    assert _um(_avisos("efi")).resolved_at is not None
+    assert _um(_sinos("efi", gerente)).lifecycle == "resolved"
 
 
 def test_recusas_apagadas_pelo_2xx_ficam_como_fato(relogio, operacional):
@@ -487,9 +512,9 @@ def test_troca_de_classe_revisa_a_acao(relogio):
     for _ in range(5):
         _observe("efi", 500)
         relogio.anda(minutes=1)
-    assert _texto(_avisos("efi").get()).endswith("A falha é do nosso lado: veja o log do webhook efi.")
+    assert _texto(_um(_avisos("efi"))).endswith("A falha é do nosso lado: veja o log do webhook efi.")
     _observe("efi", 401)
-    aviso = _avisos("efi").get()
+    aviso = _um(_avisos("efi"))
     assert _texto(aviso).endswith(ACAO_CREDENCIAL)
     assert "Dedupe: efi:recusa_em_serie" in aviso.message
 
@@ -513,16 +538,9 @@ def test_caminho_feliz_sem_serie_nao_escreve(relogio, monkeypatch):
 
     from shopman.shop.services import observability
 
-    escritas = []
+    escritas, chamadas = [], []
     for nome in ("set", "add", "incr", "delete", "touch"):
-        original = getattr(padrao, nome)
-
-        def _espia(*args, _nome=nome, _original=original, **kwargs):
-            escritas.append(_nome)
-            return _original(*args, **kwargs)
-
-        monkeypatch.setattr(padrao, nome, _espia)
-    chamadas = []
+        monkeypatch.setattr(padrao, nome, lambda *a, _nome=nome, **k: escritas.append(_nome))
     monkeypatch.setattr(observability, "record_webhook_success", lambda provider: chamadas.append(provider) or 0)
     _observe("efi", 200)
     _observe("efi", 204)
@@ -535,7 +553,7 @@ def test_rotulo_e_acao_de_cada_provedor(relogio, gerente, provider):
     rotulo, acao = ROTULOS[provider]
     for _ in range(5):
         _observe(provider, 401)
-    sino = _sinos(provider, gerente).get()
+    sino = _um(_sinos(provider, gerente))
     assert sino.title == f"{rotulo[0].upper()}{rotulo[1:]}: o sistema parou de receber"
     assert sino.message.startswith(f"Desde {_quando(INICIO)}, o sistema recusa o que chega de {rotulo}.")
     assert acao in sino.message
@@ -552,7 +570,7 @@ def test_aviso_resolvido_no_admin_fecha_o_sino_na_leitura(relogio, gerente):
         _observe("efi", 401)
     resolve_alerts_matching("webhook_failed", message_contains="Dedupe: efi:recusa_em_serie", actor="gina")
     reconcile_user_notifications(user=gerente)
-    assert _sinos("efi", gerente).get().lifecycle == "resolved"
+    assert _um(_sinos("efi", gerente)).lifecycle == "resolved"
 
     relogio.anda(minutes=1)
     _observe("efi", 401)
@@ -560,29 +578,19 @@ def test_aviso_resolvido_no_admin_fecha_o_sino_na_leitura(relogio, gerente):
     assert _sinos("efi", gerente).filter(lifecycle="unseen").count() == 1
 
 
-def test_sino_que_falha_sai_na_recusa_seguinte(relogio, monkeypatch, gerente, gerente2):
-    from shopman.shop.services import webhook_rejection_alerts
-
+@pytest.mark.parametrize("cache_perdido, recusas", [(False, 1), (True, 5)])
+def test_sino_que_falha_sai_depois_um_por_gerente(relogio, monkeypatch, gerente, gerente2, cache_perdido, recusas):
+    """A recusa seguinte entrega o sino; com o cache perdido, a série nova adota o aviso aberto."""
+    webhook_rejection_alerts = _modulo_do_sino()
     monkeypatch.setattr(webhook_rejection_alerts, "notify", _falha_na_primeira(webhook_rejection_alerts.notify))
     for _ in range(5):
         _observe("efi", 401)
     assert _avisos("efi").count() == 1
     assert not _sinos("efi").exists()
-    _observe("efi", 401)
-    assert _sinos("efi", gerente).count() == 1
-    assert _sinos("efi", gerente2).count() == 1
-
-
-def test_sino_que_falha_e_cache_perdido_adotam_o_aviso_aberto(relogio, monkeypatch, gerente):
-    from shopman.shop.services import webhook_rejection_alerts
-
-    monkeypatch.setattr(webhook_rejection_alerts, "notify", _falha_na_primeira(webhook_rejection_alerts.notify))
-    for _ in range(5):
-        _observe("efi", 401)
-    assert _avisos("efi").count() == 1
-    assert not _sinos("efi").exists()
-    cache.clear()
-    for _ in range(5):
+    if cache_perdido:
+        cache.clear()
+    for _ in range(recusas):
         _observe("efi", 401)
     assert _avisos("efi").count() == 1
     assert _sinos("efi", gerente).count() == 1
+    assert _sinos("efi", gerente2).count() == 1
