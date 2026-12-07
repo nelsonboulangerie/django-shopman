@@ -1,0 +1,13 @@
+# Medido em 2026-12-07 com o gh autenticado, PR #4296 (dois force-push).
+## gh pr view 4296 --json commits,baseRefOid
+{"baseRefOid":"b27b9f308886c664cfb39ea5bec6c14ad7d2c671","commits":["29c2568a467df306bb630ddcbfc3823daac65616","8b533398902902f5eeb6125e162ff1cc93e8afb0","4d898956a2157e13f5ffcfe25c43f77f09ec0390","797e2762198356194d672b9c7c7393b67b793cea","fe564e0eeeddce6adf534992c3d5a0f29e951eda"]}
+## gh api graphql (HEAD_REF_FORCE_PUSHED_EVENT, beforeCommit)
+[{"beforeCommit":{"oid":"99164fa9e8f777ebe635718231dfda7515b6c727"}},{"beforeCommit":{"oid":"232c008cf1af098ee37e99f3082c4bbbba2d16a6"}}]
+## gh api repos/nelsonboulangerie/django-shopman/compare/b27b9f308886c664cfb39ea5bec6c14ad7d2c671...99164fa9e8f777ebe635718231dfda7515b6c727
+{"commits":["b421bdb04638b6b68f1cce194f51524e9711bbf7","99164fa9e8f777ebe635718231dfda7515b6c727"],"status":"diverged"}
+## gh api repos/nelsonboulangerie/django-shopman/commits/99164fa9e8f777ebe635718231dfda7515b6c727/status
+{"sha":"99164fa9e8f777ebe635718231dfda7515b6c727","statuses":0}
+## gh api repos/nelsonboulangerie/django-shopman/compare/b27b9f308886c664cfb39ea5bec6c14ad7d2c671...232c008cf1af098ee37e99f3082c4bbbba2d16a6
+{"commits":["c81ad60b3f4fd2451765d8a83b53d13e7b9fee25","0d9686d53e951d2a30871f8c5584e8e4d8dfae75","74ef1a25641a6a03eaf318819326c284dba27344","232c008cf1af098ee37e99f3082c4bbbba2d16a6"],"status":"diverged"}
+## gh api repos/nelsonboulangerie/django-shopman/commits/232c008cf1af098ee37e99f3082c4bbbba2d16a6/status
+{"sha":"232c008cf1af098ee37e99f3082c4bbbba2d16a6","statuses":0}

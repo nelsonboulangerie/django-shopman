@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-247",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Triagem e execução das issues ficou-de-fora de auditoria de ficha e do esquema: #4358, #4356, #4344, #4331, #4328, #4321, #4319, #4311, #4294, #4292, #4235, #4231, #4127, #4285, #4289, #4293, #4108, #4342",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Triagem no origin/main 73cf2af2d, com comando e saída em cada issue. Fechadas com prova: #4294 (#4298), #4292 (#4227), #4311 (#4296), #4231 (#4259), #4319 (#4326, #3973), #4321 (#4326). Juntadas a issue com dono: #4344 em #4345, #4235 em #4238, #4331 em #4350. Com o dono da frente aberta: #4328 (DEV-2026-230), #4358 (#4354), #4356 (#4353). Esperam o I11 (esquema congelado), medidas vivas: #4285, #4289, #4293. Viva, atrás da T1 do revisor.py: #4108. #4127 espera a #3917. #4342 pelo PR desta linha (docs/plans/README.md)."
+}

@@ -189,6 +189,13 @@ def resolve(type: str, *, order_ref: str, actor: str) -> int:
     return resolve_alerts(type, order_ref=order_ref, actor=actor)
 
 
+def email_home(alert) -> tuple[str, str, str]:
+    """Onde o aviso se resolve, para o e-mail: (nome do lugar, rótulo do passo, endereço ou "")."""
+    from shopman.backstage.projections.alerts import alert_email_home
+
+    return alert_email_home(alert)
+
+
 def oldest_open_created_at(type: str):
     """Quando nasceu o aviso aberto mais velho deste tipo, ou ``None`` sem aviso aberto."""
     from shopman.backstage.models import OperatorAlert
