@@ -201,6 +201,25 @@ def test_chefe_bash_commit_is_the_git_hooks_business_not_the_pretooluse(tmp_path
     assert check(_bash(root, 'git commit -m "x"', "outra"), root) is not None  # sessão sem papel: regra de sempre
 
 
+def test_chefe_commit_from_outside_the_repository_gets_the_chefes_message(tmp_path):
+    root = _repo(tmp_path / "repo")
+    _chefe(root)  # #4009: com o `cwd` fora do repositório, o papel se lê no repositório do commit
+    subprocess.run(["git", "-C", str(root), "add", "shopman/x.py"], check=True)
+    outside = tmp_path / "fora"
+    outside.mkdir()
+    for command in (f'git -C {root} commit -m "x"', f'cd {root} && git commit -m "x"',
+                    f'cd {tmp_path} && git -C repo commit -m "x"',  # o `-C` relativo vale a partir do `cd`
+                    f'cd {tmp_path} && cd repo && git commit -m "x"'):  # todos os `cd`, em ordem
+        message = check(_bash(outside, command), root)
+        assert message and message.startswith(_CHEFE_MSG), command
+        assert "shopman/x.py" in message and "o código é do executor" in message and "decisão de camada" not in message
+    message = check(_bash(outside, f'git -C {root} commit -m "x"', "outra"), root)
+    assert message and message.startswith("Antes de mudar código")  # sessão sem papel: regra de sempre
+    assert check(_bash(root, "git status", "outra"), root) is None  # sem commit, o stage não se lê: passa
+    _decided(root)
+    assert check(_bash(outside, f'git -C {root} commit -m "x"'), root) is None  # a regra não muda: o hook do git julga
+
+
 def test_non_chefe_git_mv_commit_reads_only_the_stage_as_before(tmp_path):
     import subprocess
 
