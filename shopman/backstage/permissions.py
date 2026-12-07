@@ -51,11 +51,6 @@ ORDER_BOARD_PERMISSIONS = ("shop.manage_orders", EXPEDITE_PERMISSION)
 GESTOR_SURFACE_PERMISSIONS = (*ORDER_BOARD_PERMISSIONS, "shop.manage_catalog")
 
 
-def expedites_only(user) -> bool:
-    """Opera só a Saída: expede, mas não gerencia pedidos."""
-    return bool(user) and not can_manage_orders(user) and user.has_perm(EXPEDITE_PERMISSION)
-
-
 def gestor_surface_role(user) -> str | None:
     """Persona efetiva no Gestor sem conceder capabilities de outra persona."""
     if not user:

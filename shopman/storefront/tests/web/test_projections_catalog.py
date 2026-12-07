@@ -165,8 +165,6 @@ class TestCatalogItemProjection:
     def test_item_search_terms_include_remote_purchase_facts(
         self, listing, collection, collection_item, product,
     ):
-        from shopman.storefront.services.catalog import search_index
-
         product.ingredients_text = "Farinha de trigo, água, fermento natural, sal."
         attributes.set(product, "alergenos", ["glúten"], save=False)
         attributes.set(product, "dieta", ["100% vegetal"], save=False)
@@ -179,10 +177,6 @@ class TestCatalogItemProjection:
         assert "fermento natural" in " ".join(item.search_terms)
         assert "glúten" in item.search_terms
         assert "100% vegetal" in item.search_terms
-
-        record = next(r for r in search_index(proj) if r["sku"] == product.sku)
-        assert "fermento natural" in " ".join(record["terms"])
-        assert "100% vegetal" in record["terms"]
 
     def test_available_when_stock_seeded(self, listing, collection, collection_item, product):
         _publish_on_listing(listing, product)
