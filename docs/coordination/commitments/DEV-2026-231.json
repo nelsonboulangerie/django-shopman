@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4334 (execução, tarefa 1) no main, fecha #4310; ficha DEV-2026-231 no #4330, FECHADA no PR de fechamento; #4222 fechada como coberta"
 }
