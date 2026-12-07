@@ -214,12 +214,10 @@ def render_message(event: str, context: dict, fallback_templates: dict[str, str]
     """Corpo da mensagem: Admin (DB) → fallback hardcoded do canal → genérico."""
     ctx = derive_context(context)
     _, body = db_template(event)
-    if body:
-        return _with_fiscal_note(_with_stock_alert_management(event, render_template(body, ctx), ctx), ctx)
-
-    tpl = fallback_templates.get(event)
+    tpl = body or fallback_templates.get(event)
     if tpl:
-        return _with_fiscal_note(_with_stock_alert_management(event, render_template(tpl, ctx), ctx), ctx)
+        rendered = _with_stock_alert_management(event, render_template(tpl, ctx), ctx)
+        return _with_fiscal_note(_with_critical_alert_step(event, rendered, ctx), ctx)
 
     order_ref = ctx.get("order_ref", "")
     return f"Notificação: {event}, pedido {order_ref}" if order_ref else f"Notificação: {event}"
@@ -234,6 +232,16 @@ def _with_stock_alert_management(event: str, rendered: str, context: dict) -> st
         return rendered
     note = str(context.get("management_note") or "").strip()
     return f"{rendered.rstrip()}\n{note}" if note else rendered
+
+
+def _with_critical_alert_step(event: str, rendered: str, context: dict) -> str:
+    """O texto do aviso crítico editado no Admin não pode omitir a ação que o resolve (O2)."""
+    if event != "operator_critical":
+        return rendered
+    step = str(context.get("step") or "").strip()
+    if not step or step in rendered:
+        return rendered
+    return f"{rendered.rstrip()}\nOnde resolver: {context.get('place', '')}.\n{step}"
 
 
 def _with_fiscal_note(rendered: str, context: dict) -> str:
