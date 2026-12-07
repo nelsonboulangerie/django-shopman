@@ -193,30 +193,6 @@ def _refuse_withdrawal_above_drawer(shift, amount_q: int) -> None:
         raise POSError("A gaveta não tem esse valor. Confira o valor digitado.")
 
 
-def register_drawer_opening(*, operator, reason: str = "", terminal_ref: str = ""):
-    """Registra uma abertura de gaveta SEM venda, no próprio balcão (``drawer_open``).
-
-    Os outros momentos que abrem a gaveta já deixam rastro sozinhos: a venda em
-    dinheiro tem a linha ``sale``, a sangria e o suprimento têm a sua. Este não
-    teria nada — é o operador abrindo para conferir, trocar nota, ou por
-    qualquer motivo que só ele sabe. Sem registro, é exatamente o buraco que a
-    chave física deixava. Efeito zero no saldo; o motivo é a substância.
-
-    É o caso ``no_sale``/``local`` do dono único das aberturas
-    (``services/drawer_pulse.open_drawer``), que também atende o tablet pelo relay.
-    """
-    from shopman.backstage.services import drawer_pulse
-
-    entry, _job = drawer_pulse.open_drawer(
-        operator=operator,
-        terminal_ref=terminal_ref,
-        purpose=drawer_pulse.PURPOSE_NO_SALE,
-        reason=reason,
-        via=drawer_pulse.VIA_LOCAL,
-    )
-    return entry
-
-
 def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = ""):
     """A trava caiu numa estação que TINHA medição — registra e avisa o gerente.
 
