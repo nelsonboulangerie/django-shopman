@@ -153,7 +153,8 @@ def _pr(monkeypatch, t: Path, head: str, base: str, corpo: str) -> None:
 def _configurar(monkeypatch, tmp_path: Path, config: dict) -> None:
     arquivo = tmp_path / "revisor.json"
     modelos = {"deepseek": "deepseek-flash", "codex": "codex-de-teste", "opus": "opus-de-teste", **config}
-    arquivo.write_text(json.dumps({"ordem": ["deepseek", "codex", "opus"], "modelos": modelos}), encoding="utf-8")
+    arquivo.write_text(json.dumps({"ordem": ["deepseek", "codex", "opus"], "auditor": ["codex", "deepseek"],
+                                    "modelos": modelos}), encoding="utf-8")
     monkeypatch.setattr(revisor, "CONFIG", arquivo)
 
 
@@ -330,17 +331,25 @@ def _commit_com(tmp_path: Path, arquivos: dict[str, str]) -> str:
     return _git("commit-tree", arvore, "-p", "HEAD", "-m", "PR falso do aceite da DEV-2026-172", env=env)
 
 
-def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, monkeypatch):
+def _aberta(texto: str) -> str:
+    """A ficha com `estado` ABERTA, como o PR de uma tarefa a vê (a 172 já fechou no `main`). Mudar só o valor de
+    `estado` não faz do PR uma auditoria (`revisor.fichas_mudadas`, §3.7)."""
+    return re.sub(r'("estado"\s*:\s*)"[^"]*"', r'\1"ABERTA"', texto, count=1)
+
+
+@pytest.mark.parametrize("muda_o_campo", [False, True], ids=["muda_a_lei", "muda_a_lei_e_o_campo"])
+def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, monkeypatch, muda_o_campo):
     """A ordem traz `brief.constituicao(campo, revisor.ROOT)`: o campo da ficha no `main` (o checkout que roda
-    o revisor e a base do PR) e a lei do `main`, nunca as da cópia do PR. O PR que muda o campo da própria
-    ficha, a Constituição ou os princípios não muda o que o julga."""
+    o revisor e a base do PR) e a lei do `main`, nunca as da cópia do PR. O PR que muda a Constituição ou os
+    princípios não muda o que o julga; o que muda também o campo da própria ficha vira auditoria da ficha
+    (DEV-2026-185, §3.7): quem responde é o auditor, e a ordem não leva lei nenhuma, nem a do PR."""
     texto_main = (revisor.ROOT / FICHA).read_text(encoding="utf-8")
     campo_main = cabecalho(texto_main)["constituicao"]
     esperado = brief.constituicao(campo_main, revisor.ROOT)
     # o PR troca o campo por uma citação cujo cabeçalho a do main não traz
     trocas = {"principios-omotenashi-kaizen.md#k6-o-ciclo-fecha": "### K6.", "constitution.md#7-emendas": "## 7. "}
     campo_pr, cabecalho_pr = next((c, h) for c, h in trocas.items() if h not in esperado)
-    texto_pr = texto_main.replace(
+    texto_pr = _aberta(texto_main).replace(
         f'"constituicao": {json.dumps(campo_main, ensure_ascii=False)}', f'"constituicao": ["{campo_pr}"]', 1)
     assert cabecalho(texto_pr)["constituicao"] == [campo_pr]
     # o PR também muda a lei: as perguntas da §0 (que todo brief traz) e os cabeçalhos dos princípios
@@ -348,16 +357,18 @@ def test_spec_de_ficha_leva_a_constituicao_do_campo_da_ficha_no_main(rodada, mon
     principios_main = (revisor.ROOT / PRINCIPIOS).read_text(encoding="utf-8")
     assert constituicao_main.count("\n1. A pessoa") == 1 and "\n### " in principios_main
     head = _commit_com(rodada, {
-        FICHA: texto_pr,
+        FICHA: texto_pr if muda_o_campo else _aberta(texto_main),
         CONSTITUICAO: constituicao_main.replace("\n1. A pessoa", f"\n1. {LEI_DO_PR} A pessoa"),
         PRINCIPIOS: principios_main.replace("\n### ", f"\n### {LEI_DO_PR} "),
     })
     _pr(monkeypatch, rodada, head, _git("rev-parse", "HEAD"), "Compromisso: DEV-2026-172\nTarefa: 3\n")
     assert _rodar(rodada, None) == 0
     ordem = (rodada / "ordem.md").read_text(encoding="utf-8")
-    pedido = (rodada / "dsh_stdin.txt").read_text(encoding="utf-8")
+    # na auditoria responde o primeiro auditor (o codex falso); fora dela, o primeiro da ordem (o dsh falso)
+    pedido = (rodada / ("codex_stdin.txt" if muda_o_campo else "dsh_stdin.txt")).read_text(encoding="utf-8")
+    assert _veredito_gravado(rodada)["revisor"] == ("codex" if muda_o_campo else "deepseek")
     for texto in (ordem, pedido):
-        assert esperado in texto
+        assert (esperado in texto) is not muda_o_campo
         assert LEI_DO_PR not in texto
         assert not re.search(rf"^{re.escape(cabecalho_pr)}", texto, re.MULTILINE)
     assert _paragrafo_da_regra(ordem)
