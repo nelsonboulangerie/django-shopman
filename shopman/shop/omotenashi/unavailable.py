@@ -1,0 +1,31 @@
+"""Ao cliente, item que não se vende agora diz SEMPRE "não está disponível agora".
+
+Regra do dono (02/12/2026, #3939): o motivo (esgotado, pausado pela casa, fora do
+canal, fora da fornada) nunca chega ao cliente; o operador continua a vê-lo. A
+regra mora aqui, num lugar só: o ``clean()`` da ``OmotenashiCopy`` a aplica ao
+texto editado no Admin (#4217), e a trava
+``shopman/storefront/tests/test_indisponivel_sem_motivo.py`` a aplica aos textos
+do código.
+"""
+
+from __future__ import annotations
+
+import re
+
+#: O motivo que o cliente nunca lê.
+REASONS = re.compile(r"esgot|acab(ou|aram)|pausad|fora de venda|à venda|fora da fornada|sem estoque", re.IGNORECASE)
+#: A frase do dono, no selo ("Não disponível agora") e na frase ("não está(ão) disponível(is) agora").
+PHRASE = re.compile(r"não (está |estão )?disponíve(l|is) agora", re.IGNORECASE)
+
+#: As chaves da cópia que dizem ao cliente que um item não está disponível, e o
+#: campo que a Loja mostra de cada uma (o selo, a folha da sacola, o checkout).
+UNAVAILABLE_COPY_FIELDS = {
+    "AVAILABILITY_UNAVAILABLE": "title",
+    "KINTSUGI_SHORTAGE_GENERIC": "title",
+    "CART_CHECKOUT_BLOCK_UNAVAILABLE": "message",
+}
+
+
+def says_only_the_phrase(text: str) -> bool:
+    """O texto diz a frase do dono e nenhum motivo."""
+    return bool(PHRASE.search(text)) and not REASONS.search(text)
