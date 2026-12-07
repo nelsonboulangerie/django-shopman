@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import re
@@ -189,17 +190,18 @@ def _barragem(texto: str, agora: datetime) -> dict | None:
         duracao = dado["duracao_s"]
     except (ValueError, TypeError, KeyError):
         return None
-    if hora.tzinfo is None or hora > agora or not all(isinstance(t, str) for t in textos) \
-            or isinstance(duracao, bool) or not isinstance(duracao, (int, float)):
-        return None
+    if hora.tzinfo is None or hora > agora or not all(isinstance(t, str) for t in textos) or isinstance(duracao, bool) or not isinstance(duracao, (int, float)) or not math.isfinite(duracao):
+        return None  # o `json` lê NaN e Infinity, que não são número de JSON
+    try:
+        hora = hora.astimezone()  # o fuso local da máquina
+    except OverflowError:
+        pass  # nos limites do calendário, fica no fuso do registro
     worktree, comando, motivo = (" ".join(t.split()) for t in textos)  # uma barragem, uma linha do painel
     return {"hora": hora, "worktree": worktree, "comando": comando, "motivo": motivo, "duracao_s": duracao}
 
 
 def linha_da_trava(pasta: Path, agora: datetime) -> str:
-    """A linha da trava do git (DEV-2026-222): barragens nas últimas 24 h e a última, lidas de ``pasta/*.jsonl``.
-
-    Arquivo que não se lê (``OSError``, ``UnicodeDecodeError``) sobe: quem chama o mede."""
+    """A linha da trava do git (DEV-2026-222), de ``pasta/*.jsonl``; arquivo que não se lê sobe (quem chama mede)."""
     linhas = [ln for arq in sorted(pasta.glob("*.jsonl")) for ln in arq.read_text(encoding="utf-8").splitlines()
               if ln.strip()]
     barragens = [b for ln in linhas if (b := _barragem(ln, agora))]
@@ -208,7 +210,7 @@ def linha_da_trava(pasta: Path, agora: datetime) -> str:
     if not barragens:
         return f"trava do git: nenhuma barragem registrada (nada em {pasta}){sufixo}"
     ultima = max(reversed(barragens), key=lambda b: b["hora"])  # no empate, a gravada por último
-    quando = f"{ultima['hora'].astimezone():%d/%m/%Y às %H:%M}"
+    quando = f"{ultima['hora']:%d/%m/%Y às %H:%M}"
     causa = f"{ultima['comando']}: {ultima['motivo']}"
     recentes = sum(agora - b["hora"] <= timedelta(hours=JANELA_TRAVA_H) for b in barragens)
     if not recentes:

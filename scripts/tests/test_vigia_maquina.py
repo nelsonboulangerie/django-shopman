@@ -196,8 +196,7 @@ def _home_temporario(tmp_path, monkeypatch):
 
 def _barragem(pasta: Path, hora: datetime, **extra) -> None:
     pasta.mkdir(parents=True, exist_ok=True)
-    linha = {"hora": hora.isoformat(timespec="seconds"), "worktree": "/wt/chefe", "comando": "git diff --cached",
-             "motivo": "passou de 10s", "duracao_s": 10.0, **extra}
+    linha = {"hora": hora.isoformat(timespec="seconds"), "worktree": "/wt/chefe", "comando": "git diff --cached", "motivo": "passou de 10s", "duracao_s": 10.0, **extra}
     with (pasta / f"{hora.date().isoformat()}.jsonl").open("a", encoding="utf-8") as out:
         out.write(json.dumps(linha, ensure_ascii=False) + "\n")
 
@@ -259,17 +258,15 @@ def test_trava_sem_barragem_recente_diz_a_ultima(tmp_path):
 def test_trava_conta_linha_ilegivel_sem_quebrar(tmp_path):
     pasta = tmp_path / "trava"
     _barragem(pasta, AGORA - timedelta(minutes=5))
-    valida = {"hora": (AGORA - timedelta(minutes=1)).isoformat(), "worktree": "/wt/x", "comando": "git x",
-              "motivo": "m", "duracao_s": 1.0}
-    trocas = [{"hora": "2026-12-07T09:00:00"}, {"hora": (AGORA + timedelta(minutes=1)).isoformat()}, {"hora": 123},
-              {"duracao_s": "10"}, {"duracao_s": True}, {"worktree": 7}, {"comando": []}, {"motivo": None}]
+    valida = {"hora": (AGORA - timedelta(minutes=1)).isoformat(), "worktree": "/wt/x", "comando": "git x", "motivo": "m", "duracao_s": 1.0}
+    trocas = [{"hora": "2026-12-07T09:00:00"}, {"hora": (AGORA + timedelta(minutes=1)).isoformat()}, {"hora": 123}, {"duracao_s": "10"}, {"duracao_s": True}, {"duracao_s": float("nan")}, {"duracao_s": float("inf")}, {"worktree": 7}, {"comando": []}, {"motivo": None}]
     ilegiveis = ['{"hora": "quebrado', "[1, 2]", json.dumps({"hora": valida["hora"]}),  # quebrado, não objeto, só a hora
                  *(json.dumps({**valida, **troca}) for troca in trocas)]  # sem fuso, no futuro, tipo errado
     with (pasta / f"{AGORA.date().isoformat()}.jsonl").open("a", encoding="utf-8") as out:
         out.write("\n".join(ilegiveis) + "\n\n")  # linha vazia não conta
     assert _linha(pasta) == (
         f"trava do git: 1 barragem nas últimas 24 h; a última em {_quando(AGORA - timedelta(minutes=5))}, em /wt/chefe "
-        f"(git diff --cached: passou de 10s, 10.0 s); o registro está em {pasta}; 11 linhas ilegíveis")
+        f"(git diff --cached: passou de 10s, 10.0 s); o registro está em {pasta}; 13 linhas ilegíveis")
     so_ilegivel = tmp_path / "outra"
     so_ilegivel.mkdir()
     (so_ilegivel / "2026-12-07.jsonl").write_text("[1, 2]\n")
@@ -286,6 +283,8 @@ def test_trava_uma_barragem_e_uma_linha_no_fuso_local(tmp_path, monkeypatch):
         assert _linha(pasta, datetime(2026, 12, 7, 13, 0, tzinfo=UTC)) == (
             "trava do git: 1 barragem nas últimas 24 h; a última em 07/12/2026 às 09:00, em /tmp/a ALERTA: falso "
             f"(git diff --cached: fatal: falhou ALERTA: falso, 0.5 s); o registro está em {pasta}")
+        _barragem(antiga := tmp_path / "antiga", datetime(1, 1, 1, tzinfo=UTC))  # no fuso local, antes do ano 1
+        assert _linha(antiga).startswith("trava do git: nenhuma barragem nas últimas 24 h; a última foi em 01/01/")
     finally:
         monkeypatch.undo()
         time.tzset()
@@ -328,5 +327,4 @@ def test_trava_que_nao_se_le_vira_nao_medido(bytes_, monkeypatch, capsys):
     monkeypatch.setattr(v, "executar", lambda *cmd: (_ for _ in ()).throw(RuntimeError("x")))
     linhas, _ = v.relatorio(Path("."))
     assert [ln for ln in linhas if ln.startswith("trava do git:")][0].startswith("trava do git: não medido (")
-    assert v.main([]) == 0
-    assert "trava do git: não medido (" in capsys.readouterr().out
+    assert v.main([]) == 0 and "trava do git: não medido (" in capsys.readouterr().out
