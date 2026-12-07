@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-248",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Tarefa: issues #4212 (check-fast não roda os guardas que varrem o código inteiro), #4350, #4340 e #4274 (escolha dos testes de scripts em scripts/local_ci.py e conftest). A #4331 (fixture pedida por request.getfixturevalue) também é da escolha dos testes de scripts: ela é sua.",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
