@@ -148,7 +148,7 @@ def constituicao(citacoes: object, root: Path = ROOT) -> str:
 REPRESENTANTES = ("shopman/shop/x.py", "shopman/x/test_x.py", "packages/x/test_x.py")  # um por família de `registros_derivados`
 
 
-TESTE_NOVO = ("shopman/**/tests/**/test_*.py", "packages/**/tests/**/test_*.py")  # onde nasce teste (#4112)
+TESTE_NOVO = ("shopman/**/test_*.py", "packages/**/test_*.py")  # onde o portão test-cost cobra (#4112, #4142)
 
 
 def _fichas(glob: str) -> list[list[str]]:
@@ -187,8 +187,8 @@ def caminho_comum(a: str, b: str) -> str | None:
 
 
 def testes_do_item(item: str) -> list[str]:
-    """Um teste novo que o item deixa criar em cada lugar de `TESTE_NOVO`: um `test_*.py` numa pasta `tests`,
-    onde mora todo teste de `shopman/` e `packages/` (#4112)."""
+    """Um teste novo que o item deixa criar em cada lugar de `TESTE_NOVO`: um `test_*.py` sob `shopman/` ou `packages/`,
+    em qualquer pasta, que é onde o portão test-cost cobra (#4112, #4142)."""
     return [c for lugar in TESTE_NOVO if (c := caminho_comum(item, lugar)) is not None]
 
 
