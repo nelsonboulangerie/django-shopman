@@ -238,8 +238,8 @@ def test_trava_conta_so_as_ultimas_24_h_nos_dois_lados(tmp_path):
     assert _linha(pasta) == (
         f"trava do git: 2 barragens nas últimas 24 h; a última em {_quando(AGORA - timedelta(hours=23, minutes=59))}, "
         f"em /wt/chefe (git diff --cached: passou de 10s, 10.0 s); o registro está em {pasta}")
-    _barragem(pasta, AGORA - timedelta(hours=23, minutes=59), worktree="/wt/empate")  # no empate, a gravada por último
-    assert ", em /wt/empate (" in _linha(pasta)
+    _barragem(pasta, AGORA - timedelta(hours=23, minutes=59), worktree="/wt/empate", duracao_s=10**1000)  # no empate, a gravada por último; inteiro além do float
+    assert f", em /wt/empate (git diff --cached: passou de 10s, {10**1000} s); " in _linha(pasta)
 
 
 def test_trava_sem_barragem_recente_diz_a_ultima(tmp_path):

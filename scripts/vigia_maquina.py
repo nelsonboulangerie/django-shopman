@@ -190,8 +190,8 @@ def _barragem(texto: str, agora: datetime) -> dict | None:
         duracao = dado["duracao_s"]
     except (ValueError, TypeError, KeyError):
         return None
-    if hora.tzinfo is None or hora > agora or not all(isinstance(t, str) for t in textos) or isinstance(duracao, bool) or not isinstance(duracao, (int, float)) or not math.isfinite(duracao):
-        return None  # o `json` lê NaN e Infinity, que não são número de JSON
+    if hora.tzinfo is None or hora > agora or not all(isinstance(t, str) for t in textos) or isinstance(duracao, bool) or not isinstance(duracao, (int, float)) or not -math.inf < duracao < math.inf:
+        return None  # o `json` lê NaN e Infinity, que não são número de JSON; comparar não converte o int ao float
     try:
         hora = hora.astimezone()  # o fuso local da máquina
     except OverflowError:
