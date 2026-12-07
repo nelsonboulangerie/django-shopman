@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-221",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4216 (#4224): a escolha dos testes de scripts/tests pelo check-fast tem de escolher o próprio teste quando ele muda, resolver pacote scripts/pkg/__init__.py e decidir o HEAVY que não é texto; e a parte de escolha da #4214: mudar scripts/tests/conftest.py ou scripts/tests/fixtures/ escolhe os testes que dependem deles, e o __init__.py dos pacotes pais e os imports de dentro de shopman/ entram na escolha. A trava de completude da #4214 fica em issue própria.",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
