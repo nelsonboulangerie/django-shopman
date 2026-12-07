@@ -1907,7 +1907,7 @@ ensaio=1`.
 
 ## `make estado` (vigia da máquina)
 
-Depois do painel, `scripts/vigia_maquina.py` (DEV-2026-175) imprime `== Máquina`: carga, swap, disco e `pytest -n`/preflight local com PID, tempo e worktree; `ALERTA:` acima dos limites do topo do arquivo; `make estado notificar=1` avisa pelo macOS; nunca mata processo e sai sempre 0.
+Depois do painel, `scripts/vigia_maquina.py` (DEV-2026-175) imprime `== Máquina`: carga, swap, disco e `pytest -n`/preflight local com PID, tempo e worktree; a linha `trava do git:` (DEV-2026-222), com as barragens do commit do Chefe por falha do git nas últimas 24 h e a última, lidas de `~/.shopman-trava/<data>.jsonl` (mostra, não alerta); `ALERTA:` acima dos limites do topo do arquivo; `make estado notificar=1` avisa pelo macOS; nunca mata processo e sai sempre 0.
 
 ## Wrappers de diagnóstico
 

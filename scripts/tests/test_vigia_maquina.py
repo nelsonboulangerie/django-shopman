@@ -1,7 +1,12 @@
 """Vigia da máquina: parsers sobre saídas gravadas e cada alerta nos dois lados do limite."""
 from __future__ import annotations
 
+import json
+import time
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
+
+import pytest
 
 from scripts import vigia_maquina as v
 
@@ -177,3 +182,149 @@ def test_deteccao_por_presenca_das_formas_dos_reprovas_anteriores():
 def test_opcao_desconhecida_ainda_sai_zero(capsys):
     assert v.main(["--invalido"]) == 0
     assert "== Máquina" in capsys.readouterr().out
+
+
+# ── A linha da trava do git (DEV-2026-222, #4001) ─────────────────────────
+AGORA = datetime(2026, 12, 7, 9, 30, tzinfo=timezone(timedelta(hours=-3)))
+
+
+@pytest.fixture(autouse=True)
+def _home_temporario(tmp_path, monkeypatch):
+    """Nenhum teste deste arquivo lê o ``~/.shopman-trava`` real: o ``Path.home()`` segue o ``HOME``."""
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+
+
+def _barragem(pasta: Path, hora: datetime, **extra) -> None:
+    pasta.mkdir(parents=True, exist_ok=True)
+    linha = {"hora": hora.isoformat(timespec="seconds"), "worktree": "/wt/chefe", "comando": "git diff --cached", "motivo": "passou de 10s", "duracao_s": 10.0, **extra}
+    with (pasta / f"{hora.date().isoformat()}.jsonl").open("a", encoding="utf-8") as out:
+        out.write(json.dumps(linha, ensure_ascii=False) + "\n")
+
+
+def _quando(hora: datetime) -> str:
+    return f"{hora.astimezone():%d/%m/%Y às %H:%M}"
+
+
+def _linha(pasta: Path, agora: datetime = AGORA) -> str:
+    texto = v.linha_da_trava(pasta, agora)
+    assert "—" not in texto and "–" not in texto and "\n" not in texto, texto
+    return texto
+
+
+def test_trava_sem_registro_diz_que_nao_ha_barragem(tmp_path):
+    pasta = tmp_path / "trava"
+    nada = f"trava do git: nenhuma barragem registrada (nada em {pasta})"
+    assert _linha(pasta) == nada
+    pasta.mkdir()
+    (pasta / "nota.txt").write_text("não é registro\n")
+    assert _linha(pasta) == nada
+    (pasta / "2026-12-07.jsonl").write_text("")
+    assert _linha(pasta) == nada
+
+
+def test_trava_conta_so_as_ultimas_24_h_nos_dois_lados(tmp_path):
+    pasta = tmp_path / "trava"
+    uma_hora = AGORA - timedelta(hours=1)
+    _barragem(pasta, uma_hora, worktree="/wt/ultima", motivo="saiu 128: fatal: índice ilegível",
+              comando="git merge-tree --write-tree HEAD MERGE_HEAD", duracao_s=0.25)
+    _barragem(pasta, AGORA - timedelta(hours=23, minutes=59))  # dia 06, outro arquivo
+    _barragem(pasta, AGORA - timedelta(hours=24))  # exatamente 24 h: conta
+    _barragem(pasta, AGORA - timedelta(hours=24, minutes=1))  # não conta
+    assert _linha(pasta) == (
+        f"trava do git: 3 barragens nas últimas 24 h; a última em {_quando(uma_hora)}, em /wt/ultima "
+        "(git merge-tree --write-tree HEAD MERGE_HEAD: saiu 128: fatal: índice ilegível, 0.25 s); "
+        f"o registro está em {pasta}")
+    (pasta / f"{AGORA.date().isoformat()}.jsonl").unlink()
+    assert _linha(pasta) == (
+        f"trava do git: 2 barragens nas últimas 24 h; a última em {_quando(AGORA - timedelta(hours=23, minutes=59))}, "
+        f"em /wt/chefe (git diff --cached: passou de 10s, 10.0 s); o registro está em {pasta}")
+    _barragem(pasta, AGORA - timedelta(hours=23, minutes=59), worktree="/wt/empate", duracao_s=10**1000)  # no empate, a gravada por último; inteiro além do float
+    assert f", em /wt/empate (git diff --cached: passou de 10s, {10**1000} s); " in _linha(pasta)
+
+
+def test_trava_sem_barragem_recente_diz_a_ultima(tmp_path):
+    pasta = tmp_path / "trava"
+    antiga = AGORA - timedelta(days=3)
+    _barragem(pasta, antiga)
+    _barragem(pasta, AGORA - timedelta(days=5), comando="git rev-parse")
+    esperado = (f"trava do git: nenhuma barragem nas últimas 24 h; a última foi em {_quando(antiga)} "
+                "(git diff --cached: passou de 10s)")
+    assert _linha(pasta) == esperado
+    with (pasta / f"{antiga.date().isoformat()}.jsonl").open("a", encoding="utf-8") as out:
+        out.write('{"hora": "quebrado\n')
+    assert _linha(pasta) == f"{esperado}; 1 linha ilegível"
+
+
+def test_trava_conta_linha_ilegivel_sem_quebrar(tmp_path):
+    pasta = tmp_path / "trava"
+    _barragem(pasta, AGORA - timedelta(minutes=5))
+    valida = {"hora": (AGORA - timedelta(minutes=1)).isoformat(), "worktree": "/wt/x", "comando": "git x", "motivo": "m", "duracao_s": 1.0}
+    trocas = [{"hora": "2026-12-07T09:00:00"}, {"hora": (AGORA + timedelta(minutes=1)).isoformat()}, {"hora": 123}, {"duracao_s": "10"}, {"duracao_s": True}, {"duracao_s": float("nan")}, {"duracao_s": float("inf")}, {"worktree": 7}, {"comando": []}, {"motivo": None}]
+    ilegiveis = ['{"hora": "quebrado', "[1, 2]", json.dumps({"hora": valida["hora"]}),  # quebrado, não objeto, só a hora
+                 *(json.dumps({**valida, **troca}) for troca in trocas)]  # sem fuso, no futuro, tipo errado
+    with (pasta / f"{AGORA.date().isoformat()}.jsonl").open("a", encoding="utf-8") as out:
+        out.write("\n".join(ilegiveis) + "\n\n")  # linha vazia não conta
+    assert _linha(pasta) == (
+        f"trava do git: 1 barragem nas últimas 24 h; a última em {_quando(AGORA - timedelta(minutes=5))}, em /wt/chefe "
+        f"(git diff --cached: passou de 10s, 10.0 s); o registro está em {pasta}; 13 linhas ilegíveis")
+    so_ilegivel = tmp_path / "outra"
+    so_ilegivel.mkdir()
+    (so_ilegivel / "2026-12-07.jsonl").write_text("[1, 2]\n")
+    assert _linha(so_ilegivel) == f"trava do git: nenhuma barragem registrada (nada em {so_ilegivel}); 1 linha ilegível"
+
+
+def test_trava_uma_barragem_e_uma_linha_no_fuso_local(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/Sao_Paulo")
+    time.tzset()
+    try:
+        pasta = tmp_path / "trava"
+        _barragem(pasta, datetime(2026, 12, 7, 12, 0, tzinfo=UTC), worktree="/tmp/a\nALERTA: falso",
+                  comando="git\tdiff  --cached", motivo="fatal: falhou\nALERTA: falso", duracao_s=0.5)
+        assert _linha(pasta, datetime(2026, 12, 7, 13, 0, tzinfo=UTC)) == (
+            "trava do git: 1 barragem nas últimas 24 h; a última em 07/12/2026 às 09:00, em /tmp/a ALERTA: falso "
+            f"(git diff --cached: fatal: falhou ALERTA: falso, 0.5 s); o registro está em {pasta}")
+        _barragem(antiga := tmp_path / "antiga", datetime(1, 1, 1, tzinfo=UTC))  # no fuso local, antes do ano 1
+        assert _linha(antiga).startswith("trava do git: nenhuma barragem nas últimas 24 h; a última foi em 01/01/")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_trava_le_o_que_a_trava_grava(tmp_path, monkeypatch, capsys):
+    from scripts import layer_decision_guard as guard
+
+    monkeypatch.chdir(tmp_path)
+    guard._record(guard.GitUnavailable("git diff --cached --name-only --no-renames", "passou de 10s", 10.0))
+    (registro,) = (pasta := Path.home() / ".shopman-trava").glob("*.jsonl")
+    gravado = json.loads(registro.read_text(encoding="utf-8"))
+    assert Path(gravado["worktree"]).resolve() == tmp_path.resolve()
+    monkeypatch.setattr(v, "executar", lambda *cmd: (_ for _ in ()).throw(RuntimeError("sem comando")))
+    assert v.main([]) == 0
+    (linha,) = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("trava do git:")]
+    assert linha == (
+        f"trava do git: 1 barragem nas últimas 24 h; a última em {_quando(datetime.fromisoformat(gravado['hora']))}, "
+        f"em {gravado['worktree']} (git diff --cached --name-only --no-renames: passou de 10s, 10.0 s); "
+        f"o registro está em {pasta}")
+
+
+def test_trava_recente_nao_vira_alerta(monkeypatch):
+    _barragem(Path.home() / ".shopman-trava", datetime.now().astimezone() - timedelta(minutes=1))
+    monkeypatch.setattr(v.os, "getloadavg", lambda: (0.1, 0.1, 0.1))
+    monkeypatch.setattr(v, "executar", lambda *cmd: (_ for _ in ()).throw(RuntimeError("x")))
+    linhas, alertas_ = v.relatorio(Path("."))
+    assert alertas_ == []
+    (trava,) = [i for i, ln in enumerate(linhas) if ln.startswith("trava do git: 1 barragem nas últimas 24 h; ")]
+    assert trava < linhas.index("sem alerta: a máquina está folgada")
+
+
+@pytest.mark.parametrize("bytes_", [None, b'{"hora": "\xff\xfe"}\n'])  # um diretório (IsADirectoryError), não UTF-8
+def test_trava_que_nao_se_le_vira_nao_medido(bytes_, monkeypatch, capsys):
+    registro = Path.home() / ".shopman-trava" / "2026-12-07.jsonl"
+    registro.mkdir(parents=True)
+    if bytes_:
+        registro.rmdir()
+        registro.write_bytes(bytes_)
+    monkeypatch.setattr(v, "executar", lambda *cmd: (_ for _ in ()).throw(RuntimeError("x")))
+    linhas, _ = v.relatorio(Path("."))
+    assert [ln for ln in linhas if ln.startswith("trava do git:")][0].startswith("trava do git: não medido (")
+    assert v.main([]) == 0 and "trava do git: não medido (" in capsys.readouterr().out
