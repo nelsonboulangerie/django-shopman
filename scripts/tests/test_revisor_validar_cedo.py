@@ -89,7 +89,8 @@ PYTEST_PASSA = "# scripts/revisor.py\n\n\ndef test_passa_so_no_pytest():\n    as
 PYTEST_COLETA = "# scripts/revisor.py\nimport modulo_que_nao_existe_185\n\n\ndef test_x():\n    assert True\n"
 PYTEST_SO_MODULO = "from scripts import check_frentes\n\n\ndef test_reproduz():\n    assert check_frentes.TETO_CHEFE == 81\n"
 PYTEST_SEM_CAMINHO = "def test_sem_caminho():\n    assert False\n"
-SANDBOX_REAL = pytest.mark.usefixtures("sandbox_real")  # nada roda `git` no import: a cópia do revisor não tem `.git`
+# Nada roda `git` no import: a cópia do revisor não tem `.git`. A medição de verdade grava na cópia inteira: cópia nova (#4208).
+SANDBOX_REAL = pytest.mark.usefixtures("sandbox_real", "copia_nova")
 
 
 @pytest.fixture
@@ -207,7 +208,7 @@ class Modelo:
 
 
 @pytest.fixture
-def cena(tmp_path: Path, monkeypatch):
+def cena(tmp_path: Path, monkeypatch, na_copia_guardada):
     falso = tmp_path / "bin"
     falso.mkdir()
     (falso / "gh").write_text("#!/bin/sh\necho 'gh real chamado no teste' >&2\nexit 97\n")
@@ -243,6 +244,21 @@ def registro(tmp: Path) -> dict:
     arquivos = [p for p in (tmp / "saida").glob("*.json") if not p.name.endswith(".meta.json") and "interino" not in p.name]
     assert len(arquivos) == 1, arquivos
     return json.loads(arquivos[0].read_text(encoding="utf-8"))
+
+
+# ── #4208: a cena monta a cópia do HEAD uma vez por módulo; a medição de verdade pede cópia nova ──
+
+
+def test_a_cena_monta_a_copia_do_head_uma_vez_por_modulo(cena):
+    montar, spec, _ = cena
+    montar()
+    assert rodar(spec) == 0
+    assert rodar(spec) == 0
+    assert revisor.na_copia.montagens.count(cabeca()) == 1
+
+
+def test_a_medicao_de_verdade_pede_copia_nova():
+    assert SANDBOX_REAL.args == ("sandbox_real", "copia_nova")
 
 
 # ── Resposta do modelo: `classe` e `teste` obrigatórios; `medido` é da máquina ──

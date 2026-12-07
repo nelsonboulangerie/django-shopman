@@ -271,6 +271,7 @@ def test_sem_chave_diz_onde_procurou_sem_valor(cenario):
     assert not (base / "dsh.chave").exists()
 
 
+@pytest.mark.usefixtures("na_copia_guardada")
 def test_sem_chave_o_rodar_cai_para_a_reserva_e_diz(cenario, monkeypatch, capsys):
     base, _ = cenario
     sem_git()
@@ -332,7 +333,7 @@ def test_comentario_e_aspas_na_linha_da_chave_nao_entram_no_valor(cenario):
 
 
 @pytest.fixture
-def rodada(tmp_path, monkeypatch):
+def rodada(tmp_path, monkeypatch, na_copia_guardada):
     sem_git()
     head = _git(revisor.ROOT, "rev-parse", "HEAD")
     arvore = _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
@@ -357,6 +358,7 @@ def _args(spec, **extra):
     return type("A", (), {"pr": 7, "revisor": "opus", "spec": spec, "sem_publicar": False, **extra})
 
 
+@pytest.mark.usefixtures("copia_nova")
 def test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir(rodada):
     base, spec, vistas, arvore = rodada
     assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
@@ -396,6 +398,7 @@ def test_opus_leva_o_custo_do_proprio_cli(cenario):
     assert medidas["custo"] == 0.42
 
 
+@pytest.mark.usefixtures("copia_nova")
 def test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele(rodada, monkeypatch):
     base, spec, vistas, _ = rodada
     dentro = base / "checkout" / ".revisor" / "tmp"
@@ -406,6 +409,36 @@ def test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele(rodada, m
     assert revisor.cmd_rodar(_args(spec, cego=True, saida=base / "s")) == 0
     copia = vistas[0]["copia"]
     assert not str(copia).startswith(str(dentro)) and vistas[0]["log_falhou"]
+
+
+# ── #4208: a cópia do HEAD se monta uma vez por módulo; quem observa a cópia pede a de verdade ──
+
+
+def test_o_rodar_monta_a_copia_do_head_uma_vez_por_modulo(rodada):
+    _, spec, _, _ = rodada
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
+    assert revisor.na_copia.montagens.count(_git(revisor.ROOT, "rev-parse", "HEAD")) == 1
+
+
+@pytest.mark.usefixtures("copia_nova")
+def test_com_copia_nova_o_rodar_monta_e_apaga_a_propria(rodada):
+    _, spec, vistas, _ = rodada
+    assert not hasattr(revisor.na_copia, "montagens")
+    assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 0
+    assert not vistas[0]["copia"].exists()
+
+
+def test_as_marcas_da_copia_estao_nos_testes_certos():
+    def pedidas(teste) -> set[str]:
+        return {a for m in getattr(teste, "pytestmark", []) if m.name == "usefixtures" for a in m.args}
+
+    for teste in (test_cego_a_copia_nao_tem_git_nem_historico_e_a_saida_vai_para_o_dir,
+                  test_cego_com_tmpdir_dentro_de_um_checkout_a_copia_nasce_fora_dele):
+        assert "copia_nova" in pedidas(teste), teste.__name__
+    for teste in (test_sem_chave_o_rodar_cai_para_a_reserva_e_diz, test_publicacao_unica_olha_so_a_arvore_exata_do_head,
+                  test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar):
+        assert "na_copia_guardada" in pedidas(teste), teste.__name__
 
 
 def test_cego_indisponivel_nao_cai_para_a_reserva_e_so_grava_o_meta(rodada, monkeypatch):
@@ -995,6 +1028,7 @@ def test_resposta_com_teste_e_sem_classe_e_recusada_e_com_o_par_vale(rodada, mon
         assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == codigo
 
 
+@pytest.mark.usefixtures("na_copia_guardada")
 def test_publicacao_unica_olha_so_a_arvore_exata_do_head(tmp_path, monkeypatch):
     sem_git()
     head, arvore = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}")
@@ -1033,6 +1067,7 @@ def test_o_pendente_que_muda_de_resultado_sob_o_ambiente_da_ci_e_achado_importan
     assert achados and achados[0]["gravidade"] == "importante" and "CI" in achados[0]["cenario"]
 
 
+@pytest.mark.usefixtures("na_copia_guardada")
 def test_achado_da_maquina_publica_REPROVA_inteiro_pelo_rodar(tmp_path, monkeypatch):  # achado do revisor 4107: sem `teste`
     sem_git()
     head, arvore, posts = _git(revisor.ROOT, "rev-parse", "HEAD"), _git(revisor.ROOT, "rev-parse", "HEAD^{tree}"), []

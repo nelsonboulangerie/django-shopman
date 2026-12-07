@@ -91,3 +91,20 @@ def copia_guardada():
     yield na_copia
     for copia in guardadas.values():
         shutil.rmtree(copia.parent, ignore_errors=True)
+
+
+@pytest.fixture
+def copia_nova():
+    """Marca do teste que pede o `revisor.na_copia` de verdade (#4208): o que observa a cópia (some ao fim, nasce fora
+    do checkout) ou mede nela (a medição grava na cópia inteira). A `na_copia_guardada` não troca nada nele."""
+
+
+@pytest.fixture
+def na_copia_guardada(request, monkeypatch):
+    """Troca o `revisor.na_copia` pela `copia_guardada` no teste, salvo no que pede `copia_nova` (#4208): cada
+    `rodar` dos testes do revisor extraía a árvore inteira de novo, quase todo o tempo da linha na fila."""
+    if "copia_nova" not in request.fixturenames:
+        guardada = request.getfixturevalue("copia_guardada")
+        import revisor
+
+        monkeypatch.setattr(revisor, "na_copia", guardada)
