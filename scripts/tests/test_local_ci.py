@@ -479,7 +479,6 @@ def _parecidas(t):
 
 def test_issue_aberta_e_so_a_de_titulo_exato():
     from issue_aberta import issue_aberta
-
     t = browser.ISSUE_TITLE
     gh = _FakeGh(issues=[*({**p, "body": "x"} for p in PARECIDAS), {"number": 77, "title": t, "body": "b"}])
     assert issue_aberta(gh, t)["number"] == 77
@@ -505,8 +504,7 @@ def _workflow(nome):
 
 def _rodar_passo(tmp_path, gh_falso, passo, t, exata, env):
     """Roda o `run` do passo como o Actions, com as parecidas na frente (e a exata depois, se pedida)."""
-    pasta = tmp_path / "vigia"
-    if not pasta.exists():
+    if not (pasta := tmp_path / "vigia").exists():
         pasta.mkdir()
         (pasta / "scripts").symlink_to(SCRIPTS)
         for arquivo in ("report.md", "cost.txt", "nonrequired.md"):
@@ -527,8 +525,10 @@ def test_vigia_do_tempo_da_ci_so_toca_a_issue_de_titulo_exato(tmp_path, gh_falso
     passo, t = next(s for s in job["steps"] if s.get("name") == "Abrir, comentar ou fechar a issue"), job["env"]["TITLE"]
     viva, morta = {"TITLE": t, "OVER": "true", "DRIFT": "false"}, {"TITLE": t, "OVER": "false", "DRIFT": "false"}
     assert _cria(_rodar_passo(tmp_path, gh_falso, passo, t, False, viva)) == [("issue", "create", "--title", t, "--body-file", "body.md")]
-    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, viva)
-    assert not _cria(chamadas) and ("issue", "comment", "77", "--body-file", "body.md") in chamadas
+    for causa in (viva, {"TITLE": t, "OVER": "false", "DRIFT": "true"}):  # shards desequilibrados também é causa viva
+        chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, causa)
+        assert not _cria(chamadas) and ("issue", "comment", "77", "--body-file", "body.md") in chamadas
+    assert "make shard-weights" in (tmp_path / "vigia" / "body.md").read_text(encoding="utf-8")  # o aviso traz o conserto
     chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, morta)
     assert ("issue", "close", "77") in chamadas and any(c[:3] == ("issue", "comment", "77") for c in chamadas)
 
@@ -546,10 +546,11 @@ def test_vigia_dos_jobs_nao_obrigatorios_so_toca_a_issue_de_titulo_exato(tmp_pat
 
 
 def test_vigia_dos_retratos_so_toca_a_issue_de_titulo_exato(tmp_path, gh_falso):
-    passo, t = _workflow("surfaces-visual-pinned.yml")["jobs"]["report"]["steps"][-1], "Retratos presos ao macOS reprovaram no main"
-    cria = _cria(_rodar_passo(tmp_path, gh_falso, passo, t, False, {}))
+    passos, t = _workflow("surfaces-visual-pinned.yml")["jobs"]["report"]["steps"], "Retratos presos ao macOS reprovaram no main"
+    assert passos[0]["with"]["sparse-checkout"] == "scripts/issue_aberta.py"  # sem checkout, o runner não acha o helper
+    cria = _cria(_rodar_passo(tmp_path, gh_falso, passos[-1], t, False, {}))
     assert len(cria) == 1 and cria[0][2:4] == ("--title", t) and "docs/reference/operator-visual-baselines.md" in cria[0][5]
-    chamadas = _rodar_passo(tmp_path, gh_falso, passo, t, True, {})
+    chamadas = _rodar_passo(tmp_path, gh_falso, passos[-1], t, True, {})
     assert not _cria(chamadas) and any(c[:3] == ("issue", "comment", "77") for c in chamadas)
 
 
