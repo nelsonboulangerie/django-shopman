@@ -27,10 +27,13 @@ LINHA_DE_PYTEST = re.compile(LINHA_DE_PYTHON.pattern + r"+-m\s+pytest\s")
 NAO_BARRA = ("if", "needs", "continue-on-error", "shell", "defaults")
 
 
-def _obrigatorio(job_id: str, bloco: list[str], contextos: set[str]) -> bool:
-    """O job publica um check obrigatório: um nome que o leitor do check_canonical_docs monta está nos `contexts`."""
+def _obrigatorio(job_id: str, blocos: dict[str, list[str]], contextos: set[str]) -> bool:
+    """O job publica um check obrigatório: um nome que o leitor do check_canonical_docs monta está nos `contexts`.
+    Id que o leitor não acha (ele guarda as aspas, o YAML não) não tem nome montado: na dúvida, órfão."""
+    if job_id not in blocos:
+        return False
     try:
-        return bool(leitor._job_check_names(job_id, bloco) & contextos)
+        return bool(leitor._job_check_names(job_id, blocos[job_id]) & contextos)
     except ValueError:  # nome que o leitor não sabe montar: na dúvida, órfão
         return False
 
@@ -51,7 +54,7 @@ def _testes_na_fila(root: Path) -> set[str]:
             continue
         blocos = leitor._job_blocks(texto.splitlines())
         for job_id, job in (wf.get("jobs") or {}).items():
-            if any(k in job for k in NAO_BARRA) or not _obrigatorio(job_id, blocos.get(job_id, []), contextos):
+            if any(k in job for k in NAO_BARRA) or not _obrigatorio(job_id, blocos, contextos):
                 continue
             for passo in job.get("steps") or []:
                 linhas = [linha for linha in str(passo.get("run", "")).splitlines() if linha.strip()]
@@ -141,4 +144,15 @@ def test_trava_conta_so_o_job_obrigatorio_que_a_falha_reprova(tmp_path, caso):
     _repo(tmp_path, ["coberto", "caso"], {"fila.yml": yaml.safe_dump(fila_yml), "caso.yml": yaml.safe_dump(caso_yml)},
           {"contexts": ["Preparo", "Obrigatorio", "Tambem obrigatorio"], "covered_by": {"Shard *": "Obrigatorio"},
            "advisory": {"Consultivo": "não barra o merge, só avisa"}})
+    assert _orfaos(tmp_path) == ["scripts/tests/test_caso.py"]
+
+
+def test_id_de_job_entre_aspas_nao_vira_o_nome_do_check(tmp_path):
+    """O leitor da base guarda as aspas do id; sem o bloco do job, o nome de check não se monta: órfão."""
+    consultivo = 'on:\n  merge_group:\njobs:\n  "Obrigatorio":\n    name: Consultivo\n    steps:\n      - run: {}\n'
+    _repo(tmp_path, ["coberto", "caso"], {
+        "fila.yml": yaml.safe_dump({"on": ["merge_group"], "jobs": {"a": {"name": "Obrigatorio", "steps": [
+            {"run": pytest_de("test_coberto.py")}]}}}),
+        "consultivo.yml": consultivo.format(pytest_de("test_caso.py"))},
+        {"contexts": ["Obrigatorio"], "advisory": {"Consultivo": "não barra o merge, só avisa"}})
     assert _orfaos(tmp_path) == ["scripts/tests/test_caso.py"]
