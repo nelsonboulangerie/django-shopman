@@ -1135,7 +1135,7 @@ def _aviso(monkeypatch, motivos: dict[str, str], abertas: list[dict] = (), *, do
         chamadas.append(args)
         tipo = " ".join(args[:2])
         if {tipo, " ".join(args[:3])} & falha or (tipo == "issue create" and "--assignee" in args and "assignee" in falha):
-            raise subprocess.CalledProcessError(1, ["gh", *args])
+            raise OSError("fora") if tipo == "variable get" else subprocess.CalledProcessError(1, ["gh", *args])
         return {"pr view": json.dumps({"headRefOid": head, "baseRefOid": head, "title": "t", "body": ""}), "variable get": dono,
                 "issue list": json.dumps([*abertas, {"number": 1, "title": TITULO + " (outro)", "body": ""}])}.get(tipo, "")
     monkeypatch.setattr(revisor, "gh", gh)
@@ -1183,13 +1183,17 @@ def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodad
     abertas.append({"number": 50, "title": TITULO, "body": _valor(criadas[0], "--body")})
     assert rodar() == []  # mesma causa com a issue aberta: nada
     motivos["deepseek"] = "deepseek saiu com 1: 401 Unauthorized"  # o saldo voltou e a chave venceu
-    falha.add("issue comment 50")
-    assert [c[:3] for c in rodar()] == [("issue", "comment", "50")]  # o comentário falhou: o corpo não muda, e a próxima tenta de novo
+    falha.add("issue comment 50")  # o GitHub recusa só o comentário: a edição sai, marcada pendente, e a próxima comenta
+    mudou = rodar()
+    assert [c[:3] for c in mudou] == [("issue", "edit", "50"), ("issue", "comment", "50")]
+    abertas[0]["body"] = _valor(mudou[0], "--body")
+    assert "Causa: chave" in abertas[0]["body"] and revisor.PENDENTE in abertas[0]["body"]
     falha.clear()
     mudou = rodar()
-    assert [c[:3] for c in mudou] == [("issue", "comment", "50"), ("issue", "edit", "50")]
-    assert {"Causa: chave", f"Ação: {revisor.ACOES[('deepseek', 'chave')]}"} <= set(_valor(mudou[1], "--body").splitlines())
+    assert [c[:3] for c in mudou] == [("issue", "edit", "50"), ("issue", "comment", "50"), ("issue", "edit", "50")]
+    assert {"Causa: chave", f"Ação: {revisor.ACOES[('deepseek', 'chave')]}"} <= set(linhas := _valor(mudou[2], "--body").splitlines()) and revisor.PENDENTE not in linhas
     motivos.clear()
+    falha.add("issue comment 50")  # o comentário da volta falha e o fechamento sai assim mesmo
     voltou = rodar()
     assert [c[:3] for c in voltou] == [("issue", "comment", "50"), ("issue", "close", "50")]
     assert "voltou a responder" in _valor(voltou[0], "--body")
@@ -1215,8 +1219,7 @@ def test_a_tabela_de_acoes_e_a_da_ficha():
         ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login"}
 
 def test_o_motivo_vai_a_issue_sem_segredo(rodada, monkeypatch):
-    segredos = ("sk-ant-oat01-" + "a1B2c3" * 5, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJh", "Bearer abc.def",
-                "Q9w8E7r6T5y4U3i2O1p0" * 2)
+    segredos = ("sk-ant-oat01-" + "a1B2c3" * 5, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJh", "Bearer abc.def", "Q9w8E7r6T5y4U3i2O1p0" * 2)
     chamadas = _aviso(monkeypatch, {"deepseek": QUOTA + "\n" + " ".join(segredos)})
     assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 0
     corpo = _valor(_da_issue(chamadas, "create")[0], "--body")
@@ -1243,8 +1246,7 @@ def test_as_cegas_o_revisor_que_cai_tambem_avisa(rodada, monkeypatch):
     assert [_valor(c, "--title") for c in _da_issue(chamadas, "create")] == [TITULO]
 
 def test_todo_revisor_da_cadeia_que_cai_avisa_com_a_propria_acao(rodada, monkeypatch):  # lacuna da auditoria, rodada 3
-    chamadas = _aviso(monkeypatch, {"deepseek": QUOTA, "codex": "codex saiu com 1: 401 Unauthorized",
-                                    "opus": "opus: Invalid API key · Please run /login"})
+    chamadas = _aviso(monkeypatch, {"deepseek": QUOTA, "codex": "codex saiu com 1: 401 Unauthorized", "opus": "opus: Invalid API key · Please run /login"})
     assert revisor.cmd_rodar(_args(rodada[1], revisor=None, sem_publicar=True)) == 3  # todos fora: revisão interina
     criadas = {_valor(c, "--title"): _valor(c, "--body").splitlines() for c in _da_issue(chamadas, "create")}
     assert list(criadas) == [f"Revisor parado: {n}" for n in ("deepseek", "codex", "opus")]

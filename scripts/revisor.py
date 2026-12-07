@@ -450,6 +450,7 @@ def revisar(revisor: str, copia: Path, ordem: str, pr: int, arvore: str, medidas
 # ── Revisor que cai avisa o dono (DEV-2026-168): o canal das vigias, uma issue fixa que fecha sozinha ──
 
 ALERTA = "Revisor parado: {}"  # título da issue, uma por revisor
+PENDENTE = "Comentário da causa nova: pendente"  # some do corpo quando o comentário que notifica o dono sai
 SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
 CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
@@ -480,40 +481,38 @@ def sem_segredo(texto: str) -> str:
 def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     """`motivo` (caiu): abre a issue, ou a atualiza se a causa mudou. `None` (respondeu): fecha as abertas. Nunca levanta."""
     titulo = ALERTA.format(nome)
-    def tentar(fazer, *args) -> None:
+    def tentar(*args: str) -> str | None:  # cada chamada ao GitHub vale por si: a que falha não impede as outras
         try:
-            fazer(*args)
-        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as exc:
+            return gh(*args)
+        except (subprocess.CalledProcessError, OSError) as exc:
             print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
-    def na_issue(n: str, *passos: tuple[str, ...]) -> None:
-        for verbo, *resto in passos:
-            gh("issue", verbo, n, "-R", REPO_SLUG, *resto)
-    def avisar() -> None:
-        abertas = [i for i in json.loads(gh("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search",
-                                            f'"{titulo}" in:title', "--json", "number,title,body") or "[]")
-                   if i["title"] == titulo]  # a busca é aproximada; duas, se dois `rodar` em paralelo abriram
-        causa = causa_do_motivo(motivo) if motivo is not None else None
-        acao = ACOES.get((nome, causa))
-        corpo = (f"Causa: {causa}\nAção: {acao}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n```text\n{sem_segredo(motivo or '')}\n```\n\n"
-                 f"Esta issue fecha sozinha quando o {nome} voltar a responder. DEV-2026-168.\n")
-        for aberta in abertas:  # cada uma por si: a falha numa não impede as outras
-            n = str(aberta["number"])
-            if motivo is None:
-                tentar(na_issue, n, ("comment", "--body", f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando."), ("close",))
-            elif f"Causa: {causa}" not in (aberta.get("body") or "").splitlines():  # causa nova: avisa e só então reescreve
-                tentar(na_issue, n, ("comment", "--body", f"A causa mudou para {causa}. Ação: {acao}"), ("edit", "--body", corpo))
-        if motivo is None or abertas:
+            return None
+    if (lista := tentar("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number,title,body")) is None:
+        return
+    abertas = [i for i in json.loads(lista or "[]") if isinstance(i, dict) and i.get("title") == titulo]  # a busca é aproximada
+    causa = causa_do_motivo(motivo) if motivo is not None else None
+    acao = ACOES.get((nome, causa))
+    corpo = (f"Causa: {causa}\nAção: {acao}\nPR: #{pr}\nÁrvore: {arvore[:12]}\n\n```text\n{sem_segredo(motivo or '')}\n```\n\n"
+             f"Esta issue fecha sozinha quando o {nome} voltar a responder. DEV-2026-168.\n")
+    for aberta in abertas:  # duas, se dois `rodar` em paralelo abriram
+        n, linhas = str(aberta["number"]), str(aberta.get("body") or "").splitlines()
+        if motivo is None:
+            tentar("issue", "comment", n, "-R", REPO_SLUG, "--body", f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando.")
+            tentar("issue", "close", n, "-R", REPO_SLUG)
+        elif f"Causa: {causa}" not in linhas or PENDENTE in linhas:  # causa nova, ou o comentário dela ainda não saiu
+            tentar("issue", "edit", n, "-R", REPO_SLUG, "--body", f"{corpo}{PENDENTE}\n")
+            if tentar("issue", "comment", n, "-R", REPO_SLUG, "--body", f"A causa mudou para {causa}. Ação: {acao}") is not None:
+                tentar("issue", "edit", n, "-R", REPO_SLUG, "--body", corpo)
+    if motivo is None or abertas:
+        return
+    criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
+    try:
+        if dono := gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG):
+            gh(*criar, "--assignee", dono)
             return
-        criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
-        try:
-            dono = gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG)
-            if dono:
-                gh(*criar, "--assignee", dono)
-                return
-        except subprocess.CalledProcessError:  # sem a variável ou dono recusado: o aviso sai sem dono
-            pass
-        gh(*criar)
-    tentar(avisar)
+    except (subprocess.CalledProcessError, OSError):  # sem a variável ou dono recusado: o aviso sai sem dono
+        pass
+    tentar(*criar)
 
 
 # ── O aceite pendente, medido pelo script antes do modelo (§3.4.1): só a falha prova ──
