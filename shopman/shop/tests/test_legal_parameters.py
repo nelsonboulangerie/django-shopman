@@ -112,7 +112,7 @@ RAIZ = Path(__file__).resolve().parents[3]
 #: como conferência.
 LEITURA_DE = {
     "alergenos_declaracao_obrigatoria": ("rdc-727-2022.md",),
-    "limiar_sem_lactose": ("rdc-715-2022.md",),
+    "limiar_sem_lactose": ("rdc-715-2022.md", "rdc-727-2022.md"),
     "declaracao_gluten": ("lei-10674-2003.md",),
     "pode_conter_contaminacao_cruzada": ("rdc-727-2022.md",),
     "etiqueta_interna_preparo_armazenado": ("rdc-216-2004.md",),
