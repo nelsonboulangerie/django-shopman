@@ -59,6 +59,16 @@ describe("productionLiveSeal — 'Ao vivo' só onde é verdade (WP-F15, P1-17)",
     expect(label(300_000)).toBe("Atualiza sozinho a cada 5 min");
   });
 
+  it("cadência que não é positiva não existe: Não atualiza sozinha, nunca a cada 0 s", () => {
+    for (const pollMs of [0, -1000, Number.NaN]) {
+      for (const realtime of [undefined, "polling", "connecting"] as const) {
+        const seal = productionLiveSeal({ stale: false, realtime, pollMs });
+        expect(seal.label).toBe("Não atualiza sozinha");
+        expect(seal.shortLabel).toBe("");
+      }
+    }
+  });
+
   it("canal caído na grade: a cadência de reserva, 60 s", () => {
     expect(productionLiveSeal({ stale: false, realtime: "polling", pollMs: 60_000 })).toMatchObject({
       tone: "calm",

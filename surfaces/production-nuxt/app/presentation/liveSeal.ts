@@ -50,36 +50,34 @@ export function productionLiveSeal(opts: {
   if (opts.realtime === "live") {
     return { tone: "live", label: "Ao vivo", shortLabel: "", detail: "" };
   }
-  if (opts.realtime == null) {
-    if (opts.pollMs == null) {
-      return {
-        tone: "calm",
-        label: "Não atualiza sozinha",
-        shortLabel: "",
-        detail: "Para ler de novo, use Atualizar no menu da tela.",
-      };
-    }
-    const every = cadence(opts.pollMs);
+  // Sem canal, a cadência é só a que a tela declara; com o canal caído, o poll de
+  // reserva (30 s se a tela não disser). Cadência que não é positiva não existe:
+  // o selo diz que a tela não relê sozinha, nunca "a cada 0 s".
+  const pollMs = opts.realtime == null ? opts.pollMs : (opts.pollMs ?? 30_000);
+  if (pollMs == null || !Number.isFinite(pollMs) || pollMs <= 0) {
     return {
       tone: "calm",
-      label: `Atualiza sozinho a cada ${every}`,
-      shortLabel: `A cada ${every}`,
-      detail: "A tela lê de novo nesse intervalo.",
+      label: "Não atualiza sozinha",
+      shortLabel: "",
+      detail: "Para ler de novo, use Atualizar no menu da tela.",
     };
   }
-  const every = cadence(opts.pollMs ?? 30_000);
+  const every = cadence(pollMs);
   return {
     tone: "calm",
     label: `Atualiza sozinho a cada ${every}`,
     shortLabel: `A cada ${every}`,
-    detail: "O aviso imediato dos lotes está fora; a tela lê de novo nesse intervalo.",
+    detail:
+      opts.realtime == null
+        ? "A tela lê de novo nesse intervalo."
+        : "O aviso imediato dos lotes está fora; a tela lê de novo nesse intervalo.",
   };
 }
 
 /** "30 s", "60 s", "90 s"; em minutos só o que passa de 60 s e é minuto inteiro ("5 min"). */
 function cadence(pollMs: number): string {
   if (pollMs > 60_000 && pollMs % 60_000 === 0) return `${pollMs / 60_000} min`;
-  return `${Math.round(pollMs / 1000)} s`;
+  return `${Math.max(1, Math.round(pollMs / 1000))} s`;
 }
 
 /**
