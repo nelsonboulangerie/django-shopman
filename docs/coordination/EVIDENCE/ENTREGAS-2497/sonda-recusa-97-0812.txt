@@ -1,0 +1,4 @@
+# Laudo da sonda do Admin (courier_machine_probe, só leitura) na corrida 802562465 em 08/12/2026, como foi
+# colado na #2497: https://github.com/nelsonboulangerie/django-shopman/issues/2497#issuecomment-7527750768
+# A sonda imprime cada entrada de errors[] como 'recusa: {...}' (courier_machine_probe.py).
+recusa (v1 listagem e links da 802562465): {code: 97, message: 'Solicitação foi agrupada, realize o filtro pela solicitação agrupadora', solicitacao_agrupadora_id: '802562401'}

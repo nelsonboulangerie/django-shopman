@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installNuxtGlobals } from "../../../operator-kit/tests/support/composableEnv";
 import {
@@ -25,7 +25,7 @@ describe("useMiseEnPlace", () => {
   beforeEach(() => env.reset());
 
   it("deriva a projeção e as linhas do dia", () => {
-    env.fetchData.value = { mise_en_place: { selected_date: "2026-07-06", lines: [{ sku: "FARINHA" }, { sku: "SAL" }] } };
+    env.fetchData.value = { mise_en_place: { selected_date: "2026-07-06", expanded: false, lines: [{ sku: "FARINHA" }, { sku: "SAL" }] } };
     const { projection, lines } = useMiseEnPlace(ref("2026-07-06"));
     expect(projection.value?.selected_date).toBe("2026-07-06");
     expect(lines.value).toHaveLength(2);
@@ -157,4 +157,61 @@ describe("chave e autoria da marca", () => {
     );
     expect(markAuthorLine(null)).toBe("");
   });
+});
+
+// #3671 (resto do WP-F15): a lista guarda a última leitura boa quando a releitura falha.
+describe("useMiseEnPlace: dado velho visível (#3671)", () => {
+  beforeEach(() => env.reset());
+
+  const payload = (date: string, expanded = false) => ({
+    mise_en_place: { selected_date: date, expanded, lines: [{ sku: "FARINHA" }] },
+  });
+  const fetched = () => env.useFetchMock.mock.results[0]!.value.data as { value: unknown };
+
+  it("a releitura que falha deixa a última lista boa", async () => {
+    env.fetchData.value = payload("2026-07-06");
+    const { projection, lines } = useMiseEnPlace(ref("2026-07-06"));
+    fetched().value = null;
+    await nextTick();
+    expect(projection.value?.selected_date).toBe("2026-07-06");
+    expect(lines.value).toHaveLength(1);
+  });
+
+  it("trocar de dia descarta a guarda, e a lista de outro dia não é a exibida", async () => {
+    env.fetchData.value = payload("2026-07-06");
+    const date = ref("2026-07-06");
+    const { lines } = useMiseEnPlace(date);
+    date.value = "2026-07-07";
+    await nextTick();
+    expect(lines.value).toEqual([]);
+    fetched().value = null;
+    await nextTick();
+    expect(lines.value).toEqual([]);
+  });
+
+  it("desdobrar os pré-preparos descarta a guarda: a lista recolhida não faz as vezes da desdobrada", async () => {
+    env.fetchData.value = payload("2026-07-06");
+    const { lines, expand } = useMiseEnPlace(ref("2026-07-06"));
+    expand.value = true;
+    await nextTick();
+    expect(lines.value).toEqual([]);
+    fetched().value = null;
+    await nextTick();
+    expect(lines.value).toEqual([]);
+  });
+
+  it("a resposta atrasada de outro desdobrar, da mesma data, não é exibida nem entra na guarda", async () => {
+    env.fetchData.value = payload("2026-07-06", false);
+    const { lines, expand } = useMiseEnPlace(ref("2026-07-06"));
+    expand.value = true;
+    await nextTick();
+    // Chega a leitura recolhida (expand=false) que ainda estava em voo.
+    fetched().value = payload("2026-07-06", false);
+    await nextTick();
+    expect(lines.value).toEqual([]);
+    fetched().value = null;
+    await nextTick();
+    expect(lines.value).toEqual([]);
+  });
+
 });

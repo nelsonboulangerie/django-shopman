@@ -17,7 +17,11 @@
 // planeja e muda a quantidade, e a tela relê as duas leituras; o poll de 60 s fica de
 // reserva.
 import type { Ref } from "vue";
-import type { MiseEnPlaceLineProjection, MiseEnPlaceResponse } from "~/types/production";
+import type {
+  MiseEnPlaceLineProjection,
+  MiseEnPlaceResponse,
+  ProductionMiseEnPlaceProjection,
+} from "~/types/production";
 import { formatClock } from "../../../operator-kit/app/presentation/clock";
 import { useProductionLive } from "~/composables/useProductionLive";
 
@@ -80,7 +84,31 @@ export function useMiseEnPlace(selectedDate: Ref<string>) {
     },
   );
 
-  const projection = computed(() => data.value?.mise_en_place ?? null);
+  // Dado velho visível > lista vazia (#3671, como o quadro e o `useQcKiosk`): o `useFetch`
+  // zera o dado quando a releitura falha (Django parado), então a lista guarda a última
+  // leitura boa, e a tela avisa que ela é velha. Só vale leitura do dia e do desdobrar que a
+  // tela pede: trocar um dos dois descarta a guarda, e a leitura de outro dia (pendente ou
+  // atrasada) nunca é a exibida.
+  const fresh = computed(() => {
+    const current = data.value?.mise_en_place ?? null;
+    return current &&
+      current.selected_date === selectedDate.value &&
+      !!current.expanded === expand.value
+      ? current
+      : null;
+  });
+  const lastGood = shallowRef<ProductionMiseEnPlaceProjection | null>(null);
+  watch(
+    fresh,
+    (next) => {
+      if (next) lastGood.value = next;
+    },
+    { immediate: true },
+  );
+  watch([selectedDate, expand], () => {
+    lastGood.value = null;
+  });
+  const projection = computed(() => fresh.value ?? lastGood.value);
   const lines = computed<MiseEnPlaceLineProjection[]>(() => projection.value?.lines ?? []);
 
   const { realtime, fallbackPollMs } = useProductionLive(refresh, () => PREP_POLL_MS);
