@@ -57,6 +57,8 @@ const intention = ref('')
  */
 const decisionOpen = ref(false)
 const deciding = ref(false)
+// A ida à sacola que a própria oferta faz (o fim da escolha); só ela passa pela trava.
+let leavingToBag = false
 
 function claimResource (mode: ClaimMode) {
   return `offer:${offerRef.value}:${mode}`
@@ -92,6 +94,7 @@ async function claim (mode: ClaimMode = 'merge') {
       return
     }
     if (response.ok && !skipped.value.length) {
+      leavingToBag = true
       await navigateTo('/sacola')
       forgetRemoteMutationKey(resource)
       return
@@ -128,10 +131,10 @@ async function keepOnlyTheOffer () {
 /**
  * Intransigente, por decisão do dono: enquanto a escolha não acontece, não há saída —
  * nem clique fora, nem ESC, nem navegar. Um aviso ignorável deixaria a sacola num
- * estado que o cliente não escolheu, e ele só descobriria no checkout. Escolhido, só o
- * caminho até a sacola, que é o fim da escolha, fica livre; voltar segue travado.
+ * estado que o cliente não escolheu, e ele só descobriria no checkout. Escolhido, só a
+ * ida à sacola que a própria oferta faz passa; a do cliente segue travada até a resposta.
  */
-onBeforeRouteLeave(to => !decisionOpen.value || (deciding.value && to.path === '/sacola'))
+onBeforeRouteLeave(() => !decisionOpen.value || leavingToBag)
 
 onMounted(() => { claim() })
 

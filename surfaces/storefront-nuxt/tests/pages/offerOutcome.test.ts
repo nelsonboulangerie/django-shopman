@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
@@ -125,6 +126,14 @@ describe('offer on a bag that already had items', () => {
     expect(navigate).toHaveBeenCalledWith('/sacola')
     expect(document.body.textContent).not.toContain(QUESTION)
     page.unmount()
+  })
+
+  it('durante a escolha, a trava da saída só abre para a ida à sacola que a própria oferta faz', () => {
+    // O harness não monta a página sob o RouterView, então a trava se confere no código.
+    const source = readFileSync('app/pages/oferta/[ref].vue', 'utf8')
+    expect(source).toContain('onBeforeRouteLeave(() => !decisionOpen.value || leavingToBag)')
+    expect(source.match(/leavingToBag = true/g)).toHaveLength(1)
+    expect(source).toMatch(/leavingToBag = true\n\s+await navigateTo\('\/sacola'\)/)
   })
 
   it('opening the same link again goes to the bag without asking', async () => {
