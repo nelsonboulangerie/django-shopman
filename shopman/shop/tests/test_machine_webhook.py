@@ -765,3 +765,15 @@ def test_grouper_letters_and_arrival_reach_the_joined_order(shop):
         assert courier.get_block(order)["status"] == "F"
         assert order.status in (Order.Status.DELIVERED, Order.Status.COMPLETED)
     assert courier.get_block(joined)["ride_ref"] == "184999"
+
+
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_arrival_skips_a_joined_order_still_in_u(shop):
+    joined = _joined_order()
+    lead = _order_with_ride("WH-1")
+    courier.apply_status(lead, "A", source="poll")
+
+    _client().post(_url(), _grouper_status("AP", "ARRIVED_AT_LOCATION", "ev-ap-u"), format="json")
+    joined.refresh_from_db()
+    assert courier.get_block(joined)["status"] == "U"
+    assert "arrived_pickup_at" not in (courier.get_block(joined).get("progress") or {})

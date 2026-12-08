@@ -1607,3 +1607,55 @@ def test_the_grouper_order_learns_the_joined_one_at_the_next_beat(shop):
     _beat(joined)
     lead.refresh_from_db()
     assert courier.get_block(lead)["grouped_orders"] == [joined.ref]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_grouping_and_its_undoing_each_leave_one_event(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    expected = {"ride_ref": joined_ride, "grouped_into": lead_ride}
+
+    _beat(joined)
+    _beat(joined)  # a mesma agrupadora na segunda batida não é fato novo
+    grouped = list(joined.events.filter(type="courier_ride_grouped"))
+    assert [(e.actor, e.payload) for e in grouped] == [("courier:sync", expected)]
+
+    courier_mock.clear_read_failure(joined_ride)
+    courier_mock.set_status(joined_ride, "A")
+    _beat(joined)
+    ungrouped = list(joined.events.filter(type="courier_ride_ungrouped"))
+    assert [(e.actor, e.payload) for e in ungrouped] == [("courier:sync", expected)]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_record_grouped_leaves_alone_what_it_cannot_join(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    assert courier.record_grouped(joined, "") is False
+    assert courier.record_grouped(joined, joined_ride) is False
+    bare = _dispatched_order(shop, ref="CR-B01")
+    Order.objects.filter(pk=bare.pk).update(data={**bare.data, "courier": {}})
+    bare.refresh_from_db()
+    assert courier.record_grouped(bare, lead_ride) is False
+    courier.apply_status(joined, "F", source="webhook")
+    joined.refresh_from_db()
+    assert courier.record_grouped(joined, lead_ride) is False
+
+    for order in (joined, bare, lead):
+        order.refresh_from_db()
+        assert "grouped_into" not in courier.get_block(order)
+        assert "grouped_orders" not in courier.get_block(order)
+    assert not joined.events.filter(type="courier_ride_grouped").exists()
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_own_ride_answering_u_still_reads_the_grouper(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    courier_mock.set_status(lead_ride, "G")
+    _beat(joined)
+    courier_mock.clear_read_failure(joined_ride)
+    courier_mock.set_status(joined_ride, "U")
+    courier_mock.set_status(lead_ride, "A")
+    _beat(joined)
+    block = courier.get_block(joined)
+    assert block["grouped_into"] == lead_ride
+    assert block["status"] == "A"
+    assert block["driver"]["name"] == "Entregador Mock"

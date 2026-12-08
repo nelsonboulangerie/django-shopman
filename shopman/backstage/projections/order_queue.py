@@ -4240,6 +4240,9 @@ _EVENT_LABELS = {
     # A mesma corrida segue chamada: o serviço redistribui sozinho (``will_reopen``).
     "courier_ride_reopened": "O entregador desistiu e a {service} procura outro",
     "courier_ride_restored": "A {service} retomou a corrida que constava como encerrada",
+    # A própria TaOn juntou a corrida do pedido a outra, ou desfez (#2497).
+    "courier_ride_grouped": "A {service} juntou com outra corrida",
+    "courier_ride_ungrouped": "A {service} separou da outra corrida",
     "courier_custody_separated": "Troco e maquininha separados de novo",
     "courier_dispatch_released": "Chamada da {service} feita de novo",
     "courier_closed_here": "Corrida encerrada aqui",

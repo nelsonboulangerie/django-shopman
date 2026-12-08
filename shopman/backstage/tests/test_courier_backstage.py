@@ -489,3 +489,15 @@ def test_ended_ride_keeps_local_status_without_expired_tracking(client, operator
     assert block["status_label"]
     order.refresh_from_db()
     assert order.data == before
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_the_timeline_says_the_taon_joined_and_split_the_ride(client, operator, shop):
+    order = _delivery_order(ref="CRB-N02")
+    payload = {"ride_ref": "802562465", "grouped_into": "802562401"}
+    order.emit_event(event_type="courier_ride_grouped", actor="courier:sync", payload=payload)
+    order.emit_event(event_type="courier_ride_ungrouped", actor="courier:sync", payload=payload)
+    client.force_login(operator)
+    labels = {e["event_type"]: e["label"] for e in _detail(client, order.ref)["timeline"]}
+    assert labels["courier_ride_grouped"] == "A TaOn juntou com outra corrida"
+    assert labels["courier_ride_ungrouped"] == "A TaOn separou da outra corrida"

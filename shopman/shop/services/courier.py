@@ -2843,6 +2843,9 @@ def record_arrival(order, *, at: str | None = None, source: str = "webhook") -> 
     ride_id = block.get("ride_ref")
     if not ride_id or block.get("status") in TERMINAL_STATUSES:
         return
+    if block.get("grouped_into") and block.get("status") in ("", "U", None):
+        # Juntado pela TaOn e ainda sem a letra da agrupadora: a fase vem na batida seguinte.
+        return
     key = "arrived_dropoff_at" if block.get("status") == "E" else "arrived_pickup_at"
     if key == "arrived_dropoff_at" and (len(ride_orders(order)) > 1 or is_grouped(block)):
         # Corrida com várias paradas (nossas ou juntadas pela TaOn): o aviso não diz

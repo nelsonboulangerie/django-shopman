@@ -648,6 +648,20 @@ def test_the_grouped_refusal_carries_the_grouper_ride():
     assert excinfo.value.grouped_into == "802562401"
 
 
+@pytest.mark.parametrize("errors", [
+    [{"code": "97", "message": "Solicitação foi agrupada", "solicitacao_agrupadora_id": "802562401"}],
+    [{"code": 67, "message": "Não pode"},
+     {"code": 97, "message": "Solicitação foi agrupada", "solicitacao_agrupadora_id": 802562401}],
+])
+@override_settings(DEBUG=False, SHOPMAN_MACHINE=MACHINE)
+def test_the_grouper_comes_from_any_97_entry_code_as_text_or_number(errors):
+    refused = _FakeResponse(400, {"success": False, "errors": errors})
+    with patch("shopman.shop.adapters.courier_machine.requests.request", return_value=refused):
+        with pytest.raises(CourierError) as excinfo:
+            courier_machine.get_status("802562465")
+    assert excinfo.value.grouped_into == "802562401"
+
+
 @pytest.mark.parametrize("error", [
     {"code": 97, "message": "Solicitação foi agrupada"},
     {"code": 67, "message": "Não pode", "solicitacao_agrupadora_id": 802562401},
