@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-240",
+  "tipo": "achado",
+  "origem": "cliente fantasma 07/12 (achados/2026-12-07.json)",
+  "compromisso": "Loja, checkout no celular, entrega: CEP incompleto ('86050' ou '8605') recebe 'Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP', que trata o número como nome e manda tentar o CEP que a pessoa acabou de digitar (O1, detalhe). Visto às 11h34 e 15h57 de 07/12. Captura 2026-12-07-p3-cep-incompleto.png",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

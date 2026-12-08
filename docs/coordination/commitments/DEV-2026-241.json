@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-241",
+  "tipo": "achado",
+  "origem": "cliente fantasma 07/12 (achados/2026-12-07.json)",
+  "compromisso": "Loja, checkout, entrega fora da área (01310-100): junto do aviso 'Ainda não entregamos nesse endereço' aparece 'Vamos guardar este endereço para a sua próxima entrega', que promete entrega num endereço recusado (O5, detalhe). Visto às 11h36 e 15h59 de 07/12. Captura 2026-12-07-p3-fora-da-area-guardar.png",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

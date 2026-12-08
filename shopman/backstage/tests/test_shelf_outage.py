@@ -652,7 +652,6 @@ class TestBusinessDayIsTheDenominator:
         contexto = DayContext.objects.get(date=feriado)
         assert contexto.open_minutes == 0
         assert contexto.closed_reason
-        assert contexto.was_open is False
 
         tz = timezone.get_current_timezone()
         ShelfOutage.objects.create(

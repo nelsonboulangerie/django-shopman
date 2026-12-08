@@ -400,11 +400,6 @@ def _order_evidence(order: Order | None) -> str:
     return f"order={order.ref} status={order.status} channel={order.channel_ref} case={edge_case}"
 
 
-def _order_url(name: str, order: Order | None) -> str:
-    ref = order.ref if order is not None else "ORDER_REF"
-    return _url(name, ref)
-
-
 def _store_order_url(builder, order: Order | None) -> str:
     """Absolute Nuxt-store URL for an order-scoped customer surface (QA link)."""
     ref = order.ref if order is not None else "ORDER_REF"

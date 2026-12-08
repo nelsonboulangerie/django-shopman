@@ -58,7 +58,7 @@ def test_feriado_cadastrado_depois_nao_fecha_dia_que_abriu(shop):
     shop.save()
     stamp_day(ontem)
 
-    assert DayContext.objects.get(date=ontem).was_open is True
+    assert DayContext.objects.get(date=ontem).open_minutes > 0
 
 
 def test_force_recarimba_com_o_calendario_de_agora(shop):
