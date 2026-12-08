@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
-import { capture, newCustomerPhone, settled } from './support/stack'
+import { capture, inboxMark, newCustomerPhone, readLoginCode, settled, withInbox } from './support/stack'
 import { auditTypographyInPage } from './support/typographyAudit.mjs'
 
 // X9 e X11 (docs/reports/2026-11-23-etapa-ii-omnicanal-espec-e-plano.md, §6; OC-30): o que
@@ -24,6 +26,10 @@ const RETURNING_WITH_HOME = { phone: '43996666666' }
 const UNITS_FOR_DELIVERY = 3
 // CPF de teste (dígitos válidos, de ninguém), só para a loja oferecer guardá-lo.
 const TEST_TAX_ID = '52998224725'
+// Cartão fidelidade com casas vazias (2 de 10 selos), que nenhuma outra jornada usa: CLI-004.
+const WITH_STAMPS = { phone: '43994444444' }
+// O axe-core da comparação A/B, para o X10 que a medida de tipografia não cobre (DEV-2026-267).
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 
 function widthsOf (testInfo: TestInfo): number[] {
   return testInfo.project.name === 'cliente-375' ? [320, 375, 390] : [1366]
@@ -39,6 +45,33 @@ async function layoutSettled (page: Page): Promise<void> {
   await page.waitForFunction(() => document.getAnimations()
     .filter(a => a.effect?.getTiming().iterations !== Infinity)
     .every(a => a.playState !== 'running'), undefined, { timeout: 5_000 }).catch(() => undefined)
+}
+
+/** Os alvos que o axe acusa numa regra, na página ou só dentro de `scope`. */
+async function axeTargets (page: Page, rule: string, scope?: string): Promise<string[]> {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(AXE_SOURCE)
+  return await page.evaluate(async ({ rule, scope }) => {
+    const axe = (window as unknown as { axe: { run: (context: unknown, options: object) => Promise<{ violations: Array<{ nodes: Array<{ target: unknown[] }> }> }> } }).axe
+    const result = await axe.run(scope ? { include: [[scope]] } : document, { runOnly: { type: 'rule', values: [rule] }, resultTypes: ['violations'] })
+    return result.violations.flatMap(v => v.nodes.map(n => n.target.map(String).join(' ')))
+  }, { rule, scope })
+}
+
+/** #3581: a linha inteira é o rótulo da chave; o texto a muda e a margem vazia a devolve. */
+async function expectRowTogglesSwitch (page: Page, route: string, row: string): Promise<void> {
+  const line = page.locator(row)
+  await expect(line, `${route}: a chave Mostrar só disponíveis à vista`).toBeVisible()
+  const toggle = line.getByRole('switch', { name: 'Mostrar só disponíveis' })
+  const before = (await toggle.getAttribute('aria-checked'))!
+  const box = (await line.boundingBox())!
+  expect.soft(Math.min(box.width, box.height), `${route}: a linha que aciona a chave tem pelo menos 24 px`).toBeGreaterThanOrEqual(24)
+  await line.getByText('Mostrar só disponíveis', { exact: true }).click()
+  await expect.soft(toggle, `${route}: o toque no texto muda a chave`).not.toHaveAttribute('aria-checked', before, { timeout: 5_000 })
+  const changed = (await toggle.getAttribute('aria-checked'))!
+  await line.click({ position: { x: box.width / 2, y: 4 } })
+  await expect.soft(toggle, `${route}: o toque na margem vazia da linha muda a chave`).not.toHaveAttribute('aria-checked', changed, { timeout: 5_000 })
+  if ((await toggle.getAttribute('aria-checked')) !== before) await toggle.click()
+  await expect(toggle, `${route}: a chave volta como estava`).toHaveAttribute('aria-checked', before)
 }
 
 /** Mede a página nas larguras do projeto, com a fonte normal e a 200 %. */
@@ -65,9 +98,12 @@ async function expectReadable (page: Page, testInfo: TestInfo, route: string, op
       expect(normal.findings, `${route} a ${width} px no tema ${colorScheme}: decisivo abaixo de 14 px ou sem AA, corpo de leitura abaixo de 16 px, rolagem lateral`).toEqual([])
       if (opts.decisive) expect(normal.measured.length, `${route} a ${width} px: nenhum [data-decisive] à vista`).toBeGreaterThan(0)
       // Exceção de contraste só a declarada, com a issue que a tira: o selo âmbar da marca
-      // (3,73:1 com letra branca), mantido por decisão do dono até o âmbar escurecer (#3523).
-      expect(normal.exceptions.map(e => e.exception).filter(e => e !== 'ambar-da-marca-3523'), `${route} a ${width} px: exceção de contraste não declarada`).toEqual([])
-      if (normal.exceptions.length) testInfo.annotations.push({ type: 'exceção de contraste (#3523)', description: `${route} ${width} px ${colorScheme}: ${[...new Set(normal.exceptions.map(e => `${e.text} ${e.contrast}:1`))].join(', ')}` })
+      // (3,73:1 com letra branca), mantido por decisão do dono até o âmbar escurecer (#3523);
+      // e, só no escuro, o aviso do pedido na home: a letra creme no Brass escuro da marca dá
+      // 4,02:1, e a cor é da paleta escura (#3501).
+      const declared = colorScheme === 'dark' ? ['ambar-da-marca-3523', 'brass-escuro-3501'] : ['ambar-da-marca-3523']
+      expect(normal.exceptions.map(e => e.exception).filter(e => !declared.includes(e)), `${route} a ${width} px: exceção de contraste não declarada`).toEqual([])
+      if (normal.exceptions.length) testInfo.annotations.push({ type: 'exceção de contraste (#3523, #3501)', description: `${route} ${width} px ${colorScheme}: ${[...new Set(normal.exceptions.map(e => `${e.text} ${e.contrast}:1`))].join(', ')}` })
     }
     await page.emulateMedia({ colorScheme: 'light' })
 
@@ -112,7 +148,14 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     await settled(page)
     await expect(page.locator('[data-product-list-item], [data-product-tile]').first()).toBeVisible()
     await expectReadable(page, testInfo, 'cardápio', { decisive: true })
+    await expectRowTogglesSwitch(page, 'cardápio', '[data-menu-available-only]')
+    // A coleção dos rústicos tem o Fendu, o esgotado do seed: lá a mesma chave aparece.
+    await page.goto('/colecao/rusticos')
+    await settled(page)
+    await expectRowTogglesSwitch(page, 'coleção', '[data-collection-available-only]')
 
+    await page.goto('/menu')
+    await settled(page)
     await page.getByRole('link', { name: PRODUCT }).first().click()
     await expect(page).toHaveURL(/\/produto\//)
     await settled(page)
@@ -127,6 +170,15 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
   await test.step('sacola, entrar e finalizar', async () => {
     await addReadyProductFromMenu(page, testInfo, PRODUCT)
     await expectReadable(page, testInfo, 'sacola', { decisive: true })
+    // #3610: o nome falado contém o texto à vista (WCAG 2.5.3), em toda largura.
+    const beforeBag = page.viewportSize()!
+    for (const width of widthsOf(testInfo)) {
+      await page.setViewportSize({ width, height: beforeBag.height })
+      await layoutSettled(page)
+      expect.soft(await axeTargets(page, 'label-content-name-mismatch'), `sacola a ${width} px: nome acessível sem o texto à vista`).toEqual([])
+    }
+    await page.setViewportSize(beforeBag)
+    await layoutSettled(page)
     await checkoutSigningInByCode(page, testInfo, { phone: newCustomerPhone(), name: 'Lúcia' })
     await expectReadable(page, testInfo, 'finalizar', { decisive: true })
   })
@@ -159,6 +211,42 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     await settled(page)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expectReadable(page, testInfo, 'conta', { decisive: true })
+    // #3579 e #3611: o aviso do pedido, numa linha a 100 %, quebrado a 200 %, e a pílula com AA.
+    await page.goto('/')
+    await settled(page)
+    const activeOrder = page.locator('[data-home-active-order]')
+    await expect(activeOrder).toBeVisible()
+    await capture(page, testInfo, 'home-pedido-em-andamento')
+    // A pílula se acha pelo texto, que o `main` também tem: a vermelha mede, não tropeça.
+    const stateLine = activeOrder.locator('[data-decisive="state"]')
+    const track = activeOrder.getByText('Acompanhar', { exact: true })
+    const original = page.viewportSize()!
+    for (const width of widthsOf(testInfo)) {
+      await page.setViewportSize({ width, height: original.height })
+      await layoutSettled(page)
+      const state = (await stateLine.boundingBox())!
+      const pill = (await track.boundingBox())!
+      expect.soft(pill.y < state.y + state.height && state.y < pill.y + pill.height, `home a ${width} px: "Acompanhar" na linha do estado`).toBe(true)
+      if (testInfo.project.name !== 'cliente-375') continue
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+      await layoutSettled(page)
+      const zoomedState = await stateLine.boundingBox()
+      const zoomedPill = await track.boundingBox()
+      await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+      expect.soft(Boolean(zoomedState?.height && zoomedPill && zoomedPill.y >= zoomedState.y + zoomedState.height - 1), `home a ${width} px com a fonte a 200 %: "Acompanhar" abaixo do estado`).toBe(true)
+    }
+    await page.setViewportSize(original)
+    // O axe no aviso, só o que cai na pílula: o estado no escuro é a exceção declarada (#3501).
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await layoutSettled(page)
+      const targets = await axeTargets(page, 'color-contrast', '[data-home-active-order]')
+      const onPill = await page.evaluate(selectors => selectors.filter(selector => document.querySelector(selector)?.textContent?.includes('Acompanhar')), targets)
+      expect.soft(onPill, `a pílula Acompanhar no tema ${colorScheme}`).toEqual([])
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expectZoomedClear(page, testInfo, 'home com pedido em andamento', { obscured: true })
+    await expectReadable(page, testInfo, 'home com pedido em andamento', { decisive: true })
   })
 })
 
@@ -185,4 +273,33 @@ test('X11: o endereço guardado e o guardar o CPF cabem na tela com a fonte a 20
   await expect(page.locator('[data-checkout-save-tax-id]').first()).toBeVisible()
   await capture(page, testInfo, 'entrega-endereco-guardado')
   await expectZoomedClear(page, testInfo, 'finalizar, entrega com endereço guardado')
+})
+
+// #3612 (DEV-2026-267): as casas vazias do cartão têm AA nos dois temas (só no celular).
+test('X10: as casas vazias do cartão fidelidade se leem na conta', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'cliente-375', 'o contraste não muda com a largura')
+  await page.goto('/entrar')
+  await settled(page)
+  await page.getByRole('button', { name: 'Prefere receber um código por SMS?' }).click()
+  const phone = page.getByRole('textbox', { name: 'Telefone', exact: true })
+  await phone.click()
+  await phone.pressSequentially(WITH_STAMPS.phone)
+  const code = await withInbox(async () => {
+    const mark = inboxMark()
+    await page.getByRole('button', { name: 'Receber por SMS' }).click()
+    return await readLoginCode(mark)
+  })
+  await page.getByRole('textbox', { name: 'Dígito 1 de 6' }).click()
+  await page.keyboard.type(code)
+  await expect(page).not.toHaveURL(/\/entrar/)
+  await page.goto('/conta')
+  await settled(page)
+  const stamps = '[role="img"][aria-label$=" selos"]'
+  await expect(page.locator(stamps)).toBeVisible()
+  await capture(page, testInfo, 'cartao-fidelidade')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await layoutSettled(page)
+    expect.soft(await axeTargets(page, 'color-contrast', stamps), `cartão fidelidade no tema ${colorScheme}`).toEqual([])
+  }
 })

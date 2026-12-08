@@ -145,7 +145,7 @@ function onSheetOpenChange (value: boolean) {
       size="sm"
       class="h-auto p-0 text-muted-foreground"
       icon="lucide:message-square-plus"
-      :aria-label="`Escrever uma observação para ${line.name}`"
+      :aria-label="`Observação deste item, ${line.name}`"
       data-cart-line-note-open
       @click="openEditor"
     >

@@ -254,16 +254,20 @@ useHead({
               :to="`/pedido/${encodeURIComponent(activeOrder.ref)}`"
               class="-mx-4 block bg-cta px-4 py-3 text-cta-foreground transition hover:bg-cta/95 sm:mx-0 sm:mb-4 sm:rounded-lg"
               data-home-active-order
+              data-contrast-exception="brass-escuro-3501"
             >
-              <div class="flex items-center gap-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-cta-foreground/15">
-                  <Icon name="lucide:chef-hat" class="size-5" />
+              <!-- Com a fonte a 200 % (#3579), "Acompanhar" desce para a linha de baixo em vez
+                   de espremer o estado a nada; o ícone é moldura e não cresce com a fonte. A
+                   pílula escurece o fundo (#3611): clarear dava 3,7:1 com a letra branca. -->
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span class="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-cta-foreground/15">
+                  <Icon name="lucide:chef-hat" class="size-[20px]" />
                 </span>
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 flex-1 basis-20">
                   <p class="shop-body font-semibold" data-decisive="state">{{ activeOrder.status_label }}</p>
                   <p class="shop-body">Pedido {{ activeOrder.ref }}</p>
                 </div>
-                <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-cta-foreground/15 py-1 pl-3 pr-2 text-sm font-semibold">
+                <span class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-black/15 py-1 pl-3 pr-2 text-sm font-semibold" data-home-active-order-track>
                   Acompanhar
                   <Icon name="lucide:chevron-right" class="size-4" />
                 </span>
