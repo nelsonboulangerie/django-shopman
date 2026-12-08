@@ -148,6 +148,9 @@ class OperatorAlert(models.Model):
         ("courier_dispatch_failed", "Corrida não abriu na central"),
         ("courier_not_attended", "Nenhum entregador aceitou a corrida"),
         ("courier_ride_cancelled", "A central cancelou a corrida"),
+        # A central abriu uma corrida que nenhum pedido da casa tem (#2497): o
+        # operador confere de qual pedido ela é.
+        ("courier_ride_unlinked", "Corrida da central sem pedido"),
         # Entregador da casa: o caso que ele marcou na folha "Problema" do link
         # (não atendeu, não achou, recusou, pagou de outro jeito, pedido com
         # problema). O pedido não muda sozinho: a casa liga e decide.

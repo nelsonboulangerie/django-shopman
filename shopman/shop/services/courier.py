@@ -2509,13 +2509,16 @@ def record_ungrouped(order) -> bool:
 #: A G pode chegar antes de a chamada gravar o ``ride_ref``; N e C não pedem gesto.
 UNLINKED_RIDE_ALERT_STATUSES = frozenset({"A", "S", "E", "F"})
 
+#: Tipo próprio, fora dos avisos do sistema: vai ao sino do Gestor de pedidos.
+_UNLINKED_ALERT_TYPE = "courier_ride_unlinked"
+
 
 def alert_unlinked_ride(ride_ref: str) -> None:
     """A central avisou de uma corrida que nenhum pedido da casa tem: o operador fica sabendo, uma vez.
 
     O aviso não se resolve sozinho: a corrida segue sem pedido depois do fim. Ligar
-    a corrida ao pedido pelo Gestor ainda não existe (#4564); a ação é conferir no
-    painel da central e fechar o aviso.
+    a corrida ao pedido pelo Gestor ainda não existe (#4564); o botão leva às
+    Entregas e o texto diz onde conferir.
     """
     from shopman.shop.adapters import alert as alert_adapter
 
@@ -2523,10 +2526,10 @@ def alert_unlinked_ride(ride_ref: str) -> None:
     service = delivery_services.service_name()
     try:
         # Uma vez por corrida, mesmo depois de o operador fechar o aviso.
-        if alert_adapter.exists(_SYNC_ALERT_TYPE, message_contains=marker):
+        if alert_adapter.exists(_UNLINKED_ALERT_TYPE, message_contains=marker):
             return
         alert_adapter.create(
-            _SYNC_ALERT_TYPE,
+            _UNLINKED_ALERT_TYPE,
             "warning",
             f"A {service} abriu uma corrida que não está ligada a nenhum pedido ({marker}). "
             f"Confira no painel da {service} de qual pedido ela é.",

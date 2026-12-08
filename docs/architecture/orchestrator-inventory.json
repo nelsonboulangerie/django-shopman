@@ -10074,6 +10074,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "UNLINKED_RIDE_ALERT_STATUSES",
             "_DRIVER_PROGRESS_KEYS",
             "_GROUPED_EVENT",
             "_GROUPED_TRACKING_MATCHES",
@@ -10085,6 +10086,7 @@
             "_TRACKING_LINKS_SHARED_SECONDS",
             "_TRACKING_RETRY_SECONDS",
             "_UNGROUPED_EVENT",
+            "_UNLINKED_ALERT_TYPE",
             "_alert_ride_failed",
             "_alert_ride_restored",
             "_alert_sync_failed",
@@ -10107,6 +10109,7 @@
             "_sync_failures_key",
             "_tracking_for",
             "_tracking_retry",
+            "alert_unlinked_ride",
             "is_grouped",
             "logger",
             "provider_instant",
