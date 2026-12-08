@@ -109,6 +109,24 @@ describe('offer on a bag that already had items', () => {
     page.unmount()
   })
 
+  it('"Não, só a oferta": a caixa fica, girando, até o servidor responder (#4459)', async () => {
+    let answer!: (value: unknown) => void
+    fetchMock.mockResolvedValueOnce(merged).mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    const page = await mountSuspended(OfferPage, { route: '/oferta/cafe' })
+    await flushPromises()
+    const only = buttonNamed('Não, só a oferta')
+    only.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain(QUESTION)
+    expect(only.getAttribute('aria-busy')).toBe('true')
+    expect(navigate).not.toHaveBeenCalled()
+    answer(onlyTheOffer)
+    await flushPromises()
+    expect(navigate).toHaveBeenCalledWith('/sacola')
+    expect(document.body.textContent).not.toContain(QUESTION)
+    page.unmount()
+  })
+
   it('opening the same link again goes to the bag without asking', async () => {
     fetchMock.mockResolvedValue({ ...merged, added: [], kept_existing_items: false, already_claimed: true })
     const page = await mountSuspended(OfferPage, { route: '/oferta/cafe' })

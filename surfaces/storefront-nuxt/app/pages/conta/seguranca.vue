@@ -230,6 +230,7 @@ async function handlePrivacyFailure (
     stepUpResumed = true
     privacyIssue.value = ''
     privacyIssueTitle.value = ''
+    if (purpose === 'delete') deleteAccountOpen.value = false // a vez é do código, sem caixa por baixo
     await requireStepUp(purpose, resume)
     return
   }
@@ -685,11 +686,12 @@ function startExport () {
 }
 
 // Excluir conta: fecha o diálogo de ack e exige step-up antes de anonimizar.
+/** O "Continuar" gira enquanto confere ou tenta; recusado, a caixa fica aberta com o
+ * motivo nela, e só fecha quando a vez é do passo do código (#4459). */
 async function confirmDeleteAccount () {
   if (!privacyRequestsAvailable.value) return
-  deleteAccountOpen.value = false
   // O estado pode ter mudado com o diálogo aberto: confere de novo antes do SMS.
-  if (!privacyIssue.value && await deletionBlocked()) return
+  if (!privacyIssue.value && await deletionBlocked()) return false
   stepUpResumed = false
   // Retomada de uma tentativa que falhou: a marca do step-up pode estar viva (vale 10
   // minutos), e pedir um código novo à toa é atrito. Tenta direto com a MESMA chave de
@@ -697,9 +699,10 @@ async function confirmDeleteAccount () {
   // reabre o step-up e retoma daí. Antes, este ramo era um beco: o único caminho para
   // confirmar identidade era o que ele pulava, e todo clique repetia a mesma recusa.
   if (privacyIssue.value && deleteAccountIdempotencyKey.value) {
-    void deleteAccount()
-    return
+    await deleteAccount()
+    return deleteAccountOpen.value ? false : undefined
   }
+  deleteAccountOpen.value = false
   void requireStepUp('delete', deleteAccount)
 }
 

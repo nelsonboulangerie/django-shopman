@@ -70,6 +70,8 @@ let stepUpReply: Reply
 // `null` = o servidor entrega o arquivo; um `Reply` = ele recusa.
 let exportReply: Reply | null = null
 let deleteCalls = 0
+// A conferência prévia (GET) que recusa antes do código: `null` = nada a recusar.
+let blockedDetail: string | null = null
 let exportCalls = 0
 let exportCsrf: string[] = []
 let requestCodeCalls = 0
@@ -128,6 +130,10 @@ registerEndpoint('/api/v1/account/delete/', {
     deleteKeys.push(header(event, 'Idempotency-Key'))
     return reply(event, deleteReply)
   }
+})
+registerEndpoint('/api/v1/account/delete/', {
+  method: 'GET',
+  handler: () => blockedDetail ? { blocked: true, detail: blockedDetail } : { blocked: false }
 })
 // Só POST: a exportação abre um recibo de privacidade, e GET não produz efeito.
 registerEndpoint('/api/v1/account/export/', {
@@ -215,6 +221,7 @@ beforeEach(async () => {
   document.cookie = 'csrftoken=testtoken'
   navigateToMock.mockReset()
   deleteCalls = 0
+  blockedDetail = null
   exportCalls = 0
   exportCsrf = []
   requestCodeCalls = 0
@@ -382,6 +389,23 @@ describe('conta/seguranca — excluir a conta', () => {
 
     expect(body().text()).toContain(bloqueio)
     expect(navigateToMock).not.toHaveBeenCalled()
+  })
+
+  it('recusada na conferência do "Continuar", a caixa fica aberta com o motivo e sem código (#4459)', async () => {
+    const page = await openSecurity([device()])
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await flushPromises()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+    blockedDetail = 'Um pedido seu ainda está em andamento.'
+
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+
+    const caixa = document.querySelector('[role="alertdialog"]')
+    expect(caixa?.textContent).toContain('Excluir sua conta?')
+    expect(caixa?.textContent).toContain(blockedDetail)
+    expect(requestCodeCalls).toBe(0)
   })
 
   it('retomar depois dos 10 minutos OFERECE confirmar a identidade, e conclui', async () => {

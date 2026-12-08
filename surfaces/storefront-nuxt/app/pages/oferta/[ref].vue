@@ -116,20 +116,22 @@ async function keepEverything () {
 
 async function keepOnlyTheOffer () {
   deciding.value = true
-  decisionOpen.value = false
   forgetRemoteMutationKey(claimResource('merge'))
   // `replace` esvazia a sacola e remonta a oferta: sobra a oferta sozinha, que é o que
-  // o cliente escolheu. Preço e estoque se resolvem de novo, no mesmo caminho.
+  // o cliente escolheu. Preço e estoque se resolvem de novo, no mesmo caminho. A caixa
+  // fica aberta, com o sim girando, até o servidor responder (#4459).
   await claim('replace')
+  decisionOpen.value = false
   deciding.value = false
 }
 
 /**
  * Intransigente, por decisão do dono: enquanto a escolha não acontece, não há saída —
  * nem clique fora, nem ESC, nem navegar. Um aviso ignorável deixaria a sacola num
- * estado que o cliente não escolheu, e ele só descobriria no checkout.
+ * estado que o cliente não escolheu, e ele só descobriria no checkout. Escolhido, o
+ * caminho até a sacola fica livre.
  */
-onBeforeRouteLeave(() => !decisionOpen.value)
+onBeforeRouteLeave(() => !decisionOpen.value || deciding.value)
 
 onMounted(() => { claim() })
 

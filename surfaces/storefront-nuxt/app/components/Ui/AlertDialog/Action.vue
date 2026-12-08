@@ -15,8 +15,8 @@
   // O SIM DA CAIXA FECHA DEPOIS DA AÇÃO (#4459, DEV-2026-266). Era o `AlertDialogAction` do
   // reka, um `DialogClose`: a caixa sumia no toque e a ação corria depois, sem sinal. Agora
   // é o `UiButton`, que gira e trava enquanto a promessa do clique corre, e a caixa fecha
-  // quando ela assenta, com sucesso ou erro. A ação que resolve `false` mantém a caixa
-  // aberta (a tela mostra o erro dentro dela). Clique sem promessa fecha na hora.
+  // quando ela assenta, com sucesso ou erro. A ação que devolve `false` (direto ou na
+  // promessa) mantém a caixa aberta, com o erro nela. Clique sem promessa fecha na hora.
   import { injectDialogRootContext } from "reka-ui";
   import { normalizeClass } from "vue";
 

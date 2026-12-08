@@ -46,13 +46,15 @@ describe('UiAlertDialogAction: a caixa fecha depois da ação', () => {
     wrapper.unmount()
   })
 
-  it('a ação que resolve false deixa a caixa aberta (a tela mostra o erro nela)', async () => {
-    const wrapper = await mountWith(() => Promise.resolve(false))
-    yes().click()
-    await flushPromises()
-    expect(open.value).toBe(true)
-    expect(yes().getAttribute('aria-busy')).toBeNull()
-    wrapper.unmount()
+  it('a ação que devolve false, na promessa ou direto, deixa a caixa aberta (a tela mostra o erro nela)', async () => {
+    for (const result of [() => Promise.resolve(false), () => false]) {
+      const wrapper = await mountWith(result)
+      yes().click()
+      await flushPromises()
+      expect(open.value).toBe(true)
+      expect(yes().getAttribute('aria-busy')).toBeNull()
+      wrapper.unmount()
+    }
   })
 
   it('a ação que falha também fecha; clique sem promessa fecha na hora', async () => {
