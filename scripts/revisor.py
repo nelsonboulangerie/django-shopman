@@ -28,6 +28,7 @@ import getpass
 import io
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -569,7 +570,8 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
 
 COLETA = re.compile(r"^_+ ERROR collecting .*?$(.*?)(?=^(?:_{3,}|={3,}) |\Z)", re.MULTILINE | re.DOTALL)
 RESUMO = re.compile(r"^=+ short test summary info =+$", re.MULTILINE)
-MOTIVOS = ("failed", "error_de_coleta", "saida_0", "saida_5", "sem_resumo", "conftest", "timeout", "outra")  # o que publica
+MOTIVOS = ("failed", "error_de_coleta", "saida_0", "saida_5", "sem_resumo", "conftest", "nada_coletado", "timeout",
+           "outra")  # o que publica
 QUADRO = re.compile(r'^(\S+\.py):\d+: in |File "([^"]+)", line \d+', re.MULTILINE)  # frame do traceback
 
 
@@ -586,15 +588,18 @@ def pythonpath_da_copia(copia: Path, perfil: Path, env: dict) -> str:
     return saida.stdout.strip()
 
 
-def irmao_no_main(pendente: str, base: str, root: Path = ROOT) -> str:
-    """O controle: o primeiro `test_*.py` no main na pasta do pendente ou no ancestral mais próximo com um."""
-    partes = pendente.split("/")[:-1]
-    for i in range(len(partes), -1, -1):
+def irmao_no_main(pendente: str, base: str, root: Path = ROOT, ate: str = "") -> str:
+    """O controle: o primeiro teste do mesmo tipo no main (`test_*.py`; em TS, `*.test.ts` ou `*.spec.ts` sem
+    `pendente_`) na pasta do pendente ou no ancestral mais próximo com um, sem subir acima de `ate`."""
+    tipo = next((s for s in RUNNER_TS if pendente.endswith(s)), None)
+    padrao = rf"(?!pendente_)[^/]*{re.escape(tipo)}" if tipo else r"test_[^/]*\.py"
+    partes, piso = pendente.split("/")[:-1], len(ate.split("/")) if ate else 0
+    for i in range(len(partes), piso - 1, -1):
         pasta = "/".join(partes[:i])
         nomes = run(["git", "ls-tree", "--name-only", base, f"{pasta}/" if pasta else "."], cwd=root).stdout.splitlines()
-        if irmaos := sorted(n for n in nomes if re.fullmatch(r"test_[^/]*\.py", n.rpartition("/")[2])):
+        if irmaos := sorted(n for n in nomes if re.fullmatch(padrao, n.rpartition("/")[2])):
             return irmaos[0]
-    raise Indisponivel(f"sem test_*.py no main de {pendente} até a raiz para a rodada de controle")
+    raise Indisponivel(f"sem teste do mesmo tipo no main de {pendente} até {ate or 'a raiz'} para a rodada de controle")
 
 
 def prova_do_pendente(pendente: str, proc: subprocess.CompletedProcess) -> tuple[bool, str]:
@@ -650,18 +655,178 @@ def ambiente_da_medicao(copia: Path) -> tuple[Path, Path, dict]:
     return python, perfil, {**env, "PYTHONPATH": pythonpath_da_copia(copia, perfil, env)}
 
 
-def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
-    """Cada pendente sob o sandbox, com o Python da raiz, depois do controle; e de novo sob o ambiente da CI."""
-    python, perfil, env = ambiente_da_medicao(copia)
-    em_ci = {**env, "GITHUB_REF": "refs/pull/1/merge", "PR_BASE_SHA": base, "PR_BODY": "Compromisso: DEV-2099-999\n",
-             "PR_TITLE": "chore: x", "PR_NUMBER": "1"}
+# ── O pendente em TS (§3.4.1): Vitest e Playwright pelo caminho explícito, com SHOPMAN_PENDENTE=1 ──
 
-    def pytest(*args: str, ambiente: dict = env) -> subprocess.CompletedProcess:
+RUNNER_TS = {".test.ts": "vitest", ".spec.ts": "playwright"}  # sufixo do pendente: o runner que o mede
+CLI_TS = {"vitest": "node_modules/vitest/vitest.mjs", "playwright": "node_modules/@playwright/test/cli.js"}
+NPM_CI = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"]  # fora do sandbox, sem script
+TESTDIR = re.compile(r"""\btestDir:\s*["']([^"']+)["']""")
+
+
+def node_da_maquina() -> str:
+    """O `node` do PATH, em caminho absoluto: sem ele, o pendente em TS não se mede (revisor fora)."""
+    if not (node := shutil.which("node")):
+        raise Indisponivel("sem `node` no PATH: o aceite pendente em TS não se mede")
+    return os.path.abspath(node)
+
+
+def leitura_do_node(node: str) -> list[str]:
+    """Fora do sistema, o que o `node` lê (filtros SBPL): o prefixo real e a pasta de cada biblioteca que ele carrega."""
+    prefixo = Path(os.path.realpath(node)).parent.parent
+    vistos, fila, pastas = set(), [Path(os.path.realpath(node)), *prefixo.glob("lib/*.dylib")], set()
+    while fila:
+        if (binario := fila.pop()) in vistos:
+            continue
+        vistos.add(binario)
+        for linha in run(["otool", "-L", str(binario)]).stdout.splitlines()[1:]:
+            lib = linha.split()[0] if linha.strip() else ""
+            if lib.startswith(("@rpath/", "@loader_path/")):  # relativo à biblioteca que a carrega
+                nome = lib.split("/", 1)[1]
+                lib = next((str(c) for c in (binario.parent / nome, binario.parent.parent / "lib" / nome) if c.exists()), "")
+            if lib.startswith("/") and not lib.startswith(("/usr/lib/", "/System/")) and Path(lib).exists():
+                fila.append(real := Path(os.path.realpath(lib)))
+                pastas.update([] if real.is_relative_to(prefixo) else [real.parent.parent])
+    return [f"(subpath {_sbpl(prefixo)})", *(f"(subpath {_sbpl(p)})" for p in sorted(pastas))]
+
+
+def navegador_do_playwright(superficie: Path) -> Path:
+    """A pasta do Chromium da versão do Playwright da cópia; sem ela, revisor fora (o teste não abriria o navegador)."""
+    try:
+        dado = json.loads((superficie / "node_modules/playwright-core/browsers.json").read_text(encoding="utf-8"))
+        revisao = next(b["revision"] for b in dado["browsers"] if b["name"] == "chromium-headless-shell")
+    except (OSError, ValueError, KeyError, StopIteration) as exc:
+        raise Indisponivel(f"a versão do navegador do Playwright não se lê: {exc}") from exc
+    base = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(Path.home() / "Library/Caches/ms-playwright")
+    if not (pasta := Path(base) / f"chromium_headless_shell-{revisao}").is_dir():
+        raise Indisponivel(f"sem {pasta}: rode `npx playwright install chromium` numa superfície")
+    return pasta
+
+
+def postinstall(pacote: Path) -> str:
+    """O `scripts.postinstall` do `package.json` (o `nuxt prepare` das superfícies), ou vazio."""
+    try:
+        return str(json.loads((pacote / "package.json").read_text(encoding="utf-8")).get("scripts", {}).get("postinstall", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def superficie_do_pendente(copia: Path, pendente: str) -> str | None:
+    """A pasta ancestral mais próxima do pendente com `package.json`, na cópia."""
+    partes = pendente.split("/")[:-1]
+    return next(("/".join(partes[:i]) for i in range(len(partes), 0, -1)
+                 if (copia / "/".join(partes[:i]) / "package.json").is_file()), None)
+
+
+def config_do_playwright(superficie: Path, rel: str) -> tuple[str, str] | None:
+    """(config, testDir), relativas à superfície, entre as `playwright*.config.ts` dela em qualquer pasta fora de
+    `node_modules`: a de `testDir` literal (relativa à pasta da config) mais funda que contém o pendente (`rel`)."""
+    achadas = []
+    for cfg in sorted(superficie.rglob("playwright*.config.ts")):
+        if "node_modules" in (onde := cfg.relative_to(superficie)).parts:
+            continue
+        for d in TESTDIR.findall(sem_comentario(cfg)):
+            dir_ = posixpath.normpath(posixpath.join(onde.parent.as_posix(), d))
+            if dir_ == "." or rel.startswith(f"{dir_}/"):
+                achadas.append((0 if dir_ == "." else len(dir_.split("/")), onde.as_posix(), dir_))
+    return max(achadas, key=lambda a: a[0])[1:] if achadas else None
+
+
+def sem_comentario(arquivo: Path) -> str:
+    """O texto do arquivo sem as linhas de comentário (`//`, `/*`, `*`)."""
+    return "\n".join(linha for linha in arquivo.read_text(encoding="utf-8").splitlines()
+                     if not linha.lstrip().startswith(("//", "*", "/*")))
+
+
+def sobe_servidor(config: Path) -> bool:
+    """A config cita `webServer` fora de linha de comentário: o pendente em Playwright roda sem servidor."""
+    return "webServer" in sem_comentario(config)
+
+
+def prova_ts(runner: str, alvo: str, codigo: int, relatorio: Path) -> tuple[bool, str, str]:
+    """(prova, motivo, classe) do relatório JSON: só um teste do pendente que falha prova, com saída 1. `alvo` é o
+    pendente (Vitest, pelo fim do `name`) ou o caminho absoluto dele (Playwright: `config.rootDir` + `file` da spec)."""
+    if codigo == 0:
+        return False, "saida_0", "outra"
+    try:
+        dado = json.loads(relatorio.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False, "outra", "outra"
+    if runner == "vitest":
+        testes = [(a.get("status"), " ".join(a.get("failureMessages") or [])) for e in dado.get("testResults", [])
+                  if str(e.get("name", "")).endswith(f"/{alvo}") for a in e.get("assertionResults", [])]
+        assercao = "AssertionError"
+    else:
+        raiz_json = str((dado.get("config") or {}).get("rootDir") or "")
+
+        def specs(suite: dict):
+            yield from suite.get("specs", [])
+            for filha in suite.get("suites", []):
+                yield from specs(filha)
+        testes = [(t.get("status"), " ".join(e.get("message", "") for r in t.get("results", []) for e in r.get("errors", [])))
+                  for suite in dado.get("suites", []) for spec in specs(suite)
+                  if os.path.realpath(os.path.join(raiz_json, str(spec.get("file", "")))) == os.path.realpath(alvo)
+                  for t in spec.get("tests", [])]
+        if any("browserType.launch" in msg for _, msg in testes):
+            raise Indisponivel("o navegador do Playwright não abriu sob o sandbox: o pendente não rodou")
+        assercao = "expect("
+    falhas = [msg for status, msg in testes if status in ("failed", "unexpected")]
+    classe = "AssertionError" if falhas and all(assercao in m for m in falhas) else "outra"
+    if runner == "playwright" and any(rede in m for m in falhas for rede in ("net::ERR_", "ECONNREFUSED")):
+        return False, "outra", classe  # sem rede, caiu na rede: não rodou o que afirma
+    if codigo == 1 and falhas:
+        return True, "failed", classe
+    return False, "nada_coletado" if codigo == 1 and not testes else "outra", classe
+
+
+def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> tuple[list[dict], str, dict]:
+    """Cada pendente sob o sandbox, depois do controle; e de novo sob o ambiente da CI. `.py` pelo pytest, com o Python
+    da raiz; `.test.ts` pelo Vitest e `.spec.ts` pelo Playwright, com o `node` da máquina (§3.4.1)."""
+    py: dict = {}  # o ambiente do Python, só se houver pendente .py
+    ts: dict = {"instaladas": set(), "leituras": [], "n": 0}
+    (pasta := copia / ".revisor" / "medicao").mkdir(parents=True, exist_ok=True)
+    falso_ci = {"GITHUB_REF": "refs/pull/1/merge", "PR_BASE_SHA": base, "PR_BODY": "Compromisso: DEV-2099-999\n",
+                "PR_TITLE": "chore: x", "PR_NUMBER": "1"}
+
+    def pytest(*args: str, ci: bool = False) -> subprocess.CompletedProcess:
+        if not py:
+            py["python"], py["perfil"], py["env"] = ambiente_da_medicao(copia)
         try:
-            return rodar([SANDBOX, "-f", str(perfil), str(python), "-m", "pytest", "-p", "no:cacheprovider", *args],
-                         cwd=copia, env=ambiente, timeout=LIMITE_PENDENTE)
+            return rodar([SANDBOX, "-f", str(py["perfil"]), str(py["python"]), "-m", "pytest", "-p", "no:cacheprovider", *args],
+                         cwd=copia, env={**py["env"], **(falso_ci if ci else {})}, timeout=LIMITE_PENDENTE)
         except OSError as exc:
             raise Indisponivel(f"pytest sob o sandbox não rodou: {exc}") from exc
+
+    def sob_perfil(raiz: Path, cmd: list[str], env: dict, node: bool = True) -> subprocess.CompletedProcess:
+        """Uma rodada sob o perfil do pendente, com a leitura do `node` (e do navegador, se houver); `node` na frente."""
+        if "node" not in ts:
+            ts["node"] = node_da_maquina()
+            ts["leituras"].append("(allow file-read-data " + " ".join(leitura_do_node(ts["node"])) + ")")
+        perfil = copia.parent / "pendente-ts.sb"  # fora da cópia, como o do pytest
+        perfil.write_text(perfil_sandbox(copia, None) + "".join(f"{x}\n" for x in ts["leituras"]), encoding="utf-8")
+        try:
+            return rodar([SANDBOX, "-f", str(perfil), *([ts["node"]] if node else []), *cmd], cwd=raiz, env=env,
+                         timeout=LIMITE_PENDENTE)
+        except OSError as exc:
+            raise Indisponivel(f"{cmd[0]} sob o sandbox não rodou: {exc}") from exc
+
+    def instalar(sup: str, env: dict) -> None:
+        """`npm ci` sem script, fora do sandbox; depois o `postinstall` do pacote (o `nuxt prepare`), já sob o perfil."""
+        nuxt = copia / sup / "nuxt.config.ts"
+        estende = nuxt.is_file() and re.search(r"extends:\s*\[[^\]]*operator-kit", sem_comentario(nuxt))
+        kit = ["surfaces/operator-kit"] if estende else []  # a layer resolve módulos da própria operator-kit
+        for alvo in (a for a in (*kit, sup) if a not in ts["instaladas"]):
+            try:
+                proc = rodar(NPM_CI, cwd=copia / alvo, env=ambiente_minimo(pasta), timeout=LIMITE_PENDENTE)
+                if not proc.returncode and (depois := postinstall(copia / alvo)):
+                    caminho = f"{copia / alvo / 'node_modules/.bin'}:{Path(node_da_maquina()).parent}:{env['PATH']}"
+                    proc = sob_perfil(copia / alvo, ["/bin/sh", "-c", depois], {**env, "PATH": caminho}, node=False)
+            except subprocess.TimeoutExpired as exc:
+                raise Indisponivel(f"a instalação de {alvo} passou de {LIMITE_PENDENTE}s") from exc
+            except OSError as exc:
+                raise Indisponivel(f"`npm ci` em {alvo} não rodou: {exc}") from exc
+            if proc.returncode:
+                raise Indisponivel(f"a instalação de {alvo} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
+            ts["instaladas"].add(alvo)
 
     achados, resultados, controlados, crua = [], [], set(), {}
 
@@ -670,13 +835,69 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
         crua[pendente] = saida  # só no .meta.json local
         achados.extend([] if prova else [achado_medido(pendente, motivo)])
 
+    def medir_ts(pendente: str, runner: str) -> tuple[tuple[bool, str], tuple[bool, str]] | None:
+        """(local, sob a CI) do pendente em TS; None quando nem chegou a rodar (o achado já saiu)."""
+        if (sup := superficie_do_pendente(copia, pendente)) is None:
+            return medido(pendente, False, "outra", saida="sem package.json acima do pendente")
+        raiz, rel = copia / sup, pendente[len(sup) + 1:]
+        env = {**ambiente_minimo(pasta), "HOME": str(pasta), "SHOPMAN_PENDENTE": "1", "OPENSSL_CONF": "/dev/null"}
+        cfg = alvo = None
+        if runner == "playwright":
+            if (achada := config_do_playwright(raiz, rel)) is None:
+                return medido(pendente, False, "outra", saida="nenhuma playwright*.config.ts com o pendente na testDir")
+            cfg, alvo = achada[0], str(raiz / rel)
+            if sobe_servidor(raiz / cfg):
+                return medido(pendente, False, "outra", saida=f"{cfg} sobe servidor (webServer): o pendente roda sem ele")
+        instalar(sup, env)
+        if runner == "playwright":
+            nav = navegador_do_playwright(raiz)
+            env["PLAYWRIGHT_BROWSERS_PATH"] = str(nav.parent)
+            if (leitura := f"(allow file-read* file-read-data (subpath {_sbpl(nav)}))") not in ts["leituras"]:
+                ts["leituras"] += [leitura] + [f"(allow file-read-metadata (literal {_sbpl(p)}))"
+                                               for p in nav.parents if p.is_relative_to(Path.home())]
+        irmao = irmao_no_main(pendente, base, ate=sup)[len(sup) + 1:]
+        if (sup, runner, cfg) not in controlados:
+            lista = ["list", "--filesOnly", irmao] if runner == "vitest" else ["test", "--list", f"--config={cfg}", irmao]
+            try:
+                controle = sob_perfil(raiz, [CLI_TS[runner], *lista], env)
+            except subprocess.TimeoutExpired as exc:
+                raise Indisponivel(f"rodada de controle ({irmao}) passou de {LIMITE_PENDENTE}s") from exc
+            if controle.returncode or (runner == "vitest" and irmao not in controle.stdout):
+                raise Indisponivel(f"rodada de controle ({runner} {' '.join(lista)}) saiu com {controle.returncode}: "
+                                   f"{(controle.stdout + controle.stderr).strip()[-600:]}")
+            controlados.add((sup, runner, cfg))
+
+        def rodada(ci: bool) -> tuple[tuple[bool, str, str], str]:
+            ts["n"] += 1
+            while (relatorio := pasta / f"pendente-{ts['n']}-{runner}.json").exists():  # arquivo novo a cada rodada
+                ts["n"] += 1
+            args = ([CLI_TS[runner], "run", rel, "--reporter=json", f"--outputFile={relatorio}"] if runner == "vitest"
+                    else [CLI_TS[runner], "test", f"--config={cfg}", rel, "--reporter=json"])
+            extra = {} if runner == "vitest" else {"PLAYWRIGHT_JSON_OUTPUT_NAME": str(relatorio)}
+            try:
+                proc = sob_perfil(raiz, args, {**env, **extra, **(falso_ci if ci else {})})
+            except subprocess.TimeoutExpired:
+                return (False, "timeout", "outra"), f"timeout de {LIMITE_PENDENTE}s"
+            return prova_ts(runner, alvo or pendente, proc.returncode, relatorio), proc.stdout + proc.stderr
+
+        (prova, motivo, classe), saida = rodada(False)
+        medido(pendente, prova, motivo, classe, saida)
+        return (prova, motivo), rodada(True)[0][:2]
+
     for pendente in pendentes:
-        pasta, _, nome = pendente.rpartition("/")
+        pasta_p, _, nome = pendente.rpartition("/")
         if not (copia / pendente).is_file():
-            if (copia / pasta / nome.removeprefix("pendente_")).is_file():  # promovido por tarefa anterior: já é o teste final
+            if (copia / pasta_p / nome.removeprefix("pendente_")).is_file():  # promovido por tarefa anterior: já é o teste final
                 resultados.append(f"{pendente}: já entregue como teste final")
                 continue
             medido(pendente, False, "outra", saida="o arquivo não existe no head")
+            continue
+        if (runner := next((r for s, r in RUNNER_TS.items() if pendente.endswith(s)), None)) is not None:
+            if (vistos := medir_ts(pendente, runner)) and vistos[1] != vistos[0]:  # o que passa local e quebra na CI
+                achados.append(achado_medido(pendente, f"{vistos[0][1]} local, {vistos[1][1]} na CI", sob_ci=True))
+            continue
+        if not pendente.endswith(".py"):
+            medido(pendente, False, "outra", saida="sufixo sem runner: .py, .test.ts ou .spec.ts")
             continue
         if (irmao := irmao_no_main(pendente, base)) not in controlados:
             try:
@@ -695,7 +916,7 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
         visto = prova_do_pendente(pendente, proc)
         medido(pendente, *visto, classe_da_falha(proc), proc.stdout + proc.stderr)
         try:
-            em_ci_visto = prova_do_pendente(pendente, pytest("-rfE", "-q", pendente, ambiente=em_ci))
+            em_ci_visto = prova_do_pendente(pendente, pytest("-rfE", "-q", pendente, ci=True))
         except subprocess.TimeoutExpired:
             em_ci_visto = (False, "timeout")
         if em_ci_visto != visto:  # o que passa local e quebra na CI (caso do aceite da t3 no #4100)

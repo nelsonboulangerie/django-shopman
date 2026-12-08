@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // E2E do Produção (backend-independente). O mock backend serve uma sessão autenticada + um
 // board de produção → as telas de operador renderizam, mais os estados vazio/erro e o
 // corte do menuboard paralelo. Build com baseURL '/' (produção usa '/'). Login efetivo,
@@ -11,6 +15,7 @@ const backendPort = Number(process.env.PRODUCTION_E2E_BACKEND_PORT || 8797);
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   outputDir: "./test-results/browser",
   timeout: 30_000,

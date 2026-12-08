@@ -19,6 +19,7 @@ export interface OperatorVisualConfigOptions {
   outputDir?: string;
   snapshotPathTemplate?: string;
   webServer?: PlaywrightTestConfig["webServer"];
+  testIgnore?: PlaywrightTestConfig["testIgnore"];
   use?: PlaywrightTestConfig["use"];
   matrix?: boolean;
 }
@@ -38,6 +39,7 @@ export function defineOperatorVisualConfig(options: OperatorVisualConfigOptions)
   return {
     testDir: options.testDir,
     testMatch: "**/*.spec.ts",
+    ...(options.testIgnore ? { testIgnore: options.testIgnore } : {}),
     outputDir: options.outputDir ?? "./test-results/operator-visual",
     snapshotPathTemplate: options.snapshotPathTemplate ?? "{testDir}/baselines/{arg}{ext}",
     fullyParallel: false,

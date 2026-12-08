@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // E2E do KDS (backend-independente). O mock ramifica pelo cookie `e2e_session` que o BFF
 // encaminha: telas de operador atrás do gate; o painel público `/pickup` renderiza sem
 // sessão. Build com baseURL '/' (produção usa '/kds/'). Login/lock/ações reais rodam
@@ -11,6 +15,7 @@ const mockPort = process.env.KDS_E2E_MOCK_PORT || "8798";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   timeout: 30_000,
   expect: { timeout: 8_000 },

@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // TRAVA DE GEOMETRIA DA VENDA (dono, 10/10): a comanda de altura inteira, sem texto
 // cortado e sem sobreposição nas quatro resoluções de mesa e notebook. Sem retrato
 // de pixel: o que se prova é a geometria, e por isso roda na CI em Linux.
@@ -17,6 +21,7 @@ const backendPort = Number(process.env.POS_GEOMETRY_MOCK_PORT || 28812);
 
 export default defineConfig({
   testDir: "./tests/geometry",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   outputDir: "./test-results/geometry",
   // O primeiro teste paga a compilação do `nuxt dev` a frio.

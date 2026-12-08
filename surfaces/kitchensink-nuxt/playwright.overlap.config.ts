@@ -2,6 +2,10 @@ import { join } from "node:path";
 
 import { defineConfig } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // A trava da sobreposição do catálogo: mesmo servidor do retrato (build de produção, sem
 // backend), mas sem a matriz visual e sem o reporter de evidência. O globalSetup do kit
 // fica: ele só confere que o Chromium é o travado, e geometria medida em outro navegador
@@ -18,6 +22,7 @@ const build =
 
 export default defineConfig({
   testDir: "./tests/overlap",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   outputDir: "./test-results/operator-overlap",
   fullyParallel: false,

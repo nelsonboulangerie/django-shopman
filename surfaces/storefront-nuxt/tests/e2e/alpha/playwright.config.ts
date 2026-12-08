@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ['**/pendente_*']
+
 // Suíte alpha do storefront — roda contra o ambiente online de staging.
 //
 //   npx playwright test --config=tests/e2e/alpha/playwright.config.ts
@@ -14,6 +18,7 @@ import { defineConfig, devices } from '@playwright/test'
 //   mesmo dia + bloco de pagamento só é exercitável com a loja aberta.
 export default defineConfig({
   testDir: './specs',
+  testIgnore: pendente,
   testMatch: '**/*.spec.ts',
   timeout: 120_000,
   expect: { timeout: 15_000 },
