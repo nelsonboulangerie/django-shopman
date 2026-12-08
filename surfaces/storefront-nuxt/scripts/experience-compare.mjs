@@ -62,8 +62,6 @@ export const KNOWN_FINDINGS = [
   // defeito, com label ficou-de-fora).
   { issue: 3579, check: 'x11', step: /home|rodape/, rule: /^some com fonte 200/, what: 'home: o aviso do pedido em andamento espreme o estado' },
   { issue: 3607, check: 'x11', step: /produto/, rule: /^encoberto/, by: /(^| )img\./, what: 'produto, computador: "Foto anterior" por baixo da foto' },
-  { issue: 3608, check: 'x11', step: /revisar/, rule: /^encoberto/, by: /sticky\.bottom-0/, what: 'revisão: o aviso de rolagem da folha cobre o preço' },
-  { issue: 3609, check: 'x11', step: /finalizar-entrega|fora-da-area/, rule: /^sai da largura/, what: '/finalizar entrega: ações do endereço saem da tela' },
   { issue: 3610, check: 'axe', step: /sacola/, rule: /^label-content-name-mismatch$/, what: '/sacola: nome acessível sem o texto visível' },
   { issue: 3580, check: 'axe', step: /produto/, rule: /^(scrollable-region-focusable|target-size)$/, what: 'galeria do produto: teclado e alvo' },
   { issue: 3611, check: 'axe', step: /home|rodape/, rule: /^color-contrast$/, what: 'home: pílula "Acompanhar" sem AA' },

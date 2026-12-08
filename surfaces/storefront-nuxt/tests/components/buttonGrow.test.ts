@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { h } from 'vue'
 import UiButton from '~/components/Ui/Button.vue'
+import UiField from '~/components/Ui/Field/Field.vue'
+import UiFieldTitle from '~/components/Ui/Field/Title.vue'
 
 function classes (wrapper: { classes: () => string[] }): string[] {
   return wrapper.classes()
@@ -56,5 +58,22 @@ describe('UiButton: piso de altura só para botão com rótulo', () => {
     expect(classes(pill)).toContain('h-9')
     expect(classes(pill)).toContain('whitespace-nowrap')
     expect(classes(pill).some(name => name.startsWith('min-h-'))).toBe(false)
+  })
+})
+
+// #3609 (DEV-2026-263): com a fonte a 200 %, o texto do campo horizontal não cabia ao lado
+// da ação ("Editar este endereço", o interruptor do "Guardar no seu cadastro?") e a
+// empurrava para fora da tela. O campo e o título quebram a linha; onde cabe, nada muda.
+describe('UiField: o campo horizontal quebra a linha em vez de sair da tela', () => {
+  it('o horizontal e o título quebram; o vertical continua coluna', async () => {
+    const horizontal = await mountSuspended(UiField, { props: { orientation: 'horizontal' }, slots: { default: () => h('span', 'Casa') } })
+    expect(classes(horizontal)).toEqual(expect.arrayContaining(['flex-row', 'flex-wrap']))
+
+    const title = await mountSuspended(UiFieldTitle, { slots: { default: () => h('span', 'Casa') } })
+    expect(classes(title)).toContain('flex-wrap')
+
+    const vertical = await mountSuspended(UiField, { slots: { default: () => h('span', 'Casa') } })
+    expect(classes(vertical)).toContain('flex-col')
+    expect(classes(vertical)).not.toContain('flex-wrap')
   })
 })
