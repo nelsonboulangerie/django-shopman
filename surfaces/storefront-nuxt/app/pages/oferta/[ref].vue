@@ -170,7 +170,7 @@ useSeoMeta({ title: 'Sua oferta', robots: 'noindex, nofollow' })
         <section v-else-if="skipped.length">
           <div class="text-center">
             <h1 class="shop-title">{{ assembled ? `${offerName || 'Oferta'} parcialmente na sua sacola` : 'Nenhum item foi adicionado' }}</h1>
-            <p class="mt-2 shop-muted">
+            <p class="mt-2 shop-muted" data-decisive="availability">
               {{ skipped.length === 1 ? 'Um item não estava disponível agora e ficou de fora:' : 'Alguns itens não estavam disponíveis agora e ficaram de fora:' }}
             </p>
           </div>

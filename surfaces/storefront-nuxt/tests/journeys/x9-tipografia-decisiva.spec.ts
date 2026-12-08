@@ -79,7 +79,7 @@ async function expectRowTogglesSwitch (page: Page, route: string, row: string): 
 async function expectMarked (page: Page, route: string, scope: string): Promise<void> {
   const unmarked = await page.evaluate((scope) => {
     const root = document.querySelector(scope) ?? document.body
-    const looksDecisive = /R\$\s?\d|esgot|últimas|indispon|não (está|estava)? ?disponíve|disponível a partir|lista de espera/i
+    const looksDecisive = /R\$\s?\d|esgot|últimas|indispon|não (est\S* )?disponíve|disponível a partir|lista de espera/i
     const found = new Set<string>()
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -380,6 +380,7 @@ test('X9 e X11: a folha do substituto', async ({ page, browser }, testInfo) => {
       await settled(p)
       const trash = p.getByRole('button', { name: `Remover ${LAST_UNITS.name}`, exact: true }).first()
       if (await trash.count()) await trash.click({ timeout: 5_000 })
+      await expect(p.getByRole('group', { name: `Quantidade de ${LAST_UNITS.name}` })).toHaveCount(0)
     } catch {
       // A pilha caiu ou a página não abriu: o relatório já diz o que houve.
     }
