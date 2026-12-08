@@ -15,11 +15,11 @@ const open = ref(true)
 const dialog = () => document.querySelector('[role="alertdialog"]')
 const yes = () => dialog()!.querySelector('[data-slot="alert-dialog-action"]') as HTMLButtonElement
 
-async function mountWith (onClick: () => unknown) {
+async function mountWith (onClick: () => unknown, disabled = false) {
   open.value = true
   const Harness = defineComponent({
     setup: () => () => h(UiAlertDialog, { 'open': open.value, 'onUpdate:open': (v: boolean) => { open.value = v } }, () =>
-      h(UiAlertDialogContent, null, () => [h(UiAlertDialogTitle, null, () => 'Remover?'), h(UiAlertDialogAction, { onClick }, () => 'Remover')]))
+      h(UiAlertDialogContent, null, () => [h(UiAlertDialogTitle, null, () => 'Remover?'), h(UiAlertDialogAction, { onClick, disabled }, () => 'Remover')]))
   })
   const wrapper = await mountSuspended(Harness, { attachTo: document.body })
   await flushPromises()
@@ -55,6 +55,17 @@ describe('UiAlertDialogAction: a caixa fecha depois da ação', () => {
       expect(yes().getAttribute('aria-busy')).toBeNull()
       wrapper.unmount()
     }
+  })
+
+  it('desligado pela tela (a confirmação desmarcada), o sim não chama a ação nem fecha', async () => {
+    let calls = 0
+    const wrapper = await mountWith(() => { calls += 1 }, true)
+    expect(yes().disabled).toBe(true)
+    yes().click()
+    await flushPromises()
+    expect(calls).toBe(0)
+    expect(open.value).toBe(true)
+    wrapper.unmount()
   })
 
   it('a ação que falha também fecha; clique sem promessa fecha na hora', async () => {

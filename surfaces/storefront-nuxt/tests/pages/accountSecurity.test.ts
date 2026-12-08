@@ -434,6 +434,8 @@ describe('conta/seguranca — excluir a conta', () => {
     expect(deleteCalls).toBe(2)
     expect(requestCodeCalls).toBe(2) // código novo: a tela reabriu o step-up sozinha
     expect(body().findAll('input[data-slot="pin-input-input"]')).toHaveLength(6)
+    // Uma caixa só: a de excluir sai antes do código, sem ficar por baixo (#4459).
+    expect(body().text()).not.toContain('Excluir sua conta?')
 
     deleteReply = { body: { ok: true, receipt_ref: 'rcpt-1', replayed: false } }
     await fillCode()

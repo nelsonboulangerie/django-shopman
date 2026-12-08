@@ -128,10 +128,10 @@ async function keepOnlyTheOffer () {
 /**
  * Intransigente, por decisão do dono: enquanto a escolha não acontece, não há saída —
  * nem clique fora, nem ESC, nem navegar. Um aviso ignorável deixaria a sacola num
- * estado que o cliente não escolheu, e ele só descobriria no checkout. Escolhido, o
- * caminho até a sacola fica livre.
+ * estado que o cliente não escolheu, e ele só descobriria no checkout. Escolhido, só o
+ * caminho até a sacola, que é o fim da escolha, fica livre; voltar segue travado.
  */
-onBeforeRouteLeave(() => !decisionOpen.value || deciding.value)
+onBeforeRouteLeave(to => !decisionOpen.value || (deciding.value && to.path === '/sacola'))
 
 onMounted(() => { claim() })
 
