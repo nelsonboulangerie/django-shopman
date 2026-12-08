@@ -43,6 +43,11 @@ def provider_from_source(value: str) -> str:
     return raw if head == "webhook" and separator else ""
 
 
+def provider_text(provider: str) -> tuple[str, str]:
+    """O ``(rótulo, ação)`` do provedor no sino; fora da tabela, o nome da rota e nenhum gesto."""
+    return _PROVIDERS.get(provider, (provider, _NO_ACTION))
+
+
 def notify(provider: str, *, alert, since) -> int:
     """A série abriu o aviso ``alert``: avisa quem gerencia pedidos. Devolve quantos avisos nasceram."""
     from django.contrib.auth import get_user_model
@@ -50,7 +55,7 @@ def notify(provider: str, *, alert, since) -> int:
     from shopman.shop.models import NotificationCategory, NotificationSeverity
     from shopman.shop.services.user_notifications import create_condition_alert
 
-    label, action = _PROVIDERS.get(provider, (provider, _NO_ACTION))
+    label, action = provider_text(provider)
     title = f"{label[0].upper()}{label[1:]}: o sistema parou de receber"
     message = (
         f"Desde {format_local(since, '%d/%m às {clock}')}, o sistema recusa o que chega de {label}. "
@@ -106,4 +111,4 @@ def reconcile(source_condition: str, value: str) -> int:
     return resolve(provider, outcome_code="alert_closed")
 
 
-__all__ = ["CONDITIONS", "notify", "reconcile", "resolve", "source_ref"]
+__all__ = ["CONDITIONS", "notify", "provider_text", "reconcile", "resolve", "source_ref"]

@@ -86,6 +86,12 @@ def test_todo_modelo_instalado_tem_destino_declarado():
     synthetic_purge.check_policy()
 
 
+def test_hora_do_vigia_do_ensaio_sai_na_purga():
+    """A hora da última entrega gravada no ensaio é de teste; a primeira entrega real regrava (DEV-2026-265)."""
+    assert "shop.WatchedFlow" in synthetic_purge.POLICY
+    assert synthetic_purge.POLICY["shop.WatchedFlow"].action == synthetic_purge.PURGE
+
+
 def test_modelo_sem_destino_recusa_antes_de_tocar_em_qualquer_coisa(monkeypatch, banco_do_ensaio):
     policy = dict(synthetic_purge.POLICY)
     policy.pop("orderman.Order")

@@ -24,6 +24,7 @@ from shopman.shop.models import (
 from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
 from shopman.shop.services import (
     concierge_handoff_alerts,
+    flow_watch,
     kds_alerts,
     order_acceptance_alerts,
     webhook_rejection_alerts,
@@ -356,6 +357,9 @@ def reconcile_user_notifications(*, user) -> int:
             continue
         if row["source_condition"] in webhook_rejection_alerts.CONDITIONS:
             changed += webhook_rejection_alerts.reconcile(row["source_condition"], row["source_ref"])
+            continue
+        if row["source_condition"] in flow_watch.CONDITIONS:
+            changed += flow_watch.reconcile(row["source_condition"], row["source_ref"])
             continue
         if row["source_condition"] != ANNOUNCEMENT_REVIEW:
             changed += reconcile_condition(

@@ -17774,7 +17774,8 @@
             "provider_from_source",
             "notify",
             "resolve",
-            "reconcile"
+            "reconcile",
+            "provider_text"
           ]
         }
       ],

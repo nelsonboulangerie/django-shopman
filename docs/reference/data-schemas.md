@@ -1618,6 +1618,16 @@ alerta: `dedupe_key` = `incident.act:<alert_id>`.
 | `alert_id` | `int` | `backstage/incidents/act.enqueue` | IncidentActHandler |
 | `action_id` | `int` | IncidentActHandler (depois de acionar) | IncidentActHandler (conferência) |
 
+#### `flow_watch.maintenance_worker`
+
+Vigia perpétuo do `maintenance_worker` (DEV-2026-265, `shop/handlers/flow_watch.py`). Payload
+**vazio**: uma viva por loja. Armado por `flow_watch.ensure_maintenance_watch()` no comando
+`check_stopped_flows` (ciclo do `maintenance_worker`), com `available_at` = agora + 5 min. Roda
+no `process_directives`: confere o batimento do `maintenance_worker` contra
+`Shop.defaults["flow_watch"]["maintenance_worker_minutes"]` e, sempre, volta à fila
+(`status = queued`, `attempts = 0`, `available_at` = agora + 5 min). Duplicata (outra viva com
+`pk` menor) conclui sem conferir.
+
 #### `ifood.merchant_interruption`
 
 Cria ou retira no iFood a pausa pedida pelo gestor. O estado a aplicar é o da linha
@@ -2064,6 +2074,22 @@ Limites do indicador de capacidade dos apps Nuxt de operador e do alerta
 Editado na página "Integrações" do ShopAdmin (seção "Capacidade dos apps de operação"); em
 branco remove a chave. Par invertido (atenção ≥ crítico) ou valor fora da faixa gravado por
 edição crua do JSON cai no padrão com `logger.warning`.
+
+### Fluxo que parou: `Shop.defaults["flow_watch"]`
+
+Limiares do vigia do fluxo que parou (DEV-2026-265, `shopman/shop/services/flow_watch.py`),
+lidos de `Shop.load()` a cada conferência; sem `Shop`, os padrões.
+
+| Chave | Tipo | Lido por | Descrição |
+|-------|------|----------|-----------|
+| `flow_watch.webhook_open_hours` | `int` (0–8760) | `flow_watch.check_webhooks` (comando `check_stopped_flows`) | Horas de loja aberta sem entrega aceita (2xx) de um webhook de entrada até o `webhook_failed` crítico e o sino do gerente. `0` desliga todos. **Ausente = 24.** |
+| `flow_watch.webhook_open_hours_by_provider` | `dict[str, int]` | idem | `{provider: horas}` que vale no lugar do de cima para aquele provedor; `0` desliga só ele. **Ausente = `{}`.** |
+| `flow_watch.maintenance_worker_minutes` | `int` (0–10080) | `flow_watch.check_maintenance_worker` (Directive `flow_watch.maintenance_worker`) | Minutos de relógio sem ciclo do `maintenance_worker` até o `directive_worker_stale` crítico e o sino. `0` desliga. **Ausente = 60.** |
+
+Valor que não é inteiro (inclusive `bool`), negativo ou acima do teto vale o padrão; no
+dicionário por provedor, a entrada torta é ignorada e vale `webhook_open_hours`. `flow_watch`
+que não é dicionário vale como ausente; `webhook_open_hours_by_provider` que não é dicionário
+vale como `{}`. Sem tela no Admin: grava-se pelo descritor, pelo seed ou pelo shell.
 
 ### Alertas de estoque — `Shop.defaults["stock_alerts"]`
 
