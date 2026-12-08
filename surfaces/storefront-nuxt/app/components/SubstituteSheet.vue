@@ -103,6 +103,7 @@ function chooseSubstitute (sub: typeof substitutes.value[number]) {
     :title="title"
     :description="description"
     title-decisive="availability"
+    description-decisive="availability"
     data-substitute-sheet
   >
     <div class="shop-stack-block px-4 py-4">

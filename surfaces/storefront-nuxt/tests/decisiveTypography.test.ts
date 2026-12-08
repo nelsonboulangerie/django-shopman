@@ -110,6 +110,7 @@ describe('tipografia decisiva (X9, OC-30)', () => {
     // A marcação, barata, aqui; a X9 abre as folhas e a oferta e as mede no navegador.
     expect(decisiveTags(read('app/components/SubstituteSheet.vue')).some(tag => tag.includes('data-decisive="price"'))).toBe(true)
     expect(read('app/components/SubstituteSheet.vue')).toContain('title-decisive="availability"')
+    expect(read('app/components/SubstituteSheet.vue')).toContain('description-decisive="availability"')
     expect(decisiveTags(read('app/pages/oferta/[ref].vue')).some(tag => tag.includes('data-decisive="availability"'))).toBe(true)
     const checkout = read('app/pages/finalizar.vue')
     expect(decisiveTags(checkout).filter(tag => tag.startsWith('<UiItemDescription') && tag.includes('data-decisive="price"'))).toHaveLength(2)

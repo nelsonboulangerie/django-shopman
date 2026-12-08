@@ -236,6 +236,7 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     // No celular a revisão é a folha de baixo, onde a dica mora (#3608). No computador ela é
     // uma caixa no meio da tela, e o que a medida acha é a dica da PÁGINA, por baixo da
     // caixa aberta: inerte enquanto a caixa está aberta, não defeito.
+    await expectMarked(page, 'revisão do pedido', '[role="dialog"]')
     if (testInfo.project.name === 'cliente-375') await expectZoomedClear(page, testInfo, 'revisão do pedido', { obscured: true })
     await capture(page, testInfo, 'revisar')
     await page.getByRole('button', { name: 'Enviar pedido' }).click()
