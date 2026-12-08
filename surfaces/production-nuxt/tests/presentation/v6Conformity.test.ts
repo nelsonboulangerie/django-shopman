@@ -202,11 +202,15 @@ describe("R10/R11/R16: cabeçalho", () => {
     }
   });
 
-  it("Qualidade: subtítulo com o dia sob o título, sem sobrelinha nem dia na linha", () => {
+  // #3676 (P2-14): o dia vai ao seletor do cabeçalho, como na Finalização; o subtítulo
+  // não o repete, e o ⋯ não esconde mais "Dia anterior".
+  it("Qualidade: o dia no seletor do cabeçalho, o subtítulo sem o dia, sem sobrelinha", () => {
     const quality = read("pages/quality.vue");
     expect(quality).toContain(':subtitle="qualitySubtitle"');
     expect(quality).not.toContain("Lotes fechados hoje' : 'Lotes fechados no dia'");
-    expect(quality).not.toMatch(/<OperatorPeriodPicker/);
+    expect(quality).toMatch(/<OperatorPeriodPicker/);
+    expect(quality).toContain('label="Data dos lotes"');
+    expect(quality).not.toContain("Dia anterior");
   });
 
   it("o ao vivo mora no #status do cabeçalho do kit (no celular, a 2ª linha da barra)", () => {

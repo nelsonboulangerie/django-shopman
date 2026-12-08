@@ -84,7 +84,7 @@ test("J-P7: falta de insumo, do aviso à assinatura", async ({
   await expect(warning.getByRole("link", { name: "Pedir no Compras" })).toHaveCount(0);
   await capture(tablet, testInfo, "abertura-falta-e-aviso");
   await warning.getByRole("button", { name: "Abrir assim mesmo" }).click();
-  await expect(tablet.getByText(`Em produção: ${PRODUCT} × ${OPEN_WITH}`)).toBeVisible();
+  await expect(tablet.getByText(`Em produção: ${PRODUCT}, ${OPEN_WITH} un.`)).toBeVisible();
   await capture(tablet, testInfo, "producao-lote-confirmado");
 
   // ── Finalização: a falta trava, e a saída é a assinatura da lista ───────────

@@ -164,6 +164,22 @@ describe("Página /timers — disparo de um toque", () => {
     expect(dialog.html()).not.toContain("Não trava lote");
     dialog.unmount();
   });
+
+  // #3676 (P2-12): "Somar 1 minutos" era o que o leitor de tela dizia no +1.
+  it("os botões de somar dizem os minutos certos ao leitor de tela", async () => {
+    const dialog = mount(FloorTimerCreateDialog, {
+      props: { open: true, tags: [], lastMinutes: 20, savingTag: false },
+      global: { stubs: { ...nuxtUiStubs, Icon: true } },
+    });
+    await nextTick();
+    const labels = dialog
+      .findAll("button")
+      .map((b) => b.attributes("aria-label") ?? "")
+      .filter((label) => label.startsWith("Somar"));
+    expect(labels).toContain("Somar 1 min");
+    expect(labels.join(" ")).not.toMatch(/minutos/);
+    dialog.unmount();
+  });
 });
 
 describe("Página /timers — os ativos como cards", () => {

@@ -348,6 +348,12 @@ const lastPlanAttempt = ref<{
   payload: Parameters<typeof plan>[1];
   successMessage: string;
 } | null>(null);
+// A unidade da linha recusada (#3676): o diálogo da falta diz "1,5 kg", não "un.".
+const shortageUnit = computed(() => {
+  if (lastStartAttempt.value) return lastStartAttempt.value.row.output_unit;
+  const key = lastPlanAttempt.value?.key;
+  return (key && rows.value.find((r) => r.output_sku === key)?.output_unit) || "";
+});
 
 const selectedPlannedOrder = computed<WorkOrderCardProjection | null>(
   () =>
@@ -635,7 +641,7 @@ async function submitPlan(
   const successMessage =
     qtyNumber(opts.quantity) === 0
       ? `${rowLabel(row)} saiu do plano.`
-      : `${label}: ${rowLabel(row)} × ${opts.quantity}`;
+      : `${label}: ${rowLabel(row)}, ${formatQtyUnit(opts.quantity, row.output_unit)}`;
   lastPlanAttempt.value = { key: row.output_sku, payload, successMessage };
   const res =
     opts.reread === false
@@ -755,7 +761,7 @@ async function confirmStart() {
       selectedStartPk.value = null;
       kds.refresh();
       useSonner.success(
-        `Em produção: ${rowLabel(row)} × ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
+        `Em produção: ${rowLabel(row)}, ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
       );
     } else if (res.shortage) {
       // Confirmar abaixo das encomendas não se força: a recusa diz quanto falta,
@@ -817,7 +823,7 @@ async function resendStart(proofs: { materialShortage?: string }) {
   if (res.ok) {
     lastStartAttempt.value = null;
     kds.refresh();
-    useSonner.success(`Em produção: ${rowLabel(row)} × ${attempt.quantity}`);
+    useSonner.success(`Em produção: ${rowLabel(row)}, ${formatQtyUnit(quantity, row.output_unit)}`);
   } else if (res.shortage) {
     shortage.value = res.shortage;
   }
@@ -2413,6 +2419,7 @@ const startedDescription = computed(() => {
       :planning="lastPlanAttempt != null"
       :allow-short-lot="lastStartAttempt != null"
       short-lot-at="start"
+      :unit="shortageUnit"
       @update:open="
         (v: boolean) => {
           if (!v) closeShortage();

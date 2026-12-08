@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, defineComponent, h, reactive, ref, shallowRef, watch, type PropType } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 
+import LotCancelDialog from "../../app/components/LotCancelDialog.vue";
 import LotStartPanel from "../../app/components/LotStartPanel.vue";
+import PlanAdjustDialog from "../../app/components/PlanAdjustDialog.vue";
 import PlanReasonCard from "../../app/components/PlanReasonCard.vue";
 import ProductionStageGrid from "../../app/components/ProductionStageGrid.vue";
 import ShortageDialog from "../../app/components/ShortageDialog.vue";
@@ -2179,5 +2181,152 @@ describe("ProductionStageGrid — pedidos à Produção", () => {
       .findAllComponents({ name: "NuxtButton" })
       .find((button) => button.attributes("data-open-empty-plan") !== undefined)!;
     expect(shortcut.props("to")).toEqual({ path: "/plan", query: { date: "2026-07-06" } });
+  });
+});
+
+// #3676 (P2-03, P2-12): a quantidade diz a unidade do lote, sem "×" e sem "un." cravado.
+describe("ProductionStageGrid — as palavras da quantidade (#3676)", () => {
+  const success = () =>
+    (globalThis as unknown as { useSonner: { success: ReturnType<typeof vi.fn> } }).useSonner.success;
+
+  it("planejar diz Planejado: produto, quantidade com a unidade", async () => {
+    boardRows.value = [row({ suggestion })];
+    const w = mountGrid("plan");
+    await w.find("[data-plan-inline]").trigger("click");
+    await flushPromises();
+    expect(success()).toHaveBeenCalledWith("Planejado: Pão, 8 un.");
+  });
+
+  it("confirmar o previsto diz Em produção: produto, quantidade com a unidade (kg)", async () => {
+    boardRows.value = [
+      row({
+        recipe_name: "Massa mãe",
+        output_unit: "kg",
+        planned_qty: "1.5",
+        planned_orders: [wo({ status: "planned", planned_qty: "1.5" })],
+      }),
+    ];
+    const w = mountGrid();
+    await w.find('button[aria-label="Confirmar Massa mãe"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("1,5");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(success()).toHaveBeenCalledWith("Em produção: Massa mãe, 1,5 kg");
+  });
+
+  it("abrir assim mesmo diz a quantidade com a unidade, sem ×", async () => {
+    startSpy
+      .mockResolvedValueOnce({
+        ok: false,
+        shortage: {
+          code: "material_shortage",
+          stage: "start",
+          work_order_ref: "WO-001",
+          idempotency_key: "k",
+          possibilities: [{ kind: "confirm", label: "Abrir assim mesmo", enabled: true, proof: "aviso", href: "" }],
+          missing: [],
+          authorizers: [],
+        },
+      })
+      .mockResolvedValueOnce({ ok: true });
+    boardRows.value = [row({ planned_qty: "10", planned_orders: [wo({ status: "planned" })] })];
+    const w = mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: { stubs: { ...stubs, ShortageDialog: false }, components: { ShortageDialog } },
+    });
+    await w.find('button[aria-label="Confirmar Pão"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("10");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    await w.get("[data-shortage-open-anyway]").trigger("click");
+    await flushPromises();
+    expect(success()).toHaveBeenLastCalledWith("Em produção: Pão, 10 un.");
+  });
+
+  it("a recusa da abertura leva ao diálogo a unidade da linha", async () => {
+    startSpy.mockResolvedValueOnce({
+      ok: false,
+      shortage: {
+        code: "order_shortage",
+        work_order_ref: "WO-001",
+        idempotency_key: "k",
+        possibilities: [{ kind: "retry", label: "Revisar quantidade", enabled: true, proof: "", href: "" }],
+        required: "2",
+        requested: "1.5",
+        order_refs: ["ORD-1"],
+        orders: [{ ref: "ORD-1", qty: "2" }],
+      },
+    });
+    boardRows.value = [
+      row({
+        recipe_name: "Massa mãe",
+        output_unit: "kg",
+        planned_qty: "2",
+        planned_orders: [wo({ status: "planned", planned_qty: "2" })],
+      }),
+    ];
+    const w = mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: { stubs: { ...stubs, ShortageDialog: false }, components: { ShortageDialog } },
+    });
+    await w.find('button[aria-label="Confirmar Massa mãe"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("1,5");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(w.findComponent(ShortageDialog).props("unit")).toBe("kg");
+  });
+
+  it("os diálogos de ajuste e de cancelamento dizem a unidade do lote", () => {
+    const kgRow = row({
+      output_unit: "kg",
+      planned_qty: "3",
+      planned_orders: [
+        wo({ pk: 1, ref: "WO-001", status: "planned", planned_qty: "1.5", started_qty: "" }),
+        wo({ pk: 2, ref: "WO-002", status: "planned", planned_qty: "1.5", started_qty: "" }),
+      ],
+    });
+    const adjust = mount(PlanAdjustDialog, {
+      props: {
+        row: kgRow,
+        title: "Ajustar planejado",
+        description: "",
+        mode: "adjust",
+        selectedOrder: null,
+        source: "manual",
+        outsized: null,
+        needsDoubleCheck: false,
+        submitting: false,
+        qtyValid: true,
+        actionAllowed: true,
+        removes: false,
+        qty: "",
+        removeReason: "",
+      },
+      global: { stubs },
+    });
+    expect(adjust.text()).toContain("1,5 kg");
+    expect(adjust.text()).not.toContain("un.");
+
+    const cancel = mount(LotCancelDialog, {
+      props: {
+        row: kgRow,
+        title: "Lote",
+        description: "",
+        orders: kgRow.planned_orders,
+        selectedOrder: null,
+        voidConfirming: false,
+        voidSubmitting: false,
+        oldDoughAction: undefined,
+        deviationAction: undefined,
+        kdsCard: undefined,
+        voidReason: "",
+      },
+      global: { stubs },
+    });
+    expect(cancel.text()).toContain("1,5 kg");
+    expect(cancel.text()).not.toContain("un.");
   });
 });
