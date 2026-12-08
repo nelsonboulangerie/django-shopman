@@ -245,13 +245,14 @@ def _rejection_keys(provider: str) -> dict[str, str]:
 
 def _webhook_delivered(provider: str) -> None:
     from shopman.shop.adapters import alert as alert_adapter
-    from shopman.shop.services import webhook_rejection_alerts
+    from shopman.shop.services import flow_watch, webhook_rejection_alerts
 
     keys = _rejection_keys(provider)
     if cache.get(keys["last"]) is not None or cache.get(keys["count"]) is not None:
         cache.delete_many(list(keys.values()))
     # O fecho não depende do cache: aviso aberto, cache perdido e 2xx fecham do mesmo jeito.
     if alert_adapter.open_pk("webhook_failed") is not None:
+        flow_watch.webhook_back(provider)
         record_webhook_success(provider)
         webhook_rejection_alerts.resolve(provider, outcome_code="webhook_back")
 
