@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
             field=models.CharField(
                 choices=[("loss", "perda"), ("yield_shortfall", "rendeu menos"), ("yield_overshoot", "rendeu mais")],
                 default="loss",
-                help_text="Perda é o motivo da perda e do desconto na Finalização. Rendeu menos e rendeu mais são os motivos da diferença para o previsto.",
+                help_text="Perda explica a perda e o desconto; rendeu menos e rendeu mais, a diferença para o previsto.",
                 max_length=16,
                 verbose_name="onde aparece",
             ),

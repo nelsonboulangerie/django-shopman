@@ -11,7 +11,7 @@ import { capture, cast, device, settled } from "./support/stack";
 
 // WP-F15 (#3364): tempo real honesto. Dois tablets da bancada: a Cozinha confirma o
 // previsto de um lote no tablet A (a grade), e o cartão do lote na Finalização do tablet
-// B passa de "a confirmar" para "em produção desde …" em menos de 3 s, sem recarregar (o canal `backstage-production` refaz o GET canônico).
+// B ganha o cartão "em produção desde …" (antes do Confirmar o lote nem aparece na Finalização) em menos de 3 s, sem recarregar (o canal `backstage-production` refaz o GET canônico).
 // O selo do tablet B diz "Ao vivo" só enquanto o canal está aberto.
 //
 // Com `OPERATOR_DJANGO_STOP` e `OPERATOR_DJANGO_START` (comandos de shell que param e
