@@ -1478,3 +1478,132 @@ def test_the_order_panel_refuses_calling_a_preorder_with_the_same_phrase(shop):
     block = _courier_block(order)
     assert block["can_dispatch"] is False
     assert block["not_today"] == courier.not_today_refusal(order)
+
+
+# ── Corrida juntada pela TaOn (#2497, medido em 08/12/2026) ─────────
+
+
+def _grouped_pair(shop):
+    """O Z83 e o N02 de 08/12: cada um na sua corrida, e a do N02 juntada na do Z83."""
+    lead = _dispatched_order(shop, ref="CR-Z83")
+    joined = _dispatched_order(shop, ref="CR-N02")
+    lead_ride, joined_ride = courier.get_block(lead)["ride_ref"], courier.get_block(joined)["ride_ref"]
+    courier.apply_status(joined, "U", source="webhook")
+    courier_mock.fail_reads(joined_ride, "[97] Solicitação foi agrupada, realize o filtro pela solicitação agrupadora",
+                            grouped_into=lead_ride)
+    return lead, joined, lead_ride, joined_ride
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_grouped_ride_follows_the_grouper_without_a_reading_failure(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    courier_mock.set_status(lead_ride, "A")
+
+    _beat(joined)
+    block = courier.get_block(joined)
+    assert block["grouped_into"] == lead_ride
+    assert block["ride_ref"] == joined_ride  # a corrida do pedido não muda
+    assert "sync" not in block
+    assert block["status"] == "A"
+    assert block["driver"]["name"] == "Entregador Mock"
+    assert not OperatorAlert.objects.filter(type="integration_failed", order_ref=joined.ref).exists()
+    lead.refresh_from_db()
+    assert courier.get_block(lead)["grouped_orders"] == [joined.ref]
+
+    courier_mock.set_status(lead_ride, "E")
+    _beat(joined)
+    assert joined.status == Order.Status.DISPATCHED
+    courier_mock.set_status(lead_ride, "F")
+    _beat(joined)
+    assert joined.status in (Order.Status.DELIVERED, Order.Status.COMPLETED)
+    assert "sync" not in courier.get_block(joined)
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_taon_undoing_the_grouping_returns_the_order_to_its_own_ride(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    _beat(joined)
+    assert courier.get_block(joined)["grouped_into"] == lead_ride
+
+    courier_mock.clear_read_failure(joined_ride)
+    courier_mock.set_status(joined_ride, "A")
+    _beat(joined)
+    assert "grouped_into" not in courier.get_block(joined)
+    assert courier.get_block(joined)["status"] == "A"
+    lead.refresh_from_db()
+    assert "grouped_orders" not in courier.get_block(lead)
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_grouper_ending_and_coming_back_takes_the_joined_order_along(shop):
+    from shopman.shop.webhooks.machine import _revive_archived
+
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    _beat(joined)
+    for order in (lead, joined):
+        order.refresh_from_db()
+        courier.apply_status(order, "C", source="poll")
+    joined.refresh_from_db()
+    assert "ride_ref" not in courier.get_block(joined)
+    assert courier.get_block(joined)["attempts"][-1]["grouped_into"] == lead_ride
+
+    archived = courier.orders_with_archived_ride(lead_ride)
+    assert {order.ref for order in archived} == {lead.ref, joined.ref}
+    restored, kind = _revive_archived(archived, lead_ride, "A", at=None)
+    assert kind == "restored"
+    joined.refresh_from_db()
+    block = courier.get_block(joined)
+    assert block["ride_ref"] == joined_ride
+    assert block["grouped_into"] == lead_ride
+    lead.refresh_from_db()
+    assert courier.get_block(lead)["grouped_orders"] == [joined.ref]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_arrival_at_a_customer_is_not_pinned_on_a_grouped_ride(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    _beat(joined)
+    for order in (lead, joined):
+        order.refresh_from_db()
+        courier.apply_status(order, "E", source="poll")
+        order.refresh_from_db()
+        courier.record_arrival(order)
+        order.refresh_from_db()
+        assert "arrived_dropoff_at" not in (courier.get_block(order).get("progress") or {})
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_own_ride_still_reading_u_keeps_following_the_grouper(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    _beat(joined)
+    courier_mock.clear_read_failure(joined_ride)
+    courier_mock.set_status(joined_ride, "U")
+    _beat(joined)
+    assert courier.get_block(joined)["grouped_into"] == lead_ride
+    lead.refresh_from_db()
+    assert courier.get_block(lead)["grouped_orders"] == [joined.ref]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_new_grouper_takes_the_order_out_of_the_old_one(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    other = _dispatched_order(shop, ref="CR-K11")
+    other_ride = courier.get_block(other)["ride_ref"]
+    _beat(joined)
+    assert courier.record_grouped(joined, other_ride) is True
+    lead.refresh_from_db()
+    other.refresh_from_db()
+    assert "grouped_orders" not in courier.get_block(lead)
+    assert courier.get_block(other)["grouped_orders"] == [joined.ref]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_the_grouper_order_learns_the_joined_one_at_the_next_beat(shop):
+    lead, joined, lead_ride, joined_ride = _grouped_pair(shop)
+    block = dict(courier.get_block(lead))
+    Order.objects.filter(pk=lead.pk).update(data={**lead.data, "courier": {**block, "ride_ref": ""}})
+    _beat(joined)  # a agrupadora ainda não tem pedido na casa
+    Order.objects.filter(pk=lead.pk).update(data={**lead.data, "courier": block})
+    _beat(joined)
+    lead.refresh_from_db()
+    assert courier.get_block(lead)["grouped_orders"] == [joined.ref]

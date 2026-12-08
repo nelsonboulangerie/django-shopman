@@ -114,12 +114,31 @@ class CourierError(Exception):
     """
 
     def __init__(self, message: str, *, transient: bool, outcome_unknown: bool | None = None,
-                 codes: tuple[int, ...] = ()):
+                 codes: tuple[int, ...] = (), grouped_into: str = ""):
         super().__init__(message)
         self.transient = transient
         self.outcome_unknown = transient if outcome_unknown is None else outcome_unknown
         #: Os códigos de erro que a central devolveu no envelope (``errors[].code``).
         self.codes = tuple(codes)
+        #: A corrida que absorveu esta (recusa 97, ``solicitacao_agrupadora_id``), ou vazio.
+        self.grouped_into = str(grouped_into or "")
+
+
+#: A TaOn juntou a corrida a outra: a leitura recusa e diz qual é a agrupadora.
+#: Medido em 08/12/2026 (corrida 802562465): ``{code: 97, message: 'Solicitação foi
+#: agrupada, realize o filtro pela solicitação agrupadora', solicitacao_agrupadora_id}``.
+GROUPED_ERROR_CODE = 97
+
+
+def _grouped_into(errors) -> str:
+    """O id da corrida agrupadora na primeira entrada 97 de ``errors``, ou vazio."""
+    for error in errors or []:
+        if not isinstance(error, dict) or str(error.get("code")).strip() != str(GROUPED_ERROR_CODE):
+            continue
+        value = str(error.get("solicitacao_agrupadora_id") or "").strip()
+        if value:
+            return value
+    return ""
 
 
 #: Espera quando a TaOn limita as chamadas (HTTP 429) e não diz por quanto tempo.
@@ -286,7 +305,7 @@ def _request(method: str, path: str, *, base: str | None = None, params: dict | 
             f"[{e.get('code')}] {e.get('message')}" for e in errors if isinstance(e, dict)
         ) or resp.text[:200]
         raise CourierError(f"Machine recusou ({resp.status_code}): {detail}", transient=False,
-                           codes=_error_codes(errors))
+                           codes=_error_codes(errors), grouped_into=_grouped_into(errors))
 
     response = payload.get("response")
     return response if isinstance(response, (dict, list)) else {}
@@ -643,6 +662,9 @@ def read_ride(courier_ref: str) -> dict:
             # Sob limite, tentar as outras vias só gasta mais cota: quem lê espera.
             raise
         except CourierError as exc:
+            if exc.grouped_into:
+                # A TaOn já disse onde ler: a corrida foi juntada a outra.
+                raise
             errors.append(exc)
             continue
         if not snapshot.get("status"):

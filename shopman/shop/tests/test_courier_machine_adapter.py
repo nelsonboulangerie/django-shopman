@@ -630,3 +630,41 @@ def test_read_ride_under_rate_limit_does_not_try_the_other_vias(_clear_read_via)
         with pytest.raises(courier_machine.CourierRateLimited):
             courier_machine.read_ride("1")
     assert mock_request.call_count == 1
+
+
+# ── Corrida juntada pela TaOn (#2497, medido em 08/12/2026) ─────────
+
+REFUSED_97 = _FakeResponse(400, {"success": False, "errors": [{
+    "code": 97, "message": "Solicitação foi agrupada, realize o filtro pela solicitação agrupadora",
+    "solicitacao_agrupadora_id": 802562401}]})
+
+
+@override_settings(DEBUG=False, SHOPMAN_MACHINE=MACHINE)
+def test_the_grouped_refusal_carries_the_grouper_ride():
+    with patch("shopman.shop.adapters.courier_machine.requests.request", return_value=REFUSED_97):
+        with pytest.raises(CourierError) as excinfo:
+            courier_machine.get_status("802562465")
+    assert excinfo.value.codes == (97,)
+    assert excinfo.value.grouped_into == "802562401"
+
+
+@pytest.mark.parametrize("error", [
+    {"code": 97, "message": "Solicitação foi agrupada"},
+    {"code": 67, "message": "Não pode", "solicitacao_agrupadora_id": 802562401},
+])
+@override_settings(DEBUG=False, SHOPMAN_MACHINE=MACHINE)
+def test_a_refusal_without_the_grouper_has_none(error):
+    refused = _FakeResponse(400, {"success": False, "errors": [error]})
+    with patch("shopman.shop.adapters.courier_machine.requests.request", return_value=refused):
+        with pytest.raises(CourierError) as excinfo:
+            courier_machine.get_status("802562465")
+    assert excinfo.value.grouped_into == ""
+
+
+@override_settings(DEBUG=False, SHOPMAN_MACHINE=MACHINE)
+def test_read_ride_stops_at_the_first_grouped_refusal(_clear_read_via):
+    with patch("shopman.shop.adapters.courier_machine.requests.request", return_value=REFUSED_97) as mock_request:
+        with pytest.raises(CourierError) as excinfo:
+            courier_machine.read_ride("802562465")
+    assert excinfo.value.grouped_into == "802562401"
+    assert mock_request.call_count == 1  # a TaOn já disse onde ler: as outras vias não são chamadas

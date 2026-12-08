@@ -318,3 +318,33 @@ def test_a_ride_of_one_order_still_gets_its_link_and_code(shop):
     )
     assert _courier_tracking_url(order) == f"https://rastreio.mock/pedido/{ride_id}"
     assert _suffix(order) == f"\nAcompanhe o entregador: https://rastreio.mock/pedido/{ride_id}"
+
+
+# ── Corrida juntada pela TaOn (#2497) ───────────────────────────────
+
+
+@pytest.mark.parametrize("grouped", [{"grouped_orders": ["N02"]}, {"grouped_into": "802562401"}])
+@pytest.mark.parametrize("match", ["single", "position"])
+def test_a_grouped_ride_drops_the_link_not_proven_by_its_stop(grouped, match):
+    block = {"tracking_url": "https://rastreio/x", "confirmation_code": "1", "tracking_match": match, **grouped}
+    assert courier.proven_tracking(block) == {"url": "", "code": ""}
+    assert courier.proven_tracking({**block, "tracking_match": "id"})["url"] == "https://rastreio/x"
+
+
+@pytest.mark.parametrize("links", [
+    [{"link_rastreio": "https://rastreio/parada-do-N02"}, {"link_rastreio": "https://rastreio/parada-do-Z83"}],
+    [{"parada_id": "", "link_rastreio": "https://rastreio/unico", "codigo_confirmacao": None}],
+])
+def test_a_grouped_ride_does_not_match_anonymous_links(links, monkeypatch):
+    monkeypatch.setattr(courier, "_ride_links", lambda ride_id: links)
+    block = {"ride_ref": "802562401", "grouped_orders": ["PDV-N02"]}
+    assert courier._tracking_for("PDV-Z83", block, "802562401") == {}
+    assert courier._tracking_for("PDV-Z83", {**block, "ride_orders": ["PDV-Z83", "PDV-N02"]}, "802562401") == {}
+
+
+def test_a_grouped_ride_matches_the_entry_that_names_the_order(monkeypatch):
+    links = [{"id_externo": "PDV-N02", "link_rastreio": "https://rastreio/n02"},
+             {"id_externo": "PDV-Z83", "link_rastreio": "https://rastreio/z83"}]
+    monkeypatch.setattr(courier, "_ride_links", lambda ride_id: links)
+    found = courier._tracking_for("PDV-Z83", {"ride_ref": "802562401", "grouped_orders": ["PDV-N02"]}, "802562401")
+    assert (found["tracking_url"], found["tracking_match"]) == ("https://rastreio/z83", "id")

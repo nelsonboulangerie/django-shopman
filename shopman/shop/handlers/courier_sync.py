@@ -74,7 +74,19 @@ class CourierSyncHandler:
 
         try:
             read_ride = getattr(adapter, "read_ride", None)
-            snapshot = read_ride(ride_id) if read_ride else {"status": adapter.get_status(ride_id)}
+            try:
+                snapshot = read_ride(ride_id) if read_ride else {"status": adapter.get_status(ride_id)}
+            except CourierError as exc:
+                if isinstance(exc, CourierRateLimited) or not exc.grouped_into or not read_ride:
+                    raise
+                # A TaOn juntou esta corrida a outra (recusa 97): o pedido segue a
+                # agrupadora, lida nesta mesma batida (#2497).
+                courier.record_grouped(order, exc.grouped_into)
+                snapshot = read_ride(exc.grouped_into)
+            else:
+                if block.get("grouped_into") and str(snapshot.get("status") or "") not in ("", "U"):
+                    # A própria corrida voltou a responder: a TaOn desfez o agrupamento.
+                    courier.record_ungrouped(order)
         except CourierRateLimited as exc:
             # A TaOn limitou as chamadas: não é a corrida que parou de informar,
             # é a casa que tem de esperar. Não conta como falha de leitura (sem

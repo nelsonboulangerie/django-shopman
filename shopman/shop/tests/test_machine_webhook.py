@@ -721,3 +721,47 @@ def test_signature_mismatch_logs_a_digest_not_the_body(webhook_log):
     assert "signature=abcdef01..." in logged
     assert "len=128 alphabet=hex" in logged
     assert f"size={len(body)} sha256=" in logged
+
+
+# ── Corrida juntada pela TaOn (#2497, medido em 08/12/2026) ─────────
+
+
+def _joined_order(ref="WH-2") -> Order:
+    """Um pedido cuja corrida (184999, em U) a TaOn juntou na 184532."""
+    order = _order_with_ride(ref)
+    block = {**courier.get_block(order), "ride_ref": "184999", "status": "U", "grouped_into": "184532"}
+    order.data = {**order.data, "courier": block}
+    order.save(update_fields=["data"])
+    courier_mock.rides()["184999"] = courier_mock.rides().pop("184532")
+    return order
+
+
+def _grouper_status(code, label, event_id, at="2026-10-01T13:20:05Z"):
+    return {**_documented_status(code, label), "event_id": event_id, "datetime": at}
+
+
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_grouper_letters_and_arrival_reach_the_joined_order(shop):
+    joined = _joined_order()
+    lead = _order_with_ride("WH-1")
+    courier.apply_status(lead, "A", source="poll")
+    courier.apply_status(joined, "A", source="poll")
+
+    resp = _client().post(_url(), _grouper_status("AP", "ARRIVED_AT_LOCATION", "ev-ap-1"), format="json")
+    assert resp.data["kind"] == "event"
+    for order in (lead, joined):
+        order.refresh_from_db()
+        assert courier.get_block(order)["progress"]["arrived_pickup_at"] == "2026-10-01T13:20:05Z"
+
+    _client().post(_url(), _grouper_status("E", "IN_PROGRESS", "ev-e-1", "2030-01-01T13:25:00Z"), format="json")
+    for order in (lead, joined):
+        order.refresh_from_db()
+        assert courier.get_block(order)["status"] == "E"
+        assert order.status == Order.Status.DISPATCHED
+
+    _client().post(_url(), _grouper_status("F", "FINISHED", "ev-f-1", "2030-01-01T13:40:00Z"), format="json")
+    for order in (lead, joined):
+        order.refresh_from_db()
+        assert courier.get_block(order)["status"] == "F"
+        assert order.status in (Order.Status.DELIVERED, Order.Status.COMPLETED)
+    assert courier.get_block(joined)["ride_ref"] == "184999"
