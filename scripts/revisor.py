@@ -752,9 +752,11 @@ def prova_ts(runner: str, alvo: str, codigo: int, relatorio: Path) -> tuple[bool
     except (OSError, ValueError):
         return False, "outra", "outra"
     if runner == "vitest":
-        testes = [(a.get("status"), " ".join(a.get("failureMessages") or [])) for e in dado.get("testResults", [])
+        testes = [(a.get("status"), [str(m) for m in a.get("failureMessages") or []]) for e in dado.get("testResults", [])
                   if str(e.get("name", "")).endswith(f"/{alvo}") for a in e.get("assertionResults", [])]
-        assercao = "AssertionError"
+
+        def assercao(msgs: list[str]) -> bool:  # a mensagem começa com `AssertionError`, não só a cita
+            return bool(msgs) and all(m.lstrip().startswith("AssertionError") for m in msgs)
     else:
         raiz_json = str((dado.get("config") or {}).get("rootDir") or "")
 
@@ -762,16 +764,17 @@ def prova_ts(runner: str, alvo: str, codigo: int, relatorio: Path) -> tuple[bool
             yield from suite.get("specs", [])
             for filha in suite.get("suites", []):
                 yield from specs(filha)
-        testes = [(t.get("status"), " ".join(e.get("message", "") for r in t.get("results", []) for e in r.get("errors", [])))
+        testes = [(t.get("status"), [str(e.get("message", "")) for r in t.get("results", []) for e in r.get("errors", [])])
                   for suite in dado.get("suites", []) for spec in specs(suite)
                   if os.path.realpath(os.path.join(raiz_json, str(spec.get("file", "")))) == os.path.realpath(alvo)
                   for t in spec.get("tests", [])]
-        if any("browserType.launch" in msg for _, msg in testes):
+        if any("browserType.launch" in m for _, msgs in testes for m in msgs):
             raise Indisponivel("o navegador do Playwright não abriu sob o sandbox: o pendente não rodou")
-        assercao = "expect("
-    falhas = [msg for status, msg in testes if status in ("failed", "unexpected")]
-    classe = "AssertionError" if falhas and all(assercao in m for m in falhas) else "outra"
-    if runner == "playwright" and any(rede in m for m in falhas for rede in ("net::ERR_", "ECONNREFUSED")):
+        def assercao(msgs: list[str]) -> bool:  # a mensagem cita `expect(`
+            return any("expect(" in m for m in msgs)
+    falhas = [msgs for status, msgs in testes if status in ("failed", "unexpected")]
+    classe = "AssertionError" if falhas and all(assercao(msgs) for msgs in falhas) else "outra"
+    if runner == "playwright" and any(rede in m for msgs in falhas for m in msgs for rede in ("net::ERR_", "ECONNREFUSED")):
         return False, "outra", classe  # sem rede, caiu na rede: não rodou o que afirma
     if codigo == 1 and falhas:
         return True, "failed", classe
