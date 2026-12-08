@@ -70,6 +70,10 @@ let stepUpReply: Reply
 // `null` = o servidor entrega o arquivo; um `Reply` = ele recusa.
 let exportReply: Reply | null = null
 let deleteCalls = 0
+// A conferência prévia (GET) que recusa antes do código: `null` = nada a recusar.
+let blockedDetail: string | null = null
+// Segura o POST de exclusão até o teste soltar: `null` = responde na hora.
+let deleteHold: Promise<void> | null = null
 let exportCalls = 0
 let exportCsrf: string[] = []
 let requestCodeCalls = 0
@@ -123,11 +127,16 @@ registerEndpoint('/api/v1/account/step-up/', {
 })
 registerEndpoint('/api/v1/account/delete/', {
   method: 'POST',
-  handler: (event) => {
+  handler: async (event) => {
     deleteCalls += 1
     deleteKeys.push(header(event, 'Idempotency-Key'))
+    if (deleteHold) await deleteHold
     return reply(event, deleteReply)
   }
+})
+registerEndpoint('/api/v1/account/delete/', {
+  method: 'GET',
+  handler: () => blockedDetail ? { blocked: true, detail: blockedDetail } : { blocked: false }
 })
 // Só POST: a exportação abre um recibo de privacidade, e GET não produz efeito.
 registerEndpoint('/api/v1/account/export/', {
@@ -204,6 +213,8 @@ async function runDeletion (page: Awaited<ReturnType<typeof openSecurity>>) {
 
   await buttonBy(body(), 'Continuar')!.trigger('click')
   await settle()
+  // Uma caixa só: a de excluir sai quando o passo do código entra (#4459).
+  expect(body().text()).not.toContain('Excluir sua conta?')
 
   await fillCode()
 
@@ -215,6 +226,8 @@ beforeEach(async () => {
   document.cookie = 'csrftoken=testtoken'
   navigateToMock.mockReset()
   deleteCalls = 0
+  blockedDetail = null
+  deleteHold = null
   exportCalls = 0
   exportCsrf = []
   requestCodeCalls = 0
@@ -384,6 +397,47 @@ describe('conta/seguranca — excluir a conta', () => {
     expect(navigateToMock).not.toHaveBeenCalled()
   })
 
+  it('recusada na conferência do "Continuar", a caixa fica aberta com o motivo e sem código (#4459)', async () => {
+    const page = await openSecurity([device()])
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await flushPromises()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+    blockedDetail = 'Um pedido seu ainda está em andamento.'
+
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+
+    const caixa = document.querySelector('[role="alertdialog"]')
+    expect(caixa?.textContent).toContain('Excluir sua conta?')
+    expect(caixa?.textContent).toContain(blockedDetail)
+    expect(requestCodeCalls).toBe(0)
+  })
+
+  it('retomada recusada de novo: a caixa fica aberta com o motivo e não pede código (#4459)', async () => {
+    const recusa = 'Não conseguimos concluir a exclusão agora. Tente novamente em alguns minutos.'
+    deleteReply = { status: 503, body: { detail: recusa, error: { code: 'account_deletion_incomplete' } } }
+    const page = await openSecurity([device()])
+    await runDeletion(page)
+    expect(deleteCalls).toBe(1)
+
+    let release!: () => void
+    deleteHold = new Promise((resolve) => { release = resolve })
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+    // O servidor ainda não respondeu: a caixa segue aberta e o "Continuar" girando.
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Excluir sua conta?')
+    expect(buttonBy(body(), 'Continuar')!.attributes('aria-busy')).toBe('true')
+
+    release()
+    await settle()
+    expect(deleteCalls).toBe(2)
+    expect(requestCodeCalls).toBe(1) // só o código da primeira tentativa
+    const caixa = document.querySelector('[role="alertdialog"]')
+    expect(caixa?.textContent).toContain('Excluir sua conta?')
+    expect(caixa?.textContent).toContain(recusa)
+  })
+
   it('retomar depois dos 10 minutos OFERECE confirmar a identidade, e conclui', async () => {
     // O beco: a tentativa falha, a mensagem convida a voltar depois, e a marca do step-up
     // vale 600 s. Quem voltava 10 minutos depois e clicava "Continuar" recebia 403 — e a
@@ -410,6 +464,8 @@ describe('conta/seguranca — excluir a conta', () => {
     expect(deleteCalls).toBe(2)
     expect(requestCodeCalls).toBe(2) // código novo: a tela reabriu o step-up sozinha
     expect(body().findAll('input[data-slot="pin-input-input"]')).toHaveLength(6)
+    // Uma caixa só: a de excluir sai antes do código, sem ficar por baixo (#4459).
+    expect(body().text()).not.toContain('Excluir sua conta?')
 
     deleteReply = { body: { ok: true, receipt_ref: 'rcpt-1', replayed: false } }
     await fillCode()
