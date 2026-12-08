@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-238",
+  "tipo": "achado",
+  "origem": "cliente fantasma 05/12 (achados/2026-12-05.json)",
+  "compromisso": "Loja, produto indisponível: a Mini Baguete (/produto/MIB) mostra 'Não disponível agora' sem 'Me avise', enquanto o Fendu indisponível ao lado tem 'Me avise' (O3, detalhe). Não reconferido em 07/12. Captura 2026-12-05-mini-baguete-sem-me-avise.png",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

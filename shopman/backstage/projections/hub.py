@@ -174,6 +174,11 @@ _REGISTRY: tuple[_AppSpec, ...] = (
 )
 
 
+def app_short_label(ref: str) -> str:
+    """O nome curto do app ``ref`` ("Gestor", "PDV", "Produção"), ou vazio se não existe."""
+    return next((spec.queue_label for spec in _REGISTRY if spec.ref == ref), "")
+
+
 def _surface_urls() -> dict[str, str]:
     base = DEV_SURFACE_URLS if settings.DEBUG else {}
     override = getattr(settings, "SHOPMAN_SURFACE_URLS", None) or {}

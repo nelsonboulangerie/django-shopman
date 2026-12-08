@@ -888,8 +888,8 @@ def test_a_configuracao_e_a_ordem_com_os_modelos_medidos():
 
 
 def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, monkeypatch):
-    """Achado do revisor (#4084): a ficha existe na cópia do PR mas não no `main` (ROOT): a ordem não pode
-    seguir sem a seção Constituição; o revisor fica indisponível (saída 2)."""
+    """Achado do revisor (#4084): sem a lei em ROOT, a ordem não pode seguir sem a seção Constituição; o revisor
+    fica indisponível (saída 2). A ficha que falta em ROOT já não pesa: o campo vem da fonte (#4265)."""
     copia, vazio = tmp_path / "copia", tmp_path / "main"
     (copia / "docs/frentes").mkdir(parents=True)
     vazio.mkdir()
@@ -900,7 +900,7 @@ def test_ficha_so_na_copia_do_pr_nao_deixa_a_ordem_sem_a_constituicao(tmp_path, 
         f"---\n{json.dumps({**cabecalho(ficha), 'estado': 'ABERTA'}, ensure_ascii=False, indent=2)}\n---\n{corpo}",
         encoding="utf-8")
     monkeypatch.setattr(revisor, "ROOT", vazio)
-    with pytest.raises(revisor.Indisponivel):
+    with pytest.raises(revisor.Indisponivel, match="^Constituição da ficha: "):
         revisor.lei_da_spec(None, "Compromisso: DEV-2026-172\nTarefa: 3\n", copia)
 
 
@@ -985,6 +985,10 @@ def _gh_do_pr(head: str, base: str, files: list[str], statuses: list, posts: lis
                                "createdAt": "2026-12-05T09:00:00Z", "files": [{"path": f} for f in files]})
         if "--jq" in a:
             return _git(revisor.ROOT, "rev-parse", f"{head}^{{tree}}")
+        if a[:2] == ["api", "graphql"]:  # nenhum force-push no PR: uma página sem evento (DEV-2026-246)
+            return json.dumps([{"data": {"repository": {"pullRequest": {"timelineItems": {"nodes": []}}}}}])
+        if "--slurp" in a:  # a lista inteira dos status do commit, paginada: uma página
+            return json.dumps([statuses])
         if a[0] == "api" and "-X" not in a:
             return json.dumps({"statuses": statuses})
         if posts is not None:
@@ -1318,9 +1322,11 @@ def _ficha_main(teto: int = 100, motivo: str = "motivo novo", papel: str = "exec
 
 @pytest.fixture
 def no_main(tmp_path, monkeypatch):
-    """Repositório temporário: um commit é o head do PR; o seguinte, em `refs/remotes/origin/main`, é o checkout de
-    ROOT. `montar(ficha_no_head, ficha_no_main)` grava os dois (None: sem a ficha) e devolve o head."""
-    raiz = tmp_path / "repo"
+    """Repositório temporário: um commit é o head do PR; o seguinte, o `main` do remoto `origin` (um repositório
+    vazio ao lado) e `refs/remotes/origin/main`, é o checkout de ROOT. `montar(ficha_no_head, ficha_no_main)` grava
+    os dois (None: sem a ficha) e devolve o head. A busca do main dá certo: sem ela o revisor fica fora (#4265)."""
+    raiz, remoto = tmp_path / "repo", tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
     for lei in ("docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md"):  # a lei vem de ROOT
         (raiz / lei).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(revisor.ROOT / lei, raiz / lei)
@@ -1329,7 +1335,8 @@ def no_main(tmp_path, monkeypatch):
     (raiz / "docs/coordination/commitments" / f"{FRENTE_MAIN}.json").write_text("{}", encoding="utf-8")
     (raiz / "t").mkdir()
     (raiz / PEND_MAIN).write_text("def test_x():\n    assert False\n", encoding="utf-8")
-    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@t"), ("config", "user.name", "t")):
+    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@t"), ("config", "user.name", "t"),
+                 ("remote", "add", "origin", str(remoto))):
         _git(raiz, *args)
     monkeypatch.setattr(revisor, "ROOT", raiz)
     monkeypatch.setattr(revisor, "SAIDA", tmp_path / "saida")
@@ -1359,7 +1366,8 @@ def no_main(tmp_path, monkeypatch):
 
     def montar(no_head: str | None, no_main_: str | None) -> str:
         head = commit(no_head, "head do PR")
-        _git(raiz, "update-ref", "refs/remotes/origin/main", commit(no_main_, "o main andou"))
+        _git(raiz, "push", "-q", "origin", f"{commit(no_main_, 'o main andou')}:refs/heads/main")
+        _git(raiz, "fetch", "-q", "origin", "main")
         estado["arvore"] = _git(raiz, "rev-parse", f"{head}^{{tree}}")
         info = {"headRefOid": head, "baseRefOid": head, "title": "t", "body": f"Compromisso: {FRENTE_MAIN}\nTarefa: 1\n"}
         monkeypatch.setattr(revisor, "gh", lambda *a: estado["arvore"] if "--jq" in a else "{}" if a[0] == "api"
@@ -1404,28 +1412,36 @@ def test_frente_fora_do_origin_main_deixa_o_revisor_fora_sem_cair_para_o_head(no
 def test_checkout_de_root_atras_do_origin_main_leva_a_lei_da_ficha_do_main(no_main):
     montar, vistos, commit, raiz = no_main
     montar(None, _ficha_main(motivo="motivo do checkout"))
-    _git(raiz, "update-ref", "refs/remotes/origin/main", commit(_ficha_main(motivo="motivo do main"), "o main andou de novo"))
+    _git(raiz, "push", "-q", "origin", f"{commit(_ficha_main(motivo='motivo do main'), 'o main andou de novo')}:refs/heads/main")
     _git(raiz, "reset", "-q", "--hard", "HEAD~1")  # o checkout de ROOT fica um commit atrás
     assert _rodar_no_main() == 0
     assert "motivo do main" in vistos["ordem"][0] and "motivo do checkout" not in vistos["ordem"][0]
 
 
-def test_sem_remoto_vale_o_origin_main_que_houver_e_sem_ele_o_revisor_fica_fora(no_main):
+def test_sem_a_busca_do_main_o_revisor_fica_fora_mesmo_com_a_ref_legivel(no_main, tmp_path, monkeypatch, capsys):
     montar, vistos, _, raiz = no_main
     montar(None, _ficha_main())
-    assert _git(raiz, "remote") == ""  # a busca do main falha
-    assert _rodar_no_main() == 0 and len(vistos["spec"]) == 1
-    _git(raiz, "update-ref", "-d", "refs/remotes/origin/main")
-    assert _rodar_no_main() == 2 and len(vistos["spec"]) == 1
+    temporarios = tmp_path / "temporarios"
+    temporarios.mkdir()
+    monkeypatch.setattr(revisor, "_fora_de_checkout", lambda: str(temporarios))
+    _git(raiz, "remote", "set-url", "origin", str(tmp_path / "segredo-do-remoto" / "sumiu.git"))  # a busca falha
+    assert _git(raiz, "cat-file", "-e", f"refs/remotes/origin/main:docs/frentes/{FRENTE_MAIN}.md") == ""  # legível
+    assert _rodar_no_main() == 2 and not vistos["spec"]
+    err = capsys.readouterr().err
+    assert revisor.BUSCA_FALHOU in err and "segredo-do-remoto" not in err and "fatal:" not in err  # nada do git
+    arquivo = tmp_path / "v.json"
+    arvore = _git(raiz, "rev-parse", "HEAD~1^{tree}")  # a do head do PR
+    arquivo.write_text(json.dumps({**EXEMPLO, "pr": 7, "arvore": arvore, "veredito": "APROVA", "achados": []}))
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=revisor.gh) == 2
+    err = capsys.readouterr().err
+    assert revisor.BUSCA_FALHOU in err and "segredo-do-remoto" not in err and "fatal:" not in err
+    assert not vistos["pendentes"]
+    assert not any(temporarios.iterdir())
 
 
-def test_a_busca_traz_a_ficha_nova_do_remoto_para_a_ref_velha(no_main, tmp_path):
+def test_a_busca_traz_a_ficha_nova_do_remoto_para_a_ref_velha(no_main):
     montar, vistos, _, raiz = no_main
-    montar(None, _ficha_main())
-    remoto = tmp_path / "remoto.git"
-    _git(tmp_path, "init", "-q", "--bare", str(remoto))
-    _git(raiz, "remote", "add", "origin", str(remoto))
-    _git(raiz, "push", "-q", "origin", "HEAD:main")  # o remoto tem a ficha
+    montar(None, _ficha_main())  # o remoto tem a ficha
     _git(raiz, "update-ref", "refs/remotes/origin/main", "HEAD~1")  # a ref local ficou para trás, sem ela
     assert _rodar_no_main() == 0 and f"# Tarefa 1 da frente {FRENTE_MAIN}" in vistos["spec"][0]
     assert _git(raiz, "rev-parse", "refs/remotes/origin/main") == _git(raiz, "rev-parse", "HEAD")
@@ -1462,3 +1478,15 @@ def test_a_pasta_do_origin_main_some_ao_sair_ate_em_erro(no_main):
         pastas.append(pasta)
         raise RuntimeError("no meio")
     assert len(pastas) == 2 and not any(p.exists() for p in pastas)
+
+
+# ── DEV-2026-244 (#4265): a ficha em vigor, com a busca do main e com o checkout de ROOT sem a ficha ──
+
+
+def test_checkout_de_root_sem_a_ficha_leva_a_lei_da_ficha_do_main(no_main):
+    montar, vistos, _, raiz = no_main
+    montar(None, _ficha_main(motivo="motivo do main"))
+    _git(raiz, "reset", "-q", "--hard", "HEAD~1")  # o checkout de ROOT fica no head do PR, sem a ficha
+    assert not (raiz / "docs/frentes" / f"{FRENTE_MAIN}.md").exists()
+    assert _rodar_no_main() == 0
+    assert f"# Tarefa 1 da frente {FRENTE_MAIN}" in vistos["spec"][0] and "motivo do main" in vistos["ordem"][0]

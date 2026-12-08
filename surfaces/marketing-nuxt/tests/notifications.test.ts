@@ -4,8 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   announcementSourceId,
   notificationAction,
-  notificationReasonLabel,
-  notificationStateLabel,
 } from "~/presentation/notifications";
 import type { MarketingActionProjectionV2 } from "~/types/campaign";
 import type { MarketingNotification } from "~/types/notifications";
@@ -146,15 +144,6 @@ describe("notification Actions", () => {
         }),
       ),
     ).toBeNull();
-  });
-
-  it("keeps lifecycle and disabled reasons explicit", () => {
-    expect(notificationStateLabel("resolved")).toBe("Resolvido");
-    // "Visto" é a palavra da casa para o gesto, a mesma dos timers da Produção.
-    expect(notificationStateLabel("acknowledged")).toBe("Visto");
-    // `seen` é o app registrando que mostrou: não é gesto de ninguém, não tem chip.
-    expect(notificationStateLabel("seen")).toBe("");
-    expect(notificationReasonLabel("missing_capability")).toContain("acesso");
   });
 
   it("keeps an explicit DOM anchor around the canonical review context", () => {

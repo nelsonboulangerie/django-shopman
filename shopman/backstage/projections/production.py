@@ -670,10 +670,6 @@ class ProductionSurfaceAccess:
         )
 
     @property
-    def can_see_current_kernel_columns(self) -> bool:
-        return self.can_view_planned or self.can_view_started or self.can_view_finished
-
-    @property
     def can_view_qc(self) -> bool:
         return self.can_view_planned or self.can_view_started or self.can_view_finished
 
@@ -3541,10 +3537,6 @@ def _work_order_progress_pct(wo: WorkOrder) -> int:
     else:
         value = Decimal("0")
     return max(0, min(100, int(value)))
-
-
-def _target_minutes_for_recipe(recipe: Recipe) -> int:
-    return int(_decimal_meta(recipe.meta, "max_started_minutes") or _default_max_started_minutes())
 
 
 def _normalize_report_filters(filters: dict | ProductionReportFilters | None) -> ProductionReportFilters:

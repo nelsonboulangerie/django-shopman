@@ -136,7 +136,7 @@ class Mundo:
         head, base = head or cabeca(), base or cabeca()
         self.head, self.base, self.arvore = head, base, _git("rev-parse", f"{head}^{{tree}}")
         self.statuses, self.comentarios, self.estourar, self.tetos = list(statuses), [], False, []
-        self.issues, self.issue_falha, self.abertas = [], False, []
+        self.issues, self.issue_falha, self.abertas, self.comentarios_issue = [], False, [], []
         self.files = [f for f in _git("diff", "--name-only", base, head).splitlines() if f] or ["scripts/revisor.py"]
 
     def gh(self, *args: str) -> str:
@@ -152,6 +152,13 @@ class Mundo:
                 raise subprocess.CalledProcessError(1, ["gh", *a])
             self.issues.append(a)
             return "https://github.com/x/y/issues/9"
+        if a[:2] == ["issue", "comment"]:
+            if self.issue_falha:
+                raise subprocess.CalledProcessError(1, ["gh", *a])
+            self.comentarios_issue.append(a)
+            return ""
+        if a[:2] == ["api", "graphql"]:  # nenhum force-push no PR do dublê: uma página vazia
+            return json.dumps([{"data": {"repository": {"pullRequest": {"timelineItems": {"nodes": []}}}}}])
         if a[:2] == ["pr", "comment"]:
             self.comentarios.append(a[a.index("--body") + 1])
             return ""
@@ -163,6 +170,8 @@ class Mundo:
             caminho = next(x for x in a[1:] if x.startswith("repos/"))
             if "--jq" in a and ".commit.tree.sha" in a:
                 return self.arvore
+            if caminho.endswith("/statuses?per_page=100") and "--slurp" in a:  # paginado: os status numa página
+                return json.dumps([list(reversed(self.statuses))])
             if caminho.endswith(("/status", "/statuses")):
                 return json.dumps({"statuses": self.statuses} if caminho.endswith("/status") else self.statuses)
         raise AssertionError(f"gh inesperado no dublê: {a}")
@@ -327,6 +336,7 @@ def test_erro_de_coleta_nao_segura_a_publicacao(cena):
     mundo, _ = montar([achado("defeito", PYTEST_COLETA)])
     assert rodar(spec, publicar=True) == 0
     assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
+    assert mundo.statuses[-1]["description"].endswith(f" · árvore {mundo.arvore} · PR #{PR} · código")  # o revisor vem da ordem
 
 
 @pytest.mark.parametrize("motivo", ["saida_0", "outra"], ids=["passa_antes", "pendente_ausente"])
@@ -454,22 +464,49 @@ def test_auditoria_com_provas_verdes_e_lacuna_importante_reprova(cena, gravidade
     assert modelo.chamados[0] == "codex" and "opus" not in modelo.chamados
 
 
-def _status(arvore: str, estado: str = "failure", contexto: str | None = None) -> dict:
-    return {"state": estado, "context": contexto or revisor.CONTEXTO, "description": f"codex · árvore {arvore * 40}"}
+def _status(arvore: str, estado: str = "failure", contexto: str | None = None, marca: str | None = f"PR #{PR} · auditoria") -> dict:
+    """`marca` None: o status publicado antes da DEV-2026-246, só com o revisor e a árvore."""
+    return {"state": estado, "context": contexto or revisor.CONTEXTO,
+            "description": f"codex · árvore {arvore * 40}" + (f" · {marca}" if marca else "")}
 
 
 def test_rodadas_publicadas_conta_arvores_distintas_com_status_do_revisor():
-    def com(por_commit: dict, comentarios: list[str] = ()):
+    def com(por_commit: dict, comentarios: list[str] = (), no_pr: tuple = None, paginas: tuple = ((),), historico: dict | None = None):
+        """`no_pr`: os commits que o PR tem hoje; `paginas`: o `beforeCommit` de cada force-push, página a página do
+        GraphQL (`--paginate --slurp` devolve a lista das páginas); `historico`: o compare da base até cada um."""
         def fake(*a):
             if a[:2] == ("pr", "view"):
-                return json.dumps({"commits": [{"oid": o} for o in por_commit], "comments": [{"body": c} for c in comentarios]})
-            return json.dumps({"statuses": por_commit[a[1].split("/")[-2]]})
+                return json.dumps({"commits": [{"oid": o} for o in (por_commit if no_pr is None else no_pr)], "baseRefOid": "base",
+                                   "comments": [{"body": c} for c in comentarios]})
+            if a[:2] == ("api", "graphql"):
+                assert "--paginate" in a and "--slurp" in a
+                return json.dumps([{"data": {"repository": {"pullRequest": {"timelineItems": {
+                    "nodes": [{"beforeCommit": {"oid": o} if o else None} for o in pagina]}}}}} for pagina in paginas])
+            caminho = next(x for x in a if x.startswith("repos/"))
+            if "/compare/" in caminho:  # paginado: a lista das páginas, uma por item de `historico[head]`
+                assert "--paginate" in a and "--slurp" in a and caminho.endswith("?per_page=100")
+                head = caminho.split("/compare/base...")[1].removesuffix("?per_page=100")
+                return json.dumps([{"commits": [{"sha": s} for s in parte]} for parte in historico[head]])
+            assert "--paginate" in a and "--slurp" in a and caminho.endswith("/statuses?per_page=100")
+            status = por_commit[caminho.split("/")[-2]]  # lista: uma página; tupla: as páginas
+            return json.dumps(list(status) if isinstance(status, tuple) else [status])
         return fake
 
     assert revisor.rodadas_publicadas(PR, gh=com({"c1": []})) == 0
-    gh_ = com({"c1": [_status("a"), _status("a", "success"), _status("c", "success", "ci/x")], "c2": [_status("b"), _status("e", "pending")]},
+    gh_ = com({"c1": [_status("a"), _status("a", "success"), _status("c", "success", "ci/x"), _status("1", marca=None)],
+               "c2": [_status("b"), _status("e", "pending"), _status("f", marca=f"PR #{PR} · código"),
+                      _status("2", marca=f"PR #{PR + 1} · auditoria")]},  # 1: anterior à marca, conta como hoje
               ["Revisor humano: **APROVA** para a árvore " + "d" * 40])
-    assert revisor.rodadas_publicadas(PR, gh=gh_) == 2
+    assert revisor.rodadas_publicadas(PR, gh=gh_) == 3
+    tirados = {"c1": [_status("a")], "c2": [_status("b")], "c3": []}  # um squash deixou só o c3 no PR
+    paginas = ((None,), ("c2",))  # o head tirado vem na segunda página do GraphQL; o compare dele, em duas páginas
+    assert revisor.rodadas_publicadas(PR, gh=com(tirados, no_pr=("c3",), paginas=paginas, historico={"c2": [["c1"], ["c2"]]})) == 2
+    dois = com(tirados, no_pr=("c3",), paginas=(("c1", None), ("c2",)), historico={"c1": [["c1"]], "c2": [["c2"]]})
+    assert revisor.rodadas_publicadas(PR, gh=dois) == 2  # dois force-push, um head auditado em cada página
+    vazio = com(tirados, no_pr=("c3",), paginas=(("c2",),), historico={"c2": [[]]})  # a base já contém o head tirado
+    assert revisor.rodadas_publicadas(PR, gh=vazio) == 1
+    outro_pr = {"c1": ([_status("9", marca=f"PR #{PR + 1} · auditoria")], [_status("a"), _status("b", "success")])}
+    assert revisor.rodadas_publicadas(PR, gh=com(outro_pr)) == 2  # o status mais novo de outro PR não esconde a rodada (#4356)
 
     def cai(*a):
         raise subprocess.CalledProcessError(1, a)
@@ -522,6 +559,34 @@ def test_auditoria_no_teto_reusa_a_issue_aberta_de_mesmo_titulo(cena):
     titulo = f"Lacunas da auditoria do PR #{PR}, árvore {mundo.arvore[:12]}"
     mundo.abertas = [{"number": 3, "title": titulo + " (outra)", "url": "u/outra"}, {"number": 4, "title": titulo, "url": "u/4"}]
     assert executa() == 0 and not mundo.issues and "u/4" in mundo.comentarios[-1]
+
+
+@SANDBOX_REAL
+def test_rodadas_de_codigo_nao_contam_no_teto_da_auditoria(cena):
+    montar, spec, tmp = cena
+    lacuna = {**achado("lacuna", ""), "arquivo": FICHA, "cenario": "a entrada vazia não tem resultado no contrato"}
+    codigo = [_status("a", marca=f"PR #{PR} · código"), _status("b", "success", marca=f"PR #{PR} · código")]  # antes da ficha
+    mundo, _ = montar([lacuna], statuses=codigo, **pr_da_ficha(tmp, None, ficha("PRONTA", [VERDE])))
+    assert rodar(spec, publicar=True) == 1 and not mundo.issues
+    assert mundo.statuses[-1]["description"] == f"codex · árvore {mundo.arvore} · PR #{PR} · auditoria"
+
+
+@SANDBOX_REAL
+@pytest.mark.parametrize("ja_comentada,falha", [(False, False), (True, False), (False, True)], ids=["falta_uma", "todas_ja_la", "comentario_falha"])
+def test_issue_reusada_ganha_por_comentario_so_a_lacuna_que_falta(cena, ja_comentada, falha):
+    mundo, executa = _no_teto(cena, "rodar", n=2)
+    titulo = f"Lacunas da auditoria do PR #{PR}, árvore {mundo.arvore[:12]}"
+    lacunas = [{**achado("lacuna", ""), "arquivo": FICHA, "cenario": f"lacuna {i}: a entrada vazia não tem resultado"} for i in range(2)]
+    comentarios = [{"body": "texto livre não conta"}, {"body": "[{quebrado"}, {"body": json.dumps(lacunas[1])}]  # objeto, não lista
+    comentarios += [{"body": json.dumps([lacunas[1]])}] if ja_comentada else []
+    mundo.abertas = [{"number": 4, "title": titulo, "url": "u/4", "body": json.dumps([lacunas[0]]), "comments": comentarios}]
+    mundo.issue_falha = falha
+    if falha:
+        assert executa() == 3 and not mundo.comentarios
+        return
+    assert executa() == 0 and not mundo.issues and "u/4" in mundo.comentarios[-1]
+    assert [json.loads(c[c.index("--body") + 1]) for c in mundo.comentarios_issue] == ([] if ja_comentada else [[lacunas[1]]])
+    assert all(c[2] == "4" for c in mundo.comentarios_issue)
 
 
 @SANDBOX_REAL

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-250",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As lacunas do e-mail de aviso crítico deixadas pela DEV-2026-234: #4345 (texto editado no Admin e Directive antiga na fila), #4351 (acessor público no lugar de ler hub._REGISTRY privado) e #4344 (lacunas da auditoria do PR #4336, juntada à #4345).",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4397 (execução) no main, fechou #4345, #4344, #4351 e #4385; ficha DEV-2026-250 no #4377 e #4396, FECHADA no PR de fechamento"
+}

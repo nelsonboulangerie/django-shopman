@@ -124,15 +124,6 @@ class DayContext(models.Model):
         return f"{self.date} {self.holiday_name or ''}".strip()
 
     @property
-    def has_weather(self) -> bool:
-        """Só afirma clima quando há pelo menos a máxima do dia."""
-        return self.temp_max_c is not None
-
-    @property
-    def was_open(self) -> bool:
-        return bool(self.open_minutes)
-
-    @property
     def is_holiday(self) -> bool:
         return bool(self.holiday_name)
 

@@ -196,7 +196,6 @@ class TestWeatherImport:
         quente = DayContext.objects.get(date=date(2026, 8, 15))
         assert quente.temp_max_c == Decimal("31.5")
         assert quente.rain_mm == Decimal("12.4")
-        assert quente.has_weather is True
 
     def test_empty_cell_is_absence_not_zero(self, tmp_path):
         csv_text = "date,temp_max,rain_mm\n2026-08-14,,\n"
@@ -205,7 +204,6 @@ class TestWeatherImport:
         row = DayContext.objects.get(date=date(2026, 8, 14))
         assert row.temp_max_c is None
         assert row.rain_mm is None
-        assert row.has_weather is False
 
     def test_weather_and_holidays_coexist_on_the_same_day(self, tmp_path):
         call_command("import_holidays", file=_write(
@@ -216,7 +214,7 @@ class TestWeatherImport:
         ))
 
         row = DayContext.objects.get(date=date(2026, 12, 25))
-        assert row.is_holiday and row.has_weather
+        assert row.is_holiday and row.temp_max_c == Decimal("33.0")
         assert set(row.sources) == {"holiday", "weather"}
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-237",
+  "tipo": "achado",
+  "origem": "cliente fantasma 05/12 (achados/2026-12-05.json)",
+  "compromisso": "Loja, sacola com item encomendado para outro dia: a linha diz 'Envie o pedido para garantir a sua prioridade', que soa como fila sem garantia, enquanto o topo promete o dia e a hora (O5, confunde). Em 07/12 o selo 'Lista de espera' já não aparece, mas a frase segue. Captura 2026-12-05-sacola-lista-de-espera.png",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

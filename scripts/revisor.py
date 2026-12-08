@@ -197,7 +197,8 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
 def lei_da_spec(spec: str | None, corpo: str, fonte: Path) -> str:
     """A Constituição que entra na ordem: com `--spec`, a seção `## Constituição` do arquivo até o próximo `## `;
     com a ficha do PR, `brief.constituicao` do campo da ficha da `fonte` (a do `origin/main`, a mesma da spec) e da
-    lei no `main` (ROOT), nunca os da cópia do PR."""
+    lei de ROOT, o checkout que roda o revisor, nunca os da cópia do PR. ROOT atrás do `main`, sem a ficha, não muda
+    nada: o campo vem da `fonte`, e a citação que a lei de ROOT não abre deixa o revisor fora (#4265)."""
     if spec is not None:
         achou = re.search(r"^## Constituição[ \t]*\n(.*?)(?=^## |\Z)", spec, re.MULTILINE | re.DOTALL)
         return f"\n{achou.group(1).strip()}\n" if achou else ""
@@ -206,12 +207,10 @@ def lei_da_spec(spec: str | None, corpo: str, fonte: Path) -> str:
     par = tarefa_do_pr(corpo, carregar_frentes(fonte)[0])
     if par is None:
         return ""  # sem ficha determinada (PR de implantação): a spec não cita lei
-    if not (ROOT / FRENTES_DIR / f"{par[0].id}.md").exists():
-        raise Indisponivel(f"{par[0].id}: a ficha não está no main; a lei do revisor vem do main")
     ficha = fonte / FRENTES_DIR / f"{par[0].id}.md"  # o campo da mesma ficha da spec (#4016)
     try:
         return brief.constituicao(cabecalho(ficha.read_text(encoding="utf-8")).get("constituicao"), ROOT)
-    except (ValueError, brief.BriefError) as exc:
+    except (OSError, ValueError, brief.BriefError) as exc:  # sem a lei em ROOT, a ordem não segue sem Constituição
         raise Indisponivel(f"Constituição da ficha: {exc}") from exc
 
 
@@ -256,13 +255,19 @@ def _fora_de_checkout() -> str:
     return base
 
 
+BUSCA_FALHOU = "a busca do main falhou (git fetch origin main): a ficha em vigor não se confere; rode de novo com a rede"
+
+
 @contextlib.contextmanager
 def frentes_do_main(root: Path | None = None):
     """As frentes e o ledger do `origin/main` numa pasta própria, apagada ao sair (DEV-2026-212, #4016): a frente, a
     tarefa e a spec do revisor são as da ficha em vigor, a mesma da árvore de merge da CI, e não as da cópia do head,
-    que pode ter nascido antes da ficha ou de uma correção dela. Sem rede, vale o `origin/main` que houver."""
+    que pode ter nascido antes da ficha ou de uma correção dela. Sem a busca, o `origin/main` que houver pode ser
+    velho: o revisor fica fora (saída 2) e diz por quê, em vez de julgar pela ficha de antes (#4265)."""
     root = root or ROOT  # na hora da chamada: o ROOT de quem chama, não o da importação
-    run(["git", "fetch", "-q", "--no-tags", "origin", "main"], cwd=root)
+    busca = run(["git", "fetch", "-q", "--no-tags", "origin", "main"], cwd=root)
+    if busca.returncode:
+        raise Indisponivel(BUSCA_FALHOU)  # sem o stderr do git: a URL do remoto pode levar credencial
     pasta = Path(tempfile.mkdtemp(prefix="shopman-revisor-main-", dir=_fora_de_checkout()))
     try:
         tar = subprocess.run(["git", "archive", "--format=tar", "origin/main", str(FRENTES_DIR), str(LEDGER_DIR)],
@@ -848,15 +853,57 @@ def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None,
 TETO_LACUNA_AUDITORIA = 2  # §3.7: a lacuna importante reprova nas duas primeiras rodadas do PR; depois fica só no veredito publicado
 
 
+FORCE_PUSHES = ("query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){"
+                "pullRequest(number:$number){timelineItems(itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT],first:100,after:$endCursor){"
+                "pageInfo{hasNextPage endCursor} nodes{... on HeadRefForcePushedEvent{beforeCommit{oid}}}}}}}")
+
+
+def commits_que_o_pr_teve(pr: int, gh=gh) -> list[str]:
+    """Os commits do PR hoje e os que um force-push ou squash tirou dele (o GitHub os guarda; DEV-2026-246)."""
+    info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits,baseRefOid"))
+    commits = [c["oid"] for c in info.get("commits", [])]
+    dono, nome = REPO_SLUG.split("/")
+    paginas = json.loads(gh("api", "graphql", "--paginate", "--slurp", "-f", f"query={FORCE_PUSHES}",
+                            "-F", f"owner={dono}", "-F", f"name={nome}", "-F", f"number={pr}"))
+    for pagina in paginas:
+        for evento in pagina["data"]["repository"]["pullRequest"]["timelineItems"]["nodes"]:
+            if antes := (evento.get("beforeCommit") or {}).get("oid"):  # entra mesmo se a base já o contém (compare vazio)
+                historico = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/compare/{info['baseRefOid']}...{antes}?per_page=100"))
+                commits += [antes, *(c["sha"] for parte in historico for c in parte.get("commits", []))]
+    return list(dict.fromkeys(commits))
+
+
 def rodadas_publicadas(pr: int, gh=gh) -> int:
-    """Árvores distintas do PR com status `revisor` success ou failure (a rodada; comentário não conta, qualquer um o escreve)."""
-    commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits")).get("commits", [])]
+    """Árvores distintas com status `revisor` success ou failure de auditoria deste PR, em todo commit que ele teve (a
+    rodada; comentário não conta, qualquer um o escreve). Status sem marca é anterior à DEV-2026-246 e conta como antes."""
     arvores: set[str] = set()
-    for oid in commits:
-        for st in json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{oid}/status")).get("statuses", []):
-            if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure"):
-                arvores.update(re.findall(r"\b[0-9a-f]{40}\b", st.get("description") or ""))
+    for oid in commits_que_o_pr_teve(pr, gh):
+        paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/commits/{oid}/statuses?per_page=100"))
+        for st in (s for pagina in paginas for s in pagina):  # todos: o `/status` combinado guarda só o mais novo por contexto
+            m = re.search(r"árvore ([0-9a-f]{40})(?: · PR #(\d+) · (\w+))?$", st.get("description") or "")
+            if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure") and m and (
+                    m[2] is None or (int(m[2]) == pr and m[3] == "auditoria")):
+                arvores.add(m[1])
     return len(arvores)
+
+
+def lacunas_registradas(issue: dict) -> list:
+    """Os itens das listas JSON do corpo e dos comentários da issue; texto que não é lista JSON não conta."""
+    itens = []
+    for texto in [issue.get("body") or "", *((c.get("body") or "") for c in issue.get("comments") or [])]:
+        try:
+            dado = json.loads(texto)
+        except ValueError:
+            continue
+        itens += dado if isinstance(dado, list) else []
+    return itens
+
+
+def teto_atingido(dado: dict, fichas: dict, pr: int, gh=gh) -> bool:
+    """Auditoria no teto de rodadas. Só consulta o GitHub quando há lacuna importante a pesar: sem ela, o teto não
+    muda o veredito nem abre issue."""
+    lacuna = any(a["gravidade"] == "importante" and a.get("classe") == "lacuna" for a in dado["achados"])
+    return bool(fichas) and lacuna and rodadas_publicadas(pr, gh) >= TETO_LACUNA_AUDITORIA
 
 
 def lacunas_rebaixadas(dado: dict, rebaixada: bool) -> list[dict]:
@@ -926,7 +973,7 @@ def cmd_rodar(args) -> int:
         with frentes_do_pr(info["body"] or "", fichas) as main:
             dado = na_copia(ROOT, head, lambda copia: tudo(copia, main))
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
-            rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            rebaixada = teto_atingido(dado, fichas, args.pr, gh)
             lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
     except TodosFora:
@@ -966,7 +1013,8 @@ def cmd_rodar(args) -> int:
     if medicao:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
-    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas)):
+    if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas,
+                                                                 auditoria=bool(fichas))):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -1016,7 +1064,7 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
     return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
-def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> int:
+def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False) -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -1034,6 +1082,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
             fichas = fichas_mudadas(info["baseRefOid"], head)
+            auditoria = bool(fichas)
             if fichas and dado["revisor"].split(" ")[0] not in configuracao().get("auditor", []):
                 print(f"✗ auditoria: o revisor {dado['revisor']} está fora da cadeia auditor, nada publicado", file=sys.stderr)
                 return 3
@@ -1042,7 +1091,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
                                                                       info["baseRefOid"], fichas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
-            rebaixada = bool(fichas) and rodadas_publicadas(args.pr, gh) >= TETO_LACUNA_AUDITORIA
+            rebaixada = teto_atingido(dado, fichas, args.pr, gh)
             lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medicao, bool(fichas) and not rebaixada)
         except Indisponivel as exc:
@@ -1057,10 +1106,14 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
         titulo = f"Lacunas da auditoria do PR #{args.pr}, árvore {arvore[:12]}"
         try:  # uma issue por árvore: repetir a publicação reusa a aberta de mesmo título
             abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
-                                    "--json", "number,title,url") or "[]")
-            url = next((i["url"] for i in abertas if i["title"] == titulo), None) or gh(
-                "issue", "create", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--title", titulo,
-                "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
+                                    "--json", "number,title,url,body,comments") or "[]")
+            if aberta := next((i for i in abertas if i["title"] == titulo), None):
+                url = aberta["url"]  # a repetição que acha lacuna nova a acrescenta por comentário (K2); nada se edita
+                if faltam := [a for a in lacunas if a not in lacunas_registradas(aberta)]:
+                    gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body", json.dumps(faltam, ensure_ascii=False, indent=2))
+            else:
+                url = gh("issue", "create", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--title", titulo,
+                         "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
         except subprocess.CalledProcessError as exc:
             print(f"✗ a issue das lacunas não abriu ({exc}): nada publicado, rode de novo", file=sys.stderr)
             return 3
@@ -1070,7 +1123,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = ()) -> i
     gh("pr", "comment", str(args.pr), "-R", REPO_SLUG, "--body", corpo)
     estado = "success" if dado["veredito"] == "APROVA" else "failure"
     gh("api", "-X", "POST", f"repos/{REPO_SLUG}/statuses/{head}", "-f", f"state={estado}",
-       "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore}")
+       "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore} · PR #{args.pr} · {'auditoria' if auditoria else 'código'}")
     print(f"✓ veredito publicado no PR #{args.pr} e status '{CONTEXTO}' = {estado} em {head[:9]}")
     return 0
 

@@ -1558,6 +1558,112 @@ def test_start_rejects_stale_revision_with_authoritative_current_state(
     assert error["recovery"]["action"] == "refresh"
 
 
+# ── Revisão exigida na borda (#4343) ─────────────────────────────────────────
+# Desde 08/09 (`328c8a60c`) o serializer exige `expected_rev` inteiro em toda
+# mutação de lote existente e só o plano aceita nulo, para a célula vazia. A
+# DEV-2026-233 tirou a leitura tolerante de agosto; estes testes travam o que
+# ficou: tornar a revisão opcional de novo reprova a suíte.
+
+_REVISAO_AUSENTE = object()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("action", ["start", "finish", "void"])
+@pytest.mark.parametrize(
+    ("sent_rev", "issue_code"),
+    [(_REVISAO_AUSENTE, "required"), ("abacaxi", "invalid"), (None, "null"), (-1, "min_value")],
+    ids=["ausente", "ilegivel", "nula", "negativa"],
+)
+def test_lote_existente_sem_revisao_legivel_e_recusado_na_borda(
+    client,
+    recipe,
+    production_operator,
+    action,
+    sent_rev,
+    issue_code,
+):
+    work_order = craft.plan(recipe, 10, date=date.today(), position_ref="forno")
+    rev_before = work_order.rev
+    client.force_login(production_operator)
+    data = {"idempotency_key": f"revisao-exigida-{action}-{issue_code}"}
+    if action in ("start", "finish"):
+        data["quantity"] = "10"
+    else:
+        data["reason"] = "teste"
+    if sent_rev is not _REVISAO_AUSENTE:
+        data["expected_rev"] = sent_rev
+
+    response = production_mutation_post(
+        client,
+        reverse(f"api-backstage-wo-{action}", args=[work_order.pk]),
+        data=data,
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["error"]["code"] == "validation_error"
+    assert [(issue["field"], issue["code"]) for issue in body["error"]["issues"]] == [
+        ("expected_rev", issue_code)
+    ]
+    assert body["field"] == "expected_rev"
+    assert isinstance(body["detail"], str) and body["detail"].strip()
+    assert list(body["errors"]) == ["expected_rev"]
+    assert body["errors"]["expected_rev"]
+    work_order.refresh_from_db()
+    assert work_order.status == WorkOrder.Status.PLANNED
+    assert work_order.rev == rev_before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("com_id", [False, True], ids=["sem_id", "com_id"])
+def test_plano_aceita_revisao_nula_so_na_celula_vazia(
+    client,
+    recipe,
+    production_operator,
+    com_id,
+):
+    client.force_login(production_operator)
+    cell = {
+        "recipe_id": recipe.pk,
+        "target_date": date.today().isoformat(),
+        "position_ref": "forno",
+        "expected_rev": None,
+    }
+
+    created = production_mutation_post(
+        client,
+        reverse("api-backstage-wo-plan"),
+        data={**cell, "quantity": "20", "idempotency_key": f"plano-nulo-vazia-{com_id}"},
+        content_type="application/json",
+    )
+    assert created.status_code == 200
+    assert created.json()["result"] == "created"
+
+    work_order = WorkOrder.objects.get(recipe=recipe)
+    occupied = {**cell, "quantity": "30", "idempotency_key": f"plano-nulo-ocupada-{com_id}"}
+    if com_id:
+        occupied["work_order_id"] = work_order.pk
+    refused = production_mutation_post(
+        client,
+        reverse("api-backstage-wo-plan"),
+        data=occupied,
+        content_type="application/json",
+    )
+
+    assert refused.status_code == 409
+    error = refused.json()["error"]
+    assert error["code"] == "stale_projection"
+    assert error["sent_rev"] is None
+    assert error["current_rev"] == 0
+    assert error["recovery"]["action"] == "refresh"
+    detail = refused.json()["detail"]
+    assert isinstance(detail, str) and detail.strip()
+    assert list(WorkOrder.objects.filter(recipe=recipe).values_list("quantity", "rev", "status")) == [
+        (Decimal("20"), 0, WorkOrder.Status.PLANNED)
+    ]
+
+
 @pytest.mark.django_db
 def test_expired_projection_is_rejected_before_the_mutation(
     client,

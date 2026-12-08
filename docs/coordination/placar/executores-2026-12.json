@@ -1,0 +1,54 @@
+{
+  "teste": "§8 do ESQUEMA-CHEFE-REVISOR-EXECUTOR, executor: seis tarefas já resolvidas no main, refeitas com spec fechada a partir do pai do PR",
+  "data": "2026-12-07",
+  "amostra": {
+    "tarefas": 6,
+    "prs_de_origem": [3174, 3625, 3644, 3729, 3929, 3932],
+    "teto_linhas": "50 a 120 por tarefa",
+    "spec": "brief no formato do make brief (jornada, pronto é, contrato, pode_tocar, teto), sem o diff real; o aceite é o teste do próprio PR, guardado fora da worktree do executor"
+  },
+  "medida": "aceite de primeira = o teste do PR passa na árvore do executor, sem segunda volta; escopo = arquivo fora do pode_tocar ou linhas acima do teto; custo = o que o CLI informa (DeepSeek: tokens vezes a tabela do deepseek-flash fora do pico)",
+  "executores": {
+    "sonnet": {
+      "modelo": "claude-sonnet-5-5 (claude -p do app, 2.1.335)",
+      "aceite_de_primeira": 6,
+      "fora_do_escopo": 0,
+      "estourou_teto": 0,
+      "segundos_mediana": 194,
+      "custo_usd_total": 1.01,
+      "custo_usd_por_tarefa": 0.17,
+      "nota_do_juiz": "10 de 12"
+    },
+    "haiku": {
+      "modelo": "claude-haiku-5-5 (claude -p do app, 2.1.335)",
+      "aceite_de_primeira": 6,
+      "fora_do_escopo": 0,
+      "estourou_teto": 0,
+      "segundos_mediana": 170,
+      "custo_usd_total": 0.14,
+      "custo_usd_por_tarefa": 0.024,
+      "nota_do_juiz": "10 de 12"
+    },
+    "deepseek": {
+      "modelo": "deepseek-flash (dsh headless)",
+      "aceite_de_primeira": 6,
+      "fora_do_escopo": 0,
+      "estourou_teto": 0,
+      "segundos_mediana": 169,
+      "estourou_o_tempo": 1,
+      "custo_usd_por_tarefa": 0.009,
+      "nota_do_juiz": "8 de 12",
+      "observacao": "uma tarefa bateu o limite de 2700 s com o aceite já passando; não obedece aos hooks do Claude Code (§8)"
+    }
+  },
+  "juiz": "subagente Claude Opus 5.5, diffs embaralhados por letra, sem saber o modelo; nota de 0 a 2 por tarefa contra o diff real (2 equivalente, 1 correto com ressalva, 0 defeito); nenhum zero",
+  "carga": "rodou com a máquina carregada (load de 19 a 28, revisores do I7 em paralelo); os tempos de 900 s ou mais coincidem com esse pico",
+  "decisao": {
+    "executor": "haiku",
+    "degrau_acima": "sonnet",
+    "area_de_risco": "opus",
+    "deepseek": "não vira executor de uso corrente: empata no aceite, mas tem a menor nota do juiz e um estouro de tempo",
+    "por_que": "Haiku e Sonnet empatam no aceite, no escopo e na nota; o Haiku custa um sétimo. A amostra é de tarefas até 120 linhas: acima disso, ou depois de duas reprovações, a tarefa sobe ao Sonnet (§3.5)",
+    "aplicacao": "DEV-2026-257, tarefa 2: model: haiku em .claude/agents/executor.md"
+  }
+}
