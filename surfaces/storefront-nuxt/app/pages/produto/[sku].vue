@@ -124,6 +124,11 @@ function goToSlide (index: number) {
   sliderEl.value?.scrollTo({ left: slideIndex.value * (sliderEl.value?.clientWidth || 0) })
 }
 const nutrition = computed(() => nutritionTable(product.value?.nutrition || null))
+// O cartão de Adicionar da base só flutua enquanto deixa a página à vista (#3590, a régua da
+// sacola: #3573). Quando não cabe (a fonte do sistema a 200 %), ele some e a ação aparece ao
+// lado do preço: no fluxo, ele iria para depois das recomendações, longe do preço.
+const actionDock = ref<HTMLElement | null>(null)
+const actionDockFloats = useActionDockFit(actionDock)
 
 const canonicalUrl = computed(() => `${requestUrl.origin}${route.path}`)
 // A coleção do produto entra na trilha só quando tem página própria
@@ -377,7 +382,7 @@ useHead({
                   {{ formatCount(currentQty, 'na sacola', 'na sacola') }}
                 </p>
               </div>
-              <div class="hidden md:block">
+              <div data-pdp-inline-action :class="actionDockFloats ? 'hidden md:block' : 'block'">
                 <StockNotifyButton v-if="product.is_notifiable" :sku="product.sku" :name="product.name" :subscribed="product.is_notify_subscribed" />
                 <UiButton v-else-if="deadEnd" variant="outline" :to="similarItemsTo">Ver itens parecidos</UiButton>
                 <CartQuantityAction
@@ -479,10 +484,14 @@ useHead({
 
         <ProductRecommendations :sku="sku" />
 
+        <!-- Fixo na base enquanto cabe (#3573). Quando não cabe (#3590), dobra: segue fixo e
+             medido, mas sai da vista, do foco e da árvore de acessibilidade, e deixa de ser
+             obstáculo; a ação ao lado do preço aparece no lugar dele. -->
         <div
+          ref="actionDock"
           class="shop-action-dock mt-4 rounded-lg border border-ink bg-ink p-3 text-ink-foreground shadow-lg md:hidden"
-          data-focus-obstruction
-          data-x11-exception="cartao-do-produto-3590"
+          :class="{ 'shop-action-dock--folded': !actionDockFloats }"
+          :data-focus-obstruction="actionDockFloats ? '' : undefined"
         >
           <!-- Com a fonte do sistema a 200 %, o botão (largo e sem encolher) espremia o nome
                e o PREÇO até sumirem (X11, OC-30). A coluna tem piso de 4rem, que cresce com a

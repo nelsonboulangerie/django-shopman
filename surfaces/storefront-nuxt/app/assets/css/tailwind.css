@@ -661,6 +661,18 @@
     .shop-dock-reserve:has(.shop-action-dock--in-flow) {
       padding-bottom: calc(6rem + env(safe-area-inset-bottom));
     }
+
+    /* O cartão do produto não desce para o fluxo: lá ele iria para depois das recomendações,
+     * longe do preço (#3590). Quando não cabe, ele dobra: segue fixo e medido (com
+     * `visibility: hidden` a altura existe, e a régua sabe quando ele volta a caber), sai da
+     * vista, do foco e da árvore de acessibilidade, e a página mostra a ação ao lado do preço. */
+    .shop-action-dock.shop-action-dock--folded {
+      visibility: hidden;
+    }
+
+    .shop-dock-reserve:has(.shop-action-dock--folded) {
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
   }
 
   /* O respiro lateral acompanha o do `.shop-container`, que muda em `sm`. */

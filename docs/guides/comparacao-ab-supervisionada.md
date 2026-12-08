@@ -81,7 +81,7 @@ servidor está na #3574; a encomenda com a loja fechada, na #3575.
 
 **Achado conhecido.** Defeito que já tem issue aparece no relatório com o número, nunca
 escondido: a exceção declarada pela própria medida (`data-x11-exception` e
-`data-contrast-exception`, `<nome>-<issue>`, como o cartão do produto, #3590) e os achados
+`data-contrast-exception`, `<nome>-<issue>`, como o selo âmbar da marca, #3523) e os achados
 do axe listados em `KNOWN_FINDINGS` (`surfaces/storefront-nuxt/scripts/experience-compare.mjs`).
 Quem conserta fecha a issue e tira a marca ou a linha. O que não tem issue sai como "novo".
 
