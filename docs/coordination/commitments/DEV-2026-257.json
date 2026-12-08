@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-257",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Teste de revisores do I7 (07/12): o Opus da reserva do revisor nunca responde em produção. O revisor.py chama o claude com ambiente mínimo sem USER (o CLI responde Not logged in) e o claude do PATH (2.1.207) recusa claude-opus-5-5; o motivo sai do stderr (aviso de pasta não confiável) e o alerta diz causa fora, sem gesto, quando a causa é login ou versão (issue #4401).",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
