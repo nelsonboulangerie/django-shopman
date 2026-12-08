@@ -144,8 +144,8 @@ def _ultima(provider: str):
     """A hora gravada da última entrega aceita do provedor, ou ``None`` sem linha."""
     from shopman.shop import models
 
-    assert hasattr(models, "WatchedFlow"), "contrato: shopman.shop.models.WatchedFlow"
-    linha = models.WatchedFlow.objects.filter(ref=f"webhook:{provider}").first()
+    assert hasattr(models, "WatchedFlowState"), "contrato: shopman.shop.models.WatchedFlowState"
+    linha = models.WatchedFlowState.objects.filter(ref=f"webhook:{provider}").first()
     return linha.last_seen_at if linha is not None else None
 
 
@@ -586,7 +586,7 @@ def test_sem_prazo_na_agenda_nao_avisa(relogio):
 
 def test_anotacao_regrava_so_depois_de_um_minuto_e_registra_uma_vez(relogio):
     flow_watch = _flow_watch()
-    from shopman.shop.models import WatchedFlow
+    from shopman.shop.models import WatchedFlowState
 
     flow_watch.record_webhook_delivery("efi")
     relogio.anda(seconds=59)
@@ -600,7 +600,7 @@ def test_anotacao_regrava_so_depois_de_um_minuto_e_registra_uma_vez(relogio):
     flow_watch.record_webhook_delivery("efi")
     assert _ultima("efi") == INICIO + timedelta(seconds=70)
     flow_watch.record_webhook_delivery("stripe")
-    assert WatchedFlow.objects.filter(ref="webhook:efi").count() == 1
+    assert WatchedFlowState.objects.filter(ref="webhook:efi").count() == 1
     assert flow_watch.watched_providers() == ["efi", "stripe"]
 
 
