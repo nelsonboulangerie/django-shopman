@@ -517,6 +517,14 @@ def test_o_cli_do_opus_e_o_da_sessao_se_executavel_senao_o_claude_do_path(cenari
         assert comandos[-1][0] == "claude", execpath
 
 
+def test_o_cli_da_sessao_relativo_vira_absoluto_porque_o_opus_roda_na_copia(cenario, monkeypatch):
+    base, copia = cenario
+    monkeypatch.chdir(base)
+    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", "bin/claude")
+    assert revisor.cli_do_claude() == str(base / "bin" / "claude")
+    revisor.chamar_revisor("opus", copia, "pedido")  # cwd=copia: o relativo não existiria lá
+
+
 def _claude_que_cai(base: Path, stdout: str, stderr: str) -> None:
     (base / "saida.txt").write_text(stdout)
     (base / "erro.txt").write_text(stderr)

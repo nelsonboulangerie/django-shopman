@@ -319,7 +319,7 @@ def ambiente_minimo(tmp: Path, chave: str | None = None, usuario: bool = False) 
 def cli_do_claude() -> str:
     """O CLI da sessão (`CLAUDE_CODE_EXECPATH`, novo o bastante para o modelo) se é executável; senão o `claude` do PATH."""
     caminho = os.environ.get("CLAUDE_CODE_EXECPATH", "")
-    return caminho if caminho and os.path.isfile(caminho) and os.access(caminho, os.X_OK) else "claude"
+    return os.path.abspath(caminho) if caminho and os.path.isfile(caminho) and os.access(caminho, os.X_OK) else "claude"
 
 
 def _sbpl(caminho: Path | str) -> str:  # aspas e barras escapadas como a SBPL lê
