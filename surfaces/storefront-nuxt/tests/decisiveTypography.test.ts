@@ -106,6 +106,18 @@ describe('tipografia decisiva (X9, OC-30)', () => {
     }
   })
 
+  it('as folhas e a oferta marcam preço, total e disponibilidade (#3500)', () => {
+    // A marcação, barata, aqui; a X9 abre as folhas e a oferta e as mede no navegador.
+    expect(decisiveTags(read('app/components/SubstituteSheet.vue')).some(tag => tag.includes('data-decisive="price"'))).toBe(true)
+    expect(read('app/components/SubstituteSheet.vue')).toContain('title-decisive="availability"')
+    expect(decisiveTags(read('app/pages/oferta/[ref].vue')).some(tag => tag.includes('data-decisive="availability"'))).toBe(true)
+    const checkout = read('app/pages/finalizar.vue')
+    expect(decisiveTags(checkout).filter(tag => tag.startsWith('<UiItemDescription') && tag.includes('data-decisive="price"'))).toHaveLength(2)
+    expect(checkout.match(/:description="confirmSheetDescription"\s+description-decisive="total"/g)).toHaveLength(2)
+    expect(read('app/components/BottomSheet.vue')).toContain('<UiSheetTitle :title="title" :data-decisive="titleDecisive" />')
+    expect(read('app/components/BottomSheet.vue')).toContain(':data-decisive="descriptionDecisive"')
+  })
+
   it('nenhum decisivo nas telas da loja usa 12 px nem o eyebrow', () => {
     const offenders: string[] = []
     for (const file of [...vueFiles('app/pages'), ...vueFiles('app/components')]) {

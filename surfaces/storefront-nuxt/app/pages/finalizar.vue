@@ -2722,6 +2722,7 @@ useSeoMeta({
             max-width="md"
             title="Revise seu pedido"
             :description="confirmSheetDescription"
+            description-decisive="total"
             @open-auto-focus="onReviewOpened"
             @close-auto-focus="onReviewClosed"
           >
@@ -2878,13 +2879,14 @@ useSeoMeta({
             content-class="lg:hidden"
             title="Seu pedido"
             :description="confirmSheetDescription"
+            description-decisive="total"
           >
             <div class="space-y-4 p-4">
               <UiItemGroup class="gap-2">
                 <UiItem v-for="line in cart?.items || []" :key="line.line_id" size="sm" class="items-start bg-transparent p-0">
                   <UiItemContent>
                     <UiItemTitle class="line-clamp-1">{{ line.qty }}× {{ line.name }}</UiItemTitle>
-                    <UiItemDescription>{{ linePrice(line).current }} cada</UiItemDescription>
+                    <UiItemDescription data-decisive="price">{{ linePrice(line).current }} cada</UiItemDescription>
                   </UiItemContent>
                   <UiItemActions><CartLineTotal :line="line" stacked /></UiItemActions>
                 </UiItem>
@@ -2942,7 +2944,7 @@ useSeoMeta({
               <UiItem v-for="line in cart?.items || []" :key="line.line_id" size="sm" class="items-start bg-transparent p-0">
                 <UiItemContent>
                   <UiItemTitle class="line-clamp-1">{{ line.qty }}× {{ line.name }}</UiItemTitle>
-                  <UiItemDescription>{{ linePrice(line).current }} cada</UiItemDescription>
+                  <UiItemDescription data-decisive="price">{{ linePrice(line).current }} cada</UiItemDescription>
                 </UiItemContent>
                 <UiItemActions><CartLineTotal :line="line" stacked /></UiItemActions>
               </UiItem>

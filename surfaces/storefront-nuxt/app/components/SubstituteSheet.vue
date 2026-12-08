@@ -102,6 +102,7 @@ function chooseSubstitute (sub: typeof substitutes.value[number]) {
     max-width="md"
     :title="title"
     :description="description"
+    title-decisive="availability"
     data-substitute-sheet
   >
     <div class="shop-stack-block px-4 py-4">
@@ -127,7 +128,7 @@ function chooseSubstitute (sub: typeof substitutes.value[number]) {
               @click="chooseSubstitute(sub)"
             >
               <span class="min-w-0 flex-1 truncate text-left shop-item-title">{{ sub.name }}</span>
-              <span v-if="sub.price_display" class="shrink-0 shop-price tabular-nums">{{ sub.price_display }}</span>
+              <span v-if="sub.price_display" class="shrink-0 shop-price tabular-nums" data-decisive="price">{{ sub.price_display }}</span>
               <Icon
                 :name="isPending(sub.sku) ? 'line-md:loading-loop' : 'lucide:plus'"
                 class="size-5 shrink-0 text-primary"
