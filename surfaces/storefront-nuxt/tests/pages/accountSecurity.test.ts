@@ -210,6 +210,8 @@ async function runDeletion (page: Awaited<ReturnType<typeof openSecurity>>) {
 
   await buttonBy(body(), 'Continuar')!.trigger('click')
   await settle()
+  // Uma caixa só: a de excluir sai quando o passo do código entra (#4459).
+  expect(body().text()).not.toContain('Excluir sua conta?')
 
   await fillCode()
 

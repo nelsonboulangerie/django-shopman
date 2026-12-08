@@ -96,15 +96,16 @@ async function deleteAddress () {
       headers: await csrfHeaders(),
       credentials: 'include'
     })
-    await refreshAddresses()
-    addressDeleteOpen.value = false
-    addressDeleteCandidate.value = null
   } catch (e) {
     addressIssue.value = errorDetail(e, 'Não foi possível remover o endereço agora.')
     return false // a caixa fica aberta, com o erro nela (#4459)
   } finally {
     addressDeletePending.value = false
   }
+  // Removido: a releitura é da lista, não da remoção; se falhar, não desdiz o que já foi feito.
+  await refreshAddresses()
+  addressDeleteOpen.value = false
+  addressDeleteCandidate.value = null
 }
 
 useSeoMeta({ title: 'Endereços' })
