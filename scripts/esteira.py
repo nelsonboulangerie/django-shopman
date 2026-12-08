@@ -85,6 +85,7 @@ class Esteira:
         self.repo = f"{self.dono}/{self.nome}"
         self.max_s = int(opcoes.get("--max") or (180 if comando == "fecha" else 120)) * 60
         self.motivo = opcoes.get("--sem-preflight")
+        self.ancestral: dict[str, bool] = {}  # headSha de deploy -> contém o merge
 
     # ── leitura e espera ──────────────────────────────────────────────────
 
@@ -362,16 +363,14 @@ class Esteira:
                               "--json", "databaseId,headSha,status,conclusion"])
         if not isinstance(runs, list):
             return FALHOU
-        contem = []
-        for r in runs:
-            sha = r.get("headSha") or ""
+        for sha in {r.get("headSha") or "" for r in runs} - self.ancestral.keys():  # a ancestralidade não muda
             if rodar(["git", "fetch", "origin", sha])[0] != 0:
                 return FALHOU
             rc, _ = rodar(["git", "merge-base", "--is-ancestor", mc, sha])
             if rc > 1:
                 return FALHOU
-            if rc == 0:
-                contem.append(r)
+            self.ancestral[sha] = rc == 0
+        contem = [r for r in runs if self.ancestral[r.get("headSha") or ""]]
         feitos = [r for r in contem if r.get("status") == "completed"]
         if verde := next((r for r in feitos if r.get("conclusion") == "success"), None):
             return verde.get("databaseId")
