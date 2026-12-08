@@ -28,7 +28,7 @@ um comentário com o número do PR.
 
 ## Lotes de reparo propostos
 
-Issues que valem e tocam o mesmo arquivo ou tema; cada lote cabe numa frente só.
+Issues abertas que valem e tocam o mesmo arquivo ou tema; cada lote cabe numa frente só.
 
 - **Loja, página do produto** (`surfaces/storefront-nuxt/app/pages/produto/[sku].vue`): #3580, #3590, #3607.
 - **Loja, /finalizar e revisão do pedido** (`surfaces/storefront-nuxt/app/pages/finalizar.vue`, `AddressPicker.vue`, `MoreBelow.vue`): #3497, #3608, #3609, #3613, #3627.
@@ -50,8 +50,10 @@ Issues que valem e tocam o mesmo arquivo ou tema; cada lote cabe numa frente só
 - **Fiscal antes da tag go-live** (`shopman/shop/handlers/fiscal.py`, `fiscal_mirror.py`, Admin do FiscalDocument): #3448, #3449, #3463.
 - **WP-OK, em ondas (ordem das próprias issues)** (`docs/reference/fact-catalog.json`, `constitution-baseline.json`): #3910, #3911, #3912, #3913, #3914, #3915, #3916, #3917, #3918.
 - **Comparação A/B da experiência** (`scripts/run_experience_compare.sh`, `tests/e2e/journeys/support/experience.ts`): #3574, #3575.
-- **Menuboard, depois do merge do #4392** (`shopman/.../menuboard.py`, `menuboard.js`): #4381, #4382, #4419.
 - **Lacunas de contrato em ficha** (`docs/frentes/DEV-2026-189.md`, `DEV-2026-253.md`): #4387, #4409.
+
+Fora dos lotes por já terem dono: o Menuboard (#4381, #4382, #4419) segue com o PR aberto #4392;
+#4036 com o #4421, #4411 com o #4399 e #4427 com o #4420.
 
 Avulsas que valem fora de lote: #3365, #3376, #3433, #3536, #3595, #3669, #3686, #3688, #3692, #3758, #3766, #3779, #3798, #3825, #3991, #4004, #4230, #4378, #4390, #4423.
 
