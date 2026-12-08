@@ -848,7 +848,21 @@ estado: ## Estado do Chefe: o CHEFE.md, as frentes por tipo e estado contra o li
 	@$(PYTHON) scripts/vigia_maquina.py $(if $(notificar),--notificar)
 
 brief: ## Brief do executor gerado da frente: make brief frente=DEV-AAAA-NNN tarefa=N (jornada, pronto é, notas, pode_tocar, teto, aceite, regras)
+	@git fetch -q origin main || { echo "Brief: sem acesso ao origin para buscar o main"; exit 1; }
 	@$(PYTHON) scripts/brief.py --frente "$(frente)" --tarefa "$(tarefa)"
+
+# A esteira do Chefe (DEV-2026-189): cada variável dada vira a opção de mesmo nome; o código de saída diz o desfecho.
+ESTEIRA_OPCOES = $(if $(pr),--pr "$(pr)") $(if $(max),--max "$(max)") $(if $(apos),--apos "$(apos)") \
+	$(if $(sem_preflight),--sem-preflight "$(sem_preflight)") $(if $(corpo_novo),--corpo-novo) $(if $(frente),--frente "$(frente)")
+.PHONY: vigia fila revisa-e-enfileira fecha
+vigia: ## Espera o PR com prazo e diz o desfecho: make vigia pr=N [max=120]
+	@python3 scripts/esteira.py $@ $(ESTEIRA_OPCOES)
+fila: ## make ready e vigia, religando o auto-merge: make fila pr=N [max=120] [sem_preflight="motivo"] [apos=M|DEV-AAAA-NNN]
+	@python3 scripts/esteira.py $@ $(ESTEIRA_OPCOES)
+revisa-e-enfileira: ## Corpo, revisor, preflight e fila: make revisa-e-enfileira pr=N [apos=...] [max=120] [sem_preflight="motivo"] [corpo_novo=1]
+	@python3 scripts/esteira.py $@ $(ESTEIRA_OPCOES)
+fecha: ## Fecha a ficha depois do merge e do deploy: make fecha frente=DEV-AAAA-NNN pr=N [max=180]
+	@python3 scripts/esteira.py $@ $(ESTEIRA_OPCOES)
 
 pythonpath: ; @echo "$(SHOPMAN_PYTHONPATH)" ## O PYTHONPATH do make test (o revisor.py o lê para medir o aceite pendente)
 
