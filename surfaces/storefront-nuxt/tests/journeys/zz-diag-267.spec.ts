@@ -85,64 +85,6 @@ async function guarded (testInfo: TestInfo, name: string, fn: () => Promise<void
 
 test('diag 267', async ({ page }, testInfo) => {
   test.setTimeout(600_000)
-  await guarded(testInfo, 'busca', async () => {
-    await page.goto('/')
-    await settled(page)
-    await page.getByRole('button', { name: 'Buscar no cardápio' }).first().click()
-    const overlay = page.locator('[data-search-overlay][data-state="open"]')
-    await expect(overlay).toHaveCSS('opacity', '1')
-    await overlay.getByRole('searchbox', { name: 'Buscar no cardápio' }).pressSequentially('pão')
-    await expect(overlay.locator('[data-search-results]').getByRole('link').first()).toBeVisible()
-    await capture(page, testInfo, 'busca')
-    await audit(page, testInfo, 'busca', '[data-search-overlay][data-state="open"]', { obscured: true })
-  })
-
-  await guarded(testInfo, 'cardapio-chave', async () => {
-    await page.goto('/menu')
-    await settled(page)
-    const row = page.locator('[data-menu-available-only]')
-    await expect(row).toBeVisible()
-    const sw = row.getByRole('switch')
-    const box = await sw.boundingBox()
-    const rowBox = await row.boundingBox()
-    const before = await sw.getAttribute('aria-checked')
-    await row.getByText('Mostrar só disponíveis').click()
-    await page.waitForTimeout(500)
-    const after = await sw.getAttribute('aria-checked')
-    log(testInfo, 'chave', { box, rowBox, before, afterClickOnText: after })
-  })
-
-  await guarded(testInfo, 'opcoes', async () => {
-    await page.goto('/menu')
-    await settled(page)
-    const choose = page.getByRole('button', { name: /^Escolher/ }).first()
-    log(testInfo, 'opcoes-nome', await choose.getAttribute('aria-label').catch(() => null))
-    await choose.click()
-    const sheet = page.locator('[role="dialog"]').last()
-    await expect(sheet).toBeVisible()
-    await settle(page)
-    await capture(page, testInfo, 'opcoes')
-    await audit(page, testInfo, 'opcoes', '[role="dialog"]', { obscured: true })
-    await page.keyboard.press('Escape')
-  })
-
-  await guarded(testInfo, 'colecao', async () => {
-    await page.goto('/colecao/folhados')
-    await settled(page)
-    await expect(page.getByRole('heading', { name: 'Folhados', level: 1 })).toBeVisible()
-    log(testInfo, 'colecao-chave', await page.locator('[data-collection-available-only]').count())
-    await audit(page, testInfo, 'colecao', 'main')
-  })
-
-  await guarded(testInfo, 'oferta', async () => {
-    await page.goto('/oferta/semana-do-pao')
-    await settled(page)
-    await page.waitForTimeout(3000)
-    await capture(page, testInfo, 'oferta')
-    log(testInfo, 'oferta-texto', (await page.locator('main').innerText()).slice(0, 600))
-    await audit(page, testInfo, 'oferta', 'main')
-  })
-
   await addReadyProductFromMenu(page, testInfo, 'Croissant')
   await guarded(testInfo, 'sacola-axe', async () => {
     const widths = testInfo.project.name === 'cliente-375' ? [320, 375, 390] : [1366]
@@ -209,4 +151,13 @@ test('diag 267', async ({ page }, testInfo) => {
       await audit(page, testInfo, sub, 'main')
     })
   }
+  await guarded(testInfo, 'oferta', async () => {
+    await page.goto('/oferta/semana-do-pao')
+    await settled(page)
+    await page.waitForTimeout(3000)
+    await capture(page, testInfo, 'oferta')
+    log(testInfo, 'oferta-texto', (await page.locator('main').innerText()).slice(0, 600))
+    await audit(page, testInfo, 'oferta', 'main')
+  })
+
 })
