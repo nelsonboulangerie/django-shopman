@@ -155,31 +155,6 @@ export function googleBusinessEdits(
   return edits;
 }
 
-/** A variante do Google para a prévia: as opções da revisão sobre as do modelo. */
-export function withGoogleBusinessEdits(
-  platformContent: Record<string, Record<string, unknown>> | undefined,
-  options: GoogleBusinessOptions,
-): Record<string, Record<string, unknown>> {
-  const merged = { ...(platformContent || {}) };
-  const base = { ...(merged.google_business || {}) };
-  for (const key of [
-    "publication_format",
-    "call_to_action",
-    "event_title",
-    "event_start",
-    "event_end",
-    "offer_terms",
-  ]) {
-    Reflect.deleteProperty(base, key);
-  }
-  const edits = googleBusinessEdits(options);
-  for (const [key, value] of Object.entries(edits)) {
-    if (value) base[key] = value;
-  }
-  merged.google_business = base;
-  return merged;
-}
-
 /** "sáb., 27/09, 08:00 – 12:00" — o período como o operador confere. */
 export function googlePeriodLabel(start: unknown, end: unknown): string {
   const first = parseLocal(start);
