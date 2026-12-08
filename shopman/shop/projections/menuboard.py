@@ -44,6 +44,11 @@ class MenuboardGroup:
     subtitle: tuple[str, ...] = field(default_factory=tuple)
     icon: str = ""
 
+    @property
+    def available_items(self) -> tuple[MenuboardItem, ...]:
+        """O que a pintura do servidor mostra: indisponível some da TV."""
+        return tuple(it for it in self.items if it.available)
+
 
 @dataclass(frozen=True)
 class MenuboardArt:
@@ -88,6 +93,10 @@ class MenuboardProjection:
     # Em descanso: quando a loja abre de novo ("amanhã às 7h"); vazio = sem grade.
     sleep_opens: str = ""
     art: MenuboardArt = field(default_factory=MenuboardArt)
+
+    @property
+    def has_available(self) -> bool:
+        return any(g.available_items for g in self.groups)
 
 
 #: A frase da tela preta. Fala com quem está na loja olhando a TV: o que fazer

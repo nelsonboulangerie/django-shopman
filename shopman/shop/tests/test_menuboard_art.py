@@ -134,3 +134,21 @@ def test_closed_vocabulary_as_list_or_object_is_discarded(cafe):
     board = build_menuboard("tv-cafe")
     assert board.art.seal_icon == "" and board.art.texture == ""
     assert board.groups[0].icon == ""
+
+
+def test_house_text_cannot_close_the_initial_script(cafe, settings):
+    settings.SHOPMAN_MENUBOARD_PUBLIC = True
+    cafe.config["display"]["board"]["title"] = "</script><script>window.x=1</script>"
+    cafe.save(update_fields=["config"])
+    html = Client().get("/menuboard/tv-cafe/").content.decode()
+    initial = html.split('id="menuboard-initial" type="application/json">')[1].split("</script>")[0]
+    assert "<" not in initial and "\\u003C/script\\u003E" in initial
+
+
+def test_board_without_available_items_says_so(cafe, settings):
+    settings.SHOPMAN_MENUBOARD_PUBLIC = True
+    Product.objects.update(is_sellable=False)
+    html = Client().get("/menuboard/tv-cafe/").content.decode()
+    server_block = html.split('id="menuboard-server"')[1].split('id="menuboard-root"')[0]
+    assert "Sem itens no momento." in server_block
+    assert "Bebidas quentes" not in server_block

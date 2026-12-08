@@ -15766,7 +15766,8 @@
           "symbols": [
             "MenuboardControlView",
             "MenuboardDataView",
-            "MenuboardPageView"
+            "MenuboardPageView",
+            "_JSON_IN_SCRIPT"
           ]
         }
       ]

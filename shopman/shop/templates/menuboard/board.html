@@ -76,6 +76,7 @@
     .tv .sec.stack .blk { flex: none; }
     .tv .sec.stack > div + div .blk { margin-top: 44px; }
     .tv .sec.stack .list { flex: none; gap: 24px; }
+    .srv-empty, .tv .empty { font: 400 52px/1.2 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); text-align: center; margin-top: 8vh; }
     .tv footer { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
     .tv footer i, .tv .rest-foot i { font-style: normal; letter-spacing: 0.15em; margin: 0 0.6em; }
     .tv.paged footer { left: 84px; right: auto; text-align: left; }
@@ -159,17 +160,18 @@
       <h1>{{ board.title }}</h1>
       <div class="srv-lead">{{ board.art.lead|join:" ◆ " }}</div>
     </div>
+    {% if not board.has_available %}<div class="srv-empty">Sem itens no momento.</div>{% endif %}
     <div class="srv-cols">
-      {% for group in board.groups %}
+      {% for group in board.groups %}{% if group.available_items %}
         <section>
           <h2>{{ group.title }}</h2>
           {% if group.subtitle %}<div class="srv-sub">{{ group.subtitle|join:" ◆ " }}</div>{% endif %}
-          {% for it in group.items %}{% if it.available %}
+          {% for it in group.available_items %}
             <div class="srv-row"><span>{{ it.name }}</span><span class="ld"></span><span>{{ it.price_q|brl }}</span></div>
             {% if it.description %}<div class="srv-desc">{{ it.description }}</div>{% endif %}
-          {% endif %}{% endfor %}
+          {% endfor %}
         </section>
-      {% endfor %}
+      {% endif %}{% endfor %}
     </div>
     {% if board.art.footer %}<div class="srv-foot">{{ board.art.footer }}</div>{% endif %}
     {% endif %}
@@ -188,7 +190,7 @@
     </filter>
   </svg>
 
-  <div id="menuboard-root" data-ref="{{ ref }}" x-data="menuboard()" x-init="init()" x-cloak>
+  <div id="menuboard-root" data-ref="{{ ref }}" x-data="menuboard()" x-cloak>
     <div class="stage" x-ref="stage">
 
       <div class="tv rest off" :class="{ tex: tex }" x-show="board.is_active === false" data-menuboard-off>
@@ -269,7 +271,7 @@
               </div>
             </template>
           </div>
-          <div class="empty" x-show="layout.cols.length === 0"></div>
+          <div class="empty" x-show="layout.cols.length === 0">Sem itens no momento.</div>
         </div>
         <footer x-show="art.footer"><i>•••</i><span x-text="art.footer"></span><i>•••</i></footer>
         <div class="pgi" x-show="pages.length > 1" aria-hidden="true">
