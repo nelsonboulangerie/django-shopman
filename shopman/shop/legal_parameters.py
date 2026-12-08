@@ -67,9 +67,12 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
     ParametroLegal(
         chave="alergenos_declaracao_obrigatoria",
         norma="RDC 727/2022 (consolidou a RDC 26/2015, revogada)",
-        valor="19 alimentos/grupos de declaração obrigatória + látex natural",
-        conferido_em=date(2026, 9, 8),
-        conferido_por="Pablo",
+        valor=(
+            "17 alimentos/grupos de declaração obrigatória + látex natural "
+            "(Anexo III, 18 itens)"
+        ),
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte=(
             "https://anvisalegis.datalegis.net/action/ActionDatalegis.php?"
             "acao=abrirTextoAto&cod_menu=8542&cod_modulo=310&link=S&"
@@ -78,6 +81,12 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;727",
         nota=(
+            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente'; Anexo III "
+            "com 18 itens (17 alimentos/grupos e o látex natural, item 18); art. "
+            "40, V revoga a RDC 26/2015. Até 08/12/2026 o valor dizia '19 "
+            "alimentos/grupos', contagem que a norma não tem. O superconjunto da "
+            "casa inclui também gergelim e sulfitos, fora do Anexo III. As notas "
+            "de alteração do ato não carregaram (#4445). "
             "⚠️ A RDC 26/2015 foi REVOGADA e consolidada na 727/2022 sem mudança "
             "de mérito. O código citava a revogada até 08/09/2026. A lista da casa "
             "é SUPERCONJUNTO da norma: inclui `mostarda` (obrigatória na UE, não no "
@@ -87,13 +96,32 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
     ),
     ParametroLegal(
         chave="limiar_sem_lactose",
-        norma="RDC 135/2017",
+        norma=(
+            "RDC 715/2022, art. 8º, VII e Anexo IV (revogou a RDC 135/2017); "
+            "RDC 727/2022, art. 18"
+        ),
         valor="< 100 mg/100 g para 'zero lactose' / 'sem lactose' / 'não contém lactose'",
-        conferido_em=date(2026, 9, 8),
-        conferido_por="Pablo",
-        fonte="https://bvsms.saude.gov.br/bvs/saudelegis/anvisa/2017/rdc0135_08_02_2017.pdf",
-        urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2017-02-08;135",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
+        fonte=(
+            "https://anvisalegis.datalegis.net/action/ActionDatalegis.php?"
+            "acao=abrirTextoAto&cod_menu=8542&cod_modulo=310&link=S&"
+            "numeroAto=00000715&orgao=RDC/DC/ANVISA/MS&seqAto=002&"
+            "tipo=RDC&valorAno=2022"
+        ),
+        urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;715",
         nota=(
+            "⚠️ Conferido em 08/12/2026: a RDC 135/2017 está REVOGADA pela RDC "
+            "715/2022 (art. 16, IV); o código a citava como vigente até esta "
+            "data. Os números se mantiveram: RDC 715, Anexo IV (redação da RDC "
+            "818/2023), isento com lactose igual ou menor a 100 mg/100 g ou mL, "
+            "baixo teor acima de 100 mg e até 1 g; RDC 727, art. 18, 'CONTÉM "
+            "LACTOSE' acima de 100 mg/100 g. ⚠️ DIVERGÊNCIA mantida para o "
+            "responsável (#4442): a norma diz 'igual ou menor a 100 mg', o "
+            "sistema diz '< 100 mg' (erra para o lado seguro; o valor não mudou). "
+            "E a RDC 715 trata de alimentos PARA dietas com restrição de lactose: "
+            "se 'sem lactose' em pão comum se enquadra nela é leitura do "
+            "responsável. "
             "Entre 100 mg e 1 g/100 g: 'baixo teor de lactose'. Acima de 100 mg: "
             "'contém lactose'. Produto sem ingrediente lácteo está em zero: a "
             "afirmação é sobre COMPOSIÇÃO e é verificável pela ficha."
@@ -103,11 +131,15 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         chave="declaracao_gluten",
         norma="Lei 10.674/2003",
         valor="'contém glúten' / 'não contém glúten' obrigatório para alimento industrializado",
-        conferido_em=date(2026, 9, 8),
-        conferido_por="Pablo",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte="https://www.planalto.gov.br/ccivil_03/leis/2003/l10.674.htm",
         urn="urn:lex:br:federal:lei:2003-05-16;10.674",
         nota=(
+            "Conferido em 08/12/2026 no Planalto: art. 1º sem alteração; arts. 2º "
+            "e 3º vetados; art. 4º incluído pela Lei 10.700/2003; nenhuma "
+            "revogação anotada. O entendimento da AGU não foi relido nesta "
+            "conferência. "
             "A obrigação é dirigida a INDÚSTRIA alimentícia; a AGU firmou que não "
             "se estende a estabelecimento não industrial que vende direto ao "
             "consumidor. A casa não afirma ausência de glúten em produto nenhum: "
@@ -119,8 +151,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         chave="pode_conter_contaminacao_cruzada",
         norma="RDC 727/2022",
         valor="'Alérgicos: Pode conter …' quando não se pode garantir ausência",
-        conferido_em=date(2026, 9, 8),
-        conferido_por="Pablo",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte=(
             "https://anvisalegis.datalegis.net/action/ActionDatalegis.php?"
             "acao=abrirTextoAto&cod_menu=8542&cod_modulo=310&link=S&"
@@ -129,6 +161,12 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;727",
         nota=(
+            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente'; o art. 14, "
+            "§1º segue exigindo o Programa de Controle de Alergênicos, e o "
+            "PENDENTE abaixo continua (#4443). O art. 7º, §2º, I afasta as "
+            "advertências de alergênicos de alimento preparado ou fracionado e "
+            "comercializado no próprio estabelecimento; a casa declara mesmo "
+            "assim. "
             "⚠️ PENDENTE: a norma exige que esta declaração se baseie num "
             "**Programa de Controle de Alergênicos**. Não sei se a casa tem o "
             "programa formalizado (perguntado ao dono em 08/09/2026, sem resposta "
@@ -142,14 +180,21 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         valor=(
             "designação + data de preparo + prazo de validade; sob refrigeração a 4 °C ou menos, prazo máximo de 5 dias"
         ),
-        conferido_em=date(2026, 9, 10),
-        conferido_por="Codex (levantamento técnico; validação do responsável pendente)",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte="https://bvsms.saude.gov.br/bvs/saudelegis/anvisa/2004/res0216_15_09_2004.html",
         urn=(
             "urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:"
             "resolucao.diretoria.colegiada:2004-09-15;216"
         ),
         nota=(
+            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente com "
+            "Alterações' (a RDC 52/2014 deu nova redação ao âmbito, item 1.2, e "
+            "incluiu o art. 7º). Item 4.8.17: até 5 dias a 4 °C ou menos, prazo "
+            "menor entre 4 °C e 5 °C; itens 4.8.18 e 4.9.1: designação, data de "
+            "preparo e prazo de validade. Bate. O âmbito cita padarias. As notas "
+            "de alteração não carregaram (#4445). Levantamento original: Codex, "
+            "10/09/2026. "
             "Aplica-se a serviços de alimentação, inclusive padarias. A etiqueta "
             "de operação deste sistema é exclusivamente interna e não substitui "
             "rótulo de venda. Normas estaduais/municipais podem complementar a "
@@ -165,8 +210,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "líquido, origem, lote, validade e conservação, além das regras "
             "específicas aplicáveis"
         ),
-        conferido_em=date(2026, 9, 10),
-        conferido_por="Codex (levantamento técnico; validação do responsável pendente)",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte=(
             "https://anvisalegis.datalegis.net/action/ActionDatalegis.php?"
             "acao=abrirTextoAto&cod_menu=8542&cod_modulo=310&link=S&"
@@ -175,6 +220,13 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;727",
         nota=(
+            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente'; art. 2º, "
+            "alimentos embalados na ausência dos consumidores; art. 7º, I a XIII, "
+            "as informações obrigatórias (denominação, ingredientes, conteúdo "
+            "líquido, origem, lote, validade, conservação e as demais); art. 8º, "
+            "português e tamanho mínimo; art. 28 remete o conteúdo líquido à "
+            "Portaria Inmetro 249/2021; arts. 29 a 32, origem, lote, validade e "
+            "conservação. Bate. Levantamento original: Codex, 10/09/2026. "
             "Não reutilizar ficha/etiqueta de pesagem interna como rótulo de "
             "venda. Venda remota, entrega, outra loja/filial ou terceiro pedem "
             "enquadramento próprio. Conteúdo líquido é quantidade real com tara "
@@ -189,8 +241,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "nos enquadramentos específicos de preparo/fracionamento e venda no "
             "próprio estabelecimento"
         ),
-        conferido_em=date(2026, 9, 10),
-        conferido_por="Codex (levantamento técnico; validação do responsável pendente)",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte=(
             "https://anvisalegis.datalegis.net/action/ActionDatalegis.php?"
             "acao=abrirTextoAto&cod_menu=9434&cod_modulo=310&"
@@ -199,6 +251,14 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2020-10-08;429",
         nota=(
+            "Conferido em 08/12/2026: RDC 429 no anvisalegis, selo 'Vigente com "
+            "Alterações'; art. 4º, §1º, tabela voluntária para os alimentos do "
+            "Anexo I da IN 75/2020 sem enriquecimento, bioativo ou alegação; art. "
+            "18, §3º, III, frontal opcional para alimento preparado ou fracionado "
+            "e comercializado no próprio estabelecimento. O Anexo I da IN 75 traz "
+            "esse mesmo enquadramento, lido só em cópia não oficial; a fonte "
+            "oficial da IN não carregou, e há minuta de 2025 revendo o "
+            "regulamento (#4445). Bate. Levantamento original: Codex, 10/09/2026. "
             "A dispensa não é geral e não elimina os demais campos da RDC "
             "727/2022 nem o dever de informação do CDC. Alegação nutricional, "
             "enriquecimento/restauração ou bioativos podem afastar a faculdade."
@@ -208,8 +268,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         chave="conteudo_liquido_produto_pre_medido",
         norma="Portaria Inmetro 249/2021",
         valor="conteúdo líquido é a quantidade real do produto, excluída a embalagem",
-        conferido_em=date(2026, 9, 10),
-        conferido_por="Codex (levantamento técnico; validação do responsável pendente)",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte=(
             "https://anmlegis.datalegis.net/action/ActionDatalegis.php?"
             "acao=abrirTextoAto&cod_menu=6783&cod_modulo=405&link=S&"
@@ -217,6 +277,11 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "tipo=POR&valorAno=2021"
         ),
         nota=(
+            "Conferido em 08/12/2026 no anmlegis: anexo, item 1.3, conteúdo "
+            "líquido é a quantidade declarada excluindo a embalagem e qualquer "
+            "outro objeto acondicionado; em vigor desde 02/08/2021, com "
+            "retificação de 11/04/2023 e sem revogação na página. Bate. "
+            "Levantamento original: Codex, 10/09/2026. "
             "O alvo arredondado da balança serve à operação e nunca deve ser "
             "apresentado como PESO LÍQUIDO. Um futuro rótulo comercial precisa "
             "receber medição real com tara descontada."
