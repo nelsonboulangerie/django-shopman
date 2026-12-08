@@ -54,20 +54,39 @@ export function useWeighing(selectedDate: Ref<string>) {
     },
   );
 
-  const projection = computed(() => data.value?.weighing ?? null);
+  // Dado velho visível > preparos vazios (#3671): a pesagem guarda a última leitura boa
+  // do dia que a tela mostra (o `useFetch` zera o dado quando a releitura falha). Trocar de
+  // dia a descarta, e a leitura de outro dia nunca é a exibida.
+  const fresh = computed(() => {
+    const current = data.value?.weighing ?? null;
+    return current && current.selected_date === selectedDate.value ? current : null;
+  });
+  const lastGood = shallowRef<WeighingResponse["weighing"] | null>(null);
+  watch(
+    fresh,
+    (next) => {
+      if (next) lastGood.value = next;
+    },
+    { immediate: true },
+  );
+  watch(selectedDate, () => {
+    lastGood.value = null;
+  });
+  const projection = computed(() => fresh.value ?? lastGood.value);
   const tickets = computed<WeighingTicketProjection[]>(
-    () => data.value?.weighing?.tickets ?? [],
+    () => projection.value?.tickets ?? [],
   );
   const dateDisplay = computed(
-    () => data.value?.weighing?.selected_date_display ?? "",
+    () => projection.value?.selected_date_display ?? "",
   );
 
   // GET nunca aloca códigos. Uma projeção fria oferece um comando explícito;
   // cada revisão o dispara no máximo uma vez e substitui o dado local pela
   // resposta já pronta do POST, sem ciclo GET→POST→GET.
   const allocationAttempts = new Set<string>();
+  // A alocação lê só a leitura que chegou, nunca a guardada: a guarda fria não realoca.
   watch(
-    projection,
+    () => data.value?.weighing ?? null,
     async (current) => {
       if (!import.meta.client) return;
       const ready = await allocateColdWeighingProjection(current, allocationAttempts);
