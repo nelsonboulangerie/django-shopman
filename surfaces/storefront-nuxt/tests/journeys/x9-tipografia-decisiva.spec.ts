@@ -26,11 +26,9 @@ const RETURNING_WITH_HOME = { phone: '43996666666' }
 const UNITS_FOR_DELIVERY = 3
 // CPF de teste (dígitos válidos, de ninguém), só para a loja oferecer guardá-lo.
 const TEST_TAX_ID = '52998224725'
-// Quem tem cartão fidelidade com casas vazias (2 de 10 selos no seed) e nenhuma outra
-// jornada usa: o Café Parisiense (CLI-004).
+// Cartão fidelidade com casas vazias (2 de 10 selos), que nenhuma outra jornada usa: CLI-004.
 const WITH_STAMPS = { phone: '43994444444' }
-// O axe-core da suíte (o mesmo da comparação A/B, scripts/experience-compare.mjs), para as
-// regras X10 que a medida de tipografia não cobre (DEV-2026-267).
+// O axe-core da comparação A/B, para o X10 que a medida de tipografia não cobre (DEV-2026-267).
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 
 function widthsOf (testInfo: TestInfo): number[] {
@@ -59,9 +57,7 @@ async function axeTargets (page: Page, rule: string, scope?: string): Promise<st
   }, { rule, scope })
 }
 
-/** #3581: a chave "Mostrar só disponíveis" tem 32x18 px; a linha inteira é o rótulo e a
- *  aciona. O toque no texto muda a chave, e o toque na margem vazia da linha (longe do texto
- *  e da chave) a devolve como estava. */
+/** #3581: a linha inteira é o rótulo da chave; o texto a muda e a margem vazia a devolve. */
 async function expectRowTogglesSwitch (page: Page, route: string, row: string): Promise<void> {
   const line = page.locator(row)
   await expect(line, `${route}: a chave Mostrar só disponíveis à vista`).toBeVisible()
@@ -174,8 +170,7 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
   await test.step('sacola, entrar e finalizar', async () => {
     await addReadyProductFromMenu(page, testInfo, PRODUCT)
     await expectReadable(page, testInfo, 'sacola', { decisive: true })
-    // #3610: o nome que o leitor de tela ouve contém o texto à vista (WCAG 2.5.3), em toda
-    // largura (a Sacola da barra de baixo e a Observação deste item).
+    // #3610: o nome falado contém o texto à vista (WCAG 2.5.3), em toda largura.
     const beforeBag = page.viewportSize()!
     for (const width of widthsOf(testInfo)) {
       await page.setViewportSize({ width, height: beforeBag.height })
@@ -216,9 +211,7 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     await settled(page)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expectReadable(page, testInfo, 'conta', { decisive: true })
-    // #3579 e #3611: a home com o pedido em andamento. Com a fonte normal, "Acompanhar" fica
-    // na linha do estado; a 200 %, o estado não some nem fica embaixo dele; a pílula tem
-    // contraste AA no claro e no escuro.
+    // #3579 e #3611: o aviso do pedido, numa linha a 100 %, quebrado a 200 %, e a pílula com AA.
     await page.goto('/')
     await settled(page)
     const activeOrder = page.locator('[data-home-active-order]')
@@ -235,7 +228,6 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
       const pill = (await track.boundingBox())!
       expect.soft(pill.y < state.y + state.height && state.y < pill.y + pill.height, `home a ${width} px: "Acompanhar" na linha do estado`).toBe(true)
       if (testInfo.project.name !== 'cliente-375') continue
-      // No celular, a 200 % a pílula desce para a linha de baixo do estado.
       await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
       await layoutSettled(page)
       const zoomedState = await stateLine.boundingBox()
@@ -244,8 +236,7 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
       expect.soft(Boolean(zoomedState?.height && zoomedPill && zoomedPill.y >= zoomedState.y + zoomedState.height - 1), `home a ${width} px com a fonte a 200 %: "Acompanhar" abaixo do estado`).toBe(true)
     }
     await page.setViewportSize(original)
-    // O axe no aviso inteiro, e só o que cai na pílula: o estado no escuro é a exceção
-    // declarada (#3501), medida pelo `expectReadable`.
+    // O axe no aviso, só o que cai na pílula: o estado no escuro é a exceção declarada (#3501).
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await layoutSettled(page)
@@ -284,8 +275,7 @@ test('X11: o endereço guardado e o guardar o CPF cabem na tela com a fonte a 20
   await expectZoomedClear(page, testInfo, 'finalizar, entrega com endereço guardado')
 })
 
-// #3612 (DEV-2026-267): os números das casas ainda vazias do cartão fidelidade têm
-// contraste AA no claro e no escuro. O contraste não muda com a largura: só no celular.
+// #3612 (DEV-2026-267): as casas vazias do cartão têm AA nos dois temas (só no celular).
 test('X10: as casas vazias do cartão fidelidade se leem na conta', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'cliente-375', 'o contraste não muda com a largura')
   await page.goto('/entrar')
