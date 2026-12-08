@@ -25,6 +25,7 @@ EXERCISES = (
     ".github/workflows/*.y*ml",
     ".github/required-status-checks.json",
     "docs/architecture/orchestrator-units.json",
+    "docs/plans/CI-DX-LOCAL-FIRST-PLAN.md",
     "scripts/surface_contract.mjs",
     "scripts/install_playwright_browsers.mjs",
 )
@@ -1535,3 +1536,136 @@ def test_heavy_scripts_test_is_named_not_run(tmp_path):
     (root / "scripts/tests/test_leve.py").unlink()
     passo, plan = _passo_de_scripts(root, "scripts/m.py")
     assert passo is None and any("test_pesado.py" in r for r in plan.remote)
+
+
+# ── A escolha fecha a #4340, a #4350, a #4331, a #4274 e nomeia os guardas da árvore (#4212, DEV-2026-248) ──
+
+
+def test_choice_counts_declarations_before_reading_them(tmp_path):
+    """#4340: a primeira declaração que não é literal não esconde o teste que declarou duas vezes."""
+    for n, (nome, valor) in enumerate([("HEAVY", 'make()\nHEAVY = "b"'), ("EXERCISES", 'make()\nEXERCISES = ("docs/a.md",)')]):
+        errado = _repo_falso(tmp_path / f"errado{n}", {"scripts/tests/test_z.py": f"{nome} = {valor}\n", "docs/a.md": ""})
+        with pytest.raises(ValueError) as erro:
+            local_ci.focused_tests(errado, ["docs/a.md"])
+        assert str(erro.value).startswith(f"scripts/tests/test_z.py: {nome}"), erro.value
+
+
+_CONFTEST_AUXILIAR = (
+    "import pytest\n\n\ndef ajuda():\n    import m_ajuda\n    return outra()\n\n\ndef outra():\n    import m_outra\n\n\n"
+    "async def assincrona():\n    import m_assincrona\n\n\n"
+    "def geral():\n    import m_geral\n\n\nVALOR = geral()\n\n\ndef do_gancho():\n    import m_gancho\n\n\n"
+    "def pytest_configure(config):\n    do_gancho()\n\n\ndef do_sempre():\n    import m_sempre\n\n\n"
+    "def da_dinamica():\n    import m_dinamica\n\n\ndef chamada():\n    import m_chamada\n\n\n"
+    "@pytest.fixture\ndef falso():\n    return ajuda(), assincrona\n\n\n"
+    "@pytest.fixture(autouse=True)\ndef sempre():\n    do_sempre()\n\n\n"
+    'NOME = "dinamica"\n\n\n@pytest.fixture(name=NOME)\ndef dinamica():\n    return da_dinamica()\n')
+_AUXILIARES = ("ajuda", "ajuda_raiz", "outra", "assincrona", "geral", "gancho", "sempre", "dinamica", "chamada")
+
+
+def _repo_das_auxiliares(root: Path, modulo: str) -> Path:
+    return _repo_falso(root, {
+        "pytest.ini": "[pytest]\n",
+        "scripts/tests/conftest.py": _CONFTEST_AUXILIAR,
+        "conftest.py": "def ajuda():\n    import m_ajuda_raiz\n",  # o mesmo nome noutro conftest
+        **{f"scripts/m_{n}.py": modulo for n in _AUXILIARES},
+        "scripts/tests/test_pede.py": "def test_a(falso):\n    pass\n",
+        "scripts/tests/test_nada.py": "def test_b(tmp_path):\n    pass\n",
+    })
+
+
+def test_choice_follows_the_conftest_helper_call(tmp_path):
+    """#4350: a função auxiliar do conftest vai com quem a chama, não com todos."""
+    root = _repo_das_auxiliares(tmp_path, "")
+    _repo_falso(root, {"scripts/tests/test_chama.py": "from conftest import chamada\n\n\ndef test_c():\n    chamada()\n"})
+    todos = ["scripts/tests/test_chama.py", "scripts/tests/test_nada.py", "scripts/tests/test_pede.py"]
+    for modulo in ("ajuda", "ajuda_raiz", "outra", "assincrona"):  # a fixture pedida pelo nome chama a auxiliar
+        assert _escolhidos(root, f"scripts/m_{modulo}.py") == ["scripts/tests/test_pede.py"], modulo
+    for modulo in ("geral", "gancho", "sempre", "dinamica"):  # nível de módulo, gancho, autouse e name dinâmico: todos
+        assert _escolhidos(root, f"scripts/m_{modulo}.py") == todos, modulo
+    assert _escolhidos(root, "scripts/m_chamada.py") == ["scripts/tests/test_chama.py"]  # o teste chama direto
+
+
+def _registro_do_pytest(root: Path, tmp_path: Path, rel: str) -> set[str]:
+    registro = tmp_path / f"{Path(rel).stem}.log"
+    registro.write_text("", encoding="utf-8")
+    rodada = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", rel], cwd=root,
+                            env={**os.environ, "PYTHONPATH": "scripts", "REGISTRO": str(registro),
+                                 "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}, capture_output=True, text=True)
+    assert rodada.returncode == 0, rodada.stdout + rodada.stderr
+    return set(registro.read_text(encoding="utf-8").split())
+
+
+def test_choice_follows_the_conftest_helper_like_pytest(tmp_path):
+    """#4350 conferida contra o pytest de verdade: o que a rodada importa pela auxiliar, mudar escolhe o teste."""
+    root = _repo_das_auxiliares(tmp_path / "repo", _ANOTA)
+    registros = {rel: _registro_do_pytest(root, tmp_path, rel) for rel in ("scripts/tests/test_pede.py", "scripts/tests/test_nada.py")}
+    for rel, modulos in registros.items():
+        for modulo in modulos:
+            assert rel in _escolhidos(root, f"scripts/{modulo}.py"), (rel, modulo)
+    assert registros == {"scripts/tests/test_pede.py": {"m_geral", "m_gancho", "m_sempre", "m_ajuda", "m_outra"},
+                         "scripts/tests/test_nada.py": {"m_geral", "m_gancho", "m_sempre"}}
+
+
+_CONFTEST_TEXTO = ('import pytest as pt\n\n\n@pt.fixture\ndef cliente():\n    import m_cliente\n\n\n@pt.fixture\ndef inner():\n'
+                   '    import m_inner\n\n\n@pt.fixture\ndef outer(request):\n    return request.getfixturevalue("inner")\n\n\n'
+                   '@pt.fixture\ndef marcada():\n    return ["inner"]\n')
+
+
+def test_choice_follows_getfixturevalue_and_pytest_alias(tmp_path):
+    """#4331: a fixture pedida pelo texto dentro de outra, e a de `@pt.fixture`, vão com quem pede."""
+    root = _repo_falso(tmp_path / "repo", {
+        "pytest.ini": "[pytest]\n",
+        "scripts/tests/conftest.py": _CONFTEST_TEXTO,
+        **{f"scripts/m_{n}.py": _ANOTA for n in ("cliente", "inner")},
+        **{f"scripts/tests/test_{n}.py": f"def test_x({n}):\n    pass\n" for n in ("cliente", "outer", "marcada")},
+        "scripts/tests/test_nada.py": "def test_c(tmp_path):\n    pass\n",
+    })
+    assert _escolhidos(root, "scripts/m_cliente.py") == ["scripts/tests/test_cliente.py"]
+    assert _escolhidos(root, "scripts/m_inner.py") == ["scripts/tests/test_marcada.py", "scripts/tests/test_outer.py"]
+    registros = {n: _registro_do_pytest(root, tmp_path, f"scripts/tests/test_{n}.py") for n in ("cliente", "outer", "nada")}
+    assert registros == {"cliente": {"m_cliente"}, "outer": {"m_inner"}, "nada": set()}
+
+
+def test_choice_follows_the_core_package(tmp_path):
+    """#4274: o módulo de shopman/ que importa shopman.<core> leva ao pacote do Core em packages/<core>."""
+    core = "packages/orderman/shopman/orderman"
+    root = _repo_falso(tmp_path / "core", {
+        "scripts/tests/test_q.py": "from shopman.shop import pol\nimport m\n",
+        "shopman/shop/__init__.py": "",
+        "shopman/shop/pol.py": "from shopman.orderman.services import f\nimport shopman.orderman.direto\n",
+        f"{core}/__init__.py": "", f"{core}/services.py": "from .models import M\n",
+        **{f"{core}/{n}.py": "" for n in ("direto", "models", "solto")}, "packages/orderman/m.py": "",
+    })
+    for nome in ("__init__", "services", "models", "direto"):
+        assert _escolhidos(root, f"{core}/{nome}.py") == ["scripts/tests/test_q.py"], nome
+    for caminho in (f"{core}/solto.py", "packages/orderman/m.py"):  # só o nome shopman.<...> vai a packages/
+        assert _escolhidos(root, caminho) == [], caminho
+    ordem = _repo_falso(tmp_path / "ordem", {
+        "scripts/tests/test_l.py": "import shopman.legado\nimport shopman.zeta.mod\n",
+        "shopman/legado/__init__.py": "", "packages/legado/shopman/legado/__init__.py": "",
+        "packages/alfa/shopman/alfa/__init__.py": "", "packages/zeta/shopman/zeta/mod.py": "",
+    })
+    assert _escolhidos(ordem, "shopman/legado/__init__.py") == ["scripts/tests/test_l.py"]  # a raiz antes de packages/
+    assert _escolhidos(ordem, "packages/legado/shopman/legado/__init__.py") == []
+    assert _escolhidos(ordem, "packages/zeta/shopman/zeta/mod.py") == ["scripts/tests/test_l.py"]  # não para na 1ª pasta
+    # a falta real que o gancho `open` mostra (#4274): o guarda das frentes lê a Constituição
+    assert "scripts/tests/test_check_frentes.py" in local_ci.focused_tests(ROOT, ["docs/constitution.md"])["."]
+
+
+def test_check_fast_names_the_tree_guards_that_the_pr_runs():
+    """#4212: o check-fast não roda os guardas que varrem a árvore; nomeia-os, e o check-impact os roda."""
+    def plano(nivel: str, caminho: str):
+        diff = local_ci.Diff("origin/main", "0" * 40, [caminho], [], "t" * 40)
+        return local_ci.build_plan(ROOT, Path("/v/bin/python"), nivel, diff, 4)
+    guardas = ("check_ai_port.py", "check_experiments.py", "check_tenant_config.py", "constitution_guards.py")
+    rapido, impacto = plano("fast", "shopman/shop/ai.py"), plano("impact", "shopman/shop/ai.py")
+    assert local_ci.GUARDAS_DA_ARVORE in rapido.remote
+    for guarda in guardas:
+        assert not any(f"scripts/{guarda}" in s.cmd for s in rapido.steps), guarda
+        assert any(f"scripts/{guarda}" in s.cmd for s in impacto.steps), guarda
+    assert local_ci.GUARDAS_DA_ARVORE not in plano("fast", "docs/README.md").remote
+    plano_ci = (ROOT / "docs/plans/CI-DX-LOCAL-FIRST-PLAN.md").read_text(encoding="utf-8")
+    for titulo, issue in (("**Guardas que varrem a árvore fora do `check-fast`**", "#4212"),
+                          ("**Sem trava de completude pelo gancho `open`**", "#4274")):
+        item = " ".join(plano_ci.split(f"- {titulo}", 1)[1].split("\n- ", 1)[0].split())  # sem a quebra de linha
+        assert "DEV-2026-248" in item and issue in item and "a confirmar com o dono" in item, titulo
