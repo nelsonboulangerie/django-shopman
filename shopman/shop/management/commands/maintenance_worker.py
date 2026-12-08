@@ -31,6 +31,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
   check_ifood_polling       — polling do iFood sem resposta há mais de 2 min vira alerta
+  check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
   check_card_machines_out   — maquininha na rua além do limite vira alerta
   sweep_danfe_print_jobs    — DANFE da entrega que a impressora não buscou vira alerta
@@ -260,6 +261,9 @@ MAINTENANCE_COMMANDS = (
     # 2 min sem resposta do iFood vira alerta crítico com e-mail (DEV-2026-017).
     # Não depende do módulo Merchant: ligado sempre que houver credencial.
     "check_ifood_polling",
+    # O fluxo que parou (DEV-2026-265): webhook de entrada calado há tantas horas de
+    # loja aberta vira alerta crítico e sino; arma o vigia do próprio maintenance_worker.
+    "check_stopped_flows",
     # Incidentes (DEV-2026-066): a repescagem do acionador. O normal é a directive
     # nascer com o alerta; aqui entra o alerta cuja directive se perdeu, e a
     # conferência vencida vira "não resolveu". Não aciona nada sozinha.

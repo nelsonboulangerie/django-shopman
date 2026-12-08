@@ -705,6 +705,9 @@
         "K5-leitor": "WP-OK-K5"
       }
     },
+    "shop.WatchedFlow": {
+      "kind": "infra"
+    },
     "stockman.Batch": {
       "kind": "state"
     },

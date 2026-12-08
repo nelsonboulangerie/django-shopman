@@ -73,14 +73,26 @@ class WebhookRejectionWatchMiddleware:
         provider = request.path_info.removeprefix("/" + WEBHOOKS_ROUTE_PREFIX).split("/", 1)[0]
         if not provider:
             return response
+        status_code = int(response.status_code)
         try:
             from shopman.shop.services import observability
 
-            observability.observe_webhook_response(provider, int(response.status_code))
+            observability.observe_webhook_response(provider, status_code)
         except Exception:
             logging.getLogger("shopman.operational").exception(
                 "webhook_watch.failed", extra={"event": "webhook_watch.failed", "provider": provider}
             )
+        if 200 <= status_code < 300:
+            # O movimento da porta (DEV-2026-265): a hora da entrega aceita, para o vigia
+            # do silêncio. Falha aqui não muda a resposta nem cala a observação acima.
+            try:
+                from shopman.shop.services import flow_watch
+
+                flow_watch.record_webhook_delivery(provider)
+            except Exception:
+                logging.getLogger("shopman.operational").exception(
+                    "flow_watch.record_failed", extra={"event": "flow_watch.record_failed", "provider": provider}
+                )
         return response
 
 

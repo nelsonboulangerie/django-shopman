@@ -103,9 +103,11 @@ from .user_notification import (
     UserNotification,
     UserNotificationEvent,
 )
+from .watched_flow import WatchedFlow
 
 __all__ = [
     "Shop",
+    "WatchedFlow",
     "AIConnection",
     "AIProtocol",
     "AiInvocation",
