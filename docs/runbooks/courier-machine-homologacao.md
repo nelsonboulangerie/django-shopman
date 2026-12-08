@@ -5,7 +5,7 @@ Três roteiros neste arquivo:
 1. **[Rodada de homologação da revisão das Entregas](#rodada-de-homologação-da-revisão-das-entregas-16112026)**
    (16/11/2026): todas as sondas que a revisão adversarial das Entregas deixou atrás de "homologar",
    com o que cada resposta destrava. É o roteiro da vez, e o
-   [roteiro da corrida real com o dono](#roteiro-da-corrida-real-com-o-dono-produção-data-a-marcar)
+   [roteiro da corrida real com o dono](#roteiro-da-corrida-real-com-o-dono-produção-08122026)
    diz quem faz o quê na hora de produção.
 2. **[Corrida de prova em produção](#corrida-de-prova-em-produção)** (decisão do dono E2=1,
    13/10/2026): uma corrida curta de verdade, acompanhada de A a F, e outra cancelada antes da
@@ -223,21 +223,26 @@ feche a que a rodada responder.
 | L6 | | | | |
 | L7 | | | | |
 | L8 | | | | |
-| C1 | | | | |
-| C2 | | | | |
-| C3 | | | | |
-| C4 | | | | |
-| C5 | | | | |
-| C6 | | | | |
-| C7 | | | | |
+| C1 | 08/12/2026 | produção | Não rodou como desenhada: nenhuma corrida teve retorno à loja. A de uma parada (802562401, Z83) virou de duas quando a TaOn juntou o N02 nela | log do `web-operator` de 08/12 |
+| C2 | 08/12/2026 | produção | 802562392 (D71 e T95): um `ER` por parada (15h50 e 15h53), `F` cerca de 2 s depois do último `ER`, sem retorno. Em rota, `stops[].status` deu `['A','S']`. Os dois pedidos concluíram sozinhos. Qual parada cada `ER` fecha: sem prova no log (#4544) | comentários de 08/12 na #2428 e na #2489 |
+| C3 | 08/12/2026 | produção | Não aconteceu: nenhuma linha `code=C` no log | log do `web-operator` de 08/12 |
+| C4 | | | Não rodou | |
+| C5 | | | Não rodou | |
+| C6 | 08/12/2026 | produção | Só o agrupar, e feito pela própria TaOn: 802562465 (N02) recebeu `NA` e `U`, e a leitura dela responde `97` com `solicitacao_agrupadora_id` 802562401. Tirar parada e impulsionar não rodaram | comentários de 08/12 na #2497 |
+| C7 | | | Não rodou | |
 
-## Roteiro da corrida real com o dono (produção, data a marcar)
+As sondas de leitura L1 a L8 rodaram em produção em 17/11/2026; o laudo está no comentário
+dessa data na #2489.
+
+## Roteiro da corrida real com o dono (produção, 08/12/2026)
 
 A rodada C da seção acima, em produção, com o dono presente. O dono chama as corridas pelo
 produto, como num dia de entrega: o pedido nasce pela Loja e sai pelo Gestor, em Entregas. O
 Chefe acompanha a sonda no Admin e o log do aviso, e só escreve na TaOn com o "sim" do dono, na
 hora. Não há credencial de homologação, então C7 se responde em produção pelo "Chamar de novo" da
-C5 e da C6 (abaixo). Marcado para 23/11/2026, não rodou: a tabela "Onde anotar" segue em branco.
+C5 e da C6 (abaixo). Marcado para 23/11/2026, não rodou; rodou em 08/12/2026, com C2 e parte
+da C6 respondidas: [resultado de 08/12](#resultado-da-corrida-real-de-08122026) e tabela "Onde
+anotar".
 
 ### Para o dono, numa tela
 
@@ -381,6 +386,40 @@ nesse caso, isso também não foi medido. O impulsionar custa R$ 2,00 se for ace
 - C2 com um `ER` por parada e a parada certa no laudo destrava a F2b (decisão 6C). As horas do
   `F` em C1 e C2 decidem o estado "voltando" da página do cliente (tabela "O F chega na porta ou
   na loja?").
+
+### Resultado da corrida real de 08/12/2026
+
+Medido nos logs do `web-operator` e do `directive-worker` (hora local, UTC-3). O dono chamou
+pelo Gestor, em Entregas. Nenhuma corrida teve retorno à loja.
+
+| Corrida | Pedidos | O que aconteceu |
+|---|---|---|
+| 802562392 | D71 e T95, juntos pelo Gestor (2 paradas) | Chamada às 15h36. Passou por `G`, `A`, `AP` e `E`. Um `ER` por parada (15h50 e 15h53). O `F` chegou cerca de 2 s depois do último `ER`, às 15h53. Os dois pedidos concluíram sozinhos. R$ 9,70, 9 min, 2,6 km. Em rota, `stops[].status` deu `['A','S']` |
+| 802562401 | Z83 | Passou por `NA`, `A`, `AP` e `E`: o `NA` não é terminal. A TaOn juntou nela a corrida do N02 (802562465, que ficou `U`). Às 15h53 chegou o `ER` da parada do N02, que se perdeu. Às 16h14 chegaram o `ER` do Z83 e o `F`, e o Z83 concluiu sozinho. O N02 foi concluído à mão (#2497) |
+| 802581672 | nenhum | Aberta pela própria TaOn às 16h12; chegou como `machine.webhook: corrida sem pedido` (#2497) |
+
+O que isso responde:
+
+- **C2:** o `ER` vem por parada, e `stops[].status` muda por parada durante a rota. Fecha a
+  #2428. Qual parada cada `ER` fecha segue sem prova no log, que mascara o id (#4544).
+- **O `F` na corrida sem retorno** chega junto com o último `ER`. Na corrida com retorno segue
+  sem medida (C1), e a tabela "O F chega na porta ou na loja?" segue em aberto.
+- **Agrupamento pela TaOn:** a corrida absorvida responde `97` com `solicitacao_agrupadora_id`,
+  e o `ER` da parada dela se perde enquanto o sistema não segue a agrupadora (#2497).
+
+Falhas registradas:
+
+| Falha | Issue |
+|---|---|
+| `courier.finished_details_failed` com HTTP 404 no `F` (802562392 e 802562401): o valor final da corrida se perde | #4553 |
+| Linha do tempo do pedido com itens duplicados | #4561 |
+| `web-operator` reiniciado às 15h26, antes da primeira chamada | #4554 |
+| `stop=[phone]` no log do `ER` | #4544 |
+
+As observações do dono sobre a tela Entregas viraram as issues #4556 a #4560 e um comentário na
+#2466. O compromisso dos achados é o DEV-2026-273 (PR #4562).
+
+Segue aberta a #2489: falta C1 com retorno e C3 a C7.
 
 ## 13/10/2026: a primeira corrida real ficou parada em "Procurando entregador"
 
