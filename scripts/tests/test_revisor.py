@@ -20,10 +20,13 @@ from check_frentes import cabecalho  # noqa: E402
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
 EXERCISES = (
+    ".claude/agents/executor.md",
     ".claude/agents/revisor.md",
     ".github/required-status-checks.json",
     ".github/workflows/queue-guard.yml",
     "Makefile",
+    "docs/coordination/placar/executores-2026-12.json",
+    "docs/coordination/placar/revisores-2026-12.json",
     "docs/frentes/DEV-2026-172.md",
     "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md",
     "scripts/revisor.json",
@@ -1560,3 +1563,16 @@ def test_checkout_de_root_sem_a_ficha_leva_a_lei_da_ficha_do_main(no_main):
     assert not (raiz / "docs/frentes" / f"{FRENTE_MAIN}.md").exists()
     assert _rodar_no_main() == 0
     assert f"# Tarefa 1 da frente {FRENTE_MAIN}" in vistos["spec"][0] and "motivo do main" in vistos["ordem"][0]
+
+
+# ── DEV-2026-257 (tarefa 2): a definição do executor segue o placar medido no I7; o revisor é o primeiro da ordem ──
+
+
+def test_a_definicao_dos_agentes_segue_o_placar_do_i7():
+    cabecalho = (revisor.ROOT / ".claude/agents/executor.md").read_text(encoding="utf-8").split("---")[1]
+    modelo = next(linha.split(":", 1)[1].strip() for linha in cabecalho.splitlines() if linha.startswith("model:"))
+    placar_executor = json.loads((revisor.ROOT / "docs/coordination/placar/executores-2026-12.json").read_text(encoding="utf-8"))
+    assert modelo == placar_executor["decisao"]["executor"]
+    placar_revisor = json.loads((revisor.ROOT / "docs/coordination/placar/revisores-2026-12.json").read_text(encoding="utf-8"))
+    ordem = json.loads((revisor.ROOT / "scripts/revisor.json").read_text(encoding="utf-8"))["ordem"]
+    assert placar_revisor["decisao"]["revisor"] == ordem[0]

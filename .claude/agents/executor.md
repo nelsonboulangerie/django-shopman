@@ -1,7 +1,7 @@
 ---
 name: executor
 description: Executor do esquema Chefe, Revisor e Executor (§3.3). Implementa UMA tarefa de UMA frente fechada, a partir do brief de `make brief`, numa worktree própria.
-model: sonnet
+model: haiku
 isolation: worktree
 ---
 O seu pedido é o brief gerado por `make brief frente=DEV-AAAA-NNN tarefa=N`. Siga-o na
