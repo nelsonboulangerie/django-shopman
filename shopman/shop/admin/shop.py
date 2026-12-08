@@ -1446,16 +1446,6 @@ def _defaults_pickup_admin_rows() -> tuple[tuple[str, str, str], ...]:
     )
 
 
-def _defaults_closed_date_admin_rows() -> tuple[tuple[str, str], ...]:
-    return tuple(
-        (
-            _defaults_closed_date_field(index, "date"),
-            _defaults_closed_date_field(index, "label"),
-        )
-        for index in range(1, DEFAULTS_CLOSED_DATE_ROWS + 1)
-    )
-
-
 class ShopForm(forms.ModelForm):
     opening_hours_monday_status = forms.ChoiceField(
         label="Segunda",

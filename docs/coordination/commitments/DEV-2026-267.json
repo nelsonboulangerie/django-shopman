@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-267",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente de reparo que fecha os lotes 'Loja, home index.vue' (#3579, #3611) e 'Loja, acessibilidade e X9' (#3500, #3581, #3610, #3612) da triagem de 07/12",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "ficha #4490, emenda #4498; T1 #4504 (fecha #3579, #3581, #3610, #3611, #3612; X9 vermelha no main run 48023959727, verde run 48024013708) no main em 1556cdea8; T2 #4511 (fecha #3500, #4501; X9 vermelha no main run 48041033053, verde run 48043979201) no main em 02c522d24; Deploy Images verde"
+}

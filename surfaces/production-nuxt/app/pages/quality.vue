@@ -80,29 +80,10 @@ const period = computed<PeriodSelection>({
   },
 });
 
-// "sáb 03/10 · lotes finalizados hoje" sob o título (v4); a hora vem do ponto ao vivo.
-const qualitySubtitle = computed(() => {
-  const iso = selectedDate.value || todayISO.value;
-  const label = shortDay(iso);
-  return selectedDate.value === ""
-    ? `${label} · lotes finalizados hoje`
-    : `${label} · lotes finalizados no dia`;
-});
-function shortDay(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return "";
-  const day = new Date(Date.UTC(+match[1]!, +match[2]! - 1, +match[3]!));
-  const weekday = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][day.getUTCDay()];
-  return `${weekday} ${match[3]}/${match[2]}`;
-}
-function shiftDay(delta: number) {
-  const base = selectedDate.value || todayISO.value;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(base);
-  if (!match) return;
-  const day = new Date(Date.UTC(+match[1]!, +match[2]! - 1, +match[3]! + delta));
-  const next = day.toISOString().slice(0, 10);
-  period.value = periodOfDay("day", next > todayISO.value ? todayISO.value : next, todayISO.value);
-}
+// O subtítulo diz o que a tela mostra; o dia, o seletor do cabeçalho mostra (#3676).
+const qualitySubtitle = computed(() =>
+  selectedDate.value === "" ? "lotes finalizados hoje" : "lotes finalizados no dia",
+);
 
 // O portão vê TODOS os lotes do dia, sem o filtro da busca: o cartão "N lotes
 // sem exceção" precisa contar exatamente o conjunto que o ato confirma (o
@@ -136,23 +117,10 @@ const viewTabs = computed(() => [
   { value: "pending", label: `Para confirmar ${gateCounts.value.pending}` },
   { value: "reviewed", label: `Confirmados ${gateCounts.value.reviewed}` },
 ]);
-// Dias anteriores e relatórios moram no ⋯ "Mais ações" (dados, o kit desenha).
-const dayActions = computed(() => [
-  { label: "Dia anterior", icon: "i-lucide-chevron-left", onSelect: () => shiftDay(-1) },
-  ...(selectedDate.value !== ""
-    ? [
-        { label: "Dia seguinte", icon: "i-lucide-chevron-right", onSelect: () => shiftDay(1) },
-        {
-          label: "Voltar para hoje",
-          icon: "i-lucide-calendar-check",
-          onSelect: () => {
-            selectedDate.value = "";
-          },
-        },
-      ]
-    : []),
+// O dia se troca no seletor do cabeçalho; no ⋯ "Mais ações", só os relatórios.
+const moreActions = [
   { label: "Relatórios de qualidade", icon: "i-lucide-chart-column", to: "/reports" },
-]);
+];
 // O selo da Qualidade no rail: os lotes finalizados esperando a revisão. Fora desta
 // tela o selo some (o número sem a leitura viva mentiria).
 const productionRail = useProductionRail();
@@ -360,7 +328,7 @@ const screenStarted = computed(() => {
       :alerts="qualityAlerts"
       search-placeholder="Buscar lote ou produto"
       search-label="filtrando os lotes"
-      :actions="dayActions"
+      :actions="moreActions"
       @refresh="refresh"
     >
       <!-- Anterior e próximo DENTRO do portão de onde a pessoa veio. Vindo por
@@ -375,15 +343,30 @@ const screenStarted = computed(() => {
           next-label="Próximo lote"
         />
       </template>
-      <template v-if="!correcting && kiosk && kiosk.orders.length" #primary>
-        <NuxtTabs
-          v-model="view"
-          :items="viewTabs"
-          :content="false"
-          variant="pill"
-          aria-label="Lotes da Qualidade"
-          data-quality-view
-        />
+      <!-- O dia, como na Finalização (P2-14): o seletor fica mesmo sem lote no dia,
+           que é quando a pessoa mais precisa ir a outro dia. -->
+      <template v-if="!correcting" #primary>
+        <div class="flex flex-wrap items-center gap-2">
+          <NuxtTabs
+            v-if="kiosk && kiosk.orders.length"
+            v-model="view"
+            :items="viewTabs"
+            :content="false"
+            variant="pill"
+            aria-label="Lotes da Qualidade"
+            data-quality-view
+          />
+          <OperatorPeriodPicker
+            v-model="period"
+            compact
+            class="[&_[data-period-today]]:hidden"
+            :presets="['day']"
+            :today="todayISO"
+            :max="todayISO"
+            label="Data dos lotes"
+            align="end"
+          />
+        </div>
       </template>
     </ProductionHeader>
 

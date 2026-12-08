@@ -4,10 +4,9 @@
 - Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
-- Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 08/12 fecha a fila em curso e leva a DEV-2026-189 a PRONTA; 09 a 10/12 I7 (prazo ao dono 10 a 11/12); 09 a 12/12 I9 (11 de 28 módulos por ler, uma remoção por módulo); 10 a 11/12 189 em execução; 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.
-- Em curso em 07/12: 230 (T2 #4364), 232 e 233 em série (dividem `permissions.py`), 234, 244, 245, 246, 248; lacunas #4121, #4191, #4265, #4228. Esperam frente aberta: #3960 fatias 2 a 4 (230), #4343 (233), #4337 (232), #4345 e #4351 (234), #4108 (244, 246).
-- Implantação DEV-2026-165: no `main` I1 a I6 e I5b. Em 07/12 fecharam 37 frentes; M1 de 8 dias 1,24 (fix 67 ÷ feat 54).
-- I9: 183 com PR #4078 parado (ficha errada no `weight_for`, #4080); #4070 e #4072 viraram 233 e 232.
+- Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.
+- Em 08/12 fecharam 189 (esteira no repositório, #4482), 230, 232, 233, 244, 245, 246, 248, 250, 252, 253, 254, 255, 257, 263, 264, o I7 e a leitura do I9. Em curso: 251 (ficha #4399 e execução #4418), 256, #3960 fatia 2 e os lotes de reparo da triagem (`docs/reports/FICOU-DE-FORA-TRIAGE-2026-12-07.md`).
+- Para o I11: provas offline que não alcançam evidência de navegador ou da web (249, 263, 264 voltaram duas vezes por isso), a vaga T1 do `orchestrator-inventory.json` (remoções em série), o aviso de vencimento dos parâmetros legais (#4491), a arte do Menu Café (#4392, ficha #4437, por decisão do dono em 08/12) e a Concierge.
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
 
 ## Esperando o dono
@@ -49,4 +48,12 @@
 - Critério que o revisor aplica mora na ORDEM dele (`.claude/agents/revisor.md`) e no DIFF; ele roda sem o corpo do PR e a ordem vence a ficha (#4092, DEV-2026-187).
 - Teste que copia ficha real força o estado na cópia; nunca depende do estado real (186, 187).
 - T6 quer UMA linha `Origem do defeito: #N`, valor exato; outra origem vai em prosa. Corpo editado: feche e reabra o PR.
-- Espera e fila pelos scripts da pasta de notas: `vigia-pr.sh` (sai em qualquer anomalia), `fila-pr.sh` (religa o auto-merge quando o GitHub não enfileira: #4085 e #4092) e `revisa-e-enfileira.sh` (update-branch, preflight, revisor uma vez, fila).
+- Espera e fila pela esteira do repositório (DEV-2026-189, #4482): `make vigia pr=N`, `make fila pr=N [apos=M]`, `make revisa-e-enfileira pr=N [sem_preflight="motivo"]` e `make fecha frente=DEV-AAAA-NNN pr=N` (espera o merge e o Deploy Images, abre o PR que muda só o `estado` e o enfileira). O `make` troca o código de saída por 2; quando o desfecho importa, `python3 scripts/esteira.py`. Os scripts soltos da pasta de notas se aposentam.
+- Cadeia em shell com `| grep` antes de `&&` engole a falha: o passo seguinte roda mesmo assim (08/12, a 251 ficou esperando uma execução que não entraria). Toda cadeia usa `set -o pipefail`.
+- `make ready` roda da worktree na cabeça do PR (a de `main` não tem a linha do ledger nova e reprova o `Compromisso`); `gh pr merge --auto` não enfileira quando a fila manda.
+- Auto-merge desligado em PR de outro dono não se religa: quem é dono enfileira o seu (08/12, recusa do classificador respeitada).
+- Corpo editado depois do check: commit vazio e `make revisa-e-enfileira` (o veredito T4 é da árvore exata).
+- Fila que derruba ficha por T1 (dois ABERTA no mesmo arquivo) só volta depois que a outra fecha no `main`; confira o log do `Quality + deploy contract` do `merge_group` antes de reenfileirar (251 e 255, 08/12).
+- Parâmetros legais (`shopman/shop/legal_parameters.py`) vencem em 90 dias e travam a fila no dia em que vencem; cada leitura mora em `docs/reference/normas/` (URL oficial, data, trecho literal). Os 8 vencem juntos em 09/03/2027 (#4491).
+- I7 decidido em 08/12: revisor na ordem DeepSeek, Codex, Opus; executor Haiku, sobe a Sonnet acima de 120 linhas ou depois de duas reprovações.
+- Da rodada 3 em diante só defeito medido reprova a ficha; reprovou duas vezes pela mesma razão, para e redesenha (249, 263, 264).

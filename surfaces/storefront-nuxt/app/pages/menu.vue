@@ -845,10 +845,12 @@ useHead({
           />
 
           <section data-menu-results class="min-w-0 scroll-mt-40 space-y-4">
-            <!-- Mostrar só disponíveis: padrão da casa, chave do cliente. -->
-            <div
+            <!-- Mostrar só disponíveis: padrão da casa, chave do cliente. A linha inteira é o
+                 rótulo e aciona a chave (#3581): a chave sozinha tem 32x18 px. -->
+            <label
               v-if="showAvailableOnlyToggle"
-              class="flex items-center justify-between gap-3 rounded-lg border bg-card p-3"
+              for="menu-available-only"
+              class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border bg-card p-3"
               data-menu-available-only
             >
               <div class="min-w-0">
@@ -856,11 +858,12 @@ useHead({
                 <p class="shop-meta">{{ availableOnlyFilterHint }}</p>
               </div>
               <UiSwitch
+                id="menu-available-only"
                 :model-value="availableOnly"
                 aria-label="Mostrar só disponíveis"
                 @update:model-value="setAvailableOnly(Boolean($event))"
               />
-            </div>
+            </label>
             <!-- A chave depende da disponibilidade, que só chega com a leitura canônica.
                  Enquanto ela não chega, o lugar da chave fica guardado com a MESMA
                  marcação (texto invisível), para a altura bater por construção. -->

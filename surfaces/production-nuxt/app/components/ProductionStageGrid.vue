@@ -340,12 +340,20 @@ const lastStartAttempt = ref<{
   row: ProductionMatrixRowProjection;
   workOrderPk: number;
   quantity: string;
+  /** "Abrir com N" já confirmado: segue junto se a abertura ainda acusar insumo. */
+  shortLotProof?: string;
 } | null>(null);
 const lastPlanAttempt = ref<{
   key: string;
   payload: Parameters<typeof plan>[1];
   successMessage: string;
 } | null>(null);
+// A unidade da linha recusada (#3676): o diálogo da falta diz "1,5 kg", não "un.".
+const shortageUnit = computed(() => {
+  if (lastStartAttempt.value) return lastStartAttempt.value.row.output_unit;
+  const key = lastPlanAttempt.value?.key;
+  return (key && rows.value.find((r) => r.output_sku === key)?.output_unit) || "";
+});
 
 const selectedPlannedOrder = computed<WorkOrderCardProjection | null>(
   () =>
@@ -633,7 +641,7 @@ async function submitPlan(
   const successMessage =
     qtyNumber(opts.quantity) === 0
       ? `${rowLabel(row)} saiu do plano.`
-      : `${label}: ${rowLabel(row)} × ${opts.quantity}`;
+      : `${label}: ${rowLabel(row)}, ${formatQtyUnit(opts.quantity, row.output_unit)}`;
   lastPlanAttempt.value = { key: row.output_sku, payload, successMessage };
   const res =
     opts.reread === false
@@ -753,11 +761,11 @@ async function confirmStart() {
       selectedStartPk.value = null;
       kds.refresh();
       useSonner.success(
-        `Em produção: ${rowLabel(row)} × ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
+        `Em produção: ${rowLabel(row)}, ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
       );
     } else if (res.shortage) {
-      // Confirmar abaixo das encomendas nunca é forçável (o servidor não
-      // oferece "force" aqui): a recusa diz quanto falta e devolve o número.
+      // Confirmar abaixo das encomendas não se força: a recusa diz quanto falta,
+      // devolve o número e, quando o servidor oferece, "Abrir com N" (#3438).
       lastStartAttempt.value = {
         row,
         workOrderPk: wo.pk,
@@ -775,22 +783,47 @@ async function confirmStart() {
   }
 }
 
-// "Abrir assim mesmo" (WP-F11): a falta de insumo na abertura é aviso. A mesma
-// tentativa volta com a prova do aviso, e o servidor só abre se a falta ainda é
-// a que o padeiro leu.
-async function openAnyway(proof: string) {
+// As saídas da recusa da abertura reenviam a MESMA tentativa (o mesmo lote e o mesmo
+// número), com a prova que a recusa devolveu; o servidor só abre se o impacto ainda é
+// o que o padeiro leu:
+//   · "Abrir assim mesmo" (WP-F11): a falta de insumo na abertura é aviso;
+//   · "Abrir com N" (#3438): o previsto abaixo do encomendado. A prova fica na
+//     tentativa, para seguir junto se a abertura ainda acusar falta de insumo.
+function openAnyway(proof: string) {
+  return resendStart({ materialShortage: proof });
+}
+
+function openShortLot(proof: string) {
+  if (lastStartAttempt.value) lastStartAttempt.value.shortLotProof = proof;
+  return resendStart({});
+}
+
+async function resendStart(proofs: { materialShortage?: string }) {
   const attempt = lastStartAttempt.value;
   const row = attempt
     ? (rows.value.find((r) => r.output_sku === attempt.row.output_sku) ?? attempt.row)
     : null;
   const wo = row?.planned_orders.find((o) => o.pk === attempt?.workOrderPk);
-  if (!attempt || !row || !wo) return;
+  if (!attempt) return;
   shortage.value = null;
-  const res = await start(row.output_sku, wo.pk, wo.rev, attempt.quantity, proof);
+  if (!row || !wo) {
+    // O lote saiu do plano enquanto a pergunta estava aberta: o toque não fica mudo.
+    // Diz o que mudou e relê o quadro, de onde a pessoa abre o lote que ficou.
+    lastStartAttempt.value = null;
+    useSonner.error("Este lote não está mais planejado. Confira o quadro e abra de novo.");
+    void refresh();
+    return;
+  }
+  // O número vai como foi na primeira vez ("4,5" vira "4.5"): a mesma tentativa, a mesma chave.
+  const quantity = attempt.quantity.trim().replace(",", ".");
+  const res = await start(row.output_sku, wo.pk, wo.rev, quantity, {
+    ...proofs,
+    ...(attempt.shortLotProof ? { shortLot: attempt.shortLotProof } : {}),
+  });
   if (res.ok) {
     lastStartAttempt.value = null;
     kds.refresh();
-    useSonner.success(`Em produção: ${rowLabel(row)} × ${attempt.quantity}`);
+    useSonner.success(`Em produção: ${rowLabel(row)}, ${formatQtyUnit(quantity, row.output_unit)}`);
   } else if (res.shortage) {
     shortage.value = res.shortage;
   }
@@ -2380,15 +2413,20 @@ const startedDescription = computed(() => {
       @close="commitmentsRow = null"
     />
 
+    <!-- O lote curto só na recusa da abertura: o Planejamento não abre lote (#3438). -->
     <ShortageDialog
       :shortage="shortage"
       :planning="lastPlanAttempt != null"
+      :allow-short-lot="lastStartAttempt != null"
+      short-lot-at="start"
+      :unit="shortageUnit"
       @update:open="
         (v: boolean) => {
           if (!v) closeShortage();
         }
       "
       @confirm="retryPlanWithForce"
+      @close-short-lot="openShortLot"
       @open-anyway="openAnyway"
       @review="reviewShortage"
       @orders="showPlanOrders"

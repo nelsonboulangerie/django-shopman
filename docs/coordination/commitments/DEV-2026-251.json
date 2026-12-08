@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-251",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "I9 (DEV-2026-165), encolher: leia os módulos que faltam de shopman/shop e surfaces/ e abra uma frente remocao por módulo com o código sem chamador de produção, até FECHADA. Esta: shopman/shop (topo, omotenashi e admin).",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4418 no main (9d03777), deploy verde no run 48039955087 do Deploy Images"
+}

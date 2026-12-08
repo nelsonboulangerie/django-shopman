@@ -330,6 +330,58 @@ describe("ShortageDialog — o lote curto fecha com a verdade", () => {
   });
 });
 
+// #3438: o previsto abaixo do encomendado, na abertura. A mesma pergunta do lote curto,
+// com a frase de quem abre: o lote abre com o previsto e as encomendas ficam descobertas.
+describe("ShortageDialog — o previsto abaixo do encomendado abre com o que rendeu (#3438)", () => {
+  const openShort = {
+    ...shortLot,
+    possibilities: [
+      { kind: "retry", label: "Revisar quantidade", enabled: true, proof: "" },
+      { kind: "confirm", label: "Abrir com 4", enabled: true, proof: "abertura-assinada" },
+    ],
+  } as unknown as ProductionShortageError;
+
+  function mountOpening(shortage: ProductionShortageError = openShort) {
+    return mount(ShortageDialog, {
+      props: { shortage, allowShortLot: true, shortLotAt: "start" },
+      global: { stubs: { ...nuxtUiStubs, OperatorManagerAuth: ManagerAuthStub } },
+    });
+  }
+
+  it("diz o previsto, quanto falta e quem fica descoberto, com a frase de quem abre", () => {
+    const wrapper = mountOpening();
+    const modal = wrapper.findComponent({ name: "NuxtModal" });
+
+    expect(modal.props("title")).toBe("Previsto abaixo do encomendado");
+    expect(modal.props("description")).toBe("Previsto: 4. Faltam 2 para as encomendas.");
+    expect(wrapper.get("[data-short-lot-order]").findAll("span")[0]!.text()).toBe("NB-261123-B57");
+    expect(wrapper.get("[data-short-lot-outcome]").text()).toBe(
+      "O lote abre com 4, e estas encomendas ficam descobertas.",
+    );
+    expect(wrapper.html()).not.toContain("Rendeu");
+    expect(wrapper.html()).not.toContain("O lote fecha");
+  });
+
+  it("o botão é o do servidor e devolve a prova; revisar volta ao número", async () => {
+    const wrapper = mountOpening();
+
+    expect(wrapper.get("[data-short-lot-confirm]").text()).toBe("Abrir com 4");
+    await wrapper.get("[data-short-lot-confirm]").trigger("click");
+    await wrapper.get("[data-short-lot-review]").trigger("click");
+
+    expect(wrapper.emitted("close-short-lot")).toEqual([["abertura-assinada"]]);
+    expect(wrapper.emitted("review")).toHaveLength(1);
+  });
+
+  it("falta uma: o singular", () => {
+    const wrapper = mountOpening({ ...openShort, required: "5" } as ProductionShortageError);
+
+    expect(wrapper.findComponent({ name: "NuxtModal" }).props("description")).toBe(
+      "Previsto: 4. Falta 1 para as encomendas.",
+    );
+  });
+});
+
 // WP-F14 (P1-13): reduzir o plano abaixo do encomendado diz uma frase só, sem a oferta
 // de forçar que o Core recusaria, e oferece ver as encomendas e revisar o número.
 const planBelowOrders = {
@@ -356,7 +408,7 @@ describe("ShortageDialog — o plano abaixo do encomendado", () => {
     const modal = wrapper.findComponent({ name: "NuxtModal" });
 
     expect(modal.props("description")).toBe(
-      "Há 12 un. encomendadas para este dia. O plano não pode ficar abaixo disso.",
+      "Encomendado para este dia: 12 un. O plano não pode ficar abaixo disso.",
     );
     expect(wrapper.html()).not.toContain("COMMITTED_HOLDS");
     expect(wrapper.html()).not.toContain("pelo menos");
@@ -382,5 +434,55 @@ describe("ShortageDialog — o plano abaixo do encomendado", () => {
     });
 
     expect(wrapper.find("[data-shortage-orders]").exists()).toBe(false);
+  });
+});
+
+// #3676 (P2-03): a quantidade diz a unidade do lote. "un." cravado mentia no lote em kg.
+describe("ShortageDialog — a unidade do lote (#3676)", () => {
+  const stubs = { ...nuxtUiStubs, OperatorManagerAuth: ManagerAuthStub };
+  const kgShort = {
+    ...shortLot,
+    required: "2",
+    requested: "1.5",
+    orders: [{ ref: "NB-261123-B57", qty: "1.5" }],
+  } as unknown as ProductionShortageError;
+
+  it("o lote curto em kg lista as encomendas em kg", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: kgShort, allowShortLot: true, unit: "kg" },
+      global: { stubs },
+    });
+    const order = wrapper.get("[data-short-lot-order]");
+    expect(order.findAll("span").map((span) => span.text())).toEqual(["NB-261123-B57", "1,5 kg"]);
+    expect(wrapper.html()).not.toContain("un.");
+  });
+
+  it("a recusa sem lote curto diz encomendado, informado e o mínimo em kg", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: kgShort, allowShortLot: false, unit: "kg" },
+      global: { stubs },
+    });
+    expect(wrapper.text()).toContain("Encomendado: 2 kg · informado: 1,5 kg");
+    expect(wrapper.text()).toContain("informe pelo menos 2 kg. Se saiu mesmo");
+    expect(wrapper.html()).not.toContain("un.");
+  });
+
+  it("sem unidade, a contagem segue em un., sem ponto dobrado", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: kgShort, allowShortLot: false },
+      global: { stubs },
+    });
+    expect(wrapper.text()).toContain("informe pelo menos 2 un. Se saiu mesmo");
+    expect(wrapper.text()).not.toContain("un..");
+  });
+
+  it("o plano em kg diz o encomendado em kg", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: { ...planBelowOrders, required: "1.5" } as ProductionShortageError, planning: true, unit: "kg" },
+      global: { stubs },
+    });
+    expect(wrapper.findComponent({ name: "NuxtModal" }).props("description")).toBe(
+      "Encomendado para este dia: 1,5 kg. O plano não pode ficar abaixo disso.",
+    );
   });
 });

@@ -15,7 +15,7 @@ import {
   productionContextKeysBlocked,
   resolveQuantityKeyboardShortcut,
 } from "~/presentation/keyboard";
-import { findTagByLabel, normalizeTagLabel } from "~/presentation/timers";
+import { findTagByLabel, minutesLabel, normalizeTagLabel } from "~/presentation/timers";
 import type { TimerTagProjection } from "~/composables/useTimerTags";
 
 const open = defineModel<boolean>("open", { default: false });
@@ -167,7 +167,7 @@ const PAD_ADD_UI = {
               block
               :label="`+${row.add}`"
               :ui="PAD_ADD_UI"
-              :aria-label="`Somar ${row.add} minutos`"
+              :aria-label="`Somar ${minutesLabel(row.add)}`"
               @click="add(row.add)"
             />
           </template>

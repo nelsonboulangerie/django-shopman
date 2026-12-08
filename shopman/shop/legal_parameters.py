@@ -248,8 +248,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "nos enquadramentos específicos de preparo/fracionamento e venda no "
             "próprio estabelecimento"
         ),
-        conferido_em=date(2026, 9, 10),
-        conferido_por="Codex (levantamento técnico; validação do responsável pendente)",
+        conferido_em=date(2026, 12, 8),
+        conferido_por="Claude (leu a norma em 08/12/2026; validação do responsável pendente)",
         fonte=(
             "https://anvisalegis.datalegis.net/action/ActionDatalegis.php?"
             "acao=abrirTextoAto&cod_menu=9434&cod_modulo=310&"
@@ -258,17 +258,17 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2020-10-08;429",
         nota=(
-            "⚠️ Lido em 08/12/2026, SEM mover a data (leitura parcial: "
-            "docs/reference/normas/rdc-429-2020.md): RDC 429 no anvisalegis, selo "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/rdc-429-2020.md "
+            "e docs/reference/normas/in-75-2020.md) no anvisalegis: RDC 429, selo "
             "'Vigente com Alterações'; art. 4º, §1º, tabela voluntária para os "
             "alimentos do Anexo I da IN 75/2020 sem enriquecimento, bioativo ou "
             "alegação; art. 18, §3º, III, frontal opcional para alimento "
             "preparado ou fracionado e comercializado no próprio estabelecimento. "
-            "A IN 75/2020 não carregou na fonte oficial (só numa cópia não "
-            "oficial, com o mesmo enquadramento no item 3 do Anexo I), e há "
-            "minuta de 2025 revendo o regulamento: a data só anda quando a IN for "
-            "lida na fonte (#4445). Conferido em 10/09/2026: levantamento técnico "
-            "do Codex. "
+            "IN 75/2020, selo 'Vigente com Alterações'; Anexo I, item 3, alimentos "
+            "embalados preparados ou fracionados e comercializados no próprio "
+            "estabelecimento, sem nota de alteração. Bate. A minuta de 2025 que "
+            "revê o regulamento não se conferiu (#4445). Levantamento original: "
+            "Codex, 10/09/2026. "
             "A dispensa não é geral e não elimina os demais campos da RDC "
             "727/2022 nem o dever de informação do CDC. Alegação nutricional, "
             "enriquecimento/restauração ou bioativos podem afastar a faculdade."

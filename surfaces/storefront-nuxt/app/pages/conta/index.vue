@@ -194,7 +194,7 @@ useSeoMeta({ title: () => summary.value?.copy.page_title || 'Minha Conta' })
               class="flex size-9 items-center justify-center rounded-full text-sm font-semibold transition-colors"
               :class="slot.filled
                 ? 'bg-primary text-primary-foreground'
-                : 'border-2 border-dashed border-muted-foreground/30 text-muted-foreground/50'"
+                : 'border-2 border-dashed border-muted-foreground/30 text-muted-foreground'"
             >
               <Icon v-if="slot.filled" name="lucide:check" class="size-4" />
               <span v-else class="tabular-nums">{{ slot.index }}</span>

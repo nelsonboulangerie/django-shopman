@@ -6,6 +6,7 @@ import { computed, ref } from "vue";
 
 import LotVoidStakes from "./LotVoidStakes.vue";
 
+import { formatQtyUnit } from "~/presentation/production";
 import type {
   ProductionMatrixRowProjection,
   WorkOrderCardProjection,
@@ -95,7 +96,7 @@ defineExpose({
           >
             <span class="font-medium">#{{ workOrder.ref }}</span>
             <span class="tabular-nums text-muted-foreground"
-              >{{ workOrder.planned_qty }} un.</span
+              >{{ formatQtyUnit(workOrder.planned_qty, row?.output_unit) }}</span
             >
           </NuxtButton>
         </div>

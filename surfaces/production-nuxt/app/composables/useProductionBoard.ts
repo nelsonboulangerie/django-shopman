@@ -39,6 +39,12 @@ export const PRODUCTION_SSE_EVENTS = ["backstage-production-update"] as const;
 /** Poll de reserva: a atualização normal chega pelo SSE. */
 export const PRODUCTION_FALLBACK_POLL_MS = 60_000;
 
+/** As provas que uma recusa da abertura devolveu, para repetir a mesma tentativa. */
+export interface StartProofs {
+  materialShortage?: string;
+  shortLot?: string;
+}
+
 export interface BoardActResult {
   ok: boolean;
   shortage?: ProductionShortageError;
@@ -288,15 +294,16 @@ export function useProductionBoard(
     );
   }
 
-  // `materialShortageProof`: "Abrir assim mesmo" (WP-F11). A prova que o aviso de
-  // falta de insumo devolveu, na MESMA tentativa (mesma chave): o servidor só abre
-  // se a falta ainda é a que a pessoa leu.
+  // As provas que as recusas da abertura devolveram, na MESMA tentativa (mesma chave):
+  //   · `materialShortage`: "Abrir assim mesmo" (WP-F11), a falta de insumo lida;
+  //   · `shortLot`: "Abrir com N" (#3438), o previsto abaixo do encomendado.
+  // O servidor só abre se o impacto ainda é o que a pessoa leu.
   function start(
     key: string,
     woPk: number,
     rev: number,
     quantity: string,
-    materialShortageProof = "",
+    proofs: StartProofs = {},
   ): Promise<BoardActResult> {
     return post(key, `start|${woPk}|${quantity}`, `start:${woPk}`, rev, (idempotencyKey, metadata, expectedRev) =>
       startProductionWorkOrder(woPk, {
@@ -304,9 +311,10 @@ export function useProductionBoard(
         expected_rev: expectedRev ?? rev,
         ...metadata,
         idempotency_key: idempotencyKey,
-        ...(materialShortageProof
-          ? { material_shortage_proof: materialShortageProof }
+        ...(proofs.materialShortage
+          ? { material_shortage_proof: proofs.materialShortage }
           : {}),
+        ...(proofs.shortLot ? { short_lot_proof: proofs.shortLot } : {}),
       }),
     );
   }

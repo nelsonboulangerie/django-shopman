@@ -170,16 +170,17 @@ useSeoMeta({ title: 'Sua oferta', robots: 'noindex, nofollow' })
         <section v-else-if="skipped.length">
           <div class="text-center">
             <h1 class="shop-title">{{ assembled ? `${offerName || 'Oferta'} parcialmente na sua sacola` : 'Nenhum item foi adicionado' }}</h1>
-            <p class="mt-2 shop-muted">
+            <p class="mt-2 shop-muted" data-decisive="availability">
               {{ skipped.length === 1 ? 'Um item não estava disponível agora e ficou de fora:' : 'Alguns itens não estavam disponíveis agora e ficaram de fora:' }}
             </p>
           </div>
           <p v-if="addedNames.length" class="mt-4" role="status">Adicionados: {{ addedNames.join(', ') }}.</p>
           <ul class="mt-4 divide-y rounded-lg border">
+            <!-- Com a letra grande, o "Não disponível agora" desce para baixo do nome em vez de sair da tela (X11). -->
             <li
               v-for="item in skipped"
               :key="item.sku"
-              class="flex items-center justify-between gap-3 px-4 py-3"
+              class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3"
             >
               <span class="min-w-0 flex-1 truncate shop-item-title">{{ item.name }}</span>
               <StockNotifyButton
@@ -189,7 +190,7 @@ useSeoMeta({ title: 'Sua oferta', robots: 'noindex, nofollow' })
                 :subscribed="item.is_notify_subscribed"
                 compact
               />
-              <span v-else class="shrink-0 shop-meta">Não disponível agora</span>
+              <span v-else class="min-w-0 shop-meta" data-decisive="availability">Não disponível agora</span>
             </li>
           </ul>
           <UiButton size="lg" class="mt-4 w-full justify-center" to="/sacola">

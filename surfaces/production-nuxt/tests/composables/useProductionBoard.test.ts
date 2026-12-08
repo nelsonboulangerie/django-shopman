@@ -179,6 +179,28 @@ describe("useProductionBoard — plan/start writes", () => {
     );
   });
 
+  // #3438: "Abrir com N" e "Abrir assim mesmo" repetem a MESMA tentativa (a mesma chave),
+  // cada um com a sua prova; sem prova, o corpo não leva o campo.
+  it("start leva as provas do lote curto e da falta de insumo na mesma tentativa", async () => {
+    env.fetchData.value = boardPayload();
+    const { start } = useProductionBoard();
+    env.fetchMock.mockRejectedValueOnce({ data: { error: { code: "order_shortage", possibilities: [] } } });
+    await start("PAO-001", 42, 3, "4");
+    const first = env.fetchMock.mock.calls.at(-1)![1].body;
+    expect(first).not.toHaveProperty("short_lot_proof");
+    expect(first).not.toHaveProperty("material_shortage_proof");
+
+    await start("PAO-001", 42, 3, "4", { shortLot: "curto" });
+    const second = env.fetchMock.mock.calls.at(-1)![1].body;
+    expect(second.short_lot_proof).toBe("curto");
+    expect(second).not.toHaveProperty("material_shortage_proof");
+    expect(second.idempotency_key).toBe(first.idempotency_key);
+
+    await start("PAO-001", 42, 3, "4", { materialShortage: "aviso", shortLot: "curto" });
+    const third = env.fetchMock.mock.calls.at(-1)![1].body;
+    expect(third).toMatchObject({ short_lot_proof: "curto", material_shortage_proof: "aviso" });
+  });
+
   it("void POSTs to the per-WO void endpoint with the action of THIS board (#2957)", async () => {
     env.fetchData.value = boardPayload();
     const { voidOrder } = useProductionBoard();
