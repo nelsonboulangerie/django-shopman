@@ -249,6 +249,7 @@ def test_webhook_calado_abre_aviso_critico_email_fato_e_sino_e_a_entrega_fecha(
     assert parou[0].flow == "webhook:efi"
     assert parou[0].since == INICIO.isoformat()
     assert parou[0].threshold_hours == 24
+    assert parou[0].levelno == logging.WARNING
 
     for pessoa in (gerente, gerente2):
         sino = _um(_sinos("webhook:efi", pessoa))
@@ -344,6 +345,52 @@ def test_cache_perdido_depois_da_entrega_nao_apaga_o_rastro(client, relogio):
     relogio.anda(minutes=1)
     _confere()
     assert _silencios().count() == 1
+
+
+def test_sino_que_levanta_no_2xx_nao_impede_o_fecho_nem_o_fato(client, relogio, operacional, gerente, monkeypatch):
+    from shopman.shop.services.user_notifications import reconcile_user_notifications
+
+    flow_watch = _flow_watch()
+    _efi_ok(client)
+    relogio.anda(hours=24)
+    _confere()
+    aviso = _um(_silencios())
+    assert _um(_sinos("webhook:efi", gerente)).lifecycle != "resolved"
+    original = flow_watch.resolve
+
+    def _quebra(*args, **kwargs):
+        raise RuntimeError("sino quebrou")
+
+    monkeypatch.setattr(flow_watch, "resolve", _quebra)
+    relogio.anda(minutes=1)
+    _efi_ok(client)
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is not None
+    assert aviso.resolved_by == "sistema: webhook efi voltou a entregar"
+    falhas = _registros(operacional, "flow_watch.check_failed")
+    assert [r.flow for r in falhas] == ["webhook:efi"]
+    assert all(r.levelno == logging.ERROR for r in falhas)
+    assert [r.flow for r in _registros(operacional, "flow.resumed")] == ["webhook:efi"]
+
+    monkeypatch.setattr(flow_watch, "resolve", original)
+    reconcile_user_notifications(user=gerente)
+    assert _um(_sinos("webhook:efi", gerente)).lifecycle == "resolved"
+
+
+def test_fluxo_que_volta_sem_o_2xx_fecha_na_conferencia(relogio, operacional, gerente):
+    flow_watch = _flow_watch()
+    flow_watch.record_webhook_delivery("efi")
+    relogio.anda(hours=24)
+    assert flow_watch.check_webhooks() == 1
+    aviso = _um(_silencios())
+    relogio.anda(minutes=1)
+    flow_watch.record_webhook_delivery("efi")
+    assert flow_watch.check_webhooks() == 0
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is not None
+    assert aviso.resolved_by == "sistema: webhook efi voltou a entregar"
+    assert _um(_sinos("webhook:efi", gerente)).lifecycle == "resolved"
+    assert [r.flow for r in _registros(operacional, "flow.resumed")] == ["webhook:efi"]
 
 
 def test_cache_perdido_com_o_aviso_aberto_mantem_aviso_e_sino(client, relogio, gerente):
@@ -705,6 +752,7 @@ def test_maintenance_worker_parado_abre_aviso_e_sino_e_volta_fecha(relogio, oper
     parou = _registros(operacional, "flow.stopped")
     assert [r.flow for r in parou] == ["worker:maintenance_worker"]
     assert parou[0].threshold_minutes == 60
+    assert parou[0].levelno == logging.WARNING
     sino = _um(_sinos("worker:maintenance_worker", gerente))
     assert sino.title == "Rotinas automáticas do sistema: paradas"
     assert sino.severity == "critical"
@@ -725,6 +773,34 @@ def test_maintenance_worker_parado_abre_aviso_e_sino_e_volta_fecha(relogio, oper
     assert aviso.resolved_by == "sistema: o maintenance_worker voltou a rodar"
     assert _um(_sinos("worker:maintenance_worker", gerente)).lifecycle == "resolved"
     assert [r.flow for r in _registros(operacional, "flow.resumed")] == ["worker:maintenance_worker"]
+
+
+@pytest.mark.parametrize("invalido", ["abc", -1, True], ids=["texto", "negativo", "bool"])
+def test_minutos_tortos_valem_o_padrao(relogio, invalido):
+    from shopman.orderman import worker_heartbeat
+
+    flow_watch = _flow_watch()
+    _loja(defaults={"flow_watch": {"maintenance_worker_minutes": invalido}})
+    worker_heartbeat.beat("maintenance_worker")
+    relogio.anda(minutes=59)
+    assert flow_watch.check_maintenance_worker() == 0
+    relogio.anda(minutes=1)
+    assert flow_watch.check_maintenance_worker() == 1
+
+
+def test_batimento_perdido_com_o_aviso_aberto_mantem_aviso_e_sino(relogio, gerente):
+    from shopman.orderman import worker_heartbeat
+
+    worker_heartbeat.beat("maintenance_worker")
+    relogio.anda(minutes=60)
+    _roda_vigia()
+    aviso = _um(_parados())
+    cache.clear()
+    relogio.anda(minutes=5)
+    _roda_vigia()
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is None
+    assert _um(_sinos("worker:maintenance_worker", gerente)).lifecycle != "resolved"
 
 
 def test_sem_batimento_ou_com_limiar_zero_o_vigia_nao_avisa(relogio):
