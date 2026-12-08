@@ -346,6 +346,93 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+// #3670 (resto do WP-F15): a grade declara ao selo o tempo real que tem, e o dado velho
+// vira o aviso do cabeçalho com "Tentar de novo", nunca uma pílula solta.
+describe("ProductionStageGrid — tempo real honesto e dado velho (#3670)", () => {
+  const HeaderProbe = {
+    name: "ProductionHeader",
+    props: ["realtime", "pollMs", "stale", "offline", "alerts", "pending", "title", "query", "activeFilters", "searchLabel"],
+    template: "<div data-header-probe><slot name='filters' /></div>",
+  };
+  const realtime = ref<"connecting" | "live" | "polling">("live");
+  const readError = ref<unknown>(null);
+
+  function mountLive() {
+    vi.stubGlobal("useProductionBoard", () => ({
+      board: ref({
+        access: FULL_ACCESS,
+        base_recipes: [],
+        selected_date: "2026-07-06",
+        selected_position_ref: "",
+        default_position_pk: 7,
+        positions: [{ pk: 7, ref: "forno", name: "Forno", is_default: true }],
+        previous_open_count: 0,
+      }),
+      rows: boardRows,
+      counts: ref(null),
+      selectedDate: ref("2026-07-06"),
+      pending: ref(false),
+      error: readError,
+      refresh: boardRefresh,
+      realtime,
+      isBusy: () => false,
+      plan: planSpy,
+      start: startSpy,
+      voidOrder: voidSpy,
+    }));
+    return mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: { stubs: { ...stubs, ProductionHeader: HeaderProbe } },
+    });
+  }
+
+  beforeEach(() => {
+    realtime.value = "live";
+    readError.value = null;
+  });
+
+  it("declara o tempo real ao selo: canal caído, a reserva de 60 s", async () => {
+    boardRows.value = [row({ planned_qty: "10", planned_orders: [wo({ status: "planned" })] })];
+    const w = mountLive();
+    const header = w.findComponent({ name: "ProductionHeader" });
+    expect(header.props("realtime")).toBe("live");
+    expect(header.props("pollMs")).toBe(60_000);
+
+    realtime.value = "polling";
+    await flushPromises();
+    expect(header.props("realtime")).toBe("polling");
+  });
+
+  it("dado velho: o aviso do cabeçalho com Tentar de novo, sem a pílula solta", async () => {
+    boardRows.value = [row({ planned_qty: "10", planned_orders: [wo({ status: "planned" })] })];
+    readError.value = new Error("Django parado");
+    const w = mountLive();
+    const header = w.findComponent({ name: "ProductionHeader" });
+
+    expect(header.props("stale")).toBe(true);
+    expect(header.props("offline")).toBe(false);
+    const alerts = header.props("alerts") as Array<{ id: string; title: string; action?: { label: string; onSelect: () => void } }>;
+    const stale = alerts.find((alert) => alert.id === "stale-read")!;
+    expect(stale.title).toBe("Sem atualizar: a tela mostra o quadro da última leitura");
+    expect(stale.action?.label).toBe("Tentar de novo");
+    boardRefresh.mockClear();
+    stale.action!.onSelect();
+    expect(boardRefresh).toHaveBeenCalledTimes(1);
+    expect(w.text()).not.toContain("mostrando o último quadro carregado");
+    // O quadro segue na tela.
+    expect(w.find('button[aria-label="Confirmar Pão"]').exists()).toBe(true);
+  });
+
+  it("sem dado nenhum e a leitura falhando: o selo diz Sem conexão", () => {
+    boardRows.value = [];
+    readError.value = new Error("Django parado");
+    const w = mountLive();
+    const header = w.findComponent({ name: "ProductionHeader" });
+    expect(header.props("offline")).toBe(true);
+    expect((header.props("alerts") as Array<{ id: string }>).some((alert) => alert.id === "stale-read")).toBe(false);
+  });
+});
+
 describe("ProductionStageGrid — planning authority", () => {
   it("opens the exact production date carried by an alert deep link", () => {
     vi.stubGlobal("useRoute", () => ({
@@ -1467,6 +1554,163 @@ describe("ProductionStageGrid — previsto abaixo das encomendas", () => {
   });
 });
 
+// #3438: o servidor oferece "Abrir com N" assinado quando o previsto não cobre as
+// encomendas; a grade oferece o botão e reenvia o `start` na MESMA tentativa, com a prova.
+describe("ProductionStageGrid — Abrir com N abaixo do encomendado (#3438)", () => {
+  const openShort = {
+    code: "order_shortage" as const,
+    work_order_ref: "WO-001",
+    idempotency_key: "k",
+    possibilities: [
+      { kind: "retry", label: "Revisar quantidade", enabled: true, proof: "", href: "" },
+      { kind: "confirm", label: "Abrir com 4", enabled: true, proof: "curto-assinado", href: "" },
+    ],
+    required: "6",
+    requested: "4",
+    order_refs: ["ORD-1"],
+    orders: [{ ref: "ORD-1", qty: "6" }],
+  };
+  const openingMaterial = {
+    code: "material_shortage" as const,
+    stage: "start" as const,
+    work_order_ref: "WO-001",
+    idempotency_key: "k",
+    possibilities: [
+      { kind: "retry", label: "Revisar quantidade", enabled: true, proof: "", href: "" },
+      { kind: "confirm", label: "Abrir assim mesmo", enabled: true, proof: "aviso-assinado", href: "" },
+    ],
+    missing: [
+      {
+        sku: "INS-MANTEIGA",
+        name: "Manteiga",
+        unit: "kg",
+        needed: "1",
+        available: "0.7",
+        shortage: "0.3",
+        shortage_display: "300 g",
+        needed_display: "1000 g",
+        available_display: "700 g",
+        produced_here: true,
+      },
+    ],
+    authorizers: [],
+  };
+
+  async function confirmFour() {
+    boardRows.value = [
+      row({
+        planned_qty: "6",
+        planned_orders: [wo({ status: "planned", planned_qty: "6" })],
+      }),
+    ];
+    const w = mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: {
+        stubs: { ...stubs, ShortageDialog: false },
+        components: { ShortageDialog },
+      },
+    });
+    await w.find('button[aria-label="Confirmar Pão"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("4");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    return w;
+  }
+
+  it("oferece Abrir com 4, diz quem fica descoberto e abre na mesma tentativa, com a prova", async () => {
+    startSpy
+      .mockResolvedValueOnce({ ok: false, shortage: openShort })
+      .mockResolvedValueOnce({ ok: true });
+    const w = await confirmFour();
+
+    expect(w.text()).toContain("Previsto abaixo do encomendado");
+    expect(w.get("[data-short-lot-order]").text()).toContain("ORD-1");
+    expect(w.get("[data-short-lot-outcome]").text()).toBe(
+      "O lote abre com 4, e estas encomendas ficam descobertas.",
+    );
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(2);
+    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "4", { shortLot: "curto-assinado" });
+    // O6: o reenvio é a MESMA tentativa (mesmo lote, rev e quantidade, logo a mesma chave).
+    expect(startSpy.mock.calls[1]!.slice(0, 4)).toEqual(startSpy.mock.calls[0]!.slice(0, 4));
+    expect(w.find("[data-short-lot-confirm]").exists()).toBe(false);
+    expect(w.text()).not.toContain("Previsto abaixo do encomendado");
+  });
+
+  it("o lote saiu do plano com a pergunta aberta: o toque diz o que mudou e relê o quadro", async () => {
+    startSpy.mockResolvedValueOnce({ ok: false, shortage: openShort });
+    const w = await confirmFour();
+    boardRefresh.mockClear();
+    boardRows.value = [row({ planned_qty: "0", planned_orders: [] })];
+    await flushPromises();
+
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    const sonner = (globalThis as unknown as { useSonner: { error: ReturnType<typeof vi.fn> } }).useSonner;
+    expect(sonner.error).toHaveBeenCalledWith("Este lote não está mais planejado. Confira o quadro e abra de novo.");
+    expect(boardRefresh).toHaveBeenCalled();
+    expect(w.find("[data-short-lot-confirm]").exists()).toBe(false);
+  });
+
+  it("lote por peso: o reenvio manda o número como na primeira vez (4,5 vira 4.5), a mesma chave", async () => {
+    startSpy
+      .mockResolvedValueOnce({ ok: false, shortage: { ...openShort, requested: "4.5" } })
+      .mockResolvedValueOnce({ ok: true });
+    boardRows.value = [
+      row({ output_unit: "kg", planned_qty: "6", planned_orders: [wo({ status: "planned", planned_qty: "6" })] }),
+    ];
+    const w = mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: { stubs: { ...stubs, ShortageDialog: false }, components: { ShortageDialog } },
+    });
+    await w.find('button[aria-label="Confirmar Pão"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("4,5");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(2);
+    expect(startSpy.mock.calls[0]![3]).toBe("4.5");
+    expect(startSpy.mock.calls[1]![3]).toBe("4.5");
+  });
+
+  it("se ainda faltar insumo, Abrir assim mesmo leva as duas provas", async () => {
+    startSpy
+      .mockResolvedValueOnce({ ok: false, shortage: openShort })
+      .mockResolvedValueOnce({ ok: false, shortage: openingMaterial })
+      .mockResolvedValueOnce({ ok: true });
+    const w = await confirmFour();
+
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+    await w.get("[data-shortage-open-anyway]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(3);
+    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "4", {
+      materialShortage: "aviso-assinado",
+      shortLot: "curto-assinado",
+    });
+  });
+
+  it("só a recusa da abertura oferece abrir: fora dela o diálogo não sabe o lote curto", async () => {
+    startSpy.mockResolvedValueOnce({ ok: false, shortage: openShort });
+    const w = await confirmFour();
+    expect(w.findComponent(ShortageDialog).props("allowShortLot")).toBe(true);
+    expect(w.findComponent(ShortageDialog).props("shortLotAt")).toBe("start");
+
+    await byText(w, "button", "Revisar quantidade")!.trigger("click");
+    expect(w.findComponent(ShortageDialog).props("allowShortLot")).toBe(false);
+  });
+});
+
 describe("ProductionStageGrid — falta de insumo na abertura é aviso (WP-F11)", () => {
   const materialShortage = {
     code: "material_shortage" as const,
@@ -1524,7 +1768,7 @@ describe("ProductionStageGrid — falta de insumo na abertura é aviso (WP-F11)"
     await w.get("[data-shortage-open-anyway]").trigger("click");
     await flushPromises();
 
-    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "10", "aviso-assinado");
+    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "10", { materialShortage: "aviso-assinado" });
     expect(w.text()).not.toContain("Falta 300 g de manteiga");
   });
 });

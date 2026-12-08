@@ -170,6 +170,48 @@ def test_abrir_abaixo_do_encomendado_pergunta_e_abre(ficha, django_capture_on_co
     assert lote.started_qty == Decimal("4")
 
 
+def test_a_abertura_curta_vira_fato_no_lote_com_quem_confirmou_e_o_impacto(
+    ficha, django_capture_on_commit_callbacks
+):
+    """#4449: abrir abaixo do encomendado é uma decisão; o lote guarda quem confirmou e o
+    impacto, como o fechamento curto guarda o dele. O reenvio com a mesma chave não dobra."""
+    lote = _planejar(ficha, 10, _hoje())
+    with django_capture_on_commit_callbacks(execute=True):
+        order = _pedido_da_loja(6)
+    lote.refresh_from_db()
+    chave = f"start-curto-{lote.pk}"
+    with pytest.raises(production.ProductionOrderShortError) as recusa:
+        production.apply_start(
+            work_order_id=lote.pk, quantity="4", actor=ACTOR, expected_rev=lote.rev, idempotency_key=chave
+        )
+    lote.refresh_from_db()
+    rev = lote.rev
+    aprovado = production.production_shortage_snapshot(recusa.value)
+    for _ in range(2):
+        with django_capture_on_commit_callbacks(execute=True):
+            production.apply_start(
+                work_order_id=lote.pk,
+                quantity="4",
+                actor=ACTOR,
+                expected_rev=rev,
+                idempotency_key=chave,
+                approved_short_lot=aprovado,
+            )
+
+    fatos = list(
+        lote.events.filter(kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN, payload__action="start_short_lot")
+    )
+    assert len(fatos) == 1
+    assert fatos[0].actor == ACTOR
+    assert fatos[0].payload["impact"] == {
+        "required_qty": "6",
+        "saleable_qty": "4",
+        "short_qty": "2",
+        "orders": [{"ref": order.ref, "qty": "6"}],
+        "confirmed_by": ACTOR,
+    }
+
+
 def test_a_conta_desconta_o_que_o_pedido_ja_tem_na_prateleira(ficha, monkeypatch):
     """P1-03: a trava conta o que a produção deve, não as linhas seladas do pedido.
 

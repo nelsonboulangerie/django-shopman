@@ -63,10 +63,10 @@ describe('X11: a fonte a 200 %', () => {
 })
 
 describe('achados conhecidos', () => {
-  it('os achados do axe no /finalizar são a #3497 e a #3613; na home o contraste é outro', () => {
-    expect(knownIssueOf('axe', '06-finalizar-pagamento', { rule: 'label-content-name-mismatch' })).toBe(3497)
-    expect(knownIssueOf('axe', '04-finalizar-recebimento', { rule: 'aria-required-children' })).toBe(3497)
-    expect(knownIssueOf('axe', '04-finalizar-recebimento', { rule: 'color-contrast' })).toBe(3613)
+  it('os achados do axe no /finalizar (#3497, #3613) foram consertados e voltam a ser novos; na home o contraste é outro', () => {
+    expect(knownIssueOf('axe', '06-finalizar-pagamento', { rule: 'label-content-name-mismatch' })).toBeNull()
+    expect(knownIssueOf('axe', '04-finalizar-recebimento', { rule: 'aria-required-children' })).toBeNull()
+    expect(knownIssueOf('axe', '04-finalizar-recebimento', { rule: 'color-contrast' })).toBeNull()
     expect(knownIssueOf('axe', '01-home', { rule: 'color-contrast' })).toBe(3611)
     expect(knownIssueOf('axe', '03-perguntas', { rule: 'color-contrast' })).toBeNull()
   })
@@ -80,7 +80,9 @@ describe('achados conhecidos', () => {
     expect(knownIssueOf('x11', '02-produto', { rule: 'encoberto com fonte 200 %', by: 'img.size-full.snap-center[672] < div' })).toBe(3607)
     // No produto, encoberto por outra coisa que não a foto continua novo.
     expect(knownIssueOf('x11', '02-produto', { rule: 'encoberto com fonte 200 %', by: 'header.sticky' })).toBeNull()
-    expect(knownIssueOf('x11', '07-revisar', { rule: 'encoberto com fonte 200 %', by: 'button', layer: 'div.pointer-events-none.sticky.bottom-0.z-10[309]' })).toBe(3608)
+    // #3608 e #3609 (DEV-2026-263) foram consertadas: voltam a ser achado novo.
+    expect(knownIssueOf('x11', '07-revisar', { rule: 'encoberto com fonte 200 %', by: 'button', layer: 'div.pointer-events-none.sticky.bottom-0.z-10[309]' })).toBeNull()
+    expect(knownIssueOf('x11', '05-finalizar-entrega', { rule: 'sai da largura da tela com fonte 200 %' })).toBeNull()
     expect(knownIssueOf('axe', '03-sacola', { rule: 'label-content-name-mismatch' })).toBe(3610)
     expect(knownIssueOf('axe', '04-conta', { rule: 'color-contrast' })).toBe(3612)
   })

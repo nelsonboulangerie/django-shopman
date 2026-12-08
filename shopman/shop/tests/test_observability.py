@@ -181,3 +181,134 @@ def test_record_payment_reconciliation_failure_creates_critical_alert() -> None:
     assert alert.severity == "critical"
     assert alert.order_ref == "ORD-OBS-1"
     assert "PAY-OBS-1" in alert.message
+
+
+@pytest.mark.django_db
+def test_webhook_rejection_bell_reaches_managers_and_closes_with_the_provider() -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Permission
+
+    from shopman.shop.models import UserNotification
+    from shopman.shop.services import webhook_rejection_alerts
+
+    manager = get_user_model().objects.create_user("gerente-obs", password="x", is_staff=True)
+    manager.user_permissions.add(Permission.objects.get(content_type__app_label="shop", codename="manage_orders"))
+
+    created = webhook_rejection_alerts.notify(
+        "acme", alert=SimpleNamespace(pk=7), since=datetime(2026, 12, 2, 17, 10, tzinfo=UTC)
+    )
+
+    assert created == 1
+    bell = UserNotification.objects.get(user=manager, source_ref="webhook:acme")
+    assert bell.title == "Acme: o sistema parou de receber"
+    assert "Não há o que fazer no balcão." in bell.message
+    assert webhook_rejection_alerts.resolve("acme", outcome_code="webhook_back") == 1
+    bell.refresh_from_db()
+    assert bell.lifecycle == "resolved"
+
+
+class _StaleReadCache:
+    """O cache de verdade, mas a leitura de UMA chave devolve o que outra resposta leu antes."""
+
+    def __init__(self, real, key, value):
+        self._real, self._key, self._value = real, key, value
+
+    def get(self, key, *args, **kwargs):
+        return self._value if key == self._key else self._real.get(key, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+@pytest.mark.django_db
+def test_concurrent_rejections_do_not_lose_count_to_a_stale_series_read(monkeypatch) -> None:
+    """Duas respostas simultâneas leem a mesma série velha: a conta é do cache, atômica (achado do revisor, #4364)."""
+    from django.core.cache import cache
+
+    cache.clear()
+    for _ in range(3):
+        observability.observe_webhook_response("efi", 401)
+    stale = cache.get("webhook_rejections:efi")
+    observability.observe_webhook_response("efi", 401)
+    monkeypatch.setattr(observability, "cache", _StaleReadCache(cache, "webhook_rejections:efi", stale))
+
+    observability.observe_webhook_response("efi", 401)
+
+    assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="5 recusas seguidas").count() == 1
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_concurrent_first_rejections_do_not_overwrite_each_others_count(monkeypatch) -> None:
+    """Duas primeiras recusas simultâneas leem a série ausente: a segunda não zera a conta da primeira (#4364)."""
+    from django.core.cache import cache
+
+    cache.clear()
+    key = "webhook_rejections:race-first"
+    observability.observe_webhook_response("race-first", 401)
+    with monkeypatch.context() as stale_read:
+        stale_read.setattr(observability, "cache", _StaleReadCache(cache, key, None))
+        observability.observe_webhook_response("race-first", 401)
+
+    for _ in range(3):
+        observability.observe_webhook_response("race-first", 401)
+
+    assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="Webhook race-first falhou").count() == 1
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_concurrent_stale_read_does_not_hide_the_open_alert_from_the_next_rejection(monkeypatch) -> None:
+    """A resposta que leu a série sem aviso não apaga o aviso que outra criou: fechado no Admin, a próxima recusa reabre (#4364)."""
+    from django.core.cache import cache
+
+    from shopman.backstage.services.alerts import resolve_alerts_matching
+
+    cache.clear()
+    key = "webhook_rejections:race-pk"
+    for _ in range(4):
+        observability.observe_webhook_response("race-pk", 401)
+    stale = cache.get(key)
+    observability.observe_webhook_response("race-pk", 401)
+    with monkeypatch.context() as stale_read:
+        stale_read.setattr(observability, "cache", _StaleReadCache(cache, key, stale))
+        observability.observe_webhook_response("race-pk", 401)
+
+    resolve_alerts_matching("webhook_failed", message_contains="Dedupe: race-pk:recusa_em_serie", actor="gerente")
+    observability.observe_webhook_response("race-pk", 401)
+
+    assert OperatorAlert.objects.filter(type="webhook_failed", resolved_at__isnull=True).count() == 1
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_long_series_keeps_its_first_rejection_and_open_alert_past_the_cache_timeout(monkeypatch) -> None:
+    """Uma recusa a cada 10 min por mais de 61 min: as marcas da série não expiram no meio dela (#4364)."""
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from django.core.cache import cache
+    from django.core.cache.backends import base as cache_base
+    from django.core.cache.backends import locmem
+    from django.utils import timezone
+
+    start = datetime(2026, 12, 2, 17, 10, tzinfo=UTC)
+    clock = {"now": start}
+    monkeypatch.setattr(timezone, "now", lambda: clock["now"])
+    # Só o relógio do cache em memória anda com o teste; o resto do processo segue o relógio real.
+    shim = SimpleNamespace(time=lambda: clock["now"].timestamp())
+    monkeypatch.setattr(locmem, "time", shim)
+    monkeypatch.setattr(cache_base, "time", shim)
+    cache.clear()
+
+    for _ in range(9):
+        observability.observe_webhook_response("long-run", 401)
+        clock["now"] += timedelta(minutes=10)
+
+    assert cache.get("webhook_rejections:long-run:first") == start
+    assert cache.get("webhook_rejections:long-run:pk") is not None
+    assert OperatorAlert.objects.filter(type="webhook_failed", message__contains="desde 02/12 às 14h10").count() == 1
+    cache.clear()

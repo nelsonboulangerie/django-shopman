@@ -15,7 +15,7 @@
 // A lista de etiquetas é do servidor; o timer continua sendo do dispositivo. Rede
 // caída não apaga lembrete correndo, e a fileira em cache ainda dispara.
 import { filterTags, minutesLabel } from "~/presentation/timers";
-import type { TimerTagProjection } from "~/composables/useTimerTags";
+import { TIMER_TAGS_POLL_MS, type TimerTagProjection } from "~/composables/useTimerTags";
 
 const timers = useFloorTimers();
 const { tags, pending, forbidden, refresh, createTag, saving } = useTimerTags();
@@ -99,6 +99,7 @@ useHead({ title: "Timers" });
       :count="activeCount"
       count-label="ativos"
       :pending="pending"
+      :poll-ms="TIMER_TAGS_POLL_MS"
       @refresh="refresh()"
     />
 
