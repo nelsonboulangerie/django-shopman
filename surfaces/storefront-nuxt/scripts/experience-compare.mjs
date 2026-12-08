@@ -60,7 +60,6 @@ export function exceptionIssue (exception) {
 export const KNOWN_FINDINGS = [
   // Abertas pelo OC-23 na rodada de 25/11/2026, iguais em A e B (dívida da loja, uma por
   // defeito, com label ficou-de-fora).
-  { issue: 3607, check: 'x11', step: /produto/, rule: /^encoberto/, by: /(^| )img\./, what: 'produto, computador: "Foto anterior" por baixo da foto' }
 ]
 
 /** A issue que já descreve este achado, ou null. */
