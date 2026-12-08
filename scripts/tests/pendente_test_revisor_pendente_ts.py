@@ -497,7 +497,7 @@ def test_vitest_exclui_o_pendente_em_cada_projeto_e_so_com_a_variavel_ele_volta(
     assert len(CONSTANTE.findall(texto)) == 1
     pos = [m.start() for m in re.finditer(r"\binclude:\s*\[", texto)]
     assert len(re.findall(r"\.\.\.pendente\b", texto)) == max(len(pos), 1)
-    for seg in [texto[a:b] for a, b in zip(pos, [*pos[1:], len(texto)], strict=True)]:
+    for seg in [texto[a:b] for a, b in zip(pos, [*pos[1:], len(texto)][:len(pos)], strict=True)]:
         lista = re.search(r"\bexclude:\s*\[(.*?)\]", seg, re.S)
         assert lista and re.search(r"\.\.\.pendente,?\s*$", lista.group(1)), "cada include: tem o seu exclude: com ...pendente"
         if not re.search(r"""["']""", lista.group(1)):  # projeto sem `exclude`: não perde o padrão do Vitest
