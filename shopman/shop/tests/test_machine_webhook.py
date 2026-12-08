@@ -777,3 +777,27 @@ def test_arrival_skips_a_joined_order_still_in_u(shop):
     joined.refresh_from_db()
     assert courier.get_block(joined)["status"] == "U"
     assert "arrived_pickup_at" not in (courier.get_block(joined).get("progress") or {})
+
+
+def _unlinked_alerts(ride):
+    return OperatorAlert.objects.filter(type="integration_failed", message__contains=f"número {ride} na central")
+
+
+@pytest.mark.parametrize("code,label", [("A", "ACCEPTED"), ("S", "ON_HOLD"), ("E", "IN_PROGRESS"), ("F", "FINISHED")])
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_ride_without_order_becomes_an_alert_once(shop, code, label):
+    resp = _client().post(_url(), _grouper_status(code, label, f"ev-{code}-x"), format="json")
+    assert resp.data["kind"] == "unknown_ride"
+    alert = _unlinked_alerts("184532").get()
+    assert "não está ligada a nenhum pedido" in alert.message
+    assert alert.order_ref == ""
+    _client().post(_url(), _grouper_status("F", "FINISHED", f"ev-{code}-y"), format="json")
+    assert _unlinked_alerts("184532").count() == 1
+
+
+@pytest.mark.parametrize("code", ["G", "D", "P", "U", "N", "C"])
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_ride_without_order_that_nobody_took_is_only_logged(shop, code):
+    resp = _client().post(_url(), _grouper_status(code, "X", f"ev-{code}-z"), format="json")
+    assert resp.data["kind"] == "unknown_ride"
+    assert not _unlinked_alerts("184532").exists()

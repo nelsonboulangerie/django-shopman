@@ -1764,6 +1764,23 @@ def courier_state_label(block: dict | None) -> str:
     return delivery_services.state_detail(block) or COURIER_STATE_LABELS.get(state, "")
 
 
+def _grouped_label(block: dict, label: str, *, state, service: str) -> str:
+    """A frase da corrida que a TaOn juntou a outra (ou outra nesta), com o pedido dela (#2497)."""
+    from shopman.shop.services import courier
+
+    into = str(block.get("grouped_into") or "")
+    if into:
+        host = Order.objects.filter(data__courier__ride_ref=into).order_by("pk").first()
+        short = operator_orders.short_ref(host.ref) if host is not None else ""
+        if state == RideState.GROUPED:
+            return f"A {service} juntou com a corrida do {short}" if short else f"A {service} juntou com outra corrida"
+        return f"{label}, junto com o {short}" if short else f"{label}, junto com outra corrida"
+    joined = [str(ref) for ref in block.get("grouped_orders") or [] if ref]
+    if joined and courier.is_grouped(block):
+        return f"{label}, junto com o " + " e o ".join(operator_orders.short_ref(ref) for ref in joined)
+    return label
+
+
 #: A corrida voltou a procurar depois de um entregador desistir (``courier.reopen_view``).
 COURIER_REOPENED_LABEL = "Procurando outro entregador"
 
@@ -1869,6 +1886,8 @@ def _courier_block(order: Order) -> dict | None:
             status_label = COURIER_STATE_LABELS[RideState.AT_STORE]
         if reopened["at"]:
             status_label = COURIER_REOPENED_LABEL
+        if active:
+            status_label = _grouped_label(block, status_label, state=state, service=service)
         return {
             "provider": str(block.get("provider") or ("machine" if adapter_on else "")),
             "status": ride_status,

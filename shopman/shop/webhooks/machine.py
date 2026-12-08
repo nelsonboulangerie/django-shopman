@@ -195,6 +195,10 @@ class MachineWebhookView(APIView):
         archived = [] if orders or ride_status in TERMINAL_STATUSES else courier.orders_with_archived_ride(str(ride_ref))
         if not orders and not archived:
             logger.warning("machine.webhook: corrida sem pedido ride_ref=%s", ride_ref)
+            if ride_status in courier.UNLINKED_RIDE_ALERT_STATUSES:
+                # Ninguém na casa a chamou (a TaOn abriu sozinha, ou abriram no painel):
+                # vira aviso, não só log (#2497).
+                courier.alert_unlinked_ride(str(ride_ref))
             return Response({"status": "ok", "kind": "unknown_ride"}, status=http.HTTP_200_OK)
 
         # Um aviso é um fato (``event_id``). A chave antiga (corrida + letra)
