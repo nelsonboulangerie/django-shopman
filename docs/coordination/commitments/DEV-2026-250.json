@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4397 (execução) no main, fechou #4345, #4344, #4351 e #4385; ficha DEV-2026-250 no #4377 e #4396, FECHADA no PR de fechamento"
 }

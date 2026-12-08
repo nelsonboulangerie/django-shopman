@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-256",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Issue #4108 (ficou de fora do #4107): no medir_testes do scripts/revisor.py, um teste pytest do modelo que cita o repositório só num comentário passa a exigência de citação; o revisor passa a exigir, pelo AST, import de módulo ou literal de caminho do repositório",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

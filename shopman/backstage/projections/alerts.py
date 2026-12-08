@@ -589,8 +589,7 @@ def alert_email_home(alert) -> tuple[str, str, str]:
         href = hub.surface_link(ref, path)
         if href:
             # O nome curto do app é o da Central ("Gestor", "PDV", "Produção").
-            name = next((spec.queue_label for spec in hub._REGISTRY if spec.ref == ref), "")
-            return (name, label, href)
+            return (hub.app_short_label(ref), label, href)
     own_page = reverse("admin:backstage_operatoralert_change", args=[alert.pk])
     return ("Admin", "Ver o alerta", admin_link(own_page))
 

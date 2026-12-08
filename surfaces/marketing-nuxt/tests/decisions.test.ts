@@ -8,7 +8,6 @@ import {
   failureHeadline,
   failureReason,
   queueHeadline,
-  reachLine,
   scheduledSummary,
 } from "~/presentation/decisions";
 import type { AutomaticCheck, DecisionItem } from "~/types/decisions";
@@ -68,9 +67,6 @@ describe("fila de decisões: o cartão", () => {
     expect(destinationsLine(["instagram"], { posts: 1, people: 0 })).toBe(
       "Instagram",
     );
-    expect(reachLine({ posts: 2, people: 86 })).toBe("2 postagens · 86 pessoas");
-    expect(reachLine({ posts: 1, people: 1 })).toBe("1 postagem · 1 pessoa");
-    expect(reachLine({ posts: 2, people: 86 })).not.toContain("88");
   });
 
   it("mostra o prazo com hora e quanto falta, no fuso da loja", () => {

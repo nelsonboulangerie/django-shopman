@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-260",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "triagem das ficou-de-fora acima de #3350",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Triagem das 189 ficou-de-fora acima de #3350 (menos as 10 com dono ativo), medida no origin/main 16f166b1d, fechamentos reconferidos no 3c272913b. Fechadas com prova: #3362 (#3371), #3364 (23 PRs dos WPs), #3393 (#3442), #3413 (#3414), #3640 e #3641 (#3643), #3764 (#3833), #3769 (#3831), #3770 (#3830), #3772 (#3840, #3873), #3795 (#3832, #3851), #4028 (#4049, #4052), #4038 (#4100, #4178), #4070 (#4349), #4369 (#4367, #4388). Duplicada: #3663 na #3676. #4385 fechada pelo #4397 durante a triagem. Seguem 172: 97 valem (21 lotes de reparo), 35 esperam o I11 (comentadas), 26 pedem o dono, 6 com PR aberto como dono (comentadas), 8 com triagem anterior que vale. Registro: docs/reports/FICOU-DE-FORA-TRIAGE-2026-12-07.md."
+}
