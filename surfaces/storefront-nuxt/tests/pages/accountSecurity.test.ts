@@ -72,6 +72,8 @@ let exportReply: Reply | null = null
 let deleteCalls = 0
 // A conferência prévia (GET) que recusa antes do código: `null` = nada a recusar.
 let blockedDetail: string | null = null
+// Segura o POST de exclusão até o teste soltar: `null` = responde na hora.
+let deleteHold: Promise<void> | null = null
 let exportCalls = 0
 let exportCsrf: string[] = []
 let requestCodeCalls = 0
@@ -125,9 +127,10 @@ registerEndpoint('/api/v1/account/step-up/', {
 })
 registerEndpoint('/api/v1/account/delete/', {
   method: 'POST',
-  handler: (event) => {
+  handler: async (event) => {
     deleteCalls += 1
     deleteKeys.push(header(event, 'Idempotency-Key'))
+    if (deleteHold) await deleteHold
     return reply(event, deleteReply)
   }
 })
@@ -224,6 +227,7 @@ beforeEach(async () => {
   navigateToMock.mockReset()
   deleteCalls = 0
   blockedDetail = null
+  deleteHold = null
   exportCalls = 0
   exportCsrf = []
   requestCodeCalls = 0
@@ -408,6 +412,30 @@ describe('conta/seguranca — excluir a conta', () => {
     expect(caixa?.textContent).toContain('Excluir sua conta?')
     expect(caixa?.textContent).toContain(blockedDetail)
     expect(requestCodeCalls).toBe(0)
+  })
+
+  it('retomada recusada de novo: a caixa fica aberta com o motivo e não pede código (#4459)', async () => {
+    const recusa = 'Não conseguimos concluir a exclusão agora. Tente novamente em alguns minutos.'
+    deleteReply = { status: 503, body: { detail: recusa, error: { code: 'account_deletion_incomplete' } } }
+    const page = await openSecurity([device()])
+    await runDeletion(page)
+    expect(deleteCalls).toBe(1)
+
+    let release!: () => void
+    deleteHold = new Promise((resolve) => { release = resolve })
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+    // O servidor ainda não respondeu: a caixa segue aberta e o "Continuar" girando.
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Excluir sua conta?')
+    expect(buttonBy(body(), 'Continuar')!.attributes('aria-busy')).toBe('true')
+
+    release()
+    await settle()
+    expect(deleteCalls).toBe(2)
+    expect(requestCodeCalls).toBe(1) // só o código da primeira tentativa
+    const caixa = document.querySelector('[role="alertdialog"]')
+    expect(caixa?.textContent).toContain('Excluir sua conta?')
+    expect(caixa?.textContent).toContain(recusa)
   })
 
   it('retomar depois dos 10 minutos OFERECE confirmar a identidade, e conclui', async () => {
