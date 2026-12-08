@@ -176,11 +176,14 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     await expectReadable(page, testInfo, 'sacola', { decisive: true })
     // #3610: o nome que o leitor de tela ouve contém o texto à vista (WCAG 2.5.3), em toda
     // largura (a Sacola da barra de baixo e a Observação deste item).
+    const beforeBag = page.viewportSize()!
     for (const width of widthsOf(testInfo)) {
-      await page.setViewportSize({ width, height: page.viewportSize()!.height })
+      await page.setViewportSize({ width, height: beforeBag.height })
       await layoutSettled(page)
       expect.soft(await axeTargets(page, 'label-content-name-mismatch'), `sacola a ${width} px: nome acessível sem o texto à vista`).toEqual([])
     }
+    await page.setViewportSize(beforeBag)
+    await layoutSettled(page)
     await checkoutSigningInByCode(page, testInfo, { phone: newCustomerPhone(), name: 'Lúcia' })
     await expectReadable(page, testInfo, 'finalizar', { decisive: true })
   })
@@ -221,27 +224,34 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     const activeOrder = page.locator('[data-home-active-order]')
     await expect(activeOrder).toBeVisible()
     await capture(page, testInfo, 'home-pedido-em-andamento')
+    // A pílula se acha pelo texto, que o `main` também tem: a vermelha mede, não tropeça.
+    const stateLine = activeOrder.locator('[data-decisive="state"]')
+    const track = activeOrder.getByText('Acompanhar', { exact: true })
     const original = page.viewportSize()!
     for (const width of widthsOf(testInfo)) {
       await page.setViewportSize({ width, height: original.height })
       await layoutSettled(page)
-      const state = (await activeOrder.locator('[data-decisive="state"]').boundingBox())!
-      const track = (await activeOrder.locator('[data-home-active-order-track]').boundingBox())!
-      expect.soft(track.y < state.y + state.height && state.y < track.y + track.height, `home a ${width} px: "Acompanhar" na linha do estado`).toBe(true)
+      const state = (await stateLine.boundingBox())!
+      const pill = (await track.boundingBox())!
+      expect.soft(pill.y < state.y + state.height && state.y < pill.y + pill.height, `home a ${width} px: "Acompanhar" na linha do estado`).toBe(true)
       if (testInfo.project.name !== 'cliente-375') continue
       // No celular, a 200 % a pílula desce para a linha de baixo do estado.
       await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
       await layoutSettled(page)
-      const zoomedState = await activeOrder.locator('[data-decisive="state"]').boundingBox()
-      const zoomedTrack = await activeOrder.locator('[data-home-active-order-track]').boundingBox()
+      const zoomedState = await stateLine.boundingBox()
+      const zoomedPill = await track.boundingBox()
       await page.evaluate(() => { document.documentElement.style.fontSize = '' })
-      expect.soft(Boolean(zoomedState?.height && zoomedTrack && zoomedTrack.y >= zoomedState.y + zoomedState.height - 1),`home a ${width} px com a fonte a 200 %: "Acompanhar" abaixo do estado`).toBe(true)
+      expect.soft(Boolean(zoomedState?.height && zoomedPill && zoomedPill.y >= zoomedState.y + zoomedState.height - 1), `home a ${width} px com a fonte a 200 %: "Acompanhar" abaixo do estado`).toBe(true)
     }
     await page.setViewportSize(original)
+    // O axe no aviso inteiro, e só o que cai na pílula: o estado no escuro é a exceção
+    // declarada (#3501), medida pelo `expectReadable`.
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await layoutSettled(page)
-      expect.soft(await axeTargets(page, 'color-contrast', '[data-home-active-order-track]'), `a pílula Acompanhar no tema ${colorScheme}`).toEqual([])
+      const targets = await axeTargets(page, 'color-contrast', '[data-home-active-order]')
+      const onPill = await page.evaluate(selectors => selectors.filter(selector => document.querySelector(selector)?.textContent?.includes('Acompanhar')), targets)
+      expect.soft(onPill, `a pílula Acompanhar no tema ${colorScheme}`).toEqual([])
     }
     await page.emulateMedia({ colorScheme: 'light' })
     await expectZoomedClear(page, testInfo, 'home com pedido em andamento', { obscured: true })
