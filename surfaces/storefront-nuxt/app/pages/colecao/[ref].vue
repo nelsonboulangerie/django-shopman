@@ -171,9 +171,11 @@ useHead({
         </UiAlert>
 
         <template v-else-if="items.length">
-          <div
+          <!-- A mesma chave do cardápio: a linha inteira é o rótulo e a aciona (#3581). -->
+          <label
             v-if="showAvailableOnlyToggle"
-            class="flex items-center justify-between gap-3 rounded-lg border bg-card p-3"
+            for="collection-available-only"
+            class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border bg-card p-3"
             data-collection-available-only
           >
             <div class="min-w-0">
@@ -181,11 +183,12 @@ useHead({
               <p class="shop-meta">{{ availableOnlyFilterHint }}</p>
             </div>
             <UiSwitch
+              id="collection-available-only"
               :model-value="availableOnly"
               aria-label="Mostrar só disponíveis"
               @update:model-value="setAvailableOnly(Boolean($event))"
             />
-          </div>
+          </label>
 
           <UiEmpty v-if="!visibleItems.length" class="border" data-collection-all-hidden>
             <UiEmptyMedia variant="icon">
