@@ -32,8 +32,51 @@ describe("productionLiveSeal — 'Ao vivo' só onde é verdade (WP-F15, P1-17)",
     });
   });
 
-  it("a tela que não declara o tempo real segue no Ao vivo de antes (a grade)", () => {
-    expect(productionLiveSeal({ stale: false }).label).toBe("Ao vivo");
+  // #3670: a tela sem canal nunca diz "Ao vivo" (os Relatórios e os Timers diziam).
+  it("a tela sem canal nem releitura diz que não atualiza sozinha (Relatórios)", () => {
+    expect(productionLiveSeal({ stale: false })).toEqual({
+      tone: "calm",
+      label: "Não atualiza sozinha",
+      shortLabel: "",
+      detail: "Para ler de novo, use Atualizar no menu da tela.",
+    });
+  });
+
+  it("a tela sem canal que relê sozinha diz a cadência, em minutos acima de 60 s (Timers)", () => {
+    expect(productionLiveSeal({ stale: false, pollMs: 300_000 })).toEqual({
+      tone: "calm",
+      label: "Atualiza sozinho a cada 5 min",
+      shortLabel: "A cada 5 min",
+      detail: "A tela lê de novo nesse intervalo.",
+    });
+  });
+
+  it("a cadência: minutos só quando passa de 60 s e é minuto inteiro", () => {
+    const label = (pollMs: number) => productionLiveSeal({ stale: false, realtime: "polling", pollMs }).label;
+    expect(label(30_000)).toBe("Atualiza sozinho a cada 30 s");
+    expect(label(60_000)).toBe("Atualiza sozinho a cada 60 s");
+    expect(label(90_000)).toBe("Atualiza sozinho a cada 90 s");
+    expect(label(300_000)).toBe("Atualiza sozinho a cada 5 min");
+    // Abaixo de meio segundo, nunca "0 s": o menor que se diz é 1 s.
+    expect(label(1)).toBe("Atualiza sozinho a cada 1 s");
+  });
+
+  it("cadência que não é positiva não existe: Não atualiza sozinha, nunca a cada 0 s", () => {
+    for (const pollMs of [0, -1000, Number.NaN, Number.POSITIVE_INFINITY]) {
+      for (const realtime of [undefined, "polling", "connecting"] as const) {
+        const seal = productionLiveSeal({ stale: false, realtime, pollMs });
+        expect(seal.label).toBe("Não atualiza sozinha");
+        expect(seal.shortLabel).toBe("");
+      }
+    }
+  });
+
+  it("canal caído na grade: a cadência de reserva, 60 s", () => {
+    expect(productionLiveSeal({ stale: false, realtime: "polling", pollMs: 60_000 })).toMatchObject({
+      tone: "calm",
+      label: "Atualiza sozinho a cada 60 s",
+      shortLabel: "A cada 60 s",
+    });
   });
 
   it("nenhum texto do selo usa travessão", () => {
@@ -41,6 +84,8 @@ describe("productionLiveSeal — 'Ao vivo' só onde é verdade (WP-F15, P1-17)",
       productionLiveSeal({ stale: false, offline: true }),
       productionLiveSeal({ stale: true }),
       productionLiveSeal({ stale: false, realtime: "polling", pollMs: 60_000 }),
+      productionLiveSeal({ stale: false }),
+      productionLiveSeal({ stale: false, pollMs: 300_000 }),
     ];
     for (const seal of seals) expect(`${seal.label} ${seal.shortLabel} ${seal.detail}`).not.toMatch(/[—–]/);
   });

@@ -47,7 +47,7 @@
   "juizes": "subagentes Claude Opus 5.5 sem saber o revisor de cada achado (um para os defeitos, outro para os controles)",
   "rodada_2026_12_07": {
     "teste": "mesma amostra de 03/12 (20 com defeito, 10 controles), pela entrada de hoje do scripts/revisor.py rodar --cego, spec só com o título do PR, ordem embaralhada; um juiz às cegas (achados sem o nome do revisor) casou cada achado com o defeito do gabarito e conferiu no código os dos controles",
-    "estado": "PARCIAL: Codex e Opus completos; DeepSeek em curso (o resultado dele entra por PR de seguimento)",
+    "estado": "COMPLETA (o DeepSeek terminou em 08/12, 02h38)",
     "revisores": {
       "codex": {
         "modelo": "gpt-5.6-sol (scripts/revisor.json)",
@@ -82,13 +82,34 @@
       },
       "deepseek": {
         "modelo": "deepseek-flash (scripts/revisor.json)",
-        "parcial": "7 respostas em 9 PRs tentados; 2 PRs bateram o limite de 1800 s nas duas tentativas",
-        "segundos_mediana_parcial": 1206
+        "respondeu": "26 de 30; 4 bateram o limite de 1800 s nas duas tentativas (3 com defeito, 1 controle)",
+        "defeito_apontado": 5,
+        "apontado_como_importante_confirmado": 5,
+        "controle_reprovado": 4,
+        "controle_reprovado_so_por_alarme_falso": 0,
+        "veredito_da_maquina_reprova": {
+          "com_defeito": 14,
+          "controle": 3,
+          "medicao_segurada": 3
+        },
+        "segundos_mediana": 1058,
+        "custo_usd_por_revisao": null,
+        "custo_observado": "o saldo caiu US$ 7,81 das 19h56 de 07/12 às 02h38 de 08/12, somando as revisões de produção e o executor DeepSeek do I7; por revisão não se separa"
       }
     },
-    "corte": "Codex e Opus passam (no máximo 2 controles reprovados só por alarme falso: Codex 1, mais 1 incerto; Opus 0)",
+    "corte": "os três passam (no máximo 2 controles reprovados só por alarme falso): DeepSeek 0, Opus 0, Codex 1 mais 1 incerto",
     "carga": "Codex e Opus rodaram com a máquina carregada (load de 19 a 28), com até 4 DeepSeek, 3 Codex e 3 Opus ao mesmo tempo, das 19h56 às 21h54; depois, no máximo 2 por candidato, contando os de produção",
     "veredito_da_maquina": "o REPROVA do revisor.py depois de medir no sandbox o teste de cada achado importante (§3.7); medição segurada quando a árvore antiga não roda o teste",
-    "juiz": "subagente Claude Opus 5.5, achados embaralhados e sem o nome do revisor"
+    "juiz": "subagente Claude Opus 5.5, achados embaralhados e sem o nome do revisor",
+    "uniao": {
+      "deepseek_codex": 5,
+      "deepseek_opus": 6
+    },
+    "decisao": {
+      "revisor": "deepseek",
+      "reserva": "codex, depois opus (ordem de scripts/revisor.json, sem mudança)",
+      "por_que": "o DeepSeek aponta mais (5 de 20) e é a preferência do dono. Opus apontou 3 e Codex 2, mas no que reprova (importante confirmado) empatam em 2, e somadas as duas rodadas Codex tem 6 e Opus 5: vale a preferência do dono",
+      "para_o_dono": "o DeepSeek não respondeu em 4 de 30 (limite de 1800 s, mediana de 1058 s); nesses o PR passa ao Codex sem travar. O Opus só volta a responder com a DEV-2026-257 (#4448)"
+    }
   }
 }

@@ -346,6 +346,93 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+// #3670 (resto do WP-F15): a grade declara ao selo o tempo real que tem, e o dado velho
+// vira o aviso do cabeçalho com "Tentar de novo", nunca uma pílula solta.
+describe("ProductionStageGrid — tempo real honesto e dado velho (#3670)", () => {
+  const HeaderProbe = {
+    name: "ProductionHeader",
+    props: ["realtime", "pollMs", "stale", "offline", "alerts", "pending", "title", "query", "activeFilters", "searchLabel"],
+    template: "<div data-header-probe><slot name='filters' /></div>",
+  };
+  const realtime = ref<"connecting" | "live" | "polling">("live");
+  const readError = ref<unknown>(null);
+
+  function mountLive() {
+    vi.stubGlobal("useProductionBoard", () => ({
+      board: ref({
+        access: FULL_ACCESS,
+        base_recipes: [],
+        selected_date: "2026-07-06",
+        selected_position_ref: "",
+        default_position_pk: 7,
+        positions: [{ pk: 7, ref: "forno", name: "Forno", is_default: true }],
+        previous_open_count: 0,
+      }),
+      rows: boardRows,
+      counts: ref(null),
+      selectedDate: ref("2026-07-06"),
+      pending: ref(false),
+      error: readError,
+      refresh: boardRefresh,
+      realtime,
+      isBusy: () => false,
+      plan: planSpy,
+      start: startSpy,
+      voidOrder: voidSpy,
+    }));
+    return mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: { stubs: { ...stubs, ProductionHeader: HeaderProbe } },
+    });
+  }
+
+  beforeEach(() => {
+    realtime.value = "live";
+    readError.value = null;
+  });
+
+  it("declara o tempo real ao selo: canal caído, a reserva de 60 s", async () => {
+    boardRows.value = [row({ planned_qty: "10", planned_orders: [wo({ status: "planned" })] })];
+    const w = mountLive();
+    const header = w.findComponent({ name: "ProductionHeader" });
+    expect(header.props("realtime")).toBe("live");
+    expect(header.props("pollMs")).toBe(60_000);
+
+    realtime.value = "polling";
+    await flushPromises();
+    expect(header.props("realtime")).toBe("polling");
+  });
+
+  it("dado velho: o aviso do cabeçalho com Tentar de novo, sem a pílula solta", async () => {
+    boardRows.value = [row({ planned_qty: "10", planned_orders: [wo({ status: "planned" })] })];
+    readError.value = new Error("Django parado");
+    const w = mountLive();
+    const header = w.findComponent({ name: "ProductionHeader" });
+
+    expect(header.props("stale")).toBe(true);
+    expect(header.props("offline")).toBe(false);
+    const alerts = header.props("alerts") as Array<{ id: string; title: string; action?: { label: string; onSelect: () => void } }>;
+    const stale = alerts.find((alert) => alert.id === "stale-read")!;
+    expect(stale.title).toBe("Sem atualizar: a tela mostra o quadro da última leitura");
+    expect(stale.action?.label).toBe("Tentar de novo");
+    boardRefresh.mockClear();
+    stale.action!.onSelect();
+    expect(boardRefresh).toHaveBeenCalledTimes(1);
+    expect(w.text()).not.toContain("mostrando o último quadro carregado");
+    // O quadro segue na tela.
+    expect(w.find('button[aria-label="Confirmar Pão"]').exists()).toBe(true);
+  });
+
+  it("sem dado nenhum e a leitura falhando: o selo diz Sem conexão", () => {
+    boardRows.value = [];
+    readError.value = new Error("Django parado");
+    const w = mountLive();
+    const header = w.findComponent({ name: "ProductionHeader" });
+    expect(header.props("offline")).toBe(true);
+    expect((header.props("alerts") as Array<{ id: string }>).some((alert) => alert.id === "stale-read")).toBe(false);
+  });
+});
+
 describe("ProductionStageGrid — planning authority", () => {
   it("opens the exact production date carried by an alert deep link", () => {
     vi.stubGlobal("useRoute", () => ({

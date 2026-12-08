@@ -1,6 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import UiButton from '~/components/Ui/Button.vue'
+import UiButton, { buttonStyles } from '~/components/Ui/Button.vue'
+
+// #3613 (DEV-2026-263): o desbotado do desligado é a opacidade. Se ela anima, o botão religado
+// fica desbotado por um instante sem se declarar desligado, e é aí que o axe acusa contraste.
+describe('UiButton — o desbotado vai e volta junto com o disabled', () => {
+  it('a transição do botão não anima a opacidade (nem `all`)', () => {
+    for (const variant of ['default', 'destructive', 'outline', 'secondary', 'ghost', 'link'] as const) {
+      const classes = buttonStyles({ variant }).split(/\s+/)
+      const transitions = classes.filter(c => /^transition(-|$)/.test(c))
+      expect(transitions, variant).not.toContain('transition')
+      expect(transitions, variant).not.toContain('transition-all')
+      for (const t of transitions) expect(t, variant).not.toMatch(/opacity|\ball\b/)
+    }
+  })
+
+  it('o desligado desbota e o ligado não, no mesmo render', async () => {
+    const wrapper = await mountSuspended(UiButton, { props: { disabled: true, text: 'Continuar' } })
+    expect(wrapper.attributes('disabled')).toBeDefined()
+    expect(wrapper.classes()).toContain('opacity-50')
+    await wrapper.setProps({ disabled: false })
+    expect(wrapper.attributes('disabled')).toBeUndefined()
+    expect(wrapper.classes()).not.toContain('opacity-50')
+  })
+})
 
 describe('UiButton — feedback imediato e bloqueio acessível', () => {
   it('troca o ícone pelo spinner e anuncia o estado ocupado', async () => {

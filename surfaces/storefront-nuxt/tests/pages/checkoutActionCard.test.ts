@@ -115,4 +115,18 @@ describe('checkout — a ação mora no card e segue o foco', () => {
     expect(card(page).find('[data-checkout-open-receipt]').exists()).toBe(true)
     page.unmount()
   })
+
+  // #3497 (WCAG 2.5.3, `label-content-name-mismatch` do axe): o nome do toque que abre o
+  // resumo começa pelo que a tela mostra ("Total do pedido R$ 50,00"); quem fala com o
+  // leitor de tela ou com o comando de voz diz o que vê. O axe compara sem pontuação.
+  it('o nome do toque do resumo contém o texto que ele mostra', async () => {
+    const page = await abrirCheckout(projection())
+    const receipt = card(page).get('[data-checkout-open-receipt]')
+    const curate = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const name = receipt.attributes('aria-label') ?? receipt.text()
+    expect(curate(receipt.text())).toContain('total do pedido r 50 00')
+    expect(curate(name)).toContain(curate(receipt.text()))
+    expect(name).toContain('Ver o resumo do pedido')
+    page.unmount()
+  })
 })
