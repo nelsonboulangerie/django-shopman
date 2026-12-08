@@ -44,5 +44,51 @@
     "opus": "sai da reserva",
     "area_de_risco": "deepseek e codex"
   },
-  "juizes": "subagentes Claude Opus 5.5 sem saber o revisor de cada achado (um para os defeitos, outro para os controles)"
+  "juizes": "subagentes Claude Opus 5.5 sem saber o revisor de cada achado (um para os defeitos, outro para os controles)",
+  "rodada_2026_12_07": {
+    "teste": "mesma amostra de 03/12 (20 com defeito, 10 controles), pela entrada de hoje do scripts/revisor.py rodar --cego, spec só com o título do PR, ordem embaralhada; um juiz às cegas (achados sem o nome do revisor) casou cada achado com o defeito do gabarito e conferiu no código os dos controles",
+    "estado": "PARCIAL: Codex e Opus completos; DeepSeek em curso (o resultado dele entra por PR de seguimento)",
+    "revisores": {
+      "codex": {
+        "modelo": "gpt-5.6-sol (scripts/revisor.json)",
+        "respondeu": "30 de 30",
+        "defeito_apontado": 2,
+        "apontado_como_importante_confirmado": 2,
+        "controle_reprovado": 6,
+        "controle_reprovado_so_por_alarme_falso": 1,
+        "controle_reprovado_incerto": 1,
+        "veredito_da_maquina_reprova": {
+          "com_defeito": 11,
+          "controle": 5,
+          "medicao_segurada": 6
+        },
+        "segundos_mediana": 661,
+        "custo_usd_por_revisao": null
+      },
+      "opus": {
+        "modelo": "claude-opus-5-5, pelo CLI do app 2.1.335 e com USER no ambiente: o revisor.py de hoje não responde com o Opus (DEV-2026-257, #4401)",
+        "respondeu": "30 de 30",
+        "defeito_apontado": 3,
+        "apontado_como_importante_confirmado": 2,
+        "controle_reprovado": 3,
+        "controle_reprovado_so_por_alarme_falso": 0,
+        "veredito_da_maquina_reprova": {
+          "com_defeito": 10,
+          "controle": 3,
+          "medicao_segurada": 0
+        },
+        "segundos_mediana": 231,
+        "custo_usd_por_revisao": 0.98
+      },
+      "deepseek": {
+        "modelo": "deepseek-flash (scripts/revisor.json)",
+        "parcial": "7 respostas em 9 PRs tentados; 2 PRs bateram o limite de 1800 s nas duas tentativas",
+        "segundos_mediana_parcial": 1206
+      }
+    },
+    "corte": "Codex e Opus passam (no máximo 2 controles reprovados só por alarme falso: Codex 1, mais 1 incerto; Opus 0)",
+    "carga": "Codex e Opus rodaram com a máquina carregada (load de 19 a 28), com até 4 DeepSeek, 3 Codex e 3 Opus ao mesmo tempo, das 19h56 às 21h54; depois, no máximo 2 por candidato, contando os de produção",
+    "veredito_da_maquina": "o REPROVA do revisor.py depois de medir no sandbox o teste de cada achado importante (§3.7); medição segurada quando a árvore antiga não roda o teste",
+    "juiz": "subagente Claude Opus 5.5, achados embaralhados e sem o nome do revisor"
+  }
 }
