@@ -80,7 +80,7 @@ class TestDetection:
         episodes.detect_for_day(ontem)
 
         episode = OperationEpisode.objects.get(detector="sales_silence")
-        assert episode.needs_answer
+        assert episode.status == EpisodeStatus.SUSPECTED
         assert episode.kind is None, "o sistema nunca chuta o motivo"
         assert "entre 10h e 15h" in episode.detected_signal
 

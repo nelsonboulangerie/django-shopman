@@ -2,14 +2,9 @@
 
 from __future__ import annotations
 
-import logging
-
 from django.http import Http404
-from shopman.utils.monetary import format_money
 
 from shopman.shop.projections import catalog_context
-
-logger = logging.getLogger(__name__)
 
 
 def published_products(listing_ref: str | None):
@@ -95,42 +90,3 @@ def group_exclusive_skus(skus, *, request=None, collection_refs_by_sku=None) -> 
     if collection_refs_by_sku is None:
         collection_refs_by_sku = catalog_context.collection_refs_by_sku(wanted)
     return {sku for sku in wanted if access.hides_product(collection_refs_by_sku.get(sku, ()))}
-
-
-def search_index(catalog) -> list[dict]:
-    """Build the lightweight client-side search index for the menu overlay."""
-    seen: set[str] = set()
-    records: list[dict] = []
-    keywords_by_sku: dict[str, list[str]] = {}
-    # A seção carrega só SKUs; o card mora uma vez em ``catalog.items``.
-    item_by_sku = {}
-    for item in catalog.items:
-        item_by_sku.setdefault(item.sku, item)
-
-    try:
-        skus_all = [sku for sec in catalog.sections for sku in sec.skus]
-        if skus_all:
-            keywords_by_sku = catalog_context.keywords_by_sku(skus_all)
-    except Exception:
-        logger.debug("menu_search_index_keywords_failed", exc_info=True)
-        keywords_by_sku = {}
-
-    for section in catalog.sections:
-        for sku in section.skus:
-            item = item_by_sku.get(sku)
-            if item is None or sku in seen:
-                continue
-            seen.add(item.sku)
-            records.append(
-                {
-                    "sku": item.sku,
-                    "name": item.name,
-                    "price": f"R$ {format_money(item.quote.final_unit_price_q)}",
-                    "image": item.image_url or "",
-                    "section": section.label,
-                    "keywords": keywords_by_sku.get(item.sku, []),
-                    "terms": item.search_terms,
-                }
-            )
-    return records
-
