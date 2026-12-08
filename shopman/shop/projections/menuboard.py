@@ -141,6 +141,11 @@ def _text(value, *, limit: int = 120) -> str:
     return " ".join(value.split())[:limit]
 
 
+def _choice(value, allowed: frozenset) -> str:
+    """Valor de vocabulário fechado: só string conhecida; o resto (até lista ou objeto) vira vazio."""
+    return value if isinstance(value, str) and value in allowed else ""
+
+
 def _texts(values, *, limit: int) -> tuple[str, ...]:
     if isinstance(values, str):
         values = [values]
@@ -152,8 +157,8 @@ def _texts(values, *, limit: int) -> tuple[str, ...]:
 def _art(display: dict) -> MenuboardArt:
     """A arte da casa, saneada: chave torta vira ausência, nunca erro na TV."""
     board = _board(display)
-    seal_icon = board.get("seal_icon") if board.get("seal_icon") in SEAL_ICONS else ""
-    texture = board.get("texture") if board.get("texture") in TEXTURES else ""
+    seal_icon = _choice(board.get("seal_icon"), SEAL_ICONS)
+    texture = _choice(board.get("texture"), TEXTURES)
     return MenuboardArt(
         lead=_texts(board.get("lead"), limit=3),
         seal=_text(board.get("seal"), limit=40),
@@ -293,7 +298,7 @@ def build_menuboard(ref: str, *, now=None) -> MenuboardProjection:
             )
         if items:
             section = sections_cfg.get(coll_ref, {})
-            icon = section.get("icon") if section.get("icon") in SECTION_ICONS else ""
+            icon = _choice(section.get("icon"), SECTION_ICONS)
             groups.append(
                 MenuboardGroup(
                     title=coll.name,

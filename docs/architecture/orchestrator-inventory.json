@@ -8331,6 +8331,7 @@
             "TEXTURES",
             "_art",
             "_board",
+            "_choice",
             "_display",
             "_nonneg_int",
             "_paginate",

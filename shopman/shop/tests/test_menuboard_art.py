@@ -122,3 +122,15 @@ def test_sleep_screen_says_when_the_shop_opens(db, settings):
     assert board.is_sleeping is True
     assert board.title == "Menu Café"
     assert board.sleep_opens == "amanhã às 7h"
+
+
+def test_closed_vocabulary_as_list_or_object_is_discarded(cafe):
+    """Ícone ou textura vindos como lista/objeto (o descritor só valida as chaves) não derrubam a TV."""
+    cafe.config["display"]["board"] = {
+        "seal_icon": ["clock"], "texture": {"paint": True},
+        "sections": [{"ref": "quentes", "icon": ["hot"]}],
+    }
+    cafe.save(update_fields=["config"])
+    board = build_menuboard("tv-cafe")
+    assert board.art.seal_icon == "" and board.art.texture == ""
+    assert board.groups[0].icon == ""
