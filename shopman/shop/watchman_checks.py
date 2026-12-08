@@ -8,13 +8,10 @@ small public protocol without creating a dependency in the opposite direction.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 
 from shopman.watchman.contracts import CheckContext, CheckResult, Scope, Status
 
 logger = logging.getLogger(__name__)
-
-LegacyCheck = Callable[[], tuple[str, str | None]]
 
 
 def _result(check_id: str, outcome: tuple[str, str | None], *, healthy: str, remediation: str) -> CheckResult:

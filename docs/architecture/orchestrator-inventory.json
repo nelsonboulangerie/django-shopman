@@ -2389,7 +2389,6 @@
             "_calendar_decision_entry",
             "_calendar_entry_key",
             "_choice_to_months",
-            "_defaults_closed_date_admin_rows",
             "_defaults_closed_date_field",
             "_defaults_form_fields",
             "_defaults_loyalty_tier_field",
@@ -2919,23 +2918,10 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DARK_STEPS",
-            "LIGHT_STEPS",
-            "STATUS_CHROMA",
-            "STATUS_HUES",
-            "_linear_srgb_to_oklab",
             "_linear_to_srgb",
-            "_mix",
             "_oklab_to_linear_srgb",
-            "_oklab_to_oklch",
             "_oklch_to_oklab",
-            "_srgb_to_linear",
-            "generate_neutral_scale",
-            "generate_scale",
-            "hex_to_oklch",
-            "oklch_to_css",
-            "oklch_to_hex",
-            "oklch_to_raw"
+            "oklch_to_hex"
           ]
         }
       ]
@@ -7269,7 +7255,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "ALL_AUDIENCES",
             "ALL_MOMENTS",
             "AUDIENCE_ANON",
             "AUDIENCE_NEW",
@@ -7282,7 +7267,6 @@
             "MOMENT_MANHA",
             "MOMENT_TARDE",
             "OmotenashiContext",
-            "VIP_ORDER_THRESHOLD",
             "_audience_for",
             "_compute_greeting",
             "_compute_moment",
@@ -15843,7 +15827,6 @@
             "CourierWebhooksCheck",
             "DatabaseCheck",
             "IfoodPollingCheck",
-            "LegacyCheck",
             "MigrationsCheck",
             "PoolCheck",
             "_result",

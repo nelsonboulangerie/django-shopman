@@ -3550,7 +3550,6 @@
             "activate_preorder",
             "_OFFLINE_PAYMENT_METHODS",
             "_UPFRONT_DIGITAL_PAYMENT_METHODS",
-            "_ACCEPTED_PAYMENT_STATUSES",
             "PHASE_LABELS",
             "QUEUED_PHASES",
             "DURABLE_PHASES",
@@ -4194,7 +4193,6 @@
           "symbols": [
             "OptionSelectionError",
             "resolve_selection",
-            "requires_choice",
             "line_options",
             "own_options",
             "signature",

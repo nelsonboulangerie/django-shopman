@@ -50,10 +50,6 @@ AUDIENCE_NEW = "new"             # authenticated, 0 orders
 AUDIENCE_RETURNING = "returning" # 1..N-1 orders
 AUDIENCE_VIP = "vip"             # ≥ N orders (configurable)
 
-VIP_ORDER_THRESHOLD = 10
-
-ALL_AUDIENCES = (AUDIENCE_ANON, AUDIENCE_NEW, AUDIENCE_RETURNING, AUDIENCE_VIP)
-
 
 # ── Dataclass ──────────────────────────────────────────────────────────
 
