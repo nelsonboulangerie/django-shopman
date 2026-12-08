@@ -233,18 +233,24 @@ useHead({
                   <UiAspectRatio :ratio="4 / 3" class="overflow-hidden bg-muted">
                     <!-- Mais de uma foto: carrossel com swipe (scroll-snap); o
                          estado segue o scroll REAL, então gesto e setas nunca
-                         divergem do que está na tela. -->
+                         divergem do que está na tela. A faixa recebe foco e rola
+                         pelas setas do teclado (#3580, WCAG 2.1.1); o contorno de
+                         foco fica por dentro, porque a moldura corta o que passa. -->
                     <div
                       v-if="carouselImages.length"
                       ref="sliderEl"
-                      class="flex size-full snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                      data-pdp-gallery
+                      tabindex="0"
+                      role="group"
+                      :aria-label="`Fotos de ${product.name}`"
+                      class="flex size-full snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring"
                       @scroll.passive="onSliderScroll"
                     >
                       <img
                         v-for="(image, index) in carouselImages"
                         :key="image"
                         :src="image"
-                        :alt="`${product.name} — foto ${index + 1} de ${carouselImages.length}`"
+                        :alt="`${product.name}, foto ${index + 1} de ${carouselImages.length}`"
                         class="size-full shrink-0 snap-center object-cover"
                         :class="product.availability === 'unavailable' ? 'shop-photo-unavailable' : ''"
                         :fetchpriority="index === 0 ? 'high' : undefined"
@@ -276,18 +282,27 @@ useHead({
                   <template v-if="carouselImages.length">
                     <!-- Pontos SOBRE a foto, sem fundo (pedido do dono): brancos
                          com sombra para ler em qualquer foto. Zero altura no
-                         fluxo — o vão foto→nome é o da PDP sem carrossel. -->
-                    <div class="absolute inset-x-0 bottom-3 z-10 flex items-center justify-center gap-2">
+                         fluxo: o vão foto→nome é o da PDP sem carrossel. O alvo
+                         do toque é de 24 px (#3580, WCAG 2.5.8) e o ponto desenhado
+                         segue de 8 px, no meio dele: a 4 px da base, o ponto fica
+                         a 12 px, onde sempre esteve. -->
+                    <div class="absolute inset-x-0 bottom-1 z-10 flex items-center justify-center">
                       <UiButton
                         v-for="(image, index) in carouselImages"
                         :key="image"
                         variant="ghost"
-                        class="h-2 w-2 min-w-0 rounded-full p-0 shadow-[0_0_2px_rgba(0,0,0,0.6)]"
-                        :class="index === slideIndex ? 'bg-white hover:bg-white' : 'bg-white/50 hover:bg-white/75'"
+                        class="size-6 min-w-0 rounded-full p-0 hover:bg-transparent dark:hover:bg-transparent"
                         :aria-label="`Ir para a foto ${index + 1}`"
                         :aria-current="index === slideIndex"
                         @click="goToSlide(index)"
-                      />
+                      >
+                        <span
+                          aria-hidden="true"
+                          data-pdp-gallery-dot
+                          class="size-2 rounded-full shadow-[0_0_2px_rgba(0,0,0,0.6)]"
+                          :class="index === slideIndex ? 'bg-white' : 'bg-white/50 group-hover:bg-white/75'"
+                        />
+                      </UiButton>
                     </div>
                     <UiButton
                       variant="ghost"
