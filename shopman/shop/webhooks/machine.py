@@ -161,8 +161,6 @@ class MachineWebhookView(APIView):
             ride_ref, ride_status, event_id or "-", _first(event, ("stop_id",)) or "-",
             "yes" if will_reopen else "no", _first(event, ("company_id",)) or "-", _body_digest(body),
         )
-        from shopman.orderman.models import Order
-
         if ride_status not in _RIDE_STATUSES:
             # Chegada ao local, parada finalizada etc.: não é a letra da corrida.
             # A chegada (AP) entra no progresso (na loja antes da coleta, no
