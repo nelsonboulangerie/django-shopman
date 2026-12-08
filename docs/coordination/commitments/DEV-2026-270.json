@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-270",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Vitest e Playwright entram no aceite antes do código pelo mesmo princípio do pytest (esquema §3.4): a suíte normal não coleta pendente_* em TS, o revisor.py mede o pendente em TS pelo caminho explícito e exige que falhe, a T5 aceita o par em TS; a primeira frente com aceite em TS é a DEV-2026-262",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
