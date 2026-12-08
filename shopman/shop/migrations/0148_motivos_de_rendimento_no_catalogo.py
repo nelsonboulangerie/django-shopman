@@ -1,9 +1,8 @@
 """Os motivos de rendeu menos e de rendeu mais nascem no catálogo (#3395).
 
-Eram constantes da tela de Finalização. Passam a ser linhas do mesmo catálogo dos
-motivos de perda (`QualityDefect`), editáveis no mesmo lugar do Admin: o tipo diz onde
-o motivo aparece, e a unidade diz se a frase serve a peça ou ao peso. Data migration,
-como a 0013: o chão não pode depender do seed.
+Eram constantes da tela de Finalização; viram linhas de `QualityDefect`, editáveis no
+Admin: o tipo diz onde aparece, a unidade diz se serve a peça ou ao peso. Data migration,
+como a 0013.
 """
 
 from django.db import migrations, models

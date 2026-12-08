@@ -202,8 +202,7 @@ QUALITY_DEFECTS = (
     ("contaminated", "Contaminado", "Matéria estranha: não vende", True, 70),
 )
 
-# Os motivos de "rendeu menos" e "rendeu mais" da Finalização (#3395): a CAUSA, na língua
-# da unidade do lote (peça ou peso). Mesmas linhas da migração 0148.
+# Motivos de rendimento da Finalização (#3395), as mesmas linhas da migração 0148.
 QUALITY_YIELD_REASONS = (
     ("yield_short_bigger_pieces", "Peças maiores que o padrão", "yield_shortfall", "count", 110),
     ("yield_short_dough_lost", "Massa perdida antes do forno", "yield_shortfall", "count", 120),
@@ -1609,9 +1608,7 @@ class Command(BaseCommand):
                 is_active=True,
             )
         for ref, label, kind, measure, position in QUALITY_YIELD_REASONS:
-            QualityDefect.objects.create(
-                ref=ref, label=label, kind=kind, measure=measure, position=position, is_active=True,
-            )
+            QualityDefect.objects.create(ref=ref, label=label, kind=kind, measure=measure, position=position)
         self.stdout.write("  ✓ Catálogo de QC: 4 graus, 7 motivos de perda e 12 de rendimento")
 
     def _seed_shop(self):

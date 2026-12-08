@@ -112,10 +112,7 @@ class QualityDefect(models.Model):
         max_length=16,
         choices=Kind.choices,
         default=Kind.LOSS,
-        help_text=_(
-            "Perda é o motivo da perda e do desconto na Finalização. Rendeu menos e rendeu mais "
-            "são os motivos da diferença para o previsto."
-        ),
+        help_text=_("Perda explica a perda e o desconto; rendeu menos e rendeu mais, a diferença para o previsto."),
     )
     measure = models.CharField(
         _("unidade do lote"),
