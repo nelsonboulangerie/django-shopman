@@ -1466,10 +1466,16 @@ def test_choice_of_issue_4214_cases():
         assert teste in local_ci.focused_tests(ROOT, [caminho])["."], caminho
 
 
+def _pendente(caminho: str) -> bool:
+    """O aceite pendente (§3.4.3, `caminho_pendente`) não roda na suíte até a entrega: nenhum teste o escolhe (DEV-2026-254)."""
+    nome = caminho.rpartition("/")[2]
+    return nome.startswith("pendente_test_") and nome.endswith(".py")
+
+
 def _orfaos(root: Path) -> list[str]:
     exercising = local_ci.scripts_tests_exercising(root).values()
     return [f for f in _git(root, "ls-files", "scripts/tests").splitlines()
-            if not any(f in ex.files or local_ci.check_commitments.matches_scope(f, list(ex.patterns)) for ex in exercising)]
+            if not _pendente(f) and not any(f in ex.files or local_ci.check_commitments.matches_scope(f, list(ex.patterns)) for ex in exercising)]
 
 
 def test_every_scripts_tests_file_is_chosen():
@@ -1484,6 +1490,17 @@ def test_scripts_tests_lock_reports_an_orphan(tmp_path):
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "add", ".")
     assert _orfaos(tmp_path) == ["scripts/tests/fixtures/b.json"]
+
+
+def test_scripts_tests_lock_ignores_the_pending_acceptance(tmp_path):
+    """DEV-2026-254: o aceite pendente (`pendente_test_*.py`, §3.4.3) não roda na suíte até a entrega; não é órfão."""
+    fora = ["scripts/tests/pendente_test_y.py", "scripts/tests/fixtures/pendente_test_z.py"]
+    dentro = ["scripts/tests/fixtures/b.json", "scripts/tests/fixtures/test_pendente_v.py",
+              "scripts/tests/pendente_test_w.txt", "scripts/tests/pendente_x.json"]
+    _repo_falso(tmp_path, {"scripts/tests/test_x.py": "EXERCISES = ()\n", **dict.fromkeys(fora + dentro, "x = 1\n")})
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    assert _orfaos(tmp_path) == dentro
 
 
 def _padroes_mortos(root: Path) -> list[str]:
