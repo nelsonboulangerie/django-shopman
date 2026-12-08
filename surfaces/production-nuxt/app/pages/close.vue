@@ -910,6 +910,7 @@ function onTimerKeydown(event: KeyboardEvent) {
     <ShortageDialog
       :shortage="shortage"
       allow-short-lot
+      :unit="selectedOrder?.output_unit ?? ''"
       @update:open="
         (v: boolean) => {
           if (!v) shortage = null;

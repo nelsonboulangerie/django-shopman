@@ -408,7 +408,7 @@ describe("ShortageDialog — o plano abaixo do encomendado", () => {
     const modal = wrapper.findComponent({ name: "NuxtModal" });
 
     expect(modal.props("description")).toBe(
-      "Há 12 un. encomendadas para este dia. O plano não pode ficar abaixo disso.",
+      "Encomendado para este dia: 12 un. O plano não pode ficar abaixo disso.",
     );
     expect(wrapper.html()).not.toContain("COMMITTED_HOLDS");
     expect(wrapper.html()).not.toContain("pelo menos");
@@ -434,5 +434,55 @@ describe("ShortageDialog — o plano abaixo do encomendado", () => {
     });
 
     expect(wrapper.find("[data-shortage-orders]").exists()).toBe(false);
+  });
+});
+
+// #3676 (P2-03): a quantidade diz a unidade do lote. "un." cravado mentia no lote em kg.
+describe("ShortageDialog — a unidade do lote (#3676)", () => {
+  const stubs = { ...nuxtUiStubs, OperatorManagerAuth: ManagerAuthStub };
+  const kgShort = {
+    ...shortLot,
+    required: "2",
+    requested: "1.5",
+    orders: [{ ref: "NB-261123-B57", qty: "1.5" }],
+  } as unknown as ProductionShortageError;
+
+  it("o lote curto em kg lista as encomendas em kg", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: kgShort, allowShortLot: true, unit: "kg" },
+      global: { stubs },
+    });
+    const order = wrapper.get("[data-short-lot-order]");
+    expect(order.findAll("span").map((span) => span.text())).toEqual(["NB-261123-B57", "1,5 kg"]);
+    expect(wrapper.html()).not.toContain("un.");
+  });
+
+  it("a recusa sem lote curto diz encomendado, informado e o mínimo em kg", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: kgShort, allowShortLot: false, unit: "kg" },
+      global: { stubs },
+    });
+    expect(wrapper.text()).toContain("Encomendado: 2 kg · informado: 1,5 kg");
+    expect(wrapper.text()).toContain("informe pelo menos 2 kg. Se saiu mesmo");
+    expect(wrapper.html()).not.toContain("un.");
+  });
+
+  it("sem unidade, a contagem segue em un., sem ponto dobrado", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: kgShort, allowShortLot: false },
+      global: { stubs },
+    });
+    expect(wrapper.text()).toContain("informe pelo menos 2 un. Se saiu mesmo");
+    expect(wrapper.text()).not.toContain("un..");
+  });
+
+  it("o plano em kg diz o encomendado em kg", () => {
+    const wrapper = mount(ShortageDialog, {
+      props: { shortage: { ...planBelowOrders, required: "1.5" } as ProductionShortageError, planning: true, unit: "kg" },
+      global: { stubs },
+    });
+    expect(wrapper.findComponent({ name: "NuxtModal" }).props("description")).toBe(
+      "Encomendado para este dia: 1,5 kg. O plano não pode ficar abaixo disso.",
+    );
   });
 });

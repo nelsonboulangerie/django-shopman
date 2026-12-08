@@ -72,7 +72,7 @@ const emit = defineEmits<{
           >
             <span class="font-medium">#{{ workOrder.ref }}</span>
             <span class="tabular-nums text-muted-foreground"
-              >{{ workOrder.started_qty || workOrder.planned_qty }} un.</span
+              >{{ formatQtyUnit(workOrder.started_qty || workOrder.planned_qty, row?.output_unit) }}</span
             >
           </NuxtButton>
         </div>

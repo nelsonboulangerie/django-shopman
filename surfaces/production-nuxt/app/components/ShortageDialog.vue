@@ -28,7 +28,7 @@ import {
   authorizeProductionShortage,
   requestProductionPurchase,
 } from "~/generated/productionContract";
-import { formatQty } from "~/presentation/production";
+import { formatQty, formatQtyUnit } from "~/presentation/production";
 import { materialShortageLine } from "~/presentation/shortage";
 
 const props = defineProps<{
@@ -38,7 +38,13 @@ const props = defineProps<{
   shortLotAt?: "start" | "finish";
   /** A recusa veio do Planejamento: a frase é a do plano, e "Ver encomendas" abre a lista. */
   planning?: boolean;
+  /** A unidade do lote (`output_unit`, #3676): "1,5 kg"; vazia, a contagem em "un.". */
+  unit?: string;
 }>();
+/** A quantidade na unidade do lote. */
+const qty = (value: string | number) => formatQtyUnit(value, props.unit ?? "");
+/** Fim de frase sem ponto dobrado: "12 un." já termina, "2 kg" ganha o ponto. */
+const sentenceEnd = (text: string) => (text.endsWith(".") ? text : `${text}.`);
 // O modal some com animação depois de `shortage` virar null. Título e frase
 // saem do último envelope não nulo, para a saída não piscar outro caso com
 // "lote undefined" (beta 05/11).
@@ -216,7 +222,7 @@ const description = computed(() => {
     return "O estoque não tem o que este lote consome. Para finalizar assim, a Gerente ou o Dono autoriza com o PIN.";
   }
   if (planRefusal.value && last.value?.code === "order_shortage") {
-    return `Há ${formatQty(last.value.required)} un. encomendadas para este dia. O plano não pode ficar abaixo disso.`;
+    return `Encomendado para este dia: ${sentenceEnd(qty(last.value.required))} O plano não pode ficar abaixo disso.`;
   }
   if (isMaterial.value) {
     return boughtMissing.value
@@ -313,7 +319,7 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
             >
               <span class="font-medium">{{ order.ref }}</span>
               <span class="tabular-nums text-muted-foreground"
-                >{{ formatQty(order.qty) }} un.</span
+                >{{ qty(order.qty) }}</span
               >
             </li>
           </ul>
@@ -325,8 +331,8 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
           <div class="rounded-md border bg-muted/40 p-3 text-sm">
             <p>
               Encomendado:
-              <b class="tabular-nums">{{ last.required }}</b> un. ·
-              informado: <b class="tabular-nums">{{ last.requested }}</b> un.
+              <b class="tabular-nums">{{ qty(last.required) }}</b> ·
+              informado: <b class="tabular-nums">{{ qty(last.requested) }}</b>
             </p>
             <p v-if="last.order_refs.length" class="mt-1 text-muted-foreground">
               Pedidos: {{ last.order_refs.join(", ") }}
@@ -334,7 +340,7 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
           </div>
           <p v-if="!forcePossibility && !planRefusal" class="text-sm">
             Confira a contagem e informe pelo menos
-            <b class="tabular-nums">{{ last.required }}</b> un. Se saiu mesmo
+            <b class="tabular-nums">{{ sentenceEnd(qty(last.required)) }}</b> Se saiu mesmo
             menos, nada foi registrado: avise quem cuida das encomendas antes de
             confirmar este lote.
           </p>
