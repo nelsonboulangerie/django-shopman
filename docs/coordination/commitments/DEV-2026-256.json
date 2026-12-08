@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PRs #4428 (aceite, tarefa 1) e #4470 (execução, tarefa 2, fechou a #4108) no main; ficha DEV-2026-256 no #4420, FECHADA no PR de fechamento"
 }
