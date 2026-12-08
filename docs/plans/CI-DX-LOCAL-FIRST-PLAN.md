@@ -28,7 +28,7 @@ só leitura, cache fora do git). Números desta rodada na seção 6; relatório 
 
 | Peça | Onde | Garantia |
 |---|---|---|
-| `make check-fast` | `scripts/local_ci.py run fast` | pinos, origem dos imports, colisão de migração, ruff e testes dos arquivos tocados (`test_<módulo>*`; em `scripts/tests`, o que o teste importa, com o `conftest.py` de que depende e os pacotes pais, e o que declara em `EXERCISES`), unit do app Nuxt tocado. Segundos. |
+| `make check-fast` | `scripts/local_ci.py run fast` | pinos, origem dos imports, colisão de migração, ruff e testes dos arquivos tocados (`test_<módulo>*`; em `scripts/tests`, o que o teste importa, com o `conftest.py` de que depende e os pacotes pais, e o que declara em `EXERCISES`; os guardas que varrem a árvore inteira ficam para o `check-impact` e o PR, e o `check-fast` os nomeia, #4212), unit do app Nuxt tocado. Segundos. |
 | `make check-impact` | `run impact` | paridade com o `pull_request`: passos de `runtime-gate.yml#quality`, `#silent-swallow-gate`, `#admin-gate`, `surfaces-gate.yml#surface-versions`, `surface_contract.mjs validate`, `test-cores/storefront/counter-agent`, e unit/component/lint/typecheck dos apps no escopo, pela **mesma** `ci_scope.classify()`. |
 | `make preflight` | `run preflight` | + o pesado da fila que o diff alcança: `test-shop`/`test-backstage` por domínio (Core, `config`, `shop` → os dois; `backstage` → ele), fases de navegador dos apps tocados, testes que varrem o repositório (`rglob`/`os.walk`/`git ls-files`) e, com doc mudado, os que leem `docs/`. |
 | `make ci-local` | `run full` | tudo o que esta máquina executa, como diff de infraestrutura (instala `node_modules` que faltarem). |
@@ -56,6 +56,17 @@ CodeQL, e os passos que dependem do evento (`${{ }}`).
 - **Sem scheduler, sem Nx/Turborepo**: `flock` com vagas resolve a disputa medida.
 - **Preflight não substitui nada**: o `merge_group` continua rodando a suíte inteira na
   árvore candidata.
+- **Guardas que varrem a árvore fora do `check-fast`** (DEV-2026-248, #4212; a confirmar com o
+  dono): porta de IA, experimentos, config da loja e Constituição somaram cerca de 22 s numa
+  rodada local de 07/12 (3,3 s, 0,6 s, 4,1 s e 14,2 s, um por vez, com
+  `/usr/bin/time -p .venv/bin/python scripts/<guarda>.py`), contra o p50 de cerca de 9 s do
+  `check-fast`. O `quality` do PR e o `make check-impact` já os rodam; o `check-fast` os nomeia em
+  "Só a CI executa". Alternativa: rodar o script do guarda quando o diff toca o que ele varre.
+- **Sem trava de completude pelo gancho `open`** (DEV-2026-248, #4274; a confirmar com o dono):
+  a trava pede rodar a suíte de scripts com o gancho numa rodada da fila, um mecanismo novo. A
+  falta que o gancho mostrou, o `docs/constitution.md` que o `test_check_frentes.py` abre, fica
+  declarada. Critério: declara-se em `EXERCISES` o arquivo nomeado cujo conteúdo muda o resultado
+  do teste; a varredura da árvore inteira não se declara.
 
 ## 5. Hook de promoção (registrado)
 
