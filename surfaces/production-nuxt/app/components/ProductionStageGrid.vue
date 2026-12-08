@@ -75,7 +75,11 @@ import type {
   AuthorizeFormulaDeviationInput,
   AuthorizeFormulaDeviationResponse,
 } from "~/composables/useProductionKds";
-import { defaultPlanningDate } from "~/composables/useProductionBoard";
+import {
+  defaultPlanningDate,
+  PRODUCTION_FALLBACK_POLL_MS,
+} from "~/composables/useProductionBoard";
+import { staleReadAlert } from "~/presentation/liveSeal";
 import { useProductionDay } from "~/composables/useProductionDay";
 import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 
@@ -98,6 +102,7 @@ const {
   pending,
   error,
   refresh,
+  realtime,
   isBusy,
   plan,
   start,
@@ -158,9 +163,15 @@ const period = computed<PeriodSelection>({
     selectedDate.value = periodAnchor(next, todayISO.value);
   },
 });
+// Os avisos do cabeçalho: o dado velho (a última leitura falhou e a grade mostra a
+// anterior, #3670, P2-07), com "Tentar de novo", e o lote de ontem ainda em produção.
+const gridAlerts = computed<OperatorScreenAlert[]>(() => [
+  ...(stale.value ? [staleReadAlert("o quadro", refresh)] : []),
+  ...previousOpenAlerts.value,
+]);
 // O lote de ontem ainda em produção sai da grade à meia-noite: uma linha leva a ele.
 // Só na Produção (o Planejamento olha adiante) e só quando a tela mostra hoje.
-const gridAlerts = computed<OperatorScreenAlert[]>(() => {
+const previousOpenAlerts = computed<OperatorScreenAlert[]>(() => {
   const current = board.value;
   if (props.stage !== "open" || !current) return [];
   if (!(current.previous_open_count > 0) || selectedDate.value !== todayISO.value) return [];
@@ -239,8 +250,8 @@ const stageRows = computed<ProductionMatrixRowProjection[]>(() => {
 });
 
 // Board tolerante a dado velho: só troca a grade por carregando/erro quando NÃO há
-// dado; havendo dado, mostra-o sempre + chip de degradação honesto se a última
-// atualização falhou (dado velho visível > quadro vazio).
+// dado; havendo dado (a última leitura boa, que o `useProductionBoard` guarda), mostra-o
+// sempre, com o aviso de dado velho no cabeçalho se a última atualização falhou.
 const display = computed(() =>
   boardDisplay({
     pending: pending.value,
@@ -251,6 +262,8 @@ const display = computed(() =>
 const stale = computed(() =>
   isStale({ error: !!error.value, hasData: rows.value.length > 0 }),
 );
+// A leitura falhou e não há quadro nenhum: o selo diz "Sem conexão".
+const offline = computed(() => display.value === "error");
 
 // Planejamento vazio é falta de receita ativa: o aviso leva ao livro de receitas,
 // onde se ativa ou cria uma. Quem não vê as receitas sabe a quem pedir.
@@ -1556,6 +1569,9 @@ const startedDescription = computed(() => {
       search-label="filtrando os produtos"
       :pending="pending"
       :stale="stale"
+      :offline="offline"
+      :realtime="realtime"
+      :poll-ms="PRODUCTION_FALLBACK_POLL_MS"
       :alerts="gridAlerts"
       @refresh="
         refresh();
@@ -1632,17 +1648,6 @@ const startedDescription = computed(() => {
       />
 
       <template v-else>
-        <!-- Dado presente: chip de degradação honesto quando a última atualização falhou. -->
-        <div
-          v-if="stale"
-          role="status"
-          aria-live="polite"
-          class="mb-3 inline-flex items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-3 py-2 op-label font-semibold text-warning"
-        >
-          <Icon name="lucide:wifi-off" class="size-4 shrink-0" />
-          <span>Sem atualizar: mostrando o último quadro carregado.</span>
-        </div>
-
         <PlanPromisedBand
           v-if="stage === 'plan'"
           class="mb-3"

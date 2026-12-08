@@ -50,9 +50,9 @@ const props = withDefaults(
     /** A leitura falhou e não há dado nenhum na tela: o selo diz "Sem conexão". */
     offline?: boolean;
     /** O tempo real da tela (`useProductionLive`): só "live" vira "Ao vivo" (WP-F15).
-     *  Ausente, a tela não declarou e o selo segue no "Ao vivo" de antes. */
+     *  Ausente, a tela não tem canal, e o selo diz a cadência ou "Não atualiza sozinha" (#3670). */
     realtime?: ProductionRealtime | null;
-    /** A cadência da tela sem o canal, que o selo anuncia ("a cada 30 s"). */
+    /** A cadência da tela sem o canal, que o selo anuncia ("a cada 30 s"). Ausente, sem releitura. */
     pollMs?: number | null;
     /** Selo ao lado do título (ex.: o dia que a tela mostra). */
     eyebrow?: string;

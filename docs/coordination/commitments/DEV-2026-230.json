@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "Fatia 1 da #3960: PR #4364 (execução, T2) no main (merge afa9ed4e0), aceite pelo #4332, ficha DEV-2026-230 no #4326 e #4355, teto revisto no #4424, FECHADA neste PR; a #3960 segue aberta (fatias 2 a 4)"
 }

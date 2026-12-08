@@ -403,12 +403,15 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
   `veredito`. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
   revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
   (T3) e o fantasma (§6); o revisor é mais uma.
-- **Rodada de 07/12 (I7, parcial; mesmo placar, `rodada_2026_12_07`).** A mesma amostra pela entrada de hoje do
-  `revisor.py`: Codex aponta 2 de 20, com 1 alarme falso; Opus aponta 3 de 20, sem alarme, mas só responde com
-  `USER` no ambiente e o CLI do app (DEV-2026-257). Os dois passam o corte. O DeepSeek segue em curso (a mediana
-  passa de 1200 s e dois PRs bateram o limite de 1800 s duas vezes); a decisão do revisor sai com o número dele.
+- **Rodada de 07/12 (I7; mesmo placar, `rodada_2026_12_07`).** A mesma amostra pela entrada de hoje do
+  `revisor.py`. DeepSeek aponta 5 de 20, sem alarme, mas não respondeu em 4 dos 30 (limite de 1800 s, mediana de
+  1058 s; nesses o PR passa ao Codex). Codex aponta 2 de 20, com 1 alarme falso. Opus aponta 3 de 20, sem alarme,
+  mas só responde com `USER` no ambiente e o CLI do app (DEV-2026-257). Os três passam o corte. Decisão, sem
+  mudança na `ordem`: revisor DeepSeek; reserva Codex, depois Opus. O Opus apontou um a mais que o Codex, mas no
+  que reprova (importante confirmado) empatam em 2, e somadas as duas rodadas o Codex tem 6 e o Opus 5: vale a
+  preferência do dono.
 - **Canário, toda semana.** O Chefe passa ao revisor em uso um diff sorteado entre os defeitos
-  que ESSE revisor já pegou no teste (o DeepSeek pegou 7), pela mesma entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
+  que ESSE revisor já pegou no teste (o DeepSeek pegou 7 em 03/12 e 5 em 07/12), pela mesma entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
 
 Executor, mesmo método: seis tarefas já resolvidas no `main`, refeitas com spec fechada em
 Sonnet 5.5, Haiku 5.5 e DeepSeek (decisão do dono em 03/12: barato e, a conferir, razoável

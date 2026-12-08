@@ -6366,6 +6366,8 @@
             "BackupSheetDomainMiddleware",
             "HEALTH_PROBE_PATHS",
             "OperatorSessionDomainMiddleware",
+            "WEBHOOKS_ROUTE_PREFIX",
+            "WebhookRejectionWatchMiddleware",
             "_ACCESS_LOG_METHODS",
             "_is_admin_host",
             "_strip_port",
@@ -13254,15 +13256,27 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "WEBHOOK_REJECTION_GAP",
+            "WEBHOOK_REJECTION_THRESHOLD",
+            "_ACAO_CREDENCIAL",
             "_INTEGRATION_PROVIDER_LABELS",
             "_alert_message",
             "_compact",
             "_notify_integration_failure_admins",
+            "_open_series_alert",
             "_operation_context",
+            "_rejection_key",
+            "_rejection_keys",
+            "_rejection_timeout",
+            "_series_marker",
+            "_series_text",
+            "_webhook_delivered",
+            "_webhook_rejected",
             "_without_order_ref",
             "create_operator_alert",
             "current_operational_context",
             "logger",
+            "observe_webhook_response",
             "operational_context",
             "operational_event",
             "operational_event_on_commit",
@@ -15397,6 +15411,29 @@
             "mark_done",
             "mark_failed",
             "stable_webhook_key"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/webhook_rejection_alerts.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-webhook-rejection-alerts"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "_NO_ACTION",
+            "_PROVIDERS"
           ]
         }
       ]

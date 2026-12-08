@@ -119,13 +119,11 @@ function discardedAsyncClicks (source: string): string[] {
 
 // O que já existia sem pendente declarado em 01/10/2026. Só encolhe.
 // 25/11/2026 (DEV-2026-094): o pendente automático do `UiButton` tirou 14 dos 16 itens.
-// Os dois que sobram são `UiAlertDialogAction` (o diálogo fecha no toque e a ação corre
-// depois, sem sinal) e moram em fluxos com dono próprio nesta data (checkout e
-// acompanhamento do pedido): saem na issue de seguimento.
-const KNOWN_INERT: Record<string, string[]> = {
-  'app/pages/finalizar.vue': ['goToAuthRoute'],
-  'app/pages/pedido/[ref]/index.vue': ['postAction']
-}
+// 08/12/2026 (DEV-2026-263, #3627): os dois últimos eram `UiAlertDialogAction`, que fecha
+// o diálogo no toque e deixa a ação correr depois, sem sinal. O sim de "Trocar conta" e de
+// "Cancelar pedido" passou a ser `UiButton`: o diálogo fica aberto, girando, até a ação
+// assentar. A lista ficou vazia; entrada nova reprova.
+const KNOWN_INERT: Record<string, string[]> = {}
 
 describe('clique nunca inerte (loja)', () => {
   it('botão com ação async declara o pendente; a lista do que falta só encolhe', () => {

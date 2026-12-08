@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import getpass
 import io
 import json
 import os
@@ -307,10 +308,18 @@ def na_copia(root: Path, head: str, chamar):
 # ── O que o revisor externo vê: ambiente mínimo e leitura restrita (§8: segredo não sai) ──
 
 
-def ambiente_minimo(tmp: Path, chave: str | None = None) -> dict[str, str]:
-    """Todo o ambiente de um revisor (só o `dsh` leva chave): nada de `os.environ`, onde moram os tokens."""
+def ambiente_minimo(tmp: Path, chave: str | None = None, usuario: bool = False) -> dict[str, str]:
+    """Todo o ambiente de um revisor (só o `dsh` leva chave, só o Claude leva `USER`: sem ele o login do
+    Keychain não se acha): nada de `os.environ`, onde moram os tokens."""
     return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()), "TMPDIR": str(tmp),
-            "LANG": os.environ.get("LANG", "en_US.UTF-8"), **({"DEEPSEEK_API_KEY": chave} if chave else {})}
+            "LANG": os.environ.get("LANG", "en_US.UTF-8"), **({"DEEPSEEK_API_KEY": chave} if chave else {}),
+            **({"USER": os.environ.get("USER") or getpass.getuser()} if usuario else {})}
+
+
+def cli_do_claude() -> str:
+    """O CLI da sessão (`CLAUDE_CODE_EXECPATH`, novo o bastante para o modelo) se é executável; senão o `claude` do PATH."""
+    caminho = os.environ.get("CLAUDE_CODE_EXECPATH", "")
+    return os.path.abspath(caminho) if caminho and os.path.isfile(caminho) and os.access(caminho, os.X_OK) else "claude"
 
 
 def _sbpl(caminho: Path | str) -> str:  # aspas e barras escapadas como a SBPL lê
@@ -415,7 +424,7 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
                      "--approval-policy", "never", "-"],
         "codex": [CODEX, "exec", *fixado, "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral",
                   "-C", str(copia), "--output-schema", str(esquema_na_copia), "-o", str(saida), "-"],
-        "opus": ["claude", "-p", *fixado, "--output-format", "json",
+        "opus": [cli_do_claude(), "-p", *fixado, "--output-format", "json",
                  "--json-schema", json.dumps(json.loads(esquema)), "--disallowedTools", "Edit", "Write", "NotebookEdit"],
     }
     tmp = copia / ".revisor" / "tmp"
@@ -432,11 +441,15 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
         perfil.write_text(perfil_sandbox(copia, ESTADO[revisor]), encoding="utf-8")
         comando = [SANDBOX, "-f", str(perfil), *comando]
     try:
-        proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=ambiente_minimo(tmp, chave))
+        proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=ambiente_minimo(tmp, chave, usuario=revisor == "opus"))
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
         detalhe = (proc.stderr or proc.stdout).strip()
+        if revisor == "opus":  # o erro do Claude vem no envelope do stdout; o stderr traz só o aviso de pasta
+            with contextlib.suppress(ValueError, AttributeError):
+                resultado = json.loads(proc.stdout).get("result")
+                detalhe = resultado.strip() if isinstance(resultado, str) and resultado.strip() else detalhe
         detalhe = (detalhe.replace(chave, "***") if chave else detalhe).splitlines()  # apaga antes de cortar
         detalhe = "\n".join(detalhe[-LINHAS_DO_ERRO:])[-2000:]
         raise Indisponivel(f"{revisor} saiu com {proc.returncode}: {detalhe}")
@@ -492,7 +505,7 @@ SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial
 CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
     ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|sem DEEPSEEK_API_KEY"),
-    ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita"),
+    ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita|or newer is required"),
 )
 ACOES = {
     **{(r, "ausente"): "reinstalar ou atualizar o app do revisor (o caminho está no motivo)" for r in REVISORES},
@@ -503,6 +516,7 @@ ACOES = {
     ("codex", "chave"): "entrar de novo no Codex: codex login (o CLI do app ChatGPT)",
     ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar; até lá a revisão segue pela reserva",
     ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login",
+    ("opus", "ausente"): "atualizar o Claude Code: claude update, ou o app do Claude (o caminho está no motivo)",
 }
 
 

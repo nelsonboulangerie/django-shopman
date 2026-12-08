@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { installNuxtGlobals } from "../../../operator-kit/tests/support/composableEnv";
 import { defaultPlanningDate, useProductionBoard } from "~/composables/useProductionBoard";
 
@@ -88,6 +89,34 @@ describe("useProductionBoard — read derivations", () => {
     expect(rows.value).toEqual([]);
     expect(counts.value).toBeNull();
     expect(dateDisplay.value).toBe("");
+  });
+});
+
+// #3670 (resto do WP-F15): com o Django parado, a releitura falha e o `useFetch` zera o
+// dado; o quadro fica com a última leitura boa do dia que mostra, como o quiosque.
+describe("useProductionBoard — dado velho visível (#3670)", () => {
+  beforeEach(() => env.reset());
+
+  const fetched = () =>
+    env.useFetchMock.mock.results[0]!.value.data as { value: unknown };
+
+  it("a releitura que falha não apaga o quadro: fica a última leitura boa", async () => {
+    env.fetchData.value = boardPayload();
+    const { board, rows } = useProductionBoard("2026-07-06");
+    expect(rows.value).toHaveLength(1);
+    fetched().value = null;
+    await nextTick();
+    expect(board.value?.selected_date).toBe("2026-07-06");
+    expect(rows.value).toHaveLength(1);
+  });
+
+  it("trocar de dia descarta a leitura do dia anterior", async () => {
+    env.fetchData.value = boardPayload();
+    const { board, selectedDate } = useProductionBoard("2026-07-06");
+    fetched().value = null;
+    selectedDate.value = "2026-07-07";
+    await nextTick();
+    expect(board.value).toBeNull();
   });
 });
 

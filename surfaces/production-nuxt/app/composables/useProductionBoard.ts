@@ -73,8 +73,23 @@ export function useProductionBoard(
     },
   );
 
-  const board = computed<ProductionBoardProjection | null>(
+  // Dado velho visível > quadro vazio (#3670, como o `useQcKiosk` do WP-F15): o
+  // `useFetch` zera o dado quando a releitura falha (Django parado), então o quadro
+  // guarda a última leitura boa do dia que mostra, e a grade avisa que ela é velha.
+  // Trocar de dia a descarta.
+  const lastGood = shallowRef<ProductionBoardProjection | null>(null);
+  watch(
     () => data.value?.board ?? null,
+    (next) => {
+      if (next) lastGood.value = next;
+    },
+    { immediate: true },
+  );
+  watch(selectedDate, () => {
+    lastGood.value = null;
+  });
+  const board = computed<ProductionBoardProjection | null>(
+    () => data.value?.board ?? lastGood.value,
   );
   const mutationGuard = useProductionMutationGuard(board, refresh);
   const rows = computed(() => board.value?.matrix_rows ?? []);

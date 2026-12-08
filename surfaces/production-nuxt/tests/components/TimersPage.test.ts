@@ -34,7 +34,8 @@ const stubs = {
   ...nuxtUiStubs,
   Icon: true,
   ProductionHeader: {
-    props: ["title", "count", "countLabel", "pending", "query"],
+    name: "ProductionHeaderProbe",
+    props: ["title", "count", "countLabel", "pending", "query", "pollMs", "realtime"],
     template: '<header><h1>{{ title }}</h1><span data-count>{{ count }}</span></header>',
   },
   FloorTimerCreateDialog: {
@@ -240,5 +241,16 @@ describe("Página /timers — a fileira vazia diz o que fazer", () => {
       { ref: "estufa", label: "Estufa", minutes: 60, origin: "admin" },
       { ref: "pausa-cafe", label: "Pausa-café", minutes: 15, origin: "admin" },
     ];
+  });
+});
+
+// #3670: o selo dos Timers diz o que a tela faz: relê as etiquetas a cada 5 min, sem canal.
+describe("Página /timers — o selo diz a cadência", () => {
+  it("passa ao cabeçalho a releitura das etiquetas, sem tempo real", async () => {
+    const page = await mountPage();
+    const header = page.findComponent({ name: "ProductionHeaderProbe" });
+
+    expect(header.props("pollMs")).toBe(300_000);
+    expect(header.props("realtime")).toBeUndefined();
   });
 });
