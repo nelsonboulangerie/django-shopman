@@ -1553,6 +1553,30 @@ describe("ProductionStageGrid — Abrir com N abaixo do encomendado (#3438)", ()
     expect(w.text()).not.toContain("Previsto abaixo do encomendado");
   });
 
+  it("lote por peso: o reenvio manda o número como na primeira vez (4,5 vira 4.5), a mesma chave", async () => {
+    startSpy
+      .mockResolvedValueOnce({ ok: false, shortage: { ...openShort, requested: "4.5" } })
+      .mockResolvedValueOnce({ ok: true });
+    boardRows.value = [
+      row({ output_unit: "kg", planned_qty: "6", planned_orders: [wo({ status: "planned", planned_qty: "6" })] }),
+    ];
+    const w = mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: { stubs: { ...stubs, ShortageDialog: false }, components: { ShortageDialog } },
+    });
+    await w.find('button[aria-label="Confirmar Pão"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("4,5");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(2);
+    expect(startSpy.mock.calls[0]![3]).toBe("4.5");
+    expect(startSpy.mock.calls[1]![3]).toBe("4.5");
+  });
+
   it("se ainda faltar insumo, Abrir assim mesmo leva as duas provas", async () => {
     startSpy
       .mockResolvedValueOnce({ ok: false, shortage: openShort })

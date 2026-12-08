@@ -787,7 +787,9 @@ async function resendStart(proofs: { materialShortage?: string }) {
   const wo = row?.planned_orders.find((o) => o.pk === attempt?.workOrderPk);
   if (!attempt || !row || !wo) return;
   shortage.value = null;
-  const res = await start(row.output_sku, wo.pk, wo.rev, attempt.quantity, {
+  // O número vai como foi na primeira vez ("4,5" vira "4.5"): a mesma tentativa, a mesma chave.
+  const quantity = attempt.quantity.trim().replace(",", ".");
+  const res = await start(row.output_sku, wo.pk, wo.rev, quantity, {
     ...proofs,
     ...(attempt.shortLotProof ? { shortLot: attempt.shortLotProof } : {}),
   });
