@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4368 (execução, tarefa 1) no main, fechou #4121 e #4356; ficha DEV-2026-246 no #4353 e #4370, FECHADA neste PR; #4191 já resolvida pelo #4194, fechada com a prova"
 }
