@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-242",
+  "tipo": "achado",
+  "origem": "cliente fantasma 07/12 (achados/2026-12-07.json)",
+  "compromisso": "Loja, checkout, etapa Quando de uma encomenda para amanhã: 'A partir das 9h' e 'A partir das 12h' riscados e, abaixo, 'A partir das 15h' com o selo 'Mais cedo'; para quem quer retirar cedo, o último horário aparece rotulado 'Mais cedo' (O5, confunde). Visto às 15h48 de 07/12. Captura 2026-12-07-p2-mais-cedo-15h.png",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
