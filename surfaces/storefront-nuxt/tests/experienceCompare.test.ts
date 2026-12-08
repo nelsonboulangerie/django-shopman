@@ -78,7 +78,7 @@ describe('achados conhecidos', () => {
   it('a dívida medida igual em A e B cita a issue do defeito, pela tela e pelo que cobre', () => {
     // #3579, #3610 e #3612 (DEV-2026-267) foram consertadas: voltam a ser achado novo.
     expect(knownIssueOf('x11', '01-home', { rule: 'some com fonte 200 %' })).toBeNull()
-    expect(knownIssueOf('x11', '02-produto', { rule: 'encoberto com fonte 200 %', by: 'img.size-full.snap-center[672] < div' })).toBe(3607)
+    expect(knownIssueOf('x11', '02-produto', { rule: 'encoberto com fonte 200 %', by: 'img.size-full.snap-center[672] < div' })).toBeNull()
     // No produto, encoberto por outra coisa que não a foto continua novo.
     expect(knownIssueOf('x11', '02-produto', { rule: 'encoberto com fonte 200 %', by: 'header.sticky' })).toBeNull()
     // #3608 e #3609 (DEV-2026-263) foram consertadas: voltam a ser achado novo.

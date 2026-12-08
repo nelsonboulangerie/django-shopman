@@ -246,9 +246,18 @@ export function auditTypographyInPage (opts = {}) {
         const vh = document.documentElement.clientHeight
         const cx = Math.min(Math.max(box.left + Math.min(box.width, 40) / 2, 0), vw - 1)
         const cy = Math.min(Math.max(box.top + box.height / 2, 0), vh - 1)
+        // O ponto é de quem está PINTADO por cima, não de quem recebe o clique: o botão
+        // desligado (`pointer-events: none`) segue desenhado sobre a foto, e o
+        // `elementFromPoint` o atravessaria e devolveria a foto de baixo (#3607). Durante a
+        // leitura o elemento medido recebe clique; logo depois o estilo em linha volta.
+        const inlineValue = el.style.getPropertyValue('pointer-events')
+        const inlinePriority = el.style.getPropertyPriority('pointer-events')
+        el.style.setProperty('pointer-events', 'auto', 'important')
         const hit = document.elementFromPoint(cx, cy)
-        // O cartão da base já é medido pela regra dele (área livre, #3573) e, onde segue com
-        // defeito, é exceção declarada (#3590): não se conta duas vezes.
+        if (inlineValue) el.style.setProperty('pointer-events', inlineValue, inlinePriority)
+        else el.style.removeProperty('pointer-events')
+        // O cartão da base já é medido pela regra dele (área livre, #3573): não se conta
+        // duas vezes.
         const byDock = hit && hit.closest('.shop-action-dock')
         if (hit && !byDock && !(hit === el || el.contains(hit) || hit.contains(el)) && paintsOver(hit, el)) {
           // A camada que cobre: o primeiro ancestral fixo ou grudado (barra, cartão da base),
