@@ -4,6 +4,7 @@ Sem Django, sem rede, sem `node_modules`: o `rodar` é um dublê que responde po
 `pytest_falso` de `test_revisor.py`) e as configs do repositório se leem como texto."""
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import posixpath
@@ -33,6 +34,31 @@ ASSERCAO = {"vt": "AssertionError: expected 1 to be 2", "pw": "Error: expect(rec
 ERRO = "TypeError: x is not a function"
 
 
+def seguro(fn, *args, **kw):
+    """Roda `fn`; qualquer exceção que não seja de asserção ou `Indisponivel` vira falha de asserção."""
+    try:
+        return fn(*args, **kw)
+    except (AssertionError, revisor.Indisponivel):
+        raise
+    except Exception as exc:  # noqa: BLE001
+        assert False, f"{type(exc).__name__}: {exc}"  # noqa: B011, PT015
+
+
+def exige_indisponivel(fn) -> None:
+    try:
+        fn()
+    except revisor.Indisponivel:
+        return
+    except Exception as exc:  # noqa: BLE001
+        assert False, f"esperava Indisponivel, veio {type(exc).__name__}: {exc}"  # noqa: B011, PT015
+    assert False, "esperava Indisponivel e nada foi levantado"  # noqa: B011, PT015
+
+
+def existe(*nomes: str) -> None:
+    for nome in nomes:
+        assert callable(getattr(revisor, nome, None)), f"revisor.{nome} não existe"
+
+
 def caso(**kw) -> dict:
     return {"rc": 1, "estado": "failed", "json": True, **kw}
 
@@ -58,10 +84,12 @@ class Mundo:
         arq.write_text(texto)
 
     def perfil(self) -> str:
-        return (self.copia.parent / "pendente-ts.sb").read_text()
+        arq = self.copia.parent / "pendente-ts.sb"
+        assert arq.is_file(), "o perfil pendente-ts.sb não foi escrito"
+        return arq.read_text()
 
     def medir(self, *pendentes: str):
-        return revisor.medir_pendentes(self.copia, list(pendentes), "base", self.rodar)
+        return seguro(revisor.medir_pendentes, self.copia, list(pendentes), "base", self.rodar)
 
     def tipos(self) -> list[str]:
         return [tipo_do(c) if "pytest" not in c else "py" for c, _ in self.chamadas]
@@ -106,7 +134,7 @@ class Mundo:
         msg = sp.get("msg") or ASSERCAO[tipo]
         if sp["json"]:
             saida.parent.mkdir(parents=True, exist_ok=True)
-            saida.write_text(json.dumps(self._dado(tipo, cwd, rel, sp, msg)))
+            saida.write_text("{ não é json" if sp["json"] == "lixo" else json.dumps(self._dado(tipo, cwd, rel, sp, msg)))
         return subprocess.CompletedProcess(cmd, sp["rc"], f"SAIDA-CRUA-{tipo}", "")
 
     @staticmethod
@@ -222,6 +250,7 @@ def test_playwright_comandos_ambiente_e_a_config_de_testdir_mais_funda(mundo):
 def test_o_npm_ci_nao_leva_segredo_do_ambiente(mundo, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "ghp_falso")
     mundo.medir(VT)
+    assert mundo.de("npm"), "o npm ci não rodou"
     env = mundo.de("npm")[0][1]["env"]
     assert env == revisor.ambiente_minimo(mundo.medicao) and "GH_TOKEN" not in env and "ghp_falso" not in env.values()
 
@@ -253,6 +282,7 @@ def test_o_postinstall_roda_sob_o_perfil_logo_depois_do_npm_ci_com_o_path_do_pro
     m.escreve("surfaces/s/package.json", json.dumps({"scripts": {"postinstall": "nuxt prepare"}}))
     m.medir(VT)
     assert m.tipos() == ["npm", "post", "npm", "post", "vt-controle", "vt", "vt"]
+    assert m.de("vt") and len(m.de("post")) == 2, "faltam a rodada do Vitest ou os postinstall"
     perfil, rodada_env = str(m.copia.parent / "pendente-ts.sb"), m.de("vt")[0][1]["env"]
     for (cmd, kw), pasta, texto in zip(m.de("post"), ("surfaces/operator-kit", SUP), ("echo kit", "nuxt prepare"), strict=True):
         assert cmd == [revisor.SANDBOX, "-f", perfil, "/bin/sh", "-c", texto] and kw["cwd"] == m.copia / pasta
@@ -265,32 +295,27 @@ def test_o_postinstall_roda_sob_o_perfil_logo_depois_do_npm_ci_com_o_path_do_pro
 def test_instalacao_postinstall_ou_controle_que_falha_e_revisor_fora(mundo, onde, rc):
     mundo.escreve("surfaces/s/package.json", json.dumps({"scripts": {"postinstall": "nuxt prepare"}}))
     mundo.cfg[onde] = rc
-    with pytest.raises(revisor.Indisponivel):
-        mundo.medir(VT)
+    exige_indisponivel(lambda: mundo.medir(VT))
     assert "vt" not in mundo.tipos()
 
 
 def test_vitest_que_sai_0_sem_listar_o_irmao_e_controle_falho(mundo):
     mundo.cfg["controle_out"] = "tests/outro.test.ts"
-    with pytest.raises(revisor.Indisponivel):
-        mundo.medir(VT)
+    exige_indisponivel(lambda: mundo.medir(VT))
 
 
 def test_playwright_controle_que_sai_1_navegador_ou_node_ausentes_sao_revisor_fora(mundo, monkeypatch):
     mundo.cfg["controle"] = 1
-    with pytest.raises(revisor.Indisponivel):
-        mundo.medir(PW)
+    exige_indisponivel(lambda: mundo.medir(PW))
     mundo.cfg["controle"] = 0
 
     def sem(*a):
         raise revisor.Indisponivel("falta")
 
     monkeypatch.setattr(revisor, "navegador_do_playwright", sem)
-    with pytest.raises(revisor.Indisponivel):
-        mundo.medir(PW)
+    exige_indisponivel(lambda: mundo.medir(PW))
     monkeypatch.setattr(revisor, "node_da_maquina", lambda: sem())
-    with pytest.raises(revisor.Indisponivel):
-        mundo.medir(VT)
+    exige_indisponivel(lambda: mundo.medir(VT))
 
 
 def test_o_perfil_do_pendente_ts_leva_a_leitura_do_node_e_no_playwright_a_do_navegador(mundo):
@@ -310,6 +335,7 @@ CASOS = [  # (id, runner, caso, motivo, prova)
     ("json-sem-o-pendente", "pw", caso(estado=None), "nada_coletado", False),
     ("entrada-sem-teste", "vt", caso(estado="vazio"), "nada_coletado", False),
     ("sem-json", "vt", caso(json=False), "outra", False), ("sem-json", "pw", caso(json=False), "outra", False),
+    ("json-ilegivel", "vt", caso(json="lixo"), "outra", False), ("json-ilegivel", "pw", caso(json="lixo"), "outra", False),
     ("outra-saida", "vt", caso(rc=2), "outra", False), ("outra-saida", "pw", caso(rc=2), "outra", False),
     ("saida-1-sem-teste-falho", "vt", caso(estado="passed"), "outra", False),
     ("saida-1-sem-teste-falho", "pw", caso(estado="passed"), "outra", False),
@@ -348,8 +374,7 @@ def test_estouro_do_limite_e_timeout_e_nao_derruba_a_medida_dos_outros(mundo, ru
 
 def test_o_navegador_que_nao_abriu_nao_prova_e_e_revisor_fora(mundo):
     mundo.cfg["caso"] = lambda rel, ci: caso(msg="browserType.launch: Executable doesn't exist at /x/chrome")
-    with pytest.raises(revisor.Indisponivel):
-        mundo.medir(PW)
+    exige_indisponivel(lambda: mundo.medir(PW))
 
 
 def test_playwright_acha_a_spec_em_suites_de_suites_e_em_suites_rasas_pelo_rootdir(mundo):
@@ -402,10 +427,10 @@ def test_node_da_maquina_e_o_node_do_path_ou_revisor_fora(tmp_path, monkeypatch)
     node.write_text("#!/bin/sh\n")
     node.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/nada")
+    existe("node_da_maquina")
     assert revisor.node_da_maquina() == str(node)
     monkeypatch.setenv("PATH", "/nada")
-    with pytest.raises(revisor.Indisponivel):
-        revisor.node_da_maquina()
+    exige_indisponivel(lambda: revisor.node_da_maquina())
 
 
 def test_navegador_do_playwright_e_a_pasta_da_revisao_do_browsers_json(tmp_path, monkeypatch):
@@ -413,15 +438,15 @@ def test_navegador_do_playwright_e_a_pasta_da_revisao_do_browsers_json(tmp_path,
     (sup / "node_modules/playwright-core").mkdir(parents=True)
     (sup / "node_modules/playwright-core/browsers.json").write_text(json.dumps({"browsers": [
         {"name": "chromium", "revision": "1111"}, {"name": "chromium-headless-shell", "revision": "1234"}]}))
+    existe("navegador_do_playwright")
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "navegadores"))
-    with pytest.raises(revisor.Indisponivel):
-        revisor.navegador_do_playwright(sup)  # a pasta não existe
+    exige_indisponivel(lambda: revisor.navegador_do_playwright(sup))
     (pasta := tmp_path / "navegadores" / "chromium_headless_shell-1234").mkdir(parents=True)
-    assert revisor.navegador_do_playwright(sup) == pasta
+    assert seguro(revisor.navegador_do_playwright, sup) == pasta
     monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH")
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
     (padrao := tmp_path / "casa/Library/Caches/ms-playwright/chromium_headless_shell-1234").mkdir(parents=True)
-    assert revisor.navegador_do_playwright(sup) == padrao
+    assert seguro(revisor.navegador_do_playwright, sup) == padrao
 
 
 def test_config_do_playwright_e_a_de_testdir_literal_mais_funda_que_contem_o_pendente(tmp_path):
@@ -432,8 +457,10 @@ def test_config_do_playwright_e_a_de_testdir_literal_mais_funda_que_contem_o_pen
         (arq := tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         arq.write_text(texto)
 
+    existe("config_do_playwright")
+
     def achar(rel):
-        achou = revisor.config_do_playwright(tmp_path, rel)
+        achou = seguro(revisor.config_do_playwright, tmp_path, rel)
         return achou and tuple(posixpath.normpath(p) for p in achou)
 
     assert achar("tests/e2e/pendente_a.spec.ts") == ("playwright.config.ts", "tests/e2e")
@@ -450,11 +477,11 @@ def test_irmao_no_main_acha_test_ts_e_spec_ts_sem_pendente_e_nao_sobe_acima_da_s
         arq.write_text("")
     for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
         subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
-    achar = lambda pendente, ate: revisor.irmao_no_main(pendente, "HEAD", root=tmp_path, ate=ate)  # noqa: E731
+    assert "ate" in inspect.signature(revisor.irmao_no_main).parameters, "irmao_no_main não aceita `ate`"
+    achar = lambda pendente, ate: seguro(revisor.irmao_no_main, pendente, "HEAD", root=tmp_path, ate=ate)  # noqa: E731
     assert achar("surfaces/s/tests/pages/pendente_a.test.ts", "surfaces/s") == "surfaces/s/tests/b.test.ts"
     assert achar("surfaces/s/tests/e2e/pendente_p.spec.ts", "surfaces/s") == "surfaces/s/tests/e2e/q.spec.ts"
-    with pytest.raises(revisor.Indisponivel):  # `surfaces/outro.test.ts` fica acima da superfície
-        achar("surfaces/vazia/tests/pendente_v.test.ts", "surfaces/vazia")
+    exige_indisponivel(lambda: achar("surfaces/vazia/tests/pendente_v.test.ts", "surfaces/vazia"))
 
 
 # ── A T5 em TS: as provas 8 e 9 já passam hoje, por desenho ─────────────────────────────────────────────────────
@@ -494,7 +521,7 @@ def test_toda_superficie_com_vitest_tem_vitest_config():
 @pytest.mark.parametrize("config", sorted((ROOT / "surfaces").glob("*/vitest.config.ts")), ids=lambda p: p.parent.name)
 def test_vitest_exclui_o_pendente_em_cada_projeto_e_so_com_a_variavel_ele_volta(config):
     texto = config.read_text()
-    assert len(CONSTANTE.findall(texto)) == 1
+    assert len(CONSTANTE.findall(texto)) == 1, f"falta a constante `pendente` em {config.name}"
     pos = [m.start() for m in re.finditer(r"\binclude:\s*\[", texto)]
     assert len(re.findall(r"\.\.\.pendente\b", texto)) == max(len(pos), 1)
     for seg in [texto[a:b] for a, b in zip(pos, [*pos[1:], len(texto)][:len(pos)], strict=True)]:
@@ -507,6 +534,7 @@ def test_vitest_exclui_o_pendente_em_cada_projeto_e_so_com_a_variavel_ele_volta(
 
 
 def test_status_nuxt_ganha_vitest_config_so_com_o_exclude_do_pendente():
+    assert (ROOT / "surfaces/status-nuxt/vitest.config.ts").is_file(), "falta surfaces/status-nuxt/vitest.config.ts"
     texto = (ROOT / "surfaces/status-nuxt/vitest.config.ts").read_text()
     assert len(CONSTANTE.findall(texto)) == 1 and not re.search(r"\binclude:", texto) and len(re.findall(r"\.\.\.pendente\b", texto)) == 1
     assert "exclude: [...configDefaults.exclude, ...pendente]" in " ".join(texto.split()) and IMPORTA_DEFAULTS.search(texto)
@@ -515,7 +543,7 @@ def test_status_nuxt_ganha_vitest_config_so_com_o_exclude_do_pendente():
 @pytest.mark.parametrize("config", arquivos(r"playwright.*\.config\.ts"), ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_playwright_ignora_o_pendente_em_toda_config(config):
     texto = config.read_text()
-    assert len(CONSTANTE.findall(texto)) == 1
+    assert len(CONSTANTE.findall(texto)) == 1, f"falta a constante `pendente` em {config.name}"
     if config == ROOT / "surfaces/storefront-nuxt/playwright.config.ts":  # o que havia fica, e ganha `...pendente` no fim
         lista = re.search(r"\btestIgnore:\s*\[(.*?)\]", texto, re.S).group(1)
         assert re.findall(r"""["']([^"']+)["']""", lista) == ["alpha/**", "journeys/**"] and re.search(r"\.\.\.pendente,?\s*$", lista)
@@ -526,5 +554,5 @@ def test_playwright_ignora_o_pendente_em_toda_config(config):
 def test_o_helper_visual_aceita_testignore_e_o_poe_no_objeto_que_devolve():
     texto = (ROOT / "surfaces/operator-kit/visual/playwright.ts").read_text()
     funcao = texto.index("export function defineOperatorVisualConfig")
-    assert re.search(r"\btestIgnore\??:", texto[:funcao])  # nas opções
+    assert re.search(r"\btestIgnore\??:", texto[:funcao]), "o helper não aceita testIgnore nas opções"
     assert "testIgnore: options.testIgnore" in texto[funcao:] and 'testMatch: "**/*.spec.ts"' in texto[funcao:]
