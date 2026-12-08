@@ -330,6 +330,58 @@ describe("ShortageDialog — o lote curto fecha com a verdade", () => {
   });
 });
 
+// #3438: o previsto abaixo do encomendado, na abertura. A mesma pergunta do lote curto,
+// com a frase de quem abre: o lote abre com o previsto e as encomendas ficam descobertas.
+describe("ShortageDialog — o previsto abaixo do encomendado abre com o que rendeu (#3438)", () => {
+  const openShort = {
+    ...shortLot,
+    possibilities: [
+      { kind: "retry", label: "Revisar quantidade", enabled: true, proof: "" },
+      { kind: "confirm", label: "Abrir com 4", enabled: true, proof: "abertura-assinada" },
+    ],
+  } as unknown as ProductionShortageError;
+
+  function mountOpening(shortage: ProductionShortageError = openShort) {
+    return mount(ShortageDialog, {
+      props: { shortage, allowShortLot: true, shortLotAt: "start" },
+      global: { stubs: { ...nuxtUiStubs, OperatorManagerAuth: ManagerAuthStub } },
+    });
+  }
+
+  it("diz o previsto, quanto falta e quem fica descoberto, com a frase de quem abre", () => {
+    const wrapper = mountOpening();
+    const modal = wrapper.findComponent({ name: "NuxtModal" });
+
+    expect(modal.props("title")).toBe("Previsto abaixo do encomendado");
+    expect(modal.props("description")).toBe("Previsto: 4. Faltam 2 para as encomendas.");
+    expect(wrapper.get("[data-short-lot-order]").findAll("span")[0]!.text()).toBe("NB-261123-B57");
+    expect(wrapper.get("[data-short-lot-outcome]").text()).toBe(
+      "O lote abre com 4, e estas encomendas ficam descobertas.",
+    );
+    expect(wrapper.html()).not.toContain("Rendeu");
+    expect(wrapper.html()).not.toContain("O lote fecha");
+  });
+
+  it("o botão é o do servidor e devolve a prova; revisar volta ao número", async () => {
+    const wrapper = mountOpening();
+
+    expect(wrapper.get("[data-short-lot-confirm]").text()).toBe("Abrir com 4");
+    await wrapper.get("[data-short-lot-confirm]").trigger("click");
+    await wrapper.get("[data-short-lot-review]").trigger("click");
+
+    expect(wrapper.emitted("close-short-lot")).toEqual([["abertura-assinada"]]);
+    expect(wrapper.emitted("review")).toHaveLength(1);
+  });
+
+  it("falta uma: o singular", () => {
+    const wrapper = mountOpening({ ...openShort, required: "5" } as ProductionShortageError);
+
+    expect(wrapper.findComponent({ name: "NuxtModal" }).props("description")).toBe(
+      "Previsto: 4. Falta 1 para as encomendas.",
+    );
+  });
+});
+
 // WP-F14 (P1-13): reduzir o plano abaixo do encomendado diz uma frase só, sem a oferta
 // de forçar que o Core recusaria, e oferece ver as encomendas e revisar o número.
 const planBelowOrders = {
