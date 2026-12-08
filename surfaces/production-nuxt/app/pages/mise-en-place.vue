@@ -14,6 +14,7 @@ import type { MiseEnPlaceLineProjection } from "~/types/production";
 import type { ProductionPrintingSourceProjection } from "~/types/productionPrinting";
 import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import { isStale, previousOpenTitle } from "~/presentation/production";
+import { staleReadAlert } from "~/presentation/liveSeal";
 import { useProductionDay } from "~/composables/useProductionDay";
 import {
   periodAnchor,
@@ -91,7 +92,8 @@ const MODE_ITEMS = [
 ];
 
 // Tolerante a dado velho: se a atualização falhar mas já houver lista, mantém a lista
-// no ar e acende o chip de degradação (dado velho visível > tela em branco).
+// no ar (os composables guardam a última leitura boa) e o cabeçalho avisa (dado velho
+// visível > tela em branco, #3671).
 const staleIngredients = computed(() =>
   isStale({ error: !!error.value, hasData: lines.value.length > 0 }),
 );
@@ -100,6 +102,11 @@ const staleWeighing = computed(() =>
     error: !!weighing.error.value,
     hasData: weighing.tickets.value.length > 0,
   }),
+);
+
+// O aviso fala da lente aberta (menos ruído); a outra avisa ao ser aberta.
+const staleNow = computed(() =>
+  mode.value === "insumos" ? staleIngredients.value : staleWeighing.value,
 );
 
 const route = useRoute();
@@ -211,6 +218,16 @@ const previousOpenAlerts = computed<OperatorScreenAlert[]>(() => {
     },
   ];
 });
+const headerAlerts = computed<OperatorScreenAlert[]>(() => [
+  ...(staleNow.value
+    ? [
+        mode.value === "insumos"
+          ? staleReadAlert("a lista", refresh)
+          : staleReadAlert("os preparos", weighing.refresh),
+      ]
+    : []),
+  ...previousOpenAlerts.value,
+]);
 const isPending = computed(() =>
   mode.value === "insumos" ? pending.value : weighing.pending.value,
 );
@@ -229,10 +246,10 @@ function refreshAll() {
         :count="mode === 'insumos' ? lines.length : visibleTickets.length"
         :count-label="mode === 'insumos' ? 'insumos' : 'preparos'"
         :pending="isPending"
-        :stale="staleIngredients || staleWeighing"
+        :stale="staleNow"
         :realtime="realtime"
         :poll-ms="fallbackPollMs"
-        :alerts="previousOpenAlerts"
+        :alerts="headerAlerts"
         @refresh="refreshAll()"
       >
         <template #primary>
@@ -324,22 +341,13 @@ function refreshAll() {
           <Icon name="lucide:scale" class="size-8" />
           <p class="text-base font-medium">Nada para separar nesta data.</p>
           <NuxtLink
-            to="/plan"
+            :to="{ path: '/plan', query: { date: selectedDate } }"
             class="inline-flex min-h-8 items-center text-sm text-primary underline-offset-2 hover:underline"
             >Planejar produção</NuxtLink
           >
         </div>
 
         <template v-else>
-          <div
-            v-if="staleIngredients"
-            role="status"
-            aria-live="polite"
-            class="mb-3 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium text-warning"
-          >
-            <Icon name="lucide:wifi-off" class="size-4 shrink-0" />
-            <span>Sem atualizar: mostrando a última lista carregada.</span>
-          </div>
           <!-- A margem já está somada nas quantidades. Ela precisa de motivo à
                vista: no modo explodido a linha do preparo some, e este
                cabeçalho é o único lugar onde a explicação cabe. -->
@@ -513,24 +521,13 @@ function refreshAll() {
             Nenhum preparo para pesar nesta data.
           </p>
           <NuxtLink
-            to="/plan"
+            :to="{ path: '/plan', query: { date: selectedDate } }"
             class="inline-flex min-h-8 items-center text-sm text-primary underline-offset-2 hover:underline"
             >Planejar produção</NuxtLink
           >
         </div>
 
         <template v-else>
-          <div
-            v-if="staleWeighing"
-            role="status"
-            aria-live="polite"
-            class="mb-3 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium text-warning"
-          >
-            <Icon name="lucide:wifi-off" class="size-4 shrink-0" />
-            <span
-              >Sem atualizar: mostrando os últimos preparos carregados.</span
-            >
-          </div>
           <p
             v-if="scaleRoundingNote"
             class="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground"

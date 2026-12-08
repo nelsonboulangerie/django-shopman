@@ -11,6 +11,13 @@ import { markFor, type PrepMark } from "../../app/composables/useMiseEnPlace";
 const tickets = ref<WeighingTicketProjection[]>([]);
 const miseLines = ref<Array<Record<string, unknown>>>([]);
 const printSpy = vi.fn();
+// A leitura de cada lente: o erro, o "Tentar de novo" e a data que a tela pediu.
+const miseError = ref<unknown>(null);
+const weighError = ref<unknown>(null);
+const miseRefresh = vi.fn();
+const weighRefresh = vi.fn();
+const previousOpenCount = ref(0);
+let shownDate: { value: string } = { value: "" };
 const serverMarks = ref<PrepMark[]>([]);
 const toggleSpy = vi.fn();
 const purchaseUrl = ref("https://compras.example/");
@@ -74,14 +81,23 @@ function installGlobals() {
   vi.stubGlobal("watch", watch);
   vi.stubGlobal("useRoute", () => ({ query: {} }));
   vi.stubGlobal("useOperatorLock", () => ({ stationRef: ref("prep-a") }));
-  vi.stubGlobal("useMiseEnPlace", () => ({
-    projection: computed(() => ({ work_order_count: 1, has_stock_readings: true, purchase_url: purchaseUrl.value })),
-    lines: miseLines,
-    expand: ref(false),
-    pending: ref(false),
-    error: ref(null),
-    refresh: vi.fn(),
-  }));
+  vi.stubGlobal("useMiseEnPlace", (date: { value: string }) => {
+    shownDate = date;
+    return {
+      projection: computed(() => ({
+        work_order_count: 1,
+        has_stock_readings: true,
+        purchase_url: purchaseUrl.value,
+        previous_open_count: previousOpenCount.value,
+        previous_open_date: "2026-09-09",
+      })),
+      lines: miseLines,
+      expand: ref(false),
+      pending: ref(false),
+      error: miseError,
+      refresh: miseRefresh,
+    };
+  });
   vi.stubGlobal("usePrepMarks", () => ({
     marks: serverMarks,
     error: ref(null),
@@ -96,8 +112,8 @@ function installGlobals() {
     tickets,
     dateDisplay: ref("10 set 2026"),
     pending: ref(false),
-    error: ref(null),
-    refresh: vi.fn(),
+    error: weighError,
+    refresh: weighRefresh,
     rowsFor: (ticket: WeighingTicketProjection) => weighingRows(ticket),
   }));
   vi.stubGlobal("print", printSpy);
@@ -117,9 +133,13 @@ const stubs = {
       >{{ label }}</button>
     `,
   },
-  ProductionHeader: true,
+  ProductionHeader: {
+    name: "ProductionHeader",
+    props: ["stale", "alerts", "title", "query", "count", "countLabel", "pending", "realtime", "pollMs"],
+    template: "<div data-header-probe><slot name='primary' /></div>",
+  },
   Icon: true,
-  NuxtLink: { template: "<a><slot /></a>" },
+  NuxtLink: { props: ["to"], template: `<a :data-to="JSON.stringify(to)"><slot /></a>` },
   // A tabela do kit tem teste próprio; aqui ela só desenha as células da tela.
   OperatorTable: {
     props: ["data", "columns", "expandAt", "pinned"],
@@ -191,6 +211,11 @@ beforeEach(() => {
   serverMarks.value = [];
   purchaseUrl.value = "https://compras.example/";
   miseLines.value = [];
+  miseError.value = null;
+  weighError.value = null;
+  miseRefresh.mockReset();
+  weighRefresh.mockReset();
+  previousOpenCount.value = 0;
   tickets.value = [
     ticket("massa-base", "Massa Croissant", "D8", "ticket-croissant"),
     ticket("massa-base", "Massa Forma", "S5", "ticket-forma"),
@@ -415,5 +440,84 @@ describe("Preparação — preview e identificação", () => {
     preview = wrapper.get('[data-testid="print-preview"]');
     expect(preview.attributes("data-mode")).toBe("preparo");
     expect(printSpy).not.toHaveBeenCalled();
+  });
+});
+
+// #3671 e #3679 (restos do WP-F15 e do WP-F13): o dado velho avisa no cabeçalho, e o vazio
+// leva ao Planejamento com a data da tela.
+describe("Preparação — dado velho e atalho do vazio", () => {
+  type HeaderAlert = { id: string; title: string; action?: { label: string; onSelect: () => void } };
+  const headerOf = (wrapper: ReturnType<typeof mount>) => wrapper.getComponent({ name: "ProductionHeader" });
+  const alertsOf = (wrapper: ReturnType<typeof mount>) => headerOf(wrapper).props("alerts") as HeaderAlert[];
+
+  it("Por preparo com a leitura falhando: o cabeçalho avisa com Tentar de novo, e o corpo não tem pílula", async () => {
+    weighError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+
+    expect(headerOf(wrapper).props("stale")).toBe(true);
+    const stale = alertsOf(wrapper).find((alert) => alert.id === "stale-read")!;
+    expect(stale.title).toBe("Sem atualizar: a tela mostra os preparos da última leitura");
+    expect(stale.action?.label).toBe("Tentar de novo");
+    stale.action!.onSelect();
+    expect(weighRefresh).toHaveBeenCalledTimes(1);
+    expect(miseRefresh).not.toHaveBeenCalled();
+    expect(wrapper.text()).not.toContain("Sem atualizar: mostrando");
+    expect(wrapper.find("article").exists()).toBe(true);
+  });
+
+  it("Por insumo com a leitura falhando: o aviso é da lista e lê a lista de novo", async () => {
+    miseLines.value = [line({ sku: "FARINHA", name: "Farinha" })];
+    miseError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+    await openInsumos(wrapper);
+
+    expect(headerOf(wrapper).props("stale")).toBe(true);
+    const stale = alertsOf(wrapper).find((alert) => alert.id === "stale-read")!;
+    expect(stale.title).toBe("Sem atualizar: a tela mostra a lista da última leitura");
+    stale.action!.onSelect();
+    expect(miseRefresh).toHaveBeenCalledTimes(1);
+    expect(weighRefresh).not.toHaveBeenCalled();
+    expect(wrapper.text()).not.toContain("Sem atualizar: mostrando");
+  });
+
+  it("a falha da lente fechada não acende o aviso da aberta", () => {
+    miseLines.value = [line({ sku: "FARINHA", name: "Farinha" })];
+    miseError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+
+    expect(headerOf(wrapper).props("stale")).toBe(false);
+    expect(alertsOf(wrapper).some((alert) => alert.id === "stale-read")).toBe(false);
+  });
+
+  it("sem dado nenhum e com a leitura falhando, segue o Não foi possível carregar, sem aviso", () => {
+    tickets.value = [];
+    weighError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Não foi possível carregar os preparos.");
+    expect(alertsOf(wrapper).some((alert) => alert.id === "stale-read")).toBe(false);
+  });
+
+  it("o lote de ontem em produção segue no cabeçalho junto do aviso de dado velho", () => {
+    previousOpenCount.value = 2;
+    weighError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+
+    expect(alertsOf(wrapper).map((alert) => alert.id)).toEqual(["stale-read", "previous-open"]);
+  });
+
+  it("os dois vazios levam ao Planejamento com a data da tela", async () => {
+    tickets.value = [];
+    miseLines.value = [];
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+    const expected = JSON.stringify({ path: "/plan", query: { date: shownDate.value } });
+
+    expect(shownDate.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(wrapper.text()).toContain("Nenhum preparo para pesar nesta data.");
+    expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);
+
+    await openInsumos(wrapper);
+    expect(wrapper.text()).toContain("Nada para separar nesta data.");
+    expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);
   });
 });

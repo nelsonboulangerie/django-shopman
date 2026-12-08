@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import { beforeEach, describe, expect, it } from "vitest";
 import { installNuxtGlobals } from "../../../operator-kit/tests/support/composableEnv";
 import { allocateColdWeighingProjection, useWeighing } from "~/composables/useWeighing";
@@ -10,7 +10,7 @@ describe("useWeighing", () => {
 
   it("derives tickets + date display", () => {
     env.fetchData.value = {
-      weighing: { selected_date_display: "domingo", tickets: [{ code: "D06" }, { code: "D07" }] },
+      weighing: { selected_date: "2026-07-06", selected_date_display: "domingo", tickets: [{ code: "D06" }, { code: "D07" }] },
     };
     const { tickets, dateDisplay } = useWeighing(ref("2026-07-06"));
     expect(tickets.value).toHaveLength(2);
@@ -78,5 +78,46 @@ describe("useWeighing", () => {
       expect.objectContaining({ method: "POST" }),
     );
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #3671 (resto do WP-F15): com o Django parado a releitura falha e o `useFetch` zera o dado;
+// a pesagem guarda a última leitura boa do dia que mostra, como o quadro.
+describe("useWeighing: dado velho visível (#3671)", () => {
+  beforeEach(() => env.reset());
+
+  const payload = (date: string) => ({
+    weighing: { selected_date: date, selected_date_display: `dia ${date}`, tickets: [{ code: "D06" }] },
+  });
+  const fetched = () => env.useFetchMock.mock.results[0]!.value.data as { value: unknown };
+
+  it("a releitura que falha deixa a última leitura boa, com a data da etiqueta", async () => {
+    env.fetchData.value = payload("2026-07-06");
+    const { tickets, dateDisplay, projection } = useWeighing(ref("2026-07-06"));
+    fetched().value = null;
+    await nextTick();
+    expect(tickets.value).toHaveLength(1);
+    expect(dateDisplay.value).toBe("dia 2026-07-06");
+    expect(projection.value?.selected_date).toBe("2026-07-06");
+  });
+
+  it("trocar de dia descarta a guarda, e a leitura de outro dia não é a exibida", async () => {
+    env.fetchData.value = payload("2026-07-06");
+    const date = ref("2026-07-06");
+    const { tickets } = useWeighing(date);
+    date.value = "2026-07-07";
+    await nextTick();
+    // O `useFetch` ainda traz a leitura de 06/07 enquanto a de 07/07 não chega.
+    expect(tickets.value).toEqual([]);
+    fetched().value = null;
+    await nextTick();
+    expect(tickets.value).toEqual([]);
+  });
+
+  it("sem leitura nenhuma, a projeção segue nula", () => {
+    env.fetchData.value = null;
+    const { projection, tickets } = useWeighing(ref("2026-07-06"));
+    expect(projection.value).toBeNull();
+    expect(tickets.value).toEqual([]);
   });
 });
