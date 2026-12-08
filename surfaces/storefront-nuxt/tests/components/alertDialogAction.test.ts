@@ -68,12 +68,14 @@ describe('UiAlertDialogAction: a caixa fecha depois da ação', () => {
     wrapper.unmount()
   })
 
-  it('a ação que falha também fecha; clique sem promessa fecha na hora', async () => {
-    const failing = await mountWith(() => Promise.reject(new Error('falhou')))
-    yes().click()
-    await flushPromises()
-    expect(open.value).toBe(false)
-    failing.unmount()
+  it('a ação que falha (rejeita ou lança) também fecha; clique sem promessa fecha na hora', async () => {
+    for (const fails of [() => Promise.reject(new Error('falhou')), () => { throw new Error('falhou já') }]) {
+      const failing = await mountWith(fails)
+      yes().click()
+      await flushPromises()
+      expect(open.value).toBe(false)
+      failing.unmount()
+    }
 
     const sync = await mountWith(() => undefined)
     yes().click()
