@@ -419,7 +419,7 @@ def ler_opcoes(argv: list[str]) -> tuple[str | None, dict, list[str]]:
         nome = resto[i]
         if nome == "--corpo-novo":
             valor, i = "1", i + 1
-        elif nome.startswith("--") and i + 1 < len(resto):
+        elif nome.startswith("--") and i + 1 < len(resto) and not resto[i + 1].startswith("--"):  # opção não é valor
             valor, i = resto[i + 1], i + 2
         else:
             erros.append(f"argumento solto ou sem valor: {nome}")
