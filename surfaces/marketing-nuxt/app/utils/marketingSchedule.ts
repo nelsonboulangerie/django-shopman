@@ -292,19 +292,6 @@ export function scheduleSummary(instant: string, timeZone: string): string {
   }
 }
 
-export function expirySummary(expiresAt: string, timeZone: string, nowMs = Date.now()): string {
-  const expiresMs = Date.parse(expiresAt);
-  if (!Number.isFinite(expiresMs)) return "";
-  const remaining = expiresMs - nowMs;
-  if (remaining <= 0) return "Expirou";
-  const minutes = Math.ceil(remaining / 60_000);
-  const relative = minutes < 60
-    ? `${minutes} min`
-    : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
-  const absolute = formatDateClock(expiresMs, { day: "2-digit", month: "2-digit" }, { timeZone });
-  return `Expira em ${relative} · ${absolute} (${timeZone})`;
-}
-
 /**
  * O silêncio do WhatsApp atravessa o prazo do anúncio? Agora é silêncio e as 08:00
  * seguintes já caem depois do vencimento: nem Imediato nem Agendado servem enquanto o

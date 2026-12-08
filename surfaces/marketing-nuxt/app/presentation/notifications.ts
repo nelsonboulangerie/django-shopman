@@ -1,43 +1,10 @@
 import type { MarketingActionProjectionV2 } from "~/types/campaign";
 import type {
   MarketingNotification,
-  NotificationLifecycle,
 } from "~/types/notifications";
 
 export type NotificationActionKind =
   "open_announcement" | "mark_notification_seen" | "acknowledge_notification";
-
-// "Assumido" era *acknowledge* traduzido, e o gestor não assume plantão nenhum:
-// ele diz que viu. A palavra da casa para esse gesto é **Visto**, e ela já vive
-// nos timers da Produção (`FloorTimerCard`), nos alertas da caixa de Avisos (`OperatorInbox`), no botão e no estado.
-//
-// `seen` fica SEM rótulo de propósito. Ele não é um gesto de ninguém: é o app
-// registrando que mostrou o alerta ao abrir o painel. Dar a ele a mesma palavra
-// do gesto do operador seria um carimbo para dois estados; dar outra palavra
-// seria inventar vocabulário para uma informação que não decide nada. Sem chip,
-// "não é mais novo" se lê pela ausência do "Novo".
-const STATE_LABELS: Record<NotificationLifecycle, string> = {
-  unseen: "Novo",
-  seen: "",
-  acknowledged: "Visto",
-  resolved: "Resolvido",
-  expired: "Expirado",
-};
-
-const REASON_LABELS: Record<string, string> = {
-  missing_capability: "Seu acesso não permite abrir este anúncio.",
-  review_window_expired: "O prazo de revisão terminou.",
-  source_version_changed: "O anúncio mudou. Atualize os alertas.",
-  announcement_no_longer_actionable: "Este anúncio já foi decidido.",
-};
-
-export function notificationStateLabel(state: NotificationLifecycle): string {
-  return STATE_LABELS[state] ?? "Estado desconhecido";
-}
-
-export function notificationReasonLabel(reason: string): string {
-  return REASON_LABELS[reason] ?? "Esta ação não está disponível agora.";
-}
 
 /** Resolve somente Actions canônicas que pertencem ao alerta e ao source exatos. */
 export function notificationAction(

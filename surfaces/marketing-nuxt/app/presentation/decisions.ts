@@ -156,14 +156,6 @@ export function failureSubtitle(item: DecisionItem, timeZone: string): string {
   return `${head} · ${delivered} ${verb}${people}`;
 }
 
-/** "2 postagens · 86 pessoas": as duas grandezas lado a lado, nunca somadas. */
-export function reachLine(reach: DecisionReach): string {
-  const parts: string[] = [];
-  if (reach.posts > 0) parts.push(postCount(reach.posts));
-  if (reach.people > 0) parts.push(peopleCount(reach.people));
-  return parts.join(" · ");
-}
-
 export function decisionTitle(item: DecisionItem | ScheduledItem): string {
   const occasion = TRIGGER_TITLES[item.trigger] ?? "";
   if (occasion && item.product_name) return `${occasion}: ${item.product_name}`;
