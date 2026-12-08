@@ -26,19 +26,14 @@ import { operatorUnlocksWithPin } from "../../../production-nuxt/tests/operator/
 // gestos da cliente e do Caixa que moram aqui. Pede a Produção na pilha
 // (OPERATOR_PRODUCTION_URL) e pula sem ela. Abre e finaliza o lote de amanhã da
 // Ciabatta, que o seed só planeja para amanhã e nenhuma outra jornada encomenda: roda uma
-// vez por seed. Um produto com lote hoje e amanhã não serve aqui enquanto o vínculo
-// pedido × lote prender a encomenda de amanhã ao lote de hoje (achado 4.1 do plano, que o
-// WP-F08 conserta).
+// vez por seed. A encomenda de amanhã pertence ao lote de amanhã mesmo quando o produto
+// também tem lote hoje (#3682), e o teste do serviço prova que a pergunta e o aviso do
+// Gestor leem o mesmo lote (#3457).
 const PRODUCT = "Ciabatta";
 const ORDERED = 2;
 const REASON = "Assou demais";
 
 test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async ({ browser, baseURL }, testInfo) => {
-  // Medido em 23/11/2026: no seed, todo produto com lote amanhã também tem lote hoje, e a
-  // régua do vínculo prende a encomenda de amanhã ao lote de hoje. A pergunta do lote
-  // curto não aparece no lote de amanhã, embora o Gestor receba o aviso (#3457). Sai do
-  // fixme com o WP-F08 (uma régua só).
-  test.fixme(true, "espera o WP-F08: a régua do vínculo aponta o lote de hoje (#3457)");
   test.skip(!stack.production, "a J-P4 pede a Produção na pilha (OPERATOR_PRODUCTION_URL)");
 
   const gestorContext = await roleContext(browser, baseURL!);
@@ -78,8 +73,6 @@ test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async (
   const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   await production.goto(`/?date=${tomorrow}`);
   await settled(production);
-  // Medido: a tela da Produção ignora o ?date= (só o Planejamento guarda o dia na URL).
-  // Ao sair do fixme (#3457), escolher "Amanhã" no seletor do dia aqui e na Finalização.
   await production.getByRole("button", { name: `Confirmar ${PRODUCT}`, exact: true }).first().click();
   const startDialog = production.getByRole("dialog");
   const previsto = Number(

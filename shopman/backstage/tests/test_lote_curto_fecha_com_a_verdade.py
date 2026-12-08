@@ -23,9 +23,11 @@ from shopman.craftsman.models import WorkOrder, WorkOrderEvent
 from shopman.orderman.models import OrderEvent
 
 from shopman.backstage.models import OperatorAlert
+from shopman.backstage.projections.production import build_qc_kiosk
 from shopman.backstage.services import production
 from shopman.backstage.tests.test_iniciar_lote_leva_a_reserva import (  # noqa: F401 (fixtures)
     ACTOR,
+    DAY,
     SKU,
     _hoje,
     _iniciar,
@@ -240,3 +242,38 @@ def test_a_conta_desconta_o_que_o_pedido_ja_tem_na_prateleira(ficha, monkeypatch
 
     assert required == Decimal("4")
     assert lines == ((parcial.ref, Decimal("4")),)
+
+
+def test_a_pergunta_e_o_aviso_leem_o_mesmo_lote_quando_ha_lote_hoje_e_amanha(
+    ficha, django_capture_on_commit_callbacks
+):
+    """#3457: a encomenda de amanhã pertence ao lote de amanhã, mesmo com lote hoje.
+
+    Encomenda de 2 para amanhã, com lote de hoje e de amanhã do mesmo produto (como o seed).
+    Fechar o de hoje com 1 não pergunta nem avisa; fechar o de amanhã com 1 pergunta pelo
+    pedido e o Gestor recebe "Promessa em risco" do mesmo pedido.
+    """
+    hoje = _hoje()
+    amanha = hoje + DAY
+    lote_hoje = _planejar(ficha, 10, hoje)
+    lote_amanha = _planejar(ficha, 10, amanha)
+    with django_capture_on_commit_callbacks(execute=True):
+        order = _pedido_da_loja(2, day=amanha)
+        _iniciar(lote_hoje, 10)
+        _iniciar(lote_amanha, 10)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        _fechar(lote_hoje, 1)
+    assert not OperatorAlert.objects.filter(type="order_promise_lost").exists()
+
+    recusa = _recusa_ao_fechar(lote_amanha, 1)
+    assert recusa.orders == ((order.ref, Decimal("2")),)
+    # #3439: o número que a Finalização mostra antes do gesto é o da pergunta.
+    cartao = next(c for c in build_qc_kiosk(selected_date=amanha).orders if c.pk == lote_amanha.pk)
+    assert Decimal(cartao.promised.ordered_qty) == recusa.required
+    with django_capture_on_commit_callbacks(execute=True):
+        _fechar(lote_amanha, 1, aprovado=production.production_shortage_snapshot(recusa))
+
+    alerta = OperatorAlert.objects.get(type="order_promise_lost", order_ref=order.ref)
+    assert lote_amanha.ref in alerta.message
+    assert lote_hoje.ref not in alerta.message

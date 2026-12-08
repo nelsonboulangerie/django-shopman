@@ -79,6 +79,51 @@ def test_kiosk_carries_catalogs_with_semantics(recipe):
 
 
 @pytest.mark.django_db
+def test_kiosk_traz_os_motivos_de_rendimento_do_catalogo_fora_dos_defeitos(recipe):
+    """#3395: os motivos de rendeu menos e rendeu mais vêm do catálogo, três por lista e
+    unidade; não aparecem entre os defeitos da perda e não classificam a partição."""
+    from shopman.shop.models import QualityDefect
+
+    kiosk = build_qc_kiosk(selected_date=date.today())
+
+    lists = {}
+    for reason in kiosk.yield_reasons:
+        lists.setdefault((reason.kind, reason.measure), []).append(reason.label)
+    assert sorted(lists) == [
+        ("overshoot", "count"), ("overshoot", "measured"), ("shortfall", "count"), ("shortfall", "measured"),
+    ]
+    assert all(len(labels) == 3 for labels in lists.values())
+    assert lists[("shortfall", "count")][0] == "Peças maiores que o padrão"
+    assert lists[("overshoot", "measured")][0] == "Evaporou menos no cozimento"
+    assert not {r.ref for r in kiosk.yield_reasons} & {d.ref for d in kiosk.defects}
+
+    QualityDefect.objects.filter(ref="yield_short_bigger_pieces").update(is_active=False)
+    inactive = build_qc_kiosk(selected_date=date.today())
+    assert "Peças maiores que o padrão" not in [r.label for r in inactive.yield_reasons]
+
+
+@pytest.mark.django_db
+def test_motivo_de_rendimento_nao_classifica_a_particao_do_lote(recipe, monkeypatch):
+    monkeypatch.setattr(production, "check_finish_materials", lambda work_order: [])
+    lot = craft.plan(recipe, 10, date=date.today(), position_ref="forno", operator_ref="ana")
+    craft.start(lot, quantity=10, position_ref="forno", operator_ref="ana", expected_rev=0)
+    lot.refresh_from_db()
+
+    with pytest.raises(production.ProductionError, match="Defeito de qualidade desconhecido"):
+        production.apply_finish(
+            work_order_id=lot.pk,
+            quantity="10",
+            actor="production:ana",
+            expected_rev=lot.rev,
+            idempotency_key="qc-yield-reason-not-defect",
+            partition=[
+                {"quantity": "9", "quality_grade_ref": "standard"},
+                {"quantity": "1", "quality_defect_ref": "yield_short_dough_lost", "loss": True},
+            ],
+        )
+
+
+@pytest.mark.django_db
 def test_kiosk_excludes_inactive_quality_options(recipe):
     from shopman.shop.models import QualityDefect, QualityGrade
 
@@ -96,7 +141,8 @@ def test_kiosk_orders_open_first_closed_carry_partition(recipe, monkeypatch):
     monkeypatch.setattr(production, "check_finish_materials", lambda work_order: [])
     today = date.today()
 
-    craft.plan(recipe, 24, date=today, position_ref="forno", operator_ref="ana")
+    open_lot = craft.plan(recipe, 24, date=today, position_ref="forno", operator_ref="ana")
+    craft.start(open_lot, quantity=24, position_ref="forno", operator_ref="ana", expected_rev=0)
     closed = craft.plan(recipe, 40, date=today, position_ref="forno", operator_ref="bia")
     craft.start(closed, quantity=40, position_ref="forno", operator_ref="bia", expected_rev=0)
     closed.refresh_from_db()
@@ -120,9 +166,25 @@ def test_kiosk_orders_open_first_closed_carry_partition(recipe, monkeypatch):
     opened, finished = kiosk.orders
     assert opened.can_close and not opened.closed
     assert opened.planned_qty == "24"
-    assert opened.started_qty == ""  # planejada: nada entrou no forno ainda
+    assert opened.started_qty == "24"
     assert finished.closed and not finished.can_close
     assert (finished.full_price_qty, finished.discounted_qty, finished.loss_qty) == ("32", "5", "3")
+
+
+@pytest.mark.django_db
+def test_kiosk_nao_lista_o_lote_que_ainda_nao_foi_confirmado(recipe):
+    """#3654: a Finalização lista o lote que entrou no forno; o planejado sem Confirmar
+    é da Produção e não aparece, nem no total, nem nas ações de finalizar."""
+    today = date.today()
+    planned = craft.plan(recipe, 24, date=today, position_ref="forno", operator_ref="ana")
+    started = craft.plan(recipe, 10, date=today, position_ref="forno", operator_ref="ana")
+    craft.start(started, quantity=10, position_ref="forno", operator_ref="ana", expected_rev=0)
+
+    kiosk = build_qc_kiosk(selected_date=today)
+
+    assert [card.pk for card in kiosk.orders] == [started.pk]
+    assert kiosk.total_count == 1
+    assert not any(action.ref == f"finish:{planned.pk}" for action in kiosk.actions)
 
 
 @pytest.mark.django_db

@@ -11,7 +11,7 @@ import { capture, cast, device, settled } from "./support/stack";
 
 // WP-F15 (#3364): tempo real honesto. Dois tablets da bancada: a Cozinha confirma o
 // previsto de um lote no tablet A (a grade), e o cartão do lote na Finalização do tablet
-// B passa de "a confirmar" para "em produção desde …" em menos de 3 s, sem recarregar (o canal `backstage-production` refaz o GET canônico).
+// B ganha o cartão "em produção desde …" (antes do Confirmar o lote nem aparece na Finalização) em menos de 3 s, sem recarregar (o canal `backstage-production` refaz o GET canônico).
 // O selo do tablet B diz "Ao vivo" só enquanto o canal está aberto.
 //
 // Com `OPERATOR_DJANGO_STOP` e `OPERATOR_DJANGO_START` (comandos de shell que param e
@@ -60,13 +60,13 @@ test("Tempo real: o lote confirmado num tablet aparece na Finalização do outro
   const product = ((await open.getAttribute("aria-label")) ?? (await open.innerText()))
     .replace(/^Confirmar /, "")
     .trim();
-  // A Finalização lista o lote planejado como "a confirmar".
+  // A Finalização só lista o lote depois do Confirmar: o cartão nasce no tablet B.
   const cardLine = tabletB
     .locator("[data-close-card]")
     .filter({ has: tabletB.getByRole("button", { name: `Finalizar o lote de ${product}` }) })
     .first()
     .locator("[data-close-card-line]");
-  await expect(cardLine).toContainText("a confirmar");
+  await expect(cardLine).toHaveCount(0);
   await open.click();
   const panel = tabletA.getByRole("complementary", { name: "Confirmar o previsto" });
   await expect(panel).toBeVisible();

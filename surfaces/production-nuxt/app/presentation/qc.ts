@@ -3,7 +3,7 @@
 // desconto + perda, três grupos disjuntos por construção. O modelo é
 // SUBTRATIVO, como se conta na boca do forno: a tela nasce com tudo a preço
 // cheio e cada exceção é retirada dali. Sem I/O, sem refs — tudo testável.
-import type { QCGradeProjection } from "~/types/production";
+import type { QCGradeProjection, QCYieldReasonProjection } from "~/types/production";
 
 const LOWER_QUALITY_GRADE_REFS = new Set(["fair", "minimal"]);
 
@@ -347,39 +347,19 @@ export function backspaceQuantityText(current: string): string {
 // A decisão de 05/11 (#2150) pede o motivo; não pede teclado. Mesmo desenho dos
 // motivos da perda: um toque escolhe e segue; "Outro" abre o texto.
 
-// Cada motivo diz a CAUSA, nunca repete a pergunta. A lista segue a unidade do
-// lote: "peça maior que o padrão" não existe num creme pesado em quilo.
-const YIELD_REASONS = {
-  shortfall: {
-    count: [
-      "Peças maiores que o padrão",
-      "Massa perdida antes do forno",
-      "Receita feita com menos massa",
-    ],
-    measured: [
-      "Ficou na bacia e no batedor",
-      "Evaporou mais no cozimento",
-      "Receita feita com menos insumo",
-    ],
-  },
-  overshoot: {
-    count: [
-      "Peças menores que o padrão",
-      "Sobra de massa aproveitada",
-      "Receita feita com mais massa",
-    ],
-    measured: [
-      "Evaporou menos no cozimento",
-      "Sobra aproveitada no preparo",
-      "Receita feita com mais insumo",
-    ],
-  },
-} as const;
-
-/** Os motivos prontos de "rendeu menos" ou "rendeu mais", na unidade do lote. */
+/**
+ * Os motivos prontos de "rendeu menos" ou "rendeu mais", na unidade do lote. A lista é do
+ * catálogo do servidor (editável no Admin, onde se editam os motivos de perda): cada motivo
+ * diz a CAUSA e a unidade a que serve ("peça maior que o padrão" não existe num creme em kg).
+ * O "Outro" é da tela.
+ */
 export function yieldReasons(
   kind: "shortfall" | "overshoot",
   unit: string | null | undefined,
+  catalog: readonly QCYieldReasonProjection[],
 ): readonly string[] {
-  return YIELD_REASONS[kind][isCountUnit(unit) ? "count" : "measured"];
+  const measure = isCountUnit(unit) ? "count" : "measured";
+  return catalog
+    .filter((reason) => reason.kind === kind && (reason.measure === "any" || reason.measure === measure))
+    .map((reason) => reason.label);
 }

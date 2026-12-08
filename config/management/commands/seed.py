@@ -202,6 +202,22 @@ QUALITY_DEFECTS = (
     ("contaminated", "Contaminado", "Matéria estranha: não vende", True, 70),
 )
 
+# Motivos de rendimento da Finalização (#3395), as mesmas linhas da migração 0148.
+QUALITY_YIELD_REASONS = (
+    ("yield_short_bigger_pieces", "Peças maiores que o padrão", "yield_shortfall", "count", 110),
+    ("yield_short_dough_lost", "Massa perdida antes do forno", "yield_shortfall", "count", 120),
+    ("yield_short_less_dough", "Receita feita com menos massa", "yield_shortfall", "count", 130),
+    ("yield_short_left_in_bowl", "Ficou na bacia e no batedor", "yield_shortfall", "measured", 110),
+    ("yield_short_evaporated_more", "Evaporou mais no cozimento", "yield_shortfall", "measured", 120),
+    ("yield_short_less_input", "Receita feita com menos insumo", "yield_shortfall", "measured", 130),
+    ("yield_over_smaller_pieces", "Peças menores que o padrão", "yield_overshoot", "count", 110),
+    ("yield_over_leftover_dough", "Sobra de massa aproveitada", "yield_overshoot", "count", 120),
+    ("yield_over_more_dough", "Receita feita com mais massa", "yield_overshoot", "count", 130),
+    ("yield_over_evaporated_less", "Evaporou menos no cozimento", "yield_overshoot", "measured", 110),
+    ("yield_over_leftover_used", "Sobra aproveitada no preparo", "yield_overshoot", "measured", 120),
+    ("yield_over_more_input", "Receita feita com mais insumo", "yield_overshoot", "measured", 130),
+)
+
 # O plano de produção do dia — calibrado com as médias diárias REAIS dos XMLs
 # de NFC-e (jun/2019 + jun/2021; sex/sáb ×1,25 aplicado na criação das WOs).
 # Ver docs/reports/seed_calibration_2026-07-24.md. Módulo, e não local, porque
@@ -1569,7 +1585,9 @@ class Command(BaseCommand):
         # Recriar o bloco inteiro, dentro do savepoint, evita a janela em que
         # ranks trocados entre dois refs canônicos violariam ``rank UNIQUE``.
         # Não há FK para estes models: os fatos históricos guardam refs opacas.
-        QualityDefect.objects.filter(ref__in=[ref for ref, *_ in QUALITY_DEFECTS]).delete()
+        QualityDefect.objects.filter(
+            ref__in=[ref for ref, *_ in QUALITY_DEFECTS] + [ref for ref, *_ in QUALITY_YIELD_REASONS]
+        ).delete()
         QualityGrade.objects.filter(ref__in=canonical_refs).delete()
         for ref, label, rank, markdown, is_default in QUALITY_GRADES:
             QualityGrade.objects.create(
@@ -1589,7 +1607,9 @@ class Command(BaseCommand):
                 position=position,
                 is_active=True,
             )
-        self.stdout.write("  ✓ Catálogo de QC: 4 graus e 7 motivos canônicos")
+        for ref, label, kind, measure, position in QUALITY_YIELD_REASONS:
+            QualityDefect.objects.create(ref=ref, label=label, kind=kind, measure=measure, position=position)
+        self.stdout.write("  ✓ Catálogo de QC: 4 graus, 7 motivos de perda e 12 de rendimento")
 
     def _seed_shop(self):
         # Feriados de fechamento SEMPRE à frente da data de hoje (próxima ocorrência do
