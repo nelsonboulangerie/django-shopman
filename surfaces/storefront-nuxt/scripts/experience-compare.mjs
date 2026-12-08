@@ -58,15 +58,6 @@ export function exceptionIssue (exception) {
  * revisor separar o achado novo do conhecido. Quem conserta fecha a issue e tira a linha.
  */
 export const KNOWN_FINDINGS = [
-  {
-    issue: 3497,
-    check: 'axe',
-    // O nome acessível do resumo e da Sacola no rodapé, e a lista do resumo sem itens: os
-    // três achados do axe no /finalizar que o OC-32 registrou.
-    step: /finalizar|fora-da-area|trocou-para-retirada/,
-    rule: /^(label-content-name-mismatch|aria-required-children)$/,
-    what: '/finalizar: nome acessível do resumo e da Sacola, e lista sem itens'
-  },
   // Abertas pelo OC-23 na rodada de 25/11/2026, iguais em A e B (dívida da loja, uma por
   // defeito, com label ficou-de-fora).
   { issue: 3579, check: 'x11', step: /home|rodape/, rule: /^some com fonte 200/, what: 'home: o aviso do pedido em andamento espreme o estado' },
@@ -76,8 +67,7 @@ export const KNOWN_FINDINGS = [
   { issue: 3610, check: 'axe', step: /sacola/, rule: /^label-content-name-mismatch$/, what: '/sacola: nome acessível sem o texto visível' },
   { issue: 3580, check: 'axe', step: /produto/, rule: /^(scrollable-region-focusable|target-size)$/, what: 'galeria do produto: teclado e alvo' },
   { issue: 3611, check: 'axe', step: /home|rodape/, rule: /^color-contrast$/, what: 'home: pílula "Acompanhar" sem AA' },
-  { issue: 3612, check: 'axe', step: /conta/, rule: /^color-contrast$/, what: '/conta: casas vazias do cartão fidelidade sem AA' },
-  { issue: 3613, check: 'axe', step: /finalizar|fora-da-area|trocou-para-retirada/, rule: /^color-contrast$/, what: '/finalizar: "Continuar" desbotado durante "Atualizando total…"' }
+  { issue: 3612, check: 'axe', step: /conta/, rule: /^color-contrast$/, what: '/conta: casas vazias do cartão fidelidade sem AA' }
 ]
 
 /** A issue que já descreve este achado, ou null. */

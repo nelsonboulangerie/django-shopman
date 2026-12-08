@@ -65,9 +65,12 @@
    *  altura própria: controle de tamanho fixo (pontos do carrossel `h-2 w-2 p-0`, ícones
    *  `size-*`, pílula `h-9`) fica exatamente como era, porque o piso de altura transformava
    *  o ponto de 8 px numa barra de 36 px. O botão-link `h-auto` quebra a linha sem ganhar
-   *  piso (`floor`). Quem decide é o componente (`grows`/`floors` abaixo), não a página. */
+   *  piso (`floor`). Quem decide é o componente (`grows`/`floors` abaixo), não a página.
+   *
+   *  O DESBOTADO NÃO ANIMA (#3613): com `transition-all`, o botão religado ficava 150 ms desbotado
+   *  sem se declarar `disabled` (axe 2,43:1). A opacidade troca no mesmo quadro que o `disabled`. */
   export const buttonStyles = tv({
-    base: "group focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-[3px] active:translate-y-px data-[acknowledged=true]:ring-2 data-[acknowledged=true]:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    base: "group focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate] outline-none focus-visible:ring-[3px] active:translate-y-px data-[acknowledged=true]:ring-2 data-[acknowledged=true]:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs",

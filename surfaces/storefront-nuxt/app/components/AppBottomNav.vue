@@ -54,7 +54,9 @@ function active (to: string) {
           class="size-5"
           :class="[active(item.to) ? 'fill-current' : '', item.showsCartBadge ? ['transition-transform', cartPulse ? 'scale-110' : ''] : '']"
         />
-        <span class="truncate">{{ item.label }}</span>
+        <!-- O espaço é de propósito (#3497): o texto à vista vira "Sacola 1", contido no nome
+             "Sacola, 1 item" (WCAG 2.5.3); colado, "Sacola1" não estava. -->
+        <span class="truncate">{{ item.label }}</span>{{ ' ' }}
         <UiBadge
           v-if="item.showsCartBadge && !cart.is_empty"
           aria-hidden="true"
