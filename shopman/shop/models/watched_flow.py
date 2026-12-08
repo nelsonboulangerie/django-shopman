@@ -9,6 +9,7 @@ provedor que se calou depois de um cache perdido seria esquecido para sempre.
 from __future__ import annotations
 
 from django.db import models
+from shopman.utils.formatting import format_local
 
 
 class WatchedFlow(models.Model):
@@ -22,4 +23,4 @@ class WatchedFlow(models.Model):
         ordering = ("ref",)
 
     def __str__(self) -> str:
-        return f"{self.ref}: {self.last_seen_at:%d/%m/%Y %H:%M}"
+        return f"{self.ref}: {format_local(self.last_seen_at, '%d/%m/%Y às {clock}')}"

@@ -174,7 +174,7 @@ def check_webhooks(now=None) -> int:
 
 def _check_webhook(provider: str, *, now, config: dict, rows, seen) -> int:
     from shopman.shop.adapters import alert as alert_adapter
-    from shopman.shop.services import business_calendar
+    from shopman.shop.services import business_calendar, observability
 
     flow = f"{_WEBHOOK}{provider}"
     marker = _silence_marker(provider)
@@ -223,7 +223,12 @@ def _check_webhook(provider: str, *, now, config: dict, rows, seen) -> int:
         "continua cadastrado e apontando para nós. Se esta entrada deixou de ser usada, desligue o "
         f'vigia dela com {{"{provider}": 0}} em flow_watch.webhook_open_hours_by_provider (Shop.defaults).'
     )
-    alert = _create_alert(flow, type=WEBHOOK_ALERT, dedupe_key=f"{provider}{_SILENCE}", message=text)
+    alert = _create_alert(
+        flow,
+        lambda: observability.create_operator_alert(
+            type=WEBHOOK_ALERT, severity="critical", dedupe_key=f"{provider}{_SILENCE}", message=text
+        ),
+    )
     if alert is None:
         return 0
     _event("flow.stopped", level=logging.WARNING, flow=flow, since=seen.isoformat(), threshold_hours=hours)
@@ -239,6 +244,7 @@ def check_maintenance_worker(now=None) -> int:
     from shopman.orderman import worker_heartbeat
 
     from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services import observability
 
     now = now or timezone.now()
     minutes = _worker_minutes(_config())
@@ -280,7 +286,12 @@ def check_maintenance_worker(now=None) -> int:
         "viram aviso param, inclusive a do processo de tarefas de fundo. Confira o log e os reinícios do "
         f"processo {WORKER}."
     )
-    alert = _create_alert(WORKER_FLOW, type=WORKER_ALERT, dedupe_key=WORKER_DEDUPE, message=text)
+    alert = _create_alert(
+        WORKER_FLOW,
+        lambda: observability.create_operator_alert(
+            type=WORKER_ALERT, severity="critical", dedupe_key=WORKER_DEDUPE, message=text
+        ),
+    )
     if alert is None:
         return 0
     _event(
@@ -305,17 +316,16 @@ def ensure_maintenance_watch() -> bool:
 # ── Aviso e fato ─────────────────────────────────────────────────────────
 
 
-def _create_alert(flow: str, *, type: str, dedupe_key: str, message: str):
-    """Cria o aviso crítico com a vez tomada; sem a vez (outra conferência cria), ``None``."""
-    from shopman.shop.services import observability
+def _create_alert(flow: str, create):
+    """Roda ``create`` (que grava o aviso crítico) com a vez tomada; sem a vez, ``None``.
 
+    O tipo do aviso fica literal em quem chama, onde a varredura dos tipos o lê.
+    """
     turn = f"flow_watch:alerting:{flow}"
     if not cache.add(turn, 1, timeout=60):
         return None
     try:
-        return observability.create_operator_alert(
-            type=type, severity="critical", dedupe_key=dedupe_key, message=message
-        )
+        return create()
     finally:
         cache.delete(turn)
 
