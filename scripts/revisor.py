@@ -21,6 +21,7 @@ que não se determina), 3 resposta inválida duas vezes ou todos da cadeia fora 
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import datetime as dt
 import getpass
@@ -729,18 +730,27 @@ def sem_comentarios(texto: str) -> str:
 
 
 def cita_o_repositorio(teste: str, copia: Path, raizes: list[Path]) -> bool:
-    """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH. Em shell, o
-    comentário não conta (`false # scripts/x.py` não exercita nada); no pytest o comentário do cabeçalho conta."""
-    if "def test_" not in teste:
-        try:
-            teste = sem_comentarios(teste)
-        except ValueError:
-            return False
-    for token in re.findall(r"[\w.\-/]+", teste):
+    """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH. Comentário não
+    conta: no shell sai pelo `shlex` (`false # scripts/x.py` não exercita nada); no pytest vale só o que o AST lê como
+    código, o import absoluto e o literal de texto dentro de uma chamada, nunca comentário, docstring ou literal solto
+    (#4108). Texto que não se lê não cita."""
+    try:
+        if "def test_" in teste:
+            arvore = ast.parse(teste)
+            textos = [n.value for c in ast.walk(arvore) if isinstance(c, ast.Call)
+                      for n in ast.walk(c) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+            modulos = [a.name.split(".")[0] for n in ast.walk(arvore) if isinstance(n, ast.Import) for a in n.names]
+            modulos += [n.module.split(".")[0] for n in ast.walk(arvore)
+                        if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module]
+        else:
+            textos = [sem_comentarios(teste)]
+            modulos = re.findall(r"^\s*(?:from|import)\s+([\w]+)", textos[0], re.MULTILINE)
+    except (SyntaxError, ValueError):
+        return False
+    for token in (t for texto in textos for t in re.findall(r"[\w.\-/]+", texto)):
         alvo = (copia / token).resolve()
         if "/" in token and not token.startswith("/") and alvo.is_relative_to(copia.resolve()) and alvo.exists():
             return True
-    modulos = re.findall(r"^\s*(?:from|import)\s+([\w]+)", teste, re.MULTILINE)
     return any((r / m).is_dir() or (r / f"{m}.py").is_file() for m in modulos for r in raizes)
 
 
