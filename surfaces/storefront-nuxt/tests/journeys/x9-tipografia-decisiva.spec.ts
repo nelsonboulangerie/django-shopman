@@ -158,6 +158,8 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     await settled(page)
     await expectRowTogglesSwitch(page, 'coleção', '[data-collection-available-only]')
 
+    await page.goto('/menu')
+    await settled(page)
     await page.getByRole('link', { name: PRODUCT }).first().click()
     await expect(page).toHaveURL(/\/produto\//)
     await settled(page)
