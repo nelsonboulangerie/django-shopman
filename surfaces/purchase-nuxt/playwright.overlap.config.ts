@@ -1,5 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Trava de sobreposição do Compras (`tests/overlap`): o mesmo backend hermético e o mesmo
 // build de produção da matriz visual (`playwright.visual.config.ts`), mas sem o reporter
 // de evidência nem o globalSetup do kit. O globalSetup só confere o Chromium pinado para
@@ -11,6 +15,7 @@ const backendPort = Number(process.env.PURCHASE_OVERLAP_BACKEND_PORT || 21808);
 
 export default defineConfig({
   testDir: "./tests/overlap",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   outputDir: "./test-results/overlap",
   fullyParallel: false,

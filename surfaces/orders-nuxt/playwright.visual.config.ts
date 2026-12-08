@@ -2,6 +2,10 @@ import { execFileSync } from "node:child_process";
 
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Matriz visual do Gestor. Backend hermético (fixtures do seed, sem Django) e o
 // app em modo client-only (sem SSR), como POS e Marketing: a carga direta com SSR é a
 // régua do `test:ssr` (`playwright.ssr.config.ts`), não desta. O runner do ledger
@@ -38,6 +42,7 @@ export default defineOperatorVisualConfig({
   app: "orders",
   matrix: false,
   testDir: "./tests/visual",
+  testIgnore: pendente,
   outputDir: "./test-results/visual",
   snapshotPathTemplate: "{testDir}/baselines/{arg}{ext}",
   webServer: [

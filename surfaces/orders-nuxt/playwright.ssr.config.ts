@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Carga direta com SSR no build de PRODUÇÃO (`.output`, o que vai ao ar), contra o
 // backend hermético da matriz visual. A matriz visual roda em modo client-only e
 // nunca viu a hidratação; foi assim que a Fila presa no esqueleto e a toolbar sumida
@@ -10,6 +14,7 @@ const backendPort = Number(process.env.ORDERS_SSR_MOCK_PORT || 24895);
 
 export default defineConfig({
   testDir: "./tests/ssr",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   timeout: 60_000,
   expect: { timeout: 15_000 },

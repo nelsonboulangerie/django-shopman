@@ -1,6 +1,10 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Suíte de operador de verdade (WP-G00): o Gestor COMPILADO contra o Django de uma pilha
 // já de pé, com login, PIN e pedido nascido pela loja. Como subir a pilha:
 // tests/operator/README.md. Sem a pilha declarada, a suíte recusa rodar: um teste que
@@ -27,6 +31,7 @@ const port = Number(process.env.OPERATOR_GESTOR_PORT || 3184);
 
 export default defineConfig({
   testDir: "./tests/operator",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   // Uma jornada inteira (loja, Gestor e Cozinha) numa pilha local. A máquina de quem
   // roda costuma estar carregada; o tempo aqui é de jornada, não de clique.

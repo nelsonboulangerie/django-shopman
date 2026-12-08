@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // E2E do POS (backend-independente). Sobe um mock backend leve + o app (build de
 // produção servido em baseURL '/') para exercitar comportamentos que NÃO dependem de
 // dados de negócio: gate de login (sessão de operador ausente → terminal 401) e banner
@@ -16,6 +20,7 @@ const serverEntry = `${nitroOutputDir}/server/index.mjs`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   // Pasta própria: o Playwright LIMPA o outputDir ao começar, e a geometria roda ao
   // mesmo tempo que esta suíte (concurrentPhases em surfaces/contracts.json, DEV-2026-098)

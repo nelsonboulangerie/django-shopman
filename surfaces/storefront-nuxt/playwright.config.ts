@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ['**/pendente_*']
+
 // E2E do storefront. Sobe um mock backend leve (respostas vazias rápidas) e o
 // `nuxt preview` apontado a ele, para exercitar comportamentos do app que NÃO
 // dependem de dados de negócio: shell degradado, guard de conta, banner offline,
@@ -13,7 +17,7 @@ export default defineConfig({
   // jornadas da comparação A/B (journeys/, OC-23) precisam da pilha de pé
   // (playwright.experience.config.ts). Sem este recorte, o gate local com backend
   // vazio coleta os três mundos.
-  testIgnore: ['alpha/**', 'journeys/**'],
+  testIgnore: ['alpha/**', 'journeys/**', ...pendente],
   timeout: 30_000,
   expect: { timeout: 8_000 },
   fullyParallel: false,

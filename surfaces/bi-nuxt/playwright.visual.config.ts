@@ -1,5 +1,9 @@
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Matriz visual do B.I. Backend hermético (leituras GRAVADAS do Django com o seed,
 // sem Django vivo) e o app com SSR, como roda no ar: o B.I. não tem modo client-only.
 // Portas próprias para não colidir com as outras matrizes (o Gestor usa portas livres).
@@ -12,6 +16,7 @@ export default defineOperatorVisualConfig({
   app: "bi",
   matrix: false,
   testDir: "./tests/visual",
+  testIgnore: pendente,
   outputDir: "./test-results/visual",
   snapshotPathTemplate: "{testDir}/baselines/{arg}{ext}",
   webServer: [

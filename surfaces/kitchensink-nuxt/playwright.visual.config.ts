@@ -1,11 +1,16 @@
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // A porta aceita variável para quem roda em paralelo numa faixa própria.
 const port = Number(process.env.KITCHENSINK_VISUAL_PORT || 23114);
 
 export default defineOperatorVisualConfig({
   app: "kitchensink",
   testDir: "./tests/visual",
+  testIgnore: pendente,
   webServer: {
     command:
       `KITCHENSINK_VISUAL_MATRIX=1 SHOPMAN_ENVIRONMENT=test ` +

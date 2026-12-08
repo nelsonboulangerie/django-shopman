@@ -2,6 +2,10 @@ import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ['**/pendente_*']
+
 // Comparação A/B supervisionada (OC-23, plano da Etapa II omnicanal §9.6): as jornadas
 // essenciais do §5.1, escritas uma vez em tests/e2e/journeys/, rodadas contra uma pilha
 // de pé (a mesma das jornadas da cliente, scripts/run_storefront_journeys.sh) para UMA
@@ -39,6 +43,7 @@ export const storageState = resolve(out, 'sessao.json')
 // a 320 e 390 px e no computador, pelo próprio passo (support/audit.ts).
 export default defineConfig({
   testDir: './tests/e2e/journeys',
+  testIgnore: pendente,
   // Uma rodada inteira numa pilha local carregada: o tempo aqui é de jornada.
   timeout: 600_000,
   expect: { timeout: 20_000 },
