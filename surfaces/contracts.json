@@ -18,7 +18,7 @@
       "dir": "storefront-nuxt",
       "kind": "customer",
       "commands": { "unit": "test:unit", "component": "test:component", "lint": "lint", "typecheck": "typecheck", "build": "build" },
-      "capabilities": { "pwa": true, "pwaBrowser": "test:pwa" }
+      "capabilities": { "pwa": true, "pwaBrowser": "test:pwa", "browser": "test:medida" }
     },
     "hub": {
       "dir": "hub-nuxt",
