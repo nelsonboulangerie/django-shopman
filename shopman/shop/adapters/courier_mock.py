@@ -49,9 +49,22 @@ def set_progress(courier_ref: str, progress: dict) -> None:
     _rides.setdefault(courier_ref, {}).setdefault("progress", {}).update(progress)
 
 
-def fail_reads(courier_ref: str, message: str = "[67] O usuário informado não pode realizar essa operação.") -> None:
-    """Simula a central recusando a leitura da corrida (o que o alpha viu em 13/10)."""
-    _rides.setdefault(courier_ref, {})["read_error"] = message
+def fail_reads(courier_ref: str, message: str = "[67] O usuário informado não pode realizar essa operação.",
+               grouped_into: str = "") -> None:
+    """Simula a central recusando a leitura da corrida (o que o alpha viu em 13/10).
+
+    ``grouped_into``: a recusa 97 da corrida juntada a outra, com a agrupadora (08/12).
+    """
+    ride = _rides.setdefault(courier_ref, {})
+    ride["read_error"] = message
+    ride["grouped_into"] = grouped_into
+
+
+def clear_read_failure(courier_ref: str) -> None:
+    """A leitura da corrida volta a responder."""
+    ride = _rides.setdefault(courier_ref, {})
+    ride.pop("read_error", None)
+    ride.pop("grouped_into", None)
 
 
 def set_tracking_links(courier_ref: str, links) -> None:
@@ -114,7 +127,8 @@ def read_ride(courier_ref: str) -> dict:
     if ride is None:
         raise CourierError("Solicitação não encontrada.", transient=False)
     if ride.get("read_error"):
-        raise CourierError(f"Machine recusou (400): {ride['read_error']}", transient=False)
+        raise CourierError(f"Machine recusou (400): {ride['read_error']}", transient=False,
+                           grouped_into=ride.get("grouped_into") or "")
     status = ride.get("status") or "D"
     driver = None
     if status in ("A", "S", "E", "F"):

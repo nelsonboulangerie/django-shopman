@@ -1510,13 +1510,15 @@ def _archive_current_ride(block: dict) -> None:
             **({"estimate": dict(block["estimate"])} if block.get("status") == "F" and block.get("estimate") else {}),
             **({"ride_orders": list(block["ride_orders"])} if block.get("ride_orders") else {}),
             **({"reopens": list(block["reopens"])} if block.get("reopens") else {}),
+            **({"grouped_into": block["grouped_into"]} if block.get("grouped_into") else {}),
+            **({"grouped_orders": list(block["grouped_orders"])} if block.get("grouped_orders") else {}),
         }
     )
     block["attempts"] = attempts
     for key in ("ride_ref", "status", "status_at", "dispatched_at", "finished_at", "driver",
                 "tracking_url", "confirmation_code", "tracking_match", "final_value_q", "progress", "sync",
                 "door_charge_note",
-                "ride_orders", "reopens", "last_provider_at"):
+                "ride_orders", "reopens", "last_provider_at", "grouped_into", "grouped_orders"):
         block.pop(key, None)
 
 
@@ -1726,14 +1728,19 @@ def orders_with_archived_ride(ride_id: str) -> list:
         return []
     candidates = Order.objects.filter(status__in=RIDE_ORDER_STATUSES, data__courier__has_key="attempts").order_by("pk")
     return [order for order in candidates
-            if any(isinstance(attempt, dict) and str(attempt.get("ride_ref") or "") == ride_id
-                   for attempt in get_block(order).get("attempts") or [])]
+            if any(_attempt_rides(attempt, ride_id) for attempt in get_block(order).get("attempts") or [])]
+
+
+def _attempt_rides(attempt, ride_id: str) -> bool:
+    """A tentativa arquivada andava nesta corrida: a dela ou a agrupadora que a levava."""
+    return isinstance(attempt, dict) and ride_id in (str(attempt.get("ride_ref") or ""),
+                                                     str(attempt.get("grouped_into") or ""))
 
 
 def archived_ride_ended_at(order, ride_id: str):
     """Quando a corrida arquivada terminou (a hora da letra final; sem ela, a do arquivamento)."""
     for attempt in reversed(get_block(order).get("attempts") or []):
-        if isinstance(attempt, dict) and str(attempt.get("ride_ref") or "") == str(ride_id):
+        if _attempt_rides(attempt, str(ride_id)):
             status_at = attempt.get("status_at") if isinstance(attempt.get("status_at"), dict) else {}
             return provider_instant(status_at.get(str(attempt.get("status") or ""))) or provider_instant(attempt.get("ended_at"))
     return None
@@ -1752,10 +1759,10 @@ def restore_archived_ride(order, ride_id: str, *, source: str) -> str:
         Order.objects.select_for_update().get(pk=order.pk)
         order.refresh_from_db()
         block = dict(get_block(order))
-        if block.get("ride_ref") == ride_id:
+        if ride_id in (block.get("ride_ref"), block.get("grouped_into")):
             return "live"
         attempts = [dict(attempt) for attempt in block.get("attempts") or [] if isinstance(attempt, dict)]
-        index = next((i for i in range(len(attempts) - 1, -1, -1) if str(attempts[i].get("ride_ref") or "") == ride_id), None)
+        index = next((i for i in range(len(attempts) - 1, -1, -1) if _attempt_rides(attempts[i], ride_id)), None)
         if index is None:
             return ""
         if block.get("ride_ref") or order.status not in RIDE_ORDER_STATUSES:
@@ -1765,7 +1772,8 @@ def restore_archived_ride(order, ride_id: str, *, source: str) -> str:
             now_iso = timezone.now().isoformat()
             status_at = {letter: moment for letter, moment in (attempt.get("status_at") or {}).items()
                          if letter not in TERMINAL_STATUSES and letter not in ("A", "S")}
-            block.update(provider="machine", ride_ref=ride_id, status="D", status_at=status_at or {"D": now_iso},
+            own_ride = str(attempt.get("ride_ref") or "") or ride_id
+            block.update(provider="machine", ride_ref=own_ride, status="D", status_at=status_at or {"D": now_iso},
                          requested_at=str(attempt.get("requested_at") or now_iso), last_event_at=now_iso, last_source=source)
             if service_ref := delivery_services.new_ride_service_ref():
                 block["service"] = service_ref
@@ -1773,12 +1781,15 @@ def restore_archived_ride(order, ride_id: str, *, source: str) -> str:
                 block["ride_orders"] = list(attempt["ride_orders"])
             if attempt.get("reopens"):
                 block["reopens"] = list(attempt["reopens"])
+            for key in ("grouped_into", "grouped_orders"):
+                if attempt.get(key):
+                    block[key] = attempt[key]
             if attempts:
                 block["attempts"] = attempts
             else:
                 block.pop("attempts", None)
             block.pop("error", None)
-            order.emit_event(event_type="courier_ride_restored", actor=source, payload={"ride_ref": ride_id})
+            order.emit_event(event_type="courier_ride_restored", actor=source, payload={"ride_ref": own_ride})
             _save_block(order, block, emit={"kind": "restored", "status": "D"})
             outcome = "restored"
     _alert_ride_restored(order, ride_id, outcome)
@@ -2057,6 +2068,15 @@ _TRACKING_LINKS_SHARED_SECONDS = 60
 _TRACKING_RETRY_SECONDS = 300
 
 
+#: Na corrida que a TaOn juntou a outra, só a parada nomeada prova o link.
+_GROUPED_TRACKING_MATCHES = ("id", "stop")
+
+
+def is_grouped(block) -> bool:
+    """A TaOn juntou esta corrida a outra (``grouped_into``) ou outra nesta (``grouped_orders``)."""
+    return isinstance(block, dict) and bool(block.get("grouped_into") or block.get("grouped_orders"))
+
+
 def _link_names(entry: dict, order_ref: str) -> bool:
     return any(str(entry.get(key) or "").strip() == order_ref for key in _LINK_ORDER_KEYS)
 
@@ -2132,6 +2152,8 @@ def proven_tracking(block) -> dict:
     refs = block.get("ride_orders")
     if match == "single" and isinstance(refs, list) and len(refs) > 1:
         return empty
+    if is_grouped(block) and match not in _GROUPED_TRACKING_MATCHES:
+        return empty
     return {"url": str(block.get("tracking_url") or ""), "code": str(block.get("confirmation_code") or "")}
 
 
@@ -2162,6 +2184,10 @@ def _tracking_for(order_ref: str, block: dict, ride_id: str) -> dict:
         return {}
     refs = block.get("ride_orders") if isinstance(block.get("ride_orders"), list) else None
     found = link_for_order(order_ref, refs, links, stop_id=str(block.get("stop_id") or ""))
+    if found and is_grouped(block) and found.get("tracking_match") not in _GROUPED_TRACKING_MATCHES:
+        # A TaOn juntou outra parada na corrida: um pedido só ou a posição na lista não
+        # provam mais de quem é o link (a ordem dos links nunca foi medida, #2427).
+        found = {}
     if not found and cache.add(f"courier:tracking_unmatched:{ride_id}:{order_ref}", 1, MAX_POLL_HOURS * 3600):
         # Uma vez por pedido da corrida, sem link e sem dado pessoal: só o tamanho do que não casou.
         logger.warning("courier.tracking_unmatched ride_ref=%s order=%s stops=%s links=%s",
@@ -2423,6 +2449,83 @@ def _tracking_retry(order_ref: str, block: dict, ride_id: str, status: str) -> d
             f"courier:tracking_retry:{ride_id}", 1, _TRACKING_RETRY_SECONDS):
         return {}
     return _tracking_for(order_ref, block, ride_id)
+
+
+# ── Corrida juntada pela TaOn (#2497) ───────────────────────────────
+
+_GROUPED_EVENT = "courier_ride_grouped"
+_UNGROUPED_EVENT = "courier_ride_ungrouped"
+
+
+def record_grouped(order, grouper_ref: str) -> bool:
+    """A TaOn juntou a corrida deste pedido a outra (recusa 97 com a agrupadora).
+
+    O ``ride_ref`` não muda (a custódia e o histórico são dele); ``grouped_into``
+    diz qual corrida ler. Na agrupadora, ``grouped_orders`` conta quem entrou nela,
+    para o link de "um pedido só" deixar de valer. Devolve True quando gravou.
+    """
+    grouper_ref = str(grouper_ref or "").strip()
+    with transaction.atomic():
+        Order.objects.select_for_update().get(pk=order.pk)
+        order.refresh_from_db()
+        block = dict(get_block(order))
+        ride_id, previous = block.get("ride_ref"), str(block.get("grouped_into") or "")
+        if not ride_id or block.get("status") in TERMINAL_STATUSES or not grouper_ref or grouper_ref == ride_id:
+            return False
+        changed = previous != grouper_ref
+        if changed:
+            block["grouped_into"] = grouper_ref
+            order.emit_event(event_type=_GROUPED_EVENT, actor="courier:sync",
+                             payload={"ride_ref": ride_id, "grouped_into": grouper_ref})
+            _save_block(order, block, emit={"kind": "grouped", "status": block.get("status", "")})
+    if changed:
+        logger.info("courier.grouped order=%s ride_ref=%s into=%s", order.ref, ride_id, grouper_ref)
+    if changed and previous:
+        _set_grouped_member(previous, order.ref, member=False)
+    # A cada batida: a agrupadora que só agora ganhou o ``ride_ref`` na casa passa a saber.
+    _set_grouped_member(grouper_ref, order.ref, member=True)
+    return changed
+
+
+def record_ungrouped(order) -> bool:
+    """A TaOn desfez o agrupamento: a corrida do pedido volta a responder por si."""
+    with transaction.atomic():
+        Order.objects.select_for_update().get(pk=order.pk)
+        order.refresh_from_db()
+        block = dict(get_block(order))
+        grouper_ref = str(block.pop("grouped_into", "") or "")
+        if not grouper_ref:
+            return False
+        ride_id = block.get("ride_ref")
+        order.emit_event(event_type=_UNGROUPED_EVENT, actor="courier:sync",
+                         payload={"ride_ref": ride_id, "grouped_into": grouper_ref})
+        _save_block(order, block, emit={"kind": "ungrouped", "status": block.get("status", "")})
+    logger.info("courier.ungrouped order=%s ride_ref=%s from=%s", order.ref, ride_id, grouper_ref)
+    _set_grouped_member(grouper_ref, order.ref, member=False)
+    return True
+
+
+def _set_grouped_member(grouper_ref: str, member_ref: str, *, member: bool) -> None:
+    """Põe (ou tira) o pedido juntado no ``grouped_orders`` dos pedidos da agrupadora."""
+    for host in Order.objects.filter(data__courier__ride_ref=grouper_ref).order_by("pk"):
+        if (member_ref in (get_block(host).get("grouped_orders") or [])) == member:
+            continue
+        with transaction.atomic():
+            Order.objects.select_for_update().get(pk=host.pk)
+            host.refresh_from_db()
+            block = dict(get_block(host))
+            if block.get("ride_ref") != grouper_ref:
+                continue
+            members = [str(ref) for ref in block.get("grouped_orders") or []]
+            wanted = [*members, member_ref] if member and member_ref not in members else [
+                ref for ref in members if ref != member_ref or member]
+            if wanted == members:
+                continue
+            if wanted:
+                block["grouped_orders"] = wanted
+            else:
+                block.pop("grouped_orders", None)
+            _save_block(host, block, emit={"kind": "grouped", "status": block.get("status", "")})
 
 
 def record_sync_failure(order, exc: Exception, *, ride_id: str) -> None:
@@ -2740,9 +2843,13 @@ def record_arrival(order, *, at: str | None = None, source: str = "webhook") -> 
     ride_id = block.get("ride_ref")
     if not ride_id or block.get("status") in TERMINAL_STATUSES:
         return
+    if block.get("grouped_into") and block.get("status") in ("", "U", None):
+        # Juntado pela TaOn e ainda sem a letra da agrupadora: a fase vem na batida seguinte.
+        return
     key = "arrived_dropoff_at" if block.get("status") == "E" else "arrived_pickup_at"
-    if key == "arrived_dropoff_at" and len(ride_orders(order)) > 1:
-        # Corrida com várias paradas: o aviso não diz em qual cliente ele chegou.
+    if key == "arrived_dropoff_at" and (len(ride_orders(order)) > 1 or is_grouped(block)):
+        # Corrida com várias paradas (nossas ou juntadas pela TaOn): o aviso não diz
+        # em qual cliente ele chegou.
         return
     with transaction.atomic():
         Order.objects.select_for_update().get(pk=order.pk)

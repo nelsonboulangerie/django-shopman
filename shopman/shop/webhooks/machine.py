@@ -161,19 +161,17 @@ class MachineWebhookView(APIView):
             ride_ref, ride_status, event_id or "-", _first(event, ("stop_id",)) or "-",
             "yes" if will_reopen else "no", _first(event, ("company_id",)) or "-", _body_digest(body),
         )
-        from shopman.orderman.models import Order
-
         if ride_status not in _RIDE_STATUSES:
             # Chegada ao local, parada finalizada etc.: não é a letra da corrida.
             # A chegada (AP) entra no progresso (na loja antes da coleta, no
             # cliente depois) e pede uma leitura completa já.
-            orders = list(Order.objects.filter(data__courier__ride_ref=str(ride_ref)).order_by("pk"))
+            orders = _ride_orders(ride_ref)
             from shopman.shop.services import courier
 
             if orders and ride_status == "AP":
                 for order in orders:
                     courier.record_arrival(order, at=at)
-                courier.schedule_sync(orders[0], delay_seconds=0)
+                _schedule_syncs(orders, ride_ref)
             elif orders and ride_status in courier.PICKUP_EVENTS:
                 # Nas redondezas (AN) ou esperando na loja além do combinado (AW):
                 # o relógio da espera no balcão conta daqui (TAON-12).
@@ -184,14 +182,14 @@ class MachineWebhookView(APIView):
                 # dono por um instante. Nunca é falha nem "chame de novo".
                 for order in orders:
                     courier.record_reopen(order, at=at, source="webhook", reason=courier.REOPEN_TRANSFER)
-                courier.schedule_sync(orders[0], delay_seconds=0)
+                _schedule_syncs(orders, ride_ref)
             return Response({"status": "ok", "kind": "event", "code": ride_status}, status=http.HTTP_200_OK)
 
         from shopman.shop.adapters.courier_machine import TERMINAL_STATUSES
         from shopman.shop.services import courier
 
         # Corrida com várias paradas: o mesmo id em cada pedido dela.
-        orders = list(Order.objects.filter(data__courier__ride_ref=str(ride_ref)).order_by("pk"))
+        orders = _ride_orders(ride_ref)
         # Corrida que consta como encerrada (N/C) e dá sinal de vida: a TaOn
         # retomou a mesma corrida (uma desistência que virou "cancelada" aqui).
         archived = [] if orders or ride_status in TERMINAL_STATUSES else courier.orders_with_archived_ride(str(ride_ref))
@@ -245,7 +243,7 @@ class MachineWebhookView(APIView):
             if orders:
                 # O aviso traz só a letra; a leitura completa (entregador, previsão
                 # de chegada, coleta, viagem) vem da batida, agora, não daqui a 1 min.
-                courier.schedule_sync(orders[0], delay_seconds=0)
+                _schedule_syncs(orders, ride_ref)
             webhook_idempotency.mark_done(
                 claim,
                 response_body={"status": "processed", "ride_ref": str(ride_ref), "ride_status": ride_status, "kind": kind},
@@ -428,6 +426,27 @@ def _store_batch_item(item: dict) -> bool:
         ride_ref, coordinates.get("latitude"), coordinates.get("longitude"),
         source=courier_position.SOURCE_WEBHOOK, at=item.get("timestamp"),
     )
+
+
+def _ride_orders(ride_ref) -> list:
+    """Os pedidos que andam nesta corrida: os dela e os que a TaOn juntou nela (#2497)."""
+    from django.db.models import Q
+    from shopman.orderman.models import Order
+
+    ride = str(ride_ref)
+    return list(Order.objects.filter(Q(data__courier__ride_ref=ride) | Q(data__courier__grouped_into=ride))
+                .distinct().order_by("pk"))
+
+
+def _schedule_syncs(orders: list, ride_ref) -> None:
+    """A batida agora: a da corrida e a de cada pedido juntado nela (cada um tem a sua)."""
+    from shopman.shop.services import courier
+
+    ride = str(ride_ref)
+    own = [order for order in orders if courier.get_block(order).get("ride_ref") == ride]
+    joined = [order for order in orders if courier.get_block(order).get("grouped_into") == ride]
+    for order in [*own[:1], *joined]:
+        courier.schedule_sync(order, delay_seconds=0)
 
 
 def _first(event: dict, keys: tuple[str, ...]) -> str:
