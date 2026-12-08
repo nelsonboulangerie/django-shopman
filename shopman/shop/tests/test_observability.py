@@ -210,6 +210,19 @@ def test_webhook_rejection_bell_reaches_managers_and_closes_with_the_provider() 
     assert bell.lifecycle == "resolved"
 
 
+class _StaleReadCache:
+    """O cache de verdade, mas a leitura de UMA chave devolve o que outra resposta leu antes."""
+
+    def __init__(self, real, key, value):
+        self._real, self._key, self._value = real, key, value
+
+    def get(self, key, *args, **kwargs):
+        return self._value if key == self._key else self._real.get(key, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
 @pytest.mark.django_db
 def test_concurrent_rejections_do_not_lose_count_to_a_stale_series_read(monkeypatch) -> None:
     """Duas respostas simultâneas leem a mesma série velha: a conta é do cache, atômica (achado do revisor, #4364)."""
@@ -220,8 +233,7 @@ def test_concurrent_rejections_do_not_lose_count_to_a_stale_series_read(monkeypa
         observability.observe_webhook_response("efi", 401)
     stale = cache.get("webhook_rejections:efi")
     observability.observe_webhook_response("efi", 401)
-    real_get = cache.get
-    monkeypatch.setattr(cache, "get", lambda key, *a, **k: stale if key == "webhook_rejections:efi" else real_get(key, *a, **k))
+    monkeypatch.setattr(observability, "cache", _StaleReadCache(cache, "webhook_rejections:efi", stale))
 
     observability.observe_webhook_response("efi", 401)
 
@@ -236,11 +248,10 @@ def test_concurrent_first_rejections_do_not_overwrite_each_others_count(monkeypa
 
     cache.clear()
     key = "webhook_rejections:race-first"
-    real_get = cache.get
     observability.observe_webhook_response("race-first", 401)
-    monkeypatch.setattr(cache, "get", lambda name, *a, **k: None if name == key else real_get(name, *a, **k))
-    observability.observe_webhook_response("race-first", 401)
-    monkeypatch.setattr(cache, "get", real_get)
+    with monkeypatch.context() as stale_read:
+        stale_read.setattr(observability, "cache", _StaleReadCache(cache, key, None))
+        observability.observe_webhook_response("race-first", 401)
 
     for _ in range(3):
         observability.observe_webhook_response("race-first", 401)
@@ -262,10 +273,9 @@ def test_concurrent_stale_read_does_not_hide_the_open_alert_from_the_next_reject
         observability.observe_webhook_response("race-pk", 401)
     stale = cache.get(key)
     observability.observe_webhook_response("race-pk", 401)
-    real_get = cache.get
-    monkeypatch.setattr(cache, "get", lambda name, *a, **k: stale if name == key else real_get(name, *a, **k))
-    observability.observe_webhook_response("race-pk", 401)
-    monkeypatch.setattr(cache, "get", real_get)
+    with monkeypatch.context() as stale_read:
+        stale_read.setattr(observability, "cache", _StaleReadCache(cache, key, stale))
+        observability.observe_webhook_response("race-pk", 401)
 
     resolve_alerts_matching("webhook_failed", message_contains="Dedupe: race-pk:recusa_em_serie", actor="gerente")
     observability.observe_webhook_response("race-pk", 401)
