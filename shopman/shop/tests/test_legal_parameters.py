@@ -82,3 +82,22 @@ def test_a_lista_da_casa_cobre_o_que_o_sistema_usa():
     }
     faltando = esperadas - chaves
     assert not faltando, f"parâmetro legal aplicado no código e não declarado: {faltando}"
+
+
+def test_toda_conferencia_diz_o_que_leu():
+    """A data de conferência vem com o que se leu, escrito na nota.
+
+    Mexer só em `conferido_em` faz a catraca calar sem ninguém ter lido a norma.
+    Exigir `Conferido em <data>` na nota não prova a leitura, mas obriga quem
+    move a data a escrever o que viu, e o gestor lê isso no
+    `conferir_parametros_legais`.
+    """
+    sem_registro = [
+        p.chave for p in PARAMETROS
+        if f"Conferido em {p.conferido_em:%d/%m/%Y}" not in p.nota
+    ]
+    assert not sem_registro, (
+        "Parâmetro(s) sem o registro da conferência na nota: "
+        f"{sem_registro}. Escreva 'Conferido em dd/mm/aaaa' com o que foi lido "
+        "(página, artigo ou item, e se bateu)."
+    )
