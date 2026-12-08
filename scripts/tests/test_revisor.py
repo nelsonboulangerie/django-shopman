@@ -1570,7 +1570,7 @@ def test_checkout_de_root_sem_a_ficha_leva_a_lei_da_ficha_do_main(no_main):
 
 def test_a_definicao_dos_agentes_segue_o_placar_do_i7():
     cabecalho = (revisor.ROOT / ".claude/agents/executor.md").read_text(encoding="utf-8").split("---")[1]
-    modelo = next(l.split(":", 1)[1].strip() for l in cabecalho.splitlines() if l.startswith("model:"))
+    modelo = next(linha.split(":", 1)[1].strip() for linha in cabecalho.splitlines() if linha.startswith("model:"))
     placar_executor = json.loads((revisor.ROOT / "docs/coordination/placar/executores-2026-12.json").read_text(encoding="utf-8"))
     assert modelo == placar_executor["decisao"]["executor"]
     placar_revisor = json.loads((revisor.ROOT / "docs/coordination/placar/revisores-2026-12.json").read_text(encoding="utf-8"))
