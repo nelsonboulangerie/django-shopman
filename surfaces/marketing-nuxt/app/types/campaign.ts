@@ -464,10 +464,6 @@ export interface OptionsResponse {
   options: CampaignOptions;
 }
 
-export interface HistoryResponse {
-  announcements: Announcement[];
-}
-
 /** Receipt persistido pelo command service. Nunca contém recipient, conteúdo ou segredo. */
 export interface MarketingCommandReceipt {
   ref: string;

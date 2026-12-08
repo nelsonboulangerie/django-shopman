@@ -6,24 +6,16 @@ import {
   displayHashtag,
   exclusionHint,
   exclusionNotes,
-  expiryLabel,
-  expiryTone,
   formatCount,
   hasSavedAudience,
-  isStillReviewable,
   parseHashtags,
   platformsSummary,
   announcementOutcome,
-  approvalBody,
-  approvalMessage,
-  mergeAudienceRules,
-  resultLabel,
-  resultTone,
   shortDateTime,
   vipSummary,
   zeroExplanation,
 } from "~/presentation/campaign";
-import type { Announcement, PlatformResult } from "~/types/campaign";
+import type { PlatformResult } from "~/types/campaign";
 
 describe("formatCount", () => {
   it("localiza toda ordem de grandeza sem abreviar", () => {
@@ -265,34 +257,6 @@ describe("vipSummary", () => {
   });
 });
 
-describe("expiryLabel", () => {
-  it("reads in minutes under an hour and in hours above it", () => {
-    expect(expiryLabel(12)).toBe("Expira em 12 min");
-    expect(expiryLabel(59)).toBe("Expira em 59 min");
-    expect(expiryLabel(90)).toBe("Expira em 1 h");
-  });
-
-  it("says the deadline passed instead of showing zero", () => {
-    expect(expiryLabel(0)).toBe("Expirou");
-  });
-
-  it("stays silent for announcements with no deadline", () => {
-    expect(expiryLabel(-1)).toBe("");
-  });
-});
-
-describe("expiryTone", () => {
-  it("escalates as the window closes", () => {
-    expect(expiryTone(5)).toBe("urgent");
-    expect(expiryTone(25)).toBe("warning");
-    expect(expiryTone(120)).toBe("calm");
-  });
-
-  it("does not shout when there is no deadline", () => {
-    expect(expiryTone(-1)).toBe("none");
-  });
-});
-
 describe("announcementOutcome", () => {
   it("only calls it published when every platform published", () => {
     expect(
@@ -331,26 +295,6 @@ describe("announcementOutcome", () => {
 
   it("treats a announcement with no targeted platform as pending", () => {
     expect(announcementOutcome([])).toBe("pending");
-  });
-});
-
-describe("resultTone", () => {
-  it("maps a manual pending to pending, never to failure", () => {
-    // Sem credencial, o announcement fica pending_manual DE PROPÓSITO — não é erro.
-    expect(resultTone("pending_manual")).toBe("pending");
-    expect(resultTone("published")).toBe("ok");
-    expect(resultTone("failed")).toBe("fail");
-  });
-
-  it("treats the WhatsApp `sent` as a success, not as an unknown", () => {
-    // O handler grava `sent` para a onda de WhatsApp; ler isso como pendente
-    // deixaria um announcement inteiramente entregue parecendo travado.
-    expect(resultTone("sent")).toBe("ok");
-    expect(resultLabel("sent")).toBe("enviado");
-  });
-
-  it("shows an unmapped status verbatim instead of swallowing it", () => {
-    expect(resultLabel("mystery")).toBe("mystery");
   });
 });
 
@@ -472,140 +416,5 @@ describe("shortDateTime", () => {
 
   it("formats a real ISO timestamp", () => {
     expect(shortDateTime("2026-07-18T07:30:00-03:00")).toMatch(/\d{2}\/\d{2}/);
-  });
-});
-
-describe("isStillReviewable", () => {
-  const announcement = (over: Partial<Announcement>) =>
-    ({
-      status: "pending_review",
-      expires_in_minutes: 30,
-      ...over,
-    }) as Announcement;
-
-  it("accepts a pending announcement inside its window", () => {
-    expect(isStillReviewable(announcement({}))).toBe(true);
-  });
-
-  it("accepts a pending announcement with no deadline", () => {
-    expect(isStillReviewable(announcement({ expires_in_minutes: -1 }))).toBe(
-      true,
-    );
-  });
-
-  it("refuses one whose deadline already passed", () => {
-    // O sweeper roda em ciclos de minutos: a tela não pode oferecer "Publicar"
-    // num card que venceu entre um fetch e outro.
-    expect(isStillReviewable(announcement({ expires_in_minutes: 0 }))).toBe(
-      false,
-    );
-  });
-
-  it("refuses one that was already decided", () => {
-    expect(isStillReviewable(announcement({ status: "published" }))).toBe(
-      false,
-    );
-  });
-});
-
-describe("approvalMessage", () => {
-  it("says scheduled when the SERVER scheduled", () => {
-    // ⚠️ O toast dizia "publicado" sempre. Uma campanha com janela de horas preferidas
-    // faz o servidor AGENDAR, e o gestor fechava a tela achando que já estava no ar.
-    expect(approvalMessage({ scheduled: true })).toBe("Entrega agendada.");
-  });
-
-  it("says published when the server dispatched", () => {
-    expect(approvalMessage({ scheduled: false })).toBe("Entrega iniciada.");
-  });
-
-  it("does not invent a schedule when the server said nothing", () => {
-    expect(approvalMessage({})).toBe("Entrega iniciada.");
-    expect(approvalMessage(null)).toBe("Entrega iniciada.");
-    expect(approvalMessage(undefined)).toBe("Entrega iniciada.");
-  });
-});
-
-describe("approvalBody", () => {
-  it("asks to publish NOW when no date was set", () => {
-    // ⚠️ Sem isto, "Publicar" não publicava: o anúncio nascia com data na próxima
-    // janela da campanha, a aprovação respeitava a agenda e nada era despachado.
-    expect(approvalBody({})).toEqual({ publish_now: true });
-    expect(approvalBody({ publish_at: "" })).toEqual({
-      publish_at: "",
-      publish_now: true,
-    });
-  });
-
-  it("respects a date the manager actually set", () => {
-    expect(approvalBody({ publish_at: "2026-09-01T07:00" })).toEqual({
-      publish_at: "2026-09-01T07:00",
-    });
-  });
-
-  it("carries the rest of the edits through untouched", () => {
-    expect(approvalBody({ body: "Saiu do forno", publish_at: "" })).toEqual({
-      body: "Saiu do forno",
-      publish_at: "",
-      publish_now: true,
-    });
-  });
-});
-
-describe("mergeAudienceRules", () => {
-  it("keeps the keys the form does not own", () => {
-    // ⚠️ O gestor abria "Editar" numa campanha configurada no Admin, mudava só o nome
-    // e salvava: o PATCH sobrescreve o JSON inteiro e dez chaves sumiam.
-    const original = {
-      favorites: false,
-      match: "all",
-      tags: ["vip", "padaria"],
-      rfm_segment: "champions",
-      min_orders: 3,
-    };
-    const resultado = mergeAudienceRules(original, {
-      favorites: true,
-      alerts: false,
-    });
-
-    expect(resultado.match).toBe("all");
-    expect(resultado.tags).toEqual(["vip", "padaria"]);
-    expect(resultado.rfm_segment).toBe("champions");
-    expect(resultado.min_orders).toBe(3);
-  });
-
-  it("lets the form win on the keys it owns", () => {
-    const resultado = mergeAudienceRules(
-      { favorites: false },
-      { favorites: true, alerts: true },
-    );
-    expect(resultado.favorites).toBe(true);
-    expect(resultado.alerts).toBe(true);
-  });
-
-  it("removes an owned key the form turned off", () => {
-    // "0 dias" e ausência dizem a mesma coisa ao serviço, mas ausência é o que o
-    // resto do código espera ver — e preservar o valor antigo seria não desligar.
-    const resultado = mergeAudienceRules(
-      { favorites: true, bought_within_days: 30, vip_first_minutes: 15 },
-      { favorites: true, alerts: false },
-    );
-    expect("bought_within_days" in resultado).toBe(false);
-    expect("vip_first_minutes" in resultado).toBe(false);
-  });
-
-  it("works on a campaign that had no rules yet", () => {
-    expect(
-      mergeAudienceRules(null, { favorites: true, alerts: false }),
-    ).toEqual({
-      favorites: true,
-      alerts: false,
-    });
-    expect(
-      mergeAudienceRules(undefined, { favorites: false, alerts: true }),
-    ).toEqual({
-      favorites: false,
-      alerts: true,
-    });
   });
 });

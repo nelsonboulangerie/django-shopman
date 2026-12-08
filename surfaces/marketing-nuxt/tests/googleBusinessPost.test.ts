@@ -6,7 +6,6 @@ import {
   googleBusinessOptions,
   googleCallToActionLabel,
   googlePeriodLabel,
-  withGoogleBusinessEdits,
 } from "~/presentation/googleBusinessPost";
 import {
   googleSceneDetails,
@@ -82,27 +81,6 @@ describe("post do Google: rótulo é o que o Google mostra", () => {
         offer_terms: "Só on-line.",
       }),
     ).toEqual({ publication_format: "offer", offer_terms: "Só on-line." });
-  });
-
-  it("a prévia recebe as escolhas da revisão por cima das do modelo", () => {
-    const merged = withGoogleBusinessEdits(
-      {
-        instagram: { publication_format: "story" },
-        google_business: {
-          publication_format: "standard",
-          call_to_action: "learn_more",
-          image_url: "https://img.example.test/g.jpg",
-        },
-      },
-      { ...googleBusinessOptions({}), call_to_action: "call" },
-    );
-
-    expect(merged.google_business).toEqual({
-      publication_format: "standard",
-      call_to_action: "call",
-      image_url: "https://img.example.test/g.jpg",
-    });
-    expect(merged.instagram).toEqual({ publication_format: "story" });
   });
 
   it("período do evento no horário da loja", () => {

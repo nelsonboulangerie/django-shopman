@@ -59,8 +59,16 @@ class SafeFormatMap(dict):
         return "{" + key + "}"
 
 
+#: Eventos cujo texto é só vocabulário fechado do sistema: o Admin não o troca (#4345).
+#: O e-mail de aviso crítico diz o que parou, desde quando e onde resolver; um texto
+#: gravado no banco tirava isso e devolvia o código do tipo ao e-mail.
+CODE_ONLY_EVENTS = frozenset({"operator_critical"})
+
+
 def db_template(event: str) -> tuple[str | None, str | None]:
     """Retorna ``(subject, body)`` do NotificationTemplate ativo, ou ``(None, None)``."""
+    if event in CODE_ONLY_EVENTS:
+        return (None, None)
     try:
         from shopman.shop.models import NotificationTemplate
 
@@ -217,7 +225,7 @@ def render_message(event: str, context: dict, fallback_templates: dict[str, str]
     tpl = body or fallback_templates.get(event)
     if tpl:
         rendered = _with_stock_alert_management(event, render_template(tpl, ctx), ctx)
-        return _with_fiscal_note(_with_critical_alert_step(event, rendered, ctx), ctx)
+        return _with_fiscal_note(rendered, ctx)
 
     order_ref = ctx.get("order_ref", "")
     return f"Notificação: {event}, pedido {order_ref}" if order_ref else f"Notificação: {event}"
@@ -232,16 +240,6 @@ def _with_stock_alert_management(event: str, rendered: str, context: dict) -> st
         return rendered
     note = str(context.get("management_note") or "").strip()
     return f"{rendered.rstrip()}\n{note}" if note else rendered
-
-
-def _with_critical_alert_step(event: str, rendered: str, context: dict) -> str:
-    """O texto do aviso crítico editado no Admin não pode omitir a ação que o resolve (O2)."""
-    if event != "operator_critical":
-        return rendered
-    step = str(context.get("step") or "").strip()
-    if not step or step in rendered:
-        return rendered
-    return f"{rendered.rstrip()}\nOnde resolver: {context.get('place', '')}.\n{step}"
 
 
 def _with_fiscal_note(rendered: str, context: dict) -> str:

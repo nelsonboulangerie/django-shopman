@@ -189,6 +189,15 @@ def resolve(type: str, *, order_ref: str, actor: str) -> int:
     return resolve_alerts(type, order_ref=order_ref, actor=actor)
 
 
+def get(pk) -> Any | None:
+    """O aviso com este ``pk``, ou ``None`` (também sem ``pk``)."""
+    from shopman.backstage.models import OperatorAlert
+
+    if not pk:
+        return None
+    return OperatorAlert.objects.filter(pk=pk).first()
+
+
 def email_home(alert) -> tuple[str, str, str]:
     """Onde o aviso se resolve, para o e-mail: (nome do lugar, rótulo do passo, endereço ou "")."""
     from shopman.backstage.projections.alerts import alert_email_home

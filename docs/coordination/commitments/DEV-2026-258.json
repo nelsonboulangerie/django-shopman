@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-258",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "depois das fichas 251/252, a issue #4072 (segunda conferência dos achados de backstage/storefront do I9) também é sua. A DEV-2026-232 já removeu expedites_only e search_index (#4348 no main) e a #4337 cuida de keywords_by_sku; confira os restantes com o outro modelo, os CONFIRMA viram ficha de remoção (Concierge fica de fora: estacionada até o I11), e feche a #4072 com o que sobrar justificado.",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "#4072 fechada em 07/12 com cada item conferido no origin/main: os nove que restavam já tinham saído pela DEV-2026-232 (#4348); promise_obligations, build_account_export e get_slots ficam pelos motivos da DEV-2026-232; OfferedDocument espera a #4181; keywords_by_sku é a #4337; Concierge estacionada. Nenhuma ficha nova."
+}
