@@ -130,7 +130,6 @@ _OFFLINE_PAYMENT_METHODS = {
 # A lista mora no `payment_gate`, a régua única que o Gestor e a Saída do KDS
 # também consultam: dois conjuntos de métodos digitais seriam duas regras.
 _UPFRONT_DIGITAL_PAYMENT_METHODS = payment_gate.UPFRONT_DIGITAL_PAYMENT_METHODS
-_ACCEPTED_PAYMENT_STATUSES = {"captured", "paid"}
 
 
 def ensure_payment_captured(order, *, payment_reads=None, channel_config=None) -> None:

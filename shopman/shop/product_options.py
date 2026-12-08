@@ -149,11 +149,6 @@ def has_options(product) -> bool:
     return bool(parse(product))
 
 
-def requires_choice(product) -> bool:
-    """Algum grupo é obrigatório: o produto não entra na venda sem escolha."""
-    return any(group.min > 0 for group in parse(product))
-
-
 def public_groups(product) -> list[dict]:
     """O formato que a loja e o PDV leem. SEM ``consumes`` (insumo é da casa)."""
     return [
