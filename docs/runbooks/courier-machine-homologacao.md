@@ -5,8 +5,8 @@ Três roteiros neste arquivo:
 1. **[Rodada de homologação da revisão das Entregas](#rodada-de-homologação-da-revisão-das-entregas-16112026)**
    (16/11/2026): todas as sondas que a revisão adversarial das Entregas deixou atrás de "homologar",
    com o que cada resposta destrava. É o roteiro da vez, e o
-   [roteiro da corrida real de 23/11](#roteiro-da-corrida-real-de-23112026-15h-no-balcão-produção)
-   diz quem faz o quê na tarde de produção.
+   [roteiro da corrida real com o dono](#roteiro-da-corrida-real-com-o-dono-produção-data-a-marcar)
+   diz quem faz o quê na hora de produção.
 2. **[Corrida de prova em produção](#corrida-de-prova-em-produção)** (decisão do dono E2=1,
    13/10/2026): uma corrida curta de verdade, acompanhada de A a F, e outra cancelada antes da
    coleta, na janela que o dono combinar. A casa não tem chave de homologação da TaOn
@@ -40,7 +40,8 @@ Três coisas a pedir ao dono, nesta ordem:
    arquivo e nada passa pelo chat.
 3. **Sem a credencial:** as sondas de leitura (L1 a L8) rodam em produção sem ele, pelo console do
    app. As sondas de corrida (C1 a C6) pedem uma janela de cerca de 60 min com ele presente, dois
-   destinos curtos de verdade com alguém para receber, e o custo de até sete corridas curtas.
+   destinos curtos de verdade com alguém para receber, e o custo de até seis corridas abertas,
+   duas delas até o fim.
 
 Três sondas dependem de chave que só o painel da TaOn liga (`cloud.taximachine.com.br`), e quem
 liga é o dono ou a central: **impulsionamento de entregas liberado para a empresa** (sem isso o
@@ -230,74 +231,130 @@ feche a que a rodada responder.
 | C6 | | | | |
 | C7 | | | | |
 
-## Roteiro da corrida real de 23/11/2026, 15h, no balcão (produção)
+## Roteiro da corrida real com o dono (produção, data a marcar)
 
-A rodada C da seção acima, em produção, com o dono presente. Não há credencial de homologação,
-então C7 se responde em produção pelo "Chamar de novo" da C5 e da C6 (abaixo). As sondas L1 a L8
-já rodaram em 17/11 (laudo na #2489), e o webhook foi cadastrado no mesmo dia. **Desde então
-nenhum aviso chegou**, porque nenhuma corrida foi aberta: o primeiro `machine.webhook
-kind=status` desta tarde é, ele mesmo, a prova de que o cadastro vingou.
+A rodada C da seção acima, em produção, com o dono presente. O dono chama as corridas pelo
+produto, como num dia de entrega: o pedido nasce pela Loja e sai pelo Gestor, em Entregas. O
+Chefe acompanha a sonda no Admin e o log do aviso, e só escreve na TaOn com o "sim" do dono, na
+hora. Não há credencial de homologação, então C7 se responde em produção pelo "Chamar de novo" da
+C5 e da C6 (abaixo). Marcado para 23/11/2026, não rodou: a tabela "Onde anotar" segue em branco.
 
-**Sem console.** O console da DigitalOcean não recebe as variáveis `SECRET`, e o token de deploy
-não tem `exec`. A sonda roda pelo Admin, em **Diagnóstico → Central de entregas**
-(`https://admin.boulangerie.com.br/admin/diagnostics/`, só superusuário). É o mesmo
-`courier_machine_probe`, com as mesmas travas, dentro do processo que tem a credencial. Quem
-opera é a coordenação, no Chrome do dono, com os valores que a sessão das Entregas dita. O laudo
-aparece na tela, e se cola no PR do resultado. O log do aviso a sessão das Entregas lê da própria
-máquina (`doctl apps logs`, só leitura).
+### Para o dono, numa tela
 
-A leitura chega pelo #3326, e as escritas (prévia, confirmação na página e registro no
-histórico da Loja) pelo #3329. Se o #3329 não estiver no ar às 14h, a C6 e os dois testes
-negativos (o motivo 1 da C4 e o motivo 10 da C5) ficam de fora, presos à F9, e a rodada
-segue C1 a C5 pelo caminho do produto: o "Cancelar corrida" do Gestor.
+| | |
+|---|---|
+| Quanto tempo | Cerca de 60 min no balcão (estimado, não medido). Antes disso o Chefe confere tudo, só lendo, sem precisar de você |
+| O que ter | Dois destinos curtos de verdade, com alguém em cada um para receber. No destino 1 a pessoa paga em dinheiro e precisa de troco. O login de gestor do painel da TaOn (`cloud.taximachine.com.br`). Você no balcão a hora inteira: é você quem faz os pedidos na Loja, chama no Gestor e entrega a sacola |
+| Quanto custa | Até seis corridas abertas (A, B, D, E, F, G), mas só A e B rodam até o fim e se pagam como corrida curta. Referência: a cotação de 01/10 deu R$ 8,00 para 3,4 km; para estes destinos é estimado, não medido. D, F e G se cancelam antes de alguém aceitar (se a central cobra taxa nisso, não foi medido). E é opcional e pode gerar taxa. O "Impulsionar" gasta R$ 2,00, se a central aceitar |
+| Quem faz o quê | Você: pede, chama, entrega a sacola, anota a hora em que o entregador volta, e diz "sim" ou "não" a cada escrita. O Chefe: confere antes, lê a sonda e o log, e anota tudo |
+
+O que cada etapa responde, em palavras de padaria:
+
+| Etapa | A pergunta |
+|---|---|
+| **C1**, uma entrega com volta | O cliente recebe "entregue" na hora em que o entregador deixa a sacola, ou só quando ele volta à loja? O entregador vê que é para cobrar em dinheiro e levar troco? |
+| **C2**, duas entregas na mesma viagem | Cada cliente recebe "entregue" quando a sacola dele chega, ou os dois só no fim da viagem? O link de acompanhamento de cada um mostra só a entrega dele? |
+| **C4**, desistir antes de alguém aceitar | Se eu chamo e desisto antes de um entregador aceitar, a corrida cancela sem erro e o pedido volta a esperar, pronto, no balcão? |
+| **C5**, desistir depois do aceite (você decide na hora) | Se o entregador aceitou e não está vindo, eu cancelo e chamo outro? A central cobra por isso? |
+| **C6**, mexer numa corrida já chamada | Dois pedidos chamados separados viram uma viagem só depois de chamados? Dá para tirar um pedido da viagem? Dá para oferecer R$ 2,00 a mais para a corrida sair mais rápido? |
+| **C3**, só se acontecer | Quando um entregador aceita e desiste, a corrida volta a procurar sozinha, sem você chamar de novo? |
+| **C7**, sem passo a mais | Chamar de novo o mesmo pedido funciona depois de uma corrida encerrada? |
+
+### O que mudou desde o roteiro de 23/11 (conferido em 08/12)
+
+- **As escritas da sonda estão no ar** desde 23/11 (#3326 às 00h22 UTC, #3329 às 01h12 UTC).
+  A C6 e os testes negativos da C4 e da C5 entram; a regra "se o #3329 não estiver no ar" saiu.
+- **O cartão "Central de entregas" não tem botões "Ler ...".** É um campo "O que fazer" com
+  "A conta e as corridas", "Os avisos cadastrados" e as escritas `ESCREVE: ...`, os campos
+  "Corridas", "Corridas abertas nos últimos minutos", "Últimas corridas gravadas nos pedidos" e
+  "Valor da escrita", e um botão só: "Ler, ou ver a prévia da escrita". A escrita mostra a
+  prévia ("Prévia: nada foi enviado ainda", o que vai sair e o custo) e só sai com a
+  "Confirmação" digitada e o botão "Mandar à central".
+- **"Juntar entregas" não existe no Gestor.** No quadro o atalho é "Montar corridas" (com
+  "(n sugeridas)" quando a casa sugere), que leva a Entregas (`/delivery`). Lá, cada sugestão
+  cotada tem "Chamar juntas"; sem cotação, "Montar a corrida" e depois "Chamar as corridas" na
+  barra de baixo. "Juntar numa corrida só" é das corridas de cartão (maquininha), não desta.
+- **O aviso já chegou.** O log do `web-operator` de 08/12 (só existe o do deploy em curso: das
+  13h45 às 15h22 UTC) mostra 8 avisos `kind=status` e 239 `kind=position_batch` com resposta
+  200, da corrida `802425912`, aberta **fora do nosso sistema** (`machine.webhook: corrida sem
+  pedido`). Letras, em ordem: `G` 14h26, `A` 14h26, `AP` 14h29, `E` 14h30, `ER` 14h35, `ER`
+  14h59, `ER` 15h09 e `F` 15h09 (UTC), menos de um segundo depois do último `ER`. O cadastro de
+  17/11 vingou. É pista para a C2 (um `ER` por parada, com `stop`), não medida: não sabemos
+  quem abriu a corrida nem se ela tinha volta.
+- **O log mascara o id da parada** (#4544): os três `ER` saíram com `stop=[phone]`. O log
+  responde "o `ER` trouxe a parada?", mas não "qual parada". Até o #4544 sair, a parada de
+  cada `ER` se lê no laudo da corrida ("A conta e as corridas", Corridas `<B>`).
+- **A L8 ainda não lê** (#2822 aberta, a sonda manda a data como `AAAA-MM-DD hh:mm:ss`): o
+  "Corridas abertas nos últimos minutos" deve voltar `code 24`. Anote e siga.
+- Os nomes dos botões do Gestor que o roteiro usa ("Chamar entregador", "Entregador voltou",
+  "Cancelar corrida", "O entregador não está vindo", "Chamar de novo", "Copiar link de
+  acompanhamento") e os motivos (10 antes do aceite, 12 depois) seguem os mesmos no `main`.
+- As issues que o roteiro cita seguem abertas e valendo: #2427, #2428, #2495, #2497, #2498,
+  #2822 e #3325 (o `PUT` segue fora da sonda; triagem de 08/12 na própria #3325).
 
 ### A pilha
 
 | O quê | Onde | Quem |
 |---|---|---|
-| Versão no ar | `main` com a sonda no Admin | conferido antes das 14h30 |
+| Versão no ar | `main`, com a sonda no Admin (no ar desde 23/11) | Chefe, antes de começar |
+| Fila de merge | Merge no `main` é deploy, e o deploy reinicia o `web-operator`: o `--follow` do log cai e o log volta do zero. Recomendado: o Chefe segura a fila durante a hora | Chefe |
 | Conta TaOn | produção (`api.taximachine.com.br`), usuário de integração que o app já usa (`MACHINE_*` como `SECRET`) | já no app |
-| Serviço padrão | `https://admin.boulangerie.com.br/admin/shop/deliveryservice/`: a TaOn ("Central de entregas por API (TaOn)") Padrão e Ativa. Com "Entregadores da casa" como padrão, a corrida vai para eles | coordenação, 14h30 |
-| Webhook | `status` e `posicao` para `https://api.boulangerie.com.br/api/webhooks/machine/` (17/11) | coordenação, 14h30 |
-| Sonda | Admin, Diagnóstico, cartão "Central de entregas" | coordenação, no Chrome do dono |
-| Log do aviso | `doctl apps logs 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f web-operator --context shopman-do-app-admin --follow \| grep machine.webhook` | sessão das Entregas |
-| Gestor | `orders-nuxt`, seção Entregas (`/delivery`) e o pedido | dono, no balcão |
-| Loja | o pedido de entrega nasce pela loja, como o de um cliente | dono |
+| Serviço padrão | `https://admin.boulangerie.com.br/admin/shop/deliveryservice/`: a TaOn ("Central de entregas por API (TaOn)") padrão e ativa. Com "Entregadores da casa" como padrão, a corrida vai para eles | Chefe, antes de começar |
+| Webhook | `status` e `posicao` para `https://api.boulangerie.com.br/api/webhooks/machine/` (17/11; aviso visto chegando em 08/12) | Chefe, antes de começar |
+| Sonda | Admin, Diagnóstico (`https://admin.boulangerie.com.br/admin/diagnostics/`, só superusuário), cartão "Central de entregas" | Chefe, no Chrome do dono |
+| Log do aviso | `doctl apps logs 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f web-operator --context shopman-do-app-admin --follow \| grep machine.webhook` | Chefe |
+| Loja | o pedido de entrega nasce pela Loja, como o de um cliente | dono |
+| Gestor | `orders-nuxt`: o quadro do pedido, e Entregas (`/delivery`) | dono, no balcão |
 | Painel TaOn | `cloud.taximachine.com.br`, logado como gestor da central | dono |
 
-### 14h30: conferência, só leitura
+**Sem console.** O console da DigitalOcean não recebe as variáveis `SECRET`, e o token de deploy
+não tem `exec`. A sonda roda pelo Admin, no Diagnóstico: é o mesmo `courier_machine_probe`, com
+as mesmas travas, dentro do processo que tem a credencial. O laudo aparece na tela e se cola no
+PR do resultado.
 
-No Diagnóstico, cartão "Central de entregas":
+### Antes de começar: conferência, só leitura (Chefe, no Chrome do dono)
 
-1. "Ler a conta e as corridas (só leitura)", sem corrida. Espera: `ambiente: PRODUÇÃO`, a linha
-   `v2: a api-key VALE na v2` e as categorias. `Credenciais da TaOn ausentes` ou recusa na
-   conta: a rodada não começa.
-2. "Ler os avisos cadastrados (só leitura)". Espera: um `cadastrado: tipo=status` e um
-   `tipo=posicao`. Faltando um: "ESCREVE: cadastrar os avisos que faltam", com `CADASTRAR` na
-   confirmação. Isso escreve na TaOn e pede a palavra do dono.
-3. O serviço padrão (tabela acima).
-4. O modo de chamada: `https://admin.boulangerie.com.br/admin/shop/channel/`, o canal que
-   recebe entrega, aba "Config resolvida", `fulfillment.courier`. Espera: `none` (manual), que
-   é o padrão da loja (vem da Configuração da Loja; conferido em 23/11 às 6h10 em todos os
-   canais). Nada a trocar antes nem a devolver no fim. Se aparecer `auto`, cada pedido Pronto
-   chama a própria corrida e a C2 não junta os dois pedidos: pare e chame o dono.
+1. `https://admin.boulangerie.com.br/admin/shop/deliveryservice/`: a linha de Tipo "Central de
+   entregas por API (TaOn)" com "padrão" e "ativo" marcados; "Entregadores da casa" sem
+   "padrão".
+2. `https://admin.boulangerie.com.br/admin/diagnostics/`, cartão "Central de entregas". No
+   topo: o selo "Configurada" e "Ambiente: produção. Credencial no processo: sim. Despacha as
+   corridas: sim." "Sem credencial" ou "Desligada": a rodada não começa.
+3. No mesmo cartão, "O que fazer": "A conta e as corridas", campos vazios, "Ler, ou ver a
+   prévia da escrita". Espera no laudo: `ambiente: PRODUÇÃO`, `v2: a api-key VALE na v2`,
+   `categorias (n): ...` e as linhas `webhook: tipo=status` e `webhook: tipo=posicao`.
+   `Credenciais da TaOn ausentes` ou recusa na conta: a rodada não começa.
+4. "O que fazer": "Os avisos cadastrados". Espera: `cadastrado: tipo=status` e
+   `cadastrado: tipo=posicao`. Faltando um: "ESCREVE: Cadastrar os avisos que faltam", com
+   `CADASTRAR` na "Confirmação". Isso escreve na TaOn e pede a palavra do dono.
+5. "O que fazer": "A conta e as corridas", Corridas `802425912` (a corrida de 08/12 aberta fora
+   do sistema). Só leitura. Anote do laudo `links` (lista ou objeto único), `stops` e
+   `status vistos`: é a L5 de graça, numa corrida de três paradas.
+6. `https://admin.boulangerie.com.br/admin/shop/channel/`, o canal que recebe entrega, aba
+   "Config resolvida", `fulfillment.courier`. Espera: `none` (manual), o padrão da loja. Se
+   aparecer `auto`, cada pedido Pronto chama a própria corrida e a C2 não junta os dois
+   pedidos: pare e chame o dono.
 
 ### Os passos
 
 Toda escrita na TaOn sai do cartão com a corrida, o valor e a confirmação (o número da corrida
 repetido), e só com o "sim" do dono. Os pedidos levam letra; `<A>` é o número da corrida que o
-Gestor mostra. "Ler `<A>`" quer dizer: "Ler a conta e as corridas", Corridas `<A>`.
+Gestor mostra. "Ler `<A>`" quer dizer: "O que fazer" = "A conta e as corridas", Corridas `<A>`.
+Os minutos contam do início; são estimados.
 
-| # | Quando | O dono faz | No Diagnóstico (coordenação) e no log (sessão das Entregas) | Fica registrado |
+Com dois destinos, C1 e C2 correm juntas e o pedido A divide o destino 1 com B1. Se quem recebe
+preferir uma sacola por vez, C2 começa quando A voltar, e a hora passa de 60 min.
+
+| # | Quando | O dono faz | No Diagnóstico e no log (Chefe) | Fica registrado |
 |---|---|---|---|---|
-| **C1** | 15h00 | Pedido **A** pela loja, destino 1, pagamento na porta em dinheiro com troco. No Gestor: Pronto, depois "Chamar entregador". Entrega a sacola ao entregador. **Anota a hora em que ele volta à loja** e toca "Entregador voltou" | Log: a hora de cada linha (`code=` e `stop=`). Logo depois da abertura: Ler com "Corridas abertas nos últimos minutos" 30 (é a L8). Depois do fim: Ler `<A>` | Horas do `ER`, do `F` e da volta física. O `ER` traz `stop=`? A observação no painel da TaOn diz cobrança e troco? |
-| **C2** | 15h05, junto com C1 | Pedidos **B1** e **B2** pela loja, destinos 2 e 3, os dois Prontos. No Gestor, em Entregas: "Juntar entregas" e "Chamar juntas" (ou "Chamar as corridas"). No aceite, abre no celular os dois links de acompanhamento ("Copiar link de acompanhamento" em cada parada): cada um mostra só a entrega do próprio cliente? Anota a hora da volta | No primeiro `ER` do log: Ler `<B>`. Depois do fim, de novo | Um `ER` por parada, cada um com o seu `stop=`, e a ordem. `links` (lista ou objeto único), `stops` e `status vistos`. O botão de link aparece nas duas paradas (o casamento foi provado) |
-| **C4** | 15h15 | Pedido **X** pela loja (qualquer um dos três destinos; ele não sai da loja), Pronto, "Chamar entregador" | **Antes do aceite** (letra D, G ou P): "ESCREVE: Cancelar a corrida", Corridas `<D>`, valor `1`, confirmação `<D>`. Logo depois o dono toca "Cancelar corrida" no Gestor (o app manda o motivo 10) | Motivo 1 recusou com `102`? O 10 cancelou, e a letra seguinte é `C`? O Gestor devolve a corrida ao histórico sem aviso de falha, e X continua Pronto? |
-| **C5** | 15h25, **o dono decide na hora** (tira um entregador da rua e pode gerar taxa; avisar a central antes) | X: "Chamar de novo". No aceite, "Cancelar corrida" com "O entregador não está vindo" | Antes do toque: "Cancelar a corrida", Corridas `<E>`, valor `10`, confirmação `<E>` | O 10 depois do aceite recusou com `102`? O 12 do Gestor cancelou? Em 24/11: Ler `<E>`, `taxas_cancelamento` preenchida? |
-| **C6** | 15h35 | Pedido **Y** pela loja, como o X. X e Y Prontos, "Chamar entregador" em cada um (duas corridas, **F** e **G**) | Antes de qualquer aceite, nesta ordem: "Agrupar corridas nesta", Corridas `<F>`, valor `<G>`; Ler `<G>`; Ler `<F>`; "Tirar uma parada", Corridas `<F>`, valor: a parada de G lida no laudo de F; "Impulsionar", Corridas `<F>`, valor `2,00` (gasta R$ 2,00); "Cancelar a corrida", Corridas `<F>`, valor `10`. A cada escrita, o print do Gestor | Agrupar: 200, ou o código. G vira `U` e a leitura dela traz `97` com a agrupadora? O que o Gestor mostra de G depois do agrupamento (a F9 ainda não segue a agrupadora). Tirar a parada: 200 e a nova estimativa. Impulsionar: 200 com `origem: 'empresa'`, ou `254`. O `PUT` fica de fora (#3325) |
-| **C3** | a tarde toda | Se a central oferecer, pede que um entregador aceite e desista de uma das corridas | Log: uma linha `code=C` com `will_reopen=` | `will_reopen=true`? O aceite seguinte vem com outro `event` e o mesmo id? |
+| **C1** | 0 min | Pedido **A** pela Loja, destino 1, pagamento na porta em dinheiro com troco. No Gestor: Pronto, depois "Chamar entregador". Entrega a sacola ao entregador. **Anota a hora em que ele volta à loja** e toca "Entregador voltou" | Log: a hora de cada linha (`code=` e se `stop=` veio). Logo depois da abertura: "Corridas abertas nos últimos minutos" 30 (é a L8; esperado `code 24`, #2822). Depois do fim: Ler `<A>` | Horas do `ER`, do `F` e da volta física. O `ER` traz `stop=`? A observação no painel da TaOn diz cobrança e troco? |
+| **C2** | 5 min, junto com C1 | Pedidos **B1** e **B2** pela Loja, destinos 1 e 2, os dois Prontos. No Gestor, "Montar corridas" leva a Entregas: na sugestão, "Chamar juntas" (sem cotação: "Montar a corrida" e "Chamar as corridas"). No aceite, abre no celular os dois links ("Copiar link de acompanhamento" em cada parada): cada um mostra só a entrega do próprio cliente? Anota a hora da volta | No primeiro `ER` do log: Ler `<B>`. Depois do fim, de novo | Um `ER` por parada e a ordem; qual parada cada um fecha se lê no laudo (o log mascara, #4544). `links` (lista ou objeto único), `stops` e `status vistos`. O botão de link aparece nas duas paradas |
+| **C4** | 15 min | Pedido **X** pela Loja (qualquer destino; ele não sai da loja), Pronto, "Chamar entregador" | **Antes do aceite** (letra D, G ou P): "ESCREVE: Cancelar a corrida", Corridas `<D>`, "Valor da escrita" `1`, prévia, "Confirmação" `<D>`, "Mandar à central". Logo depois o dono toca "Cancelar corrida" no Gestor (o app manda o motivo 10) | Motivo 1 recusou com `102`? O 10 cancelou, e a letra seguinte é `C`? O Gestor devolve a corrida ao histórico sem aviso de falha, e X continua Pronto? |
+| **C5** | 25 min, **o dono decide na hora** (tira um entregador da rua e pode gerar taxa; avisar a central antes) | X: "Chamar de novo". No aceite, "Cancelar corrida" com "O entregador não está vindo" | Antes do toque: "ESCREVE: Cancelar a corrida", Corridas `<E>`, valor `10`, confirmação `<E>` | O 10 depois do aceite recusou com `102`? O 12 do Gestor cancelou? No dia seguinte: Ler `<E>`, `taxas_cancelamento` preenchida? |
+| **C6** | 35 min | Pedido **Y** pela Loja, como o X. X e Y Prontos, "Chamar entregador" em cada um (duas corridas, **F** e **G**) | Antes de qualquer aceite, nesta ordem: "ESCREVE: Agrupar corridas nesta", Corridas `<F>`, valor `<G>`; Ler `<G>`; Ler `<F>`; "ESCREVE: Tirar uma parada", Corridas `<F>`, valor: a parada de G lida no laudo de F; "ESCREVE: Impulsionar", Corridas `<F>`, valor `2,00` (gasta R$ 2,00); "ESCREVE: Cancelar a corrida", Corridas `<F>`, valor `10`. A cada escrita, o print do Gestor | Agrupar: 200, ou o código. G vira `U` e a leitura dela traz `97` com a agrupadora? O que o Gestor mostra de G depois do agrupamento (a F9 ainda não segue a agrupadora). Tirar a parada: 200 e a nova estimativa. Impulsionar: 200 com `origem: 'empresa'`, ou `254`. O `PUT` fica de fora (#3325) |
+| **C3** | a hora toda | Se a central oferecer, pede que um entregador aceite e desista de uma das corridas | Log: uma linha `code=C` com `will_reopen=` | `will_reopen=true`? O aceite seguinte vem com outro `event` e o mesmo id? |
 | **C7** | C5 e C6 | nada a mais | O "Chamar de novo" do X abre uma corrida nova com o mesmo `id_externo` de uma corrida encerrada | Abriu: a TaOn aceita o `id_externo` repetido depois de uma corrida encerrada. Recusou: anotar o código (esperado `8`) |
-| **Fim** | cerca de 16h30 | Cancela X e Y no Gestor | Para o log | O custo de cada corrida no painel da TaOn |
+| **Fim** | cerca de 60 min | Cancela X e Y no Gestor | Para o log; o Chefe solta a fila de merge | O custo de cada corrida no painel da TaOn |
 
 Corridas abertas: **A**, **B**, **D**, **F** e **G**, mais **E** se o dono quiser. A e B vão até
 o fim e se pagam como corrida curta (a cotação de 01/10 deu R$ 8,00 para 3,4 km; estimado, não
@@ -306,22 +363,24 @@ nesse caso, isso também não foi medido. O impulsionar custa R$ 2,00 se for ace
 
 ### O que o dono precisa ter em mãos
 
-- Três destinos curtos de verdade, com alguém em cada um para receber. No destino 1, a pessoa
+- Dois destinos curtos de verdade, com alguém em cada um para receber. No destino 1, a pessoa
   paga em dinheiro e precisa de troco.
-- O login de gestor do painel da TaOn, e o Admin aberto como superusuário. Se quiser medir o
-  impulsionar, ligue antes, no painel ou pela central, **impulsionamento de entregas liberado
-  para a empresa**. Sem a chave, a recusa (`254`) também é resultado, e fica anotada.
+- O login de gestor do painel da TaOn. O Admin fica aberto como superusuário no Chrome dele,
+  para o Chefe. Se quiser medir o impulsionar, ligue antes, no painel ou pela central,
+  **impulsionamento de entregas liberado para a empresa**. Sem a chave, a recusa (`254`) também
+  é resultado, e fica anotada.
 - A palavra para: o cadastro dos avisos (só se faltar um) e cada escrita, na hora.
 
 ### Depois
 
 - No mesmo dia, um PR `docs(taon): resultado da rodada de homologação` preenche a tabela "Onde
-  anotar" com os laudos. A sessão comenta na #2428 e na #2427 e fecha a que a rodada
+  anotar" com os laudos. O Chefe comenta na #2428 e na #2427 e fecha a que a rodada
   responder. A #2489 fecha com esse PR.
-- Com o primeiro aviso real visto no log, o dono decide se o polling cai para 0
+- Com o primeiro aviso de uma corrida nossa visto no log, o dono decide se o polling cai para 0
   (`Shop.defaults.delivery.courier_poll_seconds`).
-- C2 com um `ER` por parada e `stop=` destrava a F2b (decisão 6C). As horas do `F` em C1 e C2
-  decidem o estado "voltando" da página do cliente (tabela "O F chega na porta ou na loja?").
+- C2 com um `ER` por parada e a parada certa no laudo destrava a F2b (decisão 6C). As horas do
+  `F` em C1 e C2 decidem o estado "voltando" da página do cliente (tabela "O F chega na porta ou
+  na loja?").
 
 ## 13/10/2026: a primeira corrida real ficou parada em "Procurando entregador"
 
