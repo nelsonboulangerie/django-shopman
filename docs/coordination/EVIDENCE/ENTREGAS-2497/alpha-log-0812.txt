@@ -1,0 +1,41 @@
+# Extrato do log do alpha de 08/12/2026 (web-operator e directive-worker), horas em UTC.
+# So as linhas da TaOn das corridas 802562392, 802562401, 802562465 e 802581672, sem dado pessoal.
+# O mascarador do log troca numeros longos por [phone] (#4544). sync_failed: a primeira e a ultima de 43.
+2026-12-08T18:36:03 courier courier.dispatch_requested order=PDV-261208-Z83 actor=<operador>
+2026-12-08T18:36:05 machine machine.webhook kind=status request=802562392 code=G event=01a256f1-015c-74c3-98c6-4d1b30a3039f stop=- will_reopen=no company=- size=492 sha256=c16f35b1e964
+2026-12-08T18:36:06 machine machine.webhook kind=status request=802562401 code=G event=01a256f1-071e-70ec-84be-89a214e376bb stop=- will_reopen=no company=- size=492 sha256=7e11cb4a932e
+2026-12-08T18:36:07 courier courier_status_ignored order=PDV-261208-Z83 ride_ref=802562401 previous=D received=G source=webhook
+2026-12-08T18:36:08 courier courier.dispatch_requested order=PDV-261208-N02 actor=<operador>
+2026-12-08T18:36:09 courier_machine courier.read_fallback ride_ref=802562401 via=listing antes=Machine HTTP 404: resposta não-JSON: <!DOCTYPE html>
+2026-12-08T18:36:11 machine machine.webhook kind=status request=802562465 code=G event=01a256f1-1cd6-72b4-9604-b3d130f3e2b3 stop=- will_reopen=no company=- size=492 sha256=0cb1064628c6
+2026-12-08T18:36:56 machine machine.webhook kind=status request=802562392 code=A event=01a256f1-cc45-76e5-b0b1-3ad06a982949 stop=- will_reopen=no company=- size=1359 sha256=18cb464290dd
+2026-12-08T18:36:56 machine machine.webhook: detalhes da corrida ride_ref=802562392
+2026-12-08T18:37:04 machine machine.webhook kind=status request=802562401 code=NA event=01a256f1-eb65-79c4-886c-57f7ee904c0b stop=- will_reopen=no company=- size=547 sha256=2e0f5551c1ee
+2026-12-08T18:37:11 machine machine.webhook kind=status request=802562465 code=NA event=01a256f2-0464-7b8b-804a-f85738c02afc stop=- will_reopen=no company=- size=547 sha256=de1d39640317
+2026-12-08T18:37:18 machine machine.webhook kind=status request=802562465 code=U event=01a256f2-201c-71d0-9981-a7791ff6697f stop=- will_reopen=no company=- size=481 sha256=1ffcb1bbd4e3
+2026-12-08T18:37:19 courier_sync courier.sync_failed order=PDV-261208-N02 ride_ref=802562465: Machine recusou (400): [97] Solicitação foi agrupada, realize o filtro pela solicitação agrupadora
+2026-12-08T18:37:50 machine machine.webhook kind=status request=802562401 code=A event=01a256f2-9e89-740a-b225-464d5d95114b stop=- will_reopen=no company=- size=1357 sha256=c2384243d02d
+2026-12-08T18:39:32 machine machine.webhook kind=status request=802562392 code=AP event=01a256f4-2acd-737d-b929-896885714fb3 stop=- will_reopen=no company=- size=1307 sha256=e27da3f6bded
+2026-12-08T18:41:29 machine machine.webhook kind=status request=802562392 code=E event=01a256f5-f44d-79f2-a780-39e4da80c1e4 stop=- will_reopen=no company=- size=1239 sha256=f5881c262943
+2026-12-08T18:42:42 machine machine.webhook kind=status request=802562401 code=AP event=01a256f7-10ff-7e34-b54b-5c44258e84ca stop=- will_reopen=no company=- size=1306 sha256=bb07f0d2f484
+2026-12-08T18:43:52 machine machine.webhook kind=status request=802562401 code=E event=01a256f8-2532-7e30-bce8-9063d1f3c6f7 stop=- will_reopen=no company=- size=1238 sha256=46bb492f0923
+2026-12-08T18:43:53 kds kds.close_open_tickets: 1 ticket(s) concluído(s) com o pedido order=PDV-261208-Z83 status=ready actor=courier:machine
+2026-12-08T18:50:16 machine machine.webhook kind=status request=802562392 code=ER event=01a256fd-ff28-732e-8daa-05d460ad9f55 stop=[phone] will_reopen=no company=- size=1247 sha256=b6cd2eab3eb0
+2026-12-08T18:53:41 machine machine.webhook kind=status request=802562401 code=ER event=01a25701-21dc-7c8d-b855-fb5ab94da748 stop=[phone] will_reopen=no company=- size=1246 sha256=31e65e447572
+2026-12-08T18:53:43 machine machine.webhook kind=status request=802562392 code=ER event=01a25701-2a3d-7373-b522-ecf41c5081a8 stop=[phone] will_reopen=no company=- size=1247 sha256=443cb0bcfab6
+2026-12-08T18:53:45 machine machine.webhook kind=status request=802562392 code=F event=01a25701-313d-704d-9ace-5f4b82795ea9 stop=- will_reopen=no company=- size=1236 sha256=69bc69d0dd31
+2026-12-08T18:53:45 machine machine.webhook: detalhes da corrida ride_ref=802562392
+2026-12-08T18:53:46 courier courier.finished_details_failed ride_ref=802562392: Machine HTTP 404: resposta não-JSON: <!DOCTYPE html>
+2026-12-08T18:53:47 courier courier.finished_details_failed ride_ref=802562392: Machine HTTP 404: resposta não-JSON: <!DOCTYPE html>
+2026-12-08T19:12:01 machine machine.webhook kind=status request=802581672 code=G event=01a25711-ea46-7b4c-9a35-88b9a142ad62 stop=- will_reopen=no company=- size=492 sha256=c1bb2bf710aa
+2026-12-08T19:12:01 machine machine.webhook: corrida sem pedido ride_ref=802581672
+2026-12-08T19:13:00 machine machine.webhook kind=status request=802581672 code=NA event=01a25712-d1ae-7285-a687-a26038fb0bd6 stop=- will_reopen=no company=- size=547 sha256=645ec309063b
+2026-12-08T19:13:15 machine machine.webhook kind=status request=802581672 code=A event=01a25713-0929-7b05-8fc5-8ecc8b54a0c9 stop=- will_reopen=no company=- size=1362 sha256=c3717a127656
+2026-12-08T19:13:15 machine machine.webhook: corrida sem pedido ride_ref=802581672
+2026-12-08T19:14:43 machine machine.webhook kind=status request=802562401 code=ER event=01a25714-63c2-7e91-a93f-aa93ccff20e5 stop=[phone] will_reopen=no company=- size=1246 sha256=e02e00e0dac6
+2026-12-08T19:14:45 courier courier.finished_details_failed ride_ref=802562401: Machine HTTP 404: resposta não-JSON: <!DOCTYPE html>
+2026-12-08T19:14:45 machine machine.webhook kind=status request=802562401 code=F event=01a25714-69c1-7d0a-bac0-c6bcd5e99334 stop=- will_reopen=no company=- size=1235 sha256=ba3d71f6e412
+2026-12-08T19:20:35 machine machine.webhook kind=status request=802581672 code=AP event=01a25719-c20a-[phone]-4a33a3bde801 stop=- will_reopen=no company=- size=1318 sha256=d1677a714e12
+2026-12-08T19:20:49 courier_sync courier.sync_failed order=PDV-261208-N02 ride_ref=802562465: Machine recusou (400): [97] Solicitação foi agrupada, realize o filtro pela solicitação agrupadora
+2026-12-08T19:21:37 machine machine.webhook kind=status request=802581672 code=E event=01a2571a-b148-7a10-9b79-e6d830cd5fad stop=- will_reopen=no company=- size=1250 sha256=82ffb0203abf
+2026-12-08T19:21:37 machine machine.webhook: corrida sem pedido ride_ref=802581672
