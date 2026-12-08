@@ -2722,6 +2722,7 @@ useSeoMeta({
             max-width="md"
             title="Revise seu pedido"
             :description="confirmSheetDescription"
+            description-decisive="total"
             @open-auto-focus="onReviewOpened"
             @close-auto-focus="onReviewClosed"
           >
@@ -2777,7 +2778,7 @@ useSeoMeta({
               <!-- Itens em lista de espera: o "avisamos quando ficar pronto" vive AQUI
                    (revisão), não na sacola. Na sacola o aviso orienta a enviar o pedido.
                    Só para pedido do MESMO dia — agendado não tem fila. -->
-              <p v-if="hasReviewWaitlist" class="mt-2 shop-meta">
+              <p v-if="hasReviewWaitlist" class="mt-2 shop-meta" data-decisive="availability">
                 <Icon name="lucide:clock" class="mr-1 inline size-3.5 align-text-bottom" />
                 Itens em lista de espera: avisamos quando ficarem prontos.
               </p>
@@ -2814,10 +2815,10 @@ useSeoMeta({
                   </div>
                   <div v-if="cart.delivery_fee_display" class="flex items-baseline justify-between gap-3">
                     <dt class="shop-muted">Entrega<span v-if="cart.delivery_distance_display"> · {{ cart.delivery_distance_display }}</span></dt>
-                    <dd class="tabular-nums">{{ cart.delivery_fee_display }}</dd>
+                    <dd class="tabular-nums" data-decisive="price">{{ cart.delivery_fee_display }}</dd>
                   </div>
                 </dl>
-                <p v-if="cart.group_savings_message" class="mt-2 shop-body text-primary">{{ cart.group_savings_message }}</p>
+                <p v-if="cart.group_savings_message" class="mt-2 shop-body text-promotion" data-decisive="price">{{ cart.group_savings_message }}</p>
               </template>
 
               <!-- Antes de enviar: o que acontece com o dinheiro, card dentro do card (a
@@ -2878,13 +2879,14 @@ useSeoMeta({
             content-class="lg:hidden"
             title="Seu pedido"
             :description="confirmSheetDescription"
+            description-decisive="total"
           >
             <div class="space-y-4 p-4">
               <UiItemGroup class="gap-2">
                 <UiItem v-for="line in cart?.items || []" :key="line.line_id" size="sm" class="items-start bg-transparent p-0">
                   <UiItemContent>
                     <UiItemTitle class="line-clamp-1">{{ line.qty }}× {{ line.name }}</UiItemTitle>
-                    <UiItemDescription>{{ linePrice(line).current }} cada</UiItemDescription>
+                    <UiItemDescription data-decisive="price">{{ linePrice(line).current }} cada</UiItemDescription>
                   </UiItemContent>
                   <UiItemActions><CartLineTotal :line="line" stacked /></UiItemActions>
                 </UiItem>
@@ -2942,7 +2944,7 @@ useSeoMeta({
               <UiItem v-for="line in cart?.items || []" :key="line.line_id" size="sm" class="items-start bg-transparent p-0">
                 <UiItemContent>
                   <UiItemTitle class="line-clamp-1">{{ line.qty }}× {{ line.name }}</UiItemTitle>
-                  <UiItemDescription>{{ linePrice(line).current }} cada</UiItemDescription>
+                  <UiItemDescription data-decisive="price">{{ linePrice(line).current }} cada</UiItemDescription>
                 </UiItemContent>
                 <UiItemActions><CartLineTotal :line="line" stacked /></UiItemActions>
               </UiItem>
