@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-274",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "TaOn: corrida agrupada (U) e corrida aberta pela própria TaOn; quem chamou essa corrida e resolveu juntar foi o próprio TaOn, idealmente isso deveria ocorrer de forma mais transparente para o Gestor, caso os dados disponíveis permitam (#2497)",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
