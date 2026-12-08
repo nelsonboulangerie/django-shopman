@@ -133,14 +133,20 @@ def _open_pk(rows, marker: str) -> int | None:
 
 def webhook_back(provider: str) -> None:
     """Um 2xx com ``webhook_failed`` aberto: o silêncio acabou. O aviso fecha logo depois,
-    pelo ``record_webhook_success`` que a observabilidade já chama."""
+    pelo ``record_webhook_success`` que a observabilidade já chama.
+
+    Nunca levanta: a falha vira ``flow_watch.check_failed`` e o aviso fecha do mesmo jeito.
+    O fato vem antes do sino, então o sino que falha não o perde (a leitura o fecha depois).
+    """
     from shopman.shop.adapters import alert as alert_adapter
-    from shopman.shop.services.observability import operational_event
 
     flow = f"{_WEBHOOK}{provider}"
-    if _open_pk(alert_adapter.open_rows(WEBHOOK_ALERT), _silence_marker(provider)) is not None:
-        operational_event("flow.resumed", flow=flow)
-    resolve(flow, outcome_code="webhook_back")
+    try:
+        if _open_pk(alert_adapter.open_rows(WEBHOOK_ALERT), _silence_marker(provider)) is not None:
+            _event("flow.resumed", flow=flow)
+        resolve(flow, outcome_code="webhook_back")
+    except Exception:
+        logger.exception("flow_watch.check_failed", extra={"event": "flow_watch.check_failed", "flow": flow})
 
 
 def check_webhooks(now=None) -> int:
