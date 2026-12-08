@@ -101,6 +101,7 @@ async function deleteAddress () {
     addressDeleteCandidate.value = null
   } catch (e) {
     addressIssue.value = errorDetail(e, 'Não foi possível remover o endereço agora.')
+    return false // a caixa fica aberta, com o erro nela (#4459)
   } finally {
     addressDeletePending.value = false
   }
