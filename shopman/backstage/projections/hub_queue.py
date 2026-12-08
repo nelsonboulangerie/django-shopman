@@ -805,7 +805,7 @@ _SOURCES: tuple[tuple[str, Callable[[object], bool], _Source], ...] = (
     ("pos", permissions.can_operate_pos, _preorders),
     ("production", permissions.can_operate_production, _production),
     ("marketing", permissions.can_manage_campaigns, _marketing),
-    # Só estado: o predicado é o mesmo que mostra o bloco do app (``hub._REGISTRY``).
+    # Só estado: o predicado é o mesmo que mostra o bloco do app (o registro da Central, em ``hub.py``).
     ("pos", permissions.can_operate_pos, _pos_cash),
     ("marketing", permissions.can_manage_campaigns, _marketing_status),
     ("purchase", permissions.can_operate_purchase, _purchase_status),
