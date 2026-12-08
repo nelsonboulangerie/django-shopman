@@ -280,8 +280,9 @@ class Esteira:
     def _revisa_em(self, w: str, n: int, branch: str, h: str) -> str:
         self.git("fetch", "origin", f"pull/{n}/head", cwd=w)
         for guarda in ("check_camada.py", "check_ficou_de_fora.py"):
-            if rodar(["python3", f"scripts/{guarda}", "--pr", str(n)], cwd=w)[0] != 0:
-                raise Sai("CORPO_REPROVA", f"{guarda} reprovou o corpo do PR")
+            rc, saida = rodar(["python3", f"scripts/{guarda}", "--pr", str(n)], cwd=w)
+            if rc != 0:
+                raise Sai("CORPO_REPROVA", f"{saida.rstrip()}\n{guarda} reprovou o corpo do PR".lstrip())
         if "--corpo-novo" in self.op:
             msg = "chore: commit vazio para os checks lerem o corpo novo do PR"
             h = self.git("commit-tree", f"{h}^{{tree}}", "-p", h, "-m", msg, cwd=w).strip()
@@ -484,6 +485,9 @@ def main(argv: list[str]) -> int:
         desfecho = s.desfecho
         if s.detalhe:
             print(s.detalhe)
+    except (OSError, ValueError) as erro:  # arquivo local ausente ou ilegível (ficha, compromisso, worktree)
+        desfecho = "ERRO_LOCAL"
+        print(f"esteira: {type(erro).__name__}: {erro}")
     codigo = CODIGOS[desfecho]
     print(f"esteira: PR {pr if pr is not None else '-'} {desfecho} (código {codigo})")
     registrar({"pr": pr, "comando": comando, "desfecho": desfecho, "codigo": codigo,
