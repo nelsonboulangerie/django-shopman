@@ -159,10 +159,14 @@ class TestQualityAdmin:
     def test_motivos_de_rendimento_do_seed_sao_os_da_migracao(self):
         import importlib
 
+        from django.apps import apps
+
         from config.management.commands.seed import QUALITY_YIELD_REASONS
 
         migration = importlib.import_module("shopman.shop.migrations.0148_motivos_de_rendimento_no_catalogo")
         assert tuple(QUALITY_YIELD_REASONS) == tuple(migration.YIELD_REASONS)
+        migration.unseed_yield_reasons(apps, None)
+        assert not QualityDefect.objects.exclude(kind="loss").exists()
 
     def test_admin_deixa_criar_e_corrigir_tipo_e_unidade_do_motivo(self):
         defect_admin = admin.site._registry[QualityDefect]

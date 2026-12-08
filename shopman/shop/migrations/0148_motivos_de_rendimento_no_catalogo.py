@@ -7,7 +7,6 @@ como a 0013.
 
 from django.db import migrations, models
 
-# (ref, label, kind, measure, position)
 YIELD_REASONS = (
     ("yield_short_bigger_pieces", "Peças maiores que o padrão", "yield_shortfall", "count", 110),
     ("yield_short_dough_lost", "Massa perdida antes do forno", "yield_shortfall", "count", 120),
@@ -40,6 +39,10 @@ def seed_yield_reasons(apps, schema_editor):
         )
 
 
+def unseed_yield_reasons(apps, schema_editor):
+    apps.get_model("shop", "QualityDefect").objects.filter(ref__in=[row[0] for row in YIELD_REASONS]).delete()
+
+
 class Migration(migrations.Migration):
     dependencies = [("shop", "0147_sem_decisao_em_sombra")]
 
@@ -66,5 +69,5 @@ class Migration(migrations.Migration):
                 verbose_name="unidade do lote",
             ),
         ),
-        migrations.RunPython(seed_yield_reasons, migrations.RunPython.noop),
+        migrations.RunPython(seed_yield_reasons, unseed_yield_reasons),
     ]

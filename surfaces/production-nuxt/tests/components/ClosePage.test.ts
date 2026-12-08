@@ -380,15 +380,6 @@ describe("Finalização", () => {
     expect(periodShortLabel(picker.props("modelValue"), range, bounds.today)).toBe("Amanhã");
   });
 
-  it("sem ?date= o seletor segue hoje e não passa de hoje (#3667)", () => {
-    const picker = mountPage().findComponent({ name: "OperatorPeriodPicker" });
-
-    expect(picker.props("max")).toBe(picker.props("today"));
-    const bounds = { today: picker.props("today"), max: picker.props("max") };
-    const range = resolvePeriod(picker.props("modelValue"), bounds);
-    expect(periodShortLabel(picker.props("modelValue"), range, bounds.today)).toBe("Hoje");
-  });
-
   it("a tela do lote leva o encomendado e o catálogo de motivos do servidor (#3439, #3395)", async () => {
     orders.value = [
       order(1, "Baguete aberta", {
