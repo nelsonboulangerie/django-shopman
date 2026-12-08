@@ -110,6 +110,19 @@ def test_toda_conferencia_diz_o_que_leu():
 LEITURA_GRAVADA_DESDE = date(2026, 12, 8)
 RAIZ = Path(__file__).resolve().parents[3]
 
+#: A leitura que sustenta cada parâmetro. Citar a leitura de outra norma
+#: (a da RDC 216 no parâmetro do glúten) não conta como conferência.
+LEITURA_DE = {
+    "alergenos_declaracao_obrigatoria": "rdc-727-2022.md",
+    "limiar_sem_lactose": "rdc-715-2022.md",
+    "declaracao_gluten": "lei-10674-2003.md",
+    "pode_conter_contaminacao_cruzada": "rdc-727-2022.md",
+    "etiqueta_interna_preparo_armazenado": "rdc-216-2004.md",
+    "rotulo_embalado_para_venda": "rdc-727-2022.md",
+    "rotulagem_nutricional_proprio_estabelecimento": "rdc-429-2020.md",
+    "conteudo_liquido_produto_pre_medido": "portaria-inmetro-249-2021.md",
+}
+
 
 def test_toda_conferencia_tem_a_leitura_gravada():
     """A leitura que sustenta a data fica no repositório, com a mesma data.
@@ -123,15 +136,20 @@ def test_toda_conferencia_tem_a_leitura_gravada():
         if p.conferido_em < LEITURA_GRAVADA_DESDE:
             continue
         citados = re.findall(r"docs/reference/normas/[\w.-]+\.md", p.nota)
-        if not citados:
-            faltas.append(f"{p.chave}: a nota não cita a leitura em docs/reference/normas/")
+        esperado = f"docs/reference/normas/{LEITURA_DE.get(p.chave, '?')}"
+        if esperado not in citados:
+            faltas.append(f"{p.chave}: a nota não cita a leitura que o sustenta ({esperado})")
             continue
         for rel in citados:
             arquivo = RAIZ / rel
             if not arquivo.is_file():
                 faltas.append(f"{p.chave}: {rel} não existe")
                 continue
-            lido = re.search(r"^- Lido em: (\d{4}-\d{2}-\d{2}) ", arquivo.read_text(), re.M)
+            texto = arquivo.read_text()
+            leitor = re.search(r"^- Leitor: (\S+)", texto, re.M)
+            if not leitor or p.conferido_por.split()[0] != leitor.group(1):
+                faltas.append(f"{p.chave}: conferido_por não é quem {rel} diz que leu")
+            lido = re.search(r"^- Lido em: (\d{4}-\d{2}-\d{2}) ", texto, re.M)
             if not lido or lido.group(1) != p.conferido_em.isoformat():
                 faltas.append(
                     f"{p.chave}: {rel} diz lido em {lido.group(1) if lido else '?'}, "
