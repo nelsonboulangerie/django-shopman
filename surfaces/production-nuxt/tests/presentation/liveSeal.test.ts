@@ -57,10 +57,12 @@ describe("productionLiveSeal — 'Ao vivo' só onde é verdade (WP-F15, P1-17)",
     expect(label(60_000)).toBe("Atualiza sozinho a cada 60 s");
     expect(label(90_000)).toBe("Atualiza sozinho a cada 90 s");
     expect(label(300_000)).toBe("Atualiza sozinho a cada 5 min");
+    // Abaixo de meio segundo, nunca "0 s": o menor que se diz é 1 s.
+    expect(label(1)).toBe("Atualiza sozinho a cada 1 s");
   });
 
   it("cadência que não é positiva não existe: Não atualiza sozinha, nunca a cada 0 s", () => {
-    for (const pollMs of [0, -1000, Number.NaN]) {
+    for (const pollMs of [0, -1000, Number.NaN, Number.POSITIVE_INFINITY]) {
       for (const realtime of [undefined, "polling", "connecting"] as const) {
         const seal = productionLiveSeal({ stale: false, realtime, pollMs });
         expect(seal.label).toBe("Não atualiza sozinha");
