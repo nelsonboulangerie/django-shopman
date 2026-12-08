@@ -17,7 +17,9 @@ corrigir) o valor, e então registrar a conferência.
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
+from pathlib import Path
 
 from shopman.shop.legal_parameters import (
     JANELA_DE_REVISAO_DIAS,
@@ -101,3 +103,38 @@ def test_toda_conferencia_diz_o_que_leu():
         f"{sem_registro}. Escreva 'Conferido em dd/mm/aaaa' com o que foi lido "
         "(página, artigo ou item, e se bateu)."
     )
+
+
+#: Desde quando a conferência grava a leitura em `docs/reference/normas/`.
+#: Conferência anterior não tinha onde gravar; a seguinte não tem desculpa.
+LEITURA_GRAVADA_DESDE = date(2026, 12, 8)
+RAIZ = Path(__file__).resolve().parents[3]
+
+
+def test_toda_conferencia_tem_a_leitura_gravada():
+    """A leitura que sustenta a data fica no repositório, com a mesma data.
+
+    Sem rede, ninguém confere a página da norma; confere o arquivo que guarda
+    a URL oficial, o selo e o trecho literal. Mover `conferido_em` sem gravar
+    (ou sem regravar) a leitura deixa este teste vermelho.
+    """
+    faltas = []
+    for p in PARAMETROS:
+        if p.conferido_em < LEITURA_GRAVADA_DESDE:
+            continue
+        citados = re.findall(r"docs/reference/normas/[\w.-]+\.md", p.nota)
+        if not citados:
+            faltas.append(f"{p.chave}: a nota não cita a leitura em docs/reference/normas/")
+            continue
+        for rel in citados:
+            arquivo = RAIZ / rel
+            if not arquivo.is_file():
+                faltas.append(f"{p.chave}: {rel} não existe")
+                continue
+            lido = re.search(r"^- Lido em: (\d{4}-\d{2}-\d{2}) ", arquivo.read_text(), re.M)
+            if not lido or lido.group(1) != p.conferido_em.isoformat():
+                faltas.append(
+                    f"{p.chave}: {rel} diz lido em {lido.group(1) if lido else '?'}, "
+                    f"e o conferido_em é {p.conferido_em.isoformat()}"
+                )
+    assert not faltas, "Conferência sem a leitura gravada:\n  " + "\n  ".join(faltas)

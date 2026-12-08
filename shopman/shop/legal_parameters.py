@@ -81,7 +81,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;727",
         nota=(
-            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente'; Anexo III "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/rdc-727-2022.md) no "
+            "anvisalegis: selo 'Vigente'; Anexo III "
             "com 18 itens (17 alimentos/grupos e o látex natural, item 18); art. "
             "40, V revoga a RDC 26/2015. Até 08/12/2026 o valor dizia '19 "
             "alimentos/grupos', contagem que a norma não tem. O superconjunto da "
@@ -111,7 +112,9 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;715",
         nota=(
-            "⚠️ Conferido em 08/12/2026: a RDC 135/2017 está REVOGADA pela RDC "
+            "⚠️ Conferido em 08/12/2026 (leitura: docs/reference/normas/rdc-715-2022.md, "
+            "docs/reference/normas/rdc-727-2022.md e docs/reference/normas/rdc-135-2017.md): "
+            "a RDC 135/2017 está REVOGADA pela RDC "
             "715/2022 (art. 16, IV); o código a citava como vigente até esta "
             "data. Os números se mantiveram: RDC 715, Anexo IV (redação da RDC "
             "818/2023), isento com lactose igual ou menor a 100 mg/100 g ou mL, "
@@ -136,7 +139,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         fonte="https://www.planalto.gov.br/ccivil_03/leis/2003/l10.674.htm",
         urn="urn:lex:br:federal:lei:2003-05-16;10.674",
         nota=(
-            "Conferido em 08/12/2026 no Planalto: art. 1º sem alteração; arts. 2º "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/lei-10674-2003.md) no "
+            "Planalto: art. 1º sem alteração; arts. 2º "
             "e 3º vetados; art. 4º incluído pela Lei 10.700/2003; nenhuma "
             "revogação anotada. O entendimento da AGU não foi relido nesta "
             "conferência. "
@@ -161,7 +165,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;727",
         nota=(
-            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente'; o art. 14, "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/rdc-727-2022.md) no "
+            "anvisalegis: selo 'Vigente'; o art. 14, "
             "§1º segue exigindo o Programa de Controle de Alergênicos, e o "
             "PENDENTE abaixo continua (#4443). O art. 7º, §2º, I afasta as "
             "advertências de alergênicos de alimento preparado ou fracionado e "
@@ -188,7 +193,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "resolucao.diretoria.colegiada:2004-09-15;216"
         ),
         nota=(
-            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente com "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/rdc-216-2004.md) no "
+            "anvisalegis: selo 'Vigente com "
             "Alterações' (a RDC 52/2014 deu nova redação ao âmbito, item 1.2, e "
             "incluiu o art. 7º). Item 4.8.17: até 5 dias a 4 °C ou menos, prazo "
             "menor entre 4 °C e 5 °C; itens 4.8.18 e 4.9.1: designação, data de "
@@ -220,7 +226,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2022-07-01;727",
         nota=(
-            "Conferido em 08/12/2026 no anvisalegis: selo 'Vigente'; art. 2º, "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/rdc-727-2022.md) no "
+            "anvisalegis: selo 'Vigente'; art. 2º, "
             "alimentos embalados na ausência dos consumidores; art. 7º, I a XIII, "
             "as informações obrigatórias (denominação, ingredientes, conteúdo "
             "líquido, origem, lote, validade, conservação e as demais); art. 8º, "
@@ -251,7 +258,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
         ),
         urn="urn:lex:br:ministerio.saude;agencia.nacional.vigilancia.sanitaria:resolucao.diretoria.colegiada:2020-10-08;429",
         nota=(
-            "⚠️ Lido em 08/12/2026, SEM mover a data: RDC 429 no anvisalegis, selo "
+            "⚠️ Lido em 08/12/2026, SEM mover a data (leitura parcial: "
+            "docs/reference/normas/rdc-429-2020.md): RDC 429 no anvisalegis, selo "
             "'Vigente com Alterações'; art. 4º, §1º, tabela voluntária para os "
             "alimentos do Anexo I da IN 75/2020 sem enriquecimento, bioativo ou "
             "alegação; art. 18, §3º, III, frontal opcional para alimento "
@@ -279,7 +287,8 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "tipo=POR&valorAno=2021"
         ),
         nota=(
-            "Conferido em 08/12/2026 no anmlegis: anexo, item 1.3, conteúdo "
+            "Conferido em 08/12/2026 (leitura: docs/reference/normas/portaria-inmetro-249-2021.md) "
+            "no anmlegis: anexo, item 1.3, conteúdo "
             "líquido é a quantidade declarada excluindo a embalagem e qualquer "
             "outro objeto acondicionado; em vigor desde 02/08/2021, com "
             "retificação de 11/04/2023 e sem revogação na página. Bate. "
