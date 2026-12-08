@@ -7,6 +7,6 @@
   "criado": "2026-12-08",
   "revisar_em": "2026-12-15",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "ficha #4490, emenda #4498; T1 #4504 (fecha #3579, #3581, #3610, #3611, #3612; X9 vermelha no main run 48023959727, verde run 48024013708) no main em 1556cdea8; T2 #4511 (fecha #3500, #4501; X9 vermelha no main run 48041033053, verde run 48043979201) no main em 02c522d24; Deploy Images verde"
 }
