@@ -7,6 +7,6 @@
   "criado": "2026-12-08",
   "revisar_em": "2026-12-15",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4549 no main (eda80d6): a casa tests/medida (playwright.medida.config.ts, sem pilha nem servidor, page.setContent) no contrato de navegador da loja; o aceite x11-medida-encoberto.spec.ts entregue lá pelo PR #4528 (b3fd9d9)"
 }
