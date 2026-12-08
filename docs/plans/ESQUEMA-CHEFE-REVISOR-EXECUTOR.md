@@ -49,7 +49,7 @@ O dono não pode contratar um engenheiro. O papel de dono técnico é de um agen
 | Dono | Pablo | Ordem da fila, aprova jornada, lê o placar, decide negócio | Revisar código, ler documento | nada: ele manda |
 | Chefe | Opus 5.5, esforço alto, uma sessão | Fala com o dono, escreve a spec de cada frente, distribui, lê vereditos, mantém estado e placar | Editar código | hook barra edit de código na sessão do Chefe (T9) |
 | Auditor | modelo diferente do Chefe, contexto zerado (Codex; DeepSeek ou Opus de reserva) | Está para o Chefe como o Revisor está para o Executor: ataca a spec de cada frente antes do executor (ambiguidade, contradição, escopo impossível, aceite que uma implementação preguiçosa passa) e confere toda mudança de spec que o Chefe faz depois de um REPROVA (§3.5) | Escrever ou corrigir a spec; decidir | agente sem `Edit`/`Write` (T4); o achado volta ao Chefe, que corrige ou descarta com motivo escrito |
-| Executor | Sonnet 5.5; Haiku 5.5 no mecânico; Opus 5.5 em área de risco; DeepSeek candidato pelo teste da §8, só depois do I5 | Implementa UMA tarefa de UMA spec fechada | Decidir escopo, tocar fora do `pode_tocar`, mudar o teste de aceite | guarda de escopo (T3) e de aceite (T5) |
+| Executor | Haiku 5.5 (teste da §8, 07/12); Sonnet 5.5 um degrau acima e em tarefa de mais de 120 linhas; Opus 5.5 em área de risco; DeepSeek fora do uso corrente (§8) | Implementa UMA tarefa de UMA spec fechada | Decidir escopo, tocar fora do `pode_tocar`, mudar o teste de aceite | guarda de escopo (T3) e de aceite (T5) |
 | Revisor | Preferência do dono: DeepSeek (externo); Codex em segundo; Opus 5.5 com contexto zerado de reserva quando o externo estiver fora. A preferência passa pelo teste da §8 | Tenta derrubar o diff, roda o aceite, dá veredito | Escrever a correção; revisar o que o mesmo modelo escreveu | agente sem `Edit`/`Write` (T4); externo numa cópia descartável do checkout |
 | Agente fantasma | agente agendado, com um papel por volta: cliente, operador ou evento (pagamento que volta, webhook atrasado, falta de estoque) | Usa o produto como quem ele faz de conta que é e registra achados (§6) | Corrigir | só lê e registra |
 | Arquiteto | Fable 5.2, por marco | Esta spec; revisão no fim do teste; desenho do repositório novo | Dia a dia | sessão só abre por marco (§11) |
@@ -403,6 +403,10 @@ Antes de fixar o revisor, o Chefe roda este teste e grava o resultado em
   `veredito`. **O melhor revisor aponta 35% dos defeitos conhecidos:** aprovado pelo
   revisor não é "sem defeito". As paredes principais são o aceite escrito antes (T5), o escopo
   (T3) e o fantasma (§6); o revisor é mais uma.
+- **Rodada de 07/12 (I7, parcial; mesmo placar, `rodada_2026_12_07`).** A mesma amostra pela entrada de hoje do
+  `revisor.py`: Codex aponta 2 de 20, com 1 alarme falso; Opus aponta 3 de 20, sem alarme, mas só responde com
+  `USER` no ambiente e o CLI do app (DEV-2026-257). Os dois passam o corte. O DeepSeek segue em curso (a mediana
+  passa de 1200 s e dois PRs bateram o limite de 1800 s duas vezes); a decisão do revisor sai com o número dele.
 - **Canário, toda semana.** O Chefe passa ao revisor em uso um diff sorteado entre os defeitos
   que ESSE revisor já pegou no teste (o DeepSeek pegou 7), pela mesma entrada de um PR real. Aprovou um defeito conhecido: alarme no placar e reteste.
 
@@ -413,6 +417,13 @@ Executor externo não obedece aos hooks do Claude Code; o que o segura são as t
 rodam no PR e na fila (T3, T4, T5). Por isso o DeepSeek pode entrar no teste a qualquer
 momento, mas só vira executor de uso corrente depois do I5. O que ele escrever é revisado
 por Codex ou Opus, nunca por ele.
+
+- **Resultado do executor (07/12, `docs/coordination/placar/executores-2026-12.json`).** Os três passaram no aceite
+  de primeira nas seis tarefas, sem estourar escopo nem teto. Custo por tarefa: Sonnet US$ 0,17, Haiku US$ 0,024,
+  DeepSeek cerca de US$ 0,01. Um juiz às cegas deu 10 de 12 ao Sonnet e ao Haiku, 8 ao DeepSeek, que também
+  estourou o tempo numa tarefa. Executor: Haiku 5.5, porque empata com o Sonnet em tudo e custa um sétimo; a
+  amostra é de tarefas até 120 linhas, então acima disso, ou depois de duas reprovações (§3.5), sobe ao Sonnet.
+  O DeepSeek não vira executor de uso corrente. A definição do agente muda pela DEV-2026-257.
 
 ## 9. O que este esquema aposenta
 
