@@ -85,8 +85,8 @@ FALHA = "grep -q 'def_que_nao_existe_185' scripts/revisor.py"  # cita caminho do
 PYTEST_FALHA = ("# scripts/check_frentes.py\nfrom scripts import check_frentes\n\n\n"
                 "def test_reproduz():\n    assert check_frentes.TETO_CHEFE == 81\n")
 # Os dois abaixo separam o pytest do `bash -c`: no bash, os dois saem diferente de 0 (seriam `reproduz`).
-PYTEST_PASSA = "# scripts/revisor.py\n\n\ndef test_passa_so_no_pytest():\n    assert True\n"
-PYTEST_COLETA = "# scripts/revisor.py\nimport modulo_que_nao_existe_185\n\n\ndef test_x():\n    assert True\n"
+PYTEST_PASSA = "from pathlib import Path\n\n\ndef test_passa_so_no_pytest():\n    assert Path('scripts/revisor.py').is_file()\n"
+PYTEST_COLETA = "import modulo_que_nao_existe_185\n\n\ndef test_x():\n    assert open('scripts/revisor.py')\n"
 PYTEST_SO_MODULO = "from scripts import check_frentes\n\n\ndef test_reproduz():\n    assert check_frentes.TETO_CHEFE == 81\n"
 PYTEST_SEM_CAMINHO = "def test_sem_caminho():\n    assert False\n"
 # Nada roda `git` no import: a cópia do revisor não tem `.git`. A medição de verdade grava na cópia inteira: cópia nova (#4208).
