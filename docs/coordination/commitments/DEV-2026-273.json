@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-273",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fizemos os testes... Outras questões observadas sobre a seção de Entregas do Gestor",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-18",
+  "gatilho": "fim da D1 (17/12): achados registrados nas issues #4553 a #4561 e comentados nas #2497, #2428, #2489, #4544 e #2466",
+  "estado": "ABERTO",
+  "prova": "-"
+}
