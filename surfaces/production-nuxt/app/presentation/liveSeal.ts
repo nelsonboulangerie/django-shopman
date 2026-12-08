@@ -5,10 +5,11 @@
 //   com dado, a última leitura falhou   late  "Sem atualizar"
 //   canal da Produção aberto            live  "Ao vivo"
 //   canal fechado ou ainda abrindo      calm  "Atualiza sozinho a cada 30 s"
+//   tela sem canal que relê sozinha     calm  "Atualiza sozinho a cada 5 min" (Timers)
+//   tela sem canal nem releitura        calm  "Não atualiza sozinha" (Relatórios)
 //
-// A tela que não declara o tempo real (`realtime` ausente) segue no "Ao vivo" de
-// antes: hoje é só a grade, que tem o canal próprio (`useProductionBoard`) e passa a
-// declará-lo pela issue do "Ficou de fora" do WP-F15.
+// "Ao vivo" só com o canal declarado e aberto: a tela que não declara o tempo real
+// (`realtime` ausente) não tem canal, e o selo diz o que ela faz (#3670).
 import type { ProductionRealtime } from "~/composables/useProductionLive";
 import {
   SCREEN_STATE_RETRY_LABEL,
@@ -46,16 +47,39 @@ export function productionLiveSeal(opts: {
       detail: "A última leitura falhou: a tela mostra o que tinha.",
     };
   }
-  if (opts.realtime == null || opts.realtime === "live") {
+  if (opts.realtime === "live") {
     return { tone: "live", label: "Ao vivo", shortLabel: "", detail: "" };
   }
-  const seconds = Math.round((opts.pollMs ?? 30_000) / 1000);
+  if (opts.realtime == null) {
+    if (opts.pollMs == null) {
+      return {
+        tone: "calm",
+        label: "Não atualiza sozinha",
+        shortLabel: "",
+        detail: "Para ler de novo, use Atualizar no menu da tela.",
+      };
+    }
+    const every = cadence(opts.pollMs);
+    return {
+      tone: "calm",
+      label: `Atualiza sozinho a cada ${every}`,
+      shortLabel: `A cada ${every}`,
+      detail: "A tela lê de novo nesse intervalo.",
+    };
+  }
+  const every = cadence(opts.pollMs ?? 30_000);
   return {
     tone: "calm",
-    label: `Atualiza sozinho a cada ${seconds} s`,
-    shortLabel: `A cada ${seconds} s`,
+    label: `Atualiza sozinho a cada ${every}`,
+    shortLabel: `A cada ${every}`,
     detail: "O aviso imediato dos lotes está fora; a tela lê de novo nesse intervalo.",
   };
+}
+
+/** "30 s", "60 s", "90 s"; em minutos só o que passa de 60 s e é minuto inteiro ("5 min"). */
+function cadence(pollMs: number): string {
+  if (pollMs > 60_000 && pollMs % 60_000 === 0) return `${pollMs / 60_000} min`;
+  return `${Math.round(pollMs / 1000)} s`;
 }
 
 /**

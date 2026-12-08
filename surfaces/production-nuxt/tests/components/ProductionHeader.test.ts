@@ -171,6 +171,15 @@ describe("ProductionHeader — toolbar e estado", () => {
     expect(wrapper.find("[data-status] [data-live]").text()).toBe("Ao vivo");
   });
 
+  // #3670: a tela sem canal (Relatórios) nunca diz "Ao vivo".
+  it("a tela que não declara o tempo real não diz Ao vivo", () => {
+    wrapper?.unmount();
+    wrapper = mountHeader({ title: "Relatórios" });
+    const live = wrapper.find("[data-status] [data-live]");
+    expect(live.attributes("data-tone")).toBe("calm");
+    expect(live.text()).toBe("Não atualiza sozinha");
+  });
+
   it("Django parado sem dado: Sem conexão", () => {
     wrapper?.unmount();
     wrapper = mountHeader({ title: "Finalização", offline: true, realtime: "live" });
