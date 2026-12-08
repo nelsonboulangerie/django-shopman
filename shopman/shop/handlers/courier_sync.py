@@ -94,8 +94,10 @@ class CourierSyncHandler:
                         snapshot = read_ride(grouper)
                     except CourierRateLimited:
                         raise
-                    except CourierError:
-                        pass  # sem a agrupadora, vale a leitura em U
+                    except CourierError as exc:
+                        # Sem a agrupadora, vale a leitura em U da própria corrida.
+                        logger.warning("courier.grouper_read_failed order=%s ride_ref=%s into=%s: %s",
+                                       order.ref, ride_id, grouper, exc)
         except CourierRateLimited as exc:
             # A TaOn limitou as chamadas: não é a corrida que parou de informar,
             # é a casa que tem de esperar. Não conta como falha de leitura (sem
