@@ -1553,6 +1553,23 @@ describe("ProductionStageGrid — Abrir com N abaixo do encomendado (#3438)", ()
     expect(w.text()).not.toContain("Previsto abaixo do encomendado");
   });
 
+  it("o lote saiu do plano com a pergunta aberta: o toque diz o que mudou e relê o quadro", async () => {
+    startSpy.mockResolvedValueOnce({ ok: false, shortage: openShort });
+    const w = await confirmFour();
+    boardRefresh.mockClear();
+    boardRows.value = [row({ planned_qty: "0", planned_orders: [] })];
+    await flushPromises();
+
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    const sonner = (globalThis as unknown as { useSonner: { error: ReturnType<typeof vi.fn> } }).useSonner;
+    expect(sonner.error).toHaveBeenCalledWith("Este lote não está mais planejado. Confira o quadro e abra de novo.");
+    expect(boardRefresh).toHaveBeenCalled();
+    expect(w.find("[data-short-lot-confirm]").exists()).toBe(false);
+  });
+
   it("lote por peso: o reenvio manda o número como na primeira vez (4,5 vira 4.5), a mesma chave", async () => {
     startSpy
       .mockResolvedValueOnce({ ok: false, shortage: { ...openShort, requested: "4.5" } })

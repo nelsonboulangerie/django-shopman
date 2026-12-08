@@ -785,8 +785,16 @@ async function resendStart(proofs: { materialShortage?: string }) {
     ? (rows.value.find((r) => r.output_sku === attempt.row.output_sku) ?? attempt.row)
     : null;
   const wo = row?.planned_orders.find((o) => o.pk === attempt?.workOrderPk);
-  if (!attempt || !row || !wo) return;
+  if (!attempt) return;
   shortage.value = null;
+  if (!row || !wo) {
+    // O lote saiu do plano enquanto a pergunta estava aberta: o toque não fica mudo.
+    // Diz o que mudou e relê o quadro, de onde a pessoa abre o lote que ficou.
+    lastStartAttempt.value = null;
+    useSonner.error("Este lote não está mais planejado. Confira o quadro e abra de novo.");
+    void refresh();
+    return;
+  }
   // O número vai como foi na primeira vez ("4,5" vira "4.5"): a mesma tentativa, a mesma chave.
   const quantity = attempt.quantity.trim().replace(",", ".");
   const res = await start(row.output_sku, wo.pk, wo.rev, quantity, {
