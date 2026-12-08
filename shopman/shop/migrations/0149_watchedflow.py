@@ -4,7 +4,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [("shop", "0147_sem_decisao_em_sombra")]
+    dependencies = [("shop", "0148_motivos_de_rendimento_no_catalogo")]
 
     operations = [
         migrations.CreateModel(
