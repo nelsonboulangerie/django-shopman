@@ -203,7 +203,15 @@ def _vigia(status: str = "running"):
 
 
 def _roda_vigia():
-    directive = _vigia()
+    """Uma volta do vigia perpétuo: a mesma Directive, tomada pelo worker, como em produção."""
+    from shopman.orderman.models import Directive
+
+    directive = Directive.objects.filter(topic=TOPICO).order_by("pk").first()
+    if directive is None:
+        directive = _vigia()
+    else:
+        directive.status = "running"
+        directive.save(update_fields=["status"])
     _handler().handle(message=directive, ctx={})
     return directive
 
@@ -233,11 +241,13 @@ def test_webhook_calado_abre_aviso_critico_email_fato_e_sino_e_a_entrega_fecha(
         f"{PREFIXO_EFI}nenhuma entrega aceita desde {_quando(INICIO)}, e a loja já ficou aberta 24 h desde então."
     )
     assert aviso.message.endswith(MARCADOR_EFI)
+    assert "Confira no painel do provedor se o webhook continua cadastrado e apontando para nós." in aviso.message
+    assert 'desligue o vigia dela com {"efi": 0} em flow_watch.webhook_open_hours_by_provider' in aviso.message
     assert Directive.objects.filter(topic=NOTIFICATION_SEND, payload__alert_id=aviso.pk).count() == 1
     parou = _registros(operacional, "flow.stopped")
     assert len(parou) == 1
     assert parou[0].flow == "webhook:efi"
-    assert parou[0].since
+    assert parou[0].since == INICIO.isoformat()
     assert parou[0].threshold_hours == 24
 
     for pessoa in (gerente, gerente2):
