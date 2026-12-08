@@ -2,6 +2,10 @@ import type { PlaywrightTestConfig } from "@playwright/test";
 
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Trava da sobreposição do B.I. (tests/overlap): o mesmo backend hermético da matriz
 // visual (leituras GRAVADAS do Django, tests/visual/mockBackend.mjs) e o mesmo build de
 // produção com SSR. Herda do kit o globalSetup (só confere o Chromium travado: a
@@ -27,6 +31,7 @@ const visual = defineOperatorVisualConfig({
   app: "bi",
   matrix: false,
   testDir: "./tests/overlap",
+  testIgnore: pendente,
   outputDir: "./test-results/overlap",
   webServer: [
     {

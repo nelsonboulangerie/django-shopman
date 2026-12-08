@@ -1,5 +1,9 @@
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Matriz visual do Compras (fase 2), no molde do Gestor: backend hermético
 // (`tests/visual/mockBackend.mjs`, cadastro sintético) e o app client-only (o Compras já
 // é `ssr: false`). Roda o BUILD de produção, não o `nuxt dev`: no dev a primeira visita a
@@ -14,6 +18,7 @@ export default defineOperatorVisualConfig({
   app: "purchase",
   matrix: false,
   testDir: "./tests/visual",
+  testIgnore: pendente,
   outputDir: "./test-results/visual",
   snapshotPathTemplate: "{testDir}/baselines/{arg}{ext}",
   webServer: [

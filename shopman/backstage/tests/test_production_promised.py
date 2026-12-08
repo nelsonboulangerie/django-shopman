@@ -166,8 +166,8 @@ def test_sem_plano_nem_pedido_nao_ha_prometido(recipe):
 def test_finalizacao_le_o_encomendado_da_data_pela_mesma_regua(recipe):
     """WP-F10: o "N encomendadas" da Finalização sai da régua das reservas: o
     lote de amanhã traz a encomenda de amanhã, o de hoje não traz nada."""
-    _plan(recipe, 20, _today())
-    _plan(recipe, 10, _tomorrow())
+    for lot in (_plan(recipe, 20, _today()), _plan(recipe, 10, _tomorrow())):
+        craft.start(lot, quantity=lot.quantity, position_ref="forno", operator_ref="ana", expected_rev=0)
     _order("ENC-QC", day=_tomorrow(), qty="1")
 
     [today_card] = build_qc_kiosk(selected_date=_today()).orders

@@ -2,6 +2,10 @@ import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ['**/pendente_*']
+
 // Jornadas da cliente de verdade (WP-L00): a loja COMPILADA e o Gestor contra o Django de
 // uma pilha já de pé, com a cliente fazendo o que ela faz (cardápio, sacola, código que
 // chegou, Pix) e a operadora aceitando pela tela do Gestor. Nenhum estado nasce por API,
@@ -32,6 +36,7 @@ if (!existsSync(dirname(process.env.JOURNEY_OTP_FILE!))) {
 // 1366 px nas duas. Cada projeto é uma cliente nova (telefone sorteado por execução).
 export default defineConfig({
   testDir: './tests/journeys',
+  testIgnore: pendente,
   testMatch: '**/*.spec.ts',
   // Uma jornada inteira (loja e Gestor) numa pilha local: a máquina de quem roda costuma
   // estar carregada, e o tempo aqui é de jornada, não de clique.

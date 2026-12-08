@@ -55,13 +55,13 @@ class QualityGradeAdmin(ModelAdmin):
 class QualityDefectAdmin(ModelAdmin):
     compressed_fields = True
     warn_unsaved_form = True
-    list_display = ("label", "ref", "hint", "veto_display", "position", "is_active")
+    list_display = ("label", "ref", "kind", "hint", "veto_display", "position", "is_active")
     list_editable = ("position", "is_active")
-    list_filter = ("is_active", "forces_discard")
+    list_filter = ("kind", "is_active", "forces_discard")
     search_fields = ("ref", "label", "hint")
     ordering = ("position",)
     fieldsets = (
-        ("Identificação", {"fields": ("ref", "label", "hint", "is_active")}),
+        ("Identificação", {"fields": ("ref", "label", ("kind", "measure"), "hint", "is_active")}),
         (
             "Política operacional",
             {
@@ -77,7 +77,8 @@ class QualityDefectAdmin(ModelAdmin):
     )
 
     def get_readonly_fields(self, request, obj=None):
-        return ("ref",) if obj else ()
+        # O código e o lugar onde o motivo aparece são fixos: a tela fala por eles.
+        return ("ref", "kind") if obj else ()
 
     @display(description="veto", label={"descarta": "danger", "avaliar pelo grau": "warning"})
     def veto_display(self, obj):

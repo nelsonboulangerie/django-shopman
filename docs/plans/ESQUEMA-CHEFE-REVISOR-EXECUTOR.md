@@ -173,13 +173,14 @@ uma implementação preguiçosa passa, e o Chefe corrige. Em 04/12, o primeiro a
    (a frente lista o nome final), sem marca nenhuma, e o mergeia. A suíte normal não o coleta. No
    PR de aceite, o `revisor.py` roda o pendente pelo caminho explícito e exige que falhe (saída 1
    ou 2 do pytest); passar sem implementação (0) ou não coletar nada (5) é achado `importante`.
+   Em TS (`.test.ts` no Vitest, `.spec.ts` no Playwright), `exclude` e `testIgnore` o tiram da suíte e `SHOPMAN_PENDENTE=1`
+   o devolve; só teste do pendente que falha no relatório JSON prova, e o de Playwright roda sem pilha nem servidor.
 2. Quem escreve o aceite não é quem executa a tarefa de `execucao`.
 3. O PR de execução entrega o aceite com `git mv <pendente> <final>`, sem mudar um byte: a T5
    pergunta ao git (`--name-status -M100%` tem de dar `R100` desse par). O arquivo de aceite é
    congelado; a trava não lê o código do teste. Isso substitui a marca `xfail` estrita (Arquiteto,
    04/12, depois de oito rodadas de revisão em que cada leitura do código abria uma fuga nova). O
-   que se perde: a falha estrita por teste, e o pendente não roda na suíte até a entrega. Vitest e
-   Playwright entram pelo mesmo princípio quando a primeira frente tiver aceite em TS.
+   que se perde: a falha estrita por teste, e o pendente não roda na suíte até a entrega.
 4. O aceite afirma sobre código de erro, campo estruturado ou prefixo fixado na frente, nunca
    sobre a redação livre de uma mensagem. Se o aceite precisa ler uma mensagem, a frente fixa o
    contrato dela antes (caso DEV-2026-172: todo erro do guarda começa com `Constituição:`).

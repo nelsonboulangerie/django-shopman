@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
@@ -107,6 +108,32 @@ describe('offer on a bag that already had items', () => {
     expect(navigate).toHaveBeenCalledWith('/sacola')
     expect(document.body.textContent).not.toContain(QUESTION)
     page.unmount()
+  })
+
+  it('"Não, só a oferta": a caixa fica, girando, até o servidor responder (#4459)', async () => {
+    let answer!: (value: unknown) => void
+    fetchMock.mockResolvedValueOnce(merged).mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    const page = await mountSuspended(OfferPage, { route: '/oferta/cafe' })
+    await flushPromises()
+    const only = buttonNamed('Não, só a oferta')
+    only.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain(QUESTION)
+    expect(only.getAttribute('aria-busy')).toBe('true')
+    expect(navigate).not.toHaveBeenCalled()
+    answer(onlyTheOffer)
+    await flushPromises()
+    expect(navigate).toHaveBeenCalledWith('/sacola')
+    expect(document.body.textContent).not.toContain(QUESTION)
+    page.unmount()
+  })
+
+  it('durante a escolha, a trava da saída só abre para a ida à sacola que a própria oferta faz', () => {
+    // O harness não monta a página sob o RouterView, então a trava se confere no código.
+    const source = readFileSync('app/pages/oferta/[ref].vue', 'utf8')
+    expect(source).toContain('onBeforeRouteLeave(() => !decisionOpen.value || leavingToBag)')
+    expect(source.match(/leavingToBag = true/g)).toHaveLength(1)
+    expect(source).toMatch(/leavingToBag = true\n\s+await navigateTo\('\/sacola'\)/)
   })
 
   it('opening the same link again goes to the bag without asking', async () => {

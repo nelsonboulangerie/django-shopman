@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // E2E da tela inicial do sistema (backend-independente). Mock backend serve uma
 // projection de hub com tiles → o app renderiza o launcher; + banner offline. Build com
 // baseURL '/', a mesma da produção (a raiz de sistema.<zona>). Fluxo com Django real (login efetivo, permissões) = reviewer local.
@@ -10,6 +14,7 @@ const MOCK_PORT = Number(process.env.HUB_E2E_MOCK_PORT || 8797);
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   timeout: 30_000,
   expect: { timeout: 8_000 },

@@ -4,7 +4,7 @@
 // nos demais graus nem em Perda. Quando rendeu menos (beta 05/11), o operador
 // toca no grau padrão e digita o que saiu: a diferença para o previsto é
 // perda, registrada com a causa escolhida, quem fechou e a hora (dono, 24/11).
-import type { QCDefectProjection, QCGradeProjection } from "~/types/production";
+import type { QCDefectProjection, QCGradeProjection, QCYieldReasonProjection } from "~/types/production";
 import type { OperatorActionBarAction } from "../../../operator-kit/app/presentation/actionBar";
 import {
   QUANTITY_MAX,
@@ -24,6 +24,7 @@ import {
   yieldReasons as yieldReasonsFor,
   type QcPartitionGroup,
 } from "~/presentation/qc";
+import { orderedLabel } from "~/presentation/production";
 import {
   hasOpenDialogOutside,
   isEditableKeyboardTarget,
@@ -41,6 +42,10 @@ const props = withDefaults(
     started: number | null;
     grades: QCGradeProjection[];
     defects: QCDefectProjection[];
+    /** Os motivos prontos de rendeu menos e rendeu mais, do catálogo do servidor. */
+    yieldCatalog?: QCYieldReasonProjection[];
+    /** O encomendado do lote (régua das reservas), dito antes do gesto; 0 = sem encomenda. */
+    ordered?: number;
     submitting: boolean;
     mode?: "close" | "correct";
     initialPartition?: QcPartitionGroup[];
@@ -51,6 +56,8 @@ const props = withDefaults(
     mode: "close",
     initialPartition: () => [],
     unit: "",
+    yieldCatalog: () => [],
+    ordered: 0,
   },
 );
 
@@ -519,6 +526,7 @@ const yieldReasons = computed(() =>
   yieldReasonsFor(
     sheetQuestion.value?.kind === "overshoot" ? "overshoot" : "shortfall",
     props.unit,
+    props.yieldCatalog,
   ),
 );
 
@@ -807,6 +815,15 @@ const actionBarValue = computed(() =>
               Previsto: {{ qtyWithUnit(anchor.anchor) }}
             </template>
             <template v-else>Sem quantidade prevista</template>
+            <!-- O encomendado antes do gesto (#3439): quem fica descoberto se rendeu
+                 menos já se sabe aqui, e o número é o da pergunta do lote curto. -->
+            <p
+              v-if="mode === 'close' && ordered > 0"
+              class="text-primary"
+              data-qc-ordered
+            >
+              {{ orderedLabel(ordered, unit) }}
+            </p>
           </div>
         </header>
 

@@ -3265,6 +3265,7 @@
             "DELIVERY_AUTO_COMPLETE",
             "FISCAL_CANCEL_NFCE",
             "FISCAL_EMIT_NFCE",
+            "FLOW_WATCH_MAINTENANCE_WORKER",
             "FULFILLMENT_CREATE",
             "FULFILLMENT_UPDATE",
             "IFOOD_HANDSHAKE_RESPONSE",
@@ -4013,6 +4014,26 @@
             "_on_listing_item_pre_save",
             "_on_product_pre_save",
             "connect",
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/handlers/flow_watch.py",
+      "touchpoints": [
+        "handler"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "MaintenanceWorkerWatchHandler",
             "logger"
           ]
         }
@@ -4950,6 +4971,26 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/management/commands/check_stopped_flows.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command",
+            "logger"
           ]
         }
       ]
@@ -7083,6 +7124,25 @@
             "UserNotificationEvent",
             "_AppendOnlyNotificationEventQuerySet",
             "notification_retention_until"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/models/watched_flow.py",
+      "touchpoints": [
+        "model"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "WatchedFlow"
           ]
         }
       ]
@@ -10896,6 +10956,64 @@
         "decisão"
       ],
       "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/flow_watch.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CONDITIONS",
+            "FLOW_STOPPED",
+            "OWNER_ORDERS",
+            "PERMISSION",
+            "RECORD_EVERY",
+            "WATCH_EVERY",
+            "WEBHOOK_ALERT",
+            "WORKER",
+            "WORKER_ALERT",
+            "WORKER_DEDUPE",
+            "WORKER_FLOW",
+            "WORKER_MARKER",
+            "_DEFAULT_HOURS",
+            "_DEFAULT_MINUTES",
+            "_MAX_HOURS",
+            "_MAX_MINUTES",
+            "_SILENCE",
+            "_WEBHOOK",
+            "_check_webhook",
+            "_config",
+            "_create_alert",
+            "_event",
+            "_open_pk",
+            "_provider_text",
+            "_silence_marker",
+            "_silenced_provider",
+            "_valid",
+            "_webhook_hours",
+            "_when",
+            "_worker_minutes",
+            "check_maintenance_worker",
+            "check_webhooks",
+            "ensure_maintenance_watch",
+            "logger",
+            "notify",
+            "reconcile",
+            "record_webhook_delivery",
+            "resolve",
+            "watched_providers",
+            "webhook_back"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/fomo.py",

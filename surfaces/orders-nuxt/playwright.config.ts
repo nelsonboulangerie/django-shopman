@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Portas configuráveis: várias sessões rodam esta suíte ao mesmo tempo, e duas na
 // mesma porta reaproveitam o servidor uma da outra (reuseExistingServer).
 const APP_PORT = Number(process.env.ORDERS_E2E_PORT || 3004);
@@ -11,6 +15,7 @@ const MOCK_PORT = Number(process.env.MOCK_PORT || 8796);
 // (reviewer local) — ver tests/e2e/README.
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   timeout: 30_000,
   expect: { timeout: 8_000 },

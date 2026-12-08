@@ -57,6 +57,8 @@ const intention = ref('')
  */
 const decisionOpen = ref(false)
 const deciding = ref(false)
+// A ida à sacola que a própria oferta faz (o fim da escolha); só ela passa pela trava.
+let leavingToBag = false
 
 function claimResource (mode: ClaimMode) {
   return `offer:${offerRef.value}:${mode}`
@@ -92,6 +94,7 @@ async function claim (mode: ClaimMode = 'merge') {
       return
     }
     if (response.ok && !skipped.value.length) {
+      leavingToBag = true
       await navigateTo('/sacola')
       forgetRemoteMutationKey(resource)
       return
@@ -116,20 +119,22 @@ async function keepEverything () {
 
 async function keepOnlyTheOffer () {
   deciding.value = true
-  decisionOpen.value = false
   forgetRemoteMutationKey(claimResource('merge'))
   // `replace` esvazia a sacola e remonta a oferta: sobra a oferta sozinha, que é o que
-  // o cliente escolheu. Preço e estoque se resolvem de novo, no mesmo caminho.
+  // o cliente escolheu. Preço e estoque se resolvem de novo, no mesmo caminho. A caixa
+  // fica aberta, com o sim girando, até o servidor responder (#4459).
   await claim('replace')
+  decisionOpen.value = false
   deciding.value = false
 }
 
 /**
  * Intransigente, por decisão do dono: enquanto a escolha não acontece, não há saída —
  * nem clique fora, nem ESC, nem navegar. Um aviso ignorável deixaria a sacola num
- * estado que o cliente não escolheu, e ele só descobriria no checkout.
+ * estado que o cliente não escolheu, e ele só descobriria no checkout. Escolhido, só a
+ * ida à sacola que a própria oferta faz passa; a do cliente segue travada até a resposta.
  */
-onBeforeRouteLeave(() => !decisionOpen.value)
+onBeforeRouteLeave(() => !decisionOpen.value || leavingToBag)
 
 onMounted(() => { claim() })
 
@@ -170,16 +175,17 @@ useSeoMeta({ title: 'Sua oferta', robots: 'noindex, nofollow' })
         <section v-else-if="skipped.length">
           <div class="text-center">
             <h1 class="shop-title">{{ assembled ? `${offerName || 'Oferta'} parcialmente na sua sacola` : 'Nenhum item foi adicionado' }}</h1>
-            <p class="mt-2 shop-muted">
+            <p class="mt-2 shop-muted" data-decisive="availability">
               {{ skipped.length === 1 ? 'Um item não estava disponível agora e ficou de fora:' : 'Alguns itens não estavam disponíveis agora e ficaram de fora:' }}
             </p>
           </div>
           <p v-if="addedNames.length" class="mt-4" role="status">Adicionados: {{ addedNames.join(', ') }}.</p>
           <ul class="mt-4 divide-y rounded-lg border">
+            <!-- Com a letra grande, o "Não disponível agora" desce para baixo do nome em vez de sair da tela (X11). -->
             <li
               v-for="item in skipped"
               :key="item.sku"
-              class="flex items-center justify-between gap-3 px-4 py-3"
+              class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3"
             >
               <span class="min-w-0 flex-1 truncate shop-item-title">{{ item.name }}</span>
               <StockNotifyButton
@@ -189,7 +195,7 @@ useSeoMeta({ title: 'Sua oferta', robots: 'noindex, nofollow' })
                 :subscribed="item.is_notify_subscribed"
                 compact
               />
-              <span v-else class="shrink-0 shop-meta">Não disponível agora</span>
+              <span v-else class="min-w-0 shop-meta" data-decisive="availability">Não disponível agora</span>
             </li>
           </ul>
           <UiButton size="lg" class="mt-4 w-full justify-center" to="/sacola">

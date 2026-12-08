@@ -86,6 +86,15 @@ watch(
 // futuro não tem lote para fechar. "Hoje" vira à meia-noite (WP-F19): vazio segue
 // o dia novo sozinho, porque o servidor resolve.
 const { todayISO } = useProductionDay();
+// O seletor mostra o dia da rota: o Planejamento de amanhã abre a Finalização do lote de
+// amanhã, e o `max` de hoje o faria dizer "Hoje" (#3667). Não deixa ir além dele.
+const pickerMax = computed(() =>
+  [
+    selectedDate.value,
+    typeof route.query.date === "string" ? route.query.date : routeDate,
+    todayISO.value,
+  ].reduce((latest, day) => (day > latest ? day : latest)),
+);
 const period = computed<PeriodSelection>({
   get: () => periodOfDay("day", selectedDate.value, todayISO.value),
   set: (next) => {
@@ -114,6 +123,10 @@ function closeQuery(lot = ""): Record<string, string> {
   if (search) next.q = search;
   if (lot) next.lot = lot;
   return next;
+}
+// A Produção abre no mesmo dia que a Finalização mostra.
+function goToProduction() {
+  return navigateTo({ path: "/", query: selectedDate.value ? { date: selectedDate.value } : {} });
 }
 function lotLocation(lot: string) {
   return { path: "/close", query: closeQuery(lot) };
@@ -353,6 +366,9 @@ const screenStarted = computed(() => {
   const value = Number(selectedOrder.value.started_qty);
   return Number.isFinite(value) ? value : null;
 });
+
+// O encomendado do lote, pela mesma régua do cartão e da pergunta do lote curto (#3439).
+const screenOrdered = computed(() => orderedUnits(selectedOrder.value?.promised));
 
 // O quadradão "Finalizar" mostra a âncora, e a âncora É o previsto DESTA
 // tela: o que entrou no forno é o que se espera que saia dele, salvo
@@ -659,7 +675,7 @@ function onTimerKeydown(event: KeyboardEvent) {
           class="[&_[data-period-today]]:hidden"
           :presets="['day']"
           :today="todayISO"
-          :max="todayISO"
+          :max="pickerMax"
           label="Data dos lotes"
           align="end"
         />
@@ -678,6 +694,8 @@ function onTimerKeydown(event: KeyboardEvent) {
       :unit="selectedOrder?.output_unit ?? ''"
       :grades="kiosk.grades"
       :defects="kiosk.defects"
+      :yield-catalog="kiosk.yield_reasons"
+      :ordered="screenOrdered"
       :submitting="submitting"
       @back="backToBoard"
       @confirm="onConfirm($event)"
@@ -704,18 +722,37 @@ function onTimerKeydown(event: KeyboardEvent) {
       >
         Carregando…
       </p>
-      <p
+      <!-- O lote entra aqui depois do Confirmar, que é da Produção (#3654): a tela vazia
+           diz isso e leva até lá, sem beco. -->
+      <div
         v-else-if="kiosk && !kiosk.orders.length"
-        class="py-10 text-center text-muted-foreground"
+        class="flex flex-col items-center gap-3 py-10 text-center text-muted-foreground"
+        data-close-empty
       >
-        Nenhum lote planejado para hoje.
-      </p>
-      <p
+        <p>Nenhum lote em produção. O lote aparece aqui depois do Confirmar, na Produção.</p>
+        <NuxtButton
+          color="neutral"
+          variant="outline"
+          label="Ir para a Produção"
+          data-close-go-production
+          @click="goToProduction"
+        />
+      </div>
+      <div
         v-else-if="kiosk && !openOrders.length"
-        class="py-10 text-center text-muted-foreground"
+        class="flex flex-col items-center gap-3 py-10 text-center text-muted-foreground"
+        data-close-empty
       >
-        Nenhum lote aguardando finalização.
-      </p>
+        <p>Nenhum lote aguardando finalização.</p>
+        <NuxtButton
+          v-if="!query.trim()"
+          color="neutral"
+          variant="outline"
+          label="Ir para a Produção"
+          data-close-go-production
+          @click="goToProduction"
+        />
+      </div>
 
       <!-- Uma coluna em todo tamanho (dono, 28/11): a lista se lê de cima
            para baixo, na ordem do forno, sem zigue-zague entre colunas. -->
@@ -728,7 +765,6 @@ function onTimerKeydown(event: KeyboardEvent) {
           :key="order.pk"
           class="flex min-w-0 items-stretch justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition"
           :class="[
-            order.started_at_display ? '' : 'opacity-60',
             ovenFactAvailable(order) ? 'hover:bg-accent' : '',
             ovenMode(order) === 'ringing'
               ? 'qc-ringing border-destructive/60'
@@ -758,12 +794,9 @@ function onTimerKeydown(event: KeyboardEvent) {
                    régua das reservas). KISS (dono, 28/11): sem o SKU, sem a posição
                    (a casa tem uma área só) e sem o código do lote (ele fica no ⋯ do
                    Finalizar e no leitor). O lote que ainda não passou pelo Confirmar
-                   aparece esmaecido, "a confirmar". -->
+                   nem entra na lista (#3654). -->
               <p class="op-label text-muted-foreground" data-close-card-line>
-                <template v-if="order.started_at_display"
-                  >em produção desde {{ order.started_at_display }}</template
-                >
-                <template v-else>a confirmar</template>
+                em produção desde {{ order.started_at_display }}
                 <template v-if="orderedUnits(order.promised) > 0">
                   ·
                   <span class="text-primary" data-close-card-ordered

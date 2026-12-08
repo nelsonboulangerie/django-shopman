@@ -16,6 +16,10 @@ const props = withDefaults(defineProps<{
   open: boolean
   title?: string
   description?: string
+  /** O título ou a descrição dizem o que decide (a disponibilidade, o total do pedido): viram
+   *  `data-decisive` e a X9 os mede (#3500). */
+  titleDecisive?: 'price' | 'availability' | 'total' | 'state'
+  descriptionDecisive?: 'price' | 'availability' | 'total' | 'state'
   /** Largura máxima do painel (centralizado). */
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
   /** Superfície neutra: `card` (branco, padrão) ou `muted` (cinza claro). */
@@ -103,8 +107,8 @@ watch(keyboardInset, () => {
         class="shrink-0 gap-1 border-b px-4 pt-3 pb-4 pr-12 text-left"
       >
         <slot name="header">
-          <UiSheetTitle :title="title" />
-          <UiSheetDescription v-if="description" :description="description" />
+          <UiSheetTitle :title="title" :data-decisive="titleDecisive" />
+          <UiSheetDescription v-if="description" :description="description" :data-decisive="descriptionDecisive" />
         </slot>
       </UiSheetHeader>
 

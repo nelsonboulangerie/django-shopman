@@ -117,7 +117,7 @@ def test_seed_rebuilds_the_canonical_quality_catalog_after_a_real_flush(db):
         ("minimal", "Mínimo"),
     ]
     assert QualityGrade.objects.get(is_default=True).ref == "standard"
-    assert set(QualityDefect.objects.values_list("ref", flat=True)) == {
+    assert set(QualityDefect.objects.filter(kind="loss").values_list("ref", flat=True)) == {
         "underproofed",
         "overproofed",
         "underbaked",
@@ -126,6 +126,7 @@ def test_seed_rebuilds_the_canonical_quality_catalog_after_a_real_flush(db):
         "scorch_marks",
         "contaminated",
     }
+    assert QualityDefect.objects.exclude(kind="loss").count() == 12
 
 
 def test_seed_quality_catalog_repairs_swapped_canonical_ranks_without_unique_window(db):

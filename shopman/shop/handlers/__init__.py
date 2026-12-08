@@ -37,6 +37,8 @@ ALL_HANDLERS = [
     "shopman.shop.handlers.shelf_recheck.ShelfRecheckHandler",
     # Production
     "shopman.shop.handlers.production_alerts.ProductionLateCheckHandler",
+    # Vigia do fluxo que parou: o maintenance_worker sem ciclo vira aviso (DEV-2026-265)
+    "shopman.shop.handlers.flow_watch.MaintenanceWorkerWatchHandler",
     # Cozinha (avisos no bolso: pedido novo e atraso)
     "shopman.shop.handlers.kds_alerts.KDSTicketLateHandler",
     # Campanha (marketing operacional)
@@ -118,6 +120,9 @@ def register_all() -> None:
     _register_validators()
     _register_stock_signals()
     _register_production_alerts()
+    from shopman.shop.handlers.flow_watch import MaintenanceWorkerWatchHandler
+
+    registry.register_directive_handler(MaintenanceWorkerWatchHandler())
     _register_demand_anchor()
     _register_production_cost()
     _register_kds_alerts()

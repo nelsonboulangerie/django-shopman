@@ -139,7 +139,13 @@
   },
   "cross_kernel_refs": {},
   "money_integer": {},
-  "lifecycle_functional": {},
+  "lifecycle_functional": {
+    "shopman/shop/models/watched_flow.py::<module>::class WatchedFlow": {
+      "count": 1,
+      "classe": "excecao",
+      "motivo": "modelo de dados Django, não classe de lifecycle"
+    }
+  },
   "read_side_immutability": {},
   "refusal_has_detail": {
     "shopman/backstage/api/catalog.py::CatalogAiAssistView.post::exception_text": {

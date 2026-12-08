@@ -163,6 +163,14 @@ describe('clique nunca inerte (loja)', () => {
     const button = read('app/components/Ui/Button.vue')
     expect(button).toContain('autoPending.value = true')
     expect(button).toMatch(/:aria-busy="busy \|\| undefined"/)
+    // O sim da caixa de confirmação é o `UiButton` e fecha a caixa DEPOIS da ação (#4459): o
+    // `AlertDialogAction` do reka (um `DialogClose`) fechava no toque. Nenhuma tela o usa cru.
+    const action = read('app/components/Ui/AlertDialog/Action.vue')
+    expect(action).toContain('<UiButton')
+    expect(action).toContain('dialog.onOpenChange(false)')
+    for (const file of vueFiles(join(root, 'app'))) {
+      expect(readFileSync(file, 'utf8'), relative(root, file)).not.toMatch(/\bimport\s*\{[^}]*\bAlertDialogAction\b[^}]*\}\s*from\s*["']reka-ui["']/)
+    }
     expect(read('app/app.vue')).toContain('<NavigationFeedback />')
     const feedback = read('app/components/NavigationFeedback.vue')
     expect(feedback).toContain('markLink(link)')

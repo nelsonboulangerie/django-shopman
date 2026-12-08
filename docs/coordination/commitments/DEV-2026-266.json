@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-266",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "a #4459 também é sua: os nove diálogos de confirmação da loja que fecham antes da ação (Sair, Remover endereço, apagar a conta e os outros). Uma frente de reparo, com o mesmo padrão (UiButton, o diálogo só fecha depois da resposta, teste de página vermelho no main e verde com o conserto), pela mesma esteira, até FECHADA. Se der, faça o padrão morar no kit, para ninguém repetir o erro.",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4535 no main (ca490a3), deploy verde no run 48067977762 do Deploy Images"
+}

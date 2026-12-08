@@ -1,5 +1,9 @@
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Um único harness para comportamento, acessibilidade, geometria e assinaturas.
 // A seleção da suíte pertence aos scripts do contrato; boot, relógio, browser,
 // locale, retry e artefato publicado pertencem a esta fábrica compartilhada.
@@ -16,6 +20,7 @@ export default defineOperatorVisualConfig({
   app: "marketing",
   matrix: false,
   testDir: "./tests",
+  testIgnore: pendente,
   outputDir: "./test-results/browser",
   snapshotPathTemplate: "{testDir}/visual/baselines/{arg}{ext}",
   webServer: managed

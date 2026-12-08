@@ -678,6 +678,14 @@ export interface QCDefectProjection {
   forces_discard: boolean;
 }
 
+/** Um motivo pronto de "rendeu menos" ou "rendeu mais" (#3395). */
+export interface QCYieldReasonProjection {
+  ref: string;
+  label: string;
+  kind: "shortfall" | "overshoot";
+  measure: "any" | "count" | "measured";
+}
+
 /** One mutually-exclusive bucket of the effective closed-batch QC. */
 export interface QCPartitionGroupProjection {
   quantity: string;
@@ -730,6 +738,7 @@ export interface QCKioskProjection {
   grades: QCGradeProjection[];
   defects: QCDefectProjection[];
   recipes: RecipeOptionProjection[];
+  yield_reasons: QCYieldReasonProjection[];
   previous_open_count: number;
   previous_open_date: string;
   access: ProductionSurfaceAccess;

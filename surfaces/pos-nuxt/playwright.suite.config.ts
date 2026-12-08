@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Protótipo da instalação única (ADR-052, DEV-2026-110): a tela inicial (hub) na raiz e o
 // PDV em /pdv/ sob `sistema.localhost`, atrás do operator-router no modo por caminho
 // (`surfaces/operator-router/prototype/suite.mjs`). Exige os dois builds com a base do
@@ -9,6 +13,7 @@ const port = Number(process.env.SUITE_PORT || 3310);
 
 export default defineConfig({
   testDir: "./tests/suite",
+  testIgnore: pendente,
   testMatch: "**/*.spec.ts",
   outputDir: "./test-results/suite",
   timeout: 45_000,

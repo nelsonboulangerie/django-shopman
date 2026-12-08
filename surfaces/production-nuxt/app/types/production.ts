@@ -58,6 +58,7 @@ export type {
   QCGradeProjection,
   QCKioskProjection,
   QCOrderCardProjection,
+  QCYieldReasonProjection,
   RecipeOptionProjection,
   RecipeWasteRow,
   SuggestionMaterialShortageProjection,

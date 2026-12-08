@@ -247,6 +247,7 @@ POLICY: dict[str, Rule] = {
     # A PTAX do Banco Central que diz em reais o gasto com IA: dado público, sem cliente;
     # apagar mudaria o real dos dias passados no B.I.
     "shop.UsdBrlQuote": _keep("cotação PTAX do BCB usada no B.I.: dado público, sem cliente"),
+    "shop.WatchedFlow": _purge("hora da última entrega aceita de cada webhook no ensaio; a primeira entrega real regrava"),
     "shop.PushSubscription": _keep("aviso no dispositivo do operador"),
     "shop.AnnouncementTemplate": _keep(_CONFIG),
     "shop.Campaign": _keep(_CONFIG),

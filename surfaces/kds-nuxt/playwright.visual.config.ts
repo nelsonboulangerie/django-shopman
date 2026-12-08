@@ -1,5 +1,9 @@
 import { defineOperatorVisualConfig } from "../operator-kit/visual/playwright";
 
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 // Matriz visual da Cozinha (fase 2). Backend hermético: o mock de prévia
 // (`KDS_MOCK_FIXTURE=preview`, os quadros de `tests/e2e/previewFixtures.mjs`) e o app
 // no build de produção com SSR, como roda no ar, para pegar o desenho da carga direta
@@ -16,6 +20,7 @@ export default defineOperatorVisualConfig({
   app: "kds",
   matrix: false,
   testDir: "./tests/visual",
+  testIgnore: pendente,
   outputDir: "./test-results/visual",
   snapshotPathTemplate: "{testDir}/baselines/{arg}{ext}",
   webServer: [

@@ -13,6 +13,7 @@ import QcCloseScreen from "../../app/components/QcCloseScreen.vue";
 import type {
   QCDefectProjection,
   QCGradeProjection,
+  QCYieldReasonProjection,
 } from "../../app/types/production";
 import { nuxtUiStubs } from "../support/nuxtUiStubs";
 
@@ -46,6 +47,24 @@ const GRADES: QCGradeProjection[] = [
     is_default: false,
   },
 ];
+
+// O catálogo que o servidor manda (#3395): três motivos por lista e unidade.
+const YIELD_REASONS: QCYieldReasonProjection[] = (
+  [
+    ["shortfall", "count", "Peças maiores que o padrão"],
+    ["shortfall", "count", "Massa perdida antes do forno"],
+    ["shortfall", "count", "Receita feita com menos massa"],
+    ["shortfall", "measured", "Ficou na bacia e no batedor"],
+    ["shortfall", "measured", "Evaporou mais no cozimento"],
+    ["shortfall", "measured", "Receita feita com menos insumo"],
+    ["overshoot", "count", "Peças menores que o padrão"],
+    ["overshoot", "count", "Sobra de massa aproveitada"],
+    ["overshoot", "count", "Receita feita com mais massa"],
+    ["overshoot", "measured", "Evaporou menos no cozimento"],
+    ["overshoot", "measured", "Sobra aproveitada no preparo"],
+    ["overshoot", "measured", "Receita feita com mais insumo"],
+  ] as const
+).map(([kind, measure, label], index) => ({ ref: `yield_${index}`, label, kind, measure }));
 
 const DEFECTS: QCDefectProjection[] = [
   {
@@ -126,6 +145,7 @@ function mountQc(
       started: 40,
       grades: GRADES,
       defects: DEFECTS,
+      yieldCatalog: YIELD_REASONS,
       submitting: false,
       ...overrides,
     },
@@ -846,6 +866,26 @@ describe("QcCloseScreen — sem teclado e em qualquer tela (WP-F03)", () => {
     expect(
       wrapper.find('footer[aria-label="Ação do lote"] [data-bar-context]').text(),
     ).toBe("Realizado 24 de 26");
+  });
+
+  it("o encomendado do lote aparece antes do gesto, na unidade do lote (#3439)", () => {
+    expect(mountQc().find("[data-qc-ordered]").exists()).toBe(false);
+    expect(mountQc({ ordered: 6 }).find("[data-qc-ordered]").text()).toBe("6 un. encomendadas");
+    expect(mountQc({ ordered: 1 }).find("[data-qc-ordered]").text()).toBe("1 un. encomendada");
+    expect(
+      mountQc({ ordered: 1.2, unit: "kg", planned: 2.5, started: 2.5 }).find("[data-qc-ordered]").text(),
+    ).toBe("1,2 kg encomendados");
+  });
+
+  it("sem catálogo do servidor, só o Outro responde ao rendeu menos (#3395)", async () => {
+    const wrapper = mountQc({ yieldCatalog: [] });
+    await wrapper.find('[data-grade-ref="standard"]').trigger("click");
+    await enter(wrapper, "38");
+    await buttonByText(wrapper, "Finalizar")!.trigger("click");
+
+    expect(wrapper.text()).toContain("Rendeu 38 de 40 previstos?");
+    expect(wrapper.text()).not.toContain("Massa perdida antes do forno");
+    expect(buttonByText(wrapper, "Outro")).toBeDefined();
   });
 
   it("lote de massa em quilos: escreve a unidade e fecha com vírgula (P1-22)", async () => {

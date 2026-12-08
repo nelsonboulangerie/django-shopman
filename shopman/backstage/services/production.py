@@ -2590,10 +2590,12 @@ def resolve_partition(work_order, *, quantity, quality: str = "", partition=None
     if len(defaults) != 1:
         raise ProductionError("O catálogo de qualidade precisa ter exatamente um grau padrão ativo.")
     default_ref = defaults[0]
-    vetoes = set(QualityDefect.objects.filter(forces_discard=True).values_list("ref", flat=True))
+    # Só o motivo de perda classifica a partição; os de rendeu menos e mais ficam de fora.
+    losses = QualityDefect.objects.filter(kind=QualityDefect.Kind.LOSS)
+    vetoes = set(losses.filter(forces_discard=True).values_list("ref", flat=True))
     defect_catalog = {
         ref: {"label": label, "is_active": is_active}
-        for ref, label, is_active in QualityDefect.objects.values_list("ref", "label", "is_active")
+        for ref, label, is_active in losses.values_list("ref", "label", "is_active")
     }
 
     if partition is not None and str(quality or "").strip():

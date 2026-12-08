@@ -149,6 +149,11 @@ CAMPAIGN_OCCUR = "campaign.occur"
 # Uma viva por alerta (dedupe ``incident.act:<alert_id>``). Docs: incidents.md.
 INCIDENT_ACT = "incident.act"
 
+# Vigia do maintenance_worker (DEV-2026-265): perpétuo, roda no process_directives de
+# 5 em 5 min e avisa quando o maintenance_worker passa do limite sem ciclo. Armado pelo
+# ``check_stopped_flows``; uma viva por vez (``services/flow_watch.py``).
+FLOW_WATCH_MAINTENANCE_WORKER = "flow_watch.maintenance_worker"
+
 # ── Queue helper ──
 
 

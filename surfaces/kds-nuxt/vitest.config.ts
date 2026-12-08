@@ -1,6 +1,6 @@
 import vue from "@vitejs/plugin-vue";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const appAlias = {
   "~": fileURLToPath(new URL("./app", import.meta.url)),
@@ -14,6 +14,10 @@ const appAlias = {
 //     no harness) e BFF. Harness compartilhado: operator-kit/tests/support/composableEnv.ts.
 //   - component (happy-dom + @vitejs/plugin-vue): monta SFCs reais com @vue/test-utils,
 //     SEM o runtime Nuxt — Icon/NuxtLink viram stubs; auto-imports viram globais.
+// Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;
+// o revisor o roda pelo caminho explícito com SHOPMAN_PENDENTE=1.
+const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
+
 export default defineConfig({
   test: {
     projects: [
@@ -27,7 +31,7 @@ export default defineConfig({
           environment: "node",
           globals: true,
           include: ["tests/**/*.test.ts"],
-          exclude: ["tests/components/**", "tests/e2e/**", "node_modules/**"],
+          exclude: ["tests/components/**", "tests/e2e/**", "node_modules/**", ...pendente],
         },
       },
       {
@@ -38,6 +42,7 @@ export default defineConfig({
           environment: "happy-dom",
           globals: true,
           include: ["tests/components/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, ...pendente],
         },
       },
     ],
