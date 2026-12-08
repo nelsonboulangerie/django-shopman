@@ -1496,7 +1496,8 @@ def test_scripts_tests_lock_ignores_the_pending_acceptance(tmp_path):
     """DEV-2026-254: o aceite pendente (`pendente_test_*.py`, §3.4.3) não roda na suíte até a entrega; não é órfão."""
     fora = ["scripts/tests/pendente_test_y.py", "scripts/tests/fixtures/pendente_test_z.py"]
     dentro = ["scripts/tests/fixtures/b.json", "scripts/tests/fixtures/test_pendente_v.py",
-              "scripts/tests/pendente_test_w.txt", "scripts/tests/pendente_x.json"]
+              "scripts/tests/fixtures/x_pendente_test_y.py", "scripts/tests/pendente_test_w.txt",
+              "scripts/tests/pendente_x.json"]
     _repo_falso(tmp_path, {"scripts/tests/test_x.py": "EXERCISES = ()\n", **dict.fromkeys(fora + dentro, "x = 1\n")})
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "add", ".")
