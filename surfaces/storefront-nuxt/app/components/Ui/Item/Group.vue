@@ -13,7 +13,9 @@
   import { Primitive } from "reka-ui";
   import type { PrimitiveProps } from "reka-ui";
   import { normalizeClass } from "vue";
-  import type { HTMLAttributes } from "vue";
+  import type { HTMLAttributes, InjectionKey } from "vue";
+
+  export const ITEM_IN_GROUP: InjectionKey<boolean> = Symbol("ui-item-in-group");
 
   export const itemGroupStyles = tv({
     base: "group/item-group flex flex-col",
@@ -27,6 +29,9 @@
 
 <script lang="ts" setup>
   const props = withDefaults(defineProps<ItemGroupProps>(), {});
+
+  // A lista diz aos itens que estão nela: o `UiItem` vira `listitem` (#3497).
+  provide(ITEM_IN_GROUP, true);
 
   const forwarded = reactiveOmit(props, ["class"]);
 </script>

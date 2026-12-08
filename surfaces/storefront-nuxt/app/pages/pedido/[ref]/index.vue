@@ -381,6 +381,16 @@ async function requestCancellationContact () {
   await postAction(action, { origin: 'cancellation' }, { silent: true })
 }
 
+// O sim do "Cancelar pedido": a caixa só fecha quando a resposta chega, com sucesso ou
+// recusa (a recusa já relê o pedido e troca o botão pelo convite de falar com a loja).
+const cancelOpen = ref(false)
+async function confirmCancel () {
+  const action = cancelAction.value
+  if (!action) return
+  await postAction(action)
+  cancelOpen.value = false
+}
+
 async function refreshAfterConfirmedAction () {
   const confirmed = data.value
   try {
@@ -1144,7 +1154,7 @@ useSeoMeta({
                 {{ loginInvite.cta_label }}
               </UiButton>
             </div>
-            <UiAlertDialog v-if="cancelAction">
+            <UiAlertDialog v-if="cancelAction" v-model:open="cancelOpen">
               <UiAlertDialogTrigger as-child>
                 <UiButton variant="destructive" class="w-full">{{ tracking.copy.cancel_cta }}</UiButton>
               </UiAlertDialogTrigger>
@@ -1154,8 +1164,9 @@ useSeoMeta({
                   <UiAlertDialogDescription>{{ cancelDialogDescription }}</UiAlertDialogDescription>
                 </UiAlertDialogHeader>
                 <UiAlertDialogFooter>
-                  <UiAlertDialogCancel>{{ tracking.copy.cancel_dialog_back }}</UiAlertDialogCancel>
-                  <UiAlertDialogAction @click="postAction(cancelAction)">{{ tracking.copy.cancel_dialog_confirm }}</UiAlertDialogAction>
+                  <UiAlertDialogCancel :disabled="!!actionPending[cancelAction.ref]">{{ tracking.copy.cancel_dialog_back }}</UiAlertDialogCancel>
+                  <!-- O sim gira na caixa até o cancelamento responder (#3627); ver `confirmCancel`. -->
+                  <UiButton :loading="!!actionPending[cancelAction.ref]" @click="confirmCancel">{{ tracking.copy.cancel_dialog_confirm }}</UiButton>
                 </UiAlertDialogFooter>
               </UiAlertDialogContent>
             </UiAlertDialog>
