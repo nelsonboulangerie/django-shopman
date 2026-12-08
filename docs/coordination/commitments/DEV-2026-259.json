@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-259",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Triagem das 199 issues ficou-de-fora abertas de número até #3350 (as acima são de outra triagem)",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Triagem no origin/main 469c6c006, issue a issue com prova em docs/coordination/EVIDENCE/triagem-ficou-de-fora-ate-3350/README.md. Fechadas com prova (14): #2326 (#2451), #2329 (#2449), #2334 (#3309), #2367 (#2299), #2402 (#3312), #2431 (#3852), #2433 (#944), #2456 (#3354), #2522 (#2523), #2721 (#2839, #3120, #3010, #3303, #3021 e outros), #2838 (#3639), #2943 (#2946, #3587), #3194 (#3308), #3311 (#3314). Duplicada (1): #2467 na #2465. Seguem abertas 184: 116 valem, 48 dependem do dono, 20 esperam o I11; as com texto velho ou presas ao I11 ganharam comentário com o estado medido."
+}
