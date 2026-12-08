@@ -28,7 +28,6 @@ from shopman.shop.services import display_catalog
 from shopman.shop.tests._display import display_channel
 from shopman.shop.views.product_feed import build_feed_items
 from shopman.storefront.presentation import build_catalog
-from shopman.storefront.services.catalog import search_index
 
 pytestmark = pytest.mark.django_db
 
@@ -103,10 +102,9 @@ def catalog(settings):
 def test_archived_product_is_absent_from_every_read_surface(catalog):
     archived = catalog["archived"]
 
-    # Loja online e índice de busca nascem da mesma projection pública.
+    # Loja online: a busca da tela lê os mesmos itens da projection pública.
     storefront = build_catalog(channel_ref="web")
     assert {item.sku for item in storefront.items} == {"ATIVO"}
-    assert {item["sku"] for item in search_index(storefront)} == {"ATIVO"}
 
     # Gestor: padrão só ativos; o recorte explícito devolve apenas arquivados e
     # mantém os estados efêmeros intactos para uma futura restauração.
