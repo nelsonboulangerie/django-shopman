@@ -7,6 +7,6 @@
   "criado": "2026-12-08",
   "revisar_em": "2026-12-15",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PRs #4456 (T1, #3438), #4457 (T2, #3670), #4465 (T3, #3676) e #4458 (T4, #4449) no main; ficha DEV-2026-261 no #4441, FECHADA no PR de fechamento"
 }
