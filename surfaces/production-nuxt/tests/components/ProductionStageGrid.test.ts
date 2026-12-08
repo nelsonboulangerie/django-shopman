@@ -1547,6 +1547,8 @@ describe("ProductionStageGrid — Abrir com N abaixo do encomendado (#3438)", ()
 
     expect(startSpy).toHaveBeenCalledTimes(2);
     expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "4", { shortLot: "curto-assinado" });
+    // O6: o reenvio é a MESMA tentativa (mesmo lote, rev e quantidade, logo a mesma chave).
+    expect(startSpy.mock.calls[1]!.slice(0, 4)).toEqual(startSpy.mock.calls[0]!.slice(0, 4));
     expect(w.find("[data-short-lot-confirm]").exists()).toBe(false);
     expect(w.text()).not.toContain("Previsto abaixo do encomendado");
   });
