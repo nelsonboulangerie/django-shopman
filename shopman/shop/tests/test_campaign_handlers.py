@@ -340,7 +340,7 @@ class TestNotifyHandler:
 # ── E2E: a fila do "Avise-me" na fornada real ─────────────────────────
 #
 # A dupla cobertura do finish é deliberada: o aviso direto do storefront
-# (`notify_bake_ready`, que carimba `notified_at`) e o announcement sugerido do
+# (`review_bake_ready`, que carimba `notified_at`) e o announcement sugerido do
 # marketing (que conta a fila PENDENTE) escutam o MESMO sinal. A ordem dos
 # receivers (shop conecta antes de storefront — INSTALLED_APPS) garante que o
 # announcement nasce ANTES da drenagem. Se alguém reordenar os apps ou mover a

@@ -116,10 +116,6 @@ class OperationEpisode(models.Model):
         return timezone.localtime(self.started_at).date()
 
     @property
-    def needs_answer(self) -> bool:
-        return self.status == EpisodeStatus.SUSPECTED
-
-    @property
     def affects_demand(self) -> bool:
         """Dia atípico não ensina demanda.
 

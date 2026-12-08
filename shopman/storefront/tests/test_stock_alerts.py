@@ -377,7 +377,7 @@ def test_notify_context_includes_truthful_availability_phrase():
         ),
         patch("shopman.shop.notifications.notify", return_value=MagicMock(success=True)) as nf,
     ):
-        notified = stock_alerts.notify_bake_ready("SKU-1")
+        notified = stock_alerts.review_bake_ready("SKU-1", source_ref="")
         _deliver_queued()
 
     assert notified == 1
@@ -435,8 +435,8 @@ def test_non_sellable_bake_is_recorded_blocked_and_subscription_stays_active():
         ),
         patch("shopman.shop.notifications.notify") as notify,
     ):
-        first = stock_alerts.notify_bake_ready(sub.sku, source_ref="work-order-qc-1")
-        replay = stock_alerts.notify_bake_ready(sub.sku, source_ref="work-order-qc-1")
+        first = stock_alerts.review_bake_ready(sub.sku, source_ref="work-order-qc-1")
+        replay = stock_alerts.review_bake_ready(sub.sku, source_ref="work-order-qc-1")
 
     assert first == replay == 0
     notify.assert_not_called()
@@ -1592,9 +1592,9 @@ def test_replayed_bake_source_has_one_occurrence_and_one_delivery():
         ),
         patch("shopman.shop.notifications.notify", return_value=NotificationResult(success=True)) as notify,
     ):
-        assert stock_alerts.notify_bake_ready(sub.sku, source_ref="work-order-77") == 1
+        assert stock_alerts.review_bake_ready(sub.sku, source_ref="work-order-77") == 1
         _deliver_queued()
-        assert stock_alerts.notify_bake_ready(sub.sku, source_ref="work-order-77") == 0
+        assert stock_alerts.review_bake_ready(sub.sku, source_ref="work-order-77") == 0
 
     assert notify.call_count == 1
     assert StockAlertOccurrence.objects.count() == 1

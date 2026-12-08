@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4388 (execução) no main, Deploy Images verde no aecb41bc4; ficha DEV-2026-248 no #4367, FECHADA no PR de fechamento; fecha #4340, #4350, #4331, #4274 e #4212; decisões a confirmar com o dono no §4 de docs/plans/CI-DX-LOCAL-FIRST-PLAN.md (guardas da árvore fora do check-fast; sem trava pelo gancho open)"
 }

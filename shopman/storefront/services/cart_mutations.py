@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from types import SimpleNamespace
 from typing import Any
@@ -117,7 +116,6 @@ def set_qty_by_sku(
     *,
     sku: str,
     qty: int,
-    perf=None,
     chosen_date=None,
 ) -> CartMutationOutcome:
     """Set absolute cart quantity for one SKU.
@@ -134,54 +132,51 @@ def set_qty_by_sku(
     if key:
         from shopman.shop.services.cart import lock_cart_session
         lock_cart_session(session_key=key, channel_ref=STOREFRONT_CHANNEL_REF)
-    with _perf_step(perf, "cart_read"):
-        cart = CartService.get_cart_summary(request, include_items=True)
-    with _perf_step(perf, "intent"):
-        result = interpret_set_qty(sku, qty, cart)
+    cart = CartService.get_cart_summary(request, include_items=True)
+    result = interpret_set_qty(sku, qty, cart)
     if result.error_type == "not_found" or result.intent is None:
         raise CartMutationNotFound(sku)
 
     intent = result.intent
     mutated_session = None
     try:
-        with _perf_step(perf, f"mutate_{intent.action}"):
-            if intent.action == "remove":
-                if intent.line_id is not None:
-                    # O stepper por SKU mostra a soma da linha com a parte que o
-                    # rateio partiu dela (#3240): a quantidade é do produto inteiro.
-                    mutated_session = CartService.remove_item(
-                        request,
-                        line_id=intent.line_id,
-                        sku=intent.sku,
-                        whole_product=True,
-                    )
-            elif intent.action == "update":
-                adds = intent.qty > _cart_qty_of(cart, intent.sku)
-                mutated_session = CartService.update_qty(
+        if intent.action == "remove":
+            if intent.line_id is not None:
+                # O stepper por SKU mostra a soma da linha com a parte que o
+                # rateio partiu dela (#3240): a quantidade é do produto inteiro.
+                mutated_session = CartService.remove_item(
                     request,
                     line_id=intent.line_id,
-                    qty=intent.qty,
                     sku=intent.sku,
                     whole_product=True,
-                    chosen_date=chosen_date if adds else None,
                 )
-            else:
-                # O nome do produto tem que viajar JUNTO com a linha. Sem ele o
-                # `SessionItem.name` nasce vazio, o `OrderItem.name` herda o vazio
-                # e a cozinha/o Gestor caem para o SKU: o balcão lê "CRO", "TRADI",
-                # "MDLN". Os outros dois chamadores de `add_item` (recompra e
-                # oferta, em `shop/services/`) sempre passaram `name=`; só este
-                # caminho, o "adicionar à sacola" da loja, esquecia. Como o seed
-                # cria itens já com nome, nenhum teste via a diferença.
-                mutated_session = CartService.add_item(
-                    request,
-                    sku=intent.sku,
-                    qty=intent.qty,
-                    unit_price_q=intent.unit_price_q,
-                    name=str(getattr(intent.product, "name", "") or ""),
-                    product=intent.product,
-                    chosen_date=chosen_date,
-                )
+        elif intent.action == "update":
+            adds = intent.qty > _cart_qty_of(cart, intent.sku)
+            mutated_session = CartService.update_qty(
+                request,
+                line_id=intent.line_id,
+                qty=intent.qty,
+                sku=intent.sku,
+                whole_product=True,
+                chosen_date=chosen_date if adds else None,
+            )
+        else:
+            # O nome do produto tem que viajar JUNTO com a linha. Sem ele o
+            # `SessionItem.name` nasce vazio, o `OrderItem.name` herda o vazio
+            # e a cozinha/o Gestor caem para o SKU: o balcão lê "CRO", "TRADI",
+            # "MDLN". Os outros dois chamadores de `add_item` (recompra e
+            # oferta, em `shop/services/`) sempre passaram `name=`; só este
+            # caminho, o "adicionar à sacola" da loja, esquecia. Como o seed
+            # cria itens já com nome, nenhum teste via a diferença.
+            mutated_session = CartService.add_item(
+                request,
+                sku=intent.sku,
+                qty=intent.qty,
+                unit_price_q=intent.unit_price_q,
+                name=str(getattr(intent.product, "name", "") or ""),
+                product=intent.product,
+                chosen_date=chosen_date,
+            )
     except CartUnavailableError as exc:
         raise CartMutationUnavailable(product=intent.product, stock_error=exc) from exc
     except OptionSelectionError as exc:
@@ -189,15 +184,14 @@ def set_qty_by_sku(
     except CartDateRefused as exc:
         raise CartMutationDateRefused(exc.message) from exc
 
-    with _perf_step(perf, "payload"):
-        if mutated_session is not None:
-            cart = CartService.summary_from_session(
-                mutated_session,
-                include_items=True,
-            )
-        else:
-            cart = CartService.get_cart_summary(request, include_items=True)
-        payload = cart_mutation_payload(intent, cart)
+    if mutated_session is not None:
+        cart = CartService.summary_from_session(
+            mutated_session,
+            include_items=True,
+        )
+    else:
+        cart = CartService.get_cart_summary(request, include_items=True)
+    payload = cart_mutation_payload(intent, cart)
     return CartMutationOutcome(intent=intent, cart=cart, payload=payload)
 
 
@@ -365,9 +359,3 @@ def cart_line_payload(intent: SetQtyIntent, cart: dict[str, Any]) -> dict[str, A
 
 def _money(value_q: int | None) -> str:
     return f"R$ {format_money(int(value_q or 0))}"
-
-
-def _perf_step(perf, name: str):
-    if perf is None:
-        return nullcontext()
-    return perf.step(name)

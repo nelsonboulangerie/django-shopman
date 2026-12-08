@@ -550,11 +550,6 @@ def notify_back_in_stock(sku: str, *, source_ref: str = "", also_bake_waiters: b
     return _record_occurrences(sku, event_type="stock_back", source_ref=source_ref, close_when_unavailable=True)
 
 
-def notify_bake_ready(sku: str, *, source_ref: str = "") -> int:
-    """Compatibility name for releasing a manager-reviewed bake occurrence."""
-    return review_bake_ready(sku, source_ref=source_ref)
-
-
 def record_bake_pending(sku: str, *, source_ref: str) -> int:
     """Record a finished bake without authorizing communication yet."""
     from shopman.storefront.models import StockAlertSubscription

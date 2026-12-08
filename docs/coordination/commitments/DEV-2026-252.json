@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-252",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "I9 (DEV-2026-165), encolher: leia os módulos que faltam de shopman/shop e surfaces/ e abra uma frente remocao por módulo com o código sem chamador de produção, até FECHADA. Esta: surfaces/marketing-nuxt.",
+  "dono": "Engenharia",
+  "criado": "2026-12-07",
+  "revisar_em": "2026-12-14",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
