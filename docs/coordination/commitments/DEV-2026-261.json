@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-261",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Uma frente de reparo que fecha o lote Produção, grade ProductionStageGrid.vue: issues #3438 (Abrir com N abaixo do encomendado na grade), #3670 (a grade declara o tempo real ao selo e guarda dado velho, resto do WP-F15), #3676 (textos fora dos Relatórios que o WP-F18 não alcança, inclui a #3663).",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
