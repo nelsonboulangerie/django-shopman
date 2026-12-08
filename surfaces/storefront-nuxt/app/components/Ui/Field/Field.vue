@@ -17,13 +17,15 @@
   import { normalizeClass } from "vue";
   import type { HTMLAttributes } from "vue";
 
+  // O horizontal quebra a linha (#3609, DEV-2026-263): com a fonte a 200 %, o texto
+  // não cabia ao lado da ação e a empurrava para fora da tela. Onde tudo cabe, nada muda.
   export const fieldStyles = tv({
     base: "group/field data-[invalid=true]:text-destructive flex w-full gap-3",
     variants: {
       orientation: {
         vertical: ["flex-col *:w-full [&>.sr-only]:w-auto"],
         horizontal: [
-          "flex-row items-center",
+          "flex-row flex-wrap items-center",
           "*:data-[slot=field-label]:flex-auto",
           "has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
         ],

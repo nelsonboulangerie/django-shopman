@@ -75,7 +75,11 @@ import type {
   AuthorizeFormulaDeviationInput,
   AuthorizeFormulaDeviationResponse,
 } from "~/composables/useProductionKds";
-import { defaultPlanningDate } from "~/composables/useProductionBoard";
+import {
+  defaultPlanningDate,
+  PRODUCTION_FALLBACK_POLL_MS,
+} from "~/composables/useProductionBoard";
+import { staleReadAlert } from "~/presentation/liveSeal";
 import { useProductionDay } from "~/composables/useProductionDay";
 import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 
@@ -98,6 +102,7 @@ const {
   pending,
   error,
   refresh,
+  realtime,
   isBusy,
   plan,
   start,
@@ -158,9 +163,15 @@ const period = computed<PeriodSelection>({
     selectedDate.value = periodAnchor(next, todayISO.value);
   },
 });
+// Os avisos do cabeçalho: o dado velho (a última leitura falhou e a grade mostra a
+// anterior, #3670, P2-07), com "Tentar de novo", e o lote de ontem ainda em produção.
+const gridAlerts = computed<OperatorScreenAlert[]>(() => [
+  ...(stale.value ? [staleReadAlert("o quadro", refresh)] : []),
+  ...previousOpenAlerts.value,
+]);
 // O lote de ontem ainda em produção sai da grade à meia-noite: uma linha leva a ele.
 // Só na Produção (o Planejamento olha adiante) e só quando a tela mostra hoje.
-const gridAlerts = computed<OperatorScreenAlert[]>(() => {
+const previousOpenAlerts = computed<OperatorScreenAlert[]>(() => {
   const current = board.value;
   if (props.stage !== "open" || !current) return [];
   if (!(current.previous_open_count > 0) || selectedDate.value !== todayISO.value) return [];
@@ -239,8 +250,8 @@ const stageRows = computed<ProductionMatrixRowProjection[]>(() => {
 });
 
 // Board tolerante a dado velho: só troca a grade por carregando/erro quando NÃO há
-// dado; havendo dado, mostra-o sempre + chip de degradação honesto se a última
-// atualização falhou (dado velho visível > quadro vazio).
+// dado; havendo dado (a última leitura boa, que o `useProductionBoard` guarda), mostra-o
+// sempre, com o aviso de dado velho no cabeçalho se a última atualização falhou.
 const display = computed(() =>
   boardDisplay({
     pending: pending.value,
@@ -251,6 +262,8 @@ const display = computed(() =>
 const stale = computed(() =>
   isStale({ error: !!error.value, hasData: rows.value.length > 0 }),
 );
+// A leitura falhou e não há quadro nenhum: o selo diz "Sem conexão".
+const offline = computed(() => display.value === "error");
 
 // Planejamento vazio é falta de receita ativa: o aviso leva ao livro de receitas,
 // onde se ativa ou cria uma. Quem não vê as receitas sabe a quem pedir.
@@ -327,12 +340,20 @@ const lastStartAttempt = ref<{
   row: ProductionMatrixRowProjection;
   workOrderPk: number;
   quantity: string;
+  /** "Abrir com N" já confirmado: segue junto se a abertura ainda acusar insumo. */
+  shortLotProof?: string;
 } | null>(null);
 const lastPlanAttempt = ref<{
   key: string;
   payload: Parameters<typeof plan>[1];
   successMessage: string;
 } | null>(null);
+// A unidade da linha recusada (#3676): o diálogo da falta diz "1,5 kg", não "un.".
+const shortageUnit = computed(() => {
+  if (lastStartAttempt.value) return lastStartAttempt.value.row.output_unit;
+  const key = lastPlanAttempt.value?.key;
+  return (key && rows.value.find((r) => r.output_sku === key)?.output_unit) || "";
+});
 
 const selectedPlannedOrder = computed<WorkOrderCardProjection | null>(
   () =>
@@ -620,7 +641,7 @@ async function submitPlan(
   const successMessage =
     qtyNumber(opts.quantity) === 0
       ? `${rowLabel(row)} saiu do plano.`
-      : `${label}: ${rowLabel(row)} × ${opts.quantity}`;
+      : `${label}: ${rowLabel(row)}, ${formatQtyUnit(opts.quantity, row.output_unit)}`;
   lastPlanAttempt.value = { key: row.output_sku, payload, successMessage };
   const res =
     opts.reread === false
@@ -740,11 +761,11 @@ async function confirmStart() {
       selectedStartPk.value = null;
       kds.refresh();
       useSonner.success(
-        `Em produção: ${rowLabel(row)} × ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
+        `Em produção: ${rowLabel(row)}, ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
       );
     } else if (res.shortage) {
-      // Confirmar abaixo das encomendas nunca é forçável (o servidor não
-      // oferece "force" aqui): a recusa diz quanto falta e devolve o número.
+      // Confirmar abaixo das encomendas não se força: a recusa diz quanto falta,
+      // devolve o número e, quando o servidor oferece, "Abrir com N" (#3438).
       lastStartAttempt.value = {
         row,
         workOrderPk: wo.pk,
@@ -762,22 +783,47 @@ async function confirmStart() {
   }
 }
 
-// "Abrir assim mesmo" (WP-F11): a falta de insumo na abertura é aviso. A mesma
-// tentativa volta com a prova do aviso, e o servidor só abre se a falta ainda é
-// a que o padeiro leu.
-async function openAnyway(proof: string) {
+// As saídas da recusa da abertura reenviam a MESMA tentativa (o mesmo lote e o mesmo
+// número), com a prova que a recusa devolveu; o servidor só abre se o impacto ainda é
+// o que o padeiro leu:
+//   · "Abrir assim mesmo" (WP-F11): a falta de insumo na abertura é aviso;
+//   · "Abrir com N" (#3438): o previsto abaixo do encomendado. A prova fica na
+//     tentativa, para seguir junto se a abertura ainda acusar falta de insumo.
+function openAnyway(proof: string) {
+  return resendStart({ materialShortage: proof });
+}
+
+function openShortLot(proof: string) {
+  if (lastStartAttempt.value) lastStartAttempt.value.shortLotProof = proof;
+  return resendStart({});
+}
+
+async function resendStart(proofs: { materialShortage?: string }) {
   const attempt = lastStartAttempt.value;
   const row = attempt
     ? (rows.value.find((r) => r.output_sku === attempt.row.output_sku) ?? attempt.row)
     : null;
   const wo = row?.planned_orders.find((o) => o.pk === attempt?.workOrderPk);
-  if (!attempt || !row || !wo) return;
+  if (!attempt) return;
   shortage.value = null;
-  const res = await start(row.output_sku, wo.pk, wo.rev, attempt.quantity, proof);
+  if (!row || !wo) {
+    // O lote saiu do plano enquanto a pergunta estava aberta: o toque não fica mudo.
+    // Diz o que mudou e relê o quadro, de onde a pessoa abre o lote que ficou.
+    lastStartAttempt.value = null;
+    useSonner.error("Este lote não está mais planejado. Confira o quadro e abra de novo.");
+    void refresh();
+    return;
+  }
+  // O número vai como foi na primeira vez ("4,5" vira "4.5"): a mesma tentativa, a mesma chave.
+  const quantity = attempt.quantity.trim().replace(",", ".");
+  const res = await start(row.output_sku, wo.pk, wo.rev, quantity, {
+    ...proofs,
+    ...(attempt.shortLotProof ? { shortLot: attempt.shortLotProof } : {}),
+  });
   if (res.ok) {
     lastStartAttempt.value = null;
     kds.refresh();
-    useSonner.success(`Em produção: ${rowLabel(row)} × ${attempt.quantity}`);
+    useSonner.success(`Em produção: ${rowLabel(row)}, ${formatQtyUnit(quantity, row.output_unit)}`);
   } else if (res.shortage) {
     shortage.value = res.shortage;
   }
@@ -1529,6 +1575,9 @@ const startedDescription = computed(() => {
       search-label="filtrando os produtos"
       :pending="pending"
       :stale="stale"
+      :offline="offline"
+      :realtime="realtime"
+      :poll-ms="PRODUCTION_FALLBACK_POLL_MS"
       :alerts="gridAlerts"
       @refresh="
         refresh();
@@ -1605,17 +1654,6 @@ const startedDescription = computed(() => {
       />
 
       <template v-else>
-        <!-- Dado presente: chip de degradação honesto quando a última atualização falhou. -->
-        <div
-          v-if="stale"
-          role="status"
-          aria-live="polite"
-          class="mb-3 inline-flex items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-3 py-2 op-label font-semibold text-warning"
-        >
-          <Icon name="lucide:wifi-off" class="size-4 shrink-0" />
-          <span>Sem atualizar: mostrando o último quadro carregado.</span>
-        </div>
-
         <PlanPromisedBand
           v-if="stage === 'plan'"
           class="mb-3"
@@ -2375,15 +2413,20 @@ const startedDescription = computed(() => {
       @close="commitmentsRow = null"
     />
 
+    <!-- O lote curto só na recusa da abertura: o Planejamento não abre lote (#3438). -->
     <ShortageDialog
       :shortage="shortage"
       :planning="lastPlanAttempt != null"
+      :allow-short-lot="lastStartAttempt != null"
+      short-lot-at="start"
+      :unit="shortageUnit"
       @update:open="
         (v: boolean) => {
           if (!v) closeShortage();
         }
       "
       @confirm="retryPlanWithForce"
+      @close-short-lot="openShortLot"
       @open-anyway="openAnyway"
       @review="reviewShortage"
       @orders="showPlanOrders"

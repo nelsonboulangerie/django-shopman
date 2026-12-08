@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-264",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "URGENTE: fila do main travada desde 03:00Z de 08/12 porque 4 parâmetros de legal_parameters.py venceram (conferido_em 2026-09-08, janela 90 dias); conferir de verdade as oito normas na fonte e só então atualizar conferido_em, registrando o que foi conferido",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "ficha #4446 e emenda #4467; tarefa 1 #4450 (sete normas lidas e gravadas, fila destravada) e tarefa 2 #4477 (IN 75/2020 lida e gravada, rotulagem em 08/12/2026), no main em d778f2745; vencidos(10/12/2026) vazio; os oito vencem em 09/03/2027"
+}

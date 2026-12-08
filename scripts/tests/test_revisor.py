@@ -20,10 +20,13 @@ from check_frentes import cabecalho  # noqa: E402
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
 EXERCISES = (
+    ".claude/agents/executor.md",
     ".claude/agents/revisor.md",
     ".github/required-status-checks.json",
     ".github/workflows/queue-guard.yml",
     "Makefile",
+    "docs/coordination/placar/executores-2026-12.json",
+    "docs/coordination/placar/revisores-2026-12.json",
     "docs/frentes/DEV-2026-172.md",
     "docs/plans/ESQUEMA-CHEFE-REVISOR-EXECUTOR.md",
     "scripts/revisor.json",
@@ -220,6 +223,7 @@ def cenario(tmp_path, monkeypatch):
         f.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bin_}:" + os.environ["PATH"])
+    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", str(bin_ / "claude"))  # a sessão real tem o seu: o teste nunca o chama
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.setattr(revisor, "DSH", str(bin_ / "dsh"))
     monkeypatch.setattr(revisor, "CODEX", str(bin_ / "codex"))
@@ -477,7 +481,7 @@ def test_o_ambiente_dos_revisores_e_so_o_minimo(cenario, monkeypatch):
     vistos, original = {}, revisor.run
 
     def registra(cmd, **kw):
-        nome = next((n for n, b in (("deepseek", revisor.DSH), ("codex", revisor.CODEX), ("opus", "claude")) if b in cmd), None)
+        nome = next((n for n, b in (("deepseek", revisor.DSH), ("codex", revisor.CODEX), ("opus", str(base / "bin" / "claude"))) if b in cmd), None)
         vistos.update({nome: kw["env"]} if nome else {})  # o git e o getconf do perfil também passam aqui
         return original(cmd, **kw)
 
@@ -485,8 +489,75 @@ def test_o_ambiente_dos_revisores_e_so_o_minimo(cenario, monkeypatch):
     for nome in ("deepseek", "codex", "opus"):
         revisor.chamar_revisor(nome, copia, "pedido")
     minimo = {"PATH", "HOME", "LANG", "TMPDIR"}
-    assert set(vistos["deepseek"]) == minimo | {"DEEPSEEK_API_KEY"} and set(vistos["codex"]) == set(vistos["opus"]) == minimo
+    assert set(vistos["deepseek"]) == minimo | {"DEEPSEEK_API_KEY"} and set(vistos["codex"]) == minimo
+    assert set(vistos["opus"]) == minimo | {"USER"}
     assert all(env["TMPDIR"] == str(copia / ".revisor" / "tmp") for env in vistos.values())
+
+
+def test_o_opus_recebe_o_user_mesmo_sem_ele_no_ambiente(cenario, monkeypatch):
+    import getpass
+    base, copia = cenario
+    for var in ("USER", "LOGNAME"):
+        monkeypatch.delenv(var, raising=False)
+    vistos, original = [], revisor.run
+    monkeypatch.setattr(revisor, "run", lambda cmd, **kw: (vistos.append(kw["env"]), original(cmd, **kw))[1])
+    revisor.chamar_revisor("opus", copia, "pedido")
+    assert [env["USER"] for env in vistos if "USER" in env] == [getpass.getuser()]
+
+
+def test_o_cli_do_opus_e_o_da_sessao_se_executavel_senao_o_claude_do_path(cenario, monkeypatch):
+    base, copia = cenario
+    comandos, original = [], revisor.run
+    monkeypatch.setattr(revisor, "run", lambda cmd, **kw: (comandos.append(cmd), original(cmd, **kw))[1])
+    revisor.chamar_revisor("opus", copia, "pedido")
+    assert comandos[-1][0] == str(base / "bin" / "claude")
+    sem_permissao = base / "sem-permissao"
+    sem_permissao.write_text("#!/bin/sh\n")
+    sem_permissao.chmod(0o644)
+    for execpath in (None, str(base / "nao-existe"), str(sem_permissao), str(base)):
+        monkeypatch.delenv("CLAUDE_CODE_EXECPATH") if execpath is None else monkeypatch.setenv("CLAUDE_CODE_EXECPATH", execpath)
+        revisor.chamar_revisor("opus", copia, "pedido")
+        assert comandos[-1][0] == "claude", execpath
+
+
+def test_o_cli_da_sessao_relativo_vira_absoluto_porque_o_opus_roda_na_copia(cenario, monkeypatch):
+    base, copia = cenario
+    monkeypatch.chdir(base)
+    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", "bin/claude")
+    assert revisor.cli_do_claude() == str(base / "bin" / "claude")
+    revisor.chamar_revisor("opus", copia, "pedido")  # cwd=copia: o relativo não existiria lá
+
+
+def _claude_que_cai(base: Path, stdout: str, stderr: str) -> None:
+    (base / "saida.txt").write_text(stdout)
+    (base / "erro.txt").write_text(stderr)
+    f = base / "bin" / "claude"
+    f.write_text(f"#!/bin/sh\ncat '{base}/erro.txt' >&2\ncat '{base}/saida.txt'\nexit 1\n")
+
+
+def test_o_motivo_do_opus_e_o_result_do_envelope_e_sem_segredo(cenario, monkeypatch):
+    base, copia = cenario
+    segredo = "sk-ant-oat01-" + "a1B2c3" * 5
+    envelope = {"is_error": True, "result": f"API Error: 400 Claude Code 2.1.207 does not support this model; version 2.1.280 or newer is required. {segredo}"}
+    _claude_que_cai(base, json.dumps(envelope), "Warning: folder not trusted\n")
+    with pytest.raises(revisor.Indisponivel) as exc:
+        revisor.chamar_revisor("opus", copia, "pedido")
+    motivo = str(exc.value)
+    assert "or newer is required" in motivo and "not trusted" not in motivo and revisor.causa_do_motivo(motivo) == "ausente"
+    chamadas = []
+    monkeypatch.setattr(revisor, "gh", lambda *a: chamadas.append(a) or "[]")
+    revisor.avisar_dono("opus", motivo, 7, "a" * 40)
+    corpo = _valor(_da_issue(chamadas, "create")[0], "--body")
+    assert segredo not in corpo and "or newer is required" in corpo and f"Ação: {revisor.ACOES[('opus', 'ausente')]}" in corpo
+
+
+def test_sem_result_no_stdout_o_motivo_segue_o_stderr(cenario):
+    base, copia = cenario
+    for stdout in ("", "não é JSON", "{}", '{"result": null}', '{"result": ""}', "[1]", '"x"'):
+        _claude_que_cai(base, stdout, "Warning: folder not trusted\nnot logged in\n")
+        with pytest.raises(revisor.Indisponivel) as exc:
+            revisor.chamar_revisor("opus", copia, "pedido")
+        assert "not logged in" in str(exc.value), stdout
 
 
 def test_os_externos_rodam_sob_o_sandbox_e_sem_ele_nao_rodam(cenario, monkeypatch):
@@ -1215,6 +1286,7 @@ def test_a_causa_sai_do_motivo_que_o_revisor_ja_escreve(cenario, monkeypatch):
         vistos.append(str(exc.value))
     casos = {QUOTA: "saldo", "codex saiu com 1: ERROR: You've hit your usage limit.": "saldo", vistos[1]: "chave",  # sem chave
              "codex saiu com 1: 401 Unauthorized": "chave", "opus: Invalid API key · Please run /login": "chave", vistos[0]: "fora",
+             "opus: Not logged in · Please run /login": "chave", "opus: API Error: 400 version 2.1.280 or newer is required.": "ausente",
              "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", vistos[2]: "ausente", "deepseek saiu com 1: 503 Service Unavailable": "fora"}
     assert {m: revisor.causa_do_motivo(m) for m in casos} == casos
 
@@ -1266,7 +1338,8 @@ def test_a_tabela_de_acoes_e_a_da_ficha():
         ("codex", "saldo"): "nenhum gesto resolve antes de o limite de uso do Codex na conta do ChatGPT renovar; até lá a revisão segue pela reserva",
         ("codex", "chave"): "entrar de novo no Codex: codex login (o CLI do app ChatGPT)",
         ("opus", "saldo"): "nenhum gesto resolve antes de o limite de uso do Claude renovar; até lá a revisão segue pela reserva",
-        ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login"}
+        ("opus", "chave"): "entrar de novo no Claude Code: claude, depois /login",
+        ("opus", "ausente"): "atualizar o Claude Code: claude update, ou o app do Claude (o caminho está no motivo)"}
 
 def test_o_motivo_vai_a_issue_sem_segredo(rodada, monkeypatch):
     segredos = ("sk-ant-oat01-" + "a1B2c3" * 5, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJh", "Bearer abc.def", "Q9w8E7r6T5y4U3i2O1p0" * 2)
@@ -1490,3 +1563,16 @@ def test_checkout_de_root_sem_a_ficha_leva_a_lei_da_ficha_do_main(no_main):
     assert not (raiz / "docs/frentes" / f"{FRENTE_MAIN}.md").exists()
     assert _rodar_no_main() == 0
     assert f"# Tarefa 1 da frente {FRENTE_MAIN}" in vistos["spec"][0] and "motivo do main" in vistos["ordem"][0]
+
+
+# ── DEV-2026-257 (tarefa 2): a definição do executor segue o placar medido no I7; o revisor é o primeiro da ordem ──
+
+
+def test_a_definicao_dos_agentes_segue_o_placar_do_i7():
+    cabecalho = (revisor.ROOT / ".claude/agents/executor.md").read_text(encoding="utf-8").split("---")[1]
+    modelo = next(linha.split(":", 1)[1].strip() for linha in cabecalho.splitlines() if linha.startswith("model:"))
+    placar_executor = json.loads((revisor.ROOT / "docs/coordination/placar/executores-2026-12.json").read_text(encoding="utf-8"))
+    assert modelo == placar_executor["decisao"]["executor"]
+    placar_revisor = json.loads((revisor.ROOT / "docs/coordination/placar/revisores-2026-12.json").read_text(encoding="utf-8"))
+    ordem = json.loads((revisor.ROOT / "scripts/revisor.json").read_text(encoding="utf-8"))["ordem"]
+    assert placar_revisor["decisao"]["revisor"] == ordem[0]

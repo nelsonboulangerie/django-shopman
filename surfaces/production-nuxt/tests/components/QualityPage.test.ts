@@ -11,6 +11,7 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import QualityPage from "../../app/pages/quality.vue";
+import { periodOfDay } from "../../../operator-kit/app/presentation/dates";
 import type { QCOrderCardProjection } from "../../app/types/production";
 
 const orders = ref<QCOrderCardProjection[]>([]);
@@ -204,9 +205,17 @@ const ProductionHeaderStub = {
   name: "ProductionHeader",
   props: [
     "title", "count", "countLabel", "progress", "pending", "query", "eyebrow", "stale", "searchable",
-    "offline", "realtime", "pollMs", "alerts",
+    "offline", "realtime", "pollMs", "alerts", "subtitle", "actions",
   ],
-  template: "<header><slot name='status' /></header>",
+  template: "<header><slot name='status' /><slot name='primary' /></header>",
+};
+const OperatorPeriodPickerStub = {
+  name: "OperatorPeriodPicker",
+  props: {
+    modelValue: Object, compact: Boolean, presets: Array, today: String, max: String, label: String, align: String,
+  },
+  emits: ["update:modelValue"],
+  template: "<div data-period-picker />",
 };
 const OperatorRecordNavStub = {
   name: "OperatorRecordNav",
@@ -235,6 +244,7 @@ const mountPage = () => {
         QcCloseScreen: QcCloseScreenStub,
         NuxtTabs: true,
         OperatorScreenState: OperatorScreenStateStub,
+        OperatorPeriodPicker: OperatorPeriodPickerStub,
       },
     },
   });
@@ -388,5 +398,39 @@ describe("Qualidade — tempo real honesto (WP-F15)", () => {
     alerts[0].action.onSelect();
     expect(refreshKiosk).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).not.toContain("Mostrando o último painel");
+  });
+});
+
+// #3676 (P2-14): o dia se troca pelo seletor do cabeçalho, como na Finalização, e não
+// por "Dia anterior" escondido no ⋯; o subtítulo não repete o dia que o seletor mostra.
+describe("Qualidade — o dia no seletor do cabeçalho (#3676)", () => {
+  it("o seletor de dia mora no cabeçalho, até hoje, com o nome da Finalização", () => {
+    const picker = mountPage().findComponent({ name: "OperatorPeriodPicker" });
+    expect(picker.exists()).toBe(true);
+    expect(picker.props()).toMatchObject({ compact: true, presets: ["day"], label: "Data dos lotes" });
+    expect(picker.props("max")).toBe(picker.props("today"));
+  });
+
+  it("sem lote no dia, o seletor continua lá para trocar de dia", () => {
+    orders.value = [];
+    expect(mountPage().findComponent({ name: "OperatorPeriodPicker" }).exists()).toBe(true);
+  });
+
+  it("o ⋯ fica só com os relatórios", () => {
+    const header = mountPage().findComponent({ name: "ProductionHeader" });
+    expect(header.props("actions").map((action: { label: string }) => action.label)).toEqual([
+      "Relatórios de qualidade",
+    ]);
+  });
+
+  it("o subtítulo diz o que a tela mostra, sem repetir o dia", async () => {
+    const wrapper = mountPage();
+    const header = wrapper.findComponent({ name: "ProductionHeader" });
+    expect(header.props("subtitle")).toBe("lotes finalizados hoje");
+
+    const picker = wrapper.findComponent({ name: "OperatorPeriodPicker" });
+    picker.vm.$emit("update:modelValue", periodOfDay("day", "2026-01-02", picker.props("today")));
+    await nextTick();
+    expect(header.props("subtitle")).toBe("lotes finalizados no dia");
   });
 });

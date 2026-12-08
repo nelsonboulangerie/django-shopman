@@ -35,6 +35,11 @@
 // inteira para cima, sobrava uma faixa de conteúdo cru entre a lavagem e o card
 // suspenso — visível e feia no checkout da loja. A pílula fica exatamente onde
 // estava; só o degradê desceu.
+//
+// ⚠️ A DICA MEDE EM PX, NÃO EM REM (#3608, DEV-2026-263). Ela é moldura, não
+// texto: com a fonte a 200 %, em rem ela dobrava (chevron de 96, degradê de 160)
+// e, na folha "Revise seu pedido", cobria a parte que rola inteira (134 px) e o
+// preço embaixo dela. Em px fica nos 48 da decisão com qualquer fonte.
 import { HINT_GAP, hintMotionClass, hintScrollBehavior } from '~/presentation/moreBelow'
 
 // Dentro de uma caixa que rola (o corpo da folha, #2414), a dica mora na própria
@@ -90,19 +95,19 @@ function irAteOFim() {
       leave-to-class="opacity-0"
     >
       <div v-if="visible" class="absolute inset-x-0 bottom-0" data-more-below>
-        <div class="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-75% to-transparent" :class="fadeFrom" aria-hidden="true" data-more-below-wash />
+        <div class="absolute inset-x-0 bottom-0 h-[80px] bg-gradient-to-t from-75% to-transparent" :class="fadeFrom" aria-hidden="true" data-more-below-wash />
         <div class="relative flex justify-center" :style="{ paddingBottom: `${HINT_GAP}px` }">
           <UiButton
             type="button"
             variant="ghost"
             size="icon"
-            class="pointer-events-auto size-12 rounded-full bg-background/33 text-foreground ring-1 ring-border/40 backdrop-blur-sm hover:bg-background/60"
+            class="pointer-events-auto size-[48px] rounded-full bg-background/33 text-foreground ring-1 ring-border/40 backdrop-blur-sm hover:bg-background/60"
             :class="motionClass"
             aria-label="Ir para o fim do conteúdo"
             data-more-below-jump
             @click="irAteOFim"
           >
-            <Icon name="lucide:chevron-down" class="size-6" />
+            <Icon name="lucide:chevron-down" class="size-[24px]" />
           </UiButton>
         </div>
       </div>
@@ -126,7 +131,7 @@ function irAteOFim() {
                (folga + chevron) são cor de página, sem texto atrás; só os 20px de cima
                dissolvem. A seta é chrome e nunca senta sobre conteúdo legível: o que rola
                por baixo some como some atrás do card, e a pílula continua translúcida. -->
-          <div class="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background from-75% to-transparent" aria-hidden="true" data-more-below-wash />
+          <div class="absolute inset-x-0 bottom-0 h-[80px] bg-gradient-to-t from-background from-75% to-transparent" aria-hidden="true" data-more-below-wash />
           <div class="relative flex justify-center" :style="{ paddingBottom: `${HINT_GAP}px` }">
             <!-- ⚠️ `UiButton`, nunca o controle nativo cru: a loja trava isso em
                  `app/pages` e `app/components` (tests/surfaceGuardrails), e a
@@ -138,13 +143,13 @@ function irAteOFim() {
               type="button"
               variant="ghost"
               size="icon"
-              class="pointer-events-auto size-12 rounded-full bg-background/33 text-foreground ring-1 ring-border/40 backdrop-blur-sm hover:bg-background/60"
+              class="pointer-events-auto size-[48px] rounded-full bg-background/33 text-foreground ring-1 ring-border/40 backdrop-blur-sm hover:bg-background/60"
               :class="motionClass"
               aria-label="Ir para o fim do conteúdo"
               data-more-below-jump
               @click="irAteOFim"
             >
-              <Icon name="lucide:chevron-down" class="size-6" />
+              <Icon name="lucide:chevron-down" class="size-[24px]" />
             </UiButton>
           </div>
         </div>

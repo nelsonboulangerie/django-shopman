@@ -34,7 +34,8 @@ const stubs = {
   ...nuxtUiStubs,
   Icon: true,
   ProductionHeader: {
-    props: ["title", "count", "countLabel", "pending", "query"],
+    name: "ProductionHeaderProbe",
+    props: ["title", "count", "countLabel", "pending", "query", "pollMs", "realtime"],
     template: '<header><h1>{{ title }}</h1><span data-count>{{ count }}</span></header>',
   },
   FloorTimerCreateDialog: {
@@ -163,6 +164,22 @@ describe("Página /timers — disparo de um toque", () => {
     expect(dialog.html()).not.toContain("Não trava lote");
     dialog.unmount();
   });
+
+  // #3676 (P2-12): "Somar 1 minutos" era o que o leitor de tela dizia no +1.
+  it("os botões de somar dizem os minutos certos ao leitor de tela", async () => {
+    const dialog = mount(FloorTimerCreateDialog, {
+      props: { open: true, tags: [], lastMinutes: 20, savingTag: false },
+      global: { stubs: { ...nuxtUiStubs, Icon: true } },
+    });
+    await nextTick();
+    const labels = dialog
+      .findAll("button")
+      .map((b) => b.attributes("aria-label") ?? "")
+      .filter((label) => label.startsWith("Somar"));
+    expect(labels).toContain("Somar 1 min");
+    expect(labels.join(" ")).not.toMatch(/minutos/);
+    dialog.unmount();
+  });
 });
 
 describe("Página /timers — os ativos como cards", () => {
@@ -240,5 +257,16 @@ describe("Página /timers — a fileira vazia diz o que fazer", () => {
       { ref: "estufa", label: "Estufa", minutes: 60, origin: "admin" },
       { ref: "pausa-cafe", label: "Pausa-café", minutes: 15, origin: "admin" },
     ];
+  });
+});
+
+// #3670: o selo dos Timers diz o que a tela faz: relê as etiquetas a cada 5 min, sem canal.
+describe("Página /timers — o selo diz a cadência", () => {
+  it("passa ao cabeçalho a releitura das etiquetas, sem tempo real", async () => {
+    const page = await mountPage();
+    const header = page.findComponent({ name: "ProductionHeaderProbe" });
+
+    expect(header.props("pollMs")).toBe(300_000);
+    expect(header.props("realtime")).toBeUndefined();
   });
 });

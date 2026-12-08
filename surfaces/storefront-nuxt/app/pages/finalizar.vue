@@ -2684,7 +2684,7 @@ useSeoMeta({
             <UiButton
               variant="ghost"
               class="h-auto w-full p-0 text-left hover:bg-transparent lg:hidden"
-              aria-label="Ver o resumo do pedido"
+              :aria-label="`Total do pedido ${checkoutTotalDisplay}. Ver o resumo do pedido`"
               data-checkout-open-receipt
               @click="openReceiptSheet"
             >
@@ -2905,7 +2905,8 @@ useSeoMeta({
               </UiAlertDialogHeader>
               <UiAlertDialogFooter>
                 <UiAlertDialogCancel>{{ checkout.copy.switch_account_keep || 'Manter conta' }}</UiAlertDialogCancel>
-                <UiAlertDialogAction @click="goToAuthRoute">{{ checkout.copy.switch_account_confirm || 'Trocar conta' }}</UiAlertDialogAction>
+                <!-- `UiButton`, não `UiAlertDialogAction`, que fecha no toque (#3627): a caixa gira até a navegação assentar. -->
+                <UiButton @click="goToAuthRoute">{{ checkout.copy.switch_account_confirm || 'Trocar conta' }}</UiButton>
               </UiAlertDialogFooter>
             </UiAlertDialogContent>
           </UiAlertDialog>

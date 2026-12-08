@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { installNuxtGlobals } from "../../../operator-kit/tests/support/composableEnv";
 import { defaultPlanningDate, useProductionBoard } from "~/composables/useProductionBoard";
 
@@ -91,6 +92,34 @@ describe("useProductionBoard — read derivations", () => {
   });
 });
 
+// #3670 (resto do WP-F15): com o Django parado, a releitura falha e o `useFetch` zera o
+// dado; o quadro fica com a última leitura boa do dia que mostra, como o quiosque.
+describe("useProductionBoard — dado velho visível (#3670)", () => {
+  beforeEach(() => env.reset());
+
+  const fetched = () =>
+    env.useFetchMock.mock.results[0]!.value.data as { value: unknown };
+
+  it("a releitura que falha não apaga o quadro: fica a última leitura boa", async () => {
+    env.fetchData.value = boardPayload();
+    const { board, rows } = useProductionBoard("2026-07-06");
+    expect(rows.value).toHaveLength(1);
+    fetched().value = null;
+    await nextTick();
+    expect(board.value?.selected_date).toBe("2026-07-06");
+    expect(rows.value).toHaveLength(1);
+  });
+
+  it("trocar de dia descarta a leitura do dia anterior", async () => {
+    env.fetchData.value = boardPayload();
+    const { board, selectedDate } = useProductionBoard("2026-07-06");
+    fetched().value = null;
+    selectedDate.value = "2026-07-07";
+    await nextTick();
+    expect(board.value).toBeNull();
+  });
+});
+
 describe("useProductionBoard — plan/start writes", () => {
   beforeEach(() => env.reset());
 
@@ -148,6 +177,28 @@ describe("useProductionBoard — plan/start writes", () => {
         }),
       }),
     );
+  });
+
+  // #3438: "Abrir com N" e "Abrir assim mesmo" repetem a MESMA tentativa (a mesma chave),
+  // cada um com a sua prova; sem prova, o corpo não leva o campo.
+  it("start leva as provas do lote curto e da falta de insumo na mesma tentativa", async () => {
+    env.fetchData.value = boardPayload();
+    const { start } = useProductionBoard();
+    env.fetchMock.mockRejectedValueOnce({ data: { error: { code: "order_shortage", possibilities: [] } } });
+    await start("PAO-001", 42, 3, "4");
+    const first = env.fetchMock.mock.calls.at(-1)![1].body;
+    expect(first).not.toHaveProperty("short_lot_proof");
+    expect(first).not.toHaveProperty("material_shortage_proof");
+
+    await start("PAO-001", 42, 3, "4", { shortLot: "curto" });
+    const second = env.fetchMock.mock.calls.at(-1)![1].body;
+    expect(second.short_lot_proof).toBe("curto");
+    expect(second).not.toHaveProperty("material_shortage_proof");
+    expect(second.idempotency_key).toBe(first.idempotency_key);
+
+    await start("PAO-001", 42, 3, "4", { materialShortage: "aviso", shortLot: "curto" });
+    const third = env.fetchMock.mock.calls.at(-1)![1].body;
+    expect(third).toMatchObject({ short_lot_proof: "curto", material_shortage_proof: "aviso" });
   });
 
   it("void POSTs to the per-WO void endpoint with the action of THIS board (#2957)", async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { addReadyProductFromMenu, checkoutSigningInByCode, placePickupTodayWithPix } from './support/customer'
+import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
 import { capture, newCustomerPhone, settled } from './support/stack'
 import { auditTypographyInPage } from './support/typographyAudit.mjs'
 
@@ -16,6 +16,14 @@ import { auditTypographyInPage } from './support/typographyAudit.mjs'
 // 320, 375 e 390 px (projeto `cliente-375`) e no computador a 1366 px (`cliente-1366`).
 // A medida é a mesma que a prévia do PR usa (support/typographyAudit.mjs).
 const PRODUCT = 'Croissant' // pronto agora no seed `--profile qa`
+// Quem volta com endereço guardado ("Casa", padrão) e sem CPF no cadastro: o Carlos
+// (CLI-006), que nenhuma outra jornada usa (a mesma pessoa em duas jornadas cairia na espera
+// de reenvio do código).
+const RETURNING_WITH_HOME = { phone: '43996666666' }
+// O preço dele é o da equipe: três Croissants passam do mínimo da entrega.
+const UNITS_FOR_DELIVERY = 3
+// CPF de teste (dígitos válidos, de ninguém), só para a loja oferecer guardá-lo.
+const TEST_TAX_ID = '52998224725'
 
 function widthsOf (testInfo: TestInfo): number[] {
   return testInfo.project.name === 'cliente-375' ? [320, 375, 390] : [1366]
@@ -77,6 +85,22 @@ async function expectReadable (page: Page, testInfo: TestInfo, route: string, op
   await layoutSettled(page)
 }
 
+/** Só o X11, nas larguras do projeto: a 200 %, nada decisivo nem ação some, sai da tela, é
+ *  cortado ou, com `obscured`, fica embaixo de outra camada (a medida da comparação A/B). */
+async function expectZoomedClear (page: Page, testInfo: TestInfo, route: string, opts: { obscured?: boolean } = {}): Promise<void> {
+  const original = page.viewportSize()!
+  for (const width of widthsOf(testInfo)) {
+    await page.setViewportSize({ width, height: original.height })
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+    await layoutSettled(page)
+    const zoomed = await page.evaluate(auditTypographyInPage, { zoomed: true, obscured: Boolean(opts.obscured) })
+    await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+    expect(zoomed.findings, `${route} a ${width} px com a fonte a 200 %: decisivo ou ação sumiu, saiu da tela, foi cortado ou ficou encoberto`).toEqual([])
+  }
+  await page.setViewportSize(original)
+  await layoutSettled(page)
+}
+
 test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esforço nas rotas essenciais', async ({ page }, testInfo) => {
   await test.step('home, cardápio e produto, sem entrar', async () => {
     await page.goto('/')
@@ -108,7 +132,25 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
   })
 
   await test.step('acompanhamento e conta', async () => {
-    await placePickupTodayWithPix(page, testInfo)
+    // Retirada hoje, Pix (como `placePickupTodayWithPix`), com a folha da revisão medida a
+    // 200 % antes de enviar: a dica de rolagem não cobre o preço (#3608, DEV-2026-263).
+    await page.getByRole('radio', { name: /^Retirada/ }).click()
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+    await expect(page.getByText('Horário da retirada')).toBeVisible()
+    await page.getByRole('radio', { name: /^Hoje/ }).click().catch(() => undefined)
+    await page.getByRole('radio', { name: /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ }).first().click()
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+    await page.getByRole('radio', { name: /^Pix/ }).click()
+    await page.getByRole('button', { name: 'Revisar pedido' }).click()
+    await expect(page.getByRole('heading', { name: 'Revise seu pedido' })).toBeVisible()
+    // No celular a revisão é a folha de baixo, onde a dica mora (#3608). No computador ela é
+    // uma caixa no meio da tela, e o que a medida acha é a dica da PÁGINA, por baixo da
+    // caixa aberta: inerte enquanto a caixa está aberta, não defeito.
+    if (testInfo.project.name === 'cliente-375') await expectZoomedClear(page, testInfo, 'revisão do pedido', { obscured: true })
+    await capture(page, testInfo, 'revisar')
+    await page.getByRole('button', { name: 'Enviar pedido' }).click()
+    await expect(page).toHaveURL(/\/pedido\/[^/]+$/, { timeout: 60_000 })
+    await settled(page)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expectReadable(page, testInfo, 'acompanhamento', { decisive: true })
     await capture(page, testInfo, 'acompanhamento')
@@ -118,4 +160,29 @@ test('X9 e X11: preço, disponibilidade, total, estado e erro se leem sem esfor�
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expectReadable(page, testInfo, 'conta', { decisive: true })
   })
+})
+
+// #3609 (DEV-2026-263): com o endereço guardado e o CPF digitado, o "Editar este endereço" e
+// o interruptor do "Guardar no seu cadastro?" ficam na tela a 200 %. As larguras são as do
+// celular; no computador a linha cabe e a medida não diz nada.
+test('X11: o endereço guardado e o guardar o CPF cabem na tela com a fonte a 200 %', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'cliente-375', 'a medida é das larguras do celular')
+  await addReadyProductFromMenu(page, testInfo, PRODUCT)
+  const quantity = page.getByRole('group', { name: `Quantidade de ${PRODUCT}` })
+  for (let units = 2; units <= UNITS_FOR_DELIVERY; units += 1) {
+    await quantity.getByRole('button', { name: /Adicionar|Aumentar|Mais/i }).first().click()
+    await expect(quantity).toContainText(String(units))
+  }
+  await checkoutSigningInByCode(page, testInfo, RETURNING_WITH_HOME)
+  await page.getByRole('radio', { name: /^Entrega/ }).click()
+  await expect(page.locator('[data-checkout-delivery-minimum]')).toHaveCount(0)
+  const editSaved = page.locator('[data-address-edit-saved]').first()
+  if (!(await editSaved.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(editSaved).toBeVisible()
+  const taxId = page.locator('#checkout-tax-id')
+  await expect(taxId).toBeVisible()
+  if (!(await taxId.inputValue())) await taxId.pressSequentially(TEST_TAX_ID)
+  await expect(page.locator('[data-checkout-save-tax-id]').first()).toBeVisible()
+  await capture(page, testInfo, 'entrega-endereco-guardado')
+  await expectZoomedClear(page, testInfo, 'finalizar, entrega com endereço guardado')
 })

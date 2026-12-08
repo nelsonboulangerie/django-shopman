@@ -231,20 +231,6 @@ def active_collections_with_counts() -> list[dict]:
     return data
 
 
-def keywords_by_sku(skus: list[str]) -> dict[str, list[str]]:
-    if not skus:
-        return {}
-
-    result: dict[str, list[str]] = {}
-    for product in products_queryset().filter(sku__in=skus).prefetch_related("keywords"):
-        try:
-            result[product.sku] = [str(tag.name) for tag in product.keywords.all()]
-        except Exception:
-            logger.debug("catalog_context.keywords_by_sku degraded; using fallback", exc_info=True)
-            result[product.sku] = []
-    return result
-
-
 def related_products(product, *, limit: int = 6) -> list[Any]:
     """Products for lateral discovery ("Você também pode gostar"), keyword-scored.
 

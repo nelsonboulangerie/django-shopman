@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-265",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fatia 2 da #3960: fluxo que parou. Uma entrada ou saída que tinha movimento e deixou de ter (webhook sem entrega aceita há X, poll do iFood, maintenance_worker sem rodar a varredura) vira aviso que chega a alguém, com o que parou e desde quando, e some sozinho quando o fluxo volta.",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

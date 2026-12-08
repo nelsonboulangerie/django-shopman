@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-263",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Uma frente de reparo que fecha o lote Loja, /finalizar: issues #3497, #3608, #3609, #3613, #3627 (axe de nome acessível, X10/X11 a 200 % de fonte, contraste do Continuar durante Atualizando total, confirmar de diálogo sem pendente)",
+  "dono": "Engenharia",
+  "criado": "2026-12-08",
+  "revisar_em": "2026-12-15",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "ficha #4452; T1 #4460 (fecha #3497, #3613, #3627) no main em 8f5a8536a; T2 #4461 (fecha #3608, #3609, #4464; X9 vermelha no main run 47986268149, verde run 47986264025) no main em b80c6c3d2; Deploy Images verde"
+}

@@ -1773,7 +1773,9 @@ def apply_start(
 
     Previsto abaixo do encomendado não recusa (decisão 1 do dono, 23/11/2026): a
     primeira tentativa devolve os pedidos descobertos, e a confirmação do mesmo
-    impacto abre o lote. Quem responde pelo pão que faltar é o fechamento.
+    impacto abre o lote, deixando o fato (``SHORTAGE_OVERRIDDEN`` com
+    ``action="start_short_lot"``, quem confirmou e o impacto). Quem responde pelo
+    pão que faltar é o fechamento.
 
     Falta de insumo na abertura é aviso, não trava (WP-F11, P1-14): a primeira
     tentativa devolve o que falta, pela mesma régua da baixa (a quantidade bruta),
@@ -1808,7 +1810,7 @@ def apply_start(
                     expected_rev=expected_rev,
                     idempotency_key=attempt_key,
                 )
-            _confirmed_order_shortfall(
+            short_lot = _confirmed_order_shortfall(
                 _locked_work_order_order_shortage(
                     work_order,
                     candidate_work_orders=locked_output_work_orders,
@@ -1817,6 +1819,20 @@ def apply_start(
                 approved_short_lot,
                 actor=actor,
             )
+            # Abrir abaixo do encomendado é decisão (#4449): o lote guarda quem
+            # confirmou e o impacto, como o fechamento curto guarda o dele. O
+            # STARTED do Core não leva contexto; o fato vai num evento irmão,
+            # idempotente pela chave do gesto, como a falta de insumo abaixo.
+            if short_lot is not None:
+                _record_shortage_override(
+                    work_order_ref=work_order.ref,
+                    action="start_short_lot",
+                    reason="Abriu o lote abaixo do encomendado.",
+                    actor=actor,
+                    client_key=idempotency_key,
+                    impact=short_lot,
+                    resulting_rev=work_order.rev + 1,
+                )
             # Só o lote planejado: o que já abriu ou fechou recebe a recusa de
             # estado do Core, não um aviso de insumo. Se o Compras deu entrada no
             # meio e a falta sumiu, abrir é o gesto de sempre, sem registro.

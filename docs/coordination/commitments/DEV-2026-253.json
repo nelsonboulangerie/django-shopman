@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4413 (execução, teste de API da recusa) no main; ficha DEV-2026-253 no #4403, FECHADA no PR de fechamento"
 }

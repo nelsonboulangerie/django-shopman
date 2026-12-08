@@ -3,6 +3,7 @@
     data-slot="item"
     :data-variant="variant"
     :data-size="size"
+    :role="listRole"
     v-bind="forwarded"
     :class="itemStyles({ variant, size, class: normalizeClass(props.class) || undefined })"
   >
@@ -16,6 +17,7 @@
   import type { VariantProps } from "tailwind-variants";
   import { normalizeClass } from "vue";
   import type { HTMLAttributes } from "vue";
+  import { ITEM_IN_GROUP } from "~/components/Ui/Item/Group.vue";
 
   export const itemStyles = tv({
     base: "group/item focus-visible:border-ring focus-visible:ring-ring/50 [a]:hover:bg-accent/50 flex flex-wrap items-center rounded-md border border-transparent text-sm transition-colors duration-100 outline-none focus-visible:ring-[3px] [a]:transition-colors",
@@ -62,4 +64,11 @@
   });
 
   const forwarded = reactiveOmit(props, ["variant", "size", "class"]);
+
+  // No `UiItemGroup` (`role="list"`) o item comum é `listitem` (#3497); link, botão e `asChild`
+  // guardam o papel deles, e o `role` passado pela tela continua mandando (vem depois).
+  const inGroup = inject(ITEM_IN_GROUP, false);
+  const listRole = computed(() =>
+    inGroup && !props.asChild && (!props.as || props.as === "div") ? "listitem" : undefined
+  );
 </script>

@@ -32,6 +32,9 @@ export interface CreateTagResult {
 
 const PATH = "/api/v1/backstage/production/timer-tags/";
 
+/** A releitura da fileira, que o selo da tela anuncia ("a cada 5 min", #3670). */
+export const TIMER_TAGS_POLL_MS = 300_000;
+
 export function useTimerTags() {
   const { data, pending, error, refresh } = useFetch<TimerTagsResponse>(PATH, {
     key: "production-timer-tags",
@@ -45,7 +48,7 @@ export function useTimerTags() {
   // Catálogo curado no Admin: muda algumas vezes por mês, não por minuto. Um
   // poll calmo basta para o tablet que fica aberto o dia todo pegar a etiqueta
   // nova que outro turno criou.
-  useAdaptivePoll(refresh, () => 300_000);
+  useAdaptivePoll(refresh, () => TIMER_TAGS_POLL_MS);
 
   const saving = ref(false);
 

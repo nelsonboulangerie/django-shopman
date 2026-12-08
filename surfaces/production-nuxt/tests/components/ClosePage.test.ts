@@ -240,7 +240,7 @@ const QcCloseScreenStub = {
 };
 const ShortageDialogStub = {
   name: "ShortageDialog",
-  props: { shortage: { type: Object, default: null }, allowShortLot: Boolean },
+  props: { shortage: { type: Object, default: null }, allowShortLot: Boolean, unit: { type: String, default: undefined } },
   emits: ["update:open", "confirm", "close-short-lot", "review"],
   template: "<div data-shortage-dialog />",
 };
@@ -606,6 +606,13 @@ describe("Finalização — o lote curto fecha com a verdade", () => {
 
     expect(dialog.props("shortage")).toEqual(recusa);
     expect(dialog.props("allowShortLot")).toBe(true);
+  });
+
+  // #3676: o diálogo diz a quantidade na unidade do lote aberto ("1,5 kg", não "un.").
+  it("a recusa de um lote em kg leva ao diálogo a unidade do lote", async () => {
+    orders.value = [order(4, "Massa de croissant", { output_unit: "kg" })];
+    const wrapper = await lotRefused();
+    expect(wrapper.findComponent({ name: "ShortageDialog" }).props("unit")).toBe("kg");
   });
 
   it("fechar com o que rendeu manda de novo o mesmo lote com a prova da recusa", async () => {

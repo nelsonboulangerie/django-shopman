@@ -159,7 +159,7 @@ describe('MoreBelow — a dica de que ainda há conteúdo', () => {
     sentinelaEm(window.innerHeight + 85)
     await nextTick()
     const lavagem = document.querySelector('[data-more-below-wash]') as HTMLElement
-    expect(lavagem.className).toContain('h-20')
+    expect(lavagem.className).toContain('h-[80px]')
     expect(lavagem.className).toContain('from-background')
     expect(lavagem.className).toContain('from-75%')
     wrapper.unmount()
@@ -192,5 +192,35 @@ describe('MoreBelow — a dica de que ainda há conteúdo', () => {
     ;(document.querySelector('[data-more-below-jump]') as HTMLElement).click()
     expect(levar).toHaveBeenCalledWith({ block: 'end', behavior: 'auto' })
     wrapper.unmount()
+  })
+  // #3608 (DEV-2026-263): a dica é moldura, não texto. Em rem ela dobrava com a fonte a
+  // 200 % e, na folha da revisão, cobria a parte que rola inteira e o preço embaixo dela.
+  it('a dica mede em px nos dois modos: não cresce com a fonte', async () => {
+    const pagina = await montar()
+    sentinelaEm(window.innerHeight + 85)
+    await nextTick()
+    const caixa = document.createElement('div')
+    document.body.appendChild(caixa)
+    const contida = await mountSuspended(MoreBelow, { props: { contained: true, container: caixa }, attachTo: caixa })
+    await nextTick()
+    sentinelaEm(window.innerHeight + 85)
+    await nextTick()
+
+    const dicas = [...document.querySelectorAll('[data-more-below]')] as HTMLElement[]
+    expect(dicas).toHaveLength(2)
+    for (const dica of dicas) {
+      const chevron = dica.querySelector('[data-more-below-jump]') as HTMLElement
+      const lavagem = dica.querySelector('[data-more-below-wash]') as HTMLElement
+      const icone = chevron.querySelector('svg, span, i') as Element
+      expect(chevron.className).toContain('size-[48px]')
+      expect(lavagem.className).toContain('h-[80px]')
+      expect(icone.getAttribute('class')).toContain('size-[24px]')
+      const todas = [chevron, lavagem, icone].flatMap(el => (el.getAttribute('class') || '').split(/\s+/))
+      expect(todas).not.toContain('size-12')
+      expect(todas).not.toContain('size-6')
+      expect(todas).not.toContain('h-20')
+    }
+    contida.unmount()
+    pagina.unmount()
   })
 })

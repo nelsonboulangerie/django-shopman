@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "spec #4398 e emenda #4410; execução #4417 (2 linhas acrescentadas, 459 removidas) no main em f63a7622b; Deploy Images verde"
 }
