@@ -327,6 +327,8 @@ const lastStartAttempt = ref<{
   row: ProductionMatrixRowProjection;
   workOrderPk: number;
   quantity: string;
+  /** "Abrir com N" já confirmado: segue junto se a abertura ainda acusar insumo. */
+  shortLotProof?: string;
 } | null>(null);
 const lastPlanAttempt = ref<{
   key: string;
@@ -743,8 +745,8 @@ async function confirmStart() {
         `Em produção: ${rowLabel(row)} × ${formatQtyUnit(startQty.value.trim(), row.output_unit)}`,
       );
     } else if (res.shortage) {
-      // Confirmar abaixo das encomendas nunca é forçável (o servidor não
-      // oferece "force" aqui): a recusa diz quanto falta e devolve o número.
+      // Confirmar abaixo das encomendas não se força: a recusa diz quanto falta,
+      // devolve o número e, quando o servidor oferece, "Abrir com N" (#3438).
       lastStartAttempt.value = {
         row,
         workOrderPk: wo.pk,
@@ -762,10 +764,22 @@ async function confirmStart() {
   }
 }
 
-// "Abrir assim mesmo" (WP-F11): a falta de insumo na abertura é aviso. A mesma
-// tentativa volta com a prova do aviso, e o servidor só abre se a falta ainda é
-// a que o padeiro leu.
-async function openAnyway(proof: string) {
+// As saídas da recusa da abertura reenviam a MESMA tentativa (o mesmo lote e o mesmo
+// número), com a prova que a recusa devolveu; o servidor só abre se o impacto ainda é
+// o que o padeiro leu:
+//   · "Abrir assim mesmo" (WP-F11): a falta de insumo na abertura é aviso;
+//   · "Abrir com N" (#3438): o previsto abaixo do encomendado. A prova fica na
+//     tentativa, para seguir junto se a abertura ainda acusar falta de insumo.
+function openAnyway(proof: string) {
+  return resendStart({ materialShortage: proof });
+}
+
+function openShortLot(proof: string) {
+  if (lastStartAttempt.value) lastStartAttempt.value.shortLotProof = proof;
+  return resendStart({});
+}
+
+async function resendStart(proofs: { materialShortage?: string }) {
   const attempt = lastStartAttempt.value;
   const row = attempt
     ? (rows.value.find((r) => r.output_sku === attempt.row.output_sku) ?? attempt.row)
@@ -773,7 +787,10 @@ async function openAnyway(proof: string) {
   const wo = row?.planned_orders.find((o) => o.pk === attempt?.workOrderPk);
   if (!attempt || !row || !wo) return;
   shortage.value = null;
-  const res = await start(row.output_sku, wo.pk, wo.rev, attempt.quantity, proof);
+  const res = await start(row.output_sku, wo.pk, wo.rev, attempt.quantity, {
+    ...proofs,
+    ...(attempt.shortLotProof ? { shortLot: attempt.shortLotProof } : {}),
+  });
   if (res.ok) {
     lastStartAttempt.value = null;
     kds.refresh();
@@ -2375,15 +2392,19 @@ const startedDescription = computed(() => {
       @close="commitmentsRow = null"
     />
 
+    <!-- O lote curto só na recusa da abertura: o Planejamento não abre lote (#3438). -->
     <ShortageDialog
       :shortage="shortage"
       :planning="lastPlanAttempt != null"
+      :allow-short-lot="lastStartAttempt != null"
+      short-lot-at="start"
       @update:open="
         (v: boolean) => {
           if (!v) closeShortage();
         }
       "
       @confirm="retryPlanWithForce"
+      @close-short-lot="openShortLot"
       @open-anyway="openAnyway"
       @review="reviewShortage"
       @orders="showPlanOrders"

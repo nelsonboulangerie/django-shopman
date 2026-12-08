@@ -1467,6 +1467,120 @@ describe("ProductionStageGrid — previsto abaixo das encomendas", () => {
   });
 });
 
+// #3438: o servidor oferece "Abrir com N" assinado quando o previsto não cobre as
+// encomendas; a grade oferece o botão e reenvia o `start` na MESMA tentativa, com a prova.
+describe("ProductionStageGrid — Abrir com N abaixo do encomendado (#3438)", () => {
+  const openShort = {
+    code: "order_shortage" as const,
+    work_order_ref: "WO-001",
+    idempotency_key: "k",
+    possibilities: [
+      { kind: "retry", label: "Revisar quantidade", enabled: true, proof: "", href: "" },
+      { kind: "confirm", label: "Abrir com 4", enabled: true, proof: "curto-assinado", href: "" },
+    ],
+    required: "6",
+    requested: "4",
+    order_refs: ["ORD-1"],
+    orders: [{ ref: "ORD-1", qty: "6" }],
+  };
+  const openingMaterial = {
+    code: "material_shortage" as const,
+    stage: "start" as const,
+    work_order_ref: "WO-001",
+    idempotency_key: "k",
+    possibilities: [
+      { kind: "retry", label: "Revisar quantidade", enabled: true, proof: "", href: "" },
+      { kind: "confirm", label: "Abrir assim mesmo", enabled: true, proof: "aviso-assinado", href: "" },
+    ],
+    missing: [
+      {
+        sku: "INS-MANTEIGA",
+        name: "Manteiga",
+        unit: "kg",
+        needed: "1",
+        available: "0.7",
+        shortage: "0.3",
+        shortage_display: "300 g",
+        needed_display: "1000 g",
+        available_display: "700 g",
+        produced_here: true,
+      },
+    ],
+    authorizers: [],
+  };
+
+  async function confirmFour() {
+    boardRows.value = [
+      row({
+        planned_qty: "6",
+        planned_orders: [wo({ status: "planned", planned_qty: "6" })],
+      }),
+    ];
+    const w = mount(ProductionStageGrid, {
+      props: { stage: "open", title: "Produção" },
+      global: {
+        stubs: { ...stubs, ShortageDialog: false },
+        components: { ShortageDialog },
+      },
+    });
+    await w.find('button[aria-label="Confirmar Pão"]').trigger("click");
+    const input = w.find('input[aria-label="Quantidade prevista"]');
+    await input.setValue("4");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    return w;
+  }
+
+  it("oferece Abrir com 4, diz quem fica descoberto e abre na mesma tentativa, com a prova", async () => {
+    startSpy
+      .mockResolvedValueOnce({ ok: false, shortage: openShort })
+      .mockResolvedValueOnce({ ok: true });
+    const w = await confirmFour();
+
+    expect(w.text()).toContain("Previsto abaixo do encomendado");
+    expect(w.get("[data-short-lot-order]").text()).toContain("ORD-1");
+    expect(w.get("[data-short-lot-outcome]").text()).toBe(
+      "O lote abre com 4, e estas encomendas ficam descobertas.",
+    );
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(2);
+    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "4", { shortLot: "curto-assinado" });
+    expect(w.find("[data-short-lot-confirm]").exists()).toBe(false);
+    expect(w.text()).not.toContain("Previsto abaixo do encomendado");
+  });
+
+  it("se ainda faltar insumo, Abrir assim mesmo leva as duas provas", async () => {
+    startSpy
+      .mockResolvedValueOnce({ ok: false, shortage: openShort })
+      .mockResolvedValueOnce({ ok: false, shortage: openingMaterial })
+      .mockResolvedValueOnce({ ok: true });
+    const w = await confirmFour();
+
+    await w.get("[data-short-lot-confirm]").trigger("click");
+    await flushPromises();
+    await w.get("[data-shortage-open-anyway]").trigger("click");
+    await flushPromises();
+
+    expect(startSpy).toHaveBeenCalledTimes(3);
+    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "4", {
+      materialShortage: "aviso-assinado",
+      shortLot: "curto-assinado",
+    });
+  });
+
+  it("só a recusa da abertura oferece abrir: fora dela o diálogo não sabe o lote curto", async () => {
+    startSpy.mockResolvedValueOnce({ ok: false, shortage: openShort });
+    const w = await confirmFour();
+    expect(w.findComponent(ShortageDialog).props("allowShortLot")).toBe(true);
+    expect(w.findComponent(ShortageDialog).props("shortLotAt")).toBe("start");
+
+    await byText(w, "button", "Revisar quantidade")!.trigger("click");
+    expect(w.findComponent(ShortageDialog).props("allowShortLot")).toBe(false);
+  });
+});
+
 describe("ProductionStageGrid — falta de insumo na abertura é aviso (WP-F11)", () => {
   const materialShortage = {
     code: "material_shortage" as const,
@@ -1524,7 +1638,7 @@ describe("ProductionStageGrid — falta de insumo na abertura é aviso (WP-F11)"
     await w.get("[data-shortage-open-anyway]").trigger("click");
     await flushPromises();
 
-    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "10", "aviso-assinado");
+    expect(startSpy).toHaveBeenLastCalledWith("PAO-001", 1, 2, "10", { materialShortage: "aviso-assinado" });
     expect(w.text()).not.toContain("Falta 300 g de manteiga");
   });
 });
