@@ -47,6 +47,43 @@ class AppPlatformHealthCheckHostMiddleware:
         return self.get_response(request)
 
 
+WEBHOOKS_ROUTE_PREFIX = "api/webhooks/"
+
+
+class WebhookRejectionWatchMiddleware:
+    """Conta a recusa em série dos webhooks de entrada (DEV-2026-230, #3960).
+
+    Olha só ``POST`` de rota resolvida sob ``api/webhooks/``: o provedor é o primeiro
+    segmento do caminho pedido (a query, onde mora o token, fica de fora). A conta e o
+    aviso moram em ``observability.observe_webhook_response``; nenhuma view muda. O vigia
+    nunca derruba o webhook nem se cala: falha vira ``webhook_watch.failed`` e a
+    resposta sai igual.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.method != "POST":
+            return response
+        match = getattr(request, "resolver_match", None)
+        if not str(getattr(match, "route", "") or "").startswith(WEBHOOKS_ROUTE_PREFIX):
+            return response
+        provider = request.path_info.removeprefix("/" + WEBHOOKS_ROUTE_PREFIX).split("/", 1)[0]
+        if not provider:
+            return response
+        try:
+            from shopman.shop.services import observability
+
+            observability.observe_webhook_response(provider, int(response.status_code))
+        except Exception:
+            logging.getLogger("shopman.operational").exception(
+                "webhook_watch.failed", extra={"event": "webhook_watch.failed", "provider": provider}
+            )
+        return response
+
+
 access_logger = logging.getLogger("shopman.access")
 
 _ACCESS_LOG_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
