@@ -1,0 +1,6 @@
+pedido=PDV-261208-N02 | ride_ref=802562465 | status=U | status_at={"D": "2026-12-08T18:36:10.516020+00:00", "G": "2026-12-08T18:36:11Z", "U": "2026-12-08T18:37:17Z"} | tracking_match= | ride_orders= | grouped_into= | sync.last_error=Machine recusou (400): [97] Solicitação foi agrupada, realize o filtro pela solicitação agrupadora | chaves=called_at,called_by,door_charge_note,estimate,last_event_at,last_provider_at,last_source,provider,requested_at,ride_number,ride_ref,service,status,status_at,sync
+pedido=PDV-261208-Z83 | ride_ref=802562401 | status=F | status_at={"A": "2026-12-08T18:37:50Z", "D": "2026-12-08T18:36:05.211070+00:00", "E": "2026-12-08T18:43:52Z", "F": "2026-12-08T19:14:44Z", "G": "2026-12-08T18:36:09.076344+00:00"} | tracking_match=single | ride_orders= | grouped_into= | sync.last_error= | chaves=called_at,called_by,confirmation_code,dispatched_at,door_charge,door_charge_note,driver,estimate,finished_at,last_event_at,last_provider_at,last_source,progress,provider,requested_at,ride_number,ride_ref,service,status,status_at,tracking_match,tracking_url
+pedidos_com_802581672=0
+pedidos_com_802562401=PDV-261208-Z83
+pedido_status PDV-261208-N02=completed
+pedido_status PDV-261208-Z83=completed
