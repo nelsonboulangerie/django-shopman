@@ -10,6 +10,11 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ClosePage from "../../app/pages/close.vue";
+import { isoForOffset } from "../../app/presentation/production";
+import {
+  periodShortLabel,
+  resolvePeriod,
+} from "../../../operator-kit/app/presentation/dates";
 import type { QCOrderCardProjection } from "../../app/types/production";
 import { nuxtUiStubs } from "../support/nuxtUiStubs";
 
@@ -57,10 +62,10 @@ function order(
     recipe_name: name,
     output_sku: `SKU-${pk}`,
     position_ref: "vitrine",
-    status: "planned",
+    status: "started",
     planned_qty: "12",
-    started_qty: "",
-    started_at_display: "",
+    started_qty: "12",
+    started_at_display: "05:10",
     elapsed_minutes: 0,
     can_close: true,
     closed: false,
@@ -110,6 +115,7 @@ function installGlobals() {
       grades: [],
       defects: [],
       recipes: [],
+      yield_reasons: [],
       previous_open_count: previousOpen.value.count,
       previous_open_date: previousOpen.value.date,
       access: {},
@@ -231,7 +237,10 @@ let routeGuard: RouteGuard | null = null;
 const confirmDiscardChanges = vi.fn(async (_action: "leave" | "switch") => true);
 const QcCloseScreenStub = {
   name: "QcCloseScreen",
-  props: ["title", "subtitle", "planned", "started", "unit", "grades", "defects", "submitting"],
+  props: [
+    "title", "subtitle", "planned", "started", "unit", "grades", "defects", "yieldCatalog", "ordered",
+    "submitting",
+  ],
   emits: ["back", "confirm"],
   setup(_props: unknown, { expose }: { expose: (exposed: Record<string, unknown>) => void }) {
     expose({ confirmDiscardChanges });
@@ -243,6 +252,14 @@ const ShortageDialogStub = {
   props: { shortage: { type: Object, default: null }, allowShortLot: Boolean, unit: { type: String, default: undefined } },
   emits: ["update:open", "confirm", "close-short-lot", "review"],
   template: "<div data-shortage-dialog />",
+};
+const OperatorPeriodPickerStub = {
+  name: "OperatorPeriodPicker",
+  props: {
+    modelValue: Object, compact: Boolean, presets: Array, today: String, max: String, label: String, align: String,
+  },
+  emits: ["update:modelValue"],
+  template: "<div data-period-picker />",
 };
 const OperatorScreenStateStub = {
   name: "OperatorScreenState",
@@ -260,6 +277,7 @@ const mountPage = () => {
         QcCloseScreen: QcCloseScreenStub,
         ShortageDialog: ShortageDialogStub,
         OperatorScreenState: OperatorScreenStateStub,
+        OperatorPeriodPicker: OperatorPeriodPickerStub,
       },
     },
   });
@@ -297,12 +315,101 @@ describe("Finalização", () => {
     expect(list.classes().some((name) => /grid-cols-/.test(name))).toBe(false);
   });
 
-  it("o lote que ainda não passou pelo Confirmar diz a confirmar, sem chamar de produzido", () => {
+  it("o cartão diz desde quando o lote está em produção, sem lote a confirmar (#3654)", () => {
     const wrapper = mountPage();
 
-    expect(wrapper.text()).toContain("a confirmar");
-    expect(wrapper.find("[data-close-card]").classes()).toContain("opacity-60");
-    expect(wrapper.text()).not.toMatch(/produzid/i);
+    expect(wrapper.find("[data-close-card-line]").text()).toContain("em produção desde 05:10");
+    expect(wrapper.text()).not.toContain("a confirmar");
+    expect(wrapper.find("[data-close-card]").classes()).not.toContain("opacity-60");
+  });
+
+  it("sem lote em produção, a tela diz onde o lote nasce e leva à Produção do mesmo dia (#3654)", async () => {
+    orders.value = [];
+    selectedDate.value = "2026-09-27";
+    const wrapper = mountPage();
+
+    const empty = wrapper.find("[data-close-empty]");
+    expect(empty.text()).toContain("Nenhum lote em produção");
+    expect(empty.text()).toContain("depois do Confirmar, na Produção");
+    await wrapper.find("[data-close-go-production]").trigger("click");
+    expect(navigate).toHaveBeenCalledWith({ path: "/", query: { date: "2026-09-27" } });
+  });
+
+  it("com todos os lotes já finalizados, a tela diz isso e também leva à Produção (#3654)", () => {
+    orders.value = [order(2, "Croissant", { status: "finished", closed: true, can_close: false, started_qty: "" })];
+    const empty = mountPage().find("[data-close-empty]");
+
+    expect(empty.text()).toContain("Nenhum lote aguardando finalização.");
+    expect(empty.find("[data-close-go-production]").exists()).toBe(true);
+  });
+
+  it("busca sem resultado não manda para a Produção: há lote no dia (#3654)", () => {
+    route.query = { q: "xyz" };
+    const wrapper = mountPage();
+
+    expect(wrapper.find("[data-close-empty]").text()).toContain("Nenhum lote aguardando finalização.");
+    expect(wrapper.find("[data-close-go-production]").exists()).toBe(false);
+  });
+
+  it("sem dia escolhido, Ir para a Produção abre a Produção sem ?date= (#3654)", async () => {
+    orders.value = [];
+    const wrapper = mountPage();
+
+    await wrapper.find("[data-close-go-production]").trigger("click");
+    expect(navigate).toHaveBeenCalledWith({ path: "/", query: {} });
+  });
+
+  it("abriu com ?date= de amanhã e escolheu hoje: o seletor ainda deixa voltar a amanhã (#3667)", () => {
+    const tomorrow = isoForOffset(1);
+    route.query = { date: tomorrow };
+    selectedDate.value = "";
+    const picker = mountPage().findComponent({ name: "OperatorPeriodPicker" });
+
+    expect(picker.props("max")).toBe(tomorrow);
+  });
+
+  it("com ?date= de amanhã o seletor diz Amanhã, não Hoje (#3667)", () => {
+    const tomorrow = isoForOffset(1);
+    route.query = { date: tomorrow };
+    selectedDate.value = tomorrow;
+    const picker = mountPage().findComponent({ name: "OperatorPeriodPicker" });
+
+    const bounds = { today: picker.props("today"), max: picker.props("max") };
+    const range = resolvePeriod(picker.props("modelValue"), bounds);
+    expect(range.date_from).toBe(tomorrow);
+    expect(periodShortLabel(picker.props("modelValue"), range, bounds.today)).toBe("Amanhã");
+  });
+
+  it("sem ?date= o seletor segue hoje e não passa de hoje (#3667)", () => {
+    const picker = mountPage().findComponent({ name: "OperatorPeriodPicker" });
+
+    expect(picker.props("max")).toBe(picker.props("today"));
+    const bounds = { today: picker.props("today"), max: picker.props("max") };
+    const range = resolvePeriod(picker.props("modelValue"), bounds);
+    expect(periodShortLabel(picker.props("modelValue"), range, bounds.today)).toBe("Hoje");
+  });
+
+  it("a tela do lote leva o encomendado e o catálogo de motivos do servidor (#3439, #3395)", async () => {
+    orders.value = [
+      order(1, "Baguete aberta", {
+        output_unit: "un",
+        promised: {
+          date: "2026-09-28",
+          planned_qty: "12",
+          ordered_qty: "6",
+          free_qty: "6",
+          over_plan_qty: "0",
+          orders: [],
+        },
+      }),
+    ];
+    route.query = { lot: "1" };
+    const wrapper = mountPage();
+    await flushPromises();
+    const screen = wrapper.findComponent({ name: "QcCloseScreen" });
+
+    expect(screen.props("ordered")).toBe(6);
+    expect(screen.props("yieldCatalog")).toEqual([]);
   });
 
   it("lote esquecido de outro dia vira o aviso da tela, numa linha só, com o Ver (WP-F19)", () => {
@@ -361,7 +468,7 @@ describe("Finalização — tempo real honesto (WP-F15)", () => {
 describe("Finalização — a quantidade do cartão em pt-BR", () => {
   // Beta 05/11: "4200 un." aqui e "4.200" na Produção.
   it("escreve o milhar e a unidade como as outras telas", () => {
-    orders.value = [order(1, "Croissant", { planned_qty: "4200", output_unit: "un" })];
+    orders.value = [order(1, "Croissant", { planned_qty: "4200", started_qty: "4200", output_unit: "un" })];
     const wrapper = mountPage();
     expect(wrapper.find("[data-close-finish]").text()).toContain("4.200 un.");
   });

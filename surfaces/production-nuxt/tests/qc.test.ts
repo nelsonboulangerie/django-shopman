@@ -25,7 +25,7 @@ import {
   typeQuantityKey,
   yieldReasons,
 } from "../app/presentation/qc";
-import type { QCGradeProjection } from "../app/types/production";
+import type { QCGradeProjection, QCYieldReasonProjection } from "../app/types/production";
 
 const GRADES: QCGradeProjection[] = [
   {
@@ -281,28 +281,51 @@ describe("a unidade do lote (P1-22)", () => {
   });
 });
 
-describe("motivos de rendeu menos e rendeu mais (P1-07)", () => {
-  it("cada lista diz uma causa, sem repetir e sem o Outro (que é da tela)", () => {
+// O catálogo que o servidor manda (#3395): três motivos por lista e unidade.
+const YIELD_CATALOG: QCYieldReasonProjection[] = [
+  ["shortfall", "count", "Peças maiores que o padrão"],
+  ["shortfall", "count", "Massa perdida antes do forno"],
+  ["shortfall", "count", "Receita feita com menos massa"],
+  ["shortfall", "measured", "Ficou na bacia e no batedor"],
+  ["shortfall", "measured", "Evaporou mais no cozimento"],
+  ["shortfall", "measured", "Receita feita com menos insumo"],
+  ["overshoot", "count", "Peças menores que o padrão"],
+  ["overshoot", "count", "Sobra de massa aproveitada"],
+  ["overshoot", "count", "Receita feita com mais massa"],
+  ["overshoot", "measured", "Evaporou menos no cozimento"],
+  ["overshoot", "measured", "Sobra aproveitada no preparo"],
+  ["overshoot", "measured", "Receita feita com mais insumo"],
+  ["shortfall", "any", "Contagem refeita"],
+].map(([kind, measure, label], index) => ({
+  ref: `yield_${index}`,
+  label,
+  kind,
+  measure,
+})) as QCYieldReasonProjection[];
+
+describe("motivos de rendeu menos e rendeu mais (P1-07, #3395)", () => {
+  it("cada lista vem do catálogo, sem o Outro (que é da tela)", () => {
     for (const kind of ["shortfall", "overshoot"] as const) {
       for (const unit of ["un", "kg"]) {
-        const list = yieldReasons(kind, unit);
-        expect(list.length).toBe(3);
+        const list = yieldReasons(kind, unit, YIELD_CATALOG);
+        expect(list.length).toBeGreaterThanOrEqual(3);
         expect(new Set(list).size).toBe(list.length);
         expect(list).not.toContain("Outro");
-        // A causa nunca repete a pergunta ("rendeu menos/mais"), e não se chama
-        // "perda": a folha já diz que a diferença é perda; o motivo diz a causa.
-        for (const reason of list) expect(reason).not.toMatch(/rendeu|^perda/i);
       }
     }
   });
 
-  it("lote pesado não fala em peça", () => {
-    for (const kind of ["shortfall", "overshoot"] as const) {
-      for (const reason of yieldReasons(kind, "kg")) {
-        expect(reason).not.toMatch(/peça/i);
-      }
+  it("lote pesado não fala em peça, e o motivo de qualquer unidade serve aos dois", () => {
+    for (const reason of yieldReasons("shortfall", "kg", YIELD_CATALOG)) {
+      expect(reason).not.toMatch(/peça/i);
     }
-    expect(yieldReasons("shortfall", "un")).toContain("Peças maiores que o padrão");
-    expect(yieldReasons("overshoot", "un")).toContain("Peças menores que o padrão");
+    expect(yieldReasons("shortfall", "un", YIELD_CATALOG)).toContain("Peças maiores que o padrão");
+    expect(yieldReasons("overshoot", "un", YIELD_CATALOG)).toContain("Peças menores que o padrão");
+    expect(yieldReasons("shortfall", "kg", YIELD_CATALOG)).toContain("Contagem refeita");
+    expect(yieldReasons("shortfall", "un", YIELD_CATALOG)).toContain("Contagem refeita");
+  });
+
+  it("sem catálogo, a lista é vazia e só o Outro sobra na tela", () => {
+    expect(yieldReasons("shortfall", "un", [])).toEqual([]);
   });
 });

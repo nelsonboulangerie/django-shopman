@@ -60,13 +60,13 @@ test("Tempo real: o lote confirmado num tablet aparece na Finalização do outro
   const product = ((await open.getAttribute("aria-label")) ?? (await open.innerText()))
     .replace(/^Confirmar /, "")
     .trim();
-  // A Finalização lista o lote planejado como "a confirmar".
+  // A Finalização só lista o lote depois do Confirmar: o cartão nasce no tablet B.
   const cardLine = tabletB
     .locator("[data-close-card]")
     .filter({ has: tabletB.getByRole("button", { name: `Finalizar o lote de ${product}` }) })
     .first()
     .locator("[data-close-card-line]");
-  await expect(cardLine).toContainText("a confirmar");
+  await expect(cardLine).toHaveCount(0);
   await open.click();
   const panel = tabletA.getByRole("complementary", { name: "Confirmar o previsto" });
   await expect(panel).toBeVisible();

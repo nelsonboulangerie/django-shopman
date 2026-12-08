@@ -95,8 +95,35 @@ class QualityDefect(models.Model):
     em graus diferentes. A palavra não muda quando a severidade muda.
     """
 
+    class Kind(models.TextChoices):
+        LOSS = "loss", _("perda")
+        YIELD_SHORTFALL = "yield_shortfall", _("rendeu menos")
+        YIELD_OVERSHOOT = "yield_overshoot", _("rendeu mais")
+
+    class Measure(models.TextChoices):
+        ANY = "any", _("qualquer unidade")
+        COUNT = "count", _("peças")
+        MEASURED = "measured", _("peso ou volume")
+
     ref = models.CharField(_("código"), max_length=32, unique=True)
     label = models.CharField(_("rótulo"), max_length=50)
+    kind = models.CharField(
+        _("onde aparece"),
+        max_length=16,
+        choices=Kind.choices,
+        default=Kind.LOSS,
+        help_text=_(
+            "Perda é o motivo da perda e do desconto na Finalização. Rendeu menos e rendeu mais "
+            "são os motivos da diferença para o previsto."
+        ),
+    )
+    measure = models.CharField(
+        _("unidade do lote"),
+        max_length=8,
+        choices=Measure.choices,
+        default=Measure.ANY,
+        help_text=_("Só para rendeu menos e rendeu mais: a frase muda entre peça e peso."),
+    )
     hint = models.CharField(
         _("dica"),
         max_length=100,
@@ -120,6 +147,11 @@ class QualityDefect(models.Model):
         ordering = ("position", "ref")
 
     def clean(self) -> None:
+        # Motivo de rendimento explica uma diferença de contagem: não veta o lote.
+        if self.kind != self.Kind.LOSS and self.forces_discard:
+            raise ValidationError(
+                {"forces_discard": _("Só o motivo de perda pode obrigar descarte.")}
+            )
         # Desativar o defeito vetado tiraria "Contaminado" do quiosque e o
         # operador registraria contaminação como defeito comum — lote com
         # desconto de comida insegura. Primeiro tire o veto, conscientemente.

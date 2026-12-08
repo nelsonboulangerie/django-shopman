@@ -967,11 +967,7 @@ def _qc_actions(
                 label="Confirmar finalização",
                 priority=10,
                 enabled=card.can_close,
-                reason=(
-                    "Confirme o previsto do lote na Produção antes da Finalização."
-                    if card.status == WorkOrder.Status.PLANNED and not access.can_start
-                    else "Sem capacidade para finalizar o lote."
-                ),
+                reason="Sem capacidade para finalizar o lote.",
                 href=f"/api/v1/backstage/production/{card.pk}/finish/",
                 payload_schema="ProductionFinishMutationRequest",
                 expected_rev=card.rev,
@@ -1226,6 +1222,20 @@ class QCDefectProjection:
 
 
 @dataclass(frozen=True)
+class QCYieldReasonProjection:
+    """Um motivo pronto de "rendeu menos" ou "rendeu mais" (#3395).
+
+    ``measure`` diz a que unidade a frase serve: ``count`` (peça), ``measured`` (peso ou
+    volume) ou ``any``. A tela filtra pela unidade do lote; a lista é do catálogo.
+    """
+
+    ref: str
+    label: str
+    kind: Literal["shortfall", "overshoot"]
+    measure: Literal["any", "count", "measured"]
+
+
+@dataclass(frozen=True)
 class QCPartitionGroupProjection:
     """One mutually-exclusive bucket of the effective closed-batch QC."""
 
@@ -1310,6 +1320,8 @@ class QCKioskProjection:
     grades: tuple[QCGradeProjection, ...]
     defects: tuple[QCDefectProjection, ...]
     recipes: tuple[RecipeOptionProjection, ...]
+    # Os motivos prontos de rendeu menos e rendeu mais, do mesmo catálogo dos defeitos.
+    yield_reasons: tuple[QCYieldReasonProjection, ...]
     # Lotes de um dia anterior ainda em produção (P1-09): o painel avisa (o
     # lote esquecido não pode depender de alguém lembrar de trocar a data).
     # Ver ``_previous_open``.
@@ -2354,7 +2366,18 @@ def build_qc_kiosk(
     )
     defects = tuple(
         QCDefectProjection(ref=d.ref, label=d.label, hint=d.hint, forces_discard=d.forces_discard)
-        for d in QualityDefect.objects.filter(is_active=True).order_by("position", "ref")
+        for d in QualityDefect.objects.filter(is_active=True, kind=QualityDefect.Kind.LOSS).order_by("position", "ref")
+    )
+    yield_reasons = tuple(
+        QCYieldReasonProjection(
+            ref=d.ref,
+            label=d.label,
+            kind="shortfall" if d.kind == QualityDefect.Kind.YIELD_SHORTFALL else "overshoot",
+            measure=d.measure,
+        )
+        for d in QualityDefect.objects.filter(is_active=True)
+        .exclude(kind=QualityDefect.Kind.LOSS)
+        .order_by("position", "ref")
     )
     markdown_by_ref = {g.ref: g.markdown_percent for g in grades}
     default_markdown = next((g.markdown_percent for g in grades if g.is_default), 0)
@@ -2362,8 +2385,12 @@ def build_qc_kiosk(
     work_orders = [
         work_order
         for work_order in (
-            WorkOrder.objects.filter(target_date=selected_date)
-            .exclude(status=WorkOrder.Status.VOID)
+            # A Finalização lista o lote que entrou no forno (#3654): o planejado ainda
+            # não passou pelo Confirmar, que é o gesto da Produção, e não tem o que finalizar.
+            WorkOrder.objects.filter(
+                target_date=selected_date,
+                status__in=(WorkOrder.Status.STARTED, WorkOrder.Status.FINISHED),
+            )
             .select_related("recipe")
             .prefetch_related("events")
             .order_by("started_at", "created_at")
@@ -2423,13 +2450,7 @@ def build_qc_kiosk(
             started_qty=_qty(started_qty) if started_qty is not None else "",
             started_at_display=(format_clock(wo.started_at) if wo.started_at else ""),
             elapsed_minutes=elapsed,
-            can_close=(
-                access.can_close_qc
-                and (
-                    wo.status == WorkOrder.Status.STARTED
-                    or (wo.status == WorkOrder.Status.PLANNED and access.can_start)
-                )
-            ),
+            can_close=access.can_close_qc and wo.status == WorkOrder.Status.STARTED,
             closed=closed,
             can_correct=closed and access.can_correct_qc,
             quality_reviewed=quality_reviewed,
@@ -2445,9 +2466,7 @@ def build_qc_kiosk(
         )
         (closed_cards if closed else open_cards).append(card)
 
-    # Abertas por urgência: started antes de planned (started_at ordena as
-    # started; planned não têm horário). Fechadas ao fim, mais recente primeiro.
-    open_cards.sort(key=lambda c: (c.status != str(WorkOrder.Status.STARTED),))
+    # Abertas na ordem do forno (started_at); fechadas ao fim, mais recente primeiro.
     closed_cards.reverse()
     cards = tuple(open_cards + closed_cards)
 
@@ -2487,6 +2506,7 @@ def build_qc_kiosk(
         grades=grades,
         defects=defects,
         recipes=recipes,
+        yield_reasons=yield_reasons,
         previous_open_count=previous_open_count,
         previous_open_date=previous_open_date,
         access=access,

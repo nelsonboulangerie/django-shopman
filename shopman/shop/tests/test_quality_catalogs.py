@@ -36,18 +36,36 @@ class TestSeed:
         assert by_ref == {"excellent": 0, "standard": 0, "fair": 20, "minimal": 50}
 
     def test_o_catalogo_de_defeitos_e_um_2x2_mais_tres(self):
-        refs = set(QualityDefect.objects.values_list("ref", flat=True))
+        refs = set(QualityDefect.objects.filter(kind="loss").values_list("ref", flat=True))
         assert {"underproofed", "overproofed", "underbaked", "overbaked"} <= refs
         assert len(refs) == 7
 
+    def test_os_motivos_de_rendimento_nascem_no_mesmo_catalogo(self):
+        """#3395: três motivos para cada lista (rendeu menos ou mais, peça ou peso)."""
+        counts = {}
+        for kind, measure in QualityDefect.objects.exclude(kind="loss").values_list("kind", "measure"):
+            counts[(kind, measure)] = counts.get((kind, measure), 0) + 1
+        assert counts == {
+            ("yield_shortfall", "count"): 3,
+            ("yield_shortfall", "measured"): 3,
+            ("yield_overshoot", "count"): 3,
+            ("yield_overshoot", "measured"): 3,
+        }
+
+    def test_motivo_de_rendimento_nao_obriga_descarte(self):
+        reason = QualityDefect.objects.filter(kind="yield_shortfall").first()
+        reason.forces_discard = True
+        with pytest.raises(ValidationError):
+            reason.clean()
+
     def test_todo_defeito_tem_sintoma(self):
         """Sem a dica, escolher pela causa vira adivinhação."""
-        assert not QualityDefect.objects.filter(hint="").exists()
+        assert not QualityDefect.objects.filter(kind="loss", hint="").exists()
 
     def test_o_sintoma_abre_linha_com_maiuscula(self):
         """A dica é a segunda linha do botão de QC: abre linha, então sentence case
         (regra de copy). Confere que a 0018 reescreveu o que a 0013 semeou."""
-        hints = dict(QualityDefect.objects.values_list("ref", "hint"))
+        hints = dict(QualityDefect.objects.filter(kind="loss").values_list("ref", "hint"))
         assert hints["underproofed"] == "Pequeno, denso, rasgou"
         assert all(hint[:1] == hint[:1].upper() for hint in hints.values())
 
@@ -138,6 +156,25 @@ class TestQualityAdmin:
         assert underbaked[2] == "Pálido, mas próprio para consumo"
         assert underbaked[3] is False
 
+    def test_motivos_de_rendimento_do_seed_sao_os_da_migracao(self):
+        import importlib
+
+        from config.management.commands.seed import QUALITY_YIELD_REASONS
+
+        migration = importlib.import_module("shopman.shop.migrations.0148_motivos_de_rendimento_no_catalogo")
+        assert tuple(QUALITY_YIELD_REASONS) == tuple(migration.YIELD_REASONS)
+
+    def test_admin_deixa_criar_e_corrigir_tipo_e_unidade_do_motivo(self):
+        defect_admin = admin.site._registry[QualityDefect]
+        fields = {
+            field
+            for _title, options in defect_admin.fieldsets
+            for row in options["fields"]
+            for field in (row if isinstance(row, tuple) else (row,))
+        }
+        assert {"kind", "measure"} <= fields
+        assert "kind" in defect_admin.list_filter
+
     def test_catalogs_use_unfold_and_keep_historical_refs(self):
         request = RequestFactory().get("/admin/shop/quality/")
         request.user = User.objects.create_superuser("quality-admin")
@@ -146,7 +183,9 @@ class TestQualityAdmin:
             model_admin = admin.site._registry[model]
             assert isinstance(model_admin, ModelAdmin)
             assert model_admin.has_delete_permission(request) is False
-            assert model_admin.get_readonly_fields(request, model.objects.first()) == ("ref",)
+            # O código fica fixo; no defeito, o lugar onde o motivo aparece também.
+            fixed = ("ref", "kind") if model is QualityDefect else ("ref",)
+            assert model_admin.get_readonly_fields(request, model.objects.first()) == fixed
 
     def test_quality_policy_fields_are_structured(self):
         grade_admin = admin.site._registry[QualityGrade]
