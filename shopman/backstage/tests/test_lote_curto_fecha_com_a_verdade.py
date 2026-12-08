@@ -249,10 +249,9 @@ def test_a_pergunta_e_o_aviso_leem_o_mesmo_lote_quando_ha_lote_hoje_e_amanha(
 ):
     """#3457: a encomenda de amanhã pertence ao lote de amanhã, mesmo com lote hoje.
 
-    A cliente encomenda 2 para amanhã e há lote de hoje e de amanhã do mesmo produto
-    (o seed é assim). Fechar o lote de hoje com 1 não pergunta nada e não avisa o Gestor;
-    fechar o de amanhã com 1 pergunta pelo pedido e o Gestor recebe "Promessa em risco"
-    do mesmo pedido, no mesmo lote.
+    Encomenda de 2 para amanhã, com lote de hoje e de amanhã do mesmo produto (como o seed).
+    Fechar o de hoje com 1 não pergunta nem avisa; fechar o de amanhã com 1 pergunta pelo
+    pedido e o Gestor recebe "Promessa em risco" do mesmo pedido.
     """
     hoje = _hoje()
     amanha = hoje + DAY

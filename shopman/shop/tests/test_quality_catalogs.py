@@ -183,7 +183,6 @@ class TestQualityAdmin:
             model_admin = admin.site._registry[model]
             assert isinstance(model_admin, ModelAdmin)
             assert model_admin.has_delete_permission(request) is False
-            # O código fica fixo; no defeito, o lugar onde o motivo aparece também.
             fixed = ("ref", "kind") if model is QualityDefect else ("ref",)
             assert model_admin.get_readonly_fields(request, model.objects.first()) == fixed
 

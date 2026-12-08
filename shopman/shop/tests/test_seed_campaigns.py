@@ -126,7 +126,6 @@ def test_seed_rebuilds_the_canonical_quality_catalog_after_a_real_flush(db):
         "scorch_marks",
         "contaminated",
     }
-    # #3395: os 12 motivos de rendimento ficam, sem duplicar.
     assert QualityDefect.objects.exclude(kind="loss").count() == 12
 
 
