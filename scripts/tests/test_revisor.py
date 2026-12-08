@@ -985,6 +985,10 @@ def _gh_do_pr(head: str, base: str, files: list[str], statuses: list, posts: lis
                                "createdAt": "2026-12-05T09:00:00Z", "files": [{"path": f} for f in files]})
         if "--jq" in a:
             return _git(revisor.ROOT, "rev-parse", f"{head}^{{tree}}")
+        if a[:2] == ["api", "graphql"]:  # nenhum force-push no PR: uma página sem evento (DEV-2026-246)
+            return json.dumps([{"data": {"repository": {"pullRequest": {"timelineItems": {"nodes": []}}}}}])
+        if "--slurp" in a:  # a lista inteira dos status do commit, paginada: uma página
+            return json.dumps([statuses])
         if a[0] == "api" and "-X" not in a:
             return json.dumps({"statuses": statuses})
         if posts is not None:
