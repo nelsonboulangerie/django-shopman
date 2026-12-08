@@ -58,8 +58,11 @@ describe('tipografia decisiva (X9, OC-30)', () => {
     // (#3523): a exceção é só do âmbar, nomeada com a issue, e sai junto com ela.
     expect(badge).toMatch(/warning:\s*\n?\s*"bg-warning text-warning-foreground/)
     expect(badge).toContain(`:data-contrast-exception="variant === 'warning' ? 'ambar-da-marca-3523' : undefined"`)
+    // E o aviso do pedido na home, só no escuro: a letra creme no Brass escuro da marca dá
+    // 4,02:1, e a cor é da paleta escura (#3501, DEV-2026-267).
     const exceptions = [...vueFiles('app/pages'), ...vueFiles('app/components')].filter(file => read(file).includes('data-contrast-exception'))
-    expect(exceptions).toEqual(['app/components/Ui/Badge.vue'])
+    expect(exceptions).toEqual(['app/pages/index.vue', 'app/components/Ui/Badge.vue'])
+    expect(read('app/pages/index.vue')).toContain('data-contrast-exception="brass-escuro-3501"')
   })
 
   it('o botão COM RÓTULO quebra o rótulo e cresce (X11); o de tamanho fixo fica como no main', () => {
