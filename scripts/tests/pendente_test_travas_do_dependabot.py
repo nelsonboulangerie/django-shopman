@@ -72,8 +72,10 @@ def test_dateutil_segue_travado_porque_o_botocore_exige():
     achados = [r for r in reqs if r.name.lower() == "python-dateutil" and r.marker is None]
     assert len(achados) == 1, f"o botocore instalado não exige o python-dateutil uma vez: {achados}"
     req = achados[0]
-    teto = any(s.operator == "<" and Version(s.version) == Version("3.0.0") for s in req.specifier)
-    assert teto, (
+    # O teto efetivo é o menor `<`; outro operador que recusa versão (`<=`, `!=`, `==`, `~=`) muda a primeira recusada.
+    tetos = [Version(s.version) for s in req.specifier if s.operator == "<"]
+    outros = [str(s) for s in req.specifier if s.operator not in ("<", ">=", ">")]
+    assert tetos and min(tetos) == Version("3.0.0") and not outros, (
         f"Trava sem motivo: o teto do botocore instalado no python-dateutil não é mais 3.0.0 ({req}); a trava do python-dateutil "
         "no .github/dependabot.yml passa à primeira versão que ele recusa, ou sai se ele não recusar nenhuma (#3891)"
     )
