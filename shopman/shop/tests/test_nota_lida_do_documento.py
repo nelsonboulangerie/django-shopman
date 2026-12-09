@@ -194,3 +194,11 @@ def test_the_focus_prefix_on_the_old_key_is_dropped():
     _migrate()
 
     assert FiscalDocument.objects.get(reference="NOTA-PREFIXO").access_key == access_key_for("NOTA-PREFIXO")
+
+
+def test_the_old_note_cancelled_only_by_its_status_stays_cancelled():
+    _order("NOTA-STATUS-CANCELADO", **_mirror("NOTA-STATUS-CANCELADO", nfce_status="cancelado"))
+
+    _migrate()
+
+    assert FiscalDocument.objects.get(reference="NOTA-STATUS-CANCELADO").status == FiscalDocument.Status.CANCELLED
