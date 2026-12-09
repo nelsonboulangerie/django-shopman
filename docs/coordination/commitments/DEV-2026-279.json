@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-279",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Fiscal antes da tag go-live: #3448 (leitores da nota leem o FiscalDocument e o espelho nfce_* sai), #3449 (Admin só de leitura do FiscalDocument), #3463 (crash entre gravar a nota e os passos seguintes perde cancelamento, DANFE e aviso)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
