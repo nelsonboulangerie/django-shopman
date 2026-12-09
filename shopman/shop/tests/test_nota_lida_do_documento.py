@@ -32,7 +32,8 @@ def _mirror(ref: str, **extra) -> dict:
     return {
         "nfce_access_key": access_key_for(ref), "nfce_number": 77, "nfce_series": 1,
         "nfce_protocol": "141260000012345", "nfce_status": "authorized",
-        "nfce_danfe_url": f"https://focus.example/danfe/{ref}.html", **extra,
+        "nfce_danfe_url": f"https://focus.example/danfe/{ref}.html", "nfce_xml_url": f"https://focus.example/{ref}.xml",
+        "nfce_qrcode_url": f"https://sefaz.example/qr/{ref}", **extra,
     }
 
 
@@ -72,7 +73,6 @@ def test_undone_order_with_only_the_document_gets_the_cancellation(monkeypatch):
     assert Directive.objects.filter(topic="fiscal.cancel_nfce", payload__order_ref=order.ref).count() == 1
 
 
-
 def _migrate():
     assert importlib.util.find_spec(MIGRATION) is not None, "a migração 0150 da nota antiga não existe"
     importlib.import_module(MIGRATION).copy_notes(apps, None)
@@ -80,6 +80,7 @@ def _migrate():
 
 def test_the_old_note_gets_its_document():
     _order("NOTA-ANTIGA", **_mirror("NOTA-ANTIGA", nfce_authorized_at="2026-11-20T10:00:00-03:00"))
+    _order("NOTA-PREFIXO", **_mirror("NOTA-PREFIXO", nfce_access_key="NFe" + access_key_for("NOTA-PREFIXO")))
     _order("NOTA-ANTIGA-CANCELADA", **_mirror(
         "NOTA-ANTIGA-CANCELADA", nfce_cancelled=True, nfce_cancellation_protocol="141260000099999",
     ))
@@ -87,14 +88,17 @@ def test_the_old_note_gets_its_document():
     _migrate()
 
     live = FiscalDocument.objects.get(reference="NOTA-ANTIGA")
-    assert live.status == FiscalDocument.Status.AUTHORIZED
-    assert live.access_key == access_key_for("NOTA-ANTIGA")
-    assert (live.number, live.series, live.protocol_number) == (77, 1, "141260000012345")
-    assert live.danfe_url == "https://focus.example/danfe/NOTA-ANTIGA.html"
+    assert (live.status, live.access_key, live.number, live.series, live.protocol_number) == (
+        FiscalDocument.Status.AUTHORIZED, access_key_for("NOTA-ANTIGA"), 77, 1, "141260000012345",
+    )
+    assert (live.danfe_url, live.xml_url, live.qrcode_url) == (
+        "https://focus.example/danfe/NOTA-ANTIGA.html", "https://focus.example/NOTA-ANTIGA.xml",
+        "https://sefaz.example/qr/NOTA-ANTIGA",
+    )
     assert live.authorized_at.isoformat() == "2026-11-20T13:00:00+00:00"
     cancelled = FiscalDocument.objects.get(reference="NOTA-ANTIGA-CANCELADA")
-    assert cancelled.status == FiscalDocument.Status.CANCELLED
-    assert cancelled.cancellation_protocol == "141260000099999"
+    assert (cancelled.status, cancelled.cancellation_protocol) == (FiscalDocument.Status.CANCELLED, "141260000099999")
+    assert FiscalDocument.objects.get(reference="NOTA-PREFIXO").access_key == access_key_for("NOTA-PREFIXO")
 
 
 def test_the_pending_document_without_key_is_completed():
@@ -104,8 +108,7 @@ def test_the_pending_document_without_key_is_completed():
     _migrate()
 
     document = FiscalDocument.objects.get(reference="NOTA-PENDENTE")
-    assert document.status == FiscalDocument.Status.AUTHORIZED
-    assert document.access_key == access_key_for("NOTA-PENDENTE")
+    assert (document.status, document.access_key) == (FiscalDocument.Status.AUTHORIZED, access_key_for("NOTA-PENDENTE"))
 
 
 def test_empty_key_and_existing_document_are_left_alone():
@@ -132,7 +135,6 @@ def test_a_key_owned_by_another_order_stops_without_writing():
         _migrate()
 
     assert not FiscalDocument.objects.filter(reference__in=["NOTA-ANTES", "NOTA-COPIA"]).exists()
-
 
 
 def _document_queries(build) -> int:
@@ -200,14 +202,6 @@ def test_the_pos_recent_sales_read_the_notes_once():
 
     assert _document_queries(build) == 1
     assert {sales.get(f"NOTA-PDV-{i}", {}).get("nfce_number") for i in range(5)} == {"150", "151", "152", "153", "154"}
-
-
-def test_the_focus_prefix_on_the_old_key_is_dropped():
-    _order("NOTA-PREFIXO", **_mirror("NOTA-PREFIXO", nfce_access_key="NFe" + access_key_for("NOTA-PREFIXO")))
-
-    _migrate()
-
-    assert FiscalDocument.objects.get(reference="NOTA-PREFIXO").access_key == access_key_for("NOTA-PREFIXO")
 
 
 @pytest.mark.parametrize("status", ["cancelado", "cancelada", "cancelled", "CANCELADO"])
