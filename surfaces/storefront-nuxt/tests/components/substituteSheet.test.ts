@@ -219,17 +219,21 @@ describe('SubstituteSheet: a próxima data que serve', () => {
   it('a troca recusada numa corrida deixa a folha aberta, com as outras saídas', async () => {
     dayRefuses = true
     dayCalls.length = 0
+    const { useSonner } = await import('#imports')
+    const toastError = vi.spyOn(useSonner as unknown as { error: (message: string) => void }, 'error')
     try {
       await setIssue(OVER_PLAN)
       await mountSuspended(SubstituteSheet)
       await nextTick()
       ;([...document.querySelectorAll('[data-next-day]')].at(-1) as HTMLElement).click()
       await vi.waitFor(() => expect(dayCalls).toHaveLength(1))
-      await new Promise(resolve => setTimeout(resolve, 50))
+      // A recusa diz por quê: a frase do servidor vai no aviso.
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('Brioche não está disponível para sábado, 13/12'))
       const { useCartState } = await import('~/composables/useCartState')
       expect(useCartState().cartIssue.value?.next_date).toBe('2026-12-13')
     } finally {
       dayRefuses = false
+      toastError.mockRestore()
     }
   })
 
