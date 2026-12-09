@@ -215,7 +215,7 @@ class TestWeighingAPI:
         ticket = next(t for t in tickets if t["recipe_ref"] == "massa-pao")
         assert re.fullmatch(r"[A-HJ-NP-Z][2-9]", ticket["blind_code"])
         assert ticket["ingredients"][0]["sku"] == "FARINHA"
-        assert ticket["ingredients"][0]["quantity_display"] == "4200 g"
+        assert ticket["ingredients"][0]["quantity_display"] == "4200\u00a0g"
         assert resp.json()["weighing"]["scale_precision_g"] == "2"
         assert ticket["ingredients"][0]["target_g"] == "4200"
 
@@ -301,9 +301,9 @@ class TestWeighingTicketConventions:
         """Rendimento em unidades ganha o peso total da massa (convenção)."""
         ticket = self._plan_direct_recipe()
         # Cada alvo é arredondado para cima à divisão de 2 g: 626+626+500.
-        assert ticket.output_quantity_display == "30 un."
-        assert ticket.dough_weight_display == "≈ 1752 g de massa"
-        assert ticket.total_weight_display == "1752 g"
+        assert ticket.output_quantity_display == "30\u00a0un."
+        assert ticket.dough_weight_display == "≈ 1752\u00a0g de massa"
+        assert ticket.total_weight_display == "1752\u00a0g"
         assert ticket.theoretical_total_g == "1750"
         assert ticket.target_total_g == "1752"
         assert ticket.rounding_delta_total_g == "2"
@@ -319,7 +319,7 @@ class TestWeighingTicketConventions:
 
         weighing = build_production_weighing(selected_date=date.today())
         ticket = next(t for t in weighing.tickets if t.recipe_ref == "massa-eco")
-        assert ticket.output_quantity_display == "7000 g"
+        assert ticket.output_quantity_display == "7000\u00a0g"
         assert ticket.dough_weight_display == ""  # rendimento já é massa
 
     def test_started_quantity_and_frozen_recipe_drive_existing_ticket(self):
@@ -346,8 +346,8 @@ class TestWeighingTicketConventions:
         weighing = build_production_weighing(selected_date=date.today())
         ticket = next(t for t in weighing.tickets if t.recipe_ref == recipe.ref)
 
-        assert ticket.output_quantity_display == "5 un."
-        assert ticket.ingredients[0].quantity_display == "2500 g"
+        assert ticket.output_quantity_display == "5\u00a0un."
+        assert ticket.ingredients[0].quantity_display == "2500\u00a0g"
 
     def test_expiry_is_never_invented_without_a_responsible_rule(self, monkeypatch):
         """Sem ficha/catálogo, a projeção não ensina D+1 como se fosse fato."""

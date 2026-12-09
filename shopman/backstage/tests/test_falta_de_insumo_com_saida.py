@@ -268,7 +268,7 @@ def test_o_envelope_do_fechamento_traz_a_lista_de_quem_autoriza(client, ficha, p
     assert error["code"] == "material_shortage"
     assert error["stage"] == "finish"
     assert error["missing"][0]["shortage"] == "0.3"
-    assert error["missing"][0]["shortage_display"] == "300 g"
+    assert error["missing"][0]["shortage_display"] == "300\u00a0g"
     assert [person["username"] for person in error["authorizers"]] == ["joyce-f11"]
     assert error["authorizers"][0]["name"] == "Joyce"
     force = next(item for item in error["possibilities"] if item["kind"] == "force")
@@ -385,6 +385,6 @@ def test_o_que_a_casa_produz_nao_se_pede_ao_compras(client, producao, cozinha, m
 
     error = aviso.json()["error"]
     assert error["missing"][0]["produced_here"] is True
-    assert error["missing"][0]["shortage_display"] == "1000 g"
+    assert error["missing"][0]["shortage_display"] == "1000\u00a0g"
     assert "purchase" not in {item["kind"] for item in error["possibilities"]}
     assert "confirm" in {item["kind"] for item in error["possibilities"]}

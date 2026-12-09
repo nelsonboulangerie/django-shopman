@@ -132,8 +132,8 @@ def test_weighing_projection_rounds_mass_up_and_preserves_typed_facts(weighing):
     farinha, sal, leite = ticket.ingredients
 
     assert projection.scale_precision_g == "2"
-    assert projection.scale_precision_display == "2 g"
-    assert projection.scale_rounding_note == "Alvos arredondados para cima · balança 2 g"
+    assert projection.scale_precision_display == "2\u00a0g"
+    assert projection.scale_rounding_note == "Alvos arredondados para cima · balança 2\u00a0g"
     assert (
         farinha.theoretical_g,
         farinha.target_g,
@@ -141,15 +141,15 @@ def test_weighing_projection_rounds_mass_up_and_preserves_typed_facts(weighing):
         farinha.accepted_min_g,
         farinha.accepted_max_g,
         farinha.target_display,
-    ) == ("101", "102", "1", "102", "104", "102 g")
+    ) == ("101", "102", "1", "102", "104", "102\u00a0g")
     assert sal.target_g == "102"
     assert sal.rounding_delta_g == "0"
-    assert leite.quantity_display == "0,25 L"
+    assert leite.quantity_display == "0,25\u00a0L"
     assert leite.target_g is None
     assert ticket.theoretical_total_g == "203"
     assert ticket.target_total_g == "204"
     assert ticket.rounding_delta_total_g == "1"
-    assert ticket.total_weight_display == "204 g"
+    assert ticket.total_weight_display == "204\u00a0g"
 
 
 @override_settings(CRAFTSMAN={"SCALE_PRECISION_G": D("0.5")})
@@ -260,14 +260,14 @@ def test_counting_equivalence_is_frozen_and_printed_as_secondary_reference(
     )
     projection = build_production_weighing(selected_date=date.today())
     ticket = _ticket(projection)
-    assert ticket.ingredients[0].target_display == "102 g"
+    assert ticket.ingredients[0].target_display == "102\u00a0g"
     # 2,04 porções não existem na mão: a ajuda diz quantas unidades inteiras
     # separar, sempre para cima. O alvo autoritativo continua sendo 102 g.
-    assert ticket.ingredients[0].annotation == "(≈ 3 un.)"
+    assert ticket.ingredients[0].annotation == "(≈ 3\u00a0un.)"
 
     job = _create(projection, actor)
     frozen = next(label for label in job.document["tickets"] if label["ingredients"][0]["sku"] == "FARINHA-FINA")
-    assert frozen["ingredients"][0]["annotation"] == "(≈ 3 un.)"
+    assert frozen["ingredients"][0]["annotation"] == "(≈ 3\u00a0un.)"
     paper = bytes(job.payload).decode("cp860", "replace")
     assert "102 g" in paper
     assert "(≈ 3 un.)" in paper

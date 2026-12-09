@@ -114,7 +114,7 @@ class TestRoteiroPelaApi:
 
         seen = _marks(tablet_b)
         assert set(seen) == {"FARINHA", "SAL-REFINADO", "FERMENTO"}
-        assert seen["FARINHA"]["quantity"] == "10000 g"
+        assert seen["FARINHA"]["quantity"] == "10000\u00a0g"
         assert {mark["marked_by"] for mark in seen.values()} == {"Ana"}
         assert all(mark["marked_at"] for mark in seen.values())
 
@@ -166,8 +166,8 @@ class TestQuantidadeDoMomento:
         assert response.status_code == 409
         body = response.json()
         assert body["field"] == "quantity"
-        assert body["current_quantities"] == ["10000 g"]
-        assert "10000 g" in body["detail"]
+        assert body["current_quantities"] == ["10000\u00a0g"]
+        assert "10000\u00a0g" in body["detail"]
         assert not PrepChecklistMark.objects.exists()
 
     def test_item_que_saiu_da_preparacao_nao_marca(self, pao, ana):
@@ -278,7 +278,7 @@ class TestQuemPode:
         client = _client(stranger)
 
         assert client.get(reverse(URL)).status_code == 403
-        assert _mark(client, "FARINHA", "10000 g").status_code == 403
+        assert _mark(client, "FARINHA", "10000\u00a0g").status_code == 403
 
     def test_item_mal_formado_e_400(self, pao, ana):
         craft.plan(pao, 20, date=date.today())

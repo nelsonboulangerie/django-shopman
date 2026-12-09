@@ -210,7 +210,7 @@ def test_o_comprar_mostra_a_linha_na_voz_da_casa(manteiga):
     row = _comprar()
 
     [request] = row.internalRequests
-    assert request.line == f"Diofer pediu às {format_clock(timezone.localtime(agora))}: falta 300 g para o lote de Brioche."
+    assert request.line == f"Diofer pediu às {format_clock(timezone.localtime(agora))}: falta 300\u00a0g para o lote de Brioche."
     assert "—" not in request.line
     # A solicitação é o piso da reposição: o insumo entra no "Comprar".
     assert row.suggestedQty >= 0.3

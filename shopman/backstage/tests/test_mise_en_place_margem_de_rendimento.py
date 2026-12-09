@@ -72,8 +72,8 @@ class TestAMargemApareceComOMotivo:
         # 7 kg + 25 g de arredondamento + 150 g de masseira + ~8,66 g de folga,
         # e o alvo sobe à divisão da balança (2 g), o mesmo do ticket "Por
         # preparo" (beta 05/11: as duas abas mostravam números diferentes).
-        assert massa_line.quantity_display == "7184 g"
-        assert massa_line.margin_display == "+ 184 g de margem"
+        assert massa_line.quantity_display == "7184\u00a0g"
+        assert massa_line.margin_display == "+ 184\u00a0g de margem"
 
     def test_por_preparo_e_por_insumo_mostram_o_mesmo_alvo(self, baguete):
         """Beta 05/11: "Peso total 108 g" numa aba e "258 g + 156 g de margem"
@@ -88,7 +88,7 @@ class TestAMargemApareceComOMotivo:
             if ticket.output_sku == "MASSA-TRADICAO"
         )
 
-        assert ticket.output_quantity_display == line.quantity_display == "7184 g"
+        assert ticket.output_quantity_display == line.quantity_display == "7184\u00a0g"
 
     def test_o_motivo_nomeia_as_tres_parcelas(self, baguete):
         """Três parcelas com formas diferentes; uma porcentagem só erraria as três."""
@@ -119,7 +119,7 @@ class TestAMargemApareceComOMotivo:
         assert [line.sku for line in expandido.lines] == ["AGUA", "FARINHA"]
         assert expandido.yield_margin_applied
         # 4,2/7 da massa é farinha; a margem cascateia na mesma proporção.
-        assert _line(expandido, "FARINHA").quantity_display == "4310,196 g"
+        assert _line(expandido, "FARINHA").quantity_display == "4310,196\u00a0g"
         assert _line(expandido, "FARINHA").margin_display == ""
 
     def test_materia_prima_direta_nao_ganha_margem(self, db):
@@ -133,7 +133,7 @@ class TestAMargemApareceComOMotivo:
 
         projection = build_production_mise_en_place(selected_date=date.today())
         farinha = _line(projection, "FARINHA")
-        assert farinha.quantity_display == "3000 g"
+        assert farinha.quantity_display == "3000\u00a0g"
         assert farinha.margin_display == ""
         assert not projection.yield_margin_applied
 
@@ -154,7 +154,7 @@ class TestOLedgerNaoLevaAMargem:
         plano = _line(
             build_production_mise_en_place(selected_date=date.today()), "MASSA-TRADICAO"
         )
-        assert plano.quantity_display == "7184 g"
+        assert plano.quantity_display == "7184\u00a0g"
 
         craft.start(wo, quantity=25)
         wo.refresh_from_db()

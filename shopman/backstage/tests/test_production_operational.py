@@ -89,8 +89,8 @@ def test_dashboard_never_sums_pieces_with_grams_and_loss_hint_speaks_of_closed_l
 
     dashboard = build_production_dashboard(selected_date=date.today(), position_ref="forno")
 
-    assert dashboard.planned_display == "70 un. · 18,72 kg"
-    assert dashboard.loss_display == "4 un."
+    assert dashboard.planned_display == "70\u00a0un. · 18,72\u00a0kg"
+    assert dashboard.loss_display == "4\u00a0un."
     # A frase não junta grandezas (WP-F18, P2-05): cada uma tem a sua coluna na tabela.
     assert dashboard.loss_hint == "O lote finalizado teve perda"
     # O número do Planejado soma os três lotes vivos; a frase conta os mesmos três.
