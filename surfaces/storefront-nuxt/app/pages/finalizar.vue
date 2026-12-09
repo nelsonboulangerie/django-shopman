@@ -562,6 +562,13 @@ watch(() => cart.value?.items, (items) => {
   const line = items.find(item => item.line_id === refusal.lineId)
   if (!line || line.qty !== refusal.qty) stockRefusal.value = null
 })
+// A folha passou o pedido todo para a próxima data que serve (#3686): o checkout
+// segue o dia da sacola, e o aviso sai. Sem isto o próximo envio levava a data velha.
+watch(() => liveCart.value.day?.date, (day) => {
+  if (!stockRefusal.value || !day || day === state.delivery_date) return
+  stockRefusal.value = null
+  pickDeliveryDate(day)
+})
 watch(() => liveCart.value.revision, (next, prev) => {
   if (!stockRefusal.value?.lineId || next == null || next === prev) return
   if (next !== cart.value?.revision) void refresh()

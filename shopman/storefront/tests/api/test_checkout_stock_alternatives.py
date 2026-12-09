@@ -262,3 +262,249 @@ class TestCheckoutRefusalCarriesTheSheet:
         refs = [action["ref"] for action in issue["actions"]]
         assert "set_available_qty" not in refs
         assert "notify_when_available" in refs
+
+
+# ── a recusa acima do plano da data oferece a próxima data (#3686) ───────
+
+
+PLANNED = "CROISP"
+OTHER = "BRIOP"
+
+
+def _planned_world():
+    from shopman.offerman.models import AvailabilityPolicy, Listing, ListingItem, Product
+    from shopman.stockman.models import Position, PositionKind
+
+    from shopman.shop.models import Channel, Shop
+
+    Shop.objects.create(name="Casa", brand_name="Casa", short_name="Casa", phone="554333231997")
+    Channel.objects.create(ref="web", name="Loja online", is_active=True)
+    listing = Listing.objects.create(ref="web", name="Web", is_active=True, priority=10)
+    for sku, name in ((PLANNED, "Croissant"), (OTHER, "Brioche")):
+        product = Product.objects.create(
+            sku=sku, name=name, base_price_q=900, is_published=True, is_sellable=True,
+            availability_policy=AvailabilityPolicy.PLANNED_OK, shelf_life_days=0,
+        )
+        ListingItem.objects.create(listing=listing, product=product, price_q=900, is_published=True, is_sellable=True)
+    position, _ = Position.objects.get_or_create(
+        ref="producao", defaults={"name": "Produção", "kind": PositionKind.PHYSICAL, "is_saleable": True},
+    )
+    return position
+
+
+def _day(offset):
+    return timezone.localdate() + timedelta(days=offset)
+
+
+def _plan(position, sku, offset, qty):
+    from shopman.stockman import stock
+    from shopman.stockman.models import Move
+
+    stock.receive(Decimal(qty), sku, position, target_date=_day(offset), reason="lote planejado (teste)", kind=Move.Kind.MAKE)
+
+
+def _planned_bag(lines, *, offset=2, extra=()):
+    from shopman.orderman.models import Session
+
+    data = {"delivery_date": _day(offset).isoformat()} if offset is not None else {}
+    Session.objects.create(
+        session_key="ENCOMENDA", channel_ref="web", state="open", rev=1, data=data,
+        items=[
+            {"line_id": f"L{n}-{sku}", "sku": sku, "name": sku, "qty": qty, "unit_price_q": 900}
+            for n, (sku, qty) in enumerate(lines)
+        ] + list(extra),
+    )
+
+
+def _planned_shortage(sku=PLANNED):
+    from shopman.shop.services.cart import line_shortage
+
+    return line_shortage(session_key="ENCOMENDA", channel_ref="web", sku=sku)
+
+
+class TestNextDayOffer:
+    def test_offers_the_next_day_where_the_bag_fits(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _planned_bag([(PLANNED, 60)])
+
+        shortage = _planned_shortage()
+
+        assert shortage.cart_date == _day(2)
+        assert shortage.next_date == _day(4)
+
+    def test_no_day_that_fits_offers_none(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _planned_bag([(PLANNED, 60)])
+
+        shortage = _planned_shortage()
+
+        assert shortage.cart_date == _day(2)
+        assert shortage.next_date is None
+
+    def test_the_whole_bag_has_to_fit(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _plan(position, PLANNED, 5, "80")
+        _plan(position, OTHER, 2, "10")
+        _plan(position, OTHER, 5, "10")
+        _planned_bag([(PLANNED, 60), (OTHER, 5)])
+
+        assert _planned_shortage().next_date == _day(5)
+
+    def test_a_bag_without_a_date_offers_no_day(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 0, "42")
+        _plan(position, PLANNED, 4, "80")
+        _planned_bag([(PLANNED, 60)], offset=None)
+
+        shortage = _planned_shortage()
+
+        assert shortage.cart_date is None
+        assert shortage.next_date is None
+
+    def test_two_lines_of_the_same_item_count_together(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "61")
+        _plan(position, PLANNED, 5, "80")
+        _planned_bag([(PLANNED, 2), (PLANNED, 60)])
+
+        assert _planned_shortage().next_date == _day(5)
+
+    def test_a_lot_line_never_changes_day(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        lot_line = {
+            "line_id": "L-LOTE", "sku": OTHER, "name": OTHER, "qty": 1, "unit_price_q": 450,
+            "meta": {"_disc": {"type": "lot_discount"}},
+        }
+        _planned_bag([(PLANNED, 60)], extra=[lot_line])
+
+        assert _planned_shortage().next_date is None
+
+    def test_the_delivery_fee_is_not_an_item(self):
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        fees = [
+            {"line_id": "L-FEE", "sku": "__DELIVERY_FEE__", "name": "Entrega", "qty": 1, "unit_price_q": 800},
+            {"line_id": "L-FEE2", "sku": "TAXA", "name": "Entrega", "qty": 1, "unit_price_q": 800,
+             "meta": {"type": "delivery_fee"}},
+        ]
+        _planned_bag([(PLANNED, 60)], extra=fees)
+
+        assert _planned_shortage().next_date == _day(4)
+
+    def test_a_day_past_the_house_limit_is_not_offered(self):
+        from shopman.shop.services.preorder_dates import max_preorder_days
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, max_preorder_days() + 1, "80")
+        _planned_bag([(PLANNED, 60)])
+
+        assert _planned_shortage().next_date is None
+
+    def test_a_closed_day_is_skipped(self):
+        from shopman.shop.models import Shop
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _plan(position, PLANNED, 5, "80")
+        shop = Shop.load()
+        shop.defaults = {**(shop.defaults or {}), "closed_dates": [{"date": _day(4).isoformat(), "label": "Folga"}]}
+        shop.save()
+        _planned_bag([(PLANNED, 60)])
+
+        assert _planned_shortage().next_date == _day(5)
+
+    def test_a_day_inside_the_lead_time_of_an_item_is_skipped(self):
+        from shopman.offerman.models import AvailabilityPolicy, Listing, ListingItem, Product
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 3, "80")
+        _plan(position, PLANNED, 7, "80")
+        cake = Product.objects.create(
+            sku="BOLOP", name="Bolo", base_price_q=9000, is_published=True, is_sellable=True,
+            availability_policy=AvailabilityPolicy.DEMAND_OK, metadata={"lead_time_hours": 96},
+        )
+        ListingItem.objects.create(listing=Listing.objects.get(ref="web"), product=cake, price_q=9000, is_published=True, is_sellable=True)
+        _planned_bag([(PLANNED, 60), ("BOLOP", 1)])
+
+        assert _planned_shortage().next_date == _day(7)
+
+    def test_a_bag_with_a_combo_offers_no_day(self):
+        from shopman.offerman.models import Product, ProductComponent
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _plan(position, OTHER, 4, "10")
+        combo = Product.objects.create(sku="COMBOP", name="Combo", base_price_q=1500, is_published=True, is_sellable=True)
+        ProductComponent.objects.create(parent=combo, component=Product.objects.get(sku=OTHER), qty=Decimal("1"))
+        _planned_bag([(PLANNED, 60), ("COMBOP", 1)])
+
+        assert _planned_shortage().next_date is None
+
+    def test_reading_the_next_day_holds_nothing(self):
+        from shopman.stockman.models import Hold
+
+        from shopman.shop.services import availability
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _planned_bag([(PLANNED, 60)])
+        assert availability.reserve(
+            PLANNED, Decimal("42"), session_key="ENCOMENDA", channel_ref="web", target_date=_day(2),
+        )["ok"]
+        before = sorted(Hold.objects.values_list("pk", "status", "quantity"))
+
+        assert _planned_shortage().next_date == _day(4)
+        assert sorted(Hold.objects.values_list("pk", "status", "quantity")) == before
+
+    def test_the_sheet_says_both_days_and_moves_the_bag(self):
+        from shopman.shop.projections.ready_promise import day_label_for
+        from shopman.storefront.api.surface import _stock_error_payload
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _planned_bag([(PLANNED, 60)])
+
+        body = _stock_error_payload(_planned_shortage(), name="Croissant")
+
+        today = timezone.localdate()
+        assert body["cart_date"] == _day(2).isoformat()
+        assert body["cart_date_display"] == day_label_for(_day(2), today=today)
+        assert body["next_date"] == _day(4).isoformat()
+        assert body["next_date_display"] == day_label_for(_day(4), today=today)
+        refs = [action["ref"] for action in body["actions"]]
+        assert refs[:2] == ["set_available_qty", "move_cart_day"]
+        move = body["actions"][1]
+        assert move["label"] == f"Pedir 60 unidades para {day_label_for(_day(4), today=today)}"
+        assert move["priority"] == "secondary"
+        assert move["kind"] == "mutation"
+        assert move["method"] == "PUT"
+        assert move["href"] == "/api/v1/cart/day/"
+        assert move["payload_schema"]["properties"]["date"]["const"] == _day(4).isoformat()
+
+    def test_without_a_next_day_the_sheet_is_the_same(self):
+        from shopman.storefront.api.surface import _stock_error_payload
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _planned_bag([(PLANNED, 60)])
+
+        body = _stock_error_payload(_planned_shortage(), name="Croissant")
+
+        keys = ("cart_date", "cart_date_display", "next_date", "next_date_display")
+        assert [body[key] for key in keys] == [None] * 4
+        assert "move_cart_day" not in [action["ref"] for action in body["actions"]]

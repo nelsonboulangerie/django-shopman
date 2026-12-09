@@ -263,6 +263,28 @@ def _stock_error_payload(exc, *, product=None, request=None, name: str = "") -> 
             },
             idempotency="none",
         ))
+    # Encomenda acima do plano da data (#3686): a folha diz a data da sacola e
+    # oferece a próxima em que ela cabe inteira, pelo "Trocar" que já existe.
+    days = _next_day_offer(exc)
+    if days["next_date"]:
+        moves_at = 1 if actions[0]["ref"] == "set_available_qty" else 0
+        actions.insert(moves_at, action_payload(
+            ref="move_cart_day",
+            kind="mutation",
+            label=(
+                f"Pedir {exc.requested_qty} {'unidade' if exc.requested_qty == 1 else 'unidades'}"
+                f" para {days['next_date_display']}"
+            ),
+            priority="secondary",
+            href="/api/v1/cart/day/",
+            method="PUT",
+            payload_schema={
+                "type": "object",
+                "required": ["date"],
+                "properties": {"date": {"type": "string", "const": days["next_date"]}},
+            },
+            idempotency="none",
+        ))
     # "Me avise quando disponível": escassez genuína (não pausa/encomenda, que têm
     # enquadramento próprio) ganha o caminho de reposição — mesmo fluxo do sino da
     # PDP. Sem estoque agora (available_qty 0) não há clamp, então esta é a única
@@ -322,6 +344,7 @@ def _stock_error_payload(exc, *, product=None, request=None, name: str = "") -> 
             or "Que tal um destes no lugar de {name}?"
         ).replace("{name}", item_name),
         "substitutes": exc.substitutes,
+        **days,
         "actions": actions,
         "items": [
             {
@@ -332,6 +355,22 @@ def _stock_error_payload(exc, *, product=None, request=None, name: str = "") -> 
                 "reason": reason,
             }
         ],
+    }
+
+
+def _next_day_offer(exc) -> dict:
+    """A data da sacola e a próxima que a serve, como a folha as lê; tudo ``None`` sem próxima."""
+    from shopman.shop.projections.ready_promise import day_label_for
+
+    cart_date, next_date = getattr(exc, "cart_date", None), getattr(exc, "next_date", None)
+    if cart_date is None or next_date is None:
+        return dict.fromkeys(("cart_date", "cart_date_display", "next_date", "next_date_display"))
+    today = timezone.localdate()
+    return {
+        "cart_date": cart_date.isoformat(),
+        "cart_date_display": day_label_for(cart_date, today=today),
+        "next_date": next_date.isoformat(),
+        "next_date_display": day_label_for(next_date, today=today),
     }
 
 
