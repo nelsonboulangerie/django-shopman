@@ -207,6 +207,13 @@ def _is_seed_work_order(work_order) -> bool:
 _IFOOD_UNHANDLED_MARKER = re.compile(r"Dedupe: ifood_event_unhandled:(?P<code>\S+)")
 
 
+def _note_cancelled(order) -> bool:
+    from shopman.shop.services import fiscal
+
+    document = fiscal.note(order)
+    return document is not None and document.status == document.Status.CANCELLED
+
+
 def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
     """O fato que encerra o aviso, ou ``""`` quando ele é de gente."""
 
@@ -246,7 +253,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
         return "pedido de teste"
     if _is_seed_order(order):
         return "pedido do seed"
-    if alert_type == "fiscal_cancel_failed" and (order.data or {}).get("nfce_cancelled"):
+    if alert_type == "fiscal_cancel_failed" and _note_cancelled(order):
         return "NFC-e já cancelada"
     status = str(order.status)
     if status in {"delivered", "completed"} and alert_type in (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_DELIVERY):

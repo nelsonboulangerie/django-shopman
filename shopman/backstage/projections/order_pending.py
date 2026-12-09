@@ -369,7 +369,9 @@ def _fiscal_pending(order: Order, fiscal_status: str, by_ref: dict):
 def _fiscal_cancel_pending(order: Order, alerts: frozenset[str]):
     if ALERT_FISCAL_CANCEL_FAILED not in alerts:
         return None
-    key = str((order.data or {}).get("nfce_access_key") or "").strip()
+    from shopman.shop.services import fiscal
+
+    key = str(getattr(fiscal.note(order), "access_key", "") or "").strip()
     with_key = f" Chave de acesso: {key}." if key else ""
     return OrderPendingProjection(
         key="nfce_cancel",

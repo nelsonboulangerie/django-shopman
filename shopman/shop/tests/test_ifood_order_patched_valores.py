@@ -20,6 +20,7 @@ import pytest
 from shopman.orderman.models import Order
 
 from shopman.shop.services import fiscal, ifood_events, ifood_orders, order_composition, payment
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 from shopman.shop.tests.test_ifood_order_patched_reconciliation import (
     CAFE,
     ORDER_ID,
@@ -164,6 +165,7 @@ def test_an_authorized_nfce_keeps_the_money_facts_and_never_emits():
     order = _ingest(_raw(_ORIGINAL, benefit=("MERCHANT", 1.0), prepaid=14.0))
     order.data = {**order.data, "nfce_access_key": "4126chave", "nfce_authorized_at": timezone.now().isoformat()}
     order.save(update_fields=["data", "updated_at"])
+    note_like_mirror(order, order.data)
 
     with patch.object(fiscal, "emit") as emit:
         _patch(_raw([_line(PAO, "Pão francês", 4)], benefit=None, prepaid=20.0))
