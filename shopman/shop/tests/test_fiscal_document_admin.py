@@ -114,3 +114,8 @@ def test_the_manager_finds_the_note(client, notes):
 
     assert response.status_code == 200
     assert _refs(response) == {"PDV-NOTA-1"}
+
+    document = FiscalDocument.objects.get(reference="PDV-NOTA-1")
+    ficha = client.get(reverse("admin:fiscalman_fiscaldocument_change", args=[document.pk]))
+
+    assert ficha.status_code == 200
