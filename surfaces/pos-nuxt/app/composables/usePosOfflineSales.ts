@@ -1,14 +1,70 @@
 import { createOfflineSaleQueue, type OfflineSaleQueue } from "~/utils/offlineSaleQueue";
 import { deferredOfflineSaleStore, memoryOfflineSaleStore, openOfflineSaleStore } from "~/utils/offlineSaleStore";
-import { offlineQueueAlert, type OfflineSale } from "~/presentation/offlineSales";
+import { offlineQueueAlert, offlineQueueReport, type OfflineSale } from "~/presentation/offlineSales";
 
 const CLOSE_SALE_PATH = "/api/v1/backstage/pos/sale/close/";
+const OFFLINE_QUEUE_PATH = "/api/v1/backstage/pos/offline-queue/";
 const FLUSH_LOCK = "shopman:pos:offline-sales-flush";
 /** Com a conexão de pé e venda na fila, tenta de novo nesta cadência. */
 const RETRY_EVERY_MS = 30_000;
 
 let queue: OfflineSaleQueue | null = null;
+let reporter: ReturnType<typeof createOfflineQueueReporter> | null = null;
 let wired = false;
+
+/**
+ * Declara a fila deste dispositivo ao servidor: o fechamento do caixa feito em OUTRO
+ * dispositivo vê a venda guardada aqui (DEV-2026-298, #3758). Manda quando a lista difere
+ * da última aceita (a primeira conta como a vazia) e há conexão, um envio por vez.
+ * `stale`: conta da `revision` devolvida, relê a fila e manda de novo.
+ */
+export function createOfflineQueueReporter(deps: {
+  sales: () => OfflineSale[];
+  reload: () => Promise<void>;
+  send: (body: { revision: number; sales: ReturnType<typeof offlineQueueReport> }) => Promise<unknown>;
+  online: () => boolean;
+}) {
+  let revision = 0;
+  let accepted = "[]";
+  let running = false;
+  let again = false;
+
+  async function once(): Promise<void> {
+    const sales = offlineQueueReport(deps.sales());
+    const key = JSON.stringify(sales);
+    if (!deps.online() || key === accepted) return;
+    revision = Math.max(Date.now(), revision + 1);
+    let response: { stale?: unknown; revision?: unknown } | null;
+    try {
+      response = (await deps.send({ revision, sales })) as typeof response;
+    } catch {
+      return; // silêncio-deliberado: a próxima mudança, a conexão ou o relógio repetem
+    }
+    if (response?.stale !== true) {
+      accepted = key;
+      return;
+    }
+    if (typeof response.revision === "number") revision = response.revision;
+    await deps.reload();
+    again = true;
+  }
+
+  async function report(): Promise<void> {
+    again = true;
+    if (running) return;
+    running = true;
+    try {
+      while (again) {
+        again = false;
+        await once();
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  return { report };
+}
 
 /**
  * A fila de vendas sem conexão do PDV, uma por aba (WP-PDV-SEM-CONEXAO).
@@ -33,6 +89,7 @@ export function usePosOfflineSales(options: {
 
   async function flushAndTell() {
     const report = await queue!.flush();
+    void reporter!.report();
     if (report.sent.length) {
       const refs = report.sent.map((row) => row.orderRef).join(", ");
       useSonner.success(report.sent.length === 1
@@ -65,8 +122,15 @@ export function usePosOfflineSales(options: {
         return locks.request(FLUSH_LOCK, { ifAvailable: true }, async (lock) => (lock ? run() : null));
       },
     });
+    reporter = createOfflineQueueReporter({
+      sales: () => queue!.state.sales,
+      reload: () => queue!.load(),
+      send: (body) => action.call(OFFLINE_QUEUE_PATH, { body }),
+      online: () => isOnline.value !== false,
+    });
     if (client) {
       void queue.load().then(() => {
+        void reporter?.report();
         if (isOnline.value && queue?.pending.value.length) void flushAndTell();
       });
     }
@@ -80,6 +144,7 @@ export function usePosOfflineSales(options: {
   if (import.meta.client && !wired) {
     wired = true;
     setInterval(() => {
+      void reporter?.report();
       const current = queue;
       if (!current || current.state.sending || !current.pending.value.length) return;
       // Sem conexão (rede OU servidor fora do alcance), quem dispara o envio é a
@@ -90,6 +155,7 @@ export function usePosOfflineSales(options: {
   }
 
   const current = queue;
+  const declare = reporter!;
   const pendingCount = computed(() => current.pending.value.length);
   const conflictCount = computed(() => current.conflicts.value.length);
   const alert = computed(() => offlineQueueAlert({
@@ -112,9 +178,9 @@ export function usePosOfflineSales(options: {
     /** Tudo que ainda não chegou ao servidor: é o que barra o fechamento do caixa. */
     unsentCount: computed(() => current.unsent.value),
     alert,
-    enqueue: (sale: OfflineSale) => current.enqueue(sale),
+    enqueue: async (sale: OfflineSale) => { await current.enqueue(sale); void declare.report(); },
     flush: flushAndTell,
-    retry: async (id: string) => { await current.retry(id); },
-    sendWithServerTotal: async (id: string) => { await current.sendWithServerTotal(id); },
+    retry: async (id: string) => { await current.retry(id); void declare.report(); },
+    sendWithServerTotal: async (id: string) => { await current.sendWithServerTotal(id); void declare.report(); },
   };
 }

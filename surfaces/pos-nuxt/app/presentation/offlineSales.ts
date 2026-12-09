@@ -329,6 +329,15 @@ export function cashCloseBlockedByQueue(pending: number): string {
     : `${pending} vendas feitas sem conexão ainda não foram enviadas. Envie antes de fechar o caixa.`;
 }
 
+/**
+ * A fila deste dispositivo como o servidor a guarda no posto: as até 100 primeiras, na
+ * ordem da fila. As primeiras bastam para o fechamento nomear o dispositivo e segurar.
+ */
+export function offlineQueueReport(sales: OfflineSale[]) {
+  return sales.slice(0, 100)
+    .map((sale) => ({ id: sale.id, total_q: sale.totalQ, captured_at: sale.capturedAt, status: sale.status }));
+}
+
 /** O identificador curto que a tela e o recibo mostram enquanto não há pedido. */
 export function offlineSaleLabel(id: string): string {
   const tail = id.replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();
