@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-299",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote WebKit da fila sem bibliotecas do sistema: #4752, o production-nuxt do Surfaces Gate cai com libicu74 e libxml2 faltando quando o cache do Playwright erra e os navegadores vêm do GHCR (feitos para Ubuntu 24.04) num runner ubuntu-26.04",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
