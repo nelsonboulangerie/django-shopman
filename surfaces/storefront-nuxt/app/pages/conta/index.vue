@@ -79,10 +79,21 @@ async function logout () {
 // loja, então a consequência vem antes do sim. Quem decide e desliga é o servidor (OC-07).
 const notMeOpen = ref(false)
 const notMeIssue = ref('')
+const notMePending = ref(false)
 
 watch(notMeOpen, (open) => { if (open) notMeIssue.value = '' })
 
 async function releaseNumber () {
+  if (notMePending.value) return false
+  notMePending.value = true
+  try {
+    return await sendNotMe()
+  } finally {
+    notMePending.value = false
+  }
+}
+
+async function sendNotMe () {
   notMeIssue.value = ''
   try {
     const csrfHeaders = useShopmanCsrfHeaders()
@@ -176,8 +187,8 @@ useSeoMeta({ title: () => summary.value?.copy.page_title || 'Minha Conta' })
             <UiAlertDescription>{{ notMeIssue }}</UiAlertDescription>
           </UiAlert>
           <UiAlertDialogFooter>
-            <UiAlertDialogCancel>Continuar na conta</UiAlertDialogCancel>
-            <UiAlertDialogAction data-not-me-confirm @click="releaseNumber">Não é minha, sair</UiAlertDialogAction>
+            <UiAlertDialogCancel :disabled="notMePending">Continuar na conta</UiAlertDialogCancel>
+            <UiAlertDialogAction data-not-me-confirm :disabled="notMePending" @click="releaseNumber">Não é minha, sair</UiAlertDialogAction>
           </UiAlertDialogFooter>
         </UiAlertDialogContent>
       </UiAlertDialog>
