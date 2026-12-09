@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-296",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote: Quantidade formatada no servidor sem espaço não separável (projections do backstage recipe_book.py e production.py: quantity_display, total_mass_display e afins). Issue #4677, seguimento da DEV-2026-290 (#4700).",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
