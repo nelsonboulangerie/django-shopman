@@ -528,7 +528,21 @@ class TestOAvisoChegaNaAbaDeOrigem:
 
         _mensagem_chega(code)
 
+        assert pushes.called
         assert browser.post(CLAIM).json()["status"] == "done"
+
+    def test_a_leitura_que_falha_no_aviso_nao_impede_a_mensagem(self, joyce, notify, pushes):
+        browser = _navegador()
+        code = _aperta_o_botao(browser)["code"]
+
+        with patch(
+            "shopman.doorman.services.link_state.get_revocation",
+            side_effect=[RuntimeError("cache fora")],
+        ):
+            _mensagem_chega(code)
+
+        assert notify.called
+        assert _avisos(pushes) == []
 
 
 class TestSoAAbaDeOrigemOuve:

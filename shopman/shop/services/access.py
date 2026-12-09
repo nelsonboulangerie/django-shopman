@@ -523,7 +523,12 @@ def announce_site_release(revoke_ref: str) -> None:
     from django.db import transaction
     from shopman.doorman.services.link_state import get_revocation
 
-    record = get_revocation(revoke_ref) if revoke_ref else None
+    try:
+        record = get_revocation(revoke_ref) if revoke_ref else None
+    except Exception:
+        # O aviso é só gatilho: a mensagem que vem depois dele não pode cair junto.
+        logger.warning("access_link.login_wait_push_failed", exc_info=True)
+        return
     origin = str((record or {}).get("origin") or "")
     if not origin:
         return
