@@ -46,27 +46,27 @@ def _saida_do_passo_da_chave(tmp_path: Path, image_os: str | None, arch: str = "
 def test_runner_ubuntu_26_nao_usa_o_espelho_noble(tmp_path):
     saida = _saida_do_passo_da_chave(tmp_path, "ubuntu26")
     assert saida["key"] == "playwright-ubuntu26-X64-1.63.0-chromium-webkit-deps"
-    assert saida["version"] == "1.63.0"
-    assert saida["mirror_ok"] == "false"
+    assert saida.get("version") == "1.63.0"
+    assert saida.get("mirror_ok") == "false"
     assert all(trecho in saida["stdout"] for trecho in ("::notice::", "ubuntu26", "24.04", "baixa"))
 
 
 def test_runner_sem_serie_conhecida_nao_usa_o_espelho(tmp_path):
     saida = _saida_do_passo_da_chave(tmp_path, None)
-    assert saida["mirror_ok"] == "false"
+    assert saida.get("mirror_ok") == "false"
     assert "::notice::" in saida["stdout"] and "Linux" in saida["stdout"]
 
 
 def test_runner_ubuntu_24_usa_o_espelho(tmp_path):
     saida = _saida_do_passo_da_chave(tmp_path, "ubuntu24")
-    assert saida["mirror_ok"] == "true"
-    assert saida["version"] == "1.63.0"
+    assert saida.get("mirror_ok") == "true"
+    assert saida.get("version") == "1.63.0"
     assert "::notice::" not in saida["stdout"]
 
 
 def test_runner_ubuntu_24_arm64_nao_usa_o_espelho_amd64(tmp_path):
     saida = _saida_do_passo_da_chave(tmp_path, "ubuntu24", arch="ARM64")
-    assert saida["mirror_ok"] == "false"
+    assert saida.get("mirror_ok") == "false"
     assert "::notice::" in saida["stdout"]
 
 
