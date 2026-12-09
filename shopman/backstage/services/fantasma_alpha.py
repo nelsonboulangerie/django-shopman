@@ -184,15 +184,19 @@ def _item() -> dict:
     """Um item vendável do catálogo; o preço que vale é o do motor, na revisão da venda."""
     from shopman.offerman.models import Product
 
-    product = (
-        Product.objects.filter(is_published=True, is_sellable=True, base_price_q__gt=0)
-        .exclude(unit="kg")
-        .order_by("sku")
-        .first()
+    from shopman.shop.handlers.pricing import OffermanPricingBackend
+    from shopman.shop.models import Channel
+
+    # O mesmo recorte do catálogo (ativo, publicado, vendável) e o mesmo preço que a
+    # revisão do balcão confere, para a sonda só vender o que o operador venderia.
+    candidates = list(Product.objects.available_for_sale().exclude(unit="kg").order_by("sku")[:50])
+    prices = OffermanPricingBackend().get_prices(
+        [p.sku for p in candidates], Channel.objects.get(ref=CHANNEL), qty=1,
     )
+    product = next((p for p in candidates if int(prices.get(p.sku) or 0) > 0), None)
     if product is None:
-        raise ConferenciaFalhou("nenhum produto vendável com preço no catálogo")
-    return {"sku": product.sku, "name": product.name, "qty": 1, "unit_price_q": product.base_price_q}
+        raise ConferenciaFalhou("nenhum produto à venda com preço no canal pdv")
+    return {"sku": product.sku, "name": product.name, "qty": 1, "unit_price_q": int(prices[product.sku])}
 
 
 # ── O Watchman ──────────────────────────────────────────────────────────
