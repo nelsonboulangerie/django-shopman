@@ -7246,7 +7246,9 @@ class Command(BaseCommand):
         # ── iFood operational orders ──────────────────────────────────────────
         if "ifood" in channels:
             ifood_ch = channels["ifood"]
-            prod_b = product_list[1] if len(product_list) > 1 else product_list[0]
+            # Da vitrine, como os pedidos ao vivo: o pedido do iFood reserva de verdade
+            # (com o café, que se vende sem estoque, a reserva era só o marcador).
+            prod_b = live_products[1] if len(live_products) > 1 else live_products[0]
 
             # iFood order: confirmed (in queue, being handled). Nenhum pedido "new" aqui —
             # a coluna Entrada nasce vazia para testar a chegada de pedidos ao vivo.
@@ -8039,7 +8041,7 @@ class Command(BaseCommand):
             status=Order.Status.PREPARING,
             items=[
                 self._qa_line(croissant, 2, name="Croissant Tradicional"),
-                self._qa_line(pain, 1, name="Pain au Chocolat")
+                self._qa_line(pain, 1)
             ],
             data={
                 "fulfillment_type": "pickup",

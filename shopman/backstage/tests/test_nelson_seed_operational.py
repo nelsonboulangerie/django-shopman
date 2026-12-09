@@ -543,6 +543,10 @@ def test_nelson_seed_populates_production_history_alerts_and_batches(monkeypatch
     assert all("hold_ids" in o.data for o in open_orders), [o.ref for o in open_orders if "hold_ids" not in o.data]
     # O dia combinado do pedido do Croissant: com o seed perto da meia-noite, é ontem.
     with_croissant = open_orders.filter(items__sku="CRO").order_by("created_at").first()
+    # Reserva de verdade, não o marcador de SKU sem estoque.
+    assert all(
+        any(entry.get("hold_id") for entry in o.data["hold_ids"]) for o in open_orders if o.data["hold_ids"]
+    )
     croissant = _promised_on(["CRO"], agreed_day(with_croissant.data, with_croissant.created_at))["CRO"]
     assert int(croissant.ordered_qty) > 0 and croissant.orders
     assert not OperatorAlert.objects.filter(type="stock_hold_gap").exists()
