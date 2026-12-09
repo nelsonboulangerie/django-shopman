@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
+
 pytestmark = pytest.mark.django_db
 
 KEY = "41250912345678000199650010000001231000001234"
@@ -30,6 +32,7 @@ def _authorize(order, **extra):
         **extra,
     }
     order.save(update_fields=["data"])
+    note_like_mirror(order, order.data)
 
 
 def test_sem_nota_a_pagina_nao_mostra_nada(client, order):

@@ -17,6 +17,7 @@ from shopman.orderman.models import Order
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.services import operator_orders
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -73,6 +74,7 @@ def test_pedido_com_a_nota_autorizada_sai_em_silencio():
     order = _cod("HANDOFF-OK")
     order.data["nfce_access_key"] = "chave"
     order.save(update_fields=["data"])
+    note_like_mirror(order, order.data)
 
     operator_orders.advance_order(order, actor="operator:test")
 

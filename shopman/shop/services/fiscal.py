@@ -13,7 +13,6 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from shopman.utils.monetary import format_money
 
 from shopman.shop import directives, fiscal_intermediary
@@ -221,20 +220,66 @@ def cancellation_window_minutes() -> int:
         return 0
 
 
+# ── A nota do pedido ──────────────────────────────────────────────────────
+#
+# A autoridade da nota é o ``fiscalman.FiscalDocument`` (D-037, #3428). Todo
+# leitor do shop e do backstage pergunta por aqui, nunca ao ``Order.data``.
+
+_NOTE_ATTR = "_fiscal_note"
+
+
+def note(order):
+    """O documento NFC-e do pedido, ou ``None``.
+
+    Lido do banco a cada chamada, menos quando ``prefetch_notes`` já o pôs no
+    objeto (as listas): o pedido vive além de uma leitura, e um cache no objeto
+    mentiria depois de a nota mudar.
+    """
+    primed = getattr(order, "__dict__", {})
+    if _NOTE_ATTR in primed:
+        return primed[_NOTE_ATTR]
+    from shopman.fiscalman import services as fiscal_documents
+
+    return fiscal_documents.document_for(order.ref)
+
+
+def prefetch_notes(orders) -> None:
+    """Uma consulta para a lista: põe a nota (ou ``None``) em cada pedido que ainda não a tem."""
+    from shopman.fiscalman.models import FiscalDocument
+
+    orders = [order for order in orders if _NOTE_ATTR not in getattr(order, "__dict__", {})]
+    if not orders:
+        return
+    by_ref = {
+        doc.reference: doc
+        for doc in FiscalDocument.objects.filter(
+            kind=FiscalDocument.Kind.NFCE, reference__in=[o.ref for o in orders],
+        )
+    }
+    for order in orders:
+        setattr(order, _NOTE_ATTR, by_ref.get(order.ref))
+
+
+def has_note(order) -> bool:
+    """A nota foi autorizada (tem chave), cancelada depois ou não."""
+    document = note(order)
+    return bool(document and document.access_key)
+
+
+def note_valid(order) -> bool:
+    """A nota autorizada e não cancelada."""
+    document = note(order)
+    return bool(document and document.access_key and document.status != document.Status.CANCELLED)
+
+
 def nfce_authorized_at(order):
     """Quando a Autorização de Uso saiu, ou ``None`` se a nota não disse.
 
     É o instante que o art. 35 manda contar, e vem da SEFAZ (``data_autorizacao``
     da Focus) — não do nosso relógio, nem da hora em que gravamos.
     """
-    raw = (order.data or {}).get("nfce_authorized_at")
-    if not raw:
-        return None
-    parsed = parse_datetime(str(raw))
-    if parsed is None:
-        logger.warning("fiscal.nfce_authorized_at: data ilegível %r em %s", raw, order.ref)
-        return None
-    return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
+    document = note(order)
+    return document.authorized_at if document is not None else None
 
 
 def goods_left_the_house(order) -> bool:
@@ -332,8 +377,7 @@ def issue_override_refusal(order, *, state: str | None = None) -> str:
 
     from shopman.shop.services.payment_gate import payment_is_captured, requires_captured_payment
 
-    data = order.data or {}
-    if data.get("nfce_access_key"):
+    if has_note(order):
         return "A NFC-e desta venda já foi autorizada."
     if str(order.status) in ("cancelled", "returned"):
         return "Venda cancelada ou devolvida não emite NFC-e."
@@ -395,7 +439,7 @@ def emit(order) -> None:
         return
 
     data = order.data or {}
-    if data.get("nfce_access_key"):
+    if has_note(order):
         return
 
     if not emission_resolver(order, on_broken=_alert_emission_resolver_broken):
@@ -947,11 +991,12 @@ def cancel(order) -> None:
     if not fiscal_pool.get_backend():
         return
 
-    if not (order.data or {}).get("nfce_access_key"):
+    document = note(order)
+    if document is None or not document.access_key:
         _verify_failed_emission(order)
         return
 
-    if (order.data or {}).get("nfce_cancelled"):
+    if document.status == document.Status.CANCELLED:
         return
 
     # Fora da janela do art. 35, ou com a mercadoria já fora, cancelar não é
@@ -1077,9 +1122,9 @@ def open_return_note(order, *, return_index: int | None = None) -> bool:
     with transaction.atomic():
         locked = Order.objects.select_for_update().get(pk=order.pk)
         data = dict(locked.data or {})
-        access_key = str(data.get("nfce_access_key") or "")
-        if not access_key or data.get("nfce_cancelled"):
+        if not note_valid(locked):
             return False
+        access_key = note(locked).access_key
         notes = [n for n in data.get(RETURN_NOTES_KEY) or [] if isinstance(n, dict)]
         if any(n.get("source") == source for n in notes):
             return False
@@ -1256,7 +1301,7 @@ def emit_failed_alert_open(order_ref: str) -> bool:
 def fiscal_state(order, *, directive_status: str | None = None, emit_failed_alert: bool | None = None) -> str:
     """Em que pé está a NFC-e deste pedido — um de :data:`FISCAL_STATES`.
 
-    - ``authorized``: ``order.data["nfce_access_key"]`` existe. É FATO, e vale
+    - ``authorized``: a nota do pedido (:func:`note`) tem chave. É FATO, e vale
       antes de qualquer regra.
     - ``failed``: a Directive de emissão mais recente morreu (``failed``) ou há
       alerta ``fiscal_emit_failed`` aberto para o pedido.
@@ -1282,8 +1327,7 @@ def fiscal_state(order, *, directive_status: str | None = None, emit_failed_aler
     """
     from shopman.shop.services.payment_gate import payment_is_captured, requires_captured_payment
 
-    data = order.data or {}
-    if data.get("nfce_access_key"):
+    if has_note(order):
         return FISCAL_STATE_AUTHORIZED
 
     if directive_status is None:

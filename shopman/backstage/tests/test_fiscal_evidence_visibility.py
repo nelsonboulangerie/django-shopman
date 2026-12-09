@@ -7,6 +7,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.backstage.projections import order_queue
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.models import Shop
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -76,6 +77,8 @@ def test_the_pill_copy_follows_the_fiscal_state(_backend_present, settings, paym
     Shop.objects.create(name="Synthetic fiscal copy lab")
     data = {"payment": payment, "fulfillment_type": "pickup", **extra}
     order = Order.objects.create(channel_ref="web", ref="LAB-FISCAL-COPY", status="accepted", total_q=1000, data=data)
+    if "nfce_access_key" in data:
+        note_like_mirror(order, data)
 
     status, label, state, _ = order_queue._fiscal_status(order)
 
@@ -162,6 +165,7 @@ def test_cancelled_order_with_an_authorized_note_keeps_saying_so(_backend_presen
     Shop.objects.create(name="Synthetic fiscal cancelled lab")
     order = Order.objects.create(channel_ref="web", ref="LAB-FISCAL-CANCELLED-AUTH", status="cancelled", total_q=1000,
         data={"payment": {"method": "cash"}, "fulfillment_type": "pickup", "nfce_access_key": "chave"})
+    note_like_mirror(order, order.data)
 
     assert order_queue._fiscal_status(order)[:2] == ("authorized", "NFC-e autorizada")
 

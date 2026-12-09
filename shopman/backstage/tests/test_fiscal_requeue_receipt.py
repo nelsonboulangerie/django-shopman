@@ -6,6 +6,7 @@ from shopman.orderman.models import Order
 
 from shopman.backstage.services import orders
 from shopman.backstage.services.exceptions import OrderError
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -121,6 +122,7 @@ def test_retry_never_rebuilds_authorized_document():
 
     order = Order.objects.create(ref="ALREADY-AUTHORIZED", status="completed", total_q=1000,
         data={"nfce_access_key": "AUTHORIZED", "fiscal": {"issue_document": True}})
+    note_like_mirror(order, order.data)
     directive = Directive.objects.create(topic=FISCAL_EMIT_NFCE, status="failed", payload={"order_ref": order.ref, "sealed": True})
     with patch("shopman.shop.services.fiscal.build_emission_payload") as rebuild:
         with pytest.raises(OrderError, match="já autorizada"):
