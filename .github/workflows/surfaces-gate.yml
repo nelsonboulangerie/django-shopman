@@ -373,6 +373,17 @@ jobs:
           deps="$([ "$WITH_DEPS" = "true" ] && echo "-deps" || true)"
           echo "key=playwright-${ImageOS:-$RUNNER_OS}-${RUNNER_ARCH}-${version}-${engines}${deps}" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # O espelho do GHCR é a imagem oficial `-noble` (Ubuntu 24.04, ICU 74, libxml2.so.2),
+          # montada só para linux/amd64 (ci-image-mirror.yml): o WebKit dele só abre em runner da
+          # mesma série e arquitetura. No ubuntu-26.04 (o `ubuntu-latest` de hoje) ele reprova com
+          # "Host system is missing dependencies"; ali o `install` baixa o build do SO do runner.
+          # Série ou arquitetura diferente ou desconhecida: sem espelho.
+          if [ "${ImageOS:-}" = "ubuntu24" ] && [ "${RUNNER_ARCH:-}" = "X64" ]; then
+            echo "mirror_ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mirror_ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Espelho GHCR dos navegadores pulado: ele é do Ubuntu 24.04 amd64 e este runner é ${ImageOS:-$RUNNER_OS} ${RUNNER_ARCH}. O install baixa o build deste SO."
+          fi
 
       - name: Restore Playwright browsers
         id: playwright-cache
@@ -388,11 +399,12 @@ jobs:
       # Cache errou (na Ubicloud, sempre: o cache de lá é outro): os navegadores saem da
       # imagem `ci-mirror/playwright-browsers:<versão>` no GHCR DESTE repositório, montada
       # pelo ci-image-mirror.yml a partir da oficial do Playwright. São os mesmos binários
-      # do CDN, no SO do runner (retratos iguais). O `install` abaixo então só confere; o
+      # do CDN, só em runner Ubuntu 24.04 (ver `mirror_ok` acima; no 26.04 o WebKit dela não abre).
+      # O `install` abaixo então só confere (ou baixa, sem o espelho); o
       # CDN do Playwright e o bucket do Google ficam como último recurso (30/11/2026: a
       # fila inteira parou com o cdn.playwright.dev fora do ar na Ubicloud).
       - name: Navegadores do espelho do repositório (GHCR)
-        if: steps.playwright.outputs.key && steps.playwright-cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        if: steps.playwright.outputs.key && steps.playwright-cache.outputs.cache-hit != 'true' && runner.os == 'Linux' && steps.playwright.outputs.mirror_ok == 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
