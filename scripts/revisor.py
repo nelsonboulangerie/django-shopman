@@ -1391,7 +1391,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
         try:
             abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
                                     "--limit", "1000", "--json", "number,title,url,body,comments") or "[]")
-            do_pr = sorted((i for i in abertas if re.fullmatch(rf"{re.escape(titulo)}(, árvore [0-9a-f]{{12}})?", i["title"])),
+            do_pr = sorted((i for i in abertas if i["title"] == titulo or i["title"].startswith(f"{titulo}, árvore ")),
                            key=lambda i: i["number"])  # o título antigo leva a árvore; com várias, a mais velha
             if aberta := next(iter(do_pr), None):
                 url = aberta["url"]  # a repetição que acha lacuna nova a acrescenta por comentário (K2); nada se edita
