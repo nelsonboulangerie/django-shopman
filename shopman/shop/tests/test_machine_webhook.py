@@ -777,3 +777,43 @@ def test_arrival_skips_a_joined_order_still_in_u(shop):
     joined.refresh_from_db()
     assert courier.get_block(joined)["status"] == "U"
     assert "arrived_pickup_at" not in (courier.get_block(joined).get("progress") or {})
+
+
+def _unlinked_alerts(ride):
+    return OperatorAlert.objects.filter(type="courier_ride_unlinked", message__contains=f"número {ride} na central")
+
+
+@pytest.mark.parametrize("code,label", [("A", "ACCEPTED"), ("S", "ON_HOLD"), ("E", "IN_PROGRESS"), ("F", "FINISHED")])
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_ride_without_order_becomes_an_alert_once(shop, code, label):
+    from shopman.backstage.projections.alerts import alert_context_href
+    from shopman.backstage.services.alerts import list_active_alerts
+
+    resp = _client().post(_url(), _grouper_status(code, label, f"ev-{code}-x"), format="json")
+    assert resp.data["kind"] == "unknown_ride"
+    alert = _unlinked_alerts("184532").get()
+    assert "não está ligada a nenhum pedido" in alert.message
+    assert alert.order_ref == ""
+    # Vai ao sino do Gestor de pedidos, com o botão que leva às Entregas.
+    assert alert in list_active_alerts(scope="orders")
+    assert alert_context_href(alert, surface="orders") == ("/delivery", "Abrir as Entregas")
+    _client().post(_url(), _grouper_status("F", "FINISHED", f"ev-{code}-y"), format="json")
+    assert _unlinked_alerts("184532").count() == 1
+
+
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_failing_alert_for_a_ride_without_order_still_answers_200(shop):
+    with (patch("shopman.shop.adapters.alert.create", side_effect=RuntimeError("banco fora")),
+          patch.object(courier.logger, "warning") as warning):
+        resp = _client().post(_url(), _grouper_status("A", "ACCEPTED", "ev-a-falha"), format="json")
+    assert resp.status_code == 200
+    assert resp.data["kind"] == "unknown_ride"
+    warning.assert_any_call("courier.unlinked_ride_alert_failed ride_ref=%s", "184532", exc_info=True)
+
+
+@pytest.mark.parametrize("code", ["G", "D", "P", "U", "N", "C"])
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_ride_without_order_that_nobody_took_is_only_logged(shop, code):
+    resp = _client().post(_url(), _grouper_status(code, "X", f"ev-{code}-z"), format="json")
+    assert resp.data["kind"] == "unknown_ride"
+    assert not _unlinked_alerts("184532").exists()

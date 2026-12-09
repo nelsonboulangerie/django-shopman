@@ -194,6 +194,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "order_production_quality_risk": ("orders", "/", "Abrir o pedido no painel"),
     "danfe_print_failed": ("orders", "/", "Imprimir a DANFE no card"),
     "dispatch_unchecked_volumes": ("orders", "/", "Abrir o pedido no painel"),
+    # Corrida da TaOn sem pedido: a seção Entregas é a casa das corridas (#2497).
+    "courier_ride_unlinked": ("orders", "/delivery", "Abrir as Entregas"),
     # Gestor: a loja no iFood (o interruptor do canal mora na Fila).
     "ifood_store_closed_while_open": ("orders", "/", "Conferir o iFood na Fila"),
     "ifood_store_open_while_closed": ("orders", "/", "Conferir o iFood na Fila"),

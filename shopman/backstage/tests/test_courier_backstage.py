@@ -501,3 +501,64 @@ def test_the_timeline_says_the_taon_joined_and_split_the_ride(client, operator, 
     labels = {e["event_type"]: e["label"] for e in _detail(client, order.ref)["timeline"]}
     assert labels["courier_ride_grouped"] == "A TaOn juntou com outra corrida"
     assert labels["courier_ride_ungrouped"] == "A TaOn separou da outra corrida"
+
+# ── Corrida juntada pela TaOn (#2497) ───────────────────────────────
+
+
+def _dispatched(ref):
+    from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
+
+    order = _delivery_order(ref=ref)
+    courier.request_dispatch(order, actor="test")
+    directive = Directive.objects.get(topic=COURIER_DISPATCH, payload__order_ref=ref)
+    CourierDispatchHandler().handle(message=directive, ctx={})
+    order.refresh_from_db()
+    return order
+
+
+def _set_block(order, **changes):
+    order.refresh_from_db()
+    order.data = {**order.data, "courier": {**courier.get_block(order), **changes}}
+    order.save(update_fields=["data"])
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_grouped_ride_says_with_which_order_it_rides(client, operator, shop):
+    lead, joined = _dispatched("NB-261208-Z83"), _dispatched("NB-261208-N02")
+    lead_ride = courier.get_block(lead)["ride_ref"]
+    _set_block(joined, status="U", grouped_into=lead_ride)
+    _set_block(lead, grouped_orders=[joined.ref])
+    client.force_login(operator)
+
+    block = _detail(client, joined.ref)["courier"]
+    assert block["status_label"] == f"A {block['service_name']} juntou com a corrida do Z83"
+
+    for order in (lead, joined):
+        _set_block(order, status="E")
+    assert _detail(client, joined.ref)["courier"]["status_label"] == "Saiu para entrega, junto com o Z83"
+    assert _detail(client, lead.ref)["courier"]["status_label"] == "Saiu para entrega, junto com o N02"
+
+    other = _dispatched("NB-261208-K11")
+    _set_block(lead, grouped_orders=[joined.ref, other.ref])
+    assert _detail(client, lead.ref)["courier"]["status_label"] == "Saiu para entrega, junto com o N02 e o K11"
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_grouped_into_a_ride_the_house_does_not_have(client, operator, shop):
+    joined = _dispatched("NB-261208-N02")
+    _set_block(joined, status="U", grouped_into="999999")
+    client.force_login(operator)
+    block = _detail(client, joined.ref)["courier"]
+    assert block["status_label"] == f"A {block['service_name']} juntou com outra corrida"
+    _set_block(joined, status="E")
+    assert _detail(client, joined.ref)["courier"]["status_label"] == "Saiu para entrega, junto com outra corrida"
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_ride_nobody_joined_keeps_its_sentence(client, operator, shop):
+    order = _dispatched("NB-261208-A01")
+    _set_block(order, status="U")
+    client.force_login(operator)
+    assert _detail(client, order.ref)["courier"]["status_label"] == "Junto com outra corrida"
+    _set_block(order, status="E")
+    assert _detail(client, order.ref)["courier"]["status_label"] == "Saiu para entrega"
