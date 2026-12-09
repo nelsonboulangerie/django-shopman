@@ -133,16 +133,21 @@ def ultima_modificacao(raiz: Path, podar: frozenset[str] = frozenset(),
     return topo or agora
 
 
-def tamanho(raiz: Path, so_antigos_ate: float | None = None) -> int:
-    total = 0
+def tamanho(raiz: Path, so_antigos_ate: float | None = None, casa: Path | None = None,
+            cache: bool = False) -> int:
+    """O que apagar a árvore libera: um inode conta uma vez, e só se todos os nomes dele estão nela e saem.
+    Com um nome fora, ou preservado pelo `protegido`, ele continua ocupando o disco (#4004)."""
+    inodes: dict[tuple[int, int], list[int]] = {}
     for f in percorrer(raiz):
         try:
             st = os.lstat(f)
         except OSError:
             continue
-        if (so_antigos_ate is None or st.st_mtime < so_antigos_ate) and st.st_nlink <= 1:
-            total += st.st_size  # inode com outro nome continua ocupando o disco
-    return total
+        if casa and protegido(f, casa, cache):
+            continue
+        if so_antigos_ate is None or st.st_mtime < so_antigos_ate:
+            inodes.setdefault((st.st_dev, st.st_ino), [0, st.st_nlink, st.st_size])[0] += 1
+    return sum(tam for vistos, nomes, tam in inodes.values() if vistos >= nomes)
 
 
 def em_uso(caminho: Path, cwds) -> bool:
@@ -213,31 +218,36 @@ def alvos_worktrees(ctx: Contexto, puladas: list[str]) -> list[Alvo]:
                 puladas.append(f"{wt.name}: {alvo.name} {MOTIVO_LINK}")
                 continue
             alvos.append(Alvo(str(alvo), f"worktree {wt.name} liberável ({alvo.name} se regenera)",
-                              tamanho(alvo)))
+                              tamanho(alvo, casa=ctx.casa)))
     return alvos
 
 
-def alvos_tmp(ctx: Contexto) -> list[Alvo]:
+def alvos_tmp(ctx: Contexto, puladas: list[str] | None = None) -> list[Alvo]:
     vivos = ctx.cwds()
     alvos: list[Alvo] = []
     if vivos is None:
         return alvos
 
+    def por_link(pasta: Path) -> bool:
+        if pasta.is_symlink() or not sem_link_no_caminho(pasta):
+            if puladas is not None:
+                puladas.append(f"{pasta}: {MOTIVO_LINK}")
+            return True
+        return False
+
     def descer(pasta: Path, nivel: int):
         for filho in sorted(pasta.iterdir()):
-            if not filho.is_dir() or filho.is_symlink():
-                continue
-            if not sem_link_no_caminho(filho):
+            if not filho.is_dir() or por_link(filho):
                 continue
             velho = ctx.agora - ultima_modificacao(filho) > IDADE_TMP
             if velho and not em_uso(filho, vivos):
                 alvos.append(Alvo(str(filho), "saída antiga em /private/tmp (mais de 7 dias)",
-                                  tamanho(filho)))
+                                  tamanho(filho, casa=ctx.casa)))
             elif nivel < 5:
                 descer(filho, nivel + 1)
 
     for raiz in sorted(ctx.tmp.glob("claude-*")):
-        if raiz.is_dir() and not raiz.is_symlink():
+        if not por_link(raiz) and raiz.is_dir():  # link quebrado na raiz também tem motivo
             descer(raiz, 1)
     return alvos
 
@@ -259,7 +269,7 @@ def alvos_caches(ctx: Contexto, puladas: list[str] | None = None) -> list[Alvo]:
                 if puladas is not None:
                     puladas.append(f"{rel}: {MOTIVO_LINK}")
                 continue
-            n = tamanho(raiz, corte)
+            n = tamanho(raiz, corte, ctx.casa, cache=True)
             if n:
                 alvos.append(Alvo(str(raiz), "cache do usuário (arquivos com mais de 24 h)", n, "antigos"))
     return alvos
@@ -318,7 +328,7 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
 def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     pasta = ctx.casa / ".shopman-limpeza"
     puladas: list[str] = []
-    alvos = (alvos_worktrees(ctx, puladas) + alvos_tmp(ctx) + alvos_caches(ctx, puladas)
+    alvos = (alvos_worktrees(ctx, puladas) + alvos_tmp(ctx, puladas) + alvos_caches(ctx, puladas)
              + alvos_git(ctx))
     for p in puladas:
         saida(f"fica   {p}")
