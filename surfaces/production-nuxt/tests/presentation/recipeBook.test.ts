@@ -420,11 +420,12 @@ describe("steps and unmatched", () => {
         items: [
           { name: "farine T65", quantity: "1000", unit: "g" },
           { name: "eau", quantity: 700 },
+          { name: "sel", quantity: 20, unit: "g" },
           { garbage: true },
         ],
         text: "ignored when items exist",
       }),
-    ).toEqual(["Rendimento 2\u00a0kg", "farine T65: 1000\u00a0g", "eau: 700"]);
+    ).toEqual(["Rendimento 2\u00a0kg", "farine T65: 1000\u00a0g", "eau: 700", "sel: 20\u00a0g"]);
     expect(originLines({ text: "1 kg farine\n700 g eau\n" })).toEqual(["1 kg farine", "700 g eau"]);
   });
 
