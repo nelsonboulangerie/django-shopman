@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-288",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote payment_poll_seconds sem leitor: issue #4390 (o Admin promete o intervalo da tela de pagamento e nenhuma tela o lê)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
