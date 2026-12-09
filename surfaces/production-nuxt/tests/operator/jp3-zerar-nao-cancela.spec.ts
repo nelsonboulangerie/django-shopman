@@ -16,10 +16,10 @@ import { capture, cast, device, settled } from "./support/stack";
 // motivo escrito.
 //
 // O lote com encomenda é o Croissant Manteiga de hoje, que o seed planeja com pedidos
-// vinculados; o sem encomenda é a Focaccia do dia, no Planejamento de amanhã. A jornada
+// que reservam dele (#3665); o sem encomenda é a Focaccia do dia, no Planejamento de amanhã. A jornada
 // cancela os dois, então roda uma vez por seed.
 //
-// Ficou para depois (#3364): a encomenda nascendo pela loja e o aceite pela Caixa
+// Ficou para depois (#3441): a encomenda nascendo pela loja e o aceite pela Caixa
 // (a J3 do Gestor), que exigem a loja e o Gestor compilados na mesma pilha.
 const WITH_ORDERS = process.env.JP3_LOT_WITH_ORDERS || "Croissant Manteiga";
 const FREE = process.env.JP3_LOT_FREE || "Focaccia do dia";
