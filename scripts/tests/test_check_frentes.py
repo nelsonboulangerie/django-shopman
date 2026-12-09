@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -254,3 +255,27 @@ def test_contrato_dentro_de_bloco_de_codigo_ou_comentario_nao_conta(tmp_path: Pa
     ficha = root / guard.FRENTES_DIR / "DEV-2026-170.md"
     ficha.write_text(ficha.read_text(encoding="utf-8").split("## Contrato")[0] + imitacao, encoding="utf-8")
     assert any(e.startswith("Ficha: docs/frentes/DEV-2026-170.md:") for e in guard.checar(root))
+
+
+def _ficha_real(tmp_path: Path, teste: str) -> list[tuple[str, int]]:
+    """DEV-2026-289: o par (arquivo, linha) de cada ocorrência de ficha real que `fichas_reais` acha na raiz."""
+    (tmp_path / "docs/frentes").mkdir(parents=True)
+    (tmp_path / "docs/frentes/DEV-2099-901.md").write_text("---\n{}\n---\n", encoding="utf-8")
+    (tmp_path / "scripts/tests").mkdir(parents=True)
+    (tmp_path / "scripts/tests/test_x.py").write_text(teste, encoding="utf-8")
+    achados = [re.match(r"Ficha real: (\S+?):(\d+): ", linha) for linha in guard.fichas_reais(tmp_path)]
+    return [(m.group(1), int(m.group(2))) for m in achados if m]
+
+
+def test_ficha_real_atributo_de_classe_conta(tmp_path: Path):
+    """DEV-2026-289: o atributo de classe que nomeia a ficha nunca é isento, mesmo com método que força."""
+    teste = ('class TestC:\n    FICHA = "docs/frentes/DEV-2099-901.md"\n\n'
+             '    def test_forca(self):\n        return {"estado": "ABERTA"}\n')
+    assert _ficha_real(tmp_path, teste) == [("scripts/tests/test_x.py", 2)]
+
+
+def test_ficha_real_self_nao_isenta(tmp_path: Path):
+    """DEV-2026-289: a chamada `self._aberta(...)` não é chamada pelo nome simples; o método sem dicionário reprova."""
+    teste = ('class TestC:\n    def _aberta(self, t):\n        return {"estado": "ABERTA"}\n\n'
+             '    def test_le(self):\n        texto = open("docs/frentes/DEV-2099-901.md").read()\n        return self._aberta(texto)\n')
+    assert _ficha_real(tmp_path, teste) == [("scripts/tests/test_x.py", 6)]
