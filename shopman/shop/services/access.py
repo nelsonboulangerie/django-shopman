@@ -483,6 +483,7 @@ def confirm_site_release(release_ref: str) -> dict | None:
     record = _confirm(str(offer["revoke_ref"]))
     if record is None:
         return None
+    announce_site_release(str(offer["revoke_ref"]))
     return {
         "origin_label": str(record.get("origin_label") or ""),
     }
@@ -498,6 +499,41 @@ def confirm_on_arrival(revoke_ref: str) -> bool:
     A defesa contra a "mensagem encomendada" continua: o "Encerrar acesso" vai na resposta.
     """
     return _confirm(revoke_ref) is not None
+
+
+#: O aviso da espera da entrada (#3810): corpo vazio, só o gatilho. A verdade é o
+#: ``claim`` (o fetch canônico); o canal é ``login-<impressão digital da sessão>``.
+LOGIN_WAIT_EVENT = "login-wait"
+
+
+def login_wait_channel(origin: str) -> str:
+    return f"login-{origin}"
+
+
+def announce_site_release(revoke_ref: str) -> None:
+    """Avisa a aba de origem, por SSE, que a liberação dela mudou (chegou ou foi liberada).
+
+    A aba visível pergunta o ``claim`` na hora, em vez de esperar o próximo poll (que segue
+    como queda). Sai depois do commit: o ``claim`` troca o token, que tem de estar gravado.
+    Falhar aqui nunca derruba a entrada: o poll e a volta à aba seguem achando a liberação.
+    """
+    from django.db import transaction
+    from shopman.doorman.services.link_state import get_revocation
+
+    record = get_revocation(revoke_ref) if revoke_ref else None
+    origin = str((record or {}).get("origin") or "")
+    if not origin:
+        return
+
+    def _send() -> None:
+        try:
+            from django_eventstream import send_event
+
+            send_event(login_wait_channel(origin), LOGIN_WAIT_EVENT, {})
+        except Exception:
+            logger.warning("access_link.login_wait_push_failed", exc_info=True)
+
+    transaction.on_commit(_send)
 
 
 def pop_site_release(request) -> dict | None:

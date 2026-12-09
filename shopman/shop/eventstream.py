@@ -166,6 +166,7 @@ class ShopmanChannelManager(DefaultChannelManager):
             channel.startswith("stock-")
             or channel.startswith("shelf-")
             or channel.startswith("fomo-")
+            or channel.startswith("login-")
             or channel == "pickup-board"
         ):
             # Efêmeros: sem histórico/resume — a verdade é refeita no fetch canônico.
@@ -180,7 +181,20 @@ class ShopmanChannelManager(DefaultChannelManager):
             return self._can_read_user_channel(user, channel.removeprefix("user-"))
         if channel.startswith("backstage-"):
             return self._can_read_backstage_channel(user, channel.removeprefix("backstage-"))
+        if channel.startswith("login-"):
+            return self._can_read_login_channel(user, channel.removeprefix("login-"))
         return super().can_read_channel(user, channel)
+
+    @staticmethod
+    def _can_read_login_channel(user, origin: str) -> bool:
+        """A espera da entrada pelo WhatsApp (#3810): só o navegador que apertou o botão.
+
+        O canal leva a impressão digital da sessão de origem
+        (``doorman.services.link_state.origin_fingerprint``), a mesma chave sob a qual a
+        liberação espera. Quem marca o leitor é a view da espera, que calcula a impressão
+        da sessão DESTE request (``_shopman_login_origin``); sem a marca, ninguém lê.
+        """
+        return bool(origin) and getattr(user, "_shopman_login_origin", "") == origin
 
     @staticmethod
     def _can_read_backstage_channel(user, suffix: str) -> bool:
