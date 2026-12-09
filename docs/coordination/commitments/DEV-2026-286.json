@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-286",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Codex sem cair o login: o login do Codex do dono caiu duas vezes em 09/12 (refresh token was already used / 401 token_expired); toda chamada ao Codex da esteira numa trava única da máquina, e a queda de login vira aviso claro (#4638)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
