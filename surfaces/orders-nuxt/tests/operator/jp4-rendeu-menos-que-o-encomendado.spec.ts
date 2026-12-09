@@ -9,10 +9,7 @@ import {
   managerSignsIn,
 } from "./support/operator";
 import { capture, cast, newCustomerPhone, roleContext, settled, stack } from "./support/stack";
-// O PIN entra no quarto número, no Gestor e na Produção: o gesto do kit ainda espera o
-// "4 de no mínimo" e o Confirmar, que não chegam a aparecer. O gesto da Produção
-// (WP-F00) confirma só se a tela pedir.
-import { operatorUnlocksWithPin } from "../../../production-nuxt/tests/operator/support/operator";
+import { operatorUnlocksWithPin } from "../../../operator-kit/tests/support/operatorGestures";
 
 // J-P4 (docs/plans/EXCELENCIA-PRODUCAO-PLANO.md, seção 8; WP-F06): rendeu menos que o
 // encomendado. A cliente encomenda 2 Ciabattas para amanhã pela loja e paga; o Caixa
