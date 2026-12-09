@@ -11,6 +11,7 @@ uma linha na história (K4), nos dois sentidos.
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 from pathlib import Path
 
@@ -50,10 +51,21 @@ def test_a_key_no_code_reads_is_refused(key, value):
         SubstituteRule.validate_params({"must_match": ["sabor"], key: value})
 
 
+def _refuses(params) -> tuple[bool, str]:
+    """Diz se `validate_params` recusou com `SuggestionRuleError`, e o que aconteceu."""
+    try:
+        SubstituteRule.validate_params(params)
+    except SuggestionRuleError:
+        return True, "SuggestionRuleError"
+    except Exception as exc:  # outra exceção não é recusa do esquema
+        return False, type(exc).__name__
+    return False, "nenhuma exceção"
+
+
 @pytest.mark.parametrize("value", ["", 0, False, None, "sabor", [{}]])
 def test_the_boundary_is_a_list(value):
-    with pytest.raises(SuggestionRuleError):
-        SubstituteRule.validate_params({"must_match": value})
+    refused, outcome = _refuses({"must_match": value})
+    assert refused, f"a regra devia recusar com SuggestionRuleError, e deu: {outcome}"
 
 
 def test_the_boundary_alone_is_the_schema():
@@ -75,6 +87,7 @@ def test_the_live_rule_and_the_descriptor_carry_only_the_boundary():
 
 
 def test_the_migration_strips_the_keys_even_from_an_edited_rule():
+    assert importlib.util.find_spec(MIGRATION) is not None, "a migração 0152 não existe"
     migration = importlib.import_module(MIGRATION)
     rule = RuleConfig.objects.get(ref=REF)
     edited = {"must_match": ["sabor"], "price_band": 0.5, "prefer": ["keywords"]}
@@ -105,6 +118,7 @@ def test_the_migration_strips_the_keys_even_from_an_edited_rule():
 
 
 def test_the_migration_goes_back():
+    assert importlib.util.find_spec(MIGRATION) is not None, "a migração 0152 não existe"
     migration = importlib.import_module(MIGRATION)
     rule = RuleConfig.objects.get(ref=REF)
     start = {"must_match": ["sabor"], "price_band": 0.5}
