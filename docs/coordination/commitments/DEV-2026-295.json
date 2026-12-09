@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-295",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Limpeza: hardlink no cache e link em /private/tmp (#4004)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
