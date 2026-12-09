@@ -182,6 +182,9 @@ class TestAvailability:
 
     def test_low_stock_under_threshold(self, listing, product):
         _publish_on_listing(listing, product)
+        # O limiar é a % do SKU sobre o dia dele (#3376): 100% de 4 = 4.
+        product.metadata = {**(product.metadata or {}), "running_low_percent": 100}
+        product.save(update_fields=["metadata"])
         _seed_stock(product.sku, DEFAULT_LOW_STOCK_THRESHOLD - Decimal("1"))
         proj = build_product_detail(sku=product.sku, channel_ref="web")
         assert proj is not None

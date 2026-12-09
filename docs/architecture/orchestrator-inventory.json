@@ -8155,6 +8155,7 @@
             "published_products",
             "published_products_by_collection",
             "related_products",
+            "running_low_thresholds",
             "session_line_promise",
             "storefront_availability",
             "visible_in_channel",
@@ -11070,10 +11071,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "_availability",
-            "_channel_config",
             "_collections_for_sku",
             "_promotions_for_sku",
-            "_stock_config",
             "logger"
           ]
         }

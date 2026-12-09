@@ -117,7 +117,8 @@ def test_bundle_capped_by_scarcest_component(listing):
     _seed_stock("CAFE-COMBO", Decimal("3"))  # só 3 combos possíveis
     item = _combo_projection()
     assert item is not None
-    # 3 combos <= low-stock threshold (default 5) → LOW_STOCK, ainda vendável.
-    assert item.availability == Availability.LOW_STOCK
+    # O pacote não tem estoque próprio no dia, então não mostra "Últimas" (#3376):
+    # o teto vem do componente mais escasso, e segue vendável.
+    assert item.availability == Availability.AVAILABLE
     assert item.can_add_to_cart is True
     assert item.available_qty == 3

@@ -1132,8 +1132,7 @@
       ],
       "domains": [
         "craftsman",
-        "offerman",
-        "orderman"
+        "offerman"
       ],
       "ports": [],
       "events": [
@@ -20870,7 +20869,7 @@
     },
     {
       "id": "shop.services-running-low",
-      "question": "O item está acabando, pela % do SKU sobre o que o dia teve (a régua única do PDV, da Cozinha e do Catálogo)?",
+      "question": "O item está acabando, pela % do SKU sobre o que o dia teve (a régua única do PDV, da Cozinha, do Catálogo, da loja e do Marketing)?",
       "owner": "pos.running-low",
       "responsibility": "composição",
       "public_entrypoint": "shopman.shop.services.running_low:running_low_skus",
@@ -20890,6 +20889,7 @@
             "percents_for",
             "left_today",
             "running_low_skus",
+            "day_thresholds",
             "BLOCK",
             "METADATA_KEY",
             "DEFAULT_PERCENT",

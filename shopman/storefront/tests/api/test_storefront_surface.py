@@ -284,7 +284,9 @@ def test_api_storefront_recommendations_has_a_query_budget(client, django_assert
     # terminadas). O dia da fornada e o estoque de hoje vêm do memo do request.
     # + a fornada mais recente de cada SKU, para o selo "Fornada pronta há 12 min"
     # (#2807), uma por lote (``catalog_context.last_finished_by_sku``).
-    with django_assert_num_queries(30):
+    # 33 = 30 + a régua de "Últimas" do SKU (#3376), uma vez por lote: o saldo do
+    # dia, a % de cada SKU e o que saiu hoje (``running_low.day_thresholds``).
+    with django_assert_num_queries(33):
         response = client.get("/api/v1/storefront/products/PAO-FRANCES/recommendations/")
 
     assert response.status_code == 200
@@ -299,7 +301,7 @@ def test_api_public_recommendations_twin_costs_no_extra_query(client, django_ass
     _seed_surface()
     _seed_cross_sell()
 
-    with django_assert_num_queries(30):
+    with django_assert_num_queries(33):
         response = client.get("/api/v1/storefront/public/products/PAO-FRANCES/recommendations/")
 
     assert response.status_code == 200
