@@ -1951,9 +1951,10 @@ def _ride_summary(order: Order, block: dict) -> tuple[str, str]:
 
     Na corrida com várias paradas (``ride_orders``) a cotação da ROTA mora só no
     pedido que abriu a corrida, e o valor final é o da corrida inteira: toda
-    parada mostra o mesmo resumo, lido da primeira que o tem, e diz que é da
-    corrida inteira. A cotação sozinha de antes de juntar não vale (a mesma
-    régua das Entregas, ``deliveries._ride_cost``).
+    parada mostra o mesmo resumo, lido da primeira parada (na ordem de
+    ``ride_orders``, a mesma das Entregas) que o tem, e diz que é da corrida
+    inteira. A cotação sozinha de antes de juntar não vale (a régua das
+    Entregas, ``deliveries._ride_cost``).
     """
     from shopman.shop.services import courier
 
@@ -1964,7 +1965,8 @@ def _ride_summary(order: Order, block: dict) -> tuple[str, str]:
         return courier_estimate_display(estimate), _money(int(final)) if final is not None else ""
     ride = block.get("ride_ref")
     by_ref = {other.ref: courier.get_block(other) for other in Order.objects.filter(ref__in=stops).exclude(pk=order.pk)}
-    blocks = [block, *(by_ref[ref] for ref in stops if ref in by_ref and by_ref[ref].get("ride_ref") == ride)]
+    by_ref[order.ref] = block
+    blocks = [by_ref[ref] for ref in stops if ref in by_ref and by_ref[ref].get("ride_ref") == ride]
     route = next((b["estimate"] for b in blocks if isinstance(b.get("estimate"), dict)
                   and sorted(b["estimate"].get("stops") or []) == sorted(stops)), {})
     final = next((b["final_value_q"] for b in blocks if b.get("final_value_q") is not None), None)

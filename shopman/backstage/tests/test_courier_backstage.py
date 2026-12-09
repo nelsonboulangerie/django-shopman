@@ -657,3 +657,46 @@ def test_toda_parada_mostra_o_mesmo_resumo_da_corrida_inteira(client, operator, 
     # Sem a cotação da rota em nenhuma parada, a cotação sozinha do T95 não vale.
     _set_block(d71, estimate={"value_q": 1250, "minutes": 18, "km": 4.2})
     assert _detail(client, t95.ref)["courier"]["estimate_display"] == ""
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_duas_cotacoes_da_rota_toda_parada_mostra_a_da_primeira(client, operator, shop):
+    d71, t95 = _ride_of_two(client, operator)
+    stops = courier.get_block(d71)["ride_orders"]
+    # O T95 guarda a cotação da rota de uma corrida anterior, com as mesmas paradas.
+    _set_block(t95, estimate={"value_q": 970, "minutes": 9, "km": 2.6, "stops": list(reversed(stops))})
+    first = Order.objects.get(ref=stops[0])
+    expected = courier.get_block(first)["estimate"]
+    shown = {_detail(client, order.ref)["courier"]["estimate_display"] for order in (d71, t95)}
+    from shopman.backstage.projections.order_queue import courier_estimate_display
+
+    assert shown == {courier_estimate_display(expected) + " · corrida inteira"}
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_o_pronto_da_casa_fica_e_a_saida_nao_ganha_o_detalhe_da_coleta(client, operator, shop):
+    order = _dispatched("PDV-261208-R01")
+    order.emit_event(event_type="status_changed", actor=f"gestor:{operator.username}",
+                     payload={"old_status": "preparing", "new_status": "ready"})
+    courier.apply_status(order, "E", source="webhook")
+    client.force_login(operator)
+    lines = [(label, actor, detail) for kind, label, actor, detail in _lines(client, order.ref)
+             if kind == "status_changed"]
+    assert lines == [("Pronto", operator.username, ""), ("Saiu para entrega", "TaOn", "")]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_letra_sem_o_status_do_pedido_segue_na_linha_da_taon(client, operator, shop):
+    order = _delivery_order(ref="PDV-261208-L01")
+    for letter in ("E", "F"):
+        order.emit_event(event_type="courier_status", actor="webhook", payload={"status": letter, "ride_ref": "1"})
+    client.force_login(operator)
+    assert [label for _, label, *_ in _lines(client, order.ref)] == ["TaOn: Saiu para entrega", "TaOn: Entregue"]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_corrida_de_uma_parada_mostra_o_valor_sem_sufixo(client, operator, shop):
+    order = _dispatched("PDV-261208-S01")
+    _set_block(order, final_value_q=1234)
+    client.force_login(operator)
+    assert _detail(client, order.ref)["courier"]["final_value_display"] == "R$ 12,34"
