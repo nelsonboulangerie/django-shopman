@@ -562,3 +562,98 @@ def test_a_ride_nobody_joined_keeps_its_sentence(client, operator, shop):
     assert _detail(client, order.ref)["courier"]["status_label"] == "Junto com outra corrida"
     _set_block(order, status="E")
     assert _detail(client, order.ref)["courier"]["status_label"] == "Saiu para entrega"
+
+
+# ── Linha do tempo da corrida: uma linha por fato (#4561) ───────────
+
+
+def _ride_of_two(client, operator):
+    """D71 e T95 em preparo, numa corrida só, do jeito do teste real de 08/12.
+
+    A cotação da rota fica só no D71 (o que abriu a corrida); o T95 tinha a
+    cotação sozinha dele. A letra G chega pela leitura, A, E e F pelo aviso, e a
+    coleta sobe os dois pedidos de Em preparo até a saída. O valor final chega
+    só no aviso do D71.
+    """
+    from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
+
+    paid = {"method": "pix", "status": "captured"}
+    d71 = _delivery_order(ref="PDV-261208-D71", status=Order.Status.PREPARING, payment=paid)
+    t95 = _delivery_order(ref="PDV-261208-T95", status=Order.Status.PREPARING, payment=paid)
+    courier.store_estimate(t95, {"value_q": 700, "minutes": 3, "km": 1.2, "with_return": False},
+                           expected_revision=courier.dispatch_revision(t95))
+    courier.request_group_dispatch([d71, t95], actor=f"gestor:{operator.username}")
+    CourierDispatchHandler().handle(message=Directive.objects.get(topic=COURIER_DISPATCH), ctx={})
+    for letter, source in (("G", "poll"), ("A", "webhook"), ("E", "webhook"), ("F", "webhook")):
+        for order in (d71, t95):
+            order.refresh_from_db()
+            details = {"final_value_q": 970} if letter == "F" and order is d71 else None
+            courier.apply_status(order, letter, source=source, details=details)
+    client.force_login(operator)
+    return d71, t95
+
+
+def _lines(client, ref):
+    return [(e["event_type"], e["label"], e["actor"], e["detail"]) for e in _detail(client, ref)["timeline"]]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_corrida_da_taon_conta_cada_fato_uma_vez_na_ordem(client, operator, shop):
+    d71, t95 = _ride_of_two(client, operator)
+    for order in (d71, t95):
+        assert _lines(client, order.ref) == [
+            ("courier_ride_opened", "Corrida aberta na TaOn", operator.username, ""),
+            ("courier_status", "TaOn: Procurando entregador", "", ""),
+            ("courier_status", "TaOn: Entregador a caminho da loja", "", ""),
+            ("status_changed", "Saiu para entrega", "TaOn", "Coletado antes de ser marcado pronto"),
+            ("status_changed", "Entregue", "TaOn", ""),
+        ]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_chamada_que_abriu_a_corrida_e_uma_linha_so(client, operator, shop):
+    d71, _t95 = _ride_of_two(client, operator)
+    kinds = [kind for kind, *_ in _lines(client, d71.ref)]
+    assert kinds.count("courier_ride_opened") == 1
+    assert "courier_dispatch_requested" not in kinds
+    # A chamada que não abriu corrida segue como fato próprio.
+    waiting = _delivery_order(ref="PDV-261208-W01")
+    courier.request_dispatch(waiting, actor=f"gestor:{operator.username}")
+    assert [label for _, label, *_ in _lines(client, waiting.ref)] == ["Entregador da TaOn chamado"]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_letra_da_taon_e_o_status_que_ela_causa_sao_uma_linha(client, operator, shop):
+    d71, _t95 = _ride_of_two(client, operator)
+    labels = [label for _, label, *_ in _lines(client, d71.ref)]
+    assert "TaOn: Saiu para entrega" not in labels and "TaOn: Entregue" not in labels
+    assert labels.count("Saiu para entrega") == 1 and labels.count("Entregue") == 1
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_o_pronto_da_coleta_nao_vem_depois_da_saida(client, operator, shop):
+    d71, _t95 = _ride_of_two(client, operator)
+    labels = [label for _, label, *_ in _lines(client, d71.ref)]
+    assert "Pronto" not in labels
+    assert labels.index("Saiu para entrega") < labels.index("Entregue")
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_fonte_tecnica_da_letra_nao_vai_para_a_tela(client, operator, shop):
+    d71, _t95 = _ride_of_two(client, operator)
+    lone = _dispatched("PDV-261208-Z83")
+    courier.apply_status(lone, "G", source="poll")
+    for ref in (d71.ref, lone.ref):
+        text = " ".join(" ".join(line[1:]) for line in _lines(client, ref)).lower()
+        assert "webhook" not in text and "poll" not in text
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_toda_parada_mostra_o_mesmo_resumo_da_corrida_inteira(client, operator, shop):
+    d71, t95 = _ride_of_two(client, operator)
+    blocks = [_detail(client, order.ref)["courier"] for order in (d71, t95)]
+    assert blocks[0]["estimate_display"] == blocks[1]["estimate_display"] == "R$ 16,50 · 24 min · 5,7 km · corrida inteira"
+    assert blocks[0]["final_value_display"] == blocks[1]["final_value_display"] == "R$ 9,70 · corrida inteira"
+    # Sem a cotação da rota em nenhuma parada, a cotação sozinha do T95 não vale.
+    _set_block(d71, estimate={"value_q": 1250, "minutes": 18, "km": 4.2})
+    assert _detail(client, t95.ref)["courier"]["estimate_display"] == ""
