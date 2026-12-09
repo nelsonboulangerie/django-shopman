@@ -9,6 +9,7 @@ situação, e nada ali grava: quem escreve o documento é só
 from __future__ import annotations
 
 import pytest
+from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
@@ -25,6 +26,12 @@ from shopman.shop.tests.fiscal_document_support import access_key_for, authorize
 pytestmark = pytest.mark.django_db
 
 CHANGELIST = "admin:fiscalman_fiscaldocument_changelist"
+
+
+def _url(name: str, *args) -> str:
+    """A rota do Admin da nota; sem o ``FiscalDocument`` registrado, falha dizendo isso."""
+    assert admin.site.is_registered(FiscalDocument), "o FiscalDocument não tem tela no Admin"
+    return reverse(name, args=args)
 
 
 @pytest.fixture
@@ -52,20 +59,20 @@ def _refs(response) -> set[str]:
 
 
 def test_finds_the_note_by_the_order_reference(client, root, notes):
-    response = client.get(reverse(CHANGELIST), {"q": "PDV-NOTA-1"})
+    response = client.get(_url(CHANGELIST), {"q": "PDV-NOTA-1"})
 
     assert response.status_code == 200
     assert _refs(response) == {"PDV-NOTA-1"}
 
 
 def test_finds_the_note_by_the_access_key(client, root, notes):
-    response = client.get(reverse(CHANGELIST), {"q": access_key_for("PDV-NOTA-2")})
+    response = client.get(_url(CHANGELIST), {"q": access_key_for("PDV-NOTA-2")})
 
     assert _refs(response) == {"PDV-NOTA-2"}
 
 
 def test_filters_by_the_situation(client, root, notes):
-    response = client.get(reverse(CHANGELIST), {"status__exact": FiscalDocument.Status.CANCELLED})
+    response = client.get(_url(CHANGELIST), {"status__exact": FiscalDocument.Status.CANCELLED})
 
     assert _refs(response) == {"PDV-NOTA-2"}
 
@@ -74,13 +81,13 @@ def test_nothing_is_written_from_the_admin(client, root, notes):
     live, _undone = notes
     document = FiscalDocument.objects.get(reference=live.ref)
 
-    assert client.get(reverse("admin:fiscalman_fiscaldocument_add")).status_code == 403
+    assert client.get(_url("admin:fiscalman_fiscaldocument_add")).status_code == 403
     client.post(
-        reverse("admin:fiscalman_fiscaldocument_change", args=[document.pk]),
+        _url("admin:fiscalman_fiscaldocument_change", document.pk),
         {"reference": live.ref, "status": FiscalDocument.Status.CANCELLED, "access_key": ""},
     )
-    assert client.get(reverse("admin:fiscalman_fiscaldocument_delete", args=[document.pk])).status_code == 403
-    client.post(reverse("admin:fiscalman_fiscaldocument_delete", args=[document.pk]), {"post": "yes"})
+    assert client.get(_url("admin:fiscalman_fiscaldocument_delete", document.pk)).status_code == 403
+    client.post(_url("admin:fiscalman_fiscaldocument_delete", document.pk), {"post": "yes"})
 
     document.refresh_from_db()
     assert document.status == FiscalDocument.Status.AUTHORIZED
@@ -88,7 +95,7 @@ def test_nothing_is_written_from_the_admin(client, root, notes):
 
 
 def test_the_list_offers_no_action(client, root, notes):
-    response = client.get(reverse(CHANGELIST))
+    response = client.get(_url(CHANGELIST))
 
     assert response.context["action_form"] is None
 
@@ -98,10 +105,12 @@ def test_the_menu_offers_the_notes_in_their_own_group(root):
 
     request = RequestFactory().get("/admin/")
     request.user = root
-    fiscal = next(group for group in get_sidebar_navigation(request) if group["title"] == "Fiscal")
+    fiscal = next((group for group in get_sidebar_navigation(request) if group["title"] == "Fiscal"), None)
+    assert fiscal is not None, "o menu do Admin não tem o grupo Fiscal"
 
-    item = next(item for item in fiscal["items"] if item["title"] == "Notas fiscais")
-    assert item["link"] == reverse(CHANGELIST)
+    item = next((item for item in fiscal["items"] if item["title"] == "Notas fiscais"), None)
+    assert item is not None, "o grupo Fiscal não oferece as Notas fiscais"
+    assert item["link"] == _url(CHANGELIST)
 
 
 def test_the_manager_finds_the_note(client, notes):
@@ -110,12 +119,12 @@ def test_the_manager_finds_the_note(client, notes):
     user.groups.add(Group.objects.get(name="Gerente"))
     client.force_login(user)
 
-    response = client.get(reverse(CHANGELIST), {"q": "PDV-NOTA-1"})
+    response = client.get(_url(CHANGELIST), {"q": "PDV-NOTA-1"})
 
     assert response.status_code == 200
     assert _refs(response) == {"PDV-NOTA-1"}
 
     document = FiscalDocument.objects.get(reference="PDV-NOTA-1")
-    ficha = client.get(reverse("admin:fiscalman_fiscaldocument_change", args=[document.pk]))
+    ficha = client.get(_url("admin:fiscalman_fiscaldocument_change", document.pk))
 
     assert ficha.status_code == 200
