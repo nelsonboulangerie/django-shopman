@@ -1047,9 +1047,6 @@ class ProductionBoardProjection:
     # Onde pedir o insumo que falta ("Pedir no Compras"). Vazio quando quem lê
     # não opera Compras ou a superfície não tem URL: o atalho some.
     purchase_url: str = ""
-    # O dia planejado além da loja: ocasião (feriado, véspera, data comercial) e
-    # o clima conhecido (previsão para hoje/futuro, medição para o passado).
-    day_context: ProductionDayContextProjection | None = None
     # Lotes de um dia anterior ainda em produção (P1-09): a tela de hoje avisa,
     # porque à meia-noite o lote de ontem sai do quadro do dia. Ver
     # ``_previous_open``.
@@ -1059,19 +1056,6 @@ class ProductionBoardProjection:
     source_revision: str = ""
     fresh_until: str = ""
     contract_version: int = PRODUCTION_CONTRACT_VERSION
-
-
-@dataclass(frozen=True)
-class ProductionDayContextProjection:
-    """Ocasião e clima do dia planejado (``DayContext``). Sem dado, campo vazio."""
-
-    # "Sábado comum, sem feriado", "Sábado, véspera de Dia das Mães". Vazio quando
-    # nenhum calendário cobre a data (não sabemos, não afirmamos).
-    occasion: str
-    # "24 °C e sol" / "18 °C e chuva"; vazio sem a máxima do dia.
-    weather: str
-    # ``forecast`` (hoje ou futuro), ``measured`` (passado) ou "" sem clima.
-    weather_kind: Literal["forecast", "measured", ""]
 
 
 @dataclass(frozen=True)
@@ -1615,7 +1599,6 @@ def build_production_board(
 
     previous_open_count, previous_open_date = _previous_open(selected_date, access)
     return ProductionBoardProjection(
-        day_context=_production_day_context(selected_date),
         previous_open_count=previous_open_count,
         previous_open_date=previous_open_date,
         selected_date=selected_date.isoformat(),
@@ -3214,47 +3197,6 @@ def _position_names() -> dict[str, str]:
         names = dict(Position.objects.values_list("ref", "name"))
         cache.set("production:position_names", names, 30)
     return names
-
-
-def _production_day_context(selected_date: date) -> ProductionDayContextProjection | None:
-    """Ocasião e clima do dia planejado. ``None`` quando não sabemos nada dele."""
-    try:
-        from shopman.backstage.models import DayContext
-
-        context = DayContext.objects.filter(date=selected_date).first()
-    except Exception:
-        logger.debug("production.day_context_failed", exc_info=True)
-        return None
-    if context is None:
-        return None
-    weekday = _WEEKDAY_NAMES[selected_date.weekday()]
-    occasion = ""
-    if context.has_calendar:
-        if context.commercial_name:
-            occasion = f"{weekday}, {context.commercial_name}"
-        elif context.is_holiday:
-            occasion = f"{weekday} de feriado: {context.holiday_name}"
-        elif context.eve_of:
-            occasion = f"{weekday}, véspera de {context.eve_of}"
-        elif context.is_post_special:
-            occasion = f"{weekday}, volta de feriado"
-        else:
-            occasion = f"{weekday} comum, sem feriado"
-    weather = ""
-    weather_kind: Literal["forecast", "measured", ""] = ""
-    if context.temp_max_c is not None:
-        temp = f"{int(Decimal(context.temp_max_c).quantize(Decimal('1'), rounding=ROUND_HALF_UP))} °C"
-        sky = ""
-        if context.rain_mm is not None:
-            sky = " e chuva" if Decimal(context.rain_mm) >= Decimal("1") else " e sol"
-        weather = f"{temp}{sky}"
-        weather_kind = "forecast" if selected_date >= timezone.localdate() else "measured"
-    if not occasion and not weather:
-        return None
-    return ProductionDayContextProjection(occasion=occasion, weather=weather, weather_kind=weather_kind)
-
-
-_WEEKDAY_NAMES = ("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
 
 
 def _build_production_kds_card(

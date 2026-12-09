@@ -394,7 +394,6 @@ const BOARD_POPULATED = {
     matrix_groups: [],
     actions: [],
     purchase_url: "",
-    day_context: null,
     counts: {
       total: POPULATED_ORDERS.length,
       planned: 4,

@@ -1,15 +1,15 @@
 """Conformidade V6 da Produção com a v4 (auditoria pdv-prod-compras, ids R*).
 
 O dado que as telas da v4 pedem e que o quadro não trazia: a hora do compromisso
-no chip das encomendas (R05), a hora do plano (R06), a unidade da linha (R07), a
-ocasião e o clima do dia planejado (R04), o desfecho de cada dia da amostra no
+no chip das encomendas (R05), a hora do plano (R06), a unidade da linha (R07), o
+desfecho de cada dia da amostra no
 "Por quê" (R09), o nome do forno do lote (R18) e o QR do lote na etiqueta de
 preparo (R19).
 """
 
 from __future__ import annotations
 
-from datetime import date, time, timedelta
+from datetime import date, time
 from decimal import Decimal
 
 import pytest
@@ -19,11 +19,9 @@ from shopman.craftsman.services.queries import Suggestion
 from shopman.stockman.models import Position
 from shopman.stockman.models.enums import PositionKind
 
-from shopman.backstage.models import DayContext
 from shopman.backstage.projections.production import (
     _build_suggestion,
     _order_due_time,
-    _production_day_context,
     build_production_board,
 )
 from shopman.backstage.services.receipt_escpos import lot_label_payload, production_label_run
@@ -34,40 +32,6 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def recipe(db):
     return Recipe.objects.create(ref="croissant", name="Croissant", output_sku="CRO", batch_size=1)
-
-
-class TestDayContext:
-    def test_previsao_para_o_dia_planejado(self):
-        day = timezone.localdate() + timedelta(days=1)
-        DayContext.objects.create(
-            date=day, has_calendar=True, temp_max_c=Decimal("23.6"), rain_mm=Decimal("0")
-        )
-        context = _production_day_context(day)
-        assert context is not None
-        assert context.occasion.endswith("comum, sem feriado")
-        assert (context.weather, context.weather_kind) == ("24 °C e sol", "forecast")
-
-    def test_vespera_e_chuva_medida_no_passado(self):
-        day = timezone.localdate() - timedelta(days=3)
-        DayContext.objects.create(
-            date=day, has_calendar=True, eve_of="Dia das Mães", temp_max_c=Decimal("18.2"), rain_mm=Decimal("6")
-        )
-        context = _production_day_context(day)
-        assert "véspera de Dia das Mães" in context.occasion
-        assert (context.weather, context.weather_kind) == ("18 °C e chuva", "measured")
-
-    def test_sem_dado_nenhuma_afirmacao(self):
-        assert _production_day_context(timezone.localdate() + timedelta(days=9)) is None
-        day = timezone.localdate() + timedelta(days=10)
-        DayContext.objects.create(date=day)  # sem calendário e sem clima
-        assert _production_day_context(day) is None
-
-    def test_o_quadro_leva_o_contexto(self, recipe):
-        day = timezone.localdate() + timedelta(days=1)
-        DayContext.objects.create(date=day, has_calendar=True, temp_max_c=Decimal("24"))
-        board = build_production_board(selected_date=day)
-        assert board.day_context is not None
-        assert board.day_context.weather == "24 °C"
 
 
 class TestRecentDays:
