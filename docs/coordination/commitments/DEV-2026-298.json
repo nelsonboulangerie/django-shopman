@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-298",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fechar o caixa vê a venda guardada de outro dispositivo (lote da triagem de 07/12): issue #3758, o fechamento do caixa do PDV (usePosCashSession.ts, cashCloseBlockedByQueue) só vê a fila sem conexão do navegador de quem fecha, e o servidor que fecha a gaveta não sabe da venda guardada em outro dispositivo",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
