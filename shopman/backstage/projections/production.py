@@ -28,7 +28,7 @@ from shopman.utils import units
 from shopman.utils.formatting import format_clock, format_local
 from shopman.utils.units import UnitError
 
-from shopman.backstage.presentation.quantity import join_qty
+from shopman.backstage.presentation.quantity import join_qty, keep_number_with_unit
 from shopman.backstage.presentation.status import order_status_label
 
 logger = logging.getLogger(__name__)
@@ -2063,7 +2063,7 @@ def _preparation_annotation(quantity: Decimal, unit: str, conversion: _CountingC
         whole_units = converted.to_integral_value(rounding=ROUND_CEILING)
         return f"(≈ {_measure(whole_units, 'un.')})"
     prefix = "≈ " if conversion.is_approximate else ""
-    return f"({prefix}{_measure(converted, conversion.label)})"
+    return f"({prefix}{_measure(converted, keep_number_with_unit(conversion.label))})"
 
 
 def _ingredient_availability(skus: set[str]) -> dict[str, Decimal]:

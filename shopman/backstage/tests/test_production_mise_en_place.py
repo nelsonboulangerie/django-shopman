@@ -325,7 +325,7 @@ class TestMiseEnPlaceAnnotation:
             material=ovos, label="potes de 100 g", to_base_factor=Decimal("0.1"),
         )
         craft.plan(madeleine, 24, date=date.today())
-        assert self._line().annotation == "(3\u00a0potes de 100 g)"
+        assert self._line().annotation == "(3\u00a0potes de 100\u00a0g)"
 
     def test_continuous_approximation_keeps_its_physical_unit(self, db):
         """Litro pode ser fracionado; não é arredondado como ovo ou limão."""

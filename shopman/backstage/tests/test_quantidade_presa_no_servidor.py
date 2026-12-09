@@ -11,7 +11,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
-from shopman.backstage.presentation.quantity import join_qty
+from shopman.backstage.presentation.quantity import join_qty, keep_number_with_unit
 from shopman.backstage.projections import production, recipe_book
 
 NBSP = "\u00a0"
@@ -27,6 +27,12 @@ def test_join_qty_prende_e_some_sem_unidade():
     assert join_qty("700", " ") == "700"
     assert join_qty("3", None) == "3"
     assert join_qty("", "kg") == f"{NBSP}kg"
+
+
+def test_rotulo_cadastrado_prende_cada_numero_a_palavra_seguinte():
+    assert keep_number_with_unit("potes de 100 g") == f"potes de 100{NBSP}g"
+    assert keep_number_with_unit("3 potes") == f"3{NBSP}potes"
+    assert keep_number_with_unit("litros") == "litros"
 
 
 def test_livro_de_receitas_prende_gramas_e_quantidade():
