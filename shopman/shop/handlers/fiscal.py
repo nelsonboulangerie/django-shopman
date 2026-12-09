@@ -143,11 +143,14 @@ class NFCeEmitHandler:
         document = fiscal_documents.document_for(order_ref)
         if document is not None and document.access_key:
             # A nota já existe (emitida por outro caminho, adotada num retry, ou
-            # por uma directive irmã). Sair daqui ANTES do e-mail fazia a
-            # promessa do balcão morrer junto com a guarda de idempotência: nota
-            # autorizada, cliente esperando o anexo, ninguém enviando. O envio
-            # tem a própria idempotência (``nfce_email_sent_at``).
-            self._send_receipt_email(order)
+            # por uma directive irmã). O processo anterior pode ter morrido
+            # depois de gravá-la e antes dos passos seguintes (#3463): sair só
+            # com o e-mail perdia o cancelamento do pedido desfeito, a DANFE da
+            # entrega e o aviso ao cliente. Cada passo tem a própria
+            # idempotência: o e-mail (``nfce_email_sent_at``), o cancelamento
+            # (um vivo por pedido, ``fiscal.cancel``), a DANFE (o carimbo de
+            # impressa) e o aviso (a reserva no pedido).
+            self._after_authorized(order)
             return
 
         # attempts > 1 (não > 0): o dispatcher incrementa attempts para 1 ANTES
