@@ -13,6 +13,17 @@ from pathlib import Path
 
 from shopman.backstage.projections import production, recipe_book
 
+try:
+    from shopman.backstage.presentation.quantity import join_qty, keep_number_with_unit
+except ImportError:  # antes do conserto: o servidor junta com espaço comum e não mexe no rótulo
+
+    def join_qty(amount: str, unit: str | None = "") -> str:
+        return f"{amount} {(unit or '').strip()}".rstrip()
+
+    def keep_number_with_unit(text: str) -> str:
+        return text
+
+
 NBSP = "\u00a0"
 PROJECTIONS = Path(recipe_book.__file__).parent
 # f-string que junta à mão um valor e a unidade com espaço comum: `f"{x} g"`, `{x} kg"`, `f"0 {unit}"`.
@@ -20,20 +31,18 @@ JUNTA_A_MAO = re.compile(r"\} (g|kg|mg|ml|l|un\.)[\"' ]|f\"\d+ \{")
 
 
 def test_join_qty_prende_e_some_sem_unidade():
-    from shopman.backstage.presentation.quantity import join_qty
-
     assert join_qty("2,5", "kg") == f"2,5{NBSP}kg"
     assert join_qty("2", " dz ") == f"2{NBSP}dz"
     assert join_qty("52") == "52"
     assert join_qty("700", " ") == "700"
     assert join_qty("3", None) == "3"
     assert join_qty("", "kg") == f"{NBSP}kg"
+    assert join_qty(" 2 ", "kg") == f" 2 {NBSP}kg"
 
 
 def test_rotulo_cadastrado_prende_cada_numero_a_palavra_seguinte():
-    from shopman.backstage.presentation.quantity import keep_number_with_unit
-
     assert keep_number_with_unit("potes de 100 g") == f"potes de 100{NBSP}g"
+    assert keep_number_with_unit("100\tg") == f"100{NBSP}g"
     assert keep_number_with_unit("3 potes") == f"3{NBSP}potes"
     assert keep_number_with_unit("litros") == "litros"
 
@@ -46,7 +55,7 @@ def test_livro_de_receitas_prende_gramas_e_quantidade():
     assert recipe_book._quantity_display(Decimal("700"), "") == "700"
 
 
-def test_producao_prende_medida_preparo_e_soma():
+def test_producao_prende_medida_preparo_soma_e_anotacao():
     assert production._measure(Decimal("2.5"), "kg") == f"2,5{NBSP}kg"
     assert production._measure(Decimal("4"), "un.") == f"4{NBSP}un."
     assert production._preparation_measure(Decimal("1.2"), "kg") == f"1200{NBSP}g"
@@ -57,6 +66,10 @@ def test_producao_prende_medida_preparo_e_soma():
     assert production._amounts_display([("g", Decimal("850"))]) == f"850{NBSP}g"
     assert production._amounts_display([("ml", Decimal("1500"))]) == f"1,5{NBSP}l"
     assert production._amounts_display([("caixa", Decimal("2"))]) == f"2{NBSP}caixa"
+    potes = production._CountingConversion(
+        label="potes de 100 g", factor=Decimal("100"), base_unit="g", is_approximate=False
+    )
+    assert production._preparation_annotation(Decimal("300"), "g", potes) == f"(3{NBSP}potes de 100{NBSP}g)"
 
 
 def test_nenhuma_projection_da_producao_junta_numero_e_unidade_a_mao():
