@@ -992,11 +992,14 @@ def _build_context(order, payload: dict, template: str) -> dict:
 
     # A NFC-e autorizada (aviso ``fiscal_note_ready``): o link da DANFE que o
     # provedor hospeda, ou a consulta da SEFAZ do QR. Não é link pessoal (não
-    # carrega ``?t=``), e sai vazio enquanto não há nota.
-    from shopman.shop.services import fiscal
+    # carrega ``?t=``), e sai vazio enquanto não há nota. A chave existe sempre;
+    # o documento só é lido no aviso que a usa.
+    context["danfe_url"] = ""
+    if _canonical_template(template) == FISCAL_NOTE_TEMPLATE:
+        from shopman.shop.services import fiscal
 
-    document = fiscal.note(order)
-    context["danfe_url"] = str((document.danfe_url or document.qrcode_url) if document is not None else "")
+        document = fiscal.note(order)
+        context["danfe_url"] = str((document.danfe_url or document.qrcode_url) if document is not None else "")
     focus_environment = str((getattr(settings, "SHOPMAN_FOCUS_NFE", {}) or {}).get("environment", "homologacao"))
     context["fiscal_test_note"] = (
         "" if "prod" in focus_environment.lower() else "\n(Nota de teste, sem valor fiscal.)"
