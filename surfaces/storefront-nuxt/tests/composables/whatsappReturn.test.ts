@@ -244,4 +244,43 @@ describe('useWhatsappReturn — recuperação da volta', () => {
     expect(FakeEventSource.instances[0]!.closed).toBe(true)
     await mounted.wrapper.unmount()
   })
+
+  it('o aviso que cai com uma conferência no meio confere de novo assim que ela termina', async () => {
+    let release!: (value: { status: string }) => void
+    claim = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      .mockImplementation(async () => ({ status: 'done', is_authenticated: true }))
+    const mounted = await mountReturn()
+    mounted.result.arm()
+    const stream = FakeEventSource.instances[0]!
+
+    stream.emit('login-wait')
+    await vi.waitFor(() => expect(claim).toHaveBeenCalledOnce(), { timeout: 1000 })
+    // O toque em "Liberar" chega com a conferência da mensagem ainda em voo.
+    stream.emit('login-wait')
+    release({ status: 'awaiting_release' })
+
+    await vi.waitFor(() => expect(mounted.onDone).toHaveBeenCalledOnce(), { timeout: 1000 })
+    expect(claim).toHaveBeenCalledTimes(2)
+    await mounted.wrapper.unmount()
+  })
+
+  it('a espera que expira fecha o stream', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const mounted = await mountReturn()
+      mounted.result.arm()
+      const stream = FakeEventSource.instances[0]!
+      expect(stream.closed).toBe(false)
+
+      vi.setSystemTime(Date.now() + 11 * 60_000)
+      await mounted.result.checkNow()
+
+      expect(mounted.result.state.value).toBe('expired')
+      expect(stream.closed).toBe(true)
+      await mounted.wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
