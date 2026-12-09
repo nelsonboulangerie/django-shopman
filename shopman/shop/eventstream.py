@@ -166,6 +166,7 @@ class ShopmanChannelManager(DefaultChannelManager):
             channel.startswith("stock-")
             or channel.startswith("shelf-")
             or channel.startswith("fomo-")
+            or channel.startswith("login-")
             or channel == "pickup-board"
         ):
             # Efêmeros: sem histórico/resume — a verdade é refeita no fetch canônico.
@@ -180,7 +181,21 @@ class ShopmanChannelManager(DefaultChannelManager):
             return self._can_read_user_channel(user, channel.removeprefix("user-"))
         if channel.startswith("backstage-"):
             return self._can_read_backstage_channel(user, channel.removeprefix("backstage-"))
+        if channel.startswith("login-"):
+            # A espera da entrada pelo WhatsApp (#3810) é anônima: o django_eventstream
+            # entrega ``user=None`` aqui, então a régua não pode ser o usuário. Ela é o
+            # nome: o canal ``login-<impressão digital da sessão>`` só nasce da view da
+            # espera, que o calcula da sessão DESTE request (``get_channels_for_request``
+            # tira o de entrada do que o cliente pede pela query).
+            return len(channel) > len("login-")
         return super().can_read_channel(user, channel)
+
+    def get_channels_for_request(self, request, view_kwargs):
+        channels = super().get_channels_for_request(request, view_kwargs)
+        if not any(key in view_kwargs for key in ("format-channels", "channels", "channel")):
+            # Canal pedido pelo cliente (``?channel=``): o de entrada nunca vem daqui.
+            channels = {channel for channel in channels if not str(channel).startswith("login-")}
+        return channels
 
     @staticmethod
     def _can_read_backstage_channel(user, suffix: str) -> bool:

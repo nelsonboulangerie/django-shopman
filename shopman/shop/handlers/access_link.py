@@ -43,13 +43,17 @@ def on_access_link_created(sender, token=None, customer=None, url="", **kwargs) 
     metadata = getattr(token, "metadata", None) or {}
     revoke_ref = str(metadata.get("revoke_ref") or "")
     phone = metadata.get("site_return") == "phone"
-    if metadata.get("released") and revoke_ref and phone:
-        # No CELULAR a mensagem que chegou é a prova: a aba de origem entra quando a pessoa
-        # volta a ela, sem toque (DEV-2026-112). Antes da entrega, e independente dela: a
-        # entrada não pode depender de a resposta sair.
+    if metadata.get("released") and revoke_ref:
         from shopman.shop.services import access as access_service
 
-        access_service.confirm_on_arrival(revoke_ref)
+        if phone:
+            # No CELULAR a mensagem que chegou é a prova: a aba de origem entra quando a
+            # pessoa volta a ela, sem toque (DEV-2026-112). Antes da entrega, e independente
+            # dela: a entrada não pode depender de a resposta sair.
+            access_service.confirm_on_arrival(revoke_ref)
+        # A aba de origem, se estiver na tela, pergunta na hora (#3810): no celular ela
+        # entra; no computador ela diz que a mensagem chegou e falta liberar.
+        access_service.announce_site_release(revoke_ref)
     if metadata.get("deliver") != "manychat":
         return
 

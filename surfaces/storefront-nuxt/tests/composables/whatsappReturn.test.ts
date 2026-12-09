@@ -12,6 +12,31 @@ registerEndpoint('/api/v1/auth/whatsapp/claim/', {
   handler: () => claim()
 })
 
+class FakeEventSource {
+  static instances: FakeEventSource[] = []
+  url: string
+  listeners: Record<string, Array<() => void>> = {}
+  onerror: (() => void) | null = null
+  onopen: (() => void) | null = null
+  readyState = 0
+  closed = false
+
+  constructor (url: string) {
+    this.url = url
+    FakeEventSource.instances.push(this)
+  }
+
+  addEventListener (name: string, handler: () => void) {
+    ;(this.listeners[name] ||= []).push(handler)
+  }
+
+  emit (name: string) {
+    ;(this.listeners[name] || []).forEach(h => h())
+  }
+
+  close () { this.closed = true; this.readyState = 2 }
+}
+
 async function mountReturn (onDone = vi.fn()) {
   let result!: ReturnType<typeof useWhatsappReturn>
   const Host = defineComponent({
@@ -30,6 +55,8 @@ describe('useWhatsappReturn — recuperação da volta', () => {
     claim = vi.fn(async () => ({ status: 'pending' }))
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    FakeEventSource.instances = []
+    vi.stubGlobal('EventSource', FakeEventSource as unknown as typeof EventSource)
   })
 
   it('persiste prazo e restaura a espera da mesma aba', async () => {
@@ -177,5 +204,83 @@ describe('useWhatsappReturn — recuperação da volta', () => {
     expect(mounted.result.state.value).toBe('idle')
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     await mounted.wrapper.unmount()
+  })
+
+  it('o aviso por SSE faz a tela na espera entrar na hora, sem esperar o poll (#3810)', async () => {
+    claim = vi.fn(async () => ({ status: 'done', is_authenticated: true }))
+    const mounted = await mountReturn()
+    expect(FakeEventSource.instances).toHaveLength(0)
+
+    mounted.result.arm()
+    expect(FakeEventSource.instances).toHaveLength(1)
+    const stream = FakeEventSource.instances[0]!
+    expect(stream.url).toMatch(/\/sse\/entrar$/)
+    expect(claim).not.toHaveBeenCalled()
+
+    stream.emit('login-wait')
+    // Menos de 1 s: o primeiro poll só sairia em 4 s, então quem entra aqui é o aviso.
+    await vi.waitFor(() => expect(mounted.onDone).toHaveBeenCalledOnce(), { timeout: 1000 })
+
+    expect(claim).toHaveBeenCalledOnce()
+    expect(mounted.result.state.value).toBe('idle')
+    expect(stream.closed).toBe(true)
+    await mounted.wrapper.unmount()
+  })
+
+  it('o aviso que chega com a aba escondida espera a volta, e a espera restaurada também ouve', async () => {
+    const now = Date.now()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, startedAt: now, expiresAt: now + 60_000 }))
+    const mounted = await mountReturn()
+    await flushPromises()
+    expect(claim).toHaveBeenCalledOnce()
+    expect(FakeEventSource.instances).toHaveLength(1)
+
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    FakeEventSource.instances[0]!.emit('login-wait')
+    await flushPromises()
+    expect(claim).toHaveBeenCalledOnce()
+
+    mounted.result.stop()
+    expect(FakeEventSource.instances[0]!.closed).toBe(true)
+    await mounted.wrapper.unmount()
+  })
+
+  it('o aviso que cai com uma conferência no meio confere de novo assim que ela termina', async () => {
+    let release!: (value: { status: string }) => void
+    claim = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      .mockImplementation(async () => ({ status: 'done', is_authenticated: true }))
+    const mounted = await mountReturn()
+    mounted.result.arm()
+    const stream = FakeEventSource.instances[0]!
+
+    stream.emit('login-wait')
+    await vi.waitFor(() => expect(claim).toHaveBeenCalledOnce(), { timeout: 1000 })
+    // O toque em "Liberar" chega com a conferência da mensagem ainda em voo.
+    stream.emit('login-wait')
+    release({ status: 'awaiting_release' })
+
+    await vi.waitFor(() => expect(mounted.onDone).toHaveBeenCalledOnce(), { timeout: 1000 })
+    expect(claim).toHaveBeenCalledTimes(2)
+    await mounted.wrapper.unmount()
+  })
+
+  it('a espera que expira fecha o stream', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const mounted = await mountReturn()
+      mounted.result.arm()
+      const stream = FakeEventSource.instances[0]!
+      expect(stream.closed).toBe(false)
+
+      vi.setSystemTime(Date.now() + 11 * 60_000)
+      await mounted.result.checkNow()
+
+      expect(mounted.result.state.value).toBe('expired')
+      expect(stream.closed).toBe(true)
+      await mounted.wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

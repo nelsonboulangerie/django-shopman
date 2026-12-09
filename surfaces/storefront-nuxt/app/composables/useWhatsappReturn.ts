@@ -1,4 +1,5 @@
 import type { AuthSessionResponse } from '~/types/shopman'
+import { usePushStream } from './usePushStream'
 
 export interface WhatsappClaimResponse extends Partial<AuthSessionResponse> {
   // `awaiting_release`: a mensagem chegou (login começado no computador) e falta o toque
@@ -76,10 +77,18 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
   // O toque pode cair com uma conferência automática no meio: a resposta dela vale
   // como resposta ao toque, em vez de o toque se perder.
   let tapPending = false
+  // Aviso por SSE que chegou com uma conferência no meio: ela não sabia do fato novo,
+  // então a conferência roda de novo assim que terminar (#3810).
+  let pushPending = false
   const waiting = computed(() => state.value === 'waiting' || state.value === 'slow' || state.value === 'offline-or-error')
   let active: StoredWait | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let failures = 0
+
+  // A casa avisa, no canal da sessão deste navegador, quando a liberação muda (a
+  // mensagem chegou, o botão "Liberar" foi tocado): a tela pergunta na hora, sem
+  // esperar o próximo poll, que segue como queda (ADR-016, #3810).
+  const push = usePushStream('/sse/entrar', ['login-wait'], () => { void check() }, { auto: false })
 
   function clearTimer () {
     if (timer) clearTimeout(timer)
@@ -88,6 +97,7 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
 
   function setExpired () {
     clearTimer()
+    push.close()
     state.value = 'expired'
     // Mantemos o registro expirado: se a aba for descartada/recarregada, a pessoa
     // vê a explicação e as saídas, em vez de voltar silenciosamente ao começo.
@@ -112,7 +122,10 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
       tapPending = true
       notArrived.value = false
     }
-    if (checking.value) return
+    if (checking.value) {
+      if (!manual) pushPending = true
+      return
+    }
     if (Date.now() >= active.expiresAt) {
       setExpired()
       return
@@ -153,6 +166,10 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
       checking.value = false
       schedule()
     }
+    if (pushPending && active) {
+      pushPending = false
+      void check()
+    }
   }
 
   function onReturn () {
@@ -171,6 +188,7 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
     window.addEventListener('focus', onReturn)
     window.addEventListener('pageshow', onReturn)
     window.addEventListener('online', onReturn)
+    push.connect()
     schedule()
   }
 
@@ -179,6 +197,7 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
     window.removeEventListener('focus', onReturn)
     window.removeEventListener('pageshow', onReturn)
     window.removeEventListener('online', onReturn)
+    push.close()
   }
 
   function stop () {
@@ -189,6 +208,7 @@ export function useWhatsappReturn (onDone: (response: WhatsappClaimResponse) => 
     notArrived.value = false
     awaitingRelease.value = false
     tapPending = false
+    pushPending = false
     state.value = 'idle'
     if (import.meta.client) {
       writeWait(null)

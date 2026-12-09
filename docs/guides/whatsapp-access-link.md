@@ -69,8 +69,10 @@ termina onde começou.**
    deixa esperando sob aquela impressão digital (`link_state.release_to_origin`).
    Só então cria o link da mensagem — a mensagem diz "você já entrou", e isso já é
    verdade quando ela sai.
-3. A aba pergunta `POST /api/v1/auth/whatsapp/claim/` quando volta a ficar visível
-   e, enquanto está na tela, com backoff de 4 s, 7 s e 15 s. Achou a liberação → troca
+3. A aba pergunta `POST /api/v1/auth/whatsapp/claim/` quando volta a ficar visível,
+   na hora em que recebe o aviso `login-wait` pelo SSE `/sse/entrar` (canal da impressão
+   digital da sessão, quando a mensagem chega ou o "Liberar" é tocado; #3810) e,
+   como queda, com backoff de 4 s, 7 s e 15 s. Achou a liberação → troca
    o token pelo MESMO
    caminho do link (`exchange_access_token`) e entra, lembrando o dispositivo.
 4. A mensagem (`access_link_site`) manda voltar ao site e oferece dois botões:
@@ -137,6 +139,7 @@ onde a pessoa tocou se confirma sozinha.
 | POST | `/api/auth/access/create/` | **API key S2S** | ManyChat: gera o access link. Aceita `access_code` (a mensagem inteira; o código é extraído). |
 | POST | `/api/v1/auth/access/` | pública | Exchange do token → sessão logada + adoção de sacola + redirect. |
 | POST | `/api/v1/auth/whatsapp/claim/` | pública (CSRF, 40/min) | A aba de origem entra (`status: done`), espera o toque em "Liberar o Chrome" com a mensagem já recebida (`awaiting_release`, só no computador), ou segue esperando a mensagem (`pending`). |
+| GET | `/api/v1/auth/whatsapp/events/` | sessão deste navegador (SSE) | O aviso `login-wait`, sem corpo, no canal `login-<impressão digital da sessão>`: a aba pergunta o `claim` na hora. Sem sessão, 404. |
 | POST | `/api/v1/auth/whatsapp/release/` | pública (CSRF, 10/min) | "Liberar o Chrome" na resposta (login começado no computador): `{ref}` deixa a aba de lá entrar. O celular não tem esse botão. |
 | POST | `/api/v1/auth/whatsapp/revoke/` | pública (CSRF, 10/min) | "Não foi você?": `{ref}` desfaz a entrada liberada pela mensagem. |
 

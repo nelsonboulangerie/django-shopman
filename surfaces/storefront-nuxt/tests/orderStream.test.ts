@@ -174,3 +174,32 @@ describe('proxyOrderStream — BFF do push do acompanhamento', () => {
     expect(cancelled).toBe(true)
   })
 })
+
+// Rota SSE da espera da entrada pelo WhatsApp (#3810): /sse/entrar faz streaming do
+// canal da sessão deste navegador no Django, pelo mesmo proxyEventStream da loja.
+describe('/sse/entrar — BFF do aviso da espera da entrada', () => {
+  let calls: Array<{ url: string, options: any }>
+
+  beforeEach(() => {
+    calls = []
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    vi.stubGlobal('useRuntimeConfig', () => ({ djangoBaseUrl: DJANGO }))
+    vi.stubGlobal('fetch', vi.fn((url: string, options: any) => {
+      calls.push({ url, options })
+      return Promise.resolve(streamResponse(200, true))
+    }))
+  })
+
+  it('faz streaming do endpoint de eventos da entrada com o cookie da sessão', async () => {
+    const { default: handler } = await import('../server/routes/sse/entrar')
+    const { event, res } = makeEvent({ headers: { cookie: 'sessionid=s1' } })
+
+    const result = await (handler as (event: H3Event) => Promise<unknown>)(event)
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe(`${DJANGO}/api/v1/auth/whatsapp/events/`)
+    expect(calls[0]!.options.headers.cookie).toBe('sessionid=s1')
+    expect(result).toBeInstanceOf(ReadableStream)
+    expect(res.getHeader('content-type')).toBe('text/event-stream')
+  })
+})

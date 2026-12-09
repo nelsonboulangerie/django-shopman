@@ -1,7 +1,7 @@
 # Estado do Chefe
 
 ## Fila
-- DEV-2026-280 (I8 fase 2, sonda do fantasma no alpha): PRONTA, tarefa 1 (aceite) em curso pelo executor da frente.
+- DEV-2026-280 (I8 fase 2, sonda do fantasma no alpha): ABERTA, aceite no main (#4626), tarefa 2 em execução.
 - Fora isso, vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
