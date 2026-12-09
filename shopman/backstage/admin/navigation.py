@@ -210,7 +210,6 @@ def get_sidebar_navigation(request):
             _model_item("Sessões de venda", "shopping_bag", "orderman.Session"),
             _model_item("Ações pendentes", "playlist_add_check", "orderman.Directive", query="?status__exact=queued"),
             _model_item("Cobranças", "credit_card", "payman.PaymentIntent"),
-            _model_item("Notas fiscais", "receipt", "fiscalman.FiscalDocument"),
             # A movimentação (sangria, suprimento) é linha do turno, não tela: o
             # livro inteiro se lê de dentro do turno, em ordem. Um item próprio
             # seria a mesma pergunta com dois donos.
@@ -231,6 +230,11 @@ def get_sidebar_navigation(request):
             # segundo fator. A EMISSÃO já deixava rastro no histórico do
             # Admin; o USO não deixava nenhum. Esta é a outra metade.
             _model_item("Acessos de operador", "login", "backstage.SignInEvent"),
+        ]),
+        # A nota de cada pedido, só para conferir: quem a grava é a emissão. Grupo
+        # próprio porque a Auditoria já está no teto de itens que se escaneiam.
+        _group("Fiscal", "receipt", [
+            _model_item("Notas fiscais", "receipt", "fiscalman.FiscalDocument"),
         ]),
         _group(
             "Marketing · auditoria",

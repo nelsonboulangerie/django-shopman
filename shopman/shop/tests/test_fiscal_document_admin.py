@@ -93,14 +93,14 @@ def test_the_list_offers_no_action(client, root, notes):
     assert response.context["action_form"] is None
 
 
-def test_the_menu_offers_the_notes_under_audit(root):
+def test_the_menu_offers_the_notes_in_their_own_group(root):
     from shopman.backstage.admin.navigation import get_sidebar_navigation
 
     request = RequestFactory().get("/admin/")
     request.user = root
-    audit = next(group for group in get_sidebar_navigation(request) if group["title"] == "Auditoria")
+    fiscal = next(group for group in get_sidebar_navigation(request) if group["title"] == "Fiscal")
 
-    item = next(item for item in audit["items"] if item["title"] == "Notas fiscais")
+    item = next(item for item in fiscal["items"] if item["title"] == "Notas fiscais")
     assert item["link"] == reverse(CHANGELIST)
 
 
