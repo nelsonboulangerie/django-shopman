@@ -56,7 +56,7 @@ def build_options_form(base_form_cls):
                 "min (quantas escolhas são obrigatórias; 0 = opcional), max (até quantas), "
                 "options. Cada opção: ref, label, price_q (acréscimo em centavos; 0 = sem acréscimo), "
                 "available (false = fora hoje) e consumes (o insumo que a opção gasta: sku, qty, unit). "
-                "O insumo é registro: a venda não baixa estoque dele. Vazio: o produto não tem escolha. "
+                "Cada venda baixa esse insumo do estoque. Vazio: o produto não tem escolha. "
                 f"Exemplo: {EXAMPLE}"
             ),
         )

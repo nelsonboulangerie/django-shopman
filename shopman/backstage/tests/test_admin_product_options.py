@@ -94,3 +94,14 @@ def test_the_tab_refuses_an_ingredient_that_does_not_exist_and_bad_json():
     form = Form(data=_form_data(product, option_groups_json="[{"), instance=product)
     assert not form.is_valid()
     assert "JSON inválido" in form.errors["option_groups_json"][0]
+
+
+def test_a_ajuda_diz_que_a_venda_baixa_o_insumo():
+    product = Product.objects.create(sku="CQMO", name="Croque Monsieur", base_price_q=2400)
+    Form = admin.site._registry[Product].get_form(_request(), product)
+    help_text = str(Form.base_fields["option_groups_json"].help_text)
+
+    assert "Cada venda baixa esse insumo do estoque." in help_text
+    assert "não baixa" not in help_text
+    assert "O insumo é registro" not in help_text
+    assert "—" not in help_text
