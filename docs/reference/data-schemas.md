@@ -2767,15 +2767,16 @@ tela), e a gravação trava a linha para não apagar as outras chaves por corrid
 Escrito e lido só por `shopman/backstage/services/pos_offline_queue.py` (DEV-2026-298, #3758). Cada
 dispositivo do posto Caixa (`doorman.TrustedDevice` de estação com `subject_id` igual ao ref do
 posto) manda a fila dele, inteira, pelo `POST /api/v1/backstage/pos/offline-queue/` sempre que ela
-muda e a conexão deixa; o servidor troca a entrada daquele dispositivo pela lista nova. O fechamento
+muda e a conexão deixa; o servidor troca a entrada daquele dispositivo pela lista nova, se ela for mais nova. O fechamento
 do caixa lê a lista e nomeia cada venda pelo dispositivo, como a comanda que foi à cozinha
-(`close_pendencies`, chave `offline:<id>`). A venda que já virou pedido (o `client_request_id` dela
+(`close_pendencies`, chave `offline:<TrustedDevice.pk>:<id>`). A venda que já virou pedido (o `client_request_id` dela
 em `Order.data`) e a de dispositivo que deixou de valer não aparecem.
 
 | Chave | Tipo | Descrição |
 |-------|------|-----------|
-| `<TrustedDevice.pk>` | `dict` | Uma entrada por dispositivo, `{reported_at, sales}`. Lista vazia apaga a entrada; sem entrada nenhuma, a chave `offline_queue` sai do `metadata`. |
+| `<TrustedDevice.pk>` | `dict` | Uma entrada por dispositivo, `{reported_at, revision, sales}`. Lista vazia guarda `sales: []`: a `revision` precisa ficar. |
 | `reported_at` | `str` | ISO 8601 com fuso, a hora do servidor ao gravar. |
+| `revision` | `int` | A ordem dos envios do dispositivo (só cresce). Envio com `revision` menor ou igual à guardada não muda nada: a lista velha que chega atrasada não apaga a nova. |
 | `sales` | `list[dict]` | Até 100 vendas, na ordem que o dispositivo mandou, sem `id` repetido. Cada uma `{id, total_q, captured_at, status}`: `id` é o `client_request_id` da venda (texto de 1 a 120 caracteres); `total_q` o total cobrado em centavos (inteiro, zero ou mais); `captured_at` a hora da cobrança (ISO 8601 com fuso); `status` `pending` (ainda não enviada) ou `conflict` (o servidor recusou e ela espera alguém resolver no dispositivo). |
 
 Nada disto é dado de seed, e nenhum cadastro edita esta chave. A gravação trava a linha do posto,
