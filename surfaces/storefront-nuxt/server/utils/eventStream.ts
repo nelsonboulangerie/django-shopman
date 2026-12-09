@@ -16,6 +16,9 @@ import { resolveDjangoBaseUrl } from './djangoBaseUrl'
 // recusar (404 p/ não-autorizado), propagamos o status para o EventSource falhar
 // de vez (não reconecta) e a página seguir no fallback (poll).
 //
+// Mesmo transporte do operator-kit (server/utils/eventStream.ts de lá): a loja não
+// estende a layer, então o `followUpstream` mora aqui também (#3673).
+//
 // Ver ADR SSE-first (docs/decisions) — a preferência é push por SSE em cima de um
 // fetch canônico que continua sendo a fonte da verdade.
 export async function proxyEventStream (
@@ -59,5 +62,38 @@ export async function proxyEventStream (
   setResponseHeader(event, 'connection', 'keep-alive')
   // Desliga o buffering de proxies (nginx) para o SSE fluir em tempo real.
   setResponseHeader(event, 'x-accel-buffering', 'no')
-  return upstream.body as ReadableStream<Uint8Array>
+  return followUpstream(upstream.body, event, controller)
+}
+
+/**
+ * O corpo do upstream, repassado pedaço a pedaço, que DERRUBA a resposta quando o
+ * upstream morre no meio do stream (Django parado, deploy, rede). Devolver o
+ * `upstream.body` cru não basta: no h3 1.15 o erro do stream não chega ao navegador e
+ * a conexão fica aberta, muda; o EventSource não vê erro, não reconecta, e a página
+ * fica sem push até recarregar (medido no operator-kit em 26/11, WP-F15; #3673).
+ * Destruída a resposta, o EventSource reconecta e o poll segura a tela no meio tempo.
+ * O fim limpo segue igual.
+ */
+function followUpstream (
+  body: ReadableStream<Uint8Array>,
+  event: H3Event,
+  controller: AbortController
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull (stream) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) stream.close()
+        else stream.enqueue(value)
+      } catch (err) {
+        stream.error(err)
+        event.node.res.destroy()
+      }
+    },
+    cancel (reason) {
+      controller.abort()
+      return reader.cancel(reason)
+    }
+  })
 }
