@@ -447,3 +447,32 @@ describe('checkout: o relógio é o da loja, e a tela não envelhece', () => {
     await vi.waitFor(() => { expect(checkoutGets).toBeGreaterThan(before) })
   })
 })
+
+// #3686: a folha passou o pedido todo para a próxima data que serve; o checkout segue.
+describe('checkout: a recusa acima do plano passa o pedido para a próxima data', () => {
+  const nextDay = iso(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000))
+
+  it('a sacola mudou de dia: o checkout passa para esse dia e o aviso sai', async () => {
+    stockIssue = {
+      title: 'Revise este item', error_code: 'insufficient_supply', sku: 'TABAT', name: 'Tabatière',
+      requested_qty: 1, available_qty: 0, line_qty: null, line_id: 'L1', substitutes: [], actions: [],
+      cart_date_display: 'amanhã', next_date: nextDay, next_date_display: 'domingo'
+    }
+    draft('pix')
+    const page = await mountCheckout()
+    mounted = page
+    await openReview(page)
+    Array.from(document.body.querySelectorAll('button')).find(button => button.textContent?.includes('Enviar pedido'))!.click()
+    await vi.waitFor(() => { expect(page.find('[data-checkout-stock-refusal]').exists()).toBe(true) })
+    await flushPromises()
+
+    // O "Trocar" devolveu a sacola no dia novo.
+    const { setFromServer } = useCartState()
+    setFromServer({ ...projection().cart, day: { date: nextDay, label: 'domingo' } } as never)
+
+    await vi.waitFor(() => { expect(page.find('[data-checkout-stock-refusal]').exists()).toBe(false) })
+    await vi.waitFor(() => {
+      expect(JSON.parse(store.get('shopman-checkout-draft') || '{}').state?.delivery_date).toBe(nextDay)
+    })
+  })
+})

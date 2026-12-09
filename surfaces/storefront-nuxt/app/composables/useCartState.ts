@@ -29,6 +29,11 @@ export interface CartIssue {
   shortage_title: string
   substitutes_intro: string
   substitutes: SubstituteProjection[]
+  // Encomenda acima do plano da data (#3686): a data da sacola e a próxima em que
+  // ela cabe inteira, já ditas como a loja diz o dia. Vazias sem próxima data.
+  cart_date_display: string
+  next_date: string
+  next_date_display: string
   actions: Action[]
   items: Array<{
     sku: string
@@ -222,6 +227,9 @@ function issueFromPayload (data: Record<string, unknown> | null | undefined, met
     shortage_title: String(d.shortage_title || ''),
     substitutes_intro: String(d.substitutes_intro || ''),
     substitutes: normalizeSubstitutes(d.substitutes),
+    cart_date_display: String(d.cart_date_display || ''),
+    next_date: String(d.next_date || ''),
+    next_date_display: String(d.next_date_display || ''),
     actions: Array.isArray(d.actions) ? (d.actions as Action[]) : [],
     items
   }
@@ -508,7 +516,6 @@ export function useCartState () {
     )
   }
 
-  // EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22
   // O "Trocar" do dia (OC-33 B1): a sacola INTEIRA passa para `date`, ou nada muda.
   // Quem decide é o servidor, num comando só; aqui só se espera a fila de mudanças
   // e se aceita a sacola que ele devolve. Recusa (400 dia que a casa não atende, 409
@@ -685,6 +692,24 @@ export function useCartState () {
     return res
   }
 
+  // Encomenda acima do plano da data (#3686): o pedido todo passa para a próxima data
+  // que a recusa ofereceu, pelo mesmo "Trocar" do cardápio. Na falha a folha fica
+  // aberta, com as outras saídas.
+  async function moveCartToNextDay () {
+    const issue = cartIssue.value
+    if (!issue?.next_date) return null
+    try {
+      const nextCart = await changeCartDay(issue.next_date)
+      dismissCartIssue()
+      if (import.meta.client) useSonner.success(`Pedido passado para ${issue.next_date_display}.`)
+      return nextCart
+    } catch (failure: unknown) {
+      const { data } = httpError(failure)
+      if (import.meta.client) useSonner.error(String(data?.title || data?.detail || 'Não conseguimos trocar o dia agora. Tente de novo.'))
+      return null
+    }
+  }
+
   return {
     cart,
     hasPendingMutations,
@@ -705,8 +730,8 @@ export function useCartState () {
     replayEarlyAdd,
     setLineQty,
     addLineWithOptions,
-    // EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22
     changeCartDay,
+    moveCartToNextDay,
     applyCoupon,
     removeCoupon,
     setLineNotes,
