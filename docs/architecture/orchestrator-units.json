@@ -1083,6 +1083,7 @@
       ],
       "domains": [
         "craftsman",
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
@@ -9850,7 +9851,9 @@
       "touchpoints": [
         "service"
       ],
-      "domains": [],
+      "domains": [
+        "fiscalman"
+      ],
       "ports": [],
       "events": [],
       "directives": [],
@@ -9899,6 +9902,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
@@ -10036,7 +10040,9 @@
       "touchpoints": [
         "service"
       ],
-      "domains": [],
+      "domains": [
+        "fiscalman"
+      ],
       "ports": [],
       "events": [],
       "directives": [
@@ -10168,6 +10174,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
@@ -10682,6 +10689,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
@@ -12750,6 +12758,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "guestman",
         "orderman",
         "payman"
@@ -12808,6 +12817,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
@@ -13615,6 +13625,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
@@ -14039,6 +14050,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],
