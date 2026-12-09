@@ -240,7 +240,7 @@ def test_cancel_directive_inside_the_window_cancels(fiscal_backend_configured):
 
     assert backend.cancel_calls == 1
     order.refresh_from_db()
-    assert order.data["nfce_cancelled"] is True
+    assert fiscal.note(order).status == "cancelled"
     assert not _return_note_alerts(order).exists()
 
 

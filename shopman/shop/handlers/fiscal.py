@@ -12,9 +12,8 @@ Tratamento de erro de produção:
 
 O registro de autoridade da nota é o ``FiscalDocument`` do fiscalman (D-037,
 #3428): a linha nasce ``pending`` ANTES do POST e a autorização, a consulta e o
-cancelamento gravam nela (``shopman.fiscalman.services``). As chaves ``nfce_*``
-de ``Order.data`` são espelho do documento, escrito na mesma transação, para
-quem ainda as lê.
+cancelamento gravam nela (``shopman.fiscalman.services``), e quem lê a nota
+a lê dali (``services/fiscal.note``). ``Order.data`` não guarda a nota (#3448).
 """
 
 from __future__ import annotations
@@ -506,42 +505,20 @@ class NFCeEmitHandler:
 
     @staticmethod
     def _record(order, result: FiscalDocumentResult) -> None:
-        """Grava a nota no ``FiscalDocument`` e o espelho em ``order.data``, SOB LOCK.
+        """Grava a nota no ``FiscalDocument``, a autoridade dela (D-037).
 
-        O documento é a autoridade (D-037): a autorização completa a MESMA linha
-        que o ``open_pending`` abriu, e chave diferente para a mesma referência é
-        recusa terminal (duas notas para um pedido). O espelho ``nfce_*`` sai do
-        documento, na mesma transação.
-
-        ``order.data`` é um JSON inteiro com muitos donos (pagamento, PDV,
-        lifecycle) e este handler é assíncrono: gravar o dicionário que veio da
-        leitura do início do ``handle`` é last-write-wins sobre tudo que os
-        outros escreveram no meio do caminho. O dispatcher não protege disto —
-        o claim dele é da **directive**, não do pedido
-        (``orderman/dispatch.py::_process_directive``, ``UPDATE ... WHERE
-        status='queued'``); nenhum lock de Order é tomado durante o handle.
-
-        Perder chave aqui é caro de um jeito específico: sumindo o
-        ``nfce_access_key`` sob uma gravação de payment, a nota fica autorizada
-        na SEFAZ sem registro local, o dedupe deixa de ver a nota e só o
-        ``query_status`` do retry a reencontraria — rede por acidente.
-
-        O espelho relê a linha ``select_for_update`` dentro do ``atomic`` e
-        escreve a partir do valor fresco (``services/fiscal_mirror.write``), o
-        mesmo padrão dos outros escritores de ``order.data``.
+        A autorização completa a MESMA linha que o ``open_pending`` abriu; chave
+        diferente para a mesma referência é recusa terminal (duas notas para um
+        pedido). Nada da nota vai para ``order.data`` (#3448): o JSON do pedido
+        tem muitos donos e gravações concorrentes, e a nota não mora nele.
         """
         from django.db import transaction
 
-        from shopman.shop.services import fiscal_mirror
-
         with transaction.atomic():
             try:
-                document = fiscal_documents.record_authorized(order.ref, result)
+                fiscal_documents.record_authorized(order.ref, result)
             except fiscal_documents.FiscalDocumentConflict as exc:
                 raise DirectiveTerminalError(f"NFC-e do pedido {order.ref}: {exc}") from exc
-            # O objeto do chamador segue em uso (guarda de idempotência, logs):
-            # ``write`` põe nele o ``data`` gravado.
-            fiscal_mirror.write(order, document)
 
         # A nota da entrega nasce com a sacola pronta e a DANFE vai dentro
         # dela: o Gestor precisa saber AGORA, não no próximo poll.
@@ -607,23 +584,12 @@ class NFCeCancelHandler:
 
     @staticmethod
     def _record_cancelled(order, result) -> None:
-        """Grava o cancelamento no ``FiscalDocument`` e o espelho em ``order.data``, SOB LOCK.
+        """Grava o cancelamento no ``FiscalDocument``.
 
         O documento cancelado guarda a chave e o protocolo da autorização: o
-        cancelamento grava só os campos dele.
-
-        O ``order`` foi lido antes da chamada à Focus, que leva segundos; no
-        meio, pagamento (estorno), PDV e lifecycle escrevem no mesmo
-        ``order.data``. Salvar o dicionário velho apagava o que eles gravaram.
-        Mesmo padrão do ``NFCeEmitHandler._record``.
+        cancelamento grava só os campos dele, sob o lock do próprio serviço.
         """
-        from django.db import transaction
-
-        from shopman.shop.services import fiscal_mirror
-
-        with transaction.atomic():
-            document = fiscal_documents.record_cancelled(order.ref, result)
-            fiscal_mirror.write(order, document)
+        fiscal_documents.record_cancelled(order.ref, result)
         # A tentativa anterior pode ter falhado e aberto o aviso: a nota agora
         # está cancelada, então ele deixou de ser verdade.
         from shopman.shop.adapters import alert as alert_adapter

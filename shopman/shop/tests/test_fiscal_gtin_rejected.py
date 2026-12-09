@@ -117,7 +117,7 @@ def test_rejection_890_pointing_one_item_reemits_that_item_without_gtin(order):
 
     # A venda não travou: a nota saiu na mesma referência.
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
     assert backend.references == [order.ref, order.ref]
     # Só o item apontado perdeu o GTIN; a geleia manteve o dela.
     resent = {item["sku"]: item["gtin"] for item in backend.sent_items[1]}
@@ -153,7 +153,7 @@ def test_rejection_611_without_item_number_strips_every_gtin(order):
     for sku in ("GELEIA-DALFOUR", "AGUA-500"):
         assert Product.objects.get(sku=sku).metadata["gtin_nf_rejected"]["code"] == "611"
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
     # Um alerta por produto: cada um tem o seu gesto no Catálogo e fecha sozinho.
     assert sorted(fiscal_service.gtin_rejected_alert_sku(a.message) for a in _alerts(order)) == [
         "AGUA-500", "GELEIA-DALFOUR",

@@ -12,6 +12,7 @@ Estes testes olham a assinatura, justamente porque ``isinstance`` não olha.
 from __future__ import annotations
 
 import inspect
+from datetime import datetime
 
 import pytest
 from shopman.fiscalman.contracts import FiscalBackend, FiscalDocumentResult
@@ -20,6 +21,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.shop.adapters.fiscal_focusnfe import FocusNFeBackend
 from shopman.shop.handlers.fiscal import NFCeEmitHandler
 from shopman.shop.models import Channel
+from shopman.shop.services import fiscal as fiscal_service
 
 pytestmark = pytest.mark.django_db
 
@@ -94,20 +96,18 @@ def test_the_authorization_date_is_persisted_as_the_clock_of_the_cancellation_wi
     NFCeEmitHandler(backend).handle(message=emit_directive, ctx={})
 
     order = Order.objects.get(ref=emit_directive.payload["order_ref"])
-    assert order.data["nfce_authorized_at"] == "2026-09-25T10:15:00-03:00"
+    assert fiscal_service.note(order).authorized_at == datetime.fromisoformat("2026-09-25T10:15:00-03:00")
 
 
 def test_an_authorization_date_that_is_not_text_is_stored_empty_instead_of_exploding(
     emit_directive,
 ):
-    """O destino é um JSONField, e o contrato tipa o campo como ``str | None``.
+    """O contrato tipa o campo como ``str | None``.
 
     Um backend que devolva outra coisa (um ``Mock`` num teste, um objeto de
-    data num backend futuro) fazia a gravação inteira estourar em
-    ``Object of type X is not JSON serializable`` — e junto com ela ia a chave
-    de acesso, que é o registro que NÃO pode se perder: sem ele a nota fica
-    autorizada na SEFAZ sem rastro local. Vazio tem caminho próprio ("não deu
-    para medir o prazo"); exceção na serialização não tem.
+    data num backend futuro) não pode levar junto a chave de acesso, que é o
+    registro que NÃO pode se perder: sem ele a nota fica autorizada na SEFAZ
+    sem rastro local. Vazio tem caminho próprio ("não deu para medir o prazo").
     """
     backend = ContractOnlyBackend()
     backend.emit = lambda **kwargs: FiscalDocumentResult(  # type: ignore[method-assign]
@@ -117,10 +117,10 @@ def test_an_authorization_date_that_is_not_text_is_stored_empty_instead_of_explo
 
     NFCeEmitHandler(backend).handle(message=emit_directive, ctx={})
 
-    order = Order.objects.get(ref=emit_directive.payload["order_ref"])
-    assert order.data["nfce_authorized_at"] == ""
+    note = fiscal_service.note(Order.objects.get(ref=emit_directive.payload["order_ref"]))
+    assert note.authorized_at is None
     # O que importa preservar sobreviveu.
-    assert order.data["nfce_access_key"] == "4125" + "0" * 40
+    assert note.access_key == "4125" + "0" * 40
 
 
 def test_the_reference_adapter_accepts_every_keyword_the_contract_declares():

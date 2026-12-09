@@ -18,6 +18,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.handlers.fiscal import NFCeCancelHandler, NFCeEmitHandler
 from shopman.shop.models import Channel
+from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.tests.fiscal_document_support import authorized_note
 
 pytestmark = pytest.mark.django_db
@@ -131,7 +132,7 @@ def test_first_emit_does_not_query_status(order):
     assert backend.query_calls == 0
     assert backend.emit_calls == 1
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
 
 
 def test_retry_queries_before_reposting_and_adopts_orphan(order):
@@ -144,8 +145,8 @@ def test_retry_queries_before_reposting_and_adopts_orphan(order):
     assert backend.query_calls == 1
     assert backend.emit_calls == 0
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
-    assert order.data["nfce_status"] == "authorized"
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
+    assert fiscal_service.note(order).status == "authorized"
 
 
 def test_live_order_retry_while_note_processing_keeps_asking_without_reposting(order):
@@ -183,7 +184,7 @@ def test_live_order_retry_reposts_only_when_the_query_proves_no_note(order, code
 
     assert backend.emit_calls == 1
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
 
 
 def test_reference_conflict_with_note_still_processing_is_transient(order):
@@ -199,7 +200,7 @@ def test_reference_conflict_falls_back_to_query(order):
     NFCeEmitHandler(backend).handle(message=_emit_directive(order), ctx={})
 
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
 
 
 def test_cancelled_order_never_emits(order):
@@ -246,7 +247,7 @@ def test_undone_sale_in_retry_adopts_authorized_note_and_queues_its_cancellation
     assert backend.emit_calls == 0  # pedido desfeito nunca POSTa
     assert backend.query_calls == 1
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
     assert _cancel_directives(order).count() == 1
 
 
@@ -286,7 +287,7 @@ def test_sale_undone_while_post_in_flight_gets_its_note_cancelled(order, fiscal_
     NFCeEmitHandler(backend).handle(message=_emit_directive(order, attempts=1), ctx={})
 
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
     assert _cancel_directives(order).count() == 1
 
 
@@ -431,7 +432,7 @@ def test_email_transport_blowing_up_alerts_and_never_fails_the_directive(order):
     NFCeEmitHandler(backend).handle(message=_emit_directive(order), ctx={})
 
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key  # a nota vale
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key  # a nota vale
     assert OperatorAlert.objects.filter(type="fiscal_email_failed").exists()
 
 
@@ -507,7 +508,7 @@ def test_record_does_not_clobber_what_another_writer_saved_meanwhile(order):
     )
 
     order.refresh_from_db()
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
     assert order.data["payment"] == {"captured_at": "2026-08-19T10:00:00Z"}
 
 
@@ -560,11 +561,8 @@ def test_cancel_does_not_clobber_what_another_writer_saved_meanwhile(order, fisc
     chamada à Focus e apagava o que outro escritor gravou no meio (estorno)."""
     from unittest import mock
 
-    from shopman.shop.services import fiscal as fiscal_service
-
-    data = dict(order.data)
-    data["nfce_access_key"] = AUTHORIZED.access_key
-    Order.objects.filter(pk=order.pk).update(data=data, status=Order.Status.CANCELLED)
+    authorized_note(order, access_key=AUTHORIZED.access_key)
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
 
     class BackendThatRacesWithRefund(FakeBackend):
         def cancel(self, *, reference, reason):
@@ -577,10 +575,10 @@ def test_cancel_does_not_clobber_what_another_writer_saved_meanwhile(order, fisc
         NFCeCancelHandler(BackendThatRacesWithRefund()).handle(message=_cancel_directive(order), ctx={})
 
     order.refresh_from_db()
-    assert order.data["nfce_cancelled"] is True
-    assert order.data["nfce_cancellation_protocol"] == "P1"
+    assert fiscal_service.note(order).status == "cancelled"
+    assert fiscal_service.note(order).cancellation_protocol == "P1"
     assert order.data["payment"] == {"refund_status": "refunded"}
-    assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+    assert fiscal_service.note(order).access_key == AUTHORIZED.access_key
 
 
 # ── Crash entre gravar a nota e os passos seguintes (#3463) ───────────────
