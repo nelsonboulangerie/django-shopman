@@ -1520,7 +1520,7 @@ async function navigateItems(event: KeyboardEvent) {
 // encolhe; a linha aberta (ou a última marcada) rola para dentro da área visível. É
 // `block: "nearest"` na lista e não o `useNextFocus`: o foco de teclado fica onde está
 // (na busca, no teclado físico) e a lista não salta para o topo a cada linha. A linha
-// tem `scroll-mb-16` (a altura da dica "Tem mais abaixo"): ela para ACIMA do degradê,
+// tem `scroll-mb-[80px]` (a altura da dica "Tem mais abaixo", 80px): ela para ACIMA do degradê,
 // nunca embaixo dele.
 function revealLine(lineId: string) {
   if (!lineId || !import.meta.client) return;
@@ -2043,7 +2043,7 @@ defineExpose({ focusItem, onDigit, onBackspace, fireSelection, moveSelection });
           <li
             v-for="item in items"
             :key="item.line_id"
-            class="group/line relative flex flex-wrap items-stretch border-b border-border scroll-mb-16"
+            class="group/line relative flex flex-wrap items-stretch border-b border-border scroll-mb-[80px]"
             :aria-current="activeLineId === item.line_id ? 'true' : undefined"
             :class="
               isSelected(item.line_id)
