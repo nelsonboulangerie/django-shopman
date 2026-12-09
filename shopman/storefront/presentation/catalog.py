@@ -6,9 +6,9 @@ for session/happy-hour/popularity, and emits a frozen, immutable shape the
 templates consume without ever touching Django model instances.
 
 The projection never imports from ``shopman.storefront.views.*`` — everything it
-needs lives under ``services`` or in sibling projection modules. Business
-rules like the low-stock threshold come from ``ChannelConfig`` so they're
-Admin-configurable per channel.
+needs lives under ``services`` or in sibling projection modules. The
+"Últimas unidades" threshold is the SKU's running-low percent (#3376), the
+same rule as the POS, the Kitchen and Marketing.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING, Any
 
 from shopman.utils.monetary import format_money
 
-from shopman.shop.config import ChannelConfig
 from shopman.shop.discount_spread import SPLIT_OF
 from shopman.shop.observability import catalog_stage
 from shopman.shop.policies.exclusive_collections import CollectionAccess
@@ -326,8 +325,6 @@ def build_catalog(
     """
     from shopman.shop.omotenashi.context import OmotenashiContext
 
-    config = ChannelConfig.for_channel(channel_ref)
-    low_stock_threshold = Decimal(str(config.stock.low_stock_threshold))
     with catalog_stage("personalization"):
         favorite_category_ref: str | None = OmotenashiContext.from_request(request).favorite_category
 
@@ -385,7 +382,6 @@ def build_catalog(
         fulfillment_type=ft_hint,
         price_tier=tier_hint,
         customer_segment=segment_hint,
-        low_stock_threshold=low_stock_threshold,
         qty_in_cart_by_sku=qty_in_cart_by_sku,
         favorite_skus=favorite_skus,
         subscribed_skus=subscribed_skus,
@@ -669,13 +665,7 @@ def _read_ordering(*, channel_ref: str, request: HttpRequest | None) -> CatalogO
     skus = list(by_sku)
     session_key = _session_key(request)
     own_holds = catalog_context.own_holds_by_sku(session_key, skus) if session_key else {}
-    config = ChannelConfig.for_channel(channel_ref)
-    states = _availability_states(
-        unique,
-        channel_ref=channel_ref,
-        own_holds=own_holds,
-        low_stock_threshold=Decimal(str(config.stock.low_stock_threshold)),
-    )
+    states = _availability_states(unique, channel_ref=channel_ref, own_holds=own_holds)
     facts = read_promise_facts(skus, channel_ref=channel_ref, own_holds=own_holds)
     promises: dict[str, PromiseProjection | None] = {
         sku: promise_for(sku, facts, orderable=states[sku].availability in ORDERABLE_AVAILABILITY)
@@ -695,8 +685,6 @@ def _build_cards(
     popular: set[str] | None = None,
 ) -> tuple[CatalogItemProjection, ...]:
     """Cards de uma lista explícita de produtos, com o contexto do request."""
-    config = ChannelConfig.for_channel(channel_ref)
-    low_stock_threshold = Decimal(str(config.stock.low_stock_threshold))
     if popular is None:
         popular = popular_skus(limit=5)
     ft_hint, sub_hint = session_pricing_hints(request)
@@ -712,7 +700,6 @@ def _build_cards(
             fulfillment_type=ft_hint,
             price_tier=tier_hint,
             customer_segment=segment_hint,
-            low_stock_threshold=low_stock_threshold,
             qty_in_cart_by_sku=qty_in_cart_by_sku,
             favorite_skus=_favorite_skus(request),
             subscribed_skus=notify_subscribed_skus(request),
@@ -731,7 +718,6 @@ def _build_items(
     fulfillment_type: str,
     price_tier: str = "",
     customer_segment: str = "",
-    low_stock_threshold: Decimal,
     qty_in_cart_by_sku: dict[str, int] | None = None,
     favorite_skus: set[str] | None = None,
     subscribed_skus: set[str] | None = None,
@@ -768,7 +754,6 @@ def _build_items(
             products,
             channel_ref=channel_ref,
             own_holds=own_holds,
-            low_stock_threshold=low_stock_threshold,
             target_date=target_date,
         )
 
@@ -889,7 +874,7 @@ def _build_items(
                     finished_at=fresh_by_sku.get(p.sku),
                     promotions=active_promotions,
                     sku_collections=cols,
-                    low_stock_threshold=low_stock_threshold,
+                    low_stock_threshold=state.low_stock_threshold,
                     ready_now=ready_now(availability, promise),
                 ),
             ),
@@ -951,6 +936,7 @@ class _AvailabilityState:
     availability: Availability
     is_paused: bool
     is_notifiable: bool
+    low_stock_threshold: int = 0  # o limiar de "Últimas" do SKU, em unidades (#3376)
 
 
 def pause_and_notifiability(
@@ -979,7 +965,6 @@ def _availability_states(
     *,
     channel_ref: str,
     own_holds: dict[str, Any],
-    low_stock_threshold: Decimal,
     target_date: date | None = None,
 ) -> dict[str, _AvailabilityState]:
     """Disponibilidade resolvida por SKU, em lote — card do cardápio e favorito.
@@ -995,6 +980,8 @@ def _availability_states(
     # Availability for the storefront scope (bundles já resolvidos).
     bundle_skus = [p.sku for p in products if getattr(p, "is_bundle", False)]
     avail_map = _batch_availability(skus, channel_ref, bundle_skus=bundle_skus, target_date=target_date)
+    # "Últimas unidades": o limiar é do SKU (a % sobre o dia dele), o teto é do canal.
+    thresholds = catalog_context.running_low_thresholds(skus)
 
     states: dict[str, _AvailabilityState] = {}
     for p in products:
@@ -1008,10 +995,11 @@ def _availability_states(
             avail_map.get(p.sku), int(own_holds.get(p.sku, 0))
         )
         effective_is_sellable = p.is_sellable and listing_sellable.get(p.sku, True)
+        threshold = thresholds.get(p.sku, 0)
         availability = _resolve_availability(
             raw_avail,
             is_sellable=effective_is_sellable,
-            low_stock_threshold=low_stock_threshold,
+            low_stock_threshold=threshold,
         )
         is_paused, is_notifiable = pause_and_notifiability(
             availability,
@@ -1023,6 +1011,7 @@ def _availability_states(
             availability=availability,
             is_paused=is_paused,
             is_notifiable=is_notifiable,
+            low_stock_threshold=threshold,
         )
     return states
 
@@ -1047,18 +1036,12 @@ def notifiable_skus(skus: list[str], *, channel_ref: str, session_key: str = "")
     ]
     if not products:
         return set()
-    config = ChannelConfig.for_channel(channel_ref)
     own_holds = (
         catalog_context.own_holds_by_sku(session_key, [p.sku for p in products])
         if session_key
         else {}
     )
-    states = _availability_states(
-        products,
-        channel_ref=channel_ref,
-        own_holds=own_holds,
-        low_stock_threshold=Decimal(str(config.stock.low_stock_threshold)),
-    )
+    states = _availability_states(products, channel_ref=channel_ref, own_holds=own_holds)
     return {sku for sku, state in states.items() if state.is_notifiable}
 
 
@@ -1218,7 +1201,7 @@ def _resolve_availability(
     raw_avail: dict | None,
     *,
     is_sellable: bool,
-    low_stock_threshold: Decimal,
+    low_stock_threshold: int,
 ) -> Availability:
     """Map raw stock breakdown + product flags to the canonical enum.
 
@@ -1229,7 +1212,7 @@ def _resolve_availability(
     4. ``demand_ok`` policy → AVAILABLE
     5. No physical stock + ``planned_ok`` + is_planned → PLANNED_OK
     6. No physical stock otherwise → UNAVAILABLE
-    7. 0 < promisable ≤ threshold → LOW_STOCK
+    7. 0 < teto do canal ≤ limiar do SKU → LOW_STOCK
     8. Otherwise → AVAILABLE
     """
     resolved = catalog_context.basic_availability(

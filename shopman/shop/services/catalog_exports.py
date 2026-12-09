@@ -8,7 +8,6 @@ their API-specific schemas outside this module.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from decimal import Decimal
 from typing import Any
 
 from shopman.shop.projections import catalog_context
@@ -63,14 +62,15 @@ def build_catalog_export(
     listing_ref: str,
     channel: str | None = None,
     include_inactive: bool = False,
-    low_stock_threshold: Decimal = Decimal("5"),
 ) -> CatalogExportPayload:
     """Build a neutral export payload from an Offerman listing snapshot."""
     export_channel = channel or listing_ref
     items: list[CatalogExportItem] = []
 
     seen: set[str] = set()
-    for listing_item in catalog_context.visible_listing_items(listing_ref):
+    listing_items = list(catalog_context.visible_listing_items(listing_ref))
+    thresholds = catalog_context.running_low_thresholds([item.product.sku for item in listing_items])
+    for listing_item in listing_items:
         product = listing_item.product
         if product.sku in seen:
             continue
@@ -84,7 +84,7 @@ def build_catalog_export(
         basic_avail = catalog_context.basic_availability(
             raw_avail,
             is_sellable=product.is_sellable and listing_item.is_sellable,
-            low_stock_threshold=low_stock_threshold,
+            low_stock_threshold=thresholds.get(product.sku, 0),
         )
 
         metadata = _product_metadata(product)

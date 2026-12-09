@@ -38,25 +38,25 @@ def _by_type(badges, badge_type: str) -> FomoBadge:
 class TestLowStock:
     def test_below_threshold_shows_count(self):
         badges = badges_for_product(
-            SKU, availability={"available_qty": 3}, channel_config={"low_stock_threshold": 5}, now=NOW
+            SKU, availability={"available_qty": 3}, low_stock_threshold=5, now=NOW
         )
         assert _by_type(badges, "low_stock").label == "Últimas 3 unidades"
 
     def test_single_unit_is_singular(self):
         badges = badges_for_product(
-            SKU, availability={"available_qty": 1}, channel_config={"low_stock_threshold": 5}, now=NOW
+            SKU, availability={"available_qty": 1}, low_stock_threshold=5, now=NOW
         )
         assert _by_type(badges, "low_stock").label == "Última unidade"
 
     def test_at_threshold_still_shows(self):
         badges = badges_for_product(
-            SKU, availability={"available_qty": 5}, channel_config={"low_stock_threshold": 5}, now=NOW
+            SKU, availability={"available_qty": 5}, low_stock_threshold=5, now=NOW
         )
         assert "low_stock" in _types(badges)
 
     def test_above_threshold_is_silent(self):
         badges = badges_for_product(
-            SKU, availability={"available_qty": 6}, channel_config={"low_stock_threshold": 5}, now=NOW
+            SKU, availability={"available_qty": 6}, low_stock_threshold=5, now=NOW
         )
         assert badges == ()
 
@@ -65,12 +65,13 @@ class TestLowStock:
         badges = badges_for_product(SKU, availability={"available_qty": 0}, now=NOW)
         assert badges == ()
 
-    def test_threshold_defaults_to_five(self):
+    def test_without_the_sku_threshold_is_silent(self):
+        """Sem o limiar do SKU (#3376) não há "Últimas": nenhum número fixo por padrão."""
         badges = badges_for_product(SKU, availability={"available_qty": 5}, now=NOW)
-        assert "low_stock" in _types(badges)
+        assert "low_stock" not in _types(badges)
 
     def test_decimal_string_quantity_is_coerced(self):
-        badges = badges_for_product(SKU, availability={"available_qty": "2.0"}, now=NOW)
+        badges = badges_for_product(SKU, availability={"available_qty": "2.0"}, low_stock_threshold=5, now=NOW)
         assert _by_type(badges, "low_stock").label == "Últimas 2 unidades"
 
 
@@ -192,6 +193,7 @@ class TestSoldToday:
         badges = badges_for_product(
             SKU,
             availability={"available_qty": 2},
+            low_stock_threshold=5,
             production={"finished_at": NOW - timedelta(minutes=5)},
             social_proof={"sold_today": 30},
             now=NOW,
@@ -212,6 +214,7 @@ class TestPriorityAndCap:
             availability={
                 "available_qty": 2,
             },
+            low_stock_threshold=5,
             production={"finished_at": NOW - timedelta(minutes=5)},
             promotions=[{"valid_until": NOW + timedelta(hours=1)}],
             now=NOW,
@@ -236,5 +239,5 @@ class TestPriorityAndCap:
         assert badges_for_product(SKU, now=NOW) == ()
 
     def test_meta_carries_the_sku(self):
-        badges = badges_for_product(SKU, availability={"available_qty": 1}, now=NOW)
+        badges = badges_for_product(SKU, availability={"available_qty": 1}, low_stock_threshold=5, now=NOW)
         assert badges[0].meta["sku"] == SKU
