@@ -780,11 +780,17 @@ def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) ->
     last = today + timedelta(days=max_preorder_days())
     day = after + timedelta(days=1)
     while day <= last:
-        if cart_day_refusal(day, today=today) is None and all(
-            availability.check(sku, qty, channel_ref=channel_ref, target_date=day)["ok"]
-            for sku, qty in wanted.items()
-        ):
-            return day
+        if cart_day_refusal(day, today=today) is None:
+            readings = [
+                availability.check(sku, qty, channel_ref=channel_ref, target_date=day)
+                for sku, qty in wanted.items()
+            ]
+            # Combo divide componente com as outras linhas, e a leitura por SKU
+            # não soma isso: a casa não promete um dia que não conferiu.
+            if any(reading.get("is_bundle") for reading in readings):
+                return None
+            if all(reading["ok"] for reading in readings):
+                return day
         day += timedelta(days=1)
     return None
 

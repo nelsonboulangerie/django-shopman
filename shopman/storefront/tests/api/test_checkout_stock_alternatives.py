@@ -410,6 +410,33 @@ class TestNextDayOffer:
 
         assert _planned_shortage().next_date is None
 
+    def test_a_closed_day_is_skipped(self):
+        from shopman.shop.models import Shop
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _plan(position, PLANNED, 5, "80")
+        shop = Shop.load()
+        shop.defaults = {**(shop.defaults or {}), "closed_dates": [{"date": _day(4).isoformat(), "label": "Folga"}]}
+        shop.save()
+        _planned_bag([(PLANNED, 60)])
+
+        assert _planned_shortage().next_date == _day(5)
+
+    def test_a_bag_with_a_combo_offers_no_day(self):
+        from shopman.offerman.models import Product, ProductComponent
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _plan(position, OTHER, 4, "10")
+        combo = Product.objects.create(sku="COMBOP", name="Combo", base_price_q=1500, is_published=True, is_sellable=True)
+        ProductComponent.objects.create(parent=combo, component=Product.objects.get(sku=OTHER), qty=Decimal("1"))
+        _planned_bag([(PLANNED, 60), ("COMBOP", 1)])
+
+        assert _planned_shortage().next_date is None
+
     def test_reading_the_next_day_holds_nothing(self):
         from shopman.stockman.models import Hold
 
