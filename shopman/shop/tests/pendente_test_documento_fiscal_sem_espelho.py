@@ -1,13 +1,8 @@
 """A nota mora só no ``FiscalDocument``: nenhum código lê ou grava a nota em ``Order.data`` (#3448).
 
-Até a #3448 as chaves ``nfce_*`` do pedido eram espelho do documento, e dois
-lugares com a mesma nota divergem (o espelho podia sumir sob uma gravação
-concorrente do ``data``). Esta trava lê o código de produção pela AST: nenhuma
-constante de texto é uma das chaves da nota nem um filtro ``data__nfce_``.
-
-As duas exceções são nomes de campo de contrato que já existiam, e não leem nem
-gravam ``Order.data``: o ``nfce_number`` da projection de Últimas vendas do PDV
-e o ``nfce_access_key`` do conteúdo da impressão da DANFE.
+A trava lê o código de produção pela AST. As duas exceções são campos de contrato
+que não tocam ``Order.data``: o ``nfce_number`` das Últimas vendas do PDV e o
+``nfce_access_key`` da impressão da DANFE.
 """
 
 from __future__ import annotations
@@ -17,19 +12,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
-NOTE_KEYS = frozenset({
-    "nfce_access_key",
-    "nfce_authorized_at",
-    "nfce_number",
-    "nfce_series",
-    "nfce_protocol",
-    "nfce_xml_url",
-    "nfce_danfe_url",
-    "nfce_qrcode_url",
-    "nfce_status",
-    "nfce_cancelled",
-    "nfce_cancellation_protocol",
-})
+NOTE_KEYS = frozenset("""
+    nfce_access_key nfce_authorized_at nfce_number nfce_series nfce_protocol nfce_xml_url
+    nfce_danfe_url nfce_qrcode_url nfce_status nfce_cancelled nfce_cancellation_protocol
+""".split())
 
 # Campo de contrato com o mesmo nome, que não é chave de ``Order.data``: só como
 # chave do dicionário que o arquivo devolve.

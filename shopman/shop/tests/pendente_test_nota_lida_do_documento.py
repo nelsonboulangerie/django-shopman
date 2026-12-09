@@ -1,9 +1,6 @@
-"""A nota do pedido se lê do documento fiscal, nunca do espelho (#3448, DEV-2026-279).
-
-A autoridade da nota é o ``fiscalman.FiscalDocument`` (D-037). O espelho
-``nfce_*`` em ``Order.data`` sai na tarefa seguinte; antes disso, todo leitor
-passa a perguntar ao documento (``services.fiscal.note``), e a nota antiga
-gravada só no espelho ganha o documento pela migração 0150.
+"""A nota do pedido se lê do documento fiscal, nunca do espelho (#3448, DEV-2026-279):
+todo leitor pergunta a ``services.fiscal.note``, e a nota antiga gravada só no
+espelho ganha o documento pela migração 0150.
 """
 
 from __future__ import annotations
@@ -33,13 +30,9 @@ def _order(ref: str, *, status: str = Order.Status.COMPLETED, channel_ref: str =
 
 def _mirror(ref: str, **extra) -> dict:
     return {
-        "nfce_access_key": access_key_for(ref),
-        "nfce_number": 77,
-        "nfce_series": 1,
-        "nfce_protocol": "141260000012345",
-        "nfce_danfe_url": f"https://focus.example/danfe/{ref}.html",
-        "nfce_status": "authorized",
-        **extra,
+        "nfce_access_key": access_key_for(ref), "nfce_number": 77, "nfce_series": 1,
+        "nfce_protocol": "141260000012345", "nfce_status": "authorized",
+        "nfce_danfe_url": f"https://focus.example/danfe/{ref}.html", **extra,
     }
 
 
@@ -56,10 +49,7 @@ def test_the_mirror_alone_is_not_a_note():
     order = _order("NOTA-ESPELHO", **_mirror("NOTA-ESPELHO"))
 
     state, printable, tracked = _reads(order)
-
-    assert state != "authorized"
-    assert printable is False
-    assert tracked is False
+    assert (state != "authorized", printable, tracked) == (True, False, False)
 
 
 def test_the_document_alone_is_the_note():
@@ -81,8 +71,6 @@ def test_undone_order_with_only_the_document_gets_the_cancellation(monkeypatch):
 
     assert Directive.objects.filter(topic="fiscal.cancel_nfce", payload__order_ref=order.ref).count() == 1
 
-
-# ── A migração ──────────────────────────────────────────────────────────────
 
 
 def _migrate():
@@ -146,8 +134,6 @@ def test_a_key_owned_by_another_order_stops_without_writing():
     assert not FiscalDocument.objects.filter(reference__in=["NOTA-ANTES", "NOTA-COPIA"]).exists()
 
 
-# ── As listas leem a nota numa consulta ─────────────────────────────────────
-
 
 def _document_queries(build) -> int:
     with CaptureQueriesContext(connection) as captured:
@@ -163,40 +149,38 @@ def _cards(node, attr: str, found=None) -> dict:
             found[node.ref] = getattr(node, attr)
         for field in dataclasses.fields(node):
             _cards(getattr(node, field.name), attr, found)
-    elif isinstance(node, dict):
-        for value in node.values():
-            _cards(value, attr, found)
-    elif isinstance(node, (list, tuple)):
-        for value in node:
+    elif isinstance(node, (dict, list, tuple)):
+        for value in node.values() if isinstance(node, dict) else node:
             _cards(value, attr, found)
     return found
 
 
-def test_the_manager_board_reads_the_notes_once():
+def _board(prefix):
     from shopman.backstage.projections.order_queue import build_two_zone_queue
 
     for i in range(5):
-        order = _order(f"NOTA-QUADRO-{i}", status=Order.Status.PREPARING)
+        order = _order(f"{prefix}{i}", status=Order.Status.PREPARING)
         authorized_note(order, access_key=access_key_for(order.ref))
-
-    board = []
-    assert _document_queries(lambda: board.append(build_two_zone_queue())) == 1
-    cards = _cards(board[0], "fiscal_status")
-    assert {cards.get(f"NOTA-QUADRO-{i}") for i in range(5)} == {"authorized"}
+    return build_two_zone_queue
 
 
-def test_the_deliveries_read_the_notes_once():
+def _deliveries(prefix):
     from shopman.backstage.projections.deliveries import build_deliveries
     from shopman.shop.tests.test_courier_service import _delivery_order
 
     for i in range(5):
-        order = _delivery_order(ref=f"NOTA-ENTREGA-{i}", payment={"method": "pix", "status": "captured"})
+        order = _delivery_order(ref=f"{prefix}{i}", payment={"method": "pix", "status": "captured"})
         authorized_note(order, access_key=access_key_for(order.ref))
+    return build_deliveries
 
-    deliveries = []
-    assert _document_queries(lambda: deliveries.append(build_deliveries())) == 1
-    cards = _cards(deliveries[0], "fiscal_status")
-    assert {cards.get(f"NOTA-ENTREGA-{i}") for i in range(5)} == {"authorized"}
+
+@pytest.mark.parametrize("seed", [_board, _deliveries], ids=["quadro", "entregas"])
+def test_the_operator_lists_read_the_notes_once(seed):
+    build, built = seed("NOTA-LISTA-"), []
+
+    assert _document_queries(lambda: built.append(build())) == 1
+    cards = _cards(built[0], "fiscal_status")
+    assert {cards.get(f"NOTA-LISTA-{i}") for i in range(5)} == {"authorized"}
 
 
 def test_the_pos_recent_sales_read_the_notes_once():
