@@ -70,7 +70,7 @@ def test_a_pesagem_usa_a_bom_unificada_da_versao_publicada():
     }
     assert next(i for i in ticket.ingredients if i.sku == "LEVAIN-MF").is_subrecipe
     assert not hasattr(ticket, "old_dough")
-    assert ticket.output_quantity_display == "1720 g"
+    assert ticket.output_quantity_display == "1720\u00a0g"
     # O ingrediente com receita continua com o ticket dele, na quantidade que a massa pede.
     pesagem = build_production_weighing(selected_date=date.today())
     levain = next(t for t in pesagem.tickets if t.recipe_ref == "levain-mf")

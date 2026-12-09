@@ -315,7 +315,7 @@ def test_create_entry_with_a_first_draft(client, editor, materials):
     assert version["label"] == "primeira leitura"
     assert version["created_by"] == "recipes-editor"
     assert version["yield_quantity"] == "1.7"
-    assert version["yield_display"] == "1,7 kg"
+    assert version["yield_display"] == "1,7\u00a0kg"
     assert version["lens"]["is_bakery"] is True
     assert version["formula"]["basis_g"] is None
     assert version["origin"]["items"][0]["sku"] == "FARINHA-ANACONDA-PREMIUM"
@@ -464,8 +464,8 @@ def test_detail_carries_the_lens(client, viewer, entry):
     lens = body["entry"]["versions"][0]["lens"]
     assert lens["is_bakery"] is True
     assert lens["anchor_label"] == "Farinhas totais"
-    assert lens["anchor_total_display"] == "1 kg"
-    assert lens["total_mass_display"] == "1,72 kg"
+    assert lens["anchor_total_display"] == "1\u00a0kg"
+    assert lens["total_mass_display"] == "1,72\u00a0kg"
     assert [item["pct_display"] for item in lens["ingredients"]] == ["100%", "70%", "2%"]
     assert lens["ingredients"][0]["is_anchor"] is True
     hydration = next(metric for metric in lens["metrics"] if metric["code"] == "hydration_pct")
@@ -829,12 +829,12 @@ def test_lens_preview(client, editor, published_levain):
     assert lens["is_bakery"] is True
     levain = next(item for item in lens["ingredients"] if item["sku"] == "LEVAIN")
     assert levain["ref"] == "ingredient-levain"
-    assert levain["quantity_display"] == "200 g"
+    assert levain["quantity_display"] == "200\u00a0g"
     assert levain["quantity_rule_display"] == "Exata: 20% das farinhas"
     assert levain["recipe_version_ref"] == "creme-levain@1"
     assert levain["composition"] == "included"
     assert {item["sku"]: item["quantity_display"] for item in lens["final_mix"]} == {
-        "FARINHA-ANACONDA-PREMIUM": "900 g", "AGUA-FILTRADA": "600 g", "SAL-REFINADO": "20 g",
+        "FARINHA-ANACONDA-PREMIUM": "900\u00a0g", "AGUA-FILTRADA": "600\u00a0g", "SAL-REFINADO": "20\u00a0g",
     }
     assert [item["sku"] for item in lens["bom"]] == ["FARINHA-ANACONDA-PREMIUM", "AGUA-FILTRADA", "SAL-REFINADO", "LEVAIN"]
 
@@ -862,9 +862,9 @@ def test_standardize_to_the_house_basis(client, editor):
     assert body["formula"]["basis_g"] == 1000
     assert body["formula"]["standardized"] is True
     assert [item["quantity"]["target"] for item in body["formula"]["ingredients"]] == ["1000", "700", "6.667"]
-    assert body["lens"]["basis_display"] == "1000 g"
+    assert body["lens"]["basis_display"] == "1000\u00a0g"
     assert body["lens"]["standardized"] is True
-    assert body["lens"]["anchor_total_display"] == "1 kg"
+    assert body["lens"]["anchor_total_display"] == "1\u00a0kg"
 
     without_flour = {
         "anchor": {"kind": "flour"},
@@ -887,17 +887,17 @@ def test_compare_two_versions(client, viewer, entry):
     assert compare["a_title"] == "Massa Tradição (versão 1)"
     assert compare["b_title"] == "Massa Tradição (versão 2)"
     water = next(row for row in compare["rows"] if row["sku"] == "AGUA-FILTRADA")
-    assert water["a_display"] == "700 g"
-    assert water["b_display"] == "750 g"
-    assert water["delta_display"] == "+50 g"
+    assert water["a_display"] == "700\u00a0g"
+    assert water["b_display"] == "750\u00a0g"
+    assert water["delta_display"] == "+50\u00a0g"
     assert water["delta_pct_display"] == "+5%"
     assert water["tone"] == "ok"
     flour = next(row for row in compare["rows"] if row["sku"] == "FARINHA-ANACONDA-PREMIUM")
     assert flour["tone"] == "muted"
     metrics = {metric["label"]: metric for metric in compare["metrics"]}
     assert metrics["Hidratação"]["delta_display"] == "+5%"
-    assert metrics["Rendimento"]["a_display"] == "1,7 kg"
-    assert metrics["Rendimento"]["delta_display"] == "+0,05 kg"
+    assert metrics["Rendimento"]["a_display"] == "1,7\u00a0kg"
+    assert metrics["Rendimento"]["delta_display"] == "+0,05\u00a0kg"
 
 
 def test_compare_validates_and_404s(client, viewer, entry):

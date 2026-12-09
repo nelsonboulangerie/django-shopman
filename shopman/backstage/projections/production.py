@@ -28,6 +28,7 @@ from shopman.utils import units
 from shopman.utils.formatting import format_clock, format_local
 from shopman.utils.units import UnitError
 
+from shopman.backstage.presentation.quantity import join_qty
 from shopman.backstage.presentation.status import order_status_label
 
 logger = logging.getLogger(__name__)
@@ -1782,8 +1783,8 @@ def build_production_weighing(
         selected_position_ref=position_ref,
         selected_base_recipe=base_recipe,
         scale_precision_g=_decimal_fact_string(precision_g),
-        scale_precision_display=f"{_plain_decimal(precision_g)} g",
-        scale_rounding_note=(f"Alvos arredondados para cima · balança {_plain_decimal(precision_g)} g"),
+        scale_precision_display=join_qty(_plain_decimal(precision_g), "g"),
+        scale_rounding_note=(f"Alvos arredondados para cima · balança {join_qty(_plain_decimal(precision_g), 'g')}"),
         tickets=projected_tickets,
         codes_ready=all(ticket.blind_code for ticket in projected_tickets),
         print_destination=None,
@@ -2251,13 +2252,13 @@ def _amounts_display(amounts) -> str:
         if not value:
             continue
         if key == units.COUNT:
-            parts.append(f"{_ptbr_number(value)} un.")
+            parts.append(join_qty(_ptbr_number(value), "un."))
         elif key == units.MASS:
-            parts.append(f"{_ptbr_number(value / 1000)} kg" if value >= 1000 else f"{_ptbr_number(value)} g")
+            parts.append(join_qty(_ptbr_number(value / 1000), "kg") if value >= 1000 else join_qty(_ptbr_number(value), "g"))
         elif key == units.VOLUME:
-            parts.append(f"{_ptbr_number(value / 1000)} l" if value >= 1000 else f"{_ptbr_number(value)} ml")
+            parts.append(join_qty(_ptbr_number(value / 1000), "l") if value >= 1000 else join_qty(_ptbr_number(value), "ml"))
         else:
-            parts.append(f"{_ptbr_number(value)} {key.removeprefix('raw:')}".strip())
+            parts.append(join_qty(_ptbr_number(value), key.removeprefix("raw:")))
     return " · ".join(parts) if parts else "0"
 
 
@@ -3622,7 +3623,7 @@ def _amount_display(unit: str, quantity: Decimal | None) -> str:
     if text != "0":
         return text
     zero = {"kg": "g", "l": "ml"}.get(_unit_label(unit), _unit_label(unit))
-    return f"0 {zero}".strip()
+    return join_qty("0", zero)
 
 
 #: O nome de cada grandeza como coluna de tela.
@@ -4843,7 +4844,7 @@ def _product_names(skus: set[str]) -> dict[str, str]:
 def _measure(value: Decimal, unit: str) -> str:
     normalized = value.quantize(Decimal("0.001")).normalize()
     text = format(normalized, "f").replace(".", ",")
-    return f"{text} {unit}".strip()
+    return join_qty(text, unit)
 
 
 def resolve_production_access(
@@ -5021,7 +5022,7 @@ def _preparation_measure(value: Decimal, unit: str, *, mass_unit: str = "g") -> 
             text = format(converted.quantize(Decimal("0.001")), "f")
         else:
             text = format(converted.quantize(Decimal("0.001")).normalize(), "f")
-        return f"{text.replace('.', ',')} {mass_unit}"
+        return join_qty(text.replace(".", ","), mass_unit)
     return _measure(value, unit)
 
 
