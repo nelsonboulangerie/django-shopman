@@ -64,6 +64,15 @@ def test_seed_de_madrugada_nao_deixa_nada_no_futuro_nem_fora_de_ordem(seeded_at_
                 no_futuro.append(f"{label}: {count} (ex.: {exemplo})")
     assert not no_futuro, "o seed gravou fatos depois do agora:\n" + "\n".join(no_futuro)
 
+    from shopman.stockman.models import Hold
+
+    # A isenção acima não esconde reserva vencida: a do pedido aberto nasce valendo.
+    seeded_holds = Hold.objects.all()
+    assert seeded_holds.exists()
+    assert not seeded_holds.filter(expires_at__lte=now).exists(), list(
+        seeded_holds.filter(expires_at__lte=now).values_list("pk", "expires_at")[:5]
+    )
+
     from shopman.payman.models import PaymentIntent
 
     # GES-04 / ENV-01: a cobrança nasce antes de vencer e antes de ser capturada.
