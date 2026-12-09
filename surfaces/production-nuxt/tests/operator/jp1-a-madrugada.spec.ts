@@ -11,7 +11,8 @@ import { capture, cast, device, settled, stack } from "./support/stack";
 // A Gerente libera o tablet da bancada; a Cozinha entra com o PIN dela, confirma o previsto
 // do lote do Pain au Chocolat de hoje e o finaliza com 2 de perda e o motivo; a Gerente,
 // com o PIN dela, confirma a Qualidade pelo celular; e a loja mostra o Pain au Chocolat
-// pronto para a cliente.
+// disponível agora para a cliente. O seed não põe Pain au Chocolat na vitrine (nem sobra):
+// o que a loja vende é o que o lote rendeu (#3404).
 //
 // O lote é o de HOJE do Pain au Chocolat, planejado pelo seed e que nenhuma jornada do
 // Gestor toca (a J6 cancela o de amanhã). Como a jornada abre e finaliza o lote do dia,
@@ -127,9 +128,18 @@ test("J-P1: a madrugada, do previsto à loja", async ({
   await expect(
     store.getByRole("heading", { name: PRODUCT, level: 1 }),
   ).toBeVisible();
-  await expect(store.getByText("Pronto agora").first()).toBeVisible();
-  await expect(store.getByText("Indisponível")).toHaveCount(0);
-  await capture(store, testInfo, "loja-pronto-agora");
+  // Disponível agora é o normal e a página não o diz (dono, 24/11/2026): sem a linha
+  // "Disponível a partir das…" e com o Adicionar de hoje.
+  await expect(store.locator("[data-pdp-ready-promise]")).toHaveCount(0);
+  // Sem venda, a página diz "Não disponível agora" e oferece "Ver itens parecidos" no
+  // lugar do Adicionar; o selo também aparece nas recomendações, o botão não.
+  await expect(store.getByText("Ver itens parecidos")).toHaveCount(0);
+  await expect(
+    // O botão de texto da página se chama só "Adicionar" (o nome do produto entra
+    // no nome acessível só na variante de ícone, a dos cards).
+    store.getByRole("button", { name: "Adicionar", exact: true }).first(),
+  ).toBeVisible();
+  await capture(store, testInfo, "loja-disponivel-agora");
 
   await storeContext.close();
   await phoneContext.close();

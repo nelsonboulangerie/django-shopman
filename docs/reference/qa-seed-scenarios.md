@@ -87,7 +87,8 @@ dirige 4 SKUs reais (o resto fica `available`). Datas relativas; determinístico
 ### Os mesmos estados num banco já semeado (`qa_scenarios`)
 
 Chegar nesta tabela custa `seed --flush --profile qa`. O alpha roda o perfil
-`demo`, em que **todo produto tem estoque** — então o "Avise-me" não tinha como
+`demo`, em que **todo produto se vende** (o Pain au Chocolat pela fornada de hoje,
+sem vitrine até o lote finalizar, #3404) — então o "Avise-me" não tinha como
 aparecer na tela para ser testado à mão. O comando `qa_scenarios` faz o recorte
 oposto do reseed: arma o cenário **no banco que já está lá**, um SKU de cada vez.
 
