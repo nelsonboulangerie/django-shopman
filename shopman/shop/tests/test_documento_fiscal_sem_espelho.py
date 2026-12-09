@@ -50,18 +50,32 @@ def _production_files():
             yield path
 
 
+def _is_output(parent, literal) -> bool:
+    """O dicionário literal sai como resposta, e não vai para dentro de um ``data``."""
+    if isinstance(parent, ast.Return):
+        return True
+    if isinstance(parent, ast.Assign) and parent.value is literal:
+        return all(isinstance(t, ast.Name) and t.id != "data" for t in parent.targets)
+    if isinstance(parent, ast.Call) and literal in parent.args:
+        return isinstance(parent.func, ast.Attribute) and parent.func.attr == "append"
+    return False
+
+
 def _offenders():
     found = []
     for path in _production_files():
         rel = path.relative_to(ROOT).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
-        # A exceção vale só para a chave de um dicionário literal (o campo que a
-        # API ou o PrintJob devolvem), nunca para uma leitura (``data["..."]``,
-        # ``data.get("...")``) no mesmo arquivo.
+        # A exceção vale só para a chave de um dicionário literal que sai como
+        # resposta (``return {...}``, ``lista.append({...})`` ou ``nome = {...}``),
+        # nunca para uma leitura (``data["..."]``, ``data.get("...")``) nem para um
+        # dicionário entregue a ``update`` ou ``setdefault`` no mesmo arquivo.
         output_keys = {
             id(key)
-            for node in ast.walk(tree) if isinstance(node, ast.Dict)
-            for key in node.keys if key is not None
+            for node in ast.walk(tree)
+            for child in ast.iter_child_nodes(node)
+            if isinstance(child, ast.Dict) and _is_output(node, child)
+            for key in child.keys if key is not None
         }
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
@@ -89,3 +103,15 @@ def test_a_trava_enxerga_o_que_procura():
     assert "shopman/shop/services/fiscal.py" in rels
     assert "shopman/backstage/projections/pos.py" in rels
     assert not any("/tests/" in rel or "/migrations/" in rel for rel in rels)
+
+
+def test_a_excecao_nao_aceita_gravar_no_pedido(tmp_path, monkeypatch):
+    """O nome de campo excepcional, entregue ao ``update`` do ``data``, reprova."""
+    import sys
+
+    path = tmp_path / "shopman/backstage/projections/pos.py"
+    path.parent.mkdir(parents=True)
+    path.write_text('def bad(order):\n    order.data.update({"nfce_number": 123})\n')
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+
+    assert _offenders() == ["shopman/backstage/projections/pos.py:2 'nfce_number'"]
