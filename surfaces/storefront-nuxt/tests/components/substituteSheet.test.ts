@@ -147,3 +147,96 @@ describe('SubstituteSheet', () => {
     expect(body).not.toContain('Ver o cardápio de hoje')
   })
 })
+
+// Encomenda acima do plano da data (#3686): a recusa diz a data e oferece a próxima.
+// O "Trocar" (PUT cart/day/) guarda o corpo, para conferir o dia que foi.
+// Import dinâmico: o arquivo só acrescenta linhas (contrato da DEV-2026-283).
+const dayCalls: Array<Record<string, unknown>> = []
+let dayRefuses = false
+const { registerEndpoint } = await import('@nuxt/test-utils/runtime')
+const { readBody, setResponseStatus } = await import('h3')
+registerEndpoint('/api/v1/cart/day/', {
+  method: 'PUT',
+  handler: async (event) => {
+    dayCalls.push(await readBody(event))
+    if (dayRefuses) {
+      setResponseStatus(event, 409)
+      return { error_code: 'cart_day_change_refused', title: 'Brioche não está disponível para sábado, 13/12', items: [] }
+    }
+    return { cart: { items: [], items_count: 0, is_empty: true } }
+  }
+})
+
+describe('SubstituteSheet: a próxima data que serve', () => {
+  const OVER_PLAN = {
+    ...OUT_OF_STOCK, requested_qty: 60, available_qty: 42, is_planned: true, substitutes: [],
+    cart_date_display: 'quinta, 11/12', next_date: '2026-12-13', next_date_display: 'sábado, 13/12'
+  }
+
+  beforeEach(async () => {
+    document.cookie = 'csrftoken=testtoken'
+    vi.unstubAllGlobals()
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ cart: { items: [], items_count: 0, is_empty: true } }))
+    await setIssue(null)
+  })
+
+  it('diz a data da sacola e oferece a próxima, sem o beco do cardápio de hoje', async () => {
+    await setIssue({ ...OVER_PLAN, available_qty: 0, is_planned: false })
+    await mountSuspended(SubstituteSheet)
+    await nextTick()
+    const body = document.body.textContent || ''
+    expect(body).toContain('Para quinta, 11/12, não temos 60 unidades.')
+    expect(document.querySelector('[data-next-day]')?.textContent?.trim()).toBe('Pedir 60 unidades para sábado, 13/12')
+    expect(body).toContain('O pedido todo passa para esse dia.')
+    expect(body).not.toContain('Ver o cardápio de hoje')
+  })
+
+  it('o toque passa a sacola inteira para a próxima data e a folha fecha', async () => {
+    await setIssue(OVER_PLAN)
+    await mountSuspended(SubstituteSheet)
+    await nextTick()
+    // A folha montada por último é a deste caso.
+    ;([...document.querySelectorAll('[data-next-day]')].at(-1) as HTMLElement).click()
+    await vi.waitFor(async () => {
+      const { useCartState } = await import('~/composables/useCartState')
+      expect(useCartState().cartIssue.value).toBeNull()
+    })
+    expect(dayCalls).toEqual([{ date: '2026-12-13', without: [] }])
+  })
+
+  it('a recusa do envio, como o servidor a manda, chega à folha com as datas', async () => {
+    const { useCartState } = await import('~/composables/useCartState')
+    useCartState().raiseStockIssue({
+      ...OVER_PLAN, cart_date: '2026-12-11', available_qty: 0, is_planned: false,
+      cart_date_display: 'quinta, 11/12', next_date: '2026-12-13', next_date_display: 'sábado, 13/12'
+    })
+    await mountSuspended(SubstituteSheet)
+    await nextTick()
+    expect(document.body.textContent).toContain('Para quinta, 11/12, não temos 60 unidades.')
+    expect([...document.querySelectorAll('[data-next-day]')].at(-1)?.textContent?.trim()).toBe('Pedir 60 unidades para sábado, 13/12')
+  })
+
+  it('a troca recusada numa corrida deixa a folha aberta, com as outras saídas', async () => {
+    dayRefuses = true
+    dayCalls.length = 0
+    try {
+      await setIssue(OVER_PLAN)
+      await mountSuspended(SubstituteSheet)
+      await nextTick()
+      ;([...document.querySelectorAll('[data-next-day]')].at(-1) as HTMLElement).click()
+      await vi.waitFor(() => expect(dayCalls).toHaveLength(1))
+      await new Promise(resolve => setTimeout(resolve, 50))
+      const { useCartState } = await import('~/composables/useCartState')
+      expect(useCartState().cartIssue.value?.next_date).toBe('2026-12-13')
+    } finally {
+      dayRefuses = false
+    }
+  })
+
+  it('sem próxima data, a folha é a de sempre', async () => {
+    await setIssue({ ...OVER_PLAN, next_date: '', next_date_display: '', cart_date_display: '' })
+    await mountSuspended(SubstituteSheet)
+    await nextTick()
+    expect(document.querySelector('[data-next-day]')).toBeNull()
+  })
+})
