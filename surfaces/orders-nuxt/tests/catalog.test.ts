@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,6 +11,7 @@ import {
   cellSyncView,
   cellView,
   filterRows,
+  importTotalLabels,
   pimSummary,
   rowStatus,
   surfaceIcon,
@@ -456,4 +459,38 @@ it("agrupa uma mesma vigência e conserva o canal das janelas diferentes", () =>
     { channels: "Site, iFood", label: "Vale de 20/10/2026 até 22/10/2026" },
     { channels: "PDV", label: "Vale até 25/10/2026" },
   ]);
+});
+
+describe("importTotalLabels", () => {
+  it("uma unidade fica no singular", () => {
+    expect(importTotalLabels({ new: 1, update: 1, skip: 3 })).toEqual({
+      new: "novo",
+      update: "atualizado",
+      skip: "sem mudança",
+    });
+  });
+
+  it("mais de uma fica no plural", () => {
+    const labels = importTotalLabels({ new: 2, update: 3 });
+    expect([labels.new, labels.update]).toEqual(["novos", "atualizados"]);
+  });
+
+  it("zero fica no plural", () => {
+    const labels = importTotalLabels({ new: 0, update: 0 });
+    expect([labels.new, labels.update]).toEqual(["novos", "atualizados"]);
+  });
+
+  it("sem prévia fica no plural", () => {
+    const labels = importTotalLabels(undefined);
+    expect([labels.new, labels.update]).toEqual(["novos", "atualizados"]);
+  });
+
+  it("a importação do Catálogo usa os rótulos pela contagem", () => {
+    const page = readFileSync(new URL("../app/pages/catalog.vue", import.meta.url), "utf8");
+    expect(page).toContain(':total-labels="importTotalLabels(importPreview?.totals)"');
+    const imports = page.match(/import \{([^}]*)\} from "~\/presentation\/catalog";/);
+    expect(imports?.[1]).toMatch(/\bimportTotalLabels\b/);
+    expect(page).not.toContain("novo(s)");
+    expect(page).not.toContain("atualizado(s)");
+  });
 });
