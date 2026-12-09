@@ -73,11 +73,13 @@ capturas lado a lado, axe, X9, X11, diferença do shell),
 `audit.json` de cada passo, o trace do Playwright e `rodada.json` (versão decidida pelo
 servidor e hora da rodada).
 
-**Relógio.** O estado aberto/fechado é fixo (o seed abre a loja 24 h), e o navegador roda
-no fuso da loja. O relógio do servidor não é fixável sem tocar código de produção: A e B
-rodam em sequência, e horários de janela podem diferir entre as duas rodadas. Perto da
-meia-noite a loja não oferece mais retirada para hoje; rode de dia. Fixar o relógio do
-servidor está na #3574; a encomenda com a loja fechada, na #3575.
+**Relógio.** O estado aberto/fechado é fixo (o seed abre a loja 24 h). As duas rodadas sobem
+com o mesmo instante no servidor e no navegador: `EXPERIENCE_NOW`, por padrão hoje às 10:00
+na casa (`-03:00`), gravado no arquivo `clock` da pasta de controle antes do `migrate` e de
+novo antes de o Django subir, e lido pelo navegador (`config/test_clock.py`). Para fixar
+outro instante, rode `EXPERIENCE_NOW=2026-12-09T10:00:00-03:00 make experience-compare` (o
+script recusa instante sem fuso ou data que não existe). A encomenda com a loja fechada
+segue na #3575.
 
 **Achado conhecido.** Defeito que já tem issue aparece no relatório com o número, nunca
 escondido: a exceção declarada pela própria medida (`data-x11-exception` e

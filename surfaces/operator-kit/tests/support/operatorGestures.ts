@@ -156,7 +156,8 @@ export async function lockDevice(page: Page): Promise<void> {
 }
 
 /** Na tela de bloqueio (OperatorLock): toca no próprio nome e digita o PIN no teclado da
- *  tela. A tela mostra o nome escolhido e conta os dígitos antes do Confirmar. */
+ *  tela. É o único gesto de desbloquear com o PIN (#3407): Produção, Gestor e PDV ao vivo o
+ *  chamam daqui, e `guardrails.unlockGesture.test.ts` barra cópia fora do kit. */
 export async function operatorUnlocksWithPin(page: Page, who: Person): Promise<void> {
   const lock = lockScreen(page);
   await lock.waitFor({ state: "visible", timeout: 30_000 });

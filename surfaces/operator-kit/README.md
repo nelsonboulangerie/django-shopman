@@ -1803,6 +1803,16 @@ Contrato:
   pôde crescer de 28 para 48, que é o alvo de toque. Sobre o degradê ela rende pouco
   (fundo da mesma cor); trabalha nas bordas e onde há contraste atrás, que é o caso do
   operador.
+- **A seta senta sobre chão liso.** A lavagem tem 80px (`HINT_WASH`) e é sólida até 75%
+  (`h-[80px] bg-gradient-to-t from-75% to-transparent`, com a cor da superfície): a
+  folga de 12px e a pílula de 48px (`HINT_GAP + HINT_PILL`, 60px) ficam sobre a cor
+  cheia, e só acima delas o conteúdo dissolve. Com o degradê inteiro (#856), o texto
+  atrás do chevron seguia legível (#3589). Pílula e ícone medem em px (`size-[48px]`,
+  `size-[24px]`): em rem a pílula dobrava com a fonte a 200% e saía da faixa sólida. É a
+  régua da loja (#3582, #3608). O alcance da dica (`HINT_REACH`) é a altura da lavagem,
+  e a linha da comanda do PDV para acima dela (`scroll-mb-[80px]`). Trava:
+  `tests/components/MoreBelow.test.ts` (`data-more-below-wash`, nos dois modos e nas duas
+  cores).
 - `prefers-reduced-motion`: a dica fica **parada**, não some — e o toque salta para o
   fim de uma vez, sem deslizar.
 - **Nunca por cima de overlay.** Os overlays do Nuxt UI (gaveta, popover, modal) não

@@ -22,13 +22,12 @@
 //
 // Pede a Produção compilada na pilha (`PDV_LIVE_PRODUCTION_URL`) e pula sem ela. Planeja o
 // croissant daquela data, então roda uma vez por seed. Como rodar: README.md desta pasta.
-import { capture, cast, expect, lockDevice, newDevice, settled, test } from "./support/operator";
+import { capture, cast, expect, lockDevice, newDevice, operatorUnlocksWithPin, settled, test } from "./support/operator";
 import { daysAhead, identifiesCustomer, opensOrder, ordersQuantity, schedulesPickupOn } from "./support/order";
 import {
   managerReleasesProductionDevice,
   opensPlanning,
   productionUrl,
-  unlocksProductionWithPin,
 } from "./support/production";
 
 const PRODUCT = "Croissant";
@@ -77,7 +76,7 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
   const phone = await kitchenContext.newPage();
   await managerReleasesProductionDevice(phone);
   await lockDevice(phone);
-  await unlocksProductionWithPin(phone, cast.kitchen);
+  await operatorUnlocksWithPin(phone, cast.kitchen);
   await opensPlanning(phone, target.iso);
   const phoneLine = phone.locator('[data-plan-row][data-sku="CRO"]');
   const phoneChip = phoneLine.locator("[data-commitment-chip]");
@@ -98,7 +97,7 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
   const tablet = await tabletContext.newPage();
   await managerReleasesProductionDevice(tablet);
   await lockDevice(tablet);
-  await unlocksProductionWithPin(tablet, cast.kitchen);
+  await operatorUnlocksWithPin(tablet, cast.kitchen);
   await opensPlanning(tablet, target.iso);
   const line = tablet.locator('[data-plan-row][data-sku="CRO"]');
   await expect(line.locator("[data-commitment-chip]")).toHaveText(new RegExp(`^${ordered} un\\. · `), { timeout: 60_000 });

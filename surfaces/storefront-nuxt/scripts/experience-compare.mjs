@@ -17,6 +17,23 @@ export const VIEWPORTS = [
 /** WCAG 2.2 AA (X10): as regras do axe com estas marcas. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
+// ── Relógio fixo nas duas rodadas (#3574) ───────────────────────────────────────────
+
+/**
+ * O instante do servidor a partir do `clock` da pasta de controle, com a mesma regra de
+ * `config/test_clock.py`: o texto vale no mtime e anda no ritmo real. Mais estrito que o
+ * Python de propósito: o arquivo da comparação nunca fica vazio e o script só grava
+ * instante de forma e data válidas, então a data que não existe não chega ao navegador (#3574).
+ */
+export function serverNowFrom (clockText, writtenAtMs, nowMs) {
+  const text = String(clockText ?? '').trim()
+  if (!text) throw new Error('Relógio de teste: o clock está vazio.')
+  const parsed = Date.parse(text)
+  if (Number.isNaN(parsed)) throw new Error(`Relógio de teste: '${text}' não é um instante ISO 8601.`)
+  if (!/(Z|[+-]\d{2}:\d{2})$/.test(text)) throw new Error(`Relógio de teste: '${text}' não diz o fuso.`)
+  return new Date(parsed + (nowMs - writtenAtMs))
+}
+
 // ── X9 e X11: o resumo da MESMA medida da fila ───────────────────────────────────────
 //
 // A medida de tamanho, contraste e fonte a 200 % é uma só no repositório:
@@ -346,7 +363,7 @@ summary { font-weight: 600; cursor: pointer; margin: 12px 0 4px; }
 <h1>Comparação A/B supervisionada (OC-23)</h1>
 <p>Experimento(s) ${refsOf(runs).map(r => `<code>${escape(r)}</code>`).join(', ')}, cliente da jornada ${escape(runs.a?.meta?.customer || runs.b?.meta?.customer || '?')}. Mesmo seed, versão decidida pelo servidor (coorte na RuleConfig).</p>
 <ul>${meta(runs.a, 'a')}${meta(runs.b, 'b')}</ul>
-<p><small>Em cada largura: a captura normal e a captura com a fonte raiz a 200 % (X11); axe com as regras WCAG 2.2 AA (X10); X9 nos elementos <code>data-decisive</code>. O relógio do servidor não é fixável sem tocar código de produção: a loja fica aberta 24 h pelo seed e A e B rodam em sequência, então horários de janela podem diferir entre as rodadas (#3574). Na diferença do shell, instantes, prazos (inclusive o horário escrito, como <code>reserved_until_display</code>) e identificadores que o servidor gera a cada rodada (<code>line_id</code>, <code>draft_context</code>) não contam.</small></p>
+<p><small>Em cada largura: a captura normal e a captura com a fonte raiz a 200 % (X11); axe com as regras WCAG 2.2 AA (X10); X9 nos elementos <code>data-decisive</code>. As duas rodadas sobem com o mesmo instante no servidor e no navegador (#3574): a loja fica aberta 24 h pelo seed e horários de janela não diferem entre A e B. Na diferença do shell, instantes, prazos (inclusive o horário escrito, como <code>reserved_until_display</code>) e identificadores que o servidor gera a cada rodada (<code>line_id</code>, <code>draft_context</code>) não contam.</small></p>
 <h2>Achados</h2>
 <p><small>Cada linha é um achado, com as larguras em que apareceu em cada versão. "Achado conhecido" já tem issue e está à vista, não escondido.</small></p>
 ${findingsBlock}

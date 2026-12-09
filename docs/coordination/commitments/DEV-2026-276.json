@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-276",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Tempo real da loja: o proxy SSE do storefront fica mudo quando o Django morre (#3673) e a espera da entrada pelo WhatsApp por SSE com poll de queda (#3810)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

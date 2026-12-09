@@ -37,14 +37,24 @@ export function hintScrollBehavior(reducedMotion: boolean): ScrollBehavior {
   return reducedMotion ? "auto" : "smooth";
 }
 
-// A ALTURA DA DICA (o degradê, `h-16`). É também o quanto de conteúdo ela cobre.
+// A PÍLULA (o chevron que leva ao fim) e A LAVAGEM (o degradê), em px como a loja
+// (#3582, #3608): a régua não cresce com a fonte do navegador.
+//
+// ⚠️ A SETA SENTA SOBRE CHÃO LISO. A lavagem é sólida embaixo e só dissolve acima da
+// pílula: a faixa sólida é `HINT_GAP + HINT_PILL` (60) de `HINT_WASH` (80), os 75% do
+// `from-75%`. Com o degradê inteiro (#856), do meio do chevron para cima o texto atrás
+// já aparecia quase inteiro e seguia legível (#3589).
+export const HINT_PILL = 48;
+export const HINT_WASH = 80;
+
+// A ALTURA DA DICA (a lavagem, `HINT_WASH`). É também o quanto de conteúdo ela cobre.
 //
 // ⚠️ RESTO MENOR QUE A DICA NÃO GANHA DICA. Na Central a 390 px (onda da
 // Central, 09/10/2026) a lista passava da dobra por 45 px: a dica aparecia, e a
 // seta caía em cima do texto do rodapé ("Avisos neste dispositivo: …"), que era
 // justamente o resto. Uma dica que cobre mais do que esconde não avisa, atrapalha.
 // O fim conta como alcançado quando o que falta cabe sob a própria dica.
-export const HINT_REACH = 64;
+export const HINT_REACH = HINT_WASH;
 
 // O fim do conteúdo já apareceu: o topo do sentinela está na linha de baixo da
 // área visível (descontado o que flutua na base) ou até `HINT_REACH` abaixo dela.
