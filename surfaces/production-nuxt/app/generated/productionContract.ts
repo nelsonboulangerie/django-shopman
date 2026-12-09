@@ -294,13 +294,6 @@ export interface ProductionSurfaceAccess {
   can_print_prep: boolean;
 }
 
-/** Ocasião e clima do dia planejado (``DayContext``). Sem dado, campo vazio. */
-export interface ProductionDayContextProjection {
-  occasion: string;
-  weather: string;
-  weather_kind: "forecast" | "measured" | "";
-}
-
 /** Top-level read model for the production board. */
 export interface ProductionBoardProjection {
   selected_date: string;
@@ -323,7 +316,6 @@ export interface ProductionBoardProjection {
   access: ProductionSurfaceAccess;
   actions: ProductionActionProjection[];
   purchase_url: string;
-  day_context: ProductionDayContextProjection | null;
   previous_open_count: number;
   previous_open_date: string;
   generated_at: string;
