@@ -34,6 +34,7 @@ import {
   type AddressSelection,
   type ViaCepPayload
 } from '~/presentation/address'
+import { isStepUpRequired } from '~/presentation/account'
 import {
   accuracyBucket,
   accuracyMessage,
@@ -995,9 +996,27 @@ async function confirmDraft () {
   emit('confirmed')
 }
 
+// Endereço salvo numa sessão que só conhece o número: a API pede o código no número da
+// conta (#3451). A caixa refaz o salvar uma vez quando o código confere.
+const stepUpOpen = ref(false)
+let stepUpRetry: (() => Promise<unknown>) | null = null
+
+function askStepUp (e: unknown, retried: boolean, retry: () => Promise<unknown>): boolean {
+  if (retried || !isStepUpRequired(e)) return false
+  stepUpRetry = retry
+  stepUpOpen.value = true
+  return true
+}
+
+async function onStepUpConfirmed () {
+  const retry = stepUpRetry
+  stepUpRetry = null
+  await retry?.()
+}
+
 // PATCH de um salvo editado no checkout: persiste, re-seleciona com os dados
 // novos (selection imediata) e pede ao pai pra re-buscar a lista de salvos.
-async function saveCheckoutEdit () {
+async function saveCheckoutEdit (retried = false) {
   const id = editingSavedId.value
   if (!id) return
   saving.value = true
@@ -1018,16 +1037,18 @@ async function saveCheckoutEdit () {
     editingSavedId.value = null
     mode.value = 'saved'
   } catch (e) {
+    if (askStepUp(e, retried, () => saveCheckoutEdit(true))) return
     saveIssue.value = errorDetail(e, 'Não foi possível salvar o endereço agora.')
   } finally {
     saving.value = false
   }
 }
 
-async function saveAccountAddress () {
+async function saveAccountAddress (retried = false) {
   saving.value = true
+  const editing = isEditing.value && !!props.editingAddress
   try {
-    if (isEditing.value && props.editingAddress) {
+    if (editing && props.editingAddress) {
       await $fetch(apiPath(`/api/v1/account/addresses/${encodeURIComponent(props.editingAddress.id)}/`), {
         method: 'PATCH',
         headers: await csrfHeaders(),
@@ -1055,6 +1076,8 @@ async function saveAccountAddress () {
     pendingCreatedId.value = created?.id ?? null
     labelOpen.value = true
   } catch (e) {
+    // Só a edição de um salvo pede o código; o endereço novo a API sempre aceita.
+    if (editing && askStepUp(e, retried, () => saveAccountAddress(true))) return
     saveIssue.value = errorDetail(e, 'Não foi possível salvar o endereço agora.')
   } finally {
     saving.value = false
@@ -1503,5 +1526,12 @@ function onLabelResolved () {
 
     <!-- ── Etiqueta DEPOIS de salvar (conta) — componente compartilhado ── -->
     <AddressLabelSheet v-model:open="labelOpen" :address-id="pendingCreatedId" @resolved="onLabelResolved" />
+
+    <AccountStepUpDialog
+      v-model:open="stepUpOpen"
+      purpose="address"
+      description="Para mudar um endereço salvo, confirme com o código que enviamos."
+      @confirmed="onStepUpConfirmed"
+    />
   </div>
 </template>
