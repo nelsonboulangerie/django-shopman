@@ -2745,6 +2745,7 @@ aqui fica só o que é do posto, valha ele com caixa ou sem.
 | Chave | Tipo | Escrito por | Lido por | Descrição |
 |-------|------|-------------|----------|-----------|
 | `gestor_board` | `dict` | Gestor (`PUT /api/v1/backstage/orders/board-layout/`) | Gestor (`GET` do mesmo endpoint) | A arrumação das colunas do quadro do Gestor NESTE posto: quais estão recolhidas e a largura das abertas. Ver abaixo. |
+| `offline_queue` | `dict` | PDV (`POST /api/v1/backstage/pos/offline-queue/`, DEV-2026-298) | Fechamento do caixa (`backstage/services/pos.py::close_pendencies`) | Não é preferência: é o que cada dispositivo do posto Caixa ainda guarda sem enviar (venda feita sem conexão). Ver abaixo. |
 
 ### gestor_board: as colunas do Gestor neste posto
 
@@ -2760,6 +2761,25 @@ Escrito e lido só por `shopman/backstage/services/order_board_layout.py`, pelo 
 
 Nada disto é dado de seed. Nenhum cadastro edita esta chave (é do posto, arrumada na própria
 tela), e a gravação trava a linha para não apagar as outras chaves por corrida.
+
+### offline_queue: as vendas guardadas nos dispositivos do caixa
+
+Escrito e lido só por `shopman/backstage/services/pos_offline_queue.py` (DEV-2026-298, #3758). Cada
+dispositivo do posto Caixa (`doorman.TrustedDevice` de estação com `subject_id` igual ao ref do
+posto) manda a fila dele, inteira, pelo `POST /api/v1/backstage/pos/offline-queue/` sempre que ela
+muda e a conexão deixa; o servidor troca a entrada daquele dispositivo pela lista nova. O fechamento
+do caixa lê a lista e nomeia cada venda pelo dispositivo, como a comanda que foi à cozinha
+(`close_pendencies`, chave `offline:<id>`). A venda que já virou pedido (o `client_request_id` dela
+em `Order.data`) e a de dispositivo que deixou de valer não aparecem.
+
+| Chave | Tipo | Descrição |
+|-------|------|-----------|
+| `<TrustedDevice.pk>` | `dict` | Uma entrada por dispositivo, `{reported_at, sales}`. Lista vazia apaga a entrada; sem entrada nenhuma, a chave `offline_queue` sai do `metadata`. |
+| `reported_at` | `str` | ISO 8601 com fuso, a hora do servidor ao gravar. |
+| `sales` | `list[dict]` | Até 100 vendas, na ordem que o dispositivo mandou, sem `id` repetido. Cada uma `{id, total_q, captured_at, status}`: `id` é o `client_request_id` da venda (texto de 1 a 120 caracteres); `total_q` o total cobrado em centavos (inteiro, zero ou mais); `captured_at` a hora da cobrança (ISO 8601 com fuso); `status` `pending` (ainda não enviada) ou `conflict` (o servidor recusou e ela espera alguém resolver no dispositivo). |
+
+Nada disto é dado de seed, e nenhum cadastro edita esta chave. A gravação trava a linha do posto,
+como a do `gestor_board`, para não apagar as outras chaves por corrida.
 
 ---
 
