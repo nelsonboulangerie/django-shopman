@@ -1073,6 +1073,7 @@ def test_nelson_seed_qa_profile_builds_named_scenarios(monkeypatch, instant):
     assert all("hold_ids" in o.data for o in qa_open), [o.ref for o in qa_open if "hold_ids" not in o.data]
     preorder_sku = Order.objects.get(ref="QA-PREORDER-02").items.first().sku
     assert int(_promised_on([preorder_sku], today + timedelta(days=1))[preorder_sku].ordered_qty) > 0
+    assert not OperatorAlert.objects.filter(type="stock_hold_gap").exists()
 
     # Pago em ready/dispatched com intent capturado.
     ready = Order.objects.get(ref="QA-PAID-READY-01")
