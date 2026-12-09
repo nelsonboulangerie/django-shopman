@@ -1957,7 +1957,7 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
 
     // O planejado chega com vírgula, e o lote diz a unidade.
     expect(qty(w)).toBe("2,5");
-    expect(w.text()).toContain("Planejado: 2,5 kg.");
+    expect(w.text()).toContain("Planejado: 2,5\u00a0kg.");
     expect(w.find("[data-start-decimal-key]").exists()).toBe(true);
     await press(w, ["1", ",", "2", "5", ",", "0", "0"]);
     // Uma vírgula só, e no máximo três casas.

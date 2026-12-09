@@ -1346,7 +1346,7 @@ const mobileSaveAction = computed<OperatorActionBarAction>(() => ({
               color="neutral"
               variant="outline"
               icon="i-lucide-scale"
-              :label="standardizing ? 'Padronizando…' : `Padronizar para ${HOUSE_BASIS_G} g ${anchorNoun}`"
+              :label="standardizing ? 'Padronizando…' : `Padronizar para ${gramsLabel(HOUSE_BASIS_G)} ${anchorNoun}`"
               :disabled="standardizing || !formula.ingredients.length"
               @click="standardizeToHouse"
             />

@@ -6,6 +6,7 @@
 // avisos e o "fora da faixa" são tom calmo — referência, nunca bloqueio.
 import type { FormulaLensProjection } from "~/types/recipeBook";
 import { toneChip, toneClass, unmatchedItems } from "~/presentation/recipeBook";
+import { joinQty } from "~/presentation/production";
 
 const props = defineProps<{
   lens: FormulaLensProjection | null;
@@ -138,7 +139,7 @@ const BOM_COLUMNS = [
           <span>{{ row.original.quantity_display }}</span>
           <span v-if="row.original.quantity_rule_display" class="ml-1 text-xs text-muted-foreground">{{ row.original.quantity_rule_display }}</span>
           <span v-if="row.original.quantity_g && row.original.unit !== 'g'" class="ml-1 text-xs text-muted-foreground"
-            >({{ row.original.quantity_g }} g)</span
+            >({{ joinQty(row.original.quantity_g, "g") }})</span
           >
         </template>
         <template #pct-cell="{ row }">

@@ -18,6 +18,7 @@ import {
   yieldNumberFromServed,
   yieldPayload,
 } from "~/presentation/recipeBook";
+import { joinQty } from "~/presentation/production";
 import { quantityRule, type QuantityUnit } from "~/utils/quantity";
 
 useHead({ title: "Nova receita" });
@@ -400,7 +401,7 @@ const touch = useTouchPointer();
                   >{{ row.original.original_text }}</span
                 >
               </template>
-              <template #quantity-cell="{ row }">{{ row.original.quantity }} {{ row.original.unit }}</template>
+              <template #quantity-cell="{ row }">{{ joinQty(row.original.quantity, row.original.unit) }}</template>
               <template #sku-cell="{ row }">
                 <NuxtSelectMenu
                   :model-value="row.original.sku || NO_SKU"

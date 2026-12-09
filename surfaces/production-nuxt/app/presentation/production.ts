@@ -268,6 +268,13 @@ const COUNT_UNITS = new Set(["", "un", "un.", "und", "pc", "pç", "unidade"]);
 // Prende número e unidade para que a quantidade nunca se separe na tela (#3669).
 const NBSP = "\u00a0";
 
+/** O número e a unidade presos ("2,5\u00a0kg", "21\u00a0peças"); sem unidade, só o número.
+ *  Todo formatador de quantidade da Produção junta os dois por aqui (#4593). */
+export function joinQty(amount: string, unit: string | null = ""): string {
+  const word = (unit ?? "").trim();
+  return word ? `${amount}${NBSP}${word}` : amount;
+}
+
 /** "1.230,77\u00a0g", "18,72\u00a0kg", "52" (peças sem unidade), "1,5\u00a0l". */
 export function formatQty(value: string | number, unit = ""): string {
   const amount =
@@ -277,17 +284,17 @@ export function formatQty(value: string | number, unit = ""): string {
   const normalized = (unit ?? "").trim().toLowerCase();
   if (COUNT_UNITS.has(normalized)) return QTY_FORMAT.format(amount);
   if (normalized === "g" && Math.abs(amount) >= 1000)
-    return `${QTY_FORMAT.format(amount / 1000)}${NBSP}kg`;
+    return joinQty(QTY_FORMAT.format(amount / 1000), "kg");
   if (normalized === "ml" && Math.abs(amount) >= 1000)
-    return `${QTY_FORMAT.format(amount / 1000)}${NBSP}l`;
-  return `${QTY_FORMAT.format(amount)}${NBSP}${normalized}`;
+    return joinQty(QTY_FORMAT.format(amount / 1000), "l");
+  return joinQty(QTY_FORMAT.format(amount), normalized);
 }
 
 /** A quantidade com a unidade sempre escrita: "26 un.", "1,2 kg". */
 export function formatQtyUnit(value: string | number, unit = ""): string {
   const normalized = (unit ?? "").trim().toLowerCase();
   return COUNT_UNITS.has(normalized)
-    ? `${formatQty(value)}${NBSP}un.`
+    ? joinQty(formatQty(value), "un.")
     : formatQty(value, normalized);
 }
 

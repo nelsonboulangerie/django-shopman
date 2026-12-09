@@ -9,6 +9,7 @@ import {
   quantityRule,
   type QuantityUnit,
 } from "~/utils/quantity";
+import { joinQty } from "~/presentation/production";
 
 const props = withDefaults(
   defineProps<{
@@ -47,7 +48,7 @@ const requiresBatch = computed(() =>
 );
 const batchItems = computed(() =>
   (selectedLimit.value?.available_batches ?? []).map((batch) => ({
-    label: `${batch.ref} · ${batch.quantity} ${batch.unit} · vence ${batch.expiry_date}`,
+    label: `${batch.ref} · ${joinQty(batch.quantity, batch.unit)} · vence ${batch.expiry_date}`,
     value: batch.ref,
   })),
 );
@@ -91,7 +92,7 @@ watch(
 );
 
 function limitValue(value: string, empty: string): string {
-  return value ? `${value} ${selectedLimit.value?.unit ?? ""}` : empty;
+  return value ? joinQty(value, selectedLimit.value?.unit ?? "") : empty;
 }
 
 function onBatch(value: string) {
@@ -145,7 +146,7 @@ function submit() {
             >
               <span>{{ line.sku }}</span>
               <span class="tabular-nums text-muted-foreground">
-                {{ line.quantity }} {{ line.unit }}
+                {{ joinQty(line.quantity, line.unit) }}
               </span>
             </li>
           </ul>

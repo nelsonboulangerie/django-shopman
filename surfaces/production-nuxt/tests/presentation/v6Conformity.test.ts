@@ -1,12 +1,13 @@
 // Travas da conformidade V6 da Produção com a v4 (auditoria pdv-prod-compras, ids R*).
 // Cada bloco segura uma classe de divergência que já voltou uma vez.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
   formatQty,
   formatQtyUnit,
+  joinQty,
   latestPlanTime,
   lotLabelPayload,
   matchLotCode,
@@ -94,6 +95,46 @@ describe("R07: número da bancada em português, com unidade", () => {
       expect(quantity).toContain("\u00a0");
       expect(quantity).not.toMatch(/ /);
     }
+  });
+
+  it("o juntador comum prende número e unidade, e sem unidade fica só o número (#4593)", () => {
+    expect(joinQty("2,5", "kg")).toBe("2,5\u00a0kg");
+    expect(joinQty("21", "peças")).toBe("21\u00a0peças");
+    expect(joinQty("52")).toBe("52");
+    expect(joinQty("2", " dz ")).toBe("2\u00a0dz");
+    expect(joinQty("700", " ")).toBe("700");
+  });
+
+  it("nenhum texto da Produção junta número e unidade à mão com espaço comum (#4593)", () => {
+    // Número seguido de unidade, ou de uma variável de unidade, num template ou num `${}`: o
+    // caminho é o `joinQty`. Tempo ("12 min", "2 h") não é quantidade e fica fora; a aria-label
+    // é lida, não quebra linha.
+    const UNIT = String.raw`(?:g|kg|ml|l|L|un\.|peças?|unidades?)\b`;
+    const HAND_JOINED = [
+      new RegExp(String.raw`\}\} ${UNIT}`),
+      new RegExp(String.raw`\}\} \{\{[^}(]*unit[^}(]*\}\}`, "i"),
+      new RegExp(String.raw`\$\{[^}]+\} ${UNIT}`),
+      new RegExp(String.raw`\$\{[^}]+\} \$\{[^}(]*unit[^}(]*\}`, "i"),
+    ];
+    const files = (readdirSync(APP, { recursive: true }) as string[]).filter(
+      (file) => /\.(vue|ts)$/.test(file) && !file.startsWith("generated"),
+    );
+    const offenders = files.flatMap((file) =>
+      read(file)
+        .split("\n")
+        .filter((line) => !line.includes("aria-label") && HAND_JOINED.some((pattern) => pattern.test(line)))
+        .map((line) => `${file}: ${line.trim()}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("a J-P3 de operador acha o aviso com a quantidade presa (#4599)", () => {
+    const spec = readFileSync(resolve(APP, "../tests/operator/jp3-zerar-nao-cancela.spec.ts"), "utf8");
+    const source = /const STAKES = \/(.+)\/;/.exec(spec)?.[1];
+    expect(source).toBeDefined();
+    const stakes = new RegExp(source!);
+    expect(stakes.test(`${formatQtyUnit("7", "un")} encomendadas: 4 pedidos`)).toBe(true);
+    expect(stakes.test("1 un. encomendada: 1 pedido")).toBe(true);
   });
 
   it("nenhum número cru com ponto decimal na linha dos planejados", () => {
