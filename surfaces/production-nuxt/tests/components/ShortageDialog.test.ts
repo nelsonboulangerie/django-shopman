@@ -283,7 +283,7 @@ describe("ShortageDialog — o lote curto fecha com a verdade", () => {
     expect(modal.props("title")).toBe("Rendeu menos que o encomendado");
     expect(modal.props("description")).toBe("Rendeu 4. Faltam 2 para as encomendas.");
     const order = wrapper.get("[data-short-lot-order]");
-    expect(order.findAll("span").map((span) => span.text())).toEqual(["NB-261123-B57", "6 un."]);
+    expect(order.findAll("span").map((span) => span.text())).toEqual(["NB-261123-B57", "6\u00a0un."]);
     // Só o que é sempre verdade: a lista e o aviso ao Gestor saem de réguas diferentes
     // até o WP-F08 (#3457), então a tela não promete o aviso.
     expect(wrapper.get("[data-short-lot-outcome]").text()).toBe("O lote fecha com 4 e o pão entra no estoque.");
@@ -408,7 +408,7 @@ describe("ShortageDialog — o plano abaixo do encomendado", () => {
     const modal = wrapper.findComponent({ name: "NuxtModal" });
 
     expect(modal.props("description")).toBe(
-      "Encomendado para este dia: 12 un. O plano não pode ficar abaixo disso.",
+      "Encomendado para este dia: 12\u00a0un. O plano não pode ficar abaixo disso.",
     );
     expect(wrapper.html()).not.toContain("COMMITTED_HOLDS");
     expect(wrapper.html()).not.toContain("pelo menos");
@@ -453,7 +453,7 @@ describe("ShortageDialog — a unidade do lote (#3676)", () => {
       global: { stubs },
     });
     const order = wrapper.get("[data-short-lot-order]");
-    expect(order.findAll("span").map((span) => span.text())).toEqual(["NB-261123-B57", "1,5 kg"]);
+    expect(order.findAll("span").map((span) => span.text())).toEqual(["NB-261123-B57", "1,5\u00a0kg"]);
     expect(wrapper.html()).not.toContain("un.");
   });
 
@@ -462,8 +462,8 @@ describe("ShortageDialog — a unidade do lote (#3676)", () => {
       props: { shortage: kgShort, allowShortLot: false, unit: "kg" },
       global: { stubs },
     });
-    expect(wrapper.text()).toContain("Encomendado: 2 kg · informado: 1,5 kg");
-    expect(wrapper.text()).toContain("informe pelo menos 2 kg. Se saiu mesmo");
+    expect(wrapper.text()).toContain("Encomendado: 2\u00a0kg · informado: 1,5\u00a0kg");
+    expect(wrapper.text()).toContain("informe pelo menos 2\u00a0kg. Se saiu mesmo");
     expect(wrapper.html()).not.toContain("un.");
   });
 
@@ -472,7 +472,7 @@ describe("ShortageDialog — a unidade do lote (#3676)", () => {
       props: { shortage: kgShort, allowShortLot: false },
       global: { stubs },
     });
-    expect(wrapper.text()).toContain("informe pelo menos 2 un. Se saiu mesmo");
+    expect(wrapper.text()).toContain("informe pelo menos 2\u00a0un. Se saiu mesmo");
     expect(wrapper.text()).not.toContain("un..");
   });
 
@@ -482,7 +482,7 @@ describe("ShortageDialog — a unidade do lote (#3676)", () => {
       global: { stubs },
     });
     expect(wrapper.findComponent({ name: "NuxtModal" }).props("description")).toBe(
-      "Encomendado para este dia: 1,5 kg. O plano não pode ficar abaixo disso.",
+      "Encomendado para este dia: 1,5\u00a0kg. O plano não pode ficar abaixo disso.",
     );
   });
 });

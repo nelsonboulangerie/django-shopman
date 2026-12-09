@@ -265,8 +265,10 @@ export function plannedWorkOrder(
 // ("18,72 kg"), que é como o padeiro conta; peça fica só o número.
 const QTY_FORMAT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const COUNT_UNITS = new Set(["", "un", "un.", "und", "pc", "pç", "unidade"]);
+// Prende número e unidade para que a quantidade nunca se separe na tela (#3669).
+const NBSP = "\u00a0";
 
-/** "1.230,77 g", "18,72 kg", "52" (peças sem unidade), "1,5 l". */
+/** "1.230,77\u00a0g", "18,72\u00a0kg", "52" (peças sem unidade), "1,5\u00a0l". */
 export function formatQty(value: string | number, unit = ""): string {
   const amount =
     typeof value === "number"
@@ -275,17 +277,17 @@ export function formatQty(value: string | number, unit = ""): string {
   const normalized = (unit ?? "").trim().toLowerCase();
   if (COUNT_UNITS.has(normalized)) return QTY_FORMAT.format(amount);
   if (normalized === "g" && Math.abs(amount) >= 1000)
-    return `${QTY_FORMAT.format(amount / 1000)} kg`;
+    return `${QTY_FORMAT.format(amount / 1000)}${NBSP}kg`;
   if (normalized === "ml" && Math.abs(amount) >= 1000)
-    return `${QTY_FORMAT.format(amount / 1000)} l`;
-  return `${QTY_FORMAT.format(amount)} ${normalized}`;
+    return `${QTY_FORMAT.format(amount / 1000)}${NBSP}l`;
+  return `${QTY_FORMAT.format(amount)}${NBSP}${normalized}`;
 }
 
 /** A quantidade com a unidade sempre escrita: "26 un.", "1,2 kg". */
 export function formatQtyUnit(value: string | number, unit = ""): string {
   const normalized = (unit ?? "").trim().toLowerCase();
   return COUNT_UNITS.has(normalized)
-    ? `${formatQty(value)} un.`
+    ? `${formatQty(value)}${NBSP}un.`
     : formatQty(value, normalized);
 }
 
@@ -370,7 +372,7 @@ export function orderedLabel(units: number | string, unit = ""): string {
   const amount = typeof units === "number" ? units : parseQty(units);
   const quantity = formatQtyUnit(amount, unit);
   // "un." é feminino (unidades); peso e volume são masculinos (quilos, litros).
-  if (!quantity.endsWith(" un.")) return `${quantity} encomendados`;
+  if (!quantity.endsWith(`${NBSP}un.`)) return `${quantity} encomendados`;
   return `${quantity} ${amount === 1 ? "encomendada" : "encomendadas"}`;
 }
 
@@ -674,7 +676,7 @@ export function boardQtyLabel(qty: string, unit = ""): string {
   const toKg = MASS_TO_KG[normalized];
   if (toKg !== undefined) return `${QTY_FORMAT.format(amount * toKg)} KG`;
   if (COUNT_UNITS.has(normalized)) return `${QTY_FORMAT.format(amount)} UN`;
-  return formatQty(amount, normalized).toUpperCase();
+  return formatQty(amount, normalized).replaceAll(NBSP, " ").toUpperCase();
 }
 
 /**

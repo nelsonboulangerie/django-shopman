@@ -952,6 +952,26 @@ describe("ProductionStageGrid — Planejamento: conjunto sem ressalva e recortes
 });
 
 describe("ProductionStageGrid — Produção", () => {
+  it("prende o número à unidade na célula Previsto de um lote em produção", async () => {
+    boardRows.value = [
+      row({
+        output_unit: "kg",
+        started_qty: "30",
+        started_orders: [wo({ pk: 7, started_qty: "30" })],
+      }),
+    ];
+    const w = mountGrid();
+    expect(w.text()).toContain("Previsto");
+    await showStarted(w);
+    const forecastCell = w
+      .get("[data-open-row]")
+      .findAll("span")
+      .find((cell) => cell.text().includes("kg"));
+    expect(forecastCell).toBeDefined();
+    expect(forecastCell!.text()).toContain("\u00a0kg");
+    expect(forecastCell!.text()).not.toMatch(/\d kg/);
+  });
+
   it("mostra Planejado → Previsto com uma ação só: Confirmar", () => {
     boardRows.value = [
       row({ planned_qty: "30", planned_orders: [wo({ status: "planned" })] }),
@@ -1113,7 +1133,7 @@ describe("ProductionStageGrid — Produção", () => {
     await w.find('button[aria-label="Confirmar Pão"]').trigger("click");
     const input = w.find('input[aria-label="Quantidade prevista"]');
     await input.setValue("27");
-    expect(w.text()).toContain("Diferente do planejado (30 un.)");
+    expect(w.text()).toContain("Diferente do planejado (30\u00a0un.)");
     expect(w.find("textarea").exists()).toBe(false);
     const submit = w
       .findAll("button")
@@ -1233,7 +1253,7 @@ describe("ProductionStageGrid — lote em produção (conferência e cancelament
 
     // O menu abre a conferência sem repetir a ação na linha.
     await byText(w, '[role="menuitem"]', "Detalhes do lote")!.trigger("click");
-    expect(w.get("[data-lot-quantity]").text()).toBe("30 un. previstas");
+    expect(w.get("[data-lot-quantity]").text()).toBe("30\u00a0un. previstas");
     expect(w.get("[data-lot-summary]").text()).toContain("Lote em produção");
     expect(w.get("[data-lot-summary]").text()).toContain("Em produção desde 29/10 às 09:17");
     expect(w.text()).toContain("Finalização");
@@ -1513,10 +1533,10 @@ describe("ProductionStageGrid — previsto abaixo das encomendas", () => {
       false,
     );
     expect(w.text()).toContain("Quantidade não cobre pedidos");
-    expect(w.text()).toContain("Encomendado: 12 un.");
-    expect(w.text()).toContain("informado: 8 un.");
+    expect(w.text()).toContain("Encomendado: 12\u00a0un.");
+    expect(w.text()).toContain("informado: 8\u00a0un.");
     expect(w.text()).toContain("ORD-1, ORD-2");
-    expect(w.text()).toContain("informe pelo menos 12 un.");
+    expect(w.text()).toContain("informe pelo menos 12\u00a0un.");
     // Nada de forçar: sem campo de motivo, sem botão de autorização.
     expect(w.find("textarea").exists()).toBe(false);
     expect(w.text()).not.toContain("Salvar com justificativa");
@@ -1919,7 +1939,7 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
     await press(w, [","]);
     expect(qty(w)).toBe("28");
     // O botão diz o que vai abrir, com a unidade, e "Fechar" não cancela nada.
-    expect(w.get("[data-open-confirm-submit]").text()).toBe("Confirmar 28 un.");
+    expect(w.get("[data-open-confirm-submit]").text()).toBe("Confirmar 28\u00a0un.");
     expect(byText(w, "button", "Fechar")).toBeDefined();
     expect(byText(w, "button", "Cancelar")).toBeUndefined();
   });
@@ -2194,7 +2214,7 @@ describe("ProductionStageGrid — as palavras da quantidade (#3676)", () => {
     const w = mountGrid("plan");
     await w.find("[data-plan-inline]").trigger("click");
     await flushPromises();
-    expect(success()).toHaveBeenCalledWith("Planejado: Pão, 8 un.");
+    expect(success()).toHaveBeenCalledWith("Planejado: Pão, 8\u00a0un.");
   });
 
   it("confirmar o previsto diz Em produção: produto, quantidade com a unidade (kg)", async () => {
@@ -2212,7 +2232,7 @@ describe("ProductionStageGrid — as palavras da quantidade (#3676)", () => {
     await input.setValue("1,5");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
-    expect(success()).toHaveBeenCalledWith("Em produção: Massa mãe, 1,5 kg");
+    expect(success()).toHaveBeenCalledWith("Em produção: Massa mãe, 1,5\u00a0kg");
   });
 
   it("abrir assim mesmo diz a quantidade com a unidade, sem ×", async () => {
@@ -2242,7 +2262,7 @@ describe("ProductionStageGrid — as palavras da quantidade (#3676)", () => {
     await flushPromises();
     await w.get("[data-shortage-open-anyway]").trigger("click");
     await flushPromises();
-    expect(success()).toHaveBeenLastCalledWith("Em produção: Pão, 10 un.");
+    expect(success()).toHaveBeenLastCalledWith("Em produção: Pão, 10\u00a0un.");
   });
 
   it("a recusa da abertura leva ao diálogo a unidade da linha", async () => {
@@ -2307,7 +2327,7 @@ describe("ProductionStageGrid — as palavras da quantidade (#3676)", () => {
       },
       global: { stubs },
     });
-    expect(adjust.text()).toContain("1,5 kg");
+    expect(adjust.text()).toContain("1,5\u00a0kg");
     expect(adjust.text()).not.toContain("un.");
 
     const cancel = mount(LotCancelDialog, {
@@ -2326,7 +2346,7 @@ describe("ProductionStageGrid — as palavras da quantidade (#3676)", () => {
       },
       global: { stubs },
     });
-    expect(cancel.text()).toContain("1,5 kg");
+    expect(cancel.text()).toContain("1,5\u00a0kg");
     expect(cancel.text()).not.toContain("un.");
   });
 });
