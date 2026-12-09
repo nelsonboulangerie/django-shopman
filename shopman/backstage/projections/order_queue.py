@@ -1839,8 +1839,7 @@ def _courier_block(order: Order) -> dict | None:
         active = bool(block.get("ride_ref")) and state not in COURIER_ENDED_STATES
         order_can_ride = order.status in RIDE_ORDER_STATUSES
 
-        estimate = block.get("estimate") if isinstance(block.get("estimate"), dict) else {}
-        estimate_display = courier_estimate_display(estimate)
+        estimate_display, final_value_display = _ride_summary(order, block)
         # O nome do serviço da corrida, como o cadastro diz: as frases o usam (#3139).
         service = delivery_services.service_name(block)
 
@@ -1910,11 +1909,7 @@ def _courier_block(order: Order) -> dict | None:
             "tracking_url": tracking["url"] if active else "",
             "confirmation_code": tracking["code"],
             "estimate_display": estimate_display,
-            "final_value_display": (
-                _money(int(block["final_value_q"]))
-                if block.get("final_value_q") is not None
-                else ""
-            ),
+            "final_value_display": final_value_display,
             "requested_at": str(block.get("requested_at") or ""),
             "dispatched_at": str(block.get("dispatched_at") or ""),
             "finished_at": str(block.get("finished_at") or ""),
@@ -1945,6 +1940,39 @@ def _courier_block(order: Order) -> dict | None:
     except Exception:
         logger.debug("orders.courier_block_failed order=%s", order.ref, exc_info=True)
         return None
+
+
+#: O resumo de uma corrida com várias paradas é o da corrida inteira (#4561).
+RIDE_WIDE_SUFFIX = " · corrida inteira"
+
+
+def _ride_summary(order: Order, block: dict) -> tuple[str, str]:
+    """``(cotação, valor final)`` da corrida, como o painel do pedido mostra.
+
+    Na corrida com várias paradas (``ride_orders``) a cotação da ROTA mora só no
+    pedido que abriu a corrida, e o valor final é o da corrida inteira: toda
+    parada mostra o mesmo resumo, lido da primeira parada (na ordem de
+    ``ride_orders``, a mesma das Entregas) que o tem, e diz que é da corrida
+    inteira. A cotação sozinha de antes de juntar não vale (a régua das
+    Entregas, ``deliveries._ride_cost``).
+    """
+    from shopman.shop.services import courier
+
+    stops = [str(ref) for ref in block.get("ride_orders") or [] if ref]
+    if len(stops) < 2:
+        estimate = block.get("estimate") if isinstance(block.get("estimate"), dict) else {}
+        final = block.get("final_value_q")
+        return courier_estimate_display(estimate), _money(int(final)) if final is not None else ""
+    ride = block.get("ride_ref")
+    by_ref = {other.ref: courier.get_block(other) for other in Order.objects.filter(ref__in=stops).exclude(pk=order.pk)}
+    by_ref[order.ref] = block
+    blocks = [by_ref[ref] for ref in stops if ref in by_ref and by_ref[ref].get("ride_ref") == ride]
+    route = next((b["estimate"] for b in blocks if isinstance(b.get("estimate"), dict)
+                  and sorted(b["estimate"].get("stops") or []) == sorted(stops)), {})
+    final = next((b["final_value_q"] for b in blocks if b.get("final_value_q") is not None), None)
+    shown = courier_estimate_display(route)
+    return (f"{shown}{RIDE_WIDE_SUFFIX}" if shown else "",
+            f"{_money(int(final))}{RIDE_WIDE_SUFFIX}" if final is not None else "")
 
 
 def _courier_driver(block: dict, *, active: bool) -> dict | None:
@@ -4372,6 +4400,10 @@ _SYSTEM_ACTOR_LABELS = {
     "auto_reject_oos": "Recusa automática",
     "DANFE impressa": "DANFE impressa",
     "Via Cozinha impressa": "Via Cozinha impressa",
+    # Por onde a letra da corrida chegou (aviso ou leitura): fonte técnica, não
+    # autor. A linha já diz o serviço ("TaOn: ..."), #4561.
+    "webhook": "",
+    "poll": "",
 }
 _SYSTEM_ACTOR_PREFIXES = (
     ("system:ifood", "iFood"),
@@ -4453,12 +4485,81 @@ def _cancellation_detail(order: Order) -> str:
     return label or note
 
 
+#: A letra da corrida que um status do pedido já conta: coletou (E) e entregou (F).
+_COURIER_STEP_STATUS = {"E": Order.Status.DISPATCHED.value, "F": Order.Status.DELIVERED.value}
+
+#: O ator dos degraus que a coleta sobe e da saída que ela causa (``courier.recover_local_status``).
+_COLLECTION_ACTOR = "courier:machine"
+
+#: A saída que subiu os degraus que ninguém marcou (``courier._collected_before_ready``).
+COLLECTED_BEFORE_READY_DETAIL = "Coletado antes de ser marcado pronto"
+
+
+def _timeline_folds(events) -> tuple[set[int], set[int]]:
+    """``(escondidos, coletados)``: as linhas que outra já conta, e as saídas da coleta (#4561).
+
+    Uma linha por fato. Os eventos ficam todos no banco; só a tela junta:
+
+    - a chamada que abriu a corrida: o ``courier_dispatch_requested`` seguido de
+      ``courier_ride_opened`` (antes de outra chamada) é a linha da corrida aberta;
+    - a letra E ou F da corrida seguida do status do pedido que ela causou (Saiu
+      para entrega, Entregue, pelo ``courier:machine``), antes de a corrida
+      encerrar (N ou C) ou de outra começar: o status conta o fato. O status dado por uma pessoa é
+      outro fato e nunca esconde a letra;
+    - os degraus que a coleta subiu (status pelo ``courier:machine`` antes da saída)
+      entram na linha da saída que veio com eles, que ganha o detalhe
+      :data:`COLLECTED_BEFORE_READY_DETAIL`.
+
+    Evento de status sem ``new_status`` (histórico importado) não conta para nada.
+    """
+    hidden: set[int] = set()
+    collected: set[int] = set()
+    request = None
+    letters: dict[str, int] = {}
+    ride = None
+    climbed: list[int] = []
+    for event in events:
+        payload = event.payload or {}
+        if event.type == "courier_dispatch_requested":
+            request = event.pk
+        elif event.type == "courier_ride_opened":
+            if request is not None:
+                hidden.add(request)
+            request = None
+            letters.clear()  # outra corrida começou: a letra da anterior fica como está
+        elif event.type == "courier_status":
+            letter = str(payload.get("status") or "").upper()
+            if str(payload.get("ride_ref") or "") != ride:
+                letters.clear()
+                ride = str(payload.get("ride_ref") or "")
+            if letter in _COURIER_STEP_STATUS:
+                letters[_COURIER_STEP_STATUS[letter]] = event.pk
+            elif letter in ("N", "C"):
+                letters.clear()
+        elif event.type in _STATUS_EVENT_TYPES and payload.get("new_status"):
+            new_status = payload["new_status"]
+            by_collection = event.actor == _COLLECTION_ACTOR
+            if by_collection and new_status in letters:
+                hidden.add(letters.pop(new_status))
+            if by_collection and new_status not in _COURIER_STEP_STATUS.values():
+                climbed.append(event.pk)
+                continue
+            if by_collection and new_status == Order.Status.DISPATCHED and climbed:
+                hidden.update(climbed)
+                collected.add(event.pk)
+            climbed = []
+    return hidden, collected
+
+
 def _build_timeline(order: Order) -> tuple[TimelineEventProjection, ...]:
     events = list(order.events.order_by("seq"))
     names = _actor_names(event.actor for event in events)
     service = _courier_service_name({"service": _courier_service_ref(order)})
+    hidden, collected = _timeline_folds(events)
     result: list[tuple] = []
     for event in events:
+        if event.pk in hidden:
+            continue
         payload = event.payload or {}
         new_status = payload.get("new_status", "")
         if event.type in _STATUS_EVENT_TYPES and new_status:
@@ -4493,6 +4594,8 @@ def _build_timeline(order: Order) -> tuple[TimelineEventProjection, ...]:
             detail = _event_detail(payload)
         if not detail and event.type in _STATUS_EVENT_TYPES and new_status == Order.Status.CANCELLED:
             detail = _cancellation_detail(order)
+        if event.pk in collected:
+            detail = COLLECTED_BEFORE_READY_DETAIL
 
         result.append(
             (
