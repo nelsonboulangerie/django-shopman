@@ -617,6 +617,7 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         # O sinal de vida do polling do iFood: calado sem credencial.
         call("check_ifood_polling"),
         call("check_stopped_flows"),
+        call("fantasma_alpha"),
         call("act_on_incidents"),
         call("check_card_machines_out"),
         call("sweep_danfe_print_jobs"),

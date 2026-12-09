@@ -32,6 +32,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
   check_ifood_polling       — polling do iFood sem resposta há mais de 2 min vira alerta
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
+  fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
   check_card_machines_out   — maquininha na rua além do limite vira alerta
   sweep_danfe_print_jobs    — DANFE da entrega que a impressora não buscou vira alerta
@@ -264,6 +265,9 @@ MAINTENANCE_COMMANDS = (
     # O fluxo que parou (DEV-2026-265): webhook de entrada calado há tantas horas de
     # loja aberta vira alerta crítico e sino; arma o vigia do próprio maintenance_worker.
     "check_stopped_flows",
+    # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
+    # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
+    "fantasma_alpha",
     # Incidentes (DEV-2026-066): a repescagem do acionador. O normal é a directive
     # nascer com o alerta; aqui entra o alerta cuja directive se perdeu, e a
     # conferência vencida vira "não resolveu". Não aciona nada sozinha.

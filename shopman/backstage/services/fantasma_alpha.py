@@ -1,0 +1,261 @@
+"""A sonda do fantasma no alpha (DEV-2026-280, passo I8 fase 2 do esquema).
+
+Uma vez por dia, dentro do alpha, a sonda faz o gesto do operador e provoca duas
+paradas de mentira para ver se o Watchman percebe:
+
+- ``operador_venda_balcao``: abre o caixa, vende no PDV com dinheiro e retirada,
+  confirma e leva o pedido até pronto pelo Gestor;
+- ``watchman_webhook_calado``: um webhook de mentira (``fantasma-alpha``) calado há 30
+  dias abre o ``webhook_failed``, e o 2xx o fecha;
+- ``watchman_worker_parado``: com o relógio adiantado, o vigia do
+  ``maintenance_worker`` abre o ``directive_worker_stale``.
+
+Tudo numa transação que termina desfeita: nada fica, e nada sai. O tempo real só
+publica no commit (que não há), e as portas que saem do processo (o e-mail crítico
+síncrono, HTTP e o e-mail do Django) são trocadas por gravadores durante a volta.
+
+Portões, nesta ordem: só com ``SHOPMAN_ENVIRONMENT=staging``; nunca com o go-live
+armado; sem ``force``, uma vez por dia, de segunda a sábado, a partir das 10h30.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from contextlib import ExitStack
+from datetime import time, timedelta
+from unittest import mock
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import transaction
+from django.utils import timezone
+
+from shopman.shop.environment import environment_name
+
+logger = logging.getLogger("shopman.fantasma_alpha")
+
+ENVIRONMENT = "staging"
+CHANNEL = "pdv"
+USERNAME = "fantasma-alpha"
+PROVIDER = "fantasma-alpha"
+ACTOR = "system:fantasma-alpha"
+WINDOW_FROM = time(10, 30)
+WINDOW_WEEKDAYS = frozenset(range(6))  # segunda (0) a sábado (5)
+CADENCE_TTL_SECONDS = 26 * 60 * 60
+#: Há quanto tempo o webhook de mentira está calado.
+SILENCE = timedelta(days=30)
+#: Quanto o relógio anda para o maintenance_worker parecer parado: muito além de
+#: qualquer limite do vigia (o padrão é 60 min; 0 desliga, e aí a conferência falha).
+WORKER_STOPPED_FOR = timedelta(days=1)
+
+#: As portas que saem do processo, pelo nome pontuado que vai a ``external_calls``.
+PORTS = (
+    "shopman.shop.services.critical_alerts.deliver_now",
+    "requests.sessions.Session.request",
+    "urllib.request.urlopen",
+    "django.core.mail.EmailMessage.send",
+)
+
+
+class ConferenciaFalhou(Exception):
+    """A conferência chegou ao fim e o que ela exige não aconteceu."""
+
+
+def cadence_key(day) -> str:
+    return f"fantasma-alpha:{day.isoformat()}"
+
+
+def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
+    """Uma volta da sonda. Devolve ``ran``, ``skipped``, ``checks`` e ``external_calls``."""
+    if not rollback and not getattr(settings, "FANTASMA_ALPHA_ALLOW_COMMIT", False):
+        raise ValueError("fantasma_alpha: rollback=False só existe para teste.")
+    now = now or timezone.now()
+    skipped = _gate(now, force=force)
+    if skipped:
+        return {"ran": False, "skipped": skipped, "checks": [], "external_calls": []}
+
+    calls: list[str] = []
+    checks: list[dict] = []
+    created: dict = {}
+    with ExitStack() as stack:
+        for port in PORTS:
+            stack.enter_context(mock.patch(port, _recorder(port, calls)))
+        with transaction.atomic():
+            for name, conferencia in (
+                ("operador_venda_balcao", _operador_venda_balcao),
+                ("watchman_webhook_calado", _watchman_webhook_calado),
+                ("watchman_worker_parado", _watchman_worker_parado),
+            ):
+                checks.append(_conferir(name, conferencia, now, created))
+            if rollback:
+                transaction.set_rollback(True)
+    if rollback:
+        sobras = _sobras(created)
+        if sobras:
+            checks.append({"name": "transacao_desfeita", "ok": False, "detail": "sobrou: " + ", ".join(sobras)})
+    return {"ran": True, "skipped": "", "checks": checks, "external_calls": calls}
+
+
+def _gate(now, *, force: bool) -> str:
+    from shopman.shop.migration_safety import go_live_active
+
+    if environment_name() != ENVIRONMENT:
+        return "environment"
+    if go_live_active()[0]:
+        return "go_live"
+    if force:
+        return ""
+    local = timezone.localtime(now)
+    if local.weekday() not in WINDOW_WEEKDAYS or local.time() < WINDOW_FROM:
+        return "cadence"
+    if not cache.add(cadence_key(local.date()), 1, CADENCE_TTL_SECONDS):
+        return "cadence"
+    return ""
+
+
+def _recorder(port: str, calls: list[str]) -> Callable:
+    def record(*args, **kwargs):
+        calls.append(port)
+        return None
+
+    return record
+
+
+def _conferir(name: str, conferencia: Callable, now, created: dict) -> dict:
+    try:
+        with transaction.atomic():
+            detail = conferencia(now, created)
+    except Exception as exc:
+        return {"name": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+    return {"name": name, "ok": True, "detail": detail}
+
+
+# ── O operador ──────────────────────────────────────────────────────────
+
+
+def _operador_venda_balcao(now, created: dict) -> dict:
+    from django.contrib.auth import get_user_model
+    from shopman.orderman.models import Order
+
+    from shopman.backstage.services import orders as gestor
+    from shopman.backstage.services import pos as pos_backstage
+    from shopman.shop.services import pos
+
+    operator, _ = get_user_model().objects.get_or_create(username=USERNAME, defaults={"is_staff": True})
+    operator.set_unusable_password()
+    operator.save(update_fields=["password"])
+    created["user"] = operator.pk
+    shift = pos_backstage.open_cash_shift(operator=operator)
+    payload = {
+        "items": [_item()],
+        "customer_name": "Fantasma do alpha",
+        "fulfillment_type": "pickup",
+        "payment_method": "cash",
+        "payment_collection": "terminal",
+        "receipt_channels": [],
+        "client_request_id": f"fantasma-alpha-{timezone.localtime(now):%Y%m%d%H%M%S}",
+        "cash_shift_id": shift.pk,
+    }
+    review = pos.review_sale(channel_ref=CHANNEL, payload=dict(payload), operator_username=operator.username)
+    payload["expected_total_q"] = review.total_q
+    result = pos.close_sale(
+        channel_ref=CHANNEL, payload=payload, actor=f"pos:{operator.username}", operator_username=operator.username,
+    )
+    created["order"] = result.order_ref
+    order = Order.objects.get(ref=result.order_ref)
+    if order.status == Order.Status.NEW:
+        gestor.confirm_order(order, actor=ACTOR)
+        order.refresh_from_db()
+    for _ in range(4):
+        if order.status in (Order.Status.READY, Order.Status.COMPLETED):
+            break
+        gestor.advance_order(order, actor=ACTOR, operator=operator)
+        order.refresh_from_db()
+    if order.status != Order.Status.READY:
+        raise ConferenciaFalhou(f"o pedido {order.ref} parou em {order.status}, não em ready")
+    return {"order_ref": order.ref, "final_status": str(order.status)}
+
+
+def _item() -> dict:
+    """Um item vendável do catálogo; o preço que vale é o do motor, na revisão da venda."""
+    from shopman.offerman.models import Product
+
+    product = (
+        Product.objects.filter(is_published=True, is_sellable=True, base_price_q__gt=0)
+        .exclude(unit="kg")
+        .order_by("sku")
+        .first()
+    )
+    if product is None:
+        raise ConferenciaFalhou("nenhum produto vendável com preço no catálogo")
+    return {"sku": product.sku, "name": product.name, "qty": 1, "unit_price_q": product.base_price_q}
+
+
+# ── O Watchman ──────────────────────────────────────────────────────────
+
+
+def _watchman_webhook_calado(now, created: dict) -> dict:
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.models import WatchedFlow
+    from shopman.shop.services import flow_watch, observability
+
+    flow, _ = WatchedFlow.objects.update_or_create(
+        ref=f"webhook:{PROVIDER}", defaults={"last_seen_at": now - SILENCE},
+    )
+    created["flow"] = flow.ref
+    flow_watch.check_webhooks(now=now)
+    alert = OperatorAlert.objects.filter(
+        type=flow_watch.WEBHOOK_ALERT, message__contains=f"Dedupe: {PROVIDER}:sem_entregas", resolved_at__isnull=True,
+    ).first()
+    if alert is None:
+        raise ConferenciaFalhou("o webhook calado não abriu o webhook_failed")
+    created.setdefault("alerts", []).append(alert.pk)
+    flow_watch.webhook_back(PROVIDER)
+    observability.record_webhook_success(PROVIDER)
+    alert.refresh_from_db()
+    if alert.resolved_at is None:
+        raise ConferenciaFalhou("o 2xx não fechou o webhook_failed")
+    return {"alert_pk": alert.pk, "opened": True, "closed": True}
+
+
+def _watchman_worker_parado(now, created: dict) -> dict:
+    from shopman.orderman import worker_heartbeat
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.services import flow_watch
+
+    beat = worker_heartbeat.last_beat(flow_watch.WORKER)
+    if beat is None:
+        raise ConferenciaFalhou("sem batimento do maintenance_worker")
+    flow_watch.check_maintenance_worker(now=max(now, beat) + WORKER_STOPPED_FOR)
+    alert = OperatorAlert.objects.filter(
+        type=flow_watch.WORKER_ALERT, message__contains=flow_watch.WORKER_MARKER, resolved_at__isnull=True,
+    ).first()
+    if alert is None:
+        raise ConferenciaFalhou("o worker parado não abriu o directive_worker_stale")
+    created.setdefault("alerts", []).append(alert.pk)
+    return {"alert_pk": alert.pk, "opened": True, "simulated": True}
+
+
+# ── O desfazer ──────────────────────────────────────────────────────────
+
+
+def _sobras(created: dict) -> list[str]:
+    """As linhas que a volta criou e que deviam ter sumido com o desfazer."""
+    from django.contrib.auth import get_user_model
+    from shopman.orderman.models import Order
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.models import WatchedFlow
+
+    sobras = []
+    if created.get("order") and Order.objects.filter(ref=created["order"]).exists():
+        sobras.append(f"pedido {created['order']}")
+    if created.get("user") and get_user_model().objects.filter(pk=created["user"], username=USERNAME).exists():
+        sobras.append(f"usuário {USERNAME}")
+    if created.get("flow") and WatchedFlow.objects.filter(ref=created["flow"]).exists():
+        sobras.append(f"fluxo {created['flow']}")
+    pks = created.get("alerts") or []
+    sobras += [f"aviso {pk}" for pk in OperatorAlert.objects.filter(pk__in=pks).values_list("pk", flat=True)]
+    return sobras
