@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-285",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Spec de deploy (.do/app.alpha-subdomains.yaml): o spec versionado tem de descrever o app vivo; issues #3554 e #3423",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
