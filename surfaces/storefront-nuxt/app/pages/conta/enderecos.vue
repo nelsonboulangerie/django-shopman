@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AddressListResponse, SavedAddressProjection } from '~/types/shopman'
-import { addressSheetDescription, addressSheetTitle } from '~/presentation/account'
+import { addressSheetDescription, addressSheetTitle, isStepUpRequired } from '~/presentation/account'
 import { savedAddressLines } from '~/presentation/address'
 import { formatCount } from '~/utils/display'
 
@@ -59,7 +59,26 @@ async function onAddressDone () {
   addressEditing.value = null
 }
 
-async function setDefaultAddress (address: SavedAddressProjection) {
+// Endereço salvo numa sessão que só conhece o número (link encaminhado): a API pede o
+// código no número da conta (#3451). A caixa do código guarda o gesto e o refaz uma vez
+// quando o código confere; cancelar não muda nada.
+const stepUpOpen = ref(false)
+let stepUpRetry: (() => Promise<unknown>) | null = null
+
+function askStepUp (e: unknown, retried: boolean, retry: () => Promise<unknown>): boolean {
+  if (retried || !isStepUpRequired(e)) return false
+  stepUpRetry = retry
+  stepUpOpen.value = true
+  return true
+}
+
+async function onStepUpConfirmed () {
+  const retry = stepUpRetry
+  stepUpRetry = null
+  await retry?.()
+}
+
+async function setDefaultAddress (address: SavedAddressProjection, retried = false) {
   addressDefaultPending.value = { ...addressDefaultPending.value, [address.id]: true }
   try {
     await $fetch(apiPath(`/api/v1/account/addresses/${encodeURIComponent(address.id)}/?action=default`), {
@@ -70,6 +89,7 @@ async function setDefaultAddress (address: SavedAddressProjection) {
     })
     await refreshAddresses()
   } catch (e) {
+    if (askStepUp(e, retried, () => setDefaultAddress(address, true))) return
     // Sem isto a falha era muda: o cliente tocava em "Definir padrão", a lista voltava
     // igual, e ele tocava de novo. O `addressIssue` não serve aqui — ele só é renderizado
     // dentro do diálogo de remoção.
@@ -85,7 +105,11 @@ function askDeleteAddress (address: SavedAddressProjection) {
   addressDeleteOpen.value = true
 }
 
-async function deleteAddress () {
+function deleteAddress () {
+  return removeAddress(false)
+}
+
+async function removeAddress (retried: boolean) {
   const address = addressDeleteCandidate.value
   if (!address || addressDeletePending.value) return
   addressDeletePending.value = true
@@ -97,6 +121,8 @@ async function deleteAddress () {
       credentials: 'include'
     })
   } catch (e) {
+    // A caixa "Remover endereço?" fica aberta enquanto o código é pedido.
+    if (askStepUp(e, retried, () => removeAddress(true))) return false
     addressIssue.value = errorDetail(e, 'Não foi possível remover o endereço agora.')
     return false // a caixa fica aberta, com o erro nela (#4459)
   } finally {
@@ -217,6 +243,13 @@ useSeoMeta({ title: 'Endereços' })
           </UiAlertDialogFooter>
         </UiAlertDialogContent>
       </UiAlertDialog>
+
+      <AccountStepUpDialog
+        v-model:open="stepUpOpen"
+        purpose="address"
+        description="Para mudar um endereço salvo, confirme com o código que enviamos."
+        @confirmed="onStepUpConfirmed"
+      />
     </div>
   </main>
 </template>
