@@ -24,6 +24,7 @@ import argparse
 import ast
 import contextlib
 import datetime as dt
+import fcntl
 import getpass
 import io
 import json
@@ -71,10 +72,11 @@ ESTADO = {"deepseek": ".dsh", "codex": ".codex"}  # os externos, que rodam sob o
 # O que cada CLI grava no estado (medido em 04/12/2026); config e plugins, que rodam depois fora do sandbox, não
 GRAVA = {".dsh": r"((sessions|storages|logs|cache)(/|$)|profiles/headless/cordis\.yml$)",  # refeito a cada boot
          ".codex": r"((\.?tmp|cache|shell_snapshots|[a-z-]+-locks)(/|$)|[^/]+\.sqlite(-wal|-shm)?$"
-                   r"|(installation_id|auth\.json|[^/]+\.lock|session_index\.jsonl|models_cache[^/]*\.json)$)"}
+                   r"|(installation_id|auth\.json|\.auth-[A-Za-z0-9]+|[^/]+\.lock|session_index\.jsonl|models_cache[^/]*\.json)$)"}
 HISTORICO = {".dsh": r"(\.credentials\.yaml$|sessions(/|$))",  # histórico e credencial que não usa aqui (a chave vem no env)
              ".codex": r"(((archived_)?sessions|memories|attachments)(/|$)|[^/]*history[^/]*$)"}
 LIMITE_SEGUNDOS = 1800
+LIMITE_TRAVA = 900  # quanto uma chamada ao Codex espera a outra; no prazo, segue pela reserva (#4638)
 LIMITE_PENDENTE = 600  # por rodada de pytest do aceite pendente
 SISTEMA = ("/bin", "/usr", "/System", "/dev", "/private/etc/apache2", "/private/var/db/timezone")  # medido em 04/12/2026
 LINHAS_DO_ERRO = 12  # do fim do stderr: o motivo de um CLI que cai vem depois dos avisos
@@ -83,6 +85,10 @@ MARCA_CEGO = " (às cegas)"  # sufixo de `revisor` no JSON do `rodar --cego`; o 
 
 class Indisponivel(Exception):
     """O revisor não respondeu: CLI ausente, sem login ou fora do ar."""
+
+
+class Ocupado(Indisponivel):
+    """Outra chamada ao Codex nesta máquina segurou a trava além do prazo: segue a reserva, sem aviso ao dono."""
 
 
 class TodosFora(Indisponivel):
@@ -407,6 +413,34 @@ def patch_do_dsh(copia: Path, modelo: str) -> Path:
     return patch
 
 
+TRAVA_CODEX = SAIDA / "codex.lock"  # uma por máquina: duas renovações do login ao mesmo tempo gastam o token de uso único
+
+
+@contextlib.contextmanager
+def trava_do_codex():
+    """Uma chamada ao Codex por vez na máquina (#4638). O `flock` solta ao fechar, também se o processo morrer."""
+    try:
+        TRAVA_CODEX.parent.mkdir(parents=True, exist_ok=True)  # num HOME novo a SAIDA ainda não existe
+        arquivo = open(TRAVA_CODEX, "a")  # noqa: SIM115 - fecha no `with` abaixo
+    except OSError as exc:
+        raise Indisponivel(f"codex: a trava {TRAVA_CODEX} não abriu: {exc}") from exc
+    with arquivo:
+        prazo, avisou = time.monotonic() + LIMITE_TRAVA, False
+        while True:
+            try:
+                fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if not avisou:
+                    print(f"ℹ️ codex: outra chamada ao Codex nesta máquina está em curso; espero a vez até {LIMITE_TRAVA} s",
+                          file=sys.stderr)
+                    avisou = True
+                if time.monotonic() >= prazo:
+                    raise Ocupado(f"codex: outra chamada ao Codex nesta máquina segurou a trava por mais de {LIMITE_TRAVA} s") from None
+                time.sleep(1)
+        yield
+
+
 def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None = None) -> str:
     esquema = SCHEMA.read_text(encoding="utf-8")
     saida = copia / ".revisor" / "saida.json"
@@ -442,10 +476,11 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
         perfil = copia / ".revisor" / "perfil.sb"
         perfil.write_text(perfil_sandbox(copia, ESTADO[revisor]), encoding="utf-8")
         comando = [SANDBOX, "-f", str(perfil), *comando]
-    try:
-        proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=ambiente_minimo(tmp, chave, usuario=revisor == "opus"))
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Indisponivel(f"{revisor}: {exc}") from exc
+    with trava_do_codex() if revisor == "codex" else contextlib.nullcontext():
+        try:
+            proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=ambiente_minimo(tmp, chave, usuario=revisor == "opus"))
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
         detalhe = (proc.stderr or proc.stdout).strip()
         if revisor == "opus":  # o erro do Claude vem no envelope do stdout; o stderr traz só o aviso de pasta
@@ -506,7 +541,7 @@ PENDENTE = "Comentário da causa nova: pendente"  # some do corpo quando o comen
 SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
 CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
-    ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|sem DEEPSEEK_API_KEY"),
+    ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|refresh token was already used|token.expired|sem DEEPSEEK_API_KEY"),
     ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita|or newer is required"),
 )
 ACOES = {
@@ -1203,7 +1238,8 @@ def cmd_rodar(args) -> int:
             try:
                 resposta = revisar(nome, copia, ordem_pedida, args.pr, arvore, medidas)
             except Indisponivel as exc:
-                avisar_dono(nome, str(exc), args.pr, arvore)  # às cegas também: mesmo CLI, mesmo saldo
+                if not isinstance(exc, Ocupado):  # esperar a vez não é revisor parado: nem abre nem muda a issue
+                    avisar_dono(nome, str(exc), args.pr, arvore)  # às cegas também: mesmo CLI, mesmo saldo
                 if cego:
                     raise
                 caidos.append(nome)
