@@ -208,8 +208,10 @@ def danfe_state(order, *, now=None) -> DanfeState:
     """A DANFE deste pedido: existe? já saiu? deve sair sozinha agora?"""
     from shopman.orderman.models import Order
 
+    from shopman.shop.services import fiscal
+
     data = getattr(order, "data", None) or {}
-    if _is_ifood(order) or not data.get("nfce_access_key") or data.get("nfce_cancelled"):
+    if _is_ifood(order) or not fiscal.note_valid(order):
         return DanfeState()
     printed = bool(data.get(PRINT_STAMP_KEY))
     dispatched_at = getattr(order, "dispatched_at", None)
@@ -250,12 +252,11 @@ class DanfeReads:
 def read_for(orders) -> DanfeReads:
     """Uma consulta para o quadro inteiro, só dos pedidos que têm nota."""
     from shopman.backstage.models import PrintJob
+    from shopman.shop.services import fiscal
 
-    refs = [
-        order.ref
-        for order in orders
-        if (order.data or {}).get("nfce_access_key") and not _is_ifood(order)
-    ]
+    # A nota de cada pedido, numa consulta: o card da DANFE a lê de novo.
+    fiscal.prefetch_notes(orders)
+    refs = [order.ref for order in orders if fiscal.has_note(order) and not _is_ifood(order)]
     if not refs:
         return DanfeReads(jobs={}, destination=None)
     latest: dict = {}
@@ -395,8 +396,9 @@ def _stamp(order) -> None:
 
 def _create_job(order, destination: DanfeDestination, *, payload: bytes, reprint: bool, actor=None, station_ref=""):
     from shopman.backstage.models import PrintJob
+    from shopman.shop.services import fiscal
 
-    access_key = str((order.data or {}).get("nfce_access_key") or "")
+    access_key = str(getattr(fiscal.note(order), "access_key", "") or "")
     document = {
         "purpose": "delivery_danfe",
         "order_ref": order.ref,
@@ -606,7 +608,9 @@ def on_order_changed(sender, order=None, event_type="", **kwargs) -> None:
 
     if order is None or event_type != "status_changed" or order.status != Order.Status.DISPATCHED:
         return
-    if not (order.data or {}).get("nfce_access_key"):
+    from shopman.shop.services import fiscal
+
+    if not fiscal.has_note(order):
         return
     ref = order.ref
     transaction.on_commit(lambda: _enqueue_safely(ref))
