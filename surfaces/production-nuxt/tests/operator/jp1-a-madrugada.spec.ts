@@ -135,7 +135,9 @@ test("J-P1: a madrugada, do previsto à loja", async ({
   // lugar do Adicionar; o selo também aparece nas recomendações, o botão não.
   await expect(store.getByText("Ver itens parecidos")).toHaveCount(0);
   await expect(
-    store.getByRole("button", { name: `Adicionar ${PRODUCT}` }).first(),
+    // O botão de texto da página se chama só "Adicionar" (o nome do produto entra
+    // no nome acessível só na variante de ícone, a dos cards).
+    store.getByRole("button", { name: "Adicionar", exact: true }).first(),
   ).toBeVisible();
   await capture(store, testInfo, "loja-disponivel-agora");
 
