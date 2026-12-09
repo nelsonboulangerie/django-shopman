@@ -68,7 +68,9 @@ STEP_UP_MAX_AGE_SECONDS = 600  # 10 minutos
 # ``phone`` e ``email``: trocar um contato da conta é tomada de conta se feito por quem só
 # conhece o número (link encaminhado). O código vai para o número ATUAL antes, e a marca
 # vale para UMA troca: confirmada a mudança, ela é consumida.
-STEP_UP_PURPOSES = frozenset({"export", "delete", "phone", "email"})
+# ``address``: a sessão que só conhecia o número confirma antes de mexer num endereço
+# salvo (#3451). O código sobe a sessão a dispositivo e não abre a troca de contato.
+STEP_UP_PURPOSES = frozenset({"export", "delete", "phone", "email", "address"})
 
 
 def _mark_step_up(request, *, customer_uuid, purpose: str) -> None:

@@ -614,3 +614,56 @@ def test_the_code_on_the_current_number_changes_the_email_once(client, person, m
     assert segunda.status_code == 403
     person.refresh_from_db()
     assert person.email == "ana@example.com"
+
+
+# ── Endereço salvo numa sessão de número: o código libera, e só o endereço ──
+#
+# A loja pedia o código e não tinha como o cliente dá-lo (#3451, DEV-2026-287): o propósito
+# `address` é o que a tela de Endereços manda depois do código no número de hoje.
+
+
+def test_the_code_for_an_address_opens_the_saved_address(client, person, monkeypatch):
+    _sign_in(client, person, strength=IDENTITY_NUMBER)
+    address = person.addresses.get()
+    CustomerAddress.objects.filter(pk=address.pk).update(is_default=False)
+    url = f"/api/v1/account/addresses/{address.pk}/"
+    assert client.delete(url).status_code == 403
+
+    _step_up(client, monkeypatch, "address")
+
+    edit = client.patch(url, data=json.dumps({"label": "work"}), content_type="application/json")
+    default = _post(client, f"{url}?action=default", {"action": "default"})
+
+    assert edit.status_code == 200, edit.content
+    assert default.status_code == 200, default.content
+    address.refresh_from_db()
+    assert address.label == "work"
+    assert address.is_default is True
+
+    removal = client.delete(url)
+
+    assert removal.status_code in (200, 204), removal.content
+    assert not person.addresses.filter(pk=address.pk).exists()
+
+
+def test_the_code_for_an_address_does_not_open_the_email_change(client, person, monkeypatch):
+    _sign_in(client, person)
+    _step_up(client, monkeypatch, "address")
+
+    response = _patch_profile(client, email="ana@example.com")
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "step_up_required"
+    person.refresh_from_db()
+    assert not person.email
+
+
+def test_the_code_for_an_address_does_not_open_the_phone_change(client, person, monkeypatch):
+    calls = _fake_phone_request(monkeypatch)
+    _sign_in(client, person)
+    _step_up(client, monkeypatch, "address")
+
+    response = _post(client, "/api/v1/account/phone/request/", {"phone": "+5543988887777"})
+
+    assert response.status_code == 403
+    assert calls == []

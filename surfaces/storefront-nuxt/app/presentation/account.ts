@@ -4,6 +4,7 @@ import type {
   Action,
   OrderHistoryItem
 } from '~/types/shopman'
+import { httpError } from '~/utils/httpError'
 
 // Lógica pura da Conta. O contrato vem dos endpoints /api/v1/account/* (SAGRADO):
 // a UI deriva apresentação aqui — nunca inventa estado. Sem dependência de Vue/Nuxt
@@ -322,3 +323,11 @@ export function profileActionIsExternal (action: Pick<Action, 'kind' | 'href'>):
 export const ACCOUNT_DELETED_MESSAGE =
   'Pronto, sua conta foi excluída. Apagamos seu nome, telefone, e-mail, endereços e preferências. ' +
   'Os pedidos já feitos ficam guardados pelo prazo da lei fiscal, sem nenhum dado seu.'
+
+// ── Confirmação por código ─────────────────────────────────────────────────
+// A API recusa com 403 `step_up_required` quando a sessão só conhece o número (link
+// encaminhado) e o gesto mexe no cadastro. Quem decide é o servidor; a tela só reconhece a
+// recusa para oferecer o código em vez de um beco (#3451).
+export function isStepUpRequired (error: unknown): boolean {
+  return httpError(error).data?.code === 'step_up_required'
+}

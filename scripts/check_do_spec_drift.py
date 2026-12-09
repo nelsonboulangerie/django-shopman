@@ -140,7 +140,31 @@ EXPECTED_VALUE_DIVERGENCE: dict[str, tuple[str, str, str]] = {
 #: saiu do arquivo de propósito e cuja remoção do vivo está pendente. Feita a
 #: remoção, a entrada sai daqui — declaração velha esconde a volta da chave.
 #: (A primeira, ``SHOPMAN_REQUIRE_ACTIVE_OPERATOR``, saiu do vivo em 30/09/2026.)
-EXPECTED_ONLY_LIVE: dict[str, str] = {}
+#: As três de hoje saem no próximo update do alpha, issue #4651 (DEV-2026-285).
+EXPECTED_ONLY_LIVE: dict[str, str] = {
+    "SHOPMAN_INTENT_PILOT_PROVIDERS_APPROVED": (
+        "nenhum código lê: saiu do código e do arquivo com a Conexão de IA do Admin (#2306)."
+    ),
+    "CONCIERGE_TRIAGE_CLASSIFIER": (
+        "nenhum código lê: a triagem perdeu o classificador trocável no WP-08 (#2833), "
+        "e o teste do spec proíbe a chave morta."
+    ),
+    "IFOOD_CANCELLATION_CODE": (
+        "nenhum código lê: o cancelamento do iFood usa o de-para fixo dos motivos (#2207)."
+    ),
+}
+
+#: Chaves que existem SÓ NO ARQUIVO, por serviço, **de propósito**, com a razão.
+#:
+#: Mesma regra do ``EXPECTED_ONLY_VERSIONED``, no recorte do serviço: a chave de
+#: um serviço não cala a homônima de outro. Aplicada no vivo, a entrada sai.
+EXPECTED_ONLY_VERSIONED_BY_SERVICE: dict[str, dict[str, str]] = {
+    "operator-office": dict.fromkeys(
+        ("BI__NUXT_PUBLIC_PRODUCTION_URL", "BI__NUXT_PUBLIC_ORDERS_URL"),
+        "os atalhos do B.I. estão certos no arquivo (test_nuxt_deploy_config.py) e faltam "
+        "no vivo, que cai no endereço local do build. Entram no próximo update, issue #4651.",
+    ),
+}
 
 
 def load_spec(path: Path) -> dict:
@@ -593,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
             live_services.get(name, {}),
             versioned_services.get(name, {}),
             label=f"serviço {name}",
+            expected_only_versioned=EXPECTED_ONLY_VERSIONED_BY_SERVICE.get(name),
         )
         problems.extend(service_problems)
         expected.extend(service_expected)

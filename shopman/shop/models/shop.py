@@ -431,9 +431,8 @@ class Shop(models.Model):
             "recebe as mudanças na hora e nem chega a esperar esse intervalo.\n"
             "Deixe vazio para usar o padrão.\n\n"
             "Chaves disponíveis:\n"
-            '  "tracking_poll_seconds" — acompanhamento do pedido (padrão 30)\n'
-            '  "payment_poll_seconds" — tela de pagamento (padrão 8)\n'
-            '  "min_poll_seconds" — intervalo mínimo, protege o servidor (padrão 5)\n'
+            '  "tracking_poll_seconds": acompanhamento do pedido (padrão 30)\n'
+            '  "min_poll_seconds": intervalo mínimo, protege o servidor (padrão 5)\n'
         ),
     )
 
