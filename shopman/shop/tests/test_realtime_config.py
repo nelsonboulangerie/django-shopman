@@ -5,6 +5,10 @@ um piso de 15s no front. O gestor não alcançava nenhum dos três.
 """
 from __future__ import annotations
 
+import inspect
+import re
+from dataclasses import fields
+
 import pytest
 from django.test import override_settings
 
@@ -26,7 +30,6 @@ class TestCascata:
         cfg = RealtimeConfig.load()
 
         assert cfg.tracking_poll_seconds == 30
-        assert cfg.payment_poll_seconds == 8
 
     @override_settings(STOREFRONT_TRACKING_POLL_SECONDS=12)
     def test_settings_sobrescreve_o_default(self):
@@ -52,19 +55,12 @@ class TestGuardaDeServidor:
 
         assert cfg.tracking_seconds() >= ABSOLUTE_FLOOR_SECONDS
 
-    def test_min_poll_seconds_eleva_as_duas_telas(self, shop):
+    def test_min_poll_seconds_eleva_o_acompanhamento(self, shop):
         shop = shop
-        shop.realtime = {
-            "tracking_poll_seconds": 5,
-            "payment_poll_seconds": 5,
-            "min_poll_seconds": 20,
-        }
+        shop.realtime = {"tracking_poll_seconds": 5, "min_poll_seconds": 20}
         shop.save(update_fields=["realtime"])
 
-        cfg = RealtimeConfig.load()
-
-        assert cfg.tracking_seconds() == 20
-        assert cfg.payment_seconds() == 20
+        assert RealtimeConfig.load().tracking_seconds() == 20
 
     def test_lixo_no_json_cai_no_default_em_vez_de_explodir(self, shop):
         shop = shop
@@ -72,6 +68,39 @@ class TestGuardaDeServidor:
         shop.save(update_fields=["realtime"])
 
         assert RealtimeConfig.load().tracking_poll_seconds == 30
+
+
+class TestAjudaDoCampo:
+    """O help do `Shop.realtime` só promete chave que alguém lê (#4390)."""
+
+    def test_a_ajuda_so_promete_chave_que_alguem_le(self):
+        from shopman.shop.models import Shop
+
+        ajuda = Shop._meta.get_field("realtime").help_text
+        prometidas = set(re.findall(r'"(\w+)"', ajuda))
+
+        assert prometidas == {f.name for f in fields(RealtimeConfig)}
+        assert "—" not in ajuda
+
+    def test_chave_da_tela_de_pagamento_gravada_nao_quebra(self, shop):
+        """Loja que ainda tem a chave antiga no JSON segue nos padrões."""
+        shop = shop
+        shop.realtime = {"payment_poll_seconds": 5}
+        shop.save(update_fields=["realtime"])
+
+        cfg = RealtimeConfig.load()
+
+        assert cfg.tracking_seconds() == 30
+        assert not hasattr(cfg, "payment_poll_seconds")
+
+    def test_a_cascata_nao_le_mais_a_chave_da_tela_de_pagamento(self):
+        import shopman.shop.realtime as realtime
+
+        fonte = inspect.getsource(realtime)
+
+        assert not hasattr(RealtimeConfig, "payment_seconds")
+        for resto in ("STOREFRONT_PAYMENT_POLL_SECONDS", "payment_poll_seconds", "tela de pagamento", "duas telas"):
+            assert resto not in fonte
 
 
 class TestChegaNasProjecoes:
