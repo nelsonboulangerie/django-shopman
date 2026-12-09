@@ -763,6 +763,31 @@ def test_a_coleta_que_so_anda_depois_do_fim_conta_as_duas_letras_uma_vez(client,
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_cada_status_esconde_so_a_ultima_letra(client, operator, shop):
+    order = _delivery_order(ref="PDV-261208-C08")
+    _emit(order, ("courier_status", "webhook", {"status": "E", "ride_ref": "1"}),
+          ("courier_status", "poll", {"status": "E", "ride_ref": "1"}),
+          ("status_changed", "courier:machine", {"old_status": "ready", "new_status": "dispatched"}))
+    client.force_login(operator)
+    assert [label for _, label, *_ in _lines(client, order.ref)] == ["TaOn: Saiu para entrega", "Saiu para entrega"]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_cotacao_de_outra_rota_e_parada_de_outra_corrida_nao_valem(client, operator, shop):
+    d71, t95 = _ride_of_two(client, operator)
+    stops = courier.get_block(d71)["ride_orders"]
+    first, second = (Order.objects.get(ref=ref) for ref in stops)
+    # A cotação da primeira parada é de outra rota: não vale como a da corrida.
+    _set_block(first, estimate={"value_q": 1250, "minutes": 18, "km": 4.2, "stops": [first.ref, "PDV-OUTRO"]})
+    _set_block(second, estimate={"value_q": 900, "minutes": 9, "km": 2.6, "stops": list(stops)})
+    assert _detail(client, first.ref)["courier"]["estimate_display"] == "R$ 9,00 · 9 min · 2,6 km · corrida inteira"
+    # A segunda parada já está noutra corrida: o valor dela não é desta.
+    _set_block(first, final_value_q=None)
+    _set_block(second, ride_ref="OUTRA", final_value_q=1234)
+    assert _detail(client, first.ref)["courier"]["final_value_display"] == ""
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
 def test_o_valor_final_zero_da_primeira_parada_vale(client, operator, shop):
     d71, _t95 = _ride_of_two(client, operator)
     stops = courier.get_block(d71)["ride_orders"]
