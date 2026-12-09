@@ -182,19 +182,20 @@ class ShopmanChannelManager(DefaultChannelManager):
         if channel.startswith("backstage-"):
             return self._can_read_backstage_channel(user, channel.removeprefix("backstage-"))
         if channel.startswith("login-"):
-            return self._can_read_login_channel(user, channel.removeprefix("login-"))
+            # A espera da entrada pelo WhatsApp (#3810) é anônima: o django_eventstream
+            # entrega ``user=None`` aqui, então a régua não pode ser o usuário. Ela é o
+            # nome: o canal ``login-<impressão digital da sessão>`` só nasce da view da
+            # espera, que o calcula da sessão DESTE request (``get_channels_for_request``
+            # tira o de entrada do que o cliente pede pela query).
+            return len(channel) > len("login-")
         return super().can_read_channel(user, channel)
 
-    @staticmethod
-    def _can_read_login_channel(user, origin: str) -> bool:
-        """A espera da entrada pelo WhatsApp (#3810): só o navegador que apertou o botão.
-
-        O canal leva a impressão digital da sessão de origem
-        (``doorman.services.link_state.origin_fingerprint``), a mesma chave sob a qual a
-        liberação espera. Quem marca o leitor é a view da espera, que calcula a impressão
-        da sessão DESTE request (``_shopman_login_origin``); sem a marca, ninguém lê.
-        """
-        return bool(origin) and getattr(user, "_shopman_login_origin", "") == origin
+    def get_channels_for_request(self, request, view_kwargs):
+        channels = super().get_channels_for_request(request, view_kwargs)
+        if not any(key in view_kwargs for key in ("format-channels", "channels", "channel")):
+            # Canal pedido pelo cliente (``?channel=``): o de entrada nunca vem daqui.
+            channels = {channel for channel in channels if not str(channel).startswith("login-")}
+        return channels
 
     @staticmethod
     def _can_read_backstage_channel(user, suffix: str) -> bool:

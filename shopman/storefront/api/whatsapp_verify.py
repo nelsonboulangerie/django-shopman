@@ -179,8 +179,6 @@ def whatsapp_login_events_view(request):
     if not session_key:
         raise Http404
     origin = origin_fingerprint(session_key)
-    # A régua do ``ShopmanChannelManager`` para ``login-``: só lê quem tem esta marca.
-    request.user._shopman_login_origin = origin
     return eventstream_view(request, channels=[access_service.login_wait_channel(origin)])
 
 
