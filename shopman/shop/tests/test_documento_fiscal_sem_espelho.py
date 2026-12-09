@@ -31,7 +31,8 @@ NOTE_KEYS = frozenset({
     "nfce_cancellation_protocol",
 })
 
-# Campo de contrato com o mesmo nome, que não é chave de ``Order.data``.
+# Campo de contrato com o mesmo nome, que não é chave de ``Order.data``: só como
+# chave do dicionário que o arquivo devolve.
 EXCEPTIONS = {
     ("shopman/backstage/projections/pos.py", "nfce_number"),
     ("shopman/backstage/services/order_danfe.py", "nfce_access_key"),
@@ -54,11 +55,20 @@ def _offenders():
     for path in _production_files():
         rel = path.relative_to(ROOT).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        # A exceção vale só para a chave de um dicionário literal (o campo que a
+        # API ou o PrintJob devolvem), nunca para uma leitura (``data["..."]``,
+        # ``data.get("...")``) no mesmo arquivo.
+        output_keys = {
+            id(key)
+            for node in ast.walk(tree) if isinstance(node, ast.Dict)
+            for key in node.keys if key is not None
+        }
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
                 continue
             text = node.value
-            if (text in NOTE_KEYS and (rel, text) not in EXCEPTIONS) or text.startswith("data__nfce_"):
+            allowed = (rel, text) in EXCEPTIONS and id(node) in output_keys
+            if (text in NOTE_KEYS and not allowed) or text.startswith("data__nfce_"):
                 found.append(f"{rel}:{node.lineno} {text!r}")
     return found
 
