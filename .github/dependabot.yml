@@ -162,8 +162,13 @@ updates:
     # Segurado por incompatibilidade medida (#3700): erpbrasil.assinatura 1.9 exige
     # pyopenssl < 24.3. Sem isto, volta a cada segunda no grupo. (O autobahn saiu
     # daqui com o webauthn 3, que aceita o cbor2 6.)
+    # python-dateutil >=3.0.0 (#3891): o botocore, que o django-storages[s3] puxa
+    # pelo boto3, exige python-dateutil<3; a 4.0 não instala. Volta quando o botocore
+    # aceitar. scripts/tests/test_travas_do_dependabot.py reprova quando o motivo some.
     ignore:
       - dependency-name: "erpbrasil.*"
+      - dependency-name: "python-dateutil"
+        versions: [">=3.0.0"]
 
   # ── GitHub Actions ──────────────────────────────────────────────────────────
   - package-ecosystem: github-actions
