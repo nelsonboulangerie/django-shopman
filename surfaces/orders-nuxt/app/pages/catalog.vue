@@ -11,6 +11,7 @@ import {
   cellSyncView,
   cellView,
   channelPriceError,
+  importTotalLabels,
   letterTile,
   phoneChannelChips,
   rowStatus,
@@ -2577,11 +2578,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
       :preview="importPreviewForKit"
       :columns="importColumns"
       :row-key="(row) => String(row.sku)"
-      :total-labels="{
-        new: 'novo(s)',
-        update: 'atualizado(s)',
-        skip: 'sem mudança',
-      }"
+      :total-labels="importTotalLabels(importPreview?.totals)"
       description="Exporte esta página, edite Produto, Preço, Publicado ou À venda e importe o mesmo arquivo. Coleção e canais servem apenas como referência."
       :preview-busy="importPreviewBusy"
       :busy="isBusy('catalog:product-import')"

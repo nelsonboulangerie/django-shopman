@@ -391,6 +391,15 @@ export function letterTile(name: string): { letter: string } {
   return { letter };
 }
 
+// Resumo da prévia da importação CSV: singular com 1, plural com qualquer outra contagem.
+export function importTotalLabels(totals?: Record<string, number>): Record<string, string> {
+  return {
+    new: totals?.new === 1 ? "novo" : "novos",
+    update: totals?.update === 1 ? "atualizado" : "atualizados",
+    skip: "sem mudança",
+  };
+}
+
 // ── Exportar (⋯ do cabeçalho, v3) ────────────────────────────────────────────
 // O recorte da página atual. As cinco primeiras colunas formam o contrato editável
 // da importação; coleção e canais são contexto explícito, não comandos de escrita.
