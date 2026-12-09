@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-281",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Produção: número e unidade não se separam (#3669), espaço não separável no formatador comum formatQty/formatQtyUnit. Pedido do dono de 09/12, código escrito pelo Codex e revisado pelo DeepSeek",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
