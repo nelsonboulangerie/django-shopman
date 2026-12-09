@@ -60,6 +60,9 @@ def test_finds_the_note_by_the_order_reference(client, root, notes):
 
     assert response.status_code == 200
     assert _refs(response) == {"PDV-NOTA-1"}
+    assert tuple(response.context["cl"].list_display) == (
+        "reference", "status", "access_key", "number", "series", "protocol_number", "authorized_at", "cancelled_at",
+    )
 
 
 def test_finds_the_note_by_the_access_key(client, root, notes):
@@ -72,6 +75,7 @@ def test_filters_by_the_situation(client, root, notes):
     response = client.get(_url(CHANGELIST), {"status__exact": FiscalDocument.Status.CANCELLED})
 
     assert _refs(response) == {"PDV-NOTA-2"}
+    assert response.context["action_form"] is None, "a lista não oferece ação"
 
 
 def test_nothing_is_written_from_the_admin(client, root, notes):
@@ -89,12 +93,6 @@ def test_nothing_is_written_from_the_admin(client, root, notes):
     document.refresh_from_db()
     assert document.status == FiscalDocument.Status.AUTHORIZED
     assert document.access_key == access_key_for(live.ref)
-
-
-def test_the_list_offers_no_action(client, root, notes):
-    response = client.get(_url(CHANGELIST))
-
-    assert response.context["action_form"] is None
 
 
 def test_the_menu_offers_the_notes_in_their_own_group(root):
