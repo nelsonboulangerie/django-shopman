@@ -5317,7 +5317,9 @@ class POSResendFiscalEmailView(APIView):
         order = Order.objects.filter(ref=ref).first()
         if order is None:
             return Response({"detail": "Pedido não encontrado."}, status=404)
-        if not (order.data or {}).get("nfce_access_key"):
+        from shopman.shop.services import fiscal
+
+        if not fiscal.has_note(order):
             return Response({"detail": "NFC-e ainda não autorizada para este pedido."}, status=409)
         email = str((request.data or {}).get("email") or "").strip()
         if not email:

@@ -3809,10 +3809,14 @@ def build_pos_recent_sales(*, limit: int = 20) -> dict:
         .prefetch_related("items")
         .order_by("-last_moment", "-created_at")[: max(1, min(int(limit), 50))]
     )
+    orders = list(orders)
+    # A nota de cada venda, numa consulta: a pill, o número e as ações a leem.
+    fiscal_service.prefetch_notes(orders)
 
     sales = []
     for order in orders:
         data = order.data or {}
+        note = fiscal_service.note(order)
         fiscal_status, fiscal_label, fiscal_state, fiscal_links = _fiscal_status(order)
         payment = data.get("payment") or {}
         methods = [
@@ -3838,12 +3842,12 @@ def build_pos_recent_sales(*, limit: int = 20) -> dict:
             # (``fiscal_service.FISCAL_STATES``).
             "fiscal_state": fiscal_state,
             "fiscal_links": list(fiscal_links),
-            "nfce_number": str(data.get("nfce_number") or ""),
+            "nfce_number": str(getattr(note, "number", "") or ""),
             "email_sent": bool(data.get("nfce_email_sent_at")),
             "receipt_email": str(receipt.get("email") or (data.get("customer") or {}).get("email") or ""),
             # As ações seguem o FATO (a nota), nunca o toggle do operador.
-            "can_print_danfe": bool(data.get("nfce_access_key")),
-            "can_resend_email": bool(data.get("nfce_access_key")),
+            "can_print_danfe": fiscal_service.has_note(order),
+            "can_resend_email": fiscal_service.has_note(order),
             "can_requeue_fiscal": fiscal_status == "failed",
             # Emissão avulsa: a regra da casa não emitiu, e o gerente pode mandar
             # emitir. O MESMO predicado que o endpoint impõe de novo, na trava.

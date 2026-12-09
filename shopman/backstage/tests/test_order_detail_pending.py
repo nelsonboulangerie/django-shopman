@@ -32,6 +32,7 @@ from shopman.backstage.projections.order_queue import build_operator_order
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.models import Shop
 from shopman.shop.services import payment as payment_service
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -64,6 +65,8 @@ def _order(ref: str, status: str = "accepted", *, payment: dict | None = None, t
     OrderItem.objects.create(
         order=order, line_id=f"{ref}-1", sku="PAO", name="Pão", qty=1, unit_price_q=total_q, line_total_q=total_q,
     )
+    if "nfce_access_key" in data:
+        note_like_mirror(order, data)
     return order
 
 

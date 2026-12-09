@@ -265,8 +265,9 @@ def apply_final_items(
 
 def fiscal_authorized(order) -> bool:
     """A NFC-e deste pedido está autorizada e viva?"""
-    data = order.data or {}
-    return bool(data.get("nfce_access_key")) and not data.get("nfce_cancelled")
+    from shopman.shop.services import fiscal
+
+    return fiscal.note_valid(order)
 
 
 def state_refusal(order) -> tuple[str, str]:
