@@ -661,3 +661,125 @@ def test_fiscal_resolver_pending_for_the_owner_window_is_declared_and_matches_th
     problems, expected = _compare_app_envs({key: _env(key, live_value)}, {key: _env(key, file_value)})
     assert problems == []
     assert len(expected) == 1
+
+
+# ---------------------------------------------------------------------------
+# Chaves que saíram do código e o vivo ainda tem (DEV-2026-285, #3554)
+# ---------------------------------------------------------------------------
+#
+# A #3554 mediu cinco envs só no vivo, que um ``apps update`` com o arquivo
+# apagaria. Nenhum código lê nenhuma delas: os PRs #2306, #2833 e #2207 as
+# tiraram do código e do arquivo sem declarar a remoção no drift. As três comuns
+# viram remoção declarada; as duas secretas voltam ao arquivo sem valor, para o
+# update não apagar a cópia cifrada do painel. A declaração só vale enquanto
+# nada as lê: se alguém voltar a ler uma delas, estes casos caem.
+#
+# O inverso, no nível de serviço: os atalhos do B.I. estão no arquivo
+# (``test_nuxt_deploy_config.py``) e faltam no vivo; a declaração é do
+# ``operator-office`` e de mais nenhum serviço. Limpeza das duas: #4651.
+
+_ALPHA_SPEC = _SCRIPT.parents[1] / ".do" / "app.alpha-subdomains.yaml"
+
+#: Chave comum → o PR que a tirou do código.
+_DEAD_KEYS = {
+    "CONCIERGE_TRIAGE_CLASSIFIER": "#2833",
+    "IFOOD_CANCELLATION_CODE": "#2207",
+    "SHOPMAN_INTENT_PILOT_PROVIDERS_APPROVED": "#2306",
+}
+_DEAD_SECRETS = ("AI_ASSIST_API_KEY", "JEV_API_KEY")
+_BI_SHORTCUTS = ("BI__NUXT_PUBLIC_PRODUCTION_URL", "BI__NUXT_PUBLIC_ORDERS_URL")
+
+
+def _alpha_spec() -> dict:
+    import yaml
+
+    return yaml.safe_load(_ALPHA_SPEC.read_text(encoding="utf-8"))
+
+
+def test_dead_keys_are_declared_with_the_pr_that_removed_them():
+    for key, pr in _DEAD_KEYS.items():
+        reason = drift.EXPECTED_ONLY_LIVE.get(key, "")
+        assert "nenhum código lê" in reason, key
+        assert f"({pr})" in reason, key
+
+
+def test_dead_secrets_stay_in_the_file_without_value():
+    app_envs = {entry["key"]: entry for entry in _alpha_spec()["envs"]}
+    for key in _DEAD_SECRETS:
+        assert app_envs[key] == {"key": key, "scope": "RUN_TIME", "type": "SECRET"}, key
+        assert key not in drift.EXPECTED_ONLY_LIVE, key
+        assert key not in drift.EXPECTED_ONLY_VERSIONED, key
+
+
+def test_dead_keys_are_not_in_the_alpha_spec_at_any_level():
+    spec = _alpha_spec()
+    keys = {entry["key"] for entry in spec.get("envs", [])}
+    for section in drift.COMPONENT_SECTIONS:
+        for component in spec.get(section, []) or []:
+            keys |= {entry["key"] for entry in component.get("envs", []) or []}
+    assert not keys & set(_DEAD_KEYS)
+
+
+def test_no_code_reads_the_dead_keys():
+    """Python: entre aspas (env, getattr) ou `settings.<CHAVE>`; superfícies e scripts: o nome."""
+    import re
+
+    root = _SCRIPT.parents[1]
+    names = "|".join((*_DEAD_KEYS, *_DEAD_SECRETS))
+    reads = re.compile(rf"[\"']({names})[\"']|settings\.({names})\b")
+    offenders = [
+        str(path.relative_to(root))
+        for top in ("config", "shopman", "packages")
+        for path in (root / top).rglob("*.py")
+        if "/tests/" not in path.as_posix() and reads.search(path.read_text(encoding="utf-8", errors="ignore"))
+    ]
+    mention = re.compile(names)
+    skip = {"node_modules", ".nuxt", ".output", ".git", "__pycache__"}
+    for top in ("surfaces", "scripts"):
+        for path in (root / top).rglob("*"):
+            if not path.is_file() or skip & set(path.relative_to(root).parts) or path == _SCRIPT:
+                continue
+            if mention.search(path.read_text(encoding="utf-8", errors="ignore")):
+                offenders.append(str(path.relative_to(root)))
+    assert offenders == []
+
+
+def test_dead_keys_only_in_the_live_app_are_not_drift():
+    problems, expected = _compare_app_envs({key: _env(key, "x") for key in _DEAD_KEYS}, {})
+    assert problems == []
+    assert len(expected) == len(_DEAD_KEYS)
+
+
+def test_bi_shortcuts_are_declared_only_for_operator_office():
+    versioned = {key: _env(key, "x") for key in _BI_SHORTCUTS}
+    declared = drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE["operator-office"]
+    problems, expected = drift.compare({}, versioned, label="serviço operator-office", expected_only_versioned=declared)
+    assert problems == []
+    assert len(expected) == len(_BI_SHORTCUTS)
+
+    third = {**versioned, "BI__NUXT_PUBLIC_NEW_URL": _env("BI__NUXT_PUBLIC_NEW_URL", "x")}
+    problems, _ = drift.compare({}, third, label="serviço operator-office", expected_only_versioned=declared)
+    assert any("BI__NUXT_PUBLIC_NEW_URL" in line for line in problems)
+
+    other = drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE.get("operator-floor")
+    problems, _ = drift.compare({}, versioned, label="serviço operator-floor", expected_only_versioned=other)
+    assert any("nasceriam" in line for line in problems)
+
+
+def test_main_is_clean_against_the_live_app_of_december_9(tmp_path, capsys):
+    """O vivo de 09/12, montado do arquivo: as três comuns a mais, os dois atalhos a menos."""
+    import copy
+
+    import yaml
+
+    live = copy.deepcopy(_alpha_spec())
+    live["envs"] = [*live["envs"], *(_env(key, "x") for key in _DEAD_KEYS)]
+    office = next(service for service in live["services"] if service["name"] == "operator-office")
+    office["envs"] = [entry for entry in office["envs"] if entry["key"] not in _BI_SHORTCUTS]
+    live_path = tmp_path / "vivo.yaml"
+    live_path.write_text(yaml.safe_dump(live), encoding="utf-8")
+
+    code = drift.main(["--spec", str(_ALPHA_SPEC), "--live-spec", str(live_path)])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "SUMIRIAM" not in out
