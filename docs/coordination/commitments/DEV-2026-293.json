@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-293",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote 'Uma régua para acabando': issue #3376 (a loja e o Marketing leem a % do SKU e o low_stock_threshold do canal sai)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
