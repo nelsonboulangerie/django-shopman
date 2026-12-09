@@ -189,14 +189,17 @@ def _item() -> dict:
 
     # O mesmo recorte do catálogo (ativo, publicado, vendável) e o mesmo preço que a
     # revisão do balcão confere, para a sonda só vender o que o operador venderia.
-    candidates = list(Product.objects.available_for_sale().exclude(unit="kg").order_by("sku")[:50])
-    prices = OffermanPricingBackend().get_prices(
-        [p.sku for p in candidates], Channel.objects.get(ref=CHANNEL), qty=1,
-    )
-    product = next((p for p in candidates if int(prices.get(p.sku) or 0) > 0), None)
-    if product is None:
-        raise ConferenciaFalhou("nenhum produto à venda com preço no canal pdv")
-    return {"sku": product.sku, "name": product.name, "qty": 1, "unit_price_q": int(prices[product.sku])}
+    channel = Channel.objects.get(ref=CHANNEL)
+    backend = OffermanPricingBackend()
+    queryset = Product.objects.available_for_sale().exclude(unit="kg").order_by("sku")
+    start = 0
+    while candidates := list(queryset[start:start + 50]):  # o preço sai em lote, 50 por leitura
+        prices = backend.get_prices([p.sku for p in candidates], channel, qty=1)
+        for product in candidates:
+            if int(prices.get(product.sku) or 0) > 0:
+                return {"sku": product.sku, "name": product.name, "qty": 1, "unit_price_q": int(prices[product.sku])}
+        start += 50
+    raise ConferenciaFalhou("nenhum produto à venda com preço no canal pdv")
 
 
 # ── O Watchman ──────────────────────────────────────────────────────────
