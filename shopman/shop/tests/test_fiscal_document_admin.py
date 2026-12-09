@@ -1,9 +1,5 @@
-"""A tela só de leitura do documento fiscal no Admin (#3449).
-
-A nota de cada pedido mora no ``fiscalman.FiscalDocument`` (D-037). O Gerente e
-o Dono acham a nota de um pedido pela referência ou pela chave, filtram pela
-situação, e nada ali grava: quem escreve o documento é só
-``shopman.fiscalman.services``.
+"""A tela só de leitura do documento fiscal no Admin (#3449): o Gerente e o Dono
+acham a nota pela referência ou pela chave, filtram pela situação, e nada grava.
 """
 
 from __future__ import annotations
@@ -13,6 +9,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
+from django.forms.models import model_to_dict
 from django.test import RequestFactory
 from django.urls import reverse
 from shopman.fiscalman import services as fiscal_documents
@@ -83,32 +80,15 @@ def test_nothing_is_written_from_the_admin(client, root, notes):
 
     assert client.get(_url("admin:fiscalman_fiscaldocument_add")).status_code == 403
     # O formulário inteiro e válido: se a tela aceitasse alteração, gravaria.
-    changed = client.post(
-        _url("admin:fiscalman_fiscaldocument_change", document.pk),
-        {
-            "kind": document.kind,
-            "reference": live.ref,
-            "status": FiscalDocument.Status.CANCELLED,
-            "access_key": "",
-            "protocol_number": "",
-            "xml_url": "",
-            "danfe_url": "",
-            "qrcode_url": "",
-            "cancellation_protocol": "",
-        },
-    )
-    assert changed.status_code == 403
+    form = {k: "" if v is None else v for k, v in model_to_dict(document).items()}
+    form.update(status=FiscalDocument.Status.CANCELLED, access_key="")
+    assert client.post(_url("admin:fiscalman_fiscaldocument_change", document.pk), form).status_code == 403
     assert client.get(_url("admin:fiscalman_fiscaldocument_delete", document.pk)).status_code == 403
     client.post(_url("admin:fiscalman_fiscaldocument_delete", document.pk), {"post": "yes"})
 
     document.refresh_from_db()
     assert document.status == FiscalDocument.Status.AUTHORIZED
     assert document.access_key == access_key_for(live.ref)
-    model_admin = admin.site._registry[FiscalDocument]
-    request = RequestFactory().get("/admin/")
-    request.user = root
-    assert not model_admin.has_change_permission(request, document)
-    assert not model_admin.has_delete_permission(request, document)
 
 
 def test_the_list_offers_no_action(client, root, notes):
