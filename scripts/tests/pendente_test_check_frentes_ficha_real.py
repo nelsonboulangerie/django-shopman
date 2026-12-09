@@ -32,6 +32,13 @@ def _raiz(tmp_path: Path, arquivos: dict[str, str]) -> Path:
     return tmp_path
 
 
+def _trava(nome: str):
+    """A função `nome` de check_frentes; sem ela, o caso falha por asserção (a trava não existe)."""
+    funcao = getattr(guard, nome, None)
+    assert callable(funcao), f"check_frentes.{nome} não existe"
+    return funcao
+
+
 def _onde(linhas: list[str]) -> list[tuple[str, int]]:
     """O par (arquivo, linha) de cada ocorrência; linha fora do prefixo reprova."""
     pares = []
@@ -49,7 +56,7 @@ def _linha_de(texto: str, trecho: str) -> int:
 def test_le_sem_forcar_o_estado_reprova(tmp_path):
     teste = f"from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef test_le():\n    {LE}\n"
     raiz = _raiz(tmp_path, {X: teste})
-    assert _onde(guard.fichas_reais(raiz)) == [(X, _linha_de(teste, "DEV-2099-901.md"))]
+    assert _onde(_trava("fichas_reais")(raiz)) == [(X, _linha_de(teste, "DEV-2099-901.md"))]
 
 
 def test_forcar_o_estado_isenta_so_a_propria_funcao(tmp_path):
@@ -65,14 +72,14 @@ def test_forcar_o_estado_isenta_so_a_propria_funcao(tmp_path):
         "    def test_metodo_nao_forca(self):\n        return open(\"docs/frentes/DEV-2099-901.md\" + \"\").read()\n"
     )
     raiz = _raiz(tmp_path, {X: teste})
-    assert _onde(guard.fichas_reais(raiz)) == [(X, _linha_de(teste, 'open("docs/frentes/DEV-2099-901.md")')),
+    assert _onde(_trava("fichas_reais")(raiz)) == [(X, _linha_de(teste, 'open("docs/frentes/DEV-2099-901.md")')),
                                                (X, _linha_de(teste, 'open("docs/frentes/DEV-2099-901.md" + "")'))]
 
 
 def test_exercises_lida_conta(tmp_path):
     teste = ('EXERCISES = ("docs/frentes/DEV-2099-901.md",)\n\n\n'
              "def test_le():\n    return (ROOT / EXERCISES[0]).read_text()\n")
-    assert _onde(guard.fichas_reais(_raiz(tmp_path, {X: teste}))) == [(X, 1)]
+    assert _onde(_trava("fichas_reais")(_raiz(tmp_path, {X: teste}))) == [(X, 1)]
 
 
 def test_o_que_nao_le_ficha_real_nao_conta(tmp_path):
@@ -89,7 +96,7 @@ def test_o_que_nao_le_ficha_real_nao_conta(tmp_path):
     anotada = 'EXERCISES: tuple[str, ...] = ("docs/frentes/DEV-2099-901.md",)\n'
     quebrado = "def (\n"
     raiz = _raiz(tmp_path, {X: teste, "scripts/tests/test_anotada.py": anotada, "scripts/tests/fixtures/quebrado.py": quebrado})
-    assert guard.fichas_reais(raiz) == []
+    assert _trava("fichas_reais")(raiz) == []
 
 
 def test_constante_de_modulo_pendente_e_subpasta_contam(tmp_path):
@@ -98,25 +105,25 @@ def test_constante_de_modulo_pendente_e_subpasta_contam(tmp_path):
              'MONTADA = f"{PASTA}/DEV-2099-901.md"\n')
     z = "scripts/tests/fixtures/z.py"
     raiz = _raiz(tmp_path, {"scripts/tests/pendente_test_y.py": pendente, z: dupla})
-    assert _onde(guard.fichas_reais(raiz)) == [(z, 2), (z, 2), (z, 3), ("scripts/tests/pendente_test_y.py", 1)]
+    assert _onde(_trava("fichas_reais")(raiz)) == [(z, 2), (z, 2), (z, 3), ("scripts/tests/pendente_test_y.py", 1)]
 
 
 def test_a_divida_so_encolhe(tmp_path):
     teste = f"def test_um():\n    {LE}\n\n\ndef test_dois():\n    {LE}\n"
     raiz = _raiz(tmp_path, {X: teste, "scripts/tests/test_w.py": f"def test_w():\n    {LE}\n"})
     duas = [(X, 2), (X, 6)]
-    assert _onde(guard.checar_ficha_real(raiz, {X: 2, "scripts/tests/test_w.py": 1})) == []
-    assert _onde(guard.checar_ficha_real(raiz, {X: 1, "scripts/tests/test_w.py": 1})) == duas
-    encolheu = guard.checar_ficha_real(raiz, {X: 3, "scripts/tests/test_w.py": 1})
+    assert _onde(_trava("checar_ficha_real")(raiz, {X: 2, "scripts/tests/test_w.py": 1})) == []
+    assert _onde(_trava("checar_ficha_real")(raiz, {X: 1, "scripts/tests/test_w.py": 1})) == duas
+    encolheu = _trava("checar_ficha_real")(raiz, {X: 3, "scripts/tests/test_w.py": 1})
     assert len(encolheu) == 1 and encolheu[0].startswith(f"Ficha real: {X}: ")
-    assert _onde(guard.checar_ficha_real(raiz, {X: 2})) == [("scripts/tests/test_w.py", 2)]
-    sumiu = guard.checar_ficha_real(raiz, {X: 2, "scripts/tests/test_w.py": 1, "scripts/tests/test_sumiu.py": 1})
+    assert _onde(_trava("checar_ficha_real")(raiz, {X: 2})) == [("scripts/tests/test_w.py", 2)]
+    sumiu = _trava("checar_ficha_real")(raiz, {X: 2, "scripts/tests/test_w.py": 1, "scripts/tests/test_sumiu.py": 1})
     assert len(sumiu) == 1 and sumiu[0].startswith("Ficha real: scripts/tests/test_sumiu.py: ")
 
 
 def test_o_repositorio_nao_tem_ficha_real_nova():
-    assert guard.checar_ficha_real(guard.ROOT) == []
-    divida = guard.FICHA_REAL_DIVIDA
+    assert _trava("checar_ficha_real")(guard.ROOT) == []
+    divida = getattr(guard, "FICHA_REAL_DIVIDA", None)
     assert isinstance(divida, dict) and all(isinstance(k, str) for k in divida)
     assert all(type(v) is int and v > 0 for v in divida.values())
     assert sum(divida.values()) <= 4  # a medida de 09/12; só desce
