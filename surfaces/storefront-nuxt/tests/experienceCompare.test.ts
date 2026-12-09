@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   classifyContractDiff,
@@ -14,6 +17,7 @@ import {
   summarizeX9,
   variantFromShell
 } from '../scripts/experience-compare.mjs'
+import * as compare from '../scripts/experience-compare.mjs'
 
 // OC-23: o resumo da comparação A/B é puro e o mesmo nas duas versões. A medida de X9 e
 // X11 é a da fila (tests/journeys/support/typographyAudit.mjs, OC-30); estes testes fixam
@@ -191,5 +195,77 @@ describe('relatório', () => {
     expect(md).toContain('igual (exceto experience)')
     expect(md).toContain('ok (exceção #3590)')
     expect(md).not.toContain('—')
+  })
+})
+
+describe('relógio fixo nas duas rodadas (#3574)', () => {
+  const clock = '2026-12-09T10:00:00-03:00'
+  const at = (text: string, writtenAtMs: number, nowMs: number) => compare.serverNowFrom(text, writtenAtMs, nowMs)
+  const temp = () => mkdtempSync(join(tmpdir(), 'relogio-'))
+  it('conta a hora a partir do instante gravado, anda e não depende da hora real', () => {
+    expect(at(clock, 1000, 1000)).toEqual(new Date('2026-12-09T13:00:00.000Z'))
+    expect(at(clock, 1000, 91_000)).toEqual(new Date('2026-12-09T13:01:30.000Z'))
+    expect(at(clock, 21_601_000, 21_691_000)).toEqual(at(clock, 1000, 91_000))
+  })
+  it('recusa relógio vazio, ilegível ou sem fuso e aceita Z e +HH:MM, como o Django', () => {
+    expect(typeof compare.serverNowFrom).toBe('function')
+    for (const text of ['', 'amanhã', '2026-12-09T10:00:00']) expect(() => at(text, 0, 0)).toThrow()
+    expect(at('2026-12-09T13:00:00Z', 0, 0)).toEqual(new Date('2026-12-09T13:00:00.000Z'))
+    expect(at('2026-12-09T14:00:00+01:00', 0, 0)).toEqual(new Date('2026-12-09T13:00:00.000Z'))
+  })
+  it('o navegador acerta a hora antes da primeira tela', async () => {
+    const dir = temp()
+    writeFileSync(join(dir, 'clock'), '2026-12-09T08:30:00-03:00')
+    const duasHorasAtras = new Date(Date.now() - 7_200_000)
+    utimesSync(join(dir, 'clock'), duasHorasAtras, duasHorasAtras)
+    const antes = process.env.TEST_STACK_CONTROL_DIR
+    process.env.TEST_STACK_CONTROL_DIR = dir
+    try {
+      const support = await import('./e2e/journeys/support/experience')
+      const chamadas: string[] = []
+      const quando: Date[] = []
+      const page = {
+        context: () => ({ clock: { setSystemTime: (date: Date) => { chamadas.push('setSystemTime'); quando.push(date) } } }),
+        goto: async (path: string) => { chamadas.push(`goto:${path}`); throw new Error('sentinela') }
+      } as unknown as Parameters<typeof support.startsWithEmptyBag>[0]
+      await expect(support.startsWithEmptyBag(page)).rejects.toThrow('sentinela')
+      expect(chamadas).toEqual(['setSystemTime', 'goto:/sacola'])
+      expect(Math.abs(quando[0]!.getTime() - Date.parse('2026-12-09T13:30:00Z'))).toBeLessThan(60_000)
+    } finally {
+      if (antes === undefined) delete process.env.TEST_STACK_CONTROL_DIR
+      else process.env.TEST_STACK_CONTROL_DIR = antes
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+  it('o relatório diz que as duas rodadas sobem com o mesmo instante', () => {
+    const rodada = { meta: { ref: 'prova-e2e' }, results: {}, journeys: {} }
+    const html = compare.renderHtml({ a: rodada, b: rodada })
+    expect(html).not.toContain('não é fixável')
+    expect(html).toContain('mesmo instante')
+  })
+  it('serverNow lê o ambiente e o clock a cada chamada', async () => {
+    const uma = temp()
+    const outra = temp()
+    writeFileSync(join(uma, 'clock'), '2026-12-09T08:30:00-03:00')
+    writeFileSync(join(outra, 'clock'), '2026-12-10T09:00:00-03:00')
+    const antes = process.env.TEST_STACK_CONTROL_DIR
+    try {
+      process.env.TEST_STACK_CONTROL_DIR = uma
+      const support = await import('./e2e/journeys/support/experience')
+      expect(Math.abs(support.serverNow().getTime() - Date.parse('2026-12-09T11:30:00Z'))).toBeLessThan(60_000)
+      process.env.TEST_STACK_CONTROL_DIR = outra
+      expect(Math.abs(support.serverNow().getTime() - Date.parse('2026-12-10T12:00:00Z'))).toBeLessThan(60_000)
+      delete process.env.TEST_STACK_CONTROL_DIR
+      expect(() => support.serverNow()).toThrow(/^Relógio de teste:/)
+      const vazia = temp()
+      process.env.TEST_STACK_CONTROL_DIR = vazia
+      expect(() => support.serverNow()).toThrow(/^Relógio de teste:/)
+      rmSync(vazia, { recursive: true, force: true })
+    } finally {
+      if (antes === undefined) delete process.env.TEST_STACK_CONTROL_DIR
+      else process.env.TEST_STACK_CONTROL_DIR = antes
+      rmSync(uma, { recursive: true, force: true })
+      rmSync(outra, { recursive: true, force: true })
+    }
   })
 })

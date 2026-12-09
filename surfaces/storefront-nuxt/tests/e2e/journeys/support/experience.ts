@@ -1,6 +1,7 @@
+import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import { variantFromShell } from '../../../../scripts/experience-compare.mjs'
+import { serverNowFrom, variantFromShell } from '../../../../scripts/experience-compare.mjs'
 
 // A rodada da comparação A/B: qual versão o servidor deve ter decidido, para qual
 // experimento e para qual cliente. Tudo vem do ambiente que scripts/run_experience_compare.sh
@@ -52,9 +53,30 @@ export async function hydrated (page: Page): Promise<void> {
   })
 }
 
+/** O instante do servidor, lido do `clock` da pasta de controle que o Django também lê
+ *  (config/test_clock.py): o texto e o mtime dizem quando o relógio começou a andar. A
+ *  variável é lida a cada chamada. Sem ela ou sem o arquivo, a comparação para com a causa:
+ *  ela roda por scripts/run_experience_compare.sh (#3574). */
+export function serverNow (): Date {
+  const dir = process.env.TEST_STACK_CONTROL_DIR
+  const path = dir && resolve(dir, 'clock')
+  if (!path) throw new Error('Relógio de teste: TEST_STACK_CONTROL_DIR não veio; a comparação roda por scripts/run_experience_compare.sh.')
+  try {
+    return serverNowFrom(readFileSync(path, 'utf8'), statSync(path).mtimeMs, Date.now())
+  } catch {
+    throw new Error(`Relógio de teste: não li ${path}; a comparação roda por scripts/run_experience_compare.sh.`)
+  }
+}
+
+/** Acerta o relógio do navegador no do servidor antes da primeira tela (#3574). */
+export async function startsAtServerTime (page: Page): Promise<void> {
+  await page.context().clock.setSystemTime(serverNow())
+}
+
 /** Começa a jornada com a sacola vazia: as jornadas dividem a mesma sessão da cliente
  *  (um login só por rodada; o código por SMS tem limite por telefone). */
 export async function startsWithEmptyBag (page: Page): Promise<void> {
+  await startsAtServerTime(page)
   await page.goto('/sacola')
   await hydrated(page)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
