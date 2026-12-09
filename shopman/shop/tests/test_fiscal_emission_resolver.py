@@ -185,6 +185,7 @@ def test_emit_is_the_write_side_that_raises_the_alert(monkeypatch):
     alerts = _capture_alerts(monkeypatch)
     monkeypatch.setattr(fiscal.fiscal_pool, "get_backend", lambda *a, **k: object())
     monkeypatch.setattr(fiscal, "is_test_order", lambda order: False)
+    monkeypatch.setattr(fiscal, "has_note", lambda order: False)
     order = _order(fiscal={})
     order.ref = "P-ALERTA"
     fiscal.emit(order)
