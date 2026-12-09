@@ -1,7 +1,8 @@
 # Estado do Chefe
 
 ## Fila
-- Vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
+- DEV-2026-280 (I8 fase 2, sonda do fantasma no alpha): PRONTA, tarefa 1 (aceite) em curso pelo executor da frente.
+- Fora isso, vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
 - Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.
@@ -10,7 +11,7 @@
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
 
 ## Esperando o dono
-- DEV-2026-280 (I8 fase 2, PR #4591): o fantasma no alpha precisa de um canal (A: banco do alpha pela conexão direta com o contexto `doctl` do dono; B: sonda diária dentro do alpha; C: pedido persistido e purga por linha). A D2 foi do Chefe por delegação e vai ao dono no relatório.
+- Nada.
 
 ## Passagem
 - Um PR de estado do esquema por rodada (ficha, `CHEFE.md` e spec juntos), não um por decisão. Em 03 e 04/12, 19 de 23 grupos da fila foram puxados por PR só de docs, com média de 18 min. Medir de novo em 07/12.
