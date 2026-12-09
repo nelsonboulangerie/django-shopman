@@ -36,6 +36,17 @@ def _fresh_rules_cache():
     forget_rules_cache()
 
 
+def _refuses(params) -> tuple[bool, str]:
+    """Diz se `validate_params` recusou com `SuggestionRuleError`, e o que aconteceu."""
+    try:
+        SubstituteRule.validate_params(params)
+    except SuggestionRuleError:
+        return True, "SuggestionRuleError"
+    except Exception as exc:  # outra exceção não é recusa do esquema
+        return False, type(exc).__name__
+    return False, "nenhuma exceção"
+
+
 @pytest.mark.parametrize(
     ("key", "value"),
     [
@@ -47,19 +58,8 @@ def _fresh_rules_cache():
     ],
 )
 def test_a_key_no_code_reads_is_refused(key, value):
-    with pytest.raises(SuggestionRuleError):
-        SubstituteRule.validate_params({"must_match": ["sabor"], key: value})
-
-
-def _refuses(params) -> tuple[bool, str]:
-    """Diz se `validate_params` recusou com `SuggestionRuleError`, e o que aconteceu."""
-    try:
-        SubstituteRule.validate_params(params)
-    except SuggestionRuleError:
-        return True, "SuggestionRuleError"
-    except Exception as exc:  # outra exceção não é recusa do esquema
-        return False, type(exc).__name__
-    return False, "nenhuma exceção"
+    refused, outcome = _refuses({"must_match": ["sabor"], key: value})
+    assert refused, f"a regra devia recusar a chave '{key}' com SuggestionRuleError, e deu: {outcome}"
 
 
 @pytest.mark.parametrize("value", ["", 0, False, None, "sabor", [{}]])
