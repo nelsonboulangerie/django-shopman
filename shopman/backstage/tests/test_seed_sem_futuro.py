@@ -26,6 +26,7 @@ from django.db.models import DateTimeField, F
 FUTURO_POR_NATUREZA = {
     "orderman.Directive.available_at",  # tarefa agendada
     "payman.PaymentIntent.expires_at",  # Pix pendente ainda vale
+    "stockman.Hold.expires_at",  # a reserva do pedido aberto ainda vale (#3665)
     "shop.Promotion.valid_until",
     "shop.Coupon.valid_until",
 }
