@@ -39,7 +39,7 @@
         "backstage.dailysalesfact", "backstage.dayclosing", "backstage.historicalsale",
         "backstage.importbatch", "backstage.incidentaction", "backstage.operationchecklistrun", "backstage.operationepisode",
         "backstage.operatoralert", "backstage.prepchecklistmark", "backstage.printjob", "backstage.recipeversionrating",
-        "backstage.signinevent", "customer_merge.mergeaudit", "orderman.directive", "orderman.order",
+        "backstage.signinevent", "customer_merge.mergeaudit", "fiscalman.fiscaldocument", "orderman.directive", "orderman.order",
         "orderman.session", "payman.paymentintent", "shop.aiinvocation", "shop.aispendday", "shop.audiencesnapshot", "shop.contactrelease", "shop.conversationaldecision",
         "shop.conversationaloutcome", "shop.instanceapplyrecord",
         "shop.marketingauditevent", "shop.marketingcommandreceipt", "shop.marketingplatformauditevent",

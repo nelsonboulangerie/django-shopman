@@ -2128,6 +2128,25 @@
       ]
     },
     {
+      "path": "shopman/shop/admin/fiscal.py",
+      "touchpoints": [
+        "admin"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "FiscalDocumentAdmin"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/admin/instance_apply.py",
       "touchpoints": [
         "admin"
