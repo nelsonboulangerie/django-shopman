@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-278",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote operator-kit (triagem do Ficou de fora de 07/12): MoreBelow com a seta sobre texto legível (#3589), um gesto só para desbloquear com o PIN (#3407), pendente automático em item de menu (#3629), medição de clique sem resposta (#3630), reka-ui 2.11 com login de dois títulos (#3708); a #3402 fecha com prova (o Admin já tem Resetar PIN)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

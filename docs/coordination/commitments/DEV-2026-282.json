@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-282",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Comparação A/B da experiência: relógio fixo do servidor e do navegador nas duas rodadas (#3574) e encomenda com a loja fechada (#3575). Pedido do dono (09/12) executado pelo DeepSeek e revisado pelo Codex.",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
