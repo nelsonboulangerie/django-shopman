@@ -3775,13 +3775,20 @@
       ],
       "responsibilities": [
         "composição",
-        "infraestrutura"
+        "infraestrutura",
+        "leitura"
       ],
       "support_claims": [
         {
           "responsibility": "infraestrutura",
           "symbols": [
             "logger"
+          ]
+        },
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "_note_cancelled"
           ]
         }
       ]
@@ -10905,13 +10912,24 @@
       "responsibilities": [
         "composição",
         "decisão",
-        "infraestrutura"
+        "infraestrutura",
+        "leitura"
       ],
       "support_claims": [
         {
           "responsibility": "infraestrutura",
           "symbols": [
             "logger"
+          ]
+        },
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "_NOTE_ATTR",
+            "has_note",
+            "note",
+            "note_valid",
+            "prefetch_notes"
           ]
         }
       ]
