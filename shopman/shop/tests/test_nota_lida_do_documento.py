@@ -18,7 +18,7 @@ from shopman.fiscalman import services as fiscal_documents
 from shopman.fiscalman.models import FiscalDocument
 from shopman.orderman.models import Directive, Order
 
-from shopman.shop.tests.fiscal_document_support import access_key_for, authorized_note
+from shopman.shop.tests.fiscal_document_support import access_key_for, authorized_note, note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web", "pdv")]
 
@@ -170,3 +170,27 @@ def test_the_deliveries_read_the_notes_once():
         authorized_note(order, access_key=access_key_for(order.ref))
 
     assert _document_queries(build_deliveries) == 1
+
+
+def test_the_pos_recent_sales_read_the_notes_once():
+    from shopman.backstage.projections.pos import build_pos_recent_sales
+
+    for i in range(5):
+        order = _order(f"NOTA-PDV-{i}", channel_ref="pdv")
+        note_like_mirror(order, {"nfce_access_key": access_key_for(order.ref), "nfce_number": 150 + i})
+
+    sales = {}
+
+    def build():
+        sales.update({sale["order_ref"]: sale for sale in build_pos_recent_sales()["sales"]})
+
+    assert _document_queries(build) == 1
+    assert {sales[f"NOTA-PDV-{i}"]["nfce_number"] for i in range(5)} == {"150", "151", "152", "153", "154"}
+
+
+def test_the_focus_prefix_on_the_old_key_is_dropped():
+    _order("NOTA-PREFIXO", **_mirror("NOTA-PREFIXO", nfce_access_key="NFe" + access_key_for("NOTA-PREFIXO")))
+
+    _migrate()
+
+    assert FiscalDocument.objects.get(reference="NOTA-PREFIXO").access_key == access_key_for("NOTA-PREFIXO")
