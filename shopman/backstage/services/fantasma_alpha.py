@@ -142,10 +142,11 @@ def _operador_venda_balcao(now, created: dict) -> dict:
     from shopman.backstage.services import pos as pos_backstage
     from shopman.shop.services import pos
 
-    operator, _ = get_user_model().objects.get_or_create(username=USERNAME, defaults={"is_staff": True})
+    operator, novo = get_user_model().objects.get_or_create(username=USERNAME, defaults={"is_staff": True})
     operator.set_unusable_password()
     operator.save(update_fields=["password"])
-    created["user"] = operator.pk
+    if novo:
+        created["user"] = operator.pk
     shift = pos_backstage.open_cash_shift(operator=operator)
     payload = {
         "items": [_item()],
@@ -200,17 +201,19 @@ def _watchman_webhook_calado(now, created: dict) -> dict:
     from shopman.shop.models import WatchedFlow
     from shopman.shop.services import flow_watch, observability
 
-    flow, _ = WatchedFlow.objects.update_or_create(
+    flow, novo = WatchedFlow.objects.update_or_create(
         ref=f"webhook:{PROVIDER}", defaults={"last_seen_at": now - SILENCE},
     )
-    created["flow"] = flow.ref
+    if novo:
+        created["flow"] = flow.ref
+    abertos = OperatorAlert.objects.filter(type=flow_watch.WEBHOOK_ALERT, resolved_at__isnull=True)
+    antes = set(abertos.values_list("pk", flat=True))
     flow_watch.check_webhooks(now=now)
-    alert = OperatorAlert.objects.filter(
-        type=flow_watch.WEBHOOK_ALERT, message__contains=f"Dedupe: {PROVIDER}:sem_entregas", resolved_at__isnull=True,
-    ).first()
+    alert = abertos.filter(message__contains=f"Dedupe: {PROVIDER}:sem_entregas").first()
     if alert is None:
         raise ConferenciaFalhou("o webhook calado não abriu o webhook_failed")
-    created.setdefault("alerts", []).append(alert.pk)
+    if alert.pk not in antes:
+        created.setdefault("alerts", []).append(alert.pk)
     flow_watch.webhook_back(PROVIDER)
     observability.record_webhook_success(PROVIDER)
     alert.refresh_from_db()
@@ -228,13 +231,18 @@ def _watchman_worker_parado(now, created: dict) -> dict:
     beat = worker_heartbeat.last_beat(flow_watch.WORKER)
     if beat is None:
         raise ConferenciaFalhou("sem batimento do maintenance_worker")
-    flow_watch.check_maintenance_worker(now=max(now, beat) + WORKER_STOPPED_FOR)
-    alert = OperatorAlert.objects.filter(
+    abertos = OperatorAlert.objects.filter(
         type=flow_watch.WORKER_ALERT, message__contains=flow_watch.WORKER_MARKER, resolved_at__isnull=True,
-    ).first()
+    )
+    # Um aviso real já aberto vale (o vigia só notifica, não abre outro), mas não é
+    # da volta: só o que nasceu aqui entra na conferência das sobras.
+    antes = set(abertos.values_list("pk", flat=True))
+    flow_watch.check_maintenance_worker(now=max(now, beat) + WORKER_STOPPED_FOR)
+    alert = abertos.first()
     if alert is None:
         raise ConferenciaFalhou("o worker parado não abriu o directive_worker_stale")
-    created.setdefault("alerts", []).append(alert.pk)
+    if alert.pk not in antes:
+        created.setdefault("alerts", []).append(alert.pk)
     return {"alert_pk": alert.pk, "opened": True, "simulated": True}
 
 
