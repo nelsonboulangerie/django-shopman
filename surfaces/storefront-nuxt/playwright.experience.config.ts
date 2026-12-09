@@ -19,7 +19,8 @@ const pendente = process.env.SHOPMAN_PENDENTE ? [] : ['**/pendente_*']
 const required = {
   JOURNEY_STORE_URL: 'a loja compilada da pilha (ex.: http://loja.jornadas.localhost:3190)',
   JOURNEY_OTP_FILE: 'o arquivo onde o Django da pilha entrega o código de entrada (SHOPMAN_E2E_OTP_FILE)',
-  EXPERIENCE_VARIANT: 'a versão que o servidor deve ter decidido para a cliente da jornada (a ou b)'
+  EXPERIENCE_VARIANT: 'a versão que o servidor deve ter decidido para a cliente da jornada (a ou b)',
+  TEST_STACK_CONTROL_DIR: 'a pasta de controle da pilha, com o arquivo clock que fixa o agora do Django e do navegador (config/test_clock.py)'
 } as const
 const missing = Object.entries(required).filter(([name]) => !process.env[name])
 if (missing.length) {

@@ -23,6 +23,10 @@
 # toda a versão B que existe no código (OC-33 B2 em diante), sem lista à mão para
 # envelhecer. EXPERIENCE_REFS="ref1,ref2" restringe.
 #
+# O relógio é fixo: as duas rodadas sobem com o MESMO instante no servidor e no navegador,
+# gravado em `clock` na pasta de controle (TEST_STACK_CONTROL_DIR, config/test_clock.py).
+# EXPERIENCE_NOW escolhe o instante (padrão hoje às 10:00 na casa); rodar à noite não muda o que se compara (#3574).
+#
 # A pilha usa as portas JOURNEYS_*_PORT do run_storefront_journeys.sh. Rode sob a trava de
 # prévia da máquina: `lockf /tmp/shopman-previa.lock make experience-compare`.
 set -euo pipefail
@@ -33,6 +37,13 @@ PYTHON_BIN="${PYTHON:-${ROOT}/.venv/bin/python}"
 STORE_DIR="${ROOT}/surfaces/storefront-nuxt"
 OUT="${EXPERIENCE_OUT:-${STORE_DIR}/test-results/experience-compare}"
 : "${DATABASE_URL:?DATABASE_URL de um banco só de jornada (o seed o apaga, duas vezes)}"
+
+EXPERIENCE_NOW="${EXPERIENCE_NOW:-$(TZ=America/Sao_Paulo date +%Y-%m-%d)T10:00:00-03:00}"
+if [[ ! "${EXPERIENCE_NOW}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?(Z|[+-][0-9]{2}:[0-9]{2})$ ]] \
+  || ! "${PYTHON_BIN}" -c 'import sys; from datetime import datetime; datetime.fromisoformat(sys.argv[1])' "${EXPERIENCE_NOW}" 2>/dev/null; then
+  echo "EXPERIENCE_NOW inválido: '${EXPERIENCE_NOW}'. Use um instante ISO 8601 com fuso, ex.: 2026-12-09T10:00:00-03:00." >&2
+  exit 2
+fi
 
 if [[ -z "${EXPERIENCE_REFS:-}" ]]; then
   EXPERIENCE_REFS="$(
@@ -47,6 +58,9 @@ echo "── Experimentos: ${EXPERIENCE_REFS} ──"
 
 rm -rf "${OUT}/a" "${OUT}/b" "${OUT}/relatorio.html" "${OUT}/relatorio.md"
 mkdir -p "${OUT}"
+CONTROL="$(mkdir -p "${OUT}/controle" && cd "${OUT}/controle" && pwd)"
+export EXPERIENCE_NOW TEST_STACK_CONTROL_DIR="${CONTROL}"
+echo "── Relógio: ${EXPERIENCE_NOW} (servidor e navegador, nas duas rodadas) ──"
 
 if [[ "${EXPERIENCE_SKIP_BUILD:-0}" != "1" ]]; then
   echo "── Build da loja (uma vez, para as duas rodadas) ──"
@@ -57,12 +71,13 @@ status=0
 for variant in a b; do
   if [[ "${variant}" == "a" ]]; then cohort="CLI-005"; else cohort="CLI-003"; fi
   echo "── Rodada $(echo "${variant}" | tr a-z A-Z): coorte internal = ${cohort}, cliente da jornada = CLI-003 ──"
+  printf '%s' "${EXPERIENCE_NOW}" > "${CONTROL}/clock"
   EXPERIENCE_VARIANT="${variant}" \
   EXPERIENCE_OUT="${OUT}" \
   JOURNEYS_PLAYWRIGHT_CONFIG=playwright.experience.config.ts \
   JOURNEYS_SKIP_BUILD=1 \
   JOURNEYS_WITH_GESTOR=0 \
-  JOURNEYS_AFTER_SEED="'${PYTHON_BIN}' -m shopman.shop.tests.e2e.seed_experience --cohort ${cohort}${EXPERIMENT_ARGS}" \
+  JOURNEYS_AFTER_SEED="printf '%s' '${EXPERIENCE_NOW}' > '${CONTROL}/clock'; '${PYTHON_BIN}' -m shopman.shop.tests.e2e.seed_experience --cohort ${cohort}${EXPERIMENT_ARGS}" \
     bash "${ROOT}/scripts/run_storefront_journeys.sh" "$@" || status=1
 done
 
