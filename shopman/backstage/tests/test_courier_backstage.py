@@ -763,6 +763,22 @@ def test_a_coleta_que_so_anda_depois_do_fim_conta_as_duas_letras_uma_vez(client,
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_letra_antiga_nao_some_quando_outra_corrida_comeca(client, operator, shop):
+    order = _delivery_order(ref="PDV-261208-C09")
+    # A corrida nova abre (ou manda a primeira letra) sem a antiga ter dito N ou C.
+    _emit(order, ("courier_status", "webhook", {"status": "E", "ride_ref": "1"}),
+          ("courier_ride_opened", "gestor:x", {"ride_ref": "2"}),
+          ("status_changed", "courier:machine", {"old_status": "ready", "new_status": "dispatched"}))
+    other = _delivery_order(ref="PDV-261208-C10")
+    _emit(other, ("courier_status", "webhook", {"status": "E", "ride_ref": "1"}),
+          ("courier_status", "webhook", {"status": "A", "ride_ref": "2"}),
+          ("status_changed", "courier:machine", {"old_status": "ready", "new_status": "dispatched"}))
+    client.force_login(operator)
+    for ref in (order.ref, other.ref):
+        assert "TaOn: Saiu para entrega" in [label for _, label, *_ in _lines(client, ref)]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
 def test_cada_status_esconde_so_a_ultima_letra(client, operator, shop):
     order = _delivery_order(ref="PDV-261208-C08")
     _emit(order, ("courier_status", "webhook", {"status": "E", "ride_ref": "1"}),

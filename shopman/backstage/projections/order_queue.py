@@ -4504,7 +4504,7 @@ def _timeline_folds(events) -> tuple[set[int], set[int]]:
       ``courier_ride_opened`` (antes de outra chamada) é a linha da corrida aberta;
     - a letra E ou F da corrida seguida do status do pedido que ela causou (Saiu
       para entrega, Entregue, pelo ``courier:machine``), antes de a corrida
-      encerrar (N ou C): o status conta o fato. O status dado por uma pessoa é
+      encerrar (N ou C) ou de outra começar: o status conta o fato. O status dado por uma pessoa é
       outro fato e nunca esconde a letra;
     - os degraus que a coleta subiu (status pelo ``courier:machine`` antes da saída)
       entram na linha da saída que veio com eles, que ganha o detalhe
@@ -4516,6 +4516,7 @@ def _timeline_folds(events) -> tuple[set[int], set[int]]:
     collected: set[int] = set()
     request = None
     letters: dict[str, int] = {}
+    ride = None
     climbed: list[int] = []
     for event in events:
         payload = event.payload or {}
@@ -4525,8 +4526,12 @@ def _timeline_folds(events) -> tuple[set[int], set[int]]:
             if request is not None:
                 hidden.add(request)
             request = None
+            letters.clear()  # outra corrida começou: a letra da anterior fica como está
         elif event.type == "courier_status":
             letter = str(payload.get("status") or "").upper()
+            if str(payload.get("ride_ref") or "") != ride:
+                letters.clear()
+                ride = str(payload.get("ride_ref") or "")
             if letter in _COURIER_STEP_STATUS:
                 letters[_COURIER_STEP_STATUS[letter]] = event.pk
             elif letter in ("N", "C"):
