@@ -12,6 +12,9 @@ Escada sem fricção do Doorman (decisão do dono, 23/10):
   embutido do WhatsApp por cima, sem o cookie do Safari nem do app instalado.
 - O "Não foi você?" da mensagem desfaz tudo: a defesa contra quem pede a alguém que
   envie a mensagem com o código dele.
+- A aba na tela ouve o aviso por SSE (#3810): quando a liberação muda (a mensagem chegou,
+  o "Liberar" foi tocado), a casa avisa no canal da sessão de origem, e a aba pergunta o
+  ``claim`` na hora, em vez de esperar o próximo poll. O aviso não leva nada.
 """
 
 from __future__ import annotations
@@ -473,3 +476,123 @@ def test_o_codigo_vale_dez_minutos():
     from shopman.doorman.conf import DoormanSettings
 
     assert DoormanSettings().LINK_STATE_TTL_SECONDS == 600
+
+
+
+# ── O aviso ao vivo da espera (#3810) ────────────────────────────────
+
+
+@pytest.fixture
+def pushes():
+    with patch("django_eventstream.send_event") as mocked:
+        yield mocked
+
+
+def _canal(browser: Client) -> str:
+    from django.conf import settings
+    from shopman.doorman.services.link_state import origin_fingerprint
+
+    return f"login-{origin_fingerprint(browser.cookies[settings.SESSION_COOKIE_NAME].value)}"
+
+
+def _avisos(pushes) -> list[tuple]:
+    return [call.args for call in pushes.call_args_list if str(call.args[0]).startswith("login-")]
+
+
+@pytest.mark.django_db
+class TestOAvisoChegaNaAbaDeOrigem:
+    def test_no_computador_a_mensagem_e_o_toque_avisam_a_aba(self, joyce, notify, pushes):
+        browser = _navegador()
+        code = _aperta_o_botao(browser)["code"]
+        assert _avisos(pushes) == []
+
+        _mensagem_chega(code)
+        assert _avisos(pushes) == [(_canal(browser), "login-wait", {})]
+
+        with TestCase.captureOnCommitCallbacks(execute=True):
+            assert _toca_liberar(notify) == 200
+        assert _avisos(pushes) == [(_canal(browser), "login-wait", {})] * 2
+
+    def test_no_celular_a_mensagem_avisa_a_aba(self, joyce, notify, pushes):
+        browser = _celular()
+        code = _aperta_o_botao(browser)["code"]
+
+        _mensagem_chega(code)
+
+        assert _avisos(pushes) == [(_canal(browser), "login-wait", {})]
+
+    def test_o_aviso_que_falha_nao_derruba_a_entrada(self, joyce, notify, pushes):
+        pushes.side_effect = RuntimeError("redis fora")
+        browser = _celular()
+        code = _aperta_o_botao(browser)["code"]
+
+        _mensagem_chega(code)
+
+        assert pushes.called
+        assert browser.post(CLAIM).json()["status"] == "done"
+
+    def test_a_leitura_que_falha_no_aviso_nao_impede_a_mensagem(self, joyce, notify, pushes):
+        browser = _navegador()
+        code = _aperta_o_botao(browser)["code"]
+
+        with patch(
+            "shopman.doorman.services.link_state.get_revocation",
+            side_effect=[RuntimeError("cache fora")],
+        ):
+            _mensagem_chega(code)
+
+        assert notify.called
+        assert _avisos(pushes) == []
+
+
+class TestSoAAbaDeOrigemOuve:
+    """O caminho real do ``django_eventstream``: a espera é anônima e chega como ``user=None``."""
+
+    def _request(self, session_key: str | None, query: str = ""):
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+
+        request = RequestFactory().get(f"/api/v1/auth/whatsapp/events/{query}")
+        request.session = SimpleNamespace(session_key=session_key)
+        request.user = AnonymousUser()
+        return request
+
+    def test_a_view_escolhe_o_canal_pela_sessao_e_o_anonimo_le(self):
+        from django_eventstream.eventrequest import EventRequest
+        from shopman.doorman.services.link_state import origin_fingerprint
+
+        from shopman.shop.eventstream import ShopmanChannelManager
+        from shopman.storefront.api.whatsapp_verify import whatsapp_login_events_view
+
+        request = self._request("sessao-da-aba")
+        with patch("shopman.shop.eventstream.events") as events:
+            whatsapp_login_events_view(request)
+        kwargs = events.call_args.kwargs
+        channel = f"login-{origin_fingerprint('sessao-da-aba')}"
+        assert kwargs == {"channels": [channel]}
+
+        with patch("django_eventstream.eventrequest.get_channelmanager", ShopmanChannelManager):
+            event_request = EventRequest(request, view_kwargs=kwargs)
+        assert event_request.user is None
+        assert event_request.channels == {channel}
+        manager = ShopmanChannelManager()
+        assert manager.can_read_channel(event_request.user, channel)
+        assert not manager.can_read_channel(None, "login-")
+        assert not manager.is_channel_reliable(channel)
+
+    def test_sem_sessao_e_404(self):
+        from django.http import Http404
+
+        from shopman.storefront.api.whatsapp_verify import whatsapp_login_events_view
+
+        with patch("shopman.shop.eventstream.events") as events, pytest.raises(Http404):
+            whatsapp_login_events_view(self._request(None))
+        events.assert_not_called()
+
+    def test_o_cliente_nao_nomeia_canal_de_entrada(self):
+        from shopman.shop.eventstream import ShopmanChannelManager
+
+        request = self._request("qualquer", "?channel=login-alheio&channel=stock-x")
+        channels = ShopmanChannelManager().get_channels_for_request(request, {})
+
+        assert channels == {"stock-x"}

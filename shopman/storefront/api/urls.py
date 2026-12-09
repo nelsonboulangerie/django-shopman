@@ -107,6 +107,7 @@ from .whatsapp_verify import (
     WhatsAppVerifyReleaseView,
     WhatsAppVerifyRevokeView,
     WhatsAppVerifyStartView,
+    whatsapp_login_events_view,
 )
 
 urlpatterns = [
@@ -177,6 +178,8 @@ urlpatterns = [
     path("auth/whatsapp/claim/", WhatsAppVerifyClaimView.as_view(), name="api-auth-whatsapp-claim"),
     path("auth/whatsapp/release/", WhatsAppVerifyReleaseView.as_view(), name="api-auth-whatsapp-release"),
     path("auth/whatsapp/revoke/", WhatsAppVerifyRevokeView.as_view(), name="api-auth-whatsapp-revoke"),
+    # SSE da espera: o aviso de que a liberação desta aba mudou (#3810); a verdade é o claim.
+    path("auth/whatsapp/events/", whatsapp_login_events_view, name="api-auth-whatsapp-events"),
     path("auth/logout/", LogoutView.as_view(), name="api-auth-logout"),
     # Cart
     path("cart/skus/<str:sku>/", CartSkuQtyView.as_view(), name="api-cart-sku-qty"),

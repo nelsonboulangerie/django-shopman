@@ -4,6 +4,7 @@
 o botão) sob um código NB-XxXx e devolve o deep link ``wa.me`` pré-preenchido.
 ``claim`` — a aba que apertou o botão pergunta se a mensagem já chegou; se chegou, entra.
 ``revoke`` — o "Não foi você?" da mensagem desfaz essa entrada.
+``events`` — o SSE da espera: avisa a aba que apertou o botão quando a liberação dela muda.
 
 A mensagem continua trazendo o access link (``AccessLinkCreateView``), agora como
 reserva. Ver o serviço em ``shopman.shop.services.whatsapp_verify`` e o guia do Flow
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import logging
 
+from django.http import Http404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from django_ratelimit.decorators import ratelimit
@@ -156,6 +158,24 @@ class WhatsAppVerifyClaimView(APIView):
         response.data = {**response.data, "status": "done"}
         logger.info("wa_access.claim_done")
         return response
+
+
+def whatsapp_login_events_view(request):
+    """GET /api/v1/auth/whatsapp/events/ — SSE da espera da entrada pelo WhatsApp (#3810).
+
+    O canal é ``login-<impressão digital da sessão>``, calculado aqui da sessão DESTE
+    navegador: o cliente não escolhe canal, então só a aba que apertou o botão ouve o
+    aviso da liberação dela. O aviso não leva nada: a aba pergunta o ``claim`` (o fetch
+    canônico) e o poll dela segue como queda (ADR-016). Sem sessão, 404: o EventSource
+    falha de vez e a aba fica no poll.
+    """
+    from shopman.shop.eventstream import events as eventstream_view
+    from shopman.shop.services import access as access_service
+
+    origin = access_service.site_origin(request, create=False)
+    if not origin:
+        raise Http404
+    return eventstream_view(request, channels=[access_service.login_wait_channel(origin)])
 
 
 @method_decorator(csrf_protect, name="dispatch")
