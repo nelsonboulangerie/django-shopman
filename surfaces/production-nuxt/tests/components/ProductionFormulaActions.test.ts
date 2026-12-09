@@ -213,7 +213,7 @@ describe("AuthorizeFormulaDeviationDialog", () => {
     await nextTick();
 
     expect(wrapper.text()).toContain("Mínimo");
-    expect(wrapper.text()).toContain("18 %");
+    expect(wrapper.text()).toContain("18\u00a0%");
     const submit = wrapper.get("button[data-icon='i-lucide-shield-check']");
     expect(submit.attributes("disabled")).toBeDefined();
 
@@ -297,6 +297,7 @@ describe("AuthorizeFormulaDeviationDialog", () => {
         },
       ],
     });
+    expect(wrapper.findAll("select").at(-1)!.text()).toContain("MV-42 · 850\u00a0g · vence");
     await wrapper.findAll("select").at(-1)!.setValue("MV-42");
     await wrapper.get("button[data-icon='i-lucide-shield-check']").trigger("click");
     expect(wrapper.emitted("submit")?.[0]?.[0]).toMatchObject({

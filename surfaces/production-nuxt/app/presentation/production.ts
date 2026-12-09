@@ -270,8 +270,9 @@ const NBSP = "\u00a0";
 
 /** O número e a unidade presos ("2,5\u00a0kg", "21\u00a0peças"); sem unidade, só o número.
  *  Todo formatador de quantidade da Produção junta os dois por aqui (#4593). */
-export function joinQty(amount: string, unit = ""): string {
-  return unit ? `${amount}${NBSP}${unit}` : amount;
+export function joinQty(amount: string, unit: string | null = ""): string {
+  const word = (unit ?? "").trim();
+  return word ? `${amount}${NBSP}${word}` : amount;
 }
 
 /** "1.230,77\u00a0g", "18,72\u00a0kg", "52" (peças sem unidade), "1,5\u00a0l". */

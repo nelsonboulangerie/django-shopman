@@ -101,6 +101,17 @@ describe("R07: número da bancada em português, com unidade", () => {
     expect(joinQty("2,5", "kg")).toBe("2,5\u00a0kg");
     expect(joinQty("21", "peças")).toBe("21\u00a0peças");
     expect(joinQty("52")).toBe("52");
+    expect(joinQty("2", " dz ")).toBe("2\u00a0dz");
+    expect(joinQty("700", " ")).toBe("700");
+  });
+
+  it("a J-P3 de operador acha o aviso com a quantidade presa (#4599)", () => {
+    const spec = readFileSync(resolve(APP, "../tests/operator/jp3-zerar-nao-cancela.spec.ts"), "utf8");
+    const source = /const STAKES = \/(.+)\/;/.exec(spec)?.[1];
+    expect(source).toBeDefined();
+    const stakes = new RegExp(source!);
+    expect(stakes.test(`${formatQtyUnit("7", "un")} encomendadas: 4 pedidos`)).toBe(true);
+    expect(stakes.test("1 un. encomendada: 1 pedido")).toBe(true);
   });
 
   it("nenhum número cru com ponto decimal na linha dos planejados", () => {

@@ -87,7 +87,7 @@ export function quantityMeasure(
 ): string {
   const quantity = typeof value === "number" ? value : num(value);
   const info = unitInfo(unit);
-  if (!info) return joinQty(formatQuantityNumber(quantity), (unit ?? "").trim());
+  if (!info) return joinQty(formatQuantityNumber(quantity), unit);
   const [dimension, factor] = info;
   if (dimension === "count") return formatQuantityNumber(quantity);
   const base = quantity * factor;

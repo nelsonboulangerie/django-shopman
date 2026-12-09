@@ -92,7 +92,7 @@ watch(
 );
 
 function limitValue(value: string, empty: string): string {
-  return value ? `${value} ${selectedLimit.value?.unit ?? ""}` : empty;
+  return value ? joinQty(value, selectedLimit.value?.unit ?? "") : empty;
 }
 
 function onBatch(value: string) {
