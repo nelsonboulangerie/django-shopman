@@ -30,6 +30,7 @@ from shopman.shop.admin.delivery import (  # noqa: F401
     DeliveryZoneAdmin,
 )
 from shopman.shop.admin.faq import FAQEntryAdmin  # noqa: F401
+from shopman.shop.admin.fiscal import FiscalDocumentAdmin  # noqa: F401
 from shopman.shop.admin.instance_apply import InstanceApplyRecordAdmin  # noqa: F401
 from shopman.shop.admin.kitchen_note import KitchenNoteTagAdmin  # noqa: F401
 from shopman.shop.admin.omotenashi import OmotenashiCopyAdmin  # noqa: F401

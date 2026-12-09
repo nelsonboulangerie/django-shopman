@@ -224,6 +224,9 @@ JSON não guarda comentário, então o porquê das concessões mora aqui:
   lê os relatórios de produção, corrige QC depois do fechamento e lê o B.I. com o que o
   alimenta. Regra de preço continua atrás de `manage_rules` (WP-GAP-06). Marketing:
   só ver, editar e prévia; efeito externo fica nos grupos de Marketing.
+- **Notas fiscais** (`fiscalman.view_fiscaldocument`, Gerente e Dono): só ver. Acham a nota de
+  um pedido no Admin pela referência ou pela chave (#3449). Ninguém ganha `add`, `change` ou
+  `delete`: quem grava a nota é só a emissão.
 - **Admin de Catálogo**: `manage_catalog`/`manage_rules` dizem o que pode mudar; os
   `view_*` abrem a tela. Sem eles o grupo inteiro respondia 403 na porta.
 - **Rules Managers** e **Dono** são portões, não personas, e nascem sem membros:
