@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-300",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Revisor abre uma issue de lacunas a cada rodada (97 abertas 'Lacunas da auditoria', 49 PRs, 23 com mais de uma; #4733 gerou #4743 e #4745, a ficha da 291 gerou 5 em 5 rodadas): uma issue por PR, a rodada nova atualiza a mesma; mutirao das duplicadas",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

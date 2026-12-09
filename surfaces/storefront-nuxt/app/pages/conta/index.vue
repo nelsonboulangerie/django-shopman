@@ -95,20 +95,27 @@ async function releaseNumber () {
 
 async function sendNotMe () {
   notMeIssue.value = ''
+  let released = false
   try {
     const csrfHeaders = useShopmanCsrfHeaders()
-    await $fetch(apiPath('/api/v1/account/not-me/'), {
+    const response = await $fetch<{ released?: boolean }>(apiPath('/api/v1/account/not-me/'), {
       method: 'POST',
       headers: await csrfHeaders(),
       credentials: 'include',
       body: { confirm: true }
     })
+    released = response?.released === true
   } catch (e) {
     notMeIssue.value = errorDetail(e, 'Não foi possível desligar o número agora. Tente de novo.')
     return false // a caixa fica aberta, com o motivo nela
   }
+  // O servidor encerra a sessão nos dois casos; só `released: true` diz que o número saiu.
   session.reset()
-  if (import.meta.client) useSonner('Pronto. Este número não abre mais esta conta.')
+  if (import.meta.client) {
+    useSonner(released
+      ? 'Pronto. Este número não abre mais esta conta.'
+      : 'Você saiu da conta. Este número já não estava ligado a ela. Se ele abrir esta conta de novo, fale com a loja.')
+  }
   await navigateTo('/')
 }
 
