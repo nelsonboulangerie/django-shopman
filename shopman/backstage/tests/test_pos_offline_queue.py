@@ -7,11 +7,12 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.utils import dateparse, timezone
+from django.utils import dateparse
 from rest_framework.test import APIClient
 from shopman.cashman.models import Shift
 from shopman.doorman.models import TrustedDevice
 from shopman.orderman.models import Order
+from shopman.utils.formatting import format_clock
 
 from shopman.backstage.models import Workstation
 from shopman.backstage.services import pos as pos_service
@@ -82,7 +83,7 @@ class FilaDeclaradaTests(TestCase):
         self.assertEqual(self._posto().metadata, {})
 
     def test_detail_traz_valor_hora_e_o_que_fazer_e_rotulo_vazio(self):
-        hora = timezone.localtime(dateparse.parse_datetime(self.sale["captured_at"])).strftime("%H:%M")
+        hora = format_clock(dateparse.parse_datetime(self.sale["captured_at"]))
         self._post({"revision": 1, "sales": [dict(self.sale, status="pending")]})
         pendente = self._offline()[0]["detail"]
         self._post({"revision": 2, "sales": [self.sale]})

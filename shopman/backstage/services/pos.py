@@ -820,8 +820,8 @@ def close_pendencies(shift, *, change_requests=None, cash_refunds=None) -> list[
 
 def _offline_sale_pendencies(shift) -> list[dict]:
     """A venda guardada sem conexão num dispositivo do caixa (DEV-2026-298): nomeia, não segura a gaveta."""
-    from django.utils import timezone
     from django.utils.dateparse import parse_datetime
+    from shopman.utils.formatting import format_clock
     from shopman.utils.monetary import format_money
 
     from shopman.backstage.services.pos_offline_queue import unsent_sales
@@ -829,7 +829,8 @@ def _offline_sale_pendencies(shift) -> list[dict]:
     out: list[dict] = []
     for sale in unsent_sales(shift):
         captured = parse_datetime(str(sale.get("captured_at") or ""))
-        when = f", cobrada às {timezone.localtime(captured):%H:%M}" if captured else ""
+        clock = format_clock(captured) if captured else ""
+        when = f", cobrada às {clock}" if clock else ""
         todo = ("Recusada ao enviar: resolva nesse dispositivo." if sale.get("status") == "conflict"
                 else "Ainda não enviada: abra o PDV nesse dispositivo para enviar.")
         out.append({
