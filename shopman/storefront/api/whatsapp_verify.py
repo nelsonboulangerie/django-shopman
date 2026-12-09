@@ -169,16 +169,12 @@ def whatsapp_login_events_view(request):
     canônico) e o poll dela segue como queda (ADR-016). Sem sessão, 404: o EventSource
     falha de vez e a aba fica no poll.
     """
-    from shopman.doorman.services.link_state import origin_fingerprint
-
     from shopman.shop.eventstream import events as eventstream_view
     from shopman.shop.services import access as access_service
 
-    session = getattr(request, "session", None)
-    session_key = getattr(session, "session_key", None) or ""
-    if not session_key:
+    origin = access_service.site_origin(request, create=False)
+    if not origin:
         raise Http404
-    origin = origin_fingerprint(session_key)
     return eventstream_view(request, channels=[access_service.login_wait_channel(origin)])
 
 

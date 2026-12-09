@@ -315,11 +315,12 @@ def link_carries_site_context(metadata) -> bool:
 # ── Login do site pelo WhatsApp: a aba de origem entra sozinha ──────────────────
 
 
-def site_origin(request) -> str:
+def site_origin(request, *, create: bool = True) -> str:
     """Impressão digital da sessão deste navegador, criando a sessão se preciso.
 
     Visitante anônimo pode ainda não ter sessão gravada — e sem chave não há o que
-    amarrar. Gravar agora faz o cookie sair nesta mesma resposta.
+    amarrar. Gravar agora faz o cookie sair nesta mesma resposta. Com ``create=False``
+    (a espera da entrada, #3810), sem sessão não há impressão: devolve vazio.
     """
     from shopman.doorman.services.link_state import origin_fingerprint
 
@@ -327,6 +328,8 @@ def site_origin(request) -> str:
     if session is None:
         return ""
     if not session.session_key:
+        if not create:
+            return ""
         session.save()
     return origin_fingerprint(session.session_key or "")
 
