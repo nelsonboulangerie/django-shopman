@@ -103,7 +103,7 @@ def test_the_old_note_gets_its_document():
     assert live.access_key == access_key_for("NOTA-ANTIGA")
     assert (live.number, live.series, live.protocol_number) == (77, 1, "141260000012345")
     assert live.danfe_url == "https://focus.example/danfe/NOTA-ANTIGA.html"
-    assert live.authorized_at is not None
+    assert live.authorized_at.isoformat() == "2026-11-20T13:00:00+00:00"
     cancelled = FiscalDocument.objects.get(reference="NOTA-ANTIGA-CANCELADA")
     assert cancelled.status == FiscalDocument.Status.CANCELLED
     assert cancelled.cancellation_protocol == "141260000099999"
