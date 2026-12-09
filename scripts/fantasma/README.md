@@ -71,3 +71,23 @@ explora a loja como cliente e grava achados. Não há chave de IA na CI; por iss
 | `subir` inteiro (cópia, `npm ci` ~14 s, `nuxt build` ~31 s, migrate, seed, processos) | 179 s |
 | `descer` | 12 s |
 | Uma volta de um papel | até 10 min |
+
+## Fase 2: a sonda dentro do alpha (DEV-2026-280)
+
+A fase 2 não é uma tarefa desta máquina: é o comando `fantasma_alpha`
+(`shopman/backstage/services/fantasma_alpha.py`), que o `maintenance_worker` do alpha chama uma vez por
+dia, de segunda a sábado, a partir das 10h30. Só roda com `SHOPMAN_ENVIRONMENT=staging` e nunca com o
+go-live armado. Não pede credencial nem contexto `doctl`.
+
+- **O que faz:** o papel 7 de `papeis.md` (operador no balcão) e o papel 8 (evento do Watchman), numa
+  transação que termina desfeita. Nada fica gravado; as portas que saem do processo (o e-mail crítico
+  síncrono, HTTP, o e-mail do Django) são trocadas por gravadores durante a volta.
+- **Onde ler o resultado:** o log do componente `maintenance-worker` do alpha. Uma linha `INFO` que começa
+  por `fantasma_alpha: volta simulada`, diz `desfeita sem sobra` (ou `o desfazer FALHOU` quando algo ficou gravado) e lista cada conferência com `ok` ou `falhou`, e uma linha
+  `WARNING` `fantasma_alpha: falhou <nome>: <motivo>` por conferência que falhou. O `flow.stopped` do
+  `maintenance_worker` que aparece logo antes é o da parada simulada.
+- **Achado:** cada linha `falhou` vira `make intake tipo=achado` (a cargo do Chefe), com a linha do log como
+  prova. Não há captura: a sonda usa os serviços das telas, não as telas.
+- **Agora, sem esperar o dia:** `python manage.py fantasma_alpha --force` no alpha (os portões de ambiente
+  e de go-live valem também com `--force`).
+

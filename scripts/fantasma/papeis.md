@@ -45,3 +45,14 @@ A pilha usa o horário real da loja: o que a tela mostra depende da hora. Anote 
 
 Toda volta usa **um** papel por vez, com tempo máximo combinado na tarefa (a rodada de prova
 usou 10 minutos).
+
+## Os papéis da fase 2 (dentro do alpha, sem tela; DEV-2026-280)
+
+7. **Operador no balcão.** Abre o caixa, vende um item no PDV com dinheiro e retirada, confirma e leva o
+   pedido até pronto pelo Gestor. Conferência `operador_venda_balcao`.
+8. **Evento do Watchman.** Um webhook de mentira calado há 30 dias tem de abrir o aviso e fechar com o 2xx
+   (`watchman_webhook_calado`); com o relógio adiantado, o `maintenance_worker` parado tem de abrir o aviso
+   (`watchman_worker_parado`).
+
+Os dois rodam pelo comando `fantasma_alpha`, numa transação desfeita (README, "Fase 2").
+
