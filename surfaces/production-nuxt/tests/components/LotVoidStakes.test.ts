@@ -51,11 +51,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("lotStakes: o que está encomendado, numa frase", () => {
   it("soma as unidades e conta os pedidos", () => {
-    expect(lotStakes(SEVEN_IN_FOUR, "un")?.headline).toBe("7 un. encomendadas: 4 pedidos");
+    expect(lotStakes(SEVEN_IN_FOUR, "un")?.headline).toBe("7\u00a0un. encomendadas: 4 pedidos");
   });
 
   it("uma unidade, um pedido: singular", () => {
-    expect(lotStakes([commitment("NB-1", "1")], "un")?.headline).toBe("1 un. encomendada: 1 pedido");
+    expect(lotStakes([commitment("NB-1", "1")], "un")?.headline).toBe("1\u00a0un. encomendada: 1 pedido");
   });
 
   it("sem encomenda não há número: a tela diz que nada depende do lote", () => {
@@ -174,7 +174,7 @@ describe("LotCancelDialog: cancelar diz o que está em jogo", () => {
     const wrapper = mountCancel();
     const html = wrapper.html();
 
-    expect(wrapper.text()).toContain("7 un. encomendadas: 4 pedidos");
+    expect(wrapper.text()).toContain("7\u00a0un. encomendadas: 4 pedidos");
     expect(html.indexOf("data-lot-stakes-orders")).toBeLessThan(html.indexOf("data-confirm-void"));
     expect(wrapper.get("[data-confirm-void]").attributes("disabled")).toBeDefined();
   });

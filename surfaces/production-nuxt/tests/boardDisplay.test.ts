@@ -30,6 +30,22 @@ describe("Letreiro — coluna de quantidade", () => {
     expect(boardQtyLabel("1500", "ml")).toBe("1,5 L");
     expect(boardQtyChars([{ qty: "18500", unit: "g" }])).toBe(7);
   });
+  it("mantém espaço comum no volume do letreiro e na voz", () => {
+    expect(boardQtyLabel("1500", "ml")).toBe("1,5 L");
+    expect(boardQtyLabel("1500", "L")).toBe("1.500 L");
+    expect(boardQtyLabel("2", "l")).toBe("2 L");
+    expect(boardQtyLabel("1500", "L")).not.toContain("\u00a0");
+    expect(boardQtyLabel("2", "l")).not.toContain("\u00a0");
+    expect(
+      boardRowSpoken({
+        recipe_name: "Creme",
+        qty: "1500",
+        unit: "ml",
+        eta_display: "—",
+        status_label: "Planejado",
+      }),
+    ).toBe("Creme: 1,5 l, Planejado");
+  });
   it("nunca encolhe abaixo de 999 UN", () => {
     expect(boardQtyChars([])).toBe(6);
     expect(boardQtyChars([{ qty: "8" }])).toBe(6);

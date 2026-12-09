@@ -75,12 +75,25 @@ function row(over: Partial<ProductionMatrixRowProjection> = {}): ProductionMatri
 
 describe("R07: número da bancada em português, com unidade", () => {
   it("vírgula decimal, milhar com ponto, grama acima de um quilo vira quilo", () => {
-    expect(formatQty("1230.77", "g")).toBe("1,23 kg");
-    expect(formatQty("830.5", "g")).toBe("830,5 g");
-    expect(formatQty("18720", "g")).toBe("18,72 kg");
+    expect(formatQty("1230.77", "g")).toBe("1,23\u00a0kg");
+    expect(formatQty("830.5", "g")).toBe("830,5\u00a0g");
+    expect(formatQty("18720", "g")).toBe("18,72\u00a0kg");
     expect(formatQty("52", "un")).toBe("52");
-    expect(formatQty("1500", "ml")).toBe("1,5 l");
-    expect(formatQtyUnit("26", "un")).toBe("26 un.");
+    expect(formatQty("1500", "ml")).toBe("1,5\u00a0l");
+    expect(formatQtyUnit("26", "un")).toBe("26\u00a0un.");
+  });
+
+  it("prende o número à unidade nos quatro caminhos", () => {
+    const quantities = [
+      formatQty("18720", "g"),
+      formatQty("830.5", "g"),
+      formatQty("1500", "ml"),
+      formatQtyUnit("26", "un"),
+    ];
+    for (const quantity of quantities) {
+      expect(quantity).toContain("\u00a0");
+      expect(quantity).not.toMatch(/ /);
+    }
   });
 
   it("nenhum número cru com ponto decimal na linha dos planejados", () => {

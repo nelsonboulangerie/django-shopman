@@ -68,7 +68,7 @@ function row(over: Partial<ProductionMatrixRowProjection> = {}): ProductionMatri
 
 describe("o chip: unidades e quando, pela régua das reservas", () => {
   it('lote de amanhã com a encomenda de amanhã: "1 un. · amanhã 9h"', () => {
-    expect(promisedChipLabel(row({ promised: promised() }), TODAY)).toBe("1 un. · amanhã 9h");
+    expect(promisedChipLabel(row({ promised: promised() }), TODAY)).toBe("1\u00a0un. · amanhã 9h");
   });
 
   it("sem encomenda na data não há chip (o lote de hoje não herda a de amanhã)", () => {
@@ -88,7 +88,7 @@ describe("o chip: unidades e quando, pela régua das reservas", () => {
       ],
     });
     const label = promisedChipLabel(row({ promised: spread }), TODAY);
-    expect(label).toBe("7 un. · amanhã, das 8h30 às 11h");
+    expect(label).toBe("7\u00a0un. · amanhã, das 8h30 às 11h");
     expect(label).not.toMatch(/para 8h30|amanhã 8h30$/);
 
     // Um pedido sem hora: a faixa mentiria sobre ele, o chip diz só o dia.
@@ -96,7 +96,7 @@ describe("o chip: unidades e quando, pela régua das reservas", () => {
       ordered_qty: "5",
       orders: [order({ ref: "A", qty: "4" }), order({ ref: "B", due_time: "", qty: "1" })],
     });
-    expect(promisedChipLabel(row({ promised: untimed }), TODAY)).toBe("5 un. · amanhã");
+    expect(promisedChipLabel(row({ promised: untimed }), TODAY)).toBe("5\u00a0un. · amanhã");
   });
 
   it("o dia: hoje, amanhã e, mais longe, o dia da semana com a data", () => {
@@ -108,33 +108,39 @@ describe("o chip: unidades e quando, pela régua das reservas", () => {
   it("produto vendido por peso diz a unidade de peso", () => {
     const kg = promised({ ordered_qty: "1.5", orders: [order({ qty: "1.5" })] });
     expect(promisedChipLabel(row({ promised: kg, output_unit: "kg" }), TODAY)).toBe(
-      "1,5 kg · amanhã 9h",
+      "1,5\u00a0kg · amanhã 9h",
     );
   });
 });
 
 describe("a lista: primeiro nome, modo, hora e quantidade", () => {
   it('"Clara · retirada · 9h · 1 un."', () => {
-    expect(promisedOrderLine(order(), "un")).toBe("Clara · retirada · 9h · 1 un.");
+    expect(promisedOrderLine(order(), "un")).toBe("Clara · retirada · 9h · 1\u00a0un.");
   });
 
   it("sem nome, o código do pedido; sem hora ou sem modo, a parte some", () => {
     expect(
       promisedOrderLine(order({ customer_first_name: "", due_time: "", fulfillment_type: "delivery" }), "un"),
-    ).toBe("NB-261126-B57 · entrega · 1 un.");
-    expect(promisedOrderLine(order({ fulfillment_type: "" }), "un")).toBe("Clara · 9h · 1 un.");
+    ).toBe("NB-261126-B57 · entrega · 1\u00a0un.");
+    expect(promisedOrderLine(order({ fulfillment_type: "" }), "un")).toBe("Clara · 9h · 1\u00a0un.");
   });
 
   it("concorda em gênero e número", () => {
-    expect(orderedLabel(1, "un")).toBe("1 un. encomendada");
-    expect(orderedLabel(6, "un")).toBe("6 un. encomendadas");
-    expect(orderedLabel("1.2", "kg")).toBe("1,2 kg encomendados");
+    expect(orderedLabel(1, "un")).toBe("1\u00a0un. encomendada");
+    expect(orderedLabel(6, "un")).toBe("6\u00a0un. encomendadas");
+    expect(orderedLabel("1.2", "kg")).toBe("1,2\u00a0kg encomendados");
+  });
+
+  it("mantém número e unidade juntos sem perder a concordância", () => {
+    expect(orderedLabel(6, "un")).toBe("6\u00a0un. encomendadas");
+    expect(orderedLabel(1, "un")).toBe("1\u00a0un. encomendada");
+    expect(orderedLabel("1.2", "kg")).toBe("1,2\u00a0kg encomendados");
   });
 
   it("o que o plano não cobre, em uma frase", () => {
     expect(promisedGap(promised(), "un")).toBe("");
     expect(promisedGap(promised({ planned_qty: "4", ordered_qty: "7", over_plan_qty: "3" }), "un")).toBe(
-      "O plano da data fica 3 un. abaixo das encomendas.",
+      "O plano da data fica 3\u00a0un. abaixo das encomendas.",
     );
     expect(promisedGap(promised({ planned_qty: "0", over_plan_qty: "1" }), "un")).toBe(
       "Nenhum lote planejado para esta data.",

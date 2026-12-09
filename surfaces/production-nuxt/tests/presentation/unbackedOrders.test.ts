@@ -143,7 +143,7 @@ describe("unbackedOrders: o que o plano da data não cobre", () => {
     ]);
     expect(items.map((item) => [item.subject, item.actionLabel, item.targetQty])).toEqual([
       ["Baguete 3", "Planejar 3", "3"],
-      ["Pain de Campagne 1,5 kg", "Planejar 1,5 kg", "1.5"],
+      ["Pain de Campagne 1,5\u00a0kg", "Planejar 1,5\u00a0kg", "1.5"],
     ]);
   });
 });

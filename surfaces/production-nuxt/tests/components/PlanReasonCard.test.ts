@@ -129,7 +129,7 @@ describe("PlanReasonCard — encomendas da data", () => {
     const block = w.get('[data-testid="reason-promised"]');
     expect(block.text()).toContain("Encomendas de amanhã, dom 29/11, pela hora");
     expect(block.findAll("[data-reason-promised-order]").map((li) => li.text())).toEqual([
-      "Clara · retirada · 9h · 12 un.",
+      "Clara · retirada · 9h · 12\u00a0un.",
     ]);
     expect(block.get("[data-reason-promised-gap]").text()).toBe("Nenhum lote planejado para esta data.");
     expect(block.text()).not.toMatch(/R\$/);
