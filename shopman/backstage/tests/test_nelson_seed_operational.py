@@ -531,6 +531,26 @@ def test_nelson_seed_populates_production_history_alerts_and_batches(monkeypatch
         assert _home_delivery_fields({}, payload["customer"], payload["delivery"]), ref
     assert not OperatorAlert.objects.filter(type="fiscal_emit_failed", order_ref__startswith="DLV-").exists()
 
+    # #3665: o pedido que o seed vincula a um lote reserva pelo caminho do commit,
+    # e a Produção lê o encomendado do Croissant de hoje pela régua das reservas.
+    from shopman.backstage.projections.production import _promised_on
+    from shopman.shop.services.order_helpers import agreed_day
+
+    open_orders = Order.objects.filter(status__in=["accepted", "preparing", "ready"]).exclude(
+        data__has_key="edge_case"
+    )
+    assert open_orders.exists()
+    assert all("hold_ids" in o.data for o in open_orders), [o.ref for o in open_orders if "hold_ids" not in o.data]
+    # O dia combinado do pedido do Croissant: com o seed perto da meia-noite, é ontem.
+    with_croissant = open_orders.filter(items__sku="CRO").order_by("created_at").first()
+    # Reserva de verdade, não o marcador de SKU sem estoque.
+    assert all(
+        any(entry.get("hold_id") for entry in o.data["hold_ids"]) for o in open_orders if o.data["hold_ids"]
+    )
+    croissant = _promised_on(["CRO"], agreed_day(with_croissant.data, with_croissant.created_at))["CRO"]
+    assert int(croissant.ordered_qty) > 0 and croissant.orders
+    assert not OperatorAlert.objects.filter(type="stock_hold_gap").exists()
+
 
 @pytest.mark.django_db
 def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
@@ -565,6 +585,28 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
         f"seed de madrugada inverteu a ordem da casa ({ultima_massa} > {primeiro_pao})"
     )
     assert OperatorAlert.objects.filter(type="production_late", acknowledged=False).exists()
+
+    # #3404: o Pain au Chocolat de hoje é lote planejado. A vitrine não tem dele (nem
+    # sobra) até a Cozinha finalizar o lote; o que o lote rende entra na vitrine.
+    from shopman.stockman.models import Quant
+
+    in_vitrine = Quant.objects.filter(sku="PCHOC", position__ref="vitrine", _quantity__gt=0)
+    assert not in_vitrine.exists(), list(in_vitrine.values_list("batch", "_quantity"))
+    lot = WorkOrder.objects.get(
+        source_ref=f"seed:production:today:{timezone.localdate().isoformat()}:pain-chocolat"
+    )
+    assert lot.status == WorkOrder.Status.PLANNED
+    apply_start(
+        work_order_id=lot.pk, quantity=lot.quantity, actor="test:cozinha",
+        expected_rev=lot.rev, idempotency_key="jp1-start",
+    )
+    lot.refresh_from_db()
+    apply_finish(
+        work_order_id=lot.pk, quantity=lot.started_qty, actor="test:cozinha",
+        partition=[{"quantity": str(lot.started_qty), "quality_grade_ref": "standard"}],
+        expected_rev=lot.rev, idempotency_key="jp1-finish",
+    )
+    assert sum(q.quantity for q in in_vitrine) == lot.started_qty
 
 
 @pytest.mark.django_db
@@ -1027,6 +1069,15 @@ def test_nelson_seed_qa_profile_builds_named_scenarios(monkeypatch, instant):
     assert p1.data["is_preorder"] is True
     assert p1.data["delivery_date"] == tomorrow
     assert Order.objects.get(ref="QA-PREORDER-02").status == Order.Status.ACCEPTED
+    # #3665: o pedido aberto do perfil qa reserva como no commit; a encomenda de
+    # amanhã aparece na régua da Produção do dia dela.
+    from shopman.backstage.projections.production import _promised_on
+
+    qa_open = Order.objects.filter(ref__startswith="QA-", status__in=["new", "accepted", "preparing", "ready"])
+    assert all("hold_ids" in o.data for o in qa_open), [o.ref for o in qa_open if "hold_ids" not in o.data]
+    preorder_sku = Order.objects.get(ref="QA-PREORDER-02").items.first().sku
+    assert int(_promised_on([preorder_sku], today + timedelta(days=1))[preorder_sku].ordered_qty) > 0
+    assert not OperatorAlert.objects.filter(type="stock_hold_gap").exists()
 
     # Pago em ready/dispatched com intent capturado.
     ready = Order.objects.get(ref="QA-PAID-READY-01")

@@ -78,8 +78,8 @@ describe("LotCommitmentsDialog", () => {
     expect(text).toContain("3 un. encomendadas · Croissant Manteiga");
     expect(text).toContain("Encomendas de amanhã, sex 27/11, pela hora.");
     expect(wrapper.findAll("[data-promised-order]").map((li) => li.text().trim())).toEqual([
-      "Clara · retirada · 9h · 1 un.",
-      "Marina · entrega · 11h30 · 2 un.",
+      "Clara · retirada · 9h · 1\u00a0un.",
+      "Marina · entrega · 11h30 · 2\u00a0un.",
     ]);
     expect(wrapper.find("[data-promised-gap]").exists()).toBe(false);
     expect(text).not.toMatch(/R\$/);
