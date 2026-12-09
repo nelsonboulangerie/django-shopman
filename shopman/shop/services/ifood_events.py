@@ -571,8 +571,7 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
         return "failed"
 
     metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
-    data = order.data or {}
-    fiscal_authorized = bool(data.get("nfce_access_key")) and not data.get("nfce_cancelled")
+    fiscal_authorized = fiscal_service.note_valid(order)
     block = _patch_block_reason(order, fiscal_authorized=fiscal_authorized)
 
     payload = None
@@ -605,8 +604,7 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
             # leituras o pedido pode ter sido cancelado, ou a nota pode ter
             # saído — refazer a pergunta com o lock na mão é o que impede
             # reconciliar um pedido que deixou de aceitar reconciliação.
-            data = order.data or {}
-            fiscal_authorized = bool(data.get("nfce_access_key")) and not data.get("nfce_cancelled")
+            fiscal_authorized = fiscal_service.note_valid(order)
             late_block = _patch_block_reason(order, fiscal_authorized=fiscal_authorized)
             if late_block:
                 payload, block = None, late_block

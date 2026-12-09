@@ -17,6 +17,7 @@ from shopman.guestman.models import Customer
 from shopman.orderman.models import Directive, Order
 
 from shopman.shop.services import customer_tax_id
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web", "pdv")]
 
@@ -78,7 +79,7 @@ def test_documento_invalido_ou_sem_cliente_nao_grava():
 
 
 def _order(channel_ref: str, **data) -> Order:
-    return Order.objects.create(
+    order = Order.objects.create(
         ref=f"NF-{channel_ref.upper()}",
         channel_ref=channel_ref,
         status="completed",
@@ -92,6 +93,8 @@ def _order(channel_ref: str, **data) -> Order:
             **data,
         },
     )
+    note_like_mirror(order, order.data)
+    return order
 
 
 def _note_notifications(order) -> list[Directive]:

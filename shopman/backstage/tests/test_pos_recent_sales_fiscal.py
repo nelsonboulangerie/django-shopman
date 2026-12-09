@@ -25,7 +25,7 @@ from shopman.utils.formatting import format_clock, format_local
 
 from shopman.shop.models import Channel, Shop
 from shopman.shop.tests.danfe_fixtures import xml_for_key
-from shopman.shop.tests.fiscal_document_support import access_key_for
+from shopman.shop.tests.fiscal_document_support import access_key_for, note_like_mirror
 
 
 def _brasilia(hour, minute, *, day=30, month=9):
@@ -102,6 +102,8 @@ class POSRecentSalesFiscalTests(TestCase):
             snapshot={"items": [{"sku": "PAO", "name": "Pão", "qty": 1, "price_q": 1500}]},
         )
         order.items.create(sku="PAO", name="Pão", qty=1, unit_price_q=1500, line_total_q=1500)
+        if nfce:
+            note_like_mirror(order, data)
         if failed:
             from shopman.orderman.models import Directive
 

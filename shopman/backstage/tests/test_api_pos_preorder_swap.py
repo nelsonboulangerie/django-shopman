@@ -37,6 +37,7 @@ from shopman.backstage.tests.test_api_order_promise_resolution import (
 )
 from shopman.shop.services import order_composition
 from shopman.shop.services.operator_orders import operational_revision
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -168,6 +169,7 @@ def test_sku_fora_do_pedido_e_ignorado_em_silencio(client, caixa, vitrine):
 def test_encomenda_que_nao_se_edita_diz_por_que_e_nao_oferece_troca(client, caixa, vitrine):
     stock.plan(Decimal("10"), vitrine["FENDU"], _day(1))
     order = _baguete_e_cafe("WEB-SWAP-NOTA", nfce_access_key="4126" + "0" * 40)
+    note_like_mirror(order, order.data)
     _lost_lot(order, SKU, "4")
 
     body = _get(client, order.ref, SKU).json()

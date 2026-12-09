@@ -293,12 +293,13 @@ def fiscal_revision(order) -> str:
     from shopman.orderman.models import Directive
 
     from shopman.shop.directives import FISCAL_EMIT_NFCE
+    from shopman.shop.services import fiscal as fiscal_service
     from shopman.shop.services.remote_mutations import mutation_fingerprint
 
     directive = Directive.objects.filter(topic=FISCAL_EMIT_NFCE, payload__order_ref=order.ref).order_by("-created_at", "-pk").first()
     data = order.data or {}
     return mutation_fingerprint({"version": 1, "ref": order.ref, "status": order.status, "total_q": order.total_q,
-        "fiscal": data.get("fiscal"), "payment": data.get("payment"), "access_key": data.get("nfce_access_key"),
+        "fiscal": data.get("fiscal"), "payment": data.get("payment"), "access_key": getattr(fiscal_service.note(order), "access_key", None),
         "customer": data.get("customer"), "fulfillment_type": data.get("fulfillment_type"),
         "delivery_address_structured": data.get("delivery_address_structured"),
         "directive": [directive.pk, directive.status, directive.attempts, directive.updated_at.isoformat()] if directive else None})
@@ -323,7 +324,7 @@ def requeue_fiscal_emission(order, *, actor: str, expected_revision=None):
     list(Directive.objects.select_for_update().filter(topic=FISCAL_EMIT_NFCE, payload__order_ref=order.ref).order_by("pk"))
     if expected_revision is not None and fiscal_revision(order) != expected_revision:
         raise OrderConflict("O estado fiscal mudou. Confira a emissão atual antes de reprocessar.")
-    if (order.data or {}).get("nfce_access_key"):
+    if fiscal.has_note(order):
         raise OrderError("NFC-e já autorizada.")
     # A mesma regra que decide emitir decide o requeue. Perguntar só ao toggle
     # (``fiscal.issue_document``) deixava irrecuperável a nota de cartão/pix e a
