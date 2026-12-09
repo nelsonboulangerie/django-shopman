@@ -7833,7 +7833,9 @@ class Command(BaseCommand):
 
         croissant = pick("CRO", "TRADI")
         baguete = pick("TRADI", "CRO")
-        pain = pick("PCHOC", "FORMA", "CRO")
+        # Não o Pain au Chocolat: o lote de hoje dele é planejado e a vitrine não tem
+        # dele, então o pedido pago e pronto não pode levá-lo (#3404).
+        pain = pick("FORMA", "CRO")
 
         web = channels["web"].ref
         pdv = channels["pdv"].ref
