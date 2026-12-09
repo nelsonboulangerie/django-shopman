@@ -4502,8 +4502,10 @@ def _timeline_folds(events) -> tuple[set[int], set[int]]:
 
     - a chamada que abriu a corrida: o ``courier_dispatch_requested`` seguido de
       ``courier_ride_opened`` (antes de outra chamada) é a linha da corrida aberta;
-    - a letra E ou F da corrida seguida, antes da letra seguinte, do status do
-      pedido que ela causou (Saiu para entrega, Entregue): o status conta o fato;
+    - a letra E ou F da corrida seguida do status do pedido que ela causou (Saiu
+      para entrega, Entregue, pelo ``courier:machine``), antes de a corrida
+      encerrar (N ou C): o status conta o fato. O status dado por uma pessoa é
+      outro fato e nunca esconde a letra;
     - os degraus que a coleta subiu (status pelo ``courier:machine`` antes da saída)
       entram na linha da saída que veio com eles, que ganha o detalhe
       :data:`COLLECTED_BEFORE_READY_DETAIL`.
@@ -4513,7 +4515,7 @@ def _timeline_folds(events) -> tuple[set[int], set[int]]:
     hidden: set[int] = set()
     collected: set[int] = set()
     request = None
-    letter: tuple[int, str] | None = None
+    letters: dict[str, int] = {}
     climbed: list[int] = []
     for event in events:
         payload = event.payload or {}
@@ -4524,14 +4526,16 @@ def _timeline_folds(events) -> tuple[set[int], set[int]]:
                 hidden.add(request)
             request = None
         elif event.type == "courier_status":
-            caused = _COURIER_STEP_STATUS.get(str(payload.get("status") or "").upper())
-            letter = (event.pk, caused) if caused else None
+            letter = str(payload.get("status") or "").upper()
+            if letter in _COURIER_STEP_STATUS:
+                letters[_COURIER_STEP_STATUS[letter]] = event.pk
+            elif letter in ("N", "C"):
+                letters.clear()
         elif event.type in _STATUS_EVENT_TYPES and payload.get("new_status"):
             new_status = payload["new_status"]
-            if letter is not None and new_status == letter[1]:
-                hidden.add(letter[0])
-                letter = None
             by_collection = event.actor == _COLLECTION_ACTOR
+            if by_collection and new_status in letters:
+                hidden.add(letters.pop(new_status))
             if by_collection and new_status not in _COURIER_STEP_STATUS.values():
                 climbed.append(event.pk)
                 continue

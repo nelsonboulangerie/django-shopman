@@ -742,6 +742,36 @@ def test_a_saida_dada_pela_casa_antes_da_coleta_fica_ao_lado_da_letra(client, op
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_saida_dada_pela_casa_depois_da_coleta_fica_ao_lado_da_letra(client, operator, shop):
+    order = _delivery_order(ref="PDV-261208-C06")
+    _emit(order, ("courier_status", "webhook", {"status": "E", "ride_ref": "1"}),
+          ("status_changed", f"gestor:{operator.username}", {"old_status": "ready", "new_status": "dispatched"}))
+    client.force_login(operator)
+    assert [(label, actor) for _, label, actor, _ in _lines(client, order.ref)] == [
+        ("TaOn: Saiu para entrega", ""), ("Saiu para entrega", operator.username)]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_a_coleta_que_so_anda_depois_do_fim_conta_as_duas_letras_uma_vez(client, operator, shop):
+    order = _delivery_order(ref="PDV-261208-C07")
+    _emit(order, ("courier_status", "webhook", {"status": "E", "ride_ref": "1"}),
+          ("courier_status", "webhook", {"status": "F", "ride_ref": "1"}),
+          ("status_changed", "courier:machine", {"old_status": "ready", "new_status": "dispatched"}),
+          ("status_changed", "courier:machine", {"old_status": "dispatched", "new_status": "delivered"}))
+    client.force_login(operator)
+    assert [label for _, label, *_ in _lines(client, order.ref)] == ["Saiu para entrega", "Entregue"]
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_o_valor_final_zero_da_primeira_parada_vale(client, operator, shop):
+    d71, _t95 = _ride_of_two(client, operator)
+    stops = courier.get_block(d71)["ride_orders"]
+    _set_block(Order.objects.get(ref=stops[0]), final_value_q=0)
+    _set_block(Order.objects.get(ref=stops[1]), final_value_q=1234)
+    assert {_detail(client, ref)["courier"]["final_value_display"] for ref in stops} == {"R$ 0,00 · corrida inteira"}
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
 def test_o_degrau_da_coleta_interrompido_pela_casa_fica_como_esta(client, operator, shop):
     order = _delivery_order(ref="PDV-261208-C04")
     _emit(order, ("status_changed", "courier:machine", {"old_status": "accepted", "new_status": "preparing"}),
