@@ -461,7 +461,7 @@ describe("Finalização — a quantidade do cartão em pt-BR", () => {
   it("escreve o milhar e a unidade como as outras telas", () => {
     orders.value = [order(1, "Croissant", { planned_qty: "4200", started_qty: "4200", output_unit: "un" })];
     const wrapper = mountPage();
-    expect(wrapper.find("[data-close-finish]").text()).toContain("4.200 un.");
+    expect(wrapper.find("[data-close-finish]").text()).toContain("4.200\u00a0un.");
   });
 });
 

@@ -729,7 +729,8 @@ STOCK_VITRINE = {
     "TRABB": 20,
     # Finos
     "CRO": 42,
-    "PCHOC": 36,
+    # O Pain au Chocolat de hoje é lote PLANEJADO (PRODUCTION_PLAN, índice 6): o pão
+    # de um lote que não abriu não está na vitrine (#3404).
     "FORMA": 18,
     "KUP": 8,
     "MELON": 11,
@@ -767,7 +768,8 @@ LEFTOVER_ITEMS = [
     ("TRABB", 3),
     ("MDLN", 5),
     ("CRO", 3),
-    ("PCHOC", 2)
+    # Sem sobra de Pain au Chocolat: o lote de hoje é planejado, e a loja só o
+    # tem na vitrine depois que a Cozinha o finaliza (#3404).
 ]
 
 
@@ -7047,10 +7049,18 @@ class Command(BaseCommand):
         # These represent what's happening RIGHT NOW in the kitchen/counter.
         from shopman.shop.handlers.production_order_sync import link_order_to_work_orders
 
+        # O pedido aberto reserva pelo caminho do commit (``Order.data["hold_ids"]``): é
+        # a régua das reservas que a Produção, a loja, o PDV e o Gestor leem (#3665).
+        from shopman.shop.services.stock import hold as hold_order_stock
+
         # Coluna "Entrada" (status new) fica VAZIA de propósito: assim dá para testar a
         # CHEGADA de pedidos novos ao vivo sem ruído. O board nasce com o que já está em
         # andamento (em preparo / confirmado / pronto). Cenários determinísticos de borda
         # (ex.: iFood parado) continuam em _seed_security_reliability_edges.
+        # O pedido em andamento leva só o que a vitrine tem agora, e com folga: 5 pedidos
+        # de até 3 itens de até 3 un. somam no máximo 15 de um SKU. Com produto sem saldo
+        # hoje a reserva falhava e o pedido virava aviso de falta (#3665).
+        live_products = [p for p in product_list if STOCK_VITRINE.get(p.sku, 0) >= 15]
         live_specs = [
             ("preparing", random.randint(5, 15)),
             ("preparing", random.randint(5, 15)),
@@ -7067,7 +7077,7 @@ class Command(BaseCommand):
             order_time = now - timedelta(minutes=minutes_ago)
 
             num_items = random.randint(1, 3)
-            selected_products = random.sample(product_list, min(num_items, len(product_list)))
+            selected_products = random.sample(live_products, min(num_items, len(live_products)))
 
             items_data = []
             total_q = 0
@@ -7169,6 +7179,7 @@ class Command(BaseCommand):
                         ticket.save(update_fields=["status", "completed_at"])
 
             if live_status in ("accepted", "preparing", "ready"):
+                hold_order_stock(order)
                 link_order_to_work_orders(order=order, event_type="status_changed", actor="seed")
 
             order_count += 1
@@ -7196,6 +7207,13 @@ class Command(BaseCommand):
                     "fulfillment_type": "pickup",
                     "availability_decision": {"approved": True, "source": "seed", "decisions": []},
                 },
+                snapshot={"items": [{
+                    "sku": produced_product.sku,
+                    "name": produced_product.name,
+                    "qty": 3,
+                    "unit_price_q": produced_product.base_price_q,
+                    "line_total_q": produced_product.base_price_q * 3,
+                }]},
             )
             self._stamp_order(sync_order, order_time)
             OrderItem.objects.create(
@@ -7221,13 +7239,16 @@ class Command(BaseCommand):
                 payload={"new_status": "accepted"},
                 created_at=order_time + timedelta(minutes=1),
             )
+            hold_order_stock(sync_order)
             link_order_to_work_orders(order=sync_order, event_type="status_changed", actor="seed")
             order_count += 1
 
         # ── iFood operational orders ──────────────────────────────────────────
         if "ifood" in channels:
             ifood_ch = channels["ifood"]
-            prod_b = product_list[1] if len(product_list) > 1 else product_list[0]
+            # Da vitrine, como os pedidos ao vivo: o pedido do iFood reserva de verdade
+            # (com o café, que se vende sem estoque, a reserva era só o marcador).
+            prod_b = live_products[1] if len(live_products) > 1 else live_products[0]
 
             # iFood order: confirmed (in queue, being handled). Nenhum pedido "new" aqui —
             # a coluna Entrada nasce vazia para testar a chegada de pedidos ao vivo.
@@ -7247,6 +7268,13 @@ class Command(BaseCommand):
                     "fulfillment_type": "delivery",
                     "availability_decision": {"approved": True, "source": "seed", "decisions": []},
                 },
+                snapshot={"items": [{
+                    "sku": prod_b.sku,
+                    "name": prod_b.name,
+                    "qty": 1,
+                    "unit_price_q": prod_b.base_price_q,
+                    "line_total_q": prod_b.base_price_q,
+                }]},
             )
             self._stamp_order(order_accepted, now - timedelta(minutes=9))
             OrderItem.objects.create(
@@ -7272,6 +7300,7 @@ class Command(BaseCommand):
                 payload={"new_status": "accepted"},
                 created_at=now - timedelta(minutes=7),
             )
+            hold_order_stock(order_accepted)
             link_order_to_work_orders(order=order_accepted, event_type="status_changed", actor="seed")
 
             order_count += 1
@@ -7770,10 +7799,16 @@ class Command(BaseCommand):
             handle_ref=handle_ref,
             external_ref=external_ref,
             completed_at=completed_at,
-            snapshot={"seed": "nelson", "seed_namespace": "qa", "seed_key": ref},
+            snapshot={"seed": "nelson", "seed_namespace": "qa", "seed_key": ref, "items": items},
             data=order_data,
         )
         self._stamp_order(order, created_at)
+        if status in (Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING, Order.Status.READY):
+            # O pedido aberto reserva como no commit: a régua das reservas é a que a
+            # Produção, a loja e o Gestor leem (#3665).
+            from shopman.shop.services.stock import hold as hold_order_stock
+
+            hold_order_stock(order)
         for index, item in enumerate(items):
             OrderItem.objects.create(
                 order=order,
@@ -7800,7 +7835,9 @@ class Command(BaseCommand):
 
         croissant = pick("CRO", "TRADI")
         baguete = pick("TRADI", "CRO")
-        pain = pick("PCHOC", "FORMA", "CRO")
+        # Não o Pain au Chocolat: o lote de hoje dele é planejado e a vitrine não tem
+        # dele, então o pedido pago e pronto não pode levá-lo (#3404).
+        pain = pick("FORMA", "CRO")
 
         web = channels["web"].ref
         pdv = channels["pdv"].ref
@@ -8004,7 +8041,7 @@ class Command(BaseCommand):
             status=Order.Status.PREPARING,
             items=[
                 self._qa_line(croissant, 2, name="Croissant Tradicional"),
-                self._qa_line(pain, 1, name="Pain au Chocolat")
+                self._qa_line(pain, 1)
             ],
             data={
                 "fulfillment_type": "pickup",
