@@ -41,8 +41,9 @@ def _moment(raw):
 
 
 def _fields(data: dict, access_key: str) -> dict:
-    # A DANFE já lia ``nfce_status`` "cancelado"/"cancelled" como nota cancelada.
-    cancelled = bool(data.get("nfce_cancelled")) or str(data.get("nfce_status") or "") in ("cancelado", "cancelled")
+    # A DANFE já lia ``nfce_status`` "cancelado", "cancelada" e "cancelled" como nota cancelada.
+    status = str(data.get("nfce_status") or "").lower()
+    cancelled = bool(data.get("nfce_cancelled")) or status in ("cancelado", "cancelada", "cancelled")
     return {
         "status": "cancelled" if cancelled else "authorized",
         "access_key": access_key,
