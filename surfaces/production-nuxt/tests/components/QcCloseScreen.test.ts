@@ -870,11 +870,11 @@ describe("QcCloseScreen — sem teclado e em qualquer tela (WP-F03)", () => {
 
   it("o encomendado do lote aparece antes do gesto, na unidade do lote (#3439)", () => {
     expect(mountQc().find("[data-qc-ordered]").exists()).toBe(false);
-    expect(mountQc({ ordered: 6 }).find("[data-qc-ordered]").text()).toBe("6 un. encomendadas");
-    expect(mountQc({ ordered: 1 }).find("[data-qc-ordered]").text()).toBe("1 un. encomendada");
+    expect(mountQc({ ordered: 6 }).find("[data-qc-ordered]").text()).toBe("6\u00a0un. encomendadas");
+    expect(mountQc({ ordered: 1 }).find("[data-qc-ordered]").text()).toBe("1\u00a0un. encomendada");
     expect(
       mountQc({ ordered: 1.2, unit: "kg", planned: 2.5, started: 2.5 }).find("[data-qc-ordered]").text(),
-    ).toBe("1,2 kg encomendados");
+    ).toBe("1,2\u00a0kg encomendados");
   });
 
   it("sem catálogo do servidor, só o Outro responde ao rendeu menos (#3395)", async () => {

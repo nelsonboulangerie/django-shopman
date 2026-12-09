@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-287",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Identidade do titular do número (triagem 07/12): #3447 PDV e Gestor mostram telefone aguardando confirmação; #3451 botão Não sou eu e confirmação por código em Endereços; #3528 primeiro login de cadastro de balcão pergunta se o cadastro é seu",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
