@@ -146,14 +146,18 @@ describe("qualityGate", () => {
   });
 
   it("escreve cada lote na sua unidade, com vírgula decimal", () => {
-    expect(lotQuantityLabel("3453.659", "g")).toBe("3,454 kg");
-    expect(lotQuantityLabel("1800", "g")).toBe("1,8 kg");
-    expect(lotQuantityLabel("850", "g")).toBe("850 g");
-    expect(lotQuantityLabel("21", "un")).toBe("21 peças");
-    expect(lotQuantityLabel("1", "")).toBe("1 peça");
+    expect(lotQuantityLabel("3453.659", "g")).toBe("3,454\u00a0kg");
+    expect(lotQuantityLabel("1800", "g")).toBe("1,8\u00a0kg");
+    expect(lotQuantityLabel("850", "g")).toBe("850\u00a0g");
+    expect(lotQuantityLabel("21", "un")).toBe("21\u00a0peças");
+    expect(lotQuantityLabel("1", "")).toBe("1\u00a0peça");
     expect(quantityMeasure("1.5", "un")).toBe("1,5");
-    expect(quantityMeasure("0.75", "kg")).toBe("750 g");
-    expect(quantityMeasure("2", "dz")).toBe("2 dz");
+    expect(quantityMeasure("0.75", "kg")).toBe("750\u00a0g");
+    expect(quantityMeasure("2", "dz")).toBe("2\u00a0dz");
+    // Número e unidade presos: nenhum espaço comum entre os dois (#4593).
+    for (const text of [lotQuantityLabel("1800", "g"), lotQuantityLabel("21", "un"), quantityMeasure("2", "dz"), quantityMeasure("1500", "ml")]) {
+      expect(text).not.toMatch(/\d (kg|g|ml|L|peças?|dz)$/);
+    }
   });
 
   it("referência, selo e partição de lote em gramas usam a unidade e a vírgula", () => {
@@ -171,15 +175,15 @@ describe("qualityGate", () => {
       typical_loss_qty: "250.5",
     });
 
-    expect(exceptionBadge(dough)).toBe("Perda 500 g");
+    expect(exceptionBadge(dough)).toBe("Perda 500\u00a0g");
     expect(exceptionSegments(dough, GRADES, DEFECTS).map((s) => s.label)).toEqual([
-      "17,98 kg padrão",
-      "500 g perda · “Assou demais”",
+      "17,98\u00a0kg padrão",
+      "500\u00a0g perda · “Assou demais”",
     ]);
     expect(exceptionReference(dough)).toBe(
-      "Entraram 18,48 kg. Perda típica de Massa Tradição: 250,5 g por lote.",
+      "Entraram 18,48\u00a0kg. Perda típica de Massa Tradição: 250,5\u00a0g por lote.",
     );
-    expect(reviewedSummary(dough)).toBe("17,98 kg no padrão · 500 g de perda");
+    expect(reviewedSummary(dough)).toBe("17,98\u00a0kg no padrão · 500\u00a0g de perda");
     expect(exceptionReference(card(1, { typical_loss_qty: "1.5" }))).toBe(
       "Entraram 60. Perda típica de Receita 1: 1,5 por lote.",
     );

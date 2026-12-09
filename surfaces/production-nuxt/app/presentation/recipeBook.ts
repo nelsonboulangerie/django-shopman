@@ -25,6 +25,7 @@ import type {
   VersionStatus,
   VersionUsageProjection,
 } from "~/types/recipeBook";
+import { joinQty } from "~/presentation/production";
 
 // ── Vocabulário (rótulos em pt-BR; identificador em inglês) ─────────────────
 
@@ -305,7 +306,7 @@ export function formatNumber(value: number, decimals = 0): string {
 
 /** Gramas formatados para o antes/depois da padronização. */
 export function gramsLabel(value: number): string {
-  return `${formatNumber(Math.round(value))} g`;
+  return joinQty(formatNumber(Math.round(value)), "g");
 }
 
 // ── Rascunho da captura → fórmula editável ──────────────────────────────────
@@ -430,7 +431,7 @@ export function originLines(origin: Record<string, unknown> | null | undefined):
   const yieldQuantity = record.yield_quantity;
   const yieldUnit = typeof record.yield_unit === "string" ? record.yield_unit : "";
   if ((typeof yieldQuantity === "string" && yieldQuantity) || typeof yieldQuantity === "number") {
-    lines.push(`Rendimento ${yieldQuantity}${yieldUnit ? ` ${yieldUnit}` : ""}`);
+    lines.push(`Rendimento ${joinQty(String(yieldQuantity), yieldUnit)}`);
   }
   if (Array.isArray(record.items)) {
     for (const raw of record.items) {
@@ -440,7 +441,7 @@ export function originLines(origin: Record<string, unknown> | null | undefined):
       const quantity = item.quantity;
       const unit = typeof item.unit === "string" ? item.unit : "";
       const amount =
-        (typeof quantity === "string" && quantity) || typeof quantity === "number" ? `${quantity}${unit ? ` ${unit}` : ""}` : "";
+        (typeof quantity === "string" && quantity) || typeof quantity === "number" ? joinQty(String(quantity), unit) : "";
       const text = [name, amount].filter(Boolean).join(": ");
       if (text) lines.push(text);
     }

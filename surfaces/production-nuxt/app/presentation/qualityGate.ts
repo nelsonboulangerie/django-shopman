@@ -6,6 +6,7 @@ import type {
   QCGradeProjection,
   QCOrderCardProjection,
 } from "~/types/production";
+import { joinQty } from "~/presentation/production";
 
 export interface QualityGate {
   /** Finalizados, sem revisão e sem exceção: o conjunto de UM ato. */
@@ -86,14 +87,14 @@ export function quantityMeasure(
 ): string {
   const quantity = typeof value === "number" ? value : num(value);
   const info = unitInfo(unit);
-  if (!info) return `${formatQuantityNumber(quantity)} ${unit}`.trim();
+  if (!info) return joinQty(formatQuantityNumber(quantity), unit);
   const [dimension, factor] = info;
   if (dimension === "count") return formatQuantityNumber(quantity);
   const base = quantity * factor;
   const [small, large] = dimension === "mass" ? ["g", "kg"] : ["ml", "L"];
   if (Math.abs(base) >= 1000)
-    return `${formatQuantityNumber(base / 1000, largeDecimals)} ${large}`;
-  return `${formatQuantityNumber(base, 1)} ${small}`;
+    return joinQty(formatQuantityNumber(base / 1000, largeDecimals), large);
+  return joinQty(formatQuantityNumber(base, 1), small);
 }
 
 /** O número do chip de um lote: "21 peças", "1,8 kg". */
@@ -101,7 +102,7 @@ export function lotQuantityLabel(quantity: number | string, unit: string): strin
   const info = unitInfo(unit);
   if (info && info[0] === "count") {
     const value = typeof quantity === "number" ? quantity : num(quantity);
-    return `${formatQuantityNumber(value)} ${value === 1 ? "peça" : "peças"}`;
+    return joinQty(formatQuantityNumber(value), value === 1 ? "peça" : "peças");
   }
   return quantityMeasure(quantity, unit);
 }

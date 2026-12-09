@@ -231,6 +231,11 @@ def get_sidebar_navigation(request):
             # Admin; o USO não deixava nenhum. Esta é a outra metade.
             _model_item("Acessos de operador", "login", "backstage.SignInEvent"),
         ]),
+        # A nota de cada pedido, só para conferir: quem a grava é a emissão. Grupo
+        # próprio porque a Auditoria já está no teto de itens que se escaneiam.
+        _group("Fiscal", "receipt", [
+            _model_item("Notas fiscais", "receipt", "fiscalman.FiscalDocument"),
+        ]),
         _group(
             "Marketing · auditoria",
             "fact_check",

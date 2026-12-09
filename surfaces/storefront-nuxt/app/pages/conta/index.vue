@@ -74,6 +74,44 @@ async function logout () {
   }
 }
 
+// "Não é você?" (D3d, #3451): quem herdou um número reciclado entra na conta da pessoa
+// anterior. O gesto desliga o número desta conta e encerra a sessão; não tem desfazer pela
+// loja, então a consequência vem antes do sim. Quem decide e desliga é o servidor (OC-07).
+const notMeOpen = ref(false)
+const notMeIssue = ref('')
+const notMePending = ref(false)
+
+watch(notMeOpen, (open) => { if (open) notMeIssue.value = '' })
+
+async function releaseNumber () {
+  if (notMePending.value) return false
+  notMePending.value = true
+  try {
+    return await sendNotMe()
+  } finally {
+    notMePending.value = false
+  }
+}
+
+async function sendNotMe () {
+  notMeIssue.value = ''
+  try {
+    const csrfHeaders = useShopmanCsrfHeaders()
+    await $fetch(apiPath('/api/v1/account/not-me/'), {
+      method: 'POST',
+      headers: await csrfHeaders(),
+      credentials: 'include',
+      body: { confirm: true }
+    })
+  } catch (e) {
+    notMeIssue.value = errorDetail(e, 'Não foi possível desligar o número agora. Tente de novo.')
+    return false // a caixa fica aberta, com o motivo nela
+  }
+  session.reset()
+  if (import.meta.client) useSonner('Pronto. Este número não abre mais esta conta.')
+  await navigateTo('/')
+}
+
 // O aceite só faz sentido quando a ação oferecida de fato apaga a sacola.
 const conflictNeedsAck = computed(() => !!conflictReplaceAction.value?.ref.includes('replace'))
 const replaceAcknowledged = ref(false)
@@ -108,6 +146,9 @@ useSeoMeta({ title: () => summary.value?.copy.page_title || 'Minha Conta' })
             <template v-if="pending">Carregando sua conta…</template>
             <template v-else>{{ countLabel }}</template>
           </p>
+          <UiButton variant="link" size="sm" class="h-auto px-0" data-account-not-me @click="notMeOpen = true">
+            Não é você?
+          </UiButton>
         </div>
         <UiButton variant="ghost" size="sm" icon="lucide:log-out" class="shrink-0" @click="logoutOpen = true">Sair</UiButton>
       </header>
@@ -129,6 +170,25 @@ useSeoMeta({ title: () => summary.value?.copy.page_title || 'Minha Conta' })
             <UiAlertDialogAction :disabled="loggingOut" @click.prevent="logout">
               {{ loggingOut ? 'Saindo…' : 'Sair' }}
             </UiAlertDialogAction>
+          </UiAlertDialogFooter>
+        </UiAlertDialogContent>
+      </UiAlertDialog>
+
+      <UiAlertDialog v-model:open="notMeOpen">
+        <UiAlertDialogContent>
+          <UiAlertDialogHeader>
+            <UiAlertDialogTitle>Esta conta não é sua?</UiAlertDialogTitle>
+            <UiAlertDialogDescription>
+              Este número deixa de abrir esta conta e você sai dela. Na próxima entrada com ele, começa uma conta nova.
+            </UiAlertDialogDescription>
+          </UiAlertDialogHeader>
+          <UiAlert v-if="notMeIssue" variant="destructive">
+            <UiAlertTitle>Não foi possível desligar</UiAlertTitle>
+            <UiAlertDescription>{{ notMeIssue }}</UiAlertDescription>
+          </UiAlert>
+          <UiAlertDialogFooter>
+            <UiAlertDialogCancel :disabled="notMePending">Continuar na conta</UiAlertDialogCancel>
+            <UiAlertDialogAction data-not-me-confirm :disabled="notMePending" @click="releaseNumber">Não é minha, sair</UiAlertDialogAction>
           </UiAlertDialogFooter>
         </UiAlertDialogContent>
       </UiAlertDialog>

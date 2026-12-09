@@ -23,7 +23,7 @@ import { capture, cast, device, settled } from "./support/stack";
 // (a J3 do Gestor), que exigem a loja e o Gestor compilados na mesma pilha.
 const WITH_ORDERS = process.env.JP3_LOT_WITH_ORDERS || "Croissant Manteiga";
 const FREE = process.env.JP3_LOT_FREE || "Focaccia do dia";
-const STAKES = /\d+ un\. encomendadas?: \d+ pedidos?$/;
+const STAKES = /\d+\s+un\. encomendadas?: \d+ pedidos?$/;
 
 async function openPlanning(page: Page) {
   await page.goto("/plan");

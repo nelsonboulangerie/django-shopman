@@ -144,7 +144,7 @@ describe("RegisterOldDoughDialog — recusa no campo (beta 05/11)", () => {
     await wrapper.find('input[type="date"]').setValue("2020-01-01");
 
     const alerts = wrapper.findAll('[role="alert"]').map((alert) => alert.text());
-    expect(alerts).toContain("Até 50.000 g por registro. Confira o número.");
+    expect(alerts).toContain("Até 50.000\u00a0g por registro. Confira o número.");
     expect(alerts).toContain("A validade não pode estar no passado.");
     await wrapper.get("button[data-icon='i-lucide-package-plus']").trigger("click");
     expect(wrapper.emitted("submit")).toBeUndefined();
@@ -213,7 +213,7 @@ describe("AuthorizeFormulaDeviationDialog", () => {
     await nextTick();
 
     expect(wrapper.text()).toContain("Mínimo");
-    expect(wrapper.text()).toContain("18 %");
+    expect(wrapper.text()).toContain("18\u00a0%");
     const submit = wrapper.get("button[data-icon='i-lucide-shield-check']");
     expect(submit.attributes("disabled")).toBeDefined();
 
@@ -256,7 +256,7 @@ describe("AuthorizeFormulaDeviationDialog", () => {
 
     expect(wrapper.text()).toContain("Impacto na composição");
     expect(wrapper.text()).toContain("FARINHA");
-    expect(wrapper.text()).toContain("910 g");
+    expect(wrapper.text()).toContain("910\u00a0g");
     expect(wrapper.text()).toContain("Lote consumido: MV-42");
   });
 
@@ -297,6 +297,7 @@ describe("AuthorizeFormulaDeviationDialog", () => {
         },
       ],
     });
+    expect(wrapper.findAll("select").at(-1)!.text()).toContain("MV-42 · 850\u00a0g · vence");
     await wrapper.findAll("select").at(-1)!.setValue("MV-42");
     await wrapper.get("button[data-icon='i-lucide-shield-check']").trigger("click");
     expect(wrapper.emitted("submit")?.[0]?.[0]).toMatchObject({

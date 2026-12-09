@@ -360,12 +360,12 @@ describe("QcCloseScreen — classificação por grau", () => {
     await buttonByText(wrapper, "Finalizar")!.trigger("click");
     await wrapper.find("[data-yield-other]").trigger("click");
 
-    const confirm = buttonByText(wrapper, "Confirmar 32 un.")!;
+    const confirm = buttonByText(wrapper, "Confirmar 32\u00a0un.")!;
     expect(confirm.attributes("disabled")).toBeDefined();
     await wrapper
       .find('textarea[aria-label="Motivo de ter rendido menos que o previsto"]')
       .setValue("Forno 2 desligou no meio");
-    await buttonByText(wrapper, "Confirmar 32 un.")!.trigger("click");
+    await buttonByText(wrapper, "Confirmar 32\u00a0un.")!.trigger("click");
 
     expect(wrapper.emitted("confirm")?.[0]?.[0]).toMatchObject({
       quantity: "32",
@@ -891,7 +891,7 @@ describe("QcCloseScreen — sem teclado e em qualquer tela (WP-F03)", () => {
   it("lote de massa em quilos: escreve a unidade e fecha com vírgula (P1-22)", async () => {
     const wrapper = mountQc({ planned: 2.5, started: 2.5, unit: "kg" });
 
-    expect(wrapper.find("[data-qc-anchor]").text()).toBe("Previsto: 2,5 kg");
+    expect(wrapper.find("[data-qc-anchor]").text()).toBe("Previsto: 2,5\u00a0kg");
     await wrapper.find('[data-grade-ref="standard"]').trigger("click");
     await enter(wrapper, "2");
     await wrapper.find("[data-qc-comma]").trigger("click");
@@ -902,7 +902,7 @@ describe("QcCloseScreen — sem teclado e em qualquer tela (WP-F03)", () => {
     ).toContain("2,35 kg");
 
     await buttonByText(wrapper, "Finalizar")!.trigger("click");
-    expect(wrapper.text()).toContain("Rendeu 2,35 de 2,5 kg previstos?");
+    expect(wrapper.text()).toContain("Rendeu 2,35 de 2,5\u00a0kg previstos?");
     // Lote pesado não fala em peça: a lista é a do preparo.
     expect(wrapper.text()).not.toContain("Peças maiores");
     await buttonByText(wrapper, "Evaporou mais no cozimento")!.trigger("click");
@@ -916,7 +916,7 @@ describe("QcCloseScreen — sem teclado e em qualquer tela (WP-F03)", () => {
   it("lote de peça não tem vírgula", () => {
     const wrapper = mountQc();
     expect(wrapper.find("[data-qc-comma]").exists()).toBe(false);
-    expect(wrapper.find("[data-qc-anchor]").text()).toBe("Previsto: 40 un.");
+    expect(wrapper.find("[data-qc-anchor]").text()).toBe("Previsto: 40\u00a0un.");
   });
 
   it("abaixo de 640 px a tela é uma coluna, com os graus antes do teclado (P1-08)", () => {
