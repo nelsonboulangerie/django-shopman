@@ -1,8 +1,7 @@
 """A nota mora só no ``FiscalDocument``: nenhum código lê ou grava a nota em ``Order.data`` (#3448).
 
-A trava lê o código de produção pela AST: todo texto que começa por ``nfce_`` é um
-nome desta lista fechada, e uma chave da nota só aparece como campo de contrato
-(as duas exceções) numa função que não grava o ``data`` de nada.
+A trava lê o código de produção pela AST: todo nome ``nfce_`` é de uma lista fechada, e a
+chave da nota só aparece como campo de contrato numa função que não grava ``data``.
 """
 
 from __future__ import annotations
@@ -63,14 +62,21 @@ def _offenders():
     for path in _production_files():
         rel = path.relative_to(ROOT).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
-        clean = set()
-        for function in ast.walk(tree):
-            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _writes_data(function):
-                clean.update(id(node) for node in ast.walk(function))
+        # A exceção é só a chave de um dicionário literal numa função que não grava ``data``.
+        clean = {
+            id(key)
+            for function in ast.walk(tree)
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _writes_data(function)
+            for literal in ast.walk(function) if isinstance(literal, ast.Dict)
+            for key in literal.keys
+        }
         for node in ast.walk(tree):
-            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            if isinstance(node, ast.keyword) and node.arg:
+                text = node.arg  # o filtro ``data__nfce_...=`` é nome de argumento, não texto
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                text = node.value
+            else:
                 continue
-            text = node.value
             if text in NOTE_KEYS and (rel, text) in EXCEPTIONS and id(node) in clean:
                 continue
             if text.startswith(("nfce_", "data__nfce_")) and text not in OTHER_NAMES:
@@ -99,6 +105,8 @@ def test_a_trava_enxerga_o_que_procura():
     'order.data.update({"nfce_number": 123})',
     'payload = {"nfce_number": 123}\n    order.data.update(payload)',
     'return order.data.get("nfce_" + "access_key")',
+    'return order.data.get("nfce_number")',
+    'return order.objects.filter(data__nfce_access_key__isnull=True)',
 ])
 def test_a_excecao_nao_aceita_o_espelho(tmp_path, monkeypatch, body):
     path = tmp_path / "shopman/backstage/projections/pos.py"
