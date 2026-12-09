@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-297",
+  "tipo": "achado",
+  "origem": "revisão do PR #4683 (DEV-2026-287 T3), lote do Chefe de 09/12",
+  "compromisso": "\"Não é você?\" confirma sucesso que não houve: com released:false a tela /conta mostra \"Pronto\" mesmo assim (#4740)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
