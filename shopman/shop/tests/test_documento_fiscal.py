@@ -18,7 +18,6 @@ from shopman.orderman.models import Directive, Order
 
 from shopman.shop.handlers.fiscal import NFCeCancelHandler, NFCeEmitHandler
 from shopman.shop.models import Channel
-from shopman.shop.services import fiscal_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -82,12 +81,10 @@ def _cancel_directive(order):
     )
 
 
-def _assert_mirror_matches_document(order):
-    """O espelho em ``Order.data`` diz exatamente o que o documento diz."""
+def _assert_order_holds_no_note(order):
+    """A nota mora só no documento: o pedido não guarda chave nenhuma dela (#3448)."""
     order.refresh_from_db()
-    document = FiscalDocument.objects.get(reference=order.ref)
-    expected = fiscal_mirror.mirror_values(document)
-    assert {key: order.data.get(key) for key in expected} == expected
+    assert not [key for key in order.data if key.startswith("nfce_") and key not in ("nfce_email_sent_at", "nfce_return_notes")]
 
 
 def test_interrupcao_depois_da_autorizacao_recupera_o_mesmo_documento_e_o_cancelamento_preserva_chave_e_protocolo(order):
@@ -120,11 +117,7 @@ def test_interrupcao_depois_da_autorizacao_recupera_o_mesmo_documento_e_o_cancel
     assert document.protocol_number == PROTOCOL
     assert document.number == 1234
     assert document.authorized_at is not None
-    order.refresh_from_db()
-    assert order.data["nfce_access_key"] == ACCESS_KEY
-    assert order.data["nfce_protocol"] == PROTOCOL
-    assert order.data["nfce_status"] == "authorized"
-    _assert_mirror_matches_document(order)
+    _assert_order_holds_no_note(order)
 
     # 3. O cancelamento grava ao lado da autorização, que fica intacta.
     from shopman.shop.services import fiscal as fiscal_service
@@ -139,10 +132,7 @@ def test_interrupcao_depois_da_autorizacao_recupera_o_mesmo_documento_e_o_cancel
     assert document.protocol_number == PROTOCOL
     assert document.cancellation_protocol == "141260000099999"
     assert document.cancelled_at is not None
-    order.refresh_from_db()
-    assert order.data["nfce_cancelled"] is True
-    assert order.data["nfce_access_key"] == ACCESS_KEY
-    _assert_mirror_matches_document(order)
+    _assert_order_holds_no_note(order)
 
     # 4. Cancelar de novo não chama o provedor.
     with mock.patch.object(fiscal_service, "cancellation_path", return_value={"path": "cancel"}):
@@ -198,7 +188,7 @@ def test_recusa_ou_resposta_perdida_deixa_a_linha_pendente_e_o_reprocesso_consul
     document = FiscalDocument.objects.get(reference=order.ref)
     assert document.pk == refused.pk
     assert document.status == FiscalDocument.Status.AUTHORIZED
-    _assert_mirror_matches_document(order)
+    _assert_order_holds_no_note(order)
 
 
 def test_resposta_perdida_com_a_nota_autorizada_no_provedor_e_adotada_sem_reenviar(order):
@@ -232,8 +222,7 @@ def test_chave_com_o_prefixo_nfe_da_focus_e_gravada_sem_ele(order):
     NFCeEmitHandler(PrefixingProvider()).handle(message=_emit_directive(order), ctx={})
 
     assert FiscalDocument.objects.get(reference=order.ref).access_key == ACCESS_KEY
-    _assert_mirror_matches_document(order)
-    assert order.data["nfce_access_key"] == ACCESS_KEY
+    _assert_order_holds_no_note(order)
 
 
 def test_quem_nao_abriu_a_linha_pendente_consulta_antes_de_emitir(order):
@@ -274,7 +263,7 @@ def test_cancelamento_sem_documento_autorizado_nao_chama_o_provedor(order):
 def test_emissao_direta_deixa_o_espelho_igual_ao_documento(order):
     NFCeEmitHandler(ProviderWithMemory()).handle(message=_emit_directive(order), ctx={})
 
-    _assert_mirror_matches_document(order)
+    _assert_order_holds_no_note(order)
 
 
 # ── linha pendente: o reprocesso SEMPRE consulta antes de emitir ─────────────
@@ -295,7 +284,7 @@ def test_linha_pendente_com_nota_no_provedor_adota_sem_emitir(order):
 
     assert provider.query_calls == 1
     assert provider.emit_calls == 0
-    _assert_mirror_matches_document(order)
+    _assert_order_holds_no_note(order)
 
 
 def test_linha_pendente_sem_nota_no_provedor_consulta_e_so_entao_emite(order):
@@ -307,7 +296,7 @@ def test_linha_pendente_sem_nota_no_provedor_consulta_e_so_entao_emite(order):
     assert provider.query_calls == 1
     assert provider.emit_calls == 1
     assert FiscalDocument.objects.count() == 1
-    _assert_mirror_matches_document(order)
+    _assert_order_holds_no_note(order)
 
 
 def test_linha_pendente_com_provedor_sem_resposta_nao_emite(order):
