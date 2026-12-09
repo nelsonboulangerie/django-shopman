@@ -8,6 +8,7 @@ const {
   isPending,
   addSubstitute,
   acceptAvailableQty,
+  moveCartToNextDay,
   dismissCartIssue
 } = useCartState()
 
@@ -88,6 +89,27 @@ const primaryQtyLabel = computed(() => {
   return `Levar ${formatCount(availableQty.value!, 'unidade', 'unidades')}${total}`
 })
 
+// Encomenda acima do plano da data (#3686): a folha diz a data da sacola e oferece a
+// próxima em que ela cabe inteira. O pedido todo muda de dia, pelo "Trocar".
+const nextDay = computed(() => {
+  const issue = cartIssue.value
+  if (!issue?.next_date || !issue.cart_date_display) return null
+  const count = formatCount(issue.requested_qty ?? 0, 'unidade', 'unidades')
+  return {
+    note: `Para ${issue.cart_date_display}, não temos ${count}.`,
+    label: `Pedir ${count} para ${issue.next_date_display}`
+  }
+})
+const moving = ref(false)
+async function moveToNextDay () {
+  moving.value = true
+  try {
+    await moveCartToNextDay()
+  } finally {
+    moving.value = false
+  }
+}
+
 function useAvailable () {
   void acceptAvailableQty()
 }
@@ -116,6 +138,14 @@ function chooseSubstitute (sub: typeof substitutes.value[number]) {
       >
         {{ primaryQtyLabel }}
       </UiButton>
+
+      <div v-if="nextDay">
+        <p class="mb-2 shop-meta">{{ nextDay.note }}</p>
+        <UiButton variant="outline" size="lg" class="w-full" data-next-day :loading="moving" @click="moveToNextDay">
+          {{ nextDay.label }}
+        </UiButton>
+        <p class="mt-1 shop-meta">O pedido todo passa para esse dia.</p>
+      </div>
 
       <div v-if="substitutes.length">
         <p v-if="hasAvailable" class="mb-1 shop-meta">Ou troque por:</p>
@@ -155,7 +185,7 @@ function chooseSubstitute (sub: typeof substitutes.value[number]) {
       <!-- Beco fechado: sem saldo, sem substituto e sem aviso. Refazer a mesma mutação
            falharia de novo pelo mesmo motivo — a saída é o cardápio de hoje. -->
       <UiButton
-        v-else-if="!hasAvailable && !isNotifiable && !atLineCeiling"
+        v-else-if="!hasAvailable && !isNotifiable && !atLineCeiling && !nextDay"
         variant="outline"
         size="lg"
         class="w-full"

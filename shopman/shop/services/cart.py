@@ -9,7 +9,7 @@ deixavam o PDV sem cupom.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -42,6 +42,8 @@ class CartUnavailableError(Exception):
         planned_target_date=None,
         line_qty: int | None = None,
         line_id: str | None = None,
+        cart_date=None,
+        next_date=None,
     ):
         super().__init__(f"unavailable: sku={sku} qty={requested_qty} avail={available_qty}")
         self.sku = sku
@@ -64,6 +66,10 @@ class CartUnavailableError(Exception):
         # A linha que JÁ passou do teto (recusa do envio, ``line_shortage``): o
         # teto encolhe esta linha. ``None`` no 409 da sacola.
         self.line_id = line_id
+        # A encomenda que passou do plano da data (``line_shortage``, #3686): a
+        # data da sacola e a próxima em que a sacola inteira cabe. ``None`` fora disso.
+        self.cart_date = cart_date
+        self.next_date = next_date
 
 
 class CartDateMismatchError(CartUnavailableError):
@@ -727,6 +733,13 @@ def line_shortage(*, session_key: str, channel_ref: str, sku: str) -> CartUnavai
     free = Decimal(str(status.get("available_qty") or 0))
     ceiling = Decimal("0") if status.get("is_paused") else max(held + free - others, Decimal("0"))
     error_code = status.get("error_code") or ReserveRefusal.INSUFFICIENT_SUPPLY
+    # Encomenda acima do plano da data (#3686): a folha diz a data e oferece a
+    # próxima em que a sacola inteira cabe, para o "Trocar" que já existe.
+    over_plan = (
+        cart_date is not None
+        and not status.get("is_paused")
+        and error_code == ReserveRefusal.INSUFFICIENT_SUPPLY
+    )
     return CartUnavailableError(
         sku=sku,
         requested_qty=_whole(line_qty),
@@ -737,7 +750,56 @@ def line_shortage(*, session_key: str, channel_ref: str, sku: str) -> CartUnavai
         error_code=ReserveRefusal(error_code),
         is_planned=bool(status.get("is_planned")),
         line_id=str(line.get("line_id") or "") or None,
+        cart_date=cart_date if over_plan else None,
+        next_date=_next_day_that_serves(session, channel_ref=channel_ref, after=cart_date) if over_plan else None,
     )
+
+
+def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) -> date | None:
+    """O primeiro dia depois de ``after`` em que a sacola INTEIRA cabe (só leitura).
+
+    É o dia que o "Trocar" (:func:`change_cart_day`) aceitaria: a casa combina o
+    dia (``cart_day_refusal``) e cada SKU cabe nele pela mesma régua que recusou
+    (``availability.check``). Linha de lote não muda de dia, então sacola com
+    ela não tem outro dia. ``None`` = nenhum dia até o máximo da casa.
+    """
+    from types import SimpleNamespace
+
+    from shopman.shop.policies.preorder_date import cart_day_refusal, preorder_date_errors
+    from shopman.shop.services.preorder_dates import max_preorder_days
+
+    wanted: dict[str, Decimal] = {}
+    for item in session.items or []:
+        if not item.get("sku") or item.get("sku") == "__DELIVERY_FEE__":
+            continue
+        if (item.get("meta") or {}).get("type") == "delivery_fee":
+            continue
+        if _is_lot_line(item):
+            return None
+        sku = str(item["sku"])
+        wanted[sku] = wanted.get(sku, Decimal("0")) + Decimal(str(item.get("qty") or 0))
+    today = timezone.localdate()
+    last = today + timedelta(days=max_preorder_days())
+    day = after + timedelta(days=1)
+    # A antecedência de cada item (``preorder_date_errors``) é a mesma régua que o
+    # checkout aplica à data: um dia que ela recusa não é saída.
+    lines = [SimpleNamespace(sku=sku, qty=qty, name=sku) for sku, qty in wanted.items()]
+    while day <= last:
+        if cart_day_refusal(day, today=today) is None and not preorder_date_errors(
+            day.isoformat(), cart_lines=lines, channel_ref=channel_ref,
+        ):
+            readings = [
+                availability.check(sku, qty, channel_ref=channel_ref, target_date=day)
+                for sku, qty in wanted.items()
+            ]
+            # Combo divide componente com as outras linhas, e a leitura por SKU
+            # não soma isso: a casa não promete um dia que não conferiu.
+            if any(reading.get("is_bundle") for reading in readings):
+                return None
+            if all(reading["ok"] for reading in readings):
+                return day
+        day += timedelta(days=1)
+    return None
 
 
 def get_line(*, session_key: str, channel_ref: str, line_id: str) -> dict | None:
