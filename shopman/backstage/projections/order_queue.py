@@ -3933,11 +3933,11 @@ def _fiscal_status(
     """``(fiscal_status, fiscal_status_label, fiscal_state, links)`` da pill fiscal."""
     from shopman.shop.services import fiscal as fiscal_service
 
-    data = order.data or {}
+    note = fiscal_service.note(order)
     state = fiscal_service.fiscal_state(
         order, directive_status=directive_status, emit_failed_alert=emit_failed_alert,
     )
-    if data.get("nfce_cancelled"):
+    if note is not None and note.status == note.Status.CANCELLED:
         # Nota cancelada é fato posterior à autorização: a chave continua lá, o
         # estado canônico segue ``authorized``, e a pill diz o que aconteceu.
         status, label = "cancelled", "NFC-e cancelada"
@@ -3947,10 +3947,10 @@ def _fiscal_status(
         status, label = _FISCAL_PILL[state]
 
     links = []
-    if data.get("nfce_danfe_url"):
-        links.append({"label": "DANFE", "url": data["nfce_danfe_url"]})
-    if data.get("nfce_qrcode_url"):
-        links.append({"label": "QR Code", "url": data["nfce_qrcode_url"]})
+    if note is not None and note.danfe_url:
+        links.append({"label": "DANFE", "url": note.danfe_url})
+    if note is not None and note.qrcode_url:
+        links.append({"label": "QR Code", "url": note.qrcode_url})
     return status, label, state, tuple(links)
 
 
@@ -3960,8 +3960,10 @@ def _fiscal_states_for(orders) -> _FiscalEvidence:
 
     from shopman.backstage.models import OperatorAlert
     from shopman.shop.directives import FISCAL_EMIT_NFCE
-    from shopman.shop.services.fiscal import EMIT_FAILED_ALERT_TYPE
+    from shopman.shop.services.fiscal import EMIT_FAILED_ALERT_TYPE, prefetch_notes
 
+    # A nota de cada pedido, numa consulta: a pill e o estado fiscal a leem.
+    prefetch_notes(orders)
     refs = [order.ref for order in orders]
     if not refs:
         return _FiscalEvidence({}, frozenset())

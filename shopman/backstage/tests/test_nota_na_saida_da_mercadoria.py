@@ -27,6 +27,7 @@ from shopman.backstage.services.receipt_escpos import sale_receipt
 from shopman.backstage.tests.test_pos_gateway_handoff_boundary import close_counter, fiscal_rows  # noqa: F401
 from shopman.shop.directives import FISCAL_CANCEL_NFCE
 from shopman.shop.services import fiscal as fiscal_service
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -131,6 +132,7 @@ def test_entrega_emite_com_a_sacola_pronta_e_a_danfe_sai_no_despacho(close_count
     # na hora (``order_danfe.on_order_changed``), e o despacho não emite outra.
     order.data = {**order.data, "nfce_access_key": "4" * 44}
     order.save(update_fields=["data"])
+    note_like_mirror(order, order.data)
     with patch("shopman.backstage.services.order_danfe.enqueue_auto_print") as auto_print:
         order = _walk(order, "dispatched")
     assert order.status == Order.Status.DISPATCHED

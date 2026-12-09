@@ -195,8 +195,11 @@ def build_danfe(order_ref: str) -> DanfeDocument | None:
     env = str((getattr(settings, "SHOPMAN_FOCUS_NFE", {}) or {}).get("environment", "homologacao")).lower()
     is_homolog = "prod" not in env
 
-    key = str(data.get("nfce_access_key") or "")
-    qr_content = str(data.get("nfce_qrcode_url") or "")
+    from shopman.shop.services import fiscal
+
+    note = fiscal.note(order)
+    key = str(getattr(note, "access_key", "") or "")
+    qr_content = str(getattr(note, "qrcode_url", "") or "")
 
     # Pedido + ajustes: o DANFE mostra o pedido que vale, não o que nasceu.
     from shopman.shop.services import order_composition
@@ -225,16 +228,16 @@ def build_danfe(order_ref: str) -> DanfeDocument | None:
         emitted=bool(key),
         is_homolog=is_homolog,
         environment_label="Homologação" if is_homolog else "Produção",
-        status=str(data.get("nfce_status") or ("autorizado" if key else "não emitida")),
+        status=str(note.status) if key else "não emitida",
         shop_name=(getattr(shop, "brand_name", "") or getattr(shop, "name", "") or "") if shop else "",
         shop_legal_name=(getattr(shop, "legal_name", "") or "") if shop else "",
         shop_cnpj=(getattr(shop, "document", "") or "") if shop else "",
         shop_address=_shop_address(shop),
-        number=str(data.get("nfce_number") or ""),
-        series=str(data.get("nfce_series") or ""),
+        number=str(getattr(note, "number", "") or ""),
+        series=str(getattr(note, "series", "") or ""),
         key=key,
         chave_grouped=_format_chave(key),
-        protocol=str(data.get("nfce_protocol") or ""),
+        protocol=str(getattr(note, "protocol_number", "") or ""),
         items=tuple(items),
         item_count=len(items),
         total_display=_money(order.total_q),
@@ -242,7 +245,7 @@ def build_danfe(order_ref: str) -> DanfeDocument | None:
         customer_name=_consumer_name(data),
         customer_tax_id_display=_format_tax_id(str((data.get("fiscal") or {}).get("tax_id") or "")),
         qr_svg=_qr_svg(qr_content),
-        danfe_url=str(data.get("nfce_danfe_url") or ""),
+        danfe_url=str(getattr(note, "danfe_url", "") or ""),
         consult_url=qr_content,
     )
 
@@ -253,13 +256,13 @@ def build_danfe(order_ref: str) -> DanfeDocument | None:
 
     from shopman.shop.services.danfe_xml import DanfeSourceError, backend_authorized_xml, read_authorized_xml
 
-    if data.get("nfce_cancelled") or str(data.get("nfce_status") or "").lower() in {"cancelado", "cancelada"}:
+    if note.status == note.Status.CANCELLED:
         return replace(document, source_problem="NFC-e cancelada. Impressão fiscal indisponível.", status="cancelada")
     try:
         # A nota simulada da pilha guarda o XML no backend (#3124); a de verdade vem do provedor.
         root = backend_authorized_xml(key)
         if root is None:
-            root = read_authorized_xml(str(data.get("nfce_xml_url") or ""), key)
+            root = read_authorized_xml(str(note.xml_url or ""), key)
         return document_from_xml(document, root)
     except (DanfeSourceError, ValueError, ArithmeticError) as exc:
         logger.warning("danfe_source_unavailable order=%s reason=%s", order.ref, type(exc).__name__)

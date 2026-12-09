@@ -165,9 +165,9 @@ class TrackingRatingFollowupData:
 class TrackingFiscalNoteData:
     """A NFC-e AUTORIZADA do pedido, do jeito que o cliente pode abrir.
 
-    Só existe com ``nfce_access_key`` (é fato, não regra). ``url``: o DANFE que
-    o provedor hospeda (``nfce_danfe_url``) ou, sem ele, a consulta da SEFAZ do
-    QR (``nfce_qrcode_url``). ``is_test``: emitida em homologação, sem valor
+    Só existe com a chave do ``FiscalDocument`` (é fato, não regra). ``url``: o
+    DANFE que o provedor hospeda (``danfe_url``) ou, sem ele, a consulta da
+    SEFAZ do QR (``qrcode_url``). ``is_test``: emitida em homologação, sem valor
     fiscal — a tela diz isso, como o papel diz. ``cancelled``: a nota foi
     cancelada; a tela não oferece o link de uma nota que não vale mais.
     """
@@ -599,7 +599,7 @@ def _build_tracking(order, *, is_debug: bool = False) -> TrackingData:
         shop_name=shop_name,
         is_debug=is_debug,
         last_updated_iso=server_now.isoformat(),
-        fiscal_note=_fiscal_note(order_data),
+        fiscal_note=_fiscal_note(order),
         retention_receipt=_retention_receipt(order),
         discount_lines=_sealed_discount_lines(order),
         is_gift=bool(order_data.get("is_gift")),
@@ -641,9 +641,12 @@ def _retention_receipt(order):
     return no_show.retention_receipt(order)
 
 
-def _fiscal_note(order_data: dict) -> TrackingFiscalNoteData | None:
+def _fiscal_note(order) -> TrackingFiscalNoteData | None:
     """A NFC-e do pedido para o cliente abrir, ou ``None`` enquanto não há nota."""
-    access_key = "".join(ch for ch in str(order_data.get("nfce_access_key") or "") if ch.isdigit())
+    from shopman.shop.services import fiscal
+
+    document = fiscal.note(order)
+    access_key = "".join(ch for ch in str(getattr(document, "access_key", "") or "") if ch.isdigit())
     if not access_key:
         return None
     from django.conf import settings
@@ -651,10 +654,10 @@ def _fiscal_note(order_data: dict) -> TrackingFiscalNoteData | None:
     environment = str((getattr(settings, "SHOPMAN_FOCUS_NFE", {}) or {}).get("environment", "homologacao")).lower()
     return TrackingFiscalNoteData(
         access_key=access_key,
-        number=str(order_data.get("nfce_number") or ""),
-        url=str(order_data.get("nfce_danfe_url") or order_data.get("nfce_qrcode_url") or ""),
+        number=str(document.number or ""),
+        url=str(document.danfe_url or document.qrcode_url or ""),
         is_test="prod" not in environment,
-        cancelled=bool(order_data.get("nfce_cancelled")),
+        cancelled=document.status == document.Status.CANCELLED,
     )
 
 

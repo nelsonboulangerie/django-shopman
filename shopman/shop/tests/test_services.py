@@ -14,6 +14,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from shopman.orderman.models import Directive
 
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
+
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 # ── helpers ──
@@ -1796,6 +1798,7 @@ class TestFiscalService:
         mock_pool.get_backend.return_value = MagicMock()
 
         order = _make_order(data={"nfce_access_key": "KEY123"})
+        note_like_mirror(order, order.data)
         emit(order)
 
         assert Directive.objects.count() == 0
@@ -1808,6 +1811,7 @@ class TestFiscalService:
         mock_pool.get_backend.return_value = MagicMock()
 
         order = _make_order(data={"nfce_access_key": "KEY123"})
+        note_like_mirror(order, order.data)
         cancel(order)
 
         directive = Directive.objects.last()

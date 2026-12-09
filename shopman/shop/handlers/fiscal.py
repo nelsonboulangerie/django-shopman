@@ -117,13 +117,13 @@ class NFCeEmitHandler:
 
         if int(message.attempts or 0) > 1:
             return False
-        row = Order.objects.filter(ref=order_ref).values_list("status", "data").first()
-        if row is None:
+        status = Order.objects.filter(ref=order_ref).values_list("status", flat=True).first()
+        if status is None:
             return False
-        status, data = row
+        document = fiscal_documents.document_for(order_ref)
         return (
             status in (Order.Status.CANCELLED, Order.Status.RETURNED)
-            and not (data or {}).get("nfce_access_key")
+            and not (document is not None and document.access_key)
         )
 
     def __init__(self, backend: FiscalBackend):

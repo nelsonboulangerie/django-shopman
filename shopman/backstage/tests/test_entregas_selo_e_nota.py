@@ -29,6 +29,7 @@ from shopman.shop.adapters import courier_mock
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.models import Shop
 from shopman.shop.services import courier
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web", "pdv")]
 
@@ -127,6 +128,7 @@ def _fiscal_failed(order: Order) -> None:
 def _authorized_nfce(order: Order) -> None:
     order.data = {**order.data, "nfce_access_key": "4" * 44}
     order.save(update_fields=["data"])
+    note_like_mirror(order, order.data)
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)

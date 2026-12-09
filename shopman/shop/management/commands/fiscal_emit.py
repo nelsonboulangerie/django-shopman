@@ -73,28 +73,33 @@ class Command(BaseCommand):
         directive.attempts = 1
         NFCeEmitHandler(backend).handle(message=directive, ctx={})
 
-        order.refresh_from_db()
-        result = order.data or {}
-        key = result.get("nfce_access_key")
+        note = fiscal_service.note(order)
+        key = note.access_key if note is not None else ""
         if not key:
             raise CommandError("Emissão não retornou chave de acesso (ver status/erro acima).")
 
         self.stdout.write(self.style.SUCCESS("  ✅ NFC-e autorizada em homologação"))
-        self.stdout.write(f"     status:    {result.get('nfce_status')}")
+        self.stdout.write(f"     status:    {note.status}")
         self.stdout.write(f"     chave:     {key}")
-        self.stdout.write(f"     protocolo: {result.get('nfce_protocol')}")
-        self.stdout.write(f"     nº/série:  {result.get('nfce_number')}/{result.get('nfce_series')}")
-        self.stdout.write(f"     DANFE:     {result.get('nfce_danfe_url')}")
+        self.stdout.write(f"     protocolo: {note.protocol_number}")
+        self.stdout.write(f"     nº/série:  {note.number}/{note.series}")
+        self.stdout.write(f"     DANFE:     {note.danfe_url}")
         self.stdout.write(f"  🖨  Cupom (lampejo): /fiscal/danfe/{order.ref}/")
 
     def _pick_order(self, Order, order_ref: str):
+        from django.db.models import Exists, OuterRef
+        from shopman.fiscalman.models import FiscalDocument
+
         if order_ref:
             order = Order.objects.filter(ref=order_ref).first()
             if order is None:
                 raise CommandError(f"Pedido '{order_ref}' não encontrado.")
             return order
         order = (
-            Order.objects.filter(status="completed", data__nfce_access_key__isnull=True)
+            Order.objects.filter(status="completed")
+            .exclude(
+                Exists(FiscalDocument.objects.filter(reference=OuterRef("ref")).exclude(access_key=""))
+            )
             .exclude(items=None)
             .order_by("-created_at")
             .first()

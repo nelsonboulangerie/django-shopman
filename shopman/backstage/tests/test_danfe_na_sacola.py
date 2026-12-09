@@ -36,6 +36,7 @@ from shopman.backstage.services import order_danfe, print_jobs
 from shopman.backstage.services.receipt_escpos import ENCODING
 from shopman.shop.models import Shop
 from shopman.shop.tests.danfe_fixtures import xml_for_key
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -98,6 +99,8 @@ def _order(
     if authorized:
         data.update(NOTA)
     order = Order.objects.create(ref=ref, channel_ref=channel_ref, status=status, total_q=3600, data=data)
+    if authorized:
+        note_like_mirror(order, NOTA)
     OrderItem.objects.create(
         order=order, line_id="1", sku="PAO", name="Pão de fermentação natural", qty=2,
         unit_price_q=1800, line_total_q=3600,
@@ -290,6 +293,7 @@ def test_a_nota_que_autoriza_depois_do_despacho_dispara_pelo_servidor(balcao, dj
     order = _order("DLV-9", authorized=False)
     order.data.update(NOTA)
     Order.objects.filter(pk=order.pk).update(data=order.data)
+    note_like_mirror(order, NOTA)
     handler = NFCeEmitHandler(backend=mock.Mock(spec=[]))
 
     with django_capture_on_commit_callbacks(execute=True):

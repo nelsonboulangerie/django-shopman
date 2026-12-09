@@ -12,6 +12,7 @@ from shopman.backstage.services.receipt_escpos import danfe_nfce
 from shopman.shop.models import Shop
 from shopman.shop.services.danfe_xml import DanfeSourceError, parse_authorized_xml, read_authorized_xml
 from shopman.shop.tests.danfe_fixtures import KEY, XML, xml_for_key
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 from shopman.shop.views.fiscal_danfe import build_danfe
 
 
@@ -45,6 +46,7 @@ def emitted_order(db, monkeypatch):
         unit_price_q=99_999,
         line_total_q=99_999,
     )
+    note_like_mirror(order, order.data)
     monkeypatch.setattr("shopman.shop.services.danfe_xml.read_authorized_xml", xml_for_key)
     return order
 
@@ -132,6 +134,7 @@ def test_cancelled_unavailable_and_unemitted_documents_do_not_print(emitted_orde
 
     emitted_order.data["nfce_cancelled"] = True
     emitted_order.save(update_fields=["data"])
+    note_like_mirror(emitted_order, emitted_order.data)
     cancelled = build_danfe("WEB-1")
     assert cancelled.status == "cancelada" and not cancelled.source_verified
 

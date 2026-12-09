@@ -38,6 +38,7 @@ from shopman.orderman.models import Order
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.services import ifood_events, ifood_orders
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 
 def _patch_event(*, change_type="DELETE_ITEMS", items=None, old_total=25.5, new_total=20.5,
@@ -62,7 +63,10 @@ def _order(**kwargs):
         "data": {"fulfillment_type": "delivery", "ifood": {"delivered_by": "MERCHANT"}},
     }
     defaults.update(kwargs)
-    return Order.objects.create(**defaults)
+    order = Order.objects.create(**defaults)
+    if "nfce_access_key" in (order.data or {}):
+        note_like_mirror(order, order.data)
+    return order
 
 
 def _process(events):

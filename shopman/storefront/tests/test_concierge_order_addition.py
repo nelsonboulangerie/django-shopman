@@ -28,6 +28,7 @@ from shopman.payman import PaymentService
 
 from shopman.shop.models import ConversationMessage
 from shopman.shop.services import order_composition, order_edit, payment, stock
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 from shopman.storefront.concierge import order_addition
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401  (fixtures)
     CHANNEL,
@@ -69,6 +70,8 @@ def _order(ref: str, owner_ref: str, *, offset: int = 0, qty: int = 2, status=Or
     if channel != "ifood":
         stock.hold(order)
     order.refresh_from_db()
+    if "nfce_access_key" in data:
+        note_like_mirror(order, data)
     return order
 
 

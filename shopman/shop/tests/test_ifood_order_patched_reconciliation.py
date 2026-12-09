@@ -37,6 +37,7 @@ from shopman.stockman.models import Hold, Move, Position, Quant
 from shopman.backstage.models import KDSInstance, KDSTicket, OperatorAlert
 from shopman.shop.models import Channel
 from shopman.shop.services import ifood_events, ifood_orders, kds, order_composition, stock
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -462,6 +463,7 @@ def test_an_authorized_nfce_still_stops_and_names_the_fiscal_path():
         "nfce_authorized_at": (timezone.now() - timedelta(minutes=2)).isoformat(),
     }
     order.save(update_fields=["data", "updated_at"])
+    note_like_mirror(order, order.data)
 
     _summary, _ack, fetch = _process(_patch_event(), final_items=[_line(PAO, "Pão francês", 9)])
 

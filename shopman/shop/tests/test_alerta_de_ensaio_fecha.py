@@ -17,6 +17,7 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.handlers.alert_resolution import on_order_changed, resolve_alerts_ended_by_fact
 from shopman.shop.models import Shop
 from shopman.shop.services.observability import create_operator_alert
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -157,10 +158,13 @@ def test_ifood_event_alert_closes_once_the_code_has_a_written_destination():
 
 def test_failed_nfce_cancellation_closes_once_the_note_is_cancelled():
     """#3099: o cancelamento falhou, depois saiu; a nota consta cancelada, o aviso fecha."""
-    Order.objects.create(ref="WEB-NC1", channel_ref="web", status="cancelled", total_q=1000,
-                         data={"nfce_access_key": "1" * 44, "nfce_cancelled": True})
-    Order.objects.create(ref="WEB-NC2", channel_ref="web", status="cancelled", total_q=1000,
-                         data={"nfce_access_key": "2" * 44})
+    for order in (
+        Order.objects.create(ref="WEB-NC1", channel_ref="web", status="cancelled", total_q=1000,
+                             data={"nfce_access_key": "1" * 44, "nfce_cancelled": True}),
+        Order.objects.create(ref="WEB-NC2", channel_ref="web", status="cancelled", total_q=1000,
+                             data={"nfce_access_key": "2" * 44}),
+    ):
+        note_like_mirror(order, order.data)
     cancelled = _alert("fiscal_cancel_failed", "WEB-NC1", severity="critical")
     still_valid = _alert("fiscal_cancel_failed", "WEB-NC2", severity="critical")
 

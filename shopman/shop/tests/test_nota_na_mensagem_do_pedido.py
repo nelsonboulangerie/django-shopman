@@ -20,6 +20,7 @@ from shopman.orderman.models import Directive, Order
 
 from shopman.shop.adapters import notification_sms
 from shopman.shop.services import notification
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -59,6 +60,7 @@ def _authorize(order: Order) -> None:
     """A nota autorizada, gravada como o handler grava, e o aviso decidido."""
     Order.objects.filter(pk=order.pk).update(data={**order.data, **NOTE})
     order.refresh_from_db()
+    note_like_mirror(order, NOTE)
     notification.send_fiscal_note_unless_carried(order)
 
 
@@ -216,6 +218,7 @@ def test_balcao_nunca_leva_a_nota_na_mensagem_nem_recebe_o_avulso():
 def test_nota_cancelada_nao_vai_na_mensagem():
     order = _order(fulfillment="delivery", status="dispatched")
     Order.objects.filter(pk=order.pk).update(data={**order.data, **NOTE, "nfce_cancelled": True})
+    note_like_mirror(order, {**NOTE, "nfce_cancelled": True})
     dispatched = _deliver(order, "order_dispatched")
     assert DANFE not in dispatched
 

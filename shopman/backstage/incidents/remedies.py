@@ -92,7 +92,9 @@ def check_fiscal(alert) -> Verdict:
     order = _order(alert.order_ref)
     if order is None:
         return Verdict("no", "alerta sem pedido encontrado")
-    if (order.data or {}).get("nfce_access_key"):
+    from shopman.shop.services import fiscal
+
+    if fiscal.has_note(order):
         return Verdict("no", "NFC-e já autorizada")
     directive = _latest_fiscal_directive(order.ref)
     if directive is None:
@@ -127,7 +129,9 @@ def confirm_fiscal(action) -> bool | None:
     order = _order(action.target)
     if order is None:
         return False
-    if (order.data or {}).get("nfce_access_key"):
+    from shopman.shop.services import fiscal
+
+    if fiscal.has_note(order):
         return True
     directive = _latest_fiscal_directive(order.ref)
     if directive is not None and directive.status == "failed" and directive.updated_at > action.created_at:

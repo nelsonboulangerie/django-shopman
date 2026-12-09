@@ -993,8 +993,10 @@ def _build_context(order, payload: dict, template: str) -> dict:
     # A NFC-e autorizada (aviso ``fiscal_note_ready``): o link da DANFE que o
     # provedor hospeda, ou a consulta da SEFAZ do QR. Não é link pessoal (não
     # carrega ``?t=``), e sai vazio enquanto não há nota.
-    order_data = order.data or {}
-    context["danfe_url"] = str(order_data.get("nfce_danfe_url") or order_data.get("nfce_qrcode_url") or "")
+    from shopman.shop.services import fiscal
+
+    document = fiscal.note(order)
+    context["danfe_url"] = str((document.danfe_url or document.qrcode_url) if document is not None else "")
     focus_environment = str((getattr(settings, "SHOPMAN_FOCUS_NFE", {}) or {}).get("environment", "homologacao"))
     context["fiscal_test_note"] = (
         "" if "prod" in focus_environment.lower() else "\n(Nota de teste, sem valor fiscal.)"
@@ -1051,11 +1053,14 @@ def _is_storefront_order(order) -> bool:
     return (order.channel_ref or "") == storefront_channel
 
 
-def _fiscal_note_url(order_data: dict) -> str:
+def _fiscal_note_url(order) -> str:
     """O link da nota autorizada e viva, ou ``""``."""
-    if not order_data.get("nfce_access_key") or order_data.get("nfce_cancelled"):
+    from shopman.shop.services import fiscal
+
+    if not fiscal.note_valid(order):
         return ""
-    return str(order_data.get("nfce_danfe_url") or order_data.get("nfce_qrcode_url") or "")
+    document = fiscal.note(order)
+    return str(document.danfe_url or document.qrcode_url or "")
 
 
 def _last_carrier(order_data: dict) -> tuple[str, str]:
@@ -1096,7 +1101,7 @@ def _fiscal_note_carriage(order, template: str, backend_chain: list[str], contex
             return empty
         data = locked.data or {}
         state = dict(data.get(FISCAL_NOTE_MESSAGE_KEY) or {})
-        url = _fiscal_note_url(data)
+        url = _fiscal_note_url(locked)
         sent_in = state.get("sent_in")
         if sent_in:
             carried = url if sent_in == template else ""
@@ -1144,7 +1149,7 @@ def send_fiscal_note_unless_carried(order) -> bool:
             return False
         data = locked.data or {}
         state = dict(data.get(FISCAL_NOTE_MESSAGE_KEY) or {})
-        if state.get("sent_in") or not _fiscal_note_url(data):
+        if state.get("sent_in") or not _fiscal_note_url(locked):
             return False
         if not state.get("last_sent_without") and _last_carrier_still_ahead(locked):
             logger.info(

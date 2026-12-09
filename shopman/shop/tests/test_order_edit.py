@@ -37,6 +37,7 @@ from shopman.stockman.services.planning import StockPlanning
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import order_composition, order_edit, payment, stock
 from shopman.shop.services.order_edit import EditRefused
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -111,6 +112,8 @@ def _encomenda(ref: str, offset: int = 3, *, qty: int = 2, payment_data: dict | 
     )
     stock.hold(order)
     order.refresh_from_db()
+    if "nfce_access_key" in extra:
+        note_like_mirror(order, extra)
     return order
 
 

@@ -30,6 +30,7 @@ from shopman.shop.models import Channel, Shop
 from shopman.shop.services import order_composition
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services.operator_orders import operational_revision
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -251,6 +252,7 @@ def test_detalhe_da_encomenda_oferece_editar_com_a_revisao_certa(operator):
 
     order.data = {**order.data, "nfce_access_key": "4126" + "0" * 40}
     order.save(update_fields=["data", "updated_at"])
+    note_like_mirror(order, order.data)
     detail = build_counter_block(order, user=operator)
     assert detail.edit.allowed is False and detail.edit.cancel_and_redo is True
     assert "cancele e refaça" in detail.edit.block_reason

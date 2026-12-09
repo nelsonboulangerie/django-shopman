@@ -2377,8 +2377,9 @@ def operational_revision(order: Order, *, field: str = "advance") -> str:
             **{key: data.get(key) for key in (
                 "adjustment", "order_notes", "fulfillment_type", "delivery_address",
                 "delivery_address_structured", "delivery_date", "delivery_time_slot",
-                "payment", "nfce_access_key",
+                "payment",
             )},
+            "access_key": getattr(fiscal_service.note(order), "access_key", ""),
         }
     elif field == "comment":
         # Append-only comments commute; unrelated comments/notes need no overwrite.

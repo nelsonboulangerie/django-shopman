@@ -14,6 +14,7 @@ from shopman.backstage.incidents import act, remedies
 from shopman.backstage.models import IncidentAction, OperatorAlert
 from shopman.shop.directives import FISCAL_EMIT_NFCE, IFOOD_STATUS_CALLBACK, INCIDENT_ACT
 from shopman.shop.models import Shop
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -71,6 +72,7 @@ def test_transient_exhaustion_is_requeued_and_confirmed_by_the_authorized_note(s
     # Ainda sem nota: a conferência volta depois.
     assert isinstance(act.step(alert.pk, action_id=action.pk), act.Deferred)
     Order.objects.filter(pk=order.pk).update(data={**order.data, "nfce_access_key": "3526" + "0" * 40})
+    note_like_mirror(order, {"nfce_access_key": "3526" + "0" * 40})
     assert act.step(alert.pk, action_id=action.pk) is None
     action.refresh_from_db()
     assert action.outcome == "resolved" and action.verified_at is not None

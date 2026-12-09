@@ -20,6 +20,7 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services.observability import create_operator_alert
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -40,7 +41,10 @@ def _order(ref: str, *, payment: dict | None = None, status: str = "accepted", *
     # balcão (nota no fechamento) da encomenda (nota na saída da mercadoria).
     data = {"origin_channel": "pos", "fulfillment_type": "pickup", "payment": payment or {"method": "cash"}}
     data.update(extra)
-    return Order.objects.create(ref=ref, channel_ref="pdv", status=status, total_q=1500, data=data)
+    order = Order.objects.create(ref=ref, channel_ref="pdv", status=status, total_q=1500, data=data)
+    if "nfce_access_key" in data:
+        note_like_mirror(order, data)
+    return order
 
 
 # ── Os cinco estados ──────────────────────────────────────────────────────
