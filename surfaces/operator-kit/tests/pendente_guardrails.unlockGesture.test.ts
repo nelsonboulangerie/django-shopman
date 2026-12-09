@@ -18,7 +18,6 @@ import { isGeneratedDir } from "./support/generatedDirs";
 // `tests/` das superfícies, fora do próprio kit e de pasta gerada.
 
 const surfacesDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const KIT_GESTURES = "operator-kit/tests/support/operatorGestures";
 
 function walk(dir: string, out: string[]): string[] {
   for (const entry of readdirSync(dir)) {
@@ -61,7 +60,7 @@ function kitUnlockImport(source: string, from: RegExp): string | null {
   return null;
 }
 
-const fromKit = new RegExp(`${KIT_GESTURES.replace(/\//g, "\\/")}(\\.ts)?$`);
+const fromKit = /operator-kit\/tests\/support\/operatorGestures(\.ts)?$/;
 
 /** As funções de desbloqueio com PIN declaradas no arquivo, com o corpo de cada uma. */
 function unlockFunctions(source: string): { name: string; body: string }[] {
