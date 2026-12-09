@@ -963,10 +963,17 @@ def cancel(order) -> None:
         open_return_note(order)
         return
 
-    directives.queue(
-        FISCAL_CANCEL_NFCE, order,
-        reason=(order.data or {}).get("cancellation_reason", "cancelled"),
-    )
+    # Um cancelamento vivo por pedido: o lifecycle e o handler de emissão (a
+    # nota que autorizou com a venda já desfeita, ou o retry depois de um
+    # crash) chamam aqui, e dois na fila disputariam a mesma nota no provedor.
+    payload = {"order_ref": order.ref}
+    if order.channel_ref:
+        payload["channel_ref"] = order.channel_ref
+    payload["reason"] = (order.data or {}).get("cancellation_reason", "cancelled")
+    if directives.create_deduped(
+        FISCAL_CANCEL_NFCE, payload=payload, dedupe_key=f"{FISCAL_CANCEL_NFCE}:{order.ref}",
+    ) is None:
+        return
 
     logger.info("fiscal.cancel: queued for order %s", order.ref)
 

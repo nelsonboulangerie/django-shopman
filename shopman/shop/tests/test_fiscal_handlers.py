@@ -581,3 +581,123 @@ def test_cancel_does_not_clobber_what_another_writer_saved_meanwhile(order, fisc
     assert order.data["nfce_cancellation_protocol"] == "P1"
     assert order.data["payment"] == {"refund_status": "refunded"}
     assert order.data["nfce_access_key"] == AUTHORIZED.access_key
+
+
+# ── Crash entre gravar a nota e os passos seguintes (#3463) ───────────────
+
+
+class _Crash(RuntimeError):
+    pass
+
+
+def _crash_after_record(monkeypatch):
+    """A 1ª execução morre depois do ``_record``: os passos seguintes não rodam."""
+    real = NFCeEmitHandler._after_authorized
+    calls = {"n": 0}
+
+    def flaky(self, order):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise _Crash("processo morreu depois de gravar a nota")
+        return real(self, order)
+
+    monkeypatch.setattr(NFCeEmitHandler, "_after_authorized", flaky)
+
+
+def _first_run_dies(order, backend):
+    with pytest.raises(_Crash):
+        NFCeEmitHandler(backend).handle(message=_emit_directive(order), ctx={})
+
+
+def _retry(order, backend):
+    NFCeEmitHandler(backend).handle(message=_emit_directive(order, attempts=2), ctx={})
+
+
+def _cancel_directives(order):
+    return Directive.objects.filter(topic="fiscal.cancel_nfce", payload__order_ref=order.ref)
+
+
+def test_crash_after_the_note_then_undone_order_queues_the_cancellation_once(order, monkeypatch, settings):
+    from shopman.shop.fiscal import fiscal_pool
+
+    _crash_after_record(monkeypatch)
+    backend = FakeBackend(emit_result=AUTHORIZED)
+    monkeypatch.setattr(fiscal_pool, "get_backend", lambda *a, **k: backend)
+    _first_run_dies(order, backend)
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
+
+    _retry(order, backend)
+    _retry(order, backend)
+
+    assert backend.emit_calls == 1
+    assert _cancel_directives(order).count() == 1
+
+
+def test_crash_after_the_note_then_live_delivery_prints_the_danfe_once(
+    order, monkeypatch, django_capture_on_commit_callbacks,
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+    from shopman.cashman.models import Terminal
+
+    from shopman.backstage.models import PrintAgentCredential, PrintJob
+    from shopman.shop.tests.danfe_fixtures import xml_for_key
+
+    monkeypatch.setattr("shopman.shop.services.danfe_xml.read_authorized_xml", xml_for_key)
+    PrintAgentCredential.issue(terminal=Terminal.objects.create(ref="pdv-main", label="Balcão"))
+    Order.objects.filter(pk=order.pk).update(
+        channel_ref="web", status=Order.Status.DISPATCHED,
+        dispatched_at=timezone.now() - timedelta(seconds=20),
+        data={**order.data, "fulfillment_type": "delivery", "customer": {"name": "Ana"}},
+    )
+    order.refresh_from_db()
+    _crash_after_record(monkeypatch)
+    backend = FakeBackend(emit_result=AUTHORIZED)
+    _first_run_dies(order, backend)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        _retry(order, backend)
+    with django_capture_on_commit_callbacks(execute=True):
+        _retry(order, backend)
+
+    assert PrintJob.objects.filter(kind=PrintJob.Kind.ORDER_DANFE, order_ref=order.ref).count() == 1
+
+
+def test_crash_after_the_note_then_live_online_order_gets_the_notice_once(order, monkeypatch):
+    Channel.objects.get_or_create(ref="web", defaults={"name": "Loja"})
+    Order.objects.filter(pk=order.pk).update(
+        channel_ref="web", status=Order.Status.COMPLETED, handle_type="phone", handle_ref="5543999990001",
+        data={**order.data, "customer": {"name": "Ana", "phone": "+5543999990001"}},
+    )
+    order.refresh_from_db()
+    _crash_after_record(monkeypatch)
+    backend = FakeBackend(emit_result=FiscalDocumentResult(
+        success=True, access_key=AUTHORIZED.access_key, protocol_number="135250000000000", status="authorized",
+        danfe_url="https://api.focusnfe.com.br/notas_fiscais_consumidor/NFe1.html",
+    ))
+    _first_run_dies(order, backend)
+
+    _retry(order, backend)
+    _retry(order, backend)
+
+    notices = Directive.objects.filter(
+        topic="notification.send", payload__order_ref=order.ref, payload__template="fiscal_note_ready",
+    )
+    assert notices.count() == 1
+
+
+def test_cancel_called_twice_keeps_one_cancellation_in_the_queue(order, monkeypatch):
+    """O lifecycle e o handler de emissão chamam ``fiscal.cancel``: um vivo por pedido."""
+    from shopman.shop.fiscal import fiscal_pool
+    from shopman.shop.services import fiscal
+
+    monkeypatch.setattr(fiscal_pool, "get_backend", lambda *a, **k: FakeBackend())
+    NFCeEmitHandler._record(order, AUTHORIZED)
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
+    order.refresh_from_db()
+
+    fiscal.cancel(order)
+    fiscal.cancel(order)
+
+    assert _cancel_directives(order).count() == 1
