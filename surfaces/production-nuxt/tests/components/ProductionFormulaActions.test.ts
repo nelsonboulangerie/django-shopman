@@ -144,7 +144,7 @@ describe("RegisterOldDoughDialog — recusa no campo (beta 05/11)", () => {
     await wrapper.find('input[type="date"]').setValue("2020-01-01");
 
     const alerts = wrapper.findAll('[role="alert"]').map((alert) => alert.text());
-    expect(alerts).toContain("Até 50.000 g por registro. Confira o número.");
+    expect(alerts).toContain("Até 50.000\u00a0g por registro. Confira o número.");
     expect(alerts).toContain("A validade não pode estar no passado.");
     await wrapper.get("button[data-icon='i-lucide-package-plus']").trigger("click");
     expect(wrapper.emitted("submit")).toBeUndefined();

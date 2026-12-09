@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RegisterOldDoughInput } from "~/composables/useProductionKds";
 import { convertQuantity, normalizeQuantity, quantityRule } from "~/utils/quantity";
+import { joinQty } from "~/presentation/production";
 
 const props = withDefaults(
   defineProps<{
@@ -65,7 +66,7 @@ const expiryEdited = computed(() => expiryDate.value !== rejected.value.expiryDa
 
 const quantityError = computed(() => {
   if (quantity.value != null && quantity.value > maxQuantity.value) {
-    return `Até ${unit.value === "kg" ? "50 kg" : "50.000 g"} por registro. Confira o número.`;
+    return `Até ${unit.value === "kg" ? joinQty("50", "kg") : joinQty("50.000", "g")} por registro. Confira o número.`;
   }
   return quantityEdited.value ? "" : (props.fieldErrors.quantity ?? "");
 });
