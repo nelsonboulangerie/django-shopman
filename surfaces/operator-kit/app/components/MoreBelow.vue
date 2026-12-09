@@ -90,17 +90,17 @@ function irAteOFim() {
       leave-to-class="opacity-0"
     >
       <div v-if="visible" class="absolute inset-x-0 bottom-0" data-more-below>
-        <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t to-transparent" :class="washClass" aria-hidden="true" />
+        <div class="absolute inset-x-0 bottom-0 h-[80px] bg-gradient-to-t from-75% to-transparent" :class="washClass" aria-hidden="true" data-more-below-wash />
         <div class="relative flex justify-center" :style="{ paddingBottom: `${HINT_GAP}px` }">
           <button
             type="button"
-            class="pointer-events-auto flex size-12 items-center justify-center rounded-full text-foreground ring-1 ring-border/40 backdrop-blur-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+            class="pointer-events-auto flex size-[48px] items-center justify-center rounded-full text-foreground ring-1 ring-border/40 backdrop-blur-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
             :class="[pillClass, motionClass]"
             aria-label="Ir para o fim do conteúdo"
             data-more-below-jump
             @click="irAteOFim"
           >
-            <Icon name="lucide:chevron-down" class="size-6" />
+            <Icon name="lucide:chevron-down" class="size-[24px]" />
           </button>
         </div>
       </div>
@@ -136,18 +136,23 @@ function irAteOFim() {
                qualquer e vira artefato. Com ele, o conteúdo DISSOLVE para baixo,
                que é a própria mensagem. Mesmo par do bottom-sheet da loja.
                Mais alto que a pílula de propósito: ela precisa ficar DENTRO da
-               lavagem, e a lavagem precisa chegar colada no card. -->
-          <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t to-transparent" :class="washClass" aria-hidden="true" />
+               lavagem, e a lavagem precisa chegar colada no card.
+               SÓLIDO EMBAIXO (`from-75%`, #3589): a folga e a pílula (60 de 80px)
+               ficam sobre a cor cheia, e só acima delas o conteúdo dissolve. Com o
+               degradê inteiro, o texto atrás do chevron seguia legível. Em px, como
+               a loja (#3582): a régua não cresce com a fonte do navegador. A
+               lavagem segue o primeiro filho: a geometria do PDV a lê. -->
+          <div class="absolute inset-x-0 bottom-0 h-[80px] bg-gradient-to-t from-75% to-transparent" :class="washClass" aria-hidden="true" data-more-below-wash />
           <div class="relative flex justify-center" :style="{ paddingBottom: `${HINT_GAP}px` }">
             <button
               type="button"
-              class="pointer-events-auto flex size-12 items-center justify-center rounded-full text-foreground ring-1 ring-border/40 backdrop-blur-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+              class="pointer-events-auto flex size-[48px] items-center justify-center rounded-full text-foreground ring-1 ring-border/40 backdrop-blur-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
               :class="[pillClass, motionClass]"
               aria-label="Ir para o fim do conteúdo"
               data-more-below-jump
               @click="irAteOFim"
             >
-              <Icon name="lucide:chevron-down" class="size-6" />
+              <Icon name="lucide:chevron-down" class="size-[24px]" />
             </button>
           </div>
         </div>
