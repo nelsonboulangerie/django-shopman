@@ -96,7 +96,7 @@ def copy_notes(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("shop", "0149_watchedflow"),
+        ("shop", "0151_realtime_sem_payment_poll"),
         ("fiscalman", "0001_initial"),
         ("orderman", "0008_order_customer_ref_index"),
     ]
