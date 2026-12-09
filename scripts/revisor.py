@@ -1387,11 +1387,13 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
     aviso = ""
     if lacunas:  # antes de publicar: sem a issue, nada sai (saída 3)
-        titulo = f"Lacunas da auditoria do PR #{args.pr}, árvore {arvore[:12]}"
-        try:  # uma issue por árvore: repetir a publicação reusa a aberta de mesmo título
+        titulo = f"Lacunas da auditoria do PR #{args.pr}"  # uma issue por PR: a árvore muda a cada commit, e a rodada nova acrescenta
+        try:
             abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
-                                    "--json", "number,title,url,body,comments") or "[]")
-            if aberta := next((i for i in abertas if i["title"] == titulo), None):
+                                    "--limit", "1000", "--json", "number,title,url,body,comments") or "[]")
+            do_pr = sorted((i for i in abertas if re.fullmatch(rf"{re.escape(titulo)}(, árvore [0-9a-f]{{12}})?", i["title"])),
+                           key=lambda i: i["number"])  # o título antigo leva a árvore; com várias, a mais velha
+            if aberta := next(iter(do_pr), None):
                 url = aberta["url"]  # a repetição que acha lacuna nova a acrescenta por comentário (K2); nada se edita
                 if faltam := [a for a in lacunas if a not in lacunas_registradas(aberta)]:
                     gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body", json.dumps(faltam, ensure_ascii=False, indent=2))

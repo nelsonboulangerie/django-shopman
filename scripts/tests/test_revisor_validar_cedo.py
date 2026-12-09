@@ -137,6 +137,7 @@ class Mundo:
         self.head, self.base, self.arvore = head, base, _git("rev-parse", f"{head}^{{tree}}")
         self.statuses, self.comentarios, self.estourar, self.tetos = list(statuses), [], False, []
         self.issues, self.issue_falha, self.abertas, self.comentarios_issue = [], False, [], []
+        self.listas = []  # os argumentos de cada `issue list`
         self.files = [f for f in _git("diff", "--name-only", base, head).splitlines() if f] or ["scripts/revisor.py"]
 
     def gh(self, *args: str) -> str:
@@ -146,6 +147,7 @@ class Mundo:
                                "files": [{"path": f} for f in self.files], "author": {"login": "pablo"},
                                "createdAt": "2026-12-05T09:00:00Z", "headRefName": "x", "state": "OPEN", "commits": [{"oid": self.head}]})
         if a[:2] == ["issue", "list"]:
+            self.listas.append(a)
             return json.dumps(self.abertas)
         if a[:2] == ["issue", "create"]:
             if self.issue_falha:
@@ -559,6 +561,55 @@ def test_auditoria_no_teto_reusa_a_issue_aberta_de_mesmo_titulo(cena):
     titulo = f"Lacunas da auditoria do PR #{PR}, árvore {mundo.arvore[:12]}"
     mundo.abertas = [{"number": 3, "title": titulo + " (outra)", "url": "u/outra"}, {"number": 4, "title": titulo, "url": "u/4"}]
     assert executa() == 0 and not mundo.issues and "u/4" in mundo.comentarios[-1]
+
+
+def _lacunas(n: int) -> list[dict]:
+    return [{**achado("lacuna", ""), "arquivo": FICHA, "cenario": f"lacuna {i}: a entrada vazia não tem resultado"} for i in range(n)]
+
+
+def _aberta(numero: int, titulo: str, lacunas: list[dict]) -> dict:
+    return {"number": numero, "title": titulo, "url": f"u/{numero}", "body": json.dumps(lacunas), "comments": []}
+
+
+TITULO_DO_PR = f"Lacunas da auditoria do PR #{PR}"  # uma issue por PR: a árvore muda a cada commit
+
+
+@SANDBOX_REAL
+def test_lacuna_de_rodada_nova_acrescenta_na_issue_do_pr_de_outra_arvore(cena):
+    mundo, executa = _no_teto(cena, "rodar", n=2)
+    mundo.abertas = [_aberta(4, f"{TITULO_DO_PR}, árvore 0123456789ab", _lacunas(1)[:1])]
+    assert executa() == 0 and not mundo.issues and "u/4" in mundo.comentarios[-1]
+    assert [json.loads(c[c.index("--body") + 1]) for c in mundo.comentarios_issue] == [_lacunas(2)[1:]]
+
+
+@SANDBOX_REAL
+def test_primeira_lacuna_do_pr_abre_a_issue_sem_arvore_no_titulo(cena):
+    mundo, executa = _no_teto(cena, "rodar")
+    assert executa() == 0 and len(mundo.issues) == 1
+    assert mundo.issues[0][mundo.issues[0].index("--title") + 1] == TITULO_DO_PR
+
+
+@SANDBOX_REAL
+def test_issue_de_outro_pr_com_numero_parecido_nao_e_reusada(cena):
+    mundo, executa = _no_teto(cena, "rodar")
+    mundo.abertas = [_aberta(3, f"{TITULO_DO_PR}0", _lacunas(1)), _aberta(5, f"{TITULO_DO_PR}0, árvore 0123456789ab", _lacunas(1))]
+    assert executa() == 0 and len(mundo.issues) == 1 and not mundo.comentarios_issue
+
+
+@SANDBOX_REAL
+def test_a_busca_das_lacunas_pede_o_maximo_de_resultados(cena):
+    mundo, executa = _no_teto(cena, "rodar")
+    assert executa() == 0
+    busca = mundo.listas[-1]
+    assert busca[busca.index("--limit") + 1] == "1000"
+
+
+@SANDBOX_REAL
+def test_varias_abertas_do_mesmo_pr_reusam_a_de_menor_numero(cena):
+    mundo, executa = _no_teto(cena, "rodar", n=2)
+    mundo.abertas = [_aberta(8, TITULO_DO_PR, _lacunas(1)), _aberta(4, f"{TITULO_DO_PR}, árvore 0123456789ab", _lacunas(1))]
+    assert executa() == 0 and not mundo.issues and "u/4" in mundo.comentarios[-1]
+    assert all(c[2] == "4" for c in mundo.comentarios_issue) and mundo.comentarios_issue
 
 
 @SANDBOX_REAL
