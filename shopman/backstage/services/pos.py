@@ -829,8 +829,7 @@ def _offline_sale_pendencies(shift) -> list[dict]:
     out: list[dict] = []
     for sale in unsent_sales(shift):
         captured = parse_datetime(str(sale.get("captured_at") or ""))
-        clock = format_clock(captured) if captured else ""
-        when = f", cobrada às {clock}" if clock else ""
+        when = f", cobrada às {format_clock(captured)}" if captured else ""
         todo = ("Recusada ao enviar: resolva nesse dispositivo." if sale.get("status") == "conflict"
                 else "Ainda não enviada: abra o PDV nesse dispositivo para enviar.")
         out.append({
