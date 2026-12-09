@@ -4,13 +4,11 @@ O esquema declarava cinco chaves e o motor lia só o `must_match`: o gestor muda
 `price_band` ou `prefer` no Admin e o resultado não mudava. O resto da escolha
 (coleção, gramatura, palavra-chave, preço) é do Offerman. Estes casos provam o
 corte: o esquema é só a fronteira, a regra viva e o descritor a carregam sozinha, e
-a migração 0152 tira as quatro chaves até da regra que o gestor editou, deixando
-uma linha na história (K4), nos dois sentidos.
+a migração 0152 tira as quatro chaves até da regra editada, com história (K4).
 """
 
 from __future__ import annotations
 
-import importlib
 import importlib.util
 import json
 from pathlib import Path
