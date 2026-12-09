@@ -82,16 +82,33 @@ def test_nothing_is_written_from_the_admin(client, root, notes):
     document = FiscalDocument.objects.get(reference=live.ref)
 
     assert client.get(_url("admin:fiscalman_fiscaldocument_add")).status_code == 403
-    client.post(
+    # O formulário inteiro e válido: se a tela aceitasse alteração, gravaria.
+    changed = client.post(
         _url("admin:fiscalman_fiscaldocument_change", document.pk),
-        {"reference": live.ref, "status": FiscalDocument.Status.CANCELLED, "access_key": ""},
+        {
+            "kind": document.kind,
+            "reference": live.ref,
+            "status": FiscalDocument.Status.CANCELLED,
+            "access_key": "",
+            "protocol_number": "",
+            "xml_url": "",
+            "danfe_url": "",
+            "qrcode_url": "",
+            "cancellation_protocol": "",
+        },
     )
+    assert changed.status_code == 403
     assert client.get(_url("admin:fiscalman_fiscaldocument_delete", document.pk)).status_code == 403
     client.post(_url("admin:fiscalman_fiscaldocument_delete", document.pk), {"post": "yes"})
 
     document.refresh_from_db()
     assert document.status == FiscalDocument.Status.AUTHORIZED
     assert document.access_key == access_key_for(live.ref)
+    model_admin = admin.site._registry[FiscalDocument]
+    request = RequestFactory().get("/admin/")
+    request.user = root
+    assert not model_admin.has_change_permission(request, document)
+    assert not model_admin.has_delete_permission(request, document)
 
 
 def test_the_list_offers_no_action(client, root, notes):
@@ -113,10 +130,11 @@ def test_the_menu_offers_the_notes_in_their_own_group(root):
     assert item["link"] == _url(CHANGELIST)
 
 
-def test_the_manager_finds_the_note(client, notes):
+@pytest.mark.parametrize("persona", ["Gerente", "Dono"])
+def test_the_persona_finds_the_note(client, notes, persona):
     call_command("setup_groups", verbosity=0)
-    user = get_user_model().objects.create_user(username="gerente-nota", password="x", is_staff=True)
-    user.groups.add(Group.objects.get(name="Gerente"))
+    user = get_user_model().objects.create_user(username=f"nota-{persona}", password="x", is_staff=True)
+    user.groups.add(Group.objects.get(name=persona))
     client.force_login(user)
 
     response = client.get(_url(CHANGELIST), {"q": "PDV-NOTA-1"})
