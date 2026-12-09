@@ -7,6 +7,6 @@
   "criado": "2026-12-09",
   "revisar_em": "2026-12-16",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4742 no main (e24a6c4), deploy verde no run 48401752982 do Deploy Images"
 }

@@ -384,3 +384,75 @@ def test_ferramenta_ausente_e_duvida_sem_traceback_e_o_log_diz_qual(tmp_path, mo
     assert limpeza._gh_estados(tmp_path, "x") is None and "gh" in limpeza.FALTANTES
     limpeza.FALTANTES.clear()
     limpeza._abertos.cache_clear()
+
+
+def test_hardlink_so_dentro_do_proprio_cache_soma_e_sai(tmp_path):
+    cache = tmp_path / "casa/.cache/uv"
+    a = _arq(cache / "a.bin", idade_h=48, conteudo="y" * 5000)
+    os.link(a, cache / "b.bin")
+    ctx = _ctx(tmp_path)
+    [alvo] = limpeza.alvos_caches(ctx)
+    assert alvo.tamanho == 5000  # os dois nomes estão no cache: apagar libera o inode
+    assert limpeza.apagar(ctx, alvo) == 5000
+    assert not a.exists() and not (cache / "b.bin").exists()
+    c = _arq(cache / "c.bin", idade_h=48, conteudo="z" * 5000)
+    loja = tmp_path / "loja/c.bin"
+    loja.parent.mkdir()
+    os.link(c, loja)
+    os.link(c, cache / "d.bin")
+    assert limpeza.alvos_caches(ctx) == []  # um nome fora: o inode continua no disco
+    assert loja.exists()
+    for x in ("c.bin", "d.bin"):
+        (cache / x).unlink()
+    e = _arq(cache / "e.bin", idade_h=48, conteudo="w" * 5000)
+    os.link(e, cache / ".env")
+    assert limpeza.alvos_caches(ctx) == []  # o .env fica e segura o inode
+    assert limpeza.remover_arvore(cache, ctx.casa, AGORA - limpeza.IDADE_MIN, cache=True) == 0
+    assert (cache / ".env").exists()
+
+
+def test_link_em_tmp_fica_com_motivo_no_ensaio(tmp_path):
+    fora = tmp_path / "trabalho"
+    _arq(fora / "precioso.txt", idade_h=24 * 8)
+    _envelhecer(fora, 24 * 8)
+    raiz = tmp_path / "tmp/claude-501"
+    raiz.mkdir(parents=True)
+    (raiz / "atalho").symlink_to(fora, target_is_directory=True)
+    ctx = _ctx(tmp_path, wts=[])
+    puladas: list[str] = []
+    assert limpeza.alvos_tmp(ctx, puladas) == []
+    assert any("atalho" in p and "link simbólico" in p for p in puladas)
+    saida: list[str] = []
+    limpeza.rodar(ctx, True, saida.append)
+    assert any(x.startswith("fica   ") and "atalho" in x for x in saida)
+    assert (fora / "precioso.txt").exists()
+
+    outra = tmp_path / "outra"
+    _arq(outra / "velha/a.txt", idade_h=24 * 8)
+    _envelhecer(outra, 24 * 8)
+    (raiz.parent / "claude-502").symlink_to(outra, target_is_directory=True)
+    puladas = []
+    assert limpeza.alvos_tmp(ctx, puladas) == []
+    assert f"{raiz.parent / 'claude-502'}: {limpeza.MOTIVO_LINK}" in puladas
+
+    real = tmp_path / "tmp_real"
+    _arq(real / "claude-501/velha/a.txt", idade_h=24 * 8)
+    _envelhecer(real, 24 * 8)
+    (tmp_path / "tmp_link").symlink_to(real, target_is_directory=True)
+    ctx.tmp = tmp_path / "tmp_link"
+    puladas = []
+    assert limpeza.alvos_tmp(ctx, puladas) == []
+    assert puladas == [f"{ctx.tmp / 'claude-501'}: {limpeza.MOTIVO_LINK}"]
+
+
+def test_hardlink_com_nome_protegido_na_worktree_nao_soma(tmp_path):
+    wt = _wt(tmp_path)
+    nm = wt / "surfaces/kds/node_modules"
+    e = _arq(nm / "e.bin", conteudo="w" * 5000)
+    os.link(e, nm / ".env")
+    _envelhecer(wt)
+    ctx = _ctx(tmp_path)
+    alvo = next(a for a in _alvos(ctx)[0] if a.caminho.endswith("node_modules"))
+    assert alvo.tamanho == 100  # só o index.js; o .env fica e segura o inode
+    assert limpeza.apagar(ctx, alvo) == 100
+    assert (nm / ".env").exists()
