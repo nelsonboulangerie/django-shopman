@@ -18,6 +18,7 @@ gate de corpo do PR, `check_commitments.py`, e lê as frentes por `carregar_fren
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import posixpath
 import re
@@ -51,6 +52,11 @@ ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
 CURINGA_RE = re.compile(r"[*?]")  # os curingas do casador da T3
+FICHA_REAL_RE = re.compile(r"DEV-\d{4}-\d{3}\.md")
+# DEV-2026-289 (#4378): teste que lê ficha real sem forçar o "estado" quebra o main quando a frente fecha.
+# Arquivo de teste -> ocorrências toleradas, medidas em 09/12/2026; a dívida só desce.
+FICHA_REAL_DIVIDA: dict[str, int] = {"scripts/tests/test_constituicao_no_revisor.py": 2, "scripts/tests/test_esteira.py": 1,
+                                     "scripts/tests/test_revisor_validar_cedo.py": 1}
 
 
 @dataclass(frozen=True)
@@ -429,6 +435,70 @@ def checar_ficha(root: Path = ROOT) -> list[str]:
                     grafo.setdefault((ident, n), []).append((frente, alvo))
     return erros + [f"Ficha: {FRENTES_DIR}/{ciclo[0][0]}.md: ciclo de 'depende_de': "
                     + " -> ".join(f"{f} t{n}" for f, n in [*ciclo, ciclo[0]]) for ciclo in _ciclos(grafo)]
+
+
+def _forca_estado(escopo: ast.AST) -> bool:
+    return any(isinstance(n, ast.Dict) and any(isinstance(k, ast.Constant) and k.value == "estado" for k in n.keys)
+               for n in ast.walk(escopo))
+
+
+def _ocorrencias(root: Path) -> list[tuple[str, int, str]]:
+    """(arquivo, linha, ficha) de cada texto de `scripts/tests` que nomeia uma ficha real e não força o `"estado"`."""
+    fichas = {p.name for p in (root / FRENTES_DIR).glob("DEV-*.md") if p.is_file()}
+    achadas: list[tuple[str, int, str]] = []
+    for path in sorted((root / "scripts/tests").rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            arvore = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, ValueError, OSError):
+            continue  # a coleta do pytest já reprova o que não é Python
+        pulados = {id(n.body[0].value) for n in ast.walk(arvore) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                   and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant) and isinstance(n.body[0].value.value, str)}
+        if not any(isinstance(n, ast.Name) and n.id == "EXERCISES" and isinstance(n.ctx, ast.Load) for n in ast.walk(arvore)):
+            for no in arvore.body:  # EXERCISES declara o que o teste lê, não lê
+                alvos = no.targets if isinstance(no, ast.Assign) else [no.target] if isinstance(no, ast.AnnAssign) else []
+                if any(isinstance(a, ast.Name) and a.id == "EXERCISES" for a in alvos):
+                    pulados |= {id(n) for n in ast.walk(no)}
+        funcoes = (ast.FunctionDef, ast.AsyncFunctionDef)
+        de_modulo = {n.name: n for n in arvore.body if isinstance(n, funcoes)}
+        forcam = {nome for nome, n in de_modulo.items() if _forca_estado(n)}
+        escopos = [n for n in arvore.body if isinstance(n, funcoes)]
+        escopos += [m for c in arvore.body if isinstance(c, ast.ClassDef) for m in c.body if isinstance(m, funcoes)]
+        isentos: set[int] = set()
+        for escopo in escopos:
+            if _forca_estado(escopo) or any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in forcam for n in ast.walk(escopo)):
+                isentos |= {id(n) for n in ast.walk(escopo)}
+        rel = path.relative_to(root).as_posix()
+        for no in ast.walk(arvore):
+            if isinstance(no, ast.Constant) and isinstance(no.value, str) and id(no) not in pulados and id(no) not in isentos:
+                achadas += [(rel, no.lineno, nome) for nome in FICHA_REAL_RE.findall(no.value) if nome in fichas]
+    return sorted(achadas, key=lambda a: a[:2])
+
+
+def _texto(arq: str, linha: int, nome: str) -> str:
+    return f'Ficha real: {arq}:{linha}: lê {nome}; force o "estado" na cópia ou use um id que não existe'
+
+
+def fichas_reais(root: Path = ROOT) -> list[str]:
+    """DEV-2026-289: uma linha por teste que lê ficha real de `docs/frentes/` sem forçar o `"estado"` na cópia."""
+    return [_texto(*achada) for achada in _ocorrencias(root)]
+
+
+def checar_ficha_real(root: Path = ROOT, divida: dict[str, int] | None = None) -> list[str]:
+    """DEV-2026-289: acima da dívida, todas as ocorrências do arquivo; abaixo, pede para baixá-la; a dívida só desce."""
+    divida = FICHA_REAL_DIVIDA if divida is None else divida
+    por_arquivo: dict[str, list[str]] = {}
+    for arq, linha, nome in _ocorrencias(root):
+        por_arquivo.setdefault(arq, []).append(_texto(arq, linha, nome))
+    erros: list[str] = []
+    for arq in sorted(por_arquivo.keys() | divida.keys()):
+        achadas, teto = por_arquivo.get(arq, []), divida.get(arq, 0)
+        if len(achadas) > teto:
+            erros += achadas
+        elif len(achadas) < teto:
+            erros.append(f"Ficha real: {arq}: a dívida é {teto} e há {len(achadas)}; baixe FICHA_REAL_DIVIDA a {len(achadas)}")
+    return erros
 
 
 def checar(root: Path = ROOT, *, so_estado: bool = False) -> list[str]:
