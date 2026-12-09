@@ -55,7 +55,7 @@ def _refs(response) -> set[str]:
     return {doc.reference for doc in response.context["cl"].result_list}
 
 
-def test_finds_the_note_by_the_order_reference(client, root, notes):
+def test_finds_the_note_by_the_reference_and_the_key(client, root, notes):
     response = client.get(_url(CHANGELIST), {"q": "PDV-NOTA-1"})
 
     assert response.status_code == 200
@@ -63,12 +63,7 @@ def test_finds_the_note_by_the_order_reference(client, root, notes):
     assert tuple(response.context["cl"].list_display) == (
         "reference", "status", "access_key", "number", "series", "protocol_number", "authorized_at", "cancelled_at",
     )
-
-
-def test_finds_the_note_by_the_access_key(client, root, notes):
-    response = client.get(_url(CHANGELIST), {"q": access_key_for("PDV-NOTA-2")})
-
-    assert _refs(response) == {"PDV-NOTA-2"}
+    assert _refs(client.get(_url(CHANGELIST), {"q": access_key_for("PDV-NOTA-2")})) == {"PDV-NOTA-2"}
 
 
 def test_filters_by_the_situation(client, root, notes):
@@ -114,11 +109,10 @@ def test_the_persona_finds_the_note(client, notes, persona):
     user = get_user_model().objects.create_user(username=f"nota-{persona}", password="x", is_staff=True)
     user.groups.add(Group.objects.get(name=persona))
     client.force_login(user)
+    assert {p for p in user.get_all_permissions() if "fiscaldocument" in p} == {"fiscalman.view_fiscaldocument"}
 
     response = client.get(_url(CHANGELIST), {"q": "PDV-NOTA-1"})
-
-    assert response.status_code == 200
-    assert _refs(response) == {"PDV-NOTA-1"}
+    assert (response.status_code, _refs(response)) == (200, {"PDV-NOTA-1"})
 
     document = FiscalDocument.objects.get(reference="PDV-NOTA-1")
     ficha = client.get(_url("admin:fiscalman_fiscaldocument_change", document.pk))
