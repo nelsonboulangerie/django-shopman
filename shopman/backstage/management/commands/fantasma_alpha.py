@@ -36,9 +36,15 @@ class Command(BaseCommand):
             return
         if not result["ran"]:
             return
-        resumo = ", ".join(f"{c['name']}={'ok' if c['ok'] else 'falhou'}" for c in result["checks"])
+        # A palavra "desfeita" só sai quando a sonda conferiu que nada sobrou; com sobra, o
+        # resumo diz o contrário, e a linha WARNING abaixo diz o quê.
+        sobrou = any(c["name"] == "transacao_desfeita" and not c["ok"] for c in result["checks"])
+        resumo = ", ".join(
+            f"{c['name']}={'ok' if c['ok'] else 'falhou'}" for c in result["checks"] if c["name"] != "transacao_desfeita"
+        )
         logger.info(
-            "fantasma_alpha: volta simulada e desfeita (%s); portas externas chamadas: %s",
+            "fantasma_alpha: volta simulada, %s (%s); portas externas chamadas: %s",
+            "o desfazer FALHOU, algo ficou gravado" if sobrou else "desfeita sem sobra",
             resumo,
             ", ".join(result["external_calls"]) or "nenhuma",
         )

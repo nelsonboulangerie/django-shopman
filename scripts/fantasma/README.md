@@ -83,7 +83,7 @@ go-live armado. Não pede credencial nem contexto `doctl`.
   transação que termina desfeita. Nada fica gravado; as portas que saem do processo (o e-mail crítico
   síncrono, HTTP, o e-mail do Django) são trocadas por gravadores durante a volta.
 - **Onde ler o resultado:** o log do componente `maintenance-worker` do alpha. Uma linha `INFO` que começa
-  por `fantasma_alpha: volta simulada e desfeita` com cada conferência e `ok` ou `falhou`, e uma linha
+  por `fantasma_alpha: volta simulada`, diz `desfeita sem sobra` (ou `o desfazer FALHOU` quando algo ficou gravado) e lista cada conferência com `ok` ou `falhou`, e uma linha
   `WARNING` `fantasma_alpha: falhou <nome>: <motivo>` por conferência que falhou. O `flow.stopped` do
   `maintenance_worker` que aparece logo antes é o da parada simulada.
 - **Achado:** cada linha `falhou` vira `make intake tipo=achado` (a cargo do Chefe), com a linha do log como
