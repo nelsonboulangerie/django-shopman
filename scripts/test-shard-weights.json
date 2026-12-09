@@ -721,7 +721,6 @@
   "shopman/shop/tests/test_do_spec_drift_check.py": 0.19,
   "shopman/shop/tests/test_do_spec_hosts.py": 0.27,
   "shopman/shop/tests/test_documento_fiscal.py": 0.08,
-  "shopman/shop/tests/test_documento_fiscal_espelho.py": 3.76,
   "shopman/shop/tests/test_dynamic_collections.py": 0.03,
   "shopman/shop/tests/test_efi_webhook_command.py": 0.05,
   "shopman/shop/tests/test_entrega_cpf_da_nota.py": 0.03,
