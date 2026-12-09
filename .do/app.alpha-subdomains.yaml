@@ -476,7 +476,7 @@ envs:
   type: GENERAL
 - key: SHOPMAN_MARKETING_MEDIA_HOSTS
   scope: RUN_TIME
-  value: sistema.boulangerie.com.br,img.nelsonboulangerie.com.br
+  value: img.nelsonboulangerie.com.br,sistema.boulangerie.com.br
   type: GENERAL
 - key: SHOPMAN_MARKETING_TARGET_HMAC_KEY
   scope: RUN_TIME
@@ -496,6 +496,15 @@ envs:
   scope: RUN_TIME
   value: 'true'
   type: GENERAL
+# Nenhum código lê as duas (#2306): a chave de IA em uso mora na Conexão de IA
+# do Admin, cifrada no banco. Ficam aqui sem valor só para o `apps update` não
+# apagar a cópia cifrada do painel; saem com a issue #4651 (DEV-2026-285).
+- key: AI_ASSIST_API_KEY
+  scope: RUN_TIME
+  type: SECRET
+- key: JEV_API_KEY
+  scope: RUN_TIME
+  type: SECRET
 - key: DOORMAN_ACCESS_LINK_API_KEY
   scope: RUN_TIME
   type: SECRET
@@ -506,10 +515,11 @@ envs:
   scope: RUN_TIME
   type: SECRET
 # O merchant do iFood é UUID — o `2512433` que este arquivo trazia é o número
-# de loja do painel, e apontaria a integração para lugar nenhum.
+# de loja do painel, e apontaria a integração para lugar nenhum. Este é o da
+# loja, o do vivo (DEV-2026-285); o `f36a17d0…` é o da loja de ensaio "NB Teste (C)".
 - key: IFOOD_MERCHANT_ID
   scope: RUN_TIME
-  value: 'f36a17d0-e10b-4fdd-a16d-c8ffd866e59b'
+  value: '0c7b8e5f-de76-42e5-b5b3-d24a726b66f7'
   type: GENERAL
 # Shopman é a fonte única de "loja aberta" no iFood (PR #945): horário,
 # calendário e pausa do gestor gravados no módulo Merchant; conferência de
