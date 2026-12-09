@@ -4,6 +4,7 @@
 // SUBTRATIVO, como se conta na boca do forno: a tela nasce com tudo a preço
 // cheio e cada exceção é retirada dali. Sem I/O, sem refs — tudo testável.
 import type { QCGradeProjection, QCYieldReasonProjection } from "~/types/production";
+import { joinQty } from "~/presentation/production";
 
 const LOWER_QUALITY_GRADE_REFS = new Set(["fair", "minimal"]);
 
@@ -290,7 +291,7 @@ export function formatQcQuantity(
   unit: string | null | undefined,
 ): string {
   const normalized = (unit ?? "").trim().toLowerCase();
-  return `${formatQcNumber(value)} ${isCountUnit(normalized) ? "un." : normalized}`;
+  return joinQty(formatQcNumber(value), isCountUnit(normalized) ? "un." : normalized);
 }
 
 /** Texto do teclado ("2,5") para número (2.5). Vírgula pendurada vale o inteiro. */

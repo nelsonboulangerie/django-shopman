@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatQty,
   formatQtyUnit,
+  joinQty,
   latestPlanTime,
   lotLabelPayload,
   matchLotCode,
@@ -94,6 +95,12 @@ describe("R07: número da bancada em português, com unidade", () => {
       expect(quantity).toContain("\u00a0");
       expect(quantity).not.toMatch(/ /);
     }
+  });
+
+  it("o juntador comum prende número e unidade, e sem unidade fica só o número (#4593)", () => {
+    expect(joinQty("2,5", "kg")).toBe("2,5\u00a0kg");
+    expect(joinQty("21", "peças")).toBe("21\u00a0peças");
+    expect(joinQty("52")).toBe("52");
   });
 
   it("nenhum número cru com ponto decimal na linha dos planejados", () => {

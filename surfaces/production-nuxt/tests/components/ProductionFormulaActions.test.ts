@@ -256,7 +256,7 @@ describe("AuthorizeFormulaDeviationDialog", () => {
 
     expect(wrapper.text()).toContain("Impacto na composição");
     expect(wrapper.text()).toContain("FARINHA");
-    expect(wrapper.text()).toContain("910 g");
+    expect(wrapper.text()).toContain("910\u00a0g");
     expect(wrapper.text()).toContain("Lote consumido: MV-42");
   });
 

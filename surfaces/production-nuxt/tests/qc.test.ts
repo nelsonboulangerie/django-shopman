@@ -273,9 +273,9 @@ describe("a unidade do lote (P1-22)", () => {
   });
 
   it("escreve a quantidade com a unidade, sem converter a escala", () => {
-    expect(formatQcQuantity(26, "un")).toBe("26 un.");
-    expect(formatQcQuantity(2.5, "kg")).toBe("2,5 kg");
-    expect(formatQcQuantity(1230.77, "g")).toBe("1.230,77 g");
+    expect(formatQcQuantity(26, "un")).toBe("26\u00a0un.");
+    expect(formatQcQuantity(2.5, "kg")).toBe("2,5\u00a0kg");
+    expect(formatQcQuantity(1230.77, "g")).toBe("1.230,77\u00a0g");
     expect(quantityText(2.5)).toBe("2,5");
     expect(roundQuantity(0.1 + 0.2)).toBe(0.3);
   });

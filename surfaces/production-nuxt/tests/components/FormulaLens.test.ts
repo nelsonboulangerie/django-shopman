@@ -219,3 +219,16 @@ describe("FormulaLens: a nota do item (#2386)", () => {
     expect(notes[0]!.element.closest("tr")?.getAttribute("data-row")).toBe("ingredient-water");
   });
 });
+
+describe("FormulaLens: o peso em gramas preso à unidade (#4593)", () => {
+  it("item em outra unidade mostra os gramas com número e unidade presos", () => {
+    const w = mountLens({
+      lens: lens({
+        ingredients: [item({ ref: "ingredient-milk", name: "Leite", unit: "l", quantity_display: "0,5 l", quantity_g: "515", is_anchor: false })],
+      }),
+    });
+    const row = w.find('[data-row="ingredient-milk"]');
+    expect(row.text()).toContain("(515 g)");
+    expect(row.text()).not.toMatch(/\d g\)/);
+  });
+});

@@ -294,7 +294,7 @@ describe("local percentages (editor feedback only)", () => {
     expect(pctOf(water, 0)).toBe("");
     expect(pctOf(emptyItem({ quantity: exactQuantity(0) }), 1000)).toBe("");
     expect(formatNumber(72.456, 1)).toBe("72,5");
-    expect(gramsLabel(1719.6)).toBe("1720 g");
+    expect(gramsLabel(1719.6)).toBe("1720\u00a0g");
   });
 
   it("pctOf preserves a percentage quantity instead of treating it as grams", () => {
@@ -424,7 +424,7 @@ describe("steps and unmatched", () => {
         ],
         text: "ignored when items exist",
       }),
-    ).toEqual(["Rendimento 2 kg", "farine T65: 1000 g", "eau: 700"]);
+    ).toEqual(["Rendimento 2\u00a0kg", "farine T65: 1000\u00a0g", "eau: 700"]);
     expect(originLines({ text: "1 kg farine\n700 g eau\n" })).toEqual(["1 kg farine", "700 g eau"]);
   });
 
