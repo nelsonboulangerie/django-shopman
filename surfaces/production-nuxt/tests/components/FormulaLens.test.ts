@@ -228,7 +228,7 @@ describe("FormulaLens: o peso em gramas preso à unidade (#4593)", () => {
       }),
     });
     const row = w.find('[data-row="ingredient-milk"]');
-    expect(row.text()).toContain("(515 g)");
+    expect(row.text()).toContain("(515\u00a0g)");
     expect(row.text()).not.toMatch(/\d g\)/);
   });
 });
