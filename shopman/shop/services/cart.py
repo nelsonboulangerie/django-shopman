@@ -763,7 +763,9 @@ def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) ->
     (``availability.check``). Linha de lote não muda de dia, então sacola com
     ela não tem outro dia. ``None`` = nenhum dia até o máximo da casa.
     """
-    from shopman.shop.policies.preorder_date import cart_day_refusal
+    from types import SimpleNamespace
+
+    from shopman.shop.policies.preorder_date import cart_day_refusal, preorder_date_errors
     from shopman.shop.services.preorder_dates import max_preorder_days
 
     wanted: dict[str, Decimal] = {}
@@ -779,8 +781,13 @@ def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) ->
     today = timezone.localdate()
     last = today + timedelta(days=max_preorder_days())
     day = after + timedelta(days=1)
+    # A antecedência de cada item (``preorder_date_errors``) é a mesma régua que o
+    # checkout aplica à data: um dia que ela recusa não é saída.
+    lines = [SimpleNamespace(sku=sku, qty=qty, name=sku) for sku, qty in wanted.items()]
     while day <= last:
-        if cart_day_refusal(day, today=today) is None:
+        if cart_day_refusal(day, today=today) is None and not preorder_date_errors(
+            day.isoformat(), cart_lines=lines, channel_ref=channel_ref,
+        ):
             readings = [
                 availability.check(sku, qty, channel_ref=channel_ref, target_date=day)
                 for sku, qty in wanted.items()

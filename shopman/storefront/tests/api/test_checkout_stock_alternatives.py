@@ -424,6 +424,22 @@ class TestNextDayOffer:
 
         assert _planned_shortage().next_date == _day(5)
 
+    def test_a_day_inside_the_lead_time_of_an_item_is_skipped(self):
+        from shopman.offerman.models import AvailabilityPolicy, Listing, ListingItem, Product
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 3, "80")
+        _plan(position, PLANNED, 7, "80")
+        cake = Product.objects.create(
+            sku="BOLOP", name="Bolo", base_price_q=9000, is_published=True, is_sellable=True,
+            availability_policy=AvailabilityPolicy.DEMAND_OK, metadata={"lead_time_hours": 96},
+        )
+        ListingItem.objects.create(listing=Listing.objects.get(ref="web"), product=cake, price_q=9000, is_published=True, is_sellable=True)
+        _planned_bag([(PLANNED, 60), ("BOLOP", 1)])
+
+        assert _planned_shortage().next_date == _day(7)
+
     def test_a_bag_with_a_combo_offers_no_day(self):
         from shopman.offerman.models import Product, ProductComponent
 
