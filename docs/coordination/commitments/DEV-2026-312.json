@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-312",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote iFood: contrato do dispatch (#2341), retry do confirm até o prazo (#2344), eventos não consumidos (#2343, #2342). Reparo D1 da integração iFood antes do go-live.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

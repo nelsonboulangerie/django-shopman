@@ -237,3 +237,19 @@ cancelamento) na homologação.
 - Worker de manutenção (NÃO drena directives): `shopman/shop/management/commands/maintenance_worker.py`
 - Worker de directives (drena): `packages/orderman/shopman/orderman/management/commands/process_directives.py`
 - Testes outbound: `shopman/shop/tests/test_ifood_direct.py:411-618`
+
+## 7. Contratos conferidos na Merchant API (10/12/2026)
+
+Fonte oficial, lida antes do reparo DEV-2026-312:
+
+- `POST /order/v1.0/orders/{id}/dispatch` leva `{"deliveredBy": "MERCHANT"}` e só vale para entrega própria
+  (`DELIVERY` com `deliveredBy = MERCHANT`):
+  https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/endpoints
+- O aceite tem 8 min (`createdAt` no imediato, `preparationStartDateTime` no agendado):
+  https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/fundamentals
+- `DELIVERY_ADDRESS_CHANGE_REQUESTED` (DAR) traz o novo endereço em `metadata.address`; `DELIVERY_PHONE_CHANGE`
+  traz `oldPhone` e pede atualizar o contato:
+  https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/events
+- `RECOMMENDED_PREPARATION_START` é sugestão do Preparo Inteligente; vale o `preparationStartDateTime` quando ele
+  for mais restritivo:
+  https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/scheduled-orders
