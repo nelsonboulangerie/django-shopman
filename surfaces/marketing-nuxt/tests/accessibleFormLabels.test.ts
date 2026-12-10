@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
  *
  * Na base de antes o módulo não existe: a primeira asserção falha. No PR, o
  * componente e a spec importam a mesma constante e nenhum dos dois copia o
- * texto.
+ * texto. O aceite exige o vínculo DIRETO da constante no atributo do rótulo:
+ * cópia local, concatenação ou alias no meio não passam.
  */
 const ESPERADOS = {
   announcementBody: "Texto",
@@ -23,25 +24,47 @@ const ESPERADOS = {
   offerValidityTimes: "Horário de início e fim",
 } as const;
 
-const COMPONENTES = {
-  "app/components/AnnouncementCard.vue": [
-    "announcementBody",
-    "announcementHashtags",
-    "dispatchVia",
-  ],
-  "app/components/AnnouncementTemplateForm.vue": ["announcementBody"],
-  "app/components/CampaignForm.vue": [
-    "campaignName",
-    "campaignWhen",
-    "dispatchVia",
-  ],
-  "app/components/MarketingOfferForm.vue": [
-    "offerCouponCode",
-    "offerProducts",
-    "offerValidityPeriod",
-    "offerValidityTimes",
-  ],
-} as const;
+type Chave = keyof typeof ESPERADOS;
+
+/** O vínculo direto que cada tela tem de ter com a constante, por chave. */
+const USOS = {
+  "app/components/AnnouncementCard.vue": {
+    announcementBody: [
+      ':label="MARKETING_FORM_LABELS.announcementBody"',
+      "body: MARKETING_FORM_LABELS.announcementBody",
+    ],
+    announcementHashtags: [
+      ':aria-label="MARKETING_FORM_LABELS.announcementHashtags"',
+      "hashtags: MARKETING_FORM_LABELS.announcementHashtags",
+    ],
+    dispatchVia: ["{{ MARKETING_FORM_LABELS.dispatchVia }}"],
+  },
+  "app/components/AnnouncementTemplateForm.vue": {
+    announcementBody: [
+      ':label="MARKETING_FORM_LABELS.announcementBody"',
+      "body: MARKETING_FORM_LABELS.announcementBody",
+    ],
+  },
+  "app/components/CampaignForm.vue": {
+    campaignName: [':label="MARKETING_FORM_LABELS.campaignName"'],
+    campaignWhen: [':label="MARKETING_FORM_LABELS.campaignWhen"'],
+    dispatchVia: ["{{ MARKETING_FORM_LABELS.dispatchVia }}"],
+  },
+  "app/components/MarketingOfferForm.vue": {
+    offerCouponCode: [
+      ':label="MARKETING_FORM_LABELS.offerCouponCode"',
+      "coupon_code: MARKETING_FORM_LABELS.offerCouponCode",
+    ],
+    offerProducts: [
+      ':legend="MARKETING_FORM_LABELS.offerProducts"',
+      "skus: MARKETING_FORM_LABELS.offerProducts",
+    ],
+    offerValidityPeriod: [
+      ':label="MARKETING_FORM_LABELS.offerValidityPeriod"',
+    ],
+    offerValidityTimes: [':label="MARKETING_FORM_LABELS.offerValidityTimes"'],
+  },
+} satisfies Record<string, Partial<Record<Chave, readonly string[]>>>;
 
 function ler(caminho: string): string {
   return readFileSync(new URL(caminho, import.meta.url), "utf8");
@@ -62,16 +85,20 @@ describe("rótulo acessível de formulário do Marketing", () => {
     );
     expect(MARKETING_FORM_LABELS).toEqual(ESPERADOS);
 
-    for (const [caminho, chaves] of Object.entries(COMPONENTES)) {
+    for (const [caminho, usos] of Object.entries(USOS)) {
       const texto = ler(`../${caminho}`);
       expect(texto).toContain('from "~/presentation/formLabels"');
-      for (const chave of chaves) {
-        expect(texto).toContain(`MARKETING_FORM_LABELS.${chave}`);
-        // A cópia local pode vir com aspas duplas, simples ou template literal. As
-        // três formas mantêm o texto no componente e o aceite tem de recusar todas.
-        expect(texto).not.toContain(`"${ESPERADOS[chave]}"`);
-        expect(texto).not.toContain(`'${ESPERADOS[chave]}'`);
-        expect(texto).not.toContain(`\`${ESPERADOS[chave]}\``);
+
+      for (const [chave, vinculos] of Object.entries(usos)) {
+        const esperado = ESPERADOS[chave as Chave];
+        for (const vinculo of vinculos) {
+          expect(texto).toContain(vinculo);
+        }
+        // A cópia local pode vir com aspas duplas, simples ou template literal.
+        // Nenhuma das três pode sobreviver ao lado do vínculo direto.
+        expect(texto).not.toContain(`"${esperado}"`);
+        expect(texto).not.toContain(`'${esperado}'`);
+        expect(texto).not.toContain(`\`${esperado}\``);
       }
     }
   });
