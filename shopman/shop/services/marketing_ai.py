@@ -491,15 +491,27 @@ def validate_output(
                 code="ai_unverified_event",
                 detail="A sugestão descreveu uma ocasião diferente do fato canônico.",
             )
+    time_fact = next((fact.value for fact in facts if fact.id == "time"), "")
+    # A frase canônica é "disponível a partir das <hora>", com a hora do fato e
+    # sem outro dia inventado ("amanhã", "sexta"...). O evento de produção sozinho
+    # não autoriza uma data que o texto não recebeu.
+    canonical_availability = bool(
+        _fold("disponível a partir das") in _fold(body)
+        and time_fact
+        and _fold(time_fact) in _fold(body)
+        and not re.search(
+            r"(?i)\b(?:amanhã|hoje|segunda|terça|quarta|quinta|sexta|sábado|domingo)\b", body
+        )
+    )
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
         or (event and event.value in {"Estoque baixo", "Voltou ao estoque"} and "event_type" in used_ids)
-        # "Produção concluída" com o horário canônico sustenta "disponível a partir das".
         or (
             event is not None
             and event.value == "Produção concluída"
             and "event_type" in used_ids
             and "time" in used_ids
+            and canonical_availability
         )
     )
     if _AVAILABILITY_CLAIM.search(joined) and not availability_supported:

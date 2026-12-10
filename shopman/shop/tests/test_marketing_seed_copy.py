@@ -68,6 +68,25 @@ def test_new_phrase_is_accepted_with_event_and_time_facts():
     assert body == "Croissant disponível a partir das 10h!"
 
 
+def test_invented_day_is_not_authorized_by_event_and_time():
+    raw = json.dumps({
+        "body": "Croissant disponível amanhã às 10h.",
+        "hashtags": [],
+        "used_fact_ids": ["product_name", "event_type", "time"],
+        "warnings": [],
+    })
+    facts = (
+        marketing_ai.Fact("product_name", "Produto", "Croissant"),
+        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
+        marketing_ai.Fact("time", "Horário", "10h"),
+    )
+
+    with pytest.raises(marketing_ai.MarketingAIError) as raised:
+        marketing_ai.validate_output(raw, facts=facts)
+
+    assert raised.value.code == "ai_unverified_availability"
+
+
 @pytest.mark.django_db
 def test_seed_replaces_the_old_template_without_orphan():
     old = AnnouncementTemplate.objects.create(
