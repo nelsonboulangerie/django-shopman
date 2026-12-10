@@ -1958,6 +1958,12 @@ def _ride_summary(order: Order, block: dict) -> tuple[str, str]:
     """
     from shopman.shop.services import courier
 
+    if courier.is_grouped(block):
+        # A TaOn juntou esta corrida a outra: ninguém cotou as paradas juntas, e
+        # a cotação sozinha de cada pedido não é o custo da corrida (#4580). O
+        # valor final é o da agrupadora, e vale para toda parada.
+        return "", _grouped_ride_final(order, block)
+
     stops = [str(ref) for ref in block.get("ride_orders") or [] if ref]
     if len(stops) < 2:
         estimate = block.get("estimate") if isinstance(block.get("estimate"), dict) else {}
@@ -1973,6 +1979,27 @@ def _ride_summary(order: Order, block: dict) -> tuple[str, str]:
     shown = courier_estimate_display(route)
     return (f"{shown}{RIDE_WIDE_SUFFIX}" if shown else "",
             f"{_money(int(final))}{RIDE_WIDE_SUFFIX}" if final is not None else "")
+
+
+def _grouped_ride_final(order: Order, block: dict) -> str:
+    """O valor final da corrida que a TaOn juntou, dito da corrida inteira (#4580).
+
+    A parada juntada lê o valor da agrupadora; se a agrupadora ainda não tem o
+    dela, vale o valor que a casa já recebeu na própria parada. Sem valor
+    final, vazio: a cotação sozinha não é o custo da corrida juntada.
+    """
+    from shopman.shop.services import courier
+
+    final = block.get("final_value_q")
+    host_ride = str(block.get("grouped_into") or "")
+    if host_ride:
+        host = (Order.objects.filter(data__courier__ride_ref=host_ride)
+                .exclude(pk=order.pk).order_by("pk").first())
+        if host is not None:
+            host_final = courier.get_block(host).get("final_value_q")
+            if host_final is not None:
+                final = host_final
+    return f"{_money(int(final))}{RIDE_WIDE_SUFFIX}" if final is not None else ""
 
 
 def _courier_driver(block: dict, *, active: bool) -> dict | None:
