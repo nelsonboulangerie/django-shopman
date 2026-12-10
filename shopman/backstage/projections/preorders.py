@@ -526,8 +526,10 @@ COUNTER_PIX_NOTICE = "O Pix gerado no balcão será cancelado."
 
 def _counter_pix_block(order, amount_q: int) -> str:
     """A frase de por que o saldo não sai em Pix no balcão agora; vazio quando sai."""
-    from shopman.shop.services import pix_policy
+    from shopman.shop.services import counter_pix, pix_policy
 
+    if order.channel_ref == "ifood":
+        return counter_pix.IFOOD_PIX_REFUSAL
     try:
         pix_policy.enforce_pix_test_amount_limit(amount_q)
     except pix_policy.PixPaymentPolicyError as exc:

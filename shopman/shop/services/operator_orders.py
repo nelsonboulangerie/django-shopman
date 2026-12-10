@@ -1571,6 +1571,10 @@ def collects_at_handoff(order: Order) -> bool:
       Payman: é a encomenda da loja online "pago na retirada" (o checkout só
       carimba ``on_delivery`` na entrega) e o pedido que nunca disse a forma. Não
       há cobrança online viva para concorrer com o balcão.
+    - A RETIRADA do iFood com saldo pendente: o iFood não cobra a retirada pela
+      casa, então o que falta é recebido no balcão. A entrega do iFood segue fora
+      (quem coleta é o iFood, ou a loja já veio marcada em
+      ``_collection_on_delivery``).
     - O pedido cuja cobrança digital o balcão assumiu (``payment.counter_takeover``,
       :mod:`shopman.shop.services.counter_takeover`): a cobrança já morreu.
     """
@@ -1583,6 +1587,12 @@ def collects_at_handoff(order: Order) -> bool:
     collection = str(payment.get("collection") or "").strip().lower()
     if collection == "on_delivery":
         return method in {"cash", "credit", "debit", "mixed"}
+    if order.channel_ref == "ifood":
+        # Na retirada o saldo pendente do payload é recebido no balcão. Na
+        # entrega, quem coleta é o iFood (ou a loja já veio marcada em
+        # ``_collection_on_delivery``).
+        due = payment_service.balance_due_q(order)
+        return get_fulfillment_type(order) == "pickup" and due is not None and due > 0
     if collection or get_fulfillment_type(order) == "delivery":
         return False
     return (method in _COUNTER_METHODS or not method) and not payment_service.order_intent_refs(order)
@@ -1644,8 +1654,6 @@ def counter_hand_over_block(order: Order, *, payment_reads=None, balance_q: int 
     if due is None:
         return "Não deu para ler o que já foi pago. Confira o pagamento antes de entregar."
     if due > 0:
-        if order.channel_ref == "ifood":
-            return "Pedido do iFood com pagamento pendente: receber no balcão ainda não é possível por aqui."
         if counter_takeover.pending_digital_method(order):
             # Pix ou link pendente: o balcão recebe, e a cobrança do cliente é
             # cancelada antes (:func:`take_over_before_hand_over`).
@@ -1954,6 +1962,17 @@ def settle_delivery_cash(
     existing = [dict(t) for t in payment.get("tenders") or [] if isinstance(t, dict)]
     kept = [t for t in existing if t.get("status") == "received" or t.get("method") == "account"]
     if chosen_at_counter:
+        if order.channel_ref == "ifood" and any(
+            isinstance(t, dict) and str(t.get("method") or "").strip().lower() == "pix"
+            for t in tenders
+        ):
+            # O Pix do iFood é do portal, inclusive o misto com dinheiro ou cartão e
+            # inclusive o que chegou sem o "Recebi o Pix": uma cobrança local não
+            # fecha o payload do marketplace. A frase do portal vem antes da régua
+            # genérica do tender, que mandaria o operador atestar o Pix.
+            from shopman.shop.services.counter_pix import IFOOD_PIX_REFUSAL
+
+            raise OperatorRefusal(IFOOD_PIX_REFUSAL)
         tenders = [_counter_tender(t) for t in tenders]
         # Pix atestado só ao lado de dinheiro ou cartão: a mesma régua da venda mista.
         chosen_methods = {t["method"] for t in tenders if int(t.get("amount_q") or 0) > 0}
