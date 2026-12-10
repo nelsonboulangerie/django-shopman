@@ -252,6 +252,7 @@ def test_the_commitment_book_explains_each_change(shop):
 def test_the_inline_coupon_deletion_fits_the_history_reason(shop):
     from types import SimpleNamespace
 
+    assert hasattr(Coupon, "history"), "o cupom ainda não guarda história"
     coupon = _coupon()
     coupon_pk = coupon.pk
     form = SimpleNamespace(cleaned_data={REASON_FIELD: "x" * 100})
