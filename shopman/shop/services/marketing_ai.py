@@ -149,17 +149,6 @@ _CLEARLY_NON_PTBR = re.compile(
     r"limited\s+time|compra\s+ahora|reci[eé]n\s+salid[oa]\s+del\s+horno|"
     r"nuestro\s+producto)\b"
 )
-#: O que pode vir depois da frase canônica de disponibilidade: uma chamada para
-#: ação feita só com estas palavras. Data, atributo e número não entram.
-_CTA_WORDS = frozenset({
-    "peca", "reserve", "garanta", "compre", "encomende", "confira", "aproveite",
-    "escolha", "chame", "fale", "corra", "venha",
-    "o", "a", "os", "as", "um", "uma", "seu", "sua", "seus", "suas",
-    "ja", "agora", "aqui", "pelo", "pela", "por", "no", "na", "nos", "nas",
-    "site", "link", "whatsapp", "loja", "balcao", "gente", "equipe",
-    "com", "de", "do", "da", "e", "para", "pra", "se", "que", "antes",
-})
-
 _EVENT_PHRASES = {
     "Produção concluída": (
         "saiu do forno", "acabou de sair do forno", "fornada", "disponível a partir das",
@@ -518,7 +507,15 @@ def validate_output(
     # A chamada para ação só usa o vocabulário fechado da casa; mês, atributo,
     # número ou qualquer palavra nova fica de fora.
     cta_words = set(re.findall(r"\w+", _fold(cta)))
-    safe_cta = _CTA_WORDS | set(re.findall(r"\w+", _fold(product_fact)))
+    allowed_cta = frozenset({
+        "peca", "reserve", "garanta", "compre", "encomende", "confira", "aproveite",
+        "escolha", "chame", "fale", "corra", "venha",
+        "o", "a", "os", "as", "um", "uma", "seu", "sua", "seus", "suas",
+        "ja", "agora", "aqui", "pelo", "pela", "por", "no", "na", "nos", "nas",
+        "site", "link", "whatsapp", "loja", "balcao", "gente", "equipe",
+        "com", "de", "do", "da", "e", "para", "pra", "se", "que", "antes",
+    })
+    safe_cta = allowed_cta | set(re.findall(r"\w+", _fold(product_fact)))
     invented_in_cta = bool(
         re.search(r"[^\w\s.,!?;:'\"()\-]", cta)
         or re.search(r"\d", cta)
