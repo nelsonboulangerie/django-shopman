@@ -1252,17 +1252,27 @@ def vereditos_publicados(pr: int, gh=gh) -> list[dict]:
     return achados
 
 
-def linhas_mudadas(interdiff: str) -> dict[str, set[int]]:
-    """Por arquivo do head, as linhas que o interdiff (`-U0`) acrescenta ou onde apaga."""
-    mudadas: dict[str, set[int]] = {}
+def blocos(interdiff: str) -> dict[str, list[tuple[int, int, int, int]]]:
+    """Por arquivo do head, os blocos do interdiff (`-U0`): (início antes, linhas antes, início depois, linhas depois)."""
+    achados: dict[str, list[tuple[int, int, int, int]]] = {}
     arquivo = None
     for linha in interdiff.splitlines():
         if linha.startswith("+++ "):
             arquivo = linha[6:] if linha.startswith("+++ b/") else None
-        elif (hunk := re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", linha)) and arquivo:
-            inicio, quantas = int(hunk.group(1)), int(hunk.group(2) or 1)
-            mudadas.setdefault(arquivo, set()).update(range(inicio, inicio + max(quantas, 1)))
-    return mudadas
+        elif (hunk := re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", linha)) and arquivo:
+            velho, nv, novo, nn = (int(g) if g is not None else 1 for g in hunk.groups())
+            achados.setdefault(arquivo, []).append((velho, nv, novo, nn))
+    return achados
+
+
+def linhas_mudadas(interdiff: str) -> dict[str, set[int]]:
+    """Por arquivo do head, as linhas que o interdiff (`-U0`) acrescenta ou onde apaga."""
+    return {arq: {n for _, _, novo, nn in bs for n in range(novo, novo + max(nn, 1))} for arq, bs in blocos(interdiff).items()}
+
+
+def linha_de_hoje(linha: int, blocos_do_arquivo: list[tuple[int, int, int, int]]) -> int:
+    """Onde a `linha` da árvore anterior está no head: soma o que cada bloco acima dela acrescentou ou tirou."""
+    return linha + sum(nn - nv for velho, nv, _, nn in blocos_do_arquivo if linha >= velho + (nv or 1))
 
 
 def rodada_convergente(pr: int, head: str, base: str, gh=gh, root: Path = ROOT) -> dict | None:
@@ -1286,17 +1296,25 @@ def rodada_convergente(pr: int, head: str, base: str, gh=gh, root: Path = ROOT) 
     arquivos = run(["git", "diff", "--name-only", f"{base}...{head}"], cwd=root, check=True).stdout.split()
     interdiff = run(["git", "diff", "-U0", commit, head, "--", *arquivos], cwd=root, check=True).stdout if arquivos else ""
     return {"arvore": anterior["arvore"], "anteriores": anterior["achados"], "interdiff": interdiff,
-            "mudadas": linhas_mudadas(interdiff)}
+            "mudadas": linhas_mudadas(interdiff), "blocos": blocos(interdiff)}
 
 
 def convergir(dado: dict, conv: dict) -> dict:
-    """Rebaixa a `menor` o achado importante que não é um anterior (mesmo arquivo, até `JANELA_ANTERIOR` linhas) nem cai
-    numa linha do interdiff: a rodada só verifica o que já achou e olha o que mudou, e por isso converge."""
+    """Rebaixa a `menor` o achado importante que não é um anterior nem cai numa linha do interdiff: a rodada só verifica
+    o que já achou e olha o que mudou, e por isso converge. O anterior se reconhece no mesmo arquivo, até
+    `JANELA_ANTERIOR` linhas da linha dele levada ao head pelos blocos do interdiff; sem os blocos, basta o arquivo."""
     anteriores = [a for a in conv["anteriores"] if a.get("gravidade") == "importante"]
+    todos_blocos = conv.get("blocos")
+
+    def continua(p: dict, a: dict) -> bool:
+        if p["arquivo"] != a["arquivo"]:
+            return False
+        if todos_blocos is None:
+            return True
+        return abs(linha_de_hoje(p["linha"], todos_blocos.get(a["arquivo"], [])) - a["linha"]) <= JANELA_ANTERIOR
 
     def no_escopo(a: dict) -> bool:
-        return a["linha"] in conv["mudadas"].get(a["arquivo"], ()) or any(
-            p["arquivo"] == a["arquivo"] and abs(p["linha"] - a["linha"]) <= JANELA_ANTERIOR for p in anteriores)
+        return a["linha"] in conv["mudadas"].get(a["arquivo"], ()) or any(continua(p, a) for p in anteriores)
 
     return {**dado, "achados": [a if a["gravidade"] != "importante" or no_escopo(a) else
                                 {**a, "gravidade": "menor", "cenario": FORA_DO_ESCOPO + a["cenario"]} for a in dado["achados"]]}

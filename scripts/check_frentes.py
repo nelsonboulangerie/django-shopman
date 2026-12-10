@@ -78,13 +78,22 @@ class Frente:
 
 
 def trilho_rapido_vigente(root: Path = ROOT, run=subprocess.run) -> bool:
-    """O trilho rápido vale enquanto a tag `go-live-v1` não existe no repositório (a CI a busca antes, como no
-    ADR-015). Git que falha conta como tag presente: na dúvida, o rito estrito."""
+    """O trilho rápido vale enquanto a tag `go-live-v1` não existe, nem no checkout nem no `origin` (um clone sem tags
+    não a vê só pelo local). Git que falha conta como tag presente: na dúvida, o rito estrito. Sem `origin`
+    (repositório de teste), vale o local."""
+    def git(*args: str):
+        return run(["git", *args], cwd=root, capture_output=True, text=True, timeout=60)
+
     try:
-        proc = run(["git", "tag", "--list", GO_LIVE_TAG], cwd=root, capture_output=True, text=True, timeout=60)
+        local = git("tag", "--list", GO_LIVE_TAG)
+        if local.returncode or GO_LIVE_TAG in local.stdout.split():
+            return False
+        if git("remote", "get-url", "origin").returncode:
+            return True
+        remoto = git("ls-remote", "--tags", "origin", f"refs/tags/{GO_LIVE_TAG}")
     except (OSError, subprocess.SubprocessError):
         return False
-    return proc.returncode == 0 and GO_LIVE_TAG not in proc.stdout.split()
+    return remoto.returncode == 0 and not remoto.stdout.strip()
 
 
 def _erros_trilho_rapido(dado: dict, aceite: tuple[str, ...], onde: str) -> list[str]:

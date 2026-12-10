@@ -249,3 +249,29 @@ def test_ficha_rapida_nao_vira_auditoria():
     rapidas, fichas = revisor.separar_rapidas({f"docs/frentes/{ID}.md": texto, "docs/frentes/DEV-2099-002.md": "x"}, True)
     assert rapidas == {ID} and list(fichas) == ["docs/frentes/DEV-2099-002.md"]
     assert revisor.separar_rapidas({f"docs/frentes/{ID}.md": texto}, False)[0] == frozenset()
+
+
+def test_tag_so_no_remoto_tambem_desliga(tmp_path: Path):
+    """Achado do revisor no #4847: um clone sem tags não via a tag do `origin`."""
+    remoto, semente, clone = tmp_path / "remoto.git", tmp_path / "semente", tmp_path / "clone"
+    subprocess.run(["git", "init", "--bare", "-q", str(remoto)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(semente)], check=True)
+    git(semente, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "base")
+    git(semente, "remote", "add", "origin", str(remoto))
+    git(semente, "push", "-q", "origin", "main")
+    subprocess.run(["git", "clone", "-q", "--no-tags", str(remoto), str(clone)], check=True)
+    assert check_frentes.trilho_rapido_vigente(clone) is True
+    git(semente, "tag", "go-live-v1")
+    git(semente, "push", "-q", "origin", "go-live-v1")
+    assert git(clone, "tag", "--list") == ""
+    assert check_frentes.trilho_rapido_vigente(clone) is False
+
+
+def test_achado_anterior_deslocado_pelo_interdiff_continua_importante():
+    """Achado do revisor no #4847: 30 linhas inseridas acima do defeito não o tiram do escopo."""
+    interdiff = "+++ b/pkg/a.py\n@@ -2,0 +3,30 @@\n" + "+x\n" * 30
+    conv = {"anteriores": [achado("pkg/a.py", 10)], "mudadas": revisor.linhas_mudadas(interdiff),
+            "blocos": revisor.blocos(interdiff)}
+    saida = revisor.convergir({"achados": [achado("pkg/a.py", 41), achado("pkg/a.py", 90)]}, conv)
+    assert [a["gravidade"] for a in saida["achados"]] == ["importante", "menor"]
+    assert revisor.linha_de_hoje(10, conv["blocos"]["pkg/a.py"]) == 40
