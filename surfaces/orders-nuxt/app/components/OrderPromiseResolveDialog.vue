@@ -230,6 +230,7 @@ function conclude() {
         data-resolve-content
       >
         <!-- 1. O fato: as mesmas frases do aviso, uma por item em falta. -->
+        <!-- O2: o próprio diálogo (escolher a saída e confirmar) -->
         <NuxtAlert
           color="error"
           variant="subtle"
@@ -368,6 +369,7 @@ function conclude() {
          em qualquer altura de tela. -->
     <template #footer>
       <div class="grid w-full gap-3" data-resolve-footer>
+        <!-- O2: o próprio rodapé (corrigir e confirmar de novo) -->
         <NuxtAlert
           v-if="failure"
           color="error"

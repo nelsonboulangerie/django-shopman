@@ -327,6 +327,7 @@ defineExpose({ focus: openSearch, open: openSearch });
             <p class="text-sm text-muted">{{ COPY.cameraAim }}</p>
             <NuxtButton block color="neutral" variant="outline" :label="COPY.cameraClose" @click="stopCamera()" />
           </template>
+          <!-- O2: sem gesto: a câmera é do dispositivo; digite o código -->
           <NuxtAlert v-if="cameraError" color="warning" variant="subtle" :title="cameraError" />
         </div>
       </template>

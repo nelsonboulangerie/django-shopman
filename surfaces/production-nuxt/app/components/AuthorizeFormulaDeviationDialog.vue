@@ -225,6 +225,7 @@ function submit() {
             placeholder="Selecione o lote disponível"
             @update:model-value="onBatch"
           />
+          <!-- O2: o próprio seletor de lote, acima -->
           <NuxtAlert
             v-else
             color="error"

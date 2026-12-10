@@ -286,6 +286,14 @@ const {
   drawerOpening,
 } = usePosSale({ pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl });
 
+// `/?tab=<ref>`: a pendência do fechamento abre a comanda aqui; a URL volta limpa.
+const pendingTabRef = String(useRoute().query.tab || "").trim();
+onMounted(() => {
+  if (!pendingTabRef) return;
+  void openTab(pendingTabRef);
+  void router.replace({ query: { ...useRoute().query, tab: undefined } });
+});
+
 // ── Editar a encomenda (WP-E6) ────────────────────────────────────────────
 const orderEdit = usePosOrderEdit();
 const {

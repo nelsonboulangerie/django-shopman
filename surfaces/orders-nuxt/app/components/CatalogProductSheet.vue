@@ -195,6 +195,7 @@ const TEXT_INPUT: Partial<Record<SheetColumn, { inputmode?: "decimal" | "numeric
   >
     <template #body>
       <div class="flex flex-col gap-3">
+        <!-- O2: o próprio formulário (corrigir e salvar de novo) -->
         <NuxtAlert
           v-if="error"
           color="error"
@@ -241,6 +242,7 @@ const TEXT_INPUT: Partial<Record<SheetColumn, { inputmode?: "decimal" | "numeric
                   class="text-xs text-muted-foreground"
                   >Arquivado</span
                 >
+                <!-- O2: o próprio campo da linha (corrigir e salvar de novo) -->
                 <NuxtAlert
                   v-if="rowFailures.get(row.sku)"
                   color="error"

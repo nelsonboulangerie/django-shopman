@@ -102,6 +102,7 @@ const rowsWithError = computed(() => {
   >
     <template #body>
       <div class="flex flex-col gap-4">
+        <!-- O2: o próprio seletor de arquivo (escolher outro e ler de novo) -->
         <NuxtAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
         <NuxtFormField label="Arquivo CSV" hint="Separador ponto e vírgula; vírgula decimal.">
           <div data-import-picker>
@@ -136,6 +137,7 @@ const rowsWithError = computed(() => {
               <p class="text-sm font-medium">Prévia</p>
               <p class="text-xs text-muted-foreground">{{ totalLine }} · {{ rowsRead }}</p>
             </div>
+            <!-- O2: o próprio seletor de arquivo (corrigir o arquivo e ler de novo) -->
             <NuxtAlert
               v-if="preview.errors.length"
               color="warning"

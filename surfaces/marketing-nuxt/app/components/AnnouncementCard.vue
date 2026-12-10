@@ -734,6 +734,7 @@ defineExpose({
         @click="camera.open()"
       />
     </figure>
+    <!-- O2: o próprio botão de foto, acima -->
     <NuxtAlert v-if="photoError" class="-mt-2" color="error" variant="subtle" :title="photoError" />
 
     <!-- O texto: editável no lugar, com o limite da plataforma mais curta escolhida. -->
@@ -770,6 +771,7 @@ defineExpose({
         @click="rewrite"
       />
     </div>
+    <!-- O2: o próprio botão de reescrever, acima -->
     <NuxtAlert
       v-if="assistError"
       color="error"
@@ -982,6 +984,7 @@ defineExpose({
           :actions="alertActions('warning', [othersBesideDirectMessage && { label: 'Tirar o WhatsApp', onClick: removeDirectMessage }])"
           data-quiet-outlasts-deadline
         />
+        <!-- O2: sem gesto: a janela de silêncio do WhatsApp é fixa; o Agendado já traz o próximo horário. -->
         <NuxtAlert
           v-else-if="scheduleRecommended"
           color="warning"

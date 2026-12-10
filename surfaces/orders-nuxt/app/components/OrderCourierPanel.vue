@@ -347,6 +347,7 @@ const vehicle = computed(() =>
 
       <div class="flex flex-col gap-3">
         <!-- a TaOn parou de informar a corrida: o que está na tela pode estar parado -->
+        <!-- O2: sem gesto: o status muda sozinho -->
         <NuxtAlert
           v-if="showStale"
           color="warning"
@@ -412,6 +413,7 @@ const vehicle = computed(() =>
         />
 
         <!-- falha terminal do despacho (Machine recusou / dados) -->
+        <!-- O2: o próprio botão de abrir a corrida, acima -->
         <NuxtAlert
           v-else-if="courier.error"
           color="error"

@@ -16,6 +16,7 @@ defineProps<{
   >
     <!-- Mesmo desenho das outras linhas do resumo (ícone + texto muted, text-sm do
          grid pai); o Alert ganha respiro para não colar nas linhas (dono, 08/10/2026). -->
+    <!-- O2: sem gesto: é aviso de cancelamento; a saída está no pedido -->
     <NuxtAlert
       v-if="cancellationNotice"
       class="my-2"

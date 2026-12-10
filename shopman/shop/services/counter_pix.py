@@ -51,6 +51,9 @@ MARKER_KEY = "counter_pix"
 TAKEOVER_HISTORY_KEY = "counter_takeover_history"
 
 NOT_CREATED_MESSAGE = "Não deu para gerar o Pix agora. Receba em dinheiro ou cartão, ou tente de novo."
+#: No iFood o saldo pendente da retirada é recebido no balcão em dinheiro ou cartão;
+#: o Pix é do portal do iFood, e uma cobrança local não teria como fechar o payload (#2345).
+IFOOD_PIX_REFUSAL = "No iFood, o Pix fica no portal do iFood. Receba em dinheiro ou cartão."
 
 
 class CounterPixRefused(ValueError):
@@ -130,6 +133,8 @@ def start(order, *, actor: str, terminal_ref: str, attempt_id: str = "") -> dict
         raise CounterPixRefused(blocked)
     if not due:
         raise CounterPixRefused("Esta encomenda já está paga: só entregue.")
+    if order.channel_ref == "ifood":
+        raise CounterPixRefused(IFOOD_PIX_REFUSAL)
     # O teto do Pix de homologação da Efí: a mesma régua da venda.
     from shopman.shop.services import pix_policy
 

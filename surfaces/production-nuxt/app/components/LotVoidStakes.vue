@@ -61,6 +61,7 @@ const otherActive = computed(
 
 <template>
   <div class="flex flex-col gap-3" data-lot-stakes>
+    <!-- O2: o próprio motivo e o botão de anular, abaixo -->
     <NuxtAlert
       v-if="stakes"
       color="warning"

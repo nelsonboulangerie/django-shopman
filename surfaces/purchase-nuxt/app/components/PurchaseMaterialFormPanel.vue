@@ -382,6 +382,7 @@ watch(
     @save="submit"
   >
     <div class="-m-4 flex min-h-full flex-col gap-4 bg-background p-4" data-material-form data-crud-form-surface>
+      <!-- O2: o próprio formulário, abaixo (corrigir e salvar de novo) -->
       <NuxtAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
       <NuxtAlert v-if="isDuplicate" color="info" variant="subtle" icon="i-lucide-copy" title="O que a cópia traz" :description="duplicateNote" />
 

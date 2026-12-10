@@ -658,6 +658,7 @@ onMounted(() => {
                     </span>
                   </template>
                 </NuxtProgress>
+                <!-- O2: sem gesto: é a peça de demonstração do kit -->
                 <NuxtAlert
                   color="error"
                   variant="soft"
@@ -766,6 +767,7 @@ onMounted(() => {
               description="Ajuste os filtros ou crie o primeiro item."
               icon="i-lucide-inbox"
             />
+            <!-- O2: sem gesto: é a peça de demonstração do kit -->
             <NuxtAlert
               v-else-if="activeState === 'error'"
               v-show="stateAlertOpen"
@@ -777,6 +779,7 @@ onMounted(() => {
               color="error"
               @update:open="stateAlertOpen = $event"
             />
+            <!-- O2: sem gesto: é a peça de demonstração do kit -->
             <NuxtAlert
               v-else-if="activeState === 'offline'"
               v-show="stateAlertOpen"
@@ -799,6 +802,7 @@ onMounted(() => {
               color="info"
               @update:open="stateAlertOpen = $event"
             />
+            <!-- O2: sem gesto: é a peça de demonstração do kit -->
             <NuxtAlert
               v-else-if="activeState === 'slow-network'"
               v-show="stateAlertOpen"

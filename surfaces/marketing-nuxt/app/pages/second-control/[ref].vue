@@ -209,6 +209,7 @@ useHead({ title: "Confirmação" });
               @click="usingCode = !usingCode"
             />
           </template>
+          <!-- O2: o próprio formulário de código, acima -->
           <NuxtAlert v-if="failure" color="error" variant="subtle" :title="failure" />
         </template>
       </div>

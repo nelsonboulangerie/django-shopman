@@ -116,6 +116,7 @@ const phoneHeaderActions = computed(() => [
           A configuração e a auditoria permanecem no Admin.
         </p>
 
+        <!-- O2: o botão Atualizar, no topo -->
         <NuxtAlert
           v-if="error"
           color="error"
@@ -124,6 +125,7 @@ const phoneHeaderActions = computed(() => [
           title="Não foi possível carregar as rotinas"
           :description="httpErrorMessage(error, 'Tente novamente.')"
         />
+        <!-- O2: o próprio formulário da tarefa, abaixo -->
         <NuxtAlert
           v-if="message && notices.isOpen(`message:${message}`)"
           v-bind="notices.closeProps"

@@ -208,6 +208,7 @@ function submit() {
     @update:open="emit('update:open', $event)"
     @save="submit"
   >
+    <!-- O2: o próprio formulário (corrigir e salvar de novo) -->
     <NuxtAlert
       v-if="error"
       color="error"

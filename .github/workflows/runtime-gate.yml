@@ -163,7 +163,7 @@ jobs:
           python scripts/check_canonical_docs.py
           .venv/bin/python scripts/check_frentes.py
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -p xdist -n auto -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_frentes*.py scripts/tests/test_brief*.py scripts/tests/test_revisor*.py -q
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -p xdist -n auto -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_canonical_docs.py scripts/tests/test_check_commitments*.py scripts/tests/test_codeql_analyze_verdict.py scripts/tests/test_constituicao_na_ficha.py scripts/tests/test_constituicao_no_revisor.py scripts/tests/test_customer_cancellation_policy.py scripts/tests/test_dormentes.py scripts/tests/test_exclusive_collections_policy.py scripts/tests/test_fantasma_achados.py scripts/tests/test_group_free_shipping_policy.py scripts/tests/test_incident_bridge.py scripts/tests/test_limpeza.py scripts/tests/test_npm_audit_watch.py scripts/tests/test_rating_contact_policy.py scripts/tests/test_scripts_tests_na_fila.py scripts/tests/test_travas_do_dependabot.py scripts/tests/test_vigia_maquina.py scripts/tests/test_docstring_reap_stuck.py -q
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -p xdist -n auto -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_canonical_docs.py scripts/tests/test_check_commitments*.py scripts/tests/test_codeql_analyze_verdict.py scripts/tests/test_constituicao_na_ficha.py scripts/tests/test_constituicao_no_revisor.py scripts/tests/test_customer_cancellation_policy.py scripts/tests/test_dormentes.py scripts/tests/test_exclusive_collections_policy.py scripts/tests/test_fantasma_achados.py scripts/tests/test_group_free_shipping_policy.py scripts/tests/test_incident_bridge.py scripts/tests/test_limpeza.py scripts/tests/test_npm_audit_watch.py scripts/tests/test_rating_contact_policy.py scripts/tests/test_scripts_tests_na_fila.py scripts/tests/test_travas_do_dependabot.py scripts/tests/test_vigia_maquina.py scripts/tests/test_docstring_reap_stuck.py scripts/tests/test_documentacao_divergente.py -q
 
       # Gate de nascimento dos compromissos: PR que adia trabalho numa seção
       # "Fora deste PR / Seguimento / Pendências" precisa citar um DEV-AAAA-NNN
@@ -188,7 +188,7 @@ jobs:
             --author "${{ github.event.pull_request.user.login }}"
 
       - name: "T6: M2 do placar e guarda dos workflows"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_id_dev_quatro_digitos.py -q
 
       # DEV-2026-189: a esteira do Chefe espera sempre com prazo e sai com um código por desfecho;
       # o aceite prova cada código com um dublê do gh/git/make e um relógio falso, sem rede.

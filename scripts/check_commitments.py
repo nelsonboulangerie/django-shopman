@@ -86,13 +86,13 @@ TYPES = {"solicitacao", "compromisso", "decisao", "achado"}
 STATES = {"ABERTO", "EM_EXECUCAO", "BLOQUEADO", "FEITO", "DESCARTADO", "SUPERSEDIDO"}
 TERMINAL = {"FEITO", "DESCARTADO", "SUPERSEDIDO"}
 EMPTY_OWNERS = {"", "-", "—", "ninguem", "ninguém", "a definir", "tbd", "n/a"}
-ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
-REF_RE = re.compile(r"\bDEV-\d{4}-\d{3}\b")
+ID_RE = re.compile(r"^DEV-\d{4}-\d{3,}$")
+REF_RE = re.compile(r"\bDEV-\d{4}-\d{3,}\b")
 ISSUE_NUM_RE = re.compile(r"#(\d{3,})")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 COMMITMENT_LINE_RE = re.compile(
-    r"^\s*Compromisso:\s*(?P<value>(?:DEV-\d{4}-\d{3}|#\d{3,})"
-    r"(?:\s*,\s*(?:DEV-\d{4}-\d{3}|#\d{3,}))*|nenhum)\s*$",
+    r"^\s*Compromisso:\s*(?P<value>(?:DEV-\d{4}-\d{3,}|#\d{3,})"
+    r"(?:\s*,\s*(?:DEV-\d{4}-\d{3,}|#\d{3,}))*|nenhum)\s*$",
     re.MULTILINE | re.IGNORECASE,
 )
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$", re.MULTILINE)
@@ -1100,8 +1100,8 @@ class InflightError(RuntimeError):
     """Não deu para saber o que está em voo; o ID novo poderia colidir."""
 
 
-_FILE_ID_RE = re.compile(r"(DEV-\d{4}-\d{3})\.json")
-_ROW_ID_RE = re.compile(r"^\|\s*(DEV-\d{4}-\d{3})\s*\|")
+_FILE_ID_RE = re.compile(r"(DEV-\d{4}-\d{3,})\.json")
+_ROW_ID_RE = re.compile(r"^\|\s*(DEV-\d{4}-\d{3,})\s*\|")
 
 
 def _git(root: Path, *args: str, run=subprocess.run):

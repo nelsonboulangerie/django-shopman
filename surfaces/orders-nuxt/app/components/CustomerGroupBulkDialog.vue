@@ -111,6 +111,7 @@ function confirm() {
             data-customer-group-bulk-group
           />
         </NuxtFormField>
+        <!-- O2: o próprio diálogo (corrigir e aplicar de novo) -->
         <NuxtAlert
           v-if="error"
           color="error"

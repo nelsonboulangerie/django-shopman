@@ -216,6 +216,7 @@ function submit() {
     class="mx-auto w-full max-w-5xl space-y-6"
     @submit="submit"
   >
+    <!-- O2: o próprio formulário, abaixo (corrigir e salvar) -->
     <NuxtAlert
       v-if="globalError || visibleErrors.length"
       color="error"

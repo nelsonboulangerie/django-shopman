@@ -254,6 +254,7 @@ function onCheck(checked: boolean) {
         </div>
         <h2 class="text-base font-semibold" data-slot="sheet-title">{{ label }}</h2>
         <p class="text-sm text-muted-foreground" data-slot="sheet-description">{{ invoiceSummary }}</p>
+        <!-- O2: sem gesto: o próximo passo está no texto; o gesto é na própria folha -->
         <NuxtAlert
           v-if="preview.nextStep"
           variant="subtle"
@@ -482,6 +483,7 @@ function onCheck(checked: boolean) {
           />
         </div>
 
+        <!-- O2: o próprio aviso fiscal, abaixo -->
         <NuxtAlert
           v-if="preview.fiscalDivergences.length"
           variant="subtle"

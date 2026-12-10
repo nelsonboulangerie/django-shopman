@@ -101,6 +101,7 @@ const eventPeriodInverted = computed(
             />
           </NuxtFormField>
         </div>
+        <!-- O2: o próprio campo de data, abaixo (corrigir o fim) -->
         <NuxtAlert
           v-if="eventPeriodInverted"
           color="error"

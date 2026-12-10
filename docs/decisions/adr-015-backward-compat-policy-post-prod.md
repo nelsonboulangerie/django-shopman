@@ -53,8 +53,11 @@ janela de transição explícita (referência: 1 sprint), com:
 > projeto não versiona releases semânticas (o `version` do `pyproject.toml` é
 > estático em `0.1.0`; deploy é contínuo), então `remove in v{version}` era um
 > prazo que nunca chegava. O formato único aceito pelo gate é
-> `# DEPRECATED(remove by YYYY-MM-DD)` — data vencida ou marcador fora desse
-> formato reprovam a CI pós-go-live.
+> `# DEPRECATED(remove by YYYY-MM-DD)`: pós-go-live, data vencida ou marcador
+> fora desse formato reprova o PR que toca o arquivo; nos demais arquivos fica
+> como aviso alto. O calendário sozinho não deixa a CI vermelha: um hotfix em
+> arquivo sem relação continua entrando, e a remoção do código marcado é dívida
+> do PR que editar o arquivo.
 
 Isso habilita o padrão **expand-contract** para renames sem downtime (adicionar
 o novo → backfill → migrar leituras/escritas → remover o antigo no deploy
@@ -95,8 +98,10 @@ checkout do runner é raso e sem tags.
    {expand, backfill, migrate, contract} e o link apontando o plano/PR que
    agenda a fase contract ([production-upgrades.md](../guides/production-upgrades.md)).
 3. **DEPRECATED com prazo** — o mesmo `check_adr015.py` varre os marcadores
-   `# DEPRECATED(remove by YYYY-MM-DD)` no código rastreado e reprova prazo
-   vencido ou marcador fora do formato.
+   `# DEPRECATED(remove by YYYY-MM-DD)` no código rastreado. Prazo vencido ou
+   marcador fora do formato reprova o PR cujo diff toca o arquivo; nos demais,
+   sai como aviso e só reprova o próximo PR que editar o arquivo. Se a base do
+   diff não for resolvida, o gate reprova todos.
 
 Testes dos três caminhos: `shopman/shop/tests/test_adr015_gate.py`. Para
 simular a política localmente sem tag: `SHOPMAN_ADR015_FORCE=1` (ou `0`).
@@ -109,7 +114,8 @@ simular a política localmente sem tag: `SHOPMAN_ADR015_FORCE=1` (ou `0`).
   go-live; por isso o `CLAUDE.md` aponta para esta ADR.
 - A janela de transição precisa de disciplina de remoção: alias sem prazo vira
   dívida permanente. O marcador `# DEPRECATED(remove by YYYY-MM-DD)` é
-  obrigatório, não decorativo — e o gate da CI reprova prazo vencido.
+  obrigatório, não decorativo: o gate da CI reprova prazo vencido no PR que
+  toca o arquivo marcado.
 
 ## Referências
 

@@ -229,6 +229,7 @@ function send() {
 
     <template #footer>
       <div class="grid w-full gap-3" data-notice-footer>
+        <!-- O2: o próprio rodapé (corrigir e enviar de novo) -->
         <NuxtAlert
           v-if="failure"
           color="error"

@@ -353,6 +353,7 @@ const phoneHeaderActions = computed(() => [
     </OperatorPageHeader>
 
     <section class="min-h-0 flex-1 space-y-4 overflow-auto p-4 sm:p-6">
+      <!-- O2: o botão Atualizar, no topo -->
       <NuxtAlert
         v-if="errorMsg"
         color="error"

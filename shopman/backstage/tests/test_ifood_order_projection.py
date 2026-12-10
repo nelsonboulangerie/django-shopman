@@ -95,6 +95,30 @@ def test_split_collection_lists_each_form_once():
     assert ifood.payment_summary(order) == ("Débito VISA: R$ 10,00", "Dinheiro: R$ 20,00")
 
 
+def test_handed_over_balance_is_not_asked_again():
+    order = _order(status="completed", payments={
+        "prepaid_q": 1000, "pending_q": 2000,
+        "methods": [{"method": "CASH", "value_q": 2000, "prepaid": False}],
+    })
+    order.data["payment"].update({
+        "cod_settled_at": "2026-12-10T12:00:00Z",
+        "tenders": [{"method": "cash", "amount_q": 2000, "collection": "terminal", "status": "received"}],
+    })
+    # O payload do iFood continua pendente; o fato local é a gaveta.
+    assert ifood.payment_headline(order) == "Recebido no balcão: R$ 20,00"
+    assert ifood.payment_summary(order) == ()
+
+
+def test_handed_over_delivery_balance_says_delivery():
+    order = _order(status="completed", payments={"pending_q": 3000, "methods": []})
+    order.data["fulfillment_type"] = "delivery"
+    order.data["payment"].update({
+        "cod_settled_at": "2026-12-10T12:00:00Z",
+        "tenders": [{"method": "cash", "amount_q": 3000, "collection": "terminal", "status": "received"}],
+    })
+    assert ifood.payment_headline(order) == "Recebido na entrega: R$ 30,00"
+
+
 def test_invalid_cash_change_does_not_invent_negative_change():
     headline = ifood.payment_headline(_order(payments={
         "pending_q": 3000,

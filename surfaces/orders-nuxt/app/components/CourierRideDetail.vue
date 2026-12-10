@@ -180,6 +180,7 @@ const chargeKey = (charge: { code: string; description: string }) => `${charge.c
         />
       </div>
       <div v-if="stale && staleDismissed !== ride.sync_since" class="mx-5 mt-4">
+        <!-- O2: sem gesto: o status muda sozinho -->
         <NuxtAlert
           color="warning"
           variant="subtle"
@@ -194,6 +195,7 @@ const chargeKey = (charge: { code: string; description: string }) => `${charge.c
       </div>
       <template v-for="charge in charges" :key="chargeKey(charge)">
         <div v-if="!chargeDismissed.includes(chargeKey(charge))" class="mx-5 mt-4">
+          <!-- O2: o próprio botão da corrida, acima -->
           <NuxtAlert
             color="warning"
             variant="subtle"

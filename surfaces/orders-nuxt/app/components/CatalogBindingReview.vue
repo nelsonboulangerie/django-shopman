@@ -202,6 +202,7 @@ function acceptCurrent(item: CatalogReviewItem) {
                 @update:model-value="choose(item, $event)"
               />
             </NuxtFormField>
+            <!-- O2: o próprio campo de vínculo (escolher outro e conferir) -->
             <NuxtAlert
               v-if="!item.can_bind"
               color="error"

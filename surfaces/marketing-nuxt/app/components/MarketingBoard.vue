@@ -227,6 +227,7 @@ useHead(() => ({
           ])"
           role="status"
         />
+        <!-- O2: o próprio botão de confirmar, abaixo -->
         <NuxtAlert
           v-if="pendingReauthentication && decisionError"
           color="error"

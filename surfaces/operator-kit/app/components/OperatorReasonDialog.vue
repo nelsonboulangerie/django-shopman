@@ -230,6 +230,7 @@ function submit() {
          botões ficam à vista em qualquer altura de tela. -->
     <template #footer>
       <div class="grid w-full gap-3" data-reason-footer>
+        <!-- O2: o próprio diálogo (escolher o motivo e confirmar) -->
         <NuxtAlert
           v-if="error"
           color="error"

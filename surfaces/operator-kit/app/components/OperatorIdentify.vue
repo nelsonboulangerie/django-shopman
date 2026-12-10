@@ -240,6 +240,7 @@ defineExpose({ reset });
       >
         Toque no seu nome{{ badgeEnabled !== false ? ", ou passe o crachá" : "" }}.
       </p>
+      <!-- O2: o próprio formulário (tentar a identificação de novo) -->
       <NuxtAlert
         v-if="error && !showPad"
         color="error"
@@ -263,6 +264,7 @@ defineExpose({ reset });
       >
         Passe o crachá no leitor.
       </p>
+      <!-- O2: o próprio formulário (tentar a identificação de novo) -->
       <NuxtAlert v-if="error" color="error" variant="subtle" :title="error" />
     </template>
 

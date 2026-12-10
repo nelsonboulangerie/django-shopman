@@ -259,6 +259,7 @@ const scheduledLine = computed(() =>
                   :aria-label="`Motivo de ${title(item)}`"
                 >
                   <li v-for="failure in item.failures" :key="failure.platform_ref">
+                    <!-- O2: a própria linha da decisão, abaixo -->
                     <NuxtAlert
                       color="error"
                       variant="subtle"

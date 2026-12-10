@@ -232,6 +232,7 @@ useHead({ title: "Enviados" });
             :description="loadFailure.detail"
             @retry="refresh()"
           />
+          <!-- O2: o botão Atualizar, no topo -->
           <NuxtAlert
             v-else
             color="error"

@@ -21,6 +21,7 @@ const off = computed(() => props.busy || !props.action.enabled);
 <template>
   <div class="flex w-full flex-col gap-2" data-courier-cancel-confirm>
     <template v-if="copy.reasons.length">
+      <!-- O2: o próprio motivo e o botão de cancelar, abaixo -->
       <NuxtAlert
         color="error"
         variant="subtle"

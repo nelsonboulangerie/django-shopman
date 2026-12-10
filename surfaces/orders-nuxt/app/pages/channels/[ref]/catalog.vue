@@ -321,6 +321,7 @@ const phoneHeaderActions = computed(() => [
                   <p v-if="fileName" class="break-all text-sm">
                     {{ fileName }}
                   </p>
+                  <!-- O2: o próprio seletor de arquivo (corrigir e ler de novo) -->
                   <NuxtAlert
                     v-if="fileError"
                     color="error"
