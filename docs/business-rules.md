@@ -175,7 +175,7 @@ channel:
 
 ### 3.2 Presets (Templates de Canal)
 
-O sistema oferece 3 presets que configuram todos os 7 aspectos de uma vez:
+O sistema oferece 3 presets que configuram os aspectos do canal de uma vez:
 
 #### `pos()` — Balcão / PDV
 
@@ -188,12 +188,6 @@ estoque: hold de 5 minutos (operação rápida)
 notificações: console (sem envio externo)
 validadores: [horário comercial]
 modificadores: [desconto funcionário]
-pipeline:
-  commit:     [customer.ensure]
-  confirmed:  [stock.commit, notificar:order_confirmed]
-  processing: [notificar:order_processing]
-  completed:  [loyalty.earn]
-  cancelled:  [notificar:order_cancelled]
 ```
 
 #### `remote()` — E-commerce / WhatsApp / Delivery
@@ -213,16 +207,6 @@ validadores: [horário comercial, pedido mínimo]
 modificadores: [promoções, happy hour]
 checks: [estoque]
 lifecycle: auto_sync_fulfillment = true
-pipeline:
-  commit:             [customer.ensure, stock.hold, checkout.infer_defaults]
-  confirmed:          [pix.generate, notificar:order_confirmed]
-  payment_confirmed:  [stock.commit, notificar:payment_confirmed]
-  processing:         [notificar:order_processing]
-  ready:              [fulfillment.create, notificar:order_ready]
-  dispatched:         [notificar:order_dispatched]
-  delivered:          [notificar:order_delivered]
-  completed:          [loyalty.earn]
-  cancelled:          [kds.cancel_tickets, stock.release, payment.cancel se não capturado, payment.refund se houver saldo capturado, fiscal.cancel, notificar:order_cancelled]
 ```
 
 #### `marketplace()` — iFood / Rappi
@@ -236,14 +220,11 @@ estoque: sem TTL (marketplace garante pagamento)
 notificações: nenhuma (marketplace notifica)
 validadores: [] (marketplace valida)
 modificadores: [] (marketplace precifica)
-pipeline:
-  commit:     [customer.ensure]
-  confirmed:  [stock.commit]
 ```
 
 ---
 
-## 4. CONFIGURAÇÃO DE CANAL (ChannelConfig — 7 Aspectos)
+## 4. CONFIGURAÇÃO DE CANAL (ChannelConfig)
 
 ### 4.1 Confirmação
 
@@ -311,35 +292,28 @@ para o lote certo para a sacola dizer "Previsto para <dia>" sem mentir. A
 pronta-entrega continua sendo servida primeiro; a fila só é acionada quando
 ela acaba.
 
-### 4.4 Pipeline (Diretivas por Evento)
+### 4.4 Eventos e efeitos (lifecycle)
 
-```yaml
-pipeline:
-  on_commit:            [topic]    # Ao criar pedido
-  on_confirmed:         [topic]    # Ao confirmar
-  on_processing:        [topic]    # Ao iniciar preparo
-  on_ready:             [topic]    # Ao ficar pronto
-  on_dispatched:        [topic]    # Ao despachar
-  on_delivered:         [topic]    # Ao entregar
-  on_completed:         [topic]    # Ao completar
-  on_cancelled:         [topic]    # Ao cancelar
-  on_returned:          [topic]    # Ao devolver
-  on_payment_confirmed: [topic]    # Ao confirmar pagamento (webhook)
-```
+O `ChannelConfig` não tem uma lista de tópicos de pipeline. Quem decide o que cada evento faz é o
+lifecycle, em código (`shopman/shop/lifecycle.py`), lendo os aspectos do canal (`payment.timing`,
+`fulfillment.timing`, `confirmation.mode`, `stock.check_on_commit`). As Directives com retry e
+idempotência nascem nos handlers, não numa chave de configuração.
 
-**Tópicos disponíveis:**
-- `stock.hold`, `stock.commit`, `stock.release`
-- `pix.generate`, `pix.timeout`, `card.create`
-- `payment.capture`, `payment.refund`
-- `notification.send:TEMPLATE` (com sufixo de template)
-- `fulfillment.create`, `fulfillment.update`
-- `customer.ensure`
-- `loyalty.earn`
-- `checkout.infer_defaults`
-- `confirmation.timeout`
-- `fiscal.emit_nfce`, `fiscal.cancel_nfce`
-- `accounting.create_payable`
-- `return.process`
+| Fase | Evento | Efeitos |
+|------|--------|---------|
+| `on_commit` | pedido criado | `customer.ensure()`, `stock.hold()`, resgate de fidelidade e confirmação |
+| `on_accepted` | status `accepted` | `payment.initiate()` quando `payment.timing == "post_commit"`, baixa no balcão, aviso |
+| `on_paid` | pagamento confirmado | `fiscal.emit_on_payment()` no balcão; `stock.fulfill()` quando o pedido libera; aviso `payment_confirmed` |
+| `on_preparing` | status `preparing` | KDS, aviso |
+| `on_ready` | status `ready` | fulfillment quando `fulfillment.timing == "post_commit"`, aviso |
+| `on_dispatched` | status `dispatched` | emissão fiscal de entrega, aviso |
+| `on_delivered` | status `delivered` | aviso |
+| `on_completed` | status `completed` | fidelidade, emissão fiscal da retirada |
+| `on_cancelled` | status `cancelled` | cancelamento de tickets, liberação de estoque, estorno, cancelamento fiscal, aviso |
+| `on_returned` | status `returned` | reversão de estoque, estorno, cancelamento fiscal, aviso |
+
+A tabela completa, com o detalhe de cada fase e o guard de disponibilidade, está em
+[docs/guides/lifecycle.md](guides/lifecycle.md).
 
 ### 4.5 Notificações
 

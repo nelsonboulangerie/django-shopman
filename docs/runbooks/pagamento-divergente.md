@@ -10,6 +10,10 @@ capturado insuficiente.
 
 Risco financeiro direto, atendimento confuso e fechamento diario incorreto.
 
+## Onde cada comando age
+
+Os alvos `make diagnose-*` e `make deploy-*` são **locais**: falam com o docker e o `.env` desta máquina, não com o app vivo na DigitalOcean. `make deploy-up` no meio do incidente não reinicia o componente vivo. Para ver o comando do vivo sem executar nada, acrescente `target=1` (por exemplo `make diagnose-worker target=1`).
+
 ## Diagnostico
 
 ```bash

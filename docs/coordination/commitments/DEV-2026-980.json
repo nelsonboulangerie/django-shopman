@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-980",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Documentação que diverge do código: alinhar ADR-015, runbooks, data-schemas e business-rules com o código atual (#2372, #2373, #2375, #2376)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4886, trilho rápido DEV-2026-980 (aceite dos quatro documentos, vermelho-verde na CI)"
+}
