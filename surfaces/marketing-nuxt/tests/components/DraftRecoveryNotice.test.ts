@@ -143,10 +143,7 @@ describe("DraftRecoveryNotice — lugar do aviso", () => {
       ["AnnouncementCard.vue", "data-review-actions"],
     ];
     for (const [file, marker] of components) {
-      const source = readFileSync(
-        new URL(`../../app/components/${file}`, import.meta.url),
-        "utf8",
-      );
+      const source = readFileSync(`app/components/${file}`, "utf8");
       expect(source.indexOf("<DraftRecoveryNotice")).toBeGreaterThan(
         source.indexOf(marker),
       );

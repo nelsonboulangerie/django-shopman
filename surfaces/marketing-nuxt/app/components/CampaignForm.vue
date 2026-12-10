@@ -1500,6 +1500,17 @@ function submit() {
     </NuxtCard>
 
     <div class="flex flex-wrap items-center gap-2 border-t border-default pt-4">
+      <DraftRecoveryNotice
+        class="min-w-0 flex-1"
+        :state="draft.state.value"
+        :saved-at="draft.savedAt.value"
+        :conflicts="draft.conflicts.value"
+        :labels="DRAFT_LABELS"
+        :describe="describeDraftValue"
+        @keep-local="draft.keepLocal()"
+        @keep-server="draft.keepServer()"
+        @discard="discardCampaignDraft()"
+      />
       <NuxtButton
         label="Cancelar"
         color="neutral"
@@ -1521,17 +1532,6 @@ function submit() {
         label="Continuar"
         :disabled="!stepReady[currentStep]"
         @click="nextStep"
-      />
-      <DraftRecoveryNotice
-        class="min-w-0 flex-1"
-        :state="draft.state.value"
-        :saved-at="draft.savedAt.value"
-        :conflicts="draft.conflicts.value"
-        :labels="DRAFT_LABELS"
-        :describe="describeDraftValue"
-        @keep-local="draft.keepLocal()"
-        @keep-server="draft.keepServer()"
-        @discard="discardCampaignDraft()"
       />
       <NuxtButton
         v-else
