@@ -54,7 +54,7 @@ def _comando(*args, stdout=None):
     try:
         return call_command("fantasma_alpha", *args, stdout=stdout)
     except CommandError as exc:
-        assert False, f"o comando não aceita {args}: {exc}"
+        raise AssertionError(f"o comando não aceita {args}: {exc}") from exc
 
 
 def _hosts_permitidos() -> set[str]:
