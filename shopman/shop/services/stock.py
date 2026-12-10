@@ -618,9 +618,9 @@ def hold(order, *, require_all: bool = False) -> None:
         if require_all:
             require_current_sellability(
                 adapter, item, sku, qty, channel_ref=channel_ref,
-                listing_item=sellability["listing"].get(sku, _UNSET),
-                known=sellability["known"].get(sku, _UNSET),
-                availability_info=sellability["availability"].get(sku, _UNSET),
+                listing_item=sellability["listing"].get(sku),
+                known=sellability["known"].get(sku),
+                availability_info=sellability["availability"].get(sku),
             )
 
         for comp in components:
@@ -629,9 +629,9 @@ def hold(order, *, require_all: bool = False) -> None:
             if require_all and comp_sku != sku:
                 require_current_sellability(
                     adapter, item, comp_sku, comp_qty, channel_ref=channel_ref,
-                    listing_item=sellability["listing"].get(comp_sku, _UNSET),
-                    known=sellability["known"].get(comp_sku, _UNSET),
-                    availability_info=sellability["availability"].get(comp_sku, _UNSET),
+                    listing_item=sellability["listing"].get(comp_sku),
+                    known=sellability["known"].get(comp_sku),
+                    availability_info=sellability["availability"].get(comp_sku),
                 )
 
             # SKUs not tracked by Stockman need no hold — skip silently.
@@ -639,7 +639,7 @@ def hold(order, *, require_all: bool = False) -> None:
             # pedido sem reserva quando stock.allow_untracked=False.
             if _is_untracked(
                 comp_sku, prior_decisions, adapter,
-                availability_info=sellability["availability"].get(comp_sku, _UNSET),
+                availability_info=sellability["availability"].get(comp_sku),
             ):
                 if not allow_untracked and not _sku_known_to_catalog(comp_sku):
                     if require_all:
@@ -1388,9 +1388,6 @@ def _sku_known_to_catalog(sku: str) -> bool:
 
 
 
-_UNSET = object()
-
-
 def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need_sellability: bool):
     """As leituras do portão de venda que o laço de ``hold`` fazia por linha.
 
@@ -1426,6 +1423,8 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
             if isinstance(found, (set, frozenset, list, tuple)):
                 bundles = {str(sku) for sku in found}
         except Exception:
+            # silêncio-deliberado: a detecção em lote é otimização; sem ela o
+            # ``_expand_if_bundle`` por item responde o mesmo.
             logger.debug("stock.hold: bundle lookup degraded; per-SKU path", exc_info=True)
             bundles = None
 
@@ -1455,8 +1454,8 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
         try:
             listing = _listing_items_for_skus(all_skus, channel_ref)
         except Exception:
-            # A leitura em lote é otimização, não pré-requisito: a mesma
-            # pergunta por SKU responde o mesmo e mantém o portão de pé.
+            # silêncio-deliberado: a leitura em lote é otimização, não
+            # pré-requisito; a mesma pergunta por SKU mantém o portão de pé.
             logger.debug("stock.hold: leitura da vitrine em lote falhou; por SKU", exc_info=True)
             from shopman.shop.services.availability import _sku_in_channel_listing
 
@@ -1479,6 +1478,8 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
             try:
                 availability.update(bulk_read(simple))
             except Exception:
+                # silêncio-deliberado: a leitura em lote é otimização; o laço
+                # completa por SKU logo abaixo.
                 logger.debug("stock.hold: disponibilidade em lote falhou; por SKU", exc_info=True)
         for sku in all_skus:
             if sku not in availability:
@@ -1496,17 +1497,17 @@ def require_current_sellability(
     qty,
     *,
     channel_ref: str | None,
-    listing_item: object = _UNSET,
-    known: object = _UNSET,
-    availability_info: object = _UNSET,
+    listing_item: object = None,
+    known: object = None,
+    availability_info: object = None,
 ) -> None:
     # Unknown SKUs retain the channel's explicit allow_untracked policy below.
     # Sem catálogo não há pausa global a perguntar: o curto-circuito evita a
     # leitura de estoque que antes só existia para responder isso.
-    if known is _UNSET:
+    if known is None:
         known = _sku_known_to_catalog(sku)
     if known:
-        if availability_info is _UNSET:
+        if availability_info is None:
             availability_info = adapter.get_availability(sku)
         if availability_info.get("is_paused") is True:
             raise _insufficient_supply_error(item, sku, qty, "SKU_PAUSED")
@@ -1514,7 +1515,7 @@ def require_current_sellability(
     # POR CANAL mora no ListingItem do canal — a mesma régua de
     # ``availability.decide``. Só a pausa explícita recusa: canal sem listing
     # (PDV) e SKU fora do listing (componente de combo) seguem como estavam.
-    if listing_item is _UNSET:
+    if listing_item is None:
         from shopman.shop.services.availability import _sku_in_channel_listing
 
         listing_item = _sku_in_channel_listing(sku, channel_ref)
@@ -1900,7 +1901,7 @@ def _channel_allows_untracked(order) -> bool:
     return bool(ChannelConfig.for_channel(order.channel_ref).stock.allow_untracked)
 
 
-def _is_untracked(sku: str, prior_decisions: dict[str, dict], adapter, *, availability_info: object = _UNSET) -> bool:
+def _is_untracked(sku: str, prior_decisions: dict[str, dict], adapter, *, availability_info: object = None) -> bool:
     """Return True if the SKU is not tracked by Stockman (no Quants exist).
 
     Checks the cached availability decision first; falls back to a direct
@@ -1908,5 +1909,5 @@ def _is_untracked(sku: str, prior_decisions: dict[str, dict], adapter, *, availa
     """
     if sku in prior_decisions:
         return prior_decisions[sku].get("is_tracked") is False
-    info = availability_info if availability_info is not _UNSET else adapter.get_availability(sku)
+    info = availability_info if availability_info is not None else adapter.get_availability(sku)
     return not info.get("is_paused", False) and info.get("is_tracked") is False

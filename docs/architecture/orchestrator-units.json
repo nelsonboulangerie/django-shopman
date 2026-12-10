@@ -17301,7 +17301,8 @@
             "_ORDER_HOLD_PRIORITY",
             "_insufficient_supply_error",
             "_sku_known_to_catalog",
-            "_session_holds_on_batch"
+            "_session_holds_on_batch",
+            "_sellability_reads_for_hold"
           ]
         }
       ],
