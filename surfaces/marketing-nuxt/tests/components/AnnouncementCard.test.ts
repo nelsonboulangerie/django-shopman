@@ -550,6 +550,25 @@ describe("AnnouncementCard", () => {
     ).toBe(false);
   });
 
+  // Decisão do dono em #2444 (a): sem foto do produto, a prévia mostra a marca da
+  // loja no lugar e mantém o botão "Tirar foto". O quadrado tracejado e a palavra
+  // "Sem foto" sozinhos não diziam de que loja era o anúncio.
+  it("sem foto, a prévia mostra a marca da loja e o gesto de tirar a foto", () => {
+    const wrapper = mountCard(
+      makeAnnouncement({ image_url: "" }),
+      "",
+      "America/Sao_Paulo",
+      false,
+      false,
+      { brandName: "Nelson" },
+    );
+
+    const brand = wrapper.get("[data-review-brand]");
+    expect(brand.text()).toContain("Nelson");
+    expect(brand.text()).toContain("Sem foto do produto");
+    expect(wrapper.text()).toContain("Tirar foto");
+  });
+
   it("keeps the operator draft untouched until a structured suggestion is accepted", async () => {
     const fetch = vi
       .fn()

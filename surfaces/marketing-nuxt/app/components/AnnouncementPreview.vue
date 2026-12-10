@@ -24,7 +24,14 @@ const props = defineProps<{
   useAi?: boolean;
   whatsappTemplate?: string;
   platformLabels: Record<string, string>;
+  /** Nome curto da casa. Sem foto, a prévia mostra a marca no lugar do vazio. */
+  brandName?: string;
+  /** A revisão consegue tirar outra foto: o erro de imagem oferece o gesto em vez de
+   *  mandar o gestor para outra tela. */
+  retakeable?: boolean;
 }>();
+
+const emit = defineEmits<{ retake: [] }>();
 
 type Scalar = string | number | boolean | null;
 
@@ -267,6 +274,11 @@ const problemActions = computed(() => {
   if (current?.retryable) {
     return [
       { label: "Tentar de novo", icon: "i-lucide-refresh-cw", color: "error" as const, variant: "outline" as const, onClick: retry },
+    ];
+  }
+  if (current?.repairHref && props.retakeable) {
+    return [
+      { label: "Tirar foto", icon: "i-lucide-camera", color: "error" as const, variant: "outline" as const, onClick: () => emit("retake") },
     ];
   }
   if (current?.repairHref) {
@@ -612,6 +624,14 @@ const simulatedScenes = computed(() =>
            para postagem ao mesmo tempo, e os dois atos são diferentes — mensagem se
            envia e não se apaga, postagem se publica e se apaga. A prévia já sabe em
            qual plataforma está (`isWhatsapp`), então diz o ato pelo nome. -->
+      <div
+        v-if="!artifact.image_url && brandName"
+        class="mt-2 flex items-center gap-2 rounded-md bg-card px-3 py-2"
+        data-preview-brand
+      >
+        <span class="text-sm font-semibold">{{ brandName }}</span>
+        <span class="text-xs text-muted-foreground">ocupa o lugar da foto.</span>
+      </div>
       <p v-if="!artifact.image_url" class="mt-2 text-xs text-muted-foreground">
         {{
           isWhatsapp
