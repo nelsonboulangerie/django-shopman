@@ -48,7 +48,7 @@ import check_commitments as cc  # noqa: E402
 import check_frentes as cf  # noqa: E402
 
 SEM_DADO = "sem dado"
-FRENTE_RE = re.compile(r"docs/frentes/DEV-\d{4}-\d{3}\.md")
+FRENTE_RE = re.compile(r"docs/frentes/DEV-\d{4}-\d{3,}\.md")
 EXTENSOES = (".py", ".ts", ".vue", ".js")
 PASTAS_FORA = {"node_modules", ".nuxt", ".output", "dist", "generated", "__generated__"}
 LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "poetry.lock", "uv.lock"}
