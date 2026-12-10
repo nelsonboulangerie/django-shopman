@@ -9011,9 +9011,9 @@ class Command(BaseCommand):
         from shopman.shop.models import AnnouncementTemplate, Campaign, Trigger
 
         fornada, _ = AnnouncementTemplate.objects.update_or_create(
-            name="Saiu do forno",
+            name="Fornada disponível",
             defaults={
-                "body": "{{product_name}} acabou de sair do forno! {{price}} 🥖\n{{link}}",
+                "body": "{{product_name}} disponível a partir das {{time}}! {{price}} 🥖\n{{link}}",
                 "variables": ["produto", "preco", "link"],
                 "image_source": AnnouncementTemplate.ImageSource.PRODUCT,
                 "is_active": True,
