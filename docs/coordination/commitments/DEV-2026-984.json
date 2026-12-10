@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir no trilho rápido DEV-2026-984 (teste morto do ManyChat apagado e aceite por AST)"
+  "prova": "PR #4868, trilho rápido DEV-2026-984 (teste morto do ManyChat apagado e aceite por AST, vermelho-verde na CI)"
 }
