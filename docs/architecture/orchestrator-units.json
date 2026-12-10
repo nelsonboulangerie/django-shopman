@@ -10683,6 +10683,7 @@
             "_compose_delivery_address",
             "_delivery_change_reason",
             "_delivery_change_note",
+            "_delivery_change_applied",
             "_apply_address_change",
             "_apply_phone_change",
             "_alert_delivery_change",
