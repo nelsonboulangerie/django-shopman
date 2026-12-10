@@ -5,21 +5,10 @@ import { describe, expect, it } from "vitest";
 
 import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
 
-// Clique nunca inerte: a trava do MENU (DEV-2026-303, issue #3629).
-//
-// O botão da suíte gira sozinho quando o handler devolve a promessa (DEV-2026-094),
-// mas o item do `NuxtDropdownMenu` é dado: `onSelect` não passa pelo botão, o menu
-// fecha no toque e uma ação que espera a rede fica muda. O contrato do item, na
-// seção "Clique nunca inerte" do README do kit:
-//   - `loading` ligado ao pendente (o Nuxt UI desenha o giro no lugar do ícone);
-//   - `disabled` ligado ao pendente (o segundo toque não dispara de novo);
-//   - `event.preventDefault()` no `onSelect` (o menu fica aberto e o giro é visto).
-//
-// `tests/support/menuPendingBaseline.json` é a dívida medida em 09/12/2026: os itens
-// que já existiam sem os três. Só encolhe. Item novo reprova com o arquivo e o
-// handler.
-//
-// ⚠️ Lê os ARQUIVOS, não a branch: num worktree, verde só vale para o que está ali.
+// Clique nunca inerte no item de menu (DEV-2026-303, #3629): o `NuxtDropdownMenu` é
+// dado, o `onSelect` não passa pelo pendente do botão. O item precisa de `loading` e
+// `disabled` ligados ao pendente e de `event.preventDefault()` no handler; a dívida
+// medida em `tests/support/menuPendingBaseline.json` só encolhe.
 
 const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const surfacesDir = resolve(kitDir, "..");
@@ -29,13 +18,12 @@ function vueFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory())
-      return entry.name === "node_modules" ? [] : vueFiles(path);
+    if (entry.isDirectory()) return entry.name === "node_modules" ? [] : vueFiles(path);
     return /\.(vue|ts)$/.test(entry.name) && !entry.name.endsWith(".d.ts") ? [path] : [];
   });
 }
 
-/** Separa os blocos `<script>` do resto do SFC por índice, sem regex de tag. */
+/** Os blocos `<script>` do SFC, sem regex de tag. */
 function scriptsOf(source: string): string {
   const lower = source.toLowerCase();
   const scripts: string[] = [];
@@ -53,7 +41,7 @@ function scriptsOf(source: string): string {
   return scripts.length ? scripts.join("\n") : source;
 }
 
-/** O objeto literal que contém o índice: do `{` de abertura até o ponto pedido. */
+/** O objeto literal que contém o índice, do `{` de abertura até ele. */
 function objectBefore(source: string, index: number): string {
   let depth = 0;
   for (let i = index - 1; i >= 0; i--) {
@@ -67,7 +55,7 @@ function objectBefore(source: string, index: number): string {
   return "";
 }
 
-/** Do `{` em `start` até o `}` que o fecha, por contagem de chaves (fonte nossa). */
+/** Do `{` em `start` até o `}` que o fecha (fonte nossa, por contagem de chaves). */
 function blockFrom(source: string, start: number): string {
   let depth = 0;
   for (let i = start; i < source.length; i++) {
@@ -77,14 +65,12 @@ function blockFrom(source: string, start: number): string {
   return "";
 }
 
-/** O corpo de `async function <nome>(…) {…}`, por contagem de chaves (fonte nossa). */
 function asyncBody(source: string, name: string): string {
   const start = source.search(new RegExp(`async\\s+function\\s+${name}\\b`));
   if (start === -1) return "";
   const paramsEnd = source.indexOf(")", start);
   const open = source.indexOf("{", paramsEnd);
-  if (paramsEnd === -1 || open === -1) return "";
-  return blockFrom(source, open);
+  return paramsEnd === -1 || open === -1 ? "" : blockFrom(source, open);
 }
 
 /** Funções async do arquivo; a que só espera a pergunta da casa (`useConfirm`) sai. */
@@ -93,9 +79,7 @@ function asyncNamesOf(source: string): Set<string> {
     ...[...source.matchAll(/async\s+function\s+(\w+)/g)].map((m) => m[1]!),
     ...[...source.matchAll(/(?:const|let)\s+(\w+)\s*=\s*async\b/g)].map((m) => m[1]!),
   ]);
-  const askers = new Set(
-    [...source.matchAll(/(?:const|let)\s+(\w+)\s*=\s*useConfirm\(\)/g)].map((m) => m[1]!),
-  );
+  const askers = new Set([...source.matchAll(/(?:const|let)\s+(\w+)\s*=\s*useConfirm\(\)/g)].map((m) => m[1]!));
   if (!askers.size) return declared;
   const confirmOnly = new Set<string>();
   let grew = true;
@@ -103,9 +87,7 @@ function asyncNamesOf(source: string): Set<string> {
     grew = false;
     for (const name of declared) {
       if (confirmOnly.has(name)) continue;
-      const awaited = [
-        ...asyncBody(source, name).matchAll(/\bawait\b\s*\(?\s*([\w$.]*)/g),
-      ].map((m) => m[1]!);
+      const awaited = [...asyncBody(source, name).matchAll(/\bawait\b\s*\(?\s*([\w$.]*)/g)].map((m) => m[1]!);
       if (awaited.length && awaited.every((callee) => askers.has(callee) || confirmOnly.has(callee))) {
         confirmOnly.add(name);
         grew = true;
@@ -121,28 +103,18 @@ function boundToState(value: string): boolean {
   return !/^(?:false|undefined|null|0|""|'')\s*$/.test(value.trim());
 }
 
-/**
- * Os handlers de `onSelect` que rodam async sem os três sinais no item.
- *
- * Rótulo: o nome da função do arquivo, ou `inline` para `async`/`await` no próprio
- * item (inclusive o método `async onSelect() {…}`). Devolve ordenado e sem repetição.
- */
+/** Handlers de `onSelect` async sem os três sinais. Rótulo: a função do arquivo ou `inline`. */
 export function menuSelectsWithoutPending(source: string): string[] {
   const asyncNames = asyncNamesOf(scriptsOf(source));
   const found = new Set<string>();
-  // `onSelect: …` (item declarado) e `async onSelect(…) {…}` (método do objeto).
   for (const match of source.matchAll(/(?:async\s+)?onSelect\s*(?::\s*|\()/g)) {
     const method = source[match.index! + match[0].length - 1] === "(";
     const object = objectBefore(source, match.index!);
     const rest = source.slice(match.index! + match[0].length);
-    // O corpo do método vai do `{` depois dos parâmetros até fechar; o da
-    // propriedade é a expressão até o fim da linha (o suficiente para o gesto).
     let handler: string;
     if (method) {
       handler = blockFrom(source, source.indexOf("{", match.index! + match[0].length));
     } else {
-      // O handler pode ser uma expressão (`() => void save()`) ou um bloco
-      // (`() => { void save() }`); o bloco vai até fechar, não até o fim da linha.
       const trimmed = rest.trimStart();
       const offset = rest.length - trimmed.length;
       const blockArrow = trimmed.match(/^(?:\(\s*[^)]*\)|\w+)\s*=>\s*\{/);
@@ -152,24 +124,14 @@ export function menuSelectsWithoutPending(source: string): string[] {
     }
     const loading = object.match(/\bloading\s*:\s*([^,}\n]+)/);
     const disabled = object.match(/\bdisabled\s*:\s*([^,}\n]+)/);
-    // A função async do arquivo chamada em qualquer lugar do handler (o caminho
-    // comum é `() => { void save() }`, que a regex de chamada colada não via).
     const named = [...asyncNames].find((name) =>
       new RegExp(`\\b${name}\\s*\\(`).test(handler) || handler.trim() === name,
     ) ?? null;
-    const isAsync =
-      /^async\b/.test(source.slice(match.index!, match.index! + 8)) ||
-      /\bawait\b/.test(handler) ||
-      Boolean(named);
+    const isAsync = /^async\b/.test(source.slice(match.index!, match.index! + 8)) || /\bawait\b/.test(handler) || Boolean(named);
     if (!isAsync) continue;
-    const prevents =
-      handler.includes("preventDefault") ||
-      (named !== null && asyncBody(scriptsOf(source), named).includes("preventDefault"));
-    if (
-      loading && boundToState(loading[1]!) &&
-      disabled && boundToState(disabled[1]!) &&
-      prevents
-    ) continue;
+    const prevents = handler.includes("preventDefault")
+      || (named !== null && asyncBody(scriptsOf(source), named).includes("preventDefault"));
+    if (loading && boundToState(loading[1]!) && disabled && boundToState(disabled[1]!) && prevents) continue;
     found.add(method ? "inline" : named ?? "inline");
   }
   return [...found].sort();
@@ -186,40 +148,25 @@ function scanRepo(): Record<string, string[]> {
   return found;
 }
 
-describe("clique nunca inerte no item de menu (kit + apps de operador)", () => {
-  it("item com ação async declara loading, disabled e preventDefault; a lista só encolhe", () => {
+describe("clique nunca inerte no item de menu", () => {
+  it("item async declara loading, disabled e preventDefault; a lista só encolhe", () => {
     expect(scanRepo()).toEqual(JSON.parse(readFileSync(BASELINE, "utf8")));
   });
 
-  it("a varredura reconhece o item mudo, o incompleto e o que gira", () => {
+  it("reconhece o item mudo, o incompleto e o que gira", () => {
     const script = "<script setup>async function refresh() {}</script>";
-    const mute = `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', onSelect: () => void refresh() }]" /></template>`;
-    const onlyLoading =
-      `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, onSelect: () => void refresh() }]" /></template>`;
-    const full =
-      `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, disabled: saving, onSelect: (event) => { event.preventDefault(); void refresh() } }]" /></template>`;
-    const block =
-      `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, disabled: saving, onSelect: () => { void refresh() } }]" /></template>`;
-    const blockFull =
-      `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, disabled: saving, onSelect: (event) => { event.preventDefault(); void refresh() } }]" /></template>`;
-    const inline =
-      "<script setup>const items = [{ label: 'x', onSelect: async () => { await $fetch('/x') } }]</script>";
-    const loadingOff =
-      "<script setup>const items = [{ label: 'x', loading: false, disabled: saving, onSelect: async (event) => { event.preventDefault(); await $fetch('/x') } }]</script>";
-    const method =
-      "<script setup>const items = [{ label: 'x', async onSelect(event) { event.preventDefault(); await save() } }]</script>";
-    const sync =
-      "<script setup>const items = [{ label: 'x', onSelect: () => emit('x') }]</script>";
-    const asksOnly =
-      "<script setup>const confirmDiscard = useConfirm(); async function close() { if (!(await confirmDiscard({ title: 'x', description: 'y' }))) return; open.value = false }</script><template><NuxtDropdownMenu :items=\"[{ label: 'Fechar', onSelect: () => void close() }]\" /></template>";
+    const item = (value: string) => `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', ${value} }]" /></template>`;
+    const inline = "<script setup>const items = [{ label: 'x', onSelect: async () => { await $fetch('/x') } }]</script>";
+    const method = "<script setup>const items = [{ label: 'x', async onSelect(event) { event.preventDefault(); await save() } }]</script>";
+    const sync = "<script setup>const items = [{ label: 'x', onSelect: () => emit('x') }]</script>";
+    const asksOnly = "<script setup>const confirmDiscard = useConfirm(); async function close() { if (!(await confirmDiscard({ title: 'x', description: 'y' }))) return; open.value = false }</script><template><NuxtDropdownMenu :items=\"[{ label: 'Fechar', onSelect: () => void close() }]\" /></template>";
 
-    expect(menuSelectsWithoutPending(mute)).toEqual(["refresh"]);
-    expect(menuSelectsWithoutPending(onlyLoading)).toEqual(["refresh"]);
-    expect(menuSelectsWithoutPending(full)).toEqual([]);
-    expect(menuSelectsWithoutPending(block)).toEqual(["refresh"]);
-    expect(menuSelectsWithoutPending(blockFull)).toEqual([]);
+    expect(menuSelectsWithoutPending(item("onSelect: () => void refresh()"))).toEqual(["refresh"]);
+    expect(menuSelectsWithoutPending(item("loading: saving, onSelect: () => void refresh()"))).toEqual(["refresh"]);
+    expect(menuSelectsWithoutPending(item("loading: false, disabled: saving, onSelect: async (event) => { event.preventDefault(); await $fetch('/x') }"))).toEqual(["inline"]);
+    expect(menuSelectsWithoutPending(item("loading: saving, disabled: saving, onSelect: () => { void refresh() }"))).toEqual(["refresh"]);
+    expect(menuSelectsWithoutPending(item("loading: saving, disabled: saving, onSelect: (event) => { event.preventDefault(); void refresh() }"))).toEqual([]);
     expect(menuSelectsWithoutPending(inline)).toEqual(["inline"]);
-    expect(menuSelectsWithoutPending(loadingOff)).toEqual(["inline"]);
     expect(menuSelectsWithoutPending(method)).toEqual(["inline"]);
     expect(menuSelectsWithoutPending(sync)).toEqual([]);
     expect(menuSelectsWithoutPending(asksOnly)).toEqual([]);
