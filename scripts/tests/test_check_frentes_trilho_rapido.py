@@ -55,7 +55,8 @@ def test_ficha_rapida_no_formato_carrega(tmp_path: Path):
 @pytest.mark.parametrize(("extra", "trecho"), [
     ({"tipo": "frente"}, "só em 'tipo' reparo"),
     ({"tarefas": [dict(TAREFA, papel="aceite")]}, "uma tarefa só, de papel execucao"),
-    ({"aceite": ["surfaces/x/tests/a.test.ts"]}, "test_*.py"),
+    ({"aceite": ["pkg/tests/soma.spec.js"]}, "test_*.py"),
+    ({"aceite": ["pkg/tests/a.test.ts"]}, "test_*.py"),  # vitest só de superfície (surfaces/<app>/…)
     ({"aceite": ["outro/tests/test_x.py"]}, "fora do pode_tocar"),
     ({"trilho": "turbo"}, "'trilho' 'turbo'"),
 ])
@@ -63,6 +64,13 @@ def test_ficha_rapida_fora_da_forma_reprova(tmp_path: Path, extra: dict, trecho:
     ficha(tmp_path, **extra)
     _, erros = check_frentes.carregar_frentes(tmp_path)
     assert any(trecho in e for e in erros), erros
+
+
+def test_ficha_rapida_com_aceite_vitest_de_superficie_carrega(tmp_path: Path):
+    ts = "surfaces/pos-nuxt/tests/unit/troco.test.ts"
+    ficha(tmp_path, aceite=[ts], tarefas=[dict(TAREFA, pode_tocar=["surfaces/pos-nuxt/**"])])
+    _, erros = check_frentes.carregar_frentes(tmp_path)
+    assert erros == []
 
 
 def test_ficha_rapida_fechada_cita_a_constituicao(tmp_path: Path):
@@ -285,3 +293,64 @@ def test_achado_novo_perto_de_um_anterior_nao_vira_continuacao():
     novo = achado("pkg/a.py", 11, cenario="estoque negativo é aceito")
     dado = revisor.convergir({"achados": [novo]}, {"anteriores": [anterior], "mudadas": {}, "blocos": {}})
     assert dado["achados"][0]["gravidade"] == "menor"
+
+
+# ── Aceite vitest de superfície (DEV-2026-313) ──
+
+
+def _superficie(root: Path, app: str, estende: bool) -> Path:
+    pasta = root / "surfaces" / app
+    pasta.mkdir(parents=True)
+    (pasta / "nuxt.config.ts").write_text('export default { extends: ["../operator-kit"] }' if estende else "{}",
+                                          encoding="utf-8")
+    (root / "surfaces/operator-kit").mkdir(parents=True, exist_ok=True)
+    return pasta
+
+
+def test_vitest_instala_a_layer_e_o_app_so_onde_falta(tmp_path: Path):
+    pasta = _superficie(tmp_path, "pos-nuxt", estende=True)
+    (pasta / "node_modules").mkdir()
+    chamadas = []
+
+    def run(cmd, **kw):
+        chamadas.append((cmd, Path(kw["cwd"])))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    prova_vermelho_verde.instalar(tmp_path, "pos-nuxt", run)
+    assert chamadas == [(["npm", "ci", "--no-audit", "--no-fund"], tmp_path / "surfaces/operator-kit")]
+
+
+def test_vitest_app_que_nao_estende_a_layer_instala_so_ele(tmp_path: Path):
+    _superficie(tmp_path, "storefront-nuxt", estende=False)
+    assert prova_vermelho_verde.pastas_node(tmp_path, "storefront-nuxt") == [tmp_path / "surfaces/storefront-nuxt"]
+
+
+def test_vitest_npm_ci_que_falha_e_ambiente_nunca_verde(tmp_path: Path):
+    _superficie(tmp_path, "storefront-nuxt", estende=False)
+    with pytest.raises(prova_vermelho_verde.Ambiente):
+        prova_vermelho_verde.instalar(tmp_path, "storefront-nuxt",
+                                      lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "ERESOLVE"))
+
+
+def test_vitest_a_base_pega_o_node_modules_do_head_por_link(tmp_path: Path):
+    head, base = tmp_path / "head", tmp_path / "base"
+    _superficie(head, "pos-nuxt", estende=True)
+    _superficie(base, "pos-nuxt", estende=True)
+    for pasta in ("surfaces/operator-kit", "surfaces/pos-nuxt"):
+        (head / pasta / "node_modules").mkdir()
+    prova_vermelho_verde.emprestar(base, head, "pos-nuxt")
+    for pasta in ("surfaces/operator-kit", "surfaces/pos-nuxt"):
+        assert (base / pasta / "node_modules").resolve() == (head / pasta / "node_modules").resolve()
+
+
+@pytest.mark.parametrize(("tipo", "prova"), [
+    ("AssertionError", True),
+    ("TypeError", False),  # o código quebrou por outro motivo: não prova o defeito
+    ("Error", False),  # vitest: arquivo que não carrega (import) vira falha de tipo Error
+])
+def test_vitest_so_a_falha_do_expect_prova(tmp_path: Path, tipo: str, prova: bool):
+    xml = tmp_path / "junit.xml"
+    xml.write_text(f"""<testsuites><testsuite name="a" tests="1" failures="1" errors="0" skipped="0">
+<testcase name="t"><failure message="x" type="{tipo}">stack</failure></testcase></testsuite></testsuites>""",
+                   encoding="utf-8")
+    assert (prova_vermelho_verde.vermelho(1, prova_vermelho_verde.resultado(xml)) is None) is prova

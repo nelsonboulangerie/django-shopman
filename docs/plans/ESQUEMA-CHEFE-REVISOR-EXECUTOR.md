@@ -302,12 +302,12 @@ Vale enquanto a tag `go-live-v1` não existe (`check_frentes.trilho_rapido_vigen
 tag, toda trava abaixo volta ao rito estrito sozinha, sem PR. Ficha sem o campo `trilho` segue o rito de sempre.
 
 1. **Um PR por conserto.** A ficha leva `"trilho": "rapido"`, `tipo: reparo`, uma tarefa só (`papel: execucao`) e
-   `aceite` com ao menos um `test_*.py` dentro do `pode_tocar`. Ela entra no próprio PR do código e do aceite, já
+   `aceite` dentro do `pode_tocar`: `test_*.py` (pytest) ou `surfaces/<app>/…/*.test.ts` (vitest da superfície). Ela entra no próprio PR do código e do aceite, já
    `FECHADA`, e o compromisso dela entra `FEITO`, com a prova. A T2 aceita a ficha no diff só se é a de trilho
    rápido que o PR cita; a ficha e o arquivo do ledger dela contam no escopo da T3; a T6 continua.
 2. **Prova vermelho-verde na CI do PR** (`scripts/prova_vermelho_verde.py`, Quality do `runtime-gate.yml`): cada
    aceite passa no merge do PR e falha no `main` de antes, com só o aceite trazido do PR. Só a falha por
-   `AssertionError` prova; erro de coleta, de import ou de fixture não conta. Substitui o PR do `pendente_` e a
+   `AssertionError` prova (no vitest, o `expect` que falha); erro de coleta, de import ou de fixture não conta. Substitui o PR do `pendente_` e a
    regra "quem escreve o aceite não conserta". Mudança sem comportamento (docstring, texto) se prova por um teste
    que lê o arquivo (precedente: o aceite por `ast` da DEV-2026-305).
 3. **Sem preflight duplicado.** O `make ready` do PR de trilho rápido não pede preflight: a fila roda a bateria
