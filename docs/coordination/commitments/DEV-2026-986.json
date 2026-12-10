@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir no trilho rápido DEV-2026-986 (prazo de conexão e de silêncio nos dois proxies SSE do BFF)"
+  "prova": "PR #4872, trilho rápido DEV-2026-986 (prazos de conexão e de silêncio nos dois proxies SSE, vermelho-verde nos dois vitest)"
 }
