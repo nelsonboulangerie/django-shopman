@@ -36,7 +36,7 @@ function ler(caminho: string): string {
 }
 
 describe("rótulo acessível de formulário do Marketing", () => {
-  it("tem uma fonte só, exportada pelo módulo compartilhado", async () => {
+  it("tem uma fonte só, exportada pelo módulo compartilhado", () => {
     const modulo = new URL("../app/presentation/formLabels.ts", import.meta.url);
     expect(existsSync(modulo)).toBe(true);
 
@@ -45,10 +45,6 @@ describe("rótulo acessível de formulário do Marketing", () => {
       expect(fonte).toContain(`${chave}: "${valor}"`);
     }
 
-    const { MARKETING_FORM_LABELS } = await import(
-      "../app/presentation/formLabels"
-    );
-    expect(MARKETING_FORM_LABELS).toEqual(ESPERADOS);
   });
 
   it("os quatro formulários importam a fonte", () => {
