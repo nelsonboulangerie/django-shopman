@@ -130,7 +130,7 @@ export function usePosOfflineSales(options: {
       // A recusa diz o que resolve (o `recovery` do servidor) e vira fato na observabilidade.
       failed: (error) => {
         const recovery = (httpError(error).data as { error?: { recovery?: string } } | null)?.error?.recovery ?? "";
-        useSonner.error(`${httpErrorMessage(error, "O caixa não recebeu as vendas guardadas aqui.")} ${recovery}`.trim());
+        useSonner.error(`${httpErrorMessage(error, "O caixa não recebeu as vendas guardadas aqui. Tente de novo.")} ${recovery}`.trim());
         void reportClientError(error, { source: "pos-offline-queue", kind: httpErrorCode(error) || "http" });
       },
     });
