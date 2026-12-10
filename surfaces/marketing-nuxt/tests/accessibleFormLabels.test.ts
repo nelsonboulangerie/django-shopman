@@ -67,7 +67,11 @@ describe("rótulo acessível de formulário do Marketing", () => {
       expect(texto).toContain('from "~/presentation/formLabels"');
       for (const chave of chaves) {
         expect(texto).toContain(`MARKETING_FORM_LABELS.${chave}`);
+        // A cópia local pode vir com aspas duplas, simples ou template literal. As
+        // três formas mantêm o texto no componente e o aceite tem de recusar todas.
         expect(texto).not.toContain(`"${ESPERADOS[chave]}"`);
+        expect(texto).not.toContain(`'${ESPERADOS[chave]}'`);
+        expect(texto).not.toContain(`\`${ESPERADOS[chave]}\``);
       }
     }
   });
@@ -90,6 +94,8 @@ describe("rótulo acessível de formulário do Marketing", () => {
     for (const chave of usadosNaSpec) {
       expect(spec).toContain(`MARKETING_FORM_LABELS.${chave}`);
       expect(spec).not.toContain(`"${ESPERADOS[chave]}"`);
+      expect(spec).not.toContain(`'${ESPERADOS[chave]}'`);
+      expect(spec).not.toContain(`\`${ESPERADOS[chave]}\``);
     }
   });
 });
