@@ -22,6 +22,7 @@ import local_ci  # noqa: E402
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
 EXERCISES = (
+    ".*",  # qualquer arquivo de versão na raiz (.nvmrc, .node-version, .tool-versions)
     ".github/workflows/*.y*ml",
     ".github/required-status-checks.json",
     "docs/architecture/orchestrator-units.json",
@@ -1687,3 +1688,26 @@ def test_check_fast_names_the_tree_guards_that_the_pr_runs():
                           ("**Sem trava de completude pelo gancho `open`**", "#4274")):
         item = " ".join(plano_ci.split(f"- {titulo}", 1)[1].split("\n- ", 1)[0].split())  # sem a quebra de linha
         assert "DEV-2026-248" in item and issue in item and "a confirmar com o dono" in item, titulo
+
+
+def test_nvmrc_declara_o_node_da_ci_numa_fonte_so():
+    """#2370: o Node local tem aviso de versão, numa fonte só, igual ao major da CI."""
+    nvmrc = ROOT / ".nvmrc"
+    assert nvmrc.is_file(), "falta .nvmrc na raiz: a máquina local não sabe o Node que a CI usa"
+    assert not (ROOT / ".node-version").is_file(), ".nvmrc e .node-version são duas fontes para a mesma versão"
+    npmrc = ROOT / ".npmrc"
+    assert "engine-strict" not in (npmrc.read_text(encoding="utf-8") if npmrc.is_file() else ""), (
+        "engine-strict no .npmrc seria uma segunda fonte de versão"
+    )
+    tool_versions = ROOT / ".tool-versions"
+    assert not (tool_versions.is_file() and any(
+        linha.split()[:1] == ["nodejs"] for linha in tool_versions.read_text(encoding="utf-8").splitlines() if linha.strip()
+    )), ".tool-versions com nodejs seria uma segunda fonte de versão"
+    linhas = [linha.strip() for linha in nvmrc.read_text(encoding="utf-8").splitlines() if linha.strip()]
+    assert len(linhas) == 1, f".nvmrc declara uma versão só: {linhas}"
+    versao = linhas[0].removeprefix("v")
+    major, *resto = versao.split(".")
+    assert major.isdigit() and all(parte.isdigit() for parte in resto), versao
+    assert major == local_ci.ci_node_major(ROOT), (
+        f".nvmrc pede Node {versao}; a CI roda Node {local_ci.ci_node_major(ROOT)}"
+    )
