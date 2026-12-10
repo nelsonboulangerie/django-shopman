@@ -68,12 +68,11 @@ const variant = computed(() => (props.inCard ? "naked" : "outline"));
 const saida = computed(() => (props.exit && screenExitUsable(props.exit) ? props.exit : undefined));
 // O contrato do O3: vazio e sem permissão não terminam sem saída. O slot `#actions`,
 // o `exit` e o `calm` são as três saídas válidas; sem nenhuma, o componente recusa
-// renderizar o beco em desenvolvimento (o guardrail `screenStateExit` pega a árvore).
+// renderizar o beco (o guardrail `screenStateExit` pega a árvore no PR).
 const slots = useSlots();
 watchEffect(() => {
   if (
-    import.meta.dev
-    && (props.state === "empty" || props.state === "forbidden")
+    (props.state === "empty" || props.state === "forbidden")
     && !saida.value
     && !calmText.value
     && !slots.actions

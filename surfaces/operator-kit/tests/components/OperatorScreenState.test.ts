@@ -70,7 +70,11 @@ describe("OperatorScreenState", () => {
     mounted.unmount();
     mounted = await mountSuspended(OperatorScreenState, {
       attachTo: document.body,
-      props: { state: "empty", title: "Nenhum lote fechado no período" },
+      props: {
+        state: "empty",
+        title: "Nenhum lote fechado no período",
+        calm: "O lote aparece quando a produção fechar um.",
+      },
     });
     expect(state().getAttribute("data-operator-screen-state")).toBe("empty");
     expect(state().textContent).toContain("Nenhum lote fechado no período");
@@ -83,7 +87,11 @@ describe("OperatorScreenState", () => {
     });
     mounted = await mountSuspended(OperatorScreenState, {
       attachTo: document.body,
-      props: { state: "forbidden", what: "o Catálogo" },
+      props: {
+        state: "forbidden",
+        what: "o Catálogo",
+        calm: "Peça o acesso a um gerente.",
+      },
     });
     expect(state().getAttribute("data-operator-screen-state")).toBe("forbidden");
     expect(state().textContent).toContain("Sua conta não abre o Catálogo");

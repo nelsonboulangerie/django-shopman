@@ -319,7 +319,7 @@ const select = computed(() =>
       :in-card="inCard"
       :icon="emptyIcon"
       :title="emptyTitle"
-      :description="emptyDescription"
+      :calm="$slots['empty-actions'] ? '' : emptyDescription || 'A tabela aparece quando houver dados.'"
     >
       <template v-if="$slots['empty-actions']" #actions><slot name="empty-actions" /></template>
     </OperatorScreenState>

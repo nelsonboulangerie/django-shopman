@@ -97,7 +97,10 @@ export const SCREEN_ALERT_DISMISS_MS = 15 * 60_000;
 
 /** O aviso fechado em `dismissedAt` ainda está dispensado em `now`? */
 export function screenAlertDismissed(dismissedAt: number | undefined, now: number): boolean {
-  return typeof dismissedAt === "number" && now - dismissedAt < SCREEN_ALERT_DISMISS_MS;
+  if (typeof dismissedAt !== "number") return false;
+  const elapsed = now - dismissedAt;
+  // Relógio corrigido para trás não estende a dispensa: ela vale só 15 min para frente.
+  return elapsed >= 0 && elapsed < SCREEN_ALERT_DISMISS_MS;
 }
 
 /**
