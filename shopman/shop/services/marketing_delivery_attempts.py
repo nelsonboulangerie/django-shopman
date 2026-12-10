@@ -522,7 +522,7 @@ def _prepare_attempt(
             if existing.request_hash != request_hash:
                 raise MarketingContractError(
                     code="delivery_attempt_idempotency_conflict",
-                    detail="O token desta tentativa pertence a outro payload.",
+                    detail="A identificação desta tentativa pertence a outro envio.",
                 )
             if existing.state == DeliveryAttempt.State.PREPARED:
                 _validate_claim(target, worker_id=worker_id, now=now)
@@ -795,12 +795,12 @@ def _validate_artifact(
     if not isinstance(artifact, ResolvedDispatchArtifact):
         raise MarketingContractError(
             code="invalid_delivery_artifact",
-            detail="O payload resolvido da tentativa é inválido.",
+            detail="O conteúdo desta tentativa é inválido.",
         )
     if artifact.platform != target.platform or artifact.content_version != target.artifact.version:
         raise MarketingContractError(
             code="delivery_artifact_mismatch",
-            detail="O payload resolvido não pertence à versão e plataforma aprovadas.",
+            detail="O conteúdo da tentativa não pertence à versão e plataforma aprovadas.",
         )
     from shopman.shop.services.marketing_artifacts import (
         resolve_target_dispatch_artifact,
@@ -810,12 +810,12 @@ def _validate_artifact(
     if not hmac.compare_digest(artifact.artifact_hash, approved.artifact_hash):
         raise MarketingContractError(
             code="delivery_artifact_mismatch",
-            detail="O payload resolvido diverge do conteúdo aprovado.",
+            detail="O conteúdo da tentativa diverge do aprovado.",
         )
     if not hmac.compare_digest(artifact.artifact_hash, request_hash):
         raise MarketingContractError(
             code="delivery_request_hash_mismatch",
-            detail="O hash da tentativa não corresponde ao payload resolvido.",
+            detail="A identificação da tentativa não corresponde ao conteúdo do envio.",
         )
 
 
@@ -835,7 +835,7 @@ def _token_hash(value: str) -> str:
     if not 16 <= len(token) <= 200 or any(ord(char) < 33 or ord(char) > 126 for char in token):
         raise MarketingContractError(
             code="invalid_delivery_idempotency_token",
-            detail="O token interno da tentativa é inválido.",
+            detail="A identificação interna da tentativa é inválida.",
         )
     # Attempt tokens are high-entropy internal identifiers rather than PII.
     # A stable one-way digest keeps replay valid across fingerprint-key rotation.
@@ -847,7 +847,7 @@ def _request_hash(value: str) -> str:
     if not _HASH_RE.fullmatch(normalized):
         raise MarketingContractError(
             code="invalid_delivery_request_hash",
-            detail="O hash do payload da tentativa é inválido.",
+            detail="A identificação do conteúdo da tentativa é inválida.",
         )
     return normalized
 
