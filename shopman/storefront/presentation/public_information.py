@@ -243,6 +243,7 @@ def build_public_faq(
         status=status,
         opening_hours=opening_hours,
     )
+    operational_refs = {item.ref for item in items}
     items.extend(
         FAQItemProjection(
             ref=f"curated-{entry.ref}",
@@ -250,9 +251,8 @@ def build_public_faq(
             answer=entry.answer.strip(),
         )
         for entry in FAQEntry.objects.filter(is_published=True).order_by("position", "id")
-        # A curada que trata do assunto da configuração (o horário, com feriado e férias) fica de fora
-        # mesmo com outras palavras: o texto fixo dela desmentiria o calendário vivo (#3709).
-        if not entry.repeated_operational_question
+        # A curada do assunto da configuração fica de fora; sem ela no canal, a curada fica (#3433).
+        if not (set(entry.operational_subjects(entry.question)) & operational_refs)
     )
     seen: set[str] = set()
     unique: list[FAQItemProjection] = []
