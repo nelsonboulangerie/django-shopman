@@ -10,6 +10,7 @@ import type {
 } from "~/types/campaign";
 import PlatformCompositionEditor from "~/components/PlatformCompositionEditor.vue";
 import { useMarketingDraft } from "~/composables/useMarketingDraft";
+import { MARKETING_FORM_LABELS } from "~/presentation/formLabels";
 import type { MarketingDraftPayload } from "~/utils/marketingDraft";
 import { marketingVariableLabel } from "~/presentation/marketingVariables";
 import {
@@ -62,7 +63,7 @@ const IMAGE_SOURCES = [
 
 const DRAFT_LABELS = {
   name: "Nome",
-  body: "Texto",
+  body: MARKETING_FORM_LABELS.announcementBody,
   image_source: "Imagem",
   use_ai_generation: "Uso de IA",
   ai_prompt: "Instrução para IA",
@@ -319,7 +320,7 @@ function submit() {
     </NuxtFormField>
 
     <div class="space-y-2">
-      <NuxtFormField label="Texto">
+      <NuxtFormField :label="MARKETING_FORM_LABELS.announcementBody">
         <NuxtTextarea
           id="tpl-body"
           v-model="body"
