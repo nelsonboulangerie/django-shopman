@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir, trilho rápido DEV-2026-977 (aceite do help_text sem travessão)"
+  "prova": "PR #4893, trilho rápido DEV-2026-977 (aceite do help_text sem travessão e migrations gate)"
 }
