@@ -303,7 +303,7 @@ idempotência nascem nos handlers, não numa chave de configuração.
 |------|--------|---------|
 | `on_commit` | pedido criado | `customer.ensure()`, `stock.hold()`, resgate de fidelidade e confirmação |
 | `on_accepted` | status `accepted` | `payment.initiate()` quando `payment.timing == "post_commit"`, baixa no balcão, aviso |
-| `on_paid` | pagamento confirmado | emissão fiscal, baixa de estoque, aviso `payment_confirmed` |
+| `on_paid` | pagamento confirmado | `fiscal.emit_on_payment()` no balcão; `stock.fulfill()` quando o pedido libera; aviso `payment_confirmed` |
 | `on_preparing` | status `preparing` | KDS, aviso |
 | `on_ready` | status `ready` | fulfillment quando `fulfillment.timing == "post_commit"`, aviso |
 | `on_dispatched` | status `dispatched` | emissão fiscal de entrega, aviso |

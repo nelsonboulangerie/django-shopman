@@ -28,6 +28,9 @@ def texto(caminho: str) -> str:
 def test_adr015_diz_que_o_prazo_vencido_reprova_so_o_pr_que_toca_o_arquivo():
     adr = texto("docs/decisions/adr-015-backward-compat-policy-post-prod.md")
 
+    assert "data vencida" in adr
+    assert "marcador" in adr
+    assert "fora desse formato" in adr
     assert "reprova o PR que toca o arquivo" in adr
     assert "nos demais arquivos" in adr
     assert "O calendário sozinho não deixa a CI vermelha" in adr
@@ -60,6 +63,11 @@ def test_business_rules_nao_tem_mais_o_pipeline_antigo():
     assert "pipeline:" not in regras
     assert "payment_confirmed:" not in regras
     assert "### 4.4 Eventos e efeitos (lifecycle)" in regras
+    for fase in (
+        "on_commit", "on_accepted", "on_paid", "on_preparing", "on_ready",
+        "on_dispatched", "on_delivered", "on_completed", "on_cancelled", "on_returned",
+    ):
+        assert f"| `{fase}` |" in regras, fase
 
     settings = texto("docs/reference/settings.md")
     assert "| `pipeline` |" not in settings
