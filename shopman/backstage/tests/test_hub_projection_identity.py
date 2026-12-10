@@ -173,3 +173,14 @@ def test_app_short_label_is_the_registry_queue_label(spec) -> None:
 
     assert hub.app_short_label(spec.ref) == spec.queue_label
     assert hub.app_short_label("nenhum") == ""
+
+
+def test_marketing_tile_describes_what_the_app_does() -> None:
+    """O tile do Marketing diz campanhas e anúncios, não "divulgar o lote".
+
+    "Divulgar o lote" nasceu como tradução literal de "Divulgar a fornada" (#983) e
+    faz o app parecer só o aviso do lote que a Produção fechou. A descrição do tile
+    sai da descrição canônica do app em `app-identity.json`.
+    """
+    spec = next(spec for spec in _REGISTRY if spec.ref == "marketing")
+    assert spec.description == "Campanhas e anúncios"

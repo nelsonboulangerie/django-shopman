@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1003",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Copy da Central e do Marketing: #2418 (tile Divulgar o lote) e #2444 (MKT-09, MKT-16, MKT-29)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4899, trilho rápido DEV-2026-1003 (aceite do tile da Central vermelho-verde na CI)"
+}
