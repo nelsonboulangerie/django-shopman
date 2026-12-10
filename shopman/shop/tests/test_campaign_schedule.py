@@ -228,6 +228,31 @@ class TestDescribeOccurrence:
         assert campaign_schedule.describe_occurrence(schedule) == expected
 
 
+class TestDescribeNextOccurrence:
+    """A próxima ocasião que ainda vai sair, na frase da lista de campanhas."""
+
+    def test_diz_quando_sai(self):
+        future = _at(hour=17, minute=30) + timedelta(days=1)
+        schedule = {"type": "once", "at": future.isoformat()}
+        # A frase da próxima ocasião anda junto do resumo que a lista já usa.
+        assert campaign_schedule.describe_occurrence(schedule).startswith("Uma vez, em ")
+        text = campaign_schedule.describe_next_occurrence(schedule)
+        assert text.startswith("Sai em ")
+        assert text.endswith(" às 17h30")
+
+    @pytest.mark.parametrize(
+        "schedule",
+        [
+            None,
+            {"type": "once", "at": "ontem"},
+            {"type": "preferred_hours"},
+        ],
+        ids=["nada", "data-passada", "nao-dispara-sozinho"],
+    )
+    def test_sem_proxima_ocasiao_e_silencio(self, schedule):
+        assert campaign_schedule.describe_next_occurrence(schedule) == ""
+
+
 class TestTimezoneAndDst:
     def test_once_with_named_timezone_keeps_the_exact_offset(self):
         schedule = {
