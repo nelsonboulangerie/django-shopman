@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MarketingOffer, MarketingOfferOptions } from "~/types/campaign";
+import { MARKETING_FORM_LABELS } from "~/presentation/formLabels";
 
 const props = defineProps<{
   kind: "offer" | "coupon";
@@ -120,12 +121,12 @@ const fieldLabels: Record<string, string> = {
   payload: "Cadastro",
   kind: "Tipo de cadastro",
   name: "Nome que o cliente vê",
-  coupon_code: "Código do cupom",
+  coupon_code: MARKETING_FORM_LABELS.offerCouponCode,
   type: "Tipo de benefício",
   value: "Valor do benefício",
   valid_from: "Começa em",
   valid_until: "Termina em",
-  skus: "Produtos",
+  skus: MARKETING_FORM_LABELS.offerProducts,
   collections: "Coleções",
   min_order_q: "Pedido mínimo",
   max_uses: "Limite de usos",
@@ -259,7 +260,7 @@ function submit() {
 
           <NuxtFormField
             v-if="kind === 'coupon'"
-            label="Código do cupom"
+            :label="MARKETING_FORM_LABELS.offerCouponCode"
             help="Sem espaços; letras, números, hífen e sublinhado."
             :error="fieldError('coupon_code') || undefined"
             required
@@ -330,7 +331,7 @@ function submit() {
 
           <div class="grid gap-4">
             <NuxtFormField
-              label="Período de validade"
+              :label="MARKETING_FORM_LABELS.offerValidityPeriod"
               required
               :error="
                 fieldError('valid_from') ||
@@ -341,7 +342,7 @@ function submit() {
               <UiDateRangeField
                 id="marketing-offer-validity-dates"
                 v-model="validityDates"
-                label="Período de validade"
+                :label="MARKETING_FORM_LABELS.offerValidityPeriod"
                 :min="minValidityDate"
                 :clearable="false"
                 :allow-open-ended="false"
@@ -353,7 +354,7 @@ function submit() {
             </NuxtFormField>
 
             <NuxtFormField
-              label="Horário de início e fim"
+              :label="MARKETING_FORM_LABELS.offerValidityTimes"
               :help="
                 options?.shop_timezone
                   ? `Horário da loja: ${options.shop_timezone}.`
@@ -365,7 +366,7 @@ function submit() {
               <UiTimeRangeField
                 id="marketing-offer-validity-times"
                 v-model="validityTimes"
-                label="Horário de início e fim"
+                :label="MARKETING_FORM_LABELS.offerValidityTimes"
                 required
                 :aria-invalid="Boolean(validityProblem)"
               />
@@ -389,7 +390,7 @@ function submit() {
             <NuxtCheckboxGroup
               v-model="skus"
               :items="options?.products ?? []"
-              legend="Produtos"
+              :legend="MARKETING_FORM_LABELS.offerProducts"
               variant="card"
             />
           </div>
