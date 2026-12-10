@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #0 (trilho rápido DEV-2026-1008): ESLint no operator-router com o mesmo padrão das superfícies e aceite vermelho-verde em shopman/shop/tests/test_surface_versions_gate.py"
+  "prova": "PR #4902, trilho rápido DEV-2026-1008 (ESLint no operator-router com as devDependencies da layer; aceite vermelho-verde em shopman/shop/tests/test_surface_versions_gate.py)"
 }
