@@ -15,7 +15,7 @@ const title = computed(() => closePendenciesTitle(props.pendencies.length));
 </script>
 
 <template>
-  <!-- O2: sem gesto: a lista aponta cada pendência; o fechamento segue na própria tela e a comanda se resolve no pedido, fora do caixa -->
+  <!-- O2: sem gesto: a lista é a conferência do que ficou pendente; a contagem e o fechamento seguem na própria tela -->
   <NuxtAlert
     v-if="pendencies.length"
     color="warning"
