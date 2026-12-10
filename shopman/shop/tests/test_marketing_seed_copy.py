@@ -68,6 +68,24 @@ def test_new_phrase_is_accepted_with_event_and_time_facts():
     assert body == "Croissant disponível a partir das 10h!"
 
 
+def test_canonical_phrase_accepts_a_call_to_action():
+    raw = json.dumps({
+        "body": "Croissant disponível a partir das 10h! Peça o seu.",
+        "hashtags": [],
+        "used_fact_ids": ["product_name", "event_type", "time"],
+        "warnings": [],
+    })
+    facts = (
+        marketing_ai.Fact("product_name", "Produto", "Croissant"),
+        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
+        marketing_ai.Fact("time", "Horário", "10h"),
+    )
+
+    body, *_ = marketing_ai.validate_output(raw, facts=facts)
+
+    assert body == "Croissant disponível a partir das 10h! Peça o seu."
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -75,6 +93,7 @@ def test_new_phrase_is_accepted_with_event_and_time_facts():
         "Croissant disponível a partir das 10h desde ontem.",
         "Croissant ontem disponível a partir das 10h.",
         "Croissant disponível a partir das 10h na véspera.",
+        "Croissant disponível a partir das 10h! Peça ontem.",
     ],
 )
 def test_invented_date_is_not_authorized_by_event_and_time(body):

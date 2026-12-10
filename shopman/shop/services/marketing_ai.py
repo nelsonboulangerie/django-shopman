@@ -493,18 +493,24 @@ def validate_output(
             )
     product_fact = next((fact.value for fact in facts if fact.id == "product_name"), "")
     time_fact = next((fact.value for fact in facts if fact.id == "time"), "")
-    # A disponibilidade só é sustentada pela frase canônica inteira: o nome do
-    # produto, "disponível a partir das <hora do fato>" e nada mais que pontuação.
-    # Qualquer palavra antes ou depois seria uma data ou um atributo inventado.
-    canonical_availability = bool(
-        product_fact
-        and time_fact
-        and re.fullmatch(
-            rf"(?i)\s*{re.escape(product_fact)}\s+dispon[ií]vel a partir das\s+"
-            rf"{re.escape(time_fact)}\s*[^\w\s]*\s*",
-            body,
-        )
+    # A disponibilidade só é sustentada pela frase canônica: o nome do produto,
+    # "disponível a partir das <hora do fato>" e, depois, no máximo uma chamada
+    # para ação. Data, número ou atributo inventado não passam.
+    canonical = re.fullmatch(
+        rf"(?i)\s*{re.escape(product_fact)}\s+dispon[ií]vel a partir das\s+"
+        rf"{re.escape(time_fact)}\s*[^\w\s]*(?:\s*(?P<cta>"
+        rf"(?:peça|reserve|garanta|compre|encomende|confira|aproveite|escolha|chame|fale|corra|venha)\b"
+        rf"[\s\S]*))?",
+        body,
+    ) if product_fact and time_fact else None
+    invented_in_cta = re.search(
+        r"(?i)\b(?:amanhã|hoje|ontem|anteontem|véspera|vésperas|segunda|terça|quarta|"
+        r"quinta|sexta|sábado|domingo|semana|mês|meses|ano|anos|dia|dias|hora|horas|"
+        r"minuto|minutos|desde|até|passad[oa]s?|próxim[oa]s?|madrugada|manhã|tarde|noite|cedo)\b"
+        r"|\d",
+        canonical.group("cta") or "" if canonical else "",
     )
+    canonical_availability = bool(canonical and invented_in_cta is None)
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
         or (event and event.value in {"Estoque baixo", "Voltou ao estoque"} and "event_type" in used_ids)
