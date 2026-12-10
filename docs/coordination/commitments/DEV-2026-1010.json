@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1010",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Defeito medido em 10/12/2026: processo morto não chega ao finally e as pastas temporárias shopman-revisor-* (7,9 GB) e esteira-* (3,4 GB) ficam no TMPDIR; o make limpeza não as enxerga",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4889, trilho rápido DEV-2026-1010 (varredura das pastas temporárias órfãs do revisor e da esteira pelo mesmo critério do make limpeza; aceite vermelho-verde na CI)"
+}
