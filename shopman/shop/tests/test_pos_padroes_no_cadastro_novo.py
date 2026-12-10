@@ -87,7 +87,7 @@ def test_o_mesmo_escritor_do_perfil_desliga_o_que_o_cadastro_ligou(_pdv):
 
 
 def test_fiscal_prefs_malformado_e_recusado_antes_de_gravar(_pdv):
-    with pytest.raises(ValueError, match="fiscal_prefs inválido."):
+    with pytest.raises(ValueError, match="preferências de nota não foram lidas"):
         resolve_or_create_customer(
             name="Outra Pessoa",
             phone="43999990033",
@@ -166,5 +166,13 @@ def test_a_view_recusa_fiscal_prefs_malformado_com_400_e_campo_nomeado(_operator
     )
 
     assert response.status_code == 400
-    assert response.json() == {"detail": "fiscal_prefs inválido.", "field": "fiscal_prefs"}
+    assert response.json() == {
+        "detail": "As preferências de nota não foram lidas. Confira CPF na nota e envio por e-mail.",
+        "field": "fiscal_prefs",
+        "error": {
+            "code": "fiscal_prefs_invalid",
+            "message": "As preferências de nota não foram lidas. Confira CPF na nota e envio por e-mail.",
+            "recovery": "Confira CPF na nota e envio por e-mail.",
+        },
+    }
     assert Customer.objects.count() == 0

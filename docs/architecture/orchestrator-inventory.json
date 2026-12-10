@@ -2570,12 +2570,16 @@
           "responsibility": "contrato",
           "symbols": [
             "FALLBACK_DETAIL",
+            "UNAVAILABLE_DETAIL",
             "_attach_permission_code",
             "_flatten_errors",
             "_public_error_types",
+            "_public_message",
             "exception_handler",
+            "is_public_error",
             "logger",
             "public_error_detail",
+            "server_error",
             "validation_error_payload"
           ]
         }
@@ -16393,6 +16397,26 @@
         "composição"
       ],
       "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/refusals.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "contrato"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "contrato",
+          "symbols": [
+            "OperatorRefusal",
+            "named_error_payload"
+          ]
+        }
+      ]
     }
   ]
 }

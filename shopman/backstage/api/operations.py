@@ -158,7 +158,7 @@ from shopman.backstage.services.exceptions import (
     ProductionNotFound,
 )
 from shopman.backstage.services.production import ProductionOrderShortError, ProductionStockShortError
-from shopman.shop.api_errors import public_error_detail
+from shopman.shop.api_errors import is_public_error, public_error_detail
 from shopman.shop.observability import ServerTimingMixin
 from shopman.shop.policies import ifood_concluded
 from shopman.shop.services import cancellation as cancellation_service
@@ -173,6 +173,7 @@ from shopman.shop.services.pos import (
 )
 from shopman.shop.services.pos_intent import PosIntentError
 from shopman.shop.services.quality import EffectiveQualityPartitionError
+from shopman.shop.services.refusals import OperatorRefusal, named_error_payload
 
 from .permissions import (
     HasAnyBackstagePermission,
@@ -2525,8 +2526,8 @@ class DayClosingView(APIView):
         except PosIntentError as exc:
             # A assinatura do gerente que libera: o mesmo desafio da sangria.
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=400)
+        except OperatorRefusal as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="closing_refused")}, status=400)
         except Exception as exc:  # pragma: no cover - defensive
             logger.debug("day_closing_perform_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha no fechamento.")}, status=400)
@@ -3031,7 +3032,7 @@ class OrderAdvanceView(_OrderActionBase):
             try:
                 change_q = parse_money_to_q(str(change_out))
             except POSError as exc:
-                return Response({"detail": str(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         else:
             change_q = None
         fingerprint = mutation_fingerprint({"version": 1, "scope": self._scope(request, ref), "base": base, "target": target, "equipment": equipment, "change_out_q": change_q, **({"trip_ref": trip_ref} if trip_ref else {})})
@@ -3125,8 +3126,8 @@ class OrderRejectView(_OrderActionBase):
                 prepared["identity"] = orders_service.prepare_cancellation(order, reason_key)
             except operator_orders.CancellationReasonsUnavailable as exc:
                 return Response({"detail": str(exc), "error": {"code": "cancellation_reasons_unavailable"}}, status=503)
-            except ValueError as exc:
-                return Response({"detail": str(exc)}, status=400)
+            except OperatorRefusal as exc:
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="order_refused")}, status=400)
 
         def execute(base):
             orders_service.reject_order(order, reason=reason, actor=_actor(request),
@@ -3289,8 +3290,8 @@ class OrderCancelView(_OrderActionBase):
                 prepared["identity"] = orders_service.prepare_cancellation(order, reason_key)
             except operator_orders.CancellationReasonsUnavailable as exc:
                 return Response({"detail": str(exc), "error": {"code": "cancellation_reasons_unavailable"}}, status=503)
-            except ValueError as exc:
-                return Response({"detail": str(exc)}, status=400)
+            except OperatorRefusal as exc:
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="order_refused")}, status=400)
 
         def execute(base):
             orders_service.cancel_order(order, reason=reason, actor=_actor(request),
@@ -4652,8 +4653,9 @@ class POSPreorderHandOverView(APIView):
                 return Response({"detail": str(exc), "error": {"code": "preorder_changed"}}, status=409)
             except CashError as exc:
                 return Response({"detail": exc.message}, status=400)
-            except (ValueError, InvalidTransition) as exc:
-                return Response({"detail": str(exc)}, status=400)
+            except (OperatorRefusal, InvalidTransition) as exc:
+                detail = str(getattr(exc, "message", "") or exc)
+                return Response({"detail": detail, "error": named_error_payload(exc, code="pos_refused")}, status=400)
             except Exception as exc:
                 logger.warning("pos_preorder_hand_over_failed order=%s", order.ref, exc_info=True)
                 return _falha_do_caixa(exc, "Não deu para entregar a encomenda.")
@@ -4687,8 +4689,8 @@ class POSPreorderHandOverView(APIView):
                     return Response({"detail": str(exc), "error": {"code": "preorder_changed"}}, status=409)
                 except CashError as exc:
                     return Response({"detail": exc.message}, status=400)
-                except ValueError as exc:
-                    return Response({"detail": str(exc)}, status=400)
+                except OperatorRefusal as exc:
+                    return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
                 except Exception:
                     logger.warning("pos_preorder_counter_takeover_failed order=%s", order.ref, exc_info=True)
                     return Response({"detail": counter_takeover.CANCEL_FAILED_MESSAGE,
@@ -4835,8 +4837,8 @@ class POSPreorderRedoTabView(APIView):
             )
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=409)
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=400)
+        except OperatorRefusal as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         return Response({
             "ok": True,
             "tab": build_open_tab(redo.session),
@@ -5286,11 +5288,11 @@ class POSCustomerProfileView(APIView):
             return Response({"detail": "Guestman indisponível."}, status=503)
         except pos_tabs_service.PosCustomerUnavailable:
             return Response({"detail": "Cliente não encontrado."}, status=404)
-        except ValueError as exc:
+        except OperatorRefusal as exc:
             detail = str(exc)
-            field = "fiscal_prefs" if detail == "fiscal_prefs inválido." else None
+            field = "fiscal_prefs" if getattr(exc, "code", "") == "fiscal_prefs_invalid" else None
             return Response(
-                {"detail": detail, **({"field": field} if field else {})},
+                {"detail": detail, **({"field": field} if field else {}), "error": named_error_payload(exc, code="pos_refused")},
                 status=400,
             )
         return Response(result)
@@ -7002,8 +7004,13 @@ def _falha_do_caixa(exc, padrao: str) -> Response:
         return Response(_no_dialeto({"detail": str(exc), "field": "terminal_ref"}), status=409)
     if isinstance(exc, ObjectDoesNotExist):
         return Response({"detail": padrao}, status=404)
-    if isinstance(exc, POSError) or _recusa_de_negocio(exc):
+    if isinstance(exc, POSError):
         return Response({"detail": str(exc) or padrao}, status=400)
+    if _recusa_de_negocio(exc):
+        return Response(
+            {"detail": public_error_detail(exc, padrao), "error": named_error_payload(exc, code="cash_refused")},
+            status=400,
+        )
     logger.exception("pos_cash_unexpected_error type=%s", type(exc).__name__)
     return Response(
         {"detail": padrao, "error": {"code": "cash_system_error", "message": padrao}},
@@ -7012,13 +7019,8 @@ def _falha_do_caixa(exc, padrao: str) -> Response:
 
 
 def _recusa_de_negocio(exc) -> bool:
-    """A exceção nasce com texto para a tela? (Ver ``public_error_detail``.)"""
-    from shopman.cashman.exceptions import CashError
-    from shopman.orderman.exceptions import OrderError
-    from shopman.payman.exceptions import PaymentError
-    from shopman.utils.exceptions import BaseError
-
-    return isinstance(exc, (ValueError, BaseError, OrderError, CashError, PaymentError))
+    """A exceção nasce com frase humana para a tela? (A mesma régua de ``public_error_detail``.)"""
+    return is_public_error(exc)
 
 
 def _resposta_no_dialeto(resposta: Response) -> Response:
@@ -7938,7 +7940,7 @@ class POSAccountSettleView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except POSError as exc:
-                return Response({"detail": str(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
             return Response(
                 {
                     "ok": True,
@@ -8095,7 +8097,7 @@ class POSTabOpenView(ServerTimingMixin, APIView):
 
         try:
             ref = pos_tabs_service.normalize_tab_ref(tab_ref)
-        except ValueError as exc:
+        except OperatorRefusal as exc:
             return Response(
                 {"detail": f"{exc} Use um hífen, por exemplo 77-2.", "error": {"code": "invalid_tab_ref"}},
                 status=422,
@@ -8176,8 +8178,8 @@ class POSTabSaveView(ServerTimingMixin, APIView):
             )
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=400)
+        except OperatorRefusal as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         except Exception as exc:
             logger.debug("pos_tab_save_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao salvar comanda.")}, status=400)
@@ -8627,11 +8629,11 @@ class POSCustomerResolveView(APIView):
         except PosTaxIdOverwriteError as exc:
             # ⚠️ ANTES do `except ValueError` — ver `_pos_tax_id_overwrite_response`.
             return _pos_tax_id_overwrite_response(exc)
-        except ValueError as exc:
+        except OperatorRefusal as exc:
             # Mesma recusa do endpoint de perfil: payload malformado é 400 com o
             # campo nomeado, não "cadastro conflitante".
-            if str(exc) == "fiscal_prefs inválido.":
-                return Response({"detail": str(exc), "field": "fiscal_prefs"}, status=400)
+            if getattr(exc, "code", "") == "fiscal_prefs_invalid":
+                return Response({"detail": str(exc), "field": "fiscal_prefs", "error": named_error_payload(exc, code="pos_refused")}, status=400)
             return Response(
                 {"detail": str(exc) or "Cadastro conflitante.", "error": {"code": "customer_conflict"}},
                 status=422,
@@ -8688,9 +8690,9 @@ class POSCustomerMergeView(APIView):
                 target_ref=str(body.get("target_ref") or "").strip(),
                 operator_username=_username(request),
             )
-        except ValueError as exc:
+        except OperatorRefusal as exc:
             return Response(
-                {"detail": str(exc) or "Não foi possível unificar os cadastros."},
+                {"detail": str(exc) or "Não foi possível unificar os cadastros.", "error": named_error_payload(exc, code="pos_refused")},
                 status=422,
             )
         # A comanda segue no cadastro ALVO: a tela recebe a projeção dele, não
@@ -8747,9 +8749,9 @@ class POSCustomerContactReleaseView(APIView):
                 # a coerção autorizaria um apagamento.
                 confirmed=as_bool(body, "confirmed", default=False),
             )
-        except ValueError as exc:
+        except OperatorRefusal as exc:
             return Response(
-                {"detail": str(exc) or "Não foi possível liberar o contato."},
+                {"detail": str(exc) or "Não foi possível liberar o contato.", "error": named_error_payload(exc, code="pos_refused")},
                 status=422,
             )
         return Response({"ok": True, **released})
@@ -8800,8 +8802,8 @@ def _review_sale_response(request, body: dict) -> Response:
     except PosTaxIdOverwriteError as exc:
         # ⚠️ ANTES do `except ValueError` — ver `_pos_tax_id_overwrite_response`.
         return _pos_tax_id_overwrite_response(exc)
-    except ValueError as exc:
-        return Response({"detail": str(exc)}, status=422)
+    except OperatorRefusal as exc:
+        return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=422)
     return Response({"ok": True, "review": _pos_sale_review_payload(review)})
 
 
@@ -8858,8 +8860,8 @@ class POSCloseSaleView(ServerTimingMixin, APIView):
         except PosTaxIdOverwriteError as exc:
             # ⚠️ ANTES do `except ValueError` — ver `_pos_tax_id_overwrite_response`.
             return _pos_tax_id_overwrite_response(exc)
-        except ValueError as exc:
-            return Response({"detail": str(exc) or "Não foi possível validar a venda."}, status=422)
+        except OperatorRefusal as exc:
+            return Response({"detail": str(exc) or "Não foi possível validar a venda.", "error": named_error_payload(exc, code="pos_refused")}, status=422)
         order_ref = getattr(result, "order_ref", None)
         from shopman.orderman.models import Order
 
@@ -8969,6 +8971,6 @@ class POSCancelRecentSaleView(APIView):
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except PosRecentSaleNotFound as exc:
             return Response({"detail": str(exc)}, status=404)
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=422)
+        except OperatorRefusal as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=422)
         return Response({"ok": True, "order_ref": order_ref, "card_machine_refund": _card_machine_refund_due(order_ref)})

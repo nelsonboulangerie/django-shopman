@@ -69,6 +69,22 @@ livro-caixa."); o texto da exceção vai só para o log.
 | `manager_approval_throttled` | 429 | O operador errou o PIN de gerente três vezes em 15 minutos; o PDV para de conferir antes de o gerente travar (P2-12) | Esperar, ou o gerente assinar com o crachá (crachá não conta) |
 | `cash_system_error` | 500 | Falha do sistema num gesto de caixa | O que a saída da tela diz; repetir não grava duas vezes |
 
+### Recusa nomeada de operador (O1)
+
+Recusa que a casa desenhou para a pessoa nasce de um tipo nomeado
+(`shopman/shop/services/refusals.py`, `OperatorRefusal`) e não do texto de uma
+exceção genérica. A resposta leva o canônico e um `error.code` estável; o texto
+da exceção inesperada vai para o log, nunca para `detail`.
+
+| `error.code` | Onde | O que aconteceu |
+|---|---|---|
+| `operator_refusal` | recusas de operador que não têm código próprio | a frase da casa diz o que não aconteceu |
+| `catalog_refused` | catálogo (produto, célula, lote, foto, GTIN) | a mutação de catálogo foi recusada |
+| `closing_refused` | fechamento do dia | o fechamento foi recusado |
+| `order_refused` | recusa e cancelamento de pedido | o pedido não aceitou o gesto |
+| `pos_refused` | PDV (comanda, cliente, venda, entrega de encomenda) | o gesto do balcão foi recusado |
+| `recipe_compare_refused` | comparação de versões de receita | a referência de versão não foi lida |
+
 ### Recusas do PDV pela política "encomenda cobra antes" (422)
 
 Encomenda não vai à cozinha enquanto não paga (política da casa, 28/08/2026), e o

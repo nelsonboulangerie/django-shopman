@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from shopman.shop.services.refusals import OperatorRefusal
+
 POS_SALE_INTENT_VERSION = "pos.sale-intent.v1"
 
 # Teto de sanidade por linha. Uma padaria não vende 10.000 unidades do mesmo item
@@ -101,7 +103,7 @@ COUNTER_SERVICES: tuple[str, ...] = ("here", "to_go")
 
 
 @dataclass(eq=False)
-class PosIntentError(ValueError):
+class PosIntentError(OperatorRefusal):
     """Validation error with stable recovery metadata for POS surfaces.
 
     ⚠️ NÃO pode ser ``frozen``: ao atravessar qualquer ``@contextmanager`` o
