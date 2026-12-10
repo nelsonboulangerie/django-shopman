@@ -83,6 +83,14 @@ def _efi_certificate_path() -> str:
 # ⚠️ PRODUÇÃO: Definir via DJANGO_SECRET_KEY env var. NUNCA usar o default.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-secret-key-not-for-production")
 
+# Chaves antigas aceitas durante a troca da SECRET_KEY (Django ≥ 4.1), separadas
+# por vírgula. O Django lê as sessões, cookies assinados e tokens com a chave
+# atual e, se não conferir, com cada uma destas. É o que permite girar a chave
+# sem derrubar quem já está logado: publique a chave nova em DJANGO_SECRET_KEY
+# com a anterior aqui, espere a vida útil das sessões e então esvazie esta env.
+# Sem ela, trocar a chave invalida todo cookie assinado e toda sessão de uma vez.
+SECRET_KEY_FALLBACKS = _csv_env_list("DJANGO_SECRET_KEY_FALLBACKS")
+
 # ⚠️ PRODUÇÃO: Definir DJANGO_DEBUG=false (default já é false)
 DEBUG = _env_bool("DJANGO_DEBUG", False)
 

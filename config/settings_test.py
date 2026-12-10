@@ -45,6 +45,9 @@ from config.settings import *  # noqa: E402,F403 — base primeiro, pinos depois
 
 # ── Flags de comportamento (runtime) ─────────────────────────────────────────
 SHOPMAN_ENVIRONMENT = "development"
+# A suíte nasce sem chave antiga: um `.env` de desenvolvedor não pode mudar o que
+# um código de comprovante aceita. A rotação é provada com `override_settings`.
+SECRET_KEY_FALLBACKS = []
 SHOPMAN_MARKETING_OUTBOX_CONSUMER_ENABLED = False
 SHOPMAN_MARKETING_DELIVERY_CONSUMER_ENABLED = False
 SHOPMAN_MARKETING_PUBLICATION_CANARY_ENABLED = False
