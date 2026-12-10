@@ -73,6 +73,8 @@ def test_new_phrase_is_accepted_with_event_and_time_facts():
     [
         "Croissant disponível amanhã às 10h.",
         "Croissant disponível a partir das 10h desde ontem.",
+        "Croissant ontem disponível a partir das 10h.",
+        "Croissant disponível a partir das 10h na véspera.",
     ],
 )
 def test_invented_date_is_not_authorized_by_event_and_time(body):

@@ -491,26 +491,19 @@ def validate_output(
                 code="ai_unverified_event",
                 detail="A sugestão descreveu uma ocasião diferente do fato canônico.",
             )
+    product_fact = next((fact.value for fact in facts if fact.id == "product_name"), "")
     time_fact = next((fact.value for fact in facts if fact.id == "time"), "")
-    # A frase canônica é "disponível a partir das <hora>", com UMA hora igual à do
-    # fato e sem outro marcador de data ("amanhã", "desde ontem", "semana"...).
-    # O evento de produção sozinho não autoriza uma data que o texto não recebeu.
-    canonical = re.search(
-        r"(?i)dispon[ií]vel a partir das\s+(\d{1,2}h(?:\d{2})?)\b", body
-    )
-    other_date = re.search(
-        r"(?i)\b(?:amanhã|hoje|ontem|anteontem|segunda|terça|quarta|quinta|sexta|"
-        r"sábado|domingo|semana|mês|meses|ano|anos|dia|dias|hora|horas|minuto|minutos|"
-        r"desde|até|passad[oa]s?|próxim[oa]s?)\b",
-        body,
-    )
-    times_in_body = re.findall(r"(?i)\b\d{1,2}h(?:\d{2})?\b", body)
+    # A disponibilidade só é sustentada pela frase canônica inteira: o nome do
+    # produto, "disponível a partir das <hora do fato>" e nada mais que pontuação.
+    # Qualquer palavra antes ou depois seria uma data ou um atributo inventado.
     canonical_availability = bool(
-        canonical
-        and other_date is None
+        product_fact
         and time_fact
-        and len(times_in_body) == 1
-        and _fold(times_in_body[0]) == _fold(time_fact)
+        and re.fullmatch(
+            rf"(?i)\s*{re.escape(product_fact)}\s+dispon[ií]vel a partir das\s+"
+            rf"{re.escape(time_fact)}\s*[^\w\s]*\s*",
+            body,
+        )
     )
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
