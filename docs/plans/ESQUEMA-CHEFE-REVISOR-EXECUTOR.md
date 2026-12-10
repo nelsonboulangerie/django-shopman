@@ -314,7 +314,8 @@ tag, toda trava abaixo volta ao rito estrito sozinha, sem PR. Ficha sem o campo 
    pesada na árvore exata que pousa. O veredito APROVA (T4) continua obrigatório.
 4. **Revisor convergente** (`revisor.py`, `rodada_convergente` e `convergir`). A rodada 1 revisa tudo. Da segunda
    em diante o revisor recebe os achados do último veredito publicado e o interdiff desde aquela árvore, e só
-   (a) confere cada achado anterior e (b) procura defeito nas linhas que mudaram. Achado importante fora disso a
+   (a) confere cada achado anterior (o que ainda vale volta marcado `[anterior N]`, seguido pelos blocos do
+   interdiff) e (b) procura defeito nas linhas que mudaram. Achado importante fora disso a
    máquina rebaixa a `menor`: vira comentário no PR, não bloqueia e não vira issue. O escopo encolhe a cada
    rodada, então converge sem teto de rodadas. Continua valendo que só bloqueia o defeito que a máquina reproduz
    (§3.7). Issue nova só para o que está provadamente fora do escopo do PR. Vale também no rito.

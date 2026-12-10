@@ -56,7 +56,8 @@ registros derivados cobrem o que os portões exigem? (4) toda afirmação de fat
 a prova exercita o que afirma? Na auditoria, `lacuna` `importante` reprova.
 
 **Rodada convergente** (o PR já tem veredito publicado; o pedido avisa, com `.revisor/anteriores.json` e
-`.revisor/interdiff.patch`): confira cada achado anterior e procure defeito só nas linhas do interdiff. Achado novo
+`.revisor/interdiff.patch`): confira cada achado anterior (o que ainda vale volta com o `cenario` começando
+em `[anterior N]`, N a posição dele na lista) e procure defeito só nas linhas do interdiff. Achado novo
 fora delas a máquina rebaixa a `menor`. Achado sem cenário concreto é comentário no PR, nunca issue; issue nova só
 para o que está provadamente fora do escopo do PR (DEV-2026-308).
 

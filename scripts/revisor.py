@@ -1226,11 +1226,13 @@ MODO_CONVERGENTE = (
     "\n## Modo desta revisão: rodada convergente\n"
     "Este PR já tem veredito publicado (árvore {arvore}). `.revisor/anteriores.json` traz os achados dele e "
     "`.revisor/interdiff.patch` o que mudou desde aquela árvore. Faça só duas coisas: (a) para cada achado anterior, "
-    "confira se ainda vale; se vale, repita-o com o arquivo e a linha de hoje; se foi resolvido, não o repita; "
+    "confira se ainda vale; se vale, repita-o com o arquivo e a linha de hoje e comece o `cenario` com `[anterior N]` "
+    "(N é a posição dele na lista, a partir de 1); se foi resolvido, não o repita; "
     "(b) procure defeito só nas linhas que o interdiff muda. Achado novo fora do interdiff que não é um anterior "
     "não bloqueia: a máquina o rebaixa a `menor`, e ele vira comentário no PR, nunca issue.\n")
 JANELA_ANTERIOR = 20  # linhas: um achado anterior que continua pode ter andado com o que o interdiff mudou acima dele
 FORA_DO_ESCOPO = "[fora do escopo da rodada convergente: nem achado anterior nem linha do interdiff] "
+MARCA_ANTERIOR = re.compile(r"^\[anterior (\d+)\]")
 VEREDITO_NO_COMENTARIO = re.compile(r"^Revisor .*?```json\n(.*?)\n```", re.DOTALL)
 QUEM_PUBLICA = ("OWNER", "MEMBER", "COLLABORATOR")  # o `veredito` publica com o login do dono; comentário de fora não conta
 
@@ -1301,20 +1303,25 @@ def rodada_convergente(pr: int, head: str, base: str, gh=gh, root: Path = ROOT) 
 
 def convergir(dado: dict, conv: dict) -> dict:
     """Rebaixa a `menor` o achado importante que não é um anterior nem cai numa linha do interdiff: a rodada só verifica
-    o que já achou e olha o que mudou, e por isso converge. O anterior se reconhece no mesmo arquivo, até
-    `JANELA_ANTERIOR` linhas da linha dele levada ao head pelos blocos do interdiff; sem os blocos, basta o arquivo."""
-    anteriores = [a for a in conv["anteriores"] if a.get("gravidade") == "importante"]
+    o que já achou e olha o que mudou, e por isso converge. O anterior é o que o revisor marca `[anterior N]` no
+    `cenario`, apontando um achado importante da rodada de antes, no mesmo arquivo e até `JANELA_ANTERIOR` linhas da
+    linha dele levada ao head pelos blocos do interdiff (sem os blocos, basta o arquivo). Achado novo perto de um
+    anterior, sem a marca, não é continuação."""
     todos_blocos = conv.get("blocos")
 
-    def continua(p: dict, a: dict) -> bool:
-        if p["arquivo"] != a["arquivo"]:
+    def continua(a: dict) -> bool:
+        marca = MARCA_ANTERIOR.match(a["cenario"])
+        n = int(marca.group(1)) if marca else 0
+        if not 1 <= n <= len(conv["anteriores"]):
             return False
-        if todos_blocos is None:
-            return True
-        return abs(linha_de_hoje(p["linha"], todos_blocos.get(a["arquivo"], [])) - a["linha"]) <= JANELA_ANTERIOR
+        p = conv["anteriores"][n - 1]
+        if p.get("gravidade") != "importante" or p["arquivo"] != a["arquivo"]:
+            return False
+        return todos_blocos is None or abs(
+            linha_de_hoje(p["linha"], todos_blocos.get(a["arquivo"], [])) - a["linha"]) <= JANELA_ANTERIOR
 
     def no_escopo(a: dict) -> bool:
-        return a["linha"] in conv["mudadas"].get(a["arquivo"], ()) or any(continua(p, a) for p in anteriores)
+        return a["linha"] in conv["mudadas"].get(a["arquivo"], ()) or continua(a)
 
     return {**dado, "achados": [a if a["gravidade"] != "importante" or no_escopo(a) else
                                 {**a, "gravidade": "menor", "cenario": FORA_DO_ESCOPO + a["cenario"]} for a in dado["achados"]]}

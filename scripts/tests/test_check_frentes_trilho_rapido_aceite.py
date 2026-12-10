@@ -93,5 +93,6 @@ def test_ready_sem_preflight_brief_e_revisor_convergente():
     anterior = {"arquivo": "a.py", "linha": 10, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "c",
                 "classe": "defeito", "teste": ""}
     novo_fora = {**anterior, "arquivo": "b.py"}
-    saida = revisor.convergir({"achados": [anterior, novo_fora]}, {"anteriores": [anterior], "mudadas": {}})
+    continua = {**anterior, "cenario": "[anterior 1] c"}
+    saida = revisor.convergir({"achados": [continua, novo_fora]}, {"anteriores": [anterior], "mudadas": {}})
     assert [a["gravidade"] for a in saida["achados"]] == ["importante", "menor"]

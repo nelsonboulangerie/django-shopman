@@ -217,8 +217,8 @@ def test_brief_do_trilho_rapido_manda_aceite_e_conserto_juntos(tmp_path: Path):
 INTERDIFF = "+++ b/pkg/soma.py\n@@ -2 +2,2 @@\n-x\n+y\n+z\n"
 
 
-def achado(arquivo: str, linha: int, gravidade: str = "importante") -> dict:
-    return {"arquivo": arquivo, "linha": linha, "gravidade": gravidade, "certeza": "CONFIRMADO", "cenario": "c",
+def achado(arquivo: str, linha: int, gravidade: str = "importante", cenario: str = "c") -> dict:
+    return {"arquivo": arquivo, "linha": linha, "gravidade": gravidade, "certeza": "CONFIRMADO", "cenario": cenario,
             "classe": "defeito", "teste": ""}
 
 
@@ -228,9 +228,10 @@ def test_linhas_mudadas_le_o_lado_do_head():
 
 def test_rodada_convergente_so_bloqueia_anterior_ou_interdiff():
     conv = {"anteriores": [achado("pkg/a.py", 40)], "mudadas": revisor.linhas_mudadas(INTERDIFF)}
-    dado = {"achados": [achado("pkg/soma.py", 3), achado("pkg/a.py", 45), achado("pkg/b.py", 9), achado("pkg/c.py", 1, "menor")]}
+    dado = {"achados": [achado("pkg/soma.py", 3), achado("pkg/a.py", 45, cenario="[anterior 1] c"), achado("pkg/b.py", 9),
+                        achado("pkg/c.py", 1, "menor"), achado("pkg/a.py", 41, cenario="[anterior 2] c")]}
     saida = [a["gravidade"] for a in revisor.convergir(dado, conv)["achados"]]
-    assert saida == ["importante", "importante", "menor", "menor"]
+    assert saida == ["importante", "importante", "menor", "menor", "menor"]
     assert revisor.convergir(dado, conv)["achados"][2]["cenario"].startswith(revisor.FORA_DO_ESCOPO)
 
 
@@ -272,6 +273,15 @@ def test_achado_anterior_deslocado_pelo_interdiff_continua_importante():
     interdiff = "+++ b/pkg/a.py\n@@ -2,0 +3,30 @@\n" + "+x\n" * 30
     conv = {"anteriores": [achado("pkg/a.py", 10)], "mudadas": revisor.linhas_mudadas(interdiff),
             "blocos": revisor.blocos(interdiff)}
-    saida = revisor.convergir({"achados": [achado("pkg/a.py", 41), achado("pkg/a.py", 90)]}, conv)
+    saida = revisor.convergir({"achados": [achado("pkg/a.py", 41, cenario="[anterior 1] c"),
+                                           achado("pkg/a.py", 90, cenario="[anterior 1] c")]}, conv)
     assert [a["gravidade"] for a in saida["achados"]] == ["importante", "menor"]
     assert revisor.linha_de_hoje(10, conv["blocos"]["pkg/a.py"]) == 40
+
+
+def test_achado_novo_perto_de_um_anterior_nao_vira_continuacao():
+    """Achado do revisor no #4847 (rodada 2): sem a marca `[anterior N]`, a proximidade não basta."""
+    anterior = achado("pkg/a.py", 10, cenario="cupom vencido aplica")
+    novo = achado("pkg/a.py", 11, cenario="estoque negativo é aceito")
+    dado = revisor.convergir({"achados": [novo]}, {"anteriores": [anterior], "mudadas": {}, "blocos": {}})
+    assert dado["achados"][0]["gravidade"] == "menor"
