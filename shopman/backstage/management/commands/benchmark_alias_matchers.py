@@ -8,11 +8,12 @@ Não grava alias nenhum.
 Preços em US$ por milhão de tokens. O default do Jev é o preço de lançamento
 (entrada US$ 0,042/M, saída grátis); o de cada LLM vem de ``LLM_PRICES``.
 ``--*-price-*`` sobrescrevem (os de LLM valem para todos os ``--llm-model``);
-modelo fora da tabela sai com custo zerado e o relatório avisa.
+modelo fora da tabela sai com custo desconhecido e o relatório avisa, sem
+comparar custo.
 
 ``--budget-usd`` (default US$ 1) é o teto de gasto estimado da rodada: ao bater,
-a rodada para ali e diz quantos casos mediu. Modelo sem preço na tabela conta
-custo zero, então não é contido pelo teto: use ``--llm-price-*`` para ele.
+a rodada para ali e diz quantos casos mediu. Modelo sem preço na tabela não entra
+na conta do teto; o relatório diz que o custo dele é desconhecido.
 """
 
 from __future__ import annotations
@@ -134,10 +135,11 @@ class Command(BaseCommand):
             "— é o teto de acerto de Jev e LLM.\n"
         )
         width = max([6, *(len(board.matcher) for board in result.boards)])
-        header = f"  {'':<{width}} {'acerto':>13} {'aceitaria sozinho (errados)':>28} {'p50 ms':>8} {'p95 ms':>8} {'tokens in/out':>15} {'US$':>9} {'US$/1k':>8} {'falhas':>7}"
+        header = f"  {'':<{width}} {'acerto':>13} {'aceitaria sozinho (errados)':>28} {'p50 ms':>8} {'p95 ms':>8} {'tokens in/out':>15} {'US$':>12} {'US$/1k':>9} {'falhas':>7}"
         self.stdout.write(header)
         for board in result.boards:
-            per_thousand = board.cost_usd / board.total * 1000 if board.total else 0.0
+            cost = board.cost_usd
+            per_thousand = None if cost is None else (cost / board.total * 1000 if board.total else 0.0)
             p50, p95 = board.latency(0.5), board.latency(0.95)
             self.stdout.write(
                 f"  {board.matcher:<{width}} "
@@ -146,7 +148,8 @@ class Command(BaseCommand):
                 f"{f'{p50:.0f}' if p50 is not None else '—':>8} "
                 f"{f'{p95:.0f}' if p95 is not None else '—':>8} "
                 f"{f'{board.input_tokens}/{board.output_tokens}':>15} "
-                f"{board.cost_usd:>9.4f} {per_thousand:>8.4f} {board.errors:>7}"
+                f"{'sem preço' if cost is None else f'{cost:.4f}':>12} "
+                f"{'—' if per_thousand is None else f'{per_thousand:.4f}':>9} {board.errors:>7}"
             )
         self.stdout.write(
             f"\n'Aceitaria sozinho' = confiança ≥ {options['accept_at']}; o número entre parênteses é o erro "
@@ -155,7 +158,12 @@ class Command(BaseCommand):
         )
         for model in self.unpriced:
             self.stdout.write(self.style.WARNING(
-                f"Custo de llm:{model} zerado: modelo fora da tabela; passe --llm-price-in/--llm-price-out."
+                f"Custo de llm:{model} desconhecido: modelo fora da tabela; "
+                "passe --llm-price-in/--llm-price-out."
+            ))
+        if self.unpriced:
+            self.stdout.write(self.style.WARNING(
+                "Comparação de custo vetada enquanto houver concorrente sem preço."
             ))
         for board in result.boards:
             failures = [row for row in board.rows if row[5]]
