@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR deste conserto, trilho rápido DEV-2026-900 (aceite do fan-out de order_changed vermelho-verde na CI)"
+  "prova": "PR #4882, trilho rápido DEV-2026-900 (aceite do fan-out de order_changed vermelho-verde na CI)"
 }
