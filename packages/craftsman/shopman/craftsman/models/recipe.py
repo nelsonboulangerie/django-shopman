@@ -288,7 +288,7 @@ class RecipeItem(models.Model):
             "Quanto do insumo BRUTO sobra depois de limpar, em FRAÇÃO: cebola "
             "0,84, tomilho só folhas 0,60, suco de limão 0,40. 1 = nada se perde. "
             "⚠️ Não confundir com o «fator de correção» da cozinha, que é o "
-            "INVERSO deste (1 ÷ 0,84 = 1,19) — aqui o número é o que sobra, "
+            "INVERSO deste (1 ÷ 0,84 = 1,19). Aqui o número é o que sobra, "
             "nunca o multiplicador de compra."
         ),
     )
