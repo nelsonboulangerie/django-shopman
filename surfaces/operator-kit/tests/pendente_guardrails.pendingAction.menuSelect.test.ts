@@ -137,13 +137,26 @@ export function menuSelectsWithoutPending(source: string): string[] {
     const rest = source.slice(match.index! + match[0].length);
     // O corpo do método vai do `{` depois dos parâmetros até fechar; o da
     // propriedade é a expressão até o fim da linha (o suficiente para o gesto).
-    const handler = method
-      ? blockFrom(source, source.indexOf("{", match.index! + match[0].length))
-      : rest.slice(0, rest.indexOf("\n") === -1 ? 240 : Math.min(240, rest.indexOf("\n")));
+    let handler: string;
+    if (method) {
+      handler = blockFrom(source, source.indexOf("{", match.index! + match[0].length));
+    } else {
+      // O handler pode ser uma expressão (`() => void save()`) ou um bloco
+      // (`() => { void save() }`); o bloco vai até fechar, não até o fim da linha.
+      const trimmed = rest.trimStart();
+      const offset = rest.length - trimmed.length;
+      const blockArrow = trimmed.match(/^(?:\(\s*[^)]*\)|\w+)\s*=>\s*\{/);
+      handler = blockArrow
+        ? blockFrom(source, source.indexOf("{", match.index! + match[0].length + offset + blockArrow[0].length - 1))
+        : rest.slice(0, rest.indexOf("\n") === -1 ? 240 : Math.min(240, rest.indexOf("\n")));
+    }
     const loading = object.match(/\bloading\s*:\s*([^,}\n]+)/);
     const disabled = object.match(/\bdisabled\s*:\s*([^,}\n]+)/);
-    const call = handler.match(/^(?:\(\s*[^)]*\)\s*=>\s*)?(?:void\s+)?(\w+)\s*\(/);
-    const named = call?.[1] && asyncNames.has(call[1]) ? call[1] : null;
+    // A função async do arquivo chamada em qualquer lugar do handler (o caminho
+    // comum é `() => { void save() }`, que a regex de chamada colada não via).
+    const named = [...asyncNames].find((name) =>
+      new RegExp(`\\b${name}\\s*\\(`).test(handler) || handler.trim() === name,
+    ) ?? null;
     const isAsync =
       /^async\b/.test(source.slice(match.index!, match.index! + 8)) ||
       /\bawait\b/.test(handler) ||
@@ -185,6 +198,10 @@ describe("clique nunca inerte no item de menu (kit + apps de operador)", () => {
       `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, onSelect: () => void refresh() }]" /></template>`;
     const full =
       `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, disabled: saving, onSelect: (event) => { event.preventDefault(); void refresh() } }]" /></template>`;
+    const block =
+      `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, disabled: saving, onSelect: () => { void refresh() } }]" /></template>`;
+    const blockFull =
+      `${script}<template><NuxtDropdownMenu :items="[{ label: 'Atualizar', loading: saving, disabled: saving, onSelect: (event) => { event.preventDefault(); void refresh() } }]" /></template>`;
     const inline =
       "<script setup>const items = [{ label: 'x', onSelect: async () => { await $fetch('/x') } }]</script>";
     const loadingOff =
@@ -199,6 +216,8 @@ describe("clique nunca inerte no item de menu (kit + apps de operador)", () => {
     expect(menuSelectsWithoutPending(mute)).toEqual(["refresh"]);
     expect(menuSelectsWithoutPending(onlyLoading)).toEqual(["refresh"]);
     expect(menuSelectsWithoutPending(full)).toEqual([]);
+    expect(menuSelectsWithoutPending(block)).toEqual(["refresh"]);
+    expect(menuSelectsWithoutPending(blockFull)).toEqual([]);
     expect(menuSelectsWithoutPending(inline)).toEqual(["inline"]);
     expect(menuSelectsWithoutPending(loadingOff)).toEqual(["inline"]);
     expect(menuSelectsWithoutPending(method)).toEqual(["inline"]);
