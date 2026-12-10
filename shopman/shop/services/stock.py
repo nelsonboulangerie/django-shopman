@@ -641,7 +641,10 @@ def hold(order, *, require_all: bool = False) -> None:
                 comp_sku, prior_decisions, adapter,
                 availability_info=sellability["availability"].get(comp_sku),
             ):
-                if not allow_untracked and not _sku_known_to_catalog(comp_sku):
+                known_for_comp = sellability["known"].get(comp_sku)
+                if known_for_comp is None:
+                    known_for_comp = _sku_known_to_catalog(comp_sku)
+                if not allow_untracked and not known_for_comp:
                     if require_all:
                         raise _unknown_sku_error(item, comp_sku)
                     # Pedido já existe (caminho brando pós-commit, ex.: canal
@@ -1471,21 +1474,18 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
             logger.warning("stock.hold: leitura do catálogo em lote falhou; por SKU", exc_info=True)
 
     availability: dict[str, dict] = {}
-    if bundles is not None:
-        simple = [sku for sku in all_skus if sku not in bundles]
-        bulk_read = getattr(adapter, "get_availability_for_skus", None)
-        if simple and bulk_read is not None:
-            try:
-                availability.update(bulk_read(simple))
-            except Exception:
-                # silêncio-deliberado: a leitura em lote é otimização; o laço
-                # completa por SKU logo abaixo.
-                logger.debug("stock.hold: disponibilidade em lote falhou; por SKU", exc_info=True)
-        for sku in all_skus:
-            if sku not in availability:
-                # Bundle (a leitura em lote não expande) ou leitura em lote que
-                # não respondeu: a mesma chamada por SKU de antes.
-                availability[sku] = adapter.get_availability(sku)
+    bulk_read = getattr(adapter, "get_availability_for_skus", None)
+    if all_skus and bulk_read is not None:
+        try:
+            availability.update(bulk_read(all_skus))
+        except Exception:
+            # silêncio-deliberado: a leitura em lote é otimização; o laço
+            # completa por SKU logo abaixo.
+            logger.debug("stock.hold: disponibilidade em lote falhou; por SKU", exc_info=True)
+    for sku in all_skus:
+        if sku not in availability:
+            # Leitura em lote que não respondeu: a mesma chamada por SKU de antes.
+            availability[sku] = adapter.get_availability(sku)
 
     return components_by_item, {"listing": listing, "known": known, "availability": availability}
 
