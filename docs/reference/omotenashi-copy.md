@@ -216,7 +216,7 @@ vocabulário usava antes de a regra dela deixar de ser sobre a tela; ver §5.1):
   `shopman/shop/admin/delivery.py`, `shopman/backstage/api/marketing.py` e
   `shopman/shop/rules/suggestion.py`. Conferidas uma a uma, **11 são o defeito**: a de
   `suggestion.py` (`"'price_band' é um número (0.30 = ±30%)"`) é exemplo de escala, não
-  decoreba de valor vazio. A trava acha candidato; quem separa é gente.
+  decoreba de valor vazio (a mensagem saiu com a #3766). A trava acha candidato; quem separa é gente.
 - **3 em `.vue`** — todas em `surfaces/marketing-nuxt/app/components/CampaignForm.vue`:
   `"(0 = todo mundo junto)"`, `"(0 = não segmentar por horário)"`, `"(0 = sem prazo)"`. Este
   arquivo ficou fora do escopo da revisão adversarial, por estar em edição noutra frente.

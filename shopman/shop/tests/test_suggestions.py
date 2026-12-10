@@ -350,13 +350,64 @@ def test_a_valid_rule_saves():
 def test_the_substitute_rule_schema_is_validated():
     from shopman.shop.rules.suggestion import SubstituteRule
 
-    SubstituteRule.validate_params({
-        "must_match": ["sabor"], "prefer": ["collection"],
-        "approximate": ["peso_unidade_g"], "price_band": 0.30,
-        "cross_collection_when_empty": True,
-    })
-    with pytest.raises(SuggestionRuleError, match="price_band"):
-        SubstituteRule.validate_params({"price_band": 3})
+    SubstituteRule.validate_params({"must_match": ["sabor"]})
+    SubstituteRule.validate_params({"must_match": []})  # lista vazia é fronteira nenhuma, não erro (#4724)
+    with pytest.raises(SuggestionRuleError, match="sabour"):
+        SubstituteRule.validate_params({"must_match": ["sabour"]})
+    with pytest.raises(SuggestionRuleError, match="lista"):
+        SubstituteRule.validate_params({"must_match": "sabor"})
+
+
+@pytest.mark.parametrize("params", [{"must_match": {}}, {"must_match": 0.0}, [{"must_match": ["sabor"]}]])
+def test_a_substitute_rule_out_of_shape_is_refused_not_crashed(params):
+    """Forma errada recusa com a mensagem do esquema, nunca com TypeError (#4709, #4716)."""
+    from shopman.shop.rules.suggestion import SubstituteRule
+
+    with pytest.raises(SuggestionRuleError):
+        SubstituteRule.validate_params(params)
+
+
+def _substitute_migration():
+    import importlib
+
+    return importlib.import_module("shopman.shop.migrations.0152_substituto_so_a_fronteira")
+
+
+def test_the_substitute_migration_keeps_the_whole_rule_in_its_history():
+    """A linha de história é o retrato da regra depois da mudança: ligada ou não, prioridade e
+    chaves que não são das quatro ficam como estavam (#4709, #4716, #4724). Migração não tem autor:
+    ``history_user`` fica vazio e o porquê vai no ``history_change_reason``."""
+    from django.apps import apps
+
+    rule = RuleConfig.objects.get(ref="suggestion.substitute")
+    RuleConfig.objects.filter(pk=rule.pk).update(
+        enabled=False, priority=17,
+        params={"must_match": ["sabor"], "price_band": 0.5, "temperatura": "quente"},
+    )
+    _substitute_migration().forwards(apps, None)
+    rule.refresh_from_db()
+    latest = rule.history.order_by("-history_id").first()
+
+    assert rule.params == {"must_match": ["sabor"], "temperatura": "quente"}
+    assert (latest.enabled, latest.priority, latest.params) == (False, 17, rule.params)
+    assert latest.history_user_id is None and latest.history_change_reason
+    assert abs((timezone.now() - latest.history_date).total_seconds()) < 60
+
+
+def test_the_substitute_migration_back_never_overwrites_a_present_key():
+    """Na volta, a chave que já existe fica com o valor dela, qualquer que seja (#4709)."""
+    from django.apps import apps
+
+    rule = RuleConfig.objects.get(ref="suggestion.substitute")
+    present = {"must_match": ["sabor"], "prefer": ["keywords"], "approximate": [], "cross_collection_when_empty": False}
+    RuleConfig.objects.filter(pk=rule.pk).update(params=present)
+    migration = _substitute_migration()
+    migration.backwards(apps, None)
+    rule.refresh_from_db()
+
+    assert rule.params == {**present, "price_band": 0.30}
+    # A história da volta diz que as chaves voltaram, não que saíram.
+    assert rule.history.order_by("-history_id").first().history_change_reason == migration.REASON_BACK
 
 
 # --- objetivos --------------------------------------------------------------
