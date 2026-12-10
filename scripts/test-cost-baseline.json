@@ -12,7 +12,7 @@
   "shopman/backstage/tests/test_refresh_seed_dates.py": 1,
   "shopman/backstage/tests/test_seed_bootstrap_recipe_book.py": 1,
   "shopman/backstage/tests/test_seed_flush_keeps_alias_curation.py": 1,
-  "shopman/backstage/tests/test_seed_flush_keeps_terminal_config.py": 3,
+  "shopman/backstage/tests/test_seed_flush_keeps_terminal_config.py": 4,
   "shopman/backstage/tests/test_seed_forecast_history.py": 1,
   "shopman/backstage/tests/test_seed_liquid_base_unit.py": 1,
   "shopman/backstage/tests/test_seed_preparation_shelf_life.py": 2,
