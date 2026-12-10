@@ -536,7 +536,7 @@ conclui de `ready`. O código de retirada só aparece se o iFood mandar `deliver
 | iFood **recusa** o cancelamento (`CANCELLATION_REQUEST_FAILED`) | só alerta genérico; o pedido fica "cancelamento pendente" para sempre, sem aceitar nem avançar | `ifood_cancellation.py:29-34`; `ifood_events.py:220-233` | **LACUNA (P0-4)**, resolvida #1724 |
 | O `confirm` não chega ao iFood | o card perde o prazo fora de `new`; só o alerta genérico de tarefas; o iFood cancela em 8 min com a cozinha trabalhando | `handlers/ifood_status.py:74`; `order_queue.py:1673` | LACUNA (P1-3), resolvida #1733 |
 | Cliente altera o pedido (ORDER_PATCHED) | itens ajustados; total, pagamento e benefícios do iFood não | `ifood_events.py:631-652`; `fiscal_intermediary.py:403-430` | **LACUNA a provar (P0-5)**, resolvida #1728 |
-| Mudança de endereço (DELIVERY_ADDRESS_CHANGE) | só alerta | `test_ifood_order_patched.py:407-418` | ATRITO (P2; quem entrega é o iFood) |
+| Mudança de endereço (DELIVERY_ADDRESS_CHANGE) | endereço do pedido atualizado, fato na trilha e alerta específico; o telefone também é atualizado | `ifood_events.py`; `order_queue.py` | OK (DEV-2026-312) |
 | SKU sem `externalCode` ou renomeado | sem reserva de estoque, alerta `stock_unknown_sku` | `ifood_orders.py:240` | ATRITO (P2-29), resolvido #1761 |
 | Desfazer o Pronto e marcar de novo | `readyToPickup` reenviado | `kds.py` | ATRITO (P2-29), resolvido #1748 |
 | Ref sorteado (sufixo ocupado) | o displayId sai das buscas | `order_queue.py:1658-1663` | ATRITO (P2-29), resolvido #1743 |
@@ -705,4 +705,4 @@ a resposta do contador.
 | P1-12, emissão da nota de estorno | espera o contador | Desde #1774 o sistema abre a pendência "nota de estorno" no Gestor com o que juntar; emitir a nota fica para depois de o contador dizer qual procedimento quer |
 | Prazo de cancelar a NFC-e | espera o contador | `docs/reference/fiscal-parametrizacao-nfce.md` §5 diz 24 h; o código e este mapa usam 30 min (`SHOPMAN_NFCE_CANCELLATION_WINDOW_MINUTES`, RICMS/PR art. 35). Confirmar qual vale, sem mudar nada antes da resposta |
 | Devolução depois da venda (§2.3) | resolvido (WP-G12) | O Gestor registra a devolução no detalhe do pedido, com PIN de Gerente; antes o serviço existia e nenhuma tela o chamava |
-| iFood, mudança de endereço (§6.3) | ATRITO sem número | Só alerta; quem entrega é o iFood |
+| iFood, mudança de endereço (§6.3) | resolvido (DEV-2026-312) | O endereço novo é aplicado no pedido e o telefone é atualizado pela releitura; o operador recebe o alerta específico |
