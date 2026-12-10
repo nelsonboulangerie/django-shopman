@@ -1,3 +1,4 @@
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import { useReadMetadata } from "./useReadMetadata";
 import { useBackstageEvents } from "./useBackstageEvents";
 import { coalesceRefresh } from "../utils/coalesceRefresh";
@@ -106,7 +107,7 @@ export function useFeedBoard() {
     } catch (error) {
       errorMsg.value = httpErrorMessage(
         error,
-        error instanceof Error ? error.message : "Falha ao atualizar o feed.",
+        ownErrorMessage(error) || "Falha ao atualizar o feed.",
       );
       useSonner.error(errorMsg.value);
       if (httpError(error).status === 409) {
@@ -173,9 +174,7 @@ export function useFeedBoard() {
       const code = httpErrorCode(error);
       const message = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Não foi possível mudar o canal.",
+        ownErrorMessage(error) || "Não foi possível mudar o canal.",
       );
       // Falta de gerente é o próximo passo do modal, não erro para o toast.
       if (!MANAGER_CODES.has(code)) useSonner.error(message);

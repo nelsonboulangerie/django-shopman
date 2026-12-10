@@ -1,4 +1,5 @@
 import { uncertainOutcomeMessage, useOrderIntention } from "./useOrderIntention";
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import {
   NOT_AT_RISK,
   type PromiseResolution,
@@ -110,7 +111,7 @@ export function usePromiseResolution() {
       // A recusa do servidor vem com a frase dele. A do protocolo de intenção (a
       // identificação mudou, o resultado ficou incerto) é um `Error` simples, com a
       // frase pronta. O resto (rede, resposta sem frase) não prova que nada mudou.
-      const own = error instanceof Error && error.name === "Error" ? error.message : "";
+      const own = ownErrorMessage(error);
       return {
         ok: false,
         code: httpErrorCode(error),

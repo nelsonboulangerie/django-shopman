@@ -1,3 +1,4 @@
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import { useReadMetadata } from "./useReadMetadata";
 import { useBackstageEvents } from "./useBackstageEvents";
 import { coalesceRefresh } from "../utils/coalesceRefresh";
@@ -281,9 +282,7 @@ export function useCatalogMatrix(
     } catch (error) {
       errorMsg.value = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Falha ao atualizar. Tente de novo.",
+        ownErrorMessage(error) || "Falha ao atualizar. Tente de novo.",
       );
       useSonner.error(errorMsg.value);
       if (httpError(error).status === 409) {
@@ -327,9 +326,7 @@ export function useCatalogMatrix(
     } catch (error) {
       errorMsg.value = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Falha ao atualizar. Tente de novo.",
+        ownErrorMessage(error) || "Falha ao atualizar. Tente de novo.",
       );
       useSonner.error(errorMsg.value);
       if (httpError(error).status === 409) {
@@ -487,9 +484,7 @@ export function useCatalogMatrix(
     } catch (error) {
       errorMsg.value = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Não foi possível confirmar a alteração de preços.",
+        ownErrorMessage(error) || "Não foi possível confirmar a alteração de preços.",
       );
       useSonner.error(errorMsg.value);
       try {
@@ -780,7 +775,7 @@ export function useCatalogMatrix(
     } catch (error) {
       errorMsg.value = httpErrorMessage(
         error,
-        error instanceof Error ? error.message : "Falha ao reordenar.",
+        ownErrorMessage(error) || "Falha ao reordenar.",
       );
       useSonner.error(errorMsg.value);
       try {
@@ -814,9 +809,7 @@ export function useCatalogMatrix(
     } catch (error) {
       errorMsg.value = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Falha ao consultar a ordenação.",
+        ownErrorMessage(error) || "Falha ao consultar a ordenação.",
       );
       return false;
     }
@@ -1225,11 +1218,8 @@ export function useCatalogMatrix(
       useSonner.success("Importação aplicada.");
       return receipt;
     } catch (error) {
-      const refusedDetail =
-        error instanceof Error &&
-        error.message.startsWith("Nenhum produto foi importado.")
-          ? error.message
-          : "";
+      const own = ownErrorMessage(error);
+      const refusedDetail = own.startsWith("Nenhum produto foi importado.") ? own : "";
       errorMsg.value =
         refusedDetail ||
         httpErrorMessage(error, "Não foi possível aplicar o CSV.");

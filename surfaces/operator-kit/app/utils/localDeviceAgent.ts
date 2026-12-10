@@ -27,12 +27,13 @@ export type LocalDeviceAgentResponse = Record<string, unknown> & {
   drawer_lock?: { calibrated?: boolean };
 };
 
+const LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE =
+  "O agente desta estação está desatualizado e não conhece esta função. "
+  + "Baixe e reinstale pelo gestor, em Terminais do PDV.";
+
 export class LocalDeviceAgentTooOldError extends Error {
   constructor(readonly route: string) {
-    super(
-      "O agente desta estação está desatualizado e não conhece esta função. "
-      + "Baixe e reinstale pelo gestor, em Terminais do PDV.",
-    );
+    super(LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE);
     this.name = "LocalDeviceAgentTooOldError";
   }
 }
@@ -77,6 +78,6 @@ export function localDeviceAgentErrorMessage(error: unknown): string {
     return "O agente local não respondeu.";
   if (error instanceof TypeError)
     return "O agente local desta estação não está rodando.";
-  if (error instanceof LocalDeviceAgentTooOldError) return error.message;
+  if (error instanceof LocalDeviceAgentTooOldError) return LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE;
   return ownErrorMessage(error) || "O agente local recusou o pedido.";
 }
