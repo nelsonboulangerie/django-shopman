@@ -174,6 +174,58 @@ def test_direct_phone_wins_and_does_not_fetch(event, phone):
 
 
 @pytest.mark.django_db
+def test_phone_fetch_returning_the_old_number_is_not_acked():
+    order = _order()
+    with patch.object(ifood_orders, "fetch_order", return_value=_fresh("0800 000", "111")):
+        summary, ack = _process([_event("DELIVERY_PHONE_CHANGE", event_id="evt-phone-old", oldPhone="0800 000")])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    order.refresh_from_db()
+    assert order.data["customer"]["phone"] == "0800 000"
+    assert not order.events.filter(type="ifood_delivery_change").exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("status", ["dispatched", "delivered", "completed", "cancelled", "returned"])
+def test_frozen_phone_change_records_before_and_after(status):
+    order = _order(status=status)
+    with patch.object(ifood_orders, "fetch_order", return_value=_fresh()) as fetch:
+        summary, _ack = _process([_event("DELIVERY_PHONE_CHANGE", event_id="evt-phone-frozen", oldPhone="0800 000")])
+
+    assert summary["ingested"] == 1
+    fetch.assert_called_once_with("ifood-order")
+    order.refresh_from_db()
+    assert order.data["customer"]["phone"] == "0800 000"
+    trail = order.events.filter(type="ifood_delivery_change").first()
+    assert trail is not None
+    assert trail.payload["reason"] == "Telefone não trocado: pedido já saiu"
+    assert "0800 000" in trail.payload["note"] and "0800 222" in trail.payload["note"]
+
+
+@pytest.mark.django_db
+def test_alert_failure_is_retried_before_ack():
+    order = _order()
+    with patch(
+        "shopman.shop.services.observability.create_operator_alert",
+        side_effect=[RuntimeError("boom"), None],
+    ) as alert:
+        raised = None
+        try:
+            _process([_event(address=_address())])
+        except RuntimeError as exc:
+            raised = exc
+        assert raised is not None
+
+        summary, ack = _process([_event(address=_address())])
+
+    assert summary["deduped"] == 1
+    ack.assert_called_once_with(["evt-1"])
+    assert alert.call_count == 2
+    assert alert.call_args_list[1].kwargs["type"] == "ifood_delivery_address_changed"
+
+
+@pytest.mark.django_db
 def test_two_phone_changes_keep_the_chain():
     order = _order()
     with patch.object(ifood_orders, "fetch_order", side_effect=[_fresh("0800 222", "222"), _fresh("0800 333", "333")]):

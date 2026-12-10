@@ -354,6 +354,13 @@ def _delivery_change_note(previous: str, current: str) -> str:
     return f"De {previous or '(vazio)'} para {current}"
 
 
+def _delivery_change_applied(event) -> bool:
+    """O ``OrderEvent`` gravado diz que o dado foi trocado (e não só registrado)?"""
+    payload = getattr(event, "payload", None)
+    reason = str((payload if isinstance(payload, dict) else {}).get("reason") or "")
+    return reason in {"Endereço atualizado", "Telefone atualizado"}
+
+
 def _apply_address_change(order, data: dict, event: dict) -> tuple[str, str, bool, bool]:
     metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
     address = metadata.get("address") if isinstance(metadata.get("address"), dict) else {}
@@ -404,14 +411,20 @@ def _apply_phone_change(order, data: dict, event: dict, fresh: dict | None) -> t
         candidate = _first_text(event, ("phone",)) or _first_text(metadata, ("phone",))
         if candidate and candidate != old_phone:
             new_phone = candidate
+    from_fetch = False
     if not new_phone and fresh is not None:
         fresh_customer = fresh.get("customer") if isinstance(fresh.get("customer"), dict) else {}
         new_phone = str(fresh_customer.get("phone") or "")
         localizer = str(fresh_customer.get("phone_localizer") or "")
         expiration = str(fresh_customer.get("phone_localizer_expiration") or "")
+        from_fetch = True
     if not new_phone:
         frozen = str(order.status) in _DELIVERY_FROZEN_STATUSES
         return previous, "", False, frozen
+    if from_fetch and new_phone == previous:
+        # A releitura ainda devolve o telefone velho: não há mudança legível.
+        # Sem ACK, o iFood reentrega e a troca real não se perde.
+        return previous, "", False, False
     if str(order.status) in _DELIVERY_FROZEN_STATUSES:
         return previous, new_phone, False, True
     customer["phone"] = new_phone
@@ -474,7 +487,11 @@ def _process_delivery_change(event: dict, event_id: str, order_id: str, *, phone
     ).first()
     if order is None:
         return "failed"
-    if order.events.filter(type="ifood_delivery_change", actor=actor).exists():
+    existing = order.events.filter(type="ifood_delivery_change", actor=actor).first()
+    if existing is not None:
+        # O alerta sai depois do commit; se ele falhou, a reentrega o tenta de
+        # novo aqui, antes do ACK. O dedupe do alerta impede aviso repetido.
+        _alert_delivery_change(order, kind=kind, applied=_delivery_change_applied(existing), event_id=event_id)
         return "deduped"
 
     metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
@@ -485,9 +502,8 @@ def _process_delivery_change(event: dict, event_id: str, order_id: str, *, phone
         if candidate and candidate != old_phone:
             direct_phone = candidate
 
-    frozen = str(order.status) in _DELIVERY_FROZEN_STATUSES
     fresh = None
-    if phone and not frozen and not direct_phone:
+    if phone and not direct_phone:
         try:
             fresh = ifood_orders.map_order(ifood_orders.fetch_order(order_id))
         except Exception:
@@ -496,27 +512,36 @@ def _process_delivery_change(event: dict, event_id: str, order_id: str, *, phone
             )
             return "failed"
 
+    deduped = None
     with transaction.atomic():
         locked = Order.objects.select_for_update().filter(pk=order.pk).first()
         if locked is None:
             return "failed"
-        if locked.events.filter(type="ifood_delivery_change", actor=actor).exists():
-            return "deduped"
-        data = dict(locked.data or {})
-        if phone:
-            previous, current, applied, ok = _apply_phone_change(locked, data, event, fresh)
+        existing = locked.events.filter(type="ifood_delivery_change", actor=actor).first()
+        if existing is not None:
+            deduped = existing
         else:
-            previous, current, applied, ok = _apply_address_change(locked, data, event)
-        if not ok:
-            return "failed"
-        locked.data = data
-        locked.save(update_fields=["data", "updated_at"])
-        locked.emit_event(
-            event_type="ifood_delivery_change",
-            actor=actor,
-            payload={"reason": _delivery_change_reason(kind, applied), "note": _delivery_change_note(previous, current)},
-        )
+            data = dict(locked.data or {})
+            if phone:
+                previous, current, applied, ok = _apply_phone_change(locked, data, event, fresh)
+            else:
+                previous, current, applied, ok = _apply_address_change(locked, data, event)
+            if not ok:
+                return "failed"
+            locked.data = data
+            locked.save(update_fields=["data", "updated_at"])
+            locked.emit_event(
+                event_type="ifood_delivery_change",
+                actor=actor,
+                payload={
+                    "reason": _delivery_change_reason(kind, applied),
+                    "note": _delivery_change_note(previous, current),
+                },
+            )
 
+    if deduped is not None:
+        _alert_delivery_change(locked, kind=kind, applied=_delivery_change_applied(deduped), event_id=event_id)
+        return "deduped"
     _alert_delivery_change(locked, kind=kind, applied=applied, event_id=event_id)
     return "ingested"
 
