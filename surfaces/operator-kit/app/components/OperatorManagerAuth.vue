@@ -141,6 +141,7 @@ function onBadge(token: string) {
   >
     <template #body>
       <div class="grid gap-4">
+        <!-- O2: o próprio PIN do gerente, logo abaixo -->
         <NuxtAlert
           v-if="operatorName"
           color="warning"

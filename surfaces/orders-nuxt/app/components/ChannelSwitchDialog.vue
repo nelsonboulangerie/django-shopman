@@ -121,6 +121,7 @@ function close(value: boolean) {
   >
     <template #body>
       <div class="grid gap-4">
+        <!-- O2: sem gesto: é aviso do agendamento que o novo canal substitui -->
         <NuxtAlert
           v-if="sw.scheduled_line"
           color="warning"
@@ -184,6 +185,7 @@ function close(value: boolean) {
           />
         </NuxtFormField>
 
+        <!-- O2: o próprio diálogo (corrigir e trocar de novo) -->
         <NuxtAlert
           v-if="failure"
           color="error"

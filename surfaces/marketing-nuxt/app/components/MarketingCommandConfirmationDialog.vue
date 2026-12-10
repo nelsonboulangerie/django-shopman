@@ -484,6 +484,7 @@ const SEAL_SHEET_CLASS =
           </template>
         </template>
 
+        <!-- O2: o próprio diálogo (corrigir e confirmar de novo) -->
         <NuxtAlert
           v-if="error || sealError"
           color="error"

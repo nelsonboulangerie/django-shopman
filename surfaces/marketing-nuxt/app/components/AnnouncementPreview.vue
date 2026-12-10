@@ -410,6 +410,7 @@ const simulatedScenes = computed(() =>
     </NuxtAlert>
 
     <template v-else-if="preview && artifact">
+      <!-- O2: a própria prévia, abaixo (corrigir o canal) -->
       <NuxtAlert
         v-for="(trouble, platform) in preview.platform_problems ?? {}"
         :key="platform"
@@ -421,6 +422,7 @@ const simulatedScenes = computed(() =>
         :description="trouble.detail"
         :data-preview-platform-problem="platform"
       />
+      <!-- O2: a própria prévia, abaixo (resolver o bloqueio) -->
       <NuxtAlert
         v-for="blocker in visibleBlockers"
         :key="blocker.code"
@@ -592,6 +594,7 @@ const simulatedScenes = computed(() =>
         </div>
       </div>
 
+      <!-- O2: o próprio formulário, acima (preencher o que falta) -->
       <NuxtAlert
         v-if="emptyFields.length"
         class="mt-3"

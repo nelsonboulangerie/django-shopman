@@ -114,6 +114,7 @@ async function remove() {
     <template #lead>
       <NuxtButton v-if="address" color="error" variant="ghost" icon="i-lucide-trash-2" label="Remover" :disabled="busy" @click="remove" />
     </template>
+    <!-- O2: o próprio formulário (corrigir e salvar de novo) -->
     <NuxtAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
     <OperatorFormSection section-key="address" title="Endereço" description="Use a linha completa e, quando souber, preencha os componentes para facilitar a entrega.">
       <div class="grid gap-3 sm:grid-cols-2">

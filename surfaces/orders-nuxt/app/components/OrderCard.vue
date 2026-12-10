@@ -743,6 +743,7 @@ function nuxtIcon(icon: string): string {
         @click="emit('print-danfe')"
       />
     </div>
+    <!-- O2: os próprios botões do cartão (tentar de novo) -->
     <NuxtAlert
       v-if="error"
       color="error"
@@ -1169,6 +1170,7 @@ function nuxtIcon(icon: string): string {
       />
 
       <!-- erro da ação: a razão do servidor, à vista até dispensar -->
+      <!-- O2: os próprios botões do cartão (tentar de novo) -->
       <NuxtAlert
         v-if="error"
         color="error"

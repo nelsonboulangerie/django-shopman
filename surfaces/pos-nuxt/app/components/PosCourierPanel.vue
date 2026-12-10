@@ -178,6 +178,7 @@ async function callAgain() {
         </p>
       </div>
 
+      <!-- O2: sem gesto: o status muda sozinho -->
       <NuxtAlert
         v-if="showStale"
         color="warning"
@@ -214,6 +215,7 @@ async function callAgain() {
           />
         </template>
       </NuxtAlert>
+      <!-- O2: o próprio botão de abrir a corrida, acima -->
       <NuxtAlert
         v-else-if="courier.error"
         color="error"
@@ -236,6 +238,7 @@ async function callAgain() {
         @update:open="cancelDismissedFor = cancelNoticeKey"
       />
 
+      <!-- O2: o próprio botão de cobrar, acima -->
       <NuxtAlert
         v-if="chargeNotice"
         color="warning"
@@ -340,6 +343,7 @@ async function callAgain() {
            próprio botão. Nada vai à TaOn antes do segundo toque. -->
       <div v-if="showsCancel && confirmingCancel" class="grid gap-2" data-pos-courier-cancel-confirm>
         <template v-if="cancelCopy.reasons.length">
+          <!-- O2: o próprio motivo e o botão de cancelar, abaixo -->
           <NuxtAlert
             color="error"
             variant="subtle"

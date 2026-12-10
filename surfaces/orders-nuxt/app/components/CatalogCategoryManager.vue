@@ -126,6 +126,7 @@ async function saveMapping(collectionRef: string, current: string) {
           />
         </div>
 
+        <!-- O2: o botão Atualizar, no topo -->
         <NuxtAlert
           v-if="board.categories_error"
           color="warning"

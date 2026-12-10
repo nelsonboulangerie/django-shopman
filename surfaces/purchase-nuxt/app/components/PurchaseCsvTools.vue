@@ -144,6 +144,7 @@ defineExpose({ openImport, openExport });
   >
     <template #body>
       <p v-if="previewBusy" role="status">Preparando o arquivo…</p>
+      <!-- O2: o próprio seletor de arquivo, acima -->
       <NuxtAlert
         v-if="error"
         color="error"

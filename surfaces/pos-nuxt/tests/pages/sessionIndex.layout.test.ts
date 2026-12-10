@@ -374,7 +374,7 @@ describe("antesala — turno aberto, organização da tela", () => {
     expect(notice.textContent).toContain("2 pendências no caixa");
     const lines = [...closing.querySelectorAll<HTMLElement>("[data-close-shift-pendency]")].map((li) => li.textContent!.replace(/\s+/g, " ").trim());
     expect(lines).toEqual([
-      "Comanda 7: Foi à cozinha e não foi paga (R$ 23,00).",
+      "Comanda 7: Foi à cozinha e não foi paga (R$ 23,00). Abrir a comanda",
       "Troco de R$ 50,00: Pedido por fran e ainda não atendido.",
     ]);
   });

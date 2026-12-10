@@ -1023,6 +1023,7 @@ function submit() {
       />
     </NuxtFormField>
 
+    <!-- O2: o próprio formulário, abaixo (escolher a oferta) -->
     <NuxtAlert v-if="offerWarning && (currentStep === 0 || currentStep === 2)" color="warning" variant="subtle" :description="offerWarning" data-campaign-offer-warning />
 
     <!-- Sem este bloco, "agendado" era escolhível e insatisfazível: o gestor salvava e
@@ -1068,6 +1069,7 @@ function submit() {
           <template
             v-if="scheduleTouched && onceResolution.problem === 'ambiguous'"
           >
+            <!-- O2: a própria escolha de horário, abaixo -->
             <NuxtAlert
               color="warning"
               variant="subtle"
@@ -1401,6 +1403,7 @@ function submit() {
       <NuxtCheckbox v-model="requiresApproval" label="Revisar antes de publicar" />
       <!-- ⚠️ "sai sozinho" não dizia o ato, e o ato depende do destino: mensagem se
            envia, postagem se publica, e o genérico dos dois é disparar. -->
+      <!-- O2: sem gesto: é aviso do efeito de desligar a revisão; o próprio interruptor está acima -->
       <NuxtAlert
         v-if="!requiresApproval"
         color="warning"

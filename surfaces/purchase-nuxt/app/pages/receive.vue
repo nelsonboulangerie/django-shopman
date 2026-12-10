@@ -943,6 +943,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
                     @click="openInvoiceImagePicker()"
                   />
                 </div>
+                <!-- O2: o próprio botão de ler a foto, acima -->
                 <NuxtAlert v-if="scannerError" class="mt-2" variant="subtle" color="warning" :title="scannerError" />
               </NuxtCard>
               <!-- Aberto só pelo "Ler foto da NF": fora da ordem de foco e do toque. -->

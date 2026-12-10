@@ -200,6 +200,7 @@ function submit() {
           />
         </NuxtFormField>
         <!-- A recusa fica dentro do modal: o toast ficava atrás do overlay. -->
+        <!-- O2: o próprio formulário, acima (corrigir e registrar de novo) -->
         <NuxtAlert
           v-if="fieldErrors.form"
           class="mt-4"

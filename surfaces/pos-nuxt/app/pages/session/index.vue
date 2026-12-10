@@ -733,6 +733,10 @@ const offlineReviewNotice = computed(() => offlineReviewClosingNotice(offlineRev
 // O pendurado do fechamento (WP-E11). A devolução em dinheiro tem aviso próprio
 // logo abaixo, com o caminho para fazê-la; aqui ficam a comanda e o troco.
 const closePendenciesShown = computed(() => closePendencies.value.filter((item) => item.kind !== "cash_refund"));
+// A comanda pendente abre no PDV pela query `?tab=<ref>`; a antesala sai da frente.
+function openClosePendency(ref: string) {
+  void navigateTo({ path: "/", query: { tab: ref } });
+}
 // O valor contado, como o gerente o lê no diálogo da assinatura (P1-6).
 const closingManagerAmount = computed(() => formatBRL(amountToQ(closingAmount.value) ?? 0));
 async function confirmClose(managerApproval: ManagerApproval | null = null) {
@@ -1483,7 +1487,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
           <!-- O pendurado, pelo nome (WP-E11): comanda que foi à cozinha e não foi
                paga, troco pedido e não atendido. O servidor recusa fechar com item
                que esta tela ainda não mostrou. -->
-          <PosClosePendencies :pendencies="closePendenciesShown" />
+          <PosClosePendencies :pendencies="closePendenciesShown" @open="openClosePendency" />
           <!-- Estorno na maquininha em aberto: não segura o fechamento (o
                estorno não mexe na gaveta), mas quem fecha o dia fica sabendo
                que um cliente ainda não recebeu o dinheiro de volta. -->
@@ -1514,6 +1518,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
           <!-- Venda sem conexão a conferir: SEGURA o fechamento até o gerente
                autorizar. A lista é o que ele confere: item, cobrado, catálogo
                daquela hora e quem cobrou. -->
+          <!-- O2: o próprio fechamento com autorização do gerente, abaixo -->
           <NuxtAlert
             v-if="offlineReviewSales.length"
             color="warning"

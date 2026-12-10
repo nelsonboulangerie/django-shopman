@@ -194,6 +194,7 @@ async function submitPrice(addon: ChannelAddon) {
             </p>
           </template>
         </NuxtAlert>
+        <!-- O2: o botão Atualizar, no topo -->
         <NuxtAlert
           v-if="error"
           color="error"

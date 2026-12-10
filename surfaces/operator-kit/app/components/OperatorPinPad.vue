@@ -190,6 +190,7 @@ onBeforeUnmount(() => {
            Some sem devolver a altura (`invisible`): se o aviso saísse do fluxo,
            o teclado subia no meio da digitação e o dedo seguinte caía na tecla
            de cima (beta test de 05/11/2026: digitava 4 e saía 7). -->
+      <!-- O2: o próprio teclado (digitar de novo) -->
       <NuxtAlert
         v-if="error"
         color="error"

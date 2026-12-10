@@ -123,6 +123,7 @@ const itemColumns = [
       <!-- Homologação do iFood contra o ambiente VIVO: o pedido de teste avança
            como qualquer outro, e o detalhe é onde o operador decide o que fazer
            com ele. O aviso abre a tela, acima do resumo. -->
+      <!-- O2: sem gesto: é aviso de homologação; o pedido segue o fluxo normal -->
       <NuxtAlert
         v-if="order.test_order_notice"
         color="warning"
@@ -413,6 +414,7 @@ const itemColumns = [
          ordenadas pelo `order-*` na sequência do celular. -->
     <template v-else>
       <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+        <!-- O2: sem gesto: é aviso de homologação; o pedido segue o fluxo normal -->
         <NuxtAlert
           v-if="order.test_order_notice"
           class="order-0 lg:order-none"

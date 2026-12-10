@@ -166,6 +166,7 @@ const phoneHeaderActions = computed(() => [
             ])
           "
         />
+        <!-- O2: o próprio formulário (corrigir e salvar de novo) -->
         <NuxtAlert
           v-if="message"
           color="error"

@@ -498,6 +498,7 @@ function goBack() {
               </p>
             </header>
 
+            <!-- O2: o próprio botão de entregar, abaixo -->
             <NuxtAlert
               v-if="actions.paidOnline.value && counter.hand_over.allowed && !counter.hand_over.needs_payment"
               color="warning"

@@ -367,6 +367,7 @@ function submit() {
     </template>
     <template #default>
       <div class="flex flex-col gap-4">
+        <!-- O2: o próprio formulário (corrigir e criar de novo) -->
         <NuxtAlert
           v-if="error"
           color="error"

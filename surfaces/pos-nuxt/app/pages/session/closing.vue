@@ -181,6 +181,10 @@ const step = useState<"cash" | "count" | "day">(closingState("step"), () => (cas
 // o `closeCashShift` não abre toast para ela, e sem o aviso aqui o caixa não
 // fechava e a tela ficava muda (#2726).
 const { busy: cashBusy, closeCashShift, closePendencies, cashFailure, dismissCashFailure } = usePosCashSession({ pos, actions, refresh: refreshPos, action });
+// A comanda pendente abre no PDV pela query `?tab=<ref>`; o fim do dia sai da frente.
+function openClosePendency(ref: string) {
+  void navigateTo({ path: "/", query: { tab: ref } });
+}
 const drawerMode = useState<"denominations" | "total">(closingState("drawer-mode"), () => "denominations");
 // O contador guarda as cédulas no mesmo estado do app, por modo.
 const drawerCounterKey = computed(() => closingState(`drawer:${drawerMode.value}`));
@@ -704,7 +708,7 @@ const discrepancyColumns = [
               />
             </div>
             <!-- O pendurado, pelo nome, antes de contar (WP-E11). -->
-            <PosClosePendencies :pendencies="closePendencies" />
+            <PosClosePendencies :pendencies="closePendencies" @open="openClosePendency" />
             <p class="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 op-body text-muted-foreground">
               <Icon name="lucide:eye-off" class="mt-0.5 size-4 shrink-0" />
               <span>Contagem cega: o esperado não aparece, nem depois. Conte o que está na gaveta.</span>

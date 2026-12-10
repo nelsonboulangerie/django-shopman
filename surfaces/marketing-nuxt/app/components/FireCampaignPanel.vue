@@ -608,6 +608,7 @@ watch(
           </p>
         </div>
 
+        <!-- O2: sem gesto: o bloqueio vem da fonte; o motivo está no texto e a saída é corrigir a fonte -->
         <NuxtAlert
           v-if="count && !count.can_approve"
           color="warning"
@@ -632,6 +633,7 @@ watch(
 
     <!-- `role="alert"`: a falha chega depois do toque em "Revisar anúncio" e precisa
          ser anunciada sem a pessoa procurar. -->
+    <!-- O2: o próprio botão de revisar, acima -->
     <NuxtAlert v-if="error" color="error" variant="subtle" :title="error" role="alert" />
 
     <div class="flex items-center justify-end gap-2">

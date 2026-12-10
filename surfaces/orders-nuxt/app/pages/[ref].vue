@@ -1682,6 +1682,7 @@ const outside = useOutsideStore(
       <!-- `!stationLocked`: com a estação travada a leitura volta 403 e este aviso
          dizia "Pedido não encontrado", que é falso e assusta. Nesse estado quem
          fala é a identificação, que sobe por cima. -->
+      <!-- O2: o botão Atualizar, no topo -->
       <NuxtAlert
         v-else-if="(error || !order) && !stationLocked"
         color="error"
@@ -1801,6 +1802,7 @@ const outside = useOutsideStore(
               "
               data-ifood-accept
             />
+            <!-- O2: sem gesto: o prazo corre sozinho; a saída está no pedido -->
             <NuxtAlert
               v-if="deadlineText"
               color="warning"
@@ -1954,6 +1956,7 @@ const outside = useOutsideStore(
                   },
                 ])"
               />
+              <!-- O2: o próprio botão da ação, abaixo -->
               <NuxtAlert
                 v-if="mutationError"
                 color="error"

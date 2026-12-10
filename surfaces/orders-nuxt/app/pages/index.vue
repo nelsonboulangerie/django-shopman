@@ -2071,6 +2071,7 @@ function compactClear() {
       <!-- O navegador só deixa tocar som depois do primeiro toque na tela, e qualquer toque
            já liga (o kit escuta o primeiro gesto). O aviso não bloqueia a fila (dono,
            14/11): fecha no X e volta enquanto o som seguir mudo. -->
+      <!-- O2: sem gesto: o som volta no próximo toque na tela -->
       <NuxtAlert
         v-if="isPhone && soundOn && soundBlocked && notices.isOpen('sound-blocked')"
         v-bind="notices.closeProps"
@@ -2094,6 +2095,7 @@ function compactClear() {
       </div>
       <!-- `!stationLocked`: antes do PIN toda leitura volta 403 `station_locked`; quem
            fala nesse estado é a identificação que sobe por cima (app.vue). -->
+      <!-- O2: o botão Atualizar, no topo -->
       <NuxtAlert
         v-else-if="error && !stationLocked && notices.isOpen(`queue-error:${queueFailures}`)"
         v-bind="notices.closeProps"

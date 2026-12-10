@@ -541,6 +541,7 @@ useHead({ title: "Anúncio" });
           ])"
           data-review-reauthentication
         />
+        <!-- O2: o próprio botão de confirmar, abaixo -->
         <NuxtAlert
           v-if="pendingReauthentication && decisionError"
           color="error"
