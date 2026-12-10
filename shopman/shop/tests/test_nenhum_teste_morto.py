@@ -16,10 +16,11 @@ RAIZ = Path(__file__).resolve().parents[3]
 
 
 def _e_skip_incondicional(valor: ast.AST) -> bool:
-    """`pytest.mark.skip(...)`, sozinho ou dentro da lista/tupla de `pytestmark`."""
+    """`pytest.mark.skip`, com ou sem chamada, sozinho ou na lista/tupla de `pytestmark`."""
     if isinstance(valor, ast.Call):
-        funcao = valor.func
-        return isinstance(funcao, ast.Attribute) and funcao.attr == "skip"
+        return _e_skip_incondicional(valor.func)
+    if isinstance(valor, ast.Attribute):
+        return valor.attr == "skip"
     if isinstance(valor, (ast.List, ast.Tuple)):
         return any(_e_skip_incondicional(item) for item in valor.elts)
     return False
@@ -53,6 +54,19 @@ def test_skip_em_lista_de_marcadores_e_detectado(tmp_path) -> None:
         'import pytest\n'
         'pytestmark = [pytest.mark.skip(reason="morto")]\n'
         'def test_nunca_roda(): assert False\n',
+        encoding="utf-8",
+    )
+
+    assert _modulos_em_skip_incondicional(tmp_path) == ["shopman/exemplo/tests/test_morto.py"]
+
+
+def test_skip_sem_chamada_e_detectado(tmp_path) -> None:
+    caminho = tmp_path / "shopman" / "exemplo" / "tests" / "test_morto.py"
+    caminho.parent.mkdir(parents=True)
+    caminho.write_text(
+        "import pytest\n"
+        "pytestmark = pytest.mark.skip\n"
+        "def test_nunca_roda(): assert False\n",
         encoding="utf-8",
     )
 
