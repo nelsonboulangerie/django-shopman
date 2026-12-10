@@ -8145,7 +8145,6 @@
             "planned_supply_for_skus",
             "price_q_for_product",
             "primary_collection_by_sku",
-            "primary_collection_id_by_sku",
             "product_exists",
             "product_tags",
             "products_by_sku",
