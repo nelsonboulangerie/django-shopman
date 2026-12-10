@@ -50,7 +50,7 @@ class OperationEpisodeKind(models.Model):
     )
     affects_demand = models.BooleanField(
         "atrapalhou a venda", default=True,
-        help_text="Se sim, o dia sai da amostra que ensina quanto produzir — "
+        help_text="Se sim, o dia sai da amostra que ensina quanto produzir: "
                   "um dia atípico não deve virar previsão.",
     )
     position = models.PositiveSmallIntegerField("ordem", default=0)
@@ -84,7 +84,7 @@ class OperationEpisode(models.Model):
     )
     detector = models.CharField(
         "quem detectou", max_length=32, blank=True, db_index=True,
-        help_text="Quem levantou a lebre — usado para não duplicar o mesmo sinal.",
+        help_text="Quem levantou a lebre, usado para não duplicar o mesmo sinal.",
     )
     note = models.CharField("observação", max_length=200, blank=True)
     resolved_by = models.CharField("respondido por", max_length=100, blank=True)

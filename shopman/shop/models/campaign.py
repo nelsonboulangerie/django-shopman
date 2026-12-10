@@ -428,7 +428,7 @@ class Announcement(models.Model):
         "audiência",
         default=dict,
         blank=True,
-        help_text="Só contagens — a lista de destinatários nunca é persistida aqui",
+        help_text="Só contagens: a lista de destinatários nunca é persistida aqui",
     )
     platform_results = models.JSONField("resultado por plataforma", default=dict, blank=True)
     delivery_state = models.CharField(

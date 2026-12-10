@@ -116,7 +116,7 @@ class AttributeDefinition(models.Model):
     options = models.JSONField(
         "opções", default=list, blank=True,
         help_text=(
-            'Lista de {"value", "label", "meta"} — obrigatória para escolha '
+            "Lista de valores com rótulo e dados extras: obrigatória para escolha "
             "única e múltipla, vazia para os demais tipos."
         ),
     )

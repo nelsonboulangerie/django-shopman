@@ -25,7 +25,7 @@ class OvenRun(models.Model):
         "ordem de produção",
         max_length=64,
         db_index=True,
-        help_text="WorkOrder.ref (string ref, nunca FK cross-domain — ADR-004).",
+        help_text="WorkOrder.ref (string ref, nunca FK entre domínios; ADR-004).",
     )
     oven_ref = models.CharField(
         "forno",

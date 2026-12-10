@@ -67,7 +67,7 @@ class SeatingSpot(models.Model):
         help_text=(
             "Desmarque o que só é usado em dia cheio (bistrô em pé, bancão "
             "externo). Fora da conta, eles não escondem o momento em que a "
-            "casa bateu no teto — que é o que interessa medir."
+            "casa bateu no teto, que é o que interessa medir."
         ),
     )
     active_from = models.DateField(
