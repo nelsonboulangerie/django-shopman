@@ -185,8 +185,8 @@ class ReadyTimesResolutionTests(TestCase):
             ]
         )
         with (
-            patch.object(product_readiness, "declared_ready_times", return_value={}),
-            patch.object(product_readiness, "observed_ready_times", return_value={}),
+            patch.object(product_readiness, "declared_ready_times", return_value={"BF": time(12)}),
+            patch.object(product_readiness, "observed_ready_times", return_value={"BF": time(8)}),
             patch("shopman.shop.adapters.get_adapter", return_value=production),
         ):
             result = product_readiness.ready_times_for(

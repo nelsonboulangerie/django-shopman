@@ -267,25 +267,41 @@ def ready_times_for(
             current = latest.get(str(sku))
             if current is None or local_dt > current:
                 latest[str(sku)] = local_dt
-        return {
-            sku: time(dt.hour, dt.minute)
-            for sku, dt in latest.items()
-        }
+        return latest
 
     declared = declared_ready_times(unique)
     observed = observed_ready_times(
         unique, history_days=history_days, rounding_minutes=rounding_minutes
     )
+    def _on_day(value: time) -> datetime:
+        """A hora ``value`` no dia ``day``, no fuso da casa (para comparar com a fornada)."""
+        try:
+            from django.utils import timezone
+
+            return datetime.combine(day, value, tzinfo=timezone.get_current_timezone())
+        except Exception:  # silêncio-deliberado: sem fuso legível, compara no relógio local do processo
+            logger.debug("product_readiness: could not localize declared/observed time", exc_info=True)
+            return datetime.combine(day, value)
+
     live = _live_of_day() if day is not None else {}
     out: dict[str, time] = {}
     for sku in unique:
-        candidates = [
-            t
-            for t in (declared.get(sku), observed.get(sku), live.get(sku))
-            if t is not None
+        if day is None:
+            candidates = [t for t in (declared.get(sku), observed.get(sku)) if t is not None]
+            if candidates:
+                out[sku] = max(candidates)
+            continue
+        # Declarada e observada são horas DO DIA; a fornada viva é um INSTANTE.
+        # Comparar tudo como instante é o que faz o lote das 01h do dia seguinte
+        # vencer a declaração das 12h (ele é mais tarde), sem voltar a comparar
+        # só o relógio.
+        candidates_dt = [
+            _on_day(t) for t in (declared.get(sku), observed.get(sku)) if t is not None
         ]
-        if candidates:
-            out[sku] = max(candidates)
+        if live.get(sku) is not None:
+            candidates_dt.append(live[sku])
+        if candidates_dt:
+            out[sku] = max(candidates_dt).time()
     return out
 
 
