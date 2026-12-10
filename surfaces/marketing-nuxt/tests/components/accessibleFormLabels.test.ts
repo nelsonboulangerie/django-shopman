@@ -188,9 +188,13 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
       expect(texto).not.toContain("Produtos");
       expect(texto).toContain("Sentinela período");
       expect(texto).toContain("Sentinela horário");
+      expect(texto).not.toContain("Período de validade");
+      expect(texto).not.toContain("Horário de início e fim");
       // O nome acessível que a spec consulta vem do label INTERNO do campo de
       // intervalo, não do rótulo externo do NuxtFormField: os dois têm de ler a
       // mesma constante.
+      expect(wrapper.get("[data-range-label]").text()).toBe("Sentinela período");
+      expect(wrapper.get("[data-time-label]").text()).toBe("Sentinela horário");
       const campos = wrapper.findAll("[data-form-field-label]");
       const validade = campos.find((campo) =>
         campo.find("[data-range-label]").exists(),
