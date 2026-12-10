@@ -164,6 +164,8 @@ class Mundo:
         if a[:2] == ["pr", "comment"]:
             self.comentarios.append(a[a.index("--body") + 1])
             return ""
+        if a[:1] == ["api"] and any(x.endswith("/comments?per_page=100") for x in a):  # sem veredito anterior: rodada 1
+            return json.dumps([[]])
         if a[:1] == ["api"]:
             if "-X" in a:
                 campos = dict(x.split("=", 1) for x in a if re.match(r"^(state|context|description)=", x))

@@ -723,7 +723,7 @@ def test_o_controle_sobe_ao_ancestral_mais_proximo_e_sem_nenhum_e_revisor_fora(t
 
 def test_a_medicao_roda_numa_copia_propria_do_head(tmp_path, monkeypatch):
     vistas = []
-    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo: [PEND])
+    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo, rapidas=frozenset(): [PEND])
     monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: vistas.append((root, head)) or f(tmp_path / "nova"))
     monkeypatch.setattr(revisor, "medir_pendentes", lambda copia, pendentes, base: (vistas.append(copia), [], "", {})[1:])
     assert revisor.medir_pr(tmp_path / "do_modelo", "Tarefa: 1", "h" * 40, "b") == ([], "", {})

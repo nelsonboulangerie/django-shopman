@@ -724,8 +724,7 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma. A do trilho rápido é
     # a exceção: ela não abre, entra FECHADA, e a prova é o vermelho-verde, não o estado.
     if any(path.startswith("docs/frentes/") and path not in {ficha_de(r) for r in rapidas} for path in files):
-        return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código "
-                "(exceção: a ficha de trilho rápido que o PR cita, sem a tag go-live-v1)"]
+        return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
     task = TASK_LINE_RE.search(body)
     number = int(task.group("n")) if task else None
     citadas = frentes_citadas(refs, number, frentes, rapidas)
