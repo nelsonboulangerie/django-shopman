@@ -1643,6 +1643,7 @@ useHead({ title: "Catálogo" });
     <OperatorPageHeader
       :seal-tone="liveTone"
       :seal-time="readClock"
+      :seal-conn-label="realtimeIndicator(realtime).label"
       title="Catálogo"
       :filters-wrap="false"
       desk-only-filters
