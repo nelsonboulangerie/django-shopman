@@ -723,7 +723,7 @@ def test_o_controle_sobe_ao_ancestral_mais_proximo_e_sem_nenhum_e_revisor_fora(t
 
 def test_a_medicao_roda_numa_copia_propria_do_head(tmp_path, monkeypatch):
     vistas = []
-    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo: [PEND])
+    monkeypatch.setattr(revisor, "pendentes_do_pr", lambda copia, corpo, rapidas=frozenset(): [PEND])
     monkeypatch.setattr(revisor, "na_copia", lambda root, head, f: vistas.append((root, head)) or f(tmp_path / "nova"))
     monkeypatch.setattr(revisor, "medir_pendentes", lambda copia, pendentes, base: (vistas.append(copia), [], "", {})[1:])
     assert revisor.medir_pr(tmp_path / "do_modelo", "Tarefa: 1", "h" * 40, "b") == ([], "", {})
@@ -798,7 +798,7 @@ def test_a_medicao_vem_antes_do_modelo_e_as_cegas_so_vai_ao_meta(rodada, monkeyp
     base, spec, vistas, arvore = rodada
     ordem = []
     medido = ([revisor.achado_medido(PEND, "saida_0")], f"{PEND}: saída 0", {PEND: "cru"})
-    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_, fichas=None: ordem.append("medir") or medido)
+    monkeypatch.setattr(revisor, "medir_pr", lambda copia, corpo, head, base_, fichas=None, rapidas=frozenset(): ordem.append("medir") or medido)
     chamar = revisor.chamar_revisor
     monkeypatch.setattr(revisor, "chamar_revisor", lambda *a, **k: ordem.append("modelo") or chamar(*a, **k))
     assert revisor.cmd_rodar(_args(spec, sem_publicar=True)) == 1 and ordem == ["medir", "modelo"]
@@ -923,7 +923,7 @@ def test_cego_nao_cai_para_o_proximo_da_ordem(rodada, monkeypatch):
 
 def test_o_executor_nunca_revisa_o_proprio_pr_nem_como_reserva(rodada, monkeypatch):
     base, spec, _, arvore = rodada
-    monkeypatch.setattr(revisor, "spec_do_pr", lambda copia, titulo, corpo: ("spec", "codex"))
+    monkeypatch.setattr(revisor, "spec_do_pr", lambda copia, titulo, corpo, rapidas=frozenset(): ("spec", "codex"))
     chamados = _caem(monkeypatch, {"deepseek"})
     assert revisor.cmd_rodar(_args(None, revisor="codex", sem_publicar=True)) == 0
     assert chamados == ["deepseek", "opus"]

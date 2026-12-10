@@ -187,6 +187,16 @@ jobs:
             --pr-created "${{ github.event.pull_request.created_at }}" \
             --author "${{ github.event.pull_request.user.login }}"
 
+      # DEV-2026-308, trilho rápido pré-go-live: o PR que traz ficha `"trilho": "rapido"` traz junto o aceite e o
+      # conserto. A prova é da máquina: o aceite PASSA no merge do PR e FALHA por assertion no main de antes (erro de
+      # coleta ou de import não prova). PR sem essa ficha, ou com a tag go-live-v1 (buscada acima), sai verde na hora.
+      - name: "Trilho rápido: o aceite falha no main e passa no PR"
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .venv/bin/python scripts/prova_vermelho_verde.py
+
       - name: "T6: M2 do placar e guarda dos workflows"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py -q
 

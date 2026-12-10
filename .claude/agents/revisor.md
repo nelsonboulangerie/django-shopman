@@ -55,6 +55,12 @@ possível? (2) o aceite que a ficha promete cobre cada classe do contrato? (3) o
 registros derivados cobrem o que os portões exigem? (4) toda afirmação de fato está em `provas`, e
 a prova exercita o que afirma? Na auditoria, `lacuna` `importante` reprova.
 
+**Rodada convergente** (o PR já tem veredito publicado; o pedido avisa, com `.revisor/anteriores.json` e
+`.revisor/interdiff.patch`): confira cada achado anterior (o que ainda vale volta com o `cenario` começando
+em `[anterior N]`, N a posição dele na lista) e procure defeito só nas linhas do interdiff. Achado novo
+fora delas a máquina rebaixa a `menor`. Achado sem cenário concreto é comentário no PR, nunca issue; issue nova só
+para o que está provadamente fora do escopo do PR (DEV-2026-308).
+
 Violar invariante citada é achado importante.
 
 Vale para as cláusulas C1 a C11 e as invariantes O1 a O6 e K1 a K6 citadas na seção `## Constituição` desta

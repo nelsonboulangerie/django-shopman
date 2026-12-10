@@ -54,6 +54,7 @@ from check_frentes import (  # noqa: E402
     cabecalho,
     caminho_pendente,
     carregar_frentes,
+    trilho_rapido_vigente,
 )
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
 
@@ -564,6 +565,7 @@ def check_pr_body(
     status: dict[str, str] | None = None,
     citados: frozenset[str] = frozenset(),
     existe_no_main: Callable[[str], bool] | None = None,
+    vigente: bool = False,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -595,7 +597,8 @@ def check_pr_body(
     errors += check_origem(body, title=title, number=number, created=created, author=author,
                            frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
     errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega,
-                        status=status, citados=citados)
+                        status=status, citados=citados, vigente=vigente,
+                        feitos=frozenset(e.id for e in entries if e.estado == "FEITO"))
     return errors
 
 
@@ -700,10 +703,16 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
                added: dict[str, int | None] | None = None,
                entrega: dict[str, Entrega] | None = None,
                status: dict[str, str] | None = None,
-               citados: frozenset[str] = frozenset()) -> list[str]:
+               citados: frozenset[str] = frozenset(),
+               vigente: bool = False,
+               feitos: frozenset[str] = frozenset()) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
     T5: e, se é execução, o aceite fica como está ou é renomeado do pendente (`check_aceite`).
+
+    Trilho rápido (`vigente`, sem a tag go-live-v1; DEV-2026-308): a ficha `"trilho": "rapido"` que o PR cita
+    entra no próprio PR, já FECHADA, com o compromisso FEITO (`feitos`); a ficha e o arquivo do ledger dela
+    contam no escopo, e o aceite não se confere pelo git: a prova é o vermelho-verde da CI.
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
@@ -711,12 +720,14 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     implantacao = IMPLANTACAO in refs and created is not None and created < IMPLANTACAO_ATE
     if files is None or frentes is None or isencao(files, created=created) or implantacao:
         return []
-    # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma.
-    if any(path.startswith("docs/frentes/") for path in files):
+    rapidas = rapidas_do_pr(refs, files, frentes, vigente)
+    # Na CI as frentes vêm do merge do PR: frente aberta no mesmo diff passaria a si mesma. A do trilho rápido é
+    # a exceção: ela não abre, entra FECHADA, e a prova é o vermelho-verde, não o estado.
+    if any(path.startswith("docs/frentes/") and path not in {ficha_de(r) for r in rapidas} for path in files):
         return ["T2: frente se abre e muda em PR só de docs do Chefe, nunca junto com código"]
     task = TASK_LINE_RE.search(body)
     number = int(task.group("n")) if task else None
-    citadas = frentes_citadas(refs, number, frentes)
+    citadas = frentes_citadas(refs, number, frentes, rapidas)
     cited = [f for f, _ in citadas]
     if not cited:
         return [
@@ -729,6 +740,15 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     if not com_tarefa:
         return [f"T2: a tarefa {number} não existe em {', '.join(f.id for f in cited)}"]
     frente, tarefa = com_tarefa[0]  # o escopo é o da primeira; o aceite (T5) é o de toda frente citada
+    if frente.id in rapidas:
+        fecha = ([] if frente.estado == "FECHADA" else
+                 [f"T2: trilho rápido: a ficha {frente.id} entra FECHADA no próprio PR (fecha no merge), está {frente.estado}"])
+        fecha += [] if frente.id in feitos else [f"T2: trilho rápido: o compromisso {frente.id} entra FEITO no próprio PR, com a prova"]
+        proprios = frozenset((ficha_de(frente.id), f"{LEDGER_DIR.as_posix()}/{frente.id}.json"))
+        derivados = frozenset(d.registro for d in registros_derivados(files, tarefa["pode_tocar"], status, citados))
+        return fecha + check_scope(frente.id, tarefa, files, added, derivados=derivados | proprios) + [
+            erro for fr in cited if fr.id not in rapidas
+            for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
     entregues = frozenset(
         p for f in aceites_da_tarefa(frente, number) for p in (caminho_pendente(f), f)
         if foi_entrega(*(entrega or {}).get(f, ((None, None),) * 2)))
@@ -737,10 +757,22 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
         erro for fr in cited for erro in check_aceite(fr, next((t for f, t in com_tarefa if f is fr), {"pode_tocar": []}), entrega)]
 
 
-def frentes_citadas(refs: list[str], number: int | None, frentes: list[Frente]) -> list[tuple[Frente, dict | None]]:
-    """As abertas citadas, na ordem do corpo, com a tarefa `number` ou None (regra única da T2 e do revisor)."""
+def ficha_de(ident: str) -> str:
+    return f"{FRENTES_DIR.as_posix()}/{ident}.md"
+
+
+def rapidas_do_pr(refs: Iterable[str], files: Iterable[str], frentes: list[Frente], vigente: bool) -> frozenset[str]:
+    """As frentes de trilho rápido que o PR cita e cuja ficha está no diff dele; vazio com a tag go-live-v1."""
+    no_diff = set(files)
+    return frozenset(f.id for f in frentes if vigente and f.trilho == "rapido" and f.id in refs and ficha_de(f.id) in no_diff)
+
+
+def frentes_citadas(refs: list[str], number: int | None, frentes: list[Frente],
+                    rapidas: frozenset[str] = frozenset()) -> list[tuple[Frente, dict | None]]:
+    """As abertas citadas, na ordem do corpo, com a tarefa `number` ou None (regra única da T2 e do revisor). A ficha
+    de trilho rápido do próprio PR (`rapidas`) vale em qualquer estado: quem cobra a FECHADA é a T2."""
     def aberta(frente: Frente) -> bool:  # bootstrap: a frente PRONTA só vale para tarefa de aceite
-        return frente.estado == "ABERTA" or (frente.estado == "PRONTA" and any(
+        return frente.estado == "ABERTA" or frente.id in rapidas or (frente.estado == "PRONTA" and any(
             t.get("n") == number and t.get("papel") == "aceite" for t in frente.tarefas))
 
     por_id = {frente.id: frente for frente in frentes if aberta(frente)}
@@ -748,12 +780,12 @@ def frentes_citadas(refs: list[str], number: int | None, frentes: list[Frente]) 
             for ref in dict.fromkeys(refs) if ref in por_id]
 
 
-def tarefa_do_pr(body: str, frentes: list[Frente]) -> tuple[Frente, dict] | None:
+def tarefa_do_pr(body: str, frentes: list[Frente], rapidas: frozenset[str] = frozenset()) -> tuple[Frente, dict] | None:
     """A frente e a tarefa do PR pelo corpo (`Compromisso:` e `Tarefa:`), pela regra da T2."""
     compromisso, task = COMMITMENT_LINE_RE.search(body), TASK_LINE_RE.search(body)
     if not (compromisso and task):
         return None
-    citadas = frentes_citadas(REF_RE.findall(compromisso.group("value")), int(task.group("n")), frentes)
+    citadas = frentes_citadas(REF_RE.findall(compromisso.group("value")), int(task.group("n")), frentes, rapidas)
     return next(((f, t) for f, t in citadas if t is not None), None)
 
 
@@ -1503,6 +1535,7 @@ def main(argv: list[str] | None = None) -> int:
             status=status,
             citados=citados,
             existe_no_main=partial(ledger_no_origin_main, root),
+            vigente=trilho_rapido_vigente(root),
             title=title,
             number=number,
             verificar_origem=origem_mergeada if args.with_issues else None,

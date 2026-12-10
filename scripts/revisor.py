@@ -52,7 +52,14 @@ from check_commitments import (  # noqa: E402
     matches_scope,
     tarefa_do_pr,
 )
-from check_frentes import FRENTES_DIR, LEDGER_DIR, cabecalho, caminho_pendente, carregar_frentes  # noqa: E402
+from check_frentes import (  # noqa: E402
+    FRENTES_DIR,
+    LEDGER_DIR,
+    cabecalho,
+    caminho_pendente,
+    carregar_frentes,
+    trilho_rapido_vigente,
+)
 
 REPO_SLUG = "nelsonboulangerie/django-shopman"
 CONFIG = SCRIPTS / "revisor.json"
@@ -186,7 +193,7 @@ def spec_implantacao(texto: str, passo: str) -> str:
             + ("\n\n## Travas deste passo (§5)\n\n" + "\n".join(travas) if travas else "") + "\n")
 
 
-def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
+def spec_do_pr(copia: Path, titulo: str, corpo: str, rapidas: frozenset[str] = frozenset()) -> tuple[str, str | None]:
     """(texto da spec, modelo do executor) a partir de `Compromisso:` e `Tarefa:` do corpo."""
     compromisso = COMMITMENT_LINE_RE.search(corpo)
     refs = REF_RE.findall(compromisso.group("value")) if compromisso else []
@@ -195,7 +202,7 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
         if not passo:
             raise ValueError(f"PR de {IMPLANTACAO} sem o passo (I<n>) no título: passe --spec")
         return spec_implantacao((copia / SPEC).read_text(encoding="utf-8"), passo.group(1)), None
-    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])  # a regra da T2: uma só
+    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0], rapidas)  # a regra da T2: uma só
     if par is None:
         raise ValueError("o corpo do PR não cita frente aberta de docs/frentes/ com a 'Tarefa:': passe --spec")
     frente, tarefa = par
@@ -203,7 +210,7 @@ def spec_do_pr(copia: Path, titulo: str, corpo: str) -> tuple[str, str | None]:
     return f"# Tarefa {tarefa['n']} da frente {frente.id}\n\n{texto}", tarefa.get("modelo")
 
 
-def lei_da_spec(spec: str | None, corpo: str, fonte: Path) -> str:
+def lei_da_spec(spec: str | None, corpo: str, fonte: Path, rapidas: frozenset[str] = frozenset()) -> str:
     """A Constituição que entra na ordem: com `--spec`, a seção `## Constituição` do arquivo até o próximo `## `;
     com a ficha do PR, `brief.constituicao` do campo da ficha da `fonte` (a do `origin/main`, a mesma da spec) e da
     lei de ROOT, o checkout que roda o revisor, nunca os da cópia do PR. ROOT atrás do `main`, sem a ficha, não muda
@@ -213,7 +220,7 @@ def lei_da_spec(spec: str | None, corpo: str, fonte: Path) -> str:
         return f"\n{achou.group(1).strip()}\n" if achou else ""
     import brief  # aqui e não no topo: o `checar` roda no checkout parcial da fila (queue-guard.yml), sem brief.py
 
-    par = tarefa_do_pr(corpo, carregar_frentes(fonte)[0])
+    par = tarefa_do_pr(corpo, carregar_frentes(fonte)[0], rapidas)
     if par is None:
         return ""  # sem ficha determinada (PR de implantação): a spec não cita lei
     ficha = fonte / FRENTES_DIR / f"{par[0].id}.md"  # o campo da mesma ficha da spec (#4016)
@@ -223,9 +230,9 @@ def lei_da_spec(spec: str | None, corpo: str, fonte: Path) -> str:
         raise Indisponivel(f"Constituição da ficha: {exc}") from exc
 
 
-def pendentes_do_pr(copia: Path, corpo: str) -> list[str] | None:
+def pendentes_do_pr(copia: Path, corpo: str, rapidas: frozenset[str] = frozenset()) -> list[str] | None:
     """Os pendentes que casam o `pode_tocar` da tarefa de aceite do PR; None se o PR não é de aceite."""
-    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0])
+    par = tarefa_do_pr(corpo, carregar_frentes(copia)[0], rapidas)
     compromisso = COMMITMENT_LINE_RE.search(corpo)
     citadas = [r for r in REF_RE.findall(compromisso.group("value") if compromisso else "")
                if (copia / FRENTES_DIR / f"{r}.md").exists()]
@@ -290,10 +297,10 @@ def frentes_do_main(root: Path | None = None):
         shutil.rmtree(pasta, ignore_errors=True)
 
 
-def frentes_do_pr(corpo: str, fichas: dict | None):
-    """De onde vêm as frentes do PR: do `origin/main` quando o corpo cita uma `Tarefa:` (fora da auditoria); senão
-    nada a determinar, e quem chama usa a cópia, como antes."""
-    return frentes_do_main() if not fichas and TASK_LINE_RE.search(corpo) else contextlib.nullcontext()
+def frentes_do_pr(corpo: str, fichas: dict | None, rapidas: frozenset[str] = frozenset()):
+    """De onde vêm as frentes do PR: do `origin/main` quando o corpo cita uma `Tarefa:` (fora da auditoria e do trilho
+    rápido, cuja ficha entra no próprio PR e só existe na cópia); senão quem chama usa a cópia, como antes."""
+    return frentes_do_main() if not fichas and not rapidas and TASK_LINE_RE.search(corpo) else contextlib.nullcontext()
 
 
 def na_copia(root: Path, head: str, chamar):
@@ -962,12 +969,13 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
     return achados, "; ".join(resultados), crua
 
 
-def medir_pr(fonte: Path, corpo: str, head: str, base: str, fichas: dict | None = None) -> tuple[list[dict], str, dict] | None:
+def medir_pr(fonte: Path, corpo: str, head: str, base: str, fichas: dict | None = None,
+             rapidas: frozenset[str] = frozenset()) -> tuple[list[dict], str, dict] | None:
     """A medição do PR (None se não há o que medir), numa cópia própria, longe da que o modelo revisa: as provas das
     fichas auditadas, ou o aceite pendente do PR de aceite (as frentes vêm de `fonte`, `frentes_do_pr`)."""
     if fichas:
         return na_copia(ROOT, head, lambda nova: medir_provas(nova, fichas))
-    pendentes = pendentes_do_pr(fonte, corpo)
+    pendentes = pendentes_do_pr(fonte, corpo, rapidas)
     return None if pendentes is None else na_copia(ROOT, head, lambda nova: medir_pendentes(nova, pendentes, base))
 
 
@@ -1076,6 +1084,24 @@ def fichas_mudadas(base: str, head: str, root: Path = ROOT) -> dict[str, str | N
             if sem_estado(antes) != sem_estado(depois) or (estado(depois) == "PRONTA" and estado(antes) != "PRONTA"):
                 achadas[caminho] = depois
     return achadas
+
+
+def separar_rapidas(fichas: dict[str, str | None], vigente: bool) -> tuple[frozenset[str], dict[str, str | None]]:
+    """(ids das fichas de trilho rápido, fichas que ainda são auditoria). A ficha do trilho rápido entra no PR do código
+    (DEV-2026-308): é a spec da revisão de código, não um PR de auditoria. Com a tag go-live-v1, tudo é auditoria."""
+    rapidas = set()
+    for caminho, texto in fichas.items():
+        try:
+            if vigente and texto is not None and cabecalho(texto).get("trilho") == "rapido":
+                rapidas.add(Path(caminho).stem)
+        except ValueError:
+            continue
+    return frozenset(rapidas), {c: t for c, t in fichas.items() if Path(c).stem not in rapidas}
+
+
+def fichas_auditadas(base: str, head: str, root: Path = ROOT) -> tuple[frozenset[str], dict[str, str | None]]:
+    """`separar_rapidas` das `fichas_mudadas` do PR, com a vigência do trilho lida do checkout."""
+    return separar_rapidas(fichas_mudadas(base, head, root), trilho_rapido_vigente(root))
 
 
 def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
@@ -1194,6 +1220,113 @@ def lacunas_rebaixadas(dado: dict, rebaixada: bool) -> list[dict]:
     return [a for a in dado["achados"] if rebaixada and a["gravidade"] == "importante" and a.get("classe") == "lacuna"]
 
 
+# ── Revisor convergente (DEV-2026-308): da segunda rodada em diante, o escopo só encolhe ──
+
+MODO_CONVERGENTE = (
+    "\n## Modo desta revisão: rodada convergente\n"
+    "Este PR já tem veredito publicado (árvore {arvore}). `.revisor/anteriores.json` traz os achados dele e "
+    "`.revisor/interdiff.patch` o que mudou desde aquela árvore. Faça só duas coisas: (a) para cada achado anterior, "
+    "confira se ainda vale; se vale, repita-o com o arquivo e a linha de hoje e comece o `cenario` com `[anterior N]` "
+    "(N é a posição dele na lista, a partir de 1); se foi resolvido, não o repita; "
+    "(b) procure defeito só nas linhas que o interdiff muda. Achado novo fora do interdiff que não é um anterior "
+    "não bloqueia: a máquina o rebaixa a `menor`, e ele vira comentário no PR, nunca issue.\n")
+JANELA_ANTERIOR = 20  # linhas: um achado anterior que continua pode ter andado com o que o interdiff mudou acima dele
+FORA_DO_ESCOPO = "[fora do escopo da rodada convergente: nem achado anterior nem linha do interdiff] "
+MARCA_ANTERIOR = re.compile(r"^\[anterior (\d+)\]")
+VEREDITO_NO_COMENTARIO = re.compile(r"^Revisor .*?```json\n(.*?)\n```", re.DOTALL)
+QUEM_PUBLICA = ("OWNER", "MEMBER", "COLLABORATOR")  # o `veredito` publica com o login do dono; comentário de fora não conta
+
+
+def vereditos_publicados(pr: int, gh=gh) -> list[dict]:
+    """Os vereditos que o `veredito` publicou como comentário no PR, do mais velho ao mais novo."""
+    paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/issues/{pr}/comments?per_page=100"))
+    achados = []
+    for comentario in (c for pagina in paginas for c in pagina):
+        casou = VEREDITO_NO_COMENTARIO.match(comentario.get("body") or "")
+        if not casou or comentario.get("author_association") not in QUEM_PUBLICA:
+            continue
+        try:
+            dado = json.loads(casou.group(1))
+        except ValueError:
+            continue
+        if isinstance(dado, dict) and dado.get("pr") == pr and not validar(dado, pr=pr):
+            achados.append(dado)
+    return achados
+
+
+def blocos(interdiff: str) -> dict[str, list[tuple[int, int, int, int]]]:
+    """Por arquivo do head, os blocos do interdiff (`-U0`): (início antes, linhas antes, início depois, linhas depois)."""
+    achados: dict[str, list[tuple[int, int, int, int]]] = {}
+    arquivo = None
+    for linha in interdiff.splitlines():
+        if linha.startswith("+++ "):
+            arquivo = linha[6:] if linha.startswith("+++ b/") else None
+        elif (hunk := re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", linha)) and arquivo:
+            velho, nv, novo, nn = (int(g) if g is not None else 1 for g in hunk.groups())
+            achados.setdefault(arquivo, []).append((velho, nv, novo, nn))
+    return achados
+
+
+def linhas_mudadas(interdiff: str) -> dict[str, set[int]]:
+    """Por arquivo do head, as linhas que o interdiff (`-U0`) acrescenta ou onde apaga."""
+    return {arq: {n for _, _, novo, nn in bs for n in range(novo, novo + max(nn, 1))} for arq, bs in blocos(interdiff).items()}
+
+
+def linha_de_hoje(linha: int, blocos_do_arquivo: list[tuple[int, int, int, int]]) -> int:
+    """Onde a `linha` da árvore anterior está no head: soma o que cada bloco acima dela acrescentou ou tirou."""
+    return linha + sum(nn - nv for velho, nv, _, nn in blocos_do_arquivo if linha >= velho + (nv or 1))
+
+
+def rodada_convergente(pr: int, head: str, base: str, gh=gh, root: Path = ROOT) -> dict | None:
+    """O escopo da rodada 2 em diante: os achados do último veredito publicado e o interdiff desde a árvore dele; None
+    na primeira rodada, ou se a árvore anterior não se acha mais em commit nenhum do PR (aí a revisão é inteira)."""
+    try:
+        vereditos = vereditos_publicados(pr, gh)
+    except (subprocess.CalledProcessError, ValueError):  # sem ler os vereditos de antes: revisão inteira, nunca menor
+        return None
+    if not vereditos:
+        return None
+    anterior = vereditos[-1]
+    try:
+        commits = commits_que_o_pr_teve(pr, gh)
+        no_repositorio(root, *commits)
+    except (subprocess.CalledProcessError, ValueError, KeyError):
+        return None
+    commit = next((c for c in commits if run(["git", "rev-parse", f"{c}^{{tree}}"], cwd=root).stdout.strip() == anterior["arvore"]), None)
+    if commit is None:
+        return None
+    arquivos = run(["git", "diff", "--name-only", f"{base}...{head}"], cwd=root, check=True).stdout.split()
+    interdiff = run(["git", "diff", "-U0", commit, head, "--", *arquivos], cwd=root, check=True).stdout if arquivos else ""
+    return {"arvore": anterior["arvore"], "anteriores": anterior["achados"], "interdiff": interdiff,
+            "mudadas": linhas_mudadas(interdiff), "blocos": blocos(interdiff)}
+
+
+def convergir(dado: dict, conv: dict) -> dict:
+    """Rebaixa a `menor` o achado importante que não é um anterior nem cai numa linha do interdiff: a rodada só verifica
+    o que já achou e olha o que mudou, e por isso converge. O anterior é o que o revisor marca `[anterior N]` no
+    `cenario`, apontando um achado importante da rodada de antes, no mesmo arquivo e até `JANELA_ANTERIOR` linhas da
+    linha dele levada ao head pelos blocos do interdiff (sem os blocos, basta o arquivo). Achado novo perto de um
+    anterior, sem a marca, não é continuação."""
+    todos_blocos = conv.get("blocos")
+
+    def continua(a: dict) -> bool:
+        marca = MARCA_ANTERIOR.match(a["cenario"])
+        n = int(marca.group(1)) if marca else 0
+        if not 1 <= n <= len(conv["anteriores"]):
+            return False
+        p = conv["anteriores"][n - 1]
+        if p.get("gravidade") != "importante" or p["arquivo"] != a["arquivo"]:
+            return False
+        return todos_blocos is None or abs(
+            linha_de_hoje(p["linha"], todos_blocos.get(a["arquivo"], [])) - a["linha"]) <= JANELA_ANTERIOR
+
+    def no_escopo(a: dict) -> bool:
+        return a["linha"] in conv["mudadas"].get(a["arquivo"], ()) or continua(a)
+
+    return {**dado, "achados": [a if a["gravidade"] != "importante" or no_escopo(a) else
+                                {**a, "gravidade": "menor", "cenario": FORA_DO_ESCOPO + a["cenario"]} for a in dado["achados"]]}
+
+
 def cmd_rodar(args) -> int:
     cego, saida = getattr(args, "cego", False), getattr(args, "saida", None)
     if cego and not saida:
@@ -1208,7 +1341,8 @@ def cmd_rodar(args) -> int:
         return 3
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
     config = configuracao()
-    fichas = fichas_mudadas(base, head)  # não vazio: modo auditoria (§3.7), o diff é a ficha
+    rapidas, fichas = fichas_auditadas(base, head)  # fichas não vazio: modo auditoria (§3.7), o diff é a ficha
+    conv = None if (fichas or cego) else rodada_convergente(args.pr, head, base)  # rodada 2 em diante
     ordem = ordem_do_revisor()
     medidas: dict = {"custo": None}
     caidos: list[str] = []
@@ -1219,16 +1353,20 @@ def cmd_rodar(args) -> int:
         try:
             spec, executor = ((args.spec.read_text(encoding="utf-8"), None) if args.spec
                               else ("# Fichas auditadas\n\n" + "\n\n".join(f"## {c}\n\n{t or '(apagada neste PR)'}" for c, t in fichas.items()), None) if fichas
-                              else spec_do_pr(frentes, info["title"], info["body"] or ""))
+                              else spec_do_pr(frentes, info["title"], info["body"] or "", rapidas))
         except ValueError as exc:
             raise Indisponivel(str(exc)) from exc  # frente ou tarefa que não se determina: revisor fora (saída 2)
         medidas["spec"] = spec
-        lei = "" if fichas and not args.spec else lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None, info["body"] or "", frentes)
+        lei = "" if fichas and not args.spec else lei_da_spec(args.spec.read_text(encoding="utf-8") if args.spec else None,
+                                                               info["body"] or "", frentes, rapidas)
         ordem_pedida = ordem + (f"\n## Constituição\n{lei}" if lei.strip() else "") + (
-            "\n## Modo desta revisão\nAuditoria de ficha: siga a ordem do modo auditoria; o `diff.patch` é a ficha.\n" if fichas else "")
+            "\n## Modo desta revisão\nAuditoria de ficha: siga a ordem do modo auditoria; o `diff.patch` é a ficha.\n" if fichas else "") + (
+            MODO_CONVERGENTE.format(arvore=conv["arvore"][:12]) if conv else "")
         if not fichas:  # na auditoria, só depois de haver auditor: sem ele não se mede nada (saída 3, haja sandbox ou não)
-            medidas["medicao"] = medir_pr(frentes, info["body"] or "", head, base)  # antes do modelo
-        for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida)):
+            medidas["medicao"] = medir_pr(frentes, info["body"] or "", head, base, None, rapidas)  # antes do modelo
+        extras = (("anteriores.json", json.dumps(conv["anteriores"], ensure_ascii=False, indent=2)),
+                  ("interdiff.patch", conv["interdiff"])) if conv else ()
+        for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida), *extras):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         auditor = config.get("auditor", [])  # nunca Claude: quem escreve ficha é o Chefe
         nomes, aviso = cadeia(auditor if fichas else config["ordem"], args.revisor if not fichas or args.revisor in auditor else None, executor)
@@ -1254,8 +1392,10 @@ def cmd_rodar(args) -> int:
     pasta = Path(saida) if saida else SAIDA
     lacunas: list[dict] = []
     try:
-        with frentes_do_pr(info["body"] or "", fichas) as main:
+        with frentes_do_pr(info["body"] or "", fichas, rapidas) as main:
             dado = na_copia(ROOT, head, lambda copia: tudo(copia, main))
+        if conv:  # antes da medição: o que ficou fora do escopo da rodada não vai à máquina como bloqueio
+            dado = convergir(dado, conv)
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
             rebaixada = teto_atingido(dado, fichas, args.pr, gh)
             lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
@@ -1365,14 +1505,14 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
         info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "baseRefOid,body"))
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
-            fichas = fichas_mudadas(info["baseRefOid"], head)
+            rapidas, fichas = fichas_auditadas(info["baseRefOid"], head)
             auditoria = bool(fichas)
             if fichas and dado["revisor"].split(" ")[0] not in configuracao().get("auditor", []):
                 print(f"✗ auditoria: o revisor {dado['revisor']} está fora da cadeia auditor, nada publicado", file=sys.stderr)
                 return 3
-            with frentes_do_pr(info.get("body") or "", fichas) as main:
+            with frentes_do_pr(info.get("body") or "", fichas, rapidas) as main:
                 medicao = na_copia(ROOT, head, lambda copia: medir_pr(main or copia, info.get("body") or "", head,
-                                                                      info["baseRefOid"], fichas))
+                                                                      info["baseRefOid"], fichas, rapidas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
             rebaixada = teto_atingido(dado, fichas, args.pr, gh)
@@ -1423,7 +1563,7 @@ def t4(pr: int, gh=gh) -> str | None:
         auditoria = any(re.fullmatch(r"docs/frentes/DEV-[^/]+\.md", f) for f in arquivos)
         if auditoria:  # ficha que muda de conteúdo ou chega a PRONTA não é "PR sem código" (§3.7)
             no_repositorio(ROOT, info["headRefOid"], info["baseRefOid"])
-            auditoria = bool(fichas_mudadas(info["baseRefOid"], info["headRefOid"]))
+            auditoria = bool(fichas_auditadas(info["baseRefOid"], info["headRefOid"])[1])
         motivo = isencao(None if auditoria else arquivos, (info.get("author") or {}).get("login", ""), criado)
         if motivo:
             print(f"ℹ️ T4: PR #{pr} isento ({motivo})")

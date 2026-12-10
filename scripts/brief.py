@@ -37,6 +37,7 @@ from check_frentes import (  # noqa: E402
     caminho_pendente,
     citacao_da_lei,
     motivo_valido,
+    trilho_rapido_vigente,
 )
 from check_semantic_docs import _heading_slug  # noqa: E402
 
@@ -46,9 +47,14 @@ EXECUTOR = ROOT / ".claude/agents/executor.md"
 # A frase do aceite muda conforme o caso (T5, passo I5); o resto é o corpo do executor.md.
 ACEITE_PADRAO = "O teste de aceite não se altera: entregar é só `git mv` do aceite pendente para o nome final."
 REPARO = "O teste de aceite é o defeito desta tarefa: pode alterá-lo, sem afrouxar o que ele prova."
+RAPIDO = ("Trilho rápido (DEV-2026-308): a ficha, o teste de aceite ({aceite}) e o conserto vão num PR só, com a ficha "
+          "FECHADA e o compromisso FEITO. O aceite tem de falhar por assertion no main e passar no PR; a CI prova "
+          "(`scripts/prova_vermelho_verde.py`), e erro de coleta ou de import não conta.")
 
 
 def aceite_por_caso(frente: Frente, tarefa: dict, root: Path = ROOT) -> str:
+    if frente.trilho == "rapido" and trilho_rapido_vigente(root):
+        return RAPIDO.format(aceite=", ".join(f"`{f}`" for f in frente.aceite))
     pares = [(caminho_pendente(f), f) for f in frente.aceite]
     if aceite_alteravel(frente, tarefa):  # reparo com o aceite no pode_tocar, qualquer papel
         return REPARO
@@ -284,6 +290,8 @@ def conferir(dado: dict, frente_id: str, tarefa: dict, root: Path) -> None:
     """Estado da ficha pelo papel da tarefa e dependências já mergeadas no `main`; BriefError se não."""
     estado = dado.get("estado")
     liberados = ("PRONTA", "ABERTA") if tarefa.get("papel") == "aceite" else ("ABERTA",)
+    if dado.get("trilho") == "rapido" and trilho_rapido_vigente(root):  # a ficha vai no PR do conserto (DEV-2026-308)
+        liberados = ("RASCUNHO", "PRONTA", "ABERTA", "FECHADA")
     if estado not in liberados:
         raise BriefError(f"a tarefa {tarefa['n']} ({tarefa.get('papel')}) só sai com a ficha em {' ou '.join(liberados)}; {frente_id} está {estado}")
     depende = tarefa.get("depende_de")
@@ -322,7 +330,7 @@ def montar(frente_id: str, n: int, root: Path = ROOT, texto: str | None = None) 
         aceite = aceite_da_ficha(dado)
     except ValueError as exc:
         raise BriefError(f"{FRENTES_DIR}/{path.name}: {exc}") from exc
-    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (tarefa,), aceite)
+    frente = Frente(frente_id, dado.get("tipo", ""), dado.get("estado", ""), (tarefa,), aceite, dado.get("trilho", "rito"))
     # FECHADA e CANCELADA são isentas do campo (guarda de check_frentes): sem ele, o brief sai sem a seção.
     sem_lei = dado.get("estado") in ESTADOS_SEM_CONSTITUICAO and "constituicao" not in dado
     secao_lei = [] if sem_lei else [f"## Constituição\n{constituicao(dado.get('constituicao'), root)}"]
@@ -361,7 +369,9 @@ def main(argv: list[str] | None = None) -> int:
     except BriefError as exc:
         print(f"Brief: {exc}", file=sys.stderr)
         return 2
-    print(("RASCUNHO LOCAL, não despachar\n" if args.local else "") + saida, end="")
+    rapido = dado.get("trilho") == "rapido" and trilho_rapido_vigente(args.root)
+    aviso = "TRILHO RÁPIDO: a ficha do checkout vai no PR do conserto\n" if rapido else "RASCUNHO LOCAL, não despachar\n"
+    print((aviso if args.local else "") + saida, end="")
     return 0
 
 

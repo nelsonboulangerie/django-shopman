@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-308",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Trilho rápido pré-go-live da esteira: um PR por conserto, prova vermelho-verde automática, revisor convergente, sem preflight duplicado, fila em lote. Prove que funciona.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4847, trilho rápido (ficha docs/frentes/DEV-2026-308.md, aceite vermelho-verde na CI); casos reais: DEV-2026-305 e o reparo do caso 2, pelo trilho"
+}
