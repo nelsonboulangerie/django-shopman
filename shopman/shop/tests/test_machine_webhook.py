@@ -817,3 +817,54 @@ def test_a_ride_without_order_that_nobody_took_is_only_logged(shop, code):
     resp = _client().post(_url(), _grouper_status(code, "X", f"ev-{code}-z"), format="json")
     assert resp.data["kind"] == "unknown_ride"
     assert not _unlinked_alerts("184532").exists()
+
+
+# ── Corrida da central sem pedido: os três casos da #4579 ────────────
+
+
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_failing_service_name_for_a_ride_without_order_still_answers_200(shop):
+    """O nome do serviço é copy: se o cadastro falhar, o webhook não pode virar 500."""
+    client = SignedClient(raise_request_exception=False)
+    with patch("shopman.shop.services.delivery_services.service_name", side_effect=RuntimeError("cadastro fora")):
+        resp = client.post(_url(), _grouper_status("A", "ACCEPTED", "ev-a-nome"), format="json")
+    assert resp.status_code == 200
+    assert resp.data["kind"] == "unknown_ride"
+    assert not _unlinked_alerts("184532").exists()
+
+
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_a_late_f_for_an_archived_ride_is_not_a_ride_without_order(shop):
+    """A corrida arquivada (C) segue no histórico do pedido: o F atrasado não inventa um aviso."""
+    order = _order_with_ride("WH-ARQ")
+    assert courier.apply_status(order, "C", source="poll") == "applied"
+    order.refresh_from_db()
+    assert courier.get_block(order)["attempts"][-1]["ride_ref"] == "184532"
+
+    resp = _client().post(
+        _url(), _grouper_status("F", "FINISHED", "ev-f-atrasado", "2026-10-01T12:00:00Z"), format="json",
+    )
+    assert resp.status_code == 200
+    assert resp.data["kind"] == "stale"
+    assert not _unlinked_alerts("184532").exists()
+
+
+@override_settings(SHOPMAN_MACHINE=MACHINE, SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_two_alerts_for_the_same_ride_in_the_same_window_are_one(shop):
+    """Duas leituras passam pelo exists antes do primeiro create: a trava deixa só uma gravar."""
+    from shopman.shop.adapters import alert as alert_adapter
+
+    state = {"nested": False}
+
+    def exists_com_a_segunda_leitura_no_meio(*args, **kwargs):
+        # A segunda leitura roda inteira (exists + create) entre o exists e o
+        # create da primeira: é a janela que produzia dois avisos.
+        if not state["nested"]:
+            state["nested"] = True
+            courier.alert_unlinked_ride("184532")
+        return False
+
+    with patch.object(alert_adapter, "exists", side_effect=exists_com_a_segunda_leitura_no_meio):
+        courier.alert_unlinked_ride("184532")
+
+    assert _unlinked_alerts("184532").count() == 1
