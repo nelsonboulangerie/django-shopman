@@ -107,6 +107,17 @@ def test_catalog_error_do_core_e_traduzido_por_codigo(monkeypatch):
     assert str(exc.value) == "Este canal está pausado. Ative o canal e tente de novo."
     assert "LISTING_NOT_ACTIVE" not in str(exc.value)
 
+    def falha_desconhecida(*args, **kwargs):
+        raise OffermanCatalogError("CODIGO_NOVO", listing_ref="salao")
+
+    monkeypatch.setattr("shopman.offerman.service.CatalogService.project_listing", falha_desconhecida)
+
+    with pytest.raises(CatalogError) as unknown:
+        _reconcile_if_projected("salao")
+
+    assert str(unknown.value) == "Não foi possível sincronizar esta vitrine agora. Tente de novo."
+    assert "CODIGO_NOVO" not in str(unknown.value)
+
 
 def test_recusas_de_operador_nascem_com_nome():
     with pytest.raises(OperatorRefusal):

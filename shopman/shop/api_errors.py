@@ -55,18 +55,16 @@ logger = logging.getLogger(__name__)
 def _public_error_types() -> tuple[type[BaseException], ...]:
     """Famílias de exceção que nascem com texto para a tela.
 
-    ``OperatorRefusal`` é a recusa que a casa desenhou para a pessoa; as demais
-    são as bases de erro dos cores, todas com ``message`` humana. ``ValueError``
-    cru não entra: o texto dele pode ser do Python ou do framework.
+    ``OperatorRefusal`` é a recusa que a casa desenhou para a pessoa, e
+    ``OrderError``/``CashError`` são famílias do orquestrador com frase humana.
+    O resto (``ValueError`` cru, ``BaseError`` dos cores, ``PaymentError``) fica
+    no fallback: o texto pode ser código, inglês ou detalhe de máquina.
     """
     from shopman.cashman.exceptions import CashError
     from shopman.orderman.exceptions import OrderError
-    from shopman.payman.exceptions import PaymentError
-    from shopman.utils.exceptions import BaseError
-
     from shopman.shop.services.refusals import OperatorRefusal
 
-    return (OperatorRefusal, BaseError, OrderError, CashError, PaymentError)
+    return (OperatorRefusal, OrderError, CashError)
 
 
 def public_error_detail(exc: BaseException, fallback: str) -> str:

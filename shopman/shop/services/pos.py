@@ -2588,7 +2588,7 @@ def _carry_kitchen_state(*, source_session_key: str, target_session_key: str, li
     appended = list(target.items or [])[-len(line_ids):] if line_ids else []
     source_data = dict(source.data or {})
     if len(appended) != len(line_ids):
-        raise OperatorRefusal("Linhas movidas não conferem com o destino.")
+        raise ValueError("Linhas movidas não conferem com o destino.")
     line_map = {old: str(item["line_id"]) for old, item in zip(line_ids, appended, strict=True)}
 
     fired_before = kds_adapter.fired_line_ids_for_session(source_session_key)

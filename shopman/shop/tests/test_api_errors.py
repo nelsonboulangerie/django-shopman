@@ -154,6 +154,12 @@ def test_public_error_detail_hides_bare_value_error_text():
     assert public_error_detail(ValueError("invalid literal for int()"), "Falha.") == "Falha."
 
 
+def test_public_error_detail_hides_core_error_code_and_english():
+    from shopman.offerman.exceptions import CatalogError
+
+    assert public_error_detail(CatalogError("SKU_NOT_FOUND"), "Falha.") == "Falha."
+
+
 def test_public_error_detail_hides_unexpected_exception_text():
     from django.db import IntegrityError
 
