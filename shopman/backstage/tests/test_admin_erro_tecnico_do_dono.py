@@ -131,3 +131,17 @@ def test_dashboard_da_gerente_mostra_a_frase_sem_o_codigo(gerente, loja):
     assert alert.pk in rows
     assert rows[alert.pk].message == FRASE
     assert "ValueError" not in rows[alert.pk].message
+
+
+def test_dashboard_do_dono_tambem_mostra_a_frase_em_alerta_antigo(dono, loja):
+    alert = OperatorAlert.objects.create(
+        type="unhandled_exception",
+        severity="error",
+        audience="operations",
+        message=CODIGO_ANTIGO,
+    )
+
+    rows = {row.pk: row for row in build_dashboard(dono).operator_alerts}
+
+    assert rows[alert.pk].message == FRASE
+    assert "ValueError" not in rows[alert.pk].message

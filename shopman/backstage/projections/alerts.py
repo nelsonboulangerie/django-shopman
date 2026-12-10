@@ -80,14 +80,14 @@ def readable_message(message: str) -> str:
     return _DEDUPE_SUFFIX.sub("", str(message or "")).strip()
 
 
-def display_message(alert, *, owner: bool) -> str:
-    """A mensagem do alerta para a superfície, sem código técnico para quem não é dono.
+def display_message(alert) -> str:
+    """A mensagem do alerta para a superfície, sem código técnico.
 
-    O ``unhandled_exception`` nasce com a frase da casa. Linhas antigas foram
-    gravadas com o rastro na mensagem; para quem não audita o caixa, elas também
-    passam a mostrar a frase, e o rastro fica só no detalhe técnico do dono.
+    O ``unhandled_exception`` sempre mostra a frase da casa; o rastro mora no
+    ``technical_detail``, que o Admin só entrega a quem audita o caixa. Linhas
+    anteriores à separação foram movidas para o detalhe técnico pela migração.
     """
-    if alert.type == "unhandled_exception" and not owner:
+    if alert.type == "unhandled_exception":
         from shopman.shop.services.unhandled_errors import PUBLIC_MESSAGE
 
         return PUBLIC_MESSAGE
@@ -106,7 +106,6 @@ def _spec_value(alert, field: str) -> str:
 
 def build_operator_alerts_projection(*, alerts, counts, surface: str = "", user=None) -> OperatorAlertsProjection:
     alert_rows = tuple(alerts)
-    owner = bool(user is not None and can_audit_cash(user))
     acceptable = _acceptable_orders(alert_rows, surface=surface, user=user)
     schedules = _order_schedules(alert_rows, surface=surface)
     production_refs = {alert.order_ref for alert in alert_rows if alert.order_ref and alert.audience == "production"}
@@ -150,7 +149,7 @@ def build_operator_alerts_projection(*, alerts, counts, surface: str = "", user=
             severity_label=alert.get_severity_display(),
             audience=alert.audience,
             message=_with_ago(
-                revenue_share.get(alert.pk) or display_message(alert, owner=owner),
+                revenue_share.get(alert.pk) or display_message(alert),
                 handoff.get(alert.pk),
             ),
             order_ref=alert.order_ref,

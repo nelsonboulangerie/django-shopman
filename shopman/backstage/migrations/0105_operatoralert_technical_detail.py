@@ -2,6 +2,29 @@
 
 from django.db import migrations, models
 
+#: A frase que o operador lê. Congelada aqui: migração não importa código vivo.
+PUBLIC_MESSAGE = (
+    "Não foi possível concluir uma ação por um erro interno. A equipe técnica já foi avisada."
+)
+
+
+def move_legacy_technical_detail(apps, schema_editor):
+    """Tira o rastro da mensagem dos alertas antigos e guarda no detalhe técnico.
+
+    A linha não se perde: o texto que estava em ``message`` vai inteiro para
+    ``technical_detail``, que só quem audita o caixa lê no Admin.
+    """
+    OperatorAlert = apps.get_model("backstage", "OperatorAlert")
+    antigos = (
+        OperatorAlert.objects.filter(type="unhandled_exception", technical_detail="")
+        .exclude(message="")
+        .exclude(message=PUBLIC_MESSAGE)
+    )
+    for alert in antigos.iterator():
+        alert.technical_detail = alert.message
+        alert.message = PUBLIC_MESSAGE
+        alert.save(update_fields=["technical_detail", "message"])
+
 
 class Migration(migrations.Migration):
 
@@ -15,4 +38,5 @@ class Migration(migrations.Migration):
             name='technical_detail',
             field=models.TextField(blank=True, default='', help_text='Rastro para a equipe técnica (tipo da exceção, local, rota e rastro). Só quem audita o caixa lê no Admin; a mensagem acima é a frase do operador.', verbose_name='detalhe técnico'),
         ),
+        migrations.RunPython(move_legacy_technical_detail, migrations.RunPython.noop),
     ]
