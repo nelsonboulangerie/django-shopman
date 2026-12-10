@@ -205,7 +205,7 @@ def test_frozen_phone_change_records_before_and_after(status):
 
 @pytest.mark.django_db
 def test_alert_failure_is_retried_before_ack():
-    order = _order()
+    _order()
     with patch(
         "shopman.shop.services.observability.create_operator_alert",
         side_effect=[RuntimeError("boom"), None],
