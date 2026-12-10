@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir, trilho rápido DEV (aceite vitest o2_saidas na CI)"
+  "prova": "PR #4874, trilho rápido DEV-2026-988 (aceite vitest o2_saidas na CI)"
 }
