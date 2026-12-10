@@ -230,9 +230,13 @@ def test_a_pilha_recusa_a_cena_fechada_sem_os_minutos_de_fechamento(tmp_path):
 
 
 def test_a_pilha_exporta_o_marcador_da_jornada_fechada():
-    """A cena fechada só mede o desvio se a pilha real marcar a jornada."""
+    """A cena fechada só mede o desvio se a pilha real marcar a jornada de verdade."""
     texto = (RAIZ / "scripts/run_storefront_journeys.sh").read_text(encoding="utf-8")
-    assert 'if [[ "${STORE_CLOSED}" == "1" ]]; then export JOURNEY_STORE_CLOSED=1; fi' in texto
+    linhas = [linha for linha in texto.splitlines() if not linha.lstrip().startswith("#")]
+    assert any(
+        'if [[ "${STORE_CLOSED}" == "1" ]]; then export JOURNEY_STORE_CLOSED=1; fi' in linha
+        for linha in linhas
+    ), "o marcador tem de ser exportado no código, não num comentário"
 
 
 def test_a_falha_do_seed_nao_grava_o_clock_fechado(arvore, tmp_path):
