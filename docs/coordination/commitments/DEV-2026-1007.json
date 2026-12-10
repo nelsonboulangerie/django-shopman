@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #0 (trilho rápido DEV-2026-1007): .nvmrc com o Node 22 da CI e aceite vermelho-verde em scripts/tests/test_local_ci.py"
+  "prova": "PR #4901, trilho rápido DEV-2026-1007 (.nvmrc com o Node 22 da CI; aceite vermelho-verde em scripts/tests/test_local_ci.py)"
 }
