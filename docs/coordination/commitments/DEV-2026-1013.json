@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1013 (advisory retirado fora da allowlist, gate npm verde)"
+  "prova": "PR #4907, trilho rápido DEV-2026-1013 (advisory retirado fora da allowlist, gate npm verde)"
 }
