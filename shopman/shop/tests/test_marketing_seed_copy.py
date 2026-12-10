@@ -97,6 +97,7 @@ def test_canonical_phrase_accepts_a_call_to_action():
         "Croissant disponível a partir das 10h! Peça em janeiro.",
         "Croissant disponível a partir das 10h! Peça o artesanal.",
         "Croissant disponível a partir das 10h! Peça o ремесленный.",
+        "Croissant disponível a partir das 10h! Peça o 💯.",
     ],
 )
 def test_invented_date_is_not_authorized_by_event_and_time(body):

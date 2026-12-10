@@ -519,7 +519,11 @@ def validate_output(
     # número ou qualquer palavra nova fica de fora.
     cta_words = set(re.findall(r"\w+", _fold(cta)))
     safe_cta = _CTA_WORDS | set(re.findall(r"\w+", _fold(product_fact)))
-    invented_in_cta = bool(re.search(r"\d", cta) or (cta_words - safe_cta))
+    invented_in_cta = bool(
+        re.search(r"[^\w\s.,!?;:'\"()\-]", cta)
+        or re.search(r"\d", cta)
+        or (cta_words - safe_cta)
+    )
     canonical_availability = bool(canonical and not invented_in_cta)
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
