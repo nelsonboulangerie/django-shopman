@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-984",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Miúdos de qualidade: teste morto test_webhook.py do ManyChat em skip, apagar (#2364)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR a abrir no trilho rápido DEV-2026-984 (teste morto do ManyChat apagado e aceite por AST)"
+}
