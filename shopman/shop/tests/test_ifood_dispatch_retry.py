@@ -156,7 +156,7 @@ def test_no_confirm_after_the_absolute_deadline():
             raised = exc
 
     assert raised is not None, "o handler deveria encerrar a Directive depois do prazo"
-    assert "portal do iFood" in str(raised)
+    assert "prazo" in str(raised).lower() and "portal do iFood" in str(raised)
     send.assert_not_called()
     from shopman.backstage.models import OperatorAlert
 
@@ -177,7 +177,7 @@ def test_tentar_de_novo_recusa_depois_do_prazo():
         raised = exc
     assert raised is not None, "o Tentar de novo deveria recusar depois do prazo"
     # A recusa é estruturada pelo tipo `AcceptRetryRefused`; a copy é revisada na ficha.
-    assert "portal do iFood" in str(raised)
+    assert "prazo" in str(raised).lower() and "portal do iFood" in str(raised)
 
 
 @pytest.mark.django_db
