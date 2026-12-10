@@ -70,6 +70,20 @@ def _public_error_types() -> tuple[type[BaseException], ...]:
     return (OperatorRefusal, OrderError, CashError)
 
 
+def _public_message(exc: BaseException) -> str | None:
+    """A frase humana da exceção pública, ou ``None`` se ela só carrega código."""
+    if not isinstance(exc, _public_error_types()):
+        return None
+    message = str(getattr(exc, "message", "") or "")
+    code = str(getattr(exc, "code", "") or "")
+    return message if message and message != code else None
+
+
+def is_public_error(exc: BaseException) -> bool:
+    """A exceção fala a mesma língua pública de :func:`public_error_detail`?"""
+    return _public_message(exc) is not None
+
+
 def public_error_detail(exc: BaseException, fallback: str) -> str:
     """O ``detail`` que pode ir à tela para uma exceção pega por ``except Exception``.
 
@@ -79,10 +93,8 @@ def public_error_detail(exc: BaseException, fallback: str) -> str:
     o ``fallback`` fixo: o texto dela pode carregar SQL, caminho de arquivo ou dado
     de terceiro, e vai para o log com o traceback, nunca para o cliente.
     """
-    if isinstance(exc, _public_error_types()):
-        message = str(getattr(exc, "message", "") or "")
-        code = str(getattr(exc, "code", "") or "")
-        return message if message and message != code else fallback
+    if (message := _public_message(exc)) is not None:
+        return message
     logger.warning("api_unexpected_error type=%s", type(exc).__name__, exc_info=exc)
     return fallback
 

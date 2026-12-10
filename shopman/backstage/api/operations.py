@@ -158,7 +158,7 @@ from shopman.backstage.services.exceptions import (
     ProductionNotFound,
 )
 from shopman.backstage.services.production import ProductionOrderShortError, ProductionStockShortError
-from shopman.shop.api_errors import public_error_detail
+from shopman.shop.api_errors import is_public_error, public_error_detail
 from shopman.shop.observability import ServerTimingMixin
 from shopman.shop.policies import ifood_concluded
 from shopman.shop.services import cancellation as cancellation_service
@@ -7004,8 +7004,13 @@ def _falha_do_caixa(exc, padrao: str) -> Response:
         return Response(_no_dialeto({"detail": str(exc), "field": "terminal_ref"}), status=409)
     if isinstance(exc, ObjectDoesNotExist):
         return Response({"detail": padrao}, status=404)
-    if isinstance(exc, POSError) or _recusa_de_negocio(exc):
+    if isinstance(exc, POSError):
         return Response({"detail": str(exc) or padrao}, status=400)
+    if _recusa_de_negocio(exc):
+        return Response(
+            {"detail": public_error_detail(exc, padrao), "error": named_error_payload(exc, code="cash_refused")},
+            status=400,
+        )
     logger.exception("pos_cash_unexpected_error type=%s", type(exc).__name__)
     return Response(
         {"detail": padrao, "error": {"code": "cash_system_error", "message": padrao}},
@@ -7014,13 +7019,8 @@ def _falha_do_caixa(exc, padrao: str) -> Response:
 
 
 def _recusa_de_negocio(exc) -> bool:
-    """A exceção nasce com texto para a tela? (Ver ``public_error_detail``.)"""
-    from shopman.cashman.exceptions import CashError
-    from shopman.orderman.exceptions import OrderError
-    from shopman.payman.exceptions import PaymentError
-    from shopman.utils.exceptions import BaseError
-
-    return isinstance(exc, (OperatorRefusal, BaseError, OrderError, CashError, PaymentError))
+    """A exceção nasce com frase humana para a tela? (A mesma régua de ``public_error_detail``.)"""
+    return is_public_error(exc)
 
 
 def _resposta_no_dialeto(resposta: Response) -> Response:

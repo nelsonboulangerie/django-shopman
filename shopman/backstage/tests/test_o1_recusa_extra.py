@@ -142,3 +142,21 @@ def test_recusa_de_catalogo_leva_error_code():
 
     assert body["detail"] == "Produto não encontrado."
     assert body["error"] == {"code": "catalog_refused", "message": "Produto não encontrado."}
+
+
+def test_falha_do_caixa_nao_publica_base_error_e_nomeia_cash_error():
+    from shopman.cashman.exceptions import CashError
+    from shopman.utils.exceptions import BaseError
+
+    from shopman.backstage.api.operations import _falha_do_caixa
+
+    sistema = _falha_do_caixa(BaseError("SKU_NOT_FOUND"), "Falha segura.")
+    assert sistema.status_code == 500
+    assert sistema.data["detail"] == "Falha segura."
+
+    recusa = _falha_do_caixa(CashError("SHIFT_NOT_OPEN", "Abra o caixa."), "Falha segura.")
+    assert recusa.status_code == 400
+    assert recusa.data == {
+        "detail": "Abra o caixa.",
+        "error": {"code": "SHIFT_NOT_OPEN", "message": "Abra o caixa."},
+    }
