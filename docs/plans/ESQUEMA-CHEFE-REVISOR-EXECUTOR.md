@@ -291,6 +291,40 @@ As quatro peças, cada uma travada pela tarefa da DEV-2026-185 que a implanta:
 
 Até cada peça entrar, o Chefe a aplica à mão (`CHEFE.md`, Passagem).
 
+### 3.8 Trilho rápido pré-go-live (DEV-2026-308, 10/12)
+
+Medido em 10/12 no `main` (as 15 últimas frentes FECHADA, DEV-2026-279 a 302): da ficha PRONTA no `main` à
+FECHADA, mediana de 4,3 h (média 5,3 h); 5 PRs por frente na mediana (de 3 a 9): ficha, aceite pendente, ficha
+ABERTA, código, fechamento. A DEV-2026-305 (uma linha de docstring) passou por 8 rodadas de revisor e travou numa
+contradição entre T3/T5/T6 e `aceite_alteravel` (#4824). O dono aprovou a opção A: um PR por conserto até o go-live.
+
+Vale enquanto a tag `go-live-v1` não existe (`check_frentes.trilho_rapido_vigente`, a mesma regra do ADR-015). Com a
+tag, toda trava abaixo volta ao rito estrito sozinha, sem PR. Ficha sem o campo `trilho` segue o rito de sempre.
+
+1. **Um PR por conserto.** A ficha leva `"trilho": "rapido"`, `tipo: reparo`, uma tarefa só (`papel: execucao`) e
+   `aceite` com ao menos um `test_*.py` dentro do `pode_tocar`. Ela entra no próprio PR do código e do aceite, já
+   `FECHADA`, e o compromisso dela entra `FEITO`, com a prova. A T2 aceita a ficha no diff só se é a de trilho
+   rápido que o PR cita; a ficha e o arquivo do ledger dela contam no escopo da T3; a T6 continua.
+2. **Prova vermelho-verde na CI do PR** (`scripts/prova_vermelho_verde.py`, Quality do `runtime-gate.yml`): cada
+   aceite passa no merge do PR e falha no `main` de antes, com só o aceite trazido do PR. Só a falha por
+   `AssertionError` prova; erro de coleta, de import ou de fixture não conta. Substitui o PR do `pendente_` e a
+   regra "quem escreve o aceite não conserta". Mudança sem comportamento (docstring, texto) se prova por um teste
+   que lê o arquivo (precedente: o aceite por `ast` da DEV-2026-305).
+3. **Sem preflight duplicado.** O `make ready` do PR de trilho rápido não pede preflight: a fila roda a bateria
+   pesada na árvore exata que pousa. O veredito APROVA (T4) continua obrigatório.
+4. **Revisor convergente** (`revisor.py`, `rodada_convergente` e `convergir`). A rodada 1 revisa tudo. Da segunda
+   em diante o revisor recebe os achados do último veredito publicado e o interdiff desde aquela árvore, e só
+   (a) confere cada achado anterior e (b) procura defeito nas linhas que mudaram. Achado importante fora disso a
+   máquina rebaixa a `menor`: vira comentário no PR, não bloqueia e não vira issue. O escopo encolhe a cada
+   rodada, então converge sem teto de rodadas. Continua valendo que só bloqueia o defeito que a máquina reproduz
+   (§3.7). Issue nova só para o que está provadamente fora do escopo do PR. Vale também no rito.
+5. **Fecha no merge.** Não há PR de fechamento: a ficha já entra FECHADA e o compromisso FEITO; o PR abandonado não
+   deixa nada aberto no `main`. A T1 não conta o trilho rápido em voo (a ficha não fica ABERTA): o conflito de
+   arquivo aparece no git e na fila.
+6. **Fila em lote.** Medido em 10/12 (`gh api repos/<repo>/rules/branches/main`): `grouping_strategy` ALLGREEN,
+   `max_entries_to_merge` 10, `max_entries_to_build` 2, `min_entries_to_merge` 1. O agrupamento já é de até 10 por
+   merge; nada mudou. Subir `max_entries_to_build` dobra o runner da fila: é decisão de custo do dono.
+
 ## 4. O ciclo de uma frente
 
 1. **Pedido.** O dono fala. O Chefe roda `make intake` e responde em uma linha.

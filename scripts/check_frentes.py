@@ -48,6 +48,11 @@ ARQUIVO_ENCERRADO = {Path("docs/coordination/ROUNDS"): 160, Path("docs/coordinat
 DOCUMENTOS_DA_LEI = {"constitution.md": Path("docs/constitution.md"),
                      "principios-omotenashi-kaizen.md": Path("docs/reference/principios-omotenashi-kaizen.md")}
 ESTADOS_SEM_CONSTITUICAO = ("FECHADA", "CANCELADA")
+# Trilho rápido pré-go-live (DEV-2026-308): a ficha com `"trilho": "rapido"` entra no mesmo PR do teste de aceite
+# e do código, já FECHADA; a prova é o vermelho-verde da CI (`prova_vermelho_verde.py`). Vale só sem a tag
+# `go-live-v1`: com ela, `trilho_rapido_vigente` dá False em toda trava e o rito estrito volta sozinho.
+TRILHOS = ("rito", "rapido")
+GO_LIVE_TAG = "go-live-v1"
 ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -66,9 +71,38 @@ class Frente:
     estado: str
     tarefas: tuple[dict, ...] = ()
     aceite: tuple[str, ...] = ()
+    trilho: str = "rito"
 
     def tem_tarefa(self, n: int) -> bool:
         return any(tarefa.get("n") == n for tarefa in self.tarefas)
+
+
+def trilho_rapido_vigente(root: Path = ROOT, run=subprocess.run) -> bool:
+    """O trilho rápido vale enquanto a tag `go-live-v1` não existe no repositório (a CI a busca antes, como no
+    ADR-015). Git que falha conta como tag presente: na dúvida, o rito estrito."""
+    try:
+        proc = run(["git", "tag", "--list", GO_LIVE_TAG], cwd=root, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and GO_LIVE_TAG not in proc.stdout.split()
+
+
+def _erros_trilho_rapido(dado: dict, aceite: tuple[str, ...], onde: str) -> list[str]:
+    """A forma da ficha do trilho rápido: um reparo, uma tarefa só de execução, aceite pytest dentro do escopo."""
+    from check_commitments import matches_scope  # no topo, o import seria circular
+
+    erros = []
+    tarefas = dado.get("tarefas") if isinstance(dado.get("tarefas"), list) else []
+    if dado.get("tipo") != "reparo":
+        erros.append(f"{onde}: trilho rápido só em 'tipo' reparo")
+    if len(tarefas) != 1 or not isinstance(tarefas[0], dict) or tarefas[0].get("papel") != "execucao":
+        erros.append(f"{onde}: trilho rápido tem uma tarefa só, de papel execucao (aceite e código no mesmo PR)")
+    if not aceite or not all(c.endswith(".py") and c.rpartition("/")[2].startswith("test_") for c in aceite):
+        erros.append(f"{onde}: trilho rápido pede 'aceite' com ao menos um test_*.py (a CI prova vermelho-verde pelo pytest)")
+    elif tarefas and isinstance(tarefas[0], dict) and isinstance(tarefas[0].get("pode_tocar"), list):
+        erros += [f"{onde}: o aceite {c} fora do pode_tocar da tarefa" for c in aceite
+                  if not matches_scope(c, tarefas[0]["pode_tocar"])]
+    return erros
 
 
 def normalizar_caminho(caminho: str) -> str:
@@ -151,7 +185,12 @@ def ler_frente(path: Path, root: Path = ROOT) -> tuple[Frente | None, list[str]]
     except ValueError as exc:
         aceite = ()
         erros.append(f"{onde}: {exc}")
-    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"]), aceite), [])
+    trilho = dado.get("trilho", "rito")
+    if trilho not in TRILHOS:
+        erros.append(f"{onde}: 'trilho' {trilho!r} fora de {', '.join(TRILHOS)}")
+    elif trilho == "rapido" and not erros:
+        erros += _erros_trilho_rapido(dado, aceite, onde)
+    return (None, erros) if erros else (Frente(ident, tipo, estado, tuple(dado["tarefas"]), aceite, trilho), [])
 
 
 def carregar_frentes(root: Path = ROOT) -> tuple[list[Frente], list[str]]:
@@ -305,7 +344,7 @@ def checar_constituicao(root: Path = ROOT) -> list[str]:
             dado = cabecalho(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue  # a ficha ilegível já reprova em `carregar_frentes`
-        if dado.get("estado") not in ESTADOS_SEM_CONSTITUICAO:
+        if dado.get("estado") not in ESTADOS_SEM_CONSTITUICAO or dado.get("trilho") == "rapido":  # rápida nasce FECHADA
             erros += [f"Constituição: {FRENTES_DIR}/{path.name}: {e}" for e in _erros_constituicao(dado.get("constituicao"), root)]
     return erros
 

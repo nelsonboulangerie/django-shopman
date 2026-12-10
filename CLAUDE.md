@@ -68,7 +68,7 @@ quem tem o browser da CI, numa sessão só.
 ## 3. A esteira: aprovado vira commit, push, PR e fila no mesmo turno
 
 - **Aprovação ou pedido do dono autoriza a esteira inteira:** commit, push, PR, fila, deploy (push no
-  `main` é o deploy do alpha). Não pergunte "posso commitar?".
+  `main` é o deploy do alpha). Não pergunte "posso commitar?". **Trilho rápido, até a tag `go-live-v1`:** conserto é UM PR (ficha `"trilho": "rapido"` já FECHADA, aceite e código), a CI prova vermelho-verde e o `make ready` não pede preflight (`ESQUEMA-CHEFE-REVISOR-EXECUTOR.md` §3.8).
 - **Pede a palavra do dono:** reseed do alpha; credencial dele; decisão de produto ou de
   escopo; apagar dado ou branch não comprovadamente redundante. Publique o que existe e
   escreva a pergunta no relatório, com o número do PR.

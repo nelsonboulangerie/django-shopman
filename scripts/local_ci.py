@@ -1345,6 +1345,8 @@ def cloud_evidence(head: str, tree: str) -> dict | None:
 def evidence_line(evidence: dict | None, tree: str) -> str:
     """O que a evidência É. Com a exceção declarada, nunca "verde" se não for (26/11:
     a mensagem antiga dizia "verde" para um preflight 44/45)."""
+    if evidence and evidence["level"] == "trilho-rapido":
+        return f"🚄 trilho rápido para a árvore {tree[:12]}: a fila roda a bateria pesada"
     if evidence and evidence["status"] == "pass" and evidence["level"] in PROMOTABLE:
         return f"✓ evidência {evidence['level']} verde para a árvore {tree[:12]} ({evidence['seconds']}s, {evidence['started_at']})"
     if evidence:
@@ -1360,11 +1362,29 @@ def veredito_problem(pr: int) -> str | None:
     return revisor.t4(pr, gh)
 
 
+def trilho_rapido_do_pr(root: Path, head: str, body: str, files: list[str]) -> str | None:
+    """A frente de trilho rápido que o PR cita e traz no diff (DEV-2026-308), ou None; sempre None com a tag go-live-v1.
+    Nesse PR o `ready` não pede preflight: a fila roda a bateria pesada na árvore exata que pousa."""
+    if not check_commitments.trilho_rapido_vigente(root):
+        return None
+    for ref in sorted(check_commitments.refs_citadas(body)):
+        caminho = check_commitments.ficha_de(ref)
+        if caminho not in files:
+            continue
+        show = subprocess.run(["git", "show", f"{head}:{caminho}"], cwd=root, capture_output=True, text=True)
+        try:
+            if show.returncode == 0 and check_commitments.cabecalho(show.stdout).get("trilho") == "rapido":
+                return ref
+        except ValueError:
+            continue
+    return None
+
+
 def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run: bool) -> int:
     """Promove o PR à fila só com evidência para o HEAD exato."""
     fetch_main(root)  # antes de qualquer gh/git: o ledger e a base que se conferem são os do main de agora
     problems: list[str] = []
-    info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "headRefOid,headRefName,isDraft,state,baseRefName,body,mergeable,author,createdAt"))
+    info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "headRefOid,headRefName,isDraft,state,baseRefName,body,mergeable,author,createdAt,files"))
     head = info["headRefOid"]
     local_head = git("rev-parse", "HEAD", cwd=root)
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True).stdout.strip()
@@ -1385,7 +1405,10 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     if info["mergeable"] == "CONFLICTING":
         problems.append(f"o PR #{pr} conflita com {info['baseRefName']}: atualize o branch")
     evidence = find_evidence(tree)
-    if not sem_preflight and not promotable(evidence):
+    if not sem_preflight and (rapida := trilho_rapido_do_pr(root, head, info["body"] or "", [f["path"] for f in info.get("files") or []])):
+        print(f"🚄 trilho rápido ({rapida}): sem preflight, a fila roda a bateria pesada; a prova vermelho-verde é da CI do PR")
+        evidence = {"level": "trilho-rapido", "status": "pass", "seconds": 0, "started_at": "-"}
+    elif not sem_preflight and not promotable(evidence):
         # Um `check-fast` local da mesma árvore (nível que não promove) não pode esconder
         # o preflight verde da nuvem.
         cloud = cloud_evidence(head, tree)
@@ -1394,6 +1417,8 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
             print(f"☁️ evidência do preflight na nuvem (run {evidence['cloud_run']})")
     if sem_preflight:
         print(f"⚠️ promovendo SEM preflight, por decisão explícita: {sem_preflight}")
+    elif evidence and evidence["level"] == "trilho-rapido":
+        pass
     elif not evidence:
         problems.append(f"sem evidência para a árvore {tree[:12]}: rode `make preflight` nesta worktree")
     elif evidence["status"] != "pass" or evidence["level"] not in PROMOTABLE:
