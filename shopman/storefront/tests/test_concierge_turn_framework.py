@@ -16,6 +16,7 @@ from shopman.storefront.concierge.ports import NiceChannel
 from shopman.storefront.concierge.profile import SWITCH_FIELD
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.concierge.transport import ManyChatWhatsAppAdapter
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db
 
@@ -36,7 +37,9 @@ def shop(db):
         "payment": {"method": ["pix", "card"], "timing": "at_commit", "timeout_minutes": 10},
         "notifications": {"backend": "manychat"},
     })
-    return Shop.objects.create(name="Nelson Boulangerie")
+    return Shop.objects.create(
+        name="Nelson Boulangerie", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
 
 
 @pytest.fixture

@@ -18,6 +18,7 @@ import pytest
 
 from shopman.storefront.concierge import tools
 from shopman.storefront.concierge.tools import ToolContext
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db
 
@@ -42,7 +43,9 @@ def _world() -> ToolContext:
     from shopman.shop.models import Channel, Conversation, Shop
 
     cache.clear()
-    shop = Shop.load() or Shop.objects.create(name="Casa")
+    shop = Shop.load() or Shop.objects.create(
+        name="Casa", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
     shop.opening_hours = {
         day: {"open": "07:00", "close": "18:00"}
         for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
