@@ -517,8 +517,8 @@ def validate_output(
     cta = canonical.group("cta") or "" if canonical else ""
     # A chamada para ação só usa o vocabulário fechado da casa; mês, atributo,
     # número ou qualquer palavra nova fica de fora.
-    cta_words = set(re.findall(r"[a-zà-ÿ]+", _fold(cta)))
-    safe_cta = _CTA_WORDS | set(re.findall(r"[a-zà-ÿ]+", _fold(product_fact)))
+    cta_words = set(re.findall(r"\w+", _fold(cta)))
+    safe_cta = _CTA_WORDS | set(re.findall(r"\w+", _fold(product_fact)))
     invented_in_cta = bool(re.search(r"\d", cta) or (cta_words - safe_cta))
     canonical_availability = bool(canonical and not invented_in_cta)
     availability_supported = bool(
