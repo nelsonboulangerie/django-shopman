@@ -93,7 +93,7 @@ function receiptLineCopy(lines: ReceiptLine[]): ReceiptLine[] {
     invoiceCest: line.invoiceCest ?? "",
     checked: Boolean(line.checked),
     purchaseQty: Number(line.purchaseQty) || 0,
-    purchaseQtyEdited: line.purchaseQtyEdited ?? false,
+    purchaseQtyEdited: line.purchaseQtyEdited ?? true,
   }));
 }
 
