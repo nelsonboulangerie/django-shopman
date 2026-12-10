@@ -271,14 +271,16 @@ const platformTabs = computed(() =>
 /** A saída do erro: repetir só o que é temporário; o erro de imagem leva aos modelos. */
 const problemActions = computed(() => {
   const current = problem.value;
-  if (current?.retryable) {
-    return [
-      { label: "Tentar de novo", icon: "i-lucide-refresh-cw", color: "error" as const, variant: "outline" as const, onClick: retry },
-    ];
-  }
+  // Na revisão, o erro de imagem se resolve ali mesmo: tirar a foto vence a
+  // repetição, inclusive quando a falha é temporária.
   if (current?.repairHref && props.retakeable) {
     return [
       { label: "Tirar foto", icon: "i-lucide-camera", color: "error" as const, variant: "outline" as const, onClick: () => emit("retake") },
+    ];
+  }
+  if (current?.retryable) {
+    return [
+      { label: "Tentar de novo", icon: "i-lucide-refresh-cw", color: "error" as const, variant: "outline" as const, onClick: retry },
     ];
   }
   if (current?.repairHref) {
@@ -479,6 +481,13 @@ const simulatedScenes = computed(() =>
             :alt="preview.product_name"
             class="h-32 w-full object-cover"
           />
+          <div
+            v-else-if="brandName"
+            class="grid h-32 w-full place-content-center bg-muted/40 px-3 text-sm font-semibold"
+            data-preview-brand
+          >
+            {{ brandName }}
+          </div>
           <div class="px-3 py-2">
             <p class="whitespace-pre-line text-sm">{{ artifact.body }}</p>
             <p
@@ -499,10 +508,18 @@ const simulatedScenes = computed(() =>
           class="aspect-[9/16] w-full max-w-[14rem] overflow-hidden rounded-xl border border-border bg-card"
         >
           <img
+            v-if="artifact.image_url"
             :src="artifact.image_url"
             :alt="preview.product_name"
             class="size-full object-cover"
           />
+          <div
+            v-else-if="brandName"
+            class="grid size-full place-content-center bg-muted/40 px-3 text-center text-lg font-semibold"
+            data-preview-brand
+          >
+            {{ brandName }}
+          </div>
         </div>
         <div
           class="mt-2 rounded-md bg-card px-3 py-2 text-xs text-muted-foreground"
@@ -533,6 +550,13 @@ const simulatedScenes = computed(() =>
               :alt="preview.product_name"
               class="aspect-[4/3] w-full object-cover"
             />
+          </div>
+          <div
+            v-else-if="brandName"
+            class="grid aspect-[4/3] w-full place-content-center bg-muted/40 text-sm font-semibold"
+            data-preview-brand
+          >
+            {{ brandName }}
           </div>
           <div class="px-3 py-2">
             <p v-if="google.title" class="text-sm font-semibold">
@@ -588,6 +612,13 @@ const simulatedScenes = computed(() =>
             :alt="preview.product_name"
             class="aspect-square w-full object-cover"
           />
+          <div
+            v-else-if="brandName"
+            class="grid aspect-square w-full place-content-center bg-muted/40 px-3 text-center text-lg font-semibold"
+            data-preview-brand
+          >
+            {{ brandName }}
+          </div>
           <div class="px-3 py-2">
             <p class="whitespace-pre-line text-sm">{{ artifact.body }}</p>
             <p
@@ -624,14 +655,6 @@ const simulatedScenes = computed(() =>
            para postagem ao mesmo tempo, e os dois atos são diferentes — mensagem se
            envia e não se apaga, postagem se publica e se apaga. A prévia já sabe em
            qual plataforma está (`isWhatsapp`), então diz o ato pelo nome. -->
-      <div
-        v-if="!artifact.image_url && brandName"
-        class="mt-2 flex items-center gap-2 rounded-md bg-card px-3 py-2"
-        data-preview-brand
-      >
-        <span class="text-sm font-semibold">{{ brandName }}</span>
-        <span class="text-xs text-muted-foreground">ocupa o lugar da foto.</span>
-      </div>
       <p v-if="!artifact.image_url" class="mt-2 text-xs text-muted-foreground">
         {{
           isWhatsapp
