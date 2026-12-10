@@ -307,7 +307,11 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         reserve the subscriber returns ``{"success": False, "error":
         "subscriber_busy", "retry_after_seconds": N}``: nothing was written, and
         the caller must try again only after ``N`` seconds (see
-        ``_reserve_flow_subscriber``).
+        ``_reserve_flow_subscriber``). A ``payment_link_sent`` sent as free text
+        without an approved flow returns ``{"success": False, "error":
+        "acceptance_unconfirmed", "outcome_unknown": True}``: ManyChat accepts
+        the call even when Meta will not deliver it outside the 24 h window, so
+        acceptance there is not delivery.
     """
     mc_config = _get_config()
     if not mc_config.get("api_token"):
@@ -472,6 +476,24 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
             result = _api_call("/sending/sendContent", fallback_payload, mc_config)
             if result.get("success"):
                 logger.info("manychat.buttons_fallback_accepted template=%s", template)
+
+    if result.get("success") and template == "payment_link_sent" and not flow_ns:
+        # Sem flow aprovado o aviso do link sai por texto livre, que a Meta só
+        # entrega dentro da janela de 24 h. O ManyChat aceita a chamada mesmo
+        # fora dela, então este "success" não prova que o cliente recebeu. A
+        # cadeia segue para e-mail/SMS; o operador vê o aceite não confirmado e
+        # tem o reenvio e o "Copiar link" como saída.
+        logger.warning(
+            "manychat.payment_link_free_text_unconfirmed template=%s: sem flow "
+            "aprovado, o aceite do texto livre não comprova entrega. A cadeia "
+            "segue para o próximo canal.",
+            template,
+        )
+        return {
+            "success": False,
+            "error": "free_text_unconfirmed",
+            "outcome_unknown": True,
+        }
 
     if result.get("outcome_unknown"):
         raise RuntimeError("acceptance_unconfirmed")

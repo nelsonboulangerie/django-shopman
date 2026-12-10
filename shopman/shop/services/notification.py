@@ -217,6 +217,43 @@ def delivery_uncertainty_refusal(order, template: str) -> NotificationResendRefu
                 uncertain = True
                 break
     if uncertain:
+        latest = history.order_by("-created_at", "-pk").first()
+        latest_evidence = ((latest.payload or {}).get("notification_delivery") or {}) if latest else {}
+        # A única evidência incerta pode ser o texto livre do link, que a Meta pode
+        # não entregar. Qualquer outro salto sem resposta (timeout, 5xx) ou falha
+        # sem ``not_applied`` continua barrando o reenvio: ali não se sabe se a
+        # mensagem saiu. O marcador nasce no adapter do ManyChat.
+        only_free_text = True
+        for directive in history.order_by("created_at", "pk"):
+            evidence = (directive.payload or {}).get("notification_delivery") or {}
+            status = evidence.get("status")
+            if status in {"started", "unknown"}:
+                if evidence.get("reason") != "free_text_unconfirmed":
+                    only_free_text = False
+                    break
+                # A mesma Directive pode ter tentado outro canal antes ou depois
+                # do texto livre: um salto unknown de timeout/5xx continua barrando.
+                if any(
+                    attempt.get("outcome") == "unknown" and attempt.get("error") != "free_text_unconfirmed"
+                    for attempt in evidence.get("attempts") or []
+                ):
+                    only_free_text = False
+                    break
+            elif directive.status == Directive.Status.FAILED:
+                if evidence.get("status") not in {"accepted", "skipped"} and evidence.get("outcome") != "not_applied":
+                    only_free_text = False
+                    break
+        if (
+            _canonical_template(template) == PAYMENT_LINK_TEMPLATE
+            and latest_evidence.get("status") == "unknown"
+            and latest_evidence.get("reason") == "free_text_unconfirmed"
+            and only_free_text
+        ):
+            # O ManyChat aceitou o texto livre do link sem flow aprovado, e a Meta
+            # pode não ter entregado. A operadora já foi avisada para perguntar ao
+            # cliente; depois da resposta dele, o reenvio é a saída e não pode
+            # ficar travado para sempre (O3).
+            return None
         return NotificationResendRefused(
             "notification_acceptance_unknown",
             # Quem lê é o operador: a frase diz o que houve e o que fazer, sem mandar
@@ -597,15 +634,16 @@ def deliver_order_notification(order, template: str, payload: dict) -> tuple[boo
             continue
 
         if getattr(result, "outcome_unknown", False):
-            attempts.append(_attempt_record(backend_name, recipient, "unknown", error="acceptance_unconfirmed"))
+            attempt_error = str(getattr(result, "error", "") or "acceptance_unconfirmed")
+            attempts.append(_attempt_record(backend_name, recipient, "unknown", error=attempt_error))
             if not critical:
                 _record_delivery(payload, status="unknown", backend=backend_name,
-                                 recipient=recipient, reason="acceptance_unconfirmed",
+                                 recipient=recipient, reason=attempt_error,
                                  critical=critical, attempts=attempts)
                 return False, "acceptance_unconfirmed"
             # Crítico: o cliente pode receber em dobro se o salto ambíguo de
             # fato entregou. Aceito pelo dono: recibo vale mais que silêncio.
-            ambiguous = (backend_name, recipient)
+            ambiguous = (backend_name, recipient, attempt_error)
             logger.info(
                 "notification backend %s ambiguous for critical %s order %s, trying next in chain",
                 backend_name, template, order.ref,
@@ -636,9 +674,9 @@ def deliver_order_notification(order, template: str, payload: dict) -> tuple[boo
         return True, None
 
     if ambiguous is not None:
-        backend_name, recipient = ambiguous
+        backend_name, recipient, reason = ambiguous
         _record_delivery(payload, status="unknown", backend=backend_name,
-                         recipient=recipient, reason="acceptance_unconfirmed",
+                         recipient=recipient, reason=reason,
                          critical=critical, attempts=attempts)
         return False, "acceptance_unconfirmed"
 
