@@ -122,6 +122,7 @@ def test_the_admin_asks_the_reason_before_saving(model):
 
 def test_the_admin_refuses_a_change_without_reason(admin_client, shop):
     coupon = _coupon()
+    assert hasattr(coupon, "history"), "o cupom ainda não guarda história"
     before = coupon.history.count()
     url = reverse("admin:shop_coupon_change", args=[coupon.pk])
 
@@ -134,6 +135,7 @@ def test_the_admin_refuses_a_change_without_reason(admin_client, shop):
 
 def test_the_admin_saves_the_reason_with_the_user(admin_client, admin_user, shop):
     coupon = _coupon()
+    assert hasattr(coupon, "history"), "o cupom ainda não guarda história"
     url = reverse("admin:shop_coupon_change", args=[coupon.pk])
 
     response = admin_client.post(
