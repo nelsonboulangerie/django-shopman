@@ -51,6 +51,11 @@ def test_build_catalog_export_returns_neutral_payload(monkeypatch):
             "is_planned": False,
         },
     )
+    # O limiar de "Últimas" é do SKU (#3376): 3 no teto, 5 no limiar do SKU.
+    monkeypatch.setattr(
+        "shopman.shop.projections.catalog_context.running_low_thresholds",
+        lambda skus: dict.fromkeys(skus, 5),
+    )
 
     payload = catalog_exports.build_catalog_export(listing_ref=listing.ref, channel="google")
 

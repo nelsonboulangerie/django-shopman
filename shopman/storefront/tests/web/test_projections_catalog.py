@@ -192,6 +192,9 @@ class TestCatalogItemProjection:
         self, listing, collection, collection_item, product,
     ):
         _publish_on_listing(listing, product)
+        # O limiar é a % do SKU sobre o dia dele (#3376): 100% de 4 = 4.
+        product.metadata = {**(product.metadata or {}), "running_low_percent": 100}
+        product.save(update_fields=["metadata"])
         _seed_stock(product.sku, DEFAULT_LOW_STOCK_THRESHOLD - Decimal("1"))
         proj = build_catalog(channel_ref="web")
         item = _find_item(proj, product.sku)

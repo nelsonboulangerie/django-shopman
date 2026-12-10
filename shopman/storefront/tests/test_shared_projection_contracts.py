@@ -151,6 +151,14 @@ def _canonical_catalog():
 
     add_product("PAO-CONTRATO", "Pão do Contrato", 900, qty=Decimal("12"))
     add_product("CROISSANT-CONTRATO", "Croissant do Contrato", 1200, qty=Decimal("2"))
+    # "Últimas" é a % do SKU sobre o dia (#3376): restam 2 de 5, e 100% de 5 = 5 é o limiar do selo.
+    Product.objects.filter(sku="CROISSANT-CONTRATO").update(metadata={"running_low_percent": 100})
+    from shopman.stockman.models import Move
+    from shopman.stockman.services.movements import StockMovements
+
+    croissant = Quant.objects.get(sku="CROISSANT-CONTRATO")
+    StockMovements.receive_into(Decimal("3"), croissant, reason="contrato")
+    StockMovements.issue(Decimal("3"), croissant, reason="contrato", kind=Move.Kind.SELL)
     # Esgotado é SKU que o ledger conhece com saldo zero. Sem nenhum Quant o
     # SKU é "sem ledger", e a promessa do Stockman não lhe dá teto (#2277).
     add_product("BOLO-CONTRATO", "Bolo do Contrato", 2400, qty=Decimal("0"))
