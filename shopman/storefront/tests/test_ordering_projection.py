@@ -39,6 +39,9 @@ SP = ZoneInfo("America/Sao_Paulo")
 TUESDAY = date(2026, 11, 17)
 
 
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
+
+
 def _promise(kind: str, day: date) -> PromiseProjection:
     return PromiseProjection(kind, day.isoformat(), "09:00", "", "")
 
@@ -109,7 +112,9 @@ def _world(*, stock: dict[str, Decimal | None], planned: dict[str, date] | None 
 
     from shopman.shop.models import Channel, Shop
 
-    shop = Shop.load() or Shop.objects.create(name="Casa")
+    shop = Shop.load() or Shop.objects.create(
+        name="Casa", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
     shop.opening_hours = {
         day: {"open": "07:00", "close": "18:00"}
         for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")

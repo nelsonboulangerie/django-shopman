@@ -14,8 +14,23 @@ from django.contrib import admin
 from shopman.orderman.models import Order
 
 from shopman.shop.admin.orders import OrderAdmin, _order_data_rows
+from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def loja(db):
+    return Shop.objects.create(
+        name="Nelson",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
 
 
 def _rows(data: dict) -> dict[str, str]:

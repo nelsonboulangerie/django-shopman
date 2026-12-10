@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-991",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reparos 10/12, issue #2357: remover o fallback DEFAULT_CANONICAL_SLOTS (9h/12h/15h); os horários de encomenda vêm da fonte viva, Shop e calendário",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4879, trilho rápido DEV-2026-991 (aceite do fallback removido, vermelho-verde na CI)"
+}

@@ -29,6 +29,7 @@ from shopman.storefront.services.pickup_slots import (
     get_slots,
     validate_pickup_slot_selection,
 )
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db
 
@@ -40,6 +41,7 @@ def _shop(open_at: str = "07:00", close_at: str = "22:00") -> Shop:
         name="Test Shop",
         brand_name="Test",
         opening_hours={day: {"open": open_at, "close": close_at} for day in EVERY_DAY},
+        defaults={"pickup_slots": PICKUP_SLOTS},
     )
 
 

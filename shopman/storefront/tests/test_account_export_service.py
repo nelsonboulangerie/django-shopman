@@ -20,11 +20,26 @@ from shopman.shop.models import (
     Conversation,
     ConversationBinding,
     ConversationMessage,
+    Shop,
 )
 from shopman.storefront.models import CustomerFavorite, StockAlertSubscription
 from shopman.storefront.services import account_export
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def loja(db):
+    return Shop.objects.create(
+        name="Nelson",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
 
 
 def _customer(*, suffix: str = "01") -> Customer:

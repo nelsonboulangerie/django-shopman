@@ -37,6 +37,14 @@ def loja():
         brand_name="Test",
         # Expediente curto de propósito: as janelas do dia cabem na asserção.
         opening_hours={day: {"open": "09:00", "close": "13:00"} for day in EVERY_DAY},
+        # Os turnos de encomenda vêm da fonte viva (o seed grava estes três).
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
     )
 
 

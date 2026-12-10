@@ -30,6 +30,8 @@ import pytest
 from django.core.cache import cache
 from django.test import Client
 
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
+
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 SP = ZoneInfo("America/Sao_Paulo")
@@ -55,7 +57,9 @@ def _world():
     from shopman.shop.models import Shop
 
     cache.clear()
-    shop = Shop.load() or Shop.objects.create(name="Casa")
+    shop = Shop.load() or Shop.objects.create(
+        name="Casa", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
     shop.opening_hours = {
         day: {"open": "07:00", "close": "18:00"}
         for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")

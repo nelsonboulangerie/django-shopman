@@ -10287,8 +10287,7 @@
           "symbols": [
             "canonical_slots",
             "window_label",
-            "window_start_time",
-            "DEFAULT_CANONICAL_SLOTS"
+            "window_start_time"
           ]
         }
       ],
@@ -10301,7 +10300,7 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_services_semantic_units_a_m.py::test_canonical_fulfillment_slots_are_never_empty"
+        "shopman/shop/tests/test_services_semantic_units_a_m.py::test_canonical_fulfillment_slots_come_from_the_house_and_may_be_empty"
       ],
       "test_gap_reason": null,
       "policy": true,

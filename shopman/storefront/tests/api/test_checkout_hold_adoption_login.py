@@ -33,6 +33,7 @@ from shopman.stockman.services.planning import StockPlanning
 
 from shopman.shop.models import Channel, Shop
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -62,6 +63,7 @@ def _seed_planned_bakery(*, planned_qty: int = 2) -> Product:
         brand_name="Demo Bakery",
         short_name="Demo",
         phone="554333231997",
+        defaults={"pickup_slots": PICKUP_SLOTS},
     )
     Channel.objects.create(ref="web", name="Loja Online")
     listing = Listing.objects.create(ref="web", name="Web", is_active=True, priority=10)

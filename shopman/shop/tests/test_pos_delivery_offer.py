@@ -44,6 +44,14 @@ def loja():
             day: {"open": "09:00", "close": "11:00"}
             for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
         },
+        # A encomenda usa os turnos da casa; sem eles a grade futura fica vazia.
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
     )
     Channel.objects.create(
         ref="pdv",
