@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1000",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Issue 4883: instalar o navegador do Playwright com --with-deps cai com apt exit 100 na fila",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Trilho rápido DEV-2026-1000, issue #4883 (aceite vermelho-verde na CI)"
+}
