@@ -602,8 +602,13 @@ def hold(order, *, require_all: bool = False) -> None:
         if d.get("sku")
     }
 
-    for item in items:
-        if (item.get("meta") or {}).get("non_production") or (item.get("meta") or {}).get("type") == "delivery_fee":
+    channel_ref = getattr(order, "channel_ref", None)
+    components_by_item, sellability = _sellability_reads_for_hold(
+        items, adapter, channel_ref, need_sellability=require_all,
+    )
+
+    for item, components in zip(items, components_by_item, strict=True):
+        if components is None:
             continue
         sku = item["sku"]
         qty = Decimal(str(item["qty"]))
@@ -611,21 +616,31 @@ def hold(order, *, require_all: bool = False) -> None:
         # Existing reservations secure quantity, not permission to sell. Recheck
         # the current offering before adopting them (including the bundle root).
         if require_all:
-            require_current_sellability(adapter, item, sku, qty, channel_ref=getattr(order, "channel_ref", None))
-
-        # Expand bundles into components
-        components = _expand_if_bundle(sku, qty)
+            require_current_sellability(
+                adapter, item, sku, qty, channel_ref=channel_ref,
+                listing_item=sellability["listing"].get(sku, _UNSET),
+                known=sellability["known"].get(sku, _UNSET),
+                availability_info=sellability["availability"].get(sku, _UNSET),
+            )
 
         for comp in components:
             comp_sku = comp["sku"]
             comp_qty = Decimal(str(comp["qty"]))
             if require_all and comp_sku != sku:
-                require_current_sellability(adapter, item, comp_sku, comp_qty, channel_ref=getattr(order, "channel_ref", None))
+                require_current_sellability(
+                    adapter, item, comp_sku, comp_qty, channel_ref=channel_ref,
+                    listing_item=sellability["listing"].get(comp_sku, _UNSET),
+                    known=sellability["known"].get(comp_sku, _UNSET),
+                    availability_info=sellability["availability"].get(comp_sku, _UNSET),
+                )
 
             # SKUs not tracked by Stockman need no hold — skip silently.
             # Exceção (canal gated): SKU fora do CATÁLOGO não pode virar
             # pedido sem reserva quando stock.allow_untracked=False.
-            if _is_untracked(comp_sku, prior_decisions, adapter):
+            if _is_untracked(
+                comp_sku, prior_decisions, adapter,
+                availability_info=sellability["availability"].get(comp_sku, _UNSET),
+            ):
                 if not allow_untracked and not _sku_known_to_catalog(comp_sku):
                     if require_all:
                         raise _unknown_sku_error(item, comp_sku)
@@ -1373,17 +1388,125 @@ def _sku_known_to_catalog(sku: str) -> bool:
 
 
 
-def require_current_sellability(adapter, item: dict, sku: str, qty, *, channel_ref: str | None) -> None:
+_UNSET = object()
+
+
+def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need_sellability: bool):
+    """As leituras do portão de venda que o laço de ``hold`` fazia por linha.
+
+    O ``order_changed`` de criação chama ``secure_stock`` -> ``hold``; cada
+    linha refazia a leitura do canal, da vitrine, do bundle e do catálogo
+    (cerca de doze consultas por item no Postgres, #2355). Aqui elas saem uma
+    vez por pedido, pelas portas em lote que o shop e o Core já expõem. O laço
+    continua decidindo item a item, na mesma ordem: o que muda é o custo da
+    leitura, não a decisão.
+
+    Devolve ``(components_by_item, leituras)``. ``components_by_item`` tem a
+    mesma posição de ``items`` (``None`` no item que o laço pula);
+    ``leituras`` tem ``listing``, ``known`` e ``availability`` por SKU. Um mapa
+    vazio de ``known``/``availability`` é "não deu para ler em lote": o laço cai
+    na leitura por SKU de sempre.
+    """
+    from shopman.shop.services.availability import _listing_items_for_skus
+
+    def _skipped(item: dict) -> bool:
+        meta = item.get("meta") or {}
+        return bool(meta.get("non_production") or meta.get("type") == "delivery_fee")
+
+    roots = [item["sku"] for item in items if not _skipped(item)]
+    bundles: set[str] | None = None
+    if roots:
+        try:
+            catalog = get_adapter("catalog")
+            bulk_bundles = getattr(catalog, "bulk_bundle_skus", None)
+            found = bulk_bundles(roots) if bulk_bundles is not None else None
+            # Só uma coleção de verdade é confiável: adapter de teste é MagicMock,
+            # e um objeto qualquer não pode dizer "nenhum bundle" e pular a
+            # expansão que o ``_expand_if_bundle`` faria.
+            if isinstance(found, (set, frozenset, list, tuple)):
+                bundles = {str(sku) for sku in found}
+        except Exception:
+            logger.debug("stock.hold: bundle lookup degraded; per-SKU path", exc_info=True)
+            bundles = None
+
+    components_by_item: list[list[dict] | None] = []
+    for item in items:
+        if _skipped(item):
+            components_by_item.append(None)
+            continue
+        sku = item["sku"]
+        qty = Decimal(str(item["qty"]))
+        if bundles is not None and sku not in bundles:
+            # Mesmo retorno de ``_expand_if_bundle`` para quem não é bundle,
+            # sem a ida ao catálogo por linha.
+            components_by_item.append([{"sku": sku, "qty": qty}])
+        else:
+            components_by_item.append(_expand_if_bundle(sku, qty))
+
+    all_skus = list(dict.fromkeys(
+        [*roots, *(str(comp["sku"]) for comps in components_by_item if comps for comp in comps if comp.get("sku"))]
+    ))
+    if not all_skus:
+        return components_by_item, {"listing": {}, "known": {}, "availability": {}}
+
+    listing: dict[str, dict | bool] = {}
+    known: dict[str, bool] = {}
+    if need_sellability:
+        listing = _listing_items_for_skus(all_skus, channel_ref)
+        try:
+            from shopman.stockman.adapters.sku_validation import get_sku_validator
+
+            infos = get_sku_validator().get_sku_infos(all_skus)
+            known = {sku: infos.get(sku) is not None for sku in all_skus}
+        except Exception:
+            # ``require_current_sellability`` cai no ``_sku_known_to_catalog`` por
+            # SKU, que já é fail-closed.
+            logger.warning("stock.hold: leitura do catálogo em lote falhou; por SKU", exc_info=True)
+
+    availability: dict[str, dict] = {}
+    if bundles is not None:
+        simple = [sku for sku in all_skus if sku not in bundles]
+        bulk_read = getattr(adapter, "get_availability_for_skus", None)
+        if simple and bulk_read is not None:
+            try:
+                availability.update(bulk_read(simple))
+            except Exception:
+                logger.debug("stock.hold: disponibilidade em lote falhou; por SKU", exc_info=True)
+        for sku in all_skus:
+            if sku not in availability:
+                # Bundle (a leitura em lote não expande) ou leitura em lote que
+                # não respondeu: a mesma chamada por SKU de antes.
+                availability[sku] = adapter.get_availability(sku)
+
+    return components_by_item, {"listing": listing, "known": known, "availability": availability}
+
+
+def require_current_sellability(
+    adapter,
+    item: dict,
+    sku: str,
+    qty,
+    *,
+    channel_ref: str | None,
+    listing_item: object = _UNSET,
+    known: object = _UNSET,
+    availability_info: object = _UNSET,
+) -> None:
     # Unknown SKUs retain the channel's explicit allow_untracked policy below.
-    if _sku_known_to_catalog(sku) and adapter.get_availability(sku).get("is_paused") is True:
+    if known is _UNSET:
+        known = _sku_known_to_catalog(sku)
+    if availability_info is _UNSET:
+        availability_info = adapter.get_availability(sku)
+    if known and availability_info.get("is_paused") is True:
         raise _insufficient_supply_error(item, sku, qty, "SKU_PAUSED")
     # O ``is_paused`` do Stockman só enxerga a pausa GLOBAL (Product). A pausa
     # POR CANAL mora no ListingItem do canal — a mesma régua de
     # ``availability.decide``. Só a pausa explícita recusa: canal sem listing
     # (PDV) e SKU fora do listing (componente de combo) seguem como estavam.
-    from shopman.shop.services.availability import _sku_in_channel_listing
+    if listing_item is _UNSET:
+        from shopman.shop.services.availability import _sku_in_channel_listing
 
-    listing_item = _sku_in_channel_listing(sku, channel_ref)
+        listing_item = _sku_in_channel_listing(sku, channel_ref)
     if isinstance(listing_item, dict) and not listing_item.get("is_sellable", True):
         raise _insufficient_supply_error(item, sku, qty, "SKU_PAUSED")
 
@@ -1766,7 +1889,7 @@ def _channel_allows_untracked(order) -> bool:
     return bool(ChannelConfig.for_channel(order.channel_ref).stock.allow_untracked)
 
 
-def _is_untracked(sku: str, prior_decisions: dict[str, dict], adapter) -> bool:
+def _is_untracked(sku: str, prior_decisions: dict[str, dict], adapter, *, availability_info: object = _UNSET) -> bool:
     """Return True if the SKU is not tracked by Stockman (no Quants exist).
 
     Checks the cached availability decision first; falls back to a direct
@@ -1774,5 +1897,5 @@ def _is_untracked(sku: str, prior_decisions: dict[str, dict], adapter) -> bool:
     """
     if sku in prior_decisions:
         return prior_decisions[sku].get("is_tracked") is False
-    info = adapter.get_availability(sku)
-    return not info.get("is_paused", False) and info["is_tracked"] is False
+    info = availability_info if availability_info is not _UNSET else adapter.get_availability(sku)
+    return not info.get("is_paused", False) and info.get("is_tracked") is False
