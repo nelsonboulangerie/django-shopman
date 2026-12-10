@@ -144,12 +144,12 @@ def test_o_detalhe_do_link_avisa_que_o_link_sera_cancelado(operator):
     assert hand_over.digital_charge_notice == "O link de pagamento enviado ao cliente será cancelado."
 
 
-def test_o_ifood_continua_de_fora(operator):
+def test_o_ifood_com_saldo_pendente_tambem_recebe_no_balcao(operator):
     order = _order("IFOOD-PIX", payment={"method": "pix", "intent_ref": "PAY-X"}, channel_ref="ifood",
                    ifood={"payments": {"prepaid_q": 0, "pending_q": 3600, "methods": []}})
 
     assert counter_takeover.pending_digital_method(order) == ""
-    assert "iFood" in operator_orders.counter_hand_over_block(order)
+    assert operator_orders.counter_hand_over_block(order) == ""
 
 
 # ── Pix da Efí pendente → balcão recebe ───────────────────────────────────

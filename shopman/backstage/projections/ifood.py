@@ -61,6 +61,22 @@ def _due_methods(payments) -> list[tuple[str, int, str]]:
     return due
 
 
+def _settled_at_handoff_headline(order, payment: dict) -> str:
+    """A frase do saldo que a casa JÁ recebeu no hand-off (o acerto do balcão).
+
+    O iFood não reescreve o payload quando a casa recebe o saldo da retirada; o
+    fato local é ``payment.cod_settled_at`` mais os tenders recebidos. Sem esta
+    leitura, o detalhe continuaria mandando cobrar um dinheiro que já está na
+    gaveta (#2345).
+    """
+    from shopman.shop.services.order_helpers import get_fulfillment_type
+
+    tenders = [t for t in payment.get("tenders") or [] if isinstance(t, dict) and t.get("status") == "received"]
+    received = sum(int(t.get("amount_q") or 0) for t in tenders)
+    where = "na entrega" if get_fulfillment_type(order) == "delivery" else "no balcão"
+    return f"Recebido {where}: R$ {format_money(received)}" if received else f"Recebido {where}"
+
+
 def payment_headline(order) -> str:
     """O pagamento do iFood numa frase só, respondendo à pergunta do balcão: cobrar ou não?
 
@@ -74,6 +90,9 @@ def payment_headline(order) -> str:
     """
     if order.channel_ref != "ifood":
         return ""
+    payment = (order.data or {}).get("payment") or {}
+    if payment.get("cod_settled_at"):
+        return _settled_at_handoff_headline(order, payment)
     payments = ((order.data or {}).get("ifood") or {}).get("payments") or {}
     prepaid = _amount(payments.get("prepaid_q"))
     pending = _amount(payments.get("pending_q"))
@@ -96,6 +115,9 @@ def payment_summary(order) -> tuple[str, ...]:
     dividido ganha linhas: a parte já paga online e cada forma a cobrar.
     """
     if order.channel_ref != "ifood":
+        return ()
+    if ((order.data or {}).get("payment") or {}).get("cod_settled_at"):
+        # O saldo já foi recebido no hand-off: não há o que desdobrar na porta.
         return ()
     payments = ((order.data or {}).get("ifood") or {}).get("payments") or {}
     prepaid = _amount(payments.get("prepaid_q"))
