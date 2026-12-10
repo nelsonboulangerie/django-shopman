@@ -15,9 +15,19 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[3]
 
 
-def _modulos_em_skip_incondicional() -> list[str]:
+def _e_skip_incondicional(valor: ast.AST) -> bool:
+    """`pytest.mark.skip(...)`, sozinho ou dentro da lista/tupla de `pytestmark`."""
+    if isinstance(valor, ast.Call):
+        funcao = valor.func
+        return isinstance(funcao, ast.Attribute) and funcao.attr == "skip"
+    if isinstance(valor, (ast.List, ast.Tuple)):
+        return any(_e_skip_incondicional(item) for item in valor.elts)
+    return False
+
+
+def _modulos_em_skip_incondicional(raiz: Path = RAIZ) -> list[str]:
     culpados: list[str] = []
-    for caminho in sorted((RAIZ / "shopman").rglob("tests/test_*.py")):
+    for caminho in sorted((raiz / "shopman").rglob("tests/test_*.py")):
         arvore = ast.parse(caminho.read_text(encoding="utf-8"))
         for no in arvore.body:
             if not isinstance(no, ast.Assign):
@@ -27,14 +37,24 @@ def _modulos_em_skip_incondicional() -> list[str]:
                 for alvo in no.targets
             ):
                 continue
-            chamada = no.value
-            if not isinstance(chamada, ast.Call):
-                continue
-            funcao = chamada.func
-            if isinstance(funcao, ast.Attribute) and funcao.attr == "skip":
-                culpados.append(str(caminho.relative_to(RAIZ)))
+            if _e_skip_incondicional(no.value):
+                culpados.append(str(caminho.relative_to(raiz)))
     return culpados
 
 
 def test_nenhum_modulo_de_teste_fica_em_skip_incondicional() -> None:
     assert _modulos_em_skip_incondicional() == []
+
+
+def test_skip_em_lista_de_marcadores_e_detectado(tmp_path) -> None:
+    caminho = tmp_path / "shopman" / "exemplo" / "tests" / "test_morto.py"
+    caminho.parent.mkdir(parents=True)
+    caminho.write_text(
+        'import pytest\n'
+        'pytestmark = [pytest.mark.skip(reason="morto")]\n'
+        'def test_nunca_roda(): assert False\n',
+        encoding="utf-8",
+    )
+
+    assert _modulos_em_skip_incondicional(tmp_path) == ["shopman/exemplo/tests/test_morto.py"]
+
