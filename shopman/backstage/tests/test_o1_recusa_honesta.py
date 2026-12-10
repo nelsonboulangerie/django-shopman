@@ -9,7 +9,7 @@ nome e que a resposta leva ``error.code``.
 from __future__ import annotations
 
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from django.test import RequestFactory
@@ -39,15 +39,11 @@ def test_server_error_fala_json_em_api_e_segue_o_django_fora(monkeypatch):
     assert json.loads(response.content) == {"detail": UNAVAILABLE_DETAIL}
 
     sentinel = object()
-    chamadas = []
-
-    def default_500(request, template_name="500.html"):
-        chamadas.append((request.path, template_name))
-        return sentinel
-
+    default_500 = Mock(return_value=sentinel)
     monkeypatch.setattr("django.views.defaults.server_error", default_500)
-    assert server_error(RequestFactory().get("/admin/")) is sentinel
-    assert chamadas == [("/admin/", "500.html")]
+    admin_request = RequestFactory().get("/admin/")
+    assert server_error(admin_request) is sentinel
+    default_500.assert_called_once_with(admin_request, template_name="500.html")
 
 
 @pytest.mark.django_db

@@ -4654,7 +4654,8 @@ class POSPreorderHandOverView(APIView):
             except CashError as exc:
                 return Response({"detail": exc.message}, status=400)
             except (OperatorRefusal, InvalidTransition) as exc:
-                return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
+                detail = str(getattr(exc, "message", "") or exc)
+                return Response({"detail": detail, "error": named_error_payload(exc, code="pos_refused")}, status=400)
             except Exception as exc:
                 logger.warning("pos_preorder_hand_over_failed order=%s", order.ref, exc_info=True)
                 return _falha_do_caixa(exc, "Não deu para entregar a encomenda.")
