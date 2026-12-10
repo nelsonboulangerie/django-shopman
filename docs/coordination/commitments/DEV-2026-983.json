@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir no trilho rápido DEV-2026-983 (remoção de símbolo morto e aceite por AST)"
+  "prova": "PR #4867, trilho rápido DEV-2026-983 (remoção de símbolo morto e aceite por AST, vermelho-verde na CI)"
 }
