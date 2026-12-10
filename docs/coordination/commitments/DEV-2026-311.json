@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PRs #4880 (alertHasAction), #4887 (screenStateExit), #4888 (rawErrorMessage), #4897 (writtenPath) e #PENDENTE5 (teto de toasts); issue #3911 fechada"
+  "prova": "PRs #4880 (alertHasAction), #4887 (screenStateExit), #4888 (rawErrorMessage), #4897 (writtenPath) e #4898 (teto de toasts); issue #3911 fechada"
 }

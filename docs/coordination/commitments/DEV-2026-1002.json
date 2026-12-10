@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR pendente, trilho rápido DEV-2026-1002 (aceite guardrails.toastCeiling na CI)"
+  "prova": "PR #4898, trilho rápido DEV-2026-1002 (aceite guardrails.toastCeiling vermelho-verde na CI)"
 }
