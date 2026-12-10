@@ -59,6 +59,7 @@ def create_operator_alert(
     dedupe_key: str = "",
     respond_by=None,
     stamp_dedupe: bool = True,
+    technical_detail: str = "",
     **fields: Any,
 ):
     """Create a debounced OperatorAlert and log the decision.
@@ -66,6 +67,9 @@ def create_operator_alert(
     ``stamp_dedupe=False``: quem chama já garante um aviso por causa (guarda o ``pk``),
     e a mensagem é só o que o operador lê. Nem o marcador "Dedupe:" vai para o texto, nem
     o debounce por texto, que calaria a segunda pessoa com a mesma pergunta.
+
+    ``technical_detail``: rastro de engenharia, gravado no campo próprio do alerta e
+    lido só por quem audita o caixa. Não entra na mensagem que a operação lê.
     """
     message = str(message or "").strip()
     if not message:
@@ -100,6 +104,7 @@ def create_operator_alert(
             _alert_message(message, dedupe_text=dedupe_text) if stamp_dedupe else message,
             order_ref=order_ref,
             respond_by=respond_by,
+            technical_detail=technical_detail,
         )
     except Exception:
         logger.exception(

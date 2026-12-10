@@ -41,8 +41,10 @@ erro que se queria avisar.
 
 ## Zero PII
 
-O alerta guarda **tipo da exceção, local (arquivo:linha), rota e rastro curto**.
-Não guarda corpo de requisição, cabeçalho, cookie nem query string. O texto que
+O alerta guarda **tipo da exceção, local (arquivo:linha), rota e rastro curto** no
+campo de detalhe técnico, que só o dono lê. A mensagem que a operação vê é a
+frase da casa em português: erro de engenharia não é texto de tela. O detalhe
+não guarda corpo de requisição, cabeçalho, cookie nem query string. O texto que
 sobra — a mensagem da exceção — passa por :func:`scrub`, que apaga e-mail,
 CPF/CNPJ, sequências longas de dígitos (telefone, cartão) e tokens. É a mesma
 régua do ``before_send`` do Sentry, pelo mesmo motivo: o webhook da Efí autentica
@@ -78,6 +80,12 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 ALERT_TYPE = "unhandled_exception"
+
+#: A frase que qualquer operador lê. O rastro da exceção fica no detalhe técnico,
+#: que o Admin só mostra a quem audita o caixa (decisão do dono em #2416).
+PUBLIC_MESSAGE = (
+    "Não foi possível concluir uma ação por um erro interno. A equipe técnica já foi avisada."
+)
 
 #: Janela do dedupe, em minutos. Um bug que dura não vira um alerta por request.
 DEFAULT_WINDOW_MINUTES = 60
@@ -248,17 +256,21 @@ def record_unhandled_exception(exc: BaseException, *, request=None):
     cutoff = timezone.now() - timedelta(minutes=window_minutes)
     # ``active_only=False``: alerta reconhecido também segura a janela. Sem isto,
     # dar ciente durante uma tempestade devolveria o mesmo aviso no request
-    # seguinte — o oposto do que "ciente" significa.
-    if alert_adapter.recent_exists(ALERT_TYPE, cutoff, message_contains=dedupe_key, active_only=False):
+    # seguinte — o oposto do que "ciente" significa. O marcador mora no detalhe
+    # técnico: a mensagem que a operação lê é a frase da casa.
+    if alert_adapter.recent_exists(
+        ALERT_TYPE, cutoff, technical_detail_contains=dedupe_key, active_only=False
+    ):
         logger.info("unhandled_exception: já avisado nesta janela (%s).", dedupe_key)
         return None
 
     detail = scrub(str(exc))[:MAX_DETAIL]
-    message = (
+    technical_detail = (
         f"Erro não tratado em {_route(request)}: {exc_type}"
         + (f": {detail}" if detail else "")
         + f"\nLocal: {location} em {func}"
         + f"\nRastro:\n{scrub(_trace(exc.__traceback__))}"
+        + f"\n\nDedupe: {dedupe_key}"
     )
 
     return create_operator_alert(
@@ -267,8 +279,12 @@ def record_unhandled_exception(exc: BaseException, *, request=None):
         # e ao worker morto (reconciliação, `directive_worker_stale`). Um 500 é
         # bug, e bug que vira crítico todo dia esvazia o crítico que importa.
         severity="error",
-        message=message,
+        message=PUBLIC_MESSAGE,
+        technical_detail=technical_detail,
         dedupe_key=dedupe_key,
+        # O marcador de dedupe vai no detalhe técnico, não na mensagem: a frase
+        # que a gerente lê não carrega tipo de exceção nem arquivo:linha.
+        stamp_dedupe=False,
         debounce_minutes=window_minutes,
         exception_class=exc_type,
         location=location,

@@ -70,12 +70,15 @@ def test_exception_nao_tratada_vira_alerta(quiet_client):
     assert response.status_code == 500
     alert = OperatorAlert.objects.get(type="unhandled_exception")
     assert alert.severity == "error"
-    assert "ValueError" in alert.message
-    assert "total do pedido inválido" in alert.message
+    # A operação lê a frase da casa; o rastro fica no detalhe técnico do dono.
+    assert alert.message == unhandled_errors.PUBLIC_MESSAGE
+    assert "ValueError" not in alert.message
+    assert "ValueError" in alert.technical_detail
+    assert "total do pedido inválido" in alert.technical_detail
     # A rota vem do PADRÃO de URL, não do caminho concreto.
-    assert "GET /api/v1/boom/" in alert.message
+    assert "GET /api/v1/boom/" in alert.technical_detail
     # O local aponta o arquivo deste teste, que é onde o `raise` mora.
-    assert "test_unhandled_exception_alert.py" in alert.message
+    assert "test_unhandled_exception_alert.py" in alert.technical_detail
 
 
 @override_settings(ROOT_URLCONF=__name__)
@@ -97,16 +100,16 @@ def test_404_nao_gera_alerta(quiet_client):
 def test_alerta_nao_carrega_pii(quiet_client):
     quiet_client.get("/api/v1/boom-pii/?token=segredo-do-webhook&phone=43999998888")
 
-    message = OperatorAlert.objects.get(type="unhandled_exception").message
-    assert "nelson@example.com" not in message
-    assert "[email]" in message
-    assert "123.456.789-01" not in message
-    assert "[documento]" in message
-    assert "99999-8888" not in message
-    assert "sk_test_51NabcDEFghiJKLmnoPQR" not in message
+    detail = OperatorAlert.objects.get(type="unhandled_exception").technical_detail
+    assert "nelson@example.com" not in detail
+    assert "[email]" in detail
+    assert "123.456.789-01" not in detail
+    assert "[documento]" in detail
+    assert "99999-8888" not in detail
+    assert "sk_test_51NabcDEFghiJKLmnoPQR" not in detail
     # A query string nunca entra — nem a chave, nem o valor.
-    assert "segredo-do-webhook" not in message
-    assert "43999998888" not in message
+    assert "segredo-do-webhook" not in detail
+    assert "43999998888" not in detail
 
 
 def test_scrub_apaga_o_que_nao_pode_sair():
