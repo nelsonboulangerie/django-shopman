@@ -476,6 +476,7 @@ const phoneHeaderActions = computed(() => [
         view-key="orders-customers"
         caption="Clientes encontrados"
         data-customer-list
+        retryable
         @retry="refresh()"
       >
         <template #customer-cell="{ row }">

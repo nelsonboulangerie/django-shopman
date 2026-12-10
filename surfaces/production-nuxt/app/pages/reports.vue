@@ -516,6 +516,7 @@ function refreshAll() {
         pinned="ref"
         view-key="production-report-history"
         caption="Histórico por lote"
+        retryable
         @retry="refresh()"
       >
         <template #ref-cell="{ row }">
@@ -572,6 +573,7 @@ function refreshAll() {
         :empty-description="cursorStale ? '' : 'Ajuste o período ou os filtros acima.'"
         view-key="production-report-operators"
         caption="Produtividade por operador"
+        retryable
         @retry="refresh()"
       >
         <template #yield-cell="{ row }">{{ row.original.yield_avg || REPORT_EMPTY.yield }}</template>
@@ -595,6 +597,7 @@ function refreshAll() {
         :empty-description="cursorStale ? '' : 'Ajuste o período ou os filtros acima.'"
         view-key="production-report-quality"
         caption="Qualidade por ficha, grau e defeito"
+        retryable
         @retry="refresh()"
       >
         <template #defect-cell="{ row }">{{ row.original.defect_label || REPORT_EMPTY.defect }}</template>
@@ -617,6 +620,7 @@ function refreshAll() {
         :empty-description="cursorStale ? '' : 'Ajuste o período ou os filtros acima.'"
         view-key="production-report-waste"
         caption="Desperdício por ficha técnica"
+        retryable
         @retry="refresh()"
       >
         <template #yield-cell="{ row }">{{ row.original.yield_avg || REPORT_EMPTY.yield }}</template>

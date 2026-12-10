@@ -1959,6 +1959,7 @@ useHead({ title: "Catálogo" });
         view-key="orders-catalog"
         caption="Produtos e disponibilidade por canal"
         data-catalog-matrix
+        retryable
         @retry="refresh()"
       >
         <template v-if="Object.keys(filters).length" #empty-actions>

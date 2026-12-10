@@ -282,6 +282,7 @@ function openOrder(ref: string) {
         view-key="orders-history"
         caption="Pedidos concluídos, cancelados e devolvidos"
         data-history-list
+        retryable
         @retry="refresh()"
       >
         <template v-if="showWiderSearch" #empty-actions>
