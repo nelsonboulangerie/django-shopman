@@ -76,17 +76,17 @@ class ConsumptionRole(models.Model):
         "o que diz sobre a cesta", max_length=16,
         choices=Reading.choices, default=Reading.HYBRID,
         help_text=(
-            "Consome aqui: bebida, prato, lanche — a presença indica alguém "
+            "Consome aqui: bebida, prato, lanche. A presença indica alguém "
             "que sentou (nesta casa, levar bebida é desprezível). "
-            "Leva: pão, varejo — junto de uma âncora vira 'consumiu e levou'. "
-            "Híbrido: croissant, doce, pão japonês — serve aos dois usos, então "
+            "Leva: pão, varejo; junto de uma âncora vira 'consumiu e levou'. "
+            "Híbrido: croissant, doce, pão japonês; serve aos dois usos, então "
             "não decide sozinho, mas tira a cesta do balde 'sem etiqueta'."
         ),
     )
     beverage = models.CharField(
         "bebida", max_length=16, choices=Beverage.choices, default=Beverage.NONE, blank=True,
         help_text=(
-            "Preparada: café, chá, frappé — feita na casa. Pronta: água, "
+            "Preparada: café, chá, frappé, feita na casa. Pronta: água, "
             "refrigerante, suco de garrafa. Conta só o que se bebe aqui; café "
             "em grão e chá em lata ficam como 'não é bebida'."
         ),
@@ -135,8 +135,8 @@ class ProductConsumptionTag(models.Model):
         ref_type="SKU", verbose_name="sku", max_length=64, unique=True, db_index=False,
         help_text=(
             "SKU do produto. Linha do histórico SEM sku (ex.: os combos do "
-            "Yooga) se etiqueta pelo nome exato, com o prefixo 'nome:' — "
-            "'nome:Combo Cola + Hotdog'. É a mesma chave que o B.I. usa para "
+            "Yooga) se etiqueta pelo nome exato, com o prefixo 'nome:' (ex.: "
+            "'nome:Combo Cola + Hotdog'). É a mesma chave que o B.I. usa para "
             "essas linhas."
         ),
     )

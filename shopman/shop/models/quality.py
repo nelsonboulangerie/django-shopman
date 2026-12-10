@@ -31,7 +31,7 @@ class QualityGrade(models.Model):
         _("código"),
         max_length=32,
         unique=True,
-        help_text=_("excellent | standard | fair | minimal — fixo, o rótulo é que edita"),
+        help_text=_("A nota é fixa: o rótulo é que edita"),
     )
     label = models.CharField(_("rótulo"), max_length=50)
     rank = models.IntegerField(
@@ -125,7 +125,7 @@ class QualityDefect(models.Model):
         _("dica"),
         max_length=100,
         blank=True,
-        help_text=_("O sintoma que o padeiro vê — segunda linha do botão."),
+        help_text=_("O sintoma que o padeiro vê: segunda linha do botão."),
     )
     forces_discard = models.BooleanField(
         _("obriga descarte"),

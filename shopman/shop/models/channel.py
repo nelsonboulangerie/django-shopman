@@ -47,7 +47,7 @@ class Channel(models.Model):
         db_index=True,
         help_text=_(
             "'Venda completa': recebe pedido. 'Somente exibição': mostra catálogo com "
-            "preço e nunca transaciona (menuboard, catálogo do Google/Meta) — o preço "
+            "preço e nunca transaciona (menuboard, catálogo do Google/Meta). O preço "
             "vem do canal apontado em configuração."
         ),
     )

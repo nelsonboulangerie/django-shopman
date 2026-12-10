@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-977",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente Copy 1012: help_text e verbose_name com travessão, fora de packages (#2417)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR a abrir, trilho rápido DEV-2026-977 (aceite do help_text sem travessão)"
+}

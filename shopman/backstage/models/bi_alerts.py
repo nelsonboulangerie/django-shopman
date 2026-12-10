@@ -65,7 +65,7 @@ class BIAlertRule(models.Model):
     )
     cooldown_minutes = models.PositiveIntegerField(
         "silêncio após disparar (minutos)",
-        help_text="Obrigatório. Depois de disparar, a regra não avisa de novo antes disto — "
+        help_text="Obrigatório. Depois de disparar, a regra não avisa de novo antes disto: "
         "alarme que grita a cada ciclo vira ruído e o aviso legítimo morre junto.",
     )
     # ── parâmetros de import_silence ──

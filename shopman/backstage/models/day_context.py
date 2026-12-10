@@ -73,7 +73,7 @@ class DayContext(models.Model):
     )
     has_calendar = models.BooleanField(
         "calendário carregado", default=False,
-        help_text="Se falso, esta data não foi coberta por nenhum calendário — "
+        help_text="Se falso, esta data não foi coberta por nenhum calendário: "
                   "não afirmamos que é dia comum, apenas não sabemos.",
     )
 
