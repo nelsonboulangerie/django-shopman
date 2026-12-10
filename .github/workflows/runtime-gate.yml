@@ -190,6 +190,13 @@ jobs:
       # DEV-2026-308, trilho rápido pré-go-live: o PR que traz ficha `"trilho": "rapido"` traz junto o aceite e o
       # conserto. A prova é da máquina: o aceite PASSA no merge do PR e FALHA por assertion no main de antes (erro de
       # coleta ou de import não prova). PR sem essa ficha, ou com a tag go-live-v1 (buscada acima), sai verde na hora.
+      # O aceite de superfície (`surfaces/<app>/…/*.test.ts`) roda pelo vitest: Node 22, o do deploy (surfaces-gate).
+      - name: "Trilho rápido: Node para aceite vitest"
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
       - name: "Trilho rápido: o aceite falha no main e passa no PR"
         if: github.event_name == 'pull_request'
         env:

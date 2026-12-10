@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-313",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O trilho precisa aceitar aceite em TypeScript (vitest das surfaces), porque metade dos consertos mora lá (WP-OK, operator-kit). Faça isso num PR de seguimento pelo próprio trilho.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-313 (aceite vitest de superfície na prova vermelho-verde)"
+}
