@@ -98,7 +98,9 @@ describe("useAlerts", () => {
 
     await a.ack(alert(10));
 
-    expect(env.sonner.error).toHaveBeenCalledWith("Alerta já resolvido.");
+    expect(env.sonner.error).toHaveBeenCalledWith("Alerta já resolvido.", {
+      action: { label: "Tentar de novo", onClick: expect.any(Function) },
+    });
   });
 });
 

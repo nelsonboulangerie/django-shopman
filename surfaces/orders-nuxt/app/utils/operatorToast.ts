@@ -70,7 +70,8 @@ function showWithAction(
 
 export const operatorToast = {
   withAction: showWithAction,
-  error: (title: string) => show("error", title),
+  error: (title: string, options: { action?: OperatorToastAction } = {}) =>
+    options.action ? showWithAction("error", title, options) : show("error", title),
   success: (title: string) => show("success", title),
   info: (title: string) => show("info", title),
   warning: (title: string) => show("warning", title),

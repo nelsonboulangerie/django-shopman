@@ -1281,7 +1281,7 @@ Carregando, vazio, erro e sem conexão, com UMA frase por estado
 | --- | --- | --- |
 | `loading` | `NuxtEmpty loading` | "Carregando a fila" |
 | `empty` | `NuxtEmpty` com ícone | o título da tela, no presente e sobre a pessoa ("Nenhum pedido precisa de você agora."); sem título, "Nada para mostrar agora." |
-| `error` | `NuxtAlert subtle error` + "Tentar de novo" | "Não foi possível carregar a fila" (o tom é do dono, 09/10/2026) |
+| `error` | `NuxtAlert subtle error` + "Tentar de novo" só com `@retry` | "Não foi possível carregar a fila" (o tom é do dono, 09/10/2026) |
 | `offline` | `NuxtAlert subtle warning` | "Sem conexão." + "O que está na tela é de 10:42." |
 
 ```vue
@@ -1296,7 +1296,13 @@ Carregando, vazio, erro e sem conexão, com UMA frase por estado
 - **`in-card`**: dentro de um cartão o vazio e o carregando perdem a moldura própria
   (`naked`); no corpo da página, ficam com ela. Uma regra, em vez de cada tela escolher.
 - `description` acrescenta a segunda linha (no B.I., "Os números na tela são os da
-  leitura anterior."); `#actions` dá a saída do vazio.
+  leitura anterior."); `#actions`, `exit` ou `calm` dão a saída do vazio. `calm` vira a
+  descrição do estado e a marca `data-screen-state-calm`: o operador lê por que não há
+  gesto. O `forbidden` aceita `exit`/`calm` e nunca "Tentar de novo"; o `error` sem
+  `@retry` não desenha botão inerte.
+- Trava: `tests/guardrails.screenStateExit.test.ts` lê os `.vue` do kit e dos apps e
+  exige a saída declarada em todo `state="empty"`, `state="error"` e `state="forbidden"`.
+  `:state` dinâmico não passa: a tela declara um uso estático por ramo.
 - Substituiu o `BiPageState` (3 usos) e os cinco avisos de erro escritos à mão no B.I.
 
 ### Aviso da tela (`alerts` do `OperatorPageHeader`)
@@ -1343,9 +1349,16 @@ que a tela monta FORA dele. Por isso:
 - O aviso fica fixo com o cabeçalho (não rola com o conteúdo): o "um inteiro, o resto em
   e mais N" é o que impede que ele coma a tela do celular.
 - **Todo aviso fecha, inclusive o crítico, e volta enquanto a causa durar** (dono; no kit
-  desde 23/10/2026). O X dispensa só nesta montagem da tela: não muda o domínio nem grava
-  no navegador, e o aviso volta no próximo carregamento. Para voltar antes quando a causa
-  mudar, ponha a grandeza no `id` (`vocation:${count}`): id novo é aviso novo.
+  desde 23/10/2026). O X dispensa por 15 min (`SCREEN_ALERT_DISMISS_MS`): não muda o
+  domínio nem grava no navegador. Passada a janela, o aviso volta mesmo que a causa nunca
+  tenha saído da fonte; fechar é uma pausa, não um silêncio para o dia inteiro. Para
+  voltar antes quando a causa mudar, ponha a grandeza no `id` (`vocation:${count}`): id
+  novo é aviso novo.
+- **Aviso de `warning`/`error` tem a ação que o resolve ou declara por que não há gesto.**
+  `action` exige `to` ou `onSelect`; sem ação, `noAction` começa com `sem gesto:` e é lido
+  na revisão. `screenExitUsable` recusa rótulo ou destino vazio: um controle vazio não é
+  saída. A trava `tests/guardrails.alertHasAction.test.ts` está zerada: nenhum aviso de
+  warning/error nasce sem um dos dois.
 - `NuxtAlert` solto no topo de uma página, fora das `alerts`, é defeito: perde o X, o
   "e mais N" e a fixação. Aviso junto de um controle (erro de campo, diálogo) segue inline.
 - Aviso que não cabe nas `alerts` (convite com duas saídas, título rico, a pílula
@@ -1391,10 +1404,14 @@ que a tela monta FORA dele. Por isso:
 O `#feedback` do cabeçalho segue para sinal que não é aviso (o `ChannelQueueSignal` do
 Gestor).
 
-Trava: `tests/components/OperatorScreenState.test.ts` (as frases, sem travessão; a saída
-do erro; um aviso inteiro e "e mais N") e `tests/catalog/phone-header.spec.ts` (no
-navegador, a 320, 390 e 1440 px: um aviso visível, "e mais 2 avisos" abre os três, a saída
-do aviso no tamanho da suíte e sem rolagem lateral). Primeiro uso do estado: o B.I. (oito
+Travas: `tests/components/OperatorScreenState.test.ts` (as frases, sem travessão; a saída
+do erro; um aviso inteiro e "e mais N"), `tests/guardrails.alertHasAction.test.ts` (todo
+aviso de warning/error com ação ou `noAction`), `tests/guardrails.rawErrorMessage.test.ts`
+(o `e.message` cru não chega à tela), `tests/guardrails.writtenPath.test.ts` (o "no Admin"
+tem o botão) e `tests/guardrails.toastCeiling.test.ts` (o teto de toasts por app só cai).
+No navegador, `tests/catalog/phone-header.spec.ts` cobre a 320, 390 e 1440 px: um aviso
+visível, "e mais 2 avisos" abre os três, a saída do aviso no tamanho da suíte e sem
+rolagem lateral. Primeiro uso do estado: o B.I. (oito
 erros de leitura, em sete telas); do aviso: a bancada do catálogo.
 
 ### Espera de navegação (`OperatorLoadingFeedback`)

@@ -157,6 +157,7 @@ export function useAlerts() {
           error,
           "Não deu para marcar o alerta como visto. Tente de novo.",
         ),
+        { action: { label: "Tentar de novo", onClick: () => void ack(alert) } },
       );
     }
   }
