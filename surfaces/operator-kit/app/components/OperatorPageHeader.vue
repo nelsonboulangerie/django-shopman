@@ -340,7 +340,7 @@ const operationAlerts = computed<OperatorScreenAlert[]>(() =>
       return {
         ...head,
         color: alert.color,
-        noAction: screenNoAction("o aviso não traz gesto; a resposta resolve a causa"),
+        noAction: screenNoAction("a causa é da operação; o detalhe mora na caixa de Avisos"),
       };
     return { ...head, color: alert.color };
   }),

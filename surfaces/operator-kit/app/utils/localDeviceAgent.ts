@@ -77,5 +77,6 @@ export function localDeviceAgentErrorMessage(error: unknown): string {
     return "O agente local não respondeu.";
   if (error instanceof TypeError)
     return "O agente local desta estação não está rodando.";
+  if (error instanceof LocalDeviceAgentTooOldError) return error.message;
   return ownErrorMessage(error) || "O agente local recusou o pedido.";
 }

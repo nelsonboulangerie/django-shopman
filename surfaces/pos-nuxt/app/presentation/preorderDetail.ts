@@ -81,7 +81,7 @@ export function promiseAlert(
     return { ...head, action: { label: resolve.label, onSelect: () => open(resolve.href) } };
   return {
     ...head,
-    noAction: screenNoAction(reason || "a promessa se resolve quando o preparo alcançar o horário"),
+    noAction: screenNoAction(reason || "a promessa em risco é resolvida no Gestor"),
   };
 }
 
