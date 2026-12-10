@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 
+from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive
 
@@ -25,6 +26,10 @@ logger = logging.getLogger(__name__)
 
 class IFoodStatusCallbackHandler:
     topic = IFOOD_STATUS_CALLBACK
+    # O aceite do iFood vale 8 min. A régua padrão do orderman termina em 30 s,
+    # então o callback morria antes do prazo. A soma abaixo cobre os 480 s com
+    # folga, e o primeiro atraso é curto para a falha aparecer na hora.
+    retry_delays_seconds = (30, 60, 120, 150, 120)
 
     def handle(self, *, message: Directive, ctx: dict) -> None:
         payload = message.payload
@@ -57,6 +62,14 @@ class IFoodStatusCallbackHandler:
             # CAN/CFM/DSP. Transitions reflected from iFood never echo back.
             if (order.data or {}).get("ifood_cancelled") or ifood_callbacks.remote_status_observed(order, status):
                 return
+
+        if status == ifood_accept_sync.ACCEPT_STATUS and order is not None:
+            when = ifood_accept_sync.deadline(order)
+            if when is not None and when <= timezone.now():
+                # O prazo do iFood venceu: um POST agora não aceita mais o pedido.
+                # Avisa com o fato e a saída (conferir o portal) e encerra.
+                ifood_accept_sync.on_deadline_passed(order, message)
+                raise DirectiveTerminalError(ifood_accept_sync.notice_text(order))
 
         try:
             sent = ifood_callbacks.send_for_status(

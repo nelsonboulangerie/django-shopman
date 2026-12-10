@@ -161,13 +161,18 @@ def notice_text(order) -> str:
     if when is not None and when > timezone.now():
         clock = format_clock(when)
         deadline_line = f" Se não receber até {clock}, o iFood cancela o pedido sozinho."
+        action = " Toque em Tentar de novo no pedido."
     elif when is not None:
-        deadline_line = " O prazo do iFood para o aceite já passou: confira no iFood se o pedido segue ativo."
+        deadline_line = (
+            " O prazo do iFood para o aceite já passou: o pedido não pode mais ser aceito por aqui."
+        )
+        action = " Confira o pedido no portal do iFood."
     else:
         deadline_line = " Sem o aceite, o iFood cancela o pedido sozinho."
+        action = " Toque em Tentar de novo no pedido."
     return (
         f"O iFood ainda não recebeu o aceite do pedido {order.ref}, e a cozinha já pode estar trabalhando nele."
-        f"{deadline_line} Toque em Tentar de novo no pedido."
+        f"{deadline_line}{action}"
     )
 
 
@@ -194,6 +199,34 @@ def on_attempt_failed(order, directive) -> None:
         dedupe_key=f"{ALERT_TYPE}:{order.ref}",
         respond_by=deadline(order),
     )
+    _emit(order, EVENT_FAILED, directive)
+
+
+def on_deadline_passed(order, directive) -> None:
+    """O prazo do iFood venceu: o aviso aberto passa a mandar conferir o portal.
+
+    O alerta da primeira falha dizia "Tentar de novo"; com o prazo vencido essa
+    saída não existe mais. Atualiza o mesmo aviso em vez de deixar a orientação
+    impossível na tela.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.observability import create_operator_alert
+
+    if not applies(order) or remote_confirmed(order):
+        return
+    message = notice_text(order)
+    abertos = [row for row in alert_adapter.open_rows(ALERT_TYPE) if row[1] == order.ref]
+    if abertos:
+        alert_adapter.revise(abertos[-1][0], message=message, respond_by=deadline(order), reopen=True)
+    else:
+        create_operator_alert(
+            type=ALERT_TYPE,
+            severity="error",
+            message=message,
+            order_ref=order.ref,
+            dedupe_key=f"{ALERT_TYPE}:{order.ref}",
+            respond_by=deadline(order),
+        )
     _emit(order, EVENT_FAILED, directive)
 
 
@@ -263,6 +296,11 @@ def retry(order, *, actor: str, expected_revision: str | None = None):
             raise AcceptRetryStale("O envio do aceite mudou desde a leitura. Confira o pedido antes de tentar de novo.")
         if sync.state == "confirmed" or sync.state == "sent":
             raise AcceptRetryRefused("O iFood já recebeu o aceite deste pedido.")
+        when = deadline(locked)
+        if when is not None and when <= timezone.now():
+            # Reabrir a Directive não adianta: o handler a encerraria no primeiro
+            # toque. A saída é o portal, e a recusa diz isso.
+            raise AcceptRetryRefused(notice_text(locked))
         if not sync.failed or directive is None:
             raise AcceptRetryRefused("Não há envio de aceite pendente neste pedido.")
         if directive.status == "running":
@@ -293,6 +331,7 @@ __all__ = [
     "latest_directives",
     "notice_text",
     "on_attempt_failed",
+    "on_deadline_passed",
     "on_remote_confirmed",
     "on_sent",
     "retry",
