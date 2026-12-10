@@ -21,6 +21,7 @@ const {
 } = useOperationChecklists();
 
 useHead({ title: "Rotinas" });
+const adminBase = String(useRuntimeConfig().public.adminBaseUrl ?? "");
 // O dia da loja como a casa escreve ("Qui 05/11"), nunca "2026-11-05" (GES-16).
 const businessDay = computed(
   () => weekdayAndDate(board.value?.business_date ?? "") || "hoje",
@@ -114,6 +115,7 @@ const phoneHeaderActions = computed(() => [
         <p class="text-sm text-muted-foreground">
           Abertura, rotina e fechamento de {{ businessDay }}.
           A configuração e a auditoria permanecem no Admin.
+          <NuxtLink :to="`${adminBase}/admin/backstage/operationchecklisttemplate/`" target="_blank" class="underline decoration-dotted underline-offset-4">Abrir o Admin</NuxtLink>.
         </p>
 
         <!-- O2: o botão Atualizar, no topo -->
@@ -145,6 +147,7 @@ const phoneHeaderActions = computed(() => [
           icon="i-lucide-clipboard-check"
           title="Nenhuma rotina ativa"
           description="Os modelos de rotina são configurados no Admin."
+          :actions="[{ label: 'Abrir o Admin', to: `${adminBase}/admin/backstage/operationchecklisttemplate/`, color: 'neutral', variant: 'outline' }]"
         />
 
         <NuxtCard

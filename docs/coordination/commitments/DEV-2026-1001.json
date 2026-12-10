@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1001",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Rótulos acessíveis e ações do Admin (frente #2415): ações do Admin de regras dizem Pausar/Ativar, não Desativar",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4895, trilho rápido DEV-2026-1001: o seletor do Admin de regras oferece Pausar/Ativar e o aceite test_rules_admin_actions_vocabulary.py prova vermelho-verde na CI"
+}

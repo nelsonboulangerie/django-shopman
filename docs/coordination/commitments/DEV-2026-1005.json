@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1005",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Core: travessão nos help_text de packages/ (#4892)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4900, trilho rápido DEV-2026-1005 (aceite test_help_text_sem_travessao vermelho-verde na CI)"
+}

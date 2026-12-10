@@ -769,6 +769,7 @@ const phoneHeaderActions = computed(() => [
         icon="i-lucide-monitor-off"
         title="Nenhum canal configurado"
         description="Configure os canais no Admin."
+        :actions="[{ label: 'Abrir os canais no Admin', to: `${adminBase}/admin/shop/channel/`, color: 'neutral', variant: 'outline' }]"
       />
       <section
         v-if="!loading && catalogChannels.length"

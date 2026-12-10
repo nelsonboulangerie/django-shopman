@@ -32,7 +32,7 @@ class Ref(models.Model):
     target_type = models.CharField(
         max_length=64,
         verbose_name=_("tipo do alvo"),
-        help_text='"{app_label}.{ModelName}" — ex: "orderman.Session"',
+        help_text='"{app_label}.{ModelName}". Exemplo: "orderman.Session"',
     )
     target_id = models.CharField(max_length=64, verbose_name=_("ID do alvo"))
 

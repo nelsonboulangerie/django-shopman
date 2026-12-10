@@ -47,7 +47,7 @@ class MergeAudit(models.Model):
     snapshot = models.JSONField(
         _("retrato para desfazer"),
         default=dict,
-        help_text=_("O que foi movido, por categoria — é daqui que o desfazer devolve."),
+        help_text=_("O que foi movido, por categoria. É daqui que o desfazer devolve."),
     )
 
     # Counts (denormalized for quick reference)

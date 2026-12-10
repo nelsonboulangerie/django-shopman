@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1006",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "WP-OK-O2 (#3911): o caminho escrito no Admin tem o botão que leva lá; guardrail writtenPath.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4897, trilho rápido DEV-2026-1006 (aceite guardrails.writtenPath vermelho-verde na CI)"
+}

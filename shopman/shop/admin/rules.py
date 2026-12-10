@@ -265,7 +265,7 @@ class RuleConfigAdmin(ModelAdmin):
         updated = queryset.update(enabled=True)
         self.message_user(request, f"{updated} regra(s) ativada(s).")
 
-    @admin.action(description="Desativar regras selecionadas", permissions=["manage_rules"])
+    @admin.action(description="Pausar regras selecionadas", permissions=["manage_rules"])
     def disable_rules(self, request, queryset):
         updated = queryset.update(enabled=False)
-        self.message_user(request, f"{updated} regra(s) desativada(s).")
+        self.message_user(request, f"{updated} regra(s) pausada(s).")
