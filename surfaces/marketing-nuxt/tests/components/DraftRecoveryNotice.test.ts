@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mount } from "@vue/test-utils";
 import { computed, nextTick } from "vue";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,5 +130,47 @@ describe("DraftRecoveryNotice — o rascunho salvo é discreto e some sozinho", 
     vi.advanceTimersByTime(10000);
     await nextTick();
     expect(wrapper.text()).toContain("Este conteúdo também mudou em outra sessão.");
+  });
+});
+
+describe("DraftRecoveryNotice — lugar do aviso", () => {
+  // O aviso discreto mora junto do rodapé de ação dos três formulários; no topo ele
+  // disputava com o conteúdo que o gestor veio conferir.
+  it("monta o aviso depois do rodapé de ação dos três formulários", () => {
+    const components: Array<[string, string]> = [
+      ["CampaignForm.vue", "flex flex-wrap items-center gap-2 border-t"],
+      ["AnnouncementTemplateForm.vue", "flex items-center justify-end gap-2"],
+      ["AnnouncementCard.vue", "data-review-actions"],
+    ];
+    for (const [file, marker] of components) {
+      const source = readFileSync(
+        new URL(`../../app/components/${file}`, import.meta.url),
+        "utf8",
+      );
+      expect(source.indexOf("<DraftRecoveryNotice")).toBeGreaterThan(
+        source.indexOf(marker),
+      );
+    }
+  });
+});
+
+describe("DraftRecoveryNotice — restaurado e combinado também somem", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("restaurado some sozinho depois de 4 s", async () => {
+    const wrapper = savedNotice("restored");
+    expect(wrapper.find("[data-draft-recovery-inline]").exists()).toBe(true);
+    vi.advanceTimersByTime(4000);
+    await nextTick();
+    expect(wrapper.find("[data-draft-recovery-inline]").exists()).toBe(false);
+  });
+
+  it("combinado com a versão atual some sozinho depois de 4 s", async () => {
+    const wrapper = savedNotice("rebased");
+    expect(wrapper.find("[data-draft-recovery-inline]").exists()).toBe(true);
+    vi.advanceTimersByTime(4000);
+    await nextTick();
+    expect(wrapper.find("[data-draft-recovery-inline]").exists()).toBe(false);
   });
 });

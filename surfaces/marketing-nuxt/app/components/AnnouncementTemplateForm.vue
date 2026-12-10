@@ -449,22 +449,22 @@ function submit() {
 
     <NuxtCheckbox v-model="isActive" label="Ativo" />
 
-    <DraftRecoveryNotice
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
-
     <div class="flex items-center justify-end gap-2">
       <NuxtButton
         color="neutral"
         variant="outline"
         label="Cancelar"
         @click="emit('cancel')"
+      />
+      <DraftRecoveryNotice
+        class="min-w-0"
+        :state="draft.state.value"
+        :saved-at="draft.savedAt.value"
+        :conflicts="draft.conflicts.value"
+        :labels="DRAFT_LABELS"
+        @keep-local="draft.keepLocal()"
+        @keep-server="draft.keepServer()"
+        @discard="draft.discard()"
       />
       <NuxtButton
         type="submit"

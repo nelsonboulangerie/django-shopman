@@ -1031,17 +1031,6 @@ defineExpose({
       :actions="alertActions('error', [{ label: 'Preparar um disparo novo em Campanhas', to: '/settings/campaigns' }])"
     />
 
-    <DraftRecoveryNotice
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      :describe="describeDraftValue"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
-
     <!-- A decisão no painel (fora da página da revisão), em fluxo no fim do cartão.
          ⚠️ "Continuar" é pedido do dono: este botão não dispara, leva ao selo, e lá o
          ato tem o nome (Publicar e enviar, Agendar). Recusar ANTES. -->
@@ -1065,6 +1054,16 @@ defineExpose({
         @click="continueDecision"
       />
     </div>
+    <DraftRecoveryNotice
+      :state="draft.state.value"
+      :saved-at="draft.savedAt.value"
+      :conflicts="draft.conflicts.value"
+      :labels="DRAFT_LABELS"
+      :describe="describeDraftValue"
+      @keep-local="draft.keepLocal()"
+      @keep-server="draft.keepServer()"
+      @discard="draft.discard()"
+    />
     <p class="text-xs text-muted-foreground" data-review-next-step>
       O texto que você conferir na próxima tela é o que vai: agora, ou na hora que você marcar.
     </p>
