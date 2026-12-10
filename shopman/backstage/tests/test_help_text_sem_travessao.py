@@ -34,10 +34,32 @@ def _e_campo(node: ast.Call) -> bool:
     return nome.endswith("Field") or nome == "ForeignKey"
 
 
+def _travessoes_no_meta(tree: ast.AST) -> list[tuple[int, str, str]]:
+    """(linha, campo, texto) dos verbose_name declarados na `class Meta`."""
+    achados: list[tuple[int, str, str]] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.ClassDef) and node.name == "Meta"):
+            continue
+        for stmt in node.body:
+            if not isinstance(stmt, ast.Assign):
+                continue
+            for alvo in stmt.targets:
+                if not (isinstance(alvo, ast.Name) and alvo.id in CAMPOS):
+                    continue
+                for filho in ast.walk(stmt.value):
+                    if (
+                        isinstance(filho, ast.Constant)
+                        and isinstance(filho.value, str)
+                        and "—" in filho.value
+                    ):
+                        achados.append((filho.lineno, alvo.id, filho.value))
+    return achados
+
+
 def travessoes_em_modelo(path: Path) -> list[tuple[int, str, str]]:
     """(linha, campo, texto) de todo help_text/verbose_name com travessão."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    achados: list[tuple[int, str, str]] = []
+    achados = _travessoes_no_meta(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not _e_campo(node):
             continue
