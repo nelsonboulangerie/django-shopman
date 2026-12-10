@@ -124,7 +124,7 @@ class TestProductionChainE2E:
         farinha = next(line for line in mise.lines if line.sku == "FARINHA")
         # O chão de fábrica pesa em gramas; o alvo operacional preserva a
         # precisão configurada da balança mesmo quando a ficha nasceu em kg.
-        assert farinha.quantity_display == "6000 g"  # 12/10 × 5 kg
+        assert farinha.quantity_display == "6000\u00a0g"  # 12/10 × 5 kg
 
         # 4. START
         wo = WorkOrder.objects.get(ref=wo_ref)

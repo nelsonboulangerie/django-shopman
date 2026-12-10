@@ -6,6 +6,7 @@ from shopman.orderman.models import Order, OrderItem
 
 from config.management.commands.seed import Command
 from shopman.backstage.projections.order_queue import _fiscal_status
+from shopman.shop.services import fiscal as fiscal_service
 
 
 @pytest.mark.django_db
@@ -17,8 +18,8 @@ def test_illustrative_fiscal_example_does_not_offer_a_fabricated_sefaz_qr():
     )
     Command()._seed_fiscal_example()
     order.refresh_from_db()
-    assert not order.data.get("nfce_qrcode_url")
-    assert order.data["nfce_danfe_url"].startswith("https://homologacao.focusnfe.com.br/")
+    assert not fiscal_service.note(order).qrcode_url
+    assert fiscal_service.note(order).danfe_url.startswith("https://homologacao.focusnfe.com.br/")
     _status, _label, _state, links = _fiscal_status(order)
     assert [link["label"] for link in links] == ["DANFE"]
 
@@ -56,8 +57,7 @@ def test_segunda_passada_do_seed_nao_repete_a_nota_da_primeira():
     assert document.reference == second.ref
     assert len(document.access_key) == 44 and document.access_key.isdigit()
     assert document.access_key != first_key
-    second.refresh_from_db()
-    assert second.data["nfce_access_key"] == document.access_key
+    assert fiscal_service.note(second).access_key == document.access_key
 
 
 @pytest.mark.django_db

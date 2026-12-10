@@ -138,11 +138,11 @@ def test_pct_display(value, expected):
     ("grams", "expected"),
     [
         (None, ""),
-        (Decimal("850"), "850 g"),
-        (Decimal("6.667"), "6,667 g"),
-        (Decimal("1000"), "1 kg"),
-        (Decimal("1200"), "1,2 kg"),
-        (Decimal("1720"), "1,72 kg"),
+        (Decimal("850"), "850\u00a0g"),
+        (Decimal("6.667"), "6,667\u00a0g"),
+        (Decimal("1000"), "1\u00a0kg"),
+        (Decimal("1200"), "1,2\u00a0kg"),
+        (Decimal("1720"), "1,72\u00a0kg"),
     ],
 )
 def test_grams_display(grams, expected):
@@ -150,8 +150,8 @@ def test_grams_display(grams, expected):
 
 
 def test_quantity_stays_in_the_bakers_unit():
-    assert projections._quantity_display(Decimal("3"), "un") == "3 un"
-    assert projections._quantity_display(Decimal("0.700"), "kg") == "0,7 kg"
+    assert projections._quantity_display(Decimal("3"), "un") == "3\u00a0un"
+    assert projections._quantity_display(Decimal("0.700"), "kg") == "0,7\u00a0kg"
     assert projections._quantity_display(None, "g") == ""
 
 
@@ -176,13 +176,13 @@ def test_bakery_lens_items_metrics_and_tones(published_levain):
     assert lens.anchor_label == "Farinhas totais"
     assert lens.basis_display == ""
     assert lens.standardized is False
-    assert lens.anchor_total_display == "1 kg"
-    assert lens.total_mass_display == "1,72 kg"
+    assert lens.anchor_total_display == "1\u00a0kg"
+    assert lens.total_mass_display == "1,72\u00a0kg"
 
     flour, water, salt, levain = lens.ingredients
     assert (flour.pct_display, flour.is_anchor, flour.matched, flour.role_label) == ("100%", True, True, "Farinha")
     assert (water.quantity_display, water.quantity_g, water.pct_display, water.is_anchor) == (
-        "700 g",
+        "700\u00a0g",
         "700",
         "70%",
         False,
@@ -190,20 +190,20 @@ def test_bakery_lens_items_metrics_and_tones(published_levain):
     assert salt.pct_display == "2%"
 
     assert [(item.sku, item.quantity_display) for item in lens.final_mix] == [
-        ("FARINHA-ANACONDA-PREMIUM", "900 g"),
-        ("AGUA-FILTRADA", "600 g"),
-        ("SAL-REFINADO", "20 g"),
+        ("FARINHA-ANACONDA-PREMIUM", "900\u00a0g"),
+        ("AGUA-FILTRADA", "600\u00a0g"),
+        ("SAL-REFINADO", "20\u00a0g"),
     ]
     assert [(item.sku, item.quantity_display, item.role_label) for item in lens.bom] == [
-        ("FARINHA-ANACONDA-PREMIUM", "900 g", "Farinha"),
-        ("AGUA-FILTRADA", "600 g", "Líquido"),
-        ("SAL-REFINADO", "20 g", "Sal"),
-        ("LEVAIN", "200 g", "Outro"),
+        ("FARINHA-ANACONDA-PREMIUM", "900\u00a0g", "Farinha"),
+        ("AGUA-FILTRADA", "600\u00a0g", "Líquido"),
+        ("SAL-REFINADO", "20\u00a0g", "Sal"),
+        ("LEVAIN", "200\u00a0g", "Outro"),
     ]
     assert levain.recipe_version_ref == "creme-levain@1"
     assert levain.ref == "ingredient-recipe-1"
     assert levain.composition_label == "Inclusa"
-    assert levain.quantity_display == "200 g"
+    assert levain.quantity_display == "200\u00a0g"
     assert levain.quantity_rule_display == "Exata: 20% das farinhas"
 
     tones = {metric.code: metric.tone for metric in lens.metrics}
@@ -271,7 +271,7 @@ def test_analysis_warnings_and_their_tone():
     assert warnings["LIQUID_DENSITY_ASSUMED"].tone == "muted"
     assert warnings["COUNT_WITHOUT_GRAMS_PER_UNIT"].tone == "warning"
     eggs = next(item for item in lens.ingredients if item.sku == "OVOS")
-    assert (eggs.quantity_display, eggs.quantity_g, eggs.pct_display) == ("2 un", "", "")
+    assert (eggs.quantity_display, eggs.quantity_g, eggs.pct_display) == ("2\u00a0un", "", "")
 
 
 def test_non_flour_anchor_mutes_the_bakery_metrics():
@@ -285,7 +285,7 @@ def test_non_flour_anchor_mutes_the_bakery_metrics():
     lens = build_formula_lens(cream, "cream")
     assert lens.is_bakery is False
     assert lens.anchor_label == "Massa total"
-    assert lens.anchor_total_display == "1,25 kg"
+    assert lens.anchor_total_display == "1,25\u00a0kg"
     assert [item.pct_display for item in lens.ingredients] == ["80%", "20%"]
     assert all(not item.is_anchor for item in lens.ingredients)
     assert {metric.tone for metric in lens.metrics} == {"muted"}
@@ -310,7 +310,7 @@ def test_lens_survives_a_row_being_typed():
     formula = flour_formula(extra=({"sku": "", "name": "", "role": "other", "quantity": 0, "unit": "g"},))
     lens = build_formula_lens(formula, "bread")
     assert len(lens.ingredients) == 4
-    assert lens.ingredients[-1].quantity_display == "0 g"
+    assert lens.ingredients[-1].quantity_display == "0\u00a0g"
     assert build_formula_lens({}, "bread").ingredients == ()
     assert build_formula_lens("nada", "bread").is_bakery is False
 
@@ -423,7 +423,7 @@ def test_a_bootstrapped_sheet_reads_as_a_ficha_version():
     (version,) = detail.versions
     assert version.source_kind == "ficha"
     assert version.source_label == "Ficha técnica"
-    assert version.yield_display == "1,9 kg"
+    assert version.yield_display == "1,9\u00a0kg"
     assert version.lens.is_bakery is True
     hydration = next(metric for metric in version.lens.metrics if metric.code == "hydration_pct")
     assert hydration.value_display == "100%"
@@ -445,13 +445,13 @@ def test_compare_tones_and_deltas():
     compare = build_recipe_compare("massa-tradicao@1", "massa-tradicao@2")
     rows = {row.sku: row for row in compare.rows}
     assert rows["FARINHA-ANACONDA-PREMIUM"].tone == "muted"
-    assert rows["FARINHA-ANACONDA-PREMIUM"].delta_display == "0 g"
+    assert rows["FARINHA-ANACONDA-PREMIUM"].delta_display == "0\u00a0g"
     assert rows["AGUA-FILTRADA"].tone == "ok"
-    assert rows["AGUA-FILTRADA"].delta_display == "+50 g"
+    assert rows["AGUA-FILTRADA"].delta_display == "+50\u00a0g"
     assert rows["MALTE-EXTRATO"].tone == "warning"
     assert (rows["MALTE-EXTRATO"].a_display, rows["MALTE-EXTRATO"].b_display, rows["MALTE-EXTRATO"].delta_display) == (
         "",
-        "10 g",
+        "10\u00a0g",
         "",
     )
     metrics = {metric.label: metric for metric in compare.metrics}

@@ -94,7 +94,7 @@ def test_nao_retirado_retem_o_valor_sem_nfce(fim_do_expediente, django_capture_o
     assert order.data["no_show"]["retained_q"] == 1200  # 40% do bolo
     assert not _emissoes(order).exists()
     assert not FiscalDocument.objects.filter(reference=order.ref).exists()
-    assert not order.data.get("nfce_access_key")
+    assert not fiscal.has_note(order)
 
 
 def test_depois_do_nao_retirado_nenhum_caminho_emite(fim_do_expediente, django_capture_on_commit_callbacks):
