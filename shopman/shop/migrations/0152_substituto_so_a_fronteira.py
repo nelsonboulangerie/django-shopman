@@ -19,9 +19,10 @@ SEEDED = {
     "cross_collection_when_empty": True,
 }
 REASON = "Deploy (migração 0152): as chaves que nenhum código lia saíram do esquema da regra (#3766)."
+REASON_BACK = "Volta da migração 0152: as chaves que tinham saído do esquema da regra voltam (#3766)."
 
 
-def _record(apps, rule):
+def _record(apps, rule, reason):
     """Uma linha na história da regra, como o save do Admin deixaria."""
     History = apps.get_model("shop", "HistoricalRuleConfig")
     names = {f.attname for f in History._meta.concrete_fields}
@@ -30,11 +31,11 @@ def _record(apps, rule):
         **values,
         history_date=timezone.now(),
         history_type="~",
-        history_change_reason=REASON,
+        history_change_reason=reason,
     )
 
 
-def _rewrite(apps, change):
+def _rewrite(apps, change, reason):
     from shopman.shop.rules.engine import forget_rules_cache
 
     RuleConfig = apps.get_model("shop", "RuleConfig")
@@ -45,16 +46,16 @@ def _rewrite(apps, change):
         rule.params = params
         # ``.update()`` não dispara o save do modelo (que valida) nem o post_save.
         RuleConfig.objects.filter(pk=rule.pk).update(params=params)
-        _record(apps, rule)
+        _record(apps, rule, reason)
     forget_rules_cache()
 
 
 def forwards(apps, schema_editor):
-    _rewrite(apps, lambda params: {k: v for k, v in params.items() if k not in GONE})
+    _rewrite(apps, lambda params: {k: v for k, v in params.items() if k not in GONE}, REASON)
 
 
 def backwards(apps, schema_editor):
-    _rewrite(apps, lambda params: {**params, **{k: v for k, v in SEEDED.items() if k not in params}})
+    _rewrite(apps, lambda params: {**params, **{k: v for k, v in SEEDED.items() if k not in params}}, REASON_BACK)
 
 
 class Migration(migrations.Migration):

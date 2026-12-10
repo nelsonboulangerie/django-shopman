@@ -401,10 +401,13 @@ def test_the_substitute_migration_back_never_overwrites_a_present_key():
     rule = RuleConfig.objects.get(ref="suggestion.substitute")
     present = {"must_match": ["sabor"], "prefer": ["keywords"], "approximate": [], "cross_collection_when_empty": False}
     RuleConfig.objects.filter(pk=rule.pk).update(params=present)
-    _substitute_migration().backwards(apps, None)
+    migration = _substitute_migration()
+    migration.backwards(apps, None)
     rule.refresh_from_db()
 
     assert rule.params == {**present, "price_band": 0.30}
+    # A história da volta diz que as chaves voltaram, não que saíram.
+    assert rule.history.order_by("-history_id").first().history_change_reason == migration.REASON_BACK
 
 
 # --- objetivos --------------------------------------------------------------

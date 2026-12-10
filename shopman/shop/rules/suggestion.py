@@ -47,9 +47,10 @@ ManyChat que ensinou o preço disso.
 A regra é só a fronteira da casa: substituto e item que faltou têm o mesmo
 valor em cada atributo de ``must_match`` (doce por doce, pão por pão). O resto
 da escolha é similaridade de catálogo e mora no Offerman
-(``offerman.contrib.substitutes``), que já executa a decisão do dono de 04/09:
-coleção primeiro e fora como reserva, gramatura mais próxima sem faixa, preço
-de ±30% como desempate. Os botões ``prefer``, ``approximate``, ``price_band`` e
+(``offerman.contrib.substitutes``), que já executa o refino aprovado pelo dono
+em 04/09: a coleção pontua (peso, não ordem estrita: um de fora com palavra-chave
+em comum pode passar à frente) e o de fora entra como reserva; a gramatura mais
+próxima ganha, sem faixa; preço de ±30% desempata. Os botões ``prefer``, ``approximate``, ``price_band`` e
 ``cross_collection_when_empty`` saíram do esquema (#3766): nenhum código os
 lia, e o Admin mostrava uma política que o motor não aplicava.
 
