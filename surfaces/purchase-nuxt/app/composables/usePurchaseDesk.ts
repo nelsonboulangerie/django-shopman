@@ -93,6 +93,7 @@ function receiptLineCopy(lines: ReceiptLine[]): ReceiptLine[] {
     invoiceCest: line.invoiceCest ?? "",
     checked: Boolean(line.checked),
     purchaseQty: Number(line.purchaseQty) || 0,
+    purchaseQtyEdited: line.purchaseQtyEdited ?? false,
   }));
 }
 
@@ -941,8 +942,10 @@ export function usePurchaseDesk() {
     // A resposta sobre o custo preferencial vale para o preço que ela viu: mudou
     // preço, quantidade, embalagem ou item, a pergunta volta.
     const repriced = PRICE_FIELDS.some((field) => field in patch) && !("preferredCost" in patch);
+    // Quantidade digitada à mão não é reconvertida pela nota na troca de insumo.
+    const edited = "purchaseQty" in patch && !("purchaseQtyEdited" in patch) ? { purchaseQtyEdited: true } : {};
     receiptLines.value = receiptLines.value.map((line) =>
-      line.id === lineId ? { ...line, ...patch, ...(repriced ? { preferredCost: "" as const } : {}) } : line,
+      line.id === lineId ? { ...line, ...patch, ...(repriced ? { preferredCost: "" as const } : {}), ...edited } : line,
     );
   }
 
@@ -1069,6 +1072,7 @@ export function usePurchaseDesk() {
       materialSku,
       conversionId,
       purchaseQty: 1,
+      purchaseQtyEdited: false,
       costInput: "",
       expiryDate: "",
       lineNote: "",

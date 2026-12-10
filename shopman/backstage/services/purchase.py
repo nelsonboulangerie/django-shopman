@@ -1764,6 +1764,9 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
     invoice_qty = _decimal(raw.get("invoiceQty") or raw.get("invoice_qty"))
     invoice_unit = _raw_text(raw, "invoiceUnit", "invoice_unit")
     invoice_purchase_qty = _invoice_purchase_qty(raw)
+    # Ausente = pode ter sido digitado: só a linha que o cliente declara
+    # intocada é reconvertida; o número do operador vale como está.
+    quantity_edited = bool(raw.get("purchaseQtyEdited", raw.get("purchase_qty_edited", True)))
     from shopman.utils import units
 
     if (
@@ -1774,9 +1777,7 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         and units.same_dimension(invoice_unit, material.unit)
     ):
         invoice_base_qty = units.convert(invoice_qty, invoice_unit, material.unit)
-        # A quantidade que ninguém mexeu é a da nota, na base nova. O que o
-        # operador digitou já está na unidade da linha nova e vale como está.
-        if purchase_qty == invoice_purchase_qty:
+        if not quantity_edited:
             purchase_qty = invoice_base_qty
         base_qty = purchase_qty
         invoice_purchase_qty = invoice_base_qty

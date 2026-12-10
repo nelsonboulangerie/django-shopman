@@ -262,7 +262,9 @@ def test_embalagem_por_cima_da_nota_em_peso_nao_bate(cenario, operador):
         "materialSku": creme.sku,
         "conversionId": str(litro.pk),
         "purchaseQty": 5000,
+        "purchaseQtyEdited": False,
         "invoicePurchaseQty": "5000",
+        "invoiceQty": "5",
         "invoiceUnit": "KG",
         "costInput": "160,00",
         "invoiceTotal": "160,00",
@@ -303,6 +305,7 @@ def test_trocar_insumo_em_linha_de_peso_nao_reaplica_a_embalagem(cenario, operad
         "materialSku": creme.sku,
         "conversionId": str(litro.pk),
         "purchaseQty": 5000,
+        "purchaseQtyEdited": False,
         "invoicePurchaseQty": "5000",
         "invoiceQty": "5",
         "invoiceUnit": "KG",
@@ -335,6 +338,7 @@ def test_trocar_insumo_em_linha_de_peso_reconverte_para_a_nova_base(cenario, ope
         "materialSku": creme_kg.sku,
         "conversionId": None,
         "purchaseQty": 5000,
+        "purchaseQtyEdited": False,
         "invoicePurchaseQty": "5000",
         "invoiceQty": "5",
         "invoiceUnit": "KG",
@@ -350,3 +354,36 @@ def test_trocar_insumo_em_linha_de_peso_reconverte_para_a_nova_base(cenario, ope
     creme_move = Move.objects.get(kind="buy", metadata__purchase_material_sku="CREME-KG")
     assert creme_move.delta == Decimal("5")
 
+
+
+@pytest.mark.django_db
+def test_quantidade_digitada_apos_troca_vale_na_unidade_nova(cenario):
+    """#2348: o número que o operador digita depois da troca não é reconvertido.
+
+    A nota diz 5 KG; o operador escolhe um insumo em g e digita 5 g. O número
+    igual ao da nota crua não pode ser confundido com a quantidade intocada.
+    """
+    creme = Material.objects.create(sku="CREME-G", name="Creme em gramas", unit="g", shelf_life_days=10)
+    linha = {
+        "id": "l3",
+        "materialSku": creme.sku,
+        "conversionId": None,
+        "purchaseQty": 5,
+        "purchaseQtyEdited": True,
+        "invoicePurchaseQty": "5",
+        "invoiceQty": "5",
+        "invoiceUnit": "KG",
+        "costInput": "10,00",
+        "invoiceTotal": "10,00",
+        "expiryDate": _validade(),
+    }
+
+    resolvida = purchase_service._resolve_receipt_line(linha, index=0, supplier=cenario["fornecedor"])
+    assert resolvida.purchase_qty == Decimal("5")
+    assert resolvida.base_qty == Decimal("5")
+
+    # Sem a marca, o servidor também não sobrescreve: ausência não é "intocada".
+    linha.pop("purchaseQtyEdited")
+    sem_marca = purchase_service._resolve_receipt_line(linha, index=0, supplier=cenario["fornecedor"])
+    assert sem_marca.purchase_qty == Decimal("5")
+    assert sem_marca.base_qty == Decimal("5")
