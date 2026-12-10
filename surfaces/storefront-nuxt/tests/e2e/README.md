@@ -2,20 +2,32 @@
 
 Dois níveis, por dependência de dados:
 
-## 1. Independentes de backend (rodam aqui, no CI)
+## 1. Independentes de backend (rodam localmente)
 
-`resilience.spec.ts` e `guards.spec.ts` cobrem comportamentos do app que não
-precisam de dados de negócio: shell degradado com backend vazio, banner offline
-(reconexão), guard de `/conta` (redireciona ao login), página 404 (noindex), e o
-documento com cookie de sessão saindo `private, no-store` em qualquer rota (#3474).
+`resilience.spec.ts`, `guards.spec.ts` e `firstClick.spec.ts` cobrem comportamentos
+do app que não precisam de dados de negócio: shell degradado com backend vazio,
+banner offline (reconexão), guard de `/conta` (redireciona ao login), página 404
+(noindex), o documento com cookie de sessão saindo `private, no-store` em qualquer
+rota (#3474) e o primeiro clique de um navegador limpo no produto.
 
 Sobem automaticamente um **mock backend** (`mockBackend.mjs`, respostas `{}`
-rápidas) e o `nuxt preview` apontado a ele.
+rápidas, mais o produto de `contracts/projections/storefront_product_detail.json`
+e a sacola dele) e o `nuxt preview` apontado a ele.
+
+O mock **não** planta `csrftoken` numa leitura comum: o navegador de teste começa
+limpo, como o de uma cliente nova. A semente é do BFF, que pede a leitura da
+sacola com `x-shopman-session-seed` antes da primeira escrita; essa resposta
+planta token e sessão, como o Django real. `tests/mockBackend.test.ts` prende
+esse contrato e `tests/composables/cartFirstClick.test.ts` prende o lado do
+cliente que lê o cookie.
 
 ```bash
 npm run build          # e2e roda sobre o preview de produção
 npm run test:e2e
 ```
+
+A CI de superfícies roda o build, o vitest e a régua de medida do storefront; esta
+suíte com mock é local. O fluxo de dados da seção 2 é o que a CI executa em todo PR.
 
 ## 2. Fluxo crítico com dados no CI: o E2E do Django
 
