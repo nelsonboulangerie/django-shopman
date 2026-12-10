@@ -2523,11 +2523,20 @@ def alert_unlinked_ride(ride_ref: str) -> None:
     from shopman.shop.adapters import alert as alert_adapter
 
     marker = _sync_alert_marker(ride_ref)
-    service = delivery_services.service_name()
+    lock_key = f"courier:unlinked_alert:{ride_ref}"
     try:
         # Uma vez por corrida, mesmo depois de o operador fechar o aviso.
         if alert_adapter.exists(_UNLINKED_ALERT_TYPE, message_contains=marker):
             return
+        # Duas letras da mesma corrida podem passar juntas pelo ``exists`` antes
+        # do primeiro ``create``: a trava do cache compartilhado deixa só uma
+        # seguir (60 s cobrem a escrita). Quem não pegou a trava já tem (ou
+        # terá) o aviso da outra.
+        if not cache.add(lock_key, 1, 60):
+            return
+        if alert_adapter.exists(_UNLINKED_ALERT_TYPE, message_contains=marker):
+            return
+        service = delivery_services.service_name()
         alert_adapter.create(
             _UNLINKED_ALERT_TYPE,
             "warning",
@@ -2535,6 +2544,8 @@ def alert_unlinked_ride(ride_ref: str) -> None:
             f"Confira no painel da {service} de qual pedido ela é.",
         )
     except Exception:
+        # Sem aviso gravado, a próxima letra da corrida pode tentar de novo.
+        cache.delete(lock_key)
         logger.warning("courier.unlinked_ride_alert_failed ride_ref=%s", ride_ref, exc_info=True)
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1018",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Corrida da central sem pedido: 500 se o nome do serviço falhar, aviso falso no F atrasado de corrida arquivada, aviso duplicado em corrida simultânea (#4579)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR desta frente, trilho rápido DEV-2026-1018 (três testes de aceite vermelho-verde na CI)"
+}

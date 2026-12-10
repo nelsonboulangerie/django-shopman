@@ -194,6 +194,12 @@ class MachineWebhookView(APIView):
         # retomou a mesma corrida (uma desistência que virou "cancelada" aqui).
         archived = [] if orders or ride_status in TERMINAL_STATUSES else courier.orders_with_archived_ride(str(ride_ref))
         if not orders and not archived:
+            if ride_status == "F" and courier.orders_with_archived_ride(str(ride_ref)):
+                # O F de uma corrida que já foi arquivada (N/C) é aviso atrasado: o
+                # vínculo segue em ``courier.attempts``, então não é corrida sem
+                # pedido. Nada a aplicar, e o operador não recebe aviso falso.
+                logger.info("machine.webhook: F atrasado de corrida arquivada ride_ref=%s", ride_ref)
+                return Response({"status": "ok", "kind": "stale"}, status=http.HTTP_200_OK)
             logger.warning("machine.webhook: corrida sem pedido ride_ref=%s", ride_ref)
             if ride_status in courier.UNLINKED_RIDE_ALERT_STATUSES:
                 # Ninguém na casa a chamou (a TaOn abriu sozinha, ou abriram no painel):
