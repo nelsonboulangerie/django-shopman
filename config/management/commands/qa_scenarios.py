@@ -26,7 +26,7 @@ Estados disponíveis:
 
 - ``sold_out`` — sem pronto e sem plano. É o esgotado honesto: o card mostra
   "Indisponível" e oferece o sino "Avise quando voltar" (``is_notifiable``).
-- ``low_stock`` — 2 prontos (limiar do canal = 5): badge "Últimas unidades".
+- ``low_stock`` — 2 prontos e a % de "acabando" do SKU em 100: badge "Últimas unidades".
 - ``planned`` — sem pronto, fornada planejada amanhã: com a fermata ativa o
   cardápio mostra a próxima fornada e limita a fila à quantidade planejada.
 - ``paused`` — ``Product.is_sellable=False``: o operador pausou o produto em

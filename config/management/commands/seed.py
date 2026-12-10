@@ -798,10 +798,13 @@ STOREFRONT_STATES = {
     "paused": "MDLN",         # pausado pelo operador (is_sellable=False)
 }
 
-#: Pronto que caracteriza "últimas unidades" (limiar padrão do canal = 5).
-#: A loja online enxerga a prateleira MENOS a margem remota: com 2 físicas ela
-#: mostraria esgotado. Sobram 2 visíveis ao cliente remoto; o PDV vê todas.
+#: Pronto que caracteriza "últimas unidades". A loja online enxerga a prateleira
+#: MENOS a margem remota: com 2 físicas ela mostraria esgotado. Sobram 2 visíveis
+#: ao cliente remoto; o PDV vê todas.
 STOREFRONT_LOW_STOCK_QTY = 2 + REMOTE_SAFETY_MARGIN
+#: A % de "acabando" do SKU do cenário (#3376): a régua é do SKU, e 100% faz o
+#: que resta no dia ser sempre "Últimas", na loja e no balcão.
+STOREFRONT_LOW_STOCK_PERCENT = 100
 #: Planejado de amanhã que caracteriza "lista de espera / previsto".
 STOREFRONT_PLANNED_QTY = 10
 
@@ -878,6 +881,9 @@ def apply_storefront_state(
     if state == "sold_out":
         return  # sem pronto e sem plano: é o esgotado que habilita "me avise"
     if state == "low_stock":
+        product = Product.objects.get(sku=sku)
+        product.metadata = {**(product.metadata or {}), "running_low_percent": STOREFRONT_LOW_STOCK_PERCENT}
+        product.save(update_fields=["metadata"])
         stock.receive(
             Decimal(STOREFRONT_LOW_STOCK_QTY), sku=sku, position=vitrine,
             batch=batch_ref,

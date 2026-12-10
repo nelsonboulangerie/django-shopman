@@ -261,7 +261,6 @@ class ChannelConfig:
         # remotos declaram ``excluded_positions`` para manter posições internas
         # (staff-only) fora do escopo de check/reserve do cliente.
         check_on_commit: bool = False  # validate per-item availability at commit
-        low_stock_threshold: int = 5  # acima de 0 e <= este valor → "Últimas unidades" no cardápio
         preorder: bool = True  # canal aceita encomenda p/ data futura sem plano
         # (commit registra DEMANDA — hold quant=None — em vez de recusar; a
         # janela continua sendo orders.max_preorder_days no checkout).
@@ -629,8 +628,6 @@ class ChannelConfig:
             raise ValueError("stock.safety_margin deve ser >= 0")
         if self.stock.planned_hold_ttl_hours <= 0:
             raise ValueError("stock.planned_hold_ttl_hours deve ser > 0")
-        if self.stock.low_stock_threshold < 0:
-            raise ValueError("stock.low_stock_threshold deve ser >= 0")
         if not isinstance(self.stock.allow_untracked, bool):
             raise ValueError("stock.allow_untracked deve ser true/false")
         if (

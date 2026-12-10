@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-311",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "WP-OK-O2: aviso com saída e fluxo sem beco nos apps de operador (O2, O3) (#3911)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

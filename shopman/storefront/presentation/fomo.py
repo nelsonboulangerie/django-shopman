@@ -64,7 +64,7 @@ def badges_for_product(
     production: dict | None = None,
     promotions: list | tuple = (),
     social_proof: dict | None = None,
-    channel_config: dict | None = None,
+    low_stock_threshold: int = 0,
     now: datetime | None = None,
 ) -> tuple[FomoBadge, ...]:
     """Derivar os badges FOMO de um produto.
@@ -77,7 +77,8 @@ def badges_for_product(
             e, opcionalmente, ``quantity``. ``None`` quando não houve fornada.
         promotions: promoções ativas do SKU, cada uma com ``valid_until`` e ``name``.
         social_proof: prova social do dia — ``demand_count`` e ``sold_today``.
-        channel_config: aspecto ``stock`` do canal — ``low_stock_threshold``.
+        low_stock_threshold: o limiar de "acabando" do SKU, em unidades (a % do
+            SKU sobre o dia dele, #3376); ``0`` = nunca.
         now: relógio injetável (default: agora, timezone-aware).
 
     Returns:
@@ -86,11 +87,10 @@ def badges_for_product(
     now = now or timezone.now()
     availability = availability or {}
     social_proof = social_proof or {}
-    channel_config = channel_config or {}
 
     badges: list[FomoBadge] = []
     badges.extend(_fresh(sku, production, now))
-    badges.extend(_low_stock(sku, availability, channel_config))
+    badges.extend(_low_stock(sku, availability, low_stock_threshold))
     badges.extend(_demand(sku, availability, social_proof))
     badges.extend(_promo_countdown(sku, promotions, now))
     badges.extend(_sold_today(sku, social_proof))
@@ -134,7 +134,7 @@ def showcase_badges(
             for promo in promotions or ()
             if promotion_matches(promo, showcase)
         ],
-        channel_config={"low_stock_threshold": low_stock_threshold},
+        low_stock_threshold=low_stock_threshold,
         now=now,
     )
 
@@ -142,13 +142,13 @@ def showcase_badges(
 # ── Mecânicas ────────────────────────────────────────────────────────
 
 
-def _low_stock(sku: str, availability: dict, channel_config: dict) -> list[FomoBadge]:
-    """F1 — "Últimas X unidades". Só entre 1 e o limiar do canal.
+def _low_stock(sku: str, availability: dict, threshold: int) -> list[FomoBadge]:
+    """F1 — "Últimas X unidades". Só entre 1 e o limiar do SKU.
 
     Esgotado não gera badge: o card já vira "Esgotado" + "Me avise".
     """
     available = _int(availability.get("available_qty"))
-    threshold = _int(channel_config.get("low_stock_threshold"), default=5)
+    threshold = _int(threshold)
     if not (0 < available <= threshold):
         return []
     label = "Última unidade" if available == 1 else f"Últimas {available} unidades"

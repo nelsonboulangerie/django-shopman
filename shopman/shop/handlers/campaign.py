@@ -99,7 +99,7 @@ def on_availability_changed(sender, instance=None, sku=None, listing_ref=None, *
 
     if was_out and available > 0:
         trigger = "stock_back"
-    elif 0 < available <= _low_stock_threshold():
+    elif 0 < available <= _low_stock_threshold(sku):
         trigger = "low_stock"
     else:
         return
@@ -172,14 +172,11 @@ def _available_qty(sku: str) -> int:
         return 0
 
 
-def _low_stock_threshold() -> int:
-    try:
-        from shopman.shop.config import ChannelConfig
+def _low_stock_threshold(sku: str) -> int:
+    """O limiar de "acabando" do SKU: a régua única da loja e do balcão (#3376)."""
+    from shopman.shop.services.running_low import day_thresholds
 
-        return int(ChannelConfig().stock.low_stock_threshold)
-    except Exception:
-        logger.debug("campaign.threshold_failed", exc_info=True)
-        return 5
+    return day_thresholds([sku]).get(sku, 0)
 
 
 def _iso(value) -> str:

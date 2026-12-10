@@ -113,9 +113,10 @@ class TestProductionReceiver:
 
 
 class TestAvailabilityReceiver:
-    def _fire(self, *, available, was_out=False):
+    def _fire(self, *, available, was_out=False, threshold=5):
         with (
             patch.object(handlers, "_available_qty", return_value=available),
+            patch.object(handlers, "_low_stock_threshold", return_value=threshold),
             patch("django.db.transaction.on_commit", side_effect=lambda fn: fn()),
         ):
             handlers.on_availability_changed(sender=None, sku=SKU, was_out_of_stock=was_out)
@@ -149,6 +150,38 @@ class TestAvailabilityReceiver:
         self._rule("low_stock")
         handlers.on_availability_changed(sender=None, sku="")
         assert Announcement.objects.count() == 0
+
+
+class TestLowStockReadsTheSkuRule:
+    """O gatilho ``low_stock`` lê a mesma régua da loja e do balcão: a % do SKU (#3376)."""
+
+    def _shelf(self, product, *, pronto: int, percent: int) -> None:
+        from shopman.stockman.models import Move, Position, PositionKind
+        from shopman.stockman.services.movements import StockMovements
+
+        product.metadata = {**(product.metadata or {}), "running_low_percent": percent}
+        product.save(update_fields=["metadata"])
+        vitrine, _ = Position.objects.get_or_create(
+            ref="vitrine", defaults={"name": "Vitrine", "kind": PositionKind.PHYSICAL, "is_saleable": True}
+        )
+        StockMovements.receive(pronto, SKU, position=vitrine, reason="teste", kind=Move.Kind.MAKE)
+        template = AnnouncementTemplate.objects.create(name="low_stock", body="{{product_name}}")
+        Campaign.objects.create(name="low_stock", trigger="low_stock", template=template, platforms=["instagram"])
+
+    def _fire(self):
+        with patch("django.db.transaction.on_commit", side_effect=lambda fn: fn()):
+            handlers.on_availability_changed(sender=None, sku=SKU)
+
+    def test_three_left_of_three_is_not_running_low(self, product):
+        """20% de 3 = 1: três pães que acabaram de ficar prontos não são "últimas"."""
+        self._shelf(product, pronto=3, percent=20)
+        self._fire()
+        assert Announcement.objects.count() == 0
+
+    def test_the_sku_percent_decides(self, product):
+        self._shelf(product, pronto=3, percent=100)
+        self._fire()
+        assert Announcement.objects.count() == 1
 
 
 # ── Directive: announcement.publish ────────────────────────────────────────

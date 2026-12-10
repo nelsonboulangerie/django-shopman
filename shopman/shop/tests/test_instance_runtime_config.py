@@ -10,7 +10,7 @@ import pytest
 
 from shopman.shop.config import ChannelConfig, InstanceConfigurationError
 from shopman.shop.models import Channel
-from shopman.shop.services import availability, fomo, waitlist
+from shopman.shop.services import availability, waitlist
 from shopman.storefront.presentation import checkout
 
 pytestmark = pytest.mark.django_db
@@ -40,7 +40,6 @@ def test_materialized_channel_is_resolved_without_reading_the_descriptor(monkeyp
     "resolve",
     [
         pytest.param(lambda: waitlist.config("missing"), id="waitlist"),
-        pytest.param(lambda: fomo._channel_config("missing"), id="fomo"),
         pytest.param(lambda: availability.channel_hold_ttl_minutes("missing"), id="hold-ttl"),
         pytest.param(lambda: checkout._payment_methods("missing"), id="checkout-payment-methods"),
     ],

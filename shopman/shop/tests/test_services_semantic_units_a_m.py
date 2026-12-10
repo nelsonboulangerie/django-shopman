@@ -788,13 +788,13 @@ def test_fiscal_publication_gate_reads_the_deployment_switch(monkeypatch):
 def test_fomo_context_composes_each_domain_fact(monkeypatch):
     from shopman.shop.services import fomo
 
-    monkeypatch.setattr(fomo, "_channel_config", lambda _ref: {"stock": {}})
     monkeypatch.setattr(fomo, "_availability", lambda *_args, **_kwargs: {"available_qty": 2})
     monkeypatch.setattr(fomo, "last_finished_bake", lambda _sku: None)
     monkeypatch.setattr(fomo, "_promotions_for_sku", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(fomo, "social_proof", lambda _sku: {"demand_count": 0, "sold_today": 0})
-    monkeypatch.setattr(fomo, "_stock_config", lambda config: config["stock"])
-    assert fomo.context_for_sku("SKU-1", channel_ref="web")["availability"] == {"available_qty": 2}
+    monkeypatch.setattr("shopman.shop.services.running_low.day_thresholds", lambda skus: {"SKU-1": 3})
+    context = fomo.context_for_sku("SKU-1", channel_ref="web")
+    assert (context["availability"], context["low_stock_threshold"]) == ({"available_qty": 2}, 3)
 
 
 def test_fulfillment_creation_is_idempotent_from_the_order_marker():

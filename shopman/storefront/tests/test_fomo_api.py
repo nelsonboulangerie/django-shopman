@@ -49,9 +49,9 @@ class TestFomoEndpoint:
 
     def test_low_stock_surfaces_a_badge(self, client):
         _product()
-        with patch(
-            "shopman.shop.services.fomo._availability",
-            return_value={"available_qty": 2},
+        with (
+            patch("shopman.shop.services.fomo._availability", return_value={"available_qty": 2}),
+            patch("shopman.shop.services.running_low.day_thresholds", return_value={SKU: 5}),
         ):
             response = client.get(f"/api/v1/fomo/{SKU}/")
         badges = response.json()["badges"]
@@ -60,9 +60,9 @@ class TestFomoEndpoint:
 
     def test_badge_shape_is_stable(self, client):
         _product()
-        with patch(
-            "shopman.shop.services.fomo._availability",
-            return_value={"available_qty": 1},
+        with (
+            patch("shopman.shop.services.fomo._availability", return_value={"available_qty": 1}),
+            patch("shopman.shop.services.running_low.day_thresholds", return_value={SKU: 5}),
         ):
             badge = client.get(f"/api/v1/fomo/{SKU}/").json()["badges"][0]
         assert set(badge) == {"type", "label", "priority", "expires_at", "meta"}
@@ -117,9 +117,9 @@ class TestFomoContext:
 
     def test_badges_for_sku_composes_the_whole_chain(self):
         _product()
-        with patch(
-            "shopman.shop.services.fomo._availability",
-            return_value={"available_qty": 1},
+        with (
+            patch("shopman.shop.services.fomo._availability", return_value={"available_qty": 1}),
+            patch("shopman.shop.services.running_low.day_thresholds", return_value={SKU: 5}),
         ):
             badges = fomo_service.badges_for_sku(SKU)
         assert badges[0].label == "Última unidade"
