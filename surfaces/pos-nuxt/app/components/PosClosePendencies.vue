@@ -15,7 +15,7 @@ const title = computed(() => closePendenciesTitle(props.pendencies.length));
 </script>
 
 <template>
-  <!-- O2: sem gesto: a lista aponta cada pendência; o gesto está em cada linha -->
+  <!-- O2: sem gesto: a lista aponta cada pendência; o fechamento segue na própria tela -->
   <NuxtAlert
     v-if="pendencies.length"
     color="warning"
