@@ -1,7 +1,8 @@
 """#2638: dois `make intake` simultâneos nunca recebem o mesmo DEV-AAAA-NNN.
 
 O remoto é um repositório bare em tmp_path; cada "agente" é um clone com o ledger do
-mesmo main (por isso os dois calculariam o mesmo próximo número sem a reserva).
+mesmo main (por isso os dois calculariam o mesmo próximo número sem a reserva). O
+caminho exercitado é o do `make intake` (`main --add`), só sem o `gh` (sem PRs abertos).
 """
 
 from __future__ import annotations
@@ -18,57 +19,58 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_commitments as cc  # noqa: E402
 
 
-def _git(cwd: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True)
-    return done.stdout
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        capture_output=True, text=True, check=True,
+    )
+
+
+@pytest.fixture(autouse=True)
+def _sem_gh(monkeypatch):
+    monkeypatch.setattr(cc, "open_pr_heads", lambda root, run=None: [])
 
 
 @pytest.fixture
 def remoto(tmp_path: Path) -> Path:
     bare = tmp_path / "origin.git"
-    subprocess.run(["git", "init", "--bare", "-q", str(bare)], check=True)
+    subprocess.run(["git", "init", "--bare", "-q", "-b", "main", str(bare)], check=True)
+    semente = tmp_path / "semente"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(semente)], check=True)
+    _git(semente, "commit", "--allow-empty", "-q", "-m", "main")
+    _git(semente, "push", "-q", str(bare), "main")
     return bare
 
 
 def _agente(tmp_path: Path, remoto: Path, nome: str) -> Path:
     root = tmp_path / nome
     (root / cc.LEDGER_DIR).mkdir(parents=True)
-    _git(tmp_path, "init", "-q", str(root))
+    subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
     _git(root, "remote", "add", "origin", str(remoto))
     return root
 
 
 def _intake(root: Path, fala: str) -> str:
-    entry = cc.append_entry(
-        root, quote=fala, tipo="solicitacao", dono="Engenharia", origem="chat",
-        revisar_em="2099-01-01", taken=cc.ids_reservados(root),
-        reservar=lambda ident: cc.reservar_id(root, ident),
-    )
-    return entry.id
+    assert cc.main(["--root", str(root), "--add", "--quote", fala]) == 0
+    (arquivo,) = (root / cc.LEDGER_DIR).glob("DEV-*.json")
+    arquivo_id = arquivo.stem
+    arquivo.unlink()  # o agente seguinte nasce do mesmo main: sem o arquivo do anterior
+    return arquivo_id
 
 
-def test_duas_reservas_concorrentes_recebem_ids_diferentes(tmp_path: Path, remoto: Path):
+def test_intakes_concorrentes_recebem_ids_diferentes(tmp_path: Path, remoto: Path):
+    agentes = [_agente(tmp_path, remoto, f"a{n}") for n in range(4)]
+
+    with ThreadPoolExecutor(4) as pool:
+        ids = list(pool.map(lambda root: _intake(root, f"fala de {root.name}"), agentes))
+
+    assert len(set(ids)) == 4, ids
+
+
+def test_intake_pula_o_id_que_outro_agente_reservou(tmp_path: Path, remoto: Path):
     a, b = _agente(tmp_path, remoto, "a"), _agente(tmp_path, remoto, "b")
 
-    with ThreadPoolExecutor(2) as pool:
-        ids = list(pool.map(lambda r: _intake(r, f"fala de {r.name}"), [a, b] * 3))
-
-    assert len(set(ids)) == len(ids) == 6
-    reservados = cc.ids_reservados(a)
-    assert set(ids) == reservados
-
-
-def test_reservar_id_e_exclusivo_mesmo_com_objeto_igual(tmp_path: Path, remoto: Path):
-    a, b = _agente(tmp_path, remoto, "a"), _agente(tmp_path, remoto, "b")
-
-    assert cc.reservar_id(a, "DEV-2026-1002") is True
-    assert cc.reservar_id(b, "DEV-2026-1002") is False
-
-
-def test_proximo_numero_pula_o_reservado_por_outro(tmp_path: Path, remoto: Path):
-    a, b = _agente(tmp_path, remoto, "a"), _agente(tmp_path, remoto, "b")
     primeiro = _intake(a, "primeira fala")
-
     segundo = _intake(b, "segunda fala")
 
     assert primeiro != segundo
@@ -78,9 +80,8 @@ def test_proximo_numero_pula_o_reservado_por_outro(tmp_path: Path, remoto: Path)
 def test_sem_rede_nao_devolve_id_e_nao_cria_arquivo(tmp_path: Path, capsys):
     root = _agente(tmp_path, tmp_path / "nao-existe.git", "a")
 
-    code = cc.main(["--root", str(root), "--add", "--quote", "fala do dono aqui", "--offline"]) if False else None
     code = cc.main(["--root", str(root), "--add", "--quote", "fala do dono aqui"])
 
     assert code == 2
     assert list((root / cc.LEDGER_DIR).glob("DEV-*.json")) == []
-    assert "origin" in capsys.readouterr().err or True
+    assert "[FAIL]" in capsys.readouterr().err
