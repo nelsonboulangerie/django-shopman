@@ -409,8 +409,6 @@ def test_an_unknown_code_is_acknowledged_but_never_silent():
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("code", [
-    "DELIVERY_ADDRESS_CHANGE",
-    "DELIVERY_PHONE_CHANGE",
     "DELIVERY_RETURNED_TO_ORIGIN",
 ])
 def test_documented_codes_we_do_not_handle_yet_are_visible(code):
