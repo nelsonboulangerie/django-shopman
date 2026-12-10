@@ -157,11 +157,21 @@ def test_admin_avisa_a_curada_que_repete_a_configuracao():
 
 def test_operational_subjects_reconhece_o_assunto_e_nao_acusa_a_curada_legitima():
     casos = {
+        "Como posso pagar?": "payment",
         "Quais os meios de pagamento?": "payment",
+        "Quais opções de pagamento vocês oferecem?": "payment",
         "Aceitam débito?": "payment",
+        "Aceitam cartão?": "payment",
+        "Aceitam dinheiro?": "payment",
+        "Aceitam crédito?": "payment",
         "Tem opção sem lactose?": "allergens",
+        "Tenho alergias": "allergens",
+        "Tem alergênico?": "allergens",
+        "Intolerâncias?": "allergens",
         "Qual a antecedência para encomendar?": "preorder",
+        "Encomendam para outros dias?": "preorder",
         "Posso encomendar em outra data?": "preorder",
+        "Quantos dias antes?": "preorder",
         "Vocês abrem no sábado?": "hours",
     }
     for pergunta, assunto in casos.items():
@@ -171,6 +181,7 @@ def test_operational_subjects_reconhece_o_assunto_e_nao_acusa_a_curada_legitima(
         "Posso encomendar um bolo para sábado?",
         "Posso encomendar para amanhã?",
         "Vocês entregam no centro?",
+        "Quais plataformas de pagamento vocês usam?",
     ):
         assert FAQEntry.operational_subjects(pergunta) == (), pergunta
 
