@@ -61,6 +61,18 @@ const TimeRangeFieldStub = defineComponent({
   setup: (props) => () => h("div", { "data-time-label": "" }, props.label),
 });
 
+const FormFieldStub = defineComponent({
+  name: "NuxtFormField",
+  props: { label: String },
+  setup:
+    (props, { slots }) =>
+    () =>
+      h("div", { "data-form-field-label": props.label ?? "" }, [
+        props.label,
+        slots.default?.(),
+      ]),
+});
+
 const STUBS = {
   DraftRecoveryNotice: true,
   GoogleBusinessPostOptions: true,
@@ -127,6 +139,11 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
 
       expect(wrapper.text()).toContain("Sentinela corpo");
       expect(wrapper.text()).toContain("Sentinela via");
+      // Nenhuma cópia local sobrevive: se o rótulo original ainda aparece, a
+      // tela não leu a fonte (o valor original foi trocado pelo sentinela).
+      expect(wrapper.text()).not.toContain("Texto");
+      expect(wrapper.text()).not.toContain("Hashtags");
+      expect(wrapper.text()).not.toContain("Disparado via");
       expect(
         wrapper
           .get('input[name="announcement_hashtags"]')
@@ -161,19 +178,32 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
             shop_timezone: "America/Sao_Paulo",
           },
         },
-        global: { stubs: STUBS },
+        global: { stubs: { ...STUBS, NuxtFormField: FormFieldStub } },
       });
 
       const texto = wrapper.text();
       expect(texto).toContain("Sentinela cupom");
       expect(texto).toContain("Sentinela produtos");
+      expect(texto).not.toContain("Código do cupom");
+      expect(texto).not.toContain("Produtos");
       expect(texto).toContain("Sentinela período");
       expect(texto).toContain("Sentinela horário");
       // O nome acessível que a spec consulta vem do label INTERNO do campo de
       // intervalo, não do rótulo externo do NuxtFormField: os dois têm de ler a
       // mesma constante.
-      expect(wrapper.get("[data-range-label]").text()).toBe("Sentinela período");
-      expect(wrapper.get("[data-time-label]").text()).toBe("Sentinela horário");
+      const campos = wrapper.findAll("[data-form-field-label]");
+      const validade = campos.find((campo) =>
+        campo.find("[data-range-label]").exists(),
+      );
+      const horario = campos.find((campo) =>
+        campo.find("[data-time-label]").exists(),
+      );
+      expect(validade?.attributes("data-form-field-label")).toBe(
+        "Sentinela período",
+      );
+      expect(horario?.attributes("data-form-field-label")).toBe(
+        "Sentinela horário",
+      );
     } finally {
       Object.assign(labels, original);
     }
@@ -211,6 +241,9 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
       expect(texto).toContain("Sentinela nome");
       expect(texto).toContain("Sentinela quando");
       expect(texto).toContain("Sentinela via");
+      expect(texto).not.toContain("Nome da campanha");
+      expect(texto).not.toContain("Quando acontecer");
+      expect(texto).not.toContain("Disparado via");
     } finally {
       Object.assign(labels, original);
     }
@@ -245,6 +278,7 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
       });
 
       expect(wrapper.text()).toContain("Sentinela corpo");
+      expect(wrapper.text()).not.toContain("Texto");
     } finally {
       Object.assign(labels, original);
     }
