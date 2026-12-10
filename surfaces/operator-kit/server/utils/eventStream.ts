@@ -8,6 +8,12 @@ import { resolveDjangoBaseUrl } from "./djangoBaseUrl";
 import { operatorCookieHeaderForDjango } from "./operatorCookies";
 import { applyOperatorSecurityHeaders } from "./securityHeaders";
 
+// O Django manda keep-alive a cada 20 s (django-eventstream). 60 s é o triplo:
+// três keep-alives perdidos significam upstream mudo, não stream ocioso. O prazo
+// de conexão cobre o Django que aceita o TCP e não responde cabeçalho.
+const UPSTREAM_CONNECT_TIMEOUT_MS = 15_000;
+const UPSTREAM_IDLE_TIMEOUT_MS = 60_000;
+
 // Proxy SSE same-origin compartilhado das superfícies de operador (layer). O
 // EventSource do app conecta em uma rota /sse/... do BFF e aqui repassamos o
 // cookie de sessão e fazemos streaming do eventstream do Django, sem
@@ -53,12 +59,19 @@ export async function proxyEventStream(
   if (lastEventId && lastEventId !== "error") headers["last-event-id"] = lastEventId;
 
   let upstream: Response;
+  const connectTimeout = setTimeout(
+    () => controller.abort(),
+    UPSTREAM_CONNECT_TIMEOUT_MS,
+  );
   try {
     upstream = await fetch(target, { method: "GET", headers, signal: controller.signal });
   } catch {
-    // Django fora do ar / rede caiu → 502; o fallback da página cobre a lacuna.
+    // Django fora do ar, rede caiu ou não respondeu no prazo → 502; o fallback
+    // da página cobre a lacuna.
     setResponseStatus(event, 502);
     return "";
+  } finally {
+    clearTimeout(connectTimeout);
   }
 
   if (!upstream.ok || !upstream.body) {
@@ -82,6 +95,10 @@ export async function proxyEventStream(
  * WP-F15). O EventSource não via erro, nunca reconectava, e a tela seguia dizendo "Ao
  * vivo" com o Django fora. Destruída a resposta, o EventSource reconecta, recebe o 502
  * e o `openResilientEventSource` entrega a tela ao poll. O fim limpo segue igual.
+ *
+ * O prazo de silêncio cobre o upstream que fica mudo sem fechar o TCP: sem evento
+ * nem keep-alive por `UPSTREAM_IDLE_TIMEOUT_MS`, aborta e derruba a resposta para o
+ * EventSource reconectar. Cada pedaço rearma o prazo.
  */
 function followUpstream(
   body: ReadableStream<Uint8Array>,
@@ -89,18 +106,51 @@ function followUpstream(
   controller: AbortController,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
+  let idleTimeout: ReturnType<typeof setTimeout> | undefined;
+  let idleExpired = false;
+
+  const clearIdle = () => {
+    if (idleTimeout !== undefined) {
+      clearTimeout(idleTimeout);
+      idleTimeout = undefined;
+    }
+  };
+
+  const armIdle = (stream: ReadableStreamDefaultController<Uint8Array>) => {
+    clearIdle();
+    idleTimeout = setTimeout(() => {
+      idleTimeout = undefined;
+      idleExpired = true;
+      controller.abort();
+      stream.error(new Error("SSE upstream idle timeout"));
+      event.node.res.destroy();
+    }, UPSTREAM_IDLE_TIMEOUT_MS);
+  };
+
   return new ReadableStream<Uint8Array>({
+    start(stream) {
+      armIdle(stream);
+    },
     async pull(stream) {
       try {
         const { done, value } = await reader.read();
-        if (done) stream.close();
-        else stream.enqueue(value);
+        if (done) {
+          clearIdle();
+          stream.close();
+        } else {
+          armIdle(stream);
+          stream.enqueue(value);
+        }
       } catch (err) {
-        stream.error(err);
-        event.node.res.destroy();
+        clearIdle();
+        if (!idleExpired) {
+          stream.error(err);
+          event.node.res.destroy();
+        }
       }
     },
     cancel(reason) {
+      clearIdle();
       controller.abort();
       return reader.cancel(reason);
     },

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-986",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Miúdos de qualidade: SSE do BFF eventStream.ts sem prazo nem timeout (#2338)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4872, trilho rápido DEV-2026-986 (prazos de conexão e de silêncio nos dois proxies SSE, vermelho-verde nos dois vitest)"
+}
