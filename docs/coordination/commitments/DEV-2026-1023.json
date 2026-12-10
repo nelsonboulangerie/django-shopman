@@ -1,12 +1,12 @@
 {
   "id": "DEV-2026-1023",
-  "tipo": "solicitacao",
+  "tipo": "compromisso",
   "origem": "chat",
-  "compromisso": "Marketing: prévia, Rascunho salvo, Agendada (#2444) MKT-29",
+  "compromisso": "Marketing #2444 (MKT-29): a campanha com data marcada se chama Agendada e diz Sai em <data> às <hora>",
   "dono": "Engenharia",
   "criado": "2026-12-10",
   "revisar_em": "2026-12-17",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4918, trilho rápido DEV-2026-1023 (aceite do rótulo e da próxima ocasião vermelho-verde na CI)"
 }
