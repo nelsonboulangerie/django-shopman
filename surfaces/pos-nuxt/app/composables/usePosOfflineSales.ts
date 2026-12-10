@@ -14,39 +14,39 @@ let wired = false;
 
 /**
  * Declara a fila deste dispositivo ao servidor: o fechamento do caixa feito em OUTRO
- * dispositivo vê a venda guardada aqui (DEV-2026-298, #3758). Manda quando a lista difere
- * da última aceita (a primeira conta como a vazia) e há conexão, um envio por vez.
- * `stale`: conta da `revision` devolvida, relê a fila e manda de novo.
+ * dispositivo vê a venda guardada aqui (DEV-2026-298, #3758). Relê a fila do disco (é de
+ * todas as abas) e manda quando ela difere da última aceita (a primeira conta como a vazia),
+ * um envio por vez. `stale`: conta da `revision` devolvida e manda de novo. Recusa do
+ * servidor vai a `failed` uma vez por motivo; rede caída espera a volta da conexão.
  */
 export function createOfflineQueueReporter(deps: {
   sales: () => OfflineSale[];
   reload: () => Promise<void>;
   send: (body: { revision: number; sales: ReturnType<typeof offlineQueueReport> }) => Promise<unknown>;
   online: () => boolean;
+  failed: (error: unknown) => void;
 }) {
-  let revision = 0;
-  let accepted = "[]";
-  let running = false;
-  let again = false;
+  let [revision, accepted, failure, running, again] = [0, "[]", "", false, false];
 
   async function once(): Promise<void> {
+    if (!deps.online()) return;
+    await deps.reload();
     const sales = offlineQueueReport(deps.sales());
     const key = JSON.stringify(sales);
-    if (!deps.online() || key === accepted) return;
+    if (key === accepted) return;
     revision = Math.max(Date.now(), revision + 1);
     let response: { stale?: unknown; revision?: unknown } | null;
     try {
       response = (await deps.send({ revision, sales })) as typeof response;
-    } catch {
-      return; // silêncio-deliberado: a próxima mudança, a conexão ou o relógio repetem
-    }
-    if (response?.stale !== true) {
-      accepted = key;
+    } catch (error) {
+      const reason = isTransientError(error) ? "" : `${httpError(error).status}:${httpErrorCode(error)}`;
+      if (reason && reason !== failure) deps.failed(error);
+      failure = reason || failure;
       return;
     }
-    if (typeof response.revision === "number") revision = response.revision;
-    await deps.reload();
-    again = true;
+    failure = "";
+    if (response?.stale !== true) accepted = key;
+    else [revision, again] = [typeof response.revision === "number" ? response.revision : revision, true];
   }
 
   async function report(): Promise<void> {
@@ -127,6 +127,12 @@ export function usePosOfflineSales(options: {
       reload: () => queue!.load(),
       send: (body) => action.call(OFFLINE_QUEUE_PATH, { body }),
       online: () => isOnline.value !== false,
+      // A recusa diz o que resolve (o `recovery` do servidor) e vira fato na observabilidade.
+      failed: (error) => {
+        const recovery = (httpError(error).data as { error?: { recovery?: string } } | null)?.error?.recovery ?? "";
+        useSonner.error(`${httpErrorMessage(error, "O caixa não recebeu as vendas guardadas aqui.")} ${recovery}`.trim());
+        void reportClientError(error, { source: "pos-offline-queue", kind: httpErrorCode(error) || "http" });
+      },
     });
     if (client) {
       void queue.load().then(() => {

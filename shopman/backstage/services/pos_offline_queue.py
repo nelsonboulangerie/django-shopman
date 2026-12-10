@@ -64,11 +64,8 @@ def save(workstation_ref: str, device_id: str, payload) -> dict | None:
 
     revision, sales = normalize(payload)
     with transaction.atomic():
-        workstation = (
-            Workstation.objects.select_for_update()
-            .filter(ref=str(workstation_ref or "").strip(), is_active=True, terminal__isnull=False)
-            .first()
-        )
+        workstation = Workstation.objects.select_for_update().filter(
+            ref=str(workstation_ref or "").strip(), is_active=True, terminal__isnull=False).first()
         if workstation is None or not device_id:
             return None
         metadata = dict(workstation.metadata) if isinstance(workstation.metadata, dict) else {}
@@ -106,22 +103,13 @@ def unsent_sales(shift) -> list[dict]:
         for device in TrustedDevice.active_for(SubjectType.STATION, terminal.ref)
         if str(device.pk) in declared and device.is_valid
     }
-    rows = [
-        {**sale, "device_id": pk, "device_label": labels[pk]}
-        for pk, sales in declared.items() if pk in labels for sale in sales
-    ]
+    rows = [{**sale, "device_id": pk, "device_label": labels[pk]}
+            for pk, sales in declared.items() if pk in labels for sale in sales]
     ids = {str(row["id"]) for row in rows}
     arrived: set[str] = set()
-    if ids:
-        for data in (
-            Order.objects.filter(channel_ref=terminal.channel_ref)
-            .filter(Q(data__client_request_id__in=ids) | Q(data__pos__client_request_id__in=ids))
-            .values_list("data", flat=True)
-        ):
-            pos = data.get("pos") if isinstance(data.get("pos"), dict) else {}
-            arrived |= {str(data.get("client_request_id") or ""), str(pos.get("client_request_id") or "")}
-    oldest = datetime.min.replace(tzinfo=UTC)
-    return sorted(
-        (row for row in rows if str(row["id"]) not in arrived),
-        key=lambda row: (_aware(row.get("captured_at")) or oldest, str(row["id"])),
-    )
+    query = Q(data__client_request_id__in=ids) | Q(data__pos__client_request_id__in=ids)
+    for data in Order.objects.filter(query, channel_ref=terminal.channel_ref).values_list("data", flat=True):
+        pos = data.get("pos") if isinstance(data.get("pos"), dict) else {}
+        arrived |= {str(data.get("client_request_id") or ""), str(pos.get("client_request_id") or "")}
+    oldest, rows = datetime.min.replace(tzinfo=UTC), [row for row in rows if str(row["id"]) not in arrived]
+    return sorted(rows, key=lambda row: (_aware(row.get("captured_at")) or oldest, str(row["id"])))
