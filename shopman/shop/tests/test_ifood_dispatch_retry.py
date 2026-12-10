@@ -109,6 +109,8 @@ def _deadline_payload(order_code, *, timing, created_at, preparation_start_at=No
 @pytest.mark.django_db
 @pytest.mark.parametrize(("timing", "created_at", "start", "expected"), [
     ("SCHEDULED", "2026-12-10T12:00:00+00:00", "2026-12-12T12:00:00+00:00", "2026-12-12T12:08:00+00:00"),
+    # Sem fuso o horário de preparo não é legível: vale o createdAt.
+    ("SCHEDULED", "2026-12-10T12:00:00+00:00", "2026-12-12T12:00:00", "2026-12-10T12:08:00+00:00"),
     (None, "2026-12-10T12:00:00+00:00", None, "2026-12-10T12:08:00+00:00"),
 ])
 def test_confirm_deadline_comes_from_the_right_clock(timing, created_at, start, expected):
@@ -154,6 +156,7 @@ def test_no_confirm_after_the_absolute_deadline():
             raised = exc
 
     assert raised is not None, "o handler deveria encerrar a Directive depois do prazo"
+    assert "portal do iFood" in str(raised)
     send.assert_not_called()
     from shopman.backstage.models import OperatorAlert
 
@@ -174,7 +177,7 @@ def test_tentar_de_novo_recusa_depois_do_prazo():
         raised = exc
     assert raised is not None, "o Tentar de novo deveria recusar depois do prazo"
     # A recusa é estruturada pelo tipo `AcceptRetryRefused`; a copy é revisada na ficha.
-    assert str(raised).strip()
+    assert "portal do iFood" in str(raised)
 
 
 @pytest.mark.django_db

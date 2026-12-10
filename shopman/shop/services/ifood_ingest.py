@@ -274,6 +274,7 @@ def _external_confirm_deadline(
     ``preparationStartDateTime``; ``createdAt`` continua valendo quando ele falta
     ou não é legível.
     """
+    from django.utils import timezone
     from django.utils.dateparse import parse_datetime
 
     from shopman.shop.config import ChannelConfig
@@ -284,7 +285,9 @@ def _external_confirm_deadline(
     base = created_at
     if str(order_timing or "").upper() == "SCHEDULED" and preparation_start_at:
         start = parse_datetime(str(preparation_start_at))
-        if start is not None:
+        # Sem fuso o valor não é legível para ``deadline`` (que exige aware): usar
+        # o horário de preparo assim mesmo gravaria um prazo que ninguém confere.
+        if start is not None and timezone.is_aware(start):
             base = start
     placed = parse_datetime(str(base)) if base else None
     if placed is None:
