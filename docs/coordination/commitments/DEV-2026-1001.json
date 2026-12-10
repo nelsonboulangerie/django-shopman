@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR deste trilho rápido DEV-2026-1001: o seletor do Admin de regras oferece Pausar/Ativar e o aceite test_rules_admin_actions_vocabulary.py prova vermelho-verde na CI"
+  "prova": "PR #4895, trilho rápido DEV-2026-1001: o seletor do Admin de regras oferece Pausar/Ativar e o aceite test_rules_admin_actions_vocabulary.py prova vermelho-verde na CI"
 }
