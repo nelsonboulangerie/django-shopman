@@ -80,12 +80,16 @@ dia, de segunda a sábado, a partir das 10h30. Só roda com `SHOPMAN_ENVIRONMENT
 go-live armado. Não pede credencial nem contexto `doctl`.
 
 - **O que faz:** o papel 7 de `papeis.md` (operador no balcão) e o papel 8 (evento do Watchman), numa
-  transação que termina desfeita. Nada fica gravado; as portas que saem do processo (o e-mail crítico
-  síncrono, HTTP, o e-mail do Django) são trocadas por gravadores durante a volta.
-- **Onde ler o resultado:** o log do componente `maintenance-worker` do alpha. Uma linha `INFO` que começa
-  por `fantasma_alpha: volta simulada`, diz `desfeita sem sobra` (ou `o desfazer FALHOU` quando algo ficou gravado) e lista cada conferência com `ok` ou `falhou`, e uma linha
-  `WARNING` `fantasma_alpha: falhou <nome>: <motivo>` por conferência que falhou. O `flow.stopped` do
-  `maintenance_worker` que aparece logo antes é o da parada simulada.
+  transação que termina desfeita. Nada da volta fica no banco; o resultado fica no cache compartilhado
+  (abaixo). As portas que saem do processo (o e-mail crítico síncrono, HTTP, o e-mail do Django) são
+  trocadas por gravadores durante a volta.
+- **Onde ler o resultado:** o resultado de cada volta fica no cache compartilhado do alpha, que o deploy
+  não troca. `python manage.py fantasma_alpha --resultado` imprime o último em JSON, com o dia, a hora, o
+  `ok` e cada conferência; `--resultado --dia AAAA-MM-DD` lê um dia. O log do componente
+  `maintenance-worker` continua: uma linha `INFO` que começa por `fantasma_alpha: volta simulada`, diz
+  `desfeita sem sobra` (ou `o desfazer FALHOU` quando algo ficou gravado) e lista cada conferência com `ok`
+  ou `falhou`, e uma linha `WARNING` `fantasma_alpha: falhou <nome>: <motivo>` por conferência que falhou.
+  O `flow.stopped` do `maintenance_worker` que aparece logo antes é o da parada simulada.
 - **Achado:** cada linha `falhou` vira `make intake tipo=achado` (a cargo do Chefe), com a linha do log como
   prova. Não há captura: a sonda usa os serviços das telas, não as telas.
 - **Agora, sem esperar o dia:** `python manage.py fantasma_alpha --force` no alpha (os portões de ambiente

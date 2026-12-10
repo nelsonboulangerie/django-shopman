@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from contextlib import ExitStack
-from datetime import time, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 
 from django.conf import settings
@@ -43,6 +43,11 @@ ACTOR = "system:fantasma-alpha"
 WINDOW_FROM = time(10, 30)
 WINDOW_WEEKDAYS = frozenset(range(6))  # segunda (0) a sábado (5)
 CADENCE_TTL_SECONDS = 26 * 60 * 60
+#: O resultado de cada volta fica no cache compartilhado do alpha, que o deploy não troca.
+RESULT_KEY = "fantasma-alpha:resultado"
+RESULT_DAY_KEY = "fantasma-alpha:resultado:{}"
+#: Sem prazo para sumir; o volume é uma volta por dia.
+RESULT_TTL_SECONDS = None
 #: Há quanto tempo o webhook de mentira está calado.
 SILENCE = timedelta(days=30)
 #: Quanto o relógio anda para o maintenance_worker parecer parado: muito além de
@@ -66,6 +71,44 @@ def cadence_key(day) -> str:
     return f"fantasma-alpha:{day.isoformat()}"
 
 
+def resultado(day=None) -> dict | list | None:
+    """O último resultado durável, ou as voltas do dia local informado (``date`` ou ``AAAA-MM-DD``)."""
+    if day is None:
+        return cache.get(RESULT_KEY)
+    if isinstance(day, str):
+        day = date.fromisoformat(day)
+    elif isinstance(day, datetime):
+        day = timezone.localdate(day) if timezone.is_aware(day) else day.date()
+    elif not isinstance(day, date):
+        raise TypeError("fantasma_alpha.resultado(day=...) pede date ou AAAA-MM-DD")
+    return cache.get(RESULT_DAY_KEY.format(day.isoformat()))
+
+
+def _record(now, result: dict, *, error: str = "") -> dict:
+    """Guarda o resultado fora da transação desfeita; falha do cache não derruba a volta."""
+    local = timezone.localtime(now)
+    checks = list(result.get("checks") or ())
+    record = {
+        "day": local.date().isoformat(),
+        "ran_at": local.isoformat(),
+        "ok": not error and bool(checks) and all(check["ok"] for check in checks),
+        "checks": checks,
+        "external_calls": list(result.get("external_calls") or ()),
+    }
+    if error:
+        record["error"] = error
+    day_key = RESULT_DAY_KEY.format(record["day"])
+    try:
+        voltas = cache.get(day_key) or []
+        if not isinstance(voltas, list):
+            voltas = [voltas]
+        cache.set(day_key, [*voltas, record], RESULT_TTL_SECONDS)
+        cache.set(RESULT_KEY, record, RESULT_TTL_SECONDS)
+    except Exception:
+        logger.warning("fantasma_alpha: não consegui guardar o resultado da volta", exc_info=True)
+    return record
+
+
 def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
     """Uma volta da sonda. Devolve ``ran``, ``skipped``, ``checks`` e ``external_calls``."""
     if not rollback and not getattr(settings, "FANTASMA_ALPHA_ALLOW_COMMIT", False):
@@ -78,23 +121,29 @@ def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
     calls: list[str] = []
     checks: list[dict] = []
     created: dict = {}
-    with ExitStack() as stack:
-        for port in PORTS:
-            stack.enter_context(mock.patch(port, _recorder(port, calls)))
-        with transaction.atomic():
-            for name, conferencia in (
-                ("operador_venda_balcao", _operador_venda_balcao),
-                ("watchman_webhook_calado", _watchman_webhook_calado),
-                ("watchman_worker_parado", _watchman_worker_parado),
-            ):
-                checks.append(_conferir(name, conferencia, now, created))
-            if rollback:
-                transaction.set_rollback(True)
-    if rollback:
-        sobras = _sobras(created)
-        if sobras:
-            checks.append({"name": "transacao_desfeita", "ok": False, "detail": "sobrou: " + ", ".join(sobras)})
-    return {"ran": True, "skipped": "", "checks": checks, "external_calls": calls}
+    try:
+        with ExitStack() as stack:
+            for port in PORTS:
+                stack.enter_context(mock.patch(port, _recorder(port, calls)))
+            with transaction.atomic():
+                for name, conferencia in (
+                    ("operador_venda_balcao", _operador_venda_balcao),
+                    ("watchman_webhook_calado", _watchman_webhook_calado),
+                    ("watchman_worker_parado", _watchman_worker_parado),
+                ):
+                    checks.append(_conferir(name, conferencia, now, created))
+                if rollback:
+                    transaction.set_rollback(True)
+        if rollback:
+            sobras = _sobras(created)
+            if sobras:
+                checks.append({"name": "transacao_desfeita", "ok": False, "detail": "sobrou: " + ", ".join(sobras)})
+    except Exception as exc:
+        _record(now, {"checks": checks, "external_calls": calls}, error=f"{type(exc).__name__}: {exc}")
+        raise
+    result = {"ran": True, "skipped": "", "checks": checks, "external_calls": calls}
+    _record(now, result)
+    return result
 
 
 def _gate(now, *, force: bool) -> str:
