@@ -2,7 +2,15 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mount } from "@vue/test-utils";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { installMemoryLocalStorage } from "../support/localStorage";
 
@@ -41,12 +49,26 @@ async function carregar(): Promise<Record<string, string>> {
   return modulo.MARKETING_FORM_LABELS as Record<string, string>;
 }
 
+const DateRangeFieldStub = defineComponent({
+  name: "UiDateRangeField",
+  props: { label: String },
+  setup: (props) => () => h("div", { "data-range-label": "" }, props.label),
+});
+
+const TimeRangeFieldStub = defineComponent({
+  name: "UiTimeRangeField",
+  props: { label: String },
+  setup: (props) => () => h("div", { "data-time-label": "" }, props.label),
+});
+
 const STUBS = {
   DraftRecoveryNotice: true,
   GoogleBusinessPostOptions: true,
   Icon: true,
   NuxtLink: true,
   PlatformCompositionEditor: true,
+  UiDateRangeField: DateRangeFieldStub,
+  UiTimeRangeField: TimeRangeFieldStub,
 };
 
 function announcement() {
@@ -147,6 +169,11 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
       expect(texto).toContain("Sentinela produtos");
       expect(texto).toContain("Sentinela período");
       expect(texto).toContain("Sentinela horário");
+      // O nome acessível que a spec consulta vem do label INTERNO do campo de
+      // intervalo, não do rótulo externo do NuxtFormField: os dois têm de ler a
+      // mesma constante.
+      expect(wrapper.get("[data-range-label]").text()).toBe("Sentinela período");
+      expect(wrapper.get("[data-time-label]").text()).toBe("Sentinela horário");
     } finally {
       Object.assign(labels, original);
     }
