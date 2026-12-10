@@ -82,7 +82,8 @@ const server = createServer(async (req, res) => {
     for await (const chunk of req) raw += chunk
     let qty = 1
     try {
-      qty = Number(JSON.parse(raw || '{}').qty) || 1
+      const requested = Number(JSON.parse(raw || '{}').qty)
+      if (Number.isFinite(requested)) qty = Math.max(0, requested)
     } catch {
       // corpo vazio ou inválido: o clique padrão leva 1
     }

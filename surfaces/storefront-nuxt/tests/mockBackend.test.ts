@@ -76,4 +76,24 @@ describe('mock dos e2e e a semente de CSRF', () => {
     expect(cookiesOf(response)).toContain('csrftoken=e2e-mock')
     expect(cookiesOf(response)).toContain('sessionid=e2e-mock')
   })
+
+  it('o PUT devolve a quantidade pedida, inclusive zero para remover', async () => {
+    const put = async (qty: number) => {
+      const response = await fetch(`${base}/api/v1/cart/skus/CROISSANT-CONTRATO/`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ qty })
+      })
+      expect(response.status).toBe(200)
+      return await response.json() as { cart?: { items_count?: number } }
+    }
+
+    const removed = await put(0)
+    expect(removed.cart, JSON.stringify(removed)).toBeTruthy()
+    expect(removed.cart!.items_count).toBe(0)
+
+    const added = await put(2)
+    expect(added.cart, JSON.stringify(added)).toBeTruthy()
+    expect(added.cart!.items_count).toBe(2)
+  })
 })
