@@ -3,7 +3,8 @@
 Launcher + roteador por **caminho** dos contêineres de grupo de apps de operador
 ([ADR-030](../../docs/decisions/adr-030-operator-nuxt-dois-servicos.md),
 [ADR-052](../../docs/decisions/adr-052-suite-numa-instalacao-caminhos-por-app.md)): todos os apps moram em `sistema.<zona>/<caminho>/`, e o
-`Host` não decide nada. Node puro, zero dependências.
+`Host` não decide nada. Node puro, zero dependências de runtime; o ESLint é devDependency, como nas outras
+superfícies.
 
 | Grupo (`OPERATOR_GROUP`) | Apps (id → caminho) | Raiz `/` |
 |---|---|---|
@@ -60,6 +61,8 @@ O corpo diz qual app falhou. Sob o caminho de um app (`/pdv/health/live`), a son
 ## Rodar
 
 ```bash
+npm ci                                     # só as devDependencies de lint
+npm run lint                               # ESLint, o mesmo padrão das outras superfícies
 npm test                                   # node --test, sem instalar nada
 OPERATOR_GROUP=operator-office \
 OPERATOR_APPS_DIR=../ \

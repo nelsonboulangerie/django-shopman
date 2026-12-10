@@ -44,9 +44,10 @@ apps e o guard não sabe que ele existe. O script deriva do que ESTÁ nos
 `package.json`: todo pacote declarado por dois ou mais apps de `surfaces/` é
 compartilhado e precisa concordar.
 
-A `surfaces/operator-router` cai fora sozinha, sem exceção escrita: ela declara
-zero dependências de propósito ("só a biblioteca padrão do Node", ADR-030), então
-não compartilha pacote com ninguém e o script não tem o que comparar nela.
+A `surfaces/operator-router` declara zero dependências de RUNTIME de propósito
+("só a biblioteca padrão do Node", ADR-030), mas tem as mesmas devDependencies de
+lint do operator-kit (ESLint, `@eslint/js`, `eslint-config-prettier`, `globals`) e
+entra na conta como qualquer app: faixa e lock têm de concordar com os irmãos.
 
 ## Exceção é declarada, com motivo — nunca silenciosa
 
