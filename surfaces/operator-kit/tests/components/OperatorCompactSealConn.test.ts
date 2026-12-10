@@ -63,6 +63,15 @@ describe("OperatorCompactSeal: o chip da conexão", () => {
     expect(text).toContain("Confira a rede do dispositivo");
   });
 
+  it("leitura atrasada (O2): um toque também diz o que fazer", async () => {
+    await mount({ place: "Pedidos", tone: "late" });
+    await openChip();
+    expect(panel(), "o toque no chip abre o estado da conexão").not.toBeNull();
+    const text = panel()?.textContent ?? "";
+    expect(text).toContain("Leitura atrasada");
+    expect(text).toContain("confira a rede do dispositivo");
+  });
+
   it("com a cadência escrita pelo app, o calmo não inventa atualização periódica", async () => {
     await mount({ place: "Painel", tone: "calm", connLabel: "Lê ao abrir e em Atualizar" });
     await openChip();
