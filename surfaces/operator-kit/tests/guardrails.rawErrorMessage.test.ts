@@ -7,8 +7,9 @@ import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
 
 // O2 (Omotenashi-first, Constituição §0, ADR-053): o texto técnico do erro não chega ao
 // operador. `error instanceof Error ? error.message` entrega "Failed to fetch" e o corpo
-// do ofetch; a saída é `ownErrorMessage` (só o erro nosso, `name === "Error"`) ou
-// `httpErrorMessage` (o `detail` do servidor com fallback).
+// do ofetch; a saída é `ownErrorMessage` (só o erro nosso e fora da lista de ruído) ou
+// `httpErrorMessage` (o `detail` do servidor com fallback). `name === "Error"` sozinho
+// não basta: a lista fechada de ruído do helper é que decide.
 //
 // A trava lê os `.ts` e `.vue` do kit e dos apps. O próprio `httpError.ts` e o repórter de
 // erro do navegador ficam de fora: o primeiro é o helper, o segundo manda o texto para a
@@ -56,13 +57,9 @@ export function rawErrorMessageProblems(source: string): number[] {
   for (const match of code.matchAll(/instanceof\s+Error/g)) {
     const window = code.slice(match.index, match.index + 160);
     if (!/\.message\b/.test(window)) continue;
-    // O padrão do próprio erro: `name === "Error"` é a mesma régua do `ownErrorMessage`.
-    if (/name\s*===\s*"Error"/.test(window)) continue;
     problems.add(lineOf(match.index));
   }
   for (const match of code.matchAll(BARE)) {
-    const before = code.slice(Math.max(0, match.index - 120), match.index);
-    if (/name\s*===\s*"Error"/.test(before)) continue;
     problems.add(lineOf(match.index));
   }
   return [...problems].sort((a, b) => a - b);
@@ -73,12 +70,13 @@ describe("O2: o e.message cru não chega à tela", () => {
     expect(rawErrorMessageProblems(`const m = error instanceof Error ? error.message : "";`)).toHaveLength(1);
     expect(
       rawErrorMessageProblems(`const m = error instanceof Error && error.name === "Error" ? error.message : "";`),
-    ).toEqual([]);
+    ).toHaveLength(1);
     expect(rawErrorMessageProblems(`const m = httpErrorMessage(error, "Falhou.");`)).toEqual([]);
+    expect(rawErrorMessageProblems(`const m = ownErrorMessage(error) || "Falhou.";`)).toEqual([]);
     expect(rawErrorMessageProblems(`const m = String(error);`)).toHaveLength(1);
     expect(rawErrorMessageProblems(`const m = (error as Error).message;`)).toHaveLength(1);
     expect(rawErrorMessageProblems(`const m = error?.message;`)).toHaveLength(1);
-    expect(rawErrorMessageProblems(`const m = error.name === "Error" ? error.message : "";`)).toEqual([]);
+    expect(rawErrorMessageProblems(`const m = error.name === "Error" ? error.message : "";`)).toHaveLength(1);
     expect(rawErrorMessageProblems(`const m = courier.error?.message;`)).toEqual([]);
   });
 
