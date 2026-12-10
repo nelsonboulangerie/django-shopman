@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-314",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pegue outro reparo pequeno e real do backlog ficou-de-fora para medir o trilho rápido: #4811, test_data_nova_vai_pelo_reagendar_com_um_aviso_so depende do relógio e falha perto da meia-noite de Brasília.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-314 (aceite do relógio que vira o dia, vermelho-verde na CI)"
+}

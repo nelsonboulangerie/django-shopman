@@ -543,24 +543,27 @@ def test_endereco_fora_da_area_recusa(vitrine):
 
 
 def test_data_nova_vai_pelo_reagendar_com_um_aviso_so(vitrine):
-    _plan(BAGUETE, 3, 10, vitrine)
-    _plan(BAGUETE, 5, 10, vitrine)
-    order = _encomenda("ED-17")
+    # O relógio fica parado no teste inteiro: a data do gesto e a conferida depois são do mesmo dia, até
+    # rodando na virada da meia-noite de Brasília (#4811, fila do #4800 às 03:00 UTC).
+    with patch("django.utils.timezone.now", return_value=timezone.now()):
+        _plan(BAGUETE, 3, 10, vitrine)
+        _plan(BAGUETE, 5, 10, vitrine)
+        order = _encomenda("ED-17")
 
-    result = order_edit.edit(
-        order, notes="sem gergelim", schedule={"date": _day(5).isoformat(), "slot": "slot-12"}, actor="pos:marina",
-    )
+        result = order_edit.edit(
+            order, notes="sem gergelim", schedule={"date": _day(5).isoformat(), "slot": "slot-12"}, actor="pos:marina",
+        )
 
-    order.refresh_from_db()
-    assert order.data["delivery_date"] == _day(5).isoformat() and order.data["delivery_time_slot"] == "slot-12"
-    assert order.data["order_notes"] == "sem gergelim"
-    assert order.data["reschedule_history"][0]["reason"] == "edição da encomenda"
-    # Um gesto, uma mensagem: nada de "nova data" separado.
-    assert not Directive.objects.filter(payload__order_ref=order.ref, payload__template="order_rescheduled").exists()
-    (aviso,) = _updated_notices(order)
-    assert aviso.payload["status_note"].startswith("Nova data: ")
-    assert aviso.payload["status_note"].endswith("Anotamos sua observação.")
-    assert result.revision is None  # itens não mudaram: sem ajuste novo
+        order.refresh_from_db()
+        assert order.data["delivery_date"] == _day(5).isoformat() and order.data["delivery_time_slot"] == "slot-12"
+        assert order.data["order_notes"] == "sem gergelim"
+        assert order.data["reschedule_history"][0]["reason"] == "edição da encomenda"
+        # Um gesto, uma mensagem: nada de "nova data" separado.
+        assert not Directive.objects.filter(payload__order_ref=order.ref, payload__template="order_rescheduled").exists()
+        (aviso,) = _updated_notices(order)
+        assert aviso.payload["status_note"].startswith("Nova data: ")
+        assert aviso.payload["status_note"].endswith("Anotamos sua observação.")
+        assert result.revision is None  # itens não mudaram: sem ajuste novo
 
 
 def test_remarcar_depois_de_trocar_item_reserva_o_que_vale_agora(vitrine):
