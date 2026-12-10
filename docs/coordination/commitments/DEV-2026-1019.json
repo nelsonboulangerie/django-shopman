@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "Trilho rápido DEV-2026-1019: história nas cinco regras do Core, quatro migrações e o débito K4-historia fora do catálogo, provado pelo aceite vermelho-verde na CI."
+  "prova": "PR #4914, trilho rápido DEV-2026-1019: história nas cinco regras do Core, quatro migrações e o débito K4-historia fora do catálogo, provado pelo aceite vermelho-verde na CI."
 }
