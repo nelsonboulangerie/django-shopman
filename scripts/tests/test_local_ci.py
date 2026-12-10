@@ -22,7 +22,7 @@ import local_ci  # noqa: E402
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
 EXERCISES = (
-    ".nvmrc",
+    ".*",  # qualquer arquivo de versão na raiz (.nvmrc, .node-version, .tool-versions)
     ".github/workflows/*.y*ml",
     ".github/required-status-checks.json",
     "docs/architecture/orchestrator-units.json",
@@ -1699,6 +1699,10 @@ def test_nvmrc_declara_o_node_da_ci_numa_fonte_so():
     assert "engine-strict" not in (npmrc.read_text(encoding="utf-8") if npmrc.is_file() else ""), (
         "engine-strict no .npmrc seria uma segunda fonte de versão"
     )
+    tool_versions = ROOT / ".tool-versions"
+    assert not (tool_versions.is_file() and any(
+        linha.split()[:1] == ["nodejs"] for linha in tool_versions.read_text(encoding="utf-8").splitlines() if linha.strip()
+    )), ".tool-versions com nodejs seria uma segunda fonte de versão"
     linhas = [linha.strip() for linha in nvmrc.read_text(encoding="utf-8").splitlines() if linha.strip()]
     assert len(linhas) == 1, f".nvmrc declara uma versão só: {linhas}"
     versao = linhas[0].removeprefix("v")
