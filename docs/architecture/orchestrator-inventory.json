@@ -2951,27 +2951,6 @@
       ]
     },
     {
-      "path": "shopman/shop/concierge_reading.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "contrato"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "contrato",
-          "symbols": [
-            "_redactor",
-            "redact",
-            "register"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/concierge_verification.py",
       "touchpoints": [
         "outro"
@@ -3174,53 +3153,6 @@
       ]
     },
     {
-      "path": "shopman/shop/conversational/ledgers.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "DurableCommitmentLedger",
-            "DurableExposureLedger",
-            "_need_document",
-            "_need_of",
-            "commitment_ledger",
-            "exposure_ledger",
-            "memory_store",
-            "receipt_ledger"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "shopman/shop/conversational/outcomes.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "PRODUCER",
-            "SOURCE",
-            "ShopmanOutcomes"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/conversational/reference.py",
       "touchpoints": [
         "outro"
@@ -3255,6 +3187,27 @@
             "mention_key",
             "suggestion",
             "terms"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/outcomes.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "PRODUCER",
+            "SOURCE",
+            "ShopmanOutcomes"
           ]
         }
       ]
@@ -4826,26 +4779,6 @@
       ]
     },
     {
-      "path": "shopman/shop/management/commands/alert_expired_experiments.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "Command",
-            "logger"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/management/commands/apply_channel_switches.py",
       "touchpoints": [
         "outro"
@@ -6033,25 +5966,6 @@
       ]
     },
     {
-      "path": "shopman/shop/management/commands/record_usd_brl_quotes.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "Command"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/management/commands/relocate_resale_stock.py",
       "touchpoints": [
         "outro"
@@ -7217,25 +7131,6 @@
       ]
     },
     {
-      "path": "shopman/shop/models/usd_brl_quote.py",
-      "touchpoints": [
-        "model"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "UsdBrlQuote"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/models/user_notification.py",
       "touchpoints": [
         "model"
@@ -7691,20 +7586,6 @@
       "support_claims": []
     },
     {
-      "path": "shopman/shop/policies/experience.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [
-        "shop.policies-experience-decision"
-      ],
-      "responsibilities": [
-        "decisão"
-      ],
-      "support_claims": []
-    },
-    {
       "path": "shopman/shop/policies/group_advantage.py",
       "touchpoints": [
         "outro"
@@ -7831,20 +7712,6 @@
       "support_claims": []
     },
     {
-      "path": "shopman/shop/policies/pickup_window_in_use.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [
-        "shop.pickup-window-in-use"
-      ],
-      "responsibilities": [
-        "decisão"
-      ],
-      "support_claims": []
-    },
-    {
       "path": "shopman/shop/policies/preorder_date.py",
       "touchpoints": [
         "outro"
@@ -7866,6 +7733,20 @@
       "out_of_extraction": false,
       "unit_ids": [
         "shop.preorder-kitchen-policy"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/pickup_window_in_use.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.pickup-window-in-use"
       ],
       "responsibilities": [
         "decisão"
@@ -9055,23 +8936,6 @@
       ]
     },
     {
-      "path": "shopman/shop/rules/experience.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": []
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/rules/params_schema.py",
       "touchpoints": [
         "outro"
@@ -10095,31 +9959,6 @@
       ]
     },
     {
-      "path": "shopman/shop/services/concierge_handoff_alerts.py",
-      "touchpoints": [
-        "service"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [
-        "shop.services-concierge-handoff-alerts"
-      ],
-      "responsibilities": [
-        "composição",
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "CARD_TYPE",
-            "OWNER_ROLE",
-            "_first_name",
-            "logger"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/services/conversation.py",
       "touchpoints": [
         "service"
@@ -10318,6 +10157,43 @@
       ]
     },
     {
+      "path": "shopman/shop/services/courier_position.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "delivery.courier-position"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "FUTURE_TOLERANCE_SECONDS",
+            "KEEP_SECONDS",
+            "PUSH_THROTTLE_SECONDS",
+            "SOURCES",
+            "SOURCE_OWN_FLEET",
+            "SOURCE_POLL",
+            "SOURCE_WEBHOOK",
+            "WEBHOOK_SILENT_SECONDS",
+            "_STATES_WITH_DRIVER",
+            "_coordinate",
+            "_instant",
+            "_key",
+            "_push",
+            "_push_key",
+            "age_seconds",
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/courier_links.py",
       "touchpoints": [
         "service"
@@ -10359,43 +10235,6 @@
             "release",
             "resolve",
             "revoke"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "shopman/shop/services/courier_position.py",
-      "touchpoints": [
-        "service"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [
-        "delivery.courier-position"
-      ],
-      "responsibilities": [
-        "composição",
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "FUTURE_TOLERANCE_SECONDS",
-            "KEEP_SECONDS",
-            "PUSH_THROTTLE_SECONDS",
-            "SOURCES",
-            "SOURCE_OWN_FLEET",
-            "SOURCE_POLL",
-            "SOURCE_WEBHOOK",
-            "WEBHOOK_SILENT_SECONDS",
-            "_STATES_WITH_DRIVER",
-            "_coordinate",
-            "_instant",
-            "_key",
-            "_push",
-            "_push_key",
-            "age_seconds",
-            "logger"
           ]
         }
       ]
@@ -11023,41 +10862,6 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "logger"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "shopman/shop/services/experience.py",
-      "touchpoints": [
-        "service"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [
-        "shop.services-experience"
-      ],
-      "responsibilities": [
-        "decisão",
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "OPT_OUT_KEY",
-            "REASON_OPTED_OUT",
-            "_alert_expired",
-            "_customer_ref",
-            "_in_internal",
-            "_ref_of",
-            "_store",
-            "_stored",
-            "_team_version",
-            "is_opted_out",
-            "logger",
-            "opt_in",
-            "opt_out",
-            "team_preview_refs"
           ]
         }
       ]
@@ -13774,6 +13578,31 @@
       ]
     },
     {
+      "path": "shopman/shop/services/concierge_handoff_alerts.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-concierge-handoff-alerts"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CARD_TYPE",
+            "OWNER_ROLE",
+            "_first_name",
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/order_acceptance_alerts.py",
       "touchpoints": [
         "service"
@@ -15090,26 +14919,6 @@
       ]
     },
     {
-      "path": "shopman/shop/services/refusals.py",
-      "touchpoints": [
-        "service"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "contrato"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "contrato",
-          "symbols": [
-            "OperatorRefusal",
-            "named_error_payload"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/services/remote_mutations.py",
       "touchpoints": [
         "service"
@@ -15254,18 +15063,26 @@
       ]
     },
     {
-      "path": "shopman/shop/services/running_low.py",
+      "path": "shopman/shop/services/sessions.py",
       "touchpoints": [
         "service"
       ],
       "out_of_extraction": false,
       "unit_ids": [
-        "shop.services-running-low"
+        "shop.services-sessions"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CommitAuthority"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/session_transfer.py",
@@ -15289,28 +15106,6 @@
             "_sellable_lines",
             "_total_q",
             "logger"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "shopman/shop/services/sessions.py",
-      "touchpoints": [
-        "service"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [
-        "shop.services-sessions"
-      ],
-      "responsibilities": [
-        "composição",
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "CommitAuthority"
           ]
         }
       ]
@@ -15622,35 +15417,6 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "logger"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "shopman/shop/services/usd_brl.py",
-      "touchpoints": [
-        "service"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "LOOKBACK_DAYS",
-            "PTAX_URL",
-            "Quote",
-            "TIMEOUT_S",
-            "_last_known",
-            "_resolve",
-            "brl_micros",
-            "fetch_ptax",
-            "logger",
-            "quotes_for",
-            "record_quotes"
           ]
         }
       ]
@@ -16412,6 +16178,240 @@
           "symbols": [
             "app_name",
             "urlpatterns"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/concierge_reading.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "contrato"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "contrato",
+          "symbols": [
+            "_redactor",
+            "redact",
+            "register"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/models/usd_brl_quote.py",
+      "touchpoints": [
+        "model"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "UsdBrlQuote"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/usd_brl.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "LOOKBACK_DAYS",
+            "PTAX_URL",
+            "Quote",
+            "TIMEOUT_S",
+            "_last_known",
+            "_resolve",
+            "brl_micros",
+            "fetch_ptax",
+            "logger",
+            "quotes_for",
+            "record_quotes"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/management/commands/record_usd_brl_quotes.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/ledgers.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "DurableCommitmentLedger",
+            "DurableExposureLedger",
+            "_need_document",
+            "_need_of",
+            "commitment_ledger",
+            "exposure_ledger",
+            "memory_store",
+            "receipt_ledger"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/policies/experience.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.policies-experience-decision"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/experience.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-experience"
+      ],
+      "responsibilities": [
+        "decisão",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "OPT_OUT_KEY",
+            "REASON_OPTED_OUT",
+            "_alert_expired",
+            "_customer_ref",
+            "_in_internal",
+            "_ref_of",
+            "_store",
+            "_stored",
+            "_team_version",
+            "is_opted_out",
+            "logger",
+            "opt_in",
+            "opt_out",
+            "team_preview_refs"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/rules/experience.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": []
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/management/commands/alert_expired_experiments.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command",
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/running_low.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-running-low"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/refusals.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "contrato"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "contrato",
+          "symbols": [
+            "OperatorRefusal",
+            "named_error_payload"
           ]
         }
       ]
