@@ -181,6 +181,29 @@ def test_tentar_de_novo_recusa_depois_do_prazo():
 
 
 @pytest.mark.django_db
+def test_deadline_after_first_failure_updates_the_alert():
+    order = _order(confirm_by=(timezone.now() + timedelta(minutes=6)).isoformat())
+    directive = _accepted_directive(order)
+    ifood_accept_sync.on_attempt_failed(order, directive)
+    order.data["ifood"]["confirm_by"] = (timezone.now() - timedelta(minutes=1)).isoformat()
+    order.save(update_fields=["data"])
+    directive.attempts = 6
+    directive.save(update_fields=["attempts"])
+
+    with patch("shopman.shop.services.ifood_callbacks.send_for_status", return_value=True):
+        try:
+            IFoodStatusCallbackHandler().handle(message=directive, ctx={})
+        except DirectiveTerminalError:
+            pass
+
+    from shopman.backstage.models import OperatorAlert
+
+    alert = OperatorAlert.objects.get(type="ifood_accept_not_delivered", order_ref=order.ref)
+    assert "portal do iFood" in alert.message
+    assert "Tentar de novo" not in alert.message
+
+
+@pytest.mark.django_db
 def test_tentar_de_novo_reabre_a_janela_inteira():
     order = _order()
     directive = _accepted_directive(order, status="failed")

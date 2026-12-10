@@ -68,7 +68,7 @@ class IFoodStatusCallbackHandler:
             if when is not None and when <= timezone.now():
                 # O prazo do iFood venceu: um POST agora não aceita mais o pedido.
                 # Avisa com o fato e a saída (conferir o portal) e encerra.
-                ifood_accept_sync.on_attempt_failed(order, message)
+                ifood_accept_sync.on_deadline_passed(order, message)
                 raise DirectiveTerminalError(ifood_accept_sync.notice_text(order))
 
         try:

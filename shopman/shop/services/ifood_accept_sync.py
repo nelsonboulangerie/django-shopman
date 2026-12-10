@@ -202,6 +202,39 @@ def on_attempt_failed(order, directive) -> None:
     _emit(order, EVENT_FAILED, directive)
 
 
+def on_deadline_passed(order, directive) -> None:
+    """O prazo do iFood venceu: o aviso aberto passa a mandar conferir o portal.
+
+    O alerta da primeira falha dizia "Tentar de novo"; com o prazo vencido essa
+    saída não existe mais. Atualiza o mesmo aviso em vez de deixar a orientação
+    impossível na tela.
+    """
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.observability import create_operator_alert
+
+    if not applies(order) or remote_confirmed(order):
+        return
+    message = notice_text(order)
+    alert = (
+        OperatorAlert.objects.filter(type=ALERT_TYPE, order_ref=order.ref, resolved_at__isnull=True)
+        .order_by("-pk")
+        .first()
+    )
+    if alert is not None:
+        alert_adapter.revise(alert.pk, message=message, respond_by=deadline(order), reopen=True)
+    else:
+        create_operator_alert(
+            type=ALERT_TYPE,
+            severity="error",
+            message=message,
+            order_ref=order.ref,
+            dedupe_key=f"{ALERT_TYPE}:{order.ref}",
+            respond_by=deadline(order),
+        )
+    _emit(order, EVENT_FAILED, directive)
+
+
 def _emit(order, event_type: str, directive=None) -> None:
     """Rastro no histórico do pedido; o SSE do Gestor relê o card por ele. Nunca levanta."""
     try:
@@ -303,6 +336,7 @@ __all__ = [
     "latest_directives",
     "notice_text",
     "on_attempt_failed",
+    "on_deadline_passed",
     "on_remote_confirmed",
     "on_sent",
     "retry",

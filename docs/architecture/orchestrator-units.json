@@ -10370,6 +10370,7 @@
             "deadline",
             "notice_text",
             "on_attempt_failed",
+            "on_deadline_passed",
             "on_sent",
             "on_remote_confirmed",
             "AcceptRetryRefused",
