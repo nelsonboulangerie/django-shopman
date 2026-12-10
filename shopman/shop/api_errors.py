@@ -40,11 +40,14 @@ from __future__ import annotations
 import logging
 import math
 
+from django.http import JsonResponse
 from rest_framework import exceptions
+from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler as drf_exception_handler
 
 FALLBACK_DETAIL = "Não conseguimos processar os dados enviados. Confira e tente novamente."
+UNAVAILABLE_DETAIL = "Não está disponível agora. Tente de novo em instantes."
 
 logger = logging.getLogger(__name__)
 
@@ -52,28 +55,34 @@ logger = logging.getLogger(__name__)
 def _public_error_types() -> tuple[type[BaseException], ...]:
     """Famílias de exceção que nascem com texto para a tela.
 
-    ``ValueError`` é a convenção dos services da casa para recusa ao operador
-    (``raise ValueError("Informe uma referência de comanda.")``); as demais são
-    as bases de erro dos cores, todas com ``message`` humana.
+    ``OperatorRefusal`` é a recusa que a casa desenhou para a pessoa. ``OrderError``
+    e ``CashError`` são as famílias do Core (``shopman.orderman.exceptions`` e
+    ``shopman.cashman.exceptions``), com frase humana; o ``OrderError`` homônimo do
+    backstage é outra classe e cai no fallback. O resto (``ValueError`` cru,
+    ``BaseError`` dos cores, ``PaymentError``) também fica no fallback: o texto pode
+    ser código, inglês ou detalhe de máquina.
     """
     from shopman.cashman.exceptions import CashError
     from shopman.orderman.exceptions import OrderError
-    from shopman.payman.exceptions import PaymentError
-    from shopman.utils.exceptions import BaseError
 
-    return (ValueError, BaseError, OrderError, CashError, PaymentError)
+    from shopman.shop.services.refusals import OperatorRefusal
+
+    return (OperatorRefusal, OrderError, CashError)
 
 
 def public_error_detail(exc: BaseException, fallback: str) -> str:
     """O ``detail`` que pode ir à tela para uma exceção pega por ``except Exception``.
 
-    Recusa de negócio fala o próprio texto. Qualquer outra exceção (banco, rede,
-    bug) fala só o ``fallback`` fixo: o texto dela pode carregar SQL, caminho de
-    arquivo ou dado de terceiro, e vai para o log com o traceback, nunca para o
-    cliente.
+    Só a família pública fala, e só quando ``message`` é uma frase humana diferente
+    de ``code``: ``OrderError("no_handler")`` traz o código como mensagem padrão e
+    não pode virar texto de tela. Qualquer outra exceção (banco, rede, bug) fala só
+    o ``fallback`` fixo: o texto dela pode carregar SQL, caminho de arquivo ou dado
+    de terceiro, e vai para o log com o traceback, nunca para o cliente.
     """
     if isinstance(exc, _public_error_types()):
-        return str(exc) or fallback
+        message = str(getattr(exc, "message", "") or "")
+        code = str(getattr(exc, "code", "") or "")
+        return message if message and message != code else fallback
     logger.warning("api_unexpected_error type=%s", type(exc).__name__, exc_info=exc)
     return fallback
 
@@ -89,10 +98,11 @@ def exception_handler(exc, context):
     """
     from shopman.shop.services.remote_mutations import RemoteMutationConflict
     if isinstance(exc, RemoteMutationConflict):
-        from rest_framework.response import Response
         return Response({"detail": str(exc), "error_code": "idempotency_conflict"}, status=409)
     response = drf_exception_handler(exc, context)
     if response is None:
+        # Exceção fora do DRF segue para o handler500, que responde JSON em
+        # /api/v1/ e deixa o alerta no got_request_exception.
         return None
     if isinstance(exc, exceptions.ValidationError):
         response.data = validation_error_payload(exc.detail)
@@ -138,6 +148,15 @@ def _attach_permission_code(response, exc) -> None:
         **response.data,
         "error": {"code": code, "message": str(exc.detail)},
     }
+
+
+def server_error(request, template_name: str = "500.html"):
+    """O 500 fora de view DRF: ``/api/v1/`` fala JSON, o resto segue o Django."""
+    if request.path.startswith("/api/v1/"):
+        return JsonResponse({"detail": UNAVAILABLE_DETAIL}, status=500)
+    from django.views.defaults import server_error as django_server_error
+
+    return django_server_error(request, template_name=template_name)
 
 
 def validation_error_payload(detail) -> dict:

@@ -29,6 +29,9 @@ from shopman.shop.views.health import DatabaseReadyView, HealthCheckView, ReadyC
 
 logger = logging.getLogger(__name__)
 
+# O 500 de /api/v1/ fala o dialeto JSON; o resto segue o Django.
+handler500 = "shopman.shop.api_errors.server_error"
+
 # No custom handler404: the legacy operator shell (gestor/base.html + gestor/404.html)
 # was retired with the production app cutover (OPERATOR-APPS-PLAN Fase 4). Operator
 # surfaces are dedicated Nuxt apps; Django serves the API + Admin (which has its own

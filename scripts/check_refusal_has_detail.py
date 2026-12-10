@@ -128,6 +128,12 @@ def _is_text_of(node: ast.AST, names: set[str]) -> bool:
             isinstance(v, ast.FormattedValue) and isinstance(v.value, ast.Name) and v.value.id in names
             for v in node.values
         )
+    # `str(exc) or "fallback"` e `str(exc) if cond else "fallback"` escondem o
+    # mesmo vazamento atrás de uma expressão: o texto ainda é o da exceção.
+    if isinstance(node, ast.BoolOp):
+        return any(_is_text_of(value, names) for value in node.values)
+    if isinstance(node, ast.IfExp):
+        return _is_text_of(node.body, names) or _is_text_of(node.orelse, names)
     return False
 
 

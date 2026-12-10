@@ -45,7 +45,23 @@ def _reconcile_if_projected(surface_ref: str) -> None:
     except OffermanCatalogError as exc:
         # Reconciliação é best-effort: a mutação no DB já valeu; a projeção externa
         # é retentada pelo auto-trigger/comando. Não derruba a operação do operador.
-        raise CatalogError(f"Mudança aplicada, mas a sincronização falhou: {exc}") from exc
+        # O texto do Core nasce "[código] mensagem"; a tela recebe a frase por código.
+        raise CatalogError(_reconcile_refusal(exc)) from exc
+
+
+_RECONCILE_REFUSALS = {
+    "LISTING_NOT_FOUND": "Mudança aplicada, mas este canal não existe mais. Atualize a tela.",
+    "LISTING_NOT_ACTIVE": "Mudança aplicada, mas este canal está pausado. Ative o canal e sincronize de novo.",
+    "PROJECTION_BACKEND_NOT_CONFIGURED": "Mudança aplicada, mas este canal não tem vitrine externa configurada.",
+}
+
+
+def _reconcile_refusal(exc) -> str:
+    """Traduz o ``code`` do CatalogError do Core; o texto cru fica no log."""
+    return _RECONCILE_REFUSALS.get(
+        str(getattr(exc, "code", "") or ""),
+        "Mudança aplicada, mas não foi possível sincronizar esta vitrine agora. Tente de novo.",
+    )
 
 
 def _notify_surface(surface_ref: str) -> None:
@@ -247,7 +263,15 @@ def set_cell(
     for field, value in patch.items():
         setattr(item, field, value)
     # Preserve the canonical save/history/signals, limiting the write to the patch.
-    item.save(**({} if creating else {"update_fields": list(patch)}))
+    from django.core.exceptions import ValidationError
+
+    try:
+        item.save(**({} if creating else {"update_fields": list(patch)}))
+    except ValidationError as exc:
+        detail = exc.messages[0] if getattr(exc, "messages", None) else (
+            "Este produto não pode ser publicado: confira a classificação fiscal."
+        )
+        raise CatalogError(detail) from exc
     if creating or item.min_qty != old_min_qty:
         from shopman.offerman.conf import get_projection_backend
 
@@ -493,6 +517,8 @@ def bulk_set(
     if not updates:
         raise CatalogError("Nada a atualizar (informe is_published e/ou is_sellable).")
 
+    from django.core.exceptions import ValidationError
+
     from shopman.shop.services.fiscal_catalog import validate_listing_item_publication
 
     if surface_ref != ALL_SURFACES:
@@ -525,7 +551,13 @@ def bulk_set(
             item.listing = by_listing[item.listing_id]
             for field, value in updates.items():
                 setattr(item, field, value)
-            validate_listing_item_publication(item)
+            try:
+                validate_listing_item_publication(item)
+            except ValidationError as exc:
+                detail = exc.messages[0] if getattr(exc, "messages", None) else (
+                    "Este produto não pode ser publicado: confira a classificação fiscal."
+                )
+                raise CatalogError(detail) from exc
         count = bulk_update_with_history(items, ListingItem, list(updates), default_user=audit_user,
                                          default_change_reason=f"{audit_reason}:after")
         _realign_mirrors(refs)
@@ -2756,6 +2788,8 @@ def _publication_snapshot(data: dict, *, actor_id: int, lock: bool = False) -> d
     else:
         by_product = {product.pk: product for product in products}
         by_listing = {listing.pk: listing for listing in listings}
+        from django.core.exceptions import ValidationError
+
         from shopman.shop.services.fiscal_catalog import validate_listing_item_publication
 
         for item in items:
@@ -2764,7 +2798,13 @@ def _publication_snapshot(data: dict, *, actor_id: int, lock: bool = False) -> d
             after = {**before, **patch}
             for field, value in patch.items():
                 setattr(item, field, value)
-            validate_listing_item_publication(item)
+            try:
+                validate_listing_item_publication(item)
+            except ValidationError as exc:
+                detail = exc.messages[0] if getattr(exc, "messages", None) else (
+                    "Este produto não pode ser publicado: confira a classificação fiscal."
+                )
+                raise CatalogError(detail) from exc
             cells.append(CatalogPublicationCell(sku=item.product.sku, surface_ref=item.listing.ref,
                 tier=str(item.min_qty), before=before, after=after))
         present = {(cell.sku, cell.surface_ref) for cell in cells}

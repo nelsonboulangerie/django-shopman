@@ -9,7 +9,6 @@ Gate: ``shop.manage_catalog``. Mutações delegam ao facade
 
 from __future__ import annotations
 
-from django.core.exceptions import ValidationError
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -26,6 +25,7 @@ from shopman.backstage.services.exceptions import (
     CatalogError,
 )
 from shopman.shop.observability import ServerTimingMixin
+from shopman.shop.services.refusals import named_error_payload
 
 
 def _actor(request) -> str:
@@ -37,7 +37,7 @@ def _actor(request) -> str:
 
 def _not_applied(exc) -> dict:
     """Recusa no dialeto da casa: ``{detail, field, errors}`` quando há campo."""
-    body = {"outcome": "not_applied", "detail": str(exc)}
+    body = {"outcome": "not_applied", "detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}
     field = getattr(exc, "field", "")
     if field:
         body["field"] = field
@@ -152,7 +152,7 @@ class CatalogCellView(_CatalogBase):
                 item = catalog_service.set_cell(sku, surface_ref, **patch, actor=_actor(request), expected_revisions=revisions)
             except CatalogConflict as exc:
                 return {"outcome": "not_applied", "detail": str(exc), "current": getattr(exc, "current", {}), "conflicting_fields": getattr(exc, "fields", [])}, 409
-            except (CatalogError, ValidationError) as exc:
+            except CatalogError as exc:
                 return _not_applied(exc), 400
             return {"ok": True, "outcome": "applied", "intention": key, "sku": sku, "surface_ref": surface_ref,
                 "is_published": item.is_published, "is_sellable": item.is_sellable, "price_q": item.price_q, "min_qty": str(getattr(item, "min_qty", ""))}, 200
@@ -216,7 +216,7 @@ class _CatalogBatchView(_CatalogBase):
         def execute():
             try:
                 result = type(self).command(entries, actor=_actor(request))
-            except (CatalogError, ValidationError) as exc:
+            except CatalogError as exc:
                 return _not_applied(exc), 400
             return {"ok": True, "outcome": "applied", "intention": key, **result}, 200
 
@@ -311,7 +311,7 @@ class CatalogProductArchiveView(_CatalogBase):
         def execute():
             try:
                 receipt = catalog_service.set_products_active(products, is_active=is_active, actor=request.user)
-            except (CatalogError, ValidationError) as exc:
+            except CatalogError as exc:
                 return _not_applied(exc), 400
             return {"ok": True, "outcome": "applied", "intention": key, **receipt}, 200
 
@@ -387,8 +387,8 @@ class CatalogProductDetailView(ServerTimingMixin, _CatalogBase):
             return Response(receipt.response_body, status=receipt.response_code)
         except RemoteMutationInProgress:
             return Response({"outcome": "in_progress"}, status=202)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc)}, status=404)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}, status=404)
 
     def patch(self, request, sku: str):
         from shopman.backstage.services.exceptions import CatalogConflict
@@ -415,8 +415,8 @@ class CatalogProductDetailView(ServerTimingMixin, _CatalogBase):
                 catalog_service.update_product_detail(sku, patch, actor=_actor(request), expected_revisions=revisions)
             except CatalogConflict as exc:
                 return {"outcome": "not_applied", "detail": str(exc), "conflicting_fields": getattr(exc, "fields", [])}, 409
-            except (CatalogError, ValidationError) as exc:
-                body = {"outcome": "not_applied", "detail": str(exc)}
+            except CatalogError as exc:
+                body = {"outcome": "not_applied", "detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}
                 if getattr(exc, "field", None):
                     body["field"] = exc.field
                 return body, 400
@@ -429,8 +429,8 @@ class CatalogProductDetailView(ServerTimingMixin, _CatalogBase):
             return Response({"detail": "Esta intenção já representa outra edição.", "code": "intention_conflict"}, status=409)
         except RemoteMutationInProgress:
             return Response({"outcome": "in_progress"}, status=202)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc)}, status=404)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}, status=404)
 
 
 class CatalogProductView(CatalogProductDetailView):
@@ -465,7 +465,7 @@ class CatalogProductPurchaseView(_CatalogBase):
         try:
             product = catalog_service.set_purchasable(sku, enabled)
         except CatalogError as exc:
-            return Response({"detail": str(exc), "field": "enabled"}, status=400)
+            return Response({"detail": str(exc), "field": "enabled", "error": named_error_payload(exc, code="catalog_refused")}, status=400)
         message = (
             "Compra permitida: o item aparece no Compras e já pode receber nota."
             if enabled else "Compra desligada: o item sai do Compras. Custo e histórico ficam guardados."
@@ -498,8 +498,8 @@ class CatalogAiAssistView(_CatalogBase):
             return Response({"detail": str(exc)}, status=503)
         except AiAssistError as exc:
             return Response({"detail": str(exc)}, status=502)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc)}, status=400)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}, status=400)
 
         return Response({"suggestion": suggestion})
 
@@ -557,14 +557,14 @@ class _CatalogPreviewMutationView(_CatalogBase):
                     return body, 422 if body.get("outcome") == "not_applied" else 200
                 except CatalogConflict as exc:
                     return {"outcome": "not_applied", "detail": str(exc), "error": {"code": "catalog_changed"}}, 409
-                except (CatalogError, ValidationError) as exc:
+                except CatalogError as exc:
                     return _not_applied(exc), 400
 
             result = run_idempotent_mutation(
                 scope=scope, key=key, fingerprint=mutation_fingerprint({"scope": scope, "payload": payload}), execute=execute,
             )
             return Response(result.response_body, status=result.response_code)
-        except (CatalogError, ValidationError) as exc:
+        except CatalogError as exc:
             # A prévia recusa no mesmo dialeto da confirmação: o campo vai junto.
             return Response(_not_applied(exc), status=400)
         except RemoteMutationConflict:
@@ -648,7 +648,7 @@ class _CatalogReorderView(_CatalogBase):
                     count = catalog_service.reorder_collections(ordered, actor=_actor(request), expected_revision=base)
             except CatalogConflict as exc:
                 return {"outcome": "not_applied", "detail": str(exc)}, 409
-            except (CatalogError, ValidationError) as exc:
+            except CatalogError as exc:
                 return _not_applied(exc), 400
             return {"ok": True, "outcome": "applied", "count": count}, 200
 
@@ -738,7 +738,7 @@ class CatalogResyncView(_CatalogBase):
         except RemoteMutationInProgress:
             return Response({"outcome": "in_progress"}, status=202)
         except CatalogError as exc:
-            return Response({"detail": str(exc)}, status=404)
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}, status=404)
 
     def post(self, request):
         from shopman.backstage.services.exceptions import CatalogConflict
@@ -818,8 +818,8 @@ class CatalogProductCreateView(_CatalogBase):
         def execute():
             try:
                 product, enrichment = catalog_service.create_product(payload, actor=_actor(request))
-            except (CatalogError, ValidationError) as exc:
-                body = {"outcome": "not_applied", "detail": str(exc)}
+            except CatalogError as exc:
+                body = {"outcome": "not_applied", "detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}
                 if getattr(exc, "field", None):
                     body["field"] = exc.field
                 return body, 400
@@ -867,8 +867,8 @@ class CatalogProductDuplicateView(_CatalogBase):
             })
         except RemoteMutationInProgress:
             return Response({"outcome": "in_progress"}, status=202)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc)}, status=404)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}, status=404)
 
     def post(self, request):
         from shopman.backstage.services.exceptions import CatalogConflict
@@ -897,8 +897,8 @@ class CatalogProductDuplicateView(_CatalogBase):
                     expected_revision=payload.get("base_revision"))
             except CatalogConflict as exc:
                 return {"outcome": "not_applied", "detail": str(exc), "error": {"code": "catalog_changed"}}, 409
-            except (CatalogError, ValidationError) as exc:
-                body = {"outcome": "not_applied", "detail": str(exc)}
+            except CatalogError as exc:
+                body = {"outcome": "not_applied", "detail": str(exc), "error": named_error_payload(exc, code="catalog_refused")}
                 if getattr(exc, "field", None):
                     body["field"] = exc.field
                 return body, 400
@@ -922,8 +922,8 @@ class CatalogProductDraftView(_CatalogBase):
         gtin = data.get("gtin") if isinstance(data, dict) else None
         try:
             draft = catalog_service.product_draft(gtin)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc), "field": "gtin"}, status=400)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "field": "gtin", "error": named_error_payload(exc, code="catalog_refused")}, status=400)
         return Response({"draft": draft})
 
 
@@ -938,8 +938,8 @@ class CatalogProductPhotoView(_CatalogBase):
             return Response(catalog_service.enhance_product_photo(image))
         except AiAssistNotConfigured as exc:
             return Response({"detail": str(exc)}, status=503)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc), "field": "image"}, status=400)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "field": "image", "error": named_error_payload(exc, code="catalog_refused")}, status=400)
 
 
 class CatalogProductPhotoUploadView(_CatalogBase):
@@ -953,7 +953,7 @@ class CatalogProductPhotoUploadView(_CatalogBase):
             return Response(catalog_service.store_product_photo(data.get("image"), filename=data.get("filename") or ""))
         except AiAssistNotConfigured as exc:
             return Response({"detail": str(exc)}, status=503)
-        except (CatalogError, ValidationError) as exc:
-            return Response({"detail": str(exc), "field": "image"}, status=400)
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "field": "image", "error": named_error_payload(exc, code="catalog_refused")}, status=400)
 
 
