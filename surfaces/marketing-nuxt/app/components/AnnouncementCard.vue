@@ -1034,36 +1034,39 @@ defineExpose({
     <!-- A decisão no painel (fora da página da revisão), em fluxo no fim do cartão.
          ⚠️ "Continuar" é pedido do dono: este botão não dispara, leva ao selo, e lá o
          ato tem o nome (Publicar e enviar, Agendar). Recusar ANTES. -->
-    <div v-if="!decisionInPage" class="flex gap-2" data-review-actions>
-      <NuxtButton
-        color="neutral"
-        variant="outline"
-        label="Recusar"
-        :disabled="busy || Boolean(rejectBlockedReason)"
-        :title="rejectBlockedReason || undefined"
-        @click="askToReject"
+    <div class="flex flex-wrap gap-2" data-review-actions>
+      <DraftRecoveryNotice
+        class="min-w-0 flex-1"
+        :state="draft.state.value"
+        :saved-at="draft.savedAt.value"
+        :conflicts="draft.conflicts.value"
+        :labels="DRAFT_LABELS"
+        :describe="describeDraftValue"
+        @keep-local="draft.keepLocal()"
+        @keep-server="draft.keepServer()"
+        @discard="draft.discard()"
       />
-      <NuxtButton
-        class="flex-1"
-        block
-        trailing-icon="i-lucide-arrow-right"
-        label="Continuar"
-        :loading="busy"
-        :disabled="!canContinue"
-        data-testid="publish-now"
-        @click="continueDecision"
-      />
+      <template v-if="!decisionInPage">
+        <NuxtButton
+          color="neutral"
+          variant="outline"
+          label="Recusar"
+          :disabled="busy || Boolean(rejectBlockedReason)"
+          :title="rejectBlockedReason || undefined"
+          @click="askToReject"
+        />
+        <NuxtButton
+          class="flex-1"
+          block
+          trailing-icon="i-lucide-arrow-right"
+          label="Continuar"
+          :loading="busy"
+          :disabled="!canContinue"
+          data-testid="publish-now"
+          @click="continueDecision"
+        />
+      </template>
     </div>
-    <DraftRecoveryNotice
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      :describe="describeDraftValue"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
     <p class="text-xs text-muted-foreground" data-review-next-step>
       O texto que você conferir na próxima tela é o que vai: agora, ou na hora que você marcar.
     </p>

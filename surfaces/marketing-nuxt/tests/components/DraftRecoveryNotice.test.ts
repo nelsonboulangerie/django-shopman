@@ -144,9 +144,10 @@ describe("DraftRecoveryNotice — lugar do aviso", () => {
     ];
     for (const [file, marker] of components) {
       const source = readFileSync(`app/components/${file}`, "utf8");
-      expect(source.indexOf("<DraftRecoveryNotice")).toBeGreaterThan(
-        source.indexOf(marker),
-      );
+      const start = source.indexOf(marker);
+      const notice = source.indexOf("<DraftRecoveryNotice", start);
+      expect(notice).toBeGreaterThan(start);
+      expect(notice).toBeLessThan(source.indexOf("</div>", start));
     }
   });
 });
