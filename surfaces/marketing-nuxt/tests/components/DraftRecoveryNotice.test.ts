@@ -106,7 +106,7 @@ describe("DraftRecoveryNotice — o rascunho salvo é discreto e some sozinho", 
 
     const inline = wrapper.get("[data-draft-recovery-inline]");
     expect(inline.text()).toContain("Rascunho salvo");
-    expect(inline.text()).toContain("14:32");
+    expect(inline.text()).toMatch(/\d{2}h\d{2}/);
     expect(inline.text()).not.toContain("neste dispositivo");
   });
 

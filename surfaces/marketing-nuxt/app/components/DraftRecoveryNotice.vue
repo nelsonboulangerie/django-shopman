@@ -140,7 +140,6 @@ function value(field: string, value: unknown): string {
     <NuxtButton
       color="neutral"
       variant="ghost"
-      size="xs"
       label="Descartar"
       @click="$emit('discard')"
     />
