@@ -814,6 +814,30 @@ def close_pendencies(shift, *, change_requests=None, cash_refunds=None) -> list[
             "label": f"Devolução da venda {refund.order_ref}",
             "detail": f"R$ {format_money(refund.amount_q)} do cliente ainda estão na gaveta.",
         })
+    out.extend(_offline_sale_pendencies(shift))
+    return out
+
+
+def _offline_sale_pendencies(shift) -> list[dict]:
+    """A venda guardada sem conexão num dispositivo do caixa (DEV-2026-298): nomeia, não segura a gaveta."""
+    from django.utils.dateparse import parse_datetime
+    from shopman.utils.formatting import format_clock
+    from shopman.utils.monetary import format_money
+
+    from shopman.backstage.services.pos_offline_queue import unsent_sales
+
+    out: list[dict] = []
+    for sale in unsent_sales(shift):
+        captured = parse_datetime(str(sale.get("captured_at") or ""))
+        when = f", cobrada às {format_clock(captured)}" if captured else ""
+        todo = ("Recusada ao enviar: resolva nesse dispositivo." if sale.get("status") == "conflict"
+                else "Ainda não enviada: abra o PDV nesse dispositivo para enviar.")
+        out.append({
+            "key": f"offline:{sale['device_id']}:{sale['id']}",
+            "kind": "offline_sale",
+            "label": f"Venda guardada em {sale['device_label'] or 'outro dispositivo'}",
+            "detail": f"R$ {format_money(int(sale.get('total_q') or 0))}{when}. {todo}",
+        })
     return out
 
 
@@ -914,6 +938,14 @@ def close_cash_shift(
     # O PIN se confere antes da transação: dentro dela, a recusa desfazia o
     # registro do erro e a trava do gerente nunca armava.
     with manager_pin_checked_before_transaction(manager_approval), transaction.atomic():
+        # De novo, com a linha do posto travada: a fila que um dispositivo grava agora
+        # (``pos_offline_queue.save`` trava a mesma linha) ou já aparece aqui, ou espera.
+        from shopman.backstage.models import Workstation
+
+        Workstation.objects.select_for_update().filter(ref=shift.terminal.ref).first()
+        missing = [item for item in close_pendencies(shift) if item["key"] not in seen]
+        if missing:
+            raise POSClosePending(_close_pending_message(missing), pendencies=missing)
         review = pos_offline_sale.review_sales(shift)
         if review:
             count = len({row["order_ref"] for row in review})

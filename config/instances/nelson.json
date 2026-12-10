@@ -1821,15 +1821,7 @@
             "must_match": [
               "sabor",
               "natureza"
-            ],
-            "prefer": [
-              "collection"
-            ],
-            "approximate": [
-              "peso_unidade_g"
-            ],
-            "price_band": 0.3,
-            "cross_collection_when_empty": true
+            ]
           },
           "channels": [],
           "priority": 101

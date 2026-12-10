@@ -916,7 +916,6 @@
       "shopman/shop/rules/suggestion.py:_known_attributes"
     ],
     "shop.rules-suggestion-substitute-decision": [
-      "shopman/shop/rules/suggestion.py:NON_ATTRIBUTE_SIGNALS",
       "shopman/shop/rules/suggestion.py:SUBSTITUTE_REF",
       "shopman/shop/rules/suggestion.py:SubstituteRule"
     ],
