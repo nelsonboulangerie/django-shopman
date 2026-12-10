@@ -1172,11 +1172,12 @@ surfaces-types: ## Só os tipos (rápido) — pega import morto e contrato diver
 	done
 	@echo "✓ Tipos das superfícies"
 
-# O operator-kit entra NOMEADO aqui. `eslint .` roda do diretório de cada app e
-# nunca alcança `../operator-kit`: o layer ditava a base de lint dos nove apps e
-# era o único código de surfaces que jamais via ESLint.
-surfaces-lint: ## ESLint de todas as superfícies + do layer operator-kit
-	@for app in $(SURFACES) operator-kit; do \
+# O operator-kit e o operator-router entram NOMEADOS aqui. `eslint .` roda do
+# diretório de cada app e nunca alcança `../operator-kit`: o layer ditava a base
+# de lint dos nove apps e era o único código de surfaces que jamais via ESLint.
+# O operator-router é Node puro, fora da matriz do Nuxt, e segue a mesma regra.
+surfaces-lint: ## ESLint de todas as superfícies + do layer operator-kit e do roteador
+	@for app in $(SURFACES) operator-kit operator-router; do \
 		echo "── $$app"; \
 		(cd surfaces/$$app && npm run lint --silent) || exit 1; \
 	done

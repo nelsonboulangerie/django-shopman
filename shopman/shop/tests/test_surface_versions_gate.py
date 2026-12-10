@@ -337,3 +337,29 @@ def test_producao_fora_da_quarentena() -> None:
     spec.loader.exec_module(module)
     assert not [key for key in module.QUARANTINE if "production-nuxt" in key]
     assert "_QUARANTINE_3920" not in SCRIPT.read_text(encoding="utf-8")
+
+
+def test_operator_router_lint_segue_o_padrao_das_superficies() -> None:
+    """#2369: o roteador tem ESLint, com as mesmas devDependencies de lint da layer."""
+    router = REPO_ROOT / "surfaces" / "operator-router"
+    assert (router / "eslint.config.mjs").is_file(), "o operator-router não tem eslint.config.mjs"
+    config = (router / "eslint.config.mjs").read_text(encoding="utf-8")
+    assert 'from "@eslint/js"' in config
+    assert "js.configs.recommended" in config
+    assert 'from "eslint-config-prettier"' in config
+    assert "globals.node" in config
+
+    package = json.loads((router / "package.json").read_text(encoding="utf-8"))
+    assert package["scripts"]["lint"] == "eslint ."
+    layer_dir = REPO_ROOT / "surfaces" / "operator-kit"
+    layer = json.loads((layer_dir / "package.json").read_text(encoding="utf-8"))
+    router_lock = json.loads((router / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    layer_lock = json.loads((layer_dir / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    for pacote in ("eslint", "eslint-config-prettier", "@eslint/js", "globals"):
+        assert package["devDependencies"][pacote] == layer["devDependencies"][pacote], pacote
+        assert (router_lock[f"node_modules/{pacote}"]["version"]
+                == layer_lock[f"node_modules/{pacote}"]["version"]), pacote
+
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    alvo = makefile.split("\nsurfaces-lint:", 1)[1].split("\n\n", 1)[0]
+    assert "operator-router" in alvo, "make surfaces-lint não roda o lint do roteador"
