@@ -32,7 +32,7 @@ class Supplier(models.Model):
         verbose_name=_("Nome fantasia"),
         help_text=_(
             "Como a casa chama este fornecedor no dia a dia ('Tamura'). É este "
-            "nome que aparece nas mensagens — ninguém cumprimenta uma razão social."
+            "nome que aparece nas mensagens. Ninguém cumprimenta uma razão social."
         ),
     )
     document = models.CharField(

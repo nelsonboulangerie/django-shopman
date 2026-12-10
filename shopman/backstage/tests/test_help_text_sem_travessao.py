@@ -1,9 +1,9 @@
 """O `help_text` e o `verbose_name` dos models falam sem travessão.
 
 O Admin/Unfold mostra esse texto ao operador. O travessão é do texto de
-programador; a tela usa ponto, vírgula, dois-pontos ou parênteses. Os campos
-que moram em `packages/` (Core) ficam para a issue própria, porque trocar o
-texto deles exige migração no Core.
+programador; a tela usa ponto, vírgula, dois-pontos ou parênteses. Vale para os
+models de `shopman/` e para os de `packages/` (Core), cujo texto de estado exige
+`AlterField` em cada app (DEV-2026-1005, #4892).
 """
 
 from __future__ import annotations
@@ -16,6 +16,15 @@ MODELOS = (
     REPO / "shopman" / "shop" / "models",
     REPO / "shopman" / "backstage" / "models",
 )
+ARQUIVOS = [
+    *sorted(path for pasta in MODELOS for path in pasta.rglob("*.py")),
+    *sorted(
+        path
+        for path in (REPO / "packages").rglob("*.py")
+        if not {"migrations", "tests"} & set(path.parts)
+        and ("models" in path.parts or path.name.startswith("models"))
+    ),
+]
 CAMPOS = {"help_text", "verbose_name", "verbose_name_plural"}
 
 
@@ -52,8 +61,7 @@ def travessoes_em_modelo(path: Path) -> list[tuple[int, str, str]]:
 
 def test_help_text_e_verbose_name_sem_travessao() -> None:
     achados: list[tuple[str, int, str, str]] = []
-    for pasta in MODELOS:
-        for path in sorted(pasta.rglob("*.py")):
-            for linha, campo, texto in travessoes_em_modelo(path):
-                achados.append((path.relative_to(REPO).as_posix(), linha, campo, texto))
+    for path in ARQUIVOS:
+        for linha, campo, texto in travessoes_em_modelo(path):
+            achados.append((path.relative_to(REPO).as_posix(), linha, campo, texto))
     assert achados == []

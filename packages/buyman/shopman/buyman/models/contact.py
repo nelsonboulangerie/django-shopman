@@ -52,7 +52,7 @@ class SupplierContact(models.Model):
     name = models.CharField(
         max_length=200,
         verbose_name=_("Nome"),
-        help_text=_("Como a pessoa se apresenta — é assim que a mensagem vai cumprimentá-la."),
+        help_text=_("Como a pessoa se apresenta. É assim que a mensagem vai cumprimentá-la."),
     )
     role = models.CharField(
         max_length=16,
