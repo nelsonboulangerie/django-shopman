@@ -54,6 +54,7 @@ function pagina (chamadas: Chamada[], cena: { folha: boolean, dias: number }) {
     locator: (seletor: string) => locator(chamadas, `locator ${seletor}`, { visivel: seletor === '[data-menu-day-sheet]' ? cena.folha : true }),
     getByRole: (papel: string, o: any) => {
       const nome = String(o?.name)
+      if (papel === 'button' && nome === 'Simular pagamento') chamadas.push('acompanhamento')
       if (papel === 'radio' && nome.startsWith('/^(Amanhã')) {
         chamadas.push('busca radio dia')
         return locator(chamadas, 'radio dia', { contar: cena.dias })
@@ -89,21 +90,28 @@ describe('a encomenda com a loja fechada na jornada 03 (#3575)', () => {
   })
 
   it('B: o "+" abre "Quando", confirma amanhã e a jornada chega ao acompanhamento', async () => {
-    const { chamadas } = await rodar({ folha: true, dias: 0 })
+    const { chamadas, apoio } = await rodar({ folha: true, dias: 0 })
     expect(chamadas).toContain('goto /menu')
     expect(chamadas).toContain('button Adicionar Tabatière:click')
     expect(chamadas).toContain('locator [data-menu-day-sheet] button /^Encomendar para/:click')
+    expect(apoio).not.toContain('addsFromMenu')
     expect(chamadas).toContain('link /^Sacola, \\d+ ite(m|ns)$/:click')
     expect(chamadas).toContain('radio /^Retirada/:click')
     expect(chamadas).toContain('radio /^A partir das \\d{1,2}h(\\d{2})?$/:click')
     expect(chamadas).toContain('radio /^Pix/:click')
+    expect(apoio).toContain('reviewsAndSends')
+    expect(chamadas).toContain('acompanhamento')
   })
 
-  it('A: o "+" põe direto e a jornada consulta o dia no checkout', async () => {
-    const { chamadas } = await rodar({ folha: false, dias: 1 })
+  it('A: o "+" põe direto, a jornada consulta o dia e chega ao acompanhamento', async () => {
+    const { chamadas, apoio } = await rodar({ folha: false, dias: 1 })
+    expect(chamadas).toContain('goto /menu')
+    expect(apoio).not.toContain('addsFromMenu')
     expect(chamadas).not.toContain('locator [data-menu-day-sheet] button /^Encomendar para/:click')
     expect(chamadas).toContain('busca radio dia')
     expect(chamadas).toContain('radio /^A partir das \\d{1,2}h(\\d{2})?$/:click')
     expect(chamadas).toContain('radio /^Pix/:click')
+    expect(apoio).toContain('reviewsAndSends')
+    expect(chamadas).toContain('acompanhamento')
   })
 })
