@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1026 (ficha e aceite no mesmo PR): as quatro lacunas da #4603 fechadas na ficha DEV-2026-278, com docs/tests/test_lacunas_4603.py vermelho no main e verde no PR"
+  "prova": "PR #4921, trilho rápido DEV-2026-1026: as quatro lacunas da #4603 fechadas na ficha DEV-2026-278, com docs/tests/test_lacunas_4603.py vermelho no main e verde no PR"
 }
