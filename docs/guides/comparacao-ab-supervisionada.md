@@ -21,16 +21,23 @@ DATABASE_URL=postgres://localhost:5432/shopman_ab \
 O que acontece (`scripts/run_experience_compare.sh`):
 
 1. Compila a loja uma vez.
-2. **Rodada A**: `seed --flush --profile qa` (loja aberta 24 h), os experimentos ligados
-   pelo harness (`shopman/shop/tests/e2e/seed_experience.py`: o de prova, `prova-e2e`, e
-   todos os que a loja anota com `EXPERIMENT(<ref>)` em `surfaces/storefront-nuxt/app`,
-   como o `home-recompra-no-topo` do OC-33 B2) com a coorte `internal = CLI-005`, a pilha das jornadas de pé (`scripts/run_storefront_journeys.sh`)
+2. **Cena aberta, rodada A**: `seed --flush --profile qa` (loja aberta 24 h), os
+   experimentos ligados pelo harness (`shopman/shop/tests/e2e/seed_experience.py`: o de
+   prova, `prova-e2e`, e todos os que a loja anota com `EXPERIMENT(<ref>)` em
+   `surfaces/storefront-nuxt/app`, como o `home-recompra-no-topo` do OC-33 B2) com a coorte
+   `internal = CLI-005`, a pilha das jornadas de pé (`scripts/run_storefront_journeys.sh`)
    e as jornadas de `surfaces/storefront-nuxt/tests/e2e/journeys/` com a cliente CLI-003,
    que fica FORA da coorte: o servidor decide "a".
-3. **Rodada B**: o mesmo seed, os mesmos experimentos com `internal = CLI-003`: a mesma
-   cliente fica DENTRO, e o servidor decide "b" em todos. `EXPERIENCE_REFS="ref1,ref2"`
-   restringe a lista.
-4. O relatório junta as duas rodadas.
+3. **Cena aberta, rodada B**: o mesmo seed, os mesmos experimentos com `internal =
+   CLI-003`: a mesma cliente fica DENTRO, e o servidor decide "b" em todos.
+   `EXPERIENCE_REFS="ref1,ref2"` restringe a lista. O relatório desta cena fica em
+   `<saída>/relatorio.html`.
+4. **Cena fechada**: `seed --flush --profile qa --closing-in-minutes 1` com o `clock` em
+   `EXPERIENCE_NOW` (a casa fecha um minuto depois); antes de o Django subir, o `clock` é
+   regravado em `EXPERIENCE_NOW` mais 2 min. Roda só a `03-encomenda-outro-dia`, nas
+   versões A e B, com a mesma loja fechada, e grava o relatório em
+   `<saída>/fechada/relatorio.html`.
+5. O relatório de cada cena junta as duas versões.
 
 A versão nunca é escolhida pela URL, por cookie ou pelo teste (decisão D1). A primeira coisa
 que cada rodada faz depois de a cliente entrar é ler o shell e reprovar se a versão não é
@@ -47,6 +54,8 @@ As jornadas são as do §5.1, escritas uma vez e iguais nas duas versões:
 | `05-pix` | código, copiar, prazo e o pagamento que chega sozinho |
 | `06-acompanhar` | o pedido pago, aberto pela conta |
 | `07-recompra` | "Repetir pedido" na home logada leva os itens à sacola |
+
+A `03-encomenda-outro-dia` roda também na cena fechada, pelo "+" do cardápio, com e sem a folha "Quando" da B1.
 
 Em cada passo, nas larguras 320, 375 e 390 px e no computador (1366 px):
 
@@ -71,15 +80,19 @@ com `relatorio.html` (no topo, a tabela de achados das duas versões; depois, po
 capturas lado a lado, axe, X9, X11, diferença do shell),
 `relatorio.md` (o sumário para colar no PR) e, por versão, `a/` e `b/` com as capturas, o
 `audit.json` de cada passo, o trace do Playwright e `rodada.json` (versão decidida pelo
-servidor e hora da rodada).
+servidor e hora da rodada). A cena fechada tem a própria raiz, `fechada/`, com o mesmo
+`relatorio.html`, `relatorio.md` e as pastas `fechada/a/` e `fechada/b/`.
 
-**Relógio.** O estado aberto/fechado é fixo (o seed abre a loja 24 h). As duas rodadas sobem
-com o mesmo instante no servidor e no navegador: `EXPERIENCE_NOW`, por padrão hoje às 10:00
-na casa (`-03:00`), gravado no arquivo `clock` da pasta de controle antes do `migrate` e de
-novo antes de o Django subir, e lido pelo navegador (`config/test_clock.py`). Para fixar
-outro instante, rode `EXPERIENCE_NOW=2026-12-09T10:00:00-03:00 make experience-compare` (o
-script recusa instante sem fuso ou data que não existe). A encomenda com a loja fechada
-segue na #3575.
+**Relógio.** A cena aberta mantém a loja 24 h. As duas rodadas de cada cena sobem com o
+mesmo instante no servidor e no navegador: `EXPERIENCE_NOW`, por padrão hoje às 10:00 na
+casa (`-03:00`), gravado no arquivo `clock` da pasta de controle antes do `migrate` e de
+novo antes de o Django subir, e lido pelo navegador (`config/test_clock.py`). Na cena
+fechada, o seed lê `EXPERIENCE_NOW` e a casa fecha em `EXPERIENCE_NOW` mais 1 min; o `clock`
+é regravado em `EXPERIENCE_NOW` mais 2 min antes de o Django subir, e A e B veem a mesma
+loja fechada. O instante precisa deixar a casa fechar antes da meia-noite (o seed recusa o
+contrário). Para fixar outro instante, rode
+`EXPERIENCE_NOW=2026-12-09T10:00:00-03:00 make experience-compare` (o script recusa instante
+sem fuso ou data que não existe).
 
 **Achado conhecido.** Defeito que já tem issue aparece no relatório com o número, nunca
 escondido: a exceção declarada pela própria medida (`data-x11-exception` e

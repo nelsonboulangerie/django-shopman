@@ -8,9 +8,11 @@
 #   DATABASE_URL=postgres://… scripts/run_storefront_journeys.sh j7 --grep J7
 #   JOURNEYS_CLOSING_IN_MINUTES=4 DATABASE_URL=postgres://… scripts/run_storefront_journeys.sh j5 --grep J5
 #
-# Com JOURNEYS_CLOSING_IN_MINUTES=N a pilha é a da casa que fecha (J5): hoje a loja abre à
-# 0h e fecha daqui a N minutos (`seed --closing-in-minutes`), sem o 24 h. Só a J5 serve
-# nessa pilha; as outras precisam da loja aberta.
+# Com JOURNEYS_CLOSING_IN_MINUTES=N a pilha é a da casa que fecha: hoje a loja abre à
+# 0h e fecha daqui a N minutos (`seed --closing-in-minutes`), sem o 24 h. A J5 e a cena
+# fechada da comparação A/B usam essa pilha; as outras jornadas precisam da loja aberta.
+# JOURNEYS_STORE_CLOSED=1, com o relógio fixo e o seed da casa que fecha, marca a jornada
+# para a variação da encomenda com a loja fechada (JOURNEY_STORE_CLOSED).
 #
 # O banco é APAGADO pelo seed (`--flush`): use um banco só de jornada, nunca o de dev.
 # Só mata o que este script subiu.
@@ -32,6 +34,18 @@ STORE_DIR="${ROOT}/surfaces/storefront-nuxt"
 GESTOR_DIR="${ROOT}/surfaces/orders-nuxt"
 
 : "${DATABASE_URL:?DATABASE_URL de um banco só de jornada (o seed o apaga)}"
+
+STORE_CLOSED="${JOURNEYS_STORE_CLOSED:-0}"
+if [[ "${STORE_CLOSED}" == "1" ]]; then
+  if [[ -z "${TEST_STACK_CONTROL_DIR:-}" ]]; then
+    echo "JOURNEYS_STORE_CLOSED=1 exige TEST_STACK_CONTROL_DIR (o relógio fixo da comparação)." >&2
+    exit 2
+  fi
+  if [[ -z "${JOURNEYS_CLOSING_IN_MINUTES:-}" ]]; then
+    echo "JOURNEYS_STORE_CLOSED=1 exige JOURNEYS_CLOSING_IN_MINUTES (o seed da casa que fecha)." >&2
+    exit 2
+  fi
+fi
 
 DJANGO_PORT="${JOURNEYS_DJANGO_PORT:-8090}"
 PROXY_PORT="${JOURNEYS_PROXY_PORT:-8091}"
@@ -127,6 +141,7 @@ if [[ -n "${JOURNEYS_CLOSING_IN_MINUTES:-}" ]]; then
   echo "── Banco e seed (a casa fecha daqui a ${JOURNEYS_CLOSING_IN_MINUTES} min) ──"
   "${PYTHON_BIN}" manage.py seed --flush --profile qa --closing-in-minutes "${JOURNEYS_CLOSING_IN_MINUTES}"
   export JOURNEY_STORE_CLOSING=1
+  if [[ "${STORE_CLOSED}" == "1" ]]; then export JOURNEY_STORE_CLOSED=1; fi
 else
   echo "── Banco e seed (loja aberta 24 h) ──"
   # O interruptor do piloto de staging abre a loja a qualquer hora; restrito a um canal que
