@@ -67,6 +67,21 @@ def test_geocoding_sem_resultado_fala_portugues_com_saida():
 
 
 @pytest.mark.django_db
+def test_geocoding_status_ok_sem_resultado_fala_portugues_com_saida():
+    body = json.dumps({"status": "OK", "results": []}).encode()
+
+    with (
+        patch("shopman.shop.services.geocoding.server_api_key", return_value="chave"),
+        patch("shopman.shop.services.geocoding.urllib.request.urlopen") as urlopen,
+    ):
+        urlopen.return_value.__enter__.return_value.read.return_value = body
+        with pytest.raises(GeocodingError) as exc:
+            reverse_geocode(-23.31, -51.16)
+
+    assert str(exc.value) == "Não encontramos o endereço desta localização. Digite o endereço."
+
+
+@pytest.mark.django_db
 def test_geocoding_sem_chave_fala_portugues_com_saida():
     with patch("shopman.shop.services.geocoding.server_api_key", return_value=""):
         with pytest.raises(GeocodingError) as exc:

@@ -6042,7 +6042,11 @@ def update_pos_customer_profile(*, customer_ref: str, payload: dict) -> dict:
 
     incoming_fiscal = (payload.get("fiscal_prefs") or {}) if "fiscal_prefs" in payload else None
     if incoming_fiscal is not None and not isinstance(incoming_fiscal, dict):
-        raise OperatorRefusal("fiscal_prefs inválido.")
+        raise OperatorRefusal(
+            "As preferências de nota não foram lidas. Confira CPF na nota e envio por e-mail.",
+            code="fiscal_prefs_invalid",
+            recovery="Confira CPF na nota e envio por e-mail.",
+        )
     if not any(key in payload for key in ("fiscal_prefs", "dietary_restrictions", "notes")):
         raise OperatorRefusal("Nada para atualizar.")
 
@@ -6118,7 +6122,11 @@ def resolve_or_create_customer(
     existente continua gravando pelo perfil ao virar o interruptor.
     """
     if fiscal_prefs is not None and not isinstance(fiscal_prefs, dict):
-        raise OperatorRefusal("fiscal_prefs inválido.")
+        raise OperatorRefusal(
+            "As preferências de nota não foram lidas. Confira CPF na nota e envio por e-mail.",
+            code="fiscal_prefs_invalid",
+            recovery="Confira CPF na nota e envio por e-mail.",
+        )
     if receipt_identity_action is not None:
         from shopman.shop.services.pos_receipt_identity import resolve_receipt_identity
 
@@ -6425,7 +6433,11 @@ def _merge_fiscal_prefs(customer, incoming: dict) -> bool:
     algum valor mudou de fato.
     """
     if not isinstance(incoming, dict):
-        raise OperatorRefusal("fiscal_prefs inválido.")
+        raise OperatorRefusal(
+            "As preferências de nota não foram lidas. Confira CPF na nota e envio por e-mail.",
+            code="fiscal_prefs_invalid",
+            recovery="Confira CPF na nota e envio por e-mail.",
+        )
     metadata = dict(customer.metadata or {})
     prefs = dict(metadata.get("fiscal_prefs") or {})
     changed = False

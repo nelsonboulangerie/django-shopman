@@ -2527,7 +2527,7 @@ class DayClosingView(APIView):
             # A assinatura do gerente que libera: o mesmo desafio da sangria.
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except OperatorRefusal as exc:
-            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="closing_refused")}, status=400)
         except Exception as exc:  # pragma: no cover - defensive
             logger.debug("day_closing_perform_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha no fechamento.")}, status=400)
@@ -3032,7 +3032,7 @@ class OrderAdvanceView(_OrderActionBase):
             try:
                 change_q = parse_money_to_q(str(change_out))
             except POSError as exc:
-                return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         else:
             change_q = None
         fingerprint = mutation_fingerprint({"version": 1, "scope": self._scope(request, ref), "base": base, "target": target, "equipment": equipment, "change_out_q": change_q, **({"trip_ref": trip_ref} if trip_ref else {})})
@@ -3127,7 +3127,7 @@ class OrderRejectView(_OrderActionBase):
             except operator_orders.CancellationReasonsUnavailable as exc:
                 return Response({"detail": str(exc), "error": {"code": "cancellation_reasons_unavailable"}}, status=503)
             except OperatorRefusal as exc:
-                return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="order_refused")}, status=400)
 
         def execute(base):
             orders_service.reject_order(order, reason=reason, actor=_actor(request),
@@ -3291,7 +3291,7 @@ class OrderCancelView(_OrderActionBase):
             except operator_orders.CancellationReasonsUnavailable as exc:
                 return Response({"detail": str(exc), "error": {"code": "cancellation_reasons_unavailable"}}, status=503)
             except OperatorRefusal as exc:
-                return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="order_refused")}, status=400)
 
         def execute(base):
             orders_service.cancel_order(order, reason=reason, actor=_actor(request),
@@ -4654,7 +4654,7 @@ class POSPreorderHandOverView(APIView):
             except CashError as exc:
                 return Response({"detail": exc.message}, status=400)
             except (OperatorRefusal, InvalidTransition) as exc:
-                return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
             except Exception as exc:
                 logger.warning("pos_preorder_hand_over_failed order=%s", order.ref, exc_info=True)
                 return _falha_do_caixa(exc, "Não deu para entregar a encomenda.")
@@ -4689,7 +4689,7 @@ class POSPreorderHandOverView(APIView):
                 except CashError as exc:
                     return Response({"detail": exc.message}, status=400)
                 except OperatorRefusal as exc:
-                    return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+                    return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
                 except Exception:
                     logger.warning("pos_preorder_counter_takeover_failed order=%s", order.ref, exc_info=True)
                     return Response({"detail": counter_takeover.CANCEL_FAILED_MESSAGE,
@@ -4837,7 +4837,7 @@ class POSPreorderRedoTabView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=409)
         except OperatorRefusal as exc:
-            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         return Response({
             "ok": True,
             "tab": build_open_tab(redo.session),
@@ -5289,7 +5289,7 @@ class POSCustomerProfileView(APIView):
             return Response({"detail": "Cliente não encontrado."}, status=404)
         except OperatorRefusal as exc:
             detail = str(exc)
-            field = "fiscal_prefs" if detail == "fiscal_prefs inválido." else None
+            field = "fiscal_prefs" if getattr(exc, "code", "") == "fiscal_prefs_invalid" else None
             return Response(
                 {"detail": detail, **({"field": field} if field else {}), "error": named_error_payload(exc, code="pos_refused")},
                 status=400,
@@ -7939,7 +7939,7 @@ class POSAccountSettleView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except POSError as exc:
-                return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+                return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
             return Response(
                 {
                     "ok": True,
@@ -8178,7 +8178,7 @@ class POSTabSaveView(ServerTimingMixin, APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except OperatorRefusal as exc:
-            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=400)
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         except Exception as exc:
             logger.debug("pos_tab_save_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao salvar comanda.")}, status=400)
@@ -8631,7 +8631,7 @@ class POSCustomerResolveView(APIView):
         except OperatorRefusal as exc:
             # Mesma recusa do endpoint de perfil: payload malformado é 400 com o
             # campo nomeado, não "cadastro conflitante".
-            if str(exc) == "fiscal_prefs inválido.":
+            if getattr(exc, "code", "") == "fiscal_prefs_invalid":
                 return Response({"detail": str(exc), "field": "fiscal_prefs", "error": named_error_payload(exc, code="pos_refused")}, status=400)
             return Response(
                 {"detail": str(exc) or "Cadastro conflitante.", "error": {"code": "customer_conflict"}},
@@ -8802,7 +8802,7 @@ def _review_sale_response(request, body: dict) -> Response:
         # ⚠️ ANTES do `except ValueError` — ver `_pos_tax_id_overwrite_response`.
         return _pos_tax_id_overwrite_response(exc)
     except OperatorRefusal as exc:
-        return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=422)
+        return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=422)
     return Response({"ok": True, "review": _pos_sale_review_payload(review)})
 
 
@@ -8971,5 +8971,5 @@ class POSCancelRecentSaleView(APIView):
         except PosRecentSaleNotFound as exc:
             return Response({"detail": str(exc)}, status=404)
         except OperatorRefusal as exc:
-            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=422)
+            return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=422)
         return Response({"ok": True, "order_ref": order_ref, "card_machine_refund": _card_machine_refund_due(order_ref)})

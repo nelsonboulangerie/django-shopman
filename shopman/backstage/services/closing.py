@@ -438,7 +438,10 @@ def _parse_qty(raw_qty, *, sku: str = "") -> int:
         return max(0, int(texto))
     except (ValueError, TypeError) as exc:
         onde = f" em {sku}" if sku else ""
-        raise OperatorRefusal(f"Quantidade inválida{onde}: {texto!r}. Use um número inteiro.") from exc
+        raise OperatorRefusal(
+            f"Quantidade inválida{onde}: {texto!r}. Use um número inteiro.",
+            recovery="Use um número inteiro, por exemplo 3.",
+        ) from exc
 
 
 def _snapshot(
