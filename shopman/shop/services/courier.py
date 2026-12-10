@@ -1507,7 +1507,9 @@ def _archive_current_ride(block: dict) -> None:
             # O custo fica com a corrida: o B.I. soma o que a casa pagou à TaOn,
             # inclusive a corrida que terminou antes de outra chamada.
             **({"final_value_q": block["final_value_q"]} if block.get("final_value_q") is not None else {}),
-            **({"estimate": dict(block["estimate"])} if block.get("status") == "F" and block.get("estimate") else {}),
+            # A cotação é da corrida que acabou, e vai com ela: no bloco vivo ela
+            # valeria na corrida seguinte (#4582).
+            **({"estimate": dict(block["estimate"])} if block.get("estimate") else {}),
             **({"ride_orders": list(block["ride_orders"])} if block.get("ride_orders") else {}),
             **({"reopens": list(block["reopens"])} if block.get("reopens") else {}),
             **({"grouped_into": block["grouped_into"]} if block.get("grouped_into") else {}),
@@ -1516,7 +1518,8 @@ def _archive_current_ride(block: dict) -> None:
     )
     block["attempts"] = attempts
     for key in ("ride_ref", "status", "status_at", "dispatched_at", "finished_at", "driver",
-                "tracking_url", "confirmation_code", "tracking_match", "final_value_q", "progress", "sync",
+                "tracking_url", "confirmation_code", "tracking_match", "final_value_q", "estimate",
+                "progress", "sync",
                 "door_charge_note",
                 "ride_orders", "reopens", "last_provider_at", "grouped_into", "grouped_orders"):
         block.pop(key, None)
@@ -1777,6 +1780,9 @@ def restore_archived_ride(order, ride_id: str, *, source: str) -> str:
                          requested_at=str(attempt.get("requested_at") or now_iso), last_event_at=now_iso, last_source=source)
             if service_ref := delivery_services.new_ride_service_ref():
                 block["service"] = service_ref
+            if attempt.get("estimate"):
+                # A cotação era desta corrida: a retomada a traz de volta.
+                block["estimate"] = dict(attempt["estimate"])
             if attempt.get("ride_orders"):
                 block["ride_orders"] = list(attempt["ride_orders"])
             if attempt.get("reopens"):
