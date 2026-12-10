@@ -192,15 +192,15 @@ describe("proxyEventStream — BFF SSE das superfícies de operador", () => {
         options.signal.addEventListener("abort", () => reject(new Error("aborted")));
       }));
       const { event, res } = makeEvent();
-      const outcome = proxyEventStream(event, "/events/orders/").then((value) => ({ value }));
+      let settled = false;
+      const outcome = proxyEventStream(event, "/events/orders/").then((value) => {
+        settled = true;
+        return { value };
+      });
 
       await vi.advanceTimersByTimeAsync(15_000);
-      const settled = await Promise.race([
-        outcome.then(() => "settled"),
-        Promise.resolve("pending"),
-      ]);
 
-      expect(settled).toBe("settled");
+      expect(settled).toBe(true);
       expect(res.statusCode).toBe(502);
       expect(await outcome).toEqual({ value: "" });
     } finally {

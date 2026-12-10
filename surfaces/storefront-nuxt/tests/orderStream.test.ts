@@ -181,15 +181,15 @@ describe('proxyOrderStream — BFF do push do acompanhamento', () => {
         options.signal.addEventListener('abort', () => reject(new Error('aborted')))
       }))
       const { event, res } = makeEvent({ ref: 'ORD-1' })
-      const outcome = proxyOrderStream(event).then(value => ({ value }))
+      let settled = false
+      const outcome = proxyOrderStream(event).then((value) => {
+        settled = true
+        return { value }
+      })
 
       await vi.advanceTimersByTimeAsync(15_000)
-      const settled = await Promise.race([
-        outcome.then(() => 'settled'),
-        Promise.resolve('pending')
-      ])
 
-      expect(settled).toBe('settled')
+      expect(settled).toBe(true)
       expect(res.statusCode).toBe(502)
       expect(await outcome).toEqual({ value: '' })
     } finally {
