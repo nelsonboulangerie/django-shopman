@@ -353,6 +353,11 @@ def test_operator_router_lint_segue_o_padrao_das_superficies() -> None:
     if node:  # a CI do trilho rápido tem Node; sem ele, o lint de verdade fica com o revisor/fila
         sintaxe = subprocess.run([node, "--check", str(router / "eslint.config.mjs")], capture_output=True, text=True)
         assert sintaxe.returncode == 0, sintaxe.stderr
+        if (router / "node_modules").is_dir():
+            carrega = subprocess.run(
+                [node, "--input-type=module", "-e", "await import('./eslint.config.mjs')"],
+                cwd=router, capture_output=True, text=True)
+            assert carrega.returncode == 0, carrega.stderr
 
     package = json.loads((router / "package.json").read_text(encoding="utf-8"))
     assert package["scripts"]["lint"] == "eslint ."
@@ -370,4 +375,5 @@ def test_operator_router_lint_segue_o_padrao_das_superficies() -> None:
     makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     alvo = makefile.split("\nsurfaces-lint:", 1)[1].split("\n\n", 1)[0]
     laco = next((linha for linha in alvo.splitlines() if linha.lstrip().startswith("@for app in")), "")
-    assert "operator-router; do" in laco, "make surfaces-lint não enumera o lint do roteador"
+    assert "@for app in $(SURFACES) operator-kit operator-router; do" in laco, (
+        "make surfaces-lint não enumera o lint do roteador no laço")
