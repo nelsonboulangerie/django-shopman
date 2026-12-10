@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-997",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "WP-OK-O2 (#3911): o e.message cru não chega à tela; guardrail rawErrorMessage e os sítios do Gestor, PDV e agente local.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR pendente, trilho rápido DEV-2026-997 (aceite guardrails.rawErrorMessage na CI)"
+}

@@ -1,3 +1,4 @@
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import { useOperatorResourceKey } from "./useOperatorResourceKey";
 // Operator alerts read-side. SSE-first (ADR-016): o push do canal de alertas
 // (`/sse/alerts` no BFF → backstage-alerts-main no Django) só avisa "chegou
@@ -202,10 +203,9 @@ export function useAlerts() {
       const fallback = `${splitRef(ref_).code} continua novo: o Aceitar não chegou. Tente de novo.`;
       // Recusa do servidor fala pelo `detail`; a da intenção local (identificação
       // trocada, gravação anterior sem resultado) fala pela própria mensagem.
+      const own = ownErrorMessage(error);
       useSonner.error(
-        !httpError(error).status && error instanceof Error && error.message
-          ? error.message
-          : httpErrorMessage(error, fallback),
+        !httpError(error).status && own ? own : httpErrorMessage(error, fallback),
       );
       return false;
     } finally {

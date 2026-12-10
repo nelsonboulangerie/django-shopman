@@ -11,6 +11,8 @@
 import type { PosFiscalState, POSPaymentDeliveryProjection, POSProjection } from "~/types/pos";
 import { toast } from "vue-sonner";
 
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
+
 import { fiscalStateLabel } from "~/presentation/saleResult";
 
 interface RecentSale {
@@ -266,10 +268,11 @@ async function submitEmitFiscal(aprovacao: Record<string, string>) {
 
 function messageOf(error: unknown): string {
   const data = (error as { data?: { detail?: string } } | null)?.data;
-  // Último recurso de CAUSA, quando o servidor não mandou `detail` e o erro não
-  // é um `Error`: aqui realmente não se sabe o que houve, e inventar um motivo
-  // seria pior. A saída é de quem chama — as três chamadas abaixo a trazem.
-  return data?.detail || (error instanceof Error ? error.message : "Não deu para concluir a ação.");
+  // Último recurso de CAUSA, quando o servidor não mandou `detail` e o erro não é nosso:
+  // aqui realmente não se sabe o que houve, e inventar um motivo seria pior. O ruído do
+  // ofetch ("Failed to fetch") não passa por `ownErrorMessage`. A saída é de quem chama —
+  // as três chamadas abaixo a trazem.
+  return data?.detail || ownErrorMessage(error) || "Não deu para concluir a ação.";
 }
 
 // Cancelar venda DESTA lista: a correção sobrevive à saída da tela de

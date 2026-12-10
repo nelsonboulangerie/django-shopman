@@ -7,6 +7,7 @@ import { SENT_SENTENCE } from "~/presentation/customerNotice";
 import {
   httpError,
   isForbiddenError,
+  ownErrorMessage,
 } from "../../../operator-kit/app/utils/httpError";
 // Order detail read-side. Reads the expanded operator projection (items, timeline,
 // notes, fiscal links) and exposes the full action set. Writes go through the django
@@ -241,9 +242,7 @@ export function useOrderDetail(orderRef: string) {
       }
       mutationError.value = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Não foi possível confirmar o resultado da ação.",
+        ownErrorMessage(error) || "Não foi possível confirmar o resultado da ação.",
       );
       useSonner.error(mutationError.value);
       try {
