@@ -106,7 +106,7 @@ describe("isScheduled", () => {
 });
 
 const JANELAS: ScheduleWindow[] = [
-  { ref: "09:00-09:30", label: "9h às 9h30", enabled: false, reason: "Baguette de Tradition sai às 12h." },
+  { ref: "09:00-09:30", label: "9h às 9h30", enabled: false, reason: "Baguette de Tradition disponível a partir das 12h." },
   { ref: "12:00-12:30", label: "12:00 às 12:30", enabled: true, reason: "" },
 ];
 
@@ -138,7 +138,7 @@ describe("selectedWindowConflict — a escolha que virou impossível sozinha", (
     // O operador escolheu 09:00 e SÓ DEPOIS lançou a baguete. Descobrir isso na
     // tela de pagamento é tarde: o cliente já ouviu o horário.
     expect(selectedWindowConflict(JANELAS, "09:00-09:30")).toBe(
-      "Baguette de Tradition sai às 12h.",
+      "Baguette de Tradition disponível a partir das 12h.",
     );
   });
 
@@ -156,7 +156,7 @@ describe("selectedWindowConflict — a escolha que virou impossível sozinha", (
 describe("readinessNote", () => {
   it("diz o motivo uma vez, em vez de dez vezes nas janelas apagadas", () => {
     expect(readinessNote("Baguette de Tradition", "12:00")).toBe(
-      "Baguette de Tradition sai às 12h. Antes disso não dá para prometer.",
+      "Baguette de Tradition disponível a partir das 12h. Antes disso não dá para prometer.",
     );
   });
 
@@ -238,7 +238,7 @@ describe("lastBookableDate — o limite de dias da casa, lido da mesma resposta"
 
 describe("firstFittingWindow (beta test de 05/11/2026, PDV2-09)", () => {
   const grid = [
-    { ref: "09:00", label: "A partir das 09h", enabled: false, reason: "Baguete Gergelim sai às 15:00." },
+    { ref: "09:00", label: "A partir das 09h", enabled: false, reason: "Baguete Gergelim disponível a partir das 15h." },
     { ref: "12:00", label: "A partir das 12h", enabled: false },
     { ref: "15:00", label: "A partir das 15h", enabled: true },
     { ref: "18:00", label: "A partir das 18h", enabled: true },

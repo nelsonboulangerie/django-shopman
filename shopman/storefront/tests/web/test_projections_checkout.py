@@ -333,7 +333,7 @@ class TestPickupSlots:
                         "label": "A partir das 9h",
                         "starts_at": "09:00",
                         "enabled": False,
-                        "reason": "SKU sai às 11:30.",
+                        "reason": "SKU disponível a partir das 11h30.",
                         "is_earliest": False,
                     },
                     {
@@ -365,7 +365,7 @@ class TestPickupSlots:
         assert seen_channels == [STOREFRONT_CHANNEL_REF]
         assert proj.earliest_slot_ref == "slot-12"
         assert proj.pickup_slots[0].enabled is False
-        assert proj.pickup_slots[0].reason == "SKU sai às 11:30."
+        assert proj.pickup_slots[0].reason == "SKU disponível a partir das 11h30."
 
 
 # ──────────────────────────────────────────────────────────────────────

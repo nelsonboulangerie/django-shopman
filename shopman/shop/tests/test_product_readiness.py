@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
 from shopman.offerman.models import Product
 
+from shopman.shop.services import fulfillment_window, product_readiness
 from shopman.shop.services.product_readiness import (
     _round_up_minutes,
     bottleneck,
@@ -166,3 +169,52 @@ class ReadyTimesResolutionTests(TestCase):
     def test_bottleneck_of_nothing(self):
         self.assertEqual(bottleneck(["SEM-NADA"]), (None, ""))
         self.assertEqual(bottleneck([]), (None, ""))
+
+    def test_o_ultimo_lote_do_dia_e_o_mais_tarde_no_instante(self):
+        """23h e 01h do dia seguinte: o último é o das 01h, não o das 23h.
+
+        O ``target_date`` é o dia do lote; um lote que termina depois da
+        meia-noite continua sendo o último daquele dia. Comparar só o relógio
+        escolheria 23h e prometeria antes de o lote existir.
+        """
+        day = date(2026, 12, 10)
+        production = SimpleNamespace(
+            get_finished_work_orders_for_day=lambda skus, target: [
+                ("BF", datetime.combine(day, time(23), tzinfo=self.tz)),
+                ("BF", datetime.combine(day + timedelta(days=1), time(1), tzinfo=self.tz)),
+            ]
+        )
+        with (
+            patch.object(product_readiness, "declared_ready_times", return_value={"BF": time(12)}),
+            patch.object(product_readiness, "observed_ready_times", return_value={"BF": time(8)}),
+            patch("shopman.shop.adapters.get_adapter", return_value=production),
+        ):
+            result = product_readiness.ready_times_for(
+                ["BF"], day=day, history_days=30, rounding_minutes=30
+            )
+
+        self.assertEqual(result["BF"], time(1, 0))
+
+    def test_fornada_que_vira_o_dia_apaga_as_janelas_do_dia(self):
+        """O lote das 01h do dia seguinte não pode liberar as 09h do dia dele."""
+        day = date(2026, 12, 10)
+        production = SimpleNamespace(
+            get_finished_work_orders_for_day=lambda skus, target: [
+                ("BF", datetime.combine(day + timedelta(days=1), time(1), tzinfo=self.tz)),
+            ]
+        )
+        slots = [
+            {"ref": "09:00-09:30", "label": "09:00", "starts_at": "09:00"},
+            {"ref": "12:00-12:30", "label": "12:00", "starts_at": "12:00"},
+        ]
+        with (
+            patch.object(product_readiness, "declared_ready_times", return_value={"BF": time(12)}),
+            patch.object(product_readiness, "observed_ready_times", return_value={"BF": time(8)}),
+            patch("shopman.shop.adapters.get_adapter", return_value=production),
+            patch.object(product_readiness, "product_names", return_value={"BF": "Baguette"}),
+            patch.object(fulfillment_window, "_grid_for", return_value=slots),
+            patch.object(fulfillment_window, "_local_today", return_value=day),
+        ):
+            result = fulfillment_window.annotate(day, ["BF"])
+
+        self.assertTrue(all(not window["enabled"] for window in result["windows"]), result)

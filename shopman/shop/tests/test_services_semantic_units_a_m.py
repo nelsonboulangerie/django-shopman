@@ -722,7 +722,7 @@ def test_window_end_of_a_scheduled_ifood_order_is_the_end_ifood_promised():
 def test_unknown_product_readiness_does_not_invent_a_time(monkeypatch):
     from shopman.shop.services import fulfillment_window, product_readiness
 
-    monkeypatch.setattr(product_readiness, "bottleneck", lambda _skus: (None, ""))
+    monkeypatch.setattr(product_readiness, "bottleneck", lambda _skus, **_kwargs: (None, ""))
     assert fulfillment_window.readiness_for(["SKU-1"]) == (None, "", "")
 
 
