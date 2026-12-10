@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR pendente, trilho rápido DEV-2026-997 (aceite guardrails.rawErrorMessage na CI)"
+  "prova": "PR #4888, trilho rápido DEV-2026-997 (aceite guardrails.rawErrorMessage vermelho-verde na CI)"
 }
