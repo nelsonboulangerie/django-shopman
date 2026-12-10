@@ -72,7 +72,7 @@ async function confirmRate() {
       />
     </div>
 
-    <p v-if="!criteria.length" class="text-sm text-muted-foreground">Nenhum critério de nota ativo. Ative um no Admin.</p>
+    <p v-if="!criteria.length" class="text-sm text-muted-foreground">Nenhum critério de nota ativo. Peça a um responsável para ativar um.</p>
     <template v-else>
       <p class="text-sm">
         <b class="tabular-nums">{{ overallLabel(rating) }}</b>

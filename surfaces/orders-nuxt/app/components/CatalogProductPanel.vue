@@ -964,7 +964,11 @@ const sectionClass =
             v-else-if="!detail"
             icon="i-lucide-package-x"
             title="Não foi possível carregar este produto"
-          />
+          >
+            <template #actions>
+              <NuxtButton label="Fechar o painel" color="neutral" variant="outline" @click="emit('update:open', false)" />
+            </template>
+          </NuxtEmpty>
 
           <template v-else>
             <OperatorFormSection
@@ -1460,6 +1464,7 @@ const sectionClass =
                 />
                 <p v-else class="text-xs text-muted-foreground">
                   Nenhuma vocação cadastrada. O cadastro fica no Admin.
+                  <NuxtLink v-if="historyHref" :to="historyHref" target="_blank" class="underline decoration-dotted underline-offset-4">Abrir no Admin</NuxtLink>
                 </p>
                 <NuxtButton
                   v-if="draft.vocation"

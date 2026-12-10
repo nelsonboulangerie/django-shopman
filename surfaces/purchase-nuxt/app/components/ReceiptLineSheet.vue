@@ -495,7 +495,7 @@ function onCheck(checked: boolean) {
             <p v-for="divergence in preview.fiscalDivergences" :key="`${preview.line.id}-${divergence.field}`">
               {{ divergence.message }}
             </p>
-            <p class="mt-1">Nada muda no cadastro ao confirmar: fica como sugestão e aviso para conferir no Admin.</p>
+            <p class="mt-1">Nada muda no cadastro ao confirmar: fica como sugestão e aviso para o fiscal conferir.</p>
           </template>
         </NuxtAlert>
       </div>
