@@ -87,6 +87,9 @@ def test_check_alerts_parity_with_dashboard_stock_alerts(django_assert_num_queri
         triggered = check_alerts()
     rows = _stock_alerts()
 
-    available_by_sku = {alert.sku: str(available) for alert, available in triggered}
-    assert {row.sku: row.current for row in rows} == available_by_sku
+    # A paridade é numérica: check_alerts devolve o Decimal cru (5.000 no
+    # Postgres) e a projeção mostra a forma canônica (5). Comparar string aqui
+    # acoplaria o serviço à forma de exibição.
+    available_by_sku = {alert.sku: Decimal(str(available)) for alert, available in triggered}
+    assert {row.sku: Decimal(row.current) for row in rows} == available_by_sku
     assert set(available_by_sku) == {"PARITY-GLOBAL", "PARITY-POS"}

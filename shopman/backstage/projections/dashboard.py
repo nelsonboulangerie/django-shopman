@@ -104,6 +104,17 @@ def build_dashboard(user=None) -> DashboardProjection:
 # ── Row builders ───────────────────────────────────────────────────────
 
 
+def _quantity_display(value: Decimal | int | float) -> str:
+    """A quantidade na menor forma decimal, igual em SQLite e Postgres.
+
+    ``Sum`` sobre ``DecimalField(decimal_places=3)`` devolve ``5`` no SQLite e
+    ``5.000`` no Postgres. A tela é a mesma; a forma canônica não pode depender
+    do banco. ``normalize()`` tira os zeros à direita e ``format(..., "f")``
+    evita a notação científica que ele produz para potências de dez.
+    """
+    return format(Decimal(str(value)).normalize(), "f")
+
+
 def _stock_alerts() -> list[StockAlertRowProjection]:
     try:
         from shopman.stockman.models import Quant, StockAlert
@@ -139,7 +150,7 @@ def _stock_alerts() -> list[StockAlertRowProjection]:
         if total_qty < alert.min_quantity:
             rows.append(StockAlertRowProjection(
                 sku=alert.sku,
-                current=str(total_qty),
+                current=_quantity_display(total_qty),
                 minimum=str(alert.min_quantity),
                 deficit=str(alert.min_quantity - total_qty),
                 position=str(alert.position) if alert.position else "Todas",
