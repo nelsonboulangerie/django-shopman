@@ -36,7 +36,7 @@ grade de horários é ``fulfillment_window``.
 from __future__ import annotations
 
 import logging
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from statistics import median
 
 logger = logging.getLogger(__name__)
@@ -238,8 +238,10 @@ def ready_times_for(
         a mediana de 30 dias fala do passado. O lote que JÁ SAIU no dia é o
         fato de hoje: se ele terminou às 15h, a promessa não pode continuar
         dizendo 12h só porque o cadastro diz 12h. Quando há mais de um lote do
-        mesmo SKU no dia, vale o ÚLTIMO: a candidata mais tarde vence, e prometer
-        antes do último lote é o erro que o cliente paga na porta.
+        mesmo SKU no dia, vale o ÚLTIMO pelo INSTANTE, não pelo relógio: um lote
+        que termina 01h do dia seguinte é o último do dia dele. A candidata mais
+        tarde vence, e prometer antes do último lote é o erro que o cliente paga
+        na porta.
         """
         try:
             from shopman.shop.adapters import get_adapter
@@ -259,14 +261,16 @@ def ready_times_for(
             work_orders = read_day(unique, day)
         except Exception as exc:
             raise ReadinessUnavailable("não deu para ler as fornadas do dia") from exc
-        found: dict[str, time] = {}
+        latest: dict[str, datetime] = {}
         for sku, finished_at in work_orders:
             local_dt = _localize(finished_at)
-            ready = time(local_dt.hour, local_dt.minute)
-            current = found.get(str(sku))
-            if current is None or ready > current:
-                found[str(sku)] = ready
-        return found
+            current = latest.get(str(sku))
+            if current is None or local_dt > current:
+                latest[str(sku)] = local_dt
+        return {
+            sku: time(dt.hour, dt.minute)
+            for sku, dt in latest.items()
+        }
 
     declared = declared_ready_times(unique)
     observed = observed_ready_times(
