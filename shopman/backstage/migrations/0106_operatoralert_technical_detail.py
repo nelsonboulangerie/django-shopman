@@ -45,7 +45,7 @@ def restore_legacy_message(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('backstage', '0104_alter_bialertrule_cooldown_minutes_and_more'),
+        ('backstage', '0105_k4_historia_regras'),
     ]
 
     operations = [

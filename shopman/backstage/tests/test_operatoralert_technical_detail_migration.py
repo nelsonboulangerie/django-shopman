@@ -6,8 +6,8 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-ANTES = [("backstage", "0104_alter_bialertrule_cooldown_minutes_and_more")]
-DEPOIS = [("backstage", "0105_operatoralert_technical_detail")]
+ANTES = [("backstage", "0105_k4_historia_regras")]
+DEPOIS = [("backstage", "0106_operatoralert_technical_detail")]
 RASTRO = "ValueError: rastro que nao pode sumir"
 
 
