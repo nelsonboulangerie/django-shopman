@@ -67,6 +67,20 @@ def test_scheduled_campaign_is_agendada_and_says_when_it_goes_out(client, gestor
     assert f"{at:%d/%m}" in label
 
 
+def test_inactive_campaign_does_not_promise_a_next_run(client, gestor, template):
+    at = timezone.localtime(timezone.now() + timedelta(days=1)).replace(microsecond=0)
+    campaign = _scheduled_campaign(template, at=at)
+    campaign.is_active = False
+    campaign.save(update_fields=["is_active"])
+    client.force_login(gestor)
+
+    response = client.get(RULES_URL)
+
+    assert response.status_code == 200
+    body = next(item for item in response.json()["rules"] if item["pk"] == campaign.pk)
+    assert body.get("next_run_label", "") == ""
+
+
 def test_campaign_list_shows_the_next_run_instead_of_pending():
     source = (
         ROOT / "surfaces/marketing-nuxt/app/pages/settings/campaigns.vue"

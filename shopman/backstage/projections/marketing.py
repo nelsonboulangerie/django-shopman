@@ -793,7 +793,7 @@ def build_rule(
         schedule=dict(rule.schedule or {}),
         **(performance if performance is not None else _performance_by_rule([rule.pk])[rule.pk]),
         schedule_label=sched.describe_occurrence(rule.schedule) if fires else sched.describe(rule.schedule),
-        next_run_label=sched.describe_next_occurrence(rule.schedule) if fires else "",
+        next_run_label=sched.describe_next_occurrence(rule.schedule) if fires and rule.is_active else "",
         fires_on_its_own=fires,
         exhausted=fires and sched.next_occurrence(rule.schedule) is None,
         requires_approval=rule.requires_approval,
