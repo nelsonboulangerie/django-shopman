@@ -528,7 +528,7 @@ jobs:
       - name: Install declared PWA browser
         if: matrix.pwa_browser
         working-directory: surfaces/${{ matrix.dir }}
-        run: npx playwright install --with-deps chromium
+        run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
 
       - name: Production build
         working-directory: surfaces/${{ matrix.dir }}
@@ -544,7 +544,7 @@ jobs:
         if: matrix.ssr
         working-directory: surfaces/${{ matrix.dir }}
         run: |
-          npx playwright install --with-deps chromium
+          node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
           node ../../scripts/surface_contract.mjs run "${{ matrix.id }}" ssr
 
       - name: Storefront PWA browser smoke

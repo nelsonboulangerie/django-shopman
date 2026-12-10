@@ -131,8 +131,8 @@ def test_a_segunda_via_sai_MARCADA(movimento):
     original = _texto(cash_movement_receipt(movimento, verify_code="X", verify_url="u"))
     segunda = _texto(cash_movement_receipt(movimento, verify_code="X", verify_url="u", reprint=True))
 
-    assert "2a VIA" not in original
-    assert "2a VIA" in segunda
+    assert "REIMPRESSÃO" not in original
+    assert "REIMPRESSÃO" in segunda
 
 
 def _com_motivo(movimento, reason: str):

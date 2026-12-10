@@ -1,3 +1,4 @@
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import { useOrderIntention } from "./useOrderIntention";
 import type {
   ChannelSwitchOutcome,
@@ -60,9 +61,7 @@ export function useChannelSwitch(
       const code = httpErrorCode(error);
       const message = httpErrorMessage(
         error,
-        error instanceof Error
-          ? error.message
-          : "Não foi possível mudar o canal.",
+        ownErrorMessage(error) || "Não foi possível mudar o canal.",
       );
       if (!MANAGER_CODES.has(code)) useSonner.error(message);
       if (httpError(error).status === 409) {

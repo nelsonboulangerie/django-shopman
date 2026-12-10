@@ -135,7 +135,7 @@ def stage_outbox_directive(*, payload: dict, topic: str) -> StagingReport:
     if not isinstance(payload, dict):
         raise MarketingContractError(
             code="delivery_directive_payload_invalid",
-            detail="A directive de entrega não contém um payload estruturado.",
+            detail="A ordem de entrega não tem um conteúdo válido.",
         )
     outbox_ref = str(payload.get("outbox_ref") or "")
     try:
@@ -145,12 +145,12 @@ def stage_outbox_directive(*, payload: dict, topic: str) -> StagingReport:
     except (ValueError, MarketingOutbox.DoesNotExist) as exc:
         raise MarketingContractError(
             code="delivery_outbox_missing",
-            detail="A directive não corresponde a uma intent durável existente.",
+            detail="A ordem de entrega não corresponde a um pedido de envio registrado.",
         ) from exc
     if not directive_payload_matches(outbox, payload=payload, topic=topic):
         raise MarketingContractError(
             code="delivery_directive_graph_mismatch",
-            detail="A identidade da directive diverge do grafo aprovado.",
+            detail="A ordem de entrega não corresponde ao anúncio aprovado.",
         )
 
     before = outbox.delivery_targets.count()

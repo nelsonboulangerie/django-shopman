@@ -108,6 +108,18 @@ function preferFallbackMirror() {
   sh(`{ echo '${FALLBACK_MIRROR}'; grep -v '^${FALLBACK_MIRROR}' ${APT_MIRRORS}; } | sudo tee ${APT_MIRRORS}.new >/dev/null && sudo mv ${APT_MIRRORS}.new ${APT_MIRRORS}`);
 }
 
+// 10/12/2026 (#4883): em runners da imagem ubuntu-26.04 20261207 o
+// `apt-get update` embutido do `playwright install --with-deps` buscou só o
+// repositório da Microsoft (401 kB, nenhum índice do Ubuntu) e o install-deps
+// caiu com `E: Unable to locate package fonts-unifont` (apt exit 100); outros
+// runners da mesma matriz, na imagem 20261129, baixaram 5,7 MB do espelho e
+// passaram. Índice vazio não é falha do apt, então o `update` é passo próprio,
+// dentro da tentativa, e da segunda em diante parte de um índice limpo.
+async function refreshAptIndex(attempt) {
+  if (attempt > 1) sh("sudo rm -rf /var/lib/apt/lists/*");
+  return runWithTimeout("sudo", ["apt-get", "update"], DEPS_TIMEOUT_MS);
+}
+
 function cleanUpInterruptedApt() {
   // A tentativa morta pode ter deixado o apt-get vivo (sudo) ou o dpkg no meio.
   sh("sudo pkill -x apt-get || true; sleep 2; sudo dpkg --configure -a || true");
@@ -127,7 +139,10 @@ async function installSystemDeps() {
       cleanUpInterruptedApt();
       preferFallbackMirror();
     }
-    if (await runWithTimeout("npx", ["playwright", "install-deps", ...engines], DEPS_TIMEOUT_MS)) {
+    if (
+      (await refreshAptIndex(attempt)) &&
+      (await runWithTimeout("npx", ["playwright", "install-deps", ...engines], DEPS_TIMEOUT_MS))
+    ) {
       sh(`cp ${APT_ARCHIVES}/*.deb ${JSON.stringify(DEB_CACHE)}/ 2>/dev/null || true`);
       log(`${readdirSync(DEB_CACHE).filter((name) => name.endsWith(".deb")).length} pacotes .deb guardados para o próximo run`);
       return true;

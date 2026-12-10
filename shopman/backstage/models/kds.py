@@ -145,7 +145,7 @@ class KDSTicket(models.Model):
     cancelled_at = models.DateTimeField("cancelado em", null=True, blank=True)
     acknowledged_at = models.DateTimeField(
         "ciente em", null=True, blank=True,
-        help_text="Operador deu baixa no card cancelado — sai do board.",
+        help_text="Operador deu baixa no card cancelado. Sai da tela.",
     )
     # QUEM deu "Recebi o cancelamento" (o login do operador). O Histórico de hoje
     # da estação diz "ciente 21:47 Ana"; antes só a hora ficava gravada.

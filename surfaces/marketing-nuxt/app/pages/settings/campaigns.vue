@@ -697,6 +697,7 @@ useHead({ title: "Campanhas" });
         view-key="marketing-campaigns"
         caption="Campanhas"
         data-campaigns-table
+        retryable
         @retry="refresh()"
       >
         <template #campaign-cell="{ row }">

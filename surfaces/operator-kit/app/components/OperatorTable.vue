@@ -16,7 +16,7 @@
 //
 // Toda célula quebra (`whitespace-normal`): texto da casa nunca é cortado.
 import type { TableColumn, TableRow } from "@nuxt/ui";
-import { computed, useSlots, watchEffect } from "vue";
+import { computed, getCurrentInstance, onUpdated, ref, useSlots, watchEffect } from "vue";
 
 import { useOperatorTableView } from "../composables/useOperatorTableView";
 import {
@@ -76,6 +76,8 @@ const props = withDefaults(
     emptyIcon?: string;
     /** A tabela mora dentro de outro cartão (o `OperatorReadingCard`): cartão `soft`, vazio sem moldura. */
     inCard?: boolean;
+    /** O pai tem o listener de `retry` e quer o "Tentar de novo" no erro. */
+    retryable?: boolean;
   }>(),
   {
     viewKey: "",
@@ -96,10 +98,23 @@ const props = withDefaults(
     emptyDescription: "",
     emptyIcon: "i-lucide-inbox",
     inCard: false,
+    retryable: false,
   },
 );
 
 const emit = defineEmits<{ retry: [] }>();
+// O erro só desenha "Tentar de novo" quando o pai DECLARA `retryable` E mantém o listener.
+// Repassar sempre um handler criava o botão inerte dentro da tabela (O3): o operador tocava
+// e nada acontecia. O `onUpdated` relê o vnode: retirar só o listener também tira o botão.
+const instance = getCurrentInstance();
+function retryAvailableNow(): boolean {
+  return props.retryable && typeof instance?.vnode.props?.onRetry === "function";
+}
+const retryAvailable = ref(retryAvailableNow());
+onUpdated(() => {
+  const next = retryAvailableNow();
+  if (retryAvailable.value !== next) retryAvailable.value = next;
+});
 // Atributos (`data-*`, `sticky`, `class`) vão para a tabela, não para o invólucro.
 defineOptions({ inheritAttrs: false });
 
@@ -222,7 +237,7 @@ const select = computed(() =>
       state="error"
       :what="what"
       :description="errorDescription"
-      @retry="emit('retry')"
+      v-bind="retryAvailable ? { onRetry: () => emit('retry') } : {}"
     />
     <OperatorScreenState v-if="loading && !hasRows" state="loading" :what="what" :in-card="inCard" />
     <!-- Com `fill`, o cartão é uma grade de uma linha para a tabela rolar por dentro. -->

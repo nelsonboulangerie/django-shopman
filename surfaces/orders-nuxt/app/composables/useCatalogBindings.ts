@@ -1,3 +1,4 @@
+import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import { useBackstageEvents } from "./useBackstageEvents";
 import { useOrderIntention } from "./useOrderIntention";
 import { useOperatorResourceKey } from "./useOperatorResourceKey";
@@ -95,9 +96,7 @@ export function useCatalogBindings(channel: string) {
       messageFailed.value = true;
       message.value = httpErrorMessage(
         failure,
-        failure instanceof Error
-          ? failure.message
-          : "Não foi possível confirmar a gravação local.",
+        ownErrorMessage(failure) || "Não foi possível confirmar a gravação local.",
       );
       if (httpError(failure).status === 409) {
         try {

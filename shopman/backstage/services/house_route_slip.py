@@ -74,7 +74,7 @@ def slip_bytes(link: CourierLink, *, link_url: str, reprint: bool = False, shop_
     out += escpos._store_heading(shop_name)
     out += escpos._centered("Via do entregador da casa")
     if reprint:
-        out += escpos._centered("*** 2a VIA ***")
+        out += escpos._centered("*** REIMPRESSÃO ***")
     out += escpos._rule()
     out += escpos._double(title)
     leva = f"{link.courier.name} leva"

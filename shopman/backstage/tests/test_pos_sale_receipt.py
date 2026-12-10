@@ -99,13 +99,13 @@ class POSSaleReceiptTests(TestCase):
 
         first_text, first = self._receipt_text("PDV-RC-2")
         self.assertFalse(first["reprint"])
-        self.assertNotIn("2a VIA", first_text)
+        self.assertNotIn("REIMPRESSÃO", first_text)
         order.refresh_from_db()
         self.assertTrue(order.data.get("receipt_printed_at"))
 
         second_text, second = self._receipt_text("PDV-RC-2")
         self.assertTrue(second["reprint"])
-        self.assertIn("2a VIA", second_text)
+        self.assertIn("REIMPRESSÃO", second_text)
 
     def test_danfe_reprint_is_also_server_decided(self) -> None:
         # A mesma regra vale para a DANFE em bobina: a heurística de tela

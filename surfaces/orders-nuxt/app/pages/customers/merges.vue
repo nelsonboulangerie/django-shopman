@@ -103,6 +103,7 @@ const phoneHeaderActions = computed(() => [
         empty-title="Nenhuma unificação até agora."
         caption="Histórico de unificações de clientes"
         data-merge-list
+        retryable
         @retry="refresh()"
       >
         <template #merge-cell="{ row }">

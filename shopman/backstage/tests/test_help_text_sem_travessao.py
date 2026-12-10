@@ -1,0 +1,59 @@
+"""O `help_text` e o `verbose_name` dos models falam sem travessão.
+
+O Admin/Unfold mostra esse texto ao operador. O travessão é do texto de
+programador; a tela usa ponto, vírgula, dois-pontos ou parênteses. Os campos
+que moram em `packages/` (Core) ficam para a issue própria, porque trocar o
+texto deles exige migração no Core.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+MODELOS = (
+    REPO / "shopman" / "shop" / "models",
+    REPO / "shopman" / "backstage" / "models",
+)
+CAMPOS = {"help_text", "verbose_name", "verbose_name_plural"}
+
+
+def _e_campo(node: ast.Call) -> bool:
+    func = node.func
+    nome = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+    return nome.endswith("Field") or nome == "ForeignKey"
+
+
+def travessoes_em_modelo(path: Path) -> list[tuple[int, str, str]]:
+    """(linha, campo, texto) de todo help_text/verbose_name com travessão."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    achados: list[tuple[int, str, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not _e_campo(node):
+            continue
+        valores: list[tuple[str, ast.AST]] = [
+            (keyword.arg, keyword.value)
+            for keyword in node.keywords
+            if keyword.arg in CAMPOS
+        ]
+        if node.args:
+            valores.append(("verbose_name", node.args[0]))
+        for campo, valor in valores:
+            for filho in ast.walk(valor):
+                if (
+                    isinstance(filho, ast.Constant)
+                    and isinstance(filho.value, str)
+                    and "—" in filho.value
+                ):
+                    achados.append((filho.lineno, campo, filho.value))
+    return achados
+
+
+def test_help_text_e_verbose_name_sem_travessao() -> None:
+    achados: list[tuple[str, int, str, str]] = []
+    for pasta in MODELOS:
+        for path in sorted(pasta.rglob("*.py")):
+            for linha, campo, texto in travessoes_em_modelo(path):
+                achados.append((path.relative_to(REPO).as_posix(), linha, campo, texto))
+    assert achados == []

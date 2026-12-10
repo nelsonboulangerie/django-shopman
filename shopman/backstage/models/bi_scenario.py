@@ -50,7 +50,7 @@ class BIScenarioReport(models.Model):
     )
     inputs = models.JSONField(
         "entradas", default=dict, blank=True,
-        help_text="Os agregados que a IA viu — só camada de leitura, com unidade. Nunca dado pessoal.",
+        help_text="Os agregados que a IA viu: só camada de leitura, com unidade. Nunca dado pessoal.",
     )
     scenarios = models.JSONField(
         "cenários", default=list, blank=True,

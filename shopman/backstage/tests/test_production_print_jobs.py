@@ -550,7 +550,7 @@ def test_reprint_uses_frozen_document_and_marks_the_copy(weighing, actor):
     assert reprint.document == original.document
     assert reprint.document_sha256 == original.document_sha256
     assert reprint.payload_sha256 != original.payload_sha256
-    assert "2ª VIA" in bytes(reprint.payload).decode("cp860", "replace")
+    assert "REIMPRESSÃO" in bytes(reprint.payload).decode("cp860", "replace")
     projected = print_jobs.job_data(reprint, include_document=True)
     assert projected["print_document"] == original.document
     assert projected["document_sha256"] == original.document_sha256
