@@ -2,7 +2,7 @@
 
 A regra da loja é "Disponível a partir das ..." para o produto, e o anúncio que a
 casa escreve PARA o cliente não diz "saiu do forno" nem "pronto". O aceite falha
-no main de antes porque o modelo do seed ainda tem o nome e o corpo antigos.
+no main de antes porque o modelo do seed e a conferência da IA ainda são os velhos.
 """
 
 from __future__ import annotations
@@ -22,6 +22,17 @@ OLD_BODY = '"body": "{{product_name}} acabou de sair do forno! {{price}} 🥖\\n
 NEW_BODY = '"body": "{{product_name}} disponível a partir das {{time}}! {{price}} 🥖\\n{{link}}",'
 BODY = "{{product_name}} disponível a partir das {{time}}! {{price}} 🥖\n{{link}}"
 
+#: Todo teste começa por aqui: no main a frase nova não está na conferência da IA.
+NEW_PHRASE = "disponível a partir das"
+
+
+def _facts():
+    return (
+        marketing_ai.Fact("product_name", "Produto", "Croissant"),
+        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
+        marketing_ai.Fact("time", "Horário", "10h"),
+    )
+
 
 def test_seed_template_says_disponivel_and_not_sair_do_forno():
     text = SEED.read_text(encoding="utf-8")
@@ -30,8 +41,6 @@ def test_seed_template_says_disponivel_and_not_sair_do_forno():
     assert NEW_BODY in text
     assert 'name="Lote disponível"' in text
 
-
-def test_rendered_seed_body_has_no_readiness_or_oven_claim():
     rendered = campaign.render(
         BODY,
         {
@@ -41,48 +50,39 @@ def test_rendered_seed_body_has_no_readiness_or_oven_claim():
             "link": "https://loja/p/baguete",
         },
     )
-
     assert rendered == "Baguete disponível a partir das 10h! R$ 12,00 🥖\nhttps://loja/p/baguete"
     assert "saiu do forno" not in rendered.lower()
     assert "pronto" not in rendered.lower()
 
 
 def test_the_new_phrase_is_recognized_as_producao_concluida():
-    assert "disponível a partir das" in marketing_ai._EVENT_PHRASES["Produção concluída"]
+    assert NEW_PHRASE in marketing_ai._EVENT_PHRASES["Produção concluída"]
 
 
 def test_new_phrase_is_accepted_with_event_and_time_facts():
+    assert NEW_PHRASE in marketing_ai._EVENT_PHRASES["Produção concluída"]
     raw = json.dumps({
         "body": "Croissant disponível a partir das 10h!",
         "hashtags": [],
         "used_fact_ids": ["product_name", "event_type", "time"],
         "warnings": [],
     })
-    facts = (
-        marketing_ai.Fact("product_name", "Produto", "Croissant"),
-        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
-        marketing_ai.Fact("time", "Horário", "10h"),
-    )
 
-    body, *_ = marketing_ai.validate_output(raw, facts=facts)
+    body, *_ = marketing_ai.validate_output(raw, facts=_facts())
 
     assert body == "Croissant disponível a partir das 10h!"
 
 
 def test_canonical_phrase_accepts_a_call_to_action():
+    assert NEW_PHRASE in marketing_ai._EVENT_PHRASES["Produção concluída"]
     raw = json.dumps({
         "body": "Croissant disponível a partir das 10h! Peça o seu.",
         "hashtags": [],
         "used_fact_ids": ["product_name", "event_type", "time"],
         "warnings": [],
     })
-    facts = (
-        marketing_ai.Fact("product_name", "Produto", "Croissant"),
-        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
-        marketing_ai.Fact("time", "Horário", "10h"),
-    )
 
-    body, *_ = marketing_ai.validate_output(raw, facts=facts)
+    body, *_ = marketing_ai.validate_output(raw, facts=_facts())
 
     assert body == "Croissant disponível a partir das 10h! Peça o seu."
 
@@ -102,20 +102,16 @@ def test_canonical_phrase_accepts_a_call_to_action():
     ],
 )
 def test_invented_date_is_not_authorized_by_event_and_time(body):
+    assert NEW_PHRASE in marketing_ai._EVENT_PHRASES["Produção concluída"]
     raw = json.dumps({
         "body": body,
         "hashtags": [],
         "used_fact_ids": ["product_name", "event_type", "time"],
         "warnings": [],
     })
-    facts = (
-        marketing_ai.Fact("product_name", "Produto", "Croissant"),
-        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
-        marketing_ai.Fact("time", "Horário", "10h"),
-    )
 
     with pytest.raises(marketing_ai.MarketingAIError) as raised:
-        marketing_ai.validate_output(raw, facts=facts)
+        marketing_ai.validate_output(raw, facts=_facts())
 
     assert raised.value.code == "ai_unverified_availability"
 
