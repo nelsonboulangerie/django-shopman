@@ -122,7 +122,7 @@ def test_cada_lote_mostra_a_perda_total_e_as_partes_com_causa_quem_e_hora(recipe
     [part] = declared.loss_parts
     assert (part.kind_label, part.quantity_display, part.cause, part.who) == (
         "Perda declarada",
-        "2 un.",
+        "2\u00a0un.",
         "Assou demais",
         "Ana",
     )
@@ -133,7 +133,7 @@ def test_cada_lote_mostra_a_perda_total_e_as_partes_com_causa_quem_e_hora(recipe
     [part] = short.loss_parts
     assert (part.kind_label, part.quantity_display, part.cause, part.who) == (
         "Rendeu menos",
-        "3 un.",
+        "3\u00a0un.",
         "A massa rendeu menos peças",
         "Ana",
     )
@@ -147,7 +147,7 @@ def test_a_linha_fala_a_lingua_da_casa(recipe):
     assert row.date_display == timezone.localdate().strftime("%d/%m")
     assert row.operator_name == "Ana"
     assert row.position_name == "Forno da frente"
-    assert (row.unit_label, row.qty_finished_display, row.qty_loss_display) == ("un.", "8 un.", "2 un.")
+    assert (row.unit_label, row.qty_finished_display, row.qty_loss_display) == ("un.", "8\u00a0un.", "2\u00a0un.")
 
 
 def test_a_perda_do_dia_soma_as_duas_partes_e_bate_com_o_ledger(recipe):
@@ -160,17 +160,17 @@ def test_a_perda_do_dia_soma_as_duas_partes_e_bate_com_o_ledger(recipe):
     assert by_unit.heading == "Peças"
     assert (by_unit.unit_label, by_unit.total_display, by_unit.declared_display, by_unit.shortfall_display) == (
         "un.",
-        "5 un.",
-        "2 un.",
-        "3 un.",
+        "5\u00a0un.",
+        "2\u00a0un.",
+        "3\u00a0un.",
     )
-    assert dashboard.loss_display == "5 un."
+    assert dashboard.loss_display == "5\u00a0un."
     assert dashboard.loss_hint == "2 dos 2 lotes finalizados tiveram perda"
     assert dashboard.planned_hint == "2 lotes no plano do dia"
     # A gestão do dia usa a MESMA conta dos Relatórios (P2-16).
     assert sum(Decimal(row.qty_loss) for row in reports.history_rows) == Decimal("5")
     [waste] = reports.waste_rows
-    assert (waste.loss_total, waste.loss_declared_display, waste.loss_shortfall_display) == ("5", "2 un.", "3 un.")
+    assert (waste.loss_total, waste.loss_declared_display, waste.loss_shortfall_display) == ("5", "2\u00a0un.", "3\u00a0un.")
     assert {row.ref for row in dashboard.loss_lots} == {row.ref for row in reports.history_rows}
     # E bate com as baixas de perda do ledger de estoque do dia.
     written_off = sum(
@@ -221,7 +221,7 @@ def test_rendeu_mais_aparece_com_a_causa_e_nao_abate_a_perda_declarada(recipe):
     assert kinds["declared"].counts_as_loss is True
     assert kinds["yield_overshoot"].counts_as_loss is False
     assert kinds["yield_overshoot"].cause == "Peças menores que o padrão"
-    assert build_production_dashboard().loss_display == "2 un."
+    assert build_production_dashboard().loss_display == "2\u00a0un."
 
 
 def test_produtividade_e_de_quem_fechou_pelo_nome(recipe):
@@ -231,5 +231,5 @@ def test_produtividade_e_de_quem_fechou_pelo_nome(recipe):
 
     assert row.operator_name == "Ana"
     assert row.wo_count == 2
-    assert row.qty_total_display == "15 un."
-    assert (row.qty_count_display, row.qty_mass_display, row.qty_volume_display) == ("15 un.", "0 g", "")
+    assert row.qty_total_display == "15\u00a0un."
+    assert (row.qty_count_display, row.qty_mass_display, row.qty_volume_display) == ("15\u00a0un.", "0\u00a0g", "")

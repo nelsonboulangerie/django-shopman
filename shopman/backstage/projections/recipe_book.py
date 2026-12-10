@@ -45,6 +45,7 @@ from shopman.craftsman.services.recipe_book import (
 )
 from shopman.utils.formatting import format_local
 
+from shopman.backstage.presentation.quantity import join_qty
 from shopman.backstage.services import recipe_book as recipe_book_service
 from shopman.backstage.services import (
     recipe_external_references,
@@ -746,15 +747,15 @@ def _grams_display(grams: Decimal | None) -> str:
     if grams is None:
         return ""
     if abs(grams) >= _THOUSAND:
-        return f"{_number(grams / _THOUSAND)} kg"
-    return f"{_number(grams)} g"
+        return join_qty(_number(grams / _THOUSAND), "kg")
+    return join_qty(_number(grams), "g")
 
 
 def _quantity_display(quantity: Decimal | None, unit: str) -> str:
     """A quantidade na unidade em que o padeiro a escreveu ("3 un", "700 ml")."""
     if quantity is None:
         return ""
-    return f"{_number(quantity)} {unit}".strip()
+    return join_qty(_number(quantity), unit)
 
 
 def _pct_display(value: Decimal | None) -> str:
@@ -897,7 +898,7 @@ def build_formula_lens(formula: dict, kind: str = "") -> FormulaLensProjection:
         is_bakery=anchor_kind == "flour" and kind in BAKERY_KINDS,
         anchor_kind=anchor_kind,
         anchor_label=_anchor_label(anchor_kind, anchor_sku, analysis),
-        basis_display=f"{_number(basis)} g" if basis else "",
+        basis_display=join_qty(_number(basis), "g") if basis else "",
         standardized=formula.get("standardized") is True,
         anchor_total_display=_grams_display(analysis.anchor_total_g),
         total_mass_display=_grams_display(analysis.total_mass_g),

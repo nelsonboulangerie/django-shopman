@@ -146,7 +146,7 @@ class TestSuggestionMaterialCheck:
         assert len(shortages) == 1
         assert shortages[0].sku == "MANTEIGA"
         assert shortages[0].fits_quantity == "40"
-        assert shortages[0].missing_display == "1200 g"
+        assert shortages[0].missing_display == "1200\u00a0g"
 
     def test_estoque_que_cobre_nao_avisa(self, croissant, deposito):
         stock.receive(Decimal("10"), "MANTEIGA", position=deposito, reason="seed", kind=Move.Kind.BUY)
