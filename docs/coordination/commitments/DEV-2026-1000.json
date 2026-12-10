@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR deste trilho rápido DEV-2026-1000: os rótulos acessíveis do Marketing passam a ter fonte única e o aceite accessibleFormLabels.test.ts prova vermelho-verde na CI"
+  "prova": "PR #4896, trilho rápido DEV-2026-1000: os rótulos acessíveis do Marketing passam a ter fonte única e o aceite accessibleFormLabels.test.ts prova vermelho-verde na CI"
 }
