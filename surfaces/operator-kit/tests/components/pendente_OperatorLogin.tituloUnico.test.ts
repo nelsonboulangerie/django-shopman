@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import OperatorLogin from "../../app/components/OperatorLogin.vue";
 
@@ -22,19 +22,6 @@ import OperatorLogin from "../../app/components/OperatorLogin.vue";
 const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const surfacesDir = resolve(kitDir, "..");
 const root = resolve(surfacesDir, "..");
-
-function versionOf(spec: string): [number, number, number] {
-  const match = spec.match(/(\d+)\.(\d+)\.(\d+)/);
-  if (!match) throw new Error(`versão ilegível: ${spec}`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
-function atLeast(actual: [number, number, number], floor: [number, number, number]): boolean {
-  for (let i = 0; i < 3; i++) {
-    if (actual[i]! !== floor[i]!) return actual[i]! > floor[i]!;
-  }
-  return true;
-}
 
 const mounted: { unmount: () => void }[] = [];
 
