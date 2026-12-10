@@ -132,6 +132,8 @@ export interface Campaign {
   schedule: CampaignSchedule;
   /** Frase pronta do agendamento — decidida no servidor, nunca reinterpretada aqui. */
   schedule_label: string;
+  /** A próxima ocasião que ainda vai sair ("Sai em 12/12 às 17h30"); vazio quando não há. */
+  next_run_label: string;
   /** Cria a ocasião sozinho (`once`/`recurring`), em vez de só adiar um evento. */
   fires_on_its_own: boolean;
   /** Desempenho: as três perguntas que dizem se a campanha funciona. */

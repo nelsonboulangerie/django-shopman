@@ -16,7 +16,7 @@ beforeEach(() => window.localStorage.clear());
 
 const TRIGGERS = [
   { value: "production_finished", label: "lote pronto" },
-  { value: "schedule", label: "Agendado" },
+  { value: "schedule", label: "Agendada" },
 ];
 const PLATFORMS = [
   { value: "whatsapp", label: "WhatsApp" },
@@ -120,7 +120,7 @@ function makeRule(over: Partial<Campaign> = {}): Campaign {
     pk: 5,
     name: "Relâmpago das 17h30",
     trigger: "schedule",
-    trigger_label: "Agendado",
+    trigger_label: "Agendada",
     platforms: ["whatsapp"],
     template_id: 1,
     audience_rules: {},
