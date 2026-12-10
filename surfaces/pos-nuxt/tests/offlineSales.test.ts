@@ -5,6 +5,7 @@ import {
   classifyOfflineSend,
   OFFLINE_SALE_OFF_REASON,
   offlineQueueAlert,
+  offlineQueueReport,
   offlineSaleBlockers,
   offlineSaleOffReason,
   offlineSaleLabel,
@@ -290,5 +291,14 @@ describe("createOfflineSaleQueue", () => {
     expect((await queue.flush()).stopped).toBe("busy");
     release();
     expect((await running).sent).toHaveLength(1);
+  });
+});
+
+describe("offlineQueueReport: a fila declarada ao servidor (DEV-2026-298)", () => {
+  it("leva as 100 primeiras de uma fila de 101, na ordem dela, só com o que o servidor guarda", () => {
+    const rows = Array.from({ length: 101 }, (_, n) => ({ ...sale(`v${n}`, "2026-10-10T17:01:00Z"), totalQ: n }));
+    const report = offlineQueueReport(rows);
+    expect(report.map((row) => row.id)).toEqual(rows.slice(0, 100).map((row) => row.id));
+    expect(report[1]).toEqual({ id: "v1", total_q: 1, captured_at: "2026-10-10T17:01:00Z", status: "pending" });
   });
 });

@@ -106,4 +106,6 @@ def test_leitura_do_terminal_nao_cresce_com_catalogo_comandas_e_estacoes(balcao)
 #: +1 em 30/11/2026: o pendurado do fechamento do caixa (WP-E11, ``close_pendencies``),
 #: uma consulta só para as comandas que foram à cozinha; troco e devolução reaproveitam
 #: o que a projeção já leu.
-TETO_LEITURA_DO_TERMINAL = 49
+#: +1 em 09/12/2026: a venda guardada em outro dispositivo do caixa (DEV-2026-298,
+#: ``pos_offline_queue.unsent_sales``), uma consulta só, a do ``metadata`` do posto.
+TETO_LEITURA_DO_TERMINAL = 50

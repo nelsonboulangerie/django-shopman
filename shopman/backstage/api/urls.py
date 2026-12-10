@@ -348,6 +348,7 @@ from .operations import (
 )
 from .operator_capacity import OperatorCapacityView
 from .order_history import OrderHistoryView
+from .pos_offline_queue import POSOfflineQueueView
 from .pos_settings import POSSettingsView
 from .print_jobs import (
     PrintAgentAckView,
@@ -524,6 +525,8 @@ urlpatterns = [
     # PDV › Ajustes › Salão: a planta das mesas, com o registro de cada mudança.
     path("pos/seating/", POSSeatingView.as_view(), name="api-backstage-pos-seating"),
     path("pos/settings/", POSSettingsView.as_view(), name="api-backstage-pos-settings"),
+    # A fila de vendas guardadas deste dispositivo, para o fechamento do caixa (DEV-2026-298).
+    path("pos/offline-queue/", POSOfflineQueueView.as_view(), name="api-backstage-pos-offline-queue"),
     # Operador (PIN/crachá) — genérico, compartilhado por todas as surfaces (inclui POS)
     path("operator/login/", OperatorLoginView.as_view(), name="api-backstage-operator-login"),
     path("operator/session/", OperatorSessionView.as_view(), name="api-backstage-operator-session"),
