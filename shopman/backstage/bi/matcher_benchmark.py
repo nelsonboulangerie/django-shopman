@@ -388,7 +388,7 @@ class EmbeddingMatcher:
 @dataclass
 class Scoreboard:
     matcher: str
-    price: Price
+    price: Price | None  # ``None``: modelo sem preço cadastrado, custo desconhecido (N21)
     accept_at: float
     total: int = 0
     correct: int = 0
@@ -418,7 +418,10 @@ class Scoreboard:
         self.rows.append((case.external_name, case.expected_pk, verdict.product_pk, verdict.confidence, right, ""))
 
     @property
-    def cost_usd(self) -> float:
+    def cost_usd(self) -> float | None:
+        """US$ gastos na medição, ou ``None``: custo desconhecido não é custo zero."""
+        if self.price is None:
+            return None
         return self.price.cost(self.input_tokens, self.output_tokens)
 
     def latency(self, quantile: float) -> float | None:
@@ -440,8 +443,12 @@ class BenchmarkResult:
     stopped: str = ""
 
     @property
-    def cost_usd(self) -> float:
-        return sum(board.cost_usd for board in self.boards)
+    def cost_usd(self) -> float | None:
+        """US$ da medição inteira, ou ``None`` quando algum concorrente não tem preço."""
+        costs = [board.cost_usd for board in self.boards]
+        if any(cost is None for cost in costs):
+            return None
+        return sum(costs)
 
 
 def run(
@@ -467,7 +474,8 @@ def run(
     shortlist_hits = cases_with_product = measured = 0
     stopped = ""
     for case in cases:
-        spent = sum(board.cost_usd for board in boards)
+        # O teto só contabiliza o que tem preço; o relatório diz quando há custo desconhecido.
+        spent = sum(board.cost_usd or 0.0 for board in boards)
         if budget_usd is not None and spent >= budget_usd:
             stopped = (
                 f"parou no teto de gasto: US$ {spent:.2f} de US$ {budget_usd:.2f} "
@@ -506,8 +514,18 @@ def _pct(value) -> str:
     return "—" if value is None else f"{value:.0%}"
 
 
+def unknown_cost(boards: list[Scoreboard]) -> list[str]:
+    """Os concorrentes de custo desconhecido: preço ``None``, nunca zero (N21)."""
+    return sorted({board.matcher for board in boards if board.price is None})
+
+
 def render_report(result: BenchmarkResult, *, source: str, accept_at: float) -> str:
-    """O placar em texto corrido, um bloco por concorrente — o mesmo no console e no Admin."""
+    """O placar em texto corrido, um bloco por concorrente — o mesmo no console e no Admin.
+
+    Custo desconhecido não vira zero (N21): o concorrente sem preço sai como
+    "custo desconhecido", a lista deles abre o placar, e o placar se recusa a
+    comparar custo enquanto ela não estiver vazia.
+    """
     with_product = result.cases_with_product
     coverage = result.shortlist_hits / with_product if with_product else None
     lines = [
@@ -517,9 +535,23 @@ def render_report(result: BenchmarkResult, *, source: str, accept_at: float) -> 
         "(é o teto de acerto de Jev e LLM, que escolhem só entre eles).",
         "",
     ]
+    unknown = unknown_cost(result.boards)
+    if unknown:
+        lines += [
+            f"Sem preço cadastrado, custo desconhecido: {', '.join(unknown)}.",
+            "Comparação de custo vetada enquanto houver concorrente sem preço: este placar não diz "
+            "quem sai mais barato. Cadastre o preço (ou passe --llm-price-in/--llm-price-out) e meça de novo.",
+            "",
+        ]
     for board in result.boards:
         p50, p95 = board.latency(0.5), board.latency(0.95)
-        per_thousand = board.cost_usd / board.total * 1000 if board.total else 0.0
+        per_thousand = None if board.cost_usd is None else (
+            board.cost_usd / board.total * 1000 if board.total else 0.0
+        )
+        cost_text = (
+            "custo desconhecido (sem preço cadastrado)"
+            if per_thousand is None else f"custo: US$ {per_thousand:.4f} por 1.000 itens"
+        )
         latency = "—" if p50 is None else f"{p50:.0f} ms típico, {p95:.0f} ms no pior caso"
         lines.append(f"■ {board.matcher}")
         lines.append(
@@ -529,7 +561,7 @@ def render_report(result: BenchmarkResult, *, source: str, accept_at: float) -> 
             f"  aceitaria sozinho (confiança ≥ {accept_at:g}): {board.accepted}, "
             f"dos quais errados: {board.accepted_wrong}"
         )
-        lines.append(f"  tempo: {latency} · custo: US$ {per_thousand:.4f} por 1.000 itens")
+        lines.append(f"  tempo: {latency} · {cost_text}")
         if board.errors:
             first = next(row[5] for row in board.rows if row[5])
             lines.append(f"  falhas: {board.errors} (a primeira: {first})")
@@ -538,7 +570,10 @@ def render_report(result: BenchmarkResult, *, source: str, accept_at: float) -> 
         "\"Dos quais errados\" é o erro que passaria sem ninguém ver: o número que decide se um "
         "concorrente pode confirmar sozinho. Critério em docs/plans/BI-JEV-PILOT.md."
     )
-    lines.append(f"Gasto estimado desta medição: US$ {result.cost_usd:.2f}.")
+    if result.cost_usd is None:
+        lines.append("Gasto estimado desta medição: desconhecido (há concorrente sem preço).")
+    else:
+        lines.append(f"Gasto estimado desta medição: US$ {result.cost_usd:.2f}.")
     if result.stopped:
         lines.insert(0, f"⚠ Medição incompleta: {result.stopped}.")
     return "\n".join(lines)
@@ -574,18 +609,29 @@ def build_matchers(names, *, llm_models=None, min_score: int = DEFAULT_MIN_SCORE
 
 
 def prices_for(matchers, *, llm_price_in=None, llm_price_out=None, jev_price_in=0.042, jev_price_out=0.0):
-    """({nome: Price}, [modelos sem preço na tabela])."""
-    from shopman.shop.services.ai_pricing import model_prices
+    """({nome: Price ou ``None``}, [modelos sem preço na tabela]).
 
-    prices, unpriced = {"jev": Price(jev_price_in, jev_price_out)}, []
+    A distinção é a do freio (``ai_governor.prices_for``): fora da tabela o preço
+    é *estimado*. O freio estima pelo mais caro para errar do lado seguro; o
+    placar compara, e comparar com preço inventado mente. Aqui o estimado vira
+    ``None``: custo desconhecido, nunca zero (N21).
+    """
+    from shopman.shop.ai_governor import prices_for as governor_prices
+
+    prices: dict[str, Price | None] = {"jev": Price(jev_price_in, jev_price_out)}
+    unpriced: list[str] = []
     for matcher in matchers:
         if isinstance(matcher, LLMMatcher):
-            table_in, table_out = model_prices(matcher.model) or (None, None)
+            (table_in, table_out), estimated = governor_prices(matcher.model)
+            if estimated:
+                table_in = table_out = None
             price_in = llm_price_in if llm_price_in is not None else table_in
             price_out = llm_price_out if llm_price_out is not None else table_out
             if price_in is None or price_out is None:
                 unpriced.append(matcher.model)
-            prices[matcher.name] = Price(price_in or 0.0, price_out or 0.0)
+                prices[matcher.name] = None
+            else:
+                prices[matcher.name] = Price(price_in, price_out)
     return prices, unpriced
 
 

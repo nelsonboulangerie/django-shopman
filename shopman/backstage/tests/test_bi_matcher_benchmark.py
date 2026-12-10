@@ -335,7 +335,9 @@ def test_command_prices_each_llm_model_from_the_table(catalog, settings, monkeyp
     out = capsys.readouterr().out
     haiku_line = next(line for line in out.splitlines() if "llm:claude-haiku-4-5" in line)
     assert "1.0000" in haiku_line  # 1M tokens de entrada × US$ 1/M
-    assert "Custo de llm:modelo-sem-preco zerado" in out
+    unknown_line = next(line for line in out.splitlines() if "llm:modelo-sem-preco" in line)
+    assert "sem preço" in unknown_line and "0.0000" not in unknown_line
+    assert "Custo de llm:modelo-sem-preco desconhecido" in out
 
 
 # ── Medição automática: o placar vai para o Admin ───────────────────────────

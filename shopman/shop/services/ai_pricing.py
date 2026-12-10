@@ -8,7 +8,7 @@ importam.
 Tabela = preço público da Anthropic (24/06/2026; Sonnet 5.5 na tabela de
 25/09/2026), em US$ por milhão de tokens (entrada, saída). É só o default do
 placar: os comandos aceitam preço por argumento, e modelo fora da tabela sai com
-custo zerado e aviso.
+custo desconhecido e aviso.
 
 O cache de prompt tem preço próprio, derivado da entrada: ler do cache custa um
 décimo (``CACHE_READ_FACTOR``) e escrever no cache de 5 minutos custa 1,25 vez
