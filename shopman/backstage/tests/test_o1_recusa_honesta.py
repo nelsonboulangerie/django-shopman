@@ -51,8 +51,12 @@ def test_server_error_fala_json_em_api_e_segue_o_django_fora(monkeypatch):
 
 
 @pytest.mark.django_db
-def test_geocoding_sem_resultado_fala_portugues_com_saida():
-    body = json.dumps({"status": "ZERO_RESULTS", "results": []}).encode()
+@pytest.mark.parametrize("payload", [
+    {"status": "ZERO_RESULTS", "results": []},
+    {"status": "OK", "results": []},
+])
+def test_geocoding_sem_resultado_fala_portugues_com_saida(payload):
+    body = json.dumps(payload).encode()
 
     with (
         patch("shopman.shop.services.geocoding.server_api_key", return_value="chave"),
@@ -64,21 +68,6 @@ def test_geocoding_sem_resultado_fala_portugues_com_saida():
 
     assert str(exc.value) == "Não encontramos o endereço desta localização. Digite o endereço."
     assert "ZERO_RESULTS" not in str(exc.value)
-
-
-@pytest.mark.django_db
-def test_geocoding_status_ok_sem_resultado_fala_portugues_com_saida():
-    body = json.dumps({"status": "OK", "results": []}).encode()
-
-    with (
-        patch("shopman.shop.services.geocoding.server_api_key", return_value="chave"),
-        patch("shopman.shop.services.geocoding.urllib.request.urlopen") as urlopen,
-    ):
-        urlopen.return_value.__enter__.return_value.read.return_value = body
-        with pytest.raises(GeocodingError) as exc:
-            reverse_geocode(-23.31, -51.16)
-
-    assert str(exc.value) == "Não encontramos o endereço desta localização. Digite o endereço."
 
 
 @pytest.mark.django_db
