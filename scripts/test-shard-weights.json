@@ -1202,7 +1202,6 @@
   "shopman/shop/tests/test_watchman_infrastructure_ci.py": 0.1,
   "shopman/shop/tests/test_watchman_integration.py": 0.03,
   "shopman/shop/tests/test_watchman_sentry.py": 0.06,
-  "shopman/shop/tests/test_webhook.py": 0.0,
   "shopman/shop/tests/test_webhook_claim_race.py": 0.0,
   "shopman/shop/tests/test_webhook_falha_fecha_no_sucesso.py": 0.03,
   "shopman/shop/tests/test_webhooks.py": 0.01,
