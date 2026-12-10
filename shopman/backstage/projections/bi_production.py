@@ -27,7 +27,15 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
 
-from .production import _wo_started_assumed, _wo_started_qty
+from .production import (
+    LOSS_PART_LABELS,
+    LossPartProjection,
+    _lot_loss,
+    _ReportLookup,
+    _waste_items_prefetch,
+    _wo_started_assumed,
+    _wo_started_qty,
+)
 
 # Janela default e teto. O teto cobre o histórico inteiro da casa (Yooga
 # começa em jul/2024) — a leitura segue on-the-fly; se a janela máxima um dia
@@ -50,6 +58,25 @@ class BIOvenTimeRow:
 
 
 @dataclass(frozen=True)
+class BILossPart:
+    """Uma parte da perda do dia, com a causa, quem fechou e a hora.
+
+    Espelho do ``LossPartProjection`` dos Relatórios: o B.I. lê a mesma conta
+    do lote e não inventa uma segunda. ``counts_as_loss`` é falso só para
+    "Rendeu mais", que aparece com a causa e não abate a perda.
+    """
+
+    kind: str
+    kind_label: str
+    quantity: str
+    quantity_display: str
+    cause: str
+    who: str
+    at: str
+    counts_as_loss: bool
+
+
+@dataclass(frozen=True)
 class BIProductionDay:
     """Um dia da série: produção finalizada e o mix comercial da qualidade."""
 
@@ -58,12 +85,14 @@ class BIProductionDay:
     #: Previsto: o que entrou em produção (``started_qty``), base do aproveitamento.
     started: str
     finished: str
-    #: Perda = previsto − realizado, somada lote a lote.
+    #: Perda = declarada + rendeu menos, a mesma conta dos Relatórios.
     loss: str
     #: Aproveitamento = realizado ÷ previsto, em %.
     yield_percent: int | None
     full_price: str
     discounted: str
+    #: As partes da perda do dia, cada uma com a causa; a soma das que contam é ``loss``.
+    loss_parts: tuple[BILossPart, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,7 +170,7 @@ def build_bi_production(
                 target_date__range=(date_from, date_to),
                 status=WorkOrder.Status.FINISHED,
             ).select_related("recipe")
-        )
+        ).prefetch_related(_waste_items_prefetch())
     )
     work_orders = _counted_in_units(work_orders)
 
@@ -164,6 +193,7 @@ def build_bi_production(
             yield_percent=day.yield_percent,
             full_price=_qty(quality_by_day.get(day.date, {}).get("full_price", Decimal(0))),
             discounted=_qty(quality_by_day.get(day.date, {}).get("discounted", Decimal(0))),
+            loss_parts=day.loss_parts,
         )
         for day in days
     )
@@ -397,19 +427,21 @@ def _production_previous(date_from: date, date_to: date) -> BIProductionPrevious
                 target_date__range=(prev_from, prev_to),
                 status=WorkOrder.Status.FINISHED,
             ).select_related("recipe")
-        )
+        ).prefetch_related(_waste_items_prefetch())
     )
     work_orders = _counted_in_units(work_orders)
     finished_by_day: dict[date, Decimal] = defaultdict(Decimal)
     started_total = Decimal(0)
     finished_total = Decimal(0)
     loss_total = Decimal(0)
+    lookup = _ReportLookup()
     for wo in work_orders:
-        started, finished, loss = batch_outcome(wo)
+        started, finished, _ = batch_outcome(wo)
+        declared, shortfall, _overshoot, _parts = _lot_loss(wo, lookup)
         finished_by_day[wo.target_date] += finished
         started_total += started
         finished_total += finished
-        loss_total += loss
+        loss_total += declared + shortfall
 
     series = []
     day = prev_from
@@ -457,12 +489,17 @@ def _normalize_window(date_from: date | None, date_to: date | None) -> tuple[dat
 
 
 def _with_started_events(work_orders):
-    """Prefetch dos eventos de abertura: o previsto sem uma consulta por lote."""
+    """Prefetch dos eventos de abertura e fechamento: sem uma consulta por lote."""
     from django.db.models import Prefetch
     from shopman.craftsman.models import WorkOrderEvent
 
     return work_orders.prefetch_related(
-        Prefetch("events", queryset=WorkOrderEvent.objects.filter(kind=WorkOrderEvent.Kind.STARTED))
+        Prefetch(
+            "events",
+            queryset=WorkOrderEvent.objects.filter(
+                kind__in=(WorkOrderEvent.Kind.STARTED, WorkOrderEvent.Kind.FINISHED)
+            ),
+        )
     )
 
 
@@ -478,17 +515,38 @@ def batch_outcome(wo) -> tuple[Decimal, Decimal, Decimal]:
     return started, finished, max(Decimal(0), started - finished)
 
 
+def _bi_loss_part(part: LossPartProjection) -> BILossPart:
+    """O contrato do B.I. para uma parte da perda, sem uma segunda conta."""
+    return BILossPart(
+        kind=part.kind,
+        kind_label=part.kind_label or LOSS_PART_LABELS.get(part.kind, part.kind),
+        quantity=part.quantity,
+        quantity_display=part.quantity_display,
+        cause=part.cause,
+        who=part.who,
+        at=part.at,
+        counts_as_loss=part.counts_as_loss,
+    )
+
+
 def _daily_series(work_orders, *, date_from: date, date_to: date) -> tuple[BIProductionDay, ...]:
     planned_by_day: dict[date, Decimal] = defaultdict(Decimal)
     started_by_day: dict[date, Decimal] = defaultdict(Decimal)
     finished_by_day: dict[date, Decimal] = defaultdict(Decimal)
     loss_by_day: dict[date, Decimal] = defaultdict(Decimal)
+    parts_by_day: dict[date, list[BILossPart]] = defaultdict(list)
+    lookup = _ReportLookup()
     for wo in work_orders:
-        started, finished, loss = batch_outcome(wo)
+        # `batch_outcome` dá previsto e realizado; a perda vem de `_lot_loss`, a
+        # mesma conta dos Relatórios, porque `started - finished` esconde a perda
+        # declarada quando o lote também rendeu mais.
+        started, finished, _ = batch_outcome(wo)
+        declared, shortfall, _overshoot, parts = _lot_loss(wo, lookup)
         planned_by_day[wo.target_date] += wo.quantity
         started_by_day[wo.target_date] += started
         finished_by_day[wo.target_date] += finished
-        loss_by_day[wo.target_date] += loss
+        loss_by_day[wo.target_date] += declared + shortfall
+        parts_by_day[wo.target_date].extend(_bi_loss_part(part) for part in parts)
 
     days = []
     day = date_from
@@ -506,6 +564,7 @@ def _daily_series(work_orders, *, date_from: date, date_to: date) -> tuple[BIPro
                 yield_percent=round(finished * 100 / started) if started else None,
                 full_price="0",
                 discounted="0",
+                loss_parts=tuple(parts_by_day.get(day, ())),
             )
         )
         day += timedelta(days=1)

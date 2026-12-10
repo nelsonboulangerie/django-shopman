@@ -191,7 +191,7 @@ const ovenScaleByOven = computed(() => ovenScale(ovens.value));
 
       <OperatorReadingCard
         title="Dia a dia"
-        description="Previsto, realizado, perda e o mix de preço de cada dia do período"
+        description="Previsto, realizado, perda com a causa de cada parte e o mix de preço de cada dia do período"
         :csv="productionDaysCsv(buckets)"
         data-bi-production-days
       >
@@ -205,7 +205,17 @@ const ovenScaleByOven = computed(() => ovenScale(ovens.value));
           caption="Produção dia a dia"
           empty-icon="i-lucide-chef-hat"
           empty-title="Nenhum lote finalizado no período"
-        />
+        >
+          <template #loss-cell="{ row }">
+            <span class="block">{{ row.original.loss }}</span>
+            <span
+              v-if="row.original.lossCauses"
+              class="mt-0.5 block max-w-56 text-xs leading-snug font-normal text-muted-foreground whitespace-normal"
+            >
+              {{ row.original.lossCauses }}
+            </span>
+          </template>
+        </OperatorTable>
       </OperatorReadingCard>
 
       <!-- Lado a lado só a partir de 2xl: abaixo disso, cinco colunas não cabem em meia largura. -->

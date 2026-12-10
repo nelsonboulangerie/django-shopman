@@ -3,7 +3,7 @@
 // (`OperatorReadingChart`) e as linhas do quadro "Dia a dia", que é onde o previsto,
 // a perda e o mix de preço ficam à vista de quem toca, usa o teclado ou lê com leitor
 // de tela (antes só apareciam no `:hover` da barra; laudo F01).
-import type { BIOvenTimeRow, BIProductionBatchMargin, BIProductionReport } from "~/types/bi";
+import type { BILossPart, BIOvenTimeRow, BIProductionBatchMargin, BIProductionReport } from "~/types/bi";
 import type {
   ReadingChartPoint,
   ReadingChartSeries,
@@ -32,6 +32,14 @@ export function yieldPercent(finished: number, started: number): number | null {
   return started ? Math.round((finished * 100) / started) : null;
 }
 
+export interface ProductionLossCause {
+  kind: string;
+  label: string;
+  cause: string;
+  quantity: number;
+  countsAsLoss: boolean;
+}
+
 export interface ProductionBucket {
   /** O rótulo do eixo ("14/08", "ago/25"). */
   label: string;
@@ -41,9 +49,49 @@ export interface ProductionBucket {
   finished: number;
   previous: number;
   loss: number;
+  /** A perda aberta por parte e causa; "Rendeu mais" vem com countsAsLoss falso. */
+  lossCauses: ProductionLossCause[];
   fullPrice: number;
   discounted: number;
   yield: number | null;
+}
+
+/** A ordem das partes na tela: declarada, rendeu menos, rendeu mais. */
+const LOSS_KIND_ORDER: Record<string, number> = { declared: 0, yield_shortfall: 1, yield_overshoot: 2 };
+
+/** As partes do balde somadas por (tipo, causa); duas causas não se juntam. */
+export function sumLossParts(days: readonly { loss_parts?: readonly BILossPart[] }[]): ProductionLossCause[] {
+  const byCause = new Map<string, ProductionLossCause>();
+  for (const day of days) {
+    for (const part of day.loss_parts ?? []) {
+      const key = `${part.kind}\u0000${part.cause}`;
+      const current = byCause.get(key);
+      if (current) {
+        current.quantity += Number(part.quantity);
+      } else {
+        byCause.set(key, {
+          kind: part.kind,
+          label: part.kind_label,
+          cause: part.cause,
+          quantity: Number(part.quantity),
+          countsAsLoss: part.counts_as_loss,
+        });
+      }
+    }
+  }
+  return [...byCause.values()].sort(
+    (a, b) => (LOSS_KIND_ORDER[a.kind] ?? 9) - (LOSS_KIND_ORDER[b.kind] ?? 9) || a.cause.localeCompare(b.cause),
+  );
+}
+
+/** A perda do dia em uma frase: cada parte com a quantidade e a causa. */
+export function lossCausesText(causes: readonly ProductionLossCause[]): string {
+  return causes
+    .map(
+      (cause) =>
+        `${cause.label}: ${formatInt(cause.quantity)} (${cause.cause})${cause.countsAsLoss ? "" : ", não abate a perda"}`,
+    )
+    .join(" · ");
 }
 
 /** A série do período, agrupada como o gráfico a desenha (dia, semana ou mês). */
@@ -60,6 +108,7 @@ export function productionBuckets(report: BIProductionReport): ProductionBucket[
       finished,
       previous: sum(bucket.rows.map((d) => d.prev_finished)),
       loss: sum(bucket.rows.map((d) => d.loss)),
+      lossCauses: sumLossParts(bucket.rows),
       fullPrice: sum(bucket.rows.map((d) => d.full_price)),
       discounted: sum(bucket.rows.map((d) => d.discounted)),
       yield: yieldPercent(finished, started),
@@ -96,6 +145,8 @@ export interface ProductionDayRow {
   started: string;
   finished: string;
   loss: string;
+  /** A causa de cada parte, sob o número da perda. */
+  lossCauses: string;
   yield: string;
   fullPrice: string;
   discounted: string;
@@ -107,6 +158,7 @@ export function productionDayRows(buckets: readonly ProductionBucket[]): Product
     started: formatInt(b.started),
     finished: formatInt(b.finished),
     loss: formatInt(b.loss),
+    lossCauses: lossCausesText(b.lossCauses),
     yield: b.yield === null ? "sem produção" : `${b.yield}%`,
     fullPrice: formatInt(b.fullPrice),
     discounted: formatInt(b.discounted),
@@ -116,8 +168,18 @@ export function productionDayRows(buckets: readonly ProductionBucket[]): Product
 /** O CSV do "Dia a dia": número cru, para quem abre fazer conta. */
 export function productionDaysCsv(buckets: readonly ProductionBucket[]): ReadingCsv {
   return {
-    header: [bucketAxisLabel(buckets), "Previsto", "Ficaram prontas", "Período anterior", "Perda", "Aproveitamento (%)", "A preço cheio", "Com desconto"],
-    rows: buckets.map((b) => [b.label, b.started, b.finished, b.previous, b.loss, b.yield ?? "", b.fullPrice, b.discounted]),
+    header: [bucketAxisLabel(buckets), "Previsto", "Ficaram prontas", "Período anterior", "Perda", "Causas da perda", "Aproveitamento (%)", "A preço cheio", "Com desconto"],
+    rows: buckets.map((b) => [
+      b.label,
+      b.started,
+      b.finished,
+      b.previous,
+      b.loss,
+      lossCausesText(b.lossCauses),
+      b.yield ?? "",
+      b.fullPrice,
+      b.discounted,
+    ]),
   };
 }
 

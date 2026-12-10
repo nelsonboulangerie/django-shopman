@@ -34,6 +34,7 @@ export type {
   BIOverShortTypical,
   BIOverShortUnavailable,
   BIOverShortAnswerGroup,
+  BILossPart,
   BIProductionBatchMargin,
   BIProductionDay,
   BIProductionReport,
