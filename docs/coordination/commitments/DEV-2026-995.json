@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR pendente, trilho rápido DEV-2026-995 (aceite guardrails.alertHasAction na CI)"
+  "prova": "PR #4880, trilho rápido DEV-2026-995 (aceite guardrails.alertHasAction vermelho-verde na CI)"
 }
