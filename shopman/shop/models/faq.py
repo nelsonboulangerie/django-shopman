@@ -37,16 +37,27 @@ def normalized_question(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", folded))
 
 
-_OPERATIONAL_BY_NORMALIZED = {normalized_question(question): question for question in OPERATIONAL_QUESTIONS.values()}
+_OPERATIONAL_BY_NORMALIZED = {
+    normalized_question(question): ref for ref, question in OPERATIONAL_QUESTIONS.items()
+}
 
-#: O assunto que a configuração responde mesmo quando a pergunta curada vem com outras palavras
-#: (#3709, dono 29/11: o horário "é um dado dinâmico... nada estático"). "Vocês abrem em feriado?"
-#: com texto fixo repetia o calendário, que tem os feriados e as férias cadastrados. Só o horário
-#: da loja: "A que horas cada pão fica pronto?" e "Até que horas posso pedir?" são outro assunto.
+#: O assunto que a configuração responde mesmo quando a curada vem com outras palavras (#3709,
+#: #3433). Cada assunto usa só o vocabulário dele: "encomendar" e "sábado" sozinhos não entram.
 _OPERATIONAL_TOPICS = {
     "hours": re.compile(
         r"\b(?:abre|abrem|aberto|abertos|aberta|abertas|fecha|fecham|fechado|fechados|fechada|"
         r"feriado|feriados|funcionamento|expediente)\b"
+    ),
+    "payment": re.compile(
+        r"\b(?:formas? de pagamento|meios? de pagamento|opcoes? de pagamento|"
+        r"como (?:eu )?(?:posso )?pagar|quais (?:sao )?(?:as )?formas de pagamento|"
+        r"aceitam (?:pix|cartao|cartoes|dinheiro|credito|debito))\b"
+    ),
+    "allergens": re.compile(
+        r"\b(?:alergenos?|alergias?|alergenic[oa]s?|gluten|sem gluten|lactose|intolerancias?)\b"
+    ),
+    "preorder": re.compile(
+        r"\b(?:outro dia|outra data|outros dias|outras datas|antecedencia|quantos dias antes)\b"
     ),
 }
 
@@ -55,15 +66,10 @@ def repeated_operational_question(question: str) -> str:
     """A pergunta operacional que ``question`` repete, ou ``""`` (OC-31).
 
     Repete quando é a mesma pergunta (sem acento, caixa e pontuação) ou quando trata do assunto
-    que a configuração responde (o horário da loja, com feriados e férias).
+    que a configuração responde (horário, pagamento, encomenda ou alérgenos).
     """
-    key = normalized_question(question)
-    if key in _OPERATIONAL_BY_NORMALIZED:
-        return _OPERATIONAL_BY_NORMALIZED[key]
-    for topic, pattern in _OPERATIONAL_TOPICS.items():
-        if pattern.search(key):
-            return OPERATIONAL_QUESTIONS[topic]
-    return ""
+    subjects = FAQEntry.operational_subjects(question)
+    return OPERATIONAL_QUESTIONS.get(subjects[0], "") if subjects else ""
 
 
 class FAQEntry(models.Model):
@@ -118,6 +124,22 @@ class FAQEntry(models.Model):
 
     def __str__(self) -> str:
         return self.question
+
+    @staticmethod
+    def operational_subjects(question: str) -> tuple[str, ...]:
+        """Os assuntos que ``question`` repete, ou ``()`` (OC-31, #3433).
+
+        A comparação exata vem primeiro; depois, o vocabulário de cada assunto. Uma pergunta pode
+        tocar dois assuntos, e a tupla devolve os dois na ordem de ``_OPERATIONAL_TOPICS``.
+        """
+        key = normalized_question(question)
+        subjects: list[str] = []
+        if exact := _OPERATIONAL_BY_NORMALIZED.get(key):
+            subjects.append(exact)
+        for subject, pattern in _OPERATIONAL_TOPICS.items():
+            if subject not in subjects and pattern.search(key):
+                subjects.append(subject)
+        return tuple(subjects)
 
     @property
     def repeated_operational_question(self) -> str:
