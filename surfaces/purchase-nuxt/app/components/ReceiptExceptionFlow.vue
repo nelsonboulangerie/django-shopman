@@ -472,6 +472,7 @@ const matchedNames = computed(() => props.view.matched.map((preview) => receiptL
         :disabled="pending || draftCount <= 0"
         @click="emit('count', draftCount)"
       />
+      <!-- O2: o próprio campo de contagem, acima -->
       <NuxtAlert
         v-if="countMismatch"
         class="mt-3"

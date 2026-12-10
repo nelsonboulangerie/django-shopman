@@ -379,6 +379,7 @@ function undoArchive() {
   >
     <template #body>
       <div class="flex flex-col gap-3">
+        <!-- O2: o próprio rodapé (corrigir e gravar de novo) -->
         <NuxtAlert
           v-if="error"
           color="error"
@@ -483,6 +484,7 @@ function undoArchive() {
                     "
                   />
                 </div>
+                <!-- O2: o próprio campo da célula (corrigir e gravar de novo) -->
                 <NuxtAlert
                   v-if="cellFailure(row.sku, surface.ref)"
                   color="error"

@@ -705,6 +705,7 @@ function closeDialog(open: boolean) {
                  caixa. O texto antigo explicava o desenho do gate e não dizia o gesto:
                  botão apagado com frase que não resolve é o mesmo que botão apagado sem
                  frase. Esta termina no que fazer. -->
+            <!-- O2: sem gesto: a segunda pessoa confirma no mesmo anúncio -->
             <NuxtAlert
               v-if="challenge.dual_control"
               color="warning"
@@ -767,6 +768,7 @@ function closeDialog(open: boolean) {
             </template>
           </template>
 
+          <!-- O2: o próprio botão de disparar, abaixo -->
           <NuxtAlert
             v-if="commandError"
             color="error"

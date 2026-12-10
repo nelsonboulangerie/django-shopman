@@ -1514,6 +1514,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
           <!-- Venda sem conexão a conferir: SEGURA o fechamento até o gerente
                autorizar. A lista é o que ele confere: item, cobrado, catálogo
                daquela hora e quem cobrou. -->
+          <!-- O2: o próprio fechamento com autorização do gerente, abaixo -->
           <NuxtAlert
             v-if="offlineReviewSales.length"
             color="warning"

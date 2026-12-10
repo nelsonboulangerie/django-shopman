@@ -514,6 +514,7 @@ watch(
                     "Esta resposta não está disponível."
                   }}
                 </p>
+                <!-- O2: a própria decisão, acima (selecionar de novo) -->
                 <NuxtAlert
                   v-if="draft(item.id).decision && changed(item)"
                   color="warning"
@@ -526,6 +527,7 @@ watch(
                   :label="`${consequence(item)} Confirmo esta consequência.`"
                 />
               </fieldset>
+              <!-- O2: o próprio campo de decisão (corrigir e enviar de novo) -->
               <NuxtAlert
                 v-if="draft(item.id).error"
                 color="error"

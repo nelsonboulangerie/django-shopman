@@ -156,6 +156,7 @@ const retryActions = computed(() => {
       />
     </template>
   </NuxtEmpty>
+  <!-- O2: sem gesto: a conexão volta sozinha -->
   <NuxtAlert
     v-else
     color="warning"

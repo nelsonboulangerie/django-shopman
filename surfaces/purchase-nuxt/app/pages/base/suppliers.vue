@@ -282,6 +282,7 @@ const { tone: sealTone, time: sealTime } = usePurchaseReadSeal();
 
     <div class="flex min-h-0 flex-1">
       <section class="min-h-0 min-w-0 flex-1 overflow-auto p-4 sm:p-6" :class="openRef ? 'max-xl:hidden' : ''" data-base-suppliers>
+        <!-- O2: o próprio formulário, abaixo (corrigir e salvar de novo) -->
         <NuxtAlert v-if="bulkError" color="error" variant="subtle" title="Confira a alteração dos fornecedores" :description="bulkError" close class="mb-4" @update:open="bulkError = ''" />
         <PurchaseLoadState>
           <OperatorTable

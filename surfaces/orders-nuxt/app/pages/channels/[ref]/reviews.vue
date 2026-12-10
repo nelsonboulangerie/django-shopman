@@ -215,6 +215,7 @@ useHead({ title: "Avaliações do iFood" });
           data-review-tabs
         />
 
+        <!-- O2: o botão Atualizar, no topo -->
         <NuxtAlert
           v-if="listError"
           color="error"
@@ -234,6 +235,7 @@ useHead({ title: "Avaliações do iFood" });
         <NuxtSkeleton v-else-if="loading && !list" class="h-40 w-full" />
 
         <template v-if="list?.enabled && !listError">
+          <!-- O2: o próprio filtro de período, acima -->
           <NuxtAlert
             v-if="list.truncated"
             color="warning"
@@ -378,6 +380,7 @@ useHead({ title: "Avaliações do iFood" });
       <template #body>
         <div class="flex flex-col gap-5" data-review-detail>
           <NuxtSkeleton v-if="detailLoading" class="h-40 w-full" />
+          <!-- O2: o próprio diálogo (fechar e abrir de novo) -->
           <NuxtAlert
             v-if="detailError"
             color="error"
@@ -482,6 +485,7 @@ useHead({ title: "Avaliações do iFood" });
               >
                 O iFood só aceita resposta enquanto a avaliação aguarda resposta.
               </p>
+              <!-- O2: o próprio campo de resposta (corrigir e enviar de novo) -->
               <NuxtAlert
                 v-if="replyError"
                 color="error"

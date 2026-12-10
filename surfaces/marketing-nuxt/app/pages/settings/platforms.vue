@@ -628,6 +628,7 @@ useHead({ title: "Plataformas" });
               </NuxtSelectMenu>
             </NuxtFormField>
 
+            <!-- O2: sem gesto: falta a migração no ambiente; o aviso diz o que fazer -->
             <NuxtAlert
               v-if="selectedNotification && !selectedNotification.available"
               color="error"

@@ -147,6 +147,7 @@ async function confirm() {
           />
         </NuxtFormField>
 
+        <!-- O2: a própria busca (corrigir e buscar de novo) -->
         <NuxtAlert
           v-if="searchError"
           color="error"
@@ -195,6 +196,7 @@ async function confirm() {
           </li>
         </ul>
 
+        <!-- O2: o próprio rodapé (corrigir e adicionar de novo) -->
         <NuxtAlert
           v-if="submitError"
           color="error"

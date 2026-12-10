@@ -83,6 +83,7 @@ const phoneHeaderActions = computed(() => [
         {{ merges.undo_window_hours }} horas. Pontos de fidelidade somados numa
         unificação não voltam com o desfazer.
       </p>
+      <!-- O2: o próprio botão de desfazer, abaixo -->
       <NuxtAlert
         v-if="message"
         color="error"

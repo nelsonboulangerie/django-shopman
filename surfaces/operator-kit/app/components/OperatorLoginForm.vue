@@ -156,6 +156,7 @@ async function submit() {
             <span class="sr-only">{{ error }}</span>
           </template>
         </NuxtFormField>
+        <!-- O2: o próprio formulário (corrigir e entrar de novo) -->
         <NuxtAlert
           v-if="error"
           id="operator-login-error"

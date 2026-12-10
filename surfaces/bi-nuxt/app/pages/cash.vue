@@ -284,6 +284,7 @@ const exceptionTone = (value: number) => (value ? "font-semibold text-highlighte
           <!-- O que a trava da gaveta revelou. Aqui a AUSÊNCIA é dado: um turno com
                dinheiro andando e zero bloqueio não é um balcão caprichoso, é um
                sensor que não estava falando com o PDV. -->
+          <!-- O2: sem gesto: a lista aponta onde olhar; o gesto é na origem de cada turno -->
           <NuxtAlert
             v-if="anomalies.length"
             color="warning"

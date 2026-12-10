@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-995",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "WP-OK-O2 (#3911): pagar a dívida do alertHasAction do lote, com ação ou declaração de saída em cada aviso.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR pendente, trilho rápido DEV-2026-995 (aceite guardrails.alertHasAction na CI)"
+}

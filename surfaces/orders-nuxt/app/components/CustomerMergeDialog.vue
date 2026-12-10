@@ -225,6 +225,7 @@ async function confirm() {
               placeholder="Nome, telefone, CPF/CNPJ, e-mail ou código"
             />
           </NuxtFormField>
+          <!-- O2: a própria busca (corrigir e buscar de novo) -->
           <NuxtAlert
             v-if="searchError"
             color="error"
@@ -299,6 +300,7 @@ async function confirm() {
             title="Calculando o que muda…"
             aria-live="polite"
           />
+          <!-- O2: o próprio diálogo (corrigir e calcular de novo) -->
           <NuxtAlert
             v-else-if="previewError"
             color="error"
@@ -342,6 +344,7 @@ async function confirm() {
             </template>
           </NuxtAlert>
 
+          <!-- O2: o próprio rodapé (corrigir e unificar de novo) -->
           <NuxtAlert
             v-if="submitError"
             color="error"

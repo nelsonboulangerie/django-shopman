@@ -628,6 +628,7 @@ function riskLeads(item: { card: OrderCardProjection }): boolean {
                 >
               </template>
             </div>
+            <!-- O2: os próprios botões do cartão (tentar de novo) -->
             <NuxtAlert
               v-if="actionError(item.card.ref)"
               color="error"

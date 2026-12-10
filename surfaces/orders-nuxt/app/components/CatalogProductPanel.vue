@@ -933,6 +933,7 @@ const sectionClass =
             ])
           "
         />
+        <!-- O2: o próprio painel (corrigir e salvar de novo) -->
         <NuxtAlert
           v-else-if="error"
           color="error"
@@ -1884,6 +1885,7 @@ const sectionClass =
                   placeholder="7 dígitos"
                   :aria-invalid="cestInvalid"
                 />
+                <!-- O2: sem gesto: é aviso da classificação fiscal; o campo continua acima -->
                 <NuxtAlert
                   v-for="warning in props.detail?.fiscal_warnings ?? []"
                   :key="warning"

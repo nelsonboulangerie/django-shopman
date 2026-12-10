@@ -291,6 +291,7 @@ async function submitForcedChange(payload: {
       <!-- "Perdi meu crachá": o crachá morre agora. A tela É a confirmação —
            diz o que acontece e só age depois do PIN. -->
       <template v-else-if="lostBadge">
+        <!-- O2: o próprio PIN, logo abaixo -->
         <NuxtAlert
           color="warning"
           variant="subtle"

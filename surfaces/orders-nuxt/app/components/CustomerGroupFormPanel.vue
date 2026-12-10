@@ -241,6 +241,7 @@ function submit() {
     @update:open="emit('update:open', $event)"
     @save="submit"
   >
+    <!-- O2: o próprio formulário (corrigir e salvar de novo) -->
     <NuxtAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
 
     <OperatorFormSection section-key="identity" title="Identidade comercial" description="O código liga clientes, preços, campanhas e histórico; depois de criado, não muda.">

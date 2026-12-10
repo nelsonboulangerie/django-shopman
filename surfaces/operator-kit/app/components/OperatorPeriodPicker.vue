@@ -378,6 +378,7 @@ const COMPACT_TRIGGER_CLASS =
                   />
                 </NuxtFormField>
               </div>
+              <!-- O2: o próprio campo de data (corrigir e aplicar) -->
               <NuxtAlert
                 v-if="customError"
                 class="mt-2"
