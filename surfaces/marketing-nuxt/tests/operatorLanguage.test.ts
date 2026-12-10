@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { MARKETING_FORM_LABELS } from "../app/presentation/formLabels";
 
 // ⚠️ Os últimos termos são CHAVES de JSON que chegaram a aparecer na tela
 // ("collections, skus", "bought_skus"): chave é contrato com o servidor, não
@@ -257,15 +258,18 @@ describe("o mesmo conceito tem um nome só nas duas telas", () => {
   // leitura errada está ao alcance. "via" só pode ser meio.
   it("a legenda das plataformas é a mesma no cartão e no formulário", () => {
     const appRoot = new URL("../app", import.meta.url).pathname;
-    const screens = vueFiles(appRoot)
+    const sources = vueFiles(appRoot)
       .filter((path) => /AnnouncementCard|CampaignForm/.test(path))
-      .map((path) => screenText(readFileSync(path, "utf8")));
+      .map((path) => readFileSync(path, "utf8"));
 
-    expect(screens).toHaveLength(2);
-    for (const text of screens) {
-      expect(text).toContain("Disparado via");
-      expect(text).not.toContain("Entregar por");
+    expect(sources).toHaveLength(2);
+    for (const source of sources) {
+      // A legenda tem fonte única no `formLabels.ts`; o que se prova aqui é que as
+      // duas telas consultam a MESMA constante, e não que cada uma copiou o texto.
+      expect(source).toContain("MARKETING_FORM_LABELS.dispatchVia");
+      expect(literalTemplateText(source)).not.toContain("Entregar por");
     }
+    expect(MARKETING_FORM_LABELS.dispatchVia).toBe("Disparado via");
   });
 });
 
