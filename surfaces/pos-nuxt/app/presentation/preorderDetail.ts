@@ -1,6 +1,6 @@
 // Presentation — o detalhe da encomenda no PDV (o que é só do balcão; as seções
 // comuns são do `OperatorOrderDetail` do kit).
-import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import type { PreorderPromise } from "../types/preorders";
 
 /** Para onde a volta do detalhe leva quando não há histórico para voltar. */
@@ -70,15 +70,18 @@ export function promiseAlert(
   const resolve = promise.actions.find((action) => action.ref === "resolve");
   const reason = resolve && !resolve.enabled ? resolve.reason : "";
   const description = [...facts, reason].filter(Boolean).map(sentence).join(" ");
-  return {
+  const head = {
     id: "preorder-promise-at-risk",
     title: PROMISE_ALERT_TITLE,
     description,
-    color: "error",
+    color: "error" as const,
     icon: "i-lucide-package-x",
-    ...(resolve?.enabled && resolve.href
-      ? { action: { label: resolve.label, onSelect: () => open(resolve.href) } }
-      : {}),
+  };
+  if (resolve?.enabled && resolve.href)
+    return { ...head, action: { label: resolve.label, onSelect: () => open(resolve.href) } };
+  return {
+    ...head,
+    noAction: screenNoAction(reason || "a promessa em risco é resolvida no Gestor"),
   };
 }
 

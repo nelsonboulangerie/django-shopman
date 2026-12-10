@@ -451,6 +451,7 @@ const rows = [
             state="empty"
             icon="i-lucide-inbox"
             title="Nenhum pedido precisa de você agora."
+            calm="A bancada mostra o estado vazio; este exemplo não pede gesto."
             in-card
           />
         </NuxtCard>

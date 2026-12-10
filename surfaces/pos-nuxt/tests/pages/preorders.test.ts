@@ -1166,7 +1166,7 @@ describe("Encomendas — a semana no centro", () => {
   it("semana sem nada diz por extenso — zero não é código", async () => {
     week = { ...week, count: 0, days: week.days.map((d) => ({ ...d, orders: [], orders_count: 0 })) };
     const wrapper = await mount(PreordersPage);
-    expect(wrapper.find("[data-preorders-empty]").text()).toBe("Nenhuma encomenda nos próximos 7 dias.");
+    expect(wrapper.find("[data-preorders-empty]").text()).toContain("Nenhuma encomenda nos próximos 7 dias.");
     expect(wrapper.find("[data-preorders-print]").exists()).toBe(false);
   });
 });

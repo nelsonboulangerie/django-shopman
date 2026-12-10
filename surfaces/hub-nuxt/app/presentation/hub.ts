@@ -12,7 +12,6 @@ import {
   type CrossAppLinkAttrs,
 } from "../../../operator-kit/app/presentation/appLaunch";
 import type { OperatorSection } from "../../../operator-kit/app/presentation/appBar";
-import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import type { HubNeedItem, HubTileProjection } from "~/types/hub";
 import { formatClock } from "../../../operator-kit/app/presentation/clock";
 
@@ -336,7 +335,15 @@ export function hubPushState(push: {
 }
 
 /** O aviso de cada estado. A saída (ligar, recarregar) quem dá é a tela. */
-export function hubPushAlert(state: HubPushState): Omit<OperatorScreenAlert, "action"> | null {
+export interface HubPushAlert {
+  id: string;
+  color: "info" | "warning";
+  icon: string;
+  title: string;
+  description: string;
+}
+
+export function hubPushAlert(state: HubPushState): HubPushAlert | null {
   const hub = operatorAppNamed("hub");
   switch (state) {
     case "off":

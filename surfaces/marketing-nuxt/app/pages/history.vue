@@ -263,6 +263,7 @@ useHead({ title: "Enviados" });
               ? 'Limpe ou ajuste os filtros para ampliar a busca.'
               : 'Quando uma decisão ou entrega começar, ela aparecerá aqui.'
           "
+          :calm="hasActiveFilters ? '' : 'Quando uma decisão ou entrega começar, ela aparecerá aqui.'"
           data-history-empty
         >
           <template v-if="hasActiveFilters" #actions>

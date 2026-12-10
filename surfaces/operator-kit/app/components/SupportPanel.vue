@@ -345,7 +345,7 @@ async function submitDev(): Promise<void> {
             state="empty"
             icon="i-lucide-life-buoy"
             title="Nenhum chamado."
-            description="Abra um chamado quando precisar de ajuda."
+            calm="O formulário acima abre um chamado quando precisar."
           />
 
           <ul v-else class="flex flex-col divide-y divide-default">

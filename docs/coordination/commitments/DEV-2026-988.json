@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-988",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O aviso da tela e o estado de tela exigem a saída e a dispensa do aviso vence em 15 min (WP-OK-O2, #3911)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4874, trilho rápido DEV-2026-988 (aceite vitest o2_saidas na CI)"
+}

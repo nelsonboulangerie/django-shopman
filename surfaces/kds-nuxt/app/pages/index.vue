@@ -55,7 +55,7 @@ function typeIcon(type: string): string {
           state="empty"
           icon="i-lucide-flame"
           title="Nenhuma estação cadastrada"
-          description="Cadastre as estações da cozinha no Admin para escolher uma aqui."
+          calm="O Admin cadastra as estações da cozinha; peça ao gerente para incluir a sua."
         />
 
         <ul v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-kds-stations>

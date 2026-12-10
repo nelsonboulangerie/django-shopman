@@ -170,7 +170,7 @@ useHead({ title: "Agendados" });
           state="empty"
           icon="i-lucide-calendar"
           title="Nenhum anúncio agendado agora."
-          description="Ao aprovar com hora marcada, o anúncio espera aqui até a hora chegar."
+          calm="Ao aprovar com hora marcada, o anúncio espera aqui até a hora chegar."
           data-scheduled-empty
         />
       </div>

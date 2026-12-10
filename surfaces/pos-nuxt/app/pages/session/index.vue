@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ManagerAction } from "../../../../operator-kit/app/presentation/managerAuth";
 import type { OperatorHeaderAction } from "../../../../operator-kit/app/presentation/pageHeader";
-import type { OperatorScreenAlert } from "../../../../operator-kit/app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../../../../operator-kit/app/presentation/screenState";
 import type { OperatorActionBarAction } from "../../../../operator-kit/app/presentation/actionBar";
 // ANTESALA do PDV (benchmark Odoo POS): a tela de SESSÃO antes da venda. O
 // operador abre o caixa (fundo de troco), registra sangria/suprimento e
@@ -344,6 +344,7 @@ const sessionAlerts = computed<OperatorScreenAlert[]>(() => {
       color: "warning",
       icon: "i-lucide-monitor-smartphone",
       title: sharedStationNotice.value,
+      noAction: screenNoAction("a informação é do balcão; o turno muda quando alguém abre ou fecha o caixa"),
     });
   }
   return alerts;

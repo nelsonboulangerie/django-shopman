@@ -153,7 +153,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
                 in-card
                 icon="i-lucide-circle-check"
                 title="Nada precisa de você agora."
-                :description="reorderBlockers[0]?.key === 'stocked' ? reorderBlockers[0].detail : ''"
+                calm="Os pedidos de compra aparecem quando o estoque pedir."
               />
             </NuxtCard>
             <div class="grid grid-cols-2 gap-3 2xl:grid-cols-4" aria-label="Compras hoje" role="list">

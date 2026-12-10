@@ -6,6 +6,8 @@
  * the agent itself remains private to loopback + origin allowlist + token.
  */
 
+import { ownErrorMessage } from "./httpError";
+
 export interface LocalDeviceAgentConfig {
   agent_url?: string;
   token?: string;
@@ -75,5 +77,6 @@ export function localDeviceAgentErrorMessage(error: unknown): string {
     return "O agente local não respondeu.";
   if (error instanceof TypeError)
     return "O agente local desta estação não está rodando.";
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof LocalDeviceAgentTooOldError) return error.message;
+  return ownErrorMessage(error) || "O agente local recusou o pedido.";
 }

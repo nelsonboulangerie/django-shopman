@@ -8,7 +8,7 @@ import { computed, ref } from "vue";
 import { periodOfDay, todayIso } from "../app/presentation/dates";
 import type { OperatorSection } from "../app/presentation/appBar";
 import type { OperatorHeaderAction } from "../app/presentation/pageHeader";
-import type { OperatorScreenAlert } from "../app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../app/presentation/screenState";
 
 const ROUTE = "/__operator_kit_catalog/phone-header";
 const sections: OperatorSection[] = [
@@ -39,7 +39,12 @@ const alerts: OperatorScreenAlert[] = [
     action: { label: "Ver os atrasados", onSelect: () => did("atrasados") },
   },
   { id: "printer", color: "info", title: "A impressora da Saída está sem papel" },
-  { id: "pix", color: "error", title: "O Pix não respondeu na última hora" },
+  {
+    id: "pix",
+    color: "error",
+    title: "O Pix não respondeu na última hora",
+    noAction: screenNoAction("o Pix é do provedor; a tela avisa quando ele volta"),
+  },
 ];
 
 // `?more=1`: conteúdo mais alto que a janela, para a trava `more-below.spec.ts`

@@ -157,7 +157,7 @@ const exceptionTone = (value: number) => (value ? "font-semibold text-highlighte
         state="empty"
         icon="i-lucide-lock"
         :title="CASH_DENIED_COPY.title"
-        :description="CASH_DENIED_COPY.description"
+        :calm="CASH_DENIED_COPY.description"
         data-bi-cash-denied
       />
       <OperatorScreenState v-else-if="error" state="error" what="o caixa" @retry="refresh()" />

@@ -316,7 +316,7 @@ const fiscalAlerts = computed(() => deliveriesFiscalAlerts(data.value));
       </template>
     </OperatorPageHeader>
 
-    <OperatorScreenState v-if="error && !data" state="error" what="as entregas" class="m-4" />
+    <OperatorScreenState v-if="error && !data" state="error" what="as entregas" class="m-4" @retry="refresh()" />
     <div v-else-if="pending && !data" class="grid flex-1 place-items-center p-6"><NuxtSkeleton class="h-64 w-full max-w-3xl" /></div>
     <!-- Sem a TaOn e sem os entregadores da casa, ninguém leva: a página só informa e
          leva ao Admin, onde se liga um dos dois (M3c, #2899). -->

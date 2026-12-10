@@ -1115,7 +1115,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
                   in-card
                   icon="i-lucide-list-checks"
                   :title="receiveQuery.trim() ? `Nenhum item da entrada com “${receiveQuery.trim()}”.` : 'Nenhum item na entrada ainda.'"
-                  :description="receiveQuery.trim() ? '' : 'Escaneie a NF, ou toque em Item para lançar à mão.'"
+                  :calm="receiveQuery.trim() ? 'Limpe a busca para ver todos os itens.' : 'Escaneie a NF, ou toque em Item para lançar à mão.'"
                 />
               </NuxtCard>
 

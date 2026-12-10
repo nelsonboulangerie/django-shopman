@@ -13,7 +13,7 @@ import type {
   DeliveriesProjection,
   DeliveryStopProjection,
 } from "~/generated/ordersContract";
-import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+import type { OperatorScreenAlert, OperatorScreenExit } from "../../../operator-kit/app/presentation/screenState";
 
 type FiscalStop = Pick<
   DeliveryStopProjection,
@@ -25,7 +25,7 @@ type FiscalSource = {
   rides: readonly { letter: string; stops: readonly FiscalStop[] }[];
 };
 
-function openOrder(ref: string): OperatorScreenAlert["action"] {
+function openOrder(ref: string): OperatorScreenExit {
   return { label: "Abrir o pedido", to: `/${encodeURIComponent(ref)}` };
 }
 

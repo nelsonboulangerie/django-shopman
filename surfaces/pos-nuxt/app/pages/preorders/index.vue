@@ -759,6 +759,7 @@ function refreshAll() {
           state="empty"
           icon="i-lucide-search-x"
           :title="searchEmptyMessage(query, result.completed_days)"
+          calm="Limpe a busca para ver todas as encomendas."
           data-preorders-empty
         />
 
@@ -793,6 +794,7 @@ function refreshAll() {
             state="empty"
             icon="i-lucide-search-x"
             :title="searchOpenEmptyMessage(query)"
+            :calm="result.include_completed ? 'As concluídas também não têm este pedido; limpe a busca.' : ''"
             data-preorders-open-empty
           >
             <template v-if="!result.include_completed" #actions>
@@ -853,6 +855,7 @@ function refreshAll() {
           state="empty"
           icon="i-lucide-calendar-x"
           :title="periodEmptyMessage(view.mode)"
+          calm="Mude o período para ver outras encomendas."
           data-preorders-empty
         />
 
@@ -862,6 +865,7 @@ function refreshAll() {
             state="empty"
             icon="i-lucide-list-filter"
             :title="filterEmptyMessage(view.mode)"
+            calm="Limpe o filtro para ver todas as encomendas."
             data-preorders-filter-empty
           />
 

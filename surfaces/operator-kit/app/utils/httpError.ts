@@ -91,6 +91,39 @@ export function httpErrorMessage(error: unknown, fallback: string): string {
 }
 
 /**
+ * Ruído técnico que o operador não deve ler (`Failed to fetch`, timeout, ECONNRESET).
+ * A lista é fechada: o que não casa é frase da casa e pode ir para a tela.
+ */
+const TECHNICAL_ERROR_NOISE = [
+  /failed to fetch/i,
+  /fetch failed/i,
+  /NetworkError/i,
+  /network request failed/i,
+  /load failed/i,
+  /timeout/i,
+  /\[POST\]/i,
+  /no response/i,
+  /status \d/i,
+  /ECONNRESET/i,
+  /ECONNREFUSED/i,
+  /ENOTFOUND/i,
+  /ETIMEDOUT/i,
+  /socket hang up/i,
+];
+
+/**
+ * A frase do NOSSO erro, para a tela mostrar no lugar do fallback. Só devolve
+ * mensagem de um `Error` nosso (`name === "Error"`); `TypeError`, `DOMException` e
+ * o ruído técnico de rede devolvem `""`, e a tela usa o texto dela.
+ */
+export function ownErrorMessage(error: unknown): string {
+  if (!(error instanceof Error) || error.name !== "Error") return "";
+  const message = error.message.trim();
+  if (!message || TECHNICAL_ERROR_NOISE.some((noise) => noise.test(message))) return "";
+  return message;
+}
+
+/**
  * Código de domínio do erro (`data.error.code` do dialeto canônico), ou "" quando o
  * servidor não mandou um. É o que permite a tela REAGIR a uma recusa específica —
  * abrir o desafio de PIN num `manager_approval_required`, por exemplo — em vez de

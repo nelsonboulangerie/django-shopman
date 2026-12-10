@@ -1175,7 +1175,12 @@ const skuToClassify = ref("");
 // a vocação volta antes se o número mudar (o `id` leva a contagem).
 const screenAlerts = computed<OperatorScreenAlert[]>(() => [
   ...(errorMsg.value
-    ? [{ id: `error:${errorMsg.value}`, title: errorMsg.value, color: "error" as const }]
+    ? [{
+        id: `error:${errorMsg.value}`,
+        title: errorMsg.value,
+        color: "error" as const,
+        action: { label: "Tentar de novo", onSelect: () => void refresh() },
+      }]
     : []),
   ...(vocation.value
     ? [

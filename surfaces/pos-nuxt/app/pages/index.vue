@@ -3,7 +3,7 @@ import { tabTitleView } from "~/presentation/tabTitle";
 import { toast } from "vue-sonner";
 
 import type { OperatorHeaderAction } from "../../../operator-kit/app/presentation/pageHeader";
-import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 
 import type { ManagerApproval } from "~/composables/usePosCashSession";
 import { resolveAffordance } from "~/presentation/actions";
@@ -980,16 +980,26 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   // Depois da trava contra cobrança dupla, que é a mais grave.
   const offline = offlineSales.alert.value;
   if (offline) {
-    list.push({
+    const icon = offline.color === "warning" ? "i-lucide-wifi-off" : undefined;
+    const base = {
       id: "offline-sales",
-      color: offline.color,
-      icon: offline.color === "warning" ? "i-lucide-wifi-off" : undefined,
+      icon,
       title: offline.title,
       description: offline.description,
-      ...(offline.actionLabel
-        ? { action: { label: offline.actionLabel, onSelect: () => { offlineSalesOpen.value = true; } } }
-        : {}),
-    });
+    };
+    if (offline.actionLabel)
+      list.push({
+        ...base,
+        color: offline.color,
+        action: { label: offline.actionLabel, onSelect: () => { offlineSalesOpen.value = true; } },
+      });
+    else if (offline.color === "warning" || offline.color === "error")
+      list.push({
+        ...base,
+        color: offline.color,
+        noAction: screenNoAction("a fila de vendas guardadas se resolve quando a conexão voltar"),
+      });
+    else list.push({ ...base, color: offline.color });
   }
   if (inSaleView.value && tabConflict.value) {
     list.push({

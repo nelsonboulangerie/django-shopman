@@ -48,7 +48,7 @@ function toggle(machine: PosCardMachineSetting) {
         state="empty"
         icon="i-lucide-credit-card"
         title="Nenhuma maquininha cadastrada."
-        :description="canEdit ? 'Cadastre a primeira em Nova maquininha.' : 'O gerente cadastra a primeira.'"
+        :calm="canEdit ? 'A primeira entra por Nova maquininha.' : 'O gerente cadastra a primeira maquininha.'"
       />
       <ul v-else class="min-w-0 divide-y divide-border rounded-xl border border-border bg-card">
         <li
