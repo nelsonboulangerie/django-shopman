@@ -129,6 +129,9 @@ const historyHref = computed(() => {
     ? `${props.adminBaseUrl.replace(/\/+$/, "").replace(/\/admin$/, "")}${path}`
     : "";
 });
+// A vocação se cadastra no formulário do produto, não no histórico: o caminho do
+// histórico (`.../123/history/`) vira o do formulário (`.../123/change/`).
+const adminChangeHref = computed(() => historyHref.value.replace(/\/history\/?$/, "/change/"));
 function toggleHidden() {
   headerMenuOpen.value = false;
   draft.is_published = !draft.is_published;
@@ -964,7 +967,11 @@ const sectionClass =
             v-else-if="!detail"
             icon="i-lucide-package-x"
             title="Não foi possível carregar este produto"
-          />
+          >
+            <template #actions>
+              <NuxtButton label="Fechar o painel" color="neutral" variant="outline" @click="emit('update:open', false)" />
+            </template>
+          </NuxtEmpty>
 
           <template v-else>
             <OperatorFormSection
@@ -1460,6 +1467,7 @@ const sectionClass =
                 />
                 <p v-else class="text-xs text-muted-foreground">
                   Nenhuma vocação cadastrada. O cadastro fica no Admin.
+                  <NuxtLink v-if="adminChangeHref" :to="adminChangeHref" target="_blank" class="underline decoration-dotted underline-offset-4">Abrir no Admin</NuxtLink>
                 </p>
                 <NuxtButton
                   v-if="draft.vocation"

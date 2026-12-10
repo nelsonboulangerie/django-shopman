@@ -226,6 +226,7 @@ const fallbackColumns = [
           <OperatorReadingCard
             title="O que falta à casa"
             description="Perguntas que a Concierge não soube responder e passou para a equipe. Responder uma delas no Admin ensina a Concierge."
+            :items="report.gaps.length ? [{ label: 'Responder no Admin', to: report.gaps[0]!.admin_url }] : []"
           >
             <OperatorTable
               in-card
