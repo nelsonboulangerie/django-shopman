@@ -44,7 +44,6 @@ function tabRef(item: POSClosePendencyProjection): string {
           <NuxtButton
             v-if="tabRef(item)"
             type="button"
-            size="xs"
             variant="outline"
             label="Abrir a comanda"
             @click="emit('open', tabRef(item))"
