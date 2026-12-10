@@ -1268,7 +1268,10 @@ def linhas_mudadas(interdiff: str) -> dict[str, set[int]]:
 def rodada_convergente(pr: int, head: str, base: str, gh=gh, root: Path = ROOT) -> dict | None:
     """O escopo da rodada 2 em diante: os achados do último veredito publicado e o interdiff desde a árvore dele; None
     na primeira rodada, ou se a árvore anterior não se acha mais em commit nenhum do PR (aí a revisão é inteira)."""
-    vereditos = vereditos_publicados(pr, gh)
+    try:
+        vereditos = vereditos_publicados(pr, gh)
+    except (subprocess.CalledProcessError, ValueError):  # sem ler os vereditos de antes: revisão inteira, nunca menor
+        return None
     if not vereditos:
         return None
     anterior = vereditos[-1]
@@ -1335,7 +1338,7 @@ def cmd_rodar(args) -> int:
             "\n## Modo desta revisão\nAuditoria de ficha: siga a ordem do modo auditoria; o `diff.patch` é a ficha.\n" if fichas else "") + (
             MODO_CONVERGENTE.format(arvore=conv["arvore"][:12]) if conv else "")
         if not fichas:  # na auditoria, só depois de haver auditor: sem ele não se mede nada (saída 3, haja sandbox ou não)
-            medidas["medicao"] = medir_pr(frentes, info["body"] or "", head, base, rapidas=rapidas)  # antes do modelo
+            medidas["medicao"] = medir_pr(frentes, info["body"] or "", head, base, None, rapidas)  # antes do modelo
         extras = (("anteriores.json", json.dumps(conv["anteriores"], ensure_ascii=False, indent=2)),
                   ("interdiff.patch", conv["interdiff"])) if conv else ()
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida), *extras):
