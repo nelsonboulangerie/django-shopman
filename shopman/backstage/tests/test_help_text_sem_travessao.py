@@ -41,12 +41,16 @@ def _travessoes_no_meta(tree: ast.AST) -> list[tuple[int, str, str]]:
         if not (isinstance(node, ast.ClassDef) and node.name == "Meta"):
             continue
         for stmt in node.body:
-            if not isinstance(stmt, ast.Assign):
+            if isinstance(stmt, ast.Assign):
+                alvos, valor = stmt.targets, stmt.value
+            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+                alvos, valor = [stmt.target], stmt.value
+            else:
                 continue
-            for alvo in stmt.targets:
+            for alvo in alvos:
                 if not (isinstance(alvo, ast.Name) and alvo.id in CAMPOS):
                     continue
-                for filho in ast.walk(stmt.value):
+                for filho in ast.walk(valor):
                     if (
                         isinstance(filho, ast.Constant)
                         and isinstance(filho.value, str)
