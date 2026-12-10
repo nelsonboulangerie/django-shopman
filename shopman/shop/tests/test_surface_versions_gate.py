@@ -165,10 +165,10 @@ def test_pacote_de_um_app_so_nao_e_compartilhado(root: Path) -> None:
 
 
 def test_app_sem_dependencia_nao_entra_na_conta(root: Path) -> None:
-    """O `operator-router` declara zero deps de propósito (ADR-030)."""
+    """App sem dependência declarada não tem com quem concordar."""
     build_surface(root, "a-nuxt", {"vue": "^3.5.42"}, {"vue": "3.5.42"})
     build_surface(root, "b-nuxt", {"vue": "^3.5.42"}, {"vue": "3.5.42"})
-    build_surface(root, "operator-router", {})
+    build_surface(root, "app-sem-deps", {})
 
     result = run_gate(root)
 
