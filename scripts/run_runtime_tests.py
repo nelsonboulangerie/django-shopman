@@ -129,6 +129,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # O mesmo FOR UPDATE no lado anulável do OUTER JOIN, no estado do trabalho
     # de impressão: o pulso de gaveta do PDV voltava 400 em loop no alpha.
     "shopman/backstage/tests/test_drawer_pulse_postgres.py",
+    # _stock_alerts soma DecimalField: no Postgres o total vem 5.000 e no SQLite
+    # vem 5. A projeção canônica tem de mostrar 5 nos dois; só o banco real prova.
+    "shopman/backstage/tests/test_dashboard_stock_alert_quantity_postgres.py",
     # O ciclo expand/rollback/reapply da 0053 precisa rodar no PostgreSQL real:
     # SQLite não prova compatibilidade do writer 0052 com defaults/constraints
     # do schema expandido nem a reversão transacional do banco de produção.
