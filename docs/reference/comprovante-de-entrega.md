@@ -42,6 +42,11 @@ Consequência prática: hoje o único comprovante disponível na cadeia é o do 
 Cliente de aviso crítico sem e-mail cadastrado termina "aceito, sem comprovante" e gera
 alerta ao operador.
 
+Exceção do `payment_link_sent`: sem flow aprovado, o adapter não trata o `sendContent` como
+aceite, porque a Meta só entrega texto livre dentro da janela de 24 h e o ManyChat aceita a
+chamada de qualquer jeito. O salto fica "Aceite não confirmado" e a cadeia segue para
+e-mail/SMS; o operador tem o reenvio no Gestor e o `Copiar link` no PDV.
+
 ## Quais avisos são críticos, e por quê
 
 Lista no código: `CRITICAL_NOTIFICATION_TEMPLATES` em `shopman/shop/services/notification.py`.

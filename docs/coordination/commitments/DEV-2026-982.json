@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-982",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote ManyChat: link de pagamento diz sucesso sem chegar ao cliente (#2421); reparo de honestidade O3, com o operador vendo que não chegou e tendo reenviar ou copiar o link",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR deste turno, trilho rápido DEV-2026-982 (aceite do link ManyChat honesto, vermelho-verde na CI)"
+}
