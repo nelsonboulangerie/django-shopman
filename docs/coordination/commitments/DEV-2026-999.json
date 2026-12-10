@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-999",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente Copy 1012: Marketing, mensagens de integridade marketing_delivery_* com jargão (payload, token) (#2398)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4890, trilho rápido DEV-2026-999 (aceite do jargão da entrega do Marketing)"
+}
