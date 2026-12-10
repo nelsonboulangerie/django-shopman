@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-989",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote iFood (parte 2): eventos não consumidos (#2342), endereço e telefone do cliente aplicados no pedido com fato na trilha e alerta acionável.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4875, trilho rápido DEV-2026-989 (endereço e telefone do iFood com fato na trilha e alerta acionável)"
+}

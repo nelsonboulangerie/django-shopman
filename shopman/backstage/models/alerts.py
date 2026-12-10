@@ -67,6 +67,11 @@ class OperatorAlert(models.Model):
         # que tratamos e não tratávamos. Reconciliar é trabalho de gente
         # enquanto a Etapa 2 não existe, e por isso o alerta é `error`.
         ("ifood_order_patched", "Cliente alterou o pedido no iFood"),
+        # O cliente mudou endereço/telefone de entrega no iFood. O pedido local
+        # é atualizado (ou o fato é registrado, se já saiu) e o operador recebe
+        # a ação que resolve: avisar o entregador ou conferir o portal.
+        ("ifood_delivery_address_changed", "iFood: cliente alterou o endereço"),
+        ("ifood_delivery_phone_changed", "iFood: cliente alterou o telefone"),
         # Código de evento do iFood que chega sem tratamento nesta casa. O ACK
         # sai (senão o iFood reentrega para sempre), mas nunca calado: é assim
         # que um evento novo do marketplace aparece antes de virar prejuízo.

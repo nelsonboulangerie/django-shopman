@@ -4319,6 +4319,7 @@ _EVENT_LABELS = {
     "ifood_accept_retried": "Aceite enviado de novo ao iFood",
     "ifood_accept_sent": "O iFood recebeu o aceite",
     "ifood_accept_confirmed": "O iFood confirmou o pedido",
+    "ifood_delivery_change": "Cliente alterou endereço ou telefone no iFood",
     "concierge_discount": "Desconto da Concierge",
     "concierge_cancelled": "Cancelado pela Concierge a pedido do cliente",
     "customer_contact_requested": "Cliente avaliou mal e pediu para falar com o responsável",

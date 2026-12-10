@@ -34,7 +34,7 @@ originais, divergindo o que a cozinha prepara, o estoque, a cobrança e a nota.
 Agora há três destinos, e nenhum deles é silêncio:
 
 - **tratado** — tem processador (``PLC``, ``CFM``, ``DSP``, ``CAN``, ``CON``,
-  handshake, ``ORDER_PATCHED`` e ``CANCELLATION_REQUEST_FAILED``);
+  handshake, ``ORDER_PATCHED``, ``CANCELLATION_REQUEST_FAILED``, endereço e telefone);
 - **inerte** (``_INERT_CODES``) — ACK calado, mas por DECISÃO escrita e com
   motivo ao lado de cada código;
 - **qualquer outro** — ACK (não ackar faria o iFood reentregar em laço) + log de
@@ -79,6 +79,11 @@ _PATCH_CODES = {"ORDER_PATCHED"}
 # no ramo não tratado, que grita. Sem tratamento, o pedido ficava "cancelamento
 # pendente" para sempre: nem aceitava, nem avançava.
 _CANCELLATION_REFUSED_CODES = {"CANCELLATION_REQUEST_FAILED"}
+# Mudança de endereço/telefone que o cliente fez no iFood. DAR é a sigla do
+# DELIVERY_ADDRESS_CHANGE_REQUESTED; o nome sem _REQUESTED é o legado que ainda
+# aparece em fixtures e em pedidos antigos. Os três entram no mesmo processador.
+_DELIVERY_ADDRESS_CODES = {"DELIVERY_ADDRESS_CHANGE", "DELIVERY_ADDRESS_CHANGE_REQUESTED", "DAR"}
+_DELIVERY_PHONE_CODES = {"DELIVERY_PHONE_CHANGE"}
 # Códigos documentados que esta casa decidiu não tratar, COM motivo. Não é
 # silêncio: é decisão escrita, e o ACK calado é a resposta certa para eles.
 _INERT_CODES = {
@@ -263,6 +268,20 @@ def process_events(events: list[dict]) -> dict:
                 failed += 1
             continue
 
+        if code in _DELIVERY_ADDRESS_CODES | _DELIVERY_PHONE_CODES:
+            outcome = _process_delivery_change(
+                event, event_id, order_id, phone=code in _DELIVERY_PHONE_CODES,
+            )
+            if outcome == "ingested":
+                ingested += 1
+                handled_ids.append(event_id)
+            elif outcome == "deduped":
+                deduped += 1
+                handled_ids.append(event_id)
+            else:  # failed: sem ACK, o iFood reentrega
+                failed += 1
+            continue
+
         if code in _LOGISTICS_CODES:
             outcome = _record_logistics(code, event_id, order_id, event.get("metadata"))
             if outcome == "failed":
@@ -305,6 +324,226 @@ def process_events(events: list[dict]) -> dict:
     }
     logger.info("ifood_events.process_events: %s", summary)
     return summary
+
+
+#: Depois destes estados a entrega já saiu da loja: o endereço/telefone é
+#: registrado como fato, mas não é trocado por baixo de quem está na rua.
+_DELIVERY_FROZEN_STATUSES = {"dispatched", "delivered", "completed", "cancelled", "returned"}
+
+
+def _compose_delivery_address(address: dict) -> str:
+    parts = (
+        address.get("streetName", ""),
+        address.get("streetNumber", ""),
+        address.get("neighborhood", ""),
+        address.get("city", ""),
+        address.get("state", ""),
+    )
+    return ", ".join(str(part).strip() for part in parts if str(part or "").strip())
+
+
+def _delivery_change_reason(kind: str, applied: bool) -> str:
+    if kind == "address":
+        return "Endereço atualizado" if applied else "Endereço não trocado: pedido já saiu"
+    return "Telefone atualizado" if applied else "Telefone não trocado: pedido já saiu"
+
+
+def _delivery_change_note(previous: str, current: str) -> str:
+    if not current:
+        return ""
+    return f"De {previous or '(vazio)'} para {current}"
+
+
+def _delivery_change_applied(event) -> bool:
+    """O ``OrderEvent`` gravado diz que o dado foi trocado (e não só registrado)?"""
+    payload = getattr(event, "payload", None)
+    reason = str((payload if isinstance(payload, dict) else {}).get("reason") or "")
+    return reason in {"Endereço atualizado", "Telefone atualizado"}
+
+
+def _apply_address_change(order, data: dict, event: dict) -> tuple[str, str, bool, bool]:
+    metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
+    address = metadata.get("address") if isinstance(metadata.get("address"), dict) else {}
+    required = ("streetName", "streetNumber", "neighborhood", "city", "state")
+    if not address or any(not str(address.get(key) or "").strip() for key in required):
+        return "", "", False, False
+    previous = str(data.get("delivery_address") or "")
+    current = _compose_delivery_address(address)
+    if not current:
+        return previous, "", False, False
+    if str(order.status) in _DELIVERY_FROZEN_STATUSES:
+        return previous, current, False, True
+    data["delivery_address"] = current
+    fields = {
+        "complement": address.get("complement", ""),
+        "delivery_instructions": address.get("reference", ""),
+        "postal_code": address.get("postalCode", ""),
+        "route": address.get("streetName", ""),
+        "street_number": address.get("streetNumber", ""),
+        "neighborhood": address.get("neighborhood", ""),
+        "city": address.get("city", ""),
+        "state_code": address.get("state", ""),
+    }
+    structured = dict(data.get("delivery_address_structured") or {})
+    for key, value in fields.items():
+        structured[key] = str(value).strip()
+    # As oito chaves canônicas são as do evento (vazias saem); chaves que o
+    # iFood não manda, como as de um endereço editado no balcão, ficam.
+    data["delivery_address_structured"] = {
+        key: value for key, value in structured.items() if key not in fields or value
+    }
+    return previous, current, True, True
+
+
+def _apply_phone_change(order, data: dict, event: dict, fresh: dict | None) -> tuple[str, str, bool, bool]:
+    metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
+    customer = dict(data.get("customer") or {})
+    previous = str(customer.get("phone") or "")
+    old_phone = _first_text(event, ("oldPhone",)) or _first_text(metadata, ("oldPhone",))
+    new_phone = _first_text(event, ("newPhone",)) or _first_text(metadata, ("newPhone",))
+    localizer = _first_text(event, ("phoneLocalizer", "localizer")) or _first_text(
+        metadata, ("phoneLocalizer", "localizer"),
+    )
+    expiration = _first_text(event, ("phoneLocalizerExpiration", "localizerExpiration")) or _first_text(
+        metadata, ("phoneLocalizerExpiration", "localizerExpiration"),
+    )
+    if not new_phone:
+        candidate = _first_text(event, ("phone",)) or _first_text(metadata, ("phone",))
+        if candidate and candidate != old_phone:
+            new_phone = candidate
+    from_fetch = False
+    if not new_phone and fresh is not None:
+        fresh_customer = fresh.get("customer") if isinstance(fresh.get("customer"), dict) else {}
+        new_phone = str(fresh_customer.get("phone") or "")
+        localizer = str(fresh_customer.get("phone_localizer") or "")
+        expiration = str(fresh_customer.get("phone_localizer_expiration") or "")
+        from_fetch = True
+    if not new_phone:
+        frozen = str(order.status) in _DELIVERY_FROZEN_STATUSES
+        return previous, "", False, frozen
+    if from_fetch and new_phone == previous:
+        # A releitura ainda devolve o telefone velho: não há mudança legível.
+        # Sem ACK, o iFood reentrega e a troca real não se perde.
+        return previous, "", False, False
+    if str(order.status) in _DELIVERY_FROZEN_STATUSES:
+        return previous, new_phone, False, True
+    customer["phone"] = new_phone
+    customer["phone_localizer"] = localizer
+    customer["phone_localizer_expiration"] = expiration
+    data["customer"] = customer
+    return previous, new_phone, True, True
+
+
+def _alert_delivery_change(order, *, kind: str, applied: bool, event_id: str) -> None:
+    from shopman.shop.services.observability import create_operator_alert
+
+    if kind == "address":
+        alert_type = "ifood_delivery_address_changed"
+        message = (
+            f"O cliente alterou o endereço do pedido {order.ref} no iFood. "
+            + (
+                "O endereço novo já está no pedido; avise o entregador."
+                if applied
+                else "O endereço do pedido não mudou; confira a rota no portal do iFood."
+            )
+        )
+    else:
+        alert_type = "ifood_delivery_phone_changed"
+        message = (
+            f"O cliente alterou o telefone do pedido {order.ref} no iFood. "
+            + (
+                "O contato novo já está no pedido; use o contato atualizado."
+                if applied
+                else "Confira o contato no portal do iFood."
+            )
+        )
+    create_operator_alert(
+        type=alert_type,
+        severity="warning",
+        message=message,
+        order_ref=order.ref,
+        dedupe_key=f"{alert_type}:{order.ref}:{event_id}",
+    )
+
+
+def _process_delivery_change(event: dict, event_id: str, order_id: str, *, phone: bool) -> str:
+    """Aplica a mudança de endereço/telefone que o cliente fez no iFood.
+
+    O evento de telefone só traz ``oldPhone``; o número novo vem do próprio
+    evento quando existe ou da releitura do pedido. Sem nada legível, ou com o
+    pedido ainda não ingerido, o evento fica sem ACK para o iFood reentregar.
+    """
+    from django.db import transaction
+    from shopman.orderman.models import Order
+
+    from shopman.shop.services import ifood_orders
+
+    if not order_id:
+        return "failed"
+    kind = "phone" if phone else "address"
+    actor = f"system:ifood:{event_id}"
+    order = Order.objects.filter(
+        channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id,
+    ).first()
+    if order is None:
+        return "failed"
+    existing = order.events.filter(type="ifood_delivery_change", actor=actor).first()
+    if existing is not None:
+        # O alerta sai depois do commit; se ele falhou, a reentrega o tenta de
+        # novo aqui, antes do ACK. O dedupe do alerta impede aviso repetido.
+        _alert_delivery_change(order, kind=kind, applied=_delivery_change_applied(existing), event_id=event_id)
+        return "deduped"
+
+    metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
+    old_phone = _first_text(event, ("oldPhone",)) or _first_text(metadata, ("oldPhone",))
+    direct_phone = _first_text(event, ("newPhone",)) or _first_text(metadata, ("newPhone",))
+    if not direct_phone:
+        candidate = _first_text(event, ("phone",)) or _first_text(metadata, ("phone",))
+        if candidate and candidate != old_phone:
+            direct_phone = candidate
+
+    fresh = None
+    if phone and not direct_phone:
+        try:
+            fresh = ifood_orders.map_order(ifood_orders.fetch_order(order_id))
+        except Exception:
+            logger.exception(
+                "ifood_events: não deu para reler o pedido %s para o telefone novo", order_id,
+            )
+            return "failed"
+
+    deduped = None
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().filter(pk=order.pk).first()
+        if locked is None:
+            return "failed"
+        existing = locked.events.filter(type="ifood_delivery_change", actor=actor).first()
+        if existing is not None:
+            deduped = existing
+        else:
+            data = dict(locked.data or {})
+            if phone:
+                previous, current, applied, ok = _apply_phone_change(locked, data, event, fresh)
+            else:
+                previous, current, applied, ok = _apply_address_change(locked, data, event)
+            if not ok:
+                return "failed"
+            locked.data = data
+            locked.save(update_fields=["data", "updated_at"])
+            locked.emit_event(
+                event_type="ifood_delivery_change",
+                actor=actor,
+                payload={
+                    "reason": _delivery_change_reason(kind, applied),
+                    "note": _delivery_change_note(previous, current),
+                },
+            )
+
+    if deduped is not None:
+        _alert_delivery_change(locked, kind=kind, applied=_delivery_change_applied(deduped), event_id=event_id)
+        return "deduped"
+    _alert_delivery_change(locked, kind=kind, applied=applied, event_id=event_id)
+    return "ingested"
 
 
 def _record_logistics(code: str, event_id: str, order_id: str, metadata=None) -> str:
@@ -389,7 +628,8 @@ def is_known_code(code: str) -> bool:
     code = str(code or "").upper()
     return code in (
         _PLACED_CODES | _CANCELLATION_CODES | _CONCLUSION_CODES | _CONFIRMATION_CODES | _DISPATCH_CODES
-        | _HANDSHAKE_CODES | _PATCH_CODES | _CANCELLATION_REFUSED_CODES | _LOGISTICS_CODES | _INERT_CODES
+        | _HANDSHAKE_CODES | _PATCH_CODES | _CANCELLATION_REFUSED_CODES | _DELIVERY_ADDRESS_CODES
+        | _DELIVERY_PHONE_CODES | _LOGISTICS_CODES | _INERT_CODES
     )
 
 
