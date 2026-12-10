@@ -494,6 +494,13 @@ def validate_output(
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
         or (event and event.value in {"Estoque baixo", "Voltou ao estoque"} and "event_type" in used_ids)
+        # "Produção concluída" com o horário canônico sustenta "disponível a partir das".
+        or (
+            event is not None
+            and event.value == "Produção concluída"
+            and "event_type" in used_ids
+            and "time" in used_ids
+        )
     )
     if _AVAILABILITY_CLAIM.search(joined) and not availability_supported:
         raise MarketingAIError(

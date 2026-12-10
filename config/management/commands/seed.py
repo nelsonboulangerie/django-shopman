@@ -9011,7 +9011,7 @@ class Command(BaseCommand):
         from shopman.shop.models import AnnouncementTemplate, Campaign, Trigger
 
         fornada, _ = AnnouncementTemplate.objects.update_or_create(
-            name="Fornada disponível",
+            name="Lote disponível",
             defaults={
                 "body": "{{product_name}} disponível a partir das {{time}}! {{price}} 🥖\n{{link}}",
                 "variables": ["produto", "preco", "link"],
@@ -9019,6 +9019,13 @@ class Command(BaseCommand):
                 "is_active": True,
             },
         )
+        # O update_or_create casa pelo nome: o modelo antigo "Saiu do forno" ficaria
+        # órfão no alpha. As campanhas que apontavam para ele passam a apontar para o
+        # novo, e o registro velho sai.
+        antigo = AnnouncementTemplate.objects.filter(name="Saiu do forno").exclude(pk=fornada.pk).first()
+        if antigo is not None:
+            Campaign.objects.filter(template=antigo).update(template=fornada)
+            antigo.delete()
         # ⚠️ Sem `{{product_name}}`: disparo manual não tem evento, logo não tem SKU, e a
         # variável resolveria vazia — o gestor veria "Novidade na Padaria: ." e teria de
         # consertar a copy toda vez. Modelo de recado se sustenta sozinho, e o gestor

@@ -7,8 +7,12 @@ no main de antes porque o modelo do seed ainda tem o nome e o corpo antigos.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+import pytest
+from config.management.commands.seed import Command
+from shopman.shop.models import AnnouncementTemplate
 from shopman.shop.services import campaign, marketing_ai
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -23,8 +27,7 @@ def test_seed_template_says_disponivel_and_not_sair_do_forno():
 
     assert OLD_BODY not in text
     assert NEW_BODY in text
-    assert 'name="Saiu do forno"' not in text
-    assert 'name="Fornada disponível"' in text
+    assert 'name="Lote disponível"' in text
 
 
 def test_rendered_seed_body_has_no_readiness_or_oven_claim():
@@ -45,3 +48,34 @@ def test_rendered_seed_body_has_no_readiness_or_oven_claim():
 
 def test_the_new_phrase_is_recognized_as_producao_concluida():
     assert "disponível a partir das" in marketing_ai._EVENT_PHRASES["Produção concluída"]
+
+
+def test_new_phrase_is_accepted_with_event_and_time_facts():
+    raw = json.dumps({
+        "body": "Croissant disponível a partir das 10h!",
+        "hashtags": [],
+        "used_fact_ids": ["product_name", "event_type", "time"],
+        "warnings": [],
+    })
+    facts = (
+        marketing_ai.Fact("product_name", "Produto", "Croissant"),
+        marketing_ai.Fact("event_type", "Ocasião", "Produção concluída"),
+        marketing_ai.Fact("time", "Horário", "10h"),
+    )
+
+    body, *_ = marketing_ai.validate_output(raw, facts=facts)
+
+    assert body == "Croissant disponível a partir das 10h!"
+
+
+@pytest.mark.django_db
+def test_seed_replaces_the_old_template_without_orphan():
+    old = AnnouncementTemplate.objects.create(
+        name="Saiu do forno",
+        body="{{product_name}} acabou de sair do forno! {{price}} 🥖\n{{link}}",
+    )
+
+    Command()._seed_campaigns()
+
+    assert not AnnouncementTemplate.objects.filter(pk=old.pk).exists()
+    assert AnnouncementTemplate.objects.filter(name="Lote disponível").count() == 1
