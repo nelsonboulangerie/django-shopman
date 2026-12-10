@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-309",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Apenas registre para analise (idealmente engenharia reversa), como um novo benchmark: NXZ Go",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
