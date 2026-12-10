@@ -2147,6 +2147,28 @@
       ]
     },
     {
+      "path": "shopman/shop/admin/history_reason.py",
+      "touchpoints": [
+        "admin"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "configuração"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "configuração",
+          "symbols": [
+            "HistoryReasonAdminMixin",
+            "REASON_FIELD",
+            "REASON_HELP",
+            "REASON_LABEL"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/admin/instance_apply.py",
       "touchpoints": [
         "admin"

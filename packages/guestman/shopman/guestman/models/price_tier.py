@@ -15,6 +15,7 @@ muitas por cliente, livres, criadas pelo operador e não mexem em preço nenhum.
 
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 
 class PriceTier(models.Model):
@@ -56,6 +57,9 @@ class PriceTier(models.Model):
     # Audit
     created_at = models.DateTimeField(_("criado em"), auto_now_add=True)
     updated_at = models.DateTimeField(_("atualizado em"), auto_now=True)
+
+    # History tracking
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = _("grupo de clientes")

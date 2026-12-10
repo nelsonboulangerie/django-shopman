@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 # O dinheiro de insumo miúdo se lê E SE GUARDA por quilo (ou litro): "R$ 91,67
 # / kg", nunca "R$ 0,09 / g". Centavo inteiro por grama arredonda R$ 0,0917 para
@@ -111,6 +112,9 @@ class SupplierMaterialCost(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name=_("Criado em"))
     updated_at = models.DateTimeField(auto_now=True, verbose_name=_("Atualizado em"))
+
+    # History tracking
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = _("custo de insumo por fornecedor")

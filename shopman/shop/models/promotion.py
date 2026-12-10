@@ -21,6 +21,7 @@ import re
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 
 class Promotion(models.Model):
@@ -108,6 +109,8 @@ class Promotion(models.Model):
         help_text=_("Vazio = vale em todos os canais."),
     )
     is_active = models.BooleanField("ativa", default=True)
+
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = "promoção"
@@ -200,6 +203,8 @@ class Coupon(models.Model):
     )
     uses_count = models.PositiveIntegerField("usos realizados", default=0)
     is_active = models.BooleanField("ativo", default=True)
+
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = "cupom"

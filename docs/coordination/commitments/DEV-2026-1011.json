@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1011",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "WP-OK-K4: história das regras configuráveis fora do Core (#3912)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1011: história nas 10 regras fora do Core, motivo obrigatório no Admin e LogEntry no reset_usage; aceite vermelho no main e verde no PR"
+}

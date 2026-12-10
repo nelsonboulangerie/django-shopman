@@ -159,3 +159,24 @@ def test_measured_gaps_match_declared_debt():
         "Conserte, ou declare a dívida com o WP no catálogo:\n" + "\n".join(grew)
     )
     assert not stale, "Dívida resolvida ainda declarada: apague do catálogo:\n" + "\n".join(stale)
+
+
+def test_as_cinco_regras_do_core_guardam_historia():
+    """K4-historia no Core: as cinco regras de ``packages/`` ganham história e saem da dívida."""
+    cinco = (
+        "guestman.PriceTier",
+        "guestman.PriceTierAdvantage",
+        "offerman.Listing",
+        "buyman.SupplierMaterialCost",
+        "stockman.StockAlert",
+    )
+    current = suite_models()
+    catalog = load_catalog()
+    sem_historia = [label for label in cinco if not has_history(current[label])]
+    assert not sem_historia, (
+        "Regra do Core sem história (K4, autorização do dono em 10/12/2026): " + ", ".join(sem_historia)
+    )
+    com_divida = [label for label in cinco if "K4-historia" in (catalog[label].get("debt") or {})]
+    assert not com_divida, (
+        "Dívida K4-historia resolvida ainda declarada no catálogo: " + ", ".join(com_divida)
+    )

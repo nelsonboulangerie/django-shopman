@@ -15,6 +15,7 @@ Usage:
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from shopman.utils.refs import RefField
+from simple_history.models import HistoricalRecords
 
 
 class StockAlert(models.Model):
@@ -65,6 +66,9 @@ class StockAlert(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name=_('Criado em'))
     updated_at = models.DateTimeField(auto_now=True, verbose_name=_('Atualizado em'))
+
+    # History tracking
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = _('alerta de estoque')

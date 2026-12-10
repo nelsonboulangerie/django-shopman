@@ -101,6 +101,9 @@ def _evaluate(rule, now, summary: CycleSummary) -> None:
             rule.last_fired_at = now
             fields.append("last_fired_at")
             summary.fired += 1
+    # A história da regra é a régua que o gestor mudou; a leitura deste ciclo é
+    # operação e não pode engordar a tabela a cada cinco minutos.
+    rule.skip_history_when_saving = True
     rule.save(update_fields=fields)
 
 

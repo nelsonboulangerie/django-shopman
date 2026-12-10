@@ -12,6 +12,7 @@ Chaves de `config` por `kind` documentadas em `docs/reference/data-schemas.md` a
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 
 class PriceTierAdvantage(models.Model):
@@ -44,6 +45,9 @@ class PriceTierAdvantage(models.Model):
 
     created_at = models.DateTimeField(_("criada em"), auto_now_add=True)
     updated_at = models.DateTimeField(_("atualizada em"), auto_now=True)
+
+    # History tracking
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = _("vantagem do grupo")

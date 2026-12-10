@@ -13,6 +13,7 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from simple_history.models import HistoricalRecords
 
 
 class DeliveryService(models.Model):
@@ -220,6 +221,8 @@ class CourierRate(models.Model):
         default=0,
         help_text="Somado quando a corrida volta à loja (cobrança na porta ou maquininha).",
     )
+
+    history = HistoricalRecords()
 
     class Meta:
         ordering = ["service", "courier", "max_km"]

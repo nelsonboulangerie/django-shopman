@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.db import models
+from simple_history.models import HistoricalRecords
 
 
 class DeliveryZone(models.Model):
@@ -84,6 +85,8 @@ class DeliveryZone(models.Model):
         default=0,
         help_text="Menor número = maior prioridade dentro do mesmo tipo.",
     )
+
+    history = HistoricalRecords()
 
     class Meta:
         ordering = ["zone_type", "sort_order", "name"]
@@ -170,6 +173,8 @@ class DeliveryDistanceBand(models.Model):
         default=0,
         help_text="Desempate entre faixas com o mesmo limite. Menor = maior prioridade.",
     )
+
+    history = HistoricalRecords()
 
     class Meta:
         ordering = ["max_distance_km", "sort_order"]

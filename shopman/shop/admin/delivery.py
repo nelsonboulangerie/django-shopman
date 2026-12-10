@@ -6,11 +6,12 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import display
 
+from shopman.shop.admin.history_reason import HistoryReasonAdminMixin
 from shopman.shop.models import Courier, CourierRate, DeliveryDistanceBand, DeliveryService, DeliveryZone
 
 
 @admin.register(DeliveryDistanceBand)
-class DeliveryDistanceBandAdmin(ModelAdmin):
+class DeliveryDistanceBandAdmin(HistoryReasonAdminMixin, ModelAdmin):
     # Lista arrastável (Unfold) em vez da coluna numérica de ordem. O motor
     # avalia pela distância (a menor faixa que cobre o pedido vence); o arraste
     # define a ordem de exibição/empate.
@@ -19,7 +20,6 @@ class DeliveryDistanceBandAdmin(ModelAdmin):
     list_display = ("max_distance_km", "fee_display", "is_active")
     list_filter = ("is_active", "shop")
     ordering = ("sort_order", "max_distance_km")
-    list_editable = ("is_active",)
     fieldsets = (
         (None, {
             "fields": ("shop", "max_distance_km", "fee_q", "sort_order", "is_active"),
@@ -40,7 +40,7 @@ class DeliveryDistanceBandAdmin(ModelAdmin):
 
 
 @admin.register(DeliveryZone)
-class DeliveryZoneAdmin(ModelAdmin):
+class DeliveryZoneAdmin(HistoryReasonAdminMixin, ModelAdmin):
     # Prioridade manual → lista arrastável (Unfold ordering_field) em vez de
     # uma coluna numérica de ordem. Menor sort_order = maior prioridade.
     ordering_field = "sort_order"
@@ -49,7 +49,6 @@ class DeliveryZoneAdmin(ModelAdmin):
     list_filter = ("mode", "zone_type", "is_active", "shop")
     search_fields = ("name", "match_value")
     ordering = ("sort_order", "name")
-    list_editable = ("is_active",)
 
     @display(
         description="Modo",
@@ -167,7 +166,7 @@ class CourierAdmin(ModelAdmin):
 
 
 @admin.register(CourierRate)
-class CourierRateAdmin(ModelAdmin):
+class CourierRateAdmin(HistoryReasonAdminMixin, ModelAdmin):
     list_display = ("who", "reach", "value_display", "extra_stop_display", "return_display")
     list_filter = ("service", "courier")
     ordering = ("service", "courier", "max_km")
