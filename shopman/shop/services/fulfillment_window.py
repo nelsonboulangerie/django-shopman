@@ -379,7 +379,9 @@ def delivery_window_error(day: date, window_ref: str, *, now: datetime | None = 
 UNKNOWN_READINESS = "Não deu para conferir o preparo agora. Tente de novo."
 
 
-def readiness_for(skus: list[str], *, day: date | None = None) -> tuple[time | None, str, str]:
+def readiness_for(
+    skus: list[str], *, day: date | None = None, as_instant: bool = False
+) -> tuple[time | datetime | None, str, str]:
     """``(hora, sku, nome)`` do item que segura o pedido — ou ``(None, "", "")``.
 
     O nome vem junto porque o motivo tem que falar do PRODUTO. "BF disponível
@@ -394,7 +396,7 @@ def readiness_for(skus: list[str], *, day: date | None = None) -> tuple[time | N
     """
     from shopman.shop.services import product_readiness
 
-    ready_at, sku = product_readiness.bottleneck(skus, day=day)
+    ready_at, sku = product_readiness.bottleneck(skus, day=day, as_instant=as_instant)
     if ready_at is None:
         return None, "", ""
     try:
@@ -438,7 +440,7 @@ def annotate(
     is_today = day == _local_today(now=now, shop=shop)
     raw = _grid_for(day, now=now, shop=shop)
     try:
-        ready_at, sku, name = readiness_for(list(skus or []), day=day)
+        ready_at, sku, name = readiness_for(list(skus or []), day=day, as_instant=True)
     except ReadinessUnavailable:
         # Não deu para apurar: NENHUMA janela é oferecida, e a tela diz por quê.
         # Oferecer todas seria transformar uma falha de leitura em permissão.
@@ -458,6 +460,7 @@ def annotate(
 
     windows: list[dict] = []
     earliest_ref = ""
+    ready_clock = ready_at.time() if isinstance(ready_at, datetime) else ready_at
     for slot in raw:
         ref = str(slot.get("ref") or "")
         start = slot_start(slot)
@@ -467,7 +470,14 @@ def annotate(
         # "09:00 às 09:30"; num slot canônico apaga "A partir das 9h". A
         # mediana precisa (11:37) vira o slot que a cobre porque a comparação é
         # com o INÍCIO da janela — 09:00 < 11:37 apaga, 12:00 >= 11:37 fica.
-        if ready_at is not None and start is not None and start < ready_at:
+        # A comparação é de INSTANTES: um lote que termina 01h do dia seguinte
+        # é mais tarde que qualquer janela do dia e apaga todas.
+        start_dt = (
+            datetime.combine(day, start, tzinfo=ready_at.tzinfo)
+            if ready_at is not None and start is not None
+            else None
+        )
+        if ready_at is not None and start_dt is not None and start_dt < ready_at:
             enabled = False
             reason = f"{name} disponível a partir das {format_clock(ready_at)}."
         if enabled and not earliest_ref:
@@ -477,7 +487,7 @@ def annotate(
     return {
         "windows": windows,
         "earliest_ref": earliest_ref,
-        "ready_at": clock_hhmm(ready_at),
+        "ready_at": clock_hhmm(ready_clock),
         "bottleneck_sku": sku,
         "bottleneck_name": name,
         # Qual grade veio: a tela fala "horário" numa e "turno" na outra.
@@ -547,7 +557,7 @@ def validate(
         # prometido errado só aparece com o cliente na porta.
         return UNKNOWN_READINESS
 
-    ready_at, _sku, name = readiness_for(list(skus or []), day=day)
+    ready_at, _sku, name = readiness_for(list(skus or []), day=day, as_instant=True)
     if ready_at is None:
         # Nada no carrinho tem hora conhecida: não há promessa a proteger, e
         # inventar restrição a partir do silêncio recusaria venda por nada.
@@ -570,7 +580,8 @@ def validate(
             f"({name} disponível a partir das {format_clock(ready_at)})."
         )
 
-    if start >= ready_at:
+    start_dt = datetime.combine(day, start, tzinfo=ready_at.tzinfo)
+    if start_dt >= ready_at:
         return None
 
     erro = f"{name} disponível a partir das {format_clock(ready_at)}."

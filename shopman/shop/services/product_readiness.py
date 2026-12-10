@@ -197,9 +197,10 @@ def ready_times_for(
     skus: list[str],
     *,
     day: date | None = None,
+    as_instant: bool = False,
     history_days: int | None = None,
     rounding_minutes: int | None = None,
-) -> dict[str, time]:
+) -> dict[str, time | datetime]:
     """A hora de prontidão que VALE, por SKU — as três fontes reunidas.
 
     Declarada, observada e a fornada fechada de ``day`` (quando ``day`` é
@@ -207,7 +208,8 @@ def ready_times_for(
     direção. Sem ``history_days``/``rounding_minutes``, vale a configuração da
     casa: ``Shop.defaults["pickup_slot_config"]``, editável no Admin e a mesma
     para toda superfície (loja, concierge, PDV). Sem configuração, os padrões
-    do módulo.
+    do módulo. ``as_instant`` devolve o ``datetime`` que venceu (a janela do
+    dia precisa dele para não confundir 01h do dia seguinte com 01h do dia).
     """
     unique = sorted({str(sku) for sku in (skus or []) if sku})
     if not unique:
@@ -301,11 +303,12 @@ def ready_times_for(
         if live.get(sku) is not None:
             candidates_dt.append(live[sku])
         if candidates_dt:
-            out[sku] = max(candidates_dt).time()
+            winner = max(candidates_dt)
+            out[sku] = winner if as_instant else winner.time()
     return out
 
 
-def bottleneck(skus: list[str], **kwargs) -> tuple[time | None, str]:
+def bottleneck(skus: list[str], **kwargs) -> tuple[time | datetime | None, str]:
     """O SKU que segura o pedido, e a que horas ele libera.
 
     ``(None, "")`` quando nada no carrinho tem hora conhecida — e aí quem decide
