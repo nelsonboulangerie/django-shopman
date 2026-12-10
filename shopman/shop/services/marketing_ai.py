@@ -150,7 +150,9 @@ _CLEARLY_NON_PTBR = re.compile(
     r"nuestro\s+producto)\b"
 )
 _EVENT_PHRASES = {
-    "Produção concluída": ("saiu do forno", "acabou de sair do forno", "fornada"),
+    "Produção concluída": (
+        "saiu do forno", "acabou de sair do forno", "fornada", "disponível a partir das",
+    ),
     "Estoque baixo": ("estoque baixo",),
     "Voltou ao estoque": ("voltou ao estoque", "de volta ao estoque"),
     "Produto novo": ("produto novo", "novidade"),
@@ -489,9 +491,47 @@ def validate_output(
                 code="ai_unverified_event",
                 detail="A sugestão descreveu uma ocasião diferente do fato canônico.",
             )
+    product_fact = next((fact.value for fact in facts if fact.id == "product_name"), "")
+    time_fact = next((fact.value for fact in facts if fact.id == "time"), "")
+    # A disponibilidade só é sustentada pela frase canônica: o nome do produto,
+    # "disponível a partir das <hora do fato>" e, depois, no máximo uma chamada
+    # para ação. Data, número ou atributo inventado não passam.
+    canonical = re.fullmatch(
+        rf"(?i)\s*{re.escape(product_fact)}\s+dispon[ií]vel a partir das\s+"
+        rf"{re.escape(time_fact)}\s*[^\w\s]*(?:\s*(?P<cta>"
+        rf"(?:peça|reserve|garanta|compre|encomende|confira|aproveite|escolha|chame|fale|corra|venha)\b"
+        rf"[\s\S]*))?",
+        body,
+    ) if product_fact and time_fact else None
+    cta = canonical.group("cta") or "" if canonical else ""
+    # A chamada para ação só usa o vocabulário fechado da casa; mês, atributo,
+    # número ou qualquer palavra nova fica de fora.
+    cta_words = set(re.findall(r"\w+", _fold(cta)))
+    allowed_cta = frozenset({
+        "peca", "reserve", "garanta", "compre", "encomende", "confira", "aproveite",
+        "escolha", "chame", "fale", "corra", "venha",
+        "o", "a", "os", "as", "um", "uma", "seu", "sua", "seus", "suas",
+        "ja", "agora", "aqui", "pelo", "pela", "por", "no", "na", "nos", "nas",
+        "site", "link", "whatsapp", "loja", "balcao", "gente", "equipe",
+        "com", "de", "do", "da", "e", "para", "pra", "se", "que", "antes",
+    })
+    safe_cta = allowed_cta | set(re.findall(r"\w+", _fold(product_fact)))
+    invented_in_cta = bool(
+        re.search(r"[^\w\s.,!?;:'\"()\-]", cta)
+        or re.search(r"\d", cta)
+        or (cta_words - safe_cta)
+    )
+    canonical_availability = bool(canonical and not invented_in_cta)
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
         or (event and event.value in {"Estoque baixo", "Voltou ao estoque"} and "event_type" in used_ids)
+        or (
+            event is not None
+            and event.value == "Produção concluída"
+            and "event_type" in used_ids
+            and "time" in used_ids
+            and canonical_availability
+        )
     )
     if _AVAILABILITY_CLAIM.search(joined) and not availability_supported:
         raise MarketingAIError(

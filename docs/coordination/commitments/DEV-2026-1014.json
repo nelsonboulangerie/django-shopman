@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1014",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Reparos miúdos (#2801): a voz do anúncio ao cliente diz saiu do forno no modelo do seed; seguir a regra de copy da loja",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4910, trilho rápido DEV-2026-1014 (modelo do seed disponível, conferência da IA reconhece)"
+}
