@@ -77,7 +77,7 @@ def public_error_detail(exc: BaseException, fallback: str) -> str:
     cliente.
     """
     if isinstance(exc, _public_error_types()):
-        return str(exc) or fallback
+        return str(getattr(exc, "message", "") or exc) or fallback
     logger.warning("api_unexpected_error type=%s", type(exc).__name__, exc_info=exc)
     return fallback
 
