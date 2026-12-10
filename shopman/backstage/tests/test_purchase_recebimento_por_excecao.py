@@ -284,3 +284,69 @@ def test_embalagem_por_cima_da_nota_em_peso_nao_bate(cenario, operador):
     creme_move = Move.objects.get(kind="buy", metadata__purchase_material_sku="CREME-FR")
     assert creme_move.delta == Decimal("5000")
     assert creme_move.metadata["purchase_line_attested_by"] == "volume_count"
+
+
+@pytest.mark.django_db
+def test_trocar_insumo_em_linha_de_peso_nao_reaplica_a_embalagem(cenario, operador):
+    """#2348: a linha veio da nota em KG e já está na base do insumo anterior.
+
+    Trocar o insumo para outro de mesma base (g) não pode aplicar a embalagem
+    padrão do novo insumo por cima: 5 KG já são 5000 g, e "litros" por cima
+    viravam 5.050.000 g. O servidor reconverte pela quantidade da nota.
+    """
+    creme = Material.objects.create(sku="CREME-FR", name="Creme de leite fresco", unit="g", shelf_life_days=10)
+    litro = MaterialConversion.objects.create(
+        material=creme, supplier=cenario["fornecedor"], label="litros", to_base_factor=Decimal("1010")
+    )
+    linha = {
+        "id": "l3",
+        "materialSku": creme.sku,
+        "conversionId": str(litro.pk),
+        "purchaseQty": 5000,
+        "invoicePurchaseQty": "5000",
+        "invoiceQty": "5",
+        "invoiceUnit": "KG",
+        "costInput": "160,00",
+        "invoiceTotal": "160,00",
+        "expiryDate": _validade(),
+        "lineNote": "",
+        "checked": True,
+    }
+
+    purchase_service.confirm_receipt(_payload(cenario, lines=[linha], counted=None), user=operador)
+
+    creme_move = Move.objects.get(kind="buy", metadata__purchase_material_sku="CREME-FR")
+    assert creme_move.delta == Decimal("5000")
+    assert creme_move.metadata["purchase_unit_cost_q"] == 3200  # R$ 32,00 o kg, não por litro
+    assert "converted_via" not in creme_move.metadata
+
+
+@pytest.mark.django_db
+def test_trocar_insumo_em_linha_de_peso_reconverte_para_a_nova_base(cenario, operador):
+    """#2348: trocar de um insumo em g para outro em kg reconverte 5 KG em 5 kg.
+
+    A quantidade da linha (5000) foi lida na base do insumo anterior; o
+    servidor a reconverte pela nota para a base do insumo escolhido, em vez de
+    gravar 5000 kg.
+    """
+    creme_kg = Material.objects.create(sku="CREME-KG", name="Creme de leite a granel", unit="kg", shelf_life_days=10)
+    linha = {
+        "id": "l3",
+        "materialSku": creme_kg.sku,
+        "conversionId": None,
+        "purchaseQty": 5000,
+        "invoicePurchaseQty": "5000",
+        "invoiceQty": "5",
+        "invoiceUnit": "KG",
+        "costInput": "160,00",
+        "invoiceTotal": "160,00",
+        "expiryDate": _validade(),
+        "lineNote": "",
+        "checked": True,
+    }
+
+    purchase_service.confirm_receipt(_payload(cenario, lines=[linha], counted=None), user=operador)
+
+    creme_move = Move.objects.get(kind="buy", metadata__purchase_material_sku="CREME-KG")
+    assert creme_move.delta == Decimal("5")
+

@@ -111,6 +111,14 @@ class ResolvedReceiptLine:
     #: preferencial do insumo neste fornecedor: ``"update"`` troca o custo,
     #: ``"keep"`` mantém. Vazio quando não houve diferença a decidir.
     preferred_cost: str = ""
+    #: A conversão enviada foi aplicada à quantidade? Falso quando a linha veio
+    #: da nota em peso/volume que já alcança a base: a quantidade é reconvertida
+    #: pela própria nota, e a embalagem por cima multiplicaria de novo (#2348).
+    conversion_applied: bool = True
+
+    @property
+    def applied_conversion(self):
+        return self.conversion if self.conversion_applied else None
 
     @property
     def sku(self) -> str:
@@ -369,7 +377,7 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
                 _upsert_supplier_cost(
                     material=line.material,
                     supplier=supplier,
-                    conversion=line.conversion,
+                    conversion=line.applied_conversion,
                     cost_q=line.unit_cost_q,
                     make_preferred=False,
                     prefer_if_missing=True,
@@ -1748,6 +1756,31 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         )
     factor = Decimal(conversion.to_base_factor) if conversion else Decimal("1")
     base_qty = purchase_qty * factor
+    conversion_applied = conversion is not None
+    # A linha que veio da nota em peso/volume já está na dimensão da base: a
+    # quantidade pode ter sido lida na base do insumo anterior (troca de insumo)
+    # ou crua. Reconverter pela nota evita multiplicar de novo pela embalagem
+    # padrão do insumo escolhido (5 KG de creme viravam 5.050.000 g, #2348).
+    invoice_qty = _decimal(raw.get("invoiceQty") or raw.get("invoice_qty"))
+    invoice_unit = _raw_text(raw, "invoiceUnit", "invoice_unit")
+    invoice_purchase_qty = _invoice_purchase_qty(raw)
+    from shopman.utils import units
+
+    if (
+        invoice_qty > 0
+        and invoice_unit
+        and invoice_purchase_qty
+        and invoice_purchase_qty > 0
+        and units.same_dimension(invoice_unit, material.unit)
+    ):
+        invoice_base_qty = units.convert(invoice_qty, invoice_unit, material.unit)
+        # A quantidade que ninguém mexeu é a da nota, na base nova. O que o
+        # operador digitou já está na unidade da linha nova e vale como está.
+        if purchase_qty == invoice_purchase_qty:
+            purchase_qty = invoice_base_qty
+        base_qty = purchase_qty
+        invoice_purchase_qty = invoice_base_qty
+        conversion_applied = False
 
     expiry_raw = str(raw.get("expiryDate") or raw.get("expiry_date") or "").strip()
     expiry_date = parse_date(expiry_raw) if expiry_raw else None
@@ -1769,9 +1802,11 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         # quem é contado em g/ml. R$ 110 por 1200 g = R$ 91,67 o kg; por grama,
         # o centavo inteiro arredondava para R$ 0,09 (beta 05/11, CMP-07).
         unit_cost_q = int(
-            (Decimal(total_cost_q) * priced_unit_factor(material, conversion) / base_qty).quantize(
-                Decimal("1"), rounding=ROUND_HALF_UP
-            )
+            (
+                Decimal(total_cost_q)
+                * priced_unit_factor(material, conversion if conversion_applied else None)
+                / base_qty
+            ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         )
     note = str(raw.get("lineNote") or raw.get("line_note") or raw.get("note") or "").strip()
 
@@ -1799,11 +1834,12 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         invoice_icms_cst=_raw_text(raw, "invoiceIcmsCst", "invoice_icms_cst"),
         invoice_icms_csosn=_raw_text(raw, "invoiceIcmsCsosn", "invoice_icms_csosn"),
         invoice_st_value_q=_raw_int(raw, "invoiceStValueQ", "invoice_st_value_q"),
-        invoice_purchase_qty=_invoice_purchase_qty(raw),
+        invoice_purchase_qty=invoice_purchase_qty,
         invoice_total_q=_invoice_total_q(raw),
         invoice_commercial_unit=_raw_text(raw, "invoiceUnit", "invoice_unit"),
         invoice_conversion_factor=_invoice_conversion_factor(raw),
         preferred_cost=_preferred_cost_decision(raw, index=index),
+        conversion_applied=conversion_applied,
     )
 
 
@@ -2190,13 +2226,14 @@ def _converted_via(line: ResolvedReceiptLine) -> dict[str, Any]:
     unidade-base não carimba nada — não houve conversão para registrar, e uma
     chave com ``null`` fingiria que houve.
     """
-    if line.conversion is None:
+    if line.applied_conversion is None:
         return {}
+    conversion = line.applied_conversion
     return {
         "converted_via": {
-            "label": line.conversion.label,
-            "factor": str(line.conversion.to_base_factor),
-            "approximate": bool(line.conversion.is_approximate),
+            "label": conversion.label,
+            "factor": str(conversion.to_base_factor),
+            "approximate": bool(conversion.is_approximate),
         }
     }
 
@@ -2335,7 +2372,7 @@ def _learn_invoice_product_map(*, supplier, lines: list[ResolvedReceiptLine]) ->
     learned = {
         line.invoice_product_code: {
             "materialSku": line.sku,
-            "conversionLabel": line.conversion.label if line.conversion else "",
+            "conversionLabel": line.applied_conversion.label if line.applied_conversion else "",
         }
         for line in lines
         if line.invoice_product_code

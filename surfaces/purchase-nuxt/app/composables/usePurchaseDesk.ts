@@ -909,10 +909,6 @@ export function usePurchaseDesk() {
       });
   }
 
-  function defaultReceiptConversionId(materialSku: string): string | null {
-    return receiptConversionsFor(materialSku)[0]?.id ?? null;
-  }
-
   function setReceiptMode(mode: ReceiptMode) {
     receiptMode.value = mode;
     receiptOutcome.value = null;
@@ -976,9 +972,14 @@ export function usePurchaseDesk() {
   }
 
   function setReceiptLineMaterial(lineId: string, materialSku: string) {
+    const line = receiptLines.value.find((item) => item.id === lineId);
+    if (!line) return;
     updateReceiptLine(lineId, {
       materialSku,
-      conversionId: defaultReceiptConversionId(materialSku),
+      // A nota em peso/volume já vem na dimensão da base: a embalagem padrão
+      // do novo insumo por cima multiplicaria de novo (#2348). Quem reconverte
+      // a quantidade para a nova base é o servidor, pela própria nota.
+      conversionId: receiptDefaultConversionId(line, receiptConversionsFor(materialSku)),
       checked: false,
     });
   }
