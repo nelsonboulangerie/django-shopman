@@ -21,6 +21,7 @@ from shopman.orderman.models import Order
 
 from shopman.shop.models import Channel, Shop
 from shopman.shop.tests.danfe_fixtures import xml_for_key
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 
 @pytest.fixture(autouse=True)
@@ -119,6 +120,7 @@ class POSSaleReceiptTests(TestCase):
             nfce_qrcode_url="http://www.fazenda.pr.gov.br/nfce/qrcode/?p=x",
         )
         order.save(update_fields=["data"])
+        note_like_mirror(order, order.data)
 
         first = self.client.post("/api/v1/backstage/pos/orders/PDV-RC-3/danfe-escpos/")
         self.assertEqual(first.status_code, 200)

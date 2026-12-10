@@ -26,6 +26,7 @@ from shopman.shop.services import pos as pos_service
 from shopman.shop.services import pos_edit_session
 from shopman.shop.services.operator_orders import operational_revision
 from shopman.shop.services.pos_intent import PosIntentError
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -66,6 +67,8 @@ def _order(ref: str = "ENC-1", **data) -> Order:
     )
     # Vendido a R$ 12,00 — o catálogo hoje diz R$ 15,00.
     OrderItem.objects.create(order=order, line_id="L1", sku="PAO", name="Pão", qty=2, unit_price_q=1200, line_total_q=2400)
+    if "nfce_access_key" in data:
+        note_like_mirror(order, data)
     return order
 
 

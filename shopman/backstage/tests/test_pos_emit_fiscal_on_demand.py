@@ -24,6 +24,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import fiscal
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -74,6 +75,8 @@ def _sale(ref: str = "PDV-AVULSA", **data) -> Order:
         snapshot={"items": [{"sku": "PAO", "name": "Pão", "qty": 1, "price_q": 1500}]},
     )
     order.items.create(sku="PAO", name="Pão", qty=1, unit_price_q=1500, line_total_q=1500)
+    if "nfce_access_key" in data:
+        note_like_mirror(order, data)
     return order
 
 

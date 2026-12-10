@@ -47,6 +47,7 @@ from shopman.shop import notification_copy
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import order_composition
 from shopman.shop.services.operator_orders import operational_revision
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -496,6 +497,7 @@ def test_edicao_recusada_pelo_estado_fecha_tirar_e_trocar_com_a_frase_dela(clien
     """NFC-e autorizada: a edição não existe mais (``order_edit.state_refusal``)."""
     stock.plan(Decimal("10"), vitrine["FENDU"], _day(1))
     order = _baguete_e_cafe("WEB-NOTA", nfce_access_key="4126" + "0" * 40)
+    note_like_mirror(order, order.data)
     _lost_lot(order, SKU, "4")
 
     choices = _choices(client, order)

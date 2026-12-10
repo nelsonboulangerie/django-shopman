@@ -18,6 +18,7 @@ from shopman.shop.adapters.fiscal_simulated import (
     _mod11,
     access_key,
 )
+from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
 
@@ -220,6 +221,7 @@ def test_the_danfe_reads_the_xml_from_the_simulator_and_never_from_a_made_up_url
             ref="ORD-XML-3", channel_ref="web", status="completed", total_q=3900,
             data={"nfce_access_key": result.access_key, "nfce_number": result.document_number, "nfce_status": "autorizado"},
         )
+        note_like_mirror(order, order.data)
 
         document = build_danfe(order.ref)
     finally:
