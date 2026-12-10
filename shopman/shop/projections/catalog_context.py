@@ -1200,12 +1200,24 @@ def promised_ceiling(raw_avail: dict) -> tuple[bool, Decimal | None]:
     return (ceiling is None or ceiling > 0), ceiling
 
 
+def running_low_thresholds(skus) -> dict[str, int]:
+    """O limiar de "Últimas unidades" de cada SKU, em unidades (a régua única, #3376).
+
+    A % do SKU sobre a referência do dia do SKU (``running_low.day_thresholds``).
+    O que se compara com ele é o teto do canal; ``0`` = nunca avisa.
+    """
+    from shopman.shop.services.running_low import day_thresholds
+
+    return day_thresholds(skus)
+
+
 def basic_availability(
     raw_avail: dict | None,
     *,
     is_sellable: bool,
-    low_stock_threshold: Decimal,
+    low_stock_threshold: int | Decimal,
 ) -> BasicAvailability:
+    """Estado público do SKU no canal; ``low_stock_threshold`` é o limiar do SKU (0 = nunca "Últimas")."""
     if not is_sellable:
         return BasicAvailability("unavailable", 0, False)
     if raw_avail is None:

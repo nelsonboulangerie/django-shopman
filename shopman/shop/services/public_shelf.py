@@ -21,7 +21,6 @@ um aviso a mais é barato, uma página velha não.
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
 
 from django.core.cache import cache
 
@@ -64,14 +63,13 @@ def public_signature(sku: str, *, channel_ref: str) -> tuple:
 
     Lê pelos MESMOS caminhos do cardápio: a disponibilidade do canal
     (``catalog_context.availability_for_sku`` + ``basic_availability``, com o limiar de
-    "últimas unidades" do canal) e o dia da promessa (``ready_promise``).
+    "últimas unidades" do SKU, #3376) e o dia da promessa (``ready_promise``).
     """
-    from shopman.shop.config import ChannelConfig
     from shopman.shop.projections import catalog_context
     from shopman.shop.projections.ready_promise import read_promise_facts
 
     raw = catalog_context.availability_for_sku(sku, channel_ref=channel_ref)
-    threshold = Decimal(str(ChannelConfig.for_channel(channel_ref).stock.low_stock_threshold))
+    threshold = catalog_context.running_low_thresholds([sku]).get(sku, 0)
     basic = catalog_context.basic_availability(raw, is_sellable=True, low_stock_threshold=threshold)
     remaining = basic.available_qty if basic.status == "low_stock" else None
 

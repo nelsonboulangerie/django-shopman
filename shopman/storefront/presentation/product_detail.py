@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any
 
 from shopman.utils.monetary import format_money
 
-from shopman.shop.config import ChannelConfig
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.pricing_quote import PriceQuoteProjection
 from shopman.shop.projections.ready_promise import read_promise_facts
@@ -272,8 +271,8 @@ def build_product_detail(
     if not _sku_visible_in_channel(product, channel_ref):
         return None
 
-    config = ChannelConfig.for_channel(channel_ref)
-    low_stock_threshold = Decimal(str(config.stock.low_stock_threshold))
+    # "Últimas unidades": o limiar é do SKU (a % sobre o dia dele), o teto é do canal.
+    low_stock_threshold = catalog_context.running_low_thresholds([product.sku]).get(product.sku, 0)
 
     listed_q = catalog_context.listing_price_for_product(product, channel_ref)
     base_q = listed_q if listed_q is not None else product.base_price_q

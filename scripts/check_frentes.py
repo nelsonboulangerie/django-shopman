@@ -53,6 +53,15 @@ ESTADOS_SEM_CONSTITUICAO = ("FECHADA", "CANCELADA")
 # `go-live-v1`: com ela, `trilho_rapido_vigente` dá False em toda trava e o rito estrito volta sozinho.
 TRILHOS = ("rito", "rapido")
 GO_LIVE_TAG = "go-live-v1"
+# Aceite que a CI sabe provar vermelho-verde: pytest (`test_*.py`) ou vitest de uma superfície
+# (`surfaces/<app>/…/*.test.ts`), onde mora metade dos consertos (operator-kit e os apps Nuxt).
+ACEITE_VITEST = re.compile(r"\Asurfaces/[\w.-]+/(?:[\w.-]+/)*[\w.-]+\.test\.ts\Z")
+
+
+def aceite_provavel(caminho: str) -> bool:
+    """O aceite que a prova vermelho-verde roda: `test_*.py` (pytest) ou `surfaces/<app>/…/*.test.ts` (vitest)."""
+    nome = caminho.rpartition("/")[2]
+    return (nome.endswith(".py") and nome.startswith("test_")) or bool(ACEITE_VITEST.match(caminho))
 ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -97,7 +106,7 @@ def trilho_rapido_vigente(root: Path = ROOT, run=subprocess.run) -> bool:
 
 
 def _erros_trilho_rapido(dado: dict, aceite: tuple[str, ...], onde: str) -> list[str]:
-    """A forma da ficha do trilho rápido: um reparo, uma tarefa só de execução, aceite pytest dentro do escopo."""
+    """A forma da ficha do trilho rápido: um reparo, uma tarefa só de execução, aceite pytest ou vitest no escopo."""
     from check_commitments import matches_scope  # no topo, o import seria circular
 
     erros = []
@@ -106,8 +115,9 @@ def _erros_trilho_rapido(dado: dict, aceite: tuple[str, ...], onde: str) -> list
         erros.append(f"{onde}: trilho rápido só em 'tipo' reparo")
     if len(tarefas) != 1 or not isinstance(tarefas[0], dict) or tarefas[0].get("papel") != "execucao":
         erros.append(f"{onde}: trilho rápido tem uma tarefa só, de papel execucao (aceite e código no mesmo PR)")
-    if not aceite or not all(c.endswith(".py") and c.rpartition("/")[2].startswith("test_") for c in aceite):
-        erros.append(f"{onde}: trilho rápido pede 'aceite' com ao menos um test_*.py (a CI prova vermelho-verde pelo pytest)")
+    if not aceite or not all(aceite_provavel(c) for c in aceite):
+        erros.append(f"{onde}: trilho rápido pede 'aceite' de test_*.py (pytest) ou surfaces/<app>/…/*.test.ts (vitest):"
+                     " a CI prova vermelho-verde por eles")
     elif tarefas and isinstance(tarefas[0], dict) and isinstance(tarefas[0].get("pode_tocar"), list):
         erros += [f"{onde}: o aceite {c} fora do pode_tocar da tarefa" for c in aceite
                   if not matches_scope(c, tarefas[0]["pode_tocar"])]

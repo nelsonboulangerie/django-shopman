@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from decimal import Decimal
 
 from django.http import Http404
 
-from shopman.shop.config import ChannelConfig
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.types import Availability
 
@@ -43,8 +41,7 @@ def resolve(*, sku: str, channel_ref: str) -> SkuState:
 def _resolve_state(
     *, sku: str, is_sellable: bool, channel_ref: str
 ) -> tuple[Availability, int | None, bool]:
-    config = ChannelConfig.for_channel(channel_ref)
-    low_stock_threshold = Decimal(str(config.stock.low_stock_threshold))
+    low_stock_threshold = catalog_context.running_low_thresholds([sku]).get(sku, 0)
 
     raw_avail = catalog_context.availability_for_skus([sku], channel_ref=channel_ref).get(sku)
     resolved = catalog_context.basic_availability(

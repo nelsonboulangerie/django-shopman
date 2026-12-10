@@ -115,7 +115,7 @@ def _reap_stuck_directives(timeout_minutes: int, max_attempts: int) -> int:
 
     O reaper REVOGA o claim: ``started_at`` volta a ``None``. O worker que
     reivindicou a diretiva guarda ``(attempts, started_at)`` como ficha e só
-    escreve o desfecho se a ficha ainda bater (ver ``_claim_matches``). Sem isso,
+    escreve o desfecho se a ficha ainda bater (ver ``save_if_claimed``). Sem isso,
     um worker lento (ou um segundo processo num deploy sobreposto) que terminasse
     depois do reaper marcaria ``done`` a execução de outro, ou devolveria à fila
     uma diretiva que já tinha sido recolocada e reprocessada.

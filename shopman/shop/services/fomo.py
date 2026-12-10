@@ -3,7 +3,7 @@
 Divisão de trabalho em três camadas:
 
 - **aqui (shop)** — LÊ o domínio: estoque, última fornada,
-  promoções, config do canal;
+  promoções, o limiar de "acabando" do SKU;
 - ``storefront/presentation/fomo.py`` — DECIDE o que vira badge (puro);
 - ``storefront/api/fomo.py`` — serve por HTTP.
 
@@ -31,13 +31,14 @@ FRESH_WINDOW_MINUTES = 60
 
 def context_for_sku(sku: str, *, channel_ref: str) -> dict:
     """Os insumos de ``badges_for_product``, resolvidos do estado atual."""
-    config = _channel_config(channel_ref)
+    from shopman.shop.services.running_low import day_thresholds
+
     return {
         "availability": _availability(sku, channel_ref=channel_ref),
         "production": last_finished_bake(sku),
         "promotions": _promotions_for_sku(sku, channel_ref=channel_ref),
         "social_proof": social_proof(sku),
-        "channel_config": _stock_config(config),
+        "low_stock_threshold": day_thresholds([sku]).get(sku, 0),
     }
 
 
@@ -219,16 +220,3 @@ def _collections_for_sku(sku: str) -> list[str]:
         logger.debug("fomo.collections_failed sku=%s", sku, exc_info=True)
         return []
 
-
-# ── Config ───────────────────────────────────────────────────────────
-
-
-def _channel_config(channel_ref: str):
-    from shopman.shop.config import ChannelConfig
-
-    return ChannelConfig.for_channel(channel_ref)
-
-
-def _stock_config(config) -> dict:
-    stock = getattr(config, "stock", None)
-    return {"low_stock_threshold": getattr(stock, "low_stock_threshold", 5)}

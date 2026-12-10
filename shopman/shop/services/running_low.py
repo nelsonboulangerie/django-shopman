@@ -10,9 +10,12 @@ A mesma régua diz o "Últimas N un." do card da Cozinha. Antes ele lia o
 ``StockAlert.min_quantity`` do Stockman, que continua existindo, mas só para o
 alerta de REPOSIÇÃO do painel: um campo, um significado.
 
-O "Últimas unidades" da LOJA (``ChannelConfig.stock.low_stock_threshold``) é
-outra régua, de propósito: é por canal, fala ao cliente e dispara a campanha do
-Marketing. Não passa por aqui.
+O "Últimas unidades" da LOJA e o gatilho ``low_stock`` do Marketing leem a
+mesma régua (#3376): o limiar sai de :func:`day_thresholds`, do SKU, e o que
+cada um compara é o próprio número (o teto do canal na loja, o disponível no
+Marketing). Quem decide "quanto é pouco" é o SKU; quem decide "quanto este
+canal pode vender" é o canal. Por isso o canal com margem de segurança maior
+mostra "Últimas" antes, e isso está certo.
 
 **A porcentagem.** ``Product.metadata["running_low_percent"]`` (0 a 100), e na
 ausência o padrão da loja em ``Shop.defaults["running_low"]["percent"]``
@@ -163,4 +166,39 @@ def running_low_skus(left_by_sku: Mapping[str, int]) -> set[str]:
         sku
         for sku, left in candidates.items()
         if is_running_low(left, percent=percents.get(sku, DEFAULT_PERCENT), reference=left + gone.get(sku, 0))
+    }
+
+
+def day_thresholds(skus) -> dict[str, int]:
+    """O limiar de "acabando" de cada SKU, em unidades, pela referência do dia do SKU.
+
+    Referência = o saldo físico de hoje em toda posição (o mesmo número da
+    Cozinha: quant sem data ou datado até hoje) MAIS o que saiu hoje. O limiar é
+    ``ceil(porcentagem × referência)``; ``0`` = nunca avisa (SKU sem estoque no
+    dia, pacote, porcentagem zero). Silencioso quando o estoque não responde: o
+    selo nunca derruba a tela.
+    """
+    from django.db.models import Q, Sum
+    from django.utils import timezone
+    from shopman.stockman.models import Quant
+
+    skus = [sku for sku in dict.fromkeys(skus) if sku]
+    if not skus:
+        return {}
+    try:
+        rows = (
+            Quant.objects.filter(sku__in=skus)
+            .filter(Q(target_date__isnull=True) | Q(target_date__lte=timezone.localdate()))
+            .values("sku")
+            .annotate(total=Sum("_quantity"))
+        )
+        on_hand = {row["sku"]: max(int(row["total"] or 0), 0) for row in rows}
+        percents = percents_for(skus)
+        gone = left_today(skus)
+    except Exception:
+        logger.exception("running_low_threshold_failed")
+        return {}
+    return {
+        sku: threshold_units(percents.get(sku, DEFAULT_PERCENT), on_hand.get(sku, 0) + gone.get(sku, 0))
+        for sku in skus
     }

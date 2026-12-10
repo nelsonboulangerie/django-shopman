@@ -75,7 +75,7 @@ dirige 4 SKUs reais (o resto fica `available`). Datas relativas; determinístico
 | SKU | Estado na loja | Como | Âncora do QA |
 |-----|----------------|------|--------------|
 | `FENDU` | **esgotado + "me avise"** | sem estoque pronto, sem plano hoje | `availability=unavailable`, `is_notifiable=true`, não adiciona |
-| `MELON` | **últimas unidades** | pronto = 2 (≤ limiar 5) | `availability=low_stock`, adiciona |
+| `MELON` | **últimas unidades** | pronto = 2, % de "acabando" do SKU = 100 (#3376) | `availability=low_stock`, adiciona |
 | `TABAT` | **lista de espera / previsto** | sem pronto hoje, produção planejada amanhã | indisponível no menu de hoje, mas com suprimento planejado → orderável ao escolher data futura (encomenda) |
 | `MDLN` | **pausado pelo operador** | `is_sellable=False` | publicado (aparece), `is_paused=true`, não adiciona, não notificável |
 

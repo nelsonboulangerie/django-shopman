@@ -163,7 +163,7 @@ jobs:
           python scripts/check_canonical_docs.py
           .venv/bin/python scripts/check_frentes.py
           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -p xdist -n auto -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_frentes*.py scripts/tests/test_brief*.py scripts/tests/test_revisor*.py -q
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -p xdist -n auto -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_canonical_docs.py scripts/tests/test_check_commitments*.py scripts/tests/test_codeql_analyze_verdict.py scripts/tests/test_constituicao_na_ficha.py scripts/tests/test_constituicao_no_revisor.py scripts/tests/test_customer_cancellation_policy.py scripts/tests/test_dormentes.py scripts/tests/test_exclusive_collections_policy.py scripts/tests/test_fantasma_achados.py scripts/tests/test_group_free_shipping_policy.py scripts/tests/test_incident_bridge.py scripts/tests/test_limpeza.py scripts/tests/test_npm_audit_watch.py scripts/tests/test_rating_contact_policy.py scripts/tests/test_scripts_tests_na_fila.py scripts/tests/test_travas_do_dependabot.py scripts/tests/test_vigia_maquina.py -q
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -p xdist -n auto -W ignore::pytest.PytestConfigWarning scripts/tests/test_check_canonical_docs.py scripts/tests/test_check_commitments*.py scripts/tests/test_codeql_analyze_verdict.py scripts/tests/test_constituicao_na_ficha.py scripts/tests/test_constituicao_no_revisor.py scripts/tests/test_customer_cancellation_policy.py scripts/tests/test_dormentes.py scripts/tests/test_exclusive_collections_policy.py scripts/tests/test_fantasma_achados.py scripts/tests/test_group_free_shipping_policy.py scripts/tests/test_incident_bridge.py scripts/tests/test_limpeza.py scripts/tests/test_npm_audit_watch.py scripts/tests/test_rating_contact_policy.py scripts/tests/test_scripts_tests_na_fila.py scripts/tests/test_travas_do_dependabot.py scripts/tests/test_vigia_maquina.py scripts/tests/test_docstring_reap_stuck.py -q
 
       # Gate de nascimento dos compromissos: PR que adia trabalho numa seção
       # "Fora deste PR / Seguimento / Pendências" precisa citar um DEV-AAAA-NNN
@@ -186,16 +186,6 @@ jobs:
           .venv/bin/python scripts/check_commitments.py --pr-body-env --no-fail-overdue --with-issues \
             --pr-created "${{ github.event.pull_request.created_at }}" \
             --author "${{ github.event.pull_request.user.login }}"
-
-      # DEV-2026-308, trilho rápido pré-go-live: o PR que traz ficha `"trilho": "rapido"` traz junto o aceite e o
-      # conserto. A prova é da máquina: o aceite PASSA no merge do PR e FALHA por assertion no main de antes (erro de
-      # coleta ou de import não prova). PR sem essa ficha, ou com a tag go-live-v1 (buscada acima), sai verde na hora.
-      - name: "Trilho rápido: o aceite falha no main e passa no PR"
-        if: github.event_name == 'pull_request'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: .venv/bin/python scripts/prova_vermelho_verde.py
 
       - name: "T6: M2 do placar e guarda dos workflows"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py -q
@@ -327,6 +317,25 @@ jobs:
           SHOPMAN_CARD_ADAPTER: shopman.shop.adapters.payment_mock
           SHOPMAN_ALLOW_MOCK_PAYMENT_ADAPTERS: "true"
         run: .venv/bin/python manage.py check --deploy
+
+      # DEV-2026-308, trilho rápido pré-go-live: o PR que traz ficha `"trilho": "rapido"` traz junto o aceite e o
+      # conserto. A prova é da máquina: o aceite PASSA no merge do PR e FALHA por assertion no main de antes (erro de
+      # coleta ou de import não prova). PR sem essa ficha, ou com a tag go-live-v1 (buscada acima), sai verde na hora.
+      # O aceite de superfície (`surfaces/<app>/…/*.test.ts`) roda pelo vitest: Node 22, o do deploy (surfaces-gate).
+      # Os dois passos fecham o job: o setup-node muda o ambiente dos passos seguintes, e a guarda dos testes de
+      # `scripts/tests` na fila (test_scripts_tests_na_fila) deixa de contar o que vem depois de um passo assim.
+      - name: "Trilho rápido: Node para aceite vitest"
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: "Trilho rápido: o aceite falha no main e passa no PR"
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .venv/bin/python scripts/prova_vermelho_verde.py
 
       # NOTA: o `release-readiness` NÃO mora aqui. Este job roda em SQLite sem
       # banco migrado (o pytest cria o dele), e o gate precisa de banco migrado

@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db
 def web():
     Shop.load() or Shop.objects.create(name="Nelson")
     Channel.objects.create(ref="pdv", name="PDV")
-    return Channel.objects.create(ref="web", name="Loja online", config={"stock": {"low_stock_threshold": 7}})
+    return Channel.objects.create(ref="web", name="Loja online", config={"stock": {"safety_margin": 7}})
 
 
 def _channel_queries(ctx) -> int:
@@ -37,7 +37,7 @@ def test_without_scope_every_call_reads_the_channel(web):
 
 def test_inside_a_request_the_channel_is_read_once(web):
     with request_memo_scope(), CaptureQueriesContext(connection) as ctx:
-        assert ChannelConfig.for_channel("web").stock.low_stock_threshold == 7
+        assert ChannelConfig.for_channel("web").stock.safety_margin == 7
         ChannelConfig.for_channel("web")
         assert channel_switch.is_channel_active("web") is True
         ChannelConfig.for_channel("pdv")  # outro canal: outra leitura
@@ -47,16 +47,16 @@ def test_inside_a_request_the_channel_is_read_once(web):
 
 def test_saving_the_channel_inside_the_request_is_seen(web):
     with request_memo_scope():
-        assert ChannelConfig.for_channel("web").stock.low_stock_threshold == 7
+        assert ChannelConfig.for_channel("web").stock.safety_margin == 7
         assert channel_switch.is_channel_active("web") is True
 
         channel_switch.request_switch("web", False, period="open", reason="Loja cheia", actor=None)
         web.refresh_from_db()
-        web.config = {**web.config, "stock": {"low_stock_threshold": 3}}
+        web.config = {**web.config, "stock": {"safety_margin": 3}}
         web.save(update_fields=["config"])
 
         assert channel_switch.is_channel_active("web") is False
-        assert ChannelConfig.for_channel("web").stock.low_stock_threshold == 3
+        assert ChannelConfig.for_channel("web").stock.safety_margin == 3
 
 
 def test_mutating_the_config_does_not_leak_into_the_memo(web):

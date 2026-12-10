@@ -1,4 +1,4 @@
-"""O relógio da comparação A/B é o mesmo nas duas rodadas (#3574).
+"""O relógio da comparação A/B é o mesmo nas rodadas de cada cena (#3574, #3575).
 
 Monta uma árvore falsa com o ``scripts/run_experience_compare.sh`` de verdade e um
 ``scripts/run_storefront_journeys.sh`` que registra o ``clock`` antes e depois do seed (com
@@ -12,7 +12,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,7 +27,7 @@ if sys.argv[1] == "atrasar":
     os.utime(clock, (estado.st_atime, estado.st_mtime - 3600))
 else:
     with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
-        log.write(json.dumps({"fase": sys.argv[1], "variante": os.environ.get("EXPERIENCE_VARIANT"), "controle": os.environ.get("TEST_STACK_CONTROL_DIR"), "texto": clock.read_text(encoding="utf-8"), "mtime": estado.st_mtime}) + "\\n")
+        log.write(json.dumps({"fase": sys.argv[1], "variante": os.environ.get("EXPERIENCE_VARIANT"), "cena": os.environ.get("EXPERIENCE_SCENE"), "fechada": os.environ.get("JOURNEYS_STORE_CLOSED"), "argumentos": sys.argv[2:], "controle": os.environ.get("TEST_STACK_CONTROL_DIR"), "texto": clock.read_text(encoding="utf-8"), "mtime": estado.st_mtime}) + "\\n")
 """
 
 
@@ -47,9 +46,10 @@ def arvore(tmp_path):
     jornadas = raiz / "scripts/run_storefront_journeys.sh"
     jornadas.write_text(
         "#!/usr/bin/env bash\nset -euo pipefail\n"
-        f'"{sys.executable}" "{helper}" antes\n"{sys.executable}" "{helper}" atrasar\n'
+        f'"{sys.executable}" "{helper}" antes "$@"\n'
+        f'"{sys.executable}" "{helper}" atrasar\n'
         'bash -c "${JOURNEYS_AFTER_SEED}"\n'
-        f'"{sys.executable}" "{helper}" depois\n'
+        f'"{sys.executable}" "{helper}" depois "$@"\n'
     )
     for executavel in (raiz / "bin/node", python, jornadas):
         executavel.chmod(0o755)
@@ -73,22 +73,32 @@ def _registros(log: Path) -> list[dict]:
     return [json.loads(linha) for linha in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
 
-def test_as_duas_rodadas_gravam_o_mesmo_instante(arvore):
+def test_as_quatro_rodadas_gravam_o_mesmo_instante(arvore):
     instante = "2026-12-09T10:00:00-03:00"
     proc, log = arvore(instante)
     assert proc.returncode == 0, proc.stderr
     registros = _registros(log)
-    assert [(r["fase"], r["variante"]) for r in registros] == [("antes", "a"), ("depois", "a"), ("antes", "b"), ("depois", "b")]
-    assert {r["texto"] for r in registros} == {instante}
+    assert [(r["fase"], r["cena"], r["variante"]) for r in registros] == [
+        ("antes", "aberta", "a"), ("depois", "aberta", "a"),
+        ("antes", "aberta", "b"), ("depois", "aberta", "b"),
+        ("antes", "fechada", "a"), ("depois", "fechada", "a"),
+        ("antes", "fechada", "b"), ("depois", "fechada", "b"),
+    ]
+    assert {r["texto"] for r in registros if r["fase"] == "antes"} == {instante}
+    abertas = [r for r in registros if r["fase"] == "depois" and r["cena"] == "aberta"]
+    fechadas = [r for r in registros if r["fase"] == "depois" and r["cena"] == "fechada"]
+    assert {r["texto"] for r in abertas} == {instante}
+    assert {r["texto"] for r in fechadas} == {"2026-12-09T10:02:00-03:00"}
+    assert {tuple(r["argumentos"]) for r in fechadas} == {("03-encomenda-outro-dia",)}
+    assert {r["fechada"] for r in fechadas} == {"1"}
     controles = {r["controle"] for r in registros}
     assert len(controles) == 1 and controles.pop().startswith("/")
-    assert all(abs(r["mtime"] - time.time()) < 60 for r in registros if r["fase"] == "depois")
     from django.utils import timezone
 
     from config.test_clock import offset_for
 
     clock = Path(registros[-1]["controle"]) / "clock"
-    assert abs(timezone.now() + offset_for(clock) - datetime.fromisoformat(instante)) < timedelta(seconds=60)
+    assert abs(timezone.now() + offset_for(clock) - datetime.fromisoformat("2026-12-09T10:02:00-03:00")) < timedelta(seconds=60)
 
 
 @pytest.mark.parametrize("instante", ["2026-12-09T10:00:00-0300", "2026-02-30T10:00:00-03:00"])
@@ -103,7 +113,8 @@ def test_recusa_instante_invalido(arvore, instante):
 def test_aceita_as_formas_do_django(arvore, instante):
     proc, log = arvore(instante)
     assert proc.returncode == 0, proc.stderr
-    assert {r["texto"] for r in _registros(log)} == {instante}
+    esperado = {instante, (datetime.fromisoformat(instante) + timedelta(minutes=2)).isoformat()}
+    assert {r["texto"] for r in _registros(log)} == esperado
 
 
 def test_saida_relativa_e_padrao_sem_experience_now(arvore):
@@ -113,4 +124,4 @@ def test_saida_relativa_e_padrao_sem_experience_now(arvore):
     proc, log = arvore()
     assert proc.returncode == 0, proc.stderr
     hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
-    assert {r["texto"] for r in _registros(log)} == {f"{hoje}T10:00:00-03:00"}
+    assert {r["texto"] for r in _registros(log)} == {f"{hoje}T10:00:00-03:00", f"{hoje}T10:02:00-03:00"}
