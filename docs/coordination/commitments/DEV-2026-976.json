@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-976",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente Copy 1012: impressão, REIMPRESSÃO no lugar de 2a VIA (#2432)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4891, trilho rápido DEV-2026-976 (aceite do carimbo REIMPRESSÃO)"
+}

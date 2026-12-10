@@ -175,8 +175,8 @@ def test_o_papel_diz_quem_emite_o_valor_e_que_nao_e_nota():
     assert "40% de R$ 30,00" in text
     assert "Devolvido ao cliente" in text
     assert "Não é documento fiscal." in text
-    assert "2a VIA" not in text
-    assert "2a VIA" in retention_receipt(receipt, reprint=True).decode(ENCODING)
+    assert "REIMPRESSÃO" not in text
+    assert "REIMPRESSÃO" in retention_receipt(receipt, reprint=True).decode(ENCODING)
 
 
 # ── A rota e o detalhe do Gestor ─────────────────────────────────────────────

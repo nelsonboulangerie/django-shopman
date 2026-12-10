@@ -578,8 +578,8 @@ def test_a_SEGUNDA_composicao_sai_carimbada(logado, shop):
 
     assert primeira["reprint"] is False
     assert segunda["reprint"] is True
-    assert "2a VIA" in _texto(base64.b64decode(segunda["payload_b64"]))
-    assert "2a VIA" not in _texto(base64.b64decode(primeira["payload_b64"]))
+    assert "REIMPRESSÃO" in _texto(base64.b64decode(segunda["payload_b64"]))
+    assert "REIMPRESSÃO" not in _texto(base64.b64decode(primeira["payload_b64"]))
 
 
 def test_o_carimbo_fica_gravado_no_pedido(logado, shop):

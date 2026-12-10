@@ -583,7 +583,7 @@ def test_a_rota_entrega_os_bytes_e_carimba_a_propria_segunda_via(client, shop, g
     assert primeira.json()["variant_label"] == "Via do entregador (identificada)"
     papel = base64.b64decode(primeira.json()["payload_b64"]).decode(ENCODING, "replace")
     assert "Via do entregador" in papel
-    assert "2a VIA" not in papel
+    assert "REIMPRESSÃO" not in papel
 
     order.refresh_from_db()
     assert order.data["courier_ticket_printed_at"]
@@ -591,7 +591,7 @@ def test_a_rota_entrega_os_bytes_e_carimba_a_propria_segunda_via(client, shop, g
 
     segunda = client.post(url)
     assert segunda.json()["reprint"] is True
-    assert "2a VIA" in base64.b64decode(segunda.json()["payload_b64"]).decode(ENCODING, "replace")
+    assert "REIMPRESSÃO" in base64.b64decode(segunda.json()["payload_b64"]).decode(ENCODING, "replace")
 
 
 def test_a_rota_recusa_quem_nao_cuida_da_fila(client, shop, db):
