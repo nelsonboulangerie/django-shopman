@@ -809,6 +809,17 @@ No celular (abaixo de `md`), a página que se declara `data-compact-page` troca 
 topo pela linha do chão: selo, Busca, Avisos e o ⋮ no canto. O selo diz o app (pequeno) e
 o lugar (grande, o `title`), e o `title` também vira o `<h1>` escondido da linha.
 
+- **Dois alvos, com o ▾ dizendo qual é qual.** O ícone com o chip da conexão é um botão de
+  44 px: um toque abre o estado da conexão em português, sem jargão, e diz o que ele muda
+  para quem opera. Quando está ruim, diz o que fazer (O2): em "Sem conexão", "Confira a
+  rede do dispositivo"; em "Leitura atrasada", o mesmo se não voltar sozinha. O texto com o
+  ▾ abre o trocador (ou a gaveta, na Central). Sem texto no selo, o painel do estado traz o
+  caminho do trocador, para o ícone não virar botão sem saída.
+- **O calmo não inventa cadência.** O app escreve a dele (`conn-label` no
+  `OperatorCompactBar`, `seal-conn-label` no `OperatorPageHeader`): o Compras diz "Lê ao
+  abrir e em Atualizar", o Catálogo do Gestor "Atualiza sozinho a cada 30 s". Sem o rótulo,
+  o kit diz "Atualiza de tempos em tempos". A hora da última leitura continua no painel e
+  no nome acessível.
 - **`seal-app-as-title`** (no `OperatorCompactBar`, repassado ao selo como `app-as-title`):
   para a tela de um lugar só, cujo nome no selo seria repetição. O selo mostra o ícone e o
   nome do app grande, numa linha, com o ▾; a página diz o lugar no próprio `<h1>` visível
@@ -817,7 +828,8 @@ o lugar (grande, o `title`), e o `title` também vira o `<h1>` escondido da linh
   mostra "Central" no selo e "Olá, Ana" como título da página, acima de "Apps".
 - Sem a prop, nada muda.
 
-Trava: `tests/components/OperatorCompactSeal.test.ts` e `OperatorCompactBar.test.ts`.
+Trava: `tests/components/OperatorCompactSeal.test.ts`,
+`tests/components/OperatorCompactSealConn.test.ts` e `OperatorCompactBar.test.ts`.
 
 ### Toolbar no celular
 
