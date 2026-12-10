@@ -26,6 +26,7 @@ from shopman.storefront.services.pickup_slots import (
     annotate_slots_for_checkout,
     validate_pickup_slot_selection,
 )
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db
 
@@ -40,6 +41,7 @@ def loja():
         name="Test Shop",
         brand_name="Test",
         opening_hours={day: {"open": "07:00", "close": "22:00"} for day in EVERY_DAY},
+        defaults={"pickup_slots": PICKUP_SLOTS},
     )
     return Channel.objects.create(
         ref=WEB,

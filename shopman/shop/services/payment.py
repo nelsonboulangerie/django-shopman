@@ -2952,6 +2952,8 @@ def balance_due_q(order, *, payment_reads=None) -> int | None:
     **iFood** é a exceção: a prova é o payload do iFood (``payments``), não o
     Payman — a casa não cobra o pedido do marketplace. Pré-pago é saldo zero;
     pendente é o ``pending_q`` que ainda se cobra na porta; sem evidência, ``None``.
+    Depois do acerto no balcão (``payment.cod_settled_at``) o saldo é zero: o
+    dinheiro já entrou, mesmo que o payload do iFood siga dizendo pendente.
     """
     from shopman.shop.services import order_composition
 
@@ -2967,6 +2969,11 @@ def balance_due_q(order, *, payment_reads=None) -> int | None:
 def _ifood_balance_due_q(order, total_q: int) -> int | None:
     from shopman.shop.services.ifood_ingest import payment_status_from_payload
 
+    payment = (order.data or {}).get("payment") or {}
+    if payment.get("cod_settled_at"):
+        # O saldo da retirada foi recebido no balcão; o payload do iFood não é
+        # reescrito (é fato do marketplace), mas a casa já não tem o que cobrar.
+        return 0
     payments = ((order.data or {}).get("ifood") or {}).get("payments") or {}
     # O total EFETIVO, não o selado: o pedido que o cliente alterou no iFood é
     # pago pelo total novo (``ifood.payments`` é relido no ORDER_PATCHED).

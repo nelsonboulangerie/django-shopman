@@ -38,6 +38,9 @@ TUESDAY = date(2026, 11, 17)
 CANONICAL = (time(9), time(12), time(15))
 
 
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
+
+
 def _facts(
     *,
     at: datetime,
@@ -312,7 +315,9 @@ def _qa_world():
     from config.management.commands.seed import STOREFRONT_STATES, apply_storefront_state
     from shopman.shop.models import Channel, Shop
 
-    shop = Shop.load() or Shop.objects.create(name="Casa")
+    shop = Shop.load() or Shop.objects.create(
+        name="Casa", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
     shop.opening_hours = {
         day: {"open": "07:00", "close": "18:00"}
         for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")

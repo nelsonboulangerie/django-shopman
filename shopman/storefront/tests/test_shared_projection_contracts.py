@@ -38,6 +38,8 @@ from unittest.mock import patch
 import pytest
 from django.utils import timezone
 
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
+
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts" / "projections"
@@ -115,7 +117,9 @@ def _canonical_catalog():
 
     from shopman.shop.models import Shop
 
-    shop = Shop.load() or Shop.objects.create(name="Padaria Contrato")
+    shop = Shop.load() or Shop.objects.create(
+        name="Padaria Contrato", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
     # Expediente de segunda a sábado: a promessa precisa de horário para dizer o dia.
     shop.opening_hours = {
         day: {"open": "07:00", "close": "18:00"}

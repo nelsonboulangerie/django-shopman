@@ -14,8 +14,18 @@ from shopman.orderman.models import Session
 
 from shopman.shop.models import Conversation, ConversationMessage
 from shopman.storefront.concierge import model_reader
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def loja(db):
+    from shopman.shop.models import Shop
+
+    return Shop.objects.create(
+        name="Nelson", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
 
 CROISSANT = {"sku": "CROISSANT", "name": "Croissant", "can_order": True}
 
@@ -217,3 +227,4 @@ def test_in_doubt_nothing_is_applied_and_the_case_says_so(context_house):
     context_house.choice = -1
     out = _run("--case", "cont-vou-buscar-16h", "--max-calls", "10")
     assert "[FALHOU] cont-vou-buscar-16h" in out and "dúvida, confirmar" in out
+

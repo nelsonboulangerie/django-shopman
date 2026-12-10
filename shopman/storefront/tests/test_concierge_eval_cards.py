@@ -15,6 +15,7 @@ import pytest
 from django.core.management import CommandError, call_command
 
 from shopman.storefront.concierge import model_reader
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db
 
@@ -56,7 +57,9 @@ def house(monkeypatch):
     from shopman.shop.models import Channel, Shop
     from shopman.storefront.concierge import tools, triage
 
-    Shop.objects.create(name="Nelson Boulangerie")
+    Shop.objects.create(
+        name="Nelson Boulangerie", defaults={"pickup_slots": PICKUP_SLOTS}
+    )
     Channel.objects.create(ref="whatsapp", name="WhatsApp", config={})
     Product.objects.create(sku="CROISSANT", name="Croissant", base_price_q=1200, is_published=True, is_sellable=True)
     from shopman.shop.ai import FittedClient

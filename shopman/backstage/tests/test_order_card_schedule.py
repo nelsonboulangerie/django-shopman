@@ -57,6 +57,20 @@ def _today():
     return timezone.localdate()
 
 
+@pytest.fixture(autouse=True)
+def loja(db):
+    return Shop.objects.create(
+        name="Nelson Boulangerie",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
+
+
 def test_encomenda_para_amanha_com_janela_diz_o_dia_e_a_janela():
     order = _order("G01-AMANHA", day=_today() + timedelta(days=1), slot="slot-15")
 
@@ -154,7 +168,6 @@ def test_combinado_cumprido_nao_venceu():
 
 @pytest.fixture
 def gestor(db):
-    Shop.objects.create(name="Nelson Boulangerie")
     user = User.objects.create_user("gestor-g01", password="pw", is_staff=True)
     user.user_permissions.add(
         Permission.objects.get(

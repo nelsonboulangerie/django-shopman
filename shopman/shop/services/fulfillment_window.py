@@ -96,14 +96,6 @@ def slot_start(slot: dict) -> time | None:
     return None
 
 
-#: Os slots de encomenda quando a casa ainda não configurou os dela.
-DEFAULT_CANONICAL_SLOTS = [
-    {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
-    {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
-    {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
-]
-
-
 def canonical_slots() -> list[dict]:
     """Os slots de ENCOMENDA da casa — ``Shop.defaults["pickup_slots"]``.
 
@@ -114,6 +106,11 @@ def canonical_slots() -> list[dict]:
 
     Mora em ``shop`` e não no storefront porque **backstage não importa
     storefront**: era isso que deixava o balcão sem acesso à grade da loja.
+
+    Lista vazia quando a casa não configurou turno nenhum ou a leitura falha.
+    É de propósito: um turno inventado (9h/12h/15h) prometeria fornada que a
+    padaria pode não ter. Sem grade, a encomenda fica sem turno até o Admin
+    configurar ``pickup_slots``.
     """
     try:
         from shopman.shop.models import Shop
@@ -124,10 +121,9 @@ def canonical_slots() -> list[dict]:
             if slots:
                 return [s for s in slots if isinstance(s, dict) and s.get("ref")]
     except Exception:
-        # A casa configurou os slots dela e a leitura falhou: oferecer os
-        # padrões no lugar é prometer turno que a padaria pode não ter. Grita.
-        logger.warning("fulfillment_window: could not load canonical slots; using defaults", exc_info=True)
-    return list(DEFAULT_CANONICAL_SLOTS)
+        # A leitura da fonte viva falhou: sem grade é seguro; inventar turno não.
+        logger.error("fulfillment_window: could not load canonical slots; no preorder slots", exc_info=True)
+    return []
 
 
 def hour_pair(slot_ref: str) -> tuple[time, time] | None:

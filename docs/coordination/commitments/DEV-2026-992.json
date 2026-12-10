@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-992",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reparos 10/12, issue #2337: suportar DJANGO_SECRET_KEY_FALLBACKS para trocar a SECRET_KEY sem derrubar sessões",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4878, trilho rápido DEV-2026-992 (aceite da env de fallbacks, vermelho-verde na CI)"
+}

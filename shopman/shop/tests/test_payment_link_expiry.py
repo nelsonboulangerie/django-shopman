@@ -73,9 +73,22 @@ def _local(*args) -> datetime:
     return datetime(*args, tzinfo=TZ)
 
 
+PICKUP_SLOTS = [
+    {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+    {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+    {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+]
+
+
 def _shop(**overrides) -> Shop:
     cache.clear()
-    fields = {"name": "Test Shop", "brand_name": "Test", "timezone": "America/Sao_Paulo", "opening_hours": OPEN_9_TO_18}
+    fields = {
+        "name": "Test Shop",
+        "brand_name": "Test",
+        "timezone": "America/Sao_Paulo",
+        "opening_hours": OPEN_9_TO_18,
+        "defaults": {"pickup_slots": PICKUP_SLOTS},
+    }
     fields.update(overrides)
     return Shop.objects.create(**fields)
 

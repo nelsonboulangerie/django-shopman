@@ -15,6 +15,8 @@ from decimal import Decimal
 from django.test import Client
 from django.utils import timezone
 
+from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
+
 WEB_CHANNEL = "web"
 DEFAULT_PHONE = "+5543999990001"
 POSITION_REF = "loja"
@@ -36,11 +38,14 @@ def seed_shop(**overrides):
     """Create the singleton Shop with sensible storefront defaults."""
     from shopman.shop.models import Shop
 
+    store_defaults = {"pickup_slots": PICKUP_SLOTS}
+    store_defaults.update(overrides.pop("defaults", None) or {})
     fields = {
         "name": "Padaria Demo",
         "brand_name": "Padaria Demo",
         "short_name": "Demo",
         "phone": "554333231997",
+        "defaults": store_defaults,
     }
     fields.update(overrides)
     return Shop.objects.create(**fields)

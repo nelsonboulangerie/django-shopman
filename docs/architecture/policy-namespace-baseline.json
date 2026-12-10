@@ -976,7 +976,6 @@
       "shopman/shop/services/delivery_readiness.py:readiness_for"
     ],
     "shop.services-fulfillment-window": [
-      "shopman/shop/services/fulfillment_window.py:DEFAULT_CANONICAL_SLOTS",
       "shopman/shop/services/fulfillment_window.py:canonical_slots",
       "shopman/shop/services/fulfillment_window.py:window_label",
       "shopman/shop/services/fulfillment_window.py:window_start_time"
