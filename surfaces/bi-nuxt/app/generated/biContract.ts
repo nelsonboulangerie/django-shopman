@@ -2,6 +2,18 @@
 // Source of truth: shopman/backstage/projections/bi_*.py
 // Regenerate with: python manage.py export_bi_schema
 
+/** Uma parte da perda do dia, com a causa, quem fechou e a hora. */
+export interface BILossPart {
+  kind: string;
+  kind_label: string;
+  quantity: string;
+  quantity_display: string;
+  cause: string;
+  who: string;
+  at: string;
+  counts_as_loss: boolean;
+}
+
 /** Tempo de forno agregado por receita ou por forno. */
 export interface BIOvenTimeRow {
   ref: string;
@@ -39,6 +51,7 @@ export interface BIProductionDay {
   yield_percent: number | null;
   full_price: string;
   discounted: string;
+  loss_parts: BILossPart[];
 }
 
 /** O período de mesmo tamanho imediatamente anterior (F7 — comparação). */

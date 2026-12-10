@@ -85,6 +85,7 @@ from shopman.backstage.projections.bi_over_short import (
 )
 from shopman.backstage.projections.bi_preorder_kitchen import BIPreorderKitchenReport, BIPreorderKitchenRow
 from shopman.backstage.projections.bi_production import (
+    BILossPart,
     BIOvenTimeRow,
     BIProductionBatchMargin,
     BIProductionDay,
@@ -128,6 +129,7 @@ OUTPUT_RELATIVE_PATH = Path("surfaces/bi-nuxt/app/generated/biContract.ts")
 
 #: Every dataclass exported to the surface, dependencies first.
 CONTRACT_DATACLASSES = (
+    BILossPart,
     BIOvenTimeRow,
     BIProductionBatchMargin,
     BIProductionDay,

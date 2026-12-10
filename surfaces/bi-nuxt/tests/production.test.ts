@@ -2,8 +2,9 @@
 // período vira os pontos do gráfico de leitura e as linhas do "Dia a dia" (o previsto
 // e a perda que antes só existiam no `:hover`, F01), e a tabela produto a produto
 // ganha CSV, selo e o "Ver os outros N".
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { BIOverShortRow, BIProductionReport } from "~/types/bi";
+import type { BILossPart, BIOverShortRow, BIProductionReport } from "~/types/bi";
 import { overShortCsv, showHiddenLabel, verdictColor } from "~/presentation/overShort";
 import { formatMoney } from "~/presentation/bi";
 import {
@@ -23,8 +24,32 @@ import {
   yieldPoints,
 } from "~/presentation/production";
 
-function day(date: string, started: string, finished: string, loss = "0") {
-  return { date, planned: started, started, finished, loss, yield_percent: null, full_price: finished, discounted: "0" };
+function day(date: string, started: string, finished: string, loss = "0", lossParts: BILossPart[] = []) {
+  return {
+    date,
+    planned: started,
+    started,
+    finished,
+    loss,
+    yield_percent: null,
+    full_price: finished,
+    discounted: "0",
+    loss_parts: lossParts,
+  };
+}
+
+function part(over: Partial<BILossPart> = {}): BILossPart {
+  return {
+    kind: "declared",
+    kind_label: "Perda declarada",
+    quantity: "2",
+    quantity_display: "2 un.",
+    cause: "Assou demais",
+    who: "Ana",
+    at: "10:00",
+    counts_as_loss: true,
+    ...over,
+  };
 }
 
 const report: BIProductionReport = {
@@ -71,10 +96,48 @@ describe("lotes no período: a série do gráfico e do Dia a dia", () => {
     expect(productionDayRows(buckets)[1]!.yield).toBe("sem produção");
   });
 
-  it("o CSV do Dia a dia leva número cru", () => {
+  it("o CSV do Dia a dia leva número cru e a causa", () => {
     const csv = productionDaysCsv(buckets);
     expect(csv.header[0]).toBe("Dia");
-    expect(csv.rows[1]).toEqual(["02/10", 0, 0, 30, 0, "", 0, 0]);
+    expect(csv.header).toContain("Causas da perda");
+    expect(csv.rows[1]).toEqual(["02/10", 0, 0, 30, 0, "", "", 0, 0]);
+  });
+
+  it("a perda leva a causa de cada parte e o total soma as duas", () => {
+    const comCausa = day("2026-10-01", "100", "95", "5", [
+      part(),
+      part({ kind: "yield_shortfall", kind_label: "Rendeu menos", quantity: "3", quantity_display: "3 un.", cause: "A massa rendeu menos peças" }),
+      part({ kind: "yield_overshoot", kind_label: "Rendeu mais", quantity: "1", quantity_display: "1 un.", cause: "Peças maiores", counts_as_loss: false }),
+    ]);
+
+    const row = productionDayRows(productionBuckets({ ...report, days: [comCausa] }))[0]!;
+
+    expect(row.loss).toBe("5");
+    expect(row.lossCauses).toBe(
+      "Perda declarada: 2 (Assou demais) · Rendeu menos: 3 (A massa rendeu menos peças) · Rendeu mais: 1 (Peças maiores), não abate a perda",
+    );
+  });
+
+  it("o balde soma por causa e não junta duas causas do mesmo tipo", () => {
+    const days = Array.from({ length: 121 }, (_, index) =>
+      day(new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10), "10", "9", "1"),
+    );
+    days[0] = day("2026-01-01", "10", "9", "1", [part({ quantity: "2" })]);
+    days[1] = day("2026-01-02", "10", "9", "1", [part({ quantity: "1", cause: "Queimou" })]);
+
+    const buckets = productionBuckets({ ...report, days });
+    const causas = buckets[0]!.lossCauses;
+
+    expect(causas.map((causa) => causa.cause)).toEqual(["Assou demais", "Queimou"]);
+    expect(causas.map((causa) => causa.quantity)).toEqual([2, 1]);
+    const texto = productionDayRows([buckets[0]!])[0]!.lossCauses;
+    expect(texto).toContain("Assou demais");
+    expect(texto).toContain("Queimou");
+  });
+
+  it("a célula da perda do Dia a dia desenha a causa", () => {
+    const source = readFileSync(new URL("../app/components/ProductionLots.vue", import.meta.url), "utf8");
+    expect(source).toMatch(/#loss-cell[\s\S]{0,400}lossCauses/);
   });
 });
 
