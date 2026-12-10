@@ -166,5 +166,9 @@ def test_a_view_recusa_fiscal_prefs_malformado_com_400_e_campo_nomeado(_operator
     )
 
     assert response.status_code == 400
-    assert response.json() == {"detail": "fiscal_prefs inválido.", "field": "fiscal_prefs"}
+    assert response.json() == {
+        "detail": "fiscal_prefs inválido.",
+        "field": "fiscal_prefs",
+        "error": {"code": "pos_refused", "message": "fiscal_prefs inválido."},
+    }
     assert Customer.objects.count() == 0

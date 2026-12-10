@@ -61,6 +61,7 @@ from shopman.backstage.services.recipe_matching import (
     candidates_for,
     search_ingredients,
 )
+from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -1782,7 +1783,7 @@ def parse_version_ref(value: str) -> tuple[str, int]:
     text = str(value or "").strip()
     ref, at, number = text.rpartition("@")
     if not at or not ref or not number.isdigit() or int(number) < 1:
-        raise ValueError(f"Referência de versão inválida: '{text}'. Use <ref>@<n>.")
+        raise OperatorRefusal(f"Referência de versão inválida: '{text}'. Use <ref>@<n>.")
     return ref, int(number)
 
 

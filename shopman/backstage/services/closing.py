@@ -19,6 +19,7 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -293,7 +294,7 @@ def perform_day_closing(
     """
     closing_date = closing_date or timezone.localdate()
     if DayClosing.objects.filter(date=closing_date).exists():
-        raise ValueError("Fechamento de hoje já foi realizado.")
+        raise OperatorRefusal("Fechamento de hoje já foi realizado.")
 
     pending_production = _pending_production_snapshot(closing_date)
     release_record = None
@@ -437,7 +438,7 @@ def _parse_qty(raw_qty, *, sku: str = "") -> int:
         return max(0, int(texto))
     except (ValueError, TypeError) as exc:
         onde = f" em {sku}" if sku else ""
-        raise ValueError(f"Quantidade inválida{onde}: {texto!r}. Use um número inteiro.") from exc
+        raise OperatorRefusal(f"Quantidade inválida{onde}: {texto!r}. Use um número inteiro.") from exc
 
 
 def _snapshot(

@@ -10,7 +10,11 @@ from __future__ import annotations
 
 from rest_framework import exceptions, serializers
 
-from shopman.shop.api_errors import exception_handler, public_error_detail, validation_error_payload
+from shopman.shop.api_errors import (
+    exception_handler,
+    public_error_detail,
+    validation_error_payload,
+)
 
 
 class _CheckoutLikeSerializer(serializers.Serializer):
@@ -131,14 +135,23 @@ def test_recusa_nomeada_continua_publicando_o_proprio_codigo():
     assert response.data["error"]["code"] == "station_locked"
 
 
-def test_non_drf_exception_returns_none_for_500_path():
+def test_non_drf_exception_returns_none_for_handler500_path():
+    # O 500 de /api/v1/ é do handler500 (JSON) e o alerta é do got_request_exception;
+    # o handler do DRF não transforma a exceção em resposta aqui.
     assert exception_handler(RuntimeError("bug"), context={}) is None
 
 
 def test_public_error_detail_keeps_business_refusal_text():
-    assert public_error_detail(ValueError("Informe uma referência de comanda."), "Falha.") == (
+    from shopman.shop.services.refusals import OperatorRefusal
+
+    assert public_error_detail(OperatorRefusal("Informe uma referência de comanda."), "Falha.") == (
         "Informe uma referência de comanda."
     )
+
+
+def test_public_error_detail_hides_bare_value_error_text():
+    # `ValueError` cru é o tipo do Python e do framework; só a recusa nomeada fala.
+    assert public_error_detail(ValueError("invalid literal for int()"), "Falha.") == "Falha."
 
 
 def test_public_error_detail_hides_unexpected_exception_text():

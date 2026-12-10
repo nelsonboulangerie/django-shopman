@@ -1363,7 +1363,9 @@ def test_all_channel_publication_rolls_back_when_later_channel_refuses(catalog, 
         return original(item)
 
     monkeypatch.setattr(fiscal_catalog, "validate_listing_item_publication", reject_second)
-    with pytest.raises(ValidationError, match="segundo destino"):
+    from shopman.backstage.services.exceptions import CatalogError
+
+    with pytest.raises(CatalogError, match="segundo destino"):
         service.bulk_set(["PAO"], "*", is_published=True, actor="lab")
     assert not ListingItem.objects.filter(is_published=True).exists()
 

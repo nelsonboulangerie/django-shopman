@@ -41,6 +41,7 @@ from shopman.shop.services.pos_intent import (
     PosIntentError,
     parse_pos_sale_intent,
 )
+from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -228,11 +229,11 @@ def display_tab_ref(tab_ref: str) -> str:
 def _clean_tab_ref(value: str) -> str:
     raw = re.sub(r"\s+", " ", str(value or "").strip())
     if not raw:
-        raise ValueError("Informe uma referência de comanda.")
+        raise OperatorRefusal("Informe uma referência de comanda.")
     if len(raw) > _TAB_REF_MAX_LENGTH:
-        raise ValueError(f"O nome da comanda vai até {_TAB_REF_MAX_LENGTH} letras.")
+        raise OperatorRefusal(f"O nome da comanda vai até {_TAB_REF_MAX_LENGTH} letras.")
     if any(ch in _TAB_REF_DISALLOWED or ord(ch) < 32 for ch in raw):
-        raise ValueError("O nome da comanda não leva / \\ ? # nem %.")
+        raise OperatorRefusal("O nome da comanda não leva / \\ ? # nem %.")
     return raw
 
 
@@ -477,7 +478,7 @@ def close_sale(
             shift = _require_open_shift(payload)
             if session is None:
                 if _payload_has_tab_identity(payload):
-                    raise ValueError("Abra a comanda antes de validar.")
+                    raise OperatorRefusal("Abra a comanda antes de validar.")
                 session = _create_direct_checkout_session(
                     channel_ref=channel.ref,
                     payload=payload,
@@ -936,7 +937,7 @@ def review_sale(
     _refuse_priceless_items(payload, channel=channel)
     session = _payload_open_tab_session(channel_ref=channel.ref, payload=payload)
     if session is None and _payload_has_tab_identity(payload):
-        raise ValueError("Abra a comanda antes de validar.")
+        raise OperatorRefusal("Abra a comanda antes de validar.")
     # A etiqueta que o KERNEL carimbou vale mais que a que o cliente mandou.
     _stamp_list_prices_from_session(payload, session)
     priced: dict[int, dict] = {}
@@ -1445,12 +1446,12 @@ def _validate_schedule(payload: dict) -> None:
         try:
             day = _date.fromisoformat(raw)
         except ValueError:
-            raise ValueError("Data combinada inválida. Escolha uma data da lista.") from None
+            raise OperatorRefusal("Data combinada inválida. Escolha uma data da lista.") from None
         if day < hoje:
-            raise ValueError("A data combinada já passou. Escolha hoje ou uma data futura.")
+            raise OperatorRefusal("A data combinada já passou. Escolha hoje ou uma data futura.")
         teto = hoje + _timedelta(days=_max_preorder_days())
         if day > teto:
-            raise ValueError(
+            raise OperatorRefusal(
                 f"A casa aceita encomenda até {teto.strftime('%d/%m/%Y')}. Escolha uma data mais próxima."
             )
         # Dia fechado (feriado, férias ou dia da semana sem expediente): a loja
@@ -1460,7 +1461,7 @@ def _validate_schedule(payload: dict) -> None:
 
         refusal = preorder_dates.date_refusal(day, today=hoje)
         if refusal:
-            raise ValueError(refusal)
+            raise OperatorRefusal(refusal)
     else:
         day = hoje
 
@@ -1470,7 +1471,7 @@ def _validate_schedule(payload: dict) -> None:
 
     error = fulfillment_window.validate(day, window_ref, _payload_skus(payload))
     if error:
-        raise ValueError(error)
+        raise OperatorRefusal(error)
 
 
 def _fulfillment_requires_customer(payload: dict) -> bool:
@@ -2043,7 +2044,7 @@ def save_pos_tab(
     pinned = pos_edit_session.pin_session_lines(session, payload) if pos_edit_session.is_edit_session(session) else set()
     weighed_sale.apply_to_payload(payload, channel=channel, skip_line_ids=pinned)
     if session is None:
-        raise ValueError("Abra um POS tab antes de deixar em espera.")
+        raise OperatorRefusal("Abra um POS tab antes de deixar em espera.")
 
     if payload.get("sales_mode") == "order" and payload.get("items"):
         _validate_schedule(payload)
@@ -2587,7 +2588,7 @@ def _carry_kitchen_state(*, source_session_key: str, target_session_key: str, li
     appended = list(target.items or [])[-len(line_ids):] if line_ids else []
     source_data = dict(source.data or {})
     if len(appended) != len(line_ids):
-        raise ValueError("Linhas movidas não conferem com o destino.")
+        raise OperatorRefusal("Linhas movidas não conferem com o destino.")
     line_map = {old: str(item["line_id"]) for old, item in zip(line_ids, appended, strict=True)}
 
     fired_before = kds_adapter.fired_line_ids_for_session(source_session_key)
@@ -2974,13 +2975,13 @@ def cancel_recent_order(
         raise PosRecentSaleNotFound(f"Pedido {order_ref} não encontrado") from exc
 
     if channel_ref and order.channel_ref != channel_ref:
-        raise ValueError(
+        raise OperatorRefusal(
             f"Pedido {order_ref} não é do PDV. Cancele pelo gestor de pedidos."
         )
 
     age = timezone.now() - order.created_at
     if age > timedelta(minutes=max_age_minutes):
-        raise ValueError(
+        raise OperatorRefusal(
             f"Pedido {order_ref} criado há mais de {max_age_minutes} minutos: cancelamento não permitido"
         )
     # Os status admitidos vivem em `_recent_sale_status_allows_cancel` — o
@@ -2988,7 +2989,7 @@ def cancel_recent_order(
     # já cancela os tickets do KDS, reverte estoque e desfaz NFC-e autorizada
     # (_on_cancelled), então a cozinha vê sumir.
     if not _recent_sale_status_allows_cancel(order):
-        raise ValueError(f"Pedido {order_ref} não pode ser cancelado (status: {order.status})")
+        raise OperatorRefusal(f"Pedido {order_ref} não pode ser cancelado (status: {order.status})")
     refund_shift = _shift_for_refund(order, actor=actor)
 
     # No balcão, dentro da janela, o cliente está na frente: cancelar e devolver
@@ -3029,7 +3030,7 @@ def _shift_for_refund(order, *, actor: str):
         terminal = Terminal.objects.filter(is_active=True).order_by("ref").first()
     shift = cash_ledger.open_shift_for_terminal(terminal) if terminal is not None else None
     if shift is None:
-        raise ValueError(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
+        raise OperatorRefusal(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
     return shift
 
 
@@ -3044,7 +3045,7 @@ def reopen_recent_order_for_correction(
     """Cancel a recent POS order with an explicit correction reason."""
     reason = str(reason or "").strip()
     if not reason:
-        raise ValueError("Informe o motivo da correção.")
+        raise OperatorRefusal("Informe o motivo da correção.")
     cancel_recent_order(
         order_ref=order_ref,
         actor=actor,
@@ -6041,9 +6042,9 @@ def update_pos_customer_profile(*, customer_ref: str, payload: dict) -> dict:
 
     incoming_fiscal = (payload.get("fiscal_prefs") or {}) if "fiscal_prefs" in payload else None
     if incoming_fiscal is not None and not isinstance(incoming_fiscal, dict):
-        raise ValueError("fiscal_prefs inválido.")
+        raise OperatorRefusal("fiscal_prefs inválido.")
     if not any(key in payload for key in ("fiscal_prefs", "dietary_restrictions", "notes")):
-        raise ValueError("Nada para atualizar.")
+        raise OperatorRefusal("Nada para atualizar.")
 
     with transaction.atomic():
         try:
@@ -6117,7 +6118,7 @@ def resolve_or_create_customer(
     existente continua gravando pelo perfil ao virar o interruptor.
     """
     if fiscal_prefs is not None and not isinstance(fiscal_prefs, dict):
-        raise ValueError("fiscal_prefs inválido.")
+        raise OperatorRefusal("fiscal_prefs inválido.")
     if receipt_identity_action is not None:
         from shopman.shop.services.pos_receipt_identity import resolve_receipt_identity
 
@@ -6424,7 +6425,7 @@ def _merge_fiscal_prefs(customer, incoming: dict) -> bool:
     algum valor mudou de fato.
     """
     if not isinstance(incoming, dict):
-        raise ValueError("fiscal_prefs inválido.")
+        raise OperatorRefusal("fiscal_prefs inválido.")
     metadata = dict(customer.metadata or {})
     prefs = dict(metadata.get("fiscal_prefs") or {})
     changed = False
@@ -6542,7 +6543,7 @@ def _resolve_pos_customer(Customer, *, ref: str, phone: str, tax_id: str, email:
     if ref:
         selected = Customer.objects.filter(ref=ref, is_active=True).first()
         if selected is None:
-            raise ValueError("O cadastro selecionado não está disponível. Busque o cliente novamente.")
+            raise OperatorRefusal("O cadastro selecionado não está disponível. Busque o cliente novamente.")
         add(selected, "ref")
     if phone:
         from shopman.guestman.services import customer as customer_service
@@ -6929,7 +6930,7 @@ def _ensure_customer_identifier(customer_ref: str, identifier_type: str, identif
         ) from exc
 
 
-class PosCustomerMergeError(ValueError):
+class PosCustomerMergeError(OperatorRefusal):
     """A unificação pedida pelo balcão não pode acontecer — e a frase diz por quê."""
 
 
@@ -7046,7 +7047,7 @@ def merge_pos_customers(*, source_ref: str, target_ref: str, operator_username: 
     }
 
 
-class PosContactReleaseError(ValueError):
+class PosContactReleaseError(OperatorRefusal):
     """O contato não pode ser liberado — e a frase diz por quê."""
 
 
@@ -7335,5 +7336,5 @@ def _channel_and_config(channel_ref: str) -> tuple[Channel, ChannelConfig]:
     try:
         channel = Channel.objects.get(ref=channel_ref)
     except Channel.DoesNotExist as exc:
-        raise ValueError(f"Canal {channel_ref} não configurado. Contacte o suporte.") from exc
+        raise OperatorRefusal(f"Canal {channel_ref} não configurado. Contacte o suporte.") from exc
     return channel, ChannelConfig.for_channel(channel)

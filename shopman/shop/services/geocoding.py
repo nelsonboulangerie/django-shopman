@@ -189,7 +189,7 @@ def reverse_geocode(lat: float, lng: float) -> ReverseGeocodeResult:
     """
     api_key = server_api_key()
     if not api_key:
-        raise GeocodingError("Google Maps server API key not configured.")
+        raise GeocodingError("A localização não está disponível agora. Digite o endereço.")
 
     key = f"geocode:rev:{lat:.6f}:{lng:.6f}"
     cached = cache.get(key)
@@ -215,17 +215,17 @@ def reverse_geocode(lat: float, lng: float) -> ReverseGeocodeResult:
         # com a chave da API: o log leva só a classe do erro.
         logger.warning("reverse_geocode_http_failed err=%s", exc.__class__.__name__)
         _record_failure("reverse_geocode", f"falha de transporte ({exc.__class__.__name__})", exc=exc)
-        raise GeocodingError("Reverse geocoding request failed.") from exc
+        raise GeocodingError("A localização não está disponível agora. Digite o endereço.") from exc
 
     status = payload.get("status", "")
     if status != "OK":
         logger.info("reverse_geocode_empty status=%s", status)
         _record_failure("reverse_geocode", f"status={status or '-'}")
-        raise GeocodingError(f"No result (status={status}).")
+        raise GeocodingError("Não encontramos o endereço desta localização. Digite o endereço.")
 
     results = payload.get("results") or []
     if not results:
-        raise GeocodingError("No result returned.")
+        raise GeocodingError("Não encontramos o endereço desta localização. Digite o endereço.")
 
     parsed = _parse_result(results[0], lat, lng)
     cache.set(key, parsed.to_dict(), CACHE_TTL_SECONDS)

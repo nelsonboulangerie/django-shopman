@@ -19,6 +19,7 @@ from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services.cancellation import cancel
 from shopman.shop.services.order_helpers import get_fulfillment_type
+from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ class OrderStateConflict(ValueError):
     """
 
 
-class ChangeOutRequired(ValueError):
+class ChangeOutRequired(OperatorRefusal):
     """O pedido pede troco e ninguém disse quanto o entregador leva.
 
     A loja coleta "troco para quanto?" no checkout; o despacho é a hora em que
@@ -185,7 +186,7 @@ def _validate_operator_cancellation_code(order: Order, code: str) -> tuple[str, 
     # Read provider before opening a database transaction. The local command
     # remains distinct from marketplace acceptance; no external mutation here.
     if order.channel_ref == "ifood" and code not in {r["code"] for r in cancellation_reasons(order)}:
-        raise ValueError("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
+        raise OperatorRefusal("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
     return _cancellation_identity(order)
 
 
@@ -219,7 +220,7 @@ def reject_order(
 
     problem = cancel_reasons.validation_message(reason_key, channel_ref=order.channel_ref)
     if problem:
-        raise ValueError(problem)
+        raise OperatorRefusal(problem)
     cancellation_code = ifood_callbacks.resolve_cancellation_code(reason_key) if order.channel_ref == "ifood" else ""
     reason_identity = prepared_identity if prepared_identity is not None else _validate_operator_cancellation_code(order, cancellation_code)
     with transaction.atomic():
@@ -526,7 +527,7 @@ def advance_order(
             trip_ref=trip_ref,
         )
         if refusal:
-            raise ValueError(refusal)
+            raise OperatorRefusal(refusal)
     payment_service.lock_order_payment(order)
     # A maquininha é decidida abaixo, sob lock (reserva ou saída compartilhada).
     bloqueio = gestor_advance_block(order)
@@ -537,7 +538,7 @@ def advance_order(
         bloqueio = AdvanceBlock.NONE
     blocked = advance_block_message(bloqueio, order)
     if blocked:
-        raise ValueError(blocked)
+        raise OperatorRefusal(blocked)
     next_status = next_status_for(order)
 
     dispatching = next_status == Order.Status.DISPATCHED and get_fulfillment_type(order) == "delivery"
@@ -551,9 +552,9 @@ def advance_order(
             raise ChangeOutRequired(suggested_q)
         change_out = int(change_out_q or 0)
         if change_out < 0:
-            raise ValueError("O troco levado não pode ser negativo.")
+            raise OperatorRefusal("O troco levado não pode ser negativo.")
         if change_out > 0 and (cash_shift is None or not getattr(cash_shift, "is_open", False)):
-            raise ValueError("Abra um turno de caixa para o entregador levar troco da gaveta.")
+            raise OperatorRefusal("Abra um turno de caixa para o entregador levar troco da gaveta.")
         from shopman.shop.adapters import delivery_devices
 
         if hold_seconds := _handoff_hold_seconds(order, next_status, undo_window=undo_window, handoff_token=handoff_token):
@@ -735,13 +736,13 @@ def _clean_equipment(order: Order, equipment) -> list[str]:
     PREFIX = reference_prefix()
 
     if needs_card_machine(order) and not any(ref.startswith(PREFIX) for ref in wanted):
-        raise ValueError("Selecione a maquininha disponível no despacho do Gestor; se não houver, aguarde a devolução.")
+        raise OperatorRefusal("Selecione a maquininha disponível no despacho do Gestor; se não houver, aguarde a devolução.")
     if not wanted:
         return []
     allowed = equipment_options(order.channel_ref or "")
     unknown = [ref for ref in wanted if ref not in allowed and not (ref.startswith(PREFIX) and "card_machine" in allowed)]
     if unknown:
-        raise ValueError(f"Maquininha não prevista para este canal: {', '.join(unknown)}.")
+        raise OperatorRefusal(f"Maquininha não prevista para este canal: {', '.join(unknown)}.")
     return list(dict.fromkeys(wanted))
 
 
@@ -784,9 +785,9 @@ def mark_equipment_returned(order: Order, *, actor: str, expected_revision: str 
         raise OrderStateConflict("A maquininha deste pedido mudou em outra tela. Atualize e confira antes de registrar a volta.")
     custody = equipment_custody(order)
     if not custody.equipment:
-        raise ValueError("Este pedido não levou maquininha.")
+        raise OperatorRefusal("Este pedido não levou maquininha.")
     if custody.back_at:
-        raise ValueError("A maquininha deste pedido já voltou.")
+        raise OperatorRefusal("A maquininha deste pedido já voltou.")
     from shopman.shop.adapters.delivery_devices import release
 
     device_ref = ((order.data or {}).get("dispatch") or {}).get("device_ref")
@@ -917,7 +918,7 @@ def _open_trip(trip_ref: str, order: Order) -> str:
         or anchor.status not in (Order.Status.DISPATCHED, Order.Status.DELIVERED)
         or ((anchor.data or {}).get("dispatch") or {}).get("courier_back_at")
     ):
-        raise ValueError(f"A saída do pedido {trip_ref} não está mais na rua. Despache este pedido numa saída nova.")
+        raise OperatorRefusal(f"A saída do pedido {trip_ref} não está mais na rua. Despache este pedido numa saída nova.")
     return anchor.ref
 
 
@@ -1038,7 +1039,7 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
         raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
     members = courier_return_members(order)
     if not members:
-        raise ValueError("Esta saída já foi fechada.")
+        raise OperatorRefusal("Esta saída já foi fechada.")
     _locked_trip_members(order)
     closed = []
     for member in members:
@@ -1052,7 +1053,7 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
             change = courier_change(member)
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
-                    raise ValueError("Abra um turno de caixa para receber o troco que voltou.")
+                    raise OperatorRefusal("Abra um turno de caixa para receber o troco que voltou.")
                 from shopman.cashman import services as cash_ledger
                 from shopman.cashman.models import Entry
 
@@ -1341,9 +1342,9 @@ def record_partner_custody(
         raise ChangeOutRequired(suggested_q)
     change_out = int(change_out_q or 0)
     if change_out < 0:
-        raise ValueError("O troco levado não pode ser negativo.")
+        raise OperatorRefusal("O troco levado não pode ser negativo.")
     if change_out > 0 and (cash_shift is None or not getattr(cash_shift, "is_open", False)):
-        raise ValueError("Abra um turno de caixa para o entregador levar troco da gaveta.")
+        raise OperatorRefusal("Abra um turno de caixa para o entregador levar troco da gaveta.")
     from shopman.shop.adapters import delivery_devices
 
     taken, device_fields = [], {}
@@ -1528,7 +1529,7 @@ def cancel_order(
 
     problem = cancel_reasons.validation_message(reason_key, channel_ref=order.channel_ref)
     if problem:
-        raise ValueError(problem)
+        raise OperatorRefusal(problem)
     cancellation_code = ifood_callbacks.resolve_cancellation_code(reason_key) if order.channel_ref == "ifood" else ""
     reason_identity = prepared_identity if prepared_identity is not None else _validate_operator_cancellation_code(order, cancellation_code)
     extra_data: dict[str, str] = {"cancellation_reason_key": reason_key.strip()}
@@ -1602,10 +1603,10 @@ def _counter_tender(raw) -> dict:
     cobrança Pix do balcão (:mod:`counter_pix`), que tem QR e confirmação.
     """
     if not isinstance(raw, dict):
-        raise ValueError("Forma de pagamento inválida.")
+        raise OperatorRefusal("Forma de pagamento inválida.")
     method = str(raw.get("method") or "").strip().lower()
     if method not in _COUNTER_METHODS and method != "pix":
-        raise ValueError("No balcão, receba em dinheiro, no cartão (débito ou crédito) ou em Pix.")
+        raise OperatorRefusal("No balcão, receba em dinheiro, no cartão (débito ou crédito) ou em Pix.")
     try:
         amount = int(raw.get("amount_q") or 0)
     except (TypeError, ValueError):
@@ -1613,7 +1614,7 @@ def _counter_tender(raw) -> dict:
     tender = {"method": method, "amount_q": amount, "collection": "on_delivery", "status": "pending"}
     if method == "pix":
         if raw.get("pix_confirmed") is not True:
-            raise ValueError(PIX_MIXED_UNCONFIRMED_MESSAGE)
+            raise OperatorRefusal(PIX_MIXED_UNCONFIRMED_MESSAGE)
         tender["pix_confirmed"] = True
     return tender
 
@@ -1689,11 +1690,11 @@ def hand_over_at_counter(
     due = payment_service.balance_due_q(order)
     blocked = counter_hand_over_block(order, balance_q=due)
     if blocked:
-        raise ValueError(blocked)
+        raise OperatorRefusal(blocked)
     if due and counter_takeover.pending_digital_method(order):
         # Receber com a cobrança do cliente ainda viva abriria a cobrança dupla:
         # quem cancela antes é :func:`take_over_before_hand_over`.
-        raise ValueError("O Pix ou o link do cliente ainda está ativo. Atualize a encomenda e tente de novo.")
+        raise OperatorRefusal("O Pix ou o link do cliente ainda está ativo. Atualize a encomenda e tente de novo.")
     # O cliente chegou antes de a encomenda ir para a Cozinha: ela entra no
     # fluxo do dia agora (ticket e baixa) e é entregue em seguida.
     from shopman.shop import lifecycle
@@ -1709,7 +1710,7 @@ def hand_over_at_counter(
             tenders=tenders, cash_tendered_q=cash_tendered_q,
         )
     elif tenders:
-        raise ValueError("Esta encomenda já está paga: não há o que receber.")
+        raise OperatorRefusal("Esta encomenda já está paga: não há o que receber.")
     _fulfill_on_hand_over(order)
     advance_order(order, actor=actor, cash_shift=cash_shift, target_status=Order.Status.COMPLETED)
     logger.info("operator_hand_over_at_counter order=%s received=%s", order.ref, received)
@@ -1792,18 +1793,18 @@ def take_over_before_hand_over(
     due = payment_service.balance_due_q(order)
     blocked = counter_hand_over_block(order, balance_q=due)
     if blocked:
-        raise ValueError(blocked)
+        raise OperatorRefusal(blocked)
     if not due:
         return None
     if cash_shift is None or not getattr(cash_shift, "is_open", False):
-        raise ValueError("Abra um turno de caixa para registrar o acerto.")
+        raise OperatorRefusal("Abra um turno de caixa para registrar o acerto.")
     if not tenders:
-        raise ValueError(CHOOSE_COUNTER_TENDER_MESSAGE)
+        raise OperatorRefusal(CHOOSE_COUNTER_TENDER_MESSAGE)
     chosen = [_counter_tender(t) for t in tenders]
     if any(t["amount_q"] <= 0 for t in chosen) or sum(t["amount_q"] for t in chosen) != due:
         from shopman.utils.monetary import format_money
 
-        raise ValueError(f"As formas devem cobrir exatamente o que falta receber: R$ {format_money(due)}.")
+        raise OperatorRefusal(f"As formas devem cobrir exatamente o que falta receber: R$ {format_money(due)}.")
     counter_takeover.take_over_pending_digital_charge(
         order, actor=actor, attempt_id=takeover_attempt_id,
     )
@@ -1886,34 +1887,34 @@ def settle_delivery_cash(
 
     fulfillment_type = get_fulfillment_type(order)
     if fulfillment_type not in {"delivery", "pickup"}:
-        raise ValueError("Acerto só se aplica a pedidos para entrega ou retirada.")
+        raise OperatorRefusal("Acerto só se aplica a pedidos para entrega ou retirada.")
     allowed_statuses = (
         {Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED}
         if fulfillment_type == "delivery"
         else {Order.Status.READY}
     )
     if order.status not in allowed_statuses:
-        raise ValueError(
+        raise OperatorRefusal(
             "Pagamento na retirada só pode ser registrado quando o pedido estiver pronto."
             if fulfillment_type == "pickup"
             else "Acerto de entrega só é permitido depois da saída para entrega."
         )
     if cash_shift is None or not getattr(cash_shift, "is_open", False):
-        raise ValueError("Abra um turno de caixa para registrar o acerto.")
+        raise OperatorRefusal("Abra um turno de caixa para registrar o acerto.")
 
     data = dict(order.data or {})
     payment = dict(data.get("payment") or {})
     if not collects_at_handoff(order):
-        raise ValueError(
+        raise OperatorRefusal(
             "Pedido não está marcado para pagamento na retirada."
             if fulfillment_type == "pickup"
             else "Pedido não está marcado para recebimento na entrega."
         )
     if payment.get("counter_takeover") and tenders is None:
         # A forma do pedido é o Pix/link cancelado: quem diz como entrou é o balcão.
-        raise ValueError(CHOOSE_COUNTER_TENDER_MESSAGE)
+        raise OperatorRefusal(CHOOSE_COUNTER_TENDER_MESSAGE)
     if payment.get("cod_settled_at"):
-        raise ValueError(
+        raise OperatorRefusal(
             "Pagamento da retirada já foi registrado."
             if fulfillment_type == "pickup"
             else "Pagamento da entrega já foi acertado."
@@ -1921,27 +1922,27 @@ def settle_delivery_cash(
 
     due = payment_service.balance_due_q(order)
     if due is None:
-        raise ValueError("Não deu para ler o que já foi pago. Confira o pagamento antes de registrar o recebimento.")
+        raise OperatorRefusal("Não deu para ler o que já foi pago. Confira o pagamento antes de registrar o recebimento.")
     if due <= 0:
-        raise ValueError("Nada a receber: o pedido já está pago.")
+        raise OperatorRefusal("Nada a receber: o pedido já está pago.")
     amount = int(amount_q if amount_q is not None else due)
     if amount <= 0:
-        raise ValueError("Valor de acerto inválido.")
+        raise OperatorRefusal("Valor de acerto inválido.")
     if amount != due:
         from shopman.utils.monetary import format_money
 
-        raise ValueError(f"O valor recebido deve ser o que falta receber: R$ {format_money(due)}.")
+        raise OperatorRefusal(f"O valor recebido deve ser o que falta receber: R$ {format_money(due)}.")
 
     change = courier_change(order)
     change_back: int | None = None
     if change.pending:
         if change_back_q is None:
-            raise ValueError("Informe quanto de troco voltou com o entregador (pode ser zero).")
+            raise OperatorRefusal("Informe quanto de troco voltou com o entregador (pode ser zero).")
         change_back = int(change_back_q)
         if change_back < 0 or change_back > change.out_q:
-            raise ValueError("O troco que voltou não pode ser negativo nem maior do que saiu.")
+            raise OperatorRefusal("O troco que voltou não pode ser negativo nem maior do que saiu.")
     elif change_back_q:
-        raise ValueError("Este pedido não levou troco da gaveta.")
+        raise OperatorRefusal("Este pedido não levou troco da gaveta.")
 
     from shopman.payman import PaymentService
 
@@ -1957,7 +1958,7 @@ def settle_delivery_cash(
         # Pix atestado só ao lado de dinheiro ou cartão: a mesma régua da venda mista.
         chosen_methods = {t["method"] for t in tenders if int(t.get("amount_q") or 0) > 0}
         if "pix" in chosen_methods and not chosen_methods - {"pix"}:
-            raise ValueError(PIX_ALONE_MESSAGE)
+            raise OperatorRefusal(PIX_ALONE_MESSAGE)
     else:
         tenders = [t for t in existing if t not in kept]
         if not tenders:
@@ -1969,10 +1970,10 @@ def settle_delivery_cash(
         or int(t.get("amount_q") or 0) <= 0
         for t in tenders
     ) or sum(int(t.get("amount_q") or 0) for t in tenders) != amount:
-        raise ValueError("Revise as formas pendentes: elas devem cobrir exatamente o que falta receber.")
+        raise OperatorRefusal("Revise as formas pendentes: elas devem cobrir exatamente o que falta receber.")
     cash_part = sum(int(t["amount_q"]) for t in tenders if t["method"] == "cash")
     if cash_tendered_q is not None and cash_part and int(cash_tendered_q) < cash_part:
-        raise ValueError("O dinheiro recebido não cobre a parte em dinheiro.")
+        raise OperatorRefusal("O dinheiro recebido não cobre a parte em dinheiro.")
 
     with transaction.atomic():
         settled_entry = None
@@ -2121,9 +2122,9 @@ def save_volumes(
     superfície (``surface``). Ver ``docs/reference/data-schemas.md``.
     """
     if isinstance(volumes, bool) or not isinstance(volumes, int) or not 0 <= volumes <= MAX_VOLUMES:
-        raise ValueError(f"Volumes é um número inteiro de 0 a {MAX_VOLUMES}.")
+        raise OperatorRefusal(f"Volumes é um número inteiro de 0 a {MAX_VOLUMES}.")
     if surface not in VOLUME_SURFACES:
-        raise ValueError(f"Superfície desconhecida para volumes: {surface!r}.")
+        raise OperatorRefusal(f"Superfície desconhecida para volumes: {surface!r}.")
     Order.objects.select_for_update().get(pk=order.pk)
     order.refresh_from_db()
     _refuse_closed(order)

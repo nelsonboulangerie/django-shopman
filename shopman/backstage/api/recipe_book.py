@@ -58,6 +58,7 @@ from shopman.backstage.services.exceptions import (
 )
 from shopman.backstage.services.recipe_capture import RecipeCaptureError, RecipeCaptureNotConfigured
 from shopman.shop.observability import ServerTimingMixin
+from shopman.shop.services.refusals import OperatorRefusal, named_error_payload
 from shopman.shop.services.remote_mutations import (
     RemoteMutationConflict,
     RemoteMutationInProgress,
@@ -694,8 +695,9 @@ class RecipeCompareView(_RecipeBookBase):
                 )
         try:
             compare = build_recipe_compare(a, b)
-        except ValueError as exc:
-            return Response({"detail": str(exc), "field": "a", "errors": {"a": [str(exc)]}}, status=400)
+        except OperatorRefusal as exc:
+            return Response({"detail": str(exc), "field": "a", "errors": {"a": [str(exc)]},
+                "error": named_error_payload(exc, code="recipe_compare_refused")}, status=400)
         except (RecipeEntryNotFound, RecipeVersionNotFound) as exc:
             raise NotFound(str(exc)) from exc
         return Response({"compare": projection_data(compare)})
