@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-303",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "operator-kit: pendente do menu, medição de clique e título duplicado do diálogo (#3629, #3630, #3708)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
