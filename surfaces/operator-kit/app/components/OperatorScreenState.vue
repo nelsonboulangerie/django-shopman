@@ -16,7 +16,7 @@
 // O erro e o sem conexão ficam no lugar do conteúdo que não veio. Aviso que vale para a
 // tela inteira mora no `alerts` do `OperatorPageHeader`; sem rede no app inteiro, no
 // `OfflineBanner`.
-import { computed, getCurrentInstance } from "vue";
+import { computed, getCurrentInstance, useSlots } from "vue";
 
 import {
   SCREEN_STATE_RETRY_LABEL,
@@ -27,37 +27,35 @@ import {
 } from "../presentation/screenState";
 import { alertActions } from "../utils/alertActions";
 
-const props = withDefaults(
-  defineProps<{
-    state: OperatorScreenStateKind;
-    /** O que a tela mostra, com artigo: "a fila", "os lotes do período". */
-    what?: string;
-    /** Título próprio (o vazio quase sempre tem: "Nenhum lote fechado no período"). */
-    title?: string;
-    description?: string;
-    /** Ícone do vazio. */
-    icon?: string;
-    /** Hora da leitura que está na tela, para o sem conexão ("10:42"). */
-    since?: string;
-    /** Dentro de um cartão: sem a moldura própria do vazio e do carregando. */
-    inCard?: boolean;
-    /** A saída do vazio e do sem permissão: rótulo e destino, ou gesto. */
-    exit?: OperatorScreenExit;
-    /** O vazio sem gesto declara por que não há gesto. Vira a descrição do estado. */
-    calm?: string;
-  }>(),
-  {
-    what: "",
-    title: "",
-    description: "",
-    icon: "i-lucide-inbox",
-    since: "",
-    inCard: false,
-    exit: undefined,
-    calm: "",
-  },
-);
+interface OperatorScreenStateProps {
+  state: OperatorScreenStateKind;
+  /** O que a tela mostra, com artigo: "a fila", "os lotes do período". */
+  what?: string;
+  /** Título próprio (o vazio quase sempre tem: "Nenhum lote fechado no período"). */
+  title?: string;
+  description?: string;
+  /** Ícone do vazio. */
+  icon?: string;
+  /** Hora da leitura que está na tela, para o sem conexão ("10:42"). */
+  since?: string;
+  /** Dentro de um cartão: sem a moldura própria do vazio e do carregando. */
+  inCard?: boolean;
+  /** A saída do vazio e do sem permissão: rótulo e destino, ou gesto. */
+  exit?: OperatorScreenExit;
+  /** O vazio sem gesto declara por que não há gesto. Vira a descrição do estado. */
+  calm?: string;
+}
 
+const props = withDefaults(defineProps<OperatorScreenStateProps>(), {
+  what: "",
+  title: "",
+  description: "",
+  icon: "i-lucide-inbox",
+  since: "",
+  inCard: false,
+  exit: undefined,
+  calm: "",
+});
 const emit = defineEmits<{ retry: [] }>();
 
 const copy = computed(() => screenStateCopy(props.state, { what: props.what, since: props.since }));
@@ -68,6 +66,19 @@ const description = computed(
 );
 const variant = computed(() => (props.inCard ? "naked" : "outline"));
 const saida = computed(() => (props.exit && screenExitUsable(props.exit) ? props.exit : undefined));
+// O contrato do O3: vazio e sem permissão não terminam sem saída. O slot `#actions`,
+// o `exit` e o `calm` são as três saídas válidas; sem nenhuma, o componente recusa
+// renderizar o beco em desenvolvimento (o guardrail `screenStateExit` pega a árvore).
+const slots = useSlots();
+if (
+  import.meta.dev
+  && (props.state === "empty" || props.state === "forbidden")
+  && !saida.value
+  && !calmText.value
+  && !slots.actions
+) {
+  throw new Error(`OperatorScreenState ${props.state} sem saída: declare exit, calm ou #actions`);
+}
 
 // O `retry` só entra quando o pai declarou `@retry` no vnode; um emit que sempre
 // existe desenharia o "Tentar de novo" inerte.

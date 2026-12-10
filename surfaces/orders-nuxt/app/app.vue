@@ -216,7 +216,11 @@ useOperatorWindowTitle();
             data-gestor-route-forbidden
           >
             <section class="grid flex-1 place-items-center p-4 sm:p-6">
-              <OperatorScreenState state="forbidden" :what="routeAccess.what.value" />
+              <OperatorScreenState
+                state="forbidden"
+                :what="routeAccess.what.value"
+                calm="Peça o acesso a um gerente; repetir não concede a permissão."
+              />
             </section>
           </main>
           <NuxtPage v-else :key="workspaceOwner ?? 'unidentified'" />

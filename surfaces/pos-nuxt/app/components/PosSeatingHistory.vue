@@ -23,6 +23,7 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
         state="empty"
         icon="i-lucide-history"
         title="Nenhuma mudança registrada ainda."
+        calm="As mudanças aparecem quando o salão tiver movimento."
         in-card
       />
       <ol v-else class="divide-y divide-border" data-seating-history>

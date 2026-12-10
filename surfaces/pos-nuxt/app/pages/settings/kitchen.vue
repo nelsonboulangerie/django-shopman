@@ -31,7 +31,7 @@ function toggle(station: PosKitchenStationSetting) {
         state="empty"
         icon="i-lucide-chef-hat"
         title="Nenhuma estação ativa."
-        description="Cadastre as estações no Admin."
+        calm="O Admin cadastra as estações; peça ao gerente para incluir a sua."
       />
       <ul v-else class="divide-y divide-border rounded-xl border border-border bg-card">
         <li

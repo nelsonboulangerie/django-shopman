@@ -764,7 +764,7 @@ function clearAll() {
         :tone="alert.color"
         :icon="alert.icon ?? screenAlertIcon(alert.color)"
         :title="alert.title"
-        :description="alert.description"
+        :description="[alert.description, alert.noAction].filter(Boolean).join(' ') || undefined"
         :actions="alertActions(alert.color, headerAlertActions(alert))"
         :close="{ color: 'neutral', variant: 'ghost', size: 'md' }"
         :ui="{ close: 'size-8 after:-inset-1.5' }"

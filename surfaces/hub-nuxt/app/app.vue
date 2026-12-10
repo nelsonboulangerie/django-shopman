@@ -396,7 +396,7 @@ const footerParts = computed(() =>
                 state="empty"
                 icon="i-lucide-layout-grid"
                 title="Sua conta ainda não tem acesso a nenhum app."
-                description="Peça a um responsável o acesso aos apps do seu turno."
+                calm="Peça a um responsável o acesso aos apps do seu turno."
                 data-hub-empty
               />
 
@@ -524,7 +524,7 @@ const footerParts = computed(() =>
             state="empty"
             icon="i-lucide-check"
             title="Nada esperando você agora."
-            description="Quando algo pedir você, aparece aqui e no ícone do app."
+            calm="Quando algo pedir você, aparece aqui e no ícone do app."
             data-hub-needs-empty
           />
           <ul v-else class="flex flex-col divide-y divide-default" data-hub-needs-list>

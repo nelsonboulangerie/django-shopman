@@ -84,7 +84,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
           state="empty"
           icon="i-lucide-circle-check"
           title="Nada para comprar agora."
-          :description="stocked?.detail ?? 'Os avisos acima dizem o que falta para o Compras calcular a reposição.'"
+          :calm="stocked?.detail ?? 'Os avisos acima dizem o que falta para o Compras calcular a reposição.'"
         />
         <div v-else class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
           <div class="grid min-w-0 content-start gap-3 md:grid-cols-2 2xl:grid-cols-3" role="list" aria-label="Insumos para comprar">

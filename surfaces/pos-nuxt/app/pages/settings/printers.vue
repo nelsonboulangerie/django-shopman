@@ -37,7 +37,7 @@ function save(printer: PosPrinterSetting) {
         state="empty"
         icon="i-lucide-printer"
         title="Nenhum terminal ativo."
-        description="Cadastre o terminal no Admin."
+        calm="O Admin cadastra o terminal; peça ao gerente para incluir o seu."
       />
       <section
         v-for="printer in settings.data.value.printers"

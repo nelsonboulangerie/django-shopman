@@ -139,7 +139,7 @@ useHead({ title: "Confirmação" });
           state="empty"
           icon="i-lucide-bell-off"
           title="Este pedido não existe mais"
-          description="Ele vence em poucos minutos. Quem pediu pode chamar de novo."
+          calm="Ele vence em poucos minutos; quem pediu pode chamar de novo."
         />
         <template v-else>
           <p class="text-base">

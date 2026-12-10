@@ -759,6 +759,7 @@ function refreshAll() {
           state="empty"
           icon="i-lucide-search-x"
           :title="searchEmptyMessage(query, result.completed_days)"
+          calm="A busca não achou encomendas; limpe a busca para ver todas."
           data-preorders-empty
         />
 
@@ -853,6 +854,7 @@ function refreshAll() {
           state="empty"
           icon="i-lucide-calendar-x"
           :title="periodEmptyMessage(view.mode)"
+          calm="Nenhuma encomenda neste período; mude o período para ver outras."
           data-preorders-empty
         />
 
@@ -862,6 +864,7 @@ function refreshAll() {
             state="empty"
             icon="i-lucide-list-filter"
             :title="filterEmptyMessage(view.mode)"
+            calm="Nenhuma encomenda com este filtro; limpe o filtro para ver todas."
             data-preorders-filter-empty
           />
 

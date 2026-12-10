@@ -307,7 +307,7 @@ const scheduledLine = computed(() =>
           state="empty"
           icon="i-lucide-inbox"
           title="Nenhuma decisão espera você agora."
-          description="Quando um anúncio pedir revisão, ele aparece aqui, com o prazo."
+          calm="Quando um anúncio pedir revisão, ele aparece aqui, com o prazo."
           data-decisions-empty
         />
 

@@ -77,6 +77,7 @@ const queryModel = computed({
         in-card
         icon="i-lucide-history"
         :title="historyEmptyTitle(query)"
+        calm="O histórico aparece quando a cozinha fechar pedidos."
       />
 
       <!-- Lista (exceção declarada ao conteúdo centrado): uma linha por pedido, a mais
