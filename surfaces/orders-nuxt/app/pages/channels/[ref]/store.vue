@@ -145,13 +145,19 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
       action: { label: "Consultar de novo", onSelect: () => void refreshAll() },
     });
   for (const msg of [writeError.value, removeError.value].filter(Boolean))
-    out.push({ id: `gesture:${msg}`, color: "error", title: msg });
+    out.push({
+      id: `gesture:${msg}`,
+      color: "error",
+      title: msg,
+      action: { label: "Tentar de novo", onSelect: () => void refreshAll() },
+    });
   for (const refused of pauses.value?.refused ?? [])
     out.push({
       id: `refused:${refused.starts_at_display}`,
       color: "error",
       title: "O iFood recusou uma pausa",
       description: `${refused.origin_label}, ${refused.starts_at_display} até ${refused.ends_at_display}. ${refused.error}`,
+      action: { label: "Pausar de novo", onSelect: () => { tab.value = "now"; } },
     });
   const hoursNotice = week.value
     ? hoursAlert(week.value, () => void writeHours())

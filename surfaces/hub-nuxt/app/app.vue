@@ -19,7 +19,7 @@
 // Largura: o que muda com ela é estrutura de apresentação e mora no CSS (`md:hidden`,
 // `hidden md:grid`). Nada aqui decide árvore por media query, então a carga direta a 390
 // px hidrata a mesma árvore que o servidor mandou, sem piscar.
-import type { OperatorScreenAlert } from "../../operator-kit/app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../../operator-kit/app/presentation/screenState";
 import type { OperatorHeaderAction } from "../../operator-kit/app/presentation/pageHeader";
 import type { HubFailure } from "~/presentation/hub";
 import type { HubTileProjection } from "~/types/hub";
@@ -246,7 +246,14 @@ const alerts = computed<OperatorScreenAlert[]>(() => {
         : pushState.value === "blocked"
           ? { label: "Recarregar", onSelect: reloadPage }
           : undefined;
-    out.push(action ? { ...pushAlert, action } : pushAlert);
+    if (action) out.push({ ...pushAlert, color: pushAlert.color, action });
+    else if (pushAlert.color === "warning")
+      out.push({
+        ...pushAlert,
+        color: pushAlert.color,
+        noAction: screenNoAction("o navegador não entrega; a permissão muda nos ajustes do site"),
+      });
+    else out.push({ ...pushAlert, color: pushAlert.color });
   }
   return out;
 });

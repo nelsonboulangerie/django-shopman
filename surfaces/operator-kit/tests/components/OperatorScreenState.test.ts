@@ -4,7 +4,7 @@ import { nextTick } from "vue";
 
 import OperatorPageHeader from "../../app/components/OperatorPageHeader.vue";
 import OperatorScreenState from "../../app/components/OperatorScreenState.vue";
-import { moreAlertsLabel, screenStateCopy } from "../../app/presentation/screenState";
+import { moreAlertsLabel, screenNoAction, screenStateCopy } from "../../app/presentation/screenState";
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | null = null;
 
@@ -43,6 +43,7 @@ describe("OperatorScreenState", () => {
     mounted = await mountSuspended(OperatorScreenState, {
       attachTo: document.body,
       props: { state: "error", what: "a fila" },
+      attrs: { onRetry: vi.fn() },
     });
     expect(state().getAttribute("data-operator-screen-state")).toBe("error");
     expect(state().getAttribute("role")).toBe("alert");
@@ -109,9 +110,19 @@ describe("OperatorPageHeader: o lugar do aviso da tela", () => {
         search: false,
         inbox: false,
         alerts: [
-          { id: "a", color: "warning", title: "2 pedidos passaram do horário" },
+          {
+            id: "a",
+            color: "warning",
+            title: "2 pedidos passaram do horário",
+            action: { label: "Ver os atrasados", onSelect: () => {} },
+          },
           { id: "b", color: "info", title: "A impressora está sem papel" },
-          { id: "c", color: "error", title: "O Pix não respondeu" },
+          {
+            id: "c",
+            color: "error",
+            title: "O Pix não respondeu",
+            action: { label: "Tentar de novo", onSelect: () => {} },
+          },
         ],
       },
     });
@@ -171,7 +182,14 @@ describe("OperatorPageHeader: o lugar do aviso da tela", () => {
       title: "Pedidos",
       search: false,
       inbox: false,
-      alerts: [{ id: "late", color: "warning" as const, title: "2 pedidos passaram do horário" }],
+      alerts: [
+        {
+          id: "late",
+          color: "warning" as const,
+          title: "2 pedidos passaram do horário",
+          noAction: screenNoAction("o prazo muda sozinho"),
+        },
+      ],
     };
     mounted = await mountSuspended(OperatorPageHeader, {
       attachTo: document.body,

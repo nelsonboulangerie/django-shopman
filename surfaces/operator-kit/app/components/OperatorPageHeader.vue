@@ -34,7 +34,7 @@
 // o nível "Nesta tela"); as outras ganham a padrão. No celular a lupa a abre em tela
 // cheia.
 import { useNow } from "@vueuse/core";
-import { computed, onMounted, ref, useSlots, useTemplateRef } from "vue";
+import { computed, onMounted, ref, useSlots, useTemplateRef, watch } from "vue";
 import { usePageHeaderFit } from "../composables/usePageHeaderFit";
 import { useScreen } from "../composables/useScreen";
 
@@ -48,7 +48,10 @@ import {
 import {
   SCREEN_ALERTS_VISIBLE,
   moreAlertsLabel,
+  screenAlertDismissed,
   screenAlertIcon,
+  screenAlertKey,
+  screenNoAction,
   type OperatorScreenAlert,
 } from "../presentation/screenState";
 import type { OperatorSession } from "../types/operator";
@@ -300,11 +303,13 @@ function deskToolbar() {
 }
 const filtersOpen = ref(false);
 const activeCount = computed(() => props.activeFilters.length);
-// Avisos da tela: um inteiro, o resto em "e mais N". Fechar é só uma dispensa desta
-// montagem da página: não altera o estado do domínio nem persiste no navegador. Se a
-// causa continuar, o mesmo aviso volta no próximo carregamento.
+// Avisos da tela: um inteiro, o resto em "e mais N". Fechar é uma pausa, não um
+// silêncio: a dispensa vale por `SCREEN_ALERT_DISMISS_MS` (15 min), então o aviso
+// volta enquanto a causa durar mesmo sem sair da fonte. Se a causa sai e volta, a
+// dispensa daquela chave é podada e o aviso aparece na hora.
 const alertsOpen = ref(false);
-const dismissedAlertKeys = ref<string[]>([]);
+// Chave -> instante do X. Passada a janela, a chave não esconde mais o aviso.
+const dismissedAlerts = ref<Record<string, number>>({});
 // A pergunta que espera resposta escrita (a Concierge levou à equipe, dono, 19/11/2026)
 // é aviso de tela em toda tela do app, antes dos da própria tela: vem da fonte da caixa
 // de Avisos, e "Responder" abre a janela com o campo (`OperatorUrgentAlert`).
@@ -325,35 +330,41 @@ const answerAlerts = computed<OperatorScreenAlert[]>(() =>
   })),
 );
 // O alerta da operação que pede o topo (a Concierge sem modelo): cor da gravidade, sem
-// gesto; o X dispensa nesta montagem e ele volta enquanto a causa durar.
+// gesto; o X dispensa por 15 min e ele volta enquanto a causa durar.
 const operationAlerts = computed<OperatorScreenAlert[]>(() =>
-  inboxScreenAlerts(inboxSource.value?.items ?? []).map((alert) => ({
-    id: alert.id,
-    title: alert.title,
-    description: alert.description,
-    color: alert.color,
+  inboxScreenAlerts(inboxSource.value?.items ?? []).map((alert): OperatorScreenAlert => {
+    const head = { id: alert.id, title: alert.title, description: alert.description };
     // O aviso traz o botão que resolve a causa (dono, 20/11/2026: aviso sem ação é defeito).
-    ...(alert.action ? { action: alert.action } : {}),
-    ...(alert.secondaryAction ? { secondaryAction: alert.secondaryAction } : {}),
-  })),
+    if (alert.action) return { ...head, color: alert.color, action: alert.action };
+    if (alert.color === "warning" || alert.color === "error")
+      return {
+        ...head,
+        color: alert.color,
+        noAction: screenNoAction("o aviso não traz gesto; a resposta resolve a causa"),
+      };
+    return { ...head, color: alert.color };
+  }),
 );
 const screenAlerts = computed(() => [...operationAlerts.value, ...answerAlerts.value, ...props.alerts]);
-function alertKey(alert: OperatorScreenAlert): string {
-  return alert.id ?? alert.title;
-}
-const visibleAlerts = computed(() =>
-  screenAlerts.value.filter((alert) => !dismissedAlertKeys.value.includes(alertKey(alert))),
-);
+const visibleAlerts = computed(() => {
+  const now = alertNow.value.getTime();
+  return screenAlerts.value.filter((alert) => !screenAlertDismissed(dismissedAlerts.value[screenAlertKey(alert)], now));
+});
 const shownAlerts = computed(() =>
   alertsOpen.value ? visibleAlerts.value : visibleAlerts.value.slice(0, SCREEN_ALERTS_VISIBLE),
 );
 const hiddenAlerts = computed(() => Math.max(0, visibleAlerts.value.length - SCREEN_ALERTS_VISIBLE));
 function dismissAlert(alert: OperatorScreenAlert) {
-  const key = alertKey(alert);
-  if (!dismissedAlertKeys.value.includes(key)) {
-    dismissedAlertKeys.value = [...dismissedAlertKeys.value, key];
-  }
+  dismissedAlerts.value = { ...dismissedAlerts.value, [screenAlertKey(alert)]: alertNow.value.getTime() };
 }
+// A causa saiu da fonte: a dispensa daquela chave não vale mais. Se a causa voltar
+// dentro da janela, o aviso aparece na hora em vez de ficar escondido.
+watch(screenAlerts, (alerts) => {
+  const alive = new Set(alerts.map((alert) => screenAlertKey(alert)));
+  const pruned = Object.entries(dismissedAlerts.value).filter(([key]) => alive.has(key));
+  if (pruned.length !== Object.keys(dismissedAlerts.value).length)
+    dismissedAlerts.value = Object.fromEntries(pruned);
+});
 function headerAlertActions(alert: OperatorScreenAlert) {
   if (!alert.action) return [];
   // A saída do aviso é a principal dele: `solid` na cor do aviso (`alertActions`).
