@@ -26,6 +26,22 @@ def move_legacy_technical_detail(apps, schema_editor):
         alert.save(update_fields=["technical_detail", "message"])
 
 
+def restore_legacy_message(apps, schema_editor):
+    """Na volta, devolve o rastro à mensagem antes de a coluna do detalhe sumir.
+
+    Sem isto, um rollback para a 0104 apagaria o rastro (K2).
+    """
+    OperatorAlert = apps.get_model("backstage", "OperatorAlert")
+    for alert in (
+        OperatorAlert.objects.filter(type="unhandled_exception")
+        .exclude(technical_detail="")
+        .iterator()
+    ):
+        alert.message = alert.technical_detail
+        alert.technical_detail = ""
+        alert.save(update_fields=["message", "technical_detail"])
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -38,5 +54,5 @@ class Migration(migrations.Migration):
             name='technical_detail',
             field=models.TextField(blank=True, default='', help_text='Rastro para a equipe técnica (tipo da exceção, local, rota e rastro). Só quem audita o caixa lê no Admin; a mensagem acima é a frase do operador.', verbose_name='detalhe técnico'),
         ),
-        migrations.RunPython(move_legacy_technical_detail, migrations.RunPython.noop),
+        migrations.RunPython(move_legacy_technical_detail, restore_legacy_message),
     ]
