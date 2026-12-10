@@ -16,7 +16,7 @@
 //
 // Toda célula quebra (`whitespace-normal`): texto da casa nunca é cortado.
 import type { TableColumn, TableRow } from "@nuxt/ui";
-import { computed, useSlots, watchEffect } from "vue";
+import { computed, getCurrentInstance, useSlots, watchEffect } from "vue";
 
 import { useOperatorTableView } from "../composables/useOperatorTableView";
 import {
@@ -100,6 +100,11 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ retry: [] }>();
+// O estado de erro só desenha "Tentar de novo" quando o pai declarou o listener. Repassar
+// sempre um handler criava o botão inerte dentro da tabela (O3): o operador tocava e nada
+// acontecia. A tabela repassa o evento só quando há para quem repassar.
+const instance = getCurrentInstance();
+const retryListener = computed(() => typeof instance?.vnode.props?.onRetry === "function");
 // Atributos (`data-*`, `sticky`, `class`) vão para a tabela, não para o invólucro.
 defineOptions({ inheritAttrs: false });
 
@@ -222,7 +227,7 @@ const select = computed(() =>
       state="error"
       :what="what"
       :description="errorDescription"
-      @retry="emit('retry')"
+      v-bind="retryListener ? { onRetry: () => emit('retry') } : {}"
     />
     <OperatorScreenState v-if="loading && !hasRows" state="loading" :what="what" :in-card="inCard" />
     <!-- Com `fill`, o cartão é uma grade de uma linha para a tabela rolar por dentro. -->
