@@ -66,8 +66,21 @@ const items = computed<PickerItem[]>(() => {
   return rows;
 });
 
+// O Nuxt UI 4.13 limpa o termo de busca ANTES de avisar da escolha: a lista
+// buscada pode já estar vazia quando `update:model-value` chega. A última lista
+// com linhas fica guardada para o item escolhido continuar resolvido e o
+// `select` (unidade, ficha, quantidade padrão) não se perder.
+const lastItems = ref<PickerItem[]>([]);
+watch(items, (rows) => {
+  if (rows.length) lastItems.value = rows;
+}, { immediate: true });
+
+function optionFor(value: string, rows: PickerItem[]) {
+  return rows.find((row) => row.value === value)?.option ?? null;
+}
+
 function onUpdate(value: string | null | undefined) {
-  const option = value ? items.value.find((row) => row.value === value)?.option : null;
+  const option = value ? (optionFor(value, items.value) ?? optionFor(value, lastItems.value)) : null;
   term.value = "";
   reset();
   if (!value) {

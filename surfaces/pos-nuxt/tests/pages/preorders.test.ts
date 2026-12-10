@@ -297,9 +297,13 @@ describe("Detalhe — só lê e imprime a Via Pedido", () => {
 });
 
 const body = () => document.body;
-// Escolhe um motivo da lista única no diálogo de cancelar (rádio do Nuxt UI).
+// Escolhe um motivo da lista única no diálogo de cancelar (rádio do Nuxt UI). O
+// Nuxt UI 4.13 não põe mais `aria-label` no rádio: o nome vem do `<label>` que
+// envolve o item, então o toque vai no rádio do item cujo texto é `label`.
 function pickCancelReason(label: string) {
-  body().querySelector<HTMLElement>(`[data-reason-keyed] [role="radio"][aria-label="${label}"]`)!.click();
+  const item = [...body().querySelectorAll<HTMLElement>('[data-reason-keyed] label[data-slot="item"]')]
+    .find((el) => el.textContent?.replace(/\s+/g, " ").trim() === label);
+  item!.querySelector<HTMLElement>('[role="radio"]')!.click();
 }
 async function settle() {
   await flushPromises();

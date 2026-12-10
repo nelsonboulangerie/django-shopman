@@ -9,6 +9,13 @@ const props = withDefaults(
     largeFields?: boolean;
     reloadOnSuccess?: boolean;
     heading?: boolean;
+    /**
+     * O papel do texto do título visível. `h1` na página (o formulário é a tela);
+     * `div` no diálogo, onde o `DialogTitle` oculto do Modal já é o nome do diálogo e
+     * o segundo heading fazia o leitor de tela ouvir a mesma frase duas vezes
+     * (reka-ui 2.11, #3708).
+     */
+    headingTag?: "h1" | "div";
     /** Campos a mais no corpo do POST (a trava manda o `perm` da superfície). */
     extraBody?: Record<string, string>;
   }>(),
@@ -17,6 +24,7 @@ const props = withDefaults(
     largeFields: false,
     reloadOnSuccess: true,
     heading: false,
+    headingTag: "h1",
     extraBody: () => ({}),
   },
 );
@@ -103,7 +111,8 @@ async function submit() {
            árvore de acessibilidade (axe `image-alt` reprova img sem alt). -->
       <NuxtAvatar class="mx-auto" size="3xl" :src="iconSrc" :icon="icon" alt="" />
       <div v-if="heading" class="grid gap-1.5 text-center">
-        <h1 class="text-lg font-semibold">{{ title }}</h1>
+        <h1 v-if="headingTag === 'h1'" class="text-lg font-semibold">{{ title }}</h1>
+        <div v-else class="text-lg font-semibold">{{ title }}</div>
         <p class="text-sm text-muted-foreground">{{ description }}</p>
       </div>
 
