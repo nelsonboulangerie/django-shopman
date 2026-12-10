@@ -87,32 +87,46 @@ def test_geocoding_falha_de_transporte_fala_portugues_com_saida():
     assert str(exc.value) == "A localização não está disponível agora. Digite o endereço."
 
 
-def test_catalog_error_do_core_e_traduzido_por_codigo(monkeypatch):
+@pytest.mark.parametrize(("code", "message"), [
+    ("LISTING_NOT_FOUND", "Mudança aplicada, mas este canal não existe mais. Atualize a tela."),
+    ("LISTING_NOT_ACTIVE", "Mudança aplicada, mas este canal está pausado. Ative o canal e sincronize de novo."),
+    ("PROJECTION_BACKEND_NOT_CONFIGURED", "Mudança aplicada, mas este canal não tem vitrine externa configurada."),
+    ("CODIGO_NOVO", "Mudança aplicada, mas não foi possível sincronizar esta vitrine agora. Tente de novo."),
+])
+def test_catalog_error_do_core_e_traduzido_por_codigo(code, message, monkeypatch):
     from shopman.offerman.exceptions import CatalogError as OffermanCatalogError
 
     monkeypatch.setattr("shopman.offerman.conf.get_projection_backend", lambda ref: object())
 
     def falha(*args, **kwargs):
-        raise OffermanCatalogError("LISTING_NOT_ACTIVE", listing_ref="salao")
+        raise OffermanCatalogError(code, listing_ref="salao")
 
     monkeypatch.setattr("shopman.offerman.service.CatalogService.project_listing", falha)
 
     with pytest.raises(CatalogError) as exc:
         _reconcile_if_projected("salao")
 
-    assert str(exc.value) == "Este canal está pausado. Ative o canal e tente de novo."
-    assert "LISTING_NOT_ACTIVE" not in str(exc.value)
+    assert str(exc.value) == message
+    assert code not in str(exc.value)
 
-    def falha_desconhecida(*args, **kwargs):
-        raise OffermanCatalogError("CODIGO_NOVO", listing_ref="salao")
 
-    monkeypatch.setattr("shopman.offerman.service.CatalogService.project_listing", falha_desconhecida)
+def test_recipe_compare_invalid_version_e_recusa_nomeada():
+    from shopman.backstage.projections.recipe_book import parse_version_ref
 
-    with pytest.raises(CatalogError) as unknown:
-        _reconcile_if_projected("salao")
+    with pytest.raises(OperatorRefusal):
+        parse_version_ref("foo")
 
-    assert str(unknown.value) == "Não foi possível sincronizar esta vitrine agora. Tente de novo."
-    assert "CODIGO_NOVO" not in str(unknown.value)
+
+def test_invariantes_internas_continuam_value_error():
+    import inspect
+
+    from shopman.shop.services import operator_orders
+
+    assert 'raise ValueError("Linhas movidas não conferem com o destino.")' in inspect.getsource(
+        __import__("shopman.shop.services.pos", fromlist=["pos"])._carry_kitchen_state
+    )
+    assert 'raise ValueError("Comentário vazio")' in inspect.getsource(operator_orders.add_comment)
+    assert 'raise ValueError("Unknown revision field")' in inspect.getsource(operator_orders.operational_revision)
 
 
 def test_recusas_de_operador_nascem_com_nome():

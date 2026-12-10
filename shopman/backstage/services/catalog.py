@@ -50,9 +50,9 @@ def _reconcile_if_projected(surface_ref: str) -> None:
 
 
 _RECONCILE_REFUSALS = {
-    "LISTING_NOT_FOUND": "Este canal não existe mais. Atualize a tela.",
-    "LISTING_NOT_ACTIVE": "Este canal está pausado. Ative o canal e tente de novo.",
-    "PROJECTION_BACKEND_NOT_CONFIGURED": "Este canal não tem vitrine externa configurada.",
+    "LISTING_NOT_FOUND": "Mudança aplicada, mas este canal não existe mais. Atualize a tela.",
+    "LISTING_NOT_ACTIVE": "Mudança aplicada, mas este canal está pausado. Ative o canal e sincronize de novo.",
+    "PROJECTION_BACKEND_NOT_CONFIGURED": "Mudança aplicada, mas este canal não tem vitrine externa configurada.",
 }
 
 
@@ -60,7 +60,7 @@ def _reconcile_refusal(exc) -> str:
     """Traduz o ``code`` do CatalogError do Core; o texto cru fica no log."""
     return _RECONCILE_REFUSALS.get(
         str(getattr(exc, "code", "") or ""),
-        "Não foi possível sincronizar esta vitrine agora. Tente de novo.",
+        "Mudança aplicada, mas não foi possível sincronizar esta vitrine agora. Tente de novo.",
     )
 
 

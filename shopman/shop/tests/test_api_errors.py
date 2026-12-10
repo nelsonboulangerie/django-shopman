@@ -160,6 +160,12 @@ def test_public_error_detail_hides_core_error_code_and_english():
     assert public_error_detail(CatalogError("SKU_NOT_FOUND"), "Falha.") == "Falha."
 
 
+def test_public_error_detail_keeps_cash_message_without_the_code():
+    from shopman.cashman.exceptions import CashError
+
+    assert public_error_detail(CashError("SHIFT_NOT_OPEN", "Abra o caixa."), "Falha.") == "Abra o caixa."
+
+
 def test_public_error_detail_hides_unexpected_exception_text():
     from django.db import IntegrityError
 
