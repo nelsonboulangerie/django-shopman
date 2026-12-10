@@ -394,7 +394,7 @@ Hoje a formulação mais honesta é:
 - OTP-first e notification-first via WhatsApp;
 - ainda não ordering-first de ponta a ponta via WhatsApp.
 
-O sinal mais forte disso continua em [shopman/shop/tests/test_webhook.py#L1-L14](../../shopman/shop/tests/test_webhook.py#L1-L14).
+O sinal mais forte disso continua em [packages/guestman/shopman/guestman/tests/test_manychat.py](../../packages/guestman/shopman/guestman/tests/test_manychat.py).
 
 Logo, o próximo salto não é “criar mais adapter”. É:
 
