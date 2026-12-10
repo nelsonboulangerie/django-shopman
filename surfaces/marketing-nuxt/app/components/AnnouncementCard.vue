@@ -693,17 +693,6 @@ defineExpose({
       >{{ productLabel }}</span>
     </p>
 
-    <DraftRecoveryNotice
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      :describe="describeDraftValue"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
-
     <!-- A foto como vai sair, grande. ⚠️ A imagem de verdade costuma morar no conteúdo
          POR PLATAFORMA: `outgoingImageUrl()` lê os dois, como a caixa de confirmação. -->
     <figure class="relative overflow-hidden rounded-lg border border-border bg-muted/40" data-review-photo>
@@ -1040,6 +1029,17 @@ defineExpose({
       role="alert"
       title="O prazo deste anúncio venceu: preço e estoque já podem ter mudado."
       :actions="alertActions('error', [{ label: 'Preparar um disparo novo em Campanhas', to: '/settings/campaigns' }])"
+    />
+
+    <DraftRecoveryNotice
+      :state="draft.state.value"
+      :saved-at="draft.savedAt.value"
+      :conflicts="draft.conflicts.value"
+      :labels="DRAFT_LABELS"
+      :describe="describeDraftValue"
+      @keep-local="draft.keepLocal()"
+      @keep-server="draft.keepServer()"
+      @discard="draft.discard()"
     />
 
     <!-- A decisão no painel (fora da página da revisão), em fluxo no fim do cartão.

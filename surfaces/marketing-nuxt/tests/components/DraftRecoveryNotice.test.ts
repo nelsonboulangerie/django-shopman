@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
-import { computed } from "vue";
-import { beforeAll, describe, expect, it } from "vitest";
+import { computed, nextTick } from "vue";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import DraftRecoveryNotice from "~/components/DraftRecoveryNotice.vue";
 import type { MarketingDraftConflict } from "~/utils/marketingDraft";
 
@@ -83,5 +83,51 @@ describe("DraftRecoveryNotice — conflito sem JSON na tela", () => {
     expect(text).toContain("Seu rascunho: não preenchido");
     expect(text).toContain("Versão atual: sim");
     expect(text).toContain("Seu rascunho: não");
+  });
+});
+
+
+function savedNotice(state: "saved" | "restored" | "rebased") {
+  return mount(DraftRecoveryNotice, {
+    props: { state, savedAt: Date.parse("2026-12-10T14:32:00-03:00"), conflicts: [] },
+    global: { stubs: { Icon: true } },
+  });
+}
+
+describe("DraftRecoveryNotice — o rascunho salvo é discreto e some sozinho", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // Decisão do dono em #2444 (b): o aviso aparece discreto ao lado do botão de
+  // enviar e some sozinho. O alerta de sucesso ocupava o topo do formulário e ficava
+  // lá para sempre, competindo com o conteúdo que o gestor veio conferir.
+  it("mostra o fato em uma linha, sem o bloco de alerta e sem 'neste dispositivo'", () => {
+    const wrapper = savedNotice("saved");
+
+    const inline = wrapper.get("[data-draft-recovery-inline]");
+    expect(inline.text()).toContain("Rascunho salvo");
+    expect(inline.text()).toContain("14:32");
+    expect(inline.text()).not.toContain("neste dispositivo");
+  });
+
+  it("some sozinho depois de alguns segundos", async () => {
+    const wrapper = savedNotice("saved");
+    expect(wrapper.find("[data-draft-recovery-inline]").exists()).toBe(true);
+
+    vi.advanceTimersByTime(4000);
+    await nextTick();
+
+    expect(wrapper.find("[data-draft-recovery-inline]").exists()).toBe(false);
+  });
+
+  it("o conflito continua pedindo os dois gestos, sem sumir sozinho", async () => {
+    const wrapper = notice([
+      { field: "name", base: "", current: "servidor", draft: "local" },
+    ]);
+
+    expect(wrapper.text()).toContain("Este conteúdo também mudou em outra sessão.");
+    vi.advanceTimersByTime(10000);
+    await nextTick();
+    expect(wrapper.text()).toContain("Este conteúdo também mudou em outra sessão.");
   });
 });

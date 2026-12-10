@@ -893,17 +893,6 @@ function submit() {
     class="mx-auto w-full max-w-5xl space-y-5"
     @submit="submit"
   >
-    <DraftRecoveryNotice
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      :describe="describeDraftValue"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="discardCampaignDraft()"
-    />
-
     <!-- As cinco etapas. O título carrega o número para o leitor de tela ("2. Destinos")
          e some no celular, onde a frase da etapa atual vem logo abaixo. -->
     <div class="campaign-stepper">
@@ -1509,6 +1498,17 @@ function submit() {
         </p>
       </div>
     </NuxtCard>
+
+    <DraftRecoveryNotice
+      :state="draft.state.value"
+      :saved-at="draft.savedAt.value"
+      :conflicts="draft.conflicts.value"
+      :labels="DRAFT_LABELS"
+      :describe="describeDraftValue"
+      @keep-local="draft.keepLocal()"
+      @keep-server="draft.keepServer()"
+      @discard="discardCampaignDraft()"
+    />
 
     <div class="flex flex-wrap items-center gap-2 border-t border-default pt-4">
       <NuxtButton

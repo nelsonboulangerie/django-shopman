@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { MarketingDraftState } from "~/composables/useMarketingDraft";
 import type { MarketingDraftConflict } from "~/utils/marketingDraft";
 import { formatClock } from "../../../operator-kit/app/presentation/clock";
@@ -25,6 +26,34 @@ const savedTime = computed(() =>
     ? formatClock(props.savedAt)
     : "",
 );
+
+// Decisão do dono em #2444 (b): o rascunho salvo aparece discreto e some sozinho.
+// O conflito nunca some: ele pede um gesto.
+const INLINE_DISMISS_MS = 4000;
+const inlineVisible = ref(false);
+let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearDismiss() {
+  if (dismissTimer) clearTimeout(dismissTimer);
+  dismissTimer = null;
+}
+
+watch(
+  () => [props.state, props.savedAt],
+  () => {
+    clearDismiss();
+    inlineVisible.value = Boolean(props.state) && props.state !== "conflict";
+    if (inlineVisible.value) {
+      dismissTimer = setTimeout(() => {
+        inlineVisible.value = false;
+        dismissTimer = null;
+      }, INLINE_DISMISS_MS);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(clearDismiss);
 
 function label(field: string): string {
   return props.labels?.[field] ?? field;
@@ -93,27 +122,27 @@ function value(field: string, value: unknown): string {
       />
     </template>
   </NuxtAlert>
-  <NuxtAlert
-    v-else-if="state"
-    color="success"
-    variant="subtle"
-    icon="i-lucide-cloud-check"
+  <!-- O2: o gesto de descartar mora no mesmo aviso, e o aviso sai sozinho. -->
+  <p
+    v-else-if="inlineVisible && state"
+    class="flex items-center gap-1.5 text-xs text-muted-foreground"
     role="status"
     aria-live="polite"
     :data-draft-recovery="state"
+    data-draft-recovery-inline
   >
-    <template #title>
+    <Icon name="i-lucide-cloud-check" class="size-3.5 shrink-0" aria-hidden="true" />
+    <span>
       <template v-if="state === 'restored'">Rascunho restaurado</template>
       <template v-else-if="state === 'rebased'">Rascunho combinado com a versão atual</template>
-      <template v-else>Rascunho salvo neste dispositivo</template><template v-if="savedTime"> às {{ savedTime }}</template>.
-    </template>
-    <template #actions>
-      <NuxtButton
-        color="success"
-        variant="outline"
-        label="Descartar"
-        @click="$emit('discard')"
-      />
-    </template>
-  </NuxtAlert>
+      <template v-else>Rascunho salvo</template><template v-if="savedTime"> às {{ savedTime }}</template>.
+    </span>
+    <NuxtButton
+      color="neutral"
+      variant="ghost"
+      size="xs"
+      label="Descartar"
+      @click="$emit('discard')"
+    />
+  </p>
 </template>
