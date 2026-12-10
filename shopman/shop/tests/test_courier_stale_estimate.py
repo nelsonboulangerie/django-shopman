@@ -84,7 +84,7 @@ def _call_group(orders) -> None:
         order.refresh_from_db()
 
 
-def _failed_group():
+def _failed_group(letter: str = "N"):
     """Uma corrida em grupo cotada e encerrada sem coleta, com o A na frente."""
     first = _delivery_order("NB-4582-A")
     second = _delivery_order("NB-4582-B")
@@ -92,13 +92,14 @@ def _failed_group():
     old = dict(courier.get_block(first)["estimate"])
     assert old["stops"] == [first.ref, second.ref]
     for order in (first, second):
-        courier.apply_status(order, "N", source="webhook")
+        courier.apply_status(order, letter, source="webhook")
     return first, second, old
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
-def test_a_cotacao_da_corrida_encerrada_sai_do_bloco_vivo(shop):
-    first, second, old = _failed_group()
+@pytest.mark.parametrize("letter", ["N", "C"])
+def test_a_cotacao_da_corrida_encerrada_sai_do_bloco_vivo(shop, letter):
+    first, second, old = _failed_group(letter)
     for order in (first, second):
         assert "estimate" not in courier.get_block(order)
     # Fica no histórico da corrida que não andou: nada se perde.
