@@ -195,6 +195,7 @@ class TestShopAdminOpeningHours:
         data = {k: v for k, v in _shop_form_data(shop).lists() if k in form.fields}
         data = {k: (v if len(v) > 1 else v[0]) for k, v in data.items()}
         data["_save"] = "Salvar"
+        data["history_change_reason"] = "Ajuste do horário de funcionamento."
 
         resp = client.post(url, data)
 
@@ -1475,6 +1476,7 @@ class TestMarketingWhatsappMinimumAudiencePolicy:
             "integrations_notification_default": "",
             "integrations_fiscal": "",
             "defaults_marketing_whatsapp_minimum_audience": "",
+            "history_change_reason": "Ajuste da política de marketing.",
         }
         data.update(overrides)
         return data

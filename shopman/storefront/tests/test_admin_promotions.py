@@ -35,7 +35,7 @@ def _req():
     from django.test import RequestFactory
 
     request = RequestFactory().post("/")
-    request.user = User(is_superuser=True, is_staff=True)
+    request.user = User.objects.create_superuser("reset-usage", "reset@test.com", "senha")
     request.session = {}
     request._messages = FallbackStorage(request)
     return request

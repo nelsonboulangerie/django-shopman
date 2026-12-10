@@ -9,6 +9,7 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin
 from unfold.widgets import UnfoldAdminPasswordWidget, UnfoldBooleanSwitchWidget
 
+from shopman.shop.admin.history_reason import HistoryReasonAdminMixin
 from shopman.shop.models import AIConnection, AiInvocation, AiSpendDay, PaidApiCall
 
 
@@ -46,7 +47,7 @@ class AIConnectionForm(forms.ModelForm):
 
 
 @admin.register(AIConnection)
-class AIConnectionAdmin(ModelAdmin):
+class AIConnectionAdmin(HistoryReasonAdminMixin, ModelAdmin):
     form = AIConnectionForm
     list_display = ("name", "ref", "protocol", "model", "key_display", "customer_text_approved", "is_active")
     list_filter = ("protocol", "is_active", "customer_text_approved")
