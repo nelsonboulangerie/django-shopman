@@ -173,6 +173,60 @@ describe('proxyOrderStream — BFF do push do acompanhamento', () => {
     expect(signal?.aborted).toBe(true)
     expect(cancelled).toBe(true)
   })
+
+  it('responde 502 quando o Django não conecta dentro do prazo (issue #2338)', async () => {
+    vi.useFakeTimers()
+    try {
+      ;(fetch as any).mockImplementationOnce((_url: string, options: any) => new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(new Error('aborted')))
+      }))
+      const { event, res } = makeEvent({ ref: 'ORD-1' })
+      const outcome = proxyOrderStream(event).then(value => ({ value }))
+
+      await vi.advanceTimersByTimeAsync(15_000)
+      const settled = await Promise.race([
+        outcome.then(() => 'settled'),
+        Promise.resolve('pending')
+      ])
+
+      expect(settled).toBe('settled')
+      expect(res.statusCode).toBe(502)
+      expect(await outcome).toEqual({ value: '' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('derruba o stream quando o upstream fica mudo além do prazo (issue #2338)', async () => {
+    vi.useFakeTimers()
+    try {
+      let signal: AbortSignal | undefined
+      ;(fetch as any).mockImplementationOnce((_url: string, options: any) => {
+        signal = options.signal
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          body: new ReadableStream<Uint8Array>({ start () {} })
+        })
+      })
+      const { event, res } = makeEvent({ ref: 'ORD-1' })
+      const destroy = vi.spyOn(res, 'destroy')
+      const result = (await proxyOrderStream(event)) as ReadableStream<Uint8Array>
+      const reader = result.getReader()
+      const read = reader.read()
+      let settled = false
+      read.then(() => { settled = true }, () => { settled = true })
+
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      expect(settled).toBe(true)
+      await expect(read).rejects.toThrow('idle timeout')
+      expect(signal?.aborted).toBe(true)
+      expect(destroy).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 // Rota SSE da espera da entrada pelo WhatsApp (#3810): /sse/entrar faz streaming do
