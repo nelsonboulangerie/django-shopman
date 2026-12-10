@@ -137,8 +137,8 @@ def test_a_comparacao_roda_a_cena_fechada_nas_duas_versoes(arvore, tmp_path):
     assert {tuple(r["argumentos"]) for r in fechadas} == {("03-encomenda-outro-dia",)}
 
     relatorios = [linha for linha in node_log.read_text(encoding="utf-8").splitlines() if linha]
-    assert any(linha.endswith(f" {saida}") for linha in relatorios)
-    assert any(linha.endswith(f" {saida / 'fechada'}") for linha in relatorios)
+    assert len(relatorios) == 2, relatorios
+    assert {linha.rsplit(" ", 1)[-1] for linha in relatorios} == {str(saida), str(saida / "fechada")}
 
 
 def test_o_ambiente_nao_contamina_a_cena_aberta(arvore, tmp_path):
@@ -232,6 +232,7 @@ def test_a_pilha_recusa_a_cena_fechada_sem_os_minutos_de_fechamento(tmp_path):
 def test_a_pilha_exporta_o_marcador_da_jornada_fechada():
     """A cena fechada só mede o desvio se a pilha real marcar a jornada de verdade."""
     texto = (RAIZ / "scripts/run_storefront_journeys.sh").read_text(encoding="utf-8")
+    assert "if false" not in texto
     linhas = [linha for linha in texto.splitlines() if not linha.lstrip().startswith("#")]
     assert any(
         'if [[ "${STORE_CLOSED}" == "1" ]]; then export JOURNEY_STORE_CLOSED=1; fi' in linha
