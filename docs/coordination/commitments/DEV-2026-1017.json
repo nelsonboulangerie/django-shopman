@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR de trilho rápido DEV-2026-1017: reserva atômica refs/compromissos (scripts/tests/test_intake_reserva_atomica.py)"
+  "prova": "PR de trilho rápido DEV-2026-1017: reserva atômica refs/compromissos (scripts/tests/test_check_commitments_reserva.py)"
 }
