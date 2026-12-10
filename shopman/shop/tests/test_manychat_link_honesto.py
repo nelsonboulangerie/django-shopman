@@ -16,7 +16,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from shopman.orderman.models import Order
+from shopman.orderman.models import Directive, Order
 
 from shopman.shop.adapters import notification_manychat as mc
 from shopman.shop.models import Shop
@@ -143,3 +143,61 @@ def test_a_cadeia_continua_para_o_email_e_grava_o_aceite_do_link_como_incerto(mo
         ("manychat", "unknown"),
         ("email", "receipt"),
     ]
+
+
+def test_resposta_ambigua_da_api_continua_incerta(monkeypatch):
+    """A resposta com `outcome_unknown` da própria API continua levantando incerteza."""
+    monkeypatch.setattr(
+        mc,
+        "_api_call",
+        lambda *args, **kwargs: {"success": False, "error": "timeout", "outcome_unknown": True},
+    )
+    monkeypatch.setattr(mc, "_get_config", lambda: _config())
+    monkeypatch.setattr(mc, "_resolve_subscriber", lambda *args, **kwargs: "sub-1")
+    monkeypatch.setattr(mc, "_load_db_flow_ns", lambda event: None)
+
+    with pytest.raises(RuntimeError, match="acceptance_unconfirmed"):
+        mc.send("+5543981234567", "payment_link_sent", _ctx())
+
+
+@pytest.mark.django_db
+def test_o_link_incerto_sem_flow_tem_a_saida_de_reenvio(monkeypatch):
+    """Depois do aceite incerto do texto livre, o reenvio do Gestor não fica travado."""
+    Shop.objects.create(name="Synthetic resend exit")
+    monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *args: None)
+    order = Order.objects.create(
+        ref="LINK-UNKNOWN-EXIT",
+        status="confirmed",
+        total_q=3800,
+        data={
+            "fulfillment_type": "pickup",
+            "customer": {"phone": "+5543981234567"},
+            "payment": {"method": "link", "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_exit"},
+        },
+    )
+    monkeypatch.setattr(notification, "_resolve_backend_chain", lambda order: ["manychat"])
+    monkeypatch.setattr(notification, "_filter_backend_chain", lambda order, chain, **kwargs: chain)
+    monkeypatch.setattr(notification, "_resolve_recipient", lambda order, backend: "+5543981234567")
+    monkeypatch.setattr(notification, "_build_context", lambda *args: {})
+    monkeypatch.setattr("shopman.shop.notifications.get_backend", lambda name: mc)
+    monkeypatch.setattr(mc, "is_available", lambda: True)
+    monkeypatch.setattr(mc, "_get_config", lambda: _config())
+    monkeypatch.setattr(mc, "_resolve_subscriber", lambda *args, **kwargs: "sub-1")
+    monkeypatch.setattr(mc, "_load_db_flow_ns", lambda event: None)
+    monkeypatch.setattr(mc, "_api_call", lambda *args, **kwargs: {"success": True})
+
+    payload = {"order_ref": order.ref}
+    success, error = notification.deliver_order_notification(order, notification.PAYMENT_LINK_TEMPLATE, payload)
+
+    assert (success, error) == (False, "acceptance_unconfirmed")
+    assert payload["notification_delivery"]["status"] == "unknown"
+    Directive.objects.create(
+        topic=notification.TOPIC,
+        status="failed",
+        payload={
+            "order_ref": order.ref,
+            "template": notification.PAYMENT_LINK_TEMPLATE,
+            "notification_delivery": payload["notification_delivery"],
+        },
+    )
+    assert notification.payment_link_resend_refusal(order) is None

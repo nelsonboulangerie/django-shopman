@@ -491,7 +491,7 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         )
         return {
             "success": False,
-            "error": "acceptance_unconfirmed",
+            "error": "free_text_unconfirmed",
             "outcome_unknown": True,
         }
 
