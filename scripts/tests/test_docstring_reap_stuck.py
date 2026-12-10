@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ARQUIVO = "packages/orderman/shopman/orderman/management/commands/process_directives.py"
 # O que o teste lê do checkout sem importar (DEV-2026-210).
-EXERCISES = (ARQUIVO,)
+EXERCISES = ("packages/orderman/shopman/orderman/management/commands/process_directives.py",)
 
 
 def _docstring() -> str:
