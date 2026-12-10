@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir no trilho rápido DEV-2026-985 (forma canônica da coluna Atual e prova no Postgres do gate de runtime)"
+  "prova": "PR #4870, trilho rápido DEV-2026-985 (forma canônica da coluna Atual, prova no Postgres do gate de runtime)"
 }
