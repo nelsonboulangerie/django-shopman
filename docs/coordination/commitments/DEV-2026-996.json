@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR pendente, trilho rápido DEV-2026-996 (aceite OperatorTable.retry na CI)"
+  "prova": "PR #4887, trilho rápido DEV-2026-996 (aceite OperatorTable.retry vermelho-verde na CI)"
 }
