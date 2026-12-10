@@ -8478,7 +8478,7 @@
       ],
       "config_surface": [],
       "tests": [
-        "shopman/backstage/tests/test_pos_preorder_counter_takeover.py::test_o_ifood_continua_de_fora"
+        "shopman/backstage/tests/test_pos_preorder_counter_takeover.py::test_o_ifood_com_saldo_pendente_tambem_recebe_no_balcao"
       ],
       "test_gap_reason": null,
       "policy": false,
@@ -18584,6 +18584,7 @@
             "MARKER_KEY",
             "TAKEOVER_HISTORY_KEY",
             "NOT_CREATED_MESSAGE",
+            "IFOOD_PIX_REFUSAL",
             "charge_amount_q",
             "_received_lines"
           ]
