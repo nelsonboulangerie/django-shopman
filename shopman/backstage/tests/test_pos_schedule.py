@@ -8,7 +8,9 @@ fluxo, onde ela nunca deveria ter morado.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -16,6 +18,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.utils import timezone
 from shopman.cashman.models import Shift
+from shopman.craftsman.models import Recipe, WorkOrder
 from shopman.offerman.models import Product
 
 from shopman.shop.models import Channel, Shop
@@ -104,12 +107,66 @@ class POSScheduleTests(TestCase):
         por_ref = {w["ref"]: w for w in payload["windows"]}
         self.assertFalse(por_ref["slot-09"]["enabled"])
         self.assertEqual(
-            por_ref["slot-09"]["reason"], "Baguette de Tradition sai às 12h."
+            por_ref["slot-09"]["reason"],
+            "Baguette de Tradition disponível a partir das 12h.",
         )
         self.assertTrue(por_ref["slot-12"]["enabled"])
         self.assertEqual(payload["earliest_window_ref"], "slot-12")
         self.assertEqual(payload["ready_at"], "12:00")
         self.assertEqual(payload["bottleneck_name"], "Baguette de Tradition")
+
+    def test_a_hora_vem_da_fornada_de_hoje_e_a_frase_e_da_loja(self) -> None:
+        """A fornada que já saiu hoje vence a declaração fixa e a mediana.
+
+        A declaração (12h) e a mediana dos últimos dias (8h) são estimativas; o
+        lote que terminou às 15h é o fato vivo. A frase do PRODUTO é a da loja,
+        "disponível a partir das", nunca a de forno ("sai às").
+        """
+        today = timezone.localdate()
+        tz = timezone.get_current_timezone()
+        recipe = Recipe.objects.create(
+            ref="baguete-tradicao",
+            name="Baguette de Tradition",
+            output_sku="BF",
+            batch_size=Decimal("10"),
+        )
+        for days_ago in range(1, 4):
+            day = today - timedelta(days=days_ago)
+            WorkOrder.objects.create(
+                recipe=recipe,
+                output_sku="BF",
+                quantity=Decimal("10"),
+                finished=Decimal("10"),
+                status=WorkOrder.Status.FINISHED,
+                target_date=day,
+                started_at=datetime.combine(day, time(5, 0), tzinfo=tz),
+                finished_at=datetime.combine(day, time(8, 0), tzinfo=tz),
+            )
+        WorkOrder.objects.create(
+            recipe=recipe,
+            output_sku="BF",
+            quantity=Decimal("10"),
+            finished=Decimal("10"),
+            status=WorkOrder.Status.FINISHED,
+            target_date=today,
+            started_at=datetime.combine(today, time(12, 0), tzinfo=tz),
+            finished_at=datetime.combine(today, time(15, 0), tzinfo=tz),
+        )
+
+        # O grid de HOJE corta as janelas que o relógio já passou; às 06h a
+        # grade ainda tem as nove, e o corte é só o da prontidão.
+        cedo = datetime.combine(today, time(6, 0), tzinfo=tz)
+        with patch("django.utils.timezone.now", return_value=cedo):
+            payload = self.client.get(URL, {"skus": "BF"}).json()
+
+        por_ref = {w["ref"]: w for w in payload["windows"]}
+        self.assertEqual(payload["ready_at"], "15:00")
+        self.assertFalse(por_ref["09:00-09:30"]["enabled"])
+        self.assertEqual(
+            por_ref["09:00-09:30"]["reason"],
+            "Baguette de Tradition disponível a partir das 15h.",
+        )
+        self.assertTrue(por_ref["15:00-15:30"]["enabled"])
 
     def test_carrinho_sem_prontidao_nao_restringe(self) -> None:
         payload = self.client.get(URL, {"date": self.amanha, "skus": "CR"}).json()

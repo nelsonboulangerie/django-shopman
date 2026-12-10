@@ -234,5 +234,5 @@ export function lastBookableDate(availableDates: readonly string[]): string {
  */
 export function readinessNote(bottleneckName: string, readyAt: string): string {
   if (!bottleneckName || !readyAt) return "";
-  return `${bottleneckName} sai às ${formatClock(readyAt) || readyAt}. Antes disso não dá para prometer.`;
+  return `${bottleneckName} disponível a partir das ${formatClock(readyAt) || readyAt}. Antes disso não dá para prometer.`;
 }

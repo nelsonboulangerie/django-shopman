@@ -4,7 +4,7 @@ Existe uma pergunta só, e três telas a fazem: a loja no checkout, o PDV ao
 agendar, e qualquer coisa que venha depois. *"Se tem baguete de tradição no
 pedido, dá para prometer as 9h?"* A resposta não pode depender de quem pergunta.
 
-## Duas fontes, e por que são duas
+## Três fontes, e por que são três
 
 - **Declarada** — ``Product.metadata["ready_from"]`` (``"HH:MM"``). A casa SABE
   que a baguete de tradição sai depois do meio-dia; isto é a porta para dizer
@@ -12,8 +12,11 @@ pedido, dá para prometer as 9h?"* A resposta não pode depender de quem pergunt
   Product, zero migração no Core.
 - **Observada** — a mediana da hora de término das WorkOrders recentes daquele
   SKU. Mede o que a casa REALMENTE fez, e cobre o produto que ninguém declarou.
+- **A fornada fechada do dia** — quando quem pergunta informa o dia (o PDV ao
+  agendar, o checkout da loja), o ``finished_at`` do lote daquele SKU é fato
+  vivo: vale mais que a régua fixa e que a mediana do passado.
 
-Quando as duas existem, **vence a mais tarde**. A declaração é piso, não teto: um
+Quando as três existem, **vence a mais tarde**. A declaração é piso, não teto: um
 pão declarado para as 10h que há um mês sai às 11h30 não pode ser prometido para
 as 10h só porque o cadastro diz isso — quem paga a diferença é o cliente na
 porta. E produto sem histórico nenhum fica com a declaração, que é justamente o
@@ -193,16 +196,18 @@ def _round_up_minutes(minutes: float, granularity: int) -> int:
 def ready_times_for(
     skus: list[str],
     *,
+    day: date | None = None,
     history_days: int | None = None,
     rounding_minutes: int | None = None,
 ) -> dict[str, time]:
-    """A hora de prontidão que VALE, por SKU — declarada e observada reunidas.
+    """A hora de prontidão que VALE, por SKU — as três fontes reunidas.
 
-    As duas juntas, a mais TARDE vencendo. Ver o cabeçalho do módulo para o
-    porquê da direção. Sem ``history_days``/``rounding_minutes``, vale a
-    configuração da casa: ``Shop.defaults["pickup_slot_config"]``, editável no
-    Admin e a mesma para toda superfície (loja, concierge, PDV). Sem
-    configuração, os padrões do módulo.
+    Declarada, observada e a fornada fechada de ``day`` (quando ``day`` é
+    informado): a mais TARDE vence. Ver o cabeçalho do módulo para o porquê da
+    direção. Sem ``history_days``/``rounding_minutes``, vale a configuração da
+    casa: ``Shop.defaults["pickup_slot_config"]``, editável no Admin e a mesma
+    para toda superfície (loja, concierge, PDV). Sem configuração, os padrões
+    do módulo.
     """
     unique = sorted({str(sku) for sku in (skus or []) if sku})
     if not unique:
@@ -226,13 +231,54 @@ def ready_times_for(
             rounding_minutes = (
                 configured if isinstance(configured, int) and configured > 0 else DEFAULT_ROUNDING_MINUTES
             )
+    def _live_of_day() -> dict[str, time]:
+        """A hora REAL das fornadas fechadas deste dia — a fonte viva.
+
+        As outras duas fontes são estimativas: a declaração é uma régua fixa e
+        a mediana de 30 dias fala do passado. O lote que JÁ SAIU no dia é o
+        fato de hoje: se ele terminou às 15h, a promessa não pode continuar
+        dizendo 12h só porque o cadastro diz 12h. Quando há mais de um lote do
+        mesmo SKU no dia, vale o PRIMEIRO: é a partir dele que o produto existe.
+        """
+        try:
+            from shopman.shop.adapters import get_adapter
+
+            production = get_adapter("production")
+        except Exception:
+            logger.debug("product_readiness: no production adapter", exc_info=True)
+            return {}
+        # Adapter de produção é plugável: um antigo, sem esta leitura, devolve
+        # ausência (a declaração/mediana continuam valendo), nunca derruba a
+        # promessa. Falha de BANCO na leitura é outra coisa e sobe como
+        # ReadinessUnavailable, a mesma régua de `observed_ready_times`.
+        read_day = getattr(production, "get_finished_work_orders_for_day", None)
+        if read_day is None:
+            return {}
+        try:
+            work_orders = read_day(unique, day)
+        except Exception as exc:
+            raise ReadinessUnavailable("não deu para ler as fornadas do dia") from exc
+        found: dict[str, time] = {}
+        for sku, finished_at in work_orders:
+            local_dt = _localize(finished_at)
+            ready = time(local_dt.hour, local_dt.minute)
+            current = found.get(str(sku))
+            if current is None or ready < current:
+                found[str(sku)] = ready
+        return found
+
     declared = declared_ready_times(unique)
     observed = observed_ready_times(
         unique, history_days=history_days, rounding_minutes=rounding_minutes
     )
+    live = _live_of_day() if day is not None else {}
     out: dict[str, time] = {}
     for sku in unique:
-        candidates = [t for t in (declared.get(sku), observed.get(sku)) if t is not None]
+        candidates = [
+            t
+            for t in (declared.get(sku), observed.get(sku), live.get(sku))
+            if t is not None
+        ]
         if candidates:
             out[sku] = max(candidates)
     return out
@@ -255,8 +301,9 @@ def bottleneck(skus: list[str], **kwargs) -> tuple[time | None, str]:
 def product_names(skus: list[str]) -> dict[str, str]:
     """``{sku: nome}`` para o motivo poder falar em português de balcão.
 
-    "A baguete de tradição sai às 12:00" responde a pergunta que o operador vai
-    ouvir; "BAG-TRAD sai às 12:00" faz ele abrir o Admin com o cliente na frente.
+    "A baguete de tradição disponível a partir das 12h" responde a pergunta que o
+    operador vai ouvir; "BAG-TRAD disponível a partir das 12h" faz ele abrir o
+    Admin com o cliente na frente.
     """
     if not skus:
         return {}

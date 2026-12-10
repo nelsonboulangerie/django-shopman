@@ -100,7 +100,7 @@ class TestAnnotate:
         ctx = fulfillment_window.annotate(HOJE, ["BF"], now=AGORA)
 
         nove = next(w for w in ctx["windows"] if w["ref"] == "09:00-09:30")
-        assert nove["reason"] == "Baguette de Tradition sai às 12h."
+        assert nove["reason"] == "Baguette de Tradition disponível a partir das 12h."
 
     def test_o_motivo_fala_do_produto_nao_do_sku(self, loja, baguete):
         ctx = fulfillment_window.annotate(HOJE, ["BF"], now=AGORA)
@@ -130,7 +130,7 @@ class TestValidate:
     def test_recusa_a_janela_antes_do_preparo(self, loja, baguete):
         erro = fulfillment_window.validate(HOJE, "09:00-09:30", ["BF"], now=AGORA)
         assert erro is not None
-        assert "Baguette de Tradition sai às 12h." in erro
+        assert "Baguette de Tradition disponível a partir das 12h." in erro
         assert "12h às 12h30" in erro, "o erro diz o que fazer, não só o que deu errado"
 
     def test_o_expediente_nao_fecha_a_porta(self, loja):
@@ -148,7 +148,7 @@ class TestValidate:
         """O eixo que importa não depende da grade existir."""
         erro = fulfillment_window.validate(DOMINGO, "09:00-09:30", ["BF"], now=AGORA)
         assert erro is not None
-        assert "Baguette de Tradition sai às 12h." in erro
+        assert "Baguette de Tradition disponível a partir das 12h." in erro
         assert "outra data" in erro, "sem grade nesse dia, a saída é trocar o dia"
 
     def test_horario_ILEGIVEL_e_recusado_quando_ha_prontidao(self, loja, baguete):
@@ -169,7 +169,7 @@ class TestValidate:
 
         erro_hora = fulfillment_window.validate(HOJE, "09:00", ["BF"], now=AGORA)
         assert erro_hora is not None
-        assert "Baguette de Tradition sai às 12h." in erro_hora
+        assert "Baguette de Tradition disponível a partir das 12h." in erro_hora
 
     def test_mas_sem_prontidao_no_carrinho_o_ilegivel_passa(self, loja, croissant):
         """Sem promessa a proteger, recusar seria negar venda por nada."""
@@ -279,7 +279,7 @@ class TestDuasGrades:
 
         por_ref = {w["ref"]: w for w in ctx["windows"]}
         assert por_ref["slot-09"]["enabled"] is False
-        assert por_ref["slot-09"]["reason"] == "Baguette de Tradition sai às 12h."
+        assert por_ref["slot-09"]["reason"] == "Baguette de Tradition disponível a partir das 12h."
         assert por_ref["slot-12"]["enabled"] is True
         assert ctx["earliest_ref"] == "slot-12"
 
@@ -309,7 +309,7 @@ class TestDuasGrades:
         erro = fulfillment_window.validate(QUINTA, "slot-09", ["BF"], now=AGORA)
 
         assert erro is not None
-        assert "Baguette de Tradition sai às 12h." in erro
+        assert "Baguette de Tradition disponível a partir das 12h." in erro
         assert "A partir das 12h" in erro
         assert fulfillment_window.validate(QUINTA, "slot-12", ["BF"], now=AGORA) is None
 
@@ -385,7 +385,7 @@ class TestSlotCanonicoEmPedidoQueVirouHoje:
 
         assert erro is not None
         assert "não reconhecido" not in erro
-        assert "Baguette de Tradition sai às 12h" in erro
+        assert "Baguette de Tradition disponível a partir das 12h" in erro
 
     def test_hoje_o_canonico_compativel_com_o_preparo_passa(self, loja, baguete):
         assert fulfillment_window.validate(HOJE, "slot-12", [baguete.sku], now=AGORA) is None
