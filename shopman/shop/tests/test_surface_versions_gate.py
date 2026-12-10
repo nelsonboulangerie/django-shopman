@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -348,9 +349,15 @@ def test_operator_router_lint_segue_o_padrao_das_superficies() -> None:
     assert "js.configs.recommended" in config
     assert 'from "eslint-config-prettier"' in config
     assert "globals.node" in config
+    node = shutil.which("node")
+    if node:  # a CI do trilho rápido tem Node; sem ele, o lint de verdade fica com o revisor/fila
+        sintaxe = subprocess.run([node, "--check", str(router / "eslint.config.mjs")], capture_output=True, text=True)
+        assert sintaxe.returncode == 0, sintaxe.stderr
 
     package = json.loads((router / "package.json").read_text(encoding="utf-8"))
     assert package["scripts"]["lint"] == "eslint ."
+    assert not {"dependencies", "optionalDependencies", "peerDependencies"} & set(package), (
+        "o roteador é zero dependência de runtime (ADR-030)")
     layer_dir = REPO_ROOT / "surfaces" / "operator-kit"
     layer = json.loads((layer_dir / "package.json").read_text(encoding="utf-8"))
     router_lock = json.loads((router / "package-lock.json").read_text(encoding="utf-8"))["packages"]
@@ -362,4 +369,5 @@ def test_operator_router_lint_segue_o_padrao_das_superficies() -> None:
 
     makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     alvo = makefile.split("\nsurfaces-lint:", 1)[1].split("\n\n", 1)[0]
-    assert "operator-router" in alvo, "make surfaces-lint não roda o lint do roteador"
+    laco = next((linha for linha in alvo.splitlines() if linha.lstrip().startswith("@for app in")), "")
+    assert "operator-router; do" in laco, "make surfaces-lint não enumera o lint do roteador"
