@@ -182,6 +182,7 @@ def test_operational_subjects_reconhece_o_assunto_e_nao_acusa_a_curada_legitima(
         "Posso encomendar para amanhã?",
         "Vocês entregam no centro?",
         "Quais plataformas de pagamento vocês usam?",
+        "Como pago o frete?",
     ):
         assert FAQEntry.operational_subjects(pergunta) == (), pergunta
 

@@ -50,7 +50,7 @@ _OPERATIONAL_TOPICS = {
     ),
     "payment": re.compile(
         r"\b(?:formas? de pagamento|meios? de pagamento|opcoes? de pagamento|"
-        r"como (?:eu )?(?:posso )?(?:pagar|pago)|quais (?:sao )?(?:as )?formas de pagamento|"
+        r"como (?:eu )?(?:posso )?pagar|quais (?:sao )?(?:as )?formas de pagamento|"
         r"aceitam (?:pix|cartao|cartoes|dinheiro|credito|debito))\b"
     ),
     "allergens": re.compile(
