@@ -48,7 +48,16 @@ AGORA = datetime(2026, 9, 8, 6, 0, tzinfo=TZ)
 @pytest.fixture
 def loja():
     return Shop.objects.create(
-        name="Nelson", timezone="America/Sao_Paulo", opening_hours=ABERTO_SEG_A_SAB
+        name="Nelson",
+        timezone="America/Sao_Paulo",
+        opening_hours=ABERTO_SEG_A_SAB,
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
     )
 
 

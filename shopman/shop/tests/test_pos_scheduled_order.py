@@ -36,7 +36,18 @@ ABERTO_TODO_DIA = {
 def balcao():
     from shopman.offerman.models import Product
 
-    Shop.objects.create(name="Nelson", brand_name="Nelson", opening_hours=ABERTO_TODO_DIA)
+    Shop.objects.create(
+        name="Nelson",
+        brand_name="Nelson",
+        opening_hours=ABERTO_TODO_DIA,
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
     Channel.objects.create(
         ref="pdv",
         name="PDV",

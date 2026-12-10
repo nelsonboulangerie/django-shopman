@@ -56,7 +56,16 @@ class Owns:
 
 @pytest.fixture
 def shop():
-    Shop.objects.create(name="Nelson Boulangerie")
+    Shop.objects.create(
+        name="Nelson Boulangerie",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
     Channel.objects.create(ref=CHANNEL, name="WhatsApp", config={})
     Product.objects.create(sku=SKU, name="Pão de teste", base_price_q=450, is_published=True, is_sellable=True)
     Session.objects.create(session_key="sess-1", channel_ref=CHANNEL,

@@ -578,12 +578,12 @@ def test_trusted_device_cookie_name_is_owned_by_doorman():
     assert devices.cookie_name()
 
 
-def test_canonical_fulfillment_slots_are_never_empty(monkeypatch):
+def test_canonical_fulfillment_slots_come_from_the_house_and_may_be_empty(monkeypatch):
     from shopman.shop.models import Shop
     from shopman.shop.services import fulfillment_window
 
     monkeypatch.setattr(Shop, "load", lambda: SimpleNamespace(defaults={}))
-    assert fulfillment_window.canonical_slots() == fulfillment_window.DEFAULT_CANONICAL_SLOTS
+    assert fulfillment_window.canonical_slots() == []
 
 
 def test_invalid_campaign_schedule_has_no_autonomous_occurrence():

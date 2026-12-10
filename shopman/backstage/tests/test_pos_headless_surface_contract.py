@@ -117,13 +117,10 @@ class POSHeadlessSurfaceContractTests(TestCase):
             {"ref": "slot-16", "label": "A partir das 16h", "starts_at": "16:00"},
         ])
 
-    def test_projection_falls_back_to_the_default_canonical_slots(self) -> None:
+    def test_projection_does_not_invent_canonical_slots(self) -> None:
         pos = self.client.get("/api/v1/backstage/pos/").json()["pos"]
 
-        self.assertEqual(
-            [slot["ref"] for slot in pos["delivery_slots_canonical"]], ["slot-09", "slot-12", "slot-15"]
-        )
-        self.assertEqual(pos["delivery_slots_canonical"][0]["starts_at"], "09:00")
+        self.assertEqual(pos["delivery_slots_canonical"], [])
 
     def test_checkout_says_whether_asking_for_paper_emits_the_note(self) -> None:
         """"Pedir papel já pede a nota" é verdade com qualquer resolver que leia o pedido do balcão."""

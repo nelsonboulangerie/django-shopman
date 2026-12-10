@@ -31,7 +31,18 @@ ABERTO_TODO_DIA = {
 class POSScheduleTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        Shop.objects.create(name="Nelson", brand_name="Nelson", opening_hours=ABERTO_TODO_DIA)
+        Shop.objects.create(
+            name="Nelson",
+            brand_name="Nelson",
+            opening_hours=ABERTO_TODO_DIA,
+            defaults={
+                "pickup_slots": [
+                    {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                    {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                    {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+                ]
+            },
+        )
         Channel.objects.create(ref="pdv", name="PDV", is_active=True, config={})
         Product.objects.create(sku="CR", name="Croissant", base_price_q=900)
         Product.objects.create(

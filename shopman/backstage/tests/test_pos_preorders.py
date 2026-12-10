@@ -17,8 +17,23 @@ from shopman.orderman.models import Order, OrderItem
 from shopman.payman import PaymentService
 
 from shopman.backstage.projections import preorders
+from shopman.shop.models import Shop
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
+
+
+@pytest.fixture
+def loja(db):
+    return Shop.objects.create(
+        name="Nelson",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
 
 
 def _order(ref: str, *, status: str = "accepted", channel_ref: str = "web", total_q: int = 3600,
@@ -120,7 +135,7 @@ def test_a_grade_tem_TODOS_os_dias_do_intervalo_com_contagem_e_total_do_dia():
     assert projection.count == 3 and projection.total_q == 7500
 
 
-def test_dentro_do_dia_a_ordem_e_a_da_janela():
+def test_dentro_do_dia_a_ordem_e_a_da_janela(loja):
     today = timezone.localdate().isoformat()
     _order("TARDE", delivery_date=today, delivery_time_slot="slot-15")
     _order("CEDO", delivery_date=today, delivery_time_slot="slot-09")

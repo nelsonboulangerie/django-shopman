@@ -183,8 +183,19 @@ def test_the_cart_updated_is_today_phrase(db):
 def test_the_terms_summary_is_today_review_ending_in_may_i_register(db):
     from datetime import date, timedelta
 
+    from shopman.shop.models import Shop
     from shopman.storefront.concierge.tools import render_result
 
+    Shop.objects.create(
+        name="Nelson Boulangerie",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
     day = (date.today() + timedelta(days=1)).isoformat()
     today = render_result("review_order", {
         "ok": True, "lines": TODAY_LINES, "total": "R$ 24,00", "payment_method": "pix",

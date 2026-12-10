@@ -32,7 +32,16 @@ pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 @pytest.fixture
 def shop(db):
-    return Shop.objects.create(name="Nelson Boulangerie")
+    return Shop.objects.create(
+        name="Nelson Boulangerie",
+        defaults={
+            "pickup_slots": [
+                {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+            ]
+        },
+    )
 
 
 def _order(ref: str, *, status: str = "accepted", items=(("Pão de fermentação natural", 2, 1800),), **data_extra) -> Order:

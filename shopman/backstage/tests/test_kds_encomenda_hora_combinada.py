@@ -41,7 +41,18 @@ def relogio(monkeypatch):
 
 @pytest.fixture
 def forno(db):
-    Shop.objects.get_or_create(name="Nelson Boulangerie")
+    Shop.objects.get_or_create(
+        name="Nelson Boulangerie",
+        defaults={
+            "defaults": {
+                "pickup_slots": [
+                    {"ref": "slot-09", "label": "A partir das 9h", "starts_at": "09:00"},
+                    {"ref": "slot-12", "label": "A partir das 12h", "starts_at": "12:00"},
+                    {"ref": "slot-15", "label": "A partir das 15h", "starts_at": "15:00"},
+                ]
+            }
+        },
+    )
     return KDSInstance.objects.create(ref="forno", name="Forno", type="prep", target_time_minutes=10)
 
 
