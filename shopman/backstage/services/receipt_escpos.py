@@ -77,7 +77,7 @@ def cash_movement_receipt(entry, *, verify_code: str, verify_url: str, reprint: 
     if reprint:
         # Sem esta marca, dois papéis idênticos circulam e a segunda via passa
         # por original.
-        out += _centered("*** 2a VIA ***")
+        out += _centered("*** REIMPRESSÃO ***")
     out += _rule()
 
     # Contexto primeiro, em três linhas: QUANDO, QUEM, POR QUÊ.
@@ -286,7 +286,7 @@ def production_label_run(
         out += bytes([ESC, ord("t"), CODE_PAGE])
         out += _centered("PESAGEM INTERNA" if mode == "blind" else "PREPARO INTERNO", columns)
         if copy_number > 1:
-            out += _centered(f"*** {copy_number}ª VIA ***", columns)
+            out += _centered("*** REIMPRESSÃO ***", columns)
         if mode == "blind":
             out += _double(str(ticket["blind_code"]), columns)
         else:
@@ -359,7 +359,7 @@ def sale_receipt(order, *, shop_name: str = "", reprint: bool = False) -> bytes:
     if reprint:
         # Sem esta marca, dois papéis idênticos circulam e a segunda via passa
         # por original — mesma regra do comprovante de gaveta.
-        out += _centered("*** 2a VIA ***")
+        out += _centered("*** REIMPRESSÃO ***")
     out += _rule()
 
     out += _pair(f"Pedido {order.ref}", _local(order.created_at))
@@ -471,7 +471,7 @@ def retention_receipt(receipt, *, verify_url: str = "", reprint: bool = False) -
     out += _rule()
     out += _centered(receipt.title)
     if reprint:
-        out += _centered("*** 2a VIA ***")
+        out += _centered("*** REIMPRESSÃO ***")
     out += _rule()
 
     out += _pair(f"Pedido {receipt.order_ref}", _local(receipt.closed_at) if receipt.closed_at else "")
@@ -698,7 +698,7 @@ def order_ticket(
         # Mesma regra do recibo e da DANFE: sem a marca, dois papéis idênticos
         # circulam e a segunda via passa por original. Num painel de parede isso
         # é o pedido aparecendo duas vezes e alguém preparando dobrado.
-        out += _centered("*** 2a VIA ***")
+        out += _centered("*** REIMPRESSÃO ***")
     out += _rule()
 
     # ── O bloco de longe ──────────────────────────────────────────────
@@ -1032,7 +1032,7 @@ def courier_ticket(order, *, shop_name: str = "", reprint: bool = False) -> byte
         # Mesma regra do recibo e da ficha: sem a marca, dois papéis idênticos
         # circulam e a segunda via passa por original — aqui, duas pessoas
         # saindo para entregar o mesmo pedido.
-        out += _centered("*** 2a VIA ***")
+        out += _centered("*** REIMPRESSÃO ***")
     out += _rule()
 
     # ⚠️ A homologação do iFood roda contra o ambiente VIVO, e o pedido de teste

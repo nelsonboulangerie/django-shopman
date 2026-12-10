@@ -82,7 +82,7 @@ def test_second_print_is_marked_as_second(client, operator, ride, monkeypatch):
     _printer(monkeypatch, PRINTS)
     client.post(reverse(SLIP, args=[ride.ride_ref]))
     again = client.post(reverse(SLIP, args=[ride.ride_ref])).json()
-    assert again["reprint"] is True and "*** 2a VIA ***" in _text(again)
+    assert again["reprint"] is True and "*** REIMPRESSÃO ***" in _text(again)
     for ref in ("WEB-A47", "WEB-C03"):
         assert courier.get_block(Order.objects.get(ref=ref))[house_route_slip.STAMP]
 
