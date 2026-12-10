@@ -1452,7 +1452,15 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
     listing: dict[str, dict | bool] = {}
     known: dict[str, bool] = {}
     if need_sellability:
-        listing = _listing_items_for_skus(all_skus, channel_ref)
+        try:
+            listing = _listing_items_for_skus(all_skus, channel_ref)
+        except Exception:
+            # A leitura em lote é otimização, não pré-requisito: a mesma
+            # pergunta por SKU responde o mesmo e mantém o portão de pé.
+            logger.debug("stock.hold: leitura da vitrine em lote falhou; por SKU", exc_info=True)
+            from shopman.shop.services.availability import _sku_in_channel_listing
+
+            listing = {sku: _sku_in_channel_listing(sku, channel_ref) for sku in all_skus}
         try:
             from shopman.stockman.adapters.sku_validation import get_sku_validator
 
@@ -1493,12 +1501,15 @@ def require_current_sellability(
     availability_info: object = _UNSET,
 ) -> None:
     # Unknown SKUs retain the channel's explicit allow_untracked policy below.
+    # Sem catálogo não há pausa global a perguntar: o curto-circuito evita a
+    # leitura de estoque que antes só existia para responder isso.
     if known is _UNSET:
         known = _sku_known_to_catalog(sku)
-    if availability_info is _UNSET:
-        availability_info = adapter.get_availability(sku)
-    if known and availability_info.get("is_paused") is True:
-        raise _insufficient_supply_error(item, sku, qty, "SKU_PAUSED")
+    if known:
+        if availability_info is _UNSET:
+            availability_info = adapter.get_availability(sku)
+        if availability_info.get("is_paused") is True:
+            raise _insufficient_supply_error(item, sku, qty, "SKU_PAUSED")
     # O ``is_paused`` do Stockman só enxerga a pausa GLOBAL (Product). A pausa
     # POR CANAL mora no ListingItem do canal — a mesma régua de
     # ``availability.decide``. Só a pausa explícita recusa: canal sem listing
