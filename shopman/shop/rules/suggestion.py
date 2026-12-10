@@ -9,8 +9,8 @@ que doce pede café" morar no código e morar na configuração.
 roda só com co-ocorrência e portões — cada atributo cadastrado acrescenta sinal,
 nenhum é pré-requisito.
 
-⚠️ **O esquema é só isto: parear, exigir, preferir, aproximar, pesar, filtrar
-por contexto e limitar por superfície.** Regra que precise de mais virou lógica,
+⚠️ **O esquema é só isto: parear, exigir, pesar, filtrar por contexto e
+limitar por superfície.** Regra que precise de mais virou lógica,
 e lógica vai para código com teste. O Admin não é editor de fluxo — foi o
 ManyChat que ensinou o preço disso.
 
@@ -41,14 +41,23 @@ ManyChat que ensinou o preço disso.
 ## suggestion.substitute
 
 ```python
-{
-  "must_match": ["sabor"],
-  "prefer": ["collection"],
-  "approximate": ["peso_unidade_g"],
-  "price_band": 0.30,
-  "cross_collection_when_empty": True,
-}
+{"must_match": ["sabor", "natureza"]}
 ```
+
+A regra é só a fronteira da casa: substituto e item que faltou têm o mesmo
+valor em cada atributo de ``must_match`` (doce por doce, pão por pão). O resto
+da escolha é similaridade de catálogo e mora no Offerman
+(``offerman.contrib.substitutes``), que já executa a decisão do dono de 04/09:
+coleção primeiro e fora como reserva, gramatura mais próxima sem faixa, preço
+de ±30% como desempate. Os botões ``prefer``, ``approximate``, ``price_band`` e
+``cross_collection_when_empty`` saíram do esquema (#3766): nenhum código os
+lia, e o Admin mostrava uma política que o motor não aplicava.
+
+Item sem o atributo cadastrado (decisão de #3766): **ausência de dado não é
+divergência.** A fronteira só corta quando os dois lados têm valor e eles
+diferem; candidato sem valor fica, e referência sem valor não corta ninguém
+(``test_substitutes_boundary``). Exigir o atributo calaria o substituto de
+todo produto ainda sem cadastro.
 
 A validação recusa atributo ou opção que não existe no registro — é o que
 impede uma regra de citar ``sabour`` e falhar em silêncio para sempre.
@@ -76,10 +85,6 @@ SUBSTITUTE_REF = "suggestion.substitute"
 #: (visível, vendável, disponível, fora da sacola) e preço não é um deles — um
 #: filtro duro de preço calaria a sugestão numa sacola barata.
 PRICE_POLICIES = ("below_cart_average",)
-
-#: O que ``prefer`` e ``approximate`` aceitam além de um ref de atributo.
-NON_ATTRIBUTE_SIGNALS = ("collection", "keywords", "name")
-
 
 #: Os critérios da casa (os pareamentos e pesos do dono, 04/09 e 23/09) não moram
 #: aqui: são dado da Instância, no ``params`` das regras ``suggestion.complement`` e
@@ -282,20 +287,17 @@ class ComplementRule(BaseRule):
 
 
 class SubstituteRule(BaseRule):
-    """``suggestion.substitute`` — o que oferecer no lugar do que faltou.
+    """``suggestion.substitute``: a fronteira do que pode ir no lugar do que faltou.
 
-    O motor de substituto é da F2 (refino do Core no ``find_substitutes``); a
-    regra existe desde a F1 para o gestor já cadastrar a política e para a
-    validação recusar erro de digitação antes de ele importar.
+    Só ``must_match``, lido por ``services.substitutes._same_boundary``. A
+    similaridade (coleção, gramatura, preço, palavra-chave) é do Offerman.
     """
 
     code = SUBSTITUTE_REF
     label = "Sugestão de substituto"
     rule_type = "suggestion"
 
-    KNOWN = frozenset({
-        "must_match", "prefer", "approximate", "price_band", "cross_collection_when_empty",
-    })
+    KNOWN = frozenset({"must_match"})
 
     def __init__(self, **params):
         self.params = dict(params)
@@ -303,6 +305,8 @@ class SubstituteRule(BaseRule):
 
     @classmethod
     def validate_params(cls, params: dict) -> None:
+        if not isinstance(params, dict):
+            raise SuggestionRuleError('A regra é um objeto: {"must_match": [...]}.')
         unknown = sorted(set(params) - cls.KNOWN)
         if unknown:
             raise SuggestionRuleError(
@@ -310,25 +314,13 @@ class SubstituteRule(BaseRule):
                 f"O esquema é: {', '.join(sorted(cls.KNOWN))}."
             )
 
-        for key in ("must_match", "prefer", "approximate"):
-            refs = params.get(key) or []
-            if not isinstance(refs, list):
-                raise SuggestionRuleError(f"'{key}' precisa ser uma lista.")
-            for ref in refs:
-                if key != "must_match" and ref in NON_ATTRIBUTE_SIGNALS:
-                    continue
-                _check_attribute(ref, (), where=f"{key} → '{ref}'")
-
-        band = params.get("price_band")
-        if band is not None:
-            if isinstance(band, bool) or not isinstance(band, (int, float)):
-                raise SuggestionRuleError("'price_band' é um número (0.30 = ±30%).")
-            if not (0 < band <= 1):
-                raise SuggestionRuleError("'price_band' fica entre 0 e 1.")
-
-        cross = params.get("cross_collection_when_empty")
-        if cross is not None and not isinstance(cross, bool):
-            raise SuggestionRuleError("'cross_collection_when_empty' é verdadeiro ou falso.")
+        refs = params.get("must_match", [])
+        if not isinstance(refs, list):
+            raise SuggestionRuleError("'must_match' precisa ser uma lista.")
+        for ref in refs:
+            if not isinstance(ref, str):
+                raise SuggestionRuleError("'must_match' é uma lista de atributos (texto).")
+            _check_attribute(ref, (), where=f"must_match → '{ref}'")
 
 
 def _check_weight(weight, *, where: str) -> None:

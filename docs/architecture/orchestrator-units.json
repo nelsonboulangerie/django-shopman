@@ -4659,8 +4659,7 @@
           "path": "shopman/shop/rules/suggestion.py",
           "symbols": [
             "SubstituteRule",
-            "SUBSTITUTE_REF",
-            "NON_ATTRIBUTE_SIGNALS"
+            "SUBSTITUTE_REF"
           ]
         }
       ],
