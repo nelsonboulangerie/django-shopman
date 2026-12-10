@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-990",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Outro alerta no email para verificar: Alerta do Google Merchant Center: queda no número de itens qualificados de Nelson Boulangerie (ID da conta: 5881119366) a partir de 10 de dezembro de 2026 05:40:00 BRT. Deveriamos delegar esse tipo de alerta para observação pelo Watchman? | Alerta: Free listings BR caiu 32% (31 para 21 itens ativos) entre 09/12 23h40 e 10/12 05h40 BRT; o mesmo alerta veio em 02/12 04h50 BRT (madrugada, as duas vezes). Verificar o motivo no Diagnóstico do Merchant Center. Recomendação: sim ao Watchman, mas como check que consulta as APIs do Merchant e do Search Console (não leitura de e-mail), dentro do requisito #3960.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "#3960",
+  "estado": "ABERTO",
+  "prova": "-"
+}
