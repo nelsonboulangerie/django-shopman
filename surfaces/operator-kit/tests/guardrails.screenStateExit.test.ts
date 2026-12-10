@@ -20,6 +20,7 @@ import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
 // ⚠️ Lê os ARQUIVOS, não a branch: num worktree, verde só vale para o que está ali.
 
 const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const WRAPPER = "operator-kit/app/components/OperatorTable.vue";
 const surfacesDir = resolve(kitDir, "..");
 
 function vueFiles(dir: string): string[] {
@@ -83,10 +84,7 @@ export function screenStateWithoutExitProblems(source: string): string[] {
       (calm && calm[1]!.trim()) || (boundCalm && boundCalm[1]!.trim()),
     );
     if (state[1] === "error") {
-      // `@retry` literal, ou a declaração O2 acima quando o wrapper escolhe o handler
-      // em runtime (a tabela só o passa com `retryable`; o teste de comportamento prova).
-      const declared = /<!--\s*O2:[^>]*-->\s*$/.test(source.slice(0, match.index));
-      if (!/\s@retry=/.test(tag) && !declared) problems.push(`linha ${line}: erro sem @retry`);
+      if (!/\s@retry=/.test(tag)) problems.push(`linha ${line}: erro sem @retry`);
       continue;
     }
     if (!hasActions && !hasExit && !hasCalm) {
@@ -121,11 +119,6 @@ describe("O3: o estado da tela tem saída", () => {
     expect(
       screenStateWithoutExitProblems(`<OperatorScreenState state="error" v-bind="{ onRetry: refresh }" />`),
     ).toHaveLength(1);
-    expect(
-      screenStateWithoutExitProblems(
-        `<!-- O2: o retry só existe com retryable -->\n<OperatorScreenState state="error" v-bind="{ onRetry: refresh }" />`,
-      ),
-    ).toEqual([]);
     expect(screenStateWithoutExitProblems(`<OperatorScreenState state="offline" />`)).toEqual([]);
     expect(screenStateWithoutExitProblems(`<OperatorScreenState :state="state" />`)).toHaveLength(1);
   });
@@ -134,8 +127,13 @@ describe("O3: o estado da tela tem saída", () => {
     const found: Record<string, string[]> = {};
     for (const dir of ["operator-kit", ...OPERATOR_KIT_SURFACES]) {
       for (const path of vueFiles(join(surfacesDir, dir, "app"))) {
-        const problems = screenStateWithoutExitProblems(readFileSync(path, "utf8"));
-        if (problems.length) found[relative(surfacesDir, path)] = problems;
+        const rel = relative(surfacesDir, path);
+        // O wrapper da tabela é a única exceção: ele escolhe o handler em runtime e o
+        // teste de comportamento prova que o botão só existe com `retryable` E listener.
+        const problems = screenStateWithoutExitProblems(readFileSync(path, "utf8")).filter(
+          (problem) => rel !== WRAPPER || !problem.includes("erro sem @retry"),
+        );
+        if (problems.length) found[rel] = problems;
       }
     }
     expect(found).toEqual({});

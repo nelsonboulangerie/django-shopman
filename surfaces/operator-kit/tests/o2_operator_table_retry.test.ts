@@ -22,7 +22,8 @@ function source(path: string): string {
 describe("O3: o erro da tabela não forja o listener do retry", () => {
   it("a tabela repassa onRetry só quando o pai declarou o listener", () => {
     const table = source("app/components/OperatorTable.vue");
-    expect(table).toContain("retryable ? { onRetry: () => emit('retry') } : {}");
+    expect(table).toContain("retryAvailable ? { onRetry: () => emit('retry') } : {}");
+    expect(table).toContain("retryable && typeof instance?.vnode.props?.onRetry");
     expect(table).toContain("retryable?: boolean");
     expect(table).not.toContain('@retry="emit(\'retry\')"');
   });

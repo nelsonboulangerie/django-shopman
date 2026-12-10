@@ -171,6 +171,7 @@ const phoneHeaderActions = computed(() => [
         empty-description="Crie o primeiro grupo para reunir preço, desconto e comunicação da vantagem."
         caption="Grupos comerciais de clientes"
         data-customer-groups
+        retryable
         @retry="refresh()"
       >
         <template #group-cell="{ row }">

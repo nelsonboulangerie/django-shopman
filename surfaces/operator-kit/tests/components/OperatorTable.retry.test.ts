@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { defineComponent, h, nextTick, ref } from "vue";
 
 import OperatorTable from "../../app/components/OperatorTable.vue";
 
@@ -62,15 +62,34 @@ describe("OperatorTable: o erro só oferece o retry que existe", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("reage quando o pai muda o retryable depois da montagem", async () => {
+  it("retirar só o listener tira o botão sem remontar", async () => {
+    const enabled = ref(true);
     const onRetry = vi.fn();
-    await mountTable({ onRetry });
-    expect(retry()).toBeUndefined();
-    await mounted!.setProps({ retryable: true });
+    const Host = defineComponent({
+      setup() {
+        return () =>
+          h(OperatorTable as never, {
+            data: orders,
+            columns,
+            rowKey: (row: Order) => row.ref,
+            caption: "Pedidos",
+            error: true,
+            what: "os pedidos",
+            retryable: true,
+            onRetry: enabled.value ? onRetry : undefined,
+          });
+      },
+    });
+    mounted = await mountSuspended(Host, { attachTo: document.body });
     await nextTick();
     expect(retry()).toBeDefined();
-    await mounted!.setProps({ retryable: false });
+    enabled.value = false;
+    await nextTick();
     await nextTick();
     expect(retry()).toBeUndefined();
+    enabled.value = true;
+    await nextTick();
+    await nextTick();
+    expect(retry()).toBeDefined();
   });
 });
