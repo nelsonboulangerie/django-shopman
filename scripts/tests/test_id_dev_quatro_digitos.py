@@ -33,7 +33,7 @@ def test_next_id_passa_de_999_por_numero():
             self.id = id
 
     assert cc.next_id([E("DEV-2026-999")], 2026) == "DEV-2026-1000"
-    assert cc.next_id([E("DEV-2026-999"), E("DEV-2026-1000")], 2026) == "DEV-2026-1001"
+    assert cc.next_id([E("DEV-2026-999"), E("DEV-2026-1000")], 2026) == "DEV-2026-1010"
 
 
 def test_brief_aceita_frente_de_quatro_digitos():

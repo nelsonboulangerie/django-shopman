@@ -1608,6 +1608,11 @@ def main(argv: list[str] | None = None) -> int:
     subs["rodar"].add_argument("--saida", type=Path)
     subs["veredito"].add_argument("--arquivo", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.comando != "checar":  # o `checar` (guarda da fila) não cria cópia e roda num checkout parcial
+        import tmp_orfaos
+
+        with contextlib.suppress(Indisponivel):
+            tmp_orfaos.varrer(("shopman-revisor-",), _fora_de_checkout())  # cópias de quem morreu sem o `finally`
     if args.comando == "provar":
         return cmd_provar(args)
     if args.comando == "rodar":
