@@ -5,18 +5,25 @@ diferente de ``staging``), com o go-live armado, fora da janela ou já rodado no
 volta calado. O contrato e as conferências moram em
 ``shopman/backstage/services/fantasma_alpha.py``.
 
-O que fica é só o log: uma linha de resumo e uma por conferência que falhou. Quem
-lê o log do ``maintenance-worker`` do alpha leva cada falha a ``make intake tipo=achado``.
+O resultado de cada volta também fica no cache compartilhado do alpha: o log continua
+com uma linha de resumo e uma por conferência que falhou, e ``--resultado`` imprime o
+fato guardado depois de um redeploy. Quem lê o log do ``maintenance-worker`` do alpha
+leva cada falha a ``make intake tipo=achado``.
 
 Uso::
 
     python manage.py fantasma_alpha            # o que o worker roda
     python manage.py fantasma_alpha --force    # agora, sem a cadência (portões de ambiente valem)
+    python manage.py fantasma_alpha --resultado
+    python manage.py fantasma_alpha --resultado --dia 2026-12-09
 """
 
 from __future__ import annotations
 
-from django.core.management.base import BaseCommand
+import json
+from datetime import date
+
+from django.core.management.base import BaseCommand, CommandError
 
 from shopman.backstage.services import fantasma_alpha
 
@@ -26,8 +33,28 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--force", action="store_true", help="Roda agora, sem a cadência diária.")
+        parser.add_argument(
+            "--resultado", action="store_true", help="Mostra o resultado durável da última volta e sai."
+        )
+        parser.add_argument("--dia", metavar="AAAA-MM-DD", help="Com --resultado, o dia local a consultar.")
 
     def handle(self, *args, **options):
+        if options["resultado"]:
+            dia = options["dia"]
+            if dia:
+                try:
+                    dia = date.fromisoformat(dia)
+                except ValueError as exc:
+                    raise CommandError(f"--dia inválido: {dia!r} (use AAAA-MM-DD)") from exc
+            record = fantasma_alpha.resultado(dia)
+            if record is None:
+                self.stdout.write("fantasma_alpha: nenhum resultado guardado")
+                return
+            self.stdout.write(json.dumps(record, ensure_ascii=False, indent=2, default=str))
+            return
+        if options["dia"]:
+            raise CommandError("--dia só vale com --resultado.")
+
         logger = fantasma_alpha.logger
         try:
             result = fantasma_alpha.run(force=options["force"])
