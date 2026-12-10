@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from config.management.commands.seed import Command
 from shopman.shop.models import AnnouncementTemplate
 from shopman.shop.services import campaign, marketing_ai
