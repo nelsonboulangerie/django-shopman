@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-305",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Docstring do Core cita _claim_matches, que virou save_if_claimed no #2091 (#4701)",
+  "dono": "Engenharia",
+  "criado": "2026-12-09",
+  "revisar_em": "2026-12-16",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4855, trilho rápido DEV-2026-305 (aceite por ast vermelho-verde na CI)"
+}
