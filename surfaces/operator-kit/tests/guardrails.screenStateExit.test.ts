@@ -83,10 +83,10 @@ export function screenStateWithoutExitProblems(source: string): string[] {
       (calm && calm[1]!.trim()) || (boundCalm && boundCalm[1]!.trim()),
     );
     if (state[1] === "error") {
-      // `@retry` literal ou um `v-bind` que carrega `onRetry` (o wrapper da tabela escolhe
-      // o handler em tempo de execução, e o teste de comportamento prova o botão).
-      const hasRetry = /\s@retry=/.test(tag) || /\sv-bind="[^"]*onRetry/.test(tag);
-      if (!hasRetry) problems.push(`linha ${line}: erro sem @retry`);
+      // `@retry` literal, ou a declaração O2 acima quando o wrapper escolhe o handler
+      // em runtime (a tabela só o passa com `retryable`; o teste de comportamento prova).
+      const declared = /<!--\s*O2:[^>]*-->\s*$/.test(source.slice(0, match.index));
+      if (!/\s@retry=/.test(tag) && !declared) problems.push(`linha ${line}: erro sem @retry`);
       continue;
     }
     if (!hasActions && !hasExit && !hasCalm) {
@@ -120,6 +120,11 @@ describe("O3: o estado da tela tem saída", () => {
     expect(screenStateWithoutExitProblems(`<OperatorScreenState state="error" />`)).toHaveLength(1);
     expect(
       screenStateWithoutExitProblems(`<OperatorScreenState state="error" v-bind="{ onRetry: refresh }" />`),
+    ).toHaveLength(1);
+    expect(
+      screenStateWithoutExitProblems(
+        `<!-- O2: o retry só existe com retryable -->\n<OperatorScreenState state="error" v-bind="{ onRetry: refresh }" />`,
+      ),
     ).toEqual([]);
     expect(screenStateWithoutExitProblems(`<OperatorScreenState state="offline" />`)).toEqual([]);
     expect(screenStateWithoutExitProblems(`<OperatorScreenState :state="state" />`)).toHaveLength(1);

@@ -16,7 +16,7 @@
 // O erro e o sem conexão ficam no lugar do conteúdo que não veio. Aviso que vale para a
 // tela inteira mora no `alerts` do `OperatorPageHeader`; sem rede no app inteiro, no
 // `OfflineBanner`.
-import { computed, getCurrentInstance, useSlots, watchEffect } from "vue";
+import { computed, getCurrentInstance, onUpdated, ref, useSlots, watchEffect } from "vue";
 
 import {
   SCREEN_STATE_RETRY_LABEL,
@@ -84,8 +84,15 @@ watchEffect(() => {
 // O `retry` só entra quando o pai declarou `@retry` no vnode; um emit que sempre
 // existe desenharia o "Tentar de novo" inerte.
 const instance = getCurrentInstance();
+// O pai pode declarar ou retirar o `@retry` sem remontar o estado: o `onUpdated` relê o
+// vnode e só mexe no ref quando o valor mudou.
+const hasRetry = ref(typeof instance?.vnode.props?.onRetry === "function");
+onUpdated(() => {
+  const next = typeof instance?.vnode.props?.onRetry === "function";
+  if (hasRetry.value !== next) hasRetry.value = next;
+});
 const retryActions = computed(() => {
-  if (typeof instance?.vnode.props?.onRetry !== "function") return [];
+  if (!hasRetry.value) return [];
   return [
     {
       label: SCREEN_STATE_RETRY_LABEL,

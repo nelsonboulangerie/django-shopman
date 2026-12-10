@@ -29,7 +29,7 @@ const retry = () =>
     button.textContent?.includes("Tentar de novo"),
   );
 
-async function mountTable(attrs: Record<string, unknown> = {}) {
+async function mountTable(attrs: Record<string, unknown> = {}, retryable = false) {
   mounted = await mountSuspended(OperatorTable as never, {
     attachTo: document.body,
     props: {
@@ -39,9 +39,11 @@ async function mountTable(attrs: Record<string, unknown> = {}) {
       caption: "Pedidos",
       error: true,
       what: "os pedidos",
+      retryable,
     },
     attrs,
   });
+  await nextTick();
 }
 
 describe("OperatorTable: o erro só oferece o retry que existe", () => {
@@ -52,11 +54,23 @@ describe("OperatorTable: o erro só oferece o retry que existe", () => {
 
   it("com listener do pai, desenha e emite", async () => {
     const onRetry = vi.fn();
-    await mountTable({ onRetry });
+    await mountTable({ onRetry }, true);
     const button = retry()!;
     expect(button).toBeDefined();
     button.click();
     await nextTick();
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("reage quando o pai muda o retryable depois da montagem", async () => {
+    const onRetry = vi.fn();
+    await mountTable({ onRetry });
+    expect(retry()).toBeUndefined();
+    await mounted!.setProps({ retryable: true });
+    await nextTick();
+    expect(retry()).toBeDefined();
+    await mounted!.setProps({ retryable: false });
+    await nextTick();
+    expect(retry()).toBeUndefined();
   });
 });
