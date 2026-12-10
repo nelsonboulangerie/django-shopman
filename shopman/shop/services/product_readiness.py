@@ -238,7 +238,8 @@ def ready_times_for(
         a mediana de 30 dias fala do passado. O lote que JÁ SAIU no dia é o
         fato de hoje: se ele terminou às 15h, a promessa não pode continuar
         dizendo 12h só porque o cadastro diz 12h. Quando há mais de um lote do
-        mesmo SKU no dia, vale o PRIMEIRO: é a partir dele que o produto existe.
+        mesmo SKU no dia, vale o ÚLTIMO: a candidata mais tarde vence, e prometer
+        antes do último lote é o erro que o cliente paga na porta.
         """
         try:
             from shopman.shop.adapters import get_adapter
@@ -263,7 +264,7 @@ def ready_times_for(
             local_dt = _localize(finished_at)
             ready = time(local_dt.hour, local_dt.minute)
             current = found.get(str(sku))
-            if current is None or ready < current:
+            if current is None or ready > current:
                 found[str(sku)] = ready
         return found
 

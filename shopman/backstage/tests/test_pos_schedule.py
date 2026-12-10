@@ -142,16 +142,20 @@ class POSScheduleTests(TestCase):
                 started_at=datetime.combine(day, time(5, 0), tzinfo=tz),
                 finished_at=datetime.combine(day, time(8, 0), tzinfo=tz),
             )
-        WorkOrder.objects.create(
-            recipe=recipe,
-            output_sku="BF",
-            quantity=Decimal("10"),
-            finished=Decimal("10"),
-            status=WorkOrder.Status.FINISHED,
-            target_date=today,
-            started_at=datetime.combine(today, time(12, 0), tzinfo=tz),
-            finished_at=datetime.combine(today, time(15, 0), tzinfo=tz),
-        )
+        # Duas fornadas fechadas hoje: a segunda é a que manda. A candidata mais
+        # tarde vence, então prometer 12h (a declaração) com o lote das 10h e o
+        # das 15h já fechados seria prometer antes de o último existir.
+        for hour in (10, 15):
+            WorkOrder.objects.create(
+                recipe=recipe,
+                output_sku="BF",
+                quantity=Decimal("10"),
+                finished=Decimal("10"),
+                status=WorkOrder.Status.FINISHED,
+                target_date=today,
+                started_at=datetime.combine(today, time(hour - 1, 0), tzinfo=tz),
+                finished_at=datetime.combine(today, time(hour, 0), tzinfo=tz),
+            )
 
         # O grid de HOJE corta as janelas que o relógio já passou; às 06h a
         # grade ainda tem as nove, e o corte é só o da prontidão.
