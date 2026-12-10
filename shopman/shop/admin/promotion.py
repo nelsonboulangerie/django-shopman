@@ -188,7 +188,7 @@ class PromotionAdmin(HistoryReasonAdminMixin, ModelAdmin):
             obj._change_reason = reason
             obj.save()
         for obj in formset.deleted_objects:
-            obj._change_reason = f"{reason} (cupom apagado)"
+            obj._change_reason = f"{reason} (cupom apagado)"[:100]
             obj.delete()
         formset.save_m2m()
 

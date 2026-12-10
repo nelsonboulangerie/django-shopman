@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from django import forms
 from django.contrib.admin.utils import flatten_fieldsets
+from simple_history.admin import SimpleHistoryAdmin
 
 REASON_FIELD = "history_change_reason"
 REASON_LABEL = "motivo da alteração"
 REASON_HELP = "Fica no histórico da regra, junto com quem alterou e quando."
 
 
-class HistoryReasonAdminMixin:
+class HistoryReasonAdminMixin(SimpleHistoryAdmin):
     """Pede o porquê e o entrega ao simple_history antes do save."""
 
     def _history_reason_field(self) -> forms.CharField:

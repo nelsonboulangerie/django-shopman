@@ -204,3 +204,10 @@ class ConversationalCommitment(models.Model):
             models.UniqueConstraint(fields=["tenant", "environment", "commitment_id"],
                                     name="shop_convcommit_unique_id"),
         ]
+
+    def save(self, *args, **kwargs):
+        # O livro do motor é o escritor desta regra: sem um gesto humano, o
+        # motivo é a própria atualização do compromisso.
+        if not getattr(self, "_change_reason", None):
+            self._change_reason = "Livro do motor atualizou o compromisso."
+        super().save(*args, **kwargs)

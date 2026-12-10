@@ -29,6 +29,8 @@ from shopman.shop.models import (
     Promotion,
     Shop,
 )
+from shopman.shop.services import channel_switch
+from shopman.shop.services.promotions import issue_concierge_coupon, withdraw_coupon
 
 pytestmark = pytest.mark.django_db
 
@@ -180,3 +182,88 @@ def test_the_bi_evaluation_does_not_write_history(shop):
     evaluate_all()
 
     assert rule.history.count() == before, "a leitura do ciclo não é mudança da régua"
+
+
+def test_the_reason_is_visible_in_the_admin_history(admin_client, shop):
+    coupon = _coupon()
+    admin_client.post(
+        reverse("admin:shop_coupon_change", args=[coupon.pk]),
+        {**_coupon_form_data(coupon), REASON_FIELD: "Corrigi o teto de usos."},
+    )
+
+    response = admin_client.get(reverse("admin:shop_coupon_history", args=[coupon.pk]))
+
+    assert response.status_code == 200
+    assert "Corrigi o teto de usos." in response.content.decode()
+
+
+def test_the_concierge_coupon_records_the_gesture(shop):
+    Channel.objects.create(ref="whatsapp", name="WhatsApp")
+    code = issue_concierge_coupon(
+        value_q=500,
+        min_order_q=1000,
+        channel_ref="whatsapp",
+        conversation_id=42,
+        valid_for=timedelta(hours=1),
+    )
+    coupon = Coupon.objects.select_related("promotion").get(code=code)
+
+    assert hasattr(coupon, "history") and hasattr(coupon.history, "latest")
+    assert coupon.history.latest().history_change_reason
+    assert coupon.promotion.history.latest().history_change_reason
+
+
+def test_withdrawing_the_concierge_coupon_records_the_change(shop):
+    coupon = _coupon()
+    assert hasattr(coupon, "history")
+    before = coupon.history.count()
+
+    withdraw_coupon(coupon.code)
+
+    coupon.refresh_from_db()
+    assert coupon.is_active is False
+    assert coupon.history.count() == before + 1
+    assert coupon.history.latest().history_change_reason
+
+
+def test_the_channel_switch_keeps_the_reason(shop):
+    channel = Channel.objects.create(ref="web", name="Loja online")
+
+    channel_switch.request_switch("web", False, period="30m", reason="Loja cheia", actor=None)
+
+    channel.refresh_from_db()
+    assert hasattr(channel, "history") and hasattr(channel.history, "latest")
+    assert channel.history.latest().history_change_reason == "Loja cheia"
+
+
+def test_the_commitment_book_explains_each_change(shop):
+    row = ConversationalCommitment.objects.create(
+        tenant="teste", environment="teste", commitment_id="c1", commitment={},
+    )
+    assert hasattr(row, "history") and hasattr(row.history, "all")
+    assert all(item.history_change_reason for item in row.history.all())
+
+    row.is_open = False
+    row.save(update_fields=["is_open"])
+
+    assert row.history.latest().history_change_reason
+
+
+def test_the_inline_coupon_deletion_fits_the_history_reason(shop):
+    from types import SimpleNamespace
+
+    coupon = _coupon()
+    coupon_pk = coupon.pk
+    form = SimpleNamespace(cleaned_data={REASON_FIELD: "x" * 100})
+    formset = SimpleNamespace(
+        deleted_objects=[coupon],
+        save=lambda commit=False: [],
+        save_m2m=lambda: None,
+    )
+
+    admin.site._registry[Promotion].save_formset(None, form, formset, True)
+
+    assert hasattr(Coupon, "history")
+    deleted = Coupon.history.model.objects.get(id=coupon_pk, history_type="-")
+    field = Coupon.history.model._meta.get_field("history_change_reason")
+    assert len(deleted.history_change_reason) <= field.max_length
