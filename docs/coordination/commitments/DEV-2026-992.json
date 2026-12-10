@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-992 (aceite da env de fallbacks, vermelho-verde na CI)"
+  "prova": "PR #4878, trilho rápido DEV-2026-992 (aceite da env de fallbacks, vermelho-verde na CI)"
 }
