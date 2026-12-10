@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR pendente, trilho rapido DEV-2026-312 (dispatch com deliveredBy e retry do confirm ate o prazo do iFood)"
+  "prova": "PR #4871, trilho rápido DEV-2026-312 (dispatch com deliveredBy e retry do confirm até o prazo do iFood)"
 }
