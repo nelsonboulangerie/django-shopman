@@ -117,3 +117,41 @@ def test_flush_nao_derruba_a_impressora_do_balcao(loja_configurada, monkeypatch)
     credencial.refresh_from_db()
     assert credencial.is_active is True
     assert credencial.terminal.ref == "pdv-main"
+
+
+def test_seed_que_cruza_a_meia_noite_ainda_libera_a_compra_web(monkeypatch):
+    """A produção de hoje nasce no dia que o seed abriu, não no relógio da vez.
+
+    Medido na fila do #4800 (10/12/2026, 23:59 em Brasília): o seed começou
+    antes da meia-noite, o estoque abriu no dia 9 e o lote planejado do Pain au
+    Chocolat nasceu no dia 10. A conferência da compra web, ancorada no dia
+    aberto, viu o PCHOC publicado e vendável sem fornada e derrubou o shard
+    seed-2 com "Seed storefront incompleto". O relógio aqui vira depois de o
+    estoque abrir e durante a produção, como naquela rodada.
+    """
+    from datetime import timedelta
+
+    from django.core.management.base import CommandError
+    from django.utils import timezone
+
+    from config.management.commands.seed import Command
+
+    monkeypatch.setenv("ADMIN_PASSWORD", "strong-seed-admin-password")
+    real_localdate = timezone.localdate
+    real_recipes = Command._seed_recipes
+    one_day = timedelta(days=1)
+
+    def recipes_after_midnight(self, *args, **kwargs):
+        opened_on = self._stock_opened_on
+        monkeypatch.setattr(timezone, "localdate", lambda: opened_on + one_day)
+        try:
+            return real_recipes(self, *args, **kwargs)
+        finally:
+            monkeypatch.setattr(timezone, "localdate", real_localdate)
+
+    monkeypatch.setattr(Command, "_seed_recipes", recipes_after_midnight)
+
+    try:
+        call_command("seed", "--flush", stdout=StringIO())
+    except CommandError as exc:
+        raise AssertionError(f"o seed não terminou depois da meia-noite: {exc}") from exc
