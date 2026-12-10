@@ -124,12 +124,6 @@ updates:
       - dependency-name: "@playwright/test"
       - dependency-name: "playwright"
       - dependency-name: "playwright-core"
-      # reka-ui 2.11 expõe o título oculto do diálogo como heading (login com dois
-      # títulos) e o @nuxt/ui 4.12+ fixa o reka 2.11: os dois sobem juntos (#3708).
-      - dependency-name: "reka-ui"
-        versions: [">=2.11.0"]
-      - dependency-name: "@nuxt/ui"
-        versions: [">=4.12.0"]
       # nuxt 4.7: o fallback do Continuum da loja deixa de disparar quando o snapshot
       # falha (continuumRead 6/6 no 4.6.4, 3/6 no 4.7). Destrava quando o upstream
       # corrigir ou o fallback for adaptado; ponto de partida no branch

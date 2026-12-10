@@ -278,8 +278,11 @@ describe("UiSelect", () => {
     const formatOptions = page().findAll('[role="option"]');
     expect(formatOptions).toHaveLength(3);
     expect(formatOptions[0].classes()).toContain("min-h-control");
-    // A lista canônica mantém o item destacado como parada interna de foco.
-    expect(page().get('[role="listbox"]').attributes("tabindex")).toBe("-1");
+    // A lista canônica mantém o item destacado como parada interna de foco e é
+    // nomeada pelo gatilho (o Nuxt UI 4.13 põe o `aria-labelledby` no viewport).
+    expect(page().get('[role="listbox"]').attributes("aria-labelledby")).toBe(
+      wrapper.get('[data-shopman-slot="select-trigger"]').attributes("id"),
+    );
     expect(formatOptions[0].attributes("tabindex")).toBe("0");
   });
 
@@ -289,8 +292,9 @@ describe("UiSelect", () => {
 
     const search = page().get('input[role="combobox"]');
     expect(search.attributes("aria-controls")).toBe(page().get('[role="listbox"]').attributes("id"));
+    // O campo busca pelo rótulo do campo; a lista é nomeada pelo gatilho (Nuxt UI 4.13).
     expect(page().get('[role="listbox"]').attributes("aria-labelledby")).toBe(
-      search.attributes("aria-labelledby"),
+      wrapper.get('[data-shopman-slot="select-trigger"]').attributes("id"),
     );
     expect(page().get('[role="listbox"]').attributes("aria-label")).toBeUndefined();
     expect(page().findAll('[role="option"]')).toHaveLength(30);
@@ -312,8 +316,15 @@ describe("UiSelect", () => {
     await wrapper.get('[data-shopman-slot="select-trigger"]').trigger("click");
 
     expect(page().get('input[role="combobox"]').attributes("aria-label")).toBe("Buscar");
-    expect(page().get('[role="listbox"]').attributes("aria-label")).toBe("Opções");
-    expect(page().get('[data-slot="viewport"]').attributes("role")).toBe("presentation");
+    // Sem rótulo de campo, a lista ainda é nomeada: pelo texto do gatilho.
+    const listbox = page().get('[role="listbox"]');
+    expect(listbox.attributes("aria-label")).toBeUndefined();
+    expect(listbox.attributes("aria-labelledby")).toBe(
+      wrapper.get('[data-shopman-slot="select-trigger"]').attributes("id"),
+    );
+    // O Nuxt UI 4.13 põe o `role="listbox"` no próprio viewport (antes era um
+    // contêiner de apresentação com a lista dentro).
+    expect(page().get('[data-slot="viewport"]').attributes("role")).toBe("listbox");
     expect(page().findAll('[data-slot="item"]')).toHaveLength(30);
   });
 
@@ -420,12 +431,15 @@ describe("UiSelect — o que veio do MaterialPicker", () => {
     expect(trigger.attributes("aria-labelledby")).toBe(`rotulo-do-campo ${valueId}`);
   });
 
-  it("delega a dispensa externa ao DismissableLayer canônico", async () => {
+  it("entrega o foco e a dispensa externa ao conteúdo canônico do Combobox", async () => {
     const wrapper = await mount(UiSelect, { props: { options: shortList } });
     await wrapper.get('[data-shopman-slot="select-trigger"]').trigger("click");
 
-    expect(page().get("[data-dismissable-layer]").attributes("role")).toBe("listbox");
-    expect(page().get('[data-slot="focusScope"]').exists()).toBe(true);
+    // O Nuxt UI 4.13 não usa mais o DismissableLayer no SelectMenu: o
+    // `ComboboxContent` do reka é quem prende o foco e fecha no toque de fora.
+    const scope = page().get('[data-slot="focusScope"]');
+    expect(scope.exists()).toBe(true);
+    expect(scope.element.contains(page().get('[role="listbox"]').element)).toBe(true);
   });
 
   it("o Esc fecha somente a camada superior", async () => {

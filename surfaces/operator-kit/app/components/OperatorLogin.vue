@@ -86,6 +86,7 @@ const displayDescription = computed(
         <div class="p-6">
           <OperatorLoginForm
             heading
+            heading-tag="div"
             :title="displayTitle"
             :description="displayDescription"
             :icon="icon"
@@ -113,11 +114,14 @@ const displayDescription = computed(
     <!-- Como era antes (dono, 07/10/2026): um bloco só, sem a faixa de cabeçalho do
          Modal. Com #content, o Nuxt UI mantém título e descrição como DialogTitle e
          DialogDescription ocultos (o leitor de tela continua ouvindo) e o selo, o
-         título e os campos ficam juntos, centralizados. -->
+         título e os campos ficam juntos, centralizados. Um título só: o DialogTitle
+         oculto é o heading; o texto visível do formulário não é, para o leitor de tela
+         não ouvir a mesma frase duas vezes (reka-ui 2.11, #3708). -->
     <template #content>
       <div class="p-6">
         <OperatorLoginForm
           heading
+          heading-tag="div"
           :title="displayTitle"
           :description="displayDescription"
           :icon="icon"

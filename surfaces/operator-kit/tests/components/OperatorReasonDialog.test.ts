@@ -29,6 +29,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// O Nuxt UI 4.13 não põe mais `aria-label` no rádio: o nome vem do `<label>` que
+// envolve o item (o texto visível ao lado do círculo). O teste toca o rádio do item
+// cujo texto é `label`.
+function pickKeyed(label: string) {
+  const item = [...document.querySelectorAll<HTMLElement>('[data-reason-keyed] label[data-slot="item"]')]
+    .find((el) => el.textContent?.replace(/\s+/g, " ").trim() === label);
+  item!.querySelector<HTMLElement>('[role="radio"]')!.click();
+}
+
 const dom = (selector: string) => new DOMWrapper(document.querySelector(selector) as Element);
 
 describe("OperatorReasonDialog", () => {
@@ -57,7 +66,7 @@ describe("OperatorReasonDialog", () => {
     });
     expect(dom("[data-reason-missing]").text()).toBe("Escolha um motivo para confirmar.");
     expect(dom("[data-reason-confirm]").attributes("disabled")).toBeDefined();
-    document.querySelector<HTMLElement>('[data-reason-keyed] [role="radio"][aria-label="Acabou um item"]')!.click();
+    pickKeyed("Acabou um item");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(document.querySelector("[data-reason-missing]")).toBeNull();
   });
@@ -77,8 +86,7 @@ describe("OperatorReasonDialog", () => {
     // Sem motivo escolhido, nem com observação digitada o Cancelar acende.
     await dom("[data-reason-input]").setValue("Faltou farinha");
     expect(dom("[data-reason-confirm]").attributes("disabled")).toBeDefined();
-    const radio = document.querySelector<HTMLElement>('[data-reason-keyed] [role="radio"][aria-label="Acabou um item"]')!;
-    radio.click();
+    pickKeyed("Acabou um item");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(dom("[data-reason-preview]").text()).toContain("Um dos itens acabou.");
     expect(document.querySelector("[data-reason-preview-pending]")).toBeNull();
@@ -186,7 +194,7 @@ describe("OperatorReasonDialog", () => {
     const w = await mount({ keyedReasons, blocked: "Falta ler o que acontece com o dinheiro." });
     // Primeiro o que depende de quem está na tela.
     expect(dom("[data-reason-missing]").text()).toBe("Escolha um motivo para confirmar.");
-    document.querySelector<HTMLElement>('[data-reason-keyed] [role="radio"][aria-label="Acabou um item"]')!.click();
+    pickKeyed("Acabou um item");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(dom("[data-reason-missing]").text()).toBe("Falta ler o que acontece com o dinheiro.");
     expect(dom("[data-reason-confirm]").attributes("disabled")).toBeDefined();

@@ -1915,6 +1915,12 @@ Contrato:
   trava a B), para o estado que outra peça da tela precisa ler e para o `<button>`
   nativo. Desligar o automático (`:loading-auto="false"`) só com motivo, na lista da
   trava.
+- **Item de menu também responde**: o item do `NuxtDropdownMenu` é dado, não botão, e
+  o `onSelect` não passa pelo `loadingAuto`. A ação assíncrona declara `loading` no
+  próprio item (o Nuxt UI desenha o giro no lugar do ícone) e, quando o menu precisa
+  ficar aberto até ela assentar, chama `event.preventDefault()` no `onSelect`. A trava
+  `tests/guardrails.pendingAction.menuSelect.test.ts` reprova item novo sem o
+  `loading`; a lista do que já existia só encolhe.
 - **Navegação também responde no toque**: o `OperatorLoadingFeedback` (montado pelo
   `OperatorAppRoot`) começa a espera no `page:loading:start`, antes do middleware, com
   uma barra de rota indeterminada no topo (só `transform`, sem fade: o compositor a

@@ -95,6 +95,10 @@ async function openSearch(wrapper: VueWrapper) {
   await wrapper.get("[data-suite-search-input]").trigger("click");
   await nextTick();
   await nextTick();
+  // O Nuxt UI 4.13 carrega o Modal e o CommandPalette sob demanda: o painel nasce
+  // depois do import, não no mesmo tick do clique.
+  await vi.waitFor(() => expect(dialog()).not.toBeNull());
+  await vi.waitFor(() => expect(dialog()!.querySelector("input")).not.toBeNull());
   return commandInput();
 }
 

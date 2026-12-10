@@ -1,1 +1,53 @@
-{}
+{
+  "bi-nuxt/app/composables/useBiShareMenuItems.ts": [
+    "shareReading"
+  ],
+  "marketing-nuxt/app/pages/announcements/[id].vue": [
+    "refreshAll"
+  ],
+  "marketing-nuxt/app/pages/settings/platforms.vue": [
+    "refreshAll"
+  ],
+  "orders-nuxt/app/pages/[ref].vue": [
+    "openDialog"
+  ],
+  "orders-nuxt/app/pages/catalog.vue": [
+    "bulk",
+    "openDetail",
+    "openDuplicate",
+    "openProductSheet"
+  ],
+  "orders-nuxt/app/pages/index.vue": [
+    "showPromiseRisk"
+  ],
+  "pos-nuxt/app/components/PosSettingsShell.vue": [
+    "refreshSettings"
+  ],
+  "pos-nuxt/app/pages/index.vue": [
+    "recheckFromGuard"
+  ],
+  "pos-nuxt/app/pages/preorders/[ref].vue": [
+    "printTicket",
+    "requestPix",
+    "startHandOver"
+  ],
+  "pos-nuxt/app/pages/preorders/index.vue": [
+    "printMissing"
+  ],
+  "pos-nuxt/app/pages/session/closing.vue": [
+    "confirmDrawer",
+    "confirmSubmit"
+  ],
+  "production-nuxt/app/pages/recipes/[ref]/edit.vue": [
+    "save",
+    "saveAndPublish"
+  ],
+  "purchase-nuxt/app/pages/base/materials.vue": [
+    "onSaveMinStock"
+  ],
+  "purchase-nuxt/app/pages/receive.vue": [
+    "onConfirmReceipt",
+    "onRejectReceipt",
+    "openInvoiceScanner"
+  ]
+}
