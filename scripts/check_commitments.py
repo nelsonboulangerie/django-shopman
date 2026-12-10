@@ -39,6 +39,7 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
@@ -1206,7 +1207,49 @@ def inflight_ids(root: Path, *, offline: bool = False, run=subprocess.run) -> se
         if fetched.returncode != 0:
             raise InflightError(f"git fetch: {fetched.stderr.strip()[:160]}")
         refs += [f"refs/remotes/origin/{head}" for head in heads]
-    return ids_in_refs(root, refs, run=run) | ids_in_worktrees(root, run=run)
+        reservados = ids_reservados(root, run=run)
+    else:
+        reservados = set()
+    return ids_in_refs(root, refs, run=run) | ids_in_worktrees(root, run=run) | reservados
+
+
+RESERVA_NS = "refs/compromissos"
+_RESERVA_RE = re.compile(r"refs/compromissos/(DEV-\d{4}-\d{3,})$")
+
+
+def ids_reservados(root: Path, run=subprocess.run) -> set[str]:
+    """IDs já reservados no remoto (`refs/compromissos/*`), de qualquer branch ou máquina."""
+    result = _git(root, "ls-remote", "origin", f"{RESERVA_NS}/*", run=run)
+    if result.returncode != 0:
+        raise InflightError(f"git ls-remote: {result.stderr.strip()[:160]}")
+    return {m.group(1) for line in result.stdout.splitlines() if (m := _RESERVA_RE.search(line))}
+
+
+def reservar_id(root: Path, ident: str, run=subprocess.run) -> bool:
+    """Reserva `ident` no remoto, atômico: True se foi nosso, False se outro já tinha.
+
+    O push cria `refs/compromissos/<id>` apontando a um blob e só vale se a ref NÃO
+    existe (`--force-with-lease=<ref>:` com valor esperado vazio): o servidor recusa a
+    segunda criação (o objeto é único por tentativa, senão o push seria um no-op). Rede fora é InflightError, nunca
+    "não reservou, segue".
+    """
+    ref = f"{RESERVA_NS}/{ident}"
+    # Objeto único por tentativa: com o mesmo objeto o push seria "já está em dia"
+    # e voltaria sucesso sem reservar nada.
+    blob = run(
+        ["git", "-C", str(root), "hash-object", "-w", "--stdin"],
+        input=f"{ident} {uuid.uuid4()}\n", capture_output=True, text=True,
+    )
+    if blob.returncode != 0:
+        raise InflightError(f"git hash-object: {blob.stderr.strip()[:160]}")
+    sha = blob.stdout.strip()
+    pushed = _git(root, "push", "--quiet", f"--force-with-lease={ref}:", "origin", f"{sha}:{ref}", run=run)
+    if pushed.returncode == 0:
+        return True
+    existe = _git(root, "ls-remote", "origin", ref, run=run)
+    if existe.returncode == 0 and existe.stdout.strip():
+        return False
+    raise InflightError(f"git push {ref}: {pushed.stderr.strip()[:160]}")
 
 
 def _clean(value: str) -> str:
@@ -1226,14 +1269,25 @@ def append_entry(
     estado: str = "ABERTO",
     prova: str = "-",
     taken: set[str] | None = None,
+    reservar: Callable[[str], bool] | None = None,
 ) -> Entry:
-    """Cria `commitments/DEV-AAAA-NNN.json`. `taken`: IDs em voo, que o novo pula."""
+    """Cria `commitments/DEV-AAAA-NNN.json`. `taken`: IDs em voo, que o novo pula.
+
+    `reservar(id)` é a reserva atômica no remoto (`reservar_id`): se devolve False o ID
+    é de outro e o próximo número é tentado. Só o ID reservado vira arquivo.
+    """
     entries, errors = load_ledger(root)
     if errors:
         raise SystemExit("ledger inválido, conserte antes de adicionar:\n  " + "\n  ".join(errors))
     today = dt.date.today()
+    taken = set(taken or ())
+    while True:
+        ident = next_id(entries, today.year, taken)
+        if reservar is None or reservar(ident):
+            break
+        taken.add(ident)
     entry = Entry(
-        id=next_id(entries, today.year, taken),
+        id=ident,
         tipo=tipo,
         origem=_clean(origem),
         compromisso=_clean(compromisso or quote),
@@ -1446,19 +1500,29 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         review = args.revisar_em or (today + dt.timedelta(days=7)).isoformat()
-        entry = append_entry(
-            root,
-            quote=args.quote,
-            tipo=args.tipo,
-            dono=args.dono,
-            origem=args.origem,
-            revisar_em=review,
-            gatilho=args.gatilho,
-            compromisso=args.compromisso,
-            estado=args.estado,
-            prova=args.prova,
-            taken=taken,
-        )
+        try:
+            entry = append_entry(
+                root,
+                quote=args.quote,
+                tipo=args.tipo,
+                dono=args.dono,
+                origem=args.origem,
+                revisar_em=review,
+                gatilho=args.gatilho,
+                compromisso=args.compromisso,
+                estado=args.estado,
+                prova=args.prova,
+                taken=taken,
+                reservar=None if args.offline else partial(reservar_id, root),
+            )
+        except InflightError as exc:
+            print(
+                f"[FAIL] não deu para reservar o ID no remoto ({exc}).\n"
+                "Sem a reserva o ID poderia sair igual ao de outra sessão. Rode de novo com "
+                "rede e acesso ao `origin`, ou, sabendo do risco, `make intake ... offline=1`.",
+                file=sys.stderr,
+            )
+            return 2
         print(entry.id)
         label = "Compromisso" if entry.tipo in {"solicitacao", "compromisso"} else "Referência"
         print(f"{label}: {entry.id}")

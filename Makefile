@@ -909,7 +909,9 @@ ci-baseline: ## Baseline da CI na API do GitHub (since=YYYY-MM-DD until=YYYY-MM-
 # (DEV-AAAA-NNN.json): dois PRs nunca tocam o mesmo arquivo, e o merge de um não
 # deixa o outro CONFLICTING. `intake` registra a fala do dono ANTES do primeiro
 # edit e devolve o ID que o PR cita; o ID pula os que estão em PR aberto, branch
-# local ou worktree, e sem `gh` o intake falha em vez de chutar (offline=1 força).
+# local ou worktree, e é RESERVADO no remoto (`refs/compromissos/<id>`, push atômico):
+# dois intakes simultâneos nunca recebem o mesmo. Sem rede o intake falha em vez de
+# chutar (offline=1 força, sem reserva).
 # `commitments` mostra o que venceu, incluindo as decisões legadas de
 # DECISIONS.md; `commitments-index` imprime a tabela legível (gerada, nunca
 # commitada).
