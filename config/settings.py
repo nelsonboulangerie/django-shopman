@@ -22,6 +22,26 @@ def _csv_env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _secret_key_fallbacks() -> list[str]:
+    """As chaves antigas da ``SECRET_KEY``: uma por linha, ou uma lista JSON.
+
+    Vírgula NÃO separa: uma chave pode conter vírgula, e partir a chave em duas
+    transformaria a rotação em queda de sessão. Para várias chaves numa linha só
+    de env, use ``["antiga-1", "antiga-2"]``.
+    """
+    raw = os.environ.get("DJANGO_SECRET_KEY_FALLBACKS", "").strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            value = None
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return [item.strip() for item in value if item.strip()]
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.environ.get(name)
     if raw is None:
@@ -83,13 +103,14 @@ def _efi_certificate_path() -> str:
 # ⚠️ PRODUÇÃO: Definir via DJANGO_SECRET_KEY env var. NUNCA usar o default.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-secret-key-not-for-production")
 
-# Chaves antigas aceitas durante a troca da SECRET_KEY (Django ≥ 4.1), separadas
-# por vírgula. O Django lê as sessões, cookies assinados e tokens com a chave
-# atual e, se não conferir, com cada uma destas. É o que permite girar a chave
-# sem derrubar quem já está logado: publique a chave nova em DJANGO_SECRET_KEY
-# com a anterior aqui, espere a vida útil das sessões e então esvazie esta env.
+# Chaves antigas aceitas durante a troca da SECRET_KEY (Django ≥ 4.1), uma por
+# linha (ou lista JSON na mesma linha). O Django lê as sessões, cookies assinados
+# e tokens com a chave atual e, se não conferir, com cada uma destas. É o que
+# permite girar a chave sem derrubar quem já está logado: publique a chave nova
+# em DJANGO_SECRET_KEY com a anterior aqui, espere a vida útil das sessões e então
+# esvazie esta env. Vírgula não separa: uma chave pode conter vírgula.
 # Sem ela, trocar a chave invalida todo cookie assinado e toda sessão de uma vez.
-SECRET_KEY_FALLBACKS = _csv_env_list("DJANGO_SECRET_KEY_FALLBACKS")
+SECRET_KEY_FALLBACKS = _secret_key_fallbacks()
 
 # ⚠️ PRODUÇÃO: Definir DJANGO_DEBUG=false (default já é false)
 DEBUG = _env_bool("DJANGO_DEBUG", False)

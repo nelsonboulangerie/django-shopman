@@ -56,13 +56,27 @@ def _read_settings(*, fallbacks: str | None) -> dict:
     return json.loads(out.stdout)
 
 
-def test_django_secret_key_fallbacks_vem_da_env():
-    payload = _read_settings(fallbacks=f"{OLD}, outra-chave-antiga")
+def test_django_secret_key_fallbacks_vem_da_env_uma_por_linha():
+    payload = _read_settings(fallbacks=f"{OLD}\noutra-chave-antiga")
 
     assert payload == {
         "secret": CURRENT,
         "fallbacks": [OLD, "outra-chave-antiga"],
     }
+
+
+def test_varias_chaves_em_json_na_mesma_linha():
+    payload = _read_settings(fallbacks=f'["{OLD}", "outra-chave-antiga"]')
+
+    assert payload["fallbacks"] == [OLD, "outra-chave-antiga"]
+
+
+def test_chave_com_virgula_nao_e_partida_em_duas():
+    """Vírgula numa chave é caractere da chave, não separador de lista."""
+    antiga_com_virgula = "parte-um-super-secreta,parte-dois-tambem-secreta"
+    payload = _read_settings(fallbacks=antiga_com_virgula)
+
+    assert payload["fallbacks"] == [antiga_com_virgula]
 
 
 def test_sem_a_env_o_settings_nao_aceita_chave_antiga():
