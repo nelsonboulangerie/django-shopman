@@ -3,12 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Launcher + roteador por Host dos grupos de apps Nuxt de operador (operator-floor, operator-office). Zero dependências: só a biblioteca padrão do Node.",
+  "description": "Launcher + roteador por Host dos grupos de apps Nuxt de operador (operator-floor, operator-office). Zero dependências de runtime: só a biblioteca padrão do Node.",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node src/main.mjs",
-    "test": "node --test --test-reporter=spec \"test/*.test.mjs\""
+    "test": "node --test --test-reporter=spec \"test/*.test.mjs\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.14.0"
   }
 }

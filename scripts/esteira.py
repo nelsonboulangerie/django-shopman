@@ -25,6 +25,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tmp_orfaos  # noqa: E402
+
 CODIGOS = {
     "MERGED": 0, "CLOSED": 0, "VERMELHO": 1, "FORA_DA_FILA": 2, "PRAZO": 3, "VERDE_FORA_DA_FILA": 4,
     "UNMERGEABLE": 5, "GH_FORA": 6, "DEPENDENCIA_SEM_MERGE": 7, "REPROVA": 8, "PREFLIGHT_VERMELHO": 9,
@@ -246,6 +249,8 @@ class Esteira:
     def com_worktree(self, faz, *add: str) -> str:
         """Roda `faz(w)` numa worktree descartável do origin/main e a remove em qualquer desfecho."""
         self.git("fetch", "origin")
+        if tmp_orfaos.varrer(("esteira-",)):  # worktree de quem morreu sem o `finally`; o git esquece o que sumiu
+            rodar(["git", "worktree", "prune"])
         w = tempfile.mkdtemp(prefix="esteira-")
         try:
             self.git("worktree", "add", *add, w, "origin/main")

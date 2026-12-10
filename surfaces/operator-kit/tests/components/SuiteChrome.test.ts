@@ -679,7 +679,7 @@ describe("OperatorPageHeader", () => {
     const wrapper = await mountHeader();
     const seal = wrapper.get("[data-page-header-switcher-seal]");
     expect(seal.classes()).toContain("lg:hidden");
-    expect(seal.attributes("aria-haspopup")).toBe("dialog");
+    expect(wrapper.get("[data-compact-seal]").attributes("aria-haspopup")).toBe("dialog");
     expect(seal.classes()).toContain("max-sm:flex-initial!");
     expect(wrapper.get("h1").html()).toContain("max-lg:sr-only");
     expect(wrapper.get("h1").text()).toContain("Pedidos");
@@ -698,7 +698,7 @@ describe("OperatorPageHeader", () => {
     mounted.push(wrapper as unknown as VueWrapper);
     const seal = wrapper.get("[data-page-header-switcher-seal]");
     expect(seal.attributes("data-conn")).toBe("calm");
-    expect(seal.attributes("aria-label")).toContain("última leitura 12:05");
+    expect(wrapper.get("[data-conn-chip]").attributes("aria-label")).toContain("última leitura 12:05");
     const status = wrapper.get("[data-page-header-status]");
     expect(status.find("[data-own-read]").exists()).toBe(true);
     expect(status.classes()).toContain("max-lg:hidden");

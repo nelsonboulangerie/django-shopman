@@ -145,6 +145,9 @@ const props = withDefaults(
     sealTone?: "live" | "calm" | "late" | "off";
     /** A hora da última leitura, para o nome acessível do selo. Só com `sealTone`. */
     sealTime?: string;
+    /** A cadência que o app escreve para o tom calmo ("Lê ao abrir e em Atualizar").
+     *  Sem ela, o painel do chip diz "Atualiza de tempos em tempos". */
+    sealConnLabel?: string;
   }>(),
   {
     eyebrow: "",
@@ -164,6 +167,7 @@ const props = withDefaults(
     alerts: () => [],
     sealTone: undefined,
     sealTime: "",
+    sealConnLabel: "",
   },
 );
 
@@ -410,6 +414,7 @@ function clearAll() {
           :place="title"
           :tone="sealTone"
           :time="sealTime"
+          :conn-label="sealConnLabel"
           class="flex-none! max-sm:flex-initial! lg:hidden"
           data-page-header-switcher-seal
         />

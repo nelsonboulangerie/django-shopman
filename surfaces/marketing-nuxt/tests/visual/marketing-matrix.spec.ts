@@ -5,6 +5,7 @@ import {
   expectOperatorLabelsFit,
   waitForOperatorScene,
 } from "../../../operator-kit/visual/playwright";
+import { MARKETING_FORM_LABELS } from "../../app/presentation/formLabels";
 
 type Viewport = { width: number; height: number; label: string };
 type Theme = "light" | "dark";
@@ -179,7 +180,7 @@ async function openCampaignEdit(page: Page, name: string) {
 
 async function prepareNewCampaignForMoment(page: Page) {
   const dialog = page.getByRole("dialog").last();
-  await dialog.getByLabel("Nome da campanha").fill("Campanha visual");
+  await dialog.getByLabel(MARKETING_FORM_LABELS.campaignName).fill("Campanha visual");
   await openCampaignStep(page, "Destinos");
   await dialog.getByRole("checkbox", { name: /Instagram/ }).click();
   await openCampaignStep(page, "Público e momento");
@@ -321,7 +322,7 @@ test.describe("painel", () => {
       ).toBeAttached();
       if (scenario === "board-pending") {
         await expect(
-          page.getByRole("group", { name: "Disparado via" }),
+          page.getByRole("group", { name: MARKETING_FORM_LABELS.dispatchVia }),
         ).toBeVisible();
         // O "quando" é campo (Imediato | Agendado) e a decisão é binária: o botão que
         // leva à caixa se chama "Continuar", porque daqui nada dispara.
@@ -444,9 +445,9 @@ test.describe("Ajustes, uma rota por lugar", () => {
     await openScenario(page, "board-normal", "/settings/offers", V1280);
     await page.getByRole("button", { name: "Criar oferta" }).click();
     const dialog = page.getByRole("dialog", { name: "Nova oferta" });
-    await expect(dialog.getByRole("group", { name: "Produtos" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: MARKETING_FORM_LABELS.offerProducts })).toBeVisible();
     await expect(
-      dialog.getByRole("group", { name: "Período de validade", exact: true }),
+      dialog.getByRole("group", { name: MARKETING_FORM_LABELS.offerValidityPeriod, exact: true }),
     ).toBeVisible();
     await waitForOperatorScene(
       page,
@@ -490,7 +491,7 @@ test.describe("Ajustes, uma rota por lugar", () => {
     await expect(
       page.getByRole("dialog", { name: "Novo cupom" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Código do cupom")).toBeVisible();
+    await expect(page.getByLabel(MARKETING_FORM_LABELS.offerCouponCode)).toBeVisible();
     await expectStableScreenshot(page, "settings__coupon-form", V390, "light", {
       fullPage: false,
     });
@@ -500,13 +501,13 @@ test.describe("Ajustes, uma rota por lugar", () => {
 test.describe("cartão de anúncio", () => {
   test("edição longa não perde ações no menor mobile", async ({ page }) => {
     await openScenario(page, "board-pending", "/__visual_board", V320);
-    const body = page.getByLabel("Texto", { exact: true });
+    const body = page.getByLabel(MARKETING_FORM_LABELS.announcementBody, { exact: true });
     await body.fill(
       "A fornada artesanal acabou de sair 👩🏽‍🍳🥖✨. أهلاً وسهلاً · ברוכים הבאים. " +
         "Reserve pelo site para retirar hoje: " +
         "https://example.invalid/produtos/pao-artesanal-com-um-caminho-muito-longo-sem-quebras-nem-rastreamento",
     );
-    const hashtags = page.getByLabel("Hashtags");
+    const hashtags = page.getByLabel(MARKETING_FORM_LABELS.announcementHashtags);
     await hashtags.fill(
       "#padaria #fornada #artesanal #bairro #hoje #quentinho #pao #familia #local #novidade",
     );
@@ -651,7 +652,7 @@ test.describe("cartão de anúncio", () => {
     await openScenario(page, "board-all-formats", "/__visual_board", V768);
     await waitForFaithfulPreview(page);
     await page
-      .getByLabel("Texto", { exact: true })
+      .getByLabel(MARKETING_FORM_LABELS.announcementBody, { exact: true })
       .fill("Texto selado na decisão");
     await expect(page.getByTestId("preview-status")).toHaveCount(0);
     await waitForFaithfulPreview(page);
@@ -764,7 +765,7 @@ test.describe("listas operacionais", () => {
     await openScenario(page, "campaigns-dense", "/settings/campaigns", V320);
     await page.getByRole("button", { name: "Nova campanha" }).click();
     const dialog = page.getByRole("dialog");
-    await chooseOption(page, dialog.getByLabel("Quando acontecer"), "Agendado");
+    await chooseOption(page, dialog.getByLabel(MARKETING_FORM_LABELS.campaignWhen), "Agendado");
     await prepareNewCampaignForMoment(page);
     await expect(dialog.getByText("Nos dias")).toBeVisible();
     await dialog
@@ -786,7 +787,7 @@ test.describe("listas operacionais", () => {
   test("nova campanha preserva formulário e CTA com foco", async ({ page }) => {
     await openScenario(page, "campaigns-dense", "/settings/campaigns", V320);
     await page.getByRole("button", { name: "Nova campanha" }).click();
-    await page.getByLabel("Nome da campanha").focus();
+    await page.getByLabel(MARKETING_FORM_LABELS.campaignName).focus();
     await expectStableScreenshot(
       page,
       "campaign-form__new-keyboard",
@@ -803,9 +804,9 @@ test.describe("listas operacionais", () => {
     await openScenario(page, "campaigns-dense", "/settings/campaigns", V390);
     await page.getByRole("button", { name: "Nova campanha" }).click();
     const dialog = page.getByRole("dialog").last();
-    await dialog.getByLabel("Nome da campanha").fill("Campanha visual");
+    await dialog.getByLabel(MARKETING_FORM_LABELS.campaignName).fill("Campanha visual");
     await openCampaignStep(page, "Destinos");
-    const group = dialog.getByRole("group", { name: "Disparado via" });
+    const group = dialog.getByRole("group", { name: MARKETING_FORM_LABELS.dispatchVia });
     await expect(group).toBeVisible();
     await group.getByRole("checkbox", { name: /Instagram/ }).click();
     // ⚠️ O aviso do rascunho entra depois do nome digitado e empurra o grupo; sem
@@ -844,7 +845,7 @@ test.describe("listas operacionais", () => {
   test("período recorrente usa o campo canônico único", async ({ page }) => {
     await openScenario(page, "campaigns-dense", "/settings/campaigns", V768);
     await page.getByRole("button", { name: "Nova campanha" }).click();
-    await chooseOption(page, page.getByLabel("Quando acontecer"), "Agendado");
+    await chooseOption(page, page.getByLabel(MARKETING_FORM_LABELS.campaignWhen), "Agendado");
     await prepareNewCampaignForMoment(page);
     await expect(page.getByText("Período de veiculação (opcional)")).toBeVisible();
     const period = page.getByRole("group", { name: "Período de veiculação da recorrência" });

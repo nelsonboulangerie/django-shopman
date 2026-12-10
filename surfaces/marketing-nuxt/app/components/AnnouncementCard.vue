@@ -11,6 +11,7 @@ import type {
   PublishMode,
 } from "~/types/campaign";
 import { useMarketingDraft } from "~/composables/useMarketingDraft";
+import { MARKETING_FORM_LABELS } from "~/presentation/formLabels";
 import type { MarketingDraftPayload } from "~/utils/marketingDraft";
 import {
   isQuietHoursNow,
@@ -268,8 +269,8 @@ const draft = useMarketingDraft({
 });
 
 const DRAFT_LABELS = {
-  body: "Texto",
-  hashtags: "Hashtags",
+  body: MARKETING_FORM_LABELS.announcementBody,
+  hashtags: MARKETING_FORM_LABELS.announcementHashtags,
   platforms: "Plataformas",
   google_business: "Post no Google",
   scheduling: "Agendamento",
@@ -739,7 +740,7 @@ defineExpose({
 
     <!-- O texto: editável no lugar, com o limite da plataforma mais curta escolhida. -->
     <NuxtFormField
-      label="Texto"
+      :label="MARKETING_FORM_LABELS.announcementBody"
       :error="bodyError || undefined"
     >
       <template #hint>
@@ -841,7 +842,7 @@ defineExpose({
         name="announcement_hashtags"
         type="text"
         autocomplete="off"
-        aria-label="Hashtags"
+        :aria-label="MARKETING_FORM_LABELS.announcementHashtags"
         placeholder="Hashtags, ex.: #padaria #croissant"
         class="w-full"
       />
@@ -850,7 +851,7 @@ defineExpose({
     <!-- Plataformas: uma linha por plataforma, com a chave (v3 a). Publicação pública e
          mensagem direta separadas pela segunda linha de cada uma. -->
     <fieldset class="flex flex-col gap-2">
-      <legend class="sr-only">Disparado via</legend>
+      <legend class="sr-only">{{ MARKETING_FORM_LABELS.dispatchVia }}</legend>
       <NuxtCard>
         <ul data-review-platforms>
           <li

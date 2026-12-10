@@ -9,6 +9,8 @@ Lista de PERMITIDOS, não de proibidos: só sai o que se regenera por comando
   (processo com a pasta como diretório corrente) e sem modificação há 24 h. Na dúvida, fica.
   A worktree em si nunca é apagada.
 * Saída antiga em `/private/tmp/claude-*`: só subpastas com mais de 7 dias sem modificação.
+* Pasta temporária órfã dos scripts de agente no TMPDIR (`shopman-revisor-*`, `esteira-*`), com mais de
+  12 h: a mesma régua que o revisor e a esteira aplicam ao começar (`scripts/tmp_orfaos.py`).
 * Caches do usuário (npm, pnpm, pip, uv): só arquivos com mais de 24 h. O `ms-playwright` fica
   (regenera, mas é lento e a CI local o usa).
 * Git: `git worktree prune` e `git gc --prune=<idade>` no checkout principal.
@@ -25,12 +27,18 @@ import argparse
 import functools
 import json
 import os
+import shutil
 import subprocess
+import sys
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tmp_orfaos  # noqa: E402
 
 HORA = 3600
 IDADE_MIN = 24 * HORA
@@ -89,6 +97,7 @@ class Contexto:
     cwds: Callable = _abertos
     git: Callable = _git
     protegida: Path | None = None  # worktree da própria rodada: nunca sai
+    tmpdir: Path | None = None  # o TMPDIR do usuário; sem ele, nenhuma órfã é procurada
 
 
 @dataclass
@@ -252,6 +261,14 @@ def alvos_tmp(ctx: Contexto, puladas: list[str] | None = None) -> list[Alvo]:
     return alvos
 
 
+def alvos_orfaos(ctx: Contexto) -> list[Alvo]:
+    if ctx.tmpdir is None:
+        return []
+    vivos = ctx.cwds()
+    return [Alvo(str(p), "pasta temporária órfã de script de agente (mais de 12 h)", tmp_orfaos.tamanho(p), "orfao")
+            for p in tmp_orfaos.achar(base=ctx.tmpdir, agora=ctx.agora) if not tmp_orfaos.em_uso(p, vivos)]
+
+
 MOTIVO_LINK = "caminho passa por link simbólico"
 
 
@@ -318,6 +335,10 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
         ctx.git(["worktree", "prune"], ctx.repo)
         ctx.git(["gc", f"--prune={GC_IDADE}", "--quiet"], ctx.repo)
         return max(0, antes - tamanho(ctx.repo / ".git"))
+    if alvo.modo == "orfao":  # a worktree descartável tem `.git`, que o `protegido` guardaria
+        antes = tmp_orfaos.tamanho(caminho)
+        shutil.rmtree(caminho, ignore_errors=True)
+        return 0 if caminho.exists() else antes
     if not sem_link_no_caminho(caminho) or protegido(caminho, ctx.casa):
         return 0
     if alvo.modo == "antigos":
@@ -328,7 +349,7 @@ def apagar(ctx: Contexto, alvo: Alvo) -> int:
 def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
     pasta = ctx.casa / ".shopman-limpeza"
     puladas: list[str] = []
-    alvos = (alvos_worktrees(ctx, puladas) + alvos_tmp(ctx, puladas) + alvos_caches(ctx, puladas)
+    alvos = (alvos_worktrees(ctx, puladas) + alvos_tmp(ctx, puladas) + alvos_orfaos(ctx) + alvos_caches(ctx, puladas)
              + alvos_git(ctx))
     for p in puladas:
         saida(f"fica   {p}")
@@ -357,7 +378,7 @@ def main(argv=None) -> int:
     if not comum and "git" not in FALTANTES:
         raise SystemExit("Fora de um repositório git: nada a limpar.")
     ctx = Contexto(casa=Path.home(), repo=Path(comum).parent if comum else Path.cwd(),
-                   protegida=Path.cwd())
+                   protegida=Path.cwd(), tmpdir=Path(tempfile.gettempdir()))
     return rodar(ctx, args.ensaio)
 
 

@@ -152,12 +152,12 @@ async function onPrefer(cost: SupplierMaterialCost) {
 }
 
 // O ponto da leitura no selo do trocador, abaixo de `lg` (o `#status` sai dali).
-const { tone: sealTone, time: sealTime } = usePurchaseReadSeal();
+const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadSeal();
 </script>
 
 <template>
   <main class="flex min-h-0 flex-1 flex-col">
-    <OperatorPageHeader :seal-tone="sealTone" :seal-time="sealTime" title="Lançar custos" :actions="headerActions" actions-label="Mais ações de custos">
+    <OperatorPageHeader :seal-tone="sealTone" :seal-time="sealTime" :seal-conn-label="sealConn" title="Lançar custos" :actions="headerActions" actions-label="Mais ações de custos">
       <template #status>
         <PurchaseReadStatus />
       </template>

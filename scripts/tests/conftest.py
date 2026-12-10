@@ -108,3 +108,12 @@ def na_copia_guardada(request, monkeypatch):
         import revisor
 
         monkeypatch.setattr(revisor, "na_copia", guardada)
+
+
+@pytest.fixture(autouse=True)
+def _tmpdir_de_teste(tmp_path_factory, monkeypatch):
+    """O TMPDIR real da máquina nunca é varrido nem apagado por teste (DEV-2026-1010): revisor e esteira
+    limpam órfãs ao começar, e o `tempfile` de cada teste aponta para uma pasta do pytest, irmã do `tmp_path`
+    (dentro dele, mexeria na árvore dos testes que fazem `git` no próprio `tmp_path`)."""
+    pasta = tmp_path_factory.mktemp("tmpdir")
+    monkeypatch.setattr("tempfile.tempdir", str(pasta))

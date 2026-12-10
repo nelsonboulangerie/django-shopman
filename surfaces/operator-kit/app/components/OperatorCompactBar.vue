@@ -72,7 +72,7 @@ const connLine = computed(() => {
   if (props.tone === "off") return `Sem conexão.${at}`;
   if (props.tone === "late") return `Leitura atrasada.${at}`;
   if (props.tone === "live") return `Ao vivo.${at}`;
-  return `${props.connLabel || "Atualização periódica"}.${at}`;
+  return `${props.connLabel || "Atualiza de tempos em tempos"}.${at}`;
 });
 // A leitura (cadência e hora) abre o ⋮ como rótulo do primeiro grupo: rótulo sozinho não
 // vira grupo no `OperatorMoreMenu`, então ele encabeça Filtros ou as ações da tela.
@@ -104,7 +104,7 @@ const items = computed<(readonly OperatorMoreMenuItem[])[]>(() => {
     <!-- Só para leitor de tela: o `sr-only` corta de propósito (o lugar está no selo). -->
     <h1 v-if="!sealAppAsTitle" class="sr-only" data-clipping-allowed>{{ title }}</h1>
     <div class="flex min-h-14 items-center gap-1.5 border-b border-default bg-card px-2 py-1.5" data-compact-bar>
-      <slot name="lead"><OperatorCompactSeal :tone="tone" :time="time" :place="title" :app-as-title="sealAppAsTitle" /></slot>
+      <slot name="lead"><OperatorCompactSeal :tone="tone" :time="time" :place="title" :app-as-title="sealAppAsTitle" :conn-label="connLabel" /></slot>
       <div v-if="$slots.identity" class="min-w-0 flex-1" data-compact-identity><slot name="identity" /></div>
       <div
         class="flex shrink-0 items-center"

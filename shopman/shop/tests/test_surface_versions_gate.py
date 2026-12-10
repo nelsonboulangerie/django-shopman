@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -165,10 +166,10 @@ def test_pacote_de_um_app_so_nao_e_compartilhado(root: Path) -> None:
 
 
 def test_app_sem_dependencia_nao_entra_na_conta(root: Path) -> None:
-    """O `operator-router` declara zero deps de propósito (ADR-030)."""
+    """App sem dependência declarada não tem com quem concordar."""
     build_surface(root, "a-nuxt", {"vue": "^3.5.42"}, {"vue": "3.5.42"})
     build_surface(root, "b-nuxt", {"vue": "^3.5.42"}, {"vue": "3.5.42"})
-    build_surface(root, "operator-router", {})
+    build_surface(root, "app-sem-deps", {})
 
     result = run_gate(root)
 
@@ -337,3 +338,42 @@ def test_producao_fora_da_quarentena() -> None:
     spec.loader.exec_module(module)
     assert not [key for key in module.QUARANTINE if "production-nuxt" in key]
     assert "_QUARANTINE_3920" not in SCRIPT.read_text(encoding="utf-8")
+
+
+def test_operator_router_lint_segue_o_padrao_das_superficies() -> None:
+    """#2369: o roteador tem ESLint, com as mesmas devDependencies de lint da layer."""
+    router = REPO_ROOT / "surfaces" / "operator-router"
+    assert (router / "eslint.config.mjs").is_file(), "o operator-router não tem eslint.config.mjs"
+    config = (router / "eslint.config.mjs").read_text(encoding="utf-8")
+    assert 'from "@eslint/js"' in config
+    assert "js.configs.recommended" in config
+    assert 'from "eslint-config-prettier"' in config
+    assert "globals.node" in config
+    node = shutil.which("node")
+    if node:  # a CI do trilho rápido tem Node; sem ele, o lint de verdade fica com o revisor/fila
+        sintaxe = subprocess.run([node, "--check", str(router / "eslint.config.mjs")], capture_output=True, text=True)
+        assert sintaxe.returncode == 0, sintaxe.stderr
+        if (router / "node_modules").is_dir():
+            carrega = subprocess.run(
+                [node, "--input-type=module", "-e", "await import('./eslint.config.mjs')"],
+                cwd=router, capture_output=True, text=True)
+            assert carrega.returncode == 0, carrega.stderr
+
+    package = json.loads((router / "package.json").read_text(encoding="utf-8"))
+    assert package["scripts"]["lint"] == "eslint ."
+    assert not {"dependencies", "optionalDependencies", "peerDependencies"} & set(package), (
+        "o roteador é zero dependência de runtime (ADR-030)")
+    layer_dir = REPO_ROOT / "surfaces" / "operator-kit"
+    layer = json.loads((layer_dir / "package.json").read_text(encoding="utf-8"))
+    router_lock = json.loads((router / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    layer_lock = json.loads((layer_dir / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    for pacote in ("eslint", "eslint-config-prettier", "@eslint/js", "globals"):
+        assert package["devDependencies"][pacote] == layer["devDependencies"][pacote], pacote
+        assert (router_lock[f"node_modules/{pacote}"]["version"]
+                == layer_lock[f"node_modules/{pacote}"]["version"]), pacote
+
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    alvo = makefile.split("\nsurfaces-lint:", 1)[1].split("\n\n", 1)[0]
+    laco = next((linha for linha in alvo.splitlines() if linha.lstrip().startswith("@for app in")), "")
+    assert "@for app in $(SURFACES) operator-kit operator-router; do" in laco, (
+        "make surfaces-lint não enumera o lint do roteador no laço")

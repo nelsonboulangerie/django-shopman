@@ -242,7 +242,7 @@ async function onSaveMinStock() {
 const saveLabel = computed(() => `Salvar ${plural(minStockFilledCount.value, "mínimo", "mínimos")}`);
 
 // O ponto da leitura no selo do trocador, abaixo de `lg` (o `#status` sai dali).
-const { tone: sealTone, time: sealTime } = usePurchaseReadSeal();
+const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadSeal();
 </script>
 
 <template>
@@ -250,6 +250,7 @@ const { tone: sealTone, time: sealTime } = usePurchaseReadSeal();
     <OperatorPageHeader
       :seal-tone="sealTone"
       :seal-time="sealTime"
+      :seal-conn-label="sealConn"
       :title="openSku ? 'Insumo' : 'Base'"
       :actions="headerActions"
       actions-label="Mais ações da Base"

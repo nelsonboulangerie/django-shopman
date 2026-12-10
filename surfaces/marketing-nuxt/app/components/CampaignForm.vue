@@ -12,6 +12,7 @@ import type {
   MarketingPlatformCapability,
 } from "~/types/campaign";
 import { useMarketingDraft } from "~/composables/useMarketingDraft";
+import { MARKETING_FORM_LABELS } from "~/presentation/formLabels";
 import {
   audienceRulesSummary,
   choiceLabels,
@@ -934,7 +935,7 @@ function submit() {
       </p>
     </div>
 
-    <NuxtFormField v-show="currentStep === 0" label="Nome da campanha">
+    <NuxtFormField v-show="currentStep === 0" :label="MARKETING_FORM_LABELS.campaignName">
       <NuxtInput
         id="rule-name"
         v-model="name"
@@ -949,7 +950,7 @@ function submit() {
       v-show="currentStep === 0 || currentStep === 2"
       class="grid gap-4 sm:grid-cols-2"
     >
-      <NuxtFormField v-show="currentStep === 0" label="Quando acontecer">
+      <NuxtFormField v-show="currentStep === 0" :label="MARKETING_FORM_LABELS.campaignWhen">
         <NuxtSelect
           id="rule-trigger"
           v-model="trigger"
@@ -1169,7 +1170,7 @@ function submit() {
         :items="platformChoiceItems"
         variant="table"
       >
-        <template #legend>Disparado via</template>
+        <template #legend>{{ MARKETING_FORM_LABELS.dispatchVia }}</template>
         <template #label="{ item }">
           <span>{{ item.label }}</span>
           <span
