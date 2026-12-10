@@ -231,6 +231,14 @@ def delivery_uncertainty_refusal(order, template: str) -> NotificationResendRefu
                 if evidence.get("reason") != "free_text_unconfirmed":
                     only_free_text = False
                     break
+                # A mesma Directive pode ter tentado outro canal antes ou depois
+                # do texto livre: um salto unknown de timeout/5xx continua barrando.
+                if any(
+                    attempt.get("outcome") == "unknown" and attempt.get("error") != "free_text_unconfirmed"
+                    for attempt in evidence.get("attempts") or []
+                ):
+                    only_free_text = False
+                    break
             elif directive.status == Directive.Status.FAILED:
                 if evidence.get("status") not in {"accepted", "skipped"} and evidence.get("outcome") != "not_applied":
                     only_free_text = False

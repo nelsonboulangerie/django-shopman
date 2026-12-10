@@ -201,3 +201,41 @@ def test_o_link_incerto_sem_flow_tem_a_saida_de_reenvio(monkeypatch):
         },
     )
     assert notification.payment_link_resend_refusal(order) is None
+
+
+@pytest.mark.django_db
+def test_outro_salto_incerto_continua_barrando_o_reenvio(monkeypatch):
+    """Um timeout/5xx anterior na mesma Directive não vira licença para reenviar."""
+    Shop.objects.create(name="Synthetic other unknown")
+    monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *args: None)
+    order = Order.objects.create(
+        ref="LINK-OTHER-UNKNOWN",
+        status="confirmed",
+        total_q=3800,
+        data={
+            "fulfillment_type": "pickup",
+            "customer": {"phone": "+5543981234567"},
+            "payment": {"method": "link", "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_other"},
+        },
+    )
+    Directive.objects.create(
+        topic=notification.TOPIC,
+        status="failed",
+        payload={
+            "order_ref": order.ref,
+            "template": notification.PAYMENT_LINK_TEMPLATE,
+            "notification_delivery": {
+                "status": "unknown",
+                "reason": "free_text_unconfirmed",
+                "attempts": [
+                    {"backend": "manychat", "outcome": "unknown", "error": "acceptance_unconfirmed"},
+                    {"backend": "manychat", "outcome": "unknown", "error": "free_text_unconfirmed"},
+                ],
+            },
+        },
+    )
+
+    refusal = notification.payment_link_resend_refusal(order)
+
+    assert refusal is not None
+    assert refusal.code == "notification_acceptance_unknown"
