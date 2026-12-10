@@ -15,10 +15,11 @@ from unfold.decorators import display
 
 from shopman.backstage.models import BIAlertEvent, BIAlertRule, BIScenarioReport
 from shopman.backstage.permissions import can_audit_cash
+from shopman.shop.admin.history_reason import HistoryReasonAdminMixin
 
 
 @admin.register(BIAlertRule)
-class BIAlertRuleAdmin(ModelAdmin):
+class BIAlertRuleAdmin(HistoryReasonAdminMixin, ModelAdmin):
     list_display = ("label", "metric", "active_display", "severity", "cooldown_minutes", "reading_display", "last_fired_at")
     list_filter = ("metric", "is_active", "severity")
     search_fields = ("ref", "label")

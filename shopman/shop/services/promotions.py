@@ -291,7 +291,7 @@ def issue_concierge_coupon(
         raise ValueError(f"canal inexistente: {channel_ref!r}")
     token = secrets.token_hex(4).upper()
     now = timezone.now()
-    promotion = Promotion.objects.create(
+    promotion = Promotion(
         ref=f"concierge-{token.lower()}",
         name=f"Desconto da Concierge (conversa {conversation_id})",
         type=Promotion.FIXED,
@@ -301,9 +301,13 @@ def issue_concierge_coupon(
         min_order_q=max(0, int(min_order_q)),
         is_active=True,
     )
+    promotion._change_reason = f"Cupom da Concierge para a conversa {conversation_id}."
+    promotion.save()
     promotion.channels.set([channel])
     code = f"{CONCIERGE_COUPON_PREFIX}{token}"
-    Coupon.objects.create(code=code, promotion=promotion, max_uses=1)
+    coupon = Coupon(code=code, promotion=promotion, max_uses=1)
+    coupon._change_reason = f"Cupom da Concierge para a conversa {conversation_id}."
+    coupon.save()
     return code
 
 
@@ -311,7 +315,10 @@ def withdraw_coupon(code: str) -> None:
     """Desliga um cupom emitido que não chegou a valer (nada aplicado)."""
     from shopman.shop.models import Coupon
 
-    Coupon.objects.filter(code=code).update(is_active=False)
+    for coupon in Coupon.objects.filter(code=code):
+        coupon.is_active = False
+        coupon._change_reason = "Cupom retirado antes de valer (Concierge)."
+        coupon.save(update_fields=["is_active"])
 
 
 def match_delivery_zone(postal_code: str, neighborhood: str) -> Any | None:

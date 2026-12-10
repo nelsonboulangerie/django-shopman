@@ -14,6 +14,7 @@ Admin: o formulário só a substitui e mostra os quatro últimos caracteres.
 from __future__ import annotations
 
 from django.db import models
+from simple_history.models import HistoricalRecords
 
 
 class AIProtocol(models.TextChoices):
@@ -61,6 +62,10 @@ class AIConnection(models.Model):
     is_active = models.BooleanField("ativa", default=True)
     created_at = models.DateTimeField("criada em", auto_now_add=True)
     updated_at = models.DateTimeField("atualizada em", auto_now=True)
+
+    #: A chave cifrada não ganha uma segunda cópia na tabela histórica; o final
+    #: dela (`api_key_last4`) continua registrando a troca sem expor o segredo.
+    history = HistoricalRecords(excluded_fields=["api_key_encrypted"])
 
     class Meta:
         app_label = "shop"
