@@ -43,9 +43,14 @@ const MODULO = resolve(
   "../../app/presentation/formLabels.ts",
 );
 
+// Specifier montado em runtime: o Vite não resolve o import na transformação da
+// base de antes, então a primeira asserção (`existsSync`) falha por assertion e
+// não por erro de import antes de o teste rodar.
+const CAMINHO_DO_MODULO = ["..", "..", "app", "presentation", "formLabels"].join("/");
+
 async function carregar(): Promise<Record<string, string>> {
   expect(existsSync(MODULO)).toBe(true);
-  const modulo = await import("../../app/presentation/formLabels");
+  const modulo = await import(/* @vite-ignore */ CAMINHO_DO_MODULO);
   return modulo.MARKETING_FORM_LABELS as Record<string, string>;
 }
 
