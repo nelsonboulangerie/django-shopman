@@ -209,20 +209,15 @@ def on_deadline_passed(order, directive) -> None:
     saída não existe mais. Atualiza o mesmo aviso em vez de deixar a orientação
     impossível na tela.
     """
-    from shopman.backstage.models import OperatorAlert
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
     if not applies(order) or remote_confirmed(order):
         return
     message = notice_text(order)
-    alert = (
-        OperatorAlert.objects.filter(type=ALERT_TYPE, order_ref=order.ref, resolved_at__isnull=True)
-        .order_by("-pk")
-        .first()
-    )
-    if alert is not None:
-        alert_adapter.revise(alert.pk, message=message, respond_by=deadline(order), reopen=True)
+    abertos = [row for row in alert_adapter.open_rows(ALERT_TYPE) if row[1] == order.ref]
+    if abertos:
+        alert_adapter.revise(abertos[-1][0], message=message, respond_by=deadline(order), reopen=True)
     else:
         create_operator_alert(
             type=ALERT_TYPE,
