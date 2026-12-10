@@ -62,11 +62,11 @@ def aceite_provavel(caminho: str) -> bool:
     """O aceite que a prova vermelho-verde roda: `test_*.py` (pytest) ou `surfaces/<app>/…/*.test.ts` (vitest)."""
     nome = caminho.rpartition("/")[2]
     return (nome.endswith(".py") and nome.startswith("test_")) or bool(ACEITE_VITEST.match(caminho))
-ID_RE = re.compile(r"^DEV-\d{4}-\d{3}$")
+ID_RE = re.compile(r"^DEV-\d{4}-\d{3,}$")
 SECAO_RE = re.compile(r"^## (.*)$", re.MULTILINE)
 LINHA_PR_RE = re.compile(r"^\s*((?:Compromisso|Tarefa):.*?)\s*$", re.MULTILINE | re.IGNORECASE)
 CURINGA_RE = re.compile(r"[*?]")  # os curingas do casador da T3
-FICHA_REAL_RE = re.compile(r"DEV-\d{4}-\d{3}\.md")
+FICHA_REAL_RE = re.compile(r"DEV-\d{4}-\d{3,}\.md")
 # DEV-2026-289 (#4378): teste que lê ficha real sem forçar o "estado" quebra o main quando a frente fecha.
 # Arquivo de teste -> ocorrências toleradas, medidas em 09/12/2026; a dívida só desce.
 FICHA_REAL_DIVIDA: dict[str, int] = {"scripts/tests/test_constituicao_no_revisor.py": 2, "scripts/tests/test_esteira.py": 1,
@@ -415,7 +415,7 @@ def _dependencias(tarefa: object, ident: str) -> tuple[list[tuple[str, int]], li
     for item in lista:
         formato = isinstance(item, dict) and set(item) in ({"tarefa"}, {"frente", "tarefa"}) and _inteiro(item["tarefa"], 1)
         if formato and "frente" in item:
-            formato = isinstance(item["frente"], str) and re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3}", item["frente"]) is not None
+            formato = isinstance(item["frente"], str) and re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3,}", item["frente"]) is not None
         if formato:
             arestas.append((item.get("frente", ident), item["tarefa"]))
         else:

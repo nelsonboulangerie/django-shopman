@@ -234,7 +234,7 @@ def notas_da_tarefa(notas: str, n: int) -> str:
 def ler_ficha(frente_id: str, root: Path, local: bool) -> str:
     """O texto da ficha: do `origin/main` (`git show`), ou do checkout com `local`."""
     caminho = f"{FRENTES_DIR}/{frente_id}.md"
-    if re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3}", frente_id) is None:
+    if re.fullmatch(r"DEV-[0-9]{4}-[0-9]{3,}", frente_id) is None:
         raise BriefError(f"frente {frente_id!r} fora do formato DEV-AAAA-NNN")
     if local:
         try:
