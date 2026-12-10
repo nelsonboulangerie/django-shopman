@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-310",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Anote para verificar oportunamente o motivo do alerta (Alerta do Google Console). Alerta: Search Console, 10/12/2026 01h54 UTC, motivo novo 'Erro soft 404' impede indexar páginas de nelsonboulangerie.com.br, inclusive páginas do sitemap. Verificar no relatório de indexação quais URLs e se é intencional (ex.: produto pausado ou indisponível respondendo 200 com página vazia).",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
