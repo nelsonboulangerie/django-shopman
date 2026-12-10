@@ -62,6 +62,7 @@ def _public_error_types() -> tuple[type[BaseException], ...]:
     """
     from shopman.cashman.exceptions import CashError
     from shopman.orderman.exceptions import OrderError
+
     from shopman.shop.services.refusals import OperatorRefusal
 
     return (OperatorRefusal, OrderError, CashError)
