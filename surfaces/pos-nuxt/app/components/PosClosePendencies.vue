@@ -10,12 +10,18 @@ import type { POSClosePendencyProjection } from "~/types/pos";
 import { closePendenciesTitle } from "~/presentation/cash";
 
 const props = defineProps<{ pendencies: POSClosePendencyProjection[] }>();
+const emit = defineEmits<{ open: [ref: string] }>();
 
 const title = computed(() => closePendenciesTitle(props.pendencies.length));
+
+/** A comanda pendente abre no PDV: `key` é `tab:<ref>`. */
+function tabRef(item: POSClosePendencyProjection): string {
+  return item.kind === "kitchen_tab" && item.key.startsWith("tab:") ? item.key.slice(4) : "";
+}
 </script>
 
 <template>
-  <!-- O2: sem gesto: a lista é a conferência do que ficou pendente; a contagem e o fechamento seguem na própria tela -->
+  <!-- O2: a comanda pendente abre no próprio PDV; a contagem e o fechamento seguem na tela -->
   <NuxtAlert
     v-if="pendencies.length"
     color="warning"
@@ -35,6 +41,14 @@ const title = computed(() => closePendenciesTitle(props.pendencies.length));
           :data-close-shift-pendency="item.kind"
         >
           <span class="font-medium">{{ item.label }}:</span> {{ item.detail }}
+          <NuxtButton
+            v-if="tabRef(item)"
+            type="button"
+            size="xs"
+            variant="outline"
+            label="Abrir a comanda"
+            @click="emit('open', tabRef(item))"
+          />
         </li>
       </ul>
     </template>
