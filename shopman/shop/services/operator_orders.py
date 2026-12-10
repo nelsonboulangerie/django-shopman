@@ -1967,6 +1967,12 @@ def settle_delivery_cash(
         chosen_methods = {t["method"] for t in tenders if int(t.get("amount_q") or 0) > 0}
         if "pix" in chosen_methods and not chosen_methods - {"pix"}:
             raise OperatorRefusal(PIX_ALONE_MESSAGE)
+        if order.channel_ref == "ifood" and "pix" in chosen_methods:
+            # O Pix do iFood é do portal, inclusive o atestado ao lado de dinheiro
+            # ou cartão: uma cobrança local não fecha o payload do marketplace.
+            from shopman.shop.services.counter_pix import IFOOD_PIX_REFUSAL
+
+            raise OperatorRefusal(IFOOD_PIX_REFUSAL)
     else:
         tenders = [t for t in existing if t not in kept]
         if not tenders:

@@ -91,3 +91,21 @@ def test_o_balcao_recebe_o_saldo_do_ifood_e_entrega(shift):
     assert (received, order.status) == (3600, "completed")
     assert payment_service.balance_due_q(order) == 0
     assert ifood.payment_headline(order) == "Recebido no balcão: R$ 36,00"
+
+
+def test_o_pix_misto_do_ifood_tambem_fica_no_portal(shift):
+    order = _ifood("IFOOD-PIX-MISTO")
+
+    with pytest.raises(operator_orders.OperatorRefusal) as refused:
+        operator_orders.hand_over_at_counter(
+            order,
+            cash_shift=shift,
+            actor="pos:marina",
+            tenders=[
+                {"method": "cash", "amount_q": 1800},
+                {"method": "pix", "amount_q": 1800, "pix_confirmed": True},
+            ],
+            cash_tendered_q=1800,
+        )
+
+    assert "portal do iFood" in str(refused.value)
