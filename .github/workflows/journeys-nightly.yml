@@ -99,7 +99,7 @@ jobs:
         working-directory: surfaces/orders-nuxt
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
         working-directory: surfaces/storefront-nuxt
 
       - name: Jornadas
