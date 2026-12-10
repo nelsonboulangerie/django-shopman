@@ -180,7 +180,20 @@ def ingest(payload: dict, *, channel_ref: str = IFOOD_CHANNEL_REF) -> Order:
 
     # Prazo do marketplace, gravado no pedido em vez de recalculado: é fato da
     # ingestão (quando ELE nasceu lá, com o SLA que valia então), não config de hoje.
-    confirm_by = _external_confirm_deadline(channel_ref, payload.get("created_at"))
+    # No agendado o relógio do aceite nasce do ``preparationStartDateTime``: é a
+    # hora que o iFood usa para cobrar a confirmação, não o momento da criação.
+    schedule = payload.get("schedule") if isinstance(payload.get("schedule"), dict) else {}
+    preparation_start_at = schedule.get("preparation_start_at")
+    if not preparation_start_at:
+        from shopman.shop.services.ifood_schedule import map_schedule
+
+        preparation_start_at = map_schedule(payload).get("preparation_start_at")
+    confirm_by = _external_confirm_deadline(
+        channel_ref,
+        payload.get("created_at"),
+        preparation_start_at=preparation_start_at,
+        order_timing=payload.get("order_timing", ""),
+    )
     if confirm_by:
         order_data["ifood"]["confirm_by"] = confirm_by
 
@@ -250,21 +263,30 @@ def ingest(payload: dict, *, channel_ref: str = IFOOD_CHANNEL_REF) -> Order:
 # ── helpers ───────────────────────────────────────────────────────────
 
 
-def _external_confirm_deadline(channel_ref: str, created_at) -> str:
+def _external_confirm_deadline(
+    channel_ref: str, created_at, *, preparation_start_at=None, order_timing: str = "",
+) -> str:
     """Quando o MARKETPLACE cancela o pedido se ninguém confirmar (ISO), ou "".
 
     Lido do canal (``confirmation.external_sla_minutes``) e contado a partir do
     ``createdAt`` do iFood, não da nossa ingestão: o relógio deles já estava correndo
-    antes de o evento chegar no polling.
+    antes de o evento chegar no polling. No agendado o prazo nasce do
+    ``preparationStartDateTime``; ``createdAt`` continua valendo quando ele falta
+    ou não é legível.
     """
     from django.utils.dateparse import parse_datetime
 
     from shopman.shop.config import ChannelConfig
 
     minutes = int(ChannelConfig.for_channel(channel_ref).confirmation.external_sla_minutes or 0)
-    if minutes <= 0 or not created_at:
+    if minutes <= 0:
         return ""
-    placed = parse_datetime(str(created_at))
+    base = created_at
+    if str(order_timing or "").upper() == "SCHEDULED" and preparation_start_at:
+        start = parse_datetime(str(preparation_start_at))
+        if start is not None:
+            base = start
+    placed = parse_datetime(str(base)) if base else None
     if placed is None:
         return ""
     return (placed + timedelta(minutes=minutes)).isoformat()

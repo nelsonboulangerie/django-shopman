@@ -215,7 +215,9 @@ def start_preparation(order_id: str) -> None:
 
 
 def dispatch(order_id: str) -> None:
-    send_action(order_id, "dispatch")
+    # O dispatch do iFood pede o corpo que declara quem entrega; sem ele o
+    # endpoint responde 400 e a loja fica sem avisar a saída.
+    send_action(order_id, "dispatch", body={"deliveredBy": "MERCHANT"})
 
 
 # Segundos por tentativa nas leituras que uma pessoa espera na tela (ver
@@ -298,6 +300,9 @@ def send_for_status(
         return False
     if action == "requestCancellation":
         request_cancellation(order_id, code=cancellation_code, description=cancellation_reason)
+    elif action == "dispatch":
+        # Só o dispatch leva corpo; as demais ações de status vão sem.
+        send_action(order_id, action, body={"deliveredBy": "MERCHANT"})
     else:
         send_action(order_id, action)
     return True

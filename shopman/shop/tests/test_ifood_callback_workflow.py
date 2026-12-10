@@ -54,7 +54,10 @@ def test_send_follows_fulfillment_and_explicit_delivery_owner(status, fulfillmen
         )
     assert sent is bool(expected)
     if expected:
-        send.assert_called_once_with("ifood-order", expected)
+        if expected == "dispatch":
+            send.assert_called_once_with("ifood-order", expected, body={"deliveredBy": "MERCHANT"})
+        else:
+            send.assert_called_once_with("ifood-order", expected)
     else:
         send.assert_not_called()
 
@@ -91,7 +94,10 @@ def test_legacy_directive_recovers_order_workflow_even_without_order_ref(status,
     with patch.object(ifood_callbacks, "send_action") as send:
         IFoodStatusCallbackHandler().handle(message=message, ctx={})
     if expected:
-        send.assert_called_once_with("ifood-order", expected)
+        if expected == "dispatch":
+            send.assert_called_once_with("ifood-order", expected, body={"deliveredBy": "MERCHANT"})
+        else:
+            send.assert_called_once_with("ifood-order", expected)
     else:
         send.assert_not_called()
 

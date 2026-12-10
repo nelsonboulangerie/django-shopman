@@ -161,13 +161,18 @@ def notice_text(order) -> str:
     if when is not None and when > timezone.now():
         clock = format_clock(when)
         deadline_line = f" Se não receber até {clock}, o iFood cancela o pedido sozinho."
+        action = " Toque em Tentar de novo no pedido."
     elif when is not None:
-        deadline_line = " O prazo do iFood para o aceite já passou: confira no iFood se o pedido segue ativo."
+        deadline_line = (
+            " O prazo do iFood para o aceite já passou: o pedido não pode mais ser aceito por aqui."
+        )
+        action = " Confira o pedido no portal do iFood."
     else:
         deadline_line = " Sem o aceite, o iFood cancela o pedido sozinho."
+        action = " Toque em Tentar de novo no pedido."
     return (
         f"O iFood ainda não recebeu o aceite do pedido {order.ref}, e a cozinha já pode estar trabalhando nele."
-        f"{deadline_line} Toque em Tentar de novo no pedido."
+        f"{deadline_line}{action}"
     )
 
 
@@ -263,6 +268,11 @@ def retry(order, *, actor: str, expected_revision: str | None = None):
             raise AcceptRetryStale("O envio do aceite mudou desde a leitura. Confira o pedido antes de tentar de novo.")
         if sync.state == "confirmed" or sync.state == "sent":
             raise AcceptRetryRefused("O iFood já recebeu o aceite deste pedido.")
+        when = deadline(locked)
+        if when is not None and when <= timezone.now():
+            # Reabrir a Directive não adianta: o handler a encerraria no primeiro
+            # toque. A saída é o portal, e a recusa diz isso.
+            raise AcceptRetryRefused(notice_text(locked))
         if not sync.failed or directive is None:
             raise AcceptRetryRefused("Não há envio de aceite pendente neste pedido.")
         if directive.status == "running":
