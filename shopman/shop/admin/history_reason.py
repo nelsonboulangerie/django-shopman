@@ -11,6 +11,7 @@ from __future__ import annotations
 from django import forms
 from django.contrib.admin.utils import flatten_fieldsets
 from simple_history.admin import SimpleHistoryAdmin
+from unfold.widgets import UnfoldAdminTextareaWidget
 
 REASON_FIELD = "history_change_reason"
 REASON_LABEL = "motivo da alteração"
@@ -26,7 +27,7 @@ class HistoryReasonAdminMixin(SimpleHistoryAdmin):
             required=True,
             max_length=100,
             help_text=REASON_HELP,
-            widget=forms.Textarea(attrs={"rows": 2}),
+            widget=UnfoldAdminTextareaWidget(attrs={"rows": 2}),
         )
 
     def get_form(self, request, obj=None, change=False, **kwargs):
