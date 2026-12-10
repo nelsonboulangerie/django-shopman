@@ -528,6 +528,7 @@ class MarketingOfferListView(_CampaignBase):
                 channels = fields.pop("channels")
                 promotion = Promotion(**fields)
                 promotion.full_clean()
+                promotion._change_reason = "Oferta criada no Marketing."
                 promotion.save()
                 if channels:
                     promotion.channels.set(channels)
@@ -536,6 +537,7 @@ class MarketingOfferListView(_CampaignBase):
                 if coupon_fields is not None:
                     coupon = Coupon(promotion=promotion, **coupon_fields)
                     coupon.full_clean()
+                    coupon._change_reason = "Cupom criado no Marketing."
                     coupon.save()
         except DjangoValidationError as exc:
             return Response(_model_validation_error(exc), status=422)
@@ -600,6 +602,7 @@ class MarketingOfferDetailView(_CampaignBase):
                 for field, value in fields.items():
                     setattr(promotion, field, value)
                 promotion.full_clean()
+                promotion._change_reason = "Oferta editada no Marketing."
                 promotion.save()
                 promotion.channels.set(channels)
 
@@ -610,6 +613,7 @@ class MarketingOfferDetailView(_CampaignBase):
                     for field, value in coupon_fields.items():
                         setattr(coupon, field, value)
                     coupon.full_clean()
+                    coupon._change_reason = "Cupom editado no Marketing."
                     coupon.save()
         except DjangoValidationError as exc:
             return Response(_model_validation_error(exc), status=422)

@@ -43,6 +43,7 @@ from shopman.shop.address_location_config import (
     DEFAULT_THRESHOLD_M,
 )
 from shopman.shop.admin import ai_routes
+from shopman.shop.admin.history_reason import REASON_FIELD, HistoryReasonAdminMixin
 from shopman.shop.admin.widgets import FontPreviewWidget
 from shopman.shop.colors import oklch_to_hex
 from shopman.shop.loyalty_config import (
@@ -3311,7 +3312,7 @@ def _section_form(fieldsets) -> type[ShopForm]:
     Reusa toda a lógica (presence-aware) do ShopForm; só mantém os campos que
     aparecem nos ``fieldsets`` desta página, preservando os demais no save.
     """
-    keep = set(flatten_fieldsets(fieldsets))
+    keep = set(flatten_fieldsets(fieldsets)) | {REASON_FIELD}
 
     class _SectionForm(ShopForm):
         def __init__(self, *args, **kwargs):
@@ -3323,7 +3324,7 @@ def _section_form(fieldsets) -> type[ShopForm]:
     return _SectionForm
 
 
-class _ShopSingletonAdmin(ModelAdmin):
+class _ShopSingletonAdmin(HistoryReasonAdminMixin, ModelAdmin):
     """Base das páginas de configuração: singleton (sem add/delete; a lista
     redireciona direto para a edição do único registro)."""
 

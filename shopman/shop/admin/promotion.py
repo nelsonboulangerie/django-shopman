@@ -12,6 +12,7 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import display
 from unfold.widgets import UnfoldAdminTextInputWidget
 
+from shopman.shop.admin.history_reason import REASON_FIELD, HistoryReasonAdminMixin
 from shopman.shop.models import Coupon, Promotion
 
 
@@ -89,9 +90,10 @@ def _set_active(model_admin, request, queryset, *, active: bool) -> int:
         return 0
     change_message = "Reativação em lote." if active else "Pausa em lote."
     with transaction.atomic():
-        queryset.model.objects.filter(pk__in=[obj.pk for obj in changed]).update(is_active=active)
         for obj in changed:
             obj.is_active = active
+            obj._change_reason = change_message
+            obj.save(update_fields=["is_active"])
             model_admin.log_change(request, obj, change_message)
     return len(changed)
 
@@ -119,7 +121,7 @@ class PromotionStatusFilter(admin.SimpleListFilter):
 
 
 @admin.register(Promotion)
-class PromotionAdmin(ModelAdmin):
+class PromotionAdmin(HistoryReasonAdminMixin, ModelAdmin):
     form = PromotionAdminForm
     list_display = (
         "name", "value_display", "valid_from", "valid_until",
@@ -178,6 +180,18 @@ class PromotionAdmin(ModelAdmin):
                 level=messages.SUCCESS,
             )
 
+    def save_formset(self, request, form, formset, change):
+        """O cupom editado junto da promoção herda o motivo do formulário."""
+        reason = str(form.cleaned_data.get(REASON_FIELD) or "").strip()
+        instances = formset.save(commit=False)
+        for obj in instances:
+            obj._change_reason = reason
+            obj.save()
+        for obj in formset.deleted_objects:
+            obj._change_reason = f"{reason} (cupom apagado)"
+            obj.delete()
+        formset.save_m2m()
+
     @admin.display(description="desconto", ordering="value")
     def value_display(self, obj):
         if obj.type == Promotion.PERCENT:
@@ -200,7 +214,7 @@ class PromotionAdmin(ModelAdmin):
 
 
 @admin.register(Coupon)
-class CouponAdmin(ModelAdmin):
+class CouponAdmin(HistoryReasonAdminMixin, ModelAdmin):
     list_display = (
         "code", "promotion", "usage_display", "is_active",
     )
@@ -212,8 +226,21 @@ class CouponAdmin(ModelAdmin):
 
     @admin.action(description="Zerar contador de usos")
     def reset_usage(self, request, queryset):
-        updated = queryset.update(uses_count=0)
-        self.message_user(request, f"{updated} cupom(ns) com contador zerado.")
+        changed = list(queryset.exclude(uses_count=0))
+        if not changed:
+            self.message_user(
+                request,
+                "Nenhum cupom mudou: os selecionados já estavam zerados.",
+                level=messages.WARNING,
+            )
+            return
+        with transaction.atomic():
+            for coupon in changed:
+                coupon.uses_count = 0
+                coupon._change_reason = "Contador de usos zerado no Admin."
+                coupon.save(update_fields=["uses_count"])
+                self.log_change(request, coupon, "Contador de usos zerado.")
+        self.message_user(request, f"{len(changed)} cupom(ns) com contador zerado.")
 
     # Pausar o cupom NÃO mexe na promoção dele: promoção com cupom só é resolvida
     # pelo código (`get_active_promotions` exclui as que têm cupom), então pausar o

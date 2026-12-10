@@ -16,6 +16,7 @@ depois o resultado observado (pedidos do cliente em 24 h e em 7 dias).
 from __future__ import annotations
 
 from django.db import models
+from simple_history.models import HistoricalRecords
 
 
 class ConversationalDecision(models.Model):
@@ -182,13 +183,17 @@ class ConversationalCommitment(models.Model):
     episode_id = models.CharField("episódio", max_length=128, blank=True)
     is_open = models.BooleanField("aberto", default=True)
     commitment = models.JSONField("registro vigente")
-    history = models.JSONField("histórico", default=list)
+    #: A série que o livro do motor carrega (``Entry.history``). O ``history`` do
+    #: model é o do simple_history: um nome só para cada coisa.
+    history_entries = models.JSONField("histórico", default=list)
     entry = models.JSONField("o que retoma", default=dict)
     notified = models.BooleanField("cliente avisado", default=False)
     escalated = models.BooleanField("subiu", default=False)
     handled = models.JSONField("prazos tratados", default=list)
     events = models.JSONField("eventos", default=list)
     updated_at = models.DateTimeField("atualizado em", auto_now=True)
+
+    history = HistoricalRecords()
 
     class Meta:
         app_label = "shop"

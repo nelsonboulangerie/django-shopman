@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from simple_history.models import HistoricalRecords
 
 from shopman.shop.fonts import BODY_FONTS, HEADING_FONTS
 from shopman.shop.request_memo import memoized
@@ -564,6 +565,8 @@ class Shop(models.Model):
             "}"
         ),
     )
+
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = "loja"

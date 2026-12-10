@@ -12,10 +12,7 @@
       "actor": "sistema: o alarme dispara sozinho, avaliado pela regra"
     },
     "backstage.BIAlertRule": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "backstage.BIScenarioReport": {
       "kind": "derived"
@@ -411,10 +408,7 @@
       "kind": "infra"
     },
     "shop.AIConnection": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.AiInvocation": {
       "kind": "fact",
@@ -457,10 +451,7 @@
       "kind": "infra"
     },
     "shop.Channel": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.ChannelAddon": {
       "kind": "reference"
@@ -484,10 +475,7 @@
       "kind": "fact"
     },
     "shop.ConversationalCommitment": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.ConversationalDecision": {
       "kind": "fact",
@@ -521,10 +509,7 @@
       "kind": "infra"
     },
     "shop.Coupon": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.Courier": {
       "kind": "reference"
@@ -533,19 +518,13 @@
       "kind": "infra"
     },
     "shop.CourierRate": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.DeliveryAttempt": {
       "kind": "infra"
     },
     "shop.DeliveryDistanceBand": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.DeliveryReconciliation": {
       "kind": "infra"
@@ -557,10 +536,7 @@
       "kind": "infra"
     },
     "shop.DeliveryZone": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.FAQEntry": {
       "kind": "reference"
@@ -670,10 +646,7 @@
       "kind": "derived"
     },
     "shop.Promotion": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.PushSubscription": {
       "kind": "infra"
@@ -688,10 +661,7 @@
       "kind": "rule"
     },
     "shop.Shop": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "shop.UsdBrlQuote": {
       "kind": "reference"
