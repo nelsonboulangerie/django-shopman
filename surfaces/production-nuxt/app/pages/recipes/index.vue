@@ -300,6 +300,7 @@ watch(
         state="empty"
         title="Nenhuma receita cadastrada."
         description="Cadastre a primeira ficha técnica com ingredientes, rendimento e modo de preparo."
+        :calm="canEdit ? '' : 'Peça a um gerente o acesso para cadastrar a primeira ficha.'"
         icon="i-lucide-book-open"
       >
         <template v-if="canEdit" #actions>

@@ -794,6 +794,7 @@ function refreshAll() {
             state="empty"
             icon="i-lucide-search-x"
             :title="searchOpenEmptyMessage(query)"
+            :calm="result.include_completed ? 'As concluídas também não têm este pedido; limpe a busca.' : ''"
             data-preorders-open-empty
           >
             <template v-if="!result.include_completed" #actions>

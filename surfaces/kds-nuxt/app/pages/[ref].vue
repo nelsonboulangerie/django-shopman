@@ -634,6 +634,7 @@ function clearSearchAndFilter() {
           icon="i-lucide-coffee"
           title="Tudo em dia"
           :description="emptyTodayLine"
+          :calm="soundAnnounces ? emptyTodayLine : ''"
         >
           <template v-if="!soundAnnounces" #actions>
             <NuxtButton
