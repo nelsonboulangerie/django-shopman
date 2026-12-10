@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1026",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4603: as quatro lacunas da ficha DEV-2026-278 (contradição da pílula, folga de 60px, medição da loja e prova do #3630)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1026 (ficha e aceite no mesmo PR): as quatro lacunas da #4603 fechadas na ficha DEV-2026-278, com docs/tests/test_lacunas_4603.py vermelho no main e verde no PR"
+}
