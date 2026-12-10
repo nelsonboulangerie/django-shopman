@@ -149,6 +149,17 @@ _CLEARLY_NON_PTBR = re.compile(
     r"limited\s+time|compra\s+ahora|reci[eé]n\s+salid[oa]\s+del\s+horno|"
     r"nuestro\s+producto)\b"
 )
+#: O que pode vir depois da frase canônica de disponibilidade: uma chamada para
+#: ação feita só com estas palavras. Data, atributo e número não entram.
+_CTA_WORDS = frozenset({
+    "peca", "reserve", "garanta", "compre", "encomende", "confira", "aproveite",
+    "escolha", "chame", "fale", "corra", "venha",
+    "o", "a", "os", "as", "um", "uma", "seu", "sua", "seus", "suas",
+    "ja", "agora", "aqui", "pelo", "pela", "por", "no", "na", "nos", "nas",
+    "site", "link", "whatsapp", "loja", "balcao", "gente", "equipe",
+    "com", "de", "do", "da", "e", "para", "pra", "se", "que", "antes",
+})
+
 _EVENT_PHRASES = {
     "Produção concluída": (
         "saiu do forno", "acabou de sair do forno", "fornada", "disponível a partir das",
@@ -503,14 +514,13 @@ def validate_output(
         rf"[\s\S]*))?",
         body,
     ) if product_fact and time_fact else None
-    invented_in_cta = re.search(
-        r"(?i)\b(?:amanhã|hoje|ontem|anteontem|véspera|vésperas|segunda|terça|quarta|"
-        r"quinta|sexta|sábado|domingo|semana|mês|meses|ano|anos|dia|dias|hora|horas|"
-        r"minuto|minutos|desde|até|passad[oa]s?|próxim[oa]s?|madrugada|manhã|tarde|noite|cedo)\b"
-        r"|\d",
-        canonical.group("cta") or "" if canonical else "",
-    )
-    canonical_availability = bool(canonical and invented_in_cta is None)
+    cta = canonical.group("cta") or "" if canonical else ""
+    # A chamada para ação só usa o vocabulário fechado da casa; mês, atributo,
+    # número ou qualquer palavra nova fica de fora.
+    cta_words = set(re.findall(r"[a-zà-ÿ]+", _fold(cta)))
+    safe_cta = _CTA_WORDS | set(re.findall(r"[a-zà-ÿ]+", _fold(product_fact)))
+    invented_in_cta = bool(re.search(r"\d", cta) or (cta_words - safe_cta))
+    canonical_availability = bool(canonical and not invented_in_cta)
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
         or (event and event.value in {"Estoque baixo", "Voltou ao estoque"} and "event_type" in used_ids)
