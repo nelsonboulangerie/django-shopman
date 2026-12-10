@@ -1993,12 +1993,15 @@ def _grouped_ride_final(order: Order, block: dict) -> str:
     final = block.get("final_value_q")
     host_ride = str(block.get("grouped_into") or "")
     if host_ride:
-        host = (Order.objects.filter(data__courier__ride_ref=host_ride)
-                .exclude(pk=order.pk).order_by("pk").first())
-        if host is not None:
+        # A agrupadora pode ter várias paradas: o valor final pode estar em
+        # qualquer pedido dela, não só no primeiro por pk.
+        hosts = (Order.objects.filter(data__courier__ride_ref=host_ride)
+                 .exclude(pk=order.pk).order_by("pk"))
+        for host in hosts:
             host_final = courier.get_block(host).get("final_value_q")
             if host_final is not None:
                 final = host_final
+                break
     return f"{_money(int(final))}{RIDE_WIDE_SUFFIX}" if final is not None else ""
 
 

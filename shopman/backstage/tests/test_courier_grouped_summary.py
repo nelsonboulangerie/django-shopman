@@ -135,6 +135,23 @@ def test_a_parada_juntada_ve_o_valor_final_da_agrupadora(client, operator, shop)
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
+def test_o_valor_final_pode_estar_em_qualquer_parada_da_agrupadora(client, operator, shop):
+    """A agrupadora com várias paradas: o final pode estar na segunda, não na primeira."""
+    host_first = _delivery_order("NB-261208-H01")
+    host_with_final = _delivery_order("NB-261208-H02")
+    joined = _delivery_order("NB-261208-J01")
+    for host in (host_first, host_with_final):
+        _set_block(host, ride_ref="R-HOST", status="F", final_value_q=None,
+                   ride_orders=[host_first.ref, host_with_final.ref],
+                   grouped_orders=[joined.ref])
+    _set_block(host_with_final, final_value_q=1234)
+    _set_block(joined, ride_ref="R-JOINED", grouped_into="R-HOST", status="F",
+               final_value_q=970)
+    client.force_login(operator)
+    assert _detail(client, joined.ref)["courier"]["final_value_display"] == "R$ 12,34 · corrida inteira"
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER, SHOPMAN_MACHINE={"company_name": "TaOn"})
 def test_antes_do_fim_a_corrida_juntada_nao_mostra_a_cotacao_sozinha(client, operator, shop):
     grouper, joined = _taon_group()
     for order in (grouper, joined):
