@@ -153,3 +153,93 @@ def test_admin_avisa_a_curada_que_repete_a_configuracao():
         "Repete “Vocês usam levain?”, outra pergunta publicada que vem antes na ordem. O site mostra só a primeira."
     )
     assert "—" not in admin.repetition(repeated) + admin.repetition(twin)
+
+
+def test_operational_subjects_reconhece_o_assunto_e_nao_acusa_a_curada_legitima():
+    casos = {
+        "Quais os meios de pagamento?": "payment",
+        "Aceitam débito?": "payment",
+        "Tem opção sem lactose?": "allergens",
+        "Qual a antecedência para encomendar?": "preorder",
+        "Posso encomendar em outra data?": "preorder",
+        "Vocês abrem no sábado?": "hours",
+    }
+    for pergunta, assunto in casos.items():
+        assert FAQEntry.operational_subjects(pergunta) == (assunto,), pergunta
+
+    for pergunta in (
+        "Posso encomendar um bolo para sábado?",
+        "Posso encomendar para amanhã?",
+        "Vocês entregam no centro?",
+    ):
+        assert FAQEntry.operational_subjects(pergunta) == (), pergunta
+
+
+def test_quase_igual_a_operacional_mostra_uma_resposta_so(shop):
+    pares = (
+        ("Como posso pagar?", "Quais formas de pagamento vocês aceitam?", "payment"),
+        ("Os produtos têm alérgenos?", "Vocês têm opções sem glúten? E quanto a alérgenos?", "allergens"),
+        ("Posso encomendar para outro dia?", "Posso encomendar para outro dia? Preciso pagar antes?", "preorder"),
+    )
+    for _, curada, _ in pares:
+        FAQEntry.objects.create(question=curada, answer="Curada.", is_published=True, position=50)
+
+    items = _build(shop)
+    questions = [item.question for item in items]
+
+    for operacional, curada, ref in pares:
+        assert questions.count(operacional) == 1, operacional
+        assert questions.count(curada) == 0, curada
+        assert next(item for item in items if item.question == operacional).ref == ref
+
+
+def test_pergunta_de_dois_assuntos_fica_de_fora_quando_qualquer_um_responde(shop, monkeypatch):
+    FAQEntry.objects.create(
+        question="Aceitam Pix para encomendar em outra data?",
+        answer="Curada.",
+        is_published=True,
+        position=50,
+    )
+    original_payment = faq._payment_faq
+    monkeypatch.setattr(faq, "_payment_faq", lambda ref: None)
+    assert all(item.question != "Aceitam Pix para encomendar em outra data?" for item in _build(shop))
+
+    monkeypatch.setattr(faq, "_payment_faq", original_payment)
+    monkeypatch.setattr(faq, "_preorder_faq", lambda ref: None)
+    assert all(item.question != "Aceitam Pix para encomendar em outra data?" for item in _build(shop))
+
+
+def test_curada_continua_quando_a_configuracao_nao_responde(shop, monkeypatch):
+    FAQEntry.objects.create(
+        question="Quais formas de pagamento vocês aceitam?",
+        answer="Curada.",
+        is_published=True,
+        position=50,
+    )
+    monkeypatch.setattr(faq, "_payment_faq", lambda ref: None)
+
+    items = _build(shop)
+
+    assert all(item.ref != "payment" for item in items)
+    assert any(item.question == "Quais formas de pagamento vocês aceitam?" for item in items)
+
+
+def test_admin_avisa_o_mesmo_assunto_e_nao_avisa_a_curada_legitima():
+    admin = FAQEntryAdmin(FAQEntry, AdminSite())
+    pares = (
+        ("Como posso pagar?", "Quais formas de pagamento vocês aceitam?"),
+        ("Os produtos têm alérgenos?", "Vocês têm opções sem glúten? E quanto a alérgenos?"),
+        ("Posso encomendar para outro dia?", "Posso encomendar para outro dia? Preciso pagar antes?"),
+    )
+    for operacional, curada in pares:
+        entry = FAQEntry.objects.create(question=curada, answer="Curada.")
+        assert admin.repeats_label(entry) == FAQEntryAdmin.SAME_SUBJECT
+        assert admin.repetition(entry) == (
+            f"Trata do mesmo assunto de “{operacional}”, que a loja responde pela configuração. "
+            "Quando a configuração tem a resposta, o site mostra só ela e esta fica de fora. "
+            "Se o assunto é outro, reescreva a pergunta."
+        )
+        assert "—" not in admin.repetition(entry)
+
+    legitima = FAQEntry.objects.create(question="Posso encomendar um bolo para sábado?", answer="Sim.")
+    assert admin.repeats_label(legitima) == ""

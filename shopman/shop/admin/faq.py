@@ -8,7 +8,7 @@ from unfold.decorators import display
 
 from shopman.shop.concierge_verification import date_warning, origin_of
 from shopman.shop.models import FAQEntry
-from shopman.shop.models.faq import normalized_question
+from shopman.shop.models.faq import OPERATIONAL_QUESTIONS, normalized_question
 
 #: O rótulo da lista quando a curada repete uma pergunta que a loja responde pela
 #: configuração: ela não aparece no site (OC-31).
@@ -36,6 +36,8 @@ class OriginFilter(admin.SimpleListFilter):
 
 @admin.register(FAQEntry)
 class FAQEntryAdmin(ModelAdmin):
+    SAME_SUBJECT = "Mesmo assunto da configuração"
+
     list_display = ("question", "repeats_label", "position", "is_published", "origin_label", "updated_at")
     list_editable = ("position", "is_published")
     list_filter = ("is_published", OriginFilter)
@@ -58,17 +60,27 @@ class FAQEntryAdmin(ModelAdmin):
         ("Publicação", {"fields": ("is_published", "position", "ref", "created_at", "updated_at")}),
     )
 
-    @display(description="no site", label={REPEATS_CONFIGURATION: "warning"})
+    @display(description="no site", label={REPEATS_CONFIGURATION: "warning", SAME_SUBJECT: "warning"})
     def repeats_label(self, obj: FAQEntry) -> str:
-        return REPEATS_CONFIGURATION if obj.repeated_operational_question else ""
+        subjects = obj.operational_subjects(obj.question)
+        if not subjects:
+            return ""
+        exact = normalized_question(obj.question) == normalized_question(OPERATIONAL_QUESTIONS[subjects[0]])
+        return REPEATS_CONFIGURATION if exact else self.SAME_SUBJECT
 
     @display(description="repetição")
     def repetition(self, obj: FAQEntry) -> str:
-        """Por que esta pergunta não aparece no site, quando ela repete outra (OC-31)."""
+        """Por que esta pergunta não aparece no site, quando ela repete outra (OC-31, #3433)."""
         if obj is None or not obj.question:
             return "Não repete outra pergunta."
         operational = obj.repeated_operational_question
         if operational:
+            if normalized_question(obj.question) != normalized_question(operational):
+                return (
+                    f"Trata do mesmo assunto de “{operational}”, que a loja responde pela configuração. "
+                    "Quando a configuração tem a resposta, o site mostra só ela e esta fica de fora. "
+                    "Se o assunto é outro, reescreva a pergunta."
+                )
             return (
                 f"Repete “{operational}”, que a loja já responde pela configuração. O site mostra "
                 "só a resposta da configuração, e esta fica de fora. Se o assunto é outro, "
