@@ -62,12 +62,12 @@ def save(workstation_ref: str, device_id: str, payload) -> dict | None:
     """Troca a entrada do dispositivo pela lista mais nova: ``{count, stale, revision}``, ou ``None`` sem caixa."""
     from shopman.backstage.models import Workstation
 
-    revision, sales = normalize(payload)
     with transaction.atomic():
         workstation = Workstation.objects.select_for_update().filter(
             ref=str(workstation_ref or "").strip(), is_active=True, terminal__isnull=False).first()
         if workstation is None or not device_id:
-            return None
+            return None  # posto sem caixa vem antes do corpo: corrigir o corpo não daria saída
+        revision, sales = normalize(payload)
         metadata = dict(workstation.metadata) if isinstance(workstation.metadata, dict) else {}
         queue = dict(metadata[METADATA_KEY]) if isinstance(metadata.get(METADATA_KEY), dict) else {}
         current = queue.get(device_id) if isinstance(queue.get(device_id), dict) else {}

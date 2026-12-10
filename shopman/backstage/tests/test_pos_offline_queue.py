@@ -76,6 +76,8 @@ class FilaDeclaradaTests(TestCase):
         body = self._post({"revision": 1, "sales": [self.sale]}, client=solto).json()
         self.assertEqual((body["field"], body["errors"], body["error"]["code"]), ("", {}, "station_required"))
         self.assertTrue(body["error"]["recovery"])
+        bind_station(solto, Workstation.objects.create(ref="expedicao", label="Expedição", kind="dispatch").ref)
+        self.assertEqual(self._post({"revision": "x"}, client=solto).json()["error"]["code"], "station_required")
 
         sem_permissao.force_authenticate(get_user_model().objects.create_user("maria", password="x", is_staff=True))
         bind_station(sem_permissao, self.shift.terminal.ref)
