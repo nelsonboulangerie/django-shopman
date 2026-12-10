@@ -68,9 +68,16 @@ def test_new_phrase_is_accepted_with_event_and_time_facts():
     assert body == "Croissant disponível a partir das 10h!"
 
 
-def test_invented_day_is_not_authorized_by_event_and_time():
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Croissant disponível amanhã às 10h.",
+        "Croissant disponível a partir das 10h desde ontem.",
+    ],
+)
+def test_invented_date_is_not_authorized_by_event_and_time(body):
     raw = json.dumps({
-        "body": "Croissant disponível amanhã às 10h.",
+        "body": body,
         "hashtags": [],
         "used_fact_ids": ["product_name", "event_type", "time"],
         "warnings": [],

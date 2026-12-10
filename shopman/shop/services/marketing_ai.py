@@ -492,16 +492,25 @@ def validate_output(
                 detail="A sugestão descreveu uma ocasião diferente do fato canônico.",
             )
     time_fact = next((fact.value for fact in facts if fact.id == "time"), "")
-    # A frase canônica é "disponível a partir das <hora>", com a hora do fato e
-    # sem outro dia inventado ("amanhã", "sexta"...). O evento de produção sozinho
-    # não autoriza uma data que o texto não recebeu.
+    # A frase canônica é "disponível a partir das <hora>", com UMA hora igual à do
+    # fato e sem outro marcador de data ("amanhã", "desde ontem", "semana"...).
+    # O evento de produção sozinho não autoriza uma data que o texto não recebeu.
+    canonical = re.search(
+        r"(?i)dispon[ií]vel a partir das\s+(\d{1,2}h(?:\d{2})?)\b", body
+    )
+    other_date = re.search(
+        r"(?i)\b(?:amanhã|hoje|ontem|anteontem|segunda|terça|quarta|quinta|sexta|"
+        r"sábado|domingo|semana|mês|meses|ano|anos|dia|dias|hora|horas|minuto|minutos|"
+        r"desde|até|passad[oa]s?|próxim[oa]s?)\b",
+        body,
+    )
+    times_in_body = re.findall(r"(?i)\b\d{1,2}h(?:\d{2})?\b", body)
     canonical_availability = bool(
-        _fold("disponível a partir das") in _fold(body)
+        canonical
+        and other_date is None
         and time_fact
-        and _fold(time_fact) in _fold(body)
-        and not re.search(
-            r"(?i)\b(?:amanhã|hoje|segunda|terça|quarta|quinta|sexta|sábado|domingo)\b", body
-        )
+        and len(times_in_body) == 1
+        and _fold(times_in_body[0]) == _fold(time_fact)
     )
     availability_supported = bool(
         {"availability_phrase", "available_qty"}.intersection(used_ids)
