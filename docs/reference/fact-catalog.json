@@ -203,10 +203,7 @@
       "kind": "reference"
     },
     "buyman.SupplierMaterialCost": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "cashman.Entry": {
       "kind": "fact"
@@ -315,16 +312,10 @@
       "kind": "reference"
     },
     "guestman.PriceTier": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "guestman.PriceTierAdvantage": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "guestman.ProcessedEvent": {
       "kind": "infra"
@@ -344,10 +335,7 @@
       "of": "offerman.Collection"
     },
     "offerman.Listing": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "offerman.ListingItem": {
       "kind": "rule"
@@ -724,10 +712,7 @@
       "kind": "state"
     },
     "stockman.StockAlert": {
-      "kind": "rule",
-      "debt": {
-        "K4-historia": "WP-OK-K4"
-      }
+      "kind": "rule"
     },
     "storefront.CatalogStructureHead": {
       "kind": "derived"
