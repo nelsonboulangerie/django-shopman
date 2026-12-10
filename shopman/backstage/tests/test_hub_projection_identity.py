@@ -180,7 +180,7 @@ def test_marketing_tile_describes_what_the_app_does() -> None:
 
     "Divulgar o lote" nasceu como tradução literal de "Divulgar a fornada" (#983) e
     faz o app parecer só o aviso do lote que a Produção fechou. A descrição do tile
-    é a mesma que o app publica em `app-identity.json`.
+    sai da descrição canônica do app em `app-identity.json`.
     """
     spec = next(spec for spec in _REGISTRY if spec.ref == "marketing")
     assert spec.description == "Campanhas e anúncios"
