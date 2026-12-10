@@ -17,5 +17,3 @@ Só o Chefe escreve aqui e muda `estado`. Trava: `scripts/check_frentes.py`; est
 - **`make brief`.** Lê a frente e imprime a jornada (`## Jornada ...`), o `## Pronto é`, as notas da
   tarefa, o `pode_tocar`, o `teto_linhas`, o `aceite`, as regras do
   `.claude/agents/executor.md` e as convenções vivas.
-- **`trilho` (DEV-2026-308).** `"rapido"` (só até a tag `go-live-v1`): reparo de uma tarefa, ficha FECHADA no próprio
-  PR do aceite e do código, prova vermelho-verde na CI. Sem o campo, o rito. Regra inteira: §3.8 do esquema.
