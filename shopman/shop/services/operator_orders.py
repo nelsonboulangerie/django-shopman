@@ -1962,17 +1962,22 @@ def settle_delivery_cash(
     existing = [dict(t) for t in payment.get("tenders") or [] if isinstance(t, dict)]
     kept = [t for t in existing if t.get("status") == "received" or t.get("method") == "account"]
     if chosen_at_counter:
+        if order.channel_ref == "ifood" and any(
+            isinstance(t, dict) and str(t.get("method") or "").strip().lower() == "pix"
+            for t in tenders
+        ):
+            # O Pix do iFood é do portal, inclusive o misto com dinheiro ou cartão e
+            # inclusive o que chegou sem o "Recebi o Pix": uma cobrança local não
+            # fecha o payload do marketplace. A frase do portal vem antes da régua
+            # genérica do tender, que mandaria o operador atestar o Pix.
+            from shopman.shop.services.counter_pix import IFOOD_PIX_REFUSAL
+
+            raise OperatorRefusal(IFOOD_PIX_REFUSAL)
         tenders = [_counter_tender(t) for t in tenders]
         # Pix atestado só ao lado de dinheiro ou cartão: a mesma régua da venda mista.
         chosen_methods = {t["method"] for t in tenders if int(t.get("amount_q") or 0) > 0}
         if "pix" in chosen_methods and not chosen_methods - {"pix"}:
             raise OperatorRefusal(PIX_ALONE_MESSAGE)
-        if order.channel_ref == "ifood" and "pix" in chosen_methods:
-            # O Pix do iFood é do portal, inclusive o atestado ao lado de dinheiro
-            # ou cartão: uma cobrança local não fecha o payload do marketplace.
-            from shopman.shop.services.counter_pix import IFOOD_PIX_REFUSAL
-
-            raise OperatorRefusal(IFOOD_PIX_REFUSAL)
     else:
         tenders = [t for t in existing if t not in kept]
         if not tenders:

@@ -109,3 +109,21 @@ def test_o_pix_misto_do_ifood_tambem_fica_no_portal(shift):
         )
 
     assert "portal do iFood" in str(refused.value)
+
+
+def test_o_pix_do_ifood_sem_atestado_tambem_fica_no_portal(shift):
+    order = _ifood("IFOOD-PIX-SEM-ATESTADO")
+
+    with pytest.raises(operator_orders.OperatorRefusal) as refused:
+        operator_orders.hand_over_at_counter(
+            order,
+            cash_shift=shift,
+            actor="pos:marina",
+            tenders=[
+                {"method": "cash", "amount_q": 1800},
+                {"method": "pix", "amount_q": 1800},
+            ],
+            cash_tendered_q=1800,
+        )
+
+    assert "portal do iFood" in str(refused.value)
