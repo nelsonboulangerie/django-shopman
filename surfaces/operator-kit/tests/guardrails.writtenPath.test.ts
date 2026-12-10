@@ -23,7 +23,8 @@ const surfacesDir = resolve(kitDir, "..");
 
 const WRITTEN = /[Nn]o Admin/;
 const COMMENT = /^\s*(\/\/|\*|\/\*|<!--)/;
-const EXIT_NEARBY = /(?:\s|^)(?::)?(?:to|href|actions|items|exit)[=:]|@click=|<a\b/;
+const EXIT = /(?:\s|^)(?::)?(?:to|href|actions|items|exit)[=:]|@click=|<a\b/;
+const ADMIN = /admin/i;
 
 const KNOWN_DEBT: Readonly<Record<string, number>> = {
   "operator-kit/app/components/OperatorManagerAuth.vue": 1,
@@ -45,8 +46,12 @@ export function writtenPathProblems(source: string): number {
   let problems = 0;
   lines.forEach((line, index) => {
     if (!WRITTEN.test(line) || COMMENT.test(line)) return;
-    const around = lines.slice(Math.max(0, index - 8), index + 4).join("\n");
-    if (!EXIT_NEARBY.test(around)) problems += 1;
+    const exits = [
+      line,
+      ...lines.slice(Math.max(0, index - 8), index),
+      ...lines.slice(index + 1, index + 4),
+    ].filter((candidate) => EXIT.test(candidate) && !COMMENT.test(candidate));
+    if (!exits.some((line) => ADMIN.test(line))) problems += 1;
   });
   return problems;
 }
@@ -61,6 +66,9 @@ describe("O2: o caminho escrito no Admin tem o botão que leva lá", () => {
       writtenPathProblems(`<a :href="adminUrl"\n  >Abrir no Admin</a>`),
     ).toBe(0);
     expect(writtenPathProblems(`// a configuração fica no Admin\n<p>texto</p>`)).toBe(0);
+    expect(
+      writtenPathProblems(`<NuxtButton to="/ajuda" label="Ajuda" />\n<p>Configure no Admin.</p>`),
+    ).toBe(1);
   });
 
   it("o kit e os apps de operador seguem a regra (dívida só encolhe)", () => {
