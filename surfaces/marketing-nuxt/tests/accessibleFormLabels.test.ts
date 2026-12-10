@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
  * Renomear no componente não alcançava a spec, e a falha aparecia como retrato
  * visual. A fonte única é `app/presentation/formLabels.ts`.
  *
- * Na base de antes o módulo não existe: a primeira asserção falha. No PR, o
- * componente e a spec importam a mesma constante e nenhum dos dois copia o
- * texto. O aceite exige o vínculo DIRETO da constante no atributo do rótulo:
- * cópia local, concatenação ou alias no meio não passam.
+ * Na base de antes o módulo não existe: a primeira asserção falha. No PR, os
+ * componentes e a spec importam a mesma constante. O vínculo da TELA com a
+ * constante é provado por `tests/components/accessibleFormLabels.test.ts`, que
+ * troca o valor por um sentinela e monta os quatro formulários.
  */
 const ESPERADOS = {
   announcementBody: "Texto",
@@ -24,58 +24,23 @@ const ESPERADOS = {
   offerValidityTimes: "Horário de início e fim",
 } as const;
 
-type Chave = keyof typeof ESPERADOS;
-
-/** O vínculo direto que cada tela tem de ter com a constante, por chave. */
-const USOS = {
-  "app/components/AnnouncementCard.vue": {
-    announcementBody: [
-      ':label="MARKETING_FORM_LABELS.announcementBody"',
-      "body: MARKETING_FORM_LABELS.announcementBody",
-    ],
-    announcementHashtags: [
-      ':aria-label="MARKETING_FORM_LABELS.announcementHashtags"',
-      "hashtags: MARKETING_FORM_LABELS.announcementHashtags",
-    ],
-    dispatchVia: ["{{ MARKETING_FORM_LABELS.dispatchVia }}"],
-  },
-  "app/components/AnnouncementTemplateForm.vue": {
-    announcementBody: [
-      ':label="MARKETING_FORM_LABELS.announcementBody"',
-      "body: MARKETING_FORM_LABELS.announcementBody",
-    ],
-  },
-  "app/components/CampaignForm.vue": {
-    campaignName: [':label="MARKETING_FORM_LABELS.campaignName"'],
-    campaignWhen: [':label="MARKETING_FORM_LABELS.campaignWhen"'],
-    dispatchVia: ["{{ MARKETING_FORM_LABELS.dispatchVia }}"],
-  },
-  "app/components/MarketingOfferForm.vue": {
-    offerCouponCode: [
-      ':label="MARKETING_FORM_LABELS.offerCouponCode"',
-      "coupon_code: MARKETING_FORM_LABELS.offerCouponCode",
-    ],
-    offerProducts: [
-      ':legend="MARKETING_FORM_LABELS.offerProducts"',
-      "skus: MARKETING_FORM_LABELS.offerProducts",
-    ],
-    offerValidityPeriod: [
-      ':label="MARKETING_FORM_LABELS.offerValidityPeriod"',
-    ],
-    offerValidityTimes: [':label="MARKETING_FORM_LABELS.offerValidityTimes"'],
-  },
-} satisfies Record<string, Partial<Record<Chave, readonly string[]>>>;
+const COMPONENTES = [
+  "app/components/AnnouncementCard.vue",
+  "app/components/AnnouncementTemplateForm.vue",
+  "app/components/CampaignForm.vue",
+  "app/components/MarketingOfferForm.vue",
+] as const;
 
 function ler(caminho: string): string {
   return readFileSync(new URL(caminho, import.meta.url), "utf8");
 }
 
 describe("rótulo acessível de formulário do Marketing", () => {
-  it("tem uma fonte só, importada pelo componente e pela spec visual", async () => {
+  it("tem uma fonte só, exportada pelo módulo compartilhado", async () => {
     const modulo = new URL("../app/presentation/formLabels.ts", import.meta.url);
     expect(existsSync(modulo)).toBe(true);
-    const fonte = readFileSync(modulo, "utf8");
 
+    const fonte = readFileSync(modulo, "utf8");
     for (const [chave, valor] of Object.entries(ESPERADOS)) {
       expect(fonte).toContain(`${chave}: "${valor}"`);
     }
@@ -84,22 +49,13 @@ describe("rótulo acessível de formulário do Marketing", () => {
       "../app/presentation/formLabels"
     );
     expect(MARKETING_FORM_LABELS).toEqual(ESPERADOS);
+  });
 
-    for (const [caminho, usos] of Object.entries(USOS)) {
-      const texto = ler(`../${caminho}`);
-      expect(texto).toContain('from "~/presentation/formLabels"');
-
-      for (const [chave, vinculos] of Object.entries(usos)) {
-        const esperado = ESPERADOS[chave as Chave];
-        for (const vinculo of vinculos) {
-          expect(texto).toContain(vinculo);
-        }
-        // A cópia local pode vir com aspas duplas, simples ou template literal.
-        // Nenhuma das três pode sobreviver ao lado do vínculo direto.
-        expect(texto).not.toContain(`"${esperado}"`);
-        expect(texto).not.toContain(`'${esperado}'`);
-        expect(texto).not.toContain(`\`${esperado}\``);
-      }
+  it("os quatro formulários importam a fonte", () => {
+    for (const caminho of COMPONENTES) {
+      expect(ler(`../${caminho}`)).toContain(
+        'from "~/presentation/formLabels"',
+      );
     }
   });
 
@@ -120,6 +76,7 @@ describe("rótulo acessível de formulário do Marketing", () => {
 
     for (const chave of usadosNaSpec) {
       expect(spec).toContain(`MARKETING_FORM_LABELS.${chave}`);
+      // A spec não pode voltar a copiar o texto em nenhuma das três aspas.
       expect(spec).not.toContain(`"${ESPERADOS[chave]}"`);
       expect(spec).not.toContain(`'${ESPERADOS[chave]}'`);
       expect(spec).not.toContain(`\`${ESPERADOS[chave]}\``);
