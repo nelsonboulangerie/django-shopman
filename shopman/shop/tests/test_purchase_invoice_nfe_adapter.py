@@ -157,6 +157,7 @@ def test_parse_nfe_xml_to_receipt_draft_maps_supplier_material_and_conversion(su
             "requiresConversion": False,
             "conversionSuggestion": None,
             "purchaseQty": "2",
+            "purchaseQtyEdited": False,
             "invoicePurchaseQty": "2",
             "costInput": "360,00",
             "expiryDate": "",

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-993",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Recebimento: troca de insumo em linha de peso (#2348). Trocar o insumo de uma linha em peso reaplica a embalagem errada; o servidor deve reconverter.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4877, trilho rápido DEV-2026-993 (aceite do recebimento, vermelho-verde na CI)"
+}

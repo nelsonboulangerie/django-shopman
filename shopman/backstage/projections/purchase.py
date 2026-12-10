@@ -247,6 +247,9 @@ class ReceiptLineProjection:
     requiresConversion: bool
     conversionSuggestion: ReceiptConversionSuggestionProjection | None
     purchaseQty: float
+    #: O recebedor editou a quantidade? A linha intocada pode ser reconvertida
+    #: pela nota quando o insumo escolhido muda de base.
+    purchaseQtyEdited: bool
     #: A quantidade da NOTA na unidade da linha; ``None`` quando a linha não
     #: veio de nota. ``purchaseQty`` é o que chegou.
     invoicePurchaseQty: float | None
@@ -1000,6 +1003,7 @@ def _receipt_line_projection(line: dict[str, Any]) -> ReceiptLineProjection:
             line.get("conversionSuggestion") or line.get("conversion_suggestion"),
         ),
         purchaseQty=_number(_decimal(line.get("purchaseQty", line.get("purchase_qty", 0)))),
+        purchaseQtyEdited=bool(line.get("purchaseQtyEdited") or line.get("purchase_qty_edited")),
         invoicePurchaseQty=(
             _number(_decimal(line.get("invoicePurchaseQty")))
             if str(line.get("invoicePurchaseQty") or "").strip()

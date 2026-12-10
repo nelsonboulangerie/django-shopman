@@ -325,6 +325,9 @@ def _receipt_line_from_item(item: NFeItem, *, index: int, supplier: Any | None) 
         "requiresConversion": requires_conversion,
         "conversionSuggestion": _conversion_suggestion_data(conversion_suggestion),
         "purchaseQty": _decimal_text(quantity),
+        # A linha nasce com a quantidade da nota. Quando o recebedor edita, a
+        # tela marca; a troca de insumo só reconverte a que ficou intocada.
+        "purchaseQtyEdited": False,
         # A quantidade da NOTA na unidade da linha. `purchaseQty` é o que
         # chegou (o recebedor sobrescreve); este fica parado, e é a diferença
         # entre os dois que o recebimento por exceção cobra com motivo.

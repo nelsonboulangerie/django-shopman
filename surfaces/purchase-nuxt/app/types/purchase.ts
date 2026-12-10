@@ -354,6 +354,9 @@ export interface ReceiptLine {
   requiresConversion?: boolean;
   conversionSuggestion?: ReceiptConversionSuggestion | null;
   purchaseQty: number;
+  // O recebedor editou a quantidade. A linha intocada pode ser reconvertida
+  // pela nota quando o insumo escolhido muda de base (#2348).
+  purchaseQtyEdited?: boolean;
   // A quantidade da NOTA na unidade da linha. `purchaseQty` e o que chegou; a
   // diferenca entre os dois e o que o recebimento por excecao cobra com motivo.
   invoicePurchaseQty?: number | null;

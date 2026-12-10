@@ -93,6 +93,7 @@ function receiptLineCopy(lines: ReceiptLine[]): ReceiptLine[] {
     invoiceCest: line.invoiceCest ?? "",
     checked: Boolean(line.checked),
     purchaseQty: Number(line.purchaseQty) || 0,
+    purchaseQtyEdited: line.purchaseQtyEdited ?? true,
   }));
 }
 
@@ -909,10 +910,6 @@ export function usePurchaseDesk() {
       });
   }
 
-  function defaultReceiptConversionId(materialSku: string): string | null {
-    return receiptConversionsFor(materialSku)[0]?.id ?? null;
-  }
-
   function setReceiptMode(mode: ReceiptMode) {
     receiptMode.value = mode;
     receiptOutcome.value = null;
@@ -945,8 +942,10 @@ export function usePurchaseDesk() {
     // A resposta sobre o custo preferencial vale para o preço que ela viu: mudou
     // preço, quantidade, embalagem ou item, a pergunta volta.
     const repriced = PRICE_FIELDS.some((field) => field in patch) && !("preferredCost" in patch);
+    // Quantidade digitada à mão não é reconvertida pela nota na troca de insumo.
+    const edited = "purchaseQty" in patch && !("purchaseQtyEdited" in patch) ? { purchaseQtyEdited: true } : {};
     receiptLines.value = receiptLines.value.map((line) =>
-      line.id === lineId ? { ...line, ...patch, ...(repriced ? { preferredCost: "" as const } : {}) } : line,
+      line.id === lineId ? { ...line, ...patch, ...(repriced ? { preferredCost: "" as const } : {}), ...edited } : line,
     );
   }
 
@@ -976,9 +975,14 @@ export function usePurchaseDesk() {
   }
 
   function setReceiptLineMaterial(lineId: string, materialSku: string) {
+    const line = receiptLines.value.find((item) => item.id === lineId);
+    if (!line) return;
     updateReceiptLine(lineId, {
       materialSku,
-      conversionId: defaultReceiptConversionId(materialSku),
+      // A nota em peso/volume já vem na dimensão da base: a embalagem padrão
+      // do novo insumo por cima multiplicaria de novo (#2348). Quem reconverte
+      // a quantidade para a nova base é o servidor, pela própria nota.
+      conversionId: receiptDefaultConversionId(line, receiptConversionsFor(materialSku)),
       checked: false,
     });
   }
@@ -1068,6 +1072,7 @@ export function usePurchaseDesk() {
       materialSku,
       conversionId,
       purchaseQty: 1,
+      purchaseQtyEdited: false,
       costInput: "",
       expiryDate: "",
       lineNote: "",
