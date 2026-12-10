@@ -5934,7 +5934,7 @@ class Command(BaseCommand):
         # A produção do dia é a do dia que o seed abriu, não a do relógio desta
         # linha: se a meia-noite passar entre o estoque e aqui, o lote planejado
         # do PCHOC nasceria amanhã e a conferência da compra web (ancorada no
-        # dia aberto, #4091) barraria o seed (#4812).
+        # dia aberto, #4134) barraria o seed (#4812).
         today = self._stock_opened_on
         tz_info = timezone.get_current_timezone()
 
