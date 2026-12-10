@@ -69,13 +69,6 @@ function ler(caminho: string): string {
   return readFileSync(new URL(caminho, import.meta.url), "utf8");
 }
 
-function semComentarios(source: string): string {
-  return source
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
-}
-
 describe("rótulo acessível de formulário do Marketing", () => {
   it("tem uma fonte só, exportada pelo módulo compartilhado", () => {
     const modulo = new URL("../app/presentation/formLabels.ts", import.meta.url);
@@ -90,7 +83,7 @@ describe("rótulo acessível de formulário do Marketing", () => {
 
   it("os quatro formulários leem a constante no próprio vínculo", () => {
     for (const [caminho, usos] of Object.entries(VINCULOS)) {
-      const texto = semComentarios(ler(`../${caminho}`));
+      const texto = ler(`../${caminho}`);
       expect(texto).toContain('from "~/presentation/formLabels"');
 
       for (const [chave, vinculos] of Object.entries(usos)) {
