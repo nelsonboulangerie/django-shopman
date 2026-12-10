@@ -286,18 +286,6 @@ def collection_refs_by_sku(skus: list[str]) -> dict[str, list[str]]:
     return result
 
 
-def primary_collection_id_by_sku(skus: list[str]) -> dict[str, int]:
-    from shopman.offerman.models import CollectionItem
-
-    result: dict[str, int] = {}
-    for item in CollectionItem.objects.filter(
-        product__sku__in=skus,
-        is_primary=True,
-    ).select_related("collection", "product"):
-        result[item.product.sku] = item.collection_id
-    return result
-
-
 def primary_collection_by_sku(skus: list[str]) -> dict:
     """Coleção primária (``CollectionItem.is_primary``) por SKU, em lote.
 
