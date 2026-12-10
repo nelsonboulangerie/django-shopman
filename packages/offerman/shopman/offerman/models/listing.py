@@ -58,6 +58,9 @@ class Listing(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, verbose_name=_("criado em"))
     updated_at = models.DateTimeField(auto_now=True, verbose_name=_("atualizado em"))
 
+    # History tracking
+    history = HistoricalRecords()
+
     class Meta:
         verbose_name = _("vitrine")
         verbose_name_plural = _("vitrines")
