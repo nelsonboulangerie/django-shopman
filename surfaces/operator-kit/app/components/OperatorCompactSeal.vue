@@ -157,9 +157,7 @@ const iconName = computed(() => {
                trocador, em vez de deixar a pessoa sem saída (O3). -->
           <NuxtButton
             v-if="!hasText"
-            size="sm"
             color="neutral"
-            variant="soft"
             class="mt-1 justify-center"
             :label="switcherEnabled ? 'Trocar de seção ou de app' : 'Abrir o menu'"
             @click="openNav"
