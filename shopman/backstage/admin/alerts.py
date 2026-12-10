@@ -12,6 +12,8 @@ from unfold.admin import ModelAdmin
 from unfold.decorators import display
 
 from shopman.backstage.models import OperatorAlert
+from shopman.backstage.permissions import can_audit_cash
+from shopman.backstage.projections.alerts import display_message
 
 
 @admin.register(OperatorAlert)
@@ -33,7 +35,8 @@ class OperatorAlertAdmin(ModelAdmin):
     readonly_fields = (
         "type",
         "severity",
-        "message",
+        "message_display",
+        "technical_detail",
         "order_ref",
         "acknowledged",
         "acknowledged_by",
@@ -46,6 +49,7 @@ class OperatorAlertAdmin(ModelAdmin):
     ordering = ("-created_at",)
     list_fullwidth = True
     compressed_fields = True
+    _request_user = None
 
     def get_queryset(self, request):
         """Só os alertas do público que a pessoa lê.
@@ -59,6 +63,28 @@ class OperatorAlertAdmin(ModelAdmin):
         return super().get_queryset(request).filter(
             audience__in=visible_alert_audiences(request.user)
         )
+
+    def changelist_view(self, request, extra_context=None):
+        self._request_user = request.user
+        return super().changelist_view(request, extra_context)
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        self._request_user = request.user
+        return super().change_view(request, object_id, form_url, extra_context)
+
+    def get_fields(self, request, obj=None):
+        """A mensagem crua não é campo de tela; o detalhe técnico é só do dono."""
+        fields = [field for field in super().get_fields(request, obj) if field != "message"]
+        if not can_audit_cash(request.user):
+            fields = [field for field in fields if field != "technical_detail"]
+        return fields
+
+    def _is_owner(self) -> bool:
+        return bool(self._request_user is not None and can_audit_cash(self._request_user))
+
+    @admin.display(description="mensagem")
+    def message_display(self, obj):
+        return display_message(obj, owner=self._is_owner())
 
     @display(description="severidade")
     def severity_badge(self, obj):
@@ -75,4 +101,5 @@ class OperatorAlertAdmin(ModelAdmin):
 
     @display(description="mensagem")
     def short_message(self, obj):
-        return obj.message[:80] + "…" if len(obj.message) > 80 else obj.message
+        text = display_message(obj, owner=self._is_owner())
+        return text[:80] + "…" if len(text) > 80 else text

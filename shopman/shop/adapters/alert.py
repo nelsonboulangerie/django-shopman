@@ -42,6 +42,7 @@ def create(
     order_ref: str = "",
     audience: str = "",
     respond_by=None,
+    technical_detail: str = "",
 ) -> Any:
     """Create an OperatorAlert. Returns the created instance."""
     from shopman.backstage.models import OperatorAlert
@@ -51,6 +52,7 @@ def create(
         severity=severity,
         audience=audience or OperatorAlert.audience_for_type(type),
         message=message,
+        technical_detail=technical_detail,
         order_ref=order_ref,
         respond_by=respond_by,
     )
@@ -92,6 +94,7 @@ def recent_exists(
     since,
     *,
     message_contains: str | None = None,
+    technical_detail_contains: str | None = None,
     order_ref: str | None = None,
     active_only: bool = True,
 ) -> bool:
@@ -113,6 +116,8 @@ def recent_exists(
         qs = qs.filter(order_ref=order_ref)
     if message_contains is not None:
         qs = qs.filter(message__contains=message_contains)
+    if technical_detail_contains is not None:
+        qs = qs.filter(technical_detail__contains=technical_detail_contains)
     return qs.exists()
 
 

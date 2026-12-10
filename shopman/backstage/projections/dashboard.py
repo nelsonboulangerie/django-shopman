@@ -214,8 +214,11 @@ def _operator_alerts(user=None) -> list[OperatorAlertProjection]:
     try:
 
         from shopman.backstage.models import OperatorAlert
+        from shopman.backstage.permissions import can_audit_cash
+        from shopman.backstage.projections.alerts import display_message
         from shopman.backstage.services.alerts import visible_alert_audiences
 
+        owner = bool(user is not None and can_audit_cash(user))
         # "Visto" silencia o toque, não cura a causa. O painel só retira o
         # alerta quando o lifecycle grava ``resolved_at``.
         qs = (
@@ -230,7 +233,7 @@ def _operator_alerts(user=None) -> list[OperatorAlertProjection]:
                 pk=a.id,
                 type=a.type,
                 severity=a.severity,
-                message=a.message,
+                message=display_message(a, owner=owner),
                 order_ref=a.order_ref or "",
                 created_at_display=format_local(a.created_at, "%d/%m {clock}") if a.created_at else "—",
             )

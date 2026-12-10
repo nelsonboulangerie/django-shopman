@@ -15371,6 +15371,7 @@
             "DEFAULT_WINDOW_MINUTES",
             "MAX_DETAIL",
             "MAX_FRAMES",
+            "PUBLIC_MESSAGE",
             "_CNPJ",
             "_CPF",
             "_DIGIT_RUN",
