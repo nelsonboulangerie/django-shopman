@@ -2,6 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import OperatorPageHeader from "../../app/components/OperatorPageHeader.vue";
+import { screenNoAction } from "../../app/presentation/screenState";
 const JANELA_MS = 15 * 60_000;
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | null = null;
 beforeEach(() => {
@@ -18,7 +19,7 @@ const alerta = {
   id: "late",
   color: "warning" as const,
   title: "2 pedidos passaram do horário",
-  noAction: "sem gesto: o prazo muda sozinho",
+  noAction: screenNoAction("o prazo muda sozinho"),
 };
 describe("OperatorPageHeader: o aviso fechado volta quando a janela passa", () => {
   it("a causa sai e volta dentro da janela, o aviso aparece na hora", async () => {

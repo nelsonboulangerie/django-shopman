@@ -374,7 +374,11 @@ function headerAlertActions(alert: OperatorScreenAlert) {
       to: alert.action.to,
       onClick: (event: Event) => alert.action?.onSelect?.(event),
     },
-    alert.secondaryAction && { label: alert.secondaryAction.label, to: alert.secondaryAction.to },
+    alert.secondaryAction && {
+      label: alert.secondaryAction.label,
+      to: alert.secondaryAction.to,
+      onClick: (event: Event) => alert.secondaryAction?.onSelect?.(event),
+    },
   ];
 }
 function clearAll() {

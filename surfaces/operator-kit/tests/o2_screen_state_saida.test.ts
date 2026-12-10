@@ -14,6 +14,7 @@ describe("OperatorScreenState: a saída é obrigatória e funciona", () => {
   it("o retry só desenha com @retry declarado, e o vazio/sem permissão têm saída ou calm", () => {
     // O listener é lido do vnode: um emit que sempre existe desenharia o botão inerte.
     expect(fonte).toContain("instance?.vnode.props?.onRetry");
+    expect(fonte).toContain("watchEffect");
     // A saída e a declaração de vazio sem gesto são props do estado.
     expect(fonte).toContain("screenExitUsable");
     expect(fonte).toContain('data-screen-state-calm');

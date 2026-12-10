@@ -16,7 +16,7 @@
 // O erro e o sem conexão ficam no lugar do conteúdo que não veio. Aviso que vale para a
 // tela inteira mora no `alerts` do `OperatorPageHeader`; sem rede no app inteiro, no
 // `OfflineBanner`.
-import { computed, getCurrentInstance, useSlots } from "vue";
+import { computed, getCurrentInstance, useSlots, watchEffect } from "vue";
 
 import {
   SCREEN_STATE_RETRY_LABEL,
@@ -70,15 +70,17 @@ const saida = computed(() => (props.exit && screenExitUsable(props.exit) ? props
 // o `exit` e o `calm` são as três saídas válidas; sem nenhuma, o componente recusa
 // renderizar o beco em desenvolvimento (o guardrail `screenStateExit` pega a árvore).
 const slots = useSlots();
-if (
-  import.meta.dev
-  && (props.state === "empty" || props.state === "forbidden")
-  && !saida.value
-  && !calmText.value
-  && !slots.actions
-) {
-  throw new Error(`OperatorScreenState ${props.state} sem saída: declare exit, calm ou #actions`);
-}
+watchEffect(() => {
+  if (
+    import.meta.dev
+    && (props.state === "empty" || props.state === "forbidden")
+    && !saida.value
+    && !calmText.value
+    && !slots.actions
+  ) {
+    throw new Error(`OperatorScreenState ${props.state} sem saída: declare exit, calm ou #actions`);
+  }
+});
 
 // O `retry` só entra quando o pai declarou `@retry` no vnode; um emit que sempre
 // existe desenharia o "Tentar de novo" inerte.

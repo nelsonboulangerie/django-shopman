@@ -96,6 +96,7 @@ export function httpErrorMessage(error: unknown, fallback: string): string {
  */
 const TECHNICAL_ERROR_NOISE = [
   /failed to fetch/i,
+  /fetch failed/i,
   /network request failed/i,
   /load failed/i,
   /timeout/i,

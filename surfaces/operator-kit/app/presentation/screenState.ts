@@ -67,13 +67,22 @@ export type OperatorScreenExit =
  * A frase de um aviso que não tem gesto possível. Começa com "sem gesto:" para a
  * revisão ler o motivo, e recusa a frase vazia: "não há gesto" não é motivo.
  */
-export type OperatorScreenNoAction = `sem gesto: ${string}`;
+declare const noActionReason: unique symbol;
+type OperatorScreenNoActionText = `sem gesto: ${string}`;
+
+/**
+ * A declaração de um aviso sem gesto. O tipo é nominal: um literal solto não
+ * satisfaz, então a frase passa pela fábrica, que recusa o motivo vazio.
+ */
+export type OperatorScreenNoAction = OperatorScreenNoActionText & {
+  readonly [noActionReason]: true;
+};
 
 /** Cria a declaração de um aviso sem gesto; lança se o motivo está em branco. */
 export function screenNoAction(reason: string): OperatorScreenNoAction {
   const text = reason.trim();
   if (!text) throw new Error("o aviso sem gesto precisa do motivo");
-  return `sem gesto: ${text}`;
+  return `sem gesto: ${text}` as OperatorScreenNoAction;
 }
 
 /** A saída desenha? Rótulo e destino não podem ser vazios (nem só espaços). */
