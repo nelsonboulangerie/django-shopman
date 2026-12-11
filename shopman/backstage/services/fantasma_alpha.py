@@ -43,11 +43,6 @@ ACTOR = "system:fantasma-alpha"
 WINDOW_FROM = time(10, 30)
 WINDOW_WEEKDAYS = frozenset(range(6))  # segunda (0) a sábado (5)
 CADENCE_TTL_SECONDS = 26 * 60 * 60
-#: O resultado de cada volta fica no cache compartilhado do alpha, que o deploy não troca.
-RESULT_KEY = "fantasma-alpha:resultado"
-RESULT_DAY_KEY = "fantasma-alpha:resultado:{}"
-#: Sem prazo para sumir; o volume é uma volta por dia.
-RESULT_TTL_SECONDS = None
 #: Há quanto tempo o webhook de mentira está calado.
 SILENCE = timedelta(days=30)
 #: Quanto o relógio anda para o maintenance_worker parecer parado: muito além de
@@ -71,21 +66,40 @@ def cadence_key(day) -> str:
     return f"fantasma-alpha:{day.isoformat()}"
 
 
+def _registro(run) -> dict:
+    registro = {
+        "day": run.day.isoformat(),
+        "ran_at": timezone.localtime(run.ran_at).isoformat(),
+        "ok": run.ok,
+        "checks": list(run.checks or []),
+        "external_calls": list(run.external_calls or []),
+    }
+    if run.error:
+        registro["error"] = run.error
+    return registro
+
+
 def resultado(day=None) -> dict | list | None:
     """O último resultado durável, ou as voltas do dia local informado (``date`` ou ``AAAA-MM-DD``)."""
+    from shopman.backstage.models import FantasmaAlphaRun
+
     if day is None:
-        return cache.get(RESULT_KEY)
+        run = FantasmaAlphaRun.objects.order_by("-ran_at", "-pk").first()
+        return _registro(run) if run is not None else None
     if isinstance(day, str):
         day = date.fromisoformat(day)
     elif isinstance(day, datetime):
         day = timezone.localdate(day) if timezone.is_aware(day) else day.date()
     elif not isinstance(day, date):
         raise TypeError("fantasma_alpha.resultado(day=...) pede date ou AAAA-MM-DD")
-    return cache.get(RESULT_DAY_KEY.format(day.isoformat()))
+    voltas = [_registro(run) for run in FantasmaAlphaRun.objects.filter(day=day)]
+    return voltas or None
 
 
 def _record(now, result: dict, *, error: str = "") -> dict:
-    """Guarda o resultado fora da transação desfeita; falha do cache não derruba a volta."""
+    """Grava a volta no banco, fora da transação desfeita; falha do banco não derruba a volta."""
+    from shopman.backstage.models import FantasmaAlphaRun
+
     local = timezone.localtime(now)
     checks = list(result.get("checks") or ())
     record = {
@@ -97,13 +111,15 @@ def _record(now, result: dict, *, error: str = "") -> dict:
     }
     if error:
         record["error"] = error
-    day_key = RESULT_DAY_KEY.format(record["day"])
     try:
-        voltas = cache.get(day_key) or []
-        if not isinstance(voltas, list):
-            voltas = [voltas]
-        cache.set(day_key, [*voltas, record], RESULT_TTL_SECONDS)
-        cache.set(RESULT_KEY, record, RESULT_TTL_SECONDS)
+        FantasmaAlphaRun.objects.create(
+            day=local.date(),
+            ran_at=now,
+            ok=record["ok"],
+            checks=checks,
+            external_calls=record["external_calls"],
+            error=error,
+        )
     except Exception:
         logger.warning("fantasma_alpha: não consegui guardar o resultado da volta", exc_info=True)
     return record

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1051",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4797: a volta do fantasma_alpha perde fato no estado parcial, em duas voltas sobrepostas e na perda do cache",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1051 (PR do modelo, do serviço e da ficha num PR só): docs/tests/test_lacunas_4797.py falha por AssertionError no main 1fd2bf850 (quatro testes de comportamento) e passa no PR; o resultado passou a morar numa linha de FantasmaAlphaRun por volta, com a migração 0107 do backstage, e o cache deixou de ser o armazenamento; a ficha DEV-2026-301 declara o modelo e o limite do cache; as lacunas de rollback, TypeError e dia local já estavam cobertas por test_fantasma_alpha_resultado_bordas.py; #4797 fechada no merge, nenhuma issue aberta"
+}

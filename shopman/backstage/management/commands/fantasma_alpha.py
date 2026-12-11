@@ -5,10 +5,10 @@ diferente de ``staging``), com o go-live armado, fora da janela ou já rodado no
 volta calado. O contrato e as conferências moram em
 ``shopman/backstage/services/fantasma_alpha.py``.
 
-O resultado de cada volta também fica no cache compartilhado do alpha: o log continua
-com uma linha de resumo e uma por conferência que falhou, e ``--resultado`` imprime o
-fato guardado depois de um redeploy. Quem lê o log do ``maintenance-worker`` do alpha
-leva cada falha a ``make intake tipo=achado``.
+O resultado de cada volta também fica no banco do alpha (``FantasmaAlphaRun``): o log
+continua com uma linha de resumo e uma por conferência que falhou, e ``--resultado``
+imprime o fato guardado depois de um redeploy. Quem lê o log do ``maintenance-worker``
+do alpha leva cada falha a ``make intake tipo=achado``.
 
 Uso::
 

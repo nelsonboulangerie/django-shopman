@@ -195,20 +195,12 @@ def test_o_comando_consulta_o_ultimo_e_o_dia():
     assert [c["name"] for c in json.loads(ultimo.getvalue())["checks"]] == CONFERENCIAS
 
 
-def test_o_resultado_vive_numa_instancia_nova_do_cache(tmp_path):
-    """O fato não mora na memória do processo: outra instância do cache, noutra pasta, o lê."""
-    from django.core.cache.backends.filebased import FileBasedCache
+def test_o_resultado_vive_no_banco_depois_do_processo():
+    """O fato não mora na memória do processo: uma consulta nova, noutro processo, o lê."""
+    from shopman.backstage.models import FantasmaAlphaRun
 
-    local = str(tmp_path / "cache")
-    with override_settings(
-        CACHES={"default": {"BACKEND": "django.core.cache.backends.filebased.FileBasedCache", "LOCATION": local}}
-    ):
-        from shopman.orderman import worker_heartbeat
+    _sonda().run(now=TERCA_11)
 
-        worker_heartbeat.beat("maintenance_worker")
-        _sonda().run(now=TERCA_11)
-
-    guardado = FileBasedCache(local, {}).get("fantasma-alpha:resultado")
-    assert guardado is not None
-    assert guardado["day"] == "2026-12-08"
-    assert guardado["ok"] is True
+    guardado = FantasmaAlphaRun.objects.get()
+    assert guardado.day == DIA
+    assert guardado.ok is True
