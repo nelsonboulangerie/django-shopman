@@ -516,6 +516,17 @@ describe("Preparação — dado velho e atalho do vazio", () => {
     expect(alertsOf(wrapper).some((alert) => alert.id.startsWith("stale-read"))).toBe(false);
   });
 
+  it("sem lista nenhuma e com a leitura falhando, segue o Não foi possível carregar a lista, sem aviso", async () => {
+    miseLines.value = [];
+    miseHasGuard.value = false;
+    miseError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+    await openInsumos(wrapper);
+
+    expect(wrapper.text()).toContain("Não foi possível carregar a lista.");
+    expect(alertsOf(wrapper).some((alert) => alert.id.startsWith("stale-read"))).toBe(false);
+  });
+
   it("dia sem preparos e com a releitura falhando: a guarda vazia fica na tela e o cabeçalho avisa", () => {
     tickets.value = [];
     weighError.value = new Error("Django parado");
