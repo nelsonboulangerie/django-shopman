@@ -52,10 +52,10 @@ def _tarefa_3() -> str:
     return texto.split("### Tarefa 3:")[1].split("## Constituição")[0]
 
 
-def _corpo_do_teste() -> str:
+def _corpo_do_teste(nome: str = TESTE_SERVIDOR) -> str:
     texto = _texto(SERVIDOR)
-    assert f"def {TESTE_SERVIDOR}(" in texto, "o teste do não sou eu não existe no servidor"
-    return texto.split(f"def {TESTE_SERVIDOR}(")[1].split("\ndef ")[0]
+    assert f"def {nome}(" in texto, f"o teste {nome} não existe no servidor"
+    return texto.split(f"def {nome}(")[1].split("\ndef ")[0]
 
 
 def test_lacuna_1_a_previa_do_dono_fica_na_issue_4938():
@@ -87,10 +87,18 @@ def test_lacuna_3_a_prova_6_executa_o_teste_do_servidor():
     comando = provas[5]["comando"]
     assert RUNNER.search(comando), "a prova 6 não roda o teste por pytest"
     assert TESTE_SERVIDOR in comando, "a prova 6 não executa o teste do não sou eu"
+    assert "test_nao_sou_eu_sem_numero_ligado_encerra_a_sessao" in comando, (
+        "a prova 6 não executa o caso de released false"
+    )
     corpo = _corpo_do_teste()
     assert 'response.json()["released"] is True' in corpo, "o teste não afirma released true"
     assert 'client.get("/api/v1/account/addresses/").status_code == 401' in corpo, (
         "o teste não afirma a sessão encerrada"
+    )
+    corpo_false = _corpo_do_teste("test_nao_sou_eu_sem_numero_ligado_encerra_a_sessao")
+    assert 'response.json()["released"] is False' in corpo_false, "o teste não afirma released false"
+    assert 'client.get("/api/v1/account/addresses/").status_code == 401' in corpo_false, (
+        "o caso de released false não afirma a sessão encerrada"
     )
 
 

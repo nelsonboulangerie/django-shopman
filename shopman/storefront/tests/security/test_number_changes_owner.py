@@ -397,3 +397,24 @@ def test_nao_sou_eu_desliga_o_numero_da_conta_e_encerra_a_sessao(client, ana):
     ana.refresh_from_db()
     assert ana.phone == ""
     assert ana.addresses.exists()  # o endereço segue da Ana; só o número saiu
+
+
+def test_nao_sou_eu_sem_numero_ligado_encerra_a_sessao(client, ana, monkeypatch):
+    """O número da sessão já não está ligado a esta conta: nada é desligado, mas a sessão termina."""
+    _conversa_da_ana, vinculo = _conversa(ana)
+    _entrar(client, ana)
+    monkeypatch.setattr(auth_service, "release_number_not_me", lambda **kwargs: [])
+
+    response = client.post(
+        "/api/v1/account/not-me/", data=json.dumps({"confirm": True}), content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assert response.json()["ok"] is True
+    assert response.json()["released"] is False
+    assert client.get("/api/v1/account/addresses/").status_code == 401
+    vinculo.refresh_from_db()
+    assert vinculo.status == ConversationBinding.Status.ACTIVE
+    ana.refresh_from_db()
+    assert ana.phone == NUMERO
+
