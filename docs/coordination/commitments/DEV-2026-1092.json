@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1092",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4510: a Preparação prova outro desdobrar e a data fora de hoje",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1092: aceite docs/tests/test_lacunas_4510.py vermelho-verde na CI (ficha DEV-2026-1092 FECHADA)"
+}
