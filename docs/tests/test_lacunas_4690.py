@@ -65,6 +65,9 @@ def test_a_ficha_decide_o_falso_positivo_da_grade():
     assert MARCADOR in pronto, "a ficha não registra a decisão do falso positivo"
     assert "ProductionStageGrid.vue" in pronto, "a ficha não cita a grade do falso positivo"
     assert "docs/tests/test_lacunas_4690.py" in pronto, "a ficha não aponta para o aceite"
+    assert "é ofensora" not in pronto.replace("não é ofensora", "não ofensora"), (
+        "a ficha afirma o contrário da decisão"
+    )
 
 
 def test_a_trava_nao_reprova_a_grade_e_reprova_numero_com_unidade_a_mao():
