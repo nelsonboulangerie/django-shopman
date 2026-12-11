@@ -735,7 +735,8 @@ describe("AnnouncementCard", () => {
 
     await vi.advanceTimersByTimeAsync(400);
 
-    expect(wrapper.text()).toContain("Rascunho salvo neste dispositivo");
+    expect(wrapper.text()).toContain("Rascunho salvo");
+    expect(wrapper.text()).not.toContain("neste dispositivo");
   });
 
   it("flushes the last keystroke when the browser page is leaving", async () => {

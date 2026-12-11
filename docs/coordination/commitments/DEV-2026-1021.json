@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1021",
+  "tipo": "compromisso",
+  "origem": "chat",
+  "compromisso": "Marketing #2444 (MKT-16): o aviso Rascunho salvo aparece discreto ao lado do botão e some sozinho",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4916, trilho rápido DEV-2026-1021 (aceite do aviso discreto vermelho-verde na CI)"
+}

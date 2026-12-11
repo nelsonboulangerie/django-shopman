@@ -270,6 +270,16 @@ const draft = useMarketingDraft({
   current: templatePayload,
   apply: applyTemplateDraft,
 });
+// O aviso lê os refs no script: no template, `draft.state.value` não é resolvido
+// pelo typecheck quando o objeto vem da composable.
+const draftNotice = computed(() => ({
+  state: draft.state.value,
+  savedAt: draft.savedAt.value,
+  conflicts: draft.conflicts.value,
+}));
+const draftKeepLocal = () => draft.keepLocal();
+const draftKeepServer = () => draft.keepServer();
+const draftDiscard = () => draft.discard();
 
 // O `NuxtForm` pede um estado; a validação é a do `canSubmit` (e a do servidor).
 const formState = computed(() => ({ name: name.value, body: body.value }));
@@ -298,16 +308,6 @@ function submit() {
 
 <template>
   <NuxtForm :state="formState" class="space-y-5" @submit="submit">
-    <DraftRecoveryNotice
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
-
     <NuxtFormField label="Nome do modelo">
       <NuxtInput
         id="tpl-name"
@@ -465,6 +465,16 @@ function submit() {
         variant="outline"
         label="Cancelar"
         @click="emit('cancel')"
+      />
+      <DraftRecoveryNotice
+        class="min-w-0"
+        :state="draftNotice.state"
+        :saved-at="draftNotice.savedAt"
+        :conflicts="draftNotice.conflicts"
+        :labels="DRAFT_LABELS"
+        @keep-local="draftKeepLocal"
+        @keep-server="draftKeepServer"
+        @discard="draftDiscard"
       />
       <NuxtButton
         type="submit"
