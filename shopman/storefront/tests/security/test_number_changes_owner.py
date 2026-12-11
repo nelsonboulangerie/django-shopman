@@ -421,4 +421,5 @@ def test_nao_sou_eu_sem_numero_ligado_encerra_a_sessao(client):
     assert vinculo.status == ConversationBinding.Status.ACTIVE
     sem_contato.refresh_from_db()
     assert sem_contato.phone == NUMERO
+    assert ContactPoint.objects.filter(customer=outro, value_normalized=NUMERO).exists()
 
