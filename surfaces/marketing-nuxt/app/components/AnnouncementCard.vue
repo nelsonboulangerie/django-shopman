@@ -668,6 +668,14 @@ defineExpose({
   continueDecision,
   canContinue,
   continueBlockedReason,
+  draftState: () => draft.state.value,
+  draftSavedAt: () => draft.savedAt.value,
+  draftConflicts: () => draft.conflicts.value,
+  draftLabels: DRAFT_LABELS,
+  draftDescribe: (field: string, value: unknown) => describeDraftValue(field, value),
+  draftKeepLocal: () => draft.keepLocal(),
+  draftKeepServer: () => draft.keepServer(),
+  draftDiscard: () => draft.discard(),
 });
 </script>
 
@@ -692,18 +700,6 @@ defineExpose({
         :class="productLabel === announcement.sku ? 'font-mono' : ''"
       >{{ productLabel }}</span>
     </p>
-
-    <DraftRecoveryNotice
-      v-if="decisionInPage"
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      :describe="describeDraftValue"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
 
     <!-- A foto como vai sair, grande. ⚠️ A imagem de verdade costuma morar no conteúdo
          POR PLATAFORMA: `outgoingImageUrl()` lê os dois, como a caixa de confirmação. -->

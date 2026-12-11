@@ -416,7 +416,31 @@ const card = ref<{
   continueDecision: () => void;
   canContinue: boolean;
   continueBlockedReason: string;
+  draftState: () => string;
+  draftSavedAt: () => number;
+  draftConflicts: () => unknown[];
+  draftLabels: Record<string, string>;
+  draftDescribe: (field: string, value: unknown) => string | undefined;
+  draftKeepLocal: () => void;
+  draftKeepServer: () => void;
+  draftDiscard: () => void;
 } | null>(null);
+const draftState = computed(() => card.value?.draftState?.() ?? "");
+const draftSavedAt = computed(() => card.value?.draftSavedAt?.() ?? 0);
+const draftConflicts = computed(() => card.value?.draftConflicts?.() ?? []);
+const draftLabels = computed(() => card.value?.draftLabels ?? {});
+function draftDescribe(field: string, value: unknown) {
+  return card.value?.draftDescribe?.(field, value);
+}
+function draftKeepLocal() {
+  card.value?.draftKeepLocal?.();
+}
+function draftKeepServer() {
+  card.value?.draftKeepServer?.();
+}
+function draftDiscard() {
+  card.value?.draftDiscard?.();
+}
 const decisionOpen = computed(
   () => announcement.value?.status === "pending_review",
 );
@@ -726,15 +750,26 @@ useHead({ title: "Anúncio" });
     <!-- A decisão abaixo de `lg`: a ação na base do kit, irmã da região que rola, depois
          dela. Continuar leva ao selo (não dispara); o motivo aparece escrito quando ele
          não pode. Recusar é a segunda ação. -->
-    <OperatorActionBar
-      v-if="decisionOpen"
-      :action="continueAction"
-      :secondary="rejectAction"
-      :context-label="deadline ? `Decide até ${deadline.clock}` : ''"
-      :context-value="deadline?.remaining ?? ''"
-      label="Decisão do anúncio"
-      data-review-actions
-    />
+    <template v-if="decisionOpen">
+      <DraftRecoveryNotice
+        :state="draftState"
+        :saved-at="draftSavedAt"
+        :conflicts="draftConflicts"
+        :labels="draftLabels"
+        :describe="draftDescribe"
+        @keep-local="draftKeepLocal"
+        @keep-server="draftKeepServer"
+        @discard="draftDiscard"
+      />
+      <OperatorActionBar
+        :action="continueAction"
+        :secondary="rejectAction"
+        :context-label="deadline ? `Decide até ${deadline.clock}` : ''"
+        :context-value="deadline?.remaining ?? ''"
+        label="Decisão do anúncio"
+        data-review-actions
+      />
+    </template>
 
     <OperatorReasonDialog
       :open="confirmingReject"

@@ -137,5 +137,13 @@ function value(field: string, value: unknown): string {
       <template v-else-if="state === 'rebased'">Rascunho combinado com a versão atual</template>
       <template v-else>Rascunho salvo</template><template v-if="savedTime"> às {{ savedTime }}</template>.
     </span>
+    <NuxtButton
+      color="neutral"
+      variant="ghost"
+      icon="i-lucide-x"
+      label="Descartar"
+      :ui="{ label: 'sr-only' }"
+      @click="$emit('discard')"
+    />
   </p>
 </template>
