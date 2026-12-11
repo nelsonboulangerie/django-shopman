@@ -99,7 +99,10 @@ def test_lacuna_1_o_fallback_preserva_o_stderr_em_todo_stdout_sem_result(monkeyp
         assert "not logged in" in motivo, stdout
         assert "Warning: folder not trusted" in motivo, stdout
     decisao = _decisao(1)
-    assert "stderr" in decisao and "test_sem_result_no_stdout_o_motivo_segue_o_stderr" in decisao
+    assert "stderr preservado" in decisao, "a decisão não manda preservar o stderr"
+    assert "stdout vazio" in decisao, "a decisão não nomeia o stdout vazio"
+    assert "Não há defeito a consertar" in decisao, "a decisão inventa defeito onde o main já resolve"
+    assert "test_sem_result_no_stdout_o_motivo_segue_o_stderr" in decisao
     assert _texto(FICHA_AUDITADA).count("fora das provas") == 2, "a ficha fechada não é reescrita (#4991)"
 
 
@@ -108,7 +111,8 @@ def test_lacuna_2_a_causa_medida_no_i7_fica_no_placar_e_a_ficha_fechada_nao_muda
     assert opus["respondeu"] == "30 de 30"
     assert "USER" in opus["modelo"] and "2.1.335" in opus["modelo"]
     decisao = _decisao(2)
-    for termo in ("Keychain", "30 de 30", "ficha fechada", "#4991",
+    for termo in ("a comparação não roda na CI", "depende do Keychain do dono e da rede",
+                  "A medida causal fica no placar do I7", "não é reescrita (#4991)",
                   "test_o_opus_recebe_o_user_mesmo_sem_ele_no_ambiente",
                   "test_o_cli_do_opus_e_o_da_sessao_se_executavel_senao_o_claude_do_path"):
         assert termo in decisao, termo
@@ -118,12 +122,13 @@ def test_lacuna_3_o_alias_medido_liga_a_definicao_ao_placar():
     placar = json.loads(_texto(PLACAR_EXECUTORES))
     alias = placar["decisao"]["executor"]
     medido = placar["executores"][alias]["modelo"]
-    assert medido.startswith(f"claude-{alias}-"), medido
+    assert medido.startswith(f"claude-{alias}-5-5 "), medido
+    assert "2.1.335" in medido, medido
     cabecalho = _texto(EXECUTOR_MD).split("---")[1]
     assert f"model: {alias}" in cabecalho
     assert "test_a_definicao_dos_agentes_segue_o_placar_do_i7" in _texto(TESTE_REVISOR)
     decisao = _decisao(3)
-    for termo in ("claude-haiku-5-5", "alias", "placar"):
+    for termo in ("claude-haiku-5-5 (claude -p do app, 2.1.335)", "alias", "placar"):
         assert termo in decisao, termo
 
 
