@@ -405,8 +405,22 @@ def test_generic_exception_text_behind_fallback_or_conditional_fails():
         "    except ValueError as exc:\n"
         "        return Response({'detail': 'Falha.' if ok else str(exc)}, status=400)\n"
     )
+    com_or_depois = (
+        "def v():\n"
+        "    try:\n        x()\n"
+        "    except ValueError as exc:\n"
+        "        return Response({'detail': 'Falha.' or str(exc)}, status=400)\n"
+    )
+    com_if_no_corpo = (
+        "def v():\n"
+        "    try:\n        x()\n"
+        "    except ValueError as exc:\n"
+        "        return Response({'detail': str(exc) if ok else 'Falha.'}, status=400)\n"
+    )
     assert _refusal(com_or) == ["exception_text"]
     assert _refusal(com_if) == ["exception_text"]
+    assert _refusal(com_or_depois) == ["exception_text"]
+    assert _refusal(com_if_no_corpo) == ["exception_text"]
 
 
 def test_domain_refusal_and_success_and_spread_pass():
