@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1067",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4858 (ficha DEV-2026-311)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/tests/test_lacunas_4858_ficha.py passa no HEAD; a ficha DEV-2026-311 ganha a seção Decisões da auditoria #4858 com as 23 lacunas e a CI prova o vermelho-verde; fecha a #4858"
+}
