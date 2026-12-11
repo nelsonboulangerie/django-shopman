@@ -4,7 +4,7 @@
 //   sem dado nenhum, a leitura falhou   off   "Sem conexão"
 //   com dado, a última leitura falhou   late  "Sem atualizar"
 //   canal da Produção aberto            live  "Ao vivo"
-//   canal fechado ou ainda abrindo      calm  "Atualiza sozinho a cada 30 s"
+//   canal fechado ou ainda abrindo      calm  "Atualiza sozinho a cada <cadência da tela>"
 //   tela sem canal que relê sozinha     calm  "Atualiza sozinho a cada 5 min" (Timers)
 //   tela sem canal nem releitura        calm  "Não atualiza sozinha" (Relatórios)
 //
@@ -50,10 +50,10 @@ export function productionLiveSeal(opts: {
   if (opts.realtime === "live") {
     return { tone: "live", label: "Ao vivo", shortLabel: "", detail: "" };
   }
-  // Sem canal, a cadência é só a que a tela declara; com o canal caído, o poll de
-  // reserva (30 s se a tela não disser). Cadência que não é positiva não existe:
-  // o selo diz que a tela não relê sozinha, nunca "a cada 0 s".
-  const pollMs = opts.realtime == null ? opts.pollMs : (opts.pollMs ?? 30_000);
+  // A cadência é só a que a tela declara: sem `pollMs` ela não relê, e o selo não
+  // inventa uma. Cadência que não é positiva não existe: o selo diz que a tela não
+  // relê sozinha, nunca "a cada 0 s".
+  const pollMs = opts.pollMs;
   if (pollMs == null || !Number.isFinite(pollMs) || pollMs <= 0) {
     return {
       tone: "calm",
