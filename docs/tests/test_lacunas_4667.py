@@ -72,6 +72,13 @@ def test_lacuna_2_o_contrato_le_o_released():
     assert "#4762" in contrato, "o contrato não cita o PR que consertou a tela"
     tela = _texto(TELA)
     assert "released" in tela and AVISO_NAO_DESLIGADO in tela, "o aceite da tela não trava o released falso"
+    assert "it.each([" in tela, "o aceite da tela não tabela os casos"
+    assert "['false', false]," in tela, "o aceite da tela não cobre released false"
+    assert "['ausente', undefined]," in tela, "o aceite da tela não cobre released ausente"
+    assert "[\"'true' em texto\", 'true']" in tela, "o aceite da tela não cobre released em texto"
+    assert "expect(sonnerMock).toHaveBeenCalledWith(NOT_RELEASED)" in tela, (
+        "o aceite da tela não cobra o aviso de quando nada foi desligado"
+    )
 
 
 def test_lacuna_3_a_prova_6_executa_o_teste_do_servidor():
