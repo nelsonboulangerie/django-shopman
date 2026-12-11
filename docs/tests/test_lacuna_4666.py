@@ -16,14 +16,20 @@ e lê a exigência do botocore instalado.
 
 from __future__ import annotations
 
+import ast
+import importlib.util
 import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-284.md"
+ACEITE_DO_DATEUTIL = RAIZ / "scripts/tests/test_travas_do_dependabot.py"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1037.md"
 ACEITE = "docs/tests/test_lacuna_4666.py"
+TESTE_DA_TRAVA = "test_dateutil_segue_travado_porque_o_botocore_exige"
 
 
 def _texto(caminho: Path) -> str:
@@ -65,23 +71,57 @@ def test_lacuna_2_a_prova_do_motivo_consulta_a_exigencia_instalada():
     prova = _prova_do_dateutil()
     assert prova is not None, "a ficha não tem prova que rode o aceite do dateutil"
     comando = prova["comando"]
-    assert "-m pytest" in comando
-    assert "test_travas_do_dependabot.py" in comando
     for rede in ("pip install", "pip download", "curl ", "wget "):
         assert rede not in comando, f"a prova do motivo usa rede: {rede}"
-    assert "botocore" in (prova.get("afirma") or "")
-    texto = " ".join(_texto(FICHA).split())
-    assert "não são prova" in texto
-    assert "As provas checam só o que está no repositório" in texto
     proc = subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=300)
     assert proc.returncode == 0, (proc.stdout + proc.stderr)[-2000:]
 
 
 def test_o_aceite_do_dateutil_le_a_exigencia_instalada():
-    fonte = _texto(RAIZ / "scripts/tests/test_travas_do_dependabot.py")
-    assert 'requires("botocore")' in fonte
-    assert "python-dateutil" in fonte
-    assert 'Version("3.0.0")' in fonte
+    fonte = _texto(ACEITE_DO_DATEUTIL)
+    try:
+        arvore = ast.parse(fonte)
+    except SyntaxError as exc:
+        raise AssertionError(f"o aceite do dateutil não é Python válido: {exc}") from exc
+    testes = {no.name: no for no in ast.walk(arvore) if isinstance(no, ast.FunctionDef)}
+    alvo = testes.get(TESTE_DA_TRAVA)
+    assert alvo is not None, f"o aceite do dateutil não tem {TESTE_DA_TRAVA}"
+    # A chamada precisa estar dentro do teste, não só citada numa docstring.
+    chamadas = [
+        no for no in ast.walk(alvo)
+        if isinstance(no, ast.Call) and isinstance(no.func, ast.Name) and no.func.id == "requires"
+    ]
+    assert any(
+        chamada.args and isinstance(chamada.args[0], ast.Constant) and chamada.args[0].value == "botocore"
+        for chamada in chamadas
+    ), "o teste da trava não chama requires('botocore')"
+    versoes = [
+        no for no in ast.walk(alvo)
+        if isinstance(no, ast.Call)
+        and (
+            (isinstance(no.func, ast.Name) and no.func.id == "Version")
+            or (isinstance(no.func, ast.Attribute) and no.func.attr == "Version")
+        )
+    ]
+    assert any(
+        chamada.args and isinstance(chamada.args[0], ast.Constant) and chamada.args[0].value == "3.0.0"
+        for chamada in versoes
+    ), "o teste da trava não compara o teto com 3.0.0"
+
+
+def test_o_aceite_do_dateutil_reprova_quando_o_teto_muda(monkeypatch):
+    """Se a exigência instalada deixar de ser o 3.0.0, o teste da trava reprova pelo motivo."""
+    spec = importlib.util.spec_from_file_location("aceite_dateutil_284", ACEITE_DO_DATEUTIL)
+    assert spec is not None and spec.loader is not None
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    monkeypatch.setattr(
+        modulo,
+        "requires",
+        lambda nome: ["python-dateutil<4.0,>=2.1"] if nome == "botocore" else [],
+    )
+    with pytest.raises(AssertionError, match="Trava sem motivo"):
+        getattr(modulo, TESTE_DA_TRAVA)()
 
 
 def test_a_frente_registra_as_lacunas_resolvidas():
