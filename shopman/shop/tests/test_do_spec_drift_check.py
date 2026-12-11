@@ -680,6 +680,12 @@ def test_fiscal_resolver_pending_for_the_owner_window_is_declared_and_matches_th
 
 _ALPHA_SPEC = _SCRIPT.parents[1] / ".do" / "app.alpha-subdomains.yaml"
 
+#: O vivo de 09/12 (gate no app 40b86e35): os dois valores que o arquivo não descrevia.
+#: Literais de propósito. Montar o vivo copiando o próprio arquivo esconderia a volta
+#: de qualquer um dos dois, que é exatamente o defeito medido na #4663.
+_LIVE_MERCHANT = "0c7b8e5f-de76-42e5-b5b3-d24a726b66f7"
+_LIVE_MEDIA_HOSTS = "img.nelsonboulangerie.com.br,sistema.boulangerie.com.br"
+
 #: Chave comum → o PR que a tirou do código.
 _DEAD_KEYS = {
     "CONCIERGE_TRIAGE_CLASSIFIER": "#2833",
@@ -766,13 +772,23 @@ def test_bi_shortcuts_are_declared_only_for_operator_office():
     assert any("nasceriam" in line for line in problems)
 
 
+def test_alpha_spec_pins_the_live_merchant_and_media_hosts_of_december_9():
+    """O arquivo tem os dois valores do vivo, não os antigos da loja de ensaio e da ordem."""
+    app_envs = {entry["key"]: entry for entry in _alpha_spec()["envs"]}
+    assert app_envs["IFOOD_MERCHANT_ID"]["value"] == _LIVE_MERCHANT
+    assert app_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] == _LIVE_MEDIA_HOSTS
+
+
 def test_main_is_clean_against_the_live_app_of_december_9(tmp_path, capsys):
-    """O vivo de 09/12, montado do arquivo: as três comuns a mais, os dois atalhos a menos."""
+    """O vivo de 09/12: os literais do vivo, as três comuns a mais e os dois atalhos a menos."""
     import copy
 
     import yaml
 
     live = copy.deepcopy(_alpha_spec())
+    live_envs = {entry["key"]: entry for entry in live["envs"]}
+    live_envs["IFOOD_MERCHANT_ID"]["value"] = _LIVE_MERCHANT
+    live_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] = _LIVE_MEDIA_HOSTS
     live["envs"] = [*live["envs"], *(_env(key, "x") for key in _DEAD_KEYS)]
     office = next(service for service in live["services"] if service["name"] == "operator-office")
     office["envs"] = [entry for entry in office["envs"] if entry["key"] not in _BI_SHORTCUTS]
