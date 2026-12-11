@@ -150,18 +150,18 @@ describe('SubstituteSheet', () => {
 
 // Encomenda acima do plano da data (#3686): a recusa diz a data e oferece a próxima.
 // O "Trocar" (PUT cart/day/) guarda o corpo, para conferir o dia que foi.
-// Import dinâmico: o arquivo só acrescenta linhas (contrato da DEV-2026-283).
+// Import dinâmico: os imports não mudam e o corpo da recusa é variável.
 const dayCalls: Array<Record<string, unknown>> = []
-let dayRefuses = false
+let dayRefusal: Record<string, unknown> | null = null
 const { registerEndpoint } = await import('@nuxt/test-utils/runtime')
 const { readBody, setResponseStatus } = await import('h3')
 registerEndpoint('/api/v1/cart/day/', {
   method: 'PUT',
   handler: async (event) => {
     dayCalls.push(await readBody(event))
-    if (dayRefuses) {
+    if (dayRefusal) {
       setResponseStatus(event, 409)
-      return { error_code: 'cart_day_change_refused', title: 'Brioche não está disponível para sábado, 13/12', items: [] }
+      return dayRefusal
     }
     return { cart: { items: [], items_count: 0, is_empty: true } }
   }
@@ -217,7 +217,7 @@ describe('SubstituteSheet: a próxima data que serve', () => {
   })
 
   it('a troca recusada numa corrida deixa a folha aberta, com as outras saídas', async () => {
-    dayRefuses = true
+    dayRefusal = { error_code: 'cart_day_change_refused', title: 'Brioche não está disponível para sábado, 13/12', items: [] }
     dayCalls.length = 0
     const { useSonner } = await import('#imports')
     const toastError = vi.spyOn(useSonner as unknown as { error: (message: string) => void }, 'error')
@@ -232,8 +232,45 @@ describe('SubstituteSheet: a próxima data que serve', () => {
       const { useCartState } = await import('~/composables/useCartState')
       expect(useCartState().cartIssue.value?.next_date).toBe('2026-12-13')
     } finally {
-      dayRefuses = false
+      dayRefusal = null
       toastError.mockRestore()
+    }
+  })
+
+  it('a troca recusada sem title mostra o detail do servidor', async () => {
+    dayRefusal = { error_code: 'cart_day_change_refused', detail: 'O sábado acabou de lotar', items: [] }
+    dayCalls.length = 0
+    const { useSonner } = await import('#imports')
+    const toastError = vi.spyOn(useSonner as unknown as { error: (message: string) => void }, 'error')
+    try {
+      await setIssue(OVER_PLAN)
+      await mountSuspended(SubstituteSheet)
+      await nextTick()
+      ;([...document.querySelectorAll('[data-next-day]')].at(-1) as HTMLElement).click()
+      await vi.waitFor(() => expect(dayCalls).toHaveLength(1))
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('O sábado acabou de lotar'))
+      const { useCartState } = await import('~/composables/useCartState')
+      expect(useCartState().cartIssue.value?.next_date).toBe('2026-12-13')
+    } finally {
+      dayRefusal = null
+      toastError.mockRestore()
+    }
+  })
+
+  it('a troca aceita confirma a data no aviso', async () => {
+    dayCalls.length = 0
+    const { useSonner } = await import('#imports')
+    const toastSuccess = vi.spyOn(useSonner as unknown as { success: (message: string) => void }, 'success')
+    try {
+      await setIssue(OVER_PLAN)
+      await mountSuspended(SubstituteSheet)
+      await nextTick()
+      ;([...document.querySelectorAll('[data-next-day]')].at(-1) as HTMLElement).click()
+      await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Pedido passado para sábado, 13/12.'))
+      const { useCartState } = await import('~/composables/useCartState')
+      expect(useCartState().cartIssue.value).toBeNull()
+    } finally {
+      toastSuccess.mockRestore()
     }
   })
 
