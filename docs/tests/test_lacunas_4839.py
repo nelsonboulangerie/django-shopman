@@ -97,12 +97,13 @@ def test_a_ficha_registra_as_duas_decisoes():
     assert "na CI" in secao and "navegador" in secao, "a seção não diz que o e2e roda na CI, sem replicar o navegador"
 
 
-def test_os_aceites_executaveis_estao_na_ficha_e_leem_a_decisao():
+def test_a_trava_do_picker_roda_na_superficie_e_o_aceite_do_toast_falha_no_main():
     cabecalho = _cabecalho(_texto(FICHA))
-    assert "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts" in cabecalho["aceite"]
+    assert "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts" in cabecalho["tarefas"][0]["pode_tocar"]
+    assert "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts" not in cabecalho["aceite"]
     assert "surfaces/operator-kit/tests/toasterRegion.test.ts" in cabecalho["aceite"]
     for trava in (_texto(PICKER), _texto(TOAST)):
-        assert SECAO in trava, "o aceite executável não falha no main de antes pela ficha sem a decisão"
+        assert SECAO in trava, "a trava não lê a decisão que a ficha registra"
 
 
 def test_a_frente_e_o_compromisso_estao_fechados():
@@ -113,7 +114,6 @@ def test_a_frente_e_o_compromisso_estao_fechados():
     assert cabecalho["estado"] == "FECHADA"
     assert cabecalho["aceite"] == [
         ACEITE,
-        "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts",
         "surfaces/operator-kit/tests/toasterRegion.test.ts",
     ]
     assert len(cabecalho["tarefas"]) == 1
