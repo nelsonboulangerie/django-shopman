@@ -343,6 +343,23 @@ def test_vitest_a_base_pega_o_node_modules_do_head_por_link(tmp_path: Path):
         assert (base / pasta / "node_modules").resolve() == (head / pasta / "node_modules").resolve()
 
 
+def test_vitest_prepara_o_nuxt_da_base_com_o_ambiente_de_desenvolvimento(tmp_path: Path):
+    app = _superficie(tmp_path, "production-nuxt", estende=True)
+    chamadas = []
+
+    def run(cmd, **kw):
+        chamadas.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    prova_vermelho_verde.preparar_nuxt(tmp_path, "production-nuxt", run)
+
+    assert len(chamadas) == 1
+    comando, kwargs = chamadas[0]
+    assert comando == ["npx", "--no-install", "nuxt", "prepare"]
+    assert kwargs["cwd"] == app
+    assert kwargs["env"]["NUXT_SHOPMAN_ENVIRONMENT"] == "development"
+
+
 @pytest.mark.parametrize(("tipo", "prova"), [
     ("AssertionError", True),
     ("TypeError", False),  # o código quebrou por outro motivo: não prova o defeito

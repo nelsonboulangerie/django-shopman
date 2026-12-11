@@ -91,7 +91,14 @@ def preparar_nuxt(raiz: Path, app: str, run=subprocess.run) -> None:
     pasta = raiz / "surfaces" / app
     if not (pasta / "nuxt.config.ts").is_file() or (pasta / ".nuxt").is_dir():
         return
-    proc = run(["npx", "--no-install", "nuxt", "prepare"], cwd=pasta, capture_output=True, text=True, timeout=LIMITE)
+    proc = run(
+        ["npx", "--no-install", "nuxt", "prepare"],
+        cwd=pasta,
+        env={**os.environ, "NUXT_SHOPMAN_ENVIRONMENT": "development"},
+        capture_output=True,
+        text=True,
+        timeout=LIMITE,
+    )
     if proc.returncode:
         raise Ambiente(f"nuxt prepare em {pasta.relative_to(raiz)} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
 
