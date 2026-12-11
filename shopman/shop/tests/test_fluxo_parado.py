@@ -297,11 +297,15 @@ def _erro(request):
     return JsonResponse({}, status=500)
 
 
+_PROVEDOR_LONGO = "p" * 73  # 80 do ref menos 8 de "webhook:" mais um: não cabe no campo
+
+
 urlpatterns = [
     path("api/outra/acme/", _ok),
     path("api/webhooks/acme/events/", _ok),
     path("api/webhooks/acme/redirect/", _redireciona),
     path("api/webhooks/acme/erro/", _erro),
+    path(f"api/webhooks/{_PROVEDOR_LONGO}/events/", _ok),
     path("", include("config.urls")),
 ]
 
@@ -1057,3 +1061,32 @@ def test_check_stopped_flows_com_vigia_em_running_nao_arma_outro(relogio):
     _confere()
     assert Directive.objects.filter(topic=TOPICO).count() == 1
     assert Directive.objects.get(pk=vigia.pk).status == "running"
+
+
+# ── A lacuna que restou da auditoria #4485 ───────────────────────────────
+
+
+def test_post_200_de_provedor_maior_que_o_ref_nao_grava_ref_invalido(client, relogio, operacional):
+    """Um provedor que não cabe no ``ref`` não pode ser anotado em silêncio.
+
+    O ``WatchedFlow.ref`` comporta 80 caracteres; o caminho ``/api/webhooks/<provider>/``
+    aceita um segmento maior. Antes, o 2xx gravava ``webhook:<provider>`` acima do limite
+    (no PostgreSQL o banco recusava a linha e o fluxo ficava fora do vigia); agora a
+    anotação recusa antes de gravar e o middleware registra ``flow_watch.record_failed``,
+    sem mudar o 200.
+    """
+    from shopman.shop.models import WatchedFlow
+
+    flow_watch = _flow_watch()
+    limite = WatchedFlow._meta.get_field("ref").max_length - len("webhook:")
+    provider = "p" * (limite + 1)
+    with override_settings(ROOT_URLCONF=__name__):
+        resposta = client.post(f"/api/webhooks/{provider}/events/", data="{}", content_type="application/json")
+
+    assert resposta.status_code == 200
+    assert not WatchedFlow.objects.filter(ref__startswith="webhook:").exists()
+    assert provider not in flow_watch.watched_providers()
+    assert cache.get(f"flow_watch:recorded:{provider}") is None
+    falhas = _registros(operacional, "flow_watch.record_failed")
+    assert [registro.provider for registro in falhas] == [provider]
+    assert all(registro.levelno == logging.ERROR for registro in falhas)
