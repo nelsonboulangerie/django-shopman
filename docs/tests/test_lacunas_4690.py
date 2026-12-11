@@ -7,8 +7,9 @@ executor teria de alterar uma linha fora do escopo ou afrouxar a trava.
 
 No main de antes este aceite falha por ``AssertionError``: a ficha não registra a decisão. No PR, a ficha
 tem o item "Falso positivo decidido (#4690)" e a trava real é lida do arquivo. O segundo teste usa os
-padrões de ``HAND_JOINED`` extraídos da trava, não uma cópia em Python: a linha da grade não é ofensora e
-``${quantity} ${row.unit}`` continua reprovado.
+padrões de ``HAND_JOINED`` extraídos da trava, não uma cópia em Python: a linha da grade não é ofensora,
+``${quantity} ${row.unit}`` continua reprovado e o braço não se estreita ao nome ``quantity``, porque
+``${amount} ${row.unit}`` também reprova (#4945).
 
 Sem banco, rede ou browser.
 """
@@ -76,3 +77,6 @@ def test_a_trava_nao_reprova_a_grade_e_reprova_numero_com_unidade_a_mao():
     assert re.search(LARGO, linha), "a linha da grade deixou de ser o falso positivo que a auditoria mediu"
     assert not braco.search(linha), "a trava reprova a linha da grade"
     assert braco.search("`${quantity} ${row.unit}`"), "a trava deixou de reprovar número e unidade à mão"
+    assert braco.search("`${amount} ${row.unit}`"), (
+        "a trava estreitou o primeiro braço para o nome quantity e deixa outro número com unidade escapar"
+    )
