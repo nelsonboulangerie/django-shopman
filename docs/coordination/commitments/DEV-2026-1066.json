@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1066",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4836: a derivacao do STORE_CLOSED, o EXPERIENCE_NOW da meia-noite e a prova do menuDayFirst (#4840)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "EM_EXECUCAO",
+  "prova": "Ficha DEV-2026-307 atualizada nesta parte 1 com as três decisões da auditoria #4840; o runner e o aceite entram no PR #4984, que fecha a #4840"
+}
