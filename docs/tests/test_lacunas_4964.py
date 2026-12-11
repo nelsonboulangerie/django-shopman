@@ -1,38 +1,21 @@
-"""Aceite da auditoria #4964 (DEV-2026-1069).
+"""Aceite da auditoria #4964 (DEV-2026-1069), parte do piso do baseline.
 
 Roda no HEAD do PR e no main de antes. No main de antes falha por assertion, nunca
-por coleta ou import:
+por coleta ou import: não existe o piso congelado do baseline, então o teto de
+contagem aceita trocar uma dívida antiga por uma dívida nova sem o portão acusar.
 
-- a ficha da DEV-2026-1052 não tem prova que execute o vitest do aceite de composable;
-- não existe o piso congelado do baseline, então o teto de contagem aceita trocar uma
-  dívida antiga por uma dívida nova sem o portão acusar.
+A prova executável do aceite de composable da ficha 1052 vai no PR só de docs que
+fecha a #4964; ela não pode entrar neste PR de código por T2.
 """
 
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FICHA_1052 = ROOT / "docs/frentes/DEV-2026-1052.md"
 GUARDRAIL = ROOT / "surfaces/operator-kit/tests/guardrails.pendingAction.menuSelect.test.ts"
 SUPORTE = ROOT / "surfaces/operator-kit/tests/support/menuPending.ts"
 BASELINE = ROOT / "surfaces/operator-kit/tests/support/menuPendingBaseline.json"
 PISO = ROOT / "surfaces/operator-kit/tests/support/menuPendingBaselineFloor.json"
-
-ACEITE_VITEST = "vitest run tests/guardrails.pendingAction.menuSelect.composable.test.ts"
-
-
-def cabecalho(caminho: Path) -> dict:
-    assert caminho.is_file(), f"falta {caminho.relative_to(ROOT)}"
-    texto = caminho.read_text(encoding="utf-8")
-    return json.loads(texto.split("---")[1])
-
-
-def test_a_ficha_1052_executa_o_aceite_vitest_do_composable():
-    provas = cabecalho(FICHA_1052).get("provas") or []
-    comandos = [prova["comando"] for prova in provas]
-    assert any(ACEITE_VITEST in comando for comando in comandos), (
-        "nenhuma prova da ficha 1052 executa o aceite vitest do composable"
-    )
 
 
 def test_o_baseline_tem_piso_e_recusa_divida_nova():

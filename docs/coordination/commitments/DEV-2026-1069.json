@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1069 (um PR com ficha, aceite e código): docs/tests/test_lacunas_4964.py falha por AssertionError no main de antes (sem o piso congelado e sem prova que execute o vitest do composable) e passa neste PR; o piso menuPendingBaselineFloor.json congela 36 arquivos e 51 handlers; baselineOutsideFloor recusa dívida nova e o vitest cobre a troca; a ficha 1052 ganha a prova que executa o aceite de composable. A #4964 fecha no merge."
+  "prova": "trilho rápido DEV-2026-1069 (um PR com ficha, aceite e código): docs/tests/test_lacunas_4964.py falha por AssertionError no main de antes (sem o piso congelado) e passa neste PR; o piso menuPendingBaselineFloor.json congela 36 arquivos e 51 handlers; baselineOutsideFloor recusa dívida nova e o vitest cobre a troca. A prova executável da ficha 1052 vai no PR só de docs que fecha a #4964, porque a T2 recusa ficha em PR de código."
 }
