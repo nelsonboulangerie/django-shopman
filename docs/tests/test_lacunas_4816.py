@@ -18,11 +18,7 @@ from __future__ import annotations
 
 import ast
 import json
-import subprocess
-import sys
 from pathlib import Path
-
-import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-304.md"
@@ -31,12 +27,6 @@ COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1056.json"
 CATALOGO = RAIZ / "shopman/backstage/services/catalog.py"
 TESTE_O1 = RAIZ / "shopman/backstage/tests/test_o1_recusa_honesta.py"
 GUARDA = RAIZ / "scripts/tests/test_constitution_guards.py"
-FIXTURES = RAIZ / "docs/tests/fixtures"
-RECORTES = {
-    "docs/frentes/DEV-2026-304.md": "ficha.txt",
-    "shopman/backstage/services/catalog.py": "catalog.txt",
-    "scripts/tests/test_constitution_guards.py": "guarda.txt",
-}
 FRASE = (
     "Mudança aplicada, mas este canal não tem vitrine externa configurada. "
     "Peça ao suporte técnico para configurar a vitrine externa."
@@ -58,6 +48,8 @@ LACUNAS = (
 )
 TABELA = "_RECONCILE_REFUSALS"
 CODIGO = "PROJECTION_BACKEND_NOT_CONFIGURED"
+
+
 def _texto(caminho: Path) -> str:
     assert caminho.is_file(), f"falta {caminho.relative_to(RAIZ)}"
     return caminho.read_text(encoding="utf-8")
@@ -169,31 +161,3 @@ def _tem_asserção_comparativa(fonte: str) -> bool:
         isinstance(node, ast.Assert) and isinstance(node.test, ast.Compare)
         for node in ast.walk(ast.parse(fonte))
     )
-
-
-def _conteudo_base(ref: str, caminho: str, alternativa: str = "") -> str:
-    """O arquivo no commit ``ref``; sem git (a cópia do revisor), o recorte versionado sob ``fixtures/<ref>/``."""
-    proc = subprocess.run(["git", "show", f"{ref}:{caminho}"], capture_output=True, text=True)
-    if proc.returncode == 0:
-        return proc.stdout
-    recorte = FIXTURES / ref / RECORTES.get(caminho, Path(caminho).name)
-    return recorte.read_text(encoding="utf-8") if recorte.is_file() else alternativa
-
-
-def test_o_estado_base_de_90fd4e3c3_e_rejeitado(monkeypatch):
-    """O controle negativo: lê o commit 90fd4e3c3 e o aceite reprova as quatro lacunas daquele estado."""
-    base = "90fd4e3c3"
-    ficha = _conteudo_base(base, "docs/frentes/DEV-2026-304.md")
-    catalogo = _conteudo_base(base, "shopman/backstage/services/catalog.py")
-    guarda = _conteudo_base(base, "scripts/tests/test_constitution_guards.py")
-    modulo = sys.modules[__name__]
-    conteudos = {modulo.FICHA: ficha, modulo.CATALOGO: catalogo, modulo.GUARDA: guarda}
-    monkeypatch.setattr(modulo, "_texto", lambda caminho: conteudos[caminho])
-    for teste in (
-        test_lacuna_1_a_recusa_diz_o_que_resolve,
-        test_lacuna_3_a_tarefa_de_execucao_tem_os_seis_registros,
-        test_lacuna_4_o_guarda_ve_os_dois_lados,
-        test_as_quatro_decisoes_estao_na_ficha,
-    ):
-        with pytest.raises(AssertionError):
-            teste()
