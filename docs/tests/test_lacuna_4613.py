@@ -10,6 +10,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-282.md"
+FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1030.md"
 SCRIPT = RAIZ / "scripts/run_experience_compare.sh"
 TESTE_DO_RELOGIO = RAIZ / "shopman/shop/tests/e2e/test_experience_compare_clock.py"
 INSTANTE_INVALIDO = "2026-02-30T10:00:00-03:00"
@@ -40,3 +41,11 @@ def test_o_contrato_recusa_pelo_mesmo_parser_do_relogio():
 def test_o_script_e_o_teste_do_relogio_cobrem_a_data_invalida():
     assert "datetime.fromisoformat(sys.argv[1])" in SCRIPT.read_text(encoding="utf-8")
     assert INSTANTE_INVALIDO in TESTE_DO_RELOGIO.read_text(encoding="utf-8")
+
+
+def test_a_frente_registra_a_lacuna_ja_resolvida():
+    assert FICHA_DA_FRENTE.is_file(), "a ficha DEV-2026-1030 registra a verificação da lacuna #4613"
+    texto = " ".join(FICHA_DA_FRENTE.read_text(encoding="utf-8").split())
+    assert "#4613" in texto
+    assert "d11d475e7" in texto
+    assert "já estava corrigida" in texto or "já foi corrigida" in texto
