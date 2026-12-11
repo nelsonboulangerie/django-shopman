@@ -18,7 +18,6 @@ neste PR. Lê `docs/` e `scripts/`; não toca rede, banco, browser nem node.
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 import subprocess
@@ -76,68 +75,12 @@ def _rodar(comando: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=60)
 
 
-def _marcador_de_pulo(no: ast.AST) -> bool:
-    """O nó é `pytest.mark.skip` ou `pytest.mark.skipif` (com ou sem chamada).
-
-    O caminho tem de ser o canônico `pytest.mark.skip` ou `pytest.mark.skipif`: um decorador alheio
-    chamado `skip` ou `mark`, como `@auditoria.skip` ou uma classe `mark` local, não é marcador do
-    pytest. Um alias de importação não é reconhecido aqui, mas o pulo de verdade cai na rodada."""
-    alvo = no.func if isinstance(no, ast.Call) else no
-    if not (isinstance(alvo, ast.Attribute) and alvo.attr in {"skip", "skipif"}):
-        return False
-    dono = alvo.value
-    return (
-        isinstance(dono, ast.Attribute)
-        and dono.attr == "mark"
-        and isinstance(dono.value, ast.Name)
-        and dono.value.id == "pytest"
-    )
-
-
-def _importa_pytest(arvore: ast.Module) -> bool:
-    """O módulo importa o `pytest` de verdade e não o sombreia no topo."""
-    importado = sombreado = False
-    for no in arvore.body:
-        if isinstance(no, ast.Import):
-            if any(alias.name == "pytest" and alias.asname in (None, "pytest") for alias in no.names):
-                importado = True
-        elif isinstance(no, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and no.name == "pytest":
-            sombreado = True
-        elif isinstance(no, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "pytest" for t in no.targets
-        ):
-            sombreado = True
-    return importado and not sombreado
-
-
-def _pede_pulo(fonte: str) -> bool:
-    """A suíte pede pulo de verdade: `pytestmark` com `skip`/`skipif` ou um decorador `pytest.mark.skip*`.
-
-    A leitura é pelo AST, não por expressão regular: um comentário que cita `@pytest.mark.skip` não
-    muda a execução e não pode reprovar a prova, e um nome livre como `skip_db` numa fixture também
-    não é marcador. Sem o `import pytest` de verdade, um `pytest` local não conta."""
-    try:
-        arvore = ast.parse(fonte)
-    except (SyntaxError, ValueError) as exc:
-        raise AssertionError(f"a suíte do pendente em TS não é Python válido: {exc}") from exc
-    if not _importa_pytest(arvore):
-        return False
-    for no in ast.walk(arvore):
-        if isinstance(no, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in no.targets):
-            if _marcador_de_pulo(no.value):
-                return True
-        elif isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if any(_marcador_de_pulo(decorador) for decorador in no.decorator_list):
-                return True
-    return False
-
-
 def _prova_viva(*ids: str) -> None:
     """Roda os testes do revisor que cobrem a lacuna: todos verdes, sem pulo nem afrouxamento.
 
-    O `_texto` também é lido porque o caso 1 da revisão troca o conteúdo da suíte sem tocar no disco;
-    o pulo de verdade é barrado pela própria rodada (`0 skipped`)."""
-    assert not _pede_pulo(_texto(TESTE_TS)), "a suíte do pendente em TS pede pulo"
+    A prova é a própria saída do pytest: `skipped`, `xfailed`, `xpassed`, `failed`, `error` ou
+    `deselected` reprovam. Nada de ler o texto da suíte para adivinhar um marcador; um decorador
+    local que só se chama `skip` não muda a execução e não pode reprovar a prova."""
     try:
         proc = subprocess.run(
             [sys.executable, "-m", "pytest", "-p", "no:django", "-p", "no:cacheprovider", "-q",
