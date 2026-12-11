@@ -2542,9 +2542,9 @@ class DayClosingView(APIView):
             return Response({"detail": exc.message, "error": _closing_refusal_payload(exc)}, status=exc.status)
         except OperatorRefusal as exc:
             return Response({"detail": str(exc), "error": named_error_payload(exc, code="closing_refused")}, status=400)
-        except Exception as exc:  # pragma: no cover - defensive
-            logger.debug("day_closing_perform_failed user=%s", _actor(request), exc_info=True)
-            return Response({"detail": public_error_detail(exc, "Falha no fechamento.")}, status=400)
+        # Sem catch genérico: a falha inesperada sobe para o handler500, que responde o JSON
+        # fixo em /api/v1/ e deixa o OperatorAlert no got_request_exception. Um 400 aqui
+        # esconderia o bug e calaria o aviso (#4823).
 
         return Response({"ok": True, "closing_date": closing_date.isoformat()})
 
