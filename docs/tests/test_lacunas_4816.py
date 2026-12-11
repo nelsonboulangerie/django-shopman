@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -51,6 +52,29 @@ LACUNAS = (
 )
 TABELA = "_RECONCILE_REFUSALS"
 CODIGO = "PROJECTION_BACKEND_NOT_CONFIGURED"
+FICHA_BASE = (
+    "---\n"
+    + json.dumps({
+        "id": "DEV-2026-304",
+        "tipo": "reparo",
+        "estado": "FECHADA",
+        "aceite": ["shopman/backstage/tests/test_o1_recusa_honesta.py"],
+        "tarefas": [
+            {"n": 1, "papel": "aceite", "modelo": "opus", "pode_tocar": ["pendente.py"]},
+            {"n": 2, "papel": "execucao", "modelo": "deepseek",
+             "pode_tocar": ["shopman/backstage/services/catalog.py",
+                            "docs/architecture/orchestrator-inventory.json"]},
+        ],
+    }, ensure_ascii=False, indent=2)
+    + "\n---\n## Jornada\nSem a seção de decisões e sem os seis registros.\n"
+)
+CATALOGO_BASE = (
+    f'{TABELA} = {{"{CODIGO}": "Mudança aplicada, mas este canal não tem vitrine externa configurada."}}\n'
+)
+GUARDA_BASE = (
+    "def test_generic_exception_text_behind_fallback_or_conditional_fails():\n"
+    "    pass\n"
+)
 
 
 def _texto(caminho: Path) -> str:
@@ -93,14 +117,6 @@ def _funcoes(texto: str) -> dict[str, str]:
         node.name: ast.get_source_segment(texto, node) or ""
         for node in ast.walk(arvore) if isinstance(node, ast.FunctionDef)
     }
-
-
-def _confere_a_ficha_base(ficha_base: Path, catalogo_base: Path, guarda_base: Path, monkeypatch) -> None:
-    """As quatro lacunas da ficha no estado-base de 90fd4e3c3: o aceite tem de reprovar cada uma."""
-    modulo = sys.modules[__name__]
-    monkeypatch.setattr(modulo, "FICHA", ficha_base)
-    monkeypatch.setattr(modulo, "CATALOGO", catalogo_base)
-    monkeypatch.setattr(modulo, "GUARDA", guarda_base)
 
 
 def test_lacuna_1_a_recusa_diz_o_que_resolve():
@@ -159,38 +175,21 @@ def test_a_ficha_do_reparo_e_o_compromisso_estao_fechados():
     assert "#4816" in compromisso["prova"]
 
 
-def test_o_estado_base_de_90fd4e3c3_e_rejeitado(tmp_path, monkeypatch):
-    """O controle negativo: com a ficha, a tabela e o teste do guarda do main de antes, o aceite reprova."""
-    ficha_base = tmp_path / "ficha.md"
-    ficha_base.write_text(
-        "---\n"
-        + json.dumps({
-            "id": "DEV-2026-304",
-            "tipo": "reparo",
-            "estado": "FECHADA",
-            "aceite": ["shopman/backstage/tests/test_o1_recusa_honesta.py"],
-            "tarefas": [
-                {"n": 1, "papel": "aceite", "modelo": "opus", "pode_tocar": ["pendente.py"]},
-                {"n": 2, "papel": "execucao", "modelo": "deepseek",
-                 "pode_tocar": ["shopman/backstage/services/catalog.py",
-                                "docs/architecture/orchestrator-inventory.json"]},
-            ],
-        }, ensure_ascii=False, indent=2)
-        + "\n---\n## Jornada\nSem a seção de decisões e sem os seis registros.\n"
-    )
-    catalogo_base = tmp_path / "catalog.py"
-    catalogo_base.write_text(
-        f'{TABELA} = {{"{CODIGO}": "Mudança aplicada, mas este canal não tem vitrine externa configurada."}}\n'
-        f'# a frase nova no comentário não vale: "{FRASE}"\n'
-    )
-    guarda_base = tmp_path / "guarda.py"
-    guarda_base.write_text(
-        "# 'Falha.' or str(exc)\n"
-        "# str(exc) if ok else 'Falha.'\n"
-        "def test_generic_exception_text_behind_fallback_or_conditional_fails():\n"
-        "    pass\n"
-    )
-    _confere_a_ficha_base(ficha_base, catalogo_base, guarda_base, monkeypatch)
+def _conteudo_base(ref: str, caminho: str, alternativa: str) -> str:
+    """O arquivo no commit ``ref``; sem git (a cópia do revisor), a alternativa declarada."""
+    proc = subprocess.run(["git", "show", f"{ref}:{caminho}"], capture_output=True, text=True)
+    return proc.stdout if proc.returncode == 0 else alternativa
+
+
+def test_o_estado_base_de_90fd4e3c3_e_rejeitado(monkeypatch):
+    """O controle negativo: lê o commit 90fd4e3c3 e o aceite reprova as quatro lacunas daquele estado."""
+    base = "90fd4e3c3"
+    ficha = _conteudo_base(base, "docs/frentes/DEV-2026-304.md", FICHA_BASE)
+    catalogo = _conteudo_base(base, "shopman/backstage/services/catalog.py", CATALOGO_BASE)
+    guarda = _conteudo_base(base, "scripts/tests/test_constitution_guards.py", GUARDA_BASE)
+    modulo = sys.modules[__name__]
+    conteudos = {modulo.FICHA: ficha, modulo.CATALOGO: catalogo, modulo.GUARDA: guarda}
+    monkeypatch.setattr(modulo, "_texto", lambda caminho: conteudos[caminho])
     for teste in (
         test_lacuna_1_a_recusa_diz_o_que_resolve,
         test_lacuna_3_a_tarefa_de_execucao_tem_os_seis_registros,
