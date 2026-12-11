@@ -13,7 +13,7 @@ compara a 0030 com ele.
 from __future__ import annotations
 
 ALERGENOS_CANONICOS = [
-    # Os cereais que contêm glúten, NOMEADOS. A RDC 26/2015 os nomeia um a um, e
+    # Os cereais que contêm glúten, NOMEADOS. A RDC 727/2022 os nomeia um a um, e
     # numa padaria é aqui que a declaração vive: "glúten" sozinho não distingue
     # um pão de centeio de um pão de trigo, e quem evita trigo não evita os dois.
     "glúten", "trigo", "centeio", "cevada", "aveia",
@@ -23,7 +23,7 @@ ALERGENOS_CANONICOS = [
     "castanhas", "amêndoa", "avelã", "castanha-de-caju", "castanha-do-brasil",
     "macadâmia", "nozes", "pecã", "pistache", "pinoli",
     "gergelim", "sulfitos", "látex natural",
-    # Fora da RDC 26/2015 e declarada pela casa na mercearia (é alérgeno de
+    # Fora da RDC 727/2022 e declarada pela casa na mercearia (é alérgeno de
     # declaração obrigatória na UE). Lista que não cabe a realidade vira
     # alérgeno descartado em silêncio.
     "mostarda",
@@ -43,7 +43,7 @@ DIETA_CANONICA = [
     #
     # `sem lactose` e `vegetariano` afirmam o que a RECEITA tem ou não tem, e a
     # ficha sabe responder. Uma baguete de farinha, água, sal e levain não contém
-    # lactose — dizer isso é verdade, é útil, e a RDC 135/2017 dá o limiar
+    # lactose — dizer isso é verdade, é útil, e a RDC 715/2022 dá o limiar
     # objetivo (< 100 mg/100 g). Removê-los tirava informação correta do cliente.
     #
     # `sem glúten` é outra natureza: numa casa sem linha segregada a afirmação é

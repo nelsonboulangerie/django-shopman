@@ -7,7 +7,7 @@ que estes testes existem para fixar:
 
 - **composição** — a ficha responde, e a casa pode afirmar. Uma baguete de
   farinha, água, sal e levain não contém lactose; dizer isso é verdade, é útil
-  ao cliente, e a RDC 135/2017 dá o limiar objetivo (< 100 mg/100 g).
+  ao cliente, e a RDC 715/2022 dá o limiar objetivo (< 100 mg/100 g).
 - **contaminação cruzada** — a ficha NÃO responde. `sem glúten` numa padaria sem
   linha segregada é afirmação sobre o ambiente, e é a única da família em que um
   celíaco pode se machucar.

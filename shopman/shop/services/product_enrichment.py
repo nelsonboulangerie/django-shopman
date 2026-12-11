@@ -117,7 +117,7 @@ _CEST_RE = re.compile(r"^\d{7}$")
 #
 # ⚠️ O que NÃO estiver aqui não é descartado — vai para `allergens_unmapped` e
 # aparece para quem aceita. Aipo, molusco e tremoço são obrigatórios na União
-# Europeia e NÃO estão na RDC 26/2015 brasileira: se um deles vier, quem decide
+# Europeia e NÃO estão na RDC 727/2022 brasileira: se um deles vier, quem decide
 # é o dono, não um `dict.get()` que devolve None e some com a informação.
 # Alérgeno descartado em silêncio é o pior defeito possível nesta superfície.
 OFF_TO_CASA: dict[str, str] = {
@@ -371,7 +371,7 @@ def build_suggestion(gtin: str) -> EnrichmentSuggestion:
         s.notes.append(
             "Alérgeno fora da lista da casa: "
             + ", ".join(s.allergens_unmapped)
-            + ". Aipo, molusco e tremoço são obrigatórios na UE e não na RDC 26/2015. Decida antes de aceitar."
+            + ". Aipo, molusco e tremoço são obrigatórios na UE e não na RDC 727/2022. Decida antes de aceitar."
         )
     if s.reference_photo:
         s.notes.append(
