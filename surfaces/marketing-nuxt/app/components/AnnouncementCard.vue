@@ -1036,7 +1036,7 @@ defineExpose({
          ato tem o nome (Publicar e enviar, Agendar). Recusar ANTES. -->
     <div v-if="!decisionInPage" class="flex flex-wrap gap-2" data-review-actions>
       <DraftRecoveryNotice
-        class="min-w-0 flex-1"
+        class="w-full"
         :state="draft.state.value"
         :saved-at="draft.savedAt.value"
         :conflicts="draft.conflicts.value"

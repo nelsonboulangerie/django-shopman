@@ -1501,7 +1501,7 @@ function submit() {
 
     <div class="flex flex-wrap items-center gap-2 border-t border-default pt-4">
       <DraftRecoveryNotice
-        class="min-w-0 flex-1"
+        class="w-full"
         :state="draft.state.value"
         :saved-at="draft.savedAt.value"
         :conflicts="draft.conflicts.value"

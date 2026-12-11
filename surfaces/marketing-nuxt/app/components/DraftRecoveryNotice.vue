@@ -141,6 +141,7 @@ function value(field: string, value: unknown): string {
       color="neutral"
       variant="ghost"
       label="Descartar"
+      title="Descartar"
       @click="$emit('discard')"
     />
   </p>
