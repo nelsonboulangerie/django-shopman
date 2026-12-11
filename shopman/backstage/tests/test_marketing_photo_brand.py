@@ -26,8 +26,11 @@ def test_review_shows_the_shop_brand_where_the_photo_is_missing():
     assert "Sem foto do produto" in source
     assert "brandName" in source
     assert "Tirar foto" in source
-    assert "useOperatorAppName" in _source(
+    assert ':brand-name="shopBrand"' in _source(
         "surfaces/marketing-nuxt/app/pages/announcements/[id].vue"
+    )
+    assert ':brand-name="shopBrand"' in _source(
+        "surfaces/marketing-nuxt/app/components/MarketingBoard.vue"
     )
 
 
@@ -39,3 +42,4 @@ def test_preview_shows_the_brand_inside_the_post_and_retake_wins():
     # O erro de imagem se resolve na revisão: tirar foto vem antes de repetir.
     assert source.index("props.retakeable") < source.index("current?.retryable")
     assert "retakeable" in _source(CARD)
+    assert '@retake="camera.open()"' in _source(CARD)
