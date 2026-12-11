@@ -96,12 +96,16 @@ def test_as_oito_leituras_gravadas_tem_url_data_e_selo():
 
 def test_as_provas_15_e_16_sao_retrato_historico():
     """As duas provas que mediam o antes da tarefa 2 saem 1 hoje, porque a tarefa 2 as corrigiu."""
-    for numero, comando in ((15, PROVA_15_HISTORICA), (16, PROVA_16_HISTORICA)):
-        proc = _rodar(comando)
-        assert proc.returncode == 1, (numero, proc.stdout[-1500:], proc.stderr[-1500:])
-    assert "Lido em: 2026-12-08 02:35" in _texto(NORMA / "in-75-2020.md")
-    assert "NÃO se leu na fonte oficial" not in _texto(NORMA / "rdc-429-2020.md")
-    assert "SEM mover a data" not in _texto(RAIZ / "shopman/shop/legal_parameters.py")
+    rdc_429 = _texto(NORMA / "rdc-429-2020.md")
+    legal = _texto(RAIZ / "shopman/shop/legal_parameters.py")
+    # prova 15: os dois trechos que sustentam o valor seguem gravados; o que caiu é a frase de que a IN 75 não se leu
+    assert "se aplica de forma voluntária aos alimentos listados no Anexo I da Instrução Normativa - IN nº 75, de 2020" in rdc_429
+    assert "III - alimentos embalados que sejam preparados ou fracionados e comercializados no próprio estabelecimento." in rdc_429
+    assert "rotulagem frontal opcional somente" in legal
+    assert "NÃO se leu na fonte oficial" not in rdc_429
+    # prova 16: hoje são oito leituras (a prova exigia sete) e a rotulagem já está conferida em 08/12
+    arquivos = sorted(f for f in NORMA.glob("*.md") if f.name != "README.md")
+    assert len(arquivos) == 8, [f.name for f in arquivos]
     proc = subprocess.run(
         [sys.executable, "-B", "-c", (
             "import sys; sys.path.insert(0, '.'); from datetime import date; "
@@ -112,6 +116,10 @@ def test_as_provas_15_e_16_sao_retrato_historico():
         cwd=RAIZ, capture_output=True, text=True, timeout=120,
     )
     assert proc.returncode == 0, (proc.stdout[-2000:], proc.stderr[-2000:])
+    for numero, comando in ((15, PROVA_15_HISTORICA), (16, PROVA_16_HISTORICA)):
+        proc = _rodar(comando)
+        assert proc.returncode == 1, (numero, proc.stdout[-1500:], proc.stderr[-1500:])
+        assert proc.stderr.strip() == "", (numero, "a prova histórica falhou por exceção", proc.stderr[-1500:])
     prova = _prova(4)
     assert "15 e 16" in prova["afirma"], prova["afirma"]
     proc = _rodar(prova["comando"])
