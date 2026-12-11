@@ -14,7 +14,13 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
-from shopman.shop.omotenashi.unavailable import REASONS, UNAVAILABLE_COPY_FIELDS, says_only_the_phrase
+from shopman.shop.omotenashi.unavailable import (
+    REASONS,
+    TITLE_COPY_KEYS,
+    UNAVAILABLE_COPY_FIELDS,
+    is_only_the_phrase,
+    says_only_the_phrase,
+)
 
 
 class OmotenashiCopy(models.Model):
@@ -70,17 +76,21 @@ class OmotenashiCopy(models.Model):
             )
         # Ao cliente, item que não se vende agora diz só a frase do dono, sem o
         # motivo (#3939, #4217). O campo mostrado vazio cai no texto do código.
+        # No selo e na folha, o título inteiro é a frase (#4237): assim o motivo
+        # livre, fora da lista, também não passa.
         shown = UNAVAILABLE_COPY_FIELDS.get(self.key)
-        if self.active and shown and (
-            any(REASONS.search(text) for text in (self.title, self.message))
-            or (getattr(self, shown) and not says_only_the_phrase(getattr(self, shown)))
-        ):
-            raise ValidationError(
-                'Ao cliente, item que não se vende agora diz só "não está disponível agora", '
-                "sem o motivo (esgotado, pausado, fora de venda). "
-                "Reescreva com essa frase ou desative esta linha.",
-                code="unavailable_says_reason",
-            )
+        if self.active and shown:
+            shown_text = getattr(self, shown)
+            said = is_only_the_phrase if self.key in TITLE_COPY_KEYS else says_only_the_phrase
+            if any(REASONS.search(text) for text in (self.title, self.message)) or (
+                shown_text and not said(shown_text)
+            ):
+                raise ValidationError(
+                    'Ao cliente, item que não se vende agora diz só "não está disponível agora", '
+                    "sem o motivo (esgotado, pausado, fora de venda). No título do selo e da folha, "
+                    "essa frase é o texto inteiro. Reescreva com a frase ou desative esta linha.",
+                    code="unavailable_says_reason",
+                )
 
 
 # ── Cache invalidation ─────────────────────────────────────────────────
