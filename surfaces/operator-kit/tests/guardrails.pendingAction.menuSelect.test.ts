@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { contextFor, menuSelectsWithoutPending, scanRepo } from "./support/menuPending";
+import { baselineOutsideFloor, contextFor, menuSelectsWithoutPending, scanRepo } from "./support/menuPending";
 
 export { menuSelectsWithoutPending };
 import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
@@ -18,6 +19,8 @@ import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
 const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const surfacesDir = resolve(kitDir, "..");
 const BASELINE = join(kitDir, "tests/support/menuPendingBaseline.json");
+const FLOOR = join(kitDir, "tests/support/menuPendingBaselineFloor.json");
+const FLOOR_SHA256 = "df700313c0ea57f0914cba0d026a82e01fdc3ae9e4d1150b8b87b553cc0e1b25";
 
 describe("clique nunca inerte no item de menu", () => {
   it("item async declara loading, disabled e preventDefault; a lista só encolhe", () => {
@@ -26,11 +29,20 @@ describe("clique nunca inerte no item de menu", () => {
     );
   });
 
-  it("o mapa não cresce sobre a base anterior", () => {
-    // O baseline só encolhe a partir da remediação de 11/12/2026; o teto é a base anterior.
+  it("o mapa não cresce sobre a base anterior: nenhuma dívida nova entra", () => {
+    // O piso é o mapa medido em 11/12/2026 (36 arquivos, 51 handlers); a partir dele só encolhe.
     const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Record<string, string[]>;
-    expect(Object.keys(baseline).length).toBeLessThanOrEqual(36);
-    expect(Object.values(baseline).flat().length).toBeLessThanOrEqual(51);
+    const floor = JSON.parse(readFileSync(FLOOR, "utf8")) as Record<string, string[]>;
+    expect(Object.keys(floor)).toHaveLength(36);
+    expect(Object.values(floor).flat()).toHaveLength(51);
+    expect(createHash("sha256").update(JSON.stringify(floor)).digest("hex")).toBe(FLOOR_SHA256);
+    expect(baselineOutsideFloor(baseline, floor)).toEqual([]);
+  });
+
+  it("recusa trocar dívida antiga por dívida nova", () => {
+    const floor = { "a.vue": ["refresh"], "b.vue": ["save"] };
+    expect(baselineOutsideFloor({ "a.vue": [], "c.vue": ["refresh"] }, floor)).toEqual(["c.vue:refresh"]);
+    expect(baselineOutsideFloor({ "a.vue": [], "b.vue": [] }, floor)).toEqual([]);
   });
 
   it("reconhece o item mudo, o incompleto e o que gira", () => {

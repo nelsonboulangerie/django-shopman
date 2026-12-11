@@ -338,6 +338,24 @@ export function menuSelectsWithoutPending(source: string, context: MenuPendingCo
   return [...found].sort();
 }
 
+/**
+ * O que o mapa atual tem fora do piso congelado: dívida nova no lugar de uma antiga.
+ * O piso é o mapa medido em 11/12/2026 (36 arquivos, 51 handlers); daqui só encolhe.
+ */
+export function baselineOutsideFloor(
+  current: Record<string, readonly string[]>,
+  floor: Record<string, readonly string[]>,
+): string[] {
+  const fora: string[] = [];
+  for (const [file, handlers] of Object.entries(current)) {
+    const permitidos = new Set(floor[file] ?? []);
+    for (const handler of handlers) {
+      if (!permitidos.has(handler)) fora.push(`${file}:${handler}`);
+    }
+  }
+  return fora.sort();
+}
+
 /** A varredura da árvore: arquivo -> handlers sem os três sinais. */
 export function scanRepo(surfacesDir: string, dirs: readonly string[]): Record<string, string[]> {
   const found: Record<string, string[]> = {};
