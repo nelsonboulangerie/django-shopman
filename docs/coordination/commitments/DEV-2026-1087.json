@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1087",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4447: reparar as quatro lacunas da ficha DEV-2026-262 e fechar o lote",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1087: as quatro lacunas da #4447 decididas na ficha do reparo e travadas em docs/tests/test_lacunas_4447.py (vermelho-verde na CI); a ficha 262 fica FECHADA, sem reescrita, e a issue fecha no merge"
+}
