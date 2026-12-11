@@ -17,6 +17,7 @@ passa no PR.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -122,6 +123,7 @@ def test_a_ficha_do_reparo_prova_a_origem_real():
     assert len(provas) == 1
     comando = provas[0]["comando"]
     assert "gh pr view 4107" in comando
+    assert "SHOPMAN_PROVA_OFFLINE" in comando
     assert "docs/tests/fixtures/pr4107.json" in comando
     assert FIXTURE.is_file(), f"falta {FIXTURE.relative_to(RAIZ)}"
     retrato = json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -129,6 +131,38 @@ def test_a_ficha_do_reparo_prova_a_origem_real():
     assert retrato["state"] == "MERGED"
     assert retrato["baseRefName"] == "main"
     assert retrato["mergedAt"]
+
+
+def test_a_prova_da_origem_falha_quando_o_gh_falha_e_le_o_retrato_quando_offline(tmp_path):
+    comando = _cabecalho(FICHA)["provas"][0]["comando"]
+    offline = subprocess.run(["bash", "-c", comando], env={**os.environ, "SHOPMAN_PROVA_OFFLINE": "1"},
+                             capture_output=True, text=True, timeout=30)
+    assert offline.returncode == 0, offline.stderr
+    falso = tmp_path / "bin"
+    falso.mkdir()
+    gh = falso / "gh"
+    gh.write_text("#!/bin/sh\nexit 2\n", encoding="utf-8")
+    gh.chmod(0o755)
+    env = {**os.environ, "PATH": f"{falso}:{os.environ['PATH']}"}
+    env.pop("SHOPMAN_PROVA_OFFLINE", None)
+    quebrado = subprocess.run(["bash", "-c", comando], env=env, capture_output=True, text=True, timeout=30)
+    assert quebrado.returncode != 0, "a prova aceitou um gh quebrado e caiu no retrato"
+
+
+def test_o_provar_declara_a_copia_sem_rede(monkeypatch):
+    sys.path.insert(0, str(RAIZ / "scripts"))
+    import revisor
+
+    visto = {}
+
+    def run(cmd, **kwargs):
+        visto.update(kwargs["env"])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(revisor, "ambiente_da_medicao", lambda copia: ("python", Path("/perfil"), {"PYTHONPATH": "."}))
+    monkeypatch.setattr(revisor, "run", run)
+    assert revisor.confere_provas(RAIZ, "docs/frentes/DEV-2026-1084.md", [{"comando": "true", "saida": 0}]) == []
+    assert visto.get("SHOPMAN_PROVA_OFFLINE") == "1"
 
 
 def test_as_provas_9_e_10_do_main_nao_consultam_o_pr_nem_o_historico():

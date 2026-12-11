@@ -1109,6 +1109,7 @@ def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
     if not provas:
         return []
     python, perfil, env = ambiente_da_medicao(copia)
+    env = {**env, "SHOPMAN_PROVA_OFFLINE": "1"}  # a prova roda sem rede (§8); a ficha pode usar o retrato real declarado
     achados = []
     for prova in provas:
         try:
