@@ -26,10 +26,11 @@ de antes e passa no PR.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-FICHA = RAIZ / "docs/frentes/DEV-2026-1071.md"
+FICHA = Path(os.environ.get("LACUNAS_4718_FICHA") or RAIZ / "docs/frentes/DEV-2026-1071.md")
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1071.json"
 CODIGO = RAIZ / "shopman/storefront/presentation/catalog.py"
 TESTE = RAIZ / "shopman/storefront/tests/api/test_catalog_para_quando.py"
