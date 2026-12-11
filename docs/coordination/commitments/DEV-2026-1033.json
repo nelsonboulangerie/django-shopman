@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1033: o aceite docs/tests/test_lacuna_4643.py falha no main e passa no PR"
+  "prova": "PR #4931, trilho rápido DEV-2026-1033: o aceite docs/tests/test_lacuna_4643.py falha por assertion no main de antes e passa no PR"
 }
