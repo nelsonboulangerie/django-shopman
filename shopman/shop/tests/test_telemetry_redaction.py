@@ -286,6 +286,8 @@ def test_stop_and_event_references_survive_but_a_loose_phone_does_not():
             "will_reopen=no company=1 sha256=123456789012")
     assert redact_text(line) == line
     assert redact_text("ligar 43998761203") == "ligar [phone]"
+    # `event` é UUID; um telefone inteiro colado nele não ganha a forma técnica.
+    assert redact_text("event=43998761203") == "event=[phone]"
 
 
 def test_both_formatters_keep_the_taon_driver_out_of_the_log():
