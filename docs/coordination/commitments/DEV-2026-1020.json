@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1020",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Admin: alerta em português, código técnico só para o dono (#2416)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4915, trilho rápido DEV-2026-1020 (alerta de erro em português; detalhe técnico só do dono)"
+}

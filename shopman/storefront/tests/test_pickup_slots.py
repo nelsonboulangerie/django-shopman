@@ -114,12 +114,12 @@ class TestGradeDeHoje:
 
         by_ref = {slot["ref"]: slot for slot in ctx["pickup_slots"]}
         assert by_ref["14:00-14:30"]["enabled"] is False
-        assert by_ref["14:00-14:30"]["reason"] == "Fendu sai às 15h."
+        assert by_ref["14:00-14:30"]["reason"] == "Fendu disponível a partir das 15h."
         assert by_ref["15:00-15:30"]["enabled"] is True
         assert ctx["earliest_slot_ref"] == "15:00-15:30"
 
     def test_horario_passado_nao_aparece_com_o_motivo_do_produto(self):
-        """Antes: às 18:36 o turno das 9h saía riscado com "Fendu sai às 15:00",
+        """Antes: às 18:36 o turno das 9h saía riscado com "Fendu disponível a partir das 15h",
         quando o motivo real era o relógio. Agora o que passou nem aparece."""
         _shop("07:00", "22:00")
         Product.objects.create(sku="FEN", name="Fendu", base_price_q=900, metadata={"ready_from": "15:00"})
@@ -152,7 +152,7 @@ class TestEncomenda:
 
         by_ref = {slot["ref"]: slot for slot in ctx["pickup_slots"]}
         assert by_ref["slot-09"]["enabled"] is False
-        assert by_ref["slot-09"]["reason"] == "Fendu sai às 11h37."
+        assert by_ref["slot-09"]["reason"] == "Fendu disponível a partir das 11h37."
         assert ctx["earliest_slot_ref"] == "slot-12"
 
     def test_turnos_vem_da_configuracao_da_casa(self):
@@ -204,5 +204,5 @@ class TestConferencia:
 
         error = validate_pickup_slot_selection("14:00-14:30", cart_skus=["FEN"], now=_at(13, 0))
 
-        assert error == "Fendu sai às 15h. Escolha 15h às 15h30 ou mais tarde."
+        assert error == "Fendu disponível a partir das 15h. Escolha 15h às 15h30 ou mais tarde."
         assert validate_pickup_slot_selection("15:00-15:30", cart_skus=["FEN"], now=_at(13, 0)) is None

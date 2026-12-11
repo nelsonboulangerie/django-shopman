@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from shopman.utils.refs import RefField
+from simple_history.models import HistoricalRecords
 
 
 class Channel(models.Model):
@@ -72,6 +73,8 @@ class Channel(models.Model):
     display_order = models.PositiveIntegerField(_("ordem de exibição"), default=0, db_index=True)
     is_active = models.BooleanField(_("ativo"), default=True)
     created_at = models.DateTimeField(_("criado em"), auto_now_add=True)
+
+    history = HistoricalRecords()
 
     class Meta:
         app_label = "shop"

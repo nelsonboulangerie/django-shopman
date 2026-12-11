@@ -213,6 +213,9 @@ class CampaignProjection:
     #: Frase pronta do agendamento, decidida no servidor. O Admin e o app do gestor
     #: mostram a MESMA leitura porque nenhum dos dois reinterpreta o JSON.
     schedule_label: str
+    #: A próxima ocasião que ainda vai sair ("Sai em 12/12 às 17h30"). Vazio quando não
+    #: há próxima ocasião. A lista de campanhas lê isto em vez de deduzir "pendente".
+    next_run_label: str
     #: Este agendamento cria a ocasião sozinho (`once`/`recurring`)?
     fires_on_its_own: bool
     #: Desempenho: as três perguntas que dizem se a campanha funciona, atreladas a uma
@@ -790,6 +793,7 @@ def build_rule(
         schedule=dict(rule.schedule or {}),
         **(performance if performance is not None else _performance_by_rule([rule.pk])[rule.pk]),
         schedule_label=sched.describe_occurrence(rule.schedule) if fires else sched.describe(rule.schedule),
+        next_run_label=sched.describe_next_occurrence(rule.schedule) if fires and rule.is_active else "",
         fires_on_its_own=fires,
         exhausted=fires and sched.next_occurrence(rule.schedule) is None,
         requires_approval=rule.requires_approval,

@@ -12,6 +12,8 @@ from unfold.admin import ModelAdmin
 from unfold.decorators import display
 
 from shopman.backstage.models import OperatorAlert
+from shopman.backstage.permissions import can_audit_cash
+from shopman.backstage.projections.alerts import display_message
 
 
 @admin.register(OperatorAlert)
@@ -33,7 +35,8 @@ class OperatorAlertAdmin(ModelAdmin):
     readonly_fields = (
         "type",
         "severity",
-        "message",
+        "message_display",
+        "technical_detail",
         "order_ref",
         "acknowledged",
         "acknowledged_by",
@@ -60,6 +63,17 @@ class OperatorAlertAdmin(ModelAdmin):
             audience__in=visible_alert_audiences(request.user)
         )
 
+    def get_fields(self, request, obj=None):
+        """A mensagem crua não é campo de tela; o detalhe técnico é só do dono."""
+        fields = [field for field in super().get_fields(request, obj) if field != "message"]
+        if not can_audit_cash(request.user):
+            fields = [field for field in fields if field != "technical_detail"]
+        return fields
+
+    @admin.display(description="mensagem")
+    def message_display(self, obj):
+        return display_message(obj)
+
     @display(description="severidade")
     def severity_badge(self, obj):
         colors = {"warning": "yellow", "error": "red", "critical": "red"}
@@ -75,4 +89,5 @@ class OperatorAlertAdmin(ModelAdmin):
 
     @display(description="mensagem")
     def short_message(self, obj):
-        return obj.message[:80] + "…" if len(obj.message) > 80 else obj.message
+        text = display_message(obj)
+        return text[:80] + "…" if len(text) > 80 else text

@@ -28,6 +28,7 @@ FUTURO_POR_NATUREZA = {
     "payman.PaymentIntent.expires_at",  # Pix pendente ainda vale
     "stockman.Hold.expires_at",  # a reserva do pedido aberto ainda vale (#3665)
     "shop.Promotion.valid_until",
+    "shop.HistoricalPromotion.valid_until",  # a história espelha a validade da promoção
     "shop.Coupon.valid_until",
 }
 

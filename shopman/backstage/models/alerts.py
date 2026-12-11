@@ -508,6 +508,15 @@ class OperatorAlert(models.Model):
         db_index=True,
     )
     message = models.TextField("mensagem")
+    technical_detail = models.TextField(
+        "detalhe técnico",
+        blank=True,
+        default="",
+        help_text=(
+            "Rastro para a equipe técnica (tipo da exceção, local, rota e rastro). "
+            "Só quem audita o caixa lê no Admin; a mensagem acima é a frase do operador."
+        ),
+    )
     order_ref = models.CharField("ref do pedido", max_length=50, blank=True)
     rev = models.PositiveBigIntegerField("revisão", default=0)
     acknowledged = models.BooleanField("reconhecido", default=False)
@@ -552,7 +561,10 @@ class OperatorAlert(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"[{self.get_severity_display()}] {self.message[:80]}"
+        # O título nomeia o tipo, nunca a mensagem: alerta antigo de erro técnico
+        # guardou o rastro na mensagem e o Admin mostra este texto a quem não audita.
+        ref = f" {self.order_ref}" if self.order_ref else ""
+        return f"[{self.get_severity_display()}] {self.get_type_display()}{ref}"
 
     def save(self, *args, **kwargs):
         # Direct ORM writers predate the service/adapter boundary.  Keep them

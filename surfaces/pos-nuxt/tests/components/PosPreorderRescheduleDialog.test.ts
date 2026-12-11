@@ -65,7 +65,7 @@ it("avisa quando o horário combinado ficou impossível para estes itens", async
   response = {
     ...BASE,
     windows: [
-      { ref: "slot-09", label: "A partir das 9h", enabled: false, reason: "A baguete sai às 12:00." },
+      { ref: "slot-09", label: "A partir das 9h", enabled: false, reason: "A baguete disponível a partir das 12h." },
       { ref: "slot-12", label: "A partir das 12h", enabled: true },
     ],
   };
@@ -74,7 +74,7 @@ it("avisa quando o horário combinado ficou impossível para estes itens", async
   });
   await w.setProps({ open: true });
   await vi.waitFor(() => expect(document.querySelector("[data-schedule-conflict]")).not.toBeNull());
-  expect(document.querySelector("[data-schedule-conflict]")?.textContent).toContain("A baguete sai às 12:00.");
+  expect(document.querySelector("[data-schedule-conflict]")?.textContent).toContain("A baguete disponível a partir das 12h.");
 
   // Escolher uma janela que cabe tira o aviso.
   document.querySelector<HTMLButtonElement>('[data-schedule-slot="slot-12"]')?.click();

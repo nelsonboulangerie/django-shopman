@@ -19213,6 +19213,7 @@
           "path": "shopman/shop/services/campaign_schedule.py",
           "symbols": [
             "describe_occurrence",
+            "describe_next_occurrence",
             "_WEEKDAY_NAMES"
           ]
         }
@@ -19228,7 +19229,8 @@
         "TIME_ZONE"
       ],
       "tests": [
-        "shopman/shop/tests/test_campaign_schedule.py::TestDescribeOccurrence::test_uma_vez"
+        "shopman/shop/tests/test_campaign_schedule.py::TestDescribeOccurrence::test_uma_vez",
+        "shopman/shop/tests/test_campaign_schedule.py::TestDescribeNextOccurrence::test_diz_quando_sai"
       ],
       "test_gap_reason": null,
       "policy": false,

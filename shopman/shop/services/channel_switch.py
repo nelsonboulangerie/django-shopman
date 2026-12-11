@@ -482,6 +482,7 @@ def request_switch(
         # Carimbo atrasado de janela anterior (o worker não passou): acerta junto.
         channel.is_active = current
         changed = True
+    channel._change_reason = reason[:100] if reason else ("Canal religado." if is_active else "Canal desligado.")
     channel.save(update_fields=["is_active", "config"])
     _audit(channel, record, actor=actor, approved_by=approved_by, period=period)
     _apply_effects(channel, is_active=channel.is_active, changed=changed, actor=actor)
@@ -523,6 +524,7 @@ def apply_due(*, now: datetime | None = None) -> int:
             state_changed = channel.is_active != target
             channel.is_active = target
             channel.config = config
+            channel._change_reason = "Canal ajustado pelo fim da janela."
             channel.save(update_fields=["is_active", "config"])
             if state_changed:
                 changed += 1

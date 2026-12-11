@@ -41,6 +41,7 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from django.db import models
 from shopman.utils.formatting import format_local
+from simple_history.models import HistoricalRecords
 
 from .alerts import OperatorAlert
 
@@ -109,6 +110,10 @@ class BIAlertRule(models.Model):
         "última leitura", default=dict, blank=True,
         help_text="{value, baseline, fired, message} da última avaliação. Ausência de valor = a regra não opinou.",
     )
+
+    #: A história é da régua (o que o gestor mudou). A leitura de cada ciclo é
+    #: operação, não configuração, e não entra: `_evaluate` pula a gravação.
+    history = HistoricalRecords()
 
     class Meta:
         verbose_name = "alarme do B.I."

@@ -1629,6 +1629,7 @@
             "count_adjusted_events",
             "get_batch_produced_skus",
             "get_finished_work_orders",
+            "get_finished_work_orders_for_day",
             "get_made_to_order_skus",
             "get_work_order",
             "logger"
@@ -2142,6 +2143,28 @@
           "responsibility": "leitura",
           "symbols": [
             "FiscalDocumentAdmin"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/admin/history_reason.py",
+      "touchpoints": [
+        "admin"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "configuração"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "configuração",
+          "symbols": [
+            "HistoryReasonAdminMixin",
+            "REASON_FIELD",
+            "REASON_HELP",
+            "REASON_LABEL"
           ]
         }
       ]
@@ -15371,6 +15394,7 @@
             "DEFAULT_WINDOW_MINUTES",
             "MAX_DETAIL",
             "MAX_FRAMES",
+            "PUBLIC_MESSAGE",
             "_CNPJ",
             "_CPF",
             "_DIGIT_RUN",

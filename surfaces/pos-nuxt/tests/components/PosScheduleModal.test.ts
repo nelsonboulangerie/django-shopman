@@ -54,10 +54,10 @@ it("a venda avisa quando a janela escolhida ficou impossível", async () => {
       ...props,
       deliveryDate: "2026-09-12",
       deliveryTimeSlot: "slot-09",
-      windows: [{ ref: "slot-09", label: "A partir das 9h", enabled: false, reason: "A baguete sai às 12:00." }],
+      windows: [{ ref: "slot-09", label: "A partir das 9h", enabled: false, reason: "A baguete disponível a partir das 12h." }],
     },
   });
-  expect(document.querySelector("[data-schedule-conflict]")?.textContent).toContain("A baguete sai às 12:00.");
+  expect(document.querySelector("[data-schedule-conflict]")?.textContent).toContain("A baguete disponível a partir das 12h.");
   w.unmount();
 });
 
