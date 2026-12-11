@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1028: prova 14 da ficha DEV-2026-278 lê o delete rest.day, com docs/tests/test_lacuna_4922.py vermelho no main e verde no PR"
+  "prova": "PR #4924, trilho rápido DEV-2026-1028: a prova 14 da ficha DEV-2026-278 lê o delete rest.day, com docs/tests/test_lacuna_4922.py vermelho no main e verde no PR"
 }
