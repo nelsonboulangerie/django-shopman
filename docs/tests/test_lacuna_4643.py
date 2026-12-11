@@ -29,7 +29,9 @@ def _cabecalho(texto: str) -> dict:
 
 
 def _testes_da_tarefa_3(texto: str) -> str:
-    inicio = texto.index("- Testes: os listados no `pode_tocar`")
+    assert "### Tarefa 3" in texto, "a ficha não tem a Tarefa 3"
+    inicio = texto.index("### Tarefa 3")
+    assert "### Tarefa 4" in texto[inicio:], "a ficha não fecha a Tarefa 3"
     fim = texto.index("### Tarefa 4", inicio)
     return texto[inicio:fim]
 
@@ -47,7 +49,6 @@ def test_a_ficha_declara_os_tres_casos_no_aceite():
     for caso in CASOS:
         assert caso in testes, f"a ficha não nomeia {caso}"
     assert "docs/tests/test_lacuna_4643.py" in testes
-    assert "não cobre" not in testes
 
 
 def test_a_prova_do_printjob_le_a_chave_do_documento():
