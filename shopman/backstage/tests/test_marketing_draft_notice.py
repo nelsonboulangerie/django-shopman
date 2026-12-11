@@ -52,3 +52,5 @@ def test_notice_is_inside_the_action_footer_of_the_three_forms():
     page = _source("surfaces/marketing-nuxt/app/pages/announcements/[id].vue")
     assert "<DraftRecoveryNotice\n" in page
     assert page.index("<DraftRecoveryNotice\n") < page.index("<OperatorActionBar\n")
+    desk = page.index("data-review-desk-actions")
+    assert "<DraftRecoveryNotice" in page[desk:page.index("</div>", desk)]

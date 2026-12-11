@@ -518,6 +518,16 @@ useHead({ title: "Anúncio" });
       </template>
       <template v-if="decisionOpen" #actions>
         <div class="flex items-center gap-2 max-lg:hidden" data-review-desk-actions>
+          <DraftRecoveryNotice
+            :state="draftState"
+            :saved-at="draftSavedAt"
+            :conflicts="draftConflicts"
+            :labels="draftLabels"
+            :describe="draftDescribe"
+            @keep-local="draftKeepLocal"
+            @keep-server="draftKeepServer"
+            @discard="draftDiscard"
+          />
           <NuxtButton
             color="neutral"
             variant="outline"
@@ -752,6 +762,7 @@ useHead({ title: "Anúncio" });
          não pode. Recusar é a segunda ação. -->
     <template v-if="decisionOpen">
       <DraftRecoveryNotice
+        class="lg:hidden"
         :state="draftState"
         :saved-at="draftSavedAt"
         :conflicts="draftConflicts"
