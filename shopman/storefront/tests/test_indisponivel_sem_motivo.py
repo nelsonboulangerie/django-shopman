@@ -160,6 +160,24 @@ def test_titulo_com_a_frase_e_mais_texto_nao_passa():
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("title", ["Não estão disponível agora", "Não está disponíveis agora"])
+def test_titulo_com_concordancia_invalida_nao_passa(title):
+    erro = None
+    try:
+        _row("AVAILABILITY_UNAVAILABLE", title=title).clean()
+    except ValidationError as exc:
+        erro = exc
+    assert erro is not None, f"o título aceitou concordância inválida: {title}"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+def test_mensagem_da_sacola_com_motivo_fora_da_lista_segue_pela_lista():
+    """A #4237 trava os dois títulos; a mensagem da sacola é uma frase inteira e segue pela lista."""
+    _row("CART_CHECKOUT_BLOCK_UNAVAILABLE", message="Não disponível agora porque o forno quebrou.").clean()
+
+
+@pytest.mark.django_db
 def test_chave_fora_da_regra_nao_muda():
     _row("CART_EMPTY", title="", message="Sacola vazia.").clean()
 

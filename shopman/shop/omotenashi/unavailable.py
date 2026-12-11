@@ -30,7 +30,8 @@ TITLE_COPY_KEYS = frozenset(key for key, field in UNAVAILABLE_COPY_FIELDS.items(
 
 #: A frase do dono sozinha no título; só maiúscula e pontuação variam (#4237).
 PHRASE_ONLY = re.compile(
-    r"[.!?,;:…\"'()\[\]-]*\s*não (está |estão )?disponíve(l|is) agora\s*[.!?,;:…\"'()\[\]-]*\s*",
+    r"[.!?,;:…\"'()\[\]-]*\s*não (?:está disponível|estão disponíveis|disponível) agora"
+    r"\s*[.!?,;:…\"'()\[\]-]*\s*",
     re.IGNORECASE,
 )
 
