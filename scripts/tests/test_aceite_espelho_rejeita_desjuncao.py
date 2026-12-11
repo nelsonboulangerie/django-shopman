@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / ".github" / "workflows" / "surfaces-gate.yml"
 ACEITE = ROOT / "scripts" / "tests" / "test_playwright_espelho_do_so.py"
 CONDICAO = ("steps.playwright.outputs.key && steps.playwright-cache.outputs.cache-hit != 'true' "
-            "&& runner.os == 'Linux'")
+            "&& runner.os == 'Linux' && steps.playwright.outputs.mirror_ok == 'true'")
 
 
 def _aceite_do_espelho():
