@@ -10,8 +10,8 @@ A ficha fechada não é reescrita (#4991); esta frente registra a decisão e tra
 sustentam.
 
 Este arquivo falha por `AssertionError` no `main` de antes (a ficha do reparo não existe) e
-passa no PR. Ele lê `docs/`, `shopman/` e `scripts/`; não toca rede, banco, browser nem
-`packages/`.
+passa no PR. Ele lê `docs/`, `shopman/`, `config/`, `packages/` e `scripts/`; não toca rede,
+banco, browser nem `packages/`.
 """
 from __future__ import annotations
 
@@ -28,7 +28,9 @@ MIGRACAO = RAIZ / "shopman/shop/migrations/0149_watchedflow.py"
 ACEITE_ENTREGUE = RAIZ / "shopman/shop/tests/test_fluxo_parado.py"
 PENDENTE = RAIZ / "shopman/shop/tests/pendente_test_fluxo_parado.py"
 BASELINE = RAIZ / "scripts/constitution-baseline.json"
+FIXTURES = RAIZ / "docs/tests/fixtures"
 CHAVE_C7 = "shopman/shop/models/watched_flow.py::<module>::class WatchedFlow"
+PASTAS_DE_CODIGO = ("shopman", "config", "packages")
 
 DECISAO = (
     "- Lacuna 1 (`docs/frentes/DEV-2026-265.md`, linha 196 da árvore `933b2c4a2d9e`): a ficha "
@@ -82,8 +84,9 @@ def test_o_codigo_do_main_usa_watchedflow_e_o_pendente_foi_entregue():
     final = _texto(ACEITE_ENTREGUE)
     assert "WatchedFlow" in final
     assert "WatchedFlowState" not in final
-    for pasta in (RAIZ / "shopman/shop/models", RAIZ / "shopman/shop/migrations",
-                  RAIZ / "shopman/shop/tests"):
+    for nome in PASTAS_DE_CODIGO:
+        pasta = RAIZ / nome
+        assert pasta.is_dir(), f"falta a pasta {nome}"
         for caminho in pasta.rglob("*.py"):
             assert "WatchedFlowState" not in caminho.read_text(encoding="utf-8"), caminho
 
@@ -94,6 +97,27 @@ def test_a_excecao_da_c7_na_baseline_sustenta_o_nome():
     assert entrada["classe"] == "excecao"
     assert entrada["motivo"].strip()
     assert entrada["count"] == 1
+
+
+def test_os_retratos_dos_prs_confirmam_o_fechamento_do_caminho_a():
+    for numero, estado in ((4518, "CLOSED"), (4521, "CLOSED"), (4524, "MERGED")):
+        retrato = json.loads(_texto(FIXTURES / f"pr{numero}.json"))
+        assert retrato["number"] == numero
+        assert retrato["state"] == estado
+    assert not json.loads(_texto(FIXTURES / "pr4518.json"))["mergedAt"]
+    assert not json.loads(_texto(FIXTURES / "pr4521.json"))["mergedAt"]
+    fechado = json.loads(_texto(FIXTURES / "pr4524.json"))
+    assert fechado["mergedAt"] and fechado["baseRefName"] == "main"
+    assert "Os PRs do caminho A (#4518, #4521) foram fechados" in fechado["body"]
+
+
+def test_a_prova_dos_prs_consulta_ao_vivo_e_cai_nos_retratos_sem_rede():
+    provas = _cabecalho(_texto(FICHA))["provas"]
+    comandos = "\n".join(p["comando"] for p in provas)
+    assert "SHOPMAN_PROVA_OFFLINE" in comandos
+    for numero in (4518, 4521, 4524):
+        assert f"gh pr view {numero}" in comandos
+        assert f"docs/tests/fixtures/pr{numero}.json" in comandos
 
 
 def test_a_ficha_do_reparo_entra_fechada_e_o_compromisso_feito():
