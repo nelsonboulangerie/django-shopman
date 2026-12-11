@@ -722,6 +722,7 @@ defineExpose({
         :data-review-brand="brandName ? '' : undefined"
       >
         <template v-if="brandName">
+          <!-- A marca chega da página/painel (Shop.short_name); o cartão não inventa. -->
           <span class="text-2xl font-semibold tracking-wide text-foreground">{{ brandName }}</span>
           <span class="text-xs">Sem foto do produto</span>
         </template>
