@@ -190,16 +190,18 @@ def _customer_signals(
     is_birthday = False
     days_since = None
     fav_cat = None
+    is_vip = False
     try:
         from shopman.guestman.models import Customer
         customer = Customer.objects.filter(uuid=info.subject_id).first()
         if customer:
             is_birthday = _is_birthday(customer.birthday, today)
             days_since, fav_cat = _history_signals(customer)
+            is_vip = _is_vip(customer)
     except Exception:
         logger.warning("omotenashi_customer_signals_failed", exc_info=True)
 
-    audience = _audience_for(days_since)
+    audience = _audience_for(days_since, is_vip=is_vip)
     return audience, name, is_birthday, days_since, fav_cat
 
 
@@ -279,7 +281,26 @@ def _favorite_category_from_orders(orders: list[dict]) -> str | None:
     return max(col_counts, key=lambda r: col_counts[r])
 
 
-def _audience_for(days_since: int | None) -> str:
+def _is_vip(customer: Any) -> bool:
+    """A régua de VIP da casa: RFM campeão/fiel ou tier ouro/platina.
+
+    A mesma de ``shopman/shop/services/audience.py`` (``VIP_RFM_SEGMENTS`` e
+    ``VIP_LOYALTY_TIERS``) que o Marketing já lê. A saudação não inventa limiar:
+    quem é VIP na campanha é VIP na copy.
+    """
+    from shopman.shop.services.audience import VIP_LOYALTY_TIERS, VIP_RFM_SEGMENTS
+
+    insight = getattr(customer, "insight", None)
+    account = getattr(customer, "loyalty_account", None)
+    return bool(
+        (insight is not None and insight.rfm_segment in VIP_RFM_SEGMENTS)
+        or (account is not None and account.tier in VIP_LOYALTY_TIERS)
+    )
+
+
+def _audience_for(days_since: int | None, *, is_vip: bool = False) -> str:
+    if is_vip:
+        return AUDIENCE_VIP
     if days_since is None:
         return AUDIENCE_NEW
     # Order count proxy: if we ever need exact counts, replace days_since with
