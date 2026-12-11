@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1052",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4799: a ficha DEV-2026-303 não decide o async vindo de composable e a varredura do menu deixa passar o caso que motivou a frente (issue #4799)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1052 (um PR com ficha, aceite e código): docs/tests/test_lacunas_4799.py falha por AssertionError no main de antes, sem surfaces/operator-kit/tests/support/menuPending.ts, e passa no PR; o aceite de comportamento no vitest prova o composable; a varredura resolve composables e imports locais e o baseline remedido tem history.vue, o KDS e seating.vue; a ficha nova registra a correção e o limite; o texto da ficha histórica 303 vai no PR só de docs (T2); #4799 fechada no merge"
+}
