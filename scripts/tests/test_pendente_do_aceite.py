@@ -27,3 +27,10 @@ def test_o_cadeado_continua_ignorando_o_pendente_do_aceite_test():
     pendente = caminho_pendente("scripts/tests/test_caso.py")
     assert pendente == "scripts/tests/pendente_test_caso.py"
     assert _pendente(pendente)
+
+
+def test_o_cadeado_nao_ignora_arquivo_que_nao_e_pendente_python():
+    assert not _pendente("scripts/tests/pendente_x.json")
+    assert not _pendente("scripts/tests/pendente_test_w.txt")
+    assert not _pendente("scripts/tests/fixtures/x_pendente_test_y.py")
+
