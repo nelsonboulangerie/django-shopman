@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1047",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4768: a ficha DEV-2026-296 mede o tab, executa o aceite e os testes fora da lista (issue #4768)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1047 (ficha, aceite e provas num PR só): docs/tests/test_lacunas_4768.py falha por AssertionError no main d34d7ca80 (5 falhas) e passa no PR; a ficha DEV-2026-296 passa a citar o tab, a prova 10 executa o aceite e a prova 11 executa test_admin_operational_integration.py; as provas 1, 2 e 7 medem o conserto; #4768 fechada"
+}
