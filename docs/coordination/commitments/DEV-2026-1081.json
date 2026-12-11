@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "este PR, trilho rápido DEV-2026-1081: motivo do plano vazio na projection e na tela das Entregas, aceite pytest vermelho-verde na CI (#4558)"
+  "prova": "PR #5007, trilho rápido DEV-2026-1081: motivo do plano vazio na projection e na tela das Entregas, aceite pytest vermelho-verde na CI (#4558)"
 }
