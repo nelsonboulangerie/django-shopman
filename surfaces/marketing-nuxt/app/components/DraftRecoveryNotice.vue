@@ -132,17 +132,10 @@ function value(field: string, value: unknown): string {
     data-draft-recovery-inline
   >
     <Icon name="i-lucide-cloud-check" class="size-3.5 shrink-0" aria-hidden="true" />
-    <span>
+    <span class="truncate">
       <template v-if="state === 'restored'">Rascunho restaurado</template>
       <template v-else-if="state === 'rebased'">Rascunho combinado com a versão atual</template>
       <template v-else>Rascunho salvo</template><template v-if="savedTime"> às {{ savedTime }}</template>.
     </span>
-    <NuxtButton
-      color="neutral"
-      variant="ghost"
-      label="Descartar"
-      title="Descartar"
-      @click="$emit('discard')"
-    />
   </p>
 </template>

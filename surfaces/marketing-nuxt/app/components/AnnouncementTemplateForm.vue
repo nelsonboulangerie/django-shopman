@@ -467,7 +467,7 @@ function submit() {
         @click="emit('cancel')"
       />
       <DraftRecoveryNotice
-        class="w-full"
+        class="min-w-0"
         :state="draftNotice.state"
         :saved-at="draftNotice.savedAt"
         :conflicts="draftNotice.conflicts"

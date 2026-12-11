@@ -693,6 +693,18 @@ defineExpose({
       >{{ productLabel }}</span>
     </p>
 
+    <DraftRecoveryNotice
+      v-if="decisionInPage"
+      :state="draft.state.value"
+      :saved-at="draft.savedAt.value"
+      :conflicts="draft.conflicts.value"
+      :labels="DRAFT_LABELS"
+      :describe="describeDraftValue"
+      @keep-local="draft.keepLocal()"
+      @keep-server="draft.keepServer()"
+      @discard="draft.discard()"
+    />
+
     <!-- A foto como vai sair, grande. ⚠️ A imagem de verdade costuma morar no conteúdo
          POR PLATAFORMA: `outgoingImageUrl()` lê os dois, como a caixa de confirmação. -->
     <figure class="relative overflow-hidden rounded-lg border border-border bg-muted/40" data-review-photo>
@@ -1036,7 +1048,7 @@ defineExpose({
          ato tem o nome (Publicar e enviar, Agendar). Recusar ANTES. -->
     <div v-if="!decisionInPage" class="flex flex-wrap gap-2" data-review-actions>
       <DraftRecoveryNotice
-        class="w-full"
+        class="min-w-0"
         :state="draft.state.value"
         :saved-at="draft.savedAt.value"
         :conflicts="draft.conflicts.value"
@@ -1065,17 +1077,6 @@ defineExpose({
         @click="continueDecision"
       />
     </div>
-    <DraftRecoveryNotice
-      v-else
-      :state="draft.state.value"
-      :saved-at="draft.savedAt.value"
-      :conflicts="draft.conflicts.value"
-      :labels="DRAFT_LABELS"
-      :describe="describeDraftValue"
-      @keep-local="draft.keepLocal()"
-      @keep-server="draft.keepServer()"
-      @discard="draft.discard()"
-    />
     <p class="text-xs text-muted-foreground" data-review-next-step>
       O texto que você conferir na próxima tela é o que vai: agora, ou na hora que você marcar.
     </p>
