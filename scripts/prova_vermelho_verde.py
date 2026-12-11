@@ -80,6 +80,22 @@ def emprestar(velha: Path, root: Path, app: str) -> None:
             destino.symlink_to(pasta / "node_modules", target_is_directory=True)
 
 
+def preparar_nuxt(raiz: Path, app: str, run=subprocess.run) -> None:
+    """Gera o `.nuxt` da superfície quando ele falta, antes do vitest.
+
+    O `vitest.config` do storefront importa `@nuxt/test-utils/config` e o prepare
+    acontece ao carregar a config; o de orders/production não, e o `git worktree add`
+    da base não traz o `.nuxt` (ignorado). Sem ele o oxc falha no tsconfig antes de
+    qualquer assertion, e a prova mediria o ambiente, não o defeito.
+    """
+    pasta = raiz / "surfaces" / app
+    if not (pasta / "nuxt.config.ts").is_file() or (pasta / ".nuxt").is_dir():
+        return
+    proc = run(["npx", "--no-install", "nuxt", "prepare"], cwd=pasta, capture_output=True, text=True, timeout=LIMITE)
+    if proc.returncode:
+        raise Ambiente(f"nuxt prepare em {pasta.relative_to(raiz)} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
+
+
 def comando(aceite: str) -> tuple[list[str], dict[str, str]]:
     """O pytest do aceite, igual nos dois lados. `scripts/tests` roda como a CI o roda, sem plugin de terceiro."""
     cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rfE"]
@@ -121,6 +137,7 @@ def rodar(raiz: Path, aceite: str, run=subprocess.run) -> tuple[int, dict, str]:
         xml = Path(tmp) / "junit.xml"
         if app:
             pasta = raiz / "surfaces" / app
+            preparar_nuxt(raiz, app, run)
             relativo = aceite.split("/", 2)[2]
             cmd = ["npx", "--no-install", "vitest", "run", relativo, "--reporter=junit", f"--outputFile={xml}"]
             cwd, env = pasta, {**os.environ, "CI": "1"}

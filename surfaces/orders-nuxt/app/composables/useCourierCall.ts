@@ -344,8 +344,16 @@ export function useCourierCall(options: CourierCallOptions) {
           ? sentDetail || already || `Corrida chamada. A ${planService.value} avisa quando alguém aceitar.`
           : `${opened} ${opened === 1 ? "corrida chamada" : "corridas chamadas"}.`,
       );
+    // A projeção pode chegar no meio da chamada (push/SSE) e já tirar de Aguardando
+    // os pedidos que abriram: o `watch(waitingAll)` esvazia os refs dessas corridas
+    // antes deste filtro. Por isso o ALVO da chamada sai mesmo sem refs, e o que
+    // falhou (com os pedidos e o motivo) fica. A corrida vazia que o operador
+    // montava, e que não era alvo, também fica.
+    const attempted = new Set(targets);
     const done = new Set(called);
-    editing.value = editing.value.filter((ride) => !ride.refs.some((ref) => done.has(ref)));
+    editing.value = editing.value.filter(
+      (ride) => !attempted.has(ride) || (ride.refs.length > 0 && !ride.refs.some((ref) => done.has(ref))),
+    );
     if (!editing.value.some((ride) => ride.number === active.value)) active.value = editing.value[0]?.number ?? 0;
     sending.value = false;
     await refresh();
