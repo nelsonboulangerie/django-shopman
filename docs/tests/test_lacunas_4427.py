@@ -27,6 +27,7 @@ FICHA_AUDITADA = RAIZ / "docs/frentes/DEV-2026-256.md"
 LEDGER = RAIZ / "docs/coordination/commitments/DEV-2026-1084.json"
 ACEITE_DA_256 = RAIZ / "scripts/tests/test_revisor_cita_o_repositorio.py"
 TESTE_DA_T6 = RAIZ / "scripts/tests/test_check_commitments.py"
+FIXTURE = RAIZ / "docs/tests/fixtures/pr4107.json"
 
 # O snapshot do `main` de antes: as provas 9 e 10 da ficha DEV-2026-256, copiadas do commit que a
 # auditoria mediu. Nenhuma consulta o PR, o commit ou o histórico.
@@ -114,6 +115,20 @@ def test_a_ficha_do_reparo_entra_fechada_e_o_compromisso_feito():
     assert ledger["estado"] == "FEITO"
     assert ledger["prova"].startswith("PR #"), "o compromisso FEITO cita o PR da prova"
     assert "trilho rápido" in ledger["prova"]
+
+
+def test_a_ficha_do_reparo_prova_a_origem_real():
+    provas = _cabecalho(FICHA)["provas"]
+    assert len(provas) == 1
+    comando = provas[0]["comando"]
+    assert "gh pr view 4107" in comando
+    assert "docs/tests/fixtures/pr4107.json" in comando
+    assert FIXTURE.is_file(), f"falta {FIXTURE.relative_to(RAIZ)}"
+    retrato = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert retrato["number"] == 4107
+    assert retrato["state"] == "MERGED"
+    assert retrato["baseRefName"] == "main"
+    assert retrato["mergedAt"]
 
 
 def test_as_provas_9_e_10_do_main_nao_consultam_o_pr_nem_o_historico():
