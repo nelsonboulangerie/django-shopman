@@ -7,6 +7,6 @@
   "criado": "2026-12-11",
   "revisar_em": "2026-12-18",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #4942, trilho rápido DEV-2026-1039 (aceite vermelho-verde na CI: o reparo com pendente entrega o aceite byte a byte)"
 }
