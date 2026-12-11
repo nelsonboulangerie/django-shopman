@@ -112,12 +112,15 @@ def test_lacuna_2_o_aceite_trava_a_recusa_honesta():
     aceite = _cabecalho(_texto(FICHA))["aceite"]
     assert "shopman/backstage/tests/test_o1_recusa_honesta.py" in aceite
     funcoes = _funcoes(_texto(TESTE_O1))
-    for nome in (
-        "test_500_fora_de_view_drf_fala_json_em_api",
-        "test_geocoding_sem_chave_fala_portugues_com_saida",
-        "test_catalog_error_do_core_sai_traduzido_por_codigo",
-    ):
-        assert nome in funcoes, f"o aceite não prova {nome}"
+    esperado = {
+        "test_500_fora_de_view_drf_fala_json_em_api": ("handler500", "UNAVAILABLE_DETAIL"),
+        "test_geocoding_sem_chave_fala_portugues_com_saida": ("reverse_geocode", "GeocodingError"),
+        "test_catalog_error_do_core_sai_traduzido_por_codigo": ("_reconcile_if_projected", "CatalogError"),
+    }
+    for nome, marcas in esperado.items():
+        fonte = funcoes.get(nome, "")
+        for marca in marcas:
+            assert marca in fonte, f"o aceite não prova {marca} em {nome}"
 
 
 def test_lacuna_3_a_tarefa_de_execucao_tem_os_seis_registros():
