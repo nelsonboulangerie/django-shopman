@@ -35,6 +35,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "packages/craftsman/shopman/craftsman/tests/test_concurrency.py",
     "packages/cashman/shopman/cashman/tests/test_concurrency.py",
     "shopman/shop/tests/test_concurrent_finish_does_not_double_credit.py",
+    # Duas batidas na mesma agrupadora da TaOn disputam `courier.grouped_orders`;
+    # a garantia é SELECT FOR UPDATE na linha da agrupadora (DEV-2026-1098).
+    "shopman/shop/tests/test_courier_grouped_concurrency.py",
     "shopman/storefront/tests/test_concurrent_checkout.py",
     "shopman/storefront/tests/test_operational_postgres.py",
     # Exclusão de conta compartilha a trava canônica do Customer com novos
