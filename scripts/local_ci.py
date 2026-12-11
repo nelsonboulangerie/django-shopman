@@ -1309,8 +1309,16 @@ def gh(*args: str) -> str:
 
 
 def find_evidence(tree: str) -> dict | None:
+    """Evidência da árvore exata: o arquivo tem o hash no nome e a árvore declarada dentro.
+
+    O `cloud_evidence` já recusava artefato de outra árvore; o mesmo vale para o lado local
+    (#4235): arquivo trocado de nome, ou sem `tree`, não promove.
+    """
     path = state_dir() / "evidence" / f"{tree}.json"
-    return json.loads(path.read_text()) if path.exists() else None
+    if not path.exists():
+        return None
+    evidence = json.loads(path.read_text())
+    return evidence if evidence.get("tree") == tree else None
 
 
 def promotable(evidence: dict | None) -> bool:
