@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1061",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4816 na ficha DEV-2026-304: contrato, escopo e decisoes (docs)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do reparo de docs DEV-2026-1061: a ficha DEV-2026-304 ganha a frase com saída, os seis registros derivados, o contrato do BoolOp/IfExp e a seção Decisões da auditoria #4816; docs/tests/test_lacunas_4816_ficha.py prova o vermelho-verde na CI; fecha a #4816 junto com o PR rápido da copy e do teste do guarda"
+}
