@@ -11,9 +11,14 @@ import { describe, expect, it } from "vitest";
 describe("região do toast", () => {
   it("monta Notificações (F8) com o locale pt-BR e o hotkey do viewport", () => {
     // A ficha 303 registra a decisão que esta trava executa; sem ela, o aceite falha no main.
-    const ficha = readFileSync(resolve(process.cwd(), "../../docs/frentes/DEV-2026-303.md"), "utf8");
+    const ficha = readFileSync(resolve(process.cwd(), "../../docs/frentes/DEV-2026-1064.md"), "utf8");
     expect(ficha).toContain("## Decisões da auditoria #4839");
     expect(ficha).toContain("Notificações (F8)");
+
+    // A ligação que a tela usa: o OperatorAppRoot passa o locale pt-BR ao NuxtApp.
+    const appRoot = readFileSync(resolve(process.cwd(), "app/components/OperatorAppRoot.vue"), "utf8");
+    expect(appRoot).toContain('import { pt_br as ptBr } from "@nuxt/ui/locale"');
+    expect(appRoot).toContain(':locale="ptBr"');
 
     const props = (
       ToastViewport as unknown as {

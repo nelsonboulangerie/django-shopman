@@ -69,7 +69,7 @@ afterEach(() => {
 
 it("resolve a escolha pela última lista quando o vendor limpa a busca antes de avisar", async () => {
   // A ficha 303 registra a decisão que esta trava executa; sem ela, o aceite falha no main.
-  const ficha = readFileSync(resolve(process.cwd(), "../../docs/frentes/DEV-2026-303.md"), "utf8");
+  const ficha = readFileSync(resolve(process.cwd(), "../../docs/frentes/DEV-2026-1064.md"), "utf8");
   expect(ficha).toContain("## Decisões da auditoria #4839");
   expect(ficha).toContain("optionFor(value, lastItems.value)");
 
