@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1060",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4829: o aceite do B.I. declara a cobertura da tela e mede as consultas (#4829)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "commit e71156eee9c, trilho rápido DEV-2026-1060 (aceite docs/tests/test_lacunas_4829.py lê a ficha e mede as consultas)"
+}
