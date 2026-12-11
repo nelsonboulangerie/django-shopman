@@ -57,13 +57,23 @@ def _cabecalho(texto: str) -> dict:
     return json.loads("\n".join(linhas[inicio + 1:fim]))
 
 
+def _decisao(texto: str, numero: int) -> str:
+    """O trecho da decisão da lacuna ``numero``, até a próxima lacuna."""
+    marcador = f"- Lacuna {numero} ("
+    inicio = texto.find(marcador)
+    assert inicio >= 0, f"a ficha não separa a lacuna {numero}"
+    fim = texto.find("\n- Lacuna ", inicio + 1)
+    return texto[inicio:fim if fim >= 0 else len(texto)]
+
+
 @pytest.mark.parametrize(("numero", "origem", "fragmentos"), LACUNAS)
 def test_lacuna_decidida_na_ficha(numero, origem, fragmentos):
     texto = _texto(FICHA)
     assert "## Decisões da auditoria #4805" in texto, "a ficha não registra a decisão da auditoria"
-    assert f"Lacuna {numero} ({origem})" in texto, f"a ficha não separa a lacuna {numero}"
+    trecho = _decisao(texto, numero)
+    assert f"Lacuna {numero} ({origem})" in trecho, f"a ficha não separa a lacuna {numero}"
     for fragmento in fragmentos:
-        assert fragmento in texto, f"a lacuna {numero} não decide {fragmento!r}"
+        assert fragmento in trecho, f"a lacuna {numero} não decide {fragmento!r}"
 
 
 def test_o_aceite_da_ficha_lista_os_quatro_testes_do_contrato():
