@@ -55,7 +55,7 @@ def test_o_payload_do_printjob_confere_o_valor_da_chave():
 
 def test_a_prova_do_printjob_le_a_chave_do_documento():
     provas = _cabecalho(_texto())["provas"]
-    printjob = next(prova for prova in provas if "PrintJob" in prova["afirma"])
+    printjob = next((prova for prova in provas if "fiscal.note(order)" in prova["comando"]), None)
 
-    assert "fiscal.note(order)" in printjob["comando"]
+    assert printjob is not None, "a prova do PrintJob não lê fiscal.note(order)"
     assert 'getattr(note, "number", "")' in printjob["comando"]

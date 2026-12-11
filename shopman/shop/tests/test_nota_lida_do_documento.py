@@ -76,6 +76,7 @@ def test_undone_order_with_only_the_document_gets_the_cancellation(monkeypatch):
 
 
 def test_a_returned_order_with_only_the_document_opens_the_return_note():
+    from shopman.backstage.models import OperatorAlert
     from shopman.shop.services import fiscal
 
     order = _order("NOTA-ESTORNO", status=Order.Status.RETURNED, channel_ref="pdv")
@@ -91,6 +92,9 @@ def test_a_returned_order_with_only_the_document_opens_the_return_note():
 
     order.refresh_from_db()
     assert order.data[fiscal.RETURN_NOTES_KEY]
+    assert OperatorAlert.objects.filter(
+        type=fiscal.RETURN_NOTE_ALERT_TYPE, order_ref=order.ref,
+    ).exists()
 
 
 class _Dest:
