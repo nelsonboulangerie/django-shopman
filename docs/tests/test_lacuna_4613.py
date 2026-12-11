@@ -4,7 +4,8 @@ A auditoria do PR #4595 mediu a contradição na árvore 3bbb681b2e94: o contrat
 ``2026-02-30`` com ``datetime.fromisoformat``, mas o caso de formas válidas mandava as duas rodadas receberem
 esse mesmo texto. O main já corrigiu a ficha em ``d11d475e7`` (PR #4595); este teste fica como trava da
 coerência da ficha e do registro desta frente. A validação do script e a cobertura do teste do relógio são as
-provas 3 e 4 da ficha DEV-2026-1030, e o teste real da recusa já roda no arquivo do relógio.
+provas 3 e 4 da ficha DEV-2026-1030, e o teste real da recusa já roda no arquivo do relógio. O compromisso
+FEITO é conferido pelo gate do ledger, não por este teste.
 """
 
 import json
@@ -14,10 +15,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-282.md"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1030.md"
-COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1030.json"
 INSTANTE_INVALIDO = "2026-02-30T10:00:00-03:00"
 ACEITE = "docs/tests/test_lacuna_4613.py"
-PR_DA_PROVA = "PR #4927"
 
 
 def _texto(caminho: Path) -> str:
@@ -57,7 +56,6 @@ def test_o_contrato_recusa_pelo_mesmo_parser_do_relogio():
 
 def test_a_frente_registra_a_lacuna_ja_resolvida():
     assert FICHA_DA_FRENTE.is_file(), "a ficha DEV-2026-1030 registra a verificação da lacuna #4613"
-    assert COMPROMISSO.is_file(), "o compromisso DEV-2026-1030 registra a verificação da lacuna #4613"
     cabecalho = _cabecalho(FICHA_DA_FRENTE)
     assert cabecalho["id"] == "DEV-2026-1030"
     assert cabecalho["estado"] == "FECHADA"
@@ -67,10 +65,3 @@ def test_a_frente_registra_a_lacuna_ja_resolvida():
     tarefa = cabecalho["tarefas"][0]
     assert tarefa["papel"] == "execucao"
     assert ACEITE in tarefa["pode_tocar"]
-    compromisso = json.loads(_texto(COMPROMISSO))
-    assert compromisso["estado"] == "FEITO"
-    prova = compromisso["prova"]
-    assert prova.startswith("Verificação no origin/main ae3c38c0d:")
-    assert "Issue #4613 fechada com a prova" in prova
-    assert PR_DA_PROVA in prova
-    assert ACEITE in prova
