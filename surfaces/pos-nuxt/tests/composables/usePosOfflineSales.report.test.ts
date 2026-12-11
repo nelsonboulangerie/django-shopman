@@ -7,9 +7,20 @@ import { toast } from "vue-sonner";
 import type { OfflineSale } from "~/presentation/offlineSales";
 import { memoryOfflineSaleStore } from "~/utils/offlineSaleStore";
 
-const { call, fact, stores } = vi.hoisted(() => ({ call: vi.fn(), fact: vi.fn(), stores: { next: null as unknown } }));
+const { call, fact, stores, connection } = vi.hoisted(() => ({
+  call: vi.fn(), fact: vi.fn(), stores: { next: null as unknown },
+  // A conexão do operador é um sinal: o caso da volta precisa acendê-la de novo, e o do relógio
+  // precisa do `setInterval` de 30 s sem esperar 30 s de verdade.
+  connection: { online: true, handlers: [] as Array<() => void | Promise<void>> },
+}));
 mockNuxtImport("usePosAction", () => () => ({ call }));
 mockNuxtImport("reportClientError", () => fact);
+mockNuxtImport("useConnectivity", () => () => ({
+  // Getter, não valor: `once()` lê a conexão a cada rodada, como o `isOnline` reativo de verdade.
+  isOnline: { get value() { return connection.online; } },
+  onReconnect: (handler: () => void | Promise<void>) => { connection.handlers.push(handler); return () => {}; },
+  reachability: { reachable: { get value() { return connection.online; } } },
+}));
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("~/utils/offlineSaleStore", async (importOriginal) => {
   const real = await importOriginal<typeof import("~/utils/offlineSaleStore")>();
@@ -35,6 +46,8 @@ async function freshTab(...rows: OfflineSale[]) {
 
 beforeEach(() => {
   Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, get: () => true });
+  connection.online = true;
+  connection.handlers.length = 0;
   [call, fact, vi.mocked(toast.error)].forEach((mock) => mock.mockReset());
   call.mockImplementation(async (path: string) => {
     if (path === QUEUE) return { ok: true, stale: false };
@@ -79,5 +92,33 @@ describe("usePosOfflineSales: a fila declarada ao servidor", () => {
     await offline.enqueue(sale("off-2"));
     await vi.waitFor(() => expect(reports()).toHaveLength(2));
     expect(vi.mocked(toast.error).mock.calls).toEqual([["Sem caixa. Vincule."]]);
+  });
+
+  it("na volta da conexão, o reporte que falhou é repetido sem venda nova", async () => {
+    // O primeiro reporte falha por rede: a lista não foi aceita e a volta da conexão precisa repetir.
+    call.mockImplementationOnce(async () => { throw { status: 0 }; });
+    await freshTab(sale("off-1", "conflict"));
+    await vi.waitFor(() => expect(reports()).toHaveLength(1));
+    connection.online = false;
+    connection.online = true;
+    await connection.handlers.at(-1)!();
+    await vi.waitFor(() => expect(reports()).toHaveLength(2));
+    expect(ids()).toEqual(["off-1"]);
+  });
+
+  it("no relógio de 30 s, a falha de rede não para o reporte", async () => {
+    vi.useFakeTimers();
+    try {
+      call.mockImplementation(async () => { throw { status: 0 }; });
+      await freshTab(sale("off-1", "conflict"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reports()).toHaveLength(1);
+      expect(vi.mocked(toast.error).mock.calls).toEqual([]); // falha transitória não vira aviso
+      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reports()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

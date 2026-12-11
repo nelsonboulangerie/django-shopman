@@ -46,8 +46,10 @@ class FilaDeclaradaTests(TestCase):
     def test_corpo_invalido_e_recusado_sem_gravar(self):
         sale = self.sale
         for sales in ("off-1", [dict(sale, id=f"v{n}") for n in range(101)], [sale, sale], [dict(sale, id=" ")],
-                      [dict(sale, id="x" * 121)], [dict(sale, total_q=True)], [dict(sale, total_q=-1)],
-                      [dict(sale, captured_at="2026-12-09T14:05:00")], [dict(sale, status="sent")], ["off-1"]):
+                      [dict(sale, id=7)], [dict(sale, id="x" * 121)], [dict(sale, total_q=True)],
+                      [dict(sale, total_q=-1)], [dict(sale, total_q=12.5)],
+                      [dict(sale, captured_at="2026-12-09T14:05:00")], [dict(sale, captured_at="não-é-data")],
+                      [dict(sale, status="sent")], ["off-1"]):
             with self.subTest(sales=str(sales)[:40]):
                 self._assert_invalid(self._post({"revision": 1, "sales": sales}), "sales")
         for revision in (True, -1, "3", 1.5, None):
