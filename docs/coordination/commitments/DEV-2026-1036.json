@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1036",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4663, parte 2: o aceite do drift prende o merchant e os hosts do vivo",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4936, trilho rápido DEV-2026-1036: o aceite do drift prende o merchant 0c7b8e5f e a ordem img,sistema em literais do vivo, e o vivo de 09/12 deixa de copiar o arquivo; docs/tests/test_lacuna_4663_codigo.py vermelho por assertion no main e verde no PR"
+}

@@ -1,0 +1,5 @@
+# Medido em 10/12/2026 com `doctl --context shopman-do-app-admin apps spec get 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f --format yaml`.
+# Só as duas chaves que definem os literais do aceite do drift; segredo não tem valor no spec do vivo.
+app: 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f
+IFOOD_MERCHANT_ID: 0c7b8e5f-de76-42e5-b5b3-d24a726b66f7
+SHOPMAN_MARKETING_MEDIA_HOSTS: img.nelsonboulangerie.com.br,sistema.boulangerie.com.br
