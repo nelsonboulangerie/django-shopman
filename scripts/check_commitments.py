@@ -902,11 +902,20 @@ def citados_no_manifesto(root: Path, ref: str, run=subprocess.run) -> frozenset[
 
 
 def aceite_alteravel(frente: Frente, tarefa: dict) -> list[str]:
-    """Arquivos de aceite que esta tarefa pode alterar: reparo cujo defeito é o próprio teste
-    (o aceite está no `pode_tocar`, caso DEV-2026-167). Vazio para as demais."""
+    """Arquivos de aceite que esta tarefa pode alterar: reparo cujo defeito é o próprio teste, sem
+    pendente a entregar (caso DEV-2026-167). O reparo com pendente entrega o final por `git mv`,
+    sem mudar um byte (#4552): o final no `pode_tocar` existe só para a T3 casar o `R100`. Vazio
+    para as demais."""
     if frente.tipo != "reparo":
         return []
-    return [path for path in frente.aceite if matches_scope(path, tarefa["pode_tocar"])]
+    entregues = {
+        final
+        for outra in frente.tarefas if outra.get("papel") == "aceite"
+        for final in frente.aceite
+        if matches_scope(caminho_pendente(final), outra.get("pode_tocar", []))
+    }
+    return [path for path in frente.aceite
+            if path not in entregues and matches_scope(path, tarefa["pode_tocar"])]
 
 
 def foi_entrega(antes: Blobs, depois: Blobs) -> bool:
@@ -923,10 +932,10 @@ def aceites_da_tarefa(frente: Frente, n: int) -> tuple[str, ...]:
 
 def check_aceite(frente: Frente, tarefa: dict, entrega: dict[str, Entrega] | None) -> list[str]:
     """T5, em qualquer papel: o final de cada aceite só muda por entrega do pendente, byte a byte
-    (exceção: o reparo com o aceite no `pode_tocar`). Fora da tarefa de aceite o par todo fica
-    como está ou o pendente vira o final; nela o pendente é escrito à vontade (T3 o limita), mas o
-    final não é escrito direto. A entrega se cobra no fechamento (`checar_entrega`). Sem a
-    resposta do git (fora da CI) não há o que conferir."""
+    (exceção: o reparo sem pendente, cujo defeito é o próprio teste). Fora da tarefa de aceite o
+    par todo fica como está ou o pendente vira o final; nela o pendente é escrito à vontade (T3 o
+    limita), mas o final não é escrito direto. A entrega se cobra no fechamento
+    (`checar_entrega`). Sem a resposta do git (fora da CI) não há o que conferir."""
     if entrega is None:
         return []
     livres = aceite_alteravel(frente, tarefa)
