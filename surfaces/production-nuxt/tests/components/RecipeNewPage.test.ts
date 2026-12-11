@@ -102,6 +102,7 @@ describe("Nova receita: quem não lê as receitas", () => {
     expect(wrapper.text()).toContain("Conferindo seu acesso às receitas");
     expect(wrapper.text()).not.toContain("Seu acesso não inclui as receitas");
     expect(wrapper.text()).not.toContain("Só leitura");
+    expect(wrapper.find('[aria-label="Como entrar a receita"]').exists()).toBe(false);
   });
 
   it("quando a sonda falha, não afirma falta de permissão e oferece tentar de novo", async () => {
