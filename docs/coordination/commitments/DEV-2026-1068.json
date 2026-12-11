@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1068",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4851 (#4861): as cinco lacunas na ficha DEV-2026-312",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4992, trilho rápido DEV-2026-1068 (as cinco lacunas da auditoria #4861: público do alerta, travas e prova do contrato)"
+}

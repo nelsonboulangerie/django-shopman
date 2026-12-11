@@ -486,6 +486,8 @@ class OperatorAlert(models.Model):
         "concierge_no_model",
         "faq_drafts_waiting",
         "ifood_negotiation_open",
+        "ifood_delivery_address_changed",
+        "ifood_delivery_phone_changed",
         "ifood_cancellation_refused",
         "ifood_accept_not_delivered",
         "ifood_status_not_delivered",
