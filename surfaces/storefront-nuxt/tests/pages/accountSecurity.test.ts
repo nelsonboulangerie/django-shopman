@@ -74,6 +74,8 @@ let deleteCalls = 0
 let blockedDetail: string | null = null
 // Segura o POST de exclusão até o teste soltar: `null` = responde na hora.
 let deleteHold: Promise<void> | null = null
+// Segura a conferência prévia do "Continuar" até o teste soltar: `null` = responde na hora.
+let checkHold: Promise<void> | null = null
 let exportCalls = 0
 let exportCsrf: string[] = []
 let requestCodeCalls = 0
@@ -136,7 +138,13 @@ registerEndpoint('/api/v1/account/delete/', {
 })
 registerEndpoint('/api/v1/account/delete/', {
   method: 'GET',
-  handler: () => blockedDetail ? { blocked: true, detail: blockedDetail } : { blocked: false }
+  handler: async () => {
+    // Só a próxima conferência é segurada; a reabertura da caixa responde na hora.
+    const hold = checkHold
+    checkHold = null
+    if (hold) await hold
+    return blockedDetail ? { blocked: true, detail: blockedDetail } : { blocked: false }
+  }
 })
 // Só POST: a exportação abre um recibo de privacidade, e GET não produz efeito.
 registerEndpoint('/api/v1/account/export/', {
@@ -228,6 +236,7 @@ beforeEach(async () => {
   deleteCalls = 0
   blockedDetail = null
   deleteHold = null
+  checkHold = null
   exportCalls = 0
   exportCsrf = []
   requestCodeCalls = 0
@@ -412,6 +421,62 @@ describe('conta/seguranca — excluir a conta', () => {
     expect(caixa?.textContent).toContain('Excluir sua conta?')
     expect(caixa?.textContent).toContain(blockedDetail)
     expect(requestCodeCalls).toBe(0)
+  })
+
+  it('o Voltar durante a conferência cancela a continuação: a caixa fechada não abre o passo do código (#4534)', async () => {
+    const page = await openSecurity([device()])
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await flushPromises()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+
+    let release!: () => void
+    checkHold = new Promise((resolve) => { release = resolve })
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+    // A conferência ainda está pendente: o Voltar segue habilitado, porque quem espera
+    // é o GET, e a pessoa pode desistir antes de o servidor responder.
+    expect(buttonBy(body(), 'Voltar')!.attributes('disabled')).toBeUndefined()
+    await buttonBy(body(), 'Voltar')!.trigger('click')
+    await settle()
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+
+    release()
+    await settle()
+
+    // O Voltar já cancelou: o GET que termina depois não pode abrir o passo do código.
+    expect(requestCodeCalls).toBe(0)
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  })
+
+  it('a caixa reaberta é outra tentativa: a conferência antiga não retoma o gesto cancelado (#4534)', async () => {
+    const page = await openSecurity([device()])
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await flushPromises()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+
+    let release!: () => void
+    checkHold = new Promise((resolve) => { release = resolve })
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+    await buttonBy(body(), 'Voltar')!.trigger('click')
+    await settle()
+
+    // Reabre a caixa e reconhece de novo, sem tocar "Continuar" nesta tentativa nova.
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await settle()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+
+    release()
+    await settle()
+
+    // O GET da tentativa cancelada termina com a caixa aberta de novo: ele não pode abrir o
+    // passo do código nem pedir SMS para o gesto que a pessoa já tinha cancelado.
+    expect(requestCodeCalls).toBe(0)
+    const caixa = document.querySelector('[role="alertdialog"]')
+    expect(caixa?.textContent).toContain('Excluir sua conta?')
   })
 
   it('retomada recusada de novo: a caixa fica aberta com o motivo e não pede código (#4459)', async () => {

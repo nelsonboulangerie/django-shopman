@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1095",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4534 (arquivos: os citados na issue): issues #4534",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5022, trilho rápido DEV-2026-1095 (ficha FECHADA, aceite docs/tests/test_lacunas_4534.py e accountSecurity.test.ts); fecha a #4534 no merge"
+}
