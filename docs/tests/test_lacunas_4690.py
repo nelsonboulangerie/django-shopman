@@ -5,10 +5,10 @@ A auditoria do PR #4674 (árvore 269b487f5852) mediu que a descrição da trava 
 a uma quantidade já formatada. A linha não está no ``pode_tocar`` da DEV-2026-290; sem a decisão, o
 executor teria de alterar uma linha fora do escopo ou afrouxar a trava.
 
-No main de antes este aceite falha por ``AssertionError``: a ficha não decide a exclusão. No PR, a ficha
-registra que a trava só reprova a unidade escrita direto na segunda interpolação, sem chamada antes
-dela, e que a linha da grade não é ofensora; a trava não muda. O segundo teste trava os dois lados no
-arquivo real.
+No main de antes este aceite falha por ``AssertionError``: a ficha não registra a decisão. No PR, a ficha
+tem o item "Falso positivo decidido (#4690)" e a trava real é lida do arquivo. O segundo teste usa os
+padrões de ``HAND_JOINED`` extraídos da trava, não uma cópia em Python: a linha da grade não é ofensora e
+``${quantity} ${row.unit}`` continua reprovado.
 
 Sem banco, rede ou browser.
 """
@@ -22,7 +22,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-290.md"
 TRAVA = RAIZ / "surfaces/production-nuxt/tests/presentation/v6Conformity.test.ts"
 GRADE = RAIZ / "surfaces/production-nuxt/app/components/ProductionStageGrid.vue"
-BRACO = r"\$\{[^}]+\} \$\{[^}(]*unit[^}(]*\}"
+MARCADOR = "Falso positivo decidido (#4690):"
 LARGO = r"\$\{[^}]*\} \$\{[^}]*unit"
 
 
@@ -38,26 +38,38 @@ def _pronto_e() -> str:
 
 
 def _linha_da_grade() -> str:
-    return next(
+    linhas = [
         linha
         for linha in _texto(GRADE).splitlines()
         if "plannedStateLabel(row)" in linha and "formatQty" in linha
-    )
+    ]
+    assert linhas, "a linha da grade com plannedStateLabel e formatQty sumiu"
+    return linhas[0]
+
+
+def _braco_da_unidade() -> re.Pattern[str]:
+    """O padrão da unidade por variável, lido do ``HAND_JOINED`` real da trava."""
+    trava = _texto(TRAVA)
+    assert "const HAND_JOINED = [" in trava, "a trava não tem o array HAND_JOINED"
+    bloco = trava.split("const HAND_JOINED = [", 1)[1].split("];", 1)[0]
+    linhas = [linha.strip() for linha in bloco.splitlines() if linha.strip().startswith("new RegExp")]
+    bracos = [linha for linha in linhas if "[^}(]*unit" in linha and "\\$\\{" in linha]
+    assert len(bracos) == 1, f"a trava não tem um braço único da unidade por variável: {linhas}"
+    achado = re.search(r"String\.raw`([^`]+)`", bracos[0])
+    assert achado, f"o braço da unidade não é um String.raw: {bracos[0]}"
+    return re.compile(achado.group(1))
 
 
 def test_a_ficha_decide_o_falso_positivo_da_grade():
     pronto = _pronto_e()
+    assert MARCADOR in pronto, "a ficha não registra a decisão do falso positivo"
     assert "ProductionStageGrid.vue" in pronto, "a ficha não cita a grade do falso positivo"
-    assert "não é ofensora" in pronto, "a ficha não decide que a linha da grade não é ofensora"
-    assert "sem chamada antes dela" in pronto, "a ficha não diz por que a unidade da grade fica fora"
-    assert "a trava não afrouxa" in pronto, "a ficha não promete a trava intacta"
     assert "docs/tests/test_lacunas_4690.py" in pronto, "a ficha não aponta para o aceite"
 
 
 def test_a_trava_nao_reprova_a_grade_e_reprova_numero_com_unidade_a_mao():
-    trava = _texto(TRAVA)
-    assert BRACO in trava, "a trava não tem o braço da unidade por variável"
+    braco = _braco_da_unidade()
     linha = _linha_da_grade()
     assert re.search(LARGO, linha), "a linha da grade deixou de ser o falso positivo que a auditoria mediu"
-    assert not re.search(BRACO, linha), "a trava reprova a linha da grade"
-    assert re.search(BRACO, "`${quantity} ${row.unit}`"), "a trava deixou de reprovar número e unidade à mão"
+    assert not braco.search(linha), "a trava reprova a linha da grade"
+    assert braco.search("`${quantity} ${row.unit}`"), "a trava deixou de reprovar número e unidade à mão"
