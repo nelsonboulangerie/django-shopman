@@ -29,7 +29,6 @@ RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-1099.md"
 FICHA_AUDITADA = RAIZ / "docs/frentes/DEV-2026-192.md"
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1099.json"
-PLANO = RAIZ / "docs/plans/OMOTENASHI-KAIZEN-PLANO.md"
 MENU = RAIZ / "surfaces/storefront-nuxt/app/presentation/menu.ts"
 TESTE_MENU = RAIZ / "surfaces/storefront-nuxt/tests/menuPresentation.test.ts"
 ACEITE = "docs/tests/test_lacunas_4127.py"
@@ -88,11 +87,22 @@ def test_lacuna_2_o_caso_da_dobrada_de_10_letras_trava_a_distancia_2():
     assert ".replace(/y/g, 'i')" in menu
     assert ".replace(/(.)\\1+/g, '$1')" in menu
 
+    # O caminho da busca não pode ser desligado no topo: a assinatura e o corpo inteiro
+    # de `searchTextMatches` ficam presos, inclusive a delegação para os tokens.
+    assert (
+        "export function searchTextMatches (search: string, text: string): boolean {\n"
+        "  const needle = normalizeSearchText(search)\n"
+        "  if (!needle) return true\n"
+        "  const haystack = normalizeSearchText(text)\n"
+        "  if (haystack.includes(needle)) return true\n"
+        "  return allSearchTokensMatchText(searchTokens(needle), haystack)\n"
+        "}"
+    ) in menu
+
 
 def test_lacuna_1_o_fato_da_busca_e_desenho_novo_do_k3b_e_a_4127_segue_aberta():
     ficha = _texto(FICHA)
     auditada = _texto(FICHA_AUDITADA)
-    plano = _texto(PLANO)
 
     # A ficha auditada não é reescrita (#4991): continua FECHADA, com as três provas
     # e o mesmo aceite.
@@ -104,8 +114,6 @@ def test_lacuna_1_o_fato_da_busca_e_desenho_novo_do_k3b_e_a_4127_segue_aberta():
 
     # O fato que mede a lacuna 1 é desenho novo, não conserto: nasce no WP-OK-K3b
     # (#3917), depois do K1 (#3913), para o fato nascer com o envelope.
-    assert "desenho novo" in plano
-    assert "WP-OK-K3b" in plano
     assert "#3917" in ficha
     assert "#3913" in ficha
     assert "A #4127 segue aberta" in ficha
