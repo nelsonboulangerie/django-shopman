@@ -17,8 +17,8 @@ Lista de PERMITIDOS, não de proibidos: só sai o que se regenera por comando
 * Nunca: link simbólico seguido, memórias, dumps, `.env*`, cofre, `.git`, processo morto.
 
 `make limpeza ensaio=1` só lista (`ensaio=0` ou sem `ensaio` roda de verdade). Quem acrescenta ou
-afrouxa uma classe de alvo traz no PR a saída do ensaio. Cada rodada grava o que saiu em
-`~/.shopman-limpeza/<data>.jsonl` (`.ensaio.jsonl` no ensaio).
+afrouxa uma classe de alvo traz no PR a saída do ensaio. Cada rodada grava o que saiu e o que
+ficou por link em `~/.shopman-limpeza/<data>.jsonl` (`.ensaio.jsonl` no ensaio).
 """
 
 from __future__ import annotations
@@ -355,7 +355,7 @@ def rodar(ctx: Contexto, ensaio: bool, saida=print) -> int:
         saida(f"fica   {p}")
     for f in sorted(FALTANTES):
         saida(f"Ferramenta ausente: {f}. Na dúvida, o que depende dela fica.")
-    total, linhas = 0, []
+    total, linhas = 0, [{"pulada": p, "ensaio": ensaio} for p in puladas]
     for a in alvos:
         liberado = a.tamanho if ensaio else apagar(ctx, a)
         total += liberado

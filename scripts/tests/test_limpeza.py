@@ -445,6 +445,23 @@ def test_link_em_tmp_fica_com_motivo_no_ensaio(tmp_path):
     assert puladas == [f"{ctx.tmp / 'claude-501'}: {limpeza.MOTIVO_LINK}"]
 
 
+def test_log_diario_registra_a_pasta_que_fica_por_link(tmp_path):
+    fora = tmp_path / "trabalho"
+    _arq(fora / "precioso.txt", idade_h=24 * 8)
+    _envelhecer(fora, 24 * 8)
+    raiz = tmp_path / "tmp/claude-501"
+    raiz.mkdir(parents=True)
+    (raiz / "atalho").symlink_to(fora, target_is_directory=True)
+    ctx = _ctx(tmp_path, wts=[])
+    saida: list[str] = []
+    assert limpeza.rodar(ctx, True, saida.append) == 0
+    assert any(x.startswith("fica   ") and "atalho" in x for x in saida)
+    log = next((ctx.casa / ".shopman-limpeza").glob("*.ensaio.jsonl")).read_text()
+    assert any(ln.get("pulada", "").endswith(f"atalho: {limpeza.MOTIVO_LINK}")
+               for ln in map(json.loads, log.splitlines())), log
+    assert (fora / "precioso.txt").exists()
+
+
 def test_hardlink_com_nome_protegido_na_worktree_nao_soma(tmp_path):
     wt = _wt(tmp_path)
     nm = wt / "surfaces/kds/node_modules"
