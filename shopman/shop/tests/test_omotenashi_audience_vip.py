@@ -15,6 +15,7 @@ from django.utils import timezone
 from shopman.doorman.protocols.identity import IdentityView
 
 from shopman.shop.omotenashi.context import (
+    AUDIENCE_NEW,
     AUDIENCE_RETURNING,
     AUDIENCE_VIP,
     OmotenashiContext,
@@ -89,6 +90,14 @@ def test_gold_tier_is_vip():
     assert _audience(customer) == AUDIENCE_VIP
 
 
+def test_platinum_tier_is_vip():
+    customer = _customer("CUS-VIP-06")
+    _order(customer)
+    _loyalty(customer, "platinum")
+
+    assert _audience(customer) == AUDIENCE_VIP
+
+
 def test_vip_without_recent_order_is_still_vip():
     customer = _customer("CUS-VIP-04")
     # Pedido antigo, fora do recorte de 90 dias: o insight guarda o histórico.
@@ -120,3 +129,9 @@ def test_regular_customer_stays_returning():
     _order(customer)
 
     assert _audience(customer) == AUDIENCE_RETURNING
+
+
+def test_new_customer_stays_new():
+    customer = _customer("CUS-NEW-01")
+
+    assert _audience(customer) == AUDIENCE_NEW
