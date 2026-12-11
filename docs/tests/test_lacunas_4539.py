@@ -94,16 +94,34 @@ def _marcador_de_pulo(no: ast.AST) -> bool:
     )
 
 
+def _importa_pytest(arvore: ast.Module) -> bool:
+    """O módulo importa o `pytest` de verdade e não o sombreia no topo."""
+    importado = sombreado = False
+    for no in arvore.body:
+        if isinstance(no, ast.Import):
+            if any(alias.name == "pytest" and alias.asname in (None, "pytest") for alias in no.names):
+                importado = True
+        elif isinstance(no, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and no.name == "pytest":
+            sombreado = True
+        elif isinstance(no, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "pytest" for t in no.targets
+        ):
+            sombreado = True
+    return importado and not sombreado
+
+
 def _pede_pulo(fonte: str) -> bool:
     """A suíte pede pulo de verdade: `pytestmark` com `skip`/`skipif` ou um decorador `pytest.mark.skip*`.
 
     A leitura é pelo AST, não por expressão regular: um comentário que cita `@pytest.mark.skip` não
     muda a execução e não pode reprovar a prova, e um nome livre como `skip_db` numa fixture também
-    não é marcador."""
+    não é marcador. Sem o `import pytest` de verdade, um `pytest` local não conta."""
     try:
         arvore = ast.parse(fonte)
     except (SyntaxError, ValueError) as exc:
         raise AssertionError(f"a suíte do pendente em TS não é Python válido: {exc}") from exc
+    if not _importa_pytest(arvore):
+        return False
     for no in ast.walk(arvore):
         if isinstance(no, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in no.targets):
             if _marcador_de_pulo(no.value):
