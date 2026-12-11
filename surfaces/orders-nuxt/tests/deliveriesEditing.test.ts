@@ -1,9 +1,11 @@
 // A coluna Editando honesta (F4b): ordem do percurso, cotação em duas linhas, uma
 // maquininha por corrida, troco conferido e o balanço de cada chamada.
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { nextTick, ref } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DeliveryStopProjection } from "~/generated/ordersContract";
+import { installNuxtGlobals } from "../../operator-kit/tests/support/composableEnv";
+import type { DeliveriesProjection, DeliveryStopProjection } from "~/generated/ordersContract";
 import {
   assignMachines,
   callSummary,
@@ -18,6 +20,36 @@ import {
   type EditingQuote,
   type RoutePoint,
 } from "~/presentation/deliveries";
+
+// O defeito #4559 mora no estado da edição (`useCourierCall`), não numa função pura: o
+// teste conduz a mesma chamada da página, com a projeção chegando no meio dela.
+const env = installNuxtGlobals();
+const execute = vi.fn(async () => true);
+const executeRide = vi.fn(async () => ({ outcome: "applied" }));
+const executePath = vi.fn(async () => ({ outcome: "applied" }));
+vi.stubGlobal("useOrderIntention", () => ({ execute, executeRide, executePath }));
+vi.stubGlobal("useEditingQuotes", () => ref({}));
+vi.stubGlobal("useHouseCrew", () => ({
+  crew: ref(null), values: ref({}), valuesQ: ref({}), refresh: vi.fn(), toggleShift: vi.fn(), toggling: ref(""),
+}));
+const { useCourierCall } = await import("../../app/composables/useCourierCall");
+
+function deliveries(waiting: DeliveryStopProjection[]): DeliveriesProjection {
+  const group = {
+    ref: "courier-ride", kind: "mutation", label: "Chamar juntos", priority: "", enabled: true, reason: "", href: "",
+    method: "POST", idempotency: "required", confirmation: {}, payload_schema: { base_revisions: {} },
+  };
+  const action = (ref: string) => ({
+    ...group, ref: "courier-dispatch", payload_schema: { base_revision: `r-${ref}` },
+  });
+  return {
+    origin: { latitude: -23.33, longitude: -51.18 },
+    waiting: waiting.map((item) => ({ ...item, dispatch_action: action(item.ref) as never })),
+    rides: [], max_stops: 4, machines: [], courier_on: true, house_on: false, maps_key: "",
+    group_action: group as never, free_numbers: [4, 5, 6, 7], next_number: 4,
+    ride_plan: null,
+  };
+}
 
 function stop(ref: string, extra: Partial<DeliveryStopProjection> = {}): DeliveryStopProjection {
   return {
@@ -167,5 +199,61 @@ describe("balanço por corrida", () => {
 
   it("o cartão diz qual corrida e quais pedidos", () => {
     expect(rideFailureTitle(2, ["A47", "C03"])).toBe("A corrida B não abriu (A47, C03)");
+  });
+});
+
+describe("chamar não deixa corrida fantasma em Editando (#4559)", () => {
+  const A47 = "WEB-0A47";
+  const C03 = "WEB-0C03";
+  const D12 = "WEB-0D12";
+
+  beforeEach(() => {
+    env.reset();
+    execute.mockReset().mockResolvedValue(true);
+    executeRide.mockReset().mockResolvedValue({ outcome: "applied" });
+    executePath.mockReset().mockResolvedValue({ outcome: "applied" });
+  });
+
+  it("as 3 corridas chamadas saem da edição mesmo quando a projeção chega antes da resposta", async () => {
+    const source = ref<DeliveriesProjection | null>(deliveries([stop(A47), stop(C03), stop(D12)]));
+    const editing = ref([
+      { number: 4, refs: [A47] },
+      { number: 5, refs: [C03] },
+      { number: 6, refs: [D12] },
+    ]);
+    // O evento da chamada relê a projeção no meio do laço: os pedidos já saíram de
+    // Aguardando antes de a resposta da chamada voltar. É a ordem do defeito real.
+    execute.mockImplementation(async () => {
+      source.value = deliveries([]);
+      await nextTick();
+      return true;
+    });
+    const flow = useCourierCall({ data: source, refresh: vi.fn(async () => undefined), editing });
+
+    await flow.call();
+
+    expect(editing.value).toEqual([]);
+  });
+
+  it("a corrida que não abriu fica na edição, com o pedido e o motivo", async () => {
+    const source = ref<DeliveriesProjection | null>(deliveries([stop(A47), stop(C03)]));
+    const editing = ref([
+      { number: 4, refs: [A47] },
+      { number: 5, refs: [C03] },
+    ]);
+    execute.mockImplementation(async (ref: string) => {
+      if (ref === A47) {
+        source.value = deliveries([stop(C03)]);
+        await nextTick();
+        return true;
+      }
+      throw { status: 409, data: { detail: "A corrida mudou. Atualize a tela." } };
+    });
+    const flow = useCourierCall({ data: source, refresh: vi.fn(async () => undefined), editing });
+
+    await flow.call();
+
+    expect(editing.value.map((ride) => [ride.number, ride.refs])).toEqual([[5, [C03]]]);
+    expect(flow.failures.value[5]?.title).toBe("A corrida E não abriu (C03)");
   });
 });

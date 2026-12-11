@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1080",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Entregas: +3 corridas em Editando somem ao recarregar (#4559)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1080: o aceite surfaces/orders-nuxt/tests/deliveriesEditing.test.ts falha por AssertionError no main de antes e passa no PR; fecha a #4559"
+}
