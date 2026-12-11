@@ -147,6 +147,9 @@ def test_a_prova_da_origem_falha_quando_o_gh_falha_e_le_o_retrato_quando_offline
     env.pop("SHOPMAN_PROVA_OFFLINE", None)
     quebrado = subprocess.run(["bash", "-c", comando], env=env, capture_output=True, text=True, timeout=30)
     assert quebrado.returncode != 0, "a prova aceitou um gh quebrado e caiu no retrato"
+    gh.write_text("#!/bin/sh\ncat docs/tests/fixtures/pr4107.json\nexit 2\n", encoding="utf-8")
+    com_json = subprocess.run(["bash", "-c", comando], env=env, capture_output=True, text=True, timeout=30)
+    assert com_json.returncode != 0, "a prova aceitou o JSON de um gh que saiu com erro"
 
 
 def test_o_provar_declara_a_copia_sem_rede(monkeypatch):
