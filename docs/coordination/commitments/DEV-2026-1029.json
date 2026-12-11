@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1029",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4609: as duas lacunas da ficha DEV-2026-276 (#4609)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1029 (PR #4925): docs/tests/test_lacuna_4609_provas.py falha por AssertionError no main 6a0835503 e passa no PR; provas 1, 6 e 7 da DEV-2026-276 alinhadas ao corpo dos testes; #4609 fechada"
+}
