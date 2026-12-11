@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1078: dois aceites vermelho-verde na CI (corrida no recomeço e e-mail do segundo provedor)"
+  "prova": "PR #5005, trilho rápido DEV-2026-1078 (dois aceites vermelho-verde na CI: corrida no recomeço e e-mail do segundo provedor)"
 }
