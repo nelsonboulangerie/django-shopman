@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1048",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4777: a migração 0150 sem teste de data não ISO, a decisão de navegação do grupo Fiscal sem regra no esquema e a chave duplicada ainda 'a confirmar com o dono' (issue #4777)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1048 (PR só de docs, com ficha, aceite e conserto num PR só): docs/tests/test_lacunas_4777.py falha por AssertionError no main 5504552e2 e passa no PR; o teste test_a_legacy_note_with_a_non_iso_date_is_copied_without_the_time, no aceite, trava a data 'ontem' sem horário; a ficha DEV-2026-279 registra a escolha reversível da navegação e a decisão conservadora da chave duplicada, sem a frase 'Decisão a confirmar com o dono'; #4777 fechada no merge, nenhuma issue aberta"
+}
