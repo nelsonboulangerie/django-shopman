@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1054",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4805: as oito lacunas da ficha DEV-2026-304 (recusa honesta O1) ficam decididas e travadas pelo aceite",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1054 (ficha, aceite e registro num PR só, sem código): a ficha DEV-2026-304 ganha a seção Decisões da auditoria #4805 com as oito lacunas (corpo e dois comentários da issue) e o aceite lista os quatro testes que provam o contrato (o aceite O1 do JSON do 500, a cobertura extra com CODIGO_NOVO, o alerta na requisição real de test_unhandled_exception_alert.py e o JSON exato de fiscal_prefs); docs/tests/test_lacunas_4805.py falha por AssertionError no main ee353922a (a seção e os quatro testes no aceite não existem) e passa no PR; nenhum código muda; #4805 fecha"
+}
