@@ -81,3 +81,9 @@ def test_nome_fora_da_tabela_que_o_sino_proibe_vira_rotulo_neutro(nome):
     texto = rotulo.casefold()
     for palavra in PROIBIDAS:
         assert palavra not in texto, f"{palavra!r} no rótulo de {nome!r}: {rotulo!r}"
+
+
+def test_provedor_conhecido_mantem_o_rotulo_da_tabela():
+    from shopman.shop.services import webhook_rejection_alerts
+
+    assert webhook_rejection_alerts.provider_text("efi")[0] == "Pix da Efí"
