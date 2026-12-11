@@ -1,12 +1,40 @@
 {
+  "operator-kit/app/composables/useReadingPageActions.ts": [
+    "copyLink"
+  ],
   "bi-nuxt/app/composables/useBiShareMenuItems.ts": [
     "shareReading"
+  ],
+  "kds-nuxt/app/pages/[ref].vue": [
+    "activateAttentionSound",
+    "refresh"
+  ],
+  "marketing-nuxt/app/components/MarketingBoard.vue": [
+    "refresh"
+  ],
+  "marketing-nuxt/app/components/MarketingDecisionQueue.vue": [
+    "refresh"
   ],
   "marketing-nuxt/app/pages/announcements/[id].vue": [
     "refreshAll"
   ],
+  "marketing-nuxt/app/pages/history.vue": [
+    "refresh"
+  ],
+  "marketing-nuxt/app/pages/scheduled.vue": [
+    "refresh"
+  ],
+  "marketing-nuxt/app/pages/settings/campaigns.vue": [
+    "refresh"
+  ],
+  "marketing-nuxt/app/pages/settings/offers.vue": [
+    "refresh"
+  ],
   "marketing-nuxt/app/pages/settings/platforms.vue": [
     "refreshAll"
+  ],
+  "marketing-nuxt/app/pages/settings/templates.vue": [
+    "load"
   ],
   "orders-nuxt/app/pages/[ref].vue": [
     "openDialog"
@@ -17,16 +45,36 @@
     "openDuplicate",
     "openProductSheet"
   ],
+  "orders-nuxt/app/pages/channels/[ref]/store.vue": [
+    "refreshAll"
+  ],
+  "orders-nuxt/app/pages/customers/groups.vue": [
+    "refresh"
+  ],
+  "orders-nuxt/app/pages/delivery.vue": [
+    "call"
+  ],
+  "orders-nuxt/app/pages/history.vue": [
+    "refresh"
+  ],
   "orders-nuxt/app/pages/index.vue": [
     "showPromiseRisk"
+  ],
+  "orders-nuxt/app/pages/workstations.vue": [
+    "refresh"
   ],
   "pos-nuxt/app/components/PosSettingsShell.vue": [
     "refreshSettings"
   ],
+  "pos-nuxt/app/pages/checklists.vue": [
+    "refresh"
+  ],
   "pos-nuxt/app/pages/index.vue": [
-    "recheckFromGuard"
+    "recheckFromGuard",
+    "reloadConflictingTab"
   ],
   "pos-nuxt/app/pages/preorders/[ref].vue": [
+    "load",
     "printTicket",
     "requestPix",
     "startHandOver"
@@ -38,16 +86,40 @@
     "confirmDrawer",
     "confirmSubmit"
   ],
+  "pos-nuxt/app/pages/settings/seating.vue": [
+    "refresh",
+    "save"
+  ],
   "production-nuxt/app/pages/recipes/[ref]/edit.vue": [
     "save",
     "saveAndPublish"
   ],
+  "production-nuxt/app/pages/reports.vue": [
+    "refresh"
+  ],
+  "purchase-nuxt/app/pages/base/costs.vue": [
+    "refresh"
+  ],
   "purchase-nuxt/app/pages/base/materials.vue": [
-    "onSaveMinStock"
+    "onSaveMinStock",
+    "refresh"
+  ],
+  "purchase-nuxt/app/pages/base/suppliers.vue": [
+    "refresh"
+  ],
+  "purchase-nuxt/app/pages/buy.vue": [
+    "refresh"
+  ],
+  "purchase-nuxt/app/pages/count.vue": [
+    "refresh"
+  ],
+  "purchase-nuxt/app/pages/index.vue": [
+    "refresh"
   ],
   "purchase-nuxt/app/pages/receive.vue": [
     "onConfirmReceipt",
     "onRejectReceipt",
-    "openInvoiceScanner"
+    "openInvoiceScanner",
+    "refresh"
   ]
 }

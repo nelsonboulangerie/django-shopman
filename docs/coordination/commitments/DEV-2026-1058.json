@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1058",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacuna 1 da auditoria #4805: a abertura de comanda devolve a recusa nomeada com message e recovery no payload",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1058: POSTabOpenView.get usa named_error_payload(exc, code=invalid_tab_ref) e garante a saída da casa; shopman/backstage/tests/test_tab_refusal_payload.py falha por AssertionError no main f87f3885f (o error só tem code) e passa no PR; test_o1_recusa_extra.py passa a conferir o recovery na resposta HTTP do fechamento; nenhum texto de tela muda; fecha a lacuna 1 da #4805"
+}

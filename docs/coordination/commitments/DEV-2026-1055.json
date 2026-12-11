@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1055",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacuna 2 da auditoria #4805: a recusa nomeada do fechamento usa closing_refused e o aceite cobre o recovery da quantidade",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1055: DayClosingView.post e DayClosingNotPickedUpView.post passam o PosIntentError por _closing_refusal_payload, que usa named_error_payload(exc, code=closing_refused) e preserva field, focus e context; shopman/backstage/tests/test_closing_refusal_code.py falha por AssertionError no main ee353922a (a resposta devolve operator_refusal) e passa no PR; test_o1_recusa_extra.py passa a conferir o recovery de _parse_qty(1O); nenhum texto de tela muda; fecha a lacuna 2 da #4805"
+}
