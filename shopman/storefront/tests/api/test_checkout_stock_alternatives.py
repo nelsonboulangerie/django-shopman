@@ -508,3 +508,33 @@ class TestNextDayOffer:
         keys = ("cart_date", "cart_date_display", "next_date", "next_date_display")
         assert [body[key] for key in keys] == [None] * 4
         assert "move_cart_day" not in [action["ref"] for action in body["actions"]]
+
+    def test_a_paused_line_offers_no_next_day(self):
+        from shopman.offerman.models import ListingItem
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _planned_bag([(PLANNED, 60)])
+        ListingItem.objects.filter(listing__ref="web", product__sku=PLANNED).update(is_sellable=False)
+
+        shortage = _planned_shortage()
+
+        assert shortage.is_paused is True
+        assert shortage.cart_date is None
+        assert shortage.next_date is None
+
+    def test_a_refusal_that_is_not_shortage_offers_no_next_day(self):
+        from shopman.offerman.models import ListingItem
+
+        position = _planned_world()
+        _plan(position, PLANNED, 2, "42")
+        _plan(position, PLANNED, 4, "80")
+        _planned_bag([(PLANNED, 60)])
+        ListingItem.objects.filter(listing__ref="web", product__sku=PLANNED).delete()
+
+        shortage = _planned_shortage()
+
+        assert shortage.error_code == "not_in_listing"
+        assert shortage.cart_date is None
+        assert shortage.next_date is None
