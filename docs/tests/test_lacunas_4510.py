@@ -36,6 +36,13 @@ def _cabecalho(caminho: Path) -> dict:
     return json.loads("\n".join(linhas[inicio + 1:fim]))
 
 
+def _bloco(texto: str, titulo: str) -> str:
+    """O corpo do `it("<titulo>")`, até o próximo `it(` da suíte."""
+    inicio = texto.index(f'it("{titulo}"')
+    fim = texto.find("\n  it(", inicio + 1)
+    return texto[inicio:fim if fim != -1 else len(texto)]
+
+
 def _frente_registrada() -> None:
     assert FICHA.is_file(), "a ficha DEV-2026-1092 registra o reparo das lacunas da #4510"
     cabecalho = _cabecalho(FICHA)
@@ -60,9 +67,14 @@ def test_lacuna_1_o_desdobrar_atrasado_nao_e_exibido_nem_vira_guarda():
     codigo = _texto(MISE)
     assert "current.selected_date === selectedDate.value" in codigo
     assert "!!current.expanded === expand.value" in codigo
-    caso = _texto(MISE_TEST)
-    assert "a resposta atrasada de outro desdobrar, da mesma data, não é exibida nem entra na guarda" in caso
+    caso = _bloco(
+        _texto(MISE_TEST),
+        "a resposta atrasada de outro desdobrar, da mesma data, não é exibida nem entra na guarda",
+    )
+    assert "expand.value = true;" in caso
     assert 'fetched().value = payload("2026-07-06", false);' in caso
+    assert caso.count("expect(lines.value).toEqual([]);") == 2
+    assert "fetched().value = null;" in caso
 
 
 def test_lacuna_2_o_vazio_leva_a_data_da_tela_fora_de_hoje():
@@ -71,7 +83,14 @@ def test_lacuna_2_o_vazio_leva_a_data_da_tela_fora_de_hoje():
     pagina = _texto(PAGE)
     assert pagina.count("query: { date: selectedDate }") == 2
     assert "query: { date: todayISO }" not in pagina
-    caso = _texto(PAGE_TEST)
-    assert "os dois vazios levam ao Planejamento com a data escolhida fora de hoje" in caso
-    assert "from: '2026-09-09'" in caso
+    assert "from: '2026-09-09'" in _texto(PAGE_TEST)
+    caso = _bloco(
+        _texto(PAGE_TEST),
+        "os dois vazios levam ao Planejamento com a data escolhida fora de hoje",
+    )
+    assert 'await wrapper.get("[data-period-picker]").trigger("click");' in caso
+    assert 'expect(shownDate.value).toBe("2026-09-09");' in caso
     assert 'const expected = JSON.stringify({ path: "/plan", query: { date: "2026-09-09" } });' in caso
+    assert caso.count('expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);') == 2
+    assert 'expect(wrapper.text()).toContain("Nenhum preparo para pesar nesta data.");' in caso
+    assert 'expect(wrapper.text()).toContain("Nada para separar nesta data.");' in caso
