@@ -27,9 +27,18 @@ def _texto(caminho: Path) -> str:
 
 def _cabecalho(caminho: Path) -> dict:
     linhas = _texto(caminho).splitlines()
+    assert linhas.count("---") >= 2, "a ficha não tem o cabeçalho delimitado"
     inicio = linhas.index("---")
     fim = linhas.index("---", inicio + 1)
     return json.loads("\n".join(linhas[inicio + 1:fim]))
+
+
+def _corpo(caminho: Path) -> str:
+    linhas = _texto(caminho).splitlines()
+    assert linhas.count("---") >= 2, "a ficha não tem o cabeçalho delimitado"
+    inicio = linhas.index("---")
+    fim = linhas.index("---", inicio + 1)
+    return "\n".join(linhas[fim + 1:])
 
 
 def _provas(caminho: Path = HISTORICA) -> list[dict]:
@@ -38,18 +47,25 @@ def _provas(caminho: Path = HISTORICA) -> list[dict]:
 
 def _prova_com(provas: list[dict], *termos: str) -> dict | None:
     return next(
-        (
-            prova
-            for prova in provas
-            if all(termo in prova["comando"] or termo in prova["afirma"] for termo in termos)
-        ),
+        (prova for prova in provas if all(termo in prova["comando"] for termo in termos)),
         None,
     )
 
 
+def _trecho(texto: str, inicio: str, fim: str) -> str:
+    assert inicio in texto, f"falta o marco {inicio!r} na ficha"
+    resto = texto.split(inicio, 1)[1]
+    assert fim in resto, f"falta o marco {fim!r} na ficha"
+    return resto.split(fim, 1)[0]
+
+
 def test_lacuna_1_o_aceite_cobre_o_tab():
-    ficha = _texto(HISTORICA)
-    assert '`"100\\tg"`' in ficha, "a ficha não cita o caso do tab no contrato e no aceite"
+    ficha = _corpo(HISTORICA)
+    contrato = _trecho(ficha, "### Tarefa 2:", "- A tarefa entrega o aceite")
+    assert '`"100\\tg"`' in contrato, "o contrato não cita o caso do tab"
+    descricao = _trecho(ficha, "- O aceite (tarefa 1)", "- Testes existentes")
+    assert "inclusive o tab" in descricao, "o aceite descrito não cita o tab"
+    assert '`"100\\tg"`' in descricao, "o aceite descrito não cita o caso do tab"
     prova = _prova_com(_provas(), "keep_number_with_unit", "tab")
     assert prova is not None, "nenhuma prova mede o keep_number_with_unit e o tab"
     aceite = _texto(ACEITE_296)
@@ -60,11 +76,13 @@ def test_lacuna_1_o_aceite_cobre_o_tab():
 def test_lacuna_2_uma_prova_executa_o_aceite():
     prova = _prova_com(_provas(), "pytest", "quantidade_presa_no_servidor")
     assert prova is not None, "nenhuma prova roda o aceite por pytest"
+    assert "-m pytest" in prova["comando"], "a prova não é uma execução de pytest"
 
 
 def test_lacuna_3_uma_prova_executa_o_admin():
     prova = _prova_com(_provas(), "pytest", "test_admin_operational_integration.py")
     assert prova is not None, "nenhuma prova roda o test_admin_operational_integration.py por pytest"
+    assert "-m pytest" in prova["comando"], "a prova não é uma execução de pytest"
 
 
 def test_as_provas_da_ficha_medem_o_conserto():
