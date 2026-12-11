@@ -9,6 +9,7 @@ lista não inclui o arquivo.
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 
@@ -28,12 +29,21 @@ def _cabecalho() -> dict:
     return json.loads(texto.split("---", 2)[1])
 
 
+def _funcoes(caminho: Path) -> set[str]:
+    arvore = ast.parse(caminho.read_text(encoding="utf-8"))
+    return {
+        no.name
+        for no in ast.walk(arvore)
+        if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
 def test_aceite_da_ficha_304_declara_o_teste_extra() -> None:
     assert EXTRA in _cabecalho()["aceite"]
 
 
 def test_teste_extra_cobre_os_caminhos_delegados_pela_ficha() -> None:
-    fonte = (FICHA.parents[2] / EXTRA).read_text(encoding="utf-8")
+    funcoes = _funcoes(FICHA.parents[2] / EXTRA)
 
-    for teste in COBERTURAS:
-        assert teste in fonte, teste
+    faltam = sorted(set(COBERTURAS) - funcoes)
+    assert not faltam, faltam
