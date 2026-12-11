@@ -67,8 +67,10 @@ describe("productionLiveSeal — 'Ao vivo' só onde é verdade (WP-F15, P1-17)",
     for (const pollMs of [...ausentes, ...invalidas] as const) {
       for (const realtime of [undefined, "polling", "connecting"] as const) {
         const seal = productionLiveSeal({ stale: false, realtime, pollMs });
+        expect(seal.tone).toBe("calm");
         expect(seal.label).toBe("Não atualiza sozinha");
         expect(seal.shortLabel).toBe("");
+        expect(seal.detail).toBe("Para ler de novo, use Atualizar no menu da tela.");
       }
     }
   });
