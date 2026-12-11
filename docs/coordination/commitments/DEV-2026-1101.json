@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1101",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "preciso que me lembre para desenvolver as seguintes linhas de produtos (cardápio novo): Cafetino; Pão na Chapa Deluxe; Candy Soda; Gingerina; Pão de queijo folhado; Croutons Petisco com Antepastos",
+  "dono": "Produto",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "Fim da D1 (I11, 17/12/2026): até lá só reparo, remoção e esquema; em 18/12 o Chefe lembra o dono e abre a conversa de produto de cada linha.",
+  "estado": "ABERTO",
+  "prova": "-"
+}
