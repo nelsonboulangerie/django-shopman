@@ -550,7 +550,7 @@ aceita, `S` em espera, `E` em andamento, `F` finalizada, `N` não atendida,
     "waited_pickup_at": "iso",     // webhook AW antes do E: a TaOn avisa que a espera na loja passou do combinado; a tela do Gestor vira aviso
     "picked_up_at": "iso",         // start_trip / data_hora_inicio (coleta, do lado da central)
     "trip_minutes": 9.0,           // estimated_duration_minutes (viagem loja → cliente)
-    "trip_km": 3.4,                // estimated_distance_km
+    "trip_km": 3.4,                // traveled_distance_km (v2, quando existe); senão estimated_distance_km (v1)
     "arrived_dropoff_at": "iso",   // webhook AP depois do E (chegou ao cliente)
     "finished_at": "iso", "cancelled_at": "iso", "cancelled_reason": ""
   },

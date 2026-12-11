@@ -164,11 +164,17 @@ def test_multi_stop_detail_failure_logs_one_line_without_traceback(shop):
     url = reverse("webhooks:machine-webhook") + "?token=tok-machine-1"
 
     with patch("shopman.shop.services.delivery_services.courier_backend", return_value=_FailingAdapter()), \
-            patch.object(machine.logger, "warning") as warning:
+            patch.object(machine.logger, "warning") as webhook_warning, \
+            patch.object(courier.logger, "warning") as courier_warning:
         client.post(url, {"id_mch": "184532", "status": "E"}, format="json")
         resp = client.post(url, {"id_mch": "184532", "status": "F"}, format="json")
 
     assert resp.status_code == 200
-    lines = [call for call in warning.call_args_list if "detalhes da corrida" in str(call.args)]
-    assert lines, warning.call_args_list
-    assert all(not call.kwargs.get("exc_info") for call in lines), lines
+    # A leitura única falhou: uma linha para a corrida, não uma por pedido.
+    lines = [call for call in webhook_warning.call_args_list + courier_warning.call_args_list
+             if "Machine HTTP 404" in str(call)]
+    assert len(lines) == 1, lines
+    machine_lines = [call for call in webhook_warning.call_args_list
+                     if "detalhes da corrida" in str(call.args)]
+    assert machine_lines
+    assert all(not call.kwargs.get("exc_info") for call in machine_lines), machine_lines

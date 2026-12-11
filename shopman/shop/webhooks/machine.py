@@ -244,9 +244,12 @@ class MachineWebhookView(APIView):
                         details = {**event, **(adapter.get_details(str(ride_ref)) if adapter else {})}
                     except CourierError as exc:
                         # Erro esperado da central (a v1 de detalhes responde 404 nesta
-                        # conta): uma linha com a corrida, sem traceback. Cada pedido
-                        # busca sozinho, como antes.
+                        # conta): uma linha com a corrida, sem traceback. A leitura já foi
+                        # tentada uma vez; cada pedido recebe os campos vazios e não repete
+                        # a consulta nem a linha.
                         logger.warning("machine.webhook: detalhes da corrida ride_ref=%s: %s", ride_ref, exc)
+                        details = {**event, "driver": event.get("driver") or {},
+                                   "finished": event.get("finished") or {}}
                     except Exception:  # silêncio-deliberado: cada pedido busca sozinho, como antes
                         logger.warning("machine.webhook: detalhes da corrida ride_ref=%s", ride_ref, exc_info=True)
                 outcomes = [courier.apply_status(order, ride_status, source="webhook", details=details, at=at)
