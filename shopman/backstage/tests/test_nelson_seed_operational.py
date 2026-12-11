@@ -41,6 +41,16 @@ from shopman.backstage.services.omotenashi_qa import build_omotenashi_qa_report
 from shopman.backstage.services.production import apply_finish, apply_start, check_finish_materials
 
 
+def _edge_case_refs_with_hold(orders) -> list[str]:
+    """Refs dos pedidos de borda que ganharam reserva (#4604).
+
+    O pedido de cenário de borda (pagamento pendente ou vencido) é o cenário de
+    pagamento, não o de reserva. O seed não chama ``stock.hold`` nele; a trava é
+    a ausência de ``hold_ids``, não só a exclusão do laço dos pedidos operacionais.
+    """
+    return [order.ref for order in orders if "hold_ids" in (order.data or {})]
+
+
 @pytest.mark.django_db
 def test_nelson_seed_populates_production_history_alerts_and_batches(monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "strong-seed-admin-password")
@@ -549,6 +559,14 @@ def test_nelson_seed_populates_production_history_alerts_and_batches(monkeypatch
     )
     croissant = _promised_on(["CRO"], agreed_day(with_croissant.data, with_croissant.created_at))["CRO"]
     assert int(croissant.ordered_qty) > 0 and croissant.orders
+    # #4604: o pedido de cenário de borda (pagamento pendente ou vencido) é o
+    # cenário de pagamento, não o de reserva; a trava é a AUSÊNCIA de hold_ids,
+    # não só a exclusão dele do laço acima.
+    edge_cases = Order.objects.filter(
+        status__in=["accepted", "preparing", "ready"], data__has_key="edge_case"
+    )
+    assert edge_cases.exists()
+    assert not _edge_case_refs_with_hold(edge_cases)
     assert not OperatorAlert.objects.filter(type="stock_hold_gap").exists()
 
 

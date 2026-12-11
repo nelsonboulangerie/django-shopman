@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1030",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4613 (issue: #4613)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Verificação no origin/main ae3c38c0d: a ficha DEV-2026-282 já recusa 2026-02-30 desde d11d475e7 (PR #4595), o script usa datetime.fromisoformat e o teste do relógio cobre o instante. Issue #4613 fechada com a prova no PR #4927; docs/tests/test_lacuna_4613.py fica como trava. Sem conserto: não há defeito no main."
+}
