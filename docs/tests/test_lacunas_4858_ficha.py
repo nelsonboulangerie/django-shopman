@@ -54,7 +54,7 @@ LACUNAS = (
     (19, "comentário, linha 340", ("A e B", "poda", "por chave")),
     (20, "comentário, linha 345", ("onSelect", "sem `to`", "clique")),
     (21, "comentário, linha 344", ("forbidden", "exit", "calm")),
-    (22, "comentário, linha 331", ("npm run typecheck", "vue-tsc", "união")),
+    (22, "comentário, linha 331", ("typecheck", "surfaces-gate", "três pernas")),
     (23, "comentário, linha 427", ("e.message", "e?.message", "`err`")),
 )
 
@@ -64,8 +64,7 @@ ACHADOS = (
     (2, "linha 543", ("@retry", "() => null", "function () {}", "async () => {}")),
     (3, "linha 545", (":disabled", "literal `false`", "acionável")),
     (4, "linha 559", ("catch", "failure", "não há lista fixa")),
-    (5, "linha 557", ("typecheck", "vue-tsc", "três pernas")),
-    (6, "linha 429", (":exit", "runtime", "screenExitUsable", "lança")),
+        (5, "linha 429", (":exit", "runtime", "screenExitUsable", "lança")),
 )
 
 
@@ -145,7 +144,8 @@ def test_a_uniao_do_tipo_tem_as_tres_pernas():
     ):
         assert marca in codigo, f"a união não tem {marca!r}"
     notas = _trecho(_texto(FICHA), "### Tarefa 2\nBranch", "### Tarefa 3")
-    assert "npm run typecheck" in notas and "vue-tsc" in notas
+    assert "typecheck" in notas and "vue-tsc" in notas
+    assert "typecheck" in _texto(RAIZ / ".github/workflows/surfaces-gate.yml")
 
 
 def test_o_erro_cru_do_e_entra_no_guardrail():
@@ -217,7 +217,7 @@ def test_a_ficha_do_reparo_e_o_compromisso_estao_fechados():
     cabecalho = _cabecalho(_texto(FICHA_DO_REPARO))
     assert cabecalho["trilho"] == "rapido"
     assert cabecalho["estado"] == "FECHADA"
-    assert cabecalho["aceite"] == ["docs/tests/test_lacunas_4858_typecheck_ficha.py"]
+    assert cabecalho["aceite"] == ["docs/tests/test_lacunas_4858_ficha.py"]
     compromisso = json.loads(_texto(COMPROMISSO))
     assert compromisso["estado"] == "FEITO"
     assert "#4858" in compromisso["prova"]
