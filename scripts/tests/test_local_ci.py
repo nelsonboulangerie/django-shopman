@@ -1176,6 +1176,26 @@ def test_evidencia_da_nuvem_sem_run_verde_e_nada(monkeypatch):
     assert local_ci.cloud_evidence("h1", "t1") is None
 
 
+def _grava_evidencia_local(tmp_path, monkeypatch, arquivo: str, payload: dict) -> None:
+    monkeypatch.setenv("SHOPMAN_LOCAL_CI_HOME", str(tmp_path))
+    pasta = local_ci.state_dir() / "evidence"
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / f"{arquivo}.json").write_text(json.dumps(payload))
+
+
+def test_evidencia_local_de_outra_arvore_nao_promove(tmp_path, monkeypatch):
+    """#4235: arquivo com o nome da árvore do HEAD, mas com outra árvore dentro, não promove (como a nuvem já recusa)."""
+    outra, head = "a" * 40, "b" * 40
+    _grava_evidencia_local(tmp_path, monkeypatch, head, {"tree": outra, "level": "preflight", "status": "pass"})
+    assert local_ci.find_evidence(head) is None
+
+
+def test_evidencia_local_da_arvore_exata_continua_promovendo(tmp_path, monkeypatch):
+    tree = "c" * 40
+    _grava_evidencia_local(tmp_path, monkeypatch, tree, {"tree": tree, "level": "preflight", "status": "pass"})
+    assert local_ci.promotable(local_ci.find_evidence(tree))
+
+
 def test_promotable_so_aceita_preflight_ou_full_verde():
     assert local_ci.promotable({"status": "pass", "level": "preflight"})
     assert local_ci.promotable({"status": "pass", "level": "full"})

@@ -1,0 +1,27 @@
+{
+  "captured_at": "2026-12-11",
+  "source": [
+    "gh api repos/nelsonboulangerie/django-shopman/actions/jobs/146436476335",
+    "gh run view --job 146436476335 --log"
+  ],
+  "log_sha256": "d4346417c4ac0d21bd00cc75dbb4f36b38b3d662495a92116cbcb60d1cd89520",
+  "job": {
+    "id": 146436476335,
+    "run_id": 47761362756,
+    "name": "production-nuxt",
+    "head_sha": "673944c01b4327cfc19a231c2a46b71366261968",
+    "conclusion": "success",
+    "status": "completed",
+    "started_at": "2026-12-07T06:08:05Z",
+    "completed_at": "2026-12-07T06:15:20Z"
+  },
+  "production_suite": {
+    "passed": 267,
+    "skipped": 643,
+    "duration": "5.3m"
+  },
+  "log_lines": [
+    "2026-12-07T06:15:17.2575546Z   643 skipped",
+    "2026-12-07T06:15:17.2576032Z   267 passed (5.3m)"
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "captured_at": "2026-12-11",
+  "source": [
+    "gh run view 47783828060 --json databaseId,workflowName,headSha,conclusion,createdAt,displayTitle,status,event,url",
+    "gh api repos/nelsonboulangerie/django-shopman/actions/runs/47783828060/jobs",
+    "gh run view 47783828060 --log"
+  ],
+  "log_sha256": "affc507ff336066c30b9355511955c1b6d15efb39f031506df87dcd06875717c",
+  "run": {
+    "databaseId": 47783828060,
+    "workflowName": "Preflight na nuvem",
+    "headSha": "97a166661ccff543d00c0b19e074bb2950c91c36",
+    "conclusion": "failure",
+    "status": "completed",
+    "event": "push",
+    "createdAt": "2026-12-07T08:48:44Z",
+    "displayTitle": "medida: WebKit da Produção com e sem deps de sistema (não entra no main)",
+    "url": "https://github.com/nelsonboulangerie/django-shopman/actions/runs/47783828060"
+  },
+  "jobs": [
+    {
+      "id": 146509000134,
+      "name": "webkit deps=main with_deps=false",
+      "conclusion": "failure",
+      "started_at": "2026-12-07T08:48:48Z",
+      "completed_at": "2026-12-07T08:50:27Z"
+    },
+    {
+      "id": 146509000587,
+      "name": "webkit deps=novas with_deps=false",
+      "conclusion": "failure",
+      "started_at": "2026-12-07T08:48:47Z",
+      "completed_at": "2026-12-07T08:50:41Z"
+    },
+    {
+      "id": 146509000611,
+      "name": "webkit deps=novas with_deps=true",
+      "conclusion": "success",
+      "started_at": "2026-12-07T08:48:47Z",
+      "completed_at": "2026-12-07T08:55:30Z"
+    },
+    {
+      "id": 146509000694,
+      "name": "webkit deps=main with_deps=true",
+      "conclusion": "success",
+      "started_at": "2026-12-07T08:48:47Z",
+      "completed_at": "2026-12-07T08:50:43Z"
+    }
+  ],
+  "legs": {
+    "webkit deps=main with_deps=false": {
+      "install": "sem --with-deps",
+      "failed": 33,
+      "passed": 1,
+      "seconds": 37.9,
+      "failure": "Host system is missing dependencies to run browsers"
+    },
+    "webkit deps=novas with_deps=false": {
+      "install": "sem --with-deps",
+      "failed": 33,
+      "passed": 1,
+      "seconds": 51.3,
+      "failure": "Host system is missing dependencies to run browsers"
+    },
+    "webkit deps=main with_deps=true": {
+      "install": "com --with-deps",
+      "failed": 0,
+      "passed": 25,
+      "seconds": 47.7
+    },
+    "webkit deps=novas with_deps=true": {
+      "install": "com --with-deps",
+      "failed": 0,
+      "passed": 25,
+      "skipped": 105,
+      "seconds": 53.8
+    }
+  },
+  "missing_libraries": [
+    "libgtk-4.so.1",
+    "libgraphene-1.0.so.0",
+    "libevent-2.1.so.7",
+    "libopus.so.0",
+    "libgstallocators-1.0.so.0",
+    "libgstapp-1.0.so.0",
+    "libgstpbutils-1.0.so.0",
+    "libgstaudio-1.0.so.0",
+    "libgsttag-1.0.so.0",
+    "libgstvideo-1.0.so.0",
+    "libgstgl-1.0.so.0",
+    "libgstcodecparsers-1.0.so.0",
+    "libgstfft-1.0.so.0",
+    "libflite.so.1",
+    "libflite_usenglish.so.1",
+    "libflite_cmu_grapheme_lang.so.1",
+    "libflite_cmu_grapheme_lex.so.1",
+    "libflite_cmu_indic_lang.so.1",
+    "libflite_cmu_indic_lex.so.1",
+    "libflite_cmulex.so.1",
+    "libflite_cmu_time_awb.so.1",
+    "libflite_cmu_us_awb.so.1",
+    "libflite_cmu_us_kal16.so.1",
+    "libflite_cmu_us_kal.so.1",
+    "libflite_cmu_us_rms.so.1",
+    "libflite_cmu_us_slt.so.1",
+    "libavif.so.16",
+    "libharfbuzz-icu.so.0",
+    "libsoup-3.0.so.0",
+    "libwayland-server.so.0",
+    "libmanette-0.2.so.0",
+    "libhyphen.so.0",
+    "libsecret-1.so.0",
+    "libGLESv2.so.2",
+    "libx264.so"
+  ],
+  "production_suite": {
+    "job": "webkit deps=novas with_deps=true",
+    "passed": 267,
+    "skipped": 643,
+    "duration": "3.8m"
+  },
+  "install_with_deps": {
+    "command": "node ../../scripts/install_playwright_browsers.mjs \"chromium webkit\" --with-deps",
+    "started_at": "2026-12-07T08:49:30Z",
+    "install_deps_seconds": 61,
+    "browsers_seconds": 9,
+    "total_seconds": 70
+  },
+  "log_lines": [
+    "2026-12-07T08:49:30.9801730Z Installing dependencies...",
+    "2026-12-07T08:49:43.8857005Z ║ Host system is missing dependencies to run browsers. ║",
+    "2026-12-07T08:50:22.3956887Z   33 failed",
+    "2026-12-07T08:50:22.3969285Z   1 passed (37.9s)",
+    "2026-12-07T08:50:30.9798644Z [playwright-install] npx playwright install-deps chromium webkit → saída 0 em 61s",
+    "2026-12-07T08:50:38.6436566Z   33 failed",
+    "2026-12-07T08:50:38.6450569Z   1 passed (51.3s)",
+    "2026-12-07T08:50:40.3686800Z [playwright-install] npx playwright install chromium webkit → saída 0 em 9s",
+    "2026-12-07T08:50:40.7768524Z   25 passed (47.7s)",
+    "2026-12-07T08:51:34.7918498Z   105 skipped",
+    "2026-12-07T08:51:34.7918834Z   25 passed (53.8s)",
+    "2026-12-07T08:55:25.1778769Z   643 skipped",
+    "2026-12-07T08:55:25.1789371Z   267 passed (3.8m)"
+  ]
+}
