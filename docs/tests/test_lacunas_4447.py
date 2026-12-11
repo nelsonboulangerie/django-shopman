@@ -128,6 +128,7 @@ def test_lacuna_4_o_axe_tem_linha_de_base_na_3580_e_trava_no_codigo():
     assert "#3580" in ficha
     assert "axe-core 4.14" in ficha
     assert "make experience-compare" in ficha
+    assert "#5014" in ficha
 
     issue = _json(ISSUE_3580)
     assert issue["number"] == 3580
