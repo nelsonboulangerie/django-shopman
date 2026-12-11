@@ -1,8 +1,8 @@
 """Aceite só de docs das 23 lacunas da auditoria #4858 na ficha DEV-2026-311.
 
 A auditoria do PR #4850 publicou cinco lacunas no corpo da #4858 e dezoito nos três comentários. O
-revisor do PR #4986 mediu mais seis. As lacunas 1 a 8, 10 a 14 e 17 a 21 já tinham decisão no texto ou
-no código e viram trava; as lacunas 9, 15, 16, 22 e 23 e os seis achados ganham o contrato que faltava.
+revisor do PR #4986 mediu mais cinco. As lacunas 1 a 8, 10 a 14 e 17 a 21 já tinham decisão no texto ou
+no código e viram trava; as lacunas 9, 15, 16, 22 e 23 e os cinco achados ganham o contrato que faltava.
 O teste lê a ficha e os arquivos reais, sem executar Vitest, Django, banco ou rede.
 
 No `main` de antes (bd50d1803) este arquivo falha por `AssertionError` porque a seção de decisões e o
@@ -125,9 +125,15 @@ def test_achado_decidido(numero: int, origem: str, fragmentos: tuple[str, ...]) 
         assert fragmento in trecho, f"o achado {numero} não decide {fragmento!r}"
 
 
+def test_o_aceite_decide_o_on_select_vazio_e_o_prefixo_sozinho():
+    contrato = _trecho(_texto(FICHA), "### Tarefa 1", "### Tarefa 2")
+    assert "`onSelect` vazio" in contrato, "o aceite não recusa o onSelect vazio"
+    assert '`"sem gesto:"` sozinho' in contrato, "o aceite não recusa o prefixo sozinho"
+
+
 def test_o_calm_dinamico_e_o_retry_vazio_estao_no_contrato():
     contrato = _trecho(_texto(FICHA), "### Tarefa 4", "## Constituição")
-    for marca in ("`:calm` com expressão vazia", "`:calm` com texto passa", '@retry="() => {}"', "`disabled`"):
+    for marca in ("`:calm` com expressão vazia", "`:calm` com texto passa", "lista fechada de formas inertes", "Achado 2", "Achado 3"):
         assert marca in contrato, f"o contrato da tarefa 4 não diz {marca!r}"
 
 
@@ -150,7 +156,7 @@ def test_a_uniao_do_tipo_tem_as_tres_pernas():
 
 def test_o_erro_cru_do_e_entra_no_guardrail():
     contrato = _trecho(_texto(FICHA), "### Tarefa 4", "## Constituição")
-    for marca in ("e.message", "e?.message", "`err`"):
+    for marca in ("e.message", "e?.message", "qualquer nome de `catch`"):
         assert marca in contrato, f"o contrato do rawErrorMessage não cobre {marca!r}"
 
 
