@@ -77,8 +77,9 @@ def test_a_returned_order_with_only_the_document_opens_the_return_note():
     import datetime
 
     from django.utils import timezone
-    from shopman.backstage.models import OperatorAlert
     from shopman.orderman.models import Order
+
+    from shopman.backstage.models import OperatorAlert
     from shopman.shop.models import Channel
     from shopman.shop.services import fiscal
     from shopman.shop.tests.fiscal_document_support import authorized_note
@@ -111,6 +112,7 @@ def test_a_crooked_key_never_aborts_the_migration():
     from django.apps import apps
     from shopman.fiscalman.models import FiscalDocument
     from shopman.orderman.models import Order
+
     from shopman.shop.models import Channel
 
     Channel.objects.get_or_create(ref="pdv", defaults={"name": "PDV"})
@@ -128,8 +130,9 @@ def test_a_crooked_key_never_aborts_the_migration():
 @pytest.mark.django_db
 def test_the_print_job_payload_carries_the_document_key():
     from django.utils import timezone
-    from shopman.backstage.services import order_danfe
     from shopman.orderman.models import Order
+
+    from shopman.backstage.services import order_danfe
     from shopman.shop.models import Channel
     from shopman.shop.tests.fiscal_document_support import authorized_note
 
