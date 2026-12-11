@@ -213,3 +213,45 @@ def _import_from_vault(title: str):
 def test_importar_do_cofre_recusa_o_motivo():
     assert _import_from_vault("Esgotado").has_validation_errors()
     assert not _import_from_vault("Não disponível agora").has_validation_errors()
+
+
+# ── A #4229: a copy CONCIERGE_* editada no Admin ───────────────────────
+#
+# A Conversa já tem a lista das frases que dizem ao cliente que o item da casa
+# não se vende agora (``test_concierge_nao_disponivel_agora``). A regra do dono
+# vale para a copy editada no Admin como vale para a Loja: a linha ativa dessas
+# chaves com o motivo não passa.
+
+CONCIERGE_UNAVAILABLE_KEYS = (
+    "CONCIERGE_ENGINE_ITEM_UNAVAILABLE",
+    "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
+    "CONCIERGE_NOT_FOR_SALE",
+    "CONCIERGE_ASKED_UNAVAILABLE",
+    "CONCIERGE_CART_UNAVAILABLE",
+)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", CONCIERGE_UNAVAILABLE_KEYS)
+def test_copy_da_concierge_com_motivo_nao_passa_no_admin(key):
+    with pytest.raises(ValidationError) as excinfo:
+        _row(key, message="Esgotado").clean()
+    assert excinfo.value.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", CONCIERGE_UNAVAILABLE_KEYS)
+def test_copy_da_concierge_com_a_frase_do_dono_passa(key):
+    default = default_for(key)
+    _row(key, message=default.message).clean()
+    # Desativar é a saída: a linha desativada não chega à Conversa.
+    _row(key, message="Esgotado", active=False).clean()
+
+
+@pytest.mark.django_db
+def test_formulario_do_admin_recusa_o_motivo_na_copy_da_concierge():
+    data = {"key": "CONCIERGE_CART_UNAVAILABLE", "moment": "*", "audience": "*", "title": "", "active": "on"}
+    form = OmotenashiCopyForm(data={**data, "message": "Esgotado"})
+    assert not form.is_valid()
+    assert UNAVAILABLE_SAYS_REASON in _codes(form)
+    assert OmotenashiCopyForm(data={**data, "message": "{item}: não está disponível agora."}).is_valid()

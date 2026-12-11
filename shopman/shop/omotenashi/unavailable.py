@@ -23,6 +23,15 @@ UNAVAILABLE_COPY_FIELDS = {
     "AVAILABILITY_UNAVAILABLE": "title",
     "KINTSUGI_SHORTAGE_GENERIC": "title",
     "CART_CHECKOUT_BLOCK_UNAVAILABLE": "message",
+    # As frases da Conversa que dizem ao cliente que o item da casa não se vende
+    # agora (#4229): a regra do dono vale para a copy editada no Admin como vale
+    # para a Loja. São as cinco chaves da trava da Conversa
+    # (``test_concierge_nao_disponivel_agora``), todas no campo ``message``.
+    "CONCIERGE_ENGINE_ITEM_UNAVAILABLE": "message",
+    "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE": "message",
+    "CONCIERGE_NOT_FOR_SALE": "message",
+    "CONCIERGE_ASKED_UNAVAILABLE": "message",
+    "CONCIERGE_CART_UNAVAILABLE": "message",
 }
 
 #: Os títulos do selo e da folha: a frase do dono é o texto inteiro (#4237).
