@@ -151,6 +151,44 @@ def test_o_dia_escolhido_mede_so_a_fornada_do_dia_e_nunca_a_sobra_de_hoje():
     assert items["GELEIA"]["promise"]["text"] == ""
 
 
+def test_o_dia_escolhido_nao_herda_o_ultimas_unidades_de_hoje():
+    """#4718: "Últimas" é fato de AGORA; o cardápio de outro dia não herda o limiar de hoje.
+
+    Hoje há 23 pães (20 de um lote que vence hoje e 3 de um lote que vale na
+    quinta), então o limiar de HOJE é 5 (20% de 23). A quinta tem os 3 inteiros
+    do lote dela. Comparar o teto da quinta com o limiar de hoje juntaria dois
+    dias e diria "Últimas unidades" dos 3 que a quinta tem completos. O selo é do
+    dia de hoje; o cardápio escolhido responde a disponibilidade e a promessa
+    daquele dia.
+    """
+    from shopman.offerman.models import Listing, ListingItem, Product
+    from shopman.stockman.models import Batch, Position, Quant
+
+    with _frozen(OPEN_AT_10):
+        _world()
+        listing = Listing.objects.get(ref="web")
+        fornada = Product.objects.create(
+            sku="FORNADA", name="Fornada de Quinta", base_price_q=900,
+            is_published=True, is_sellable=True,
+        )
+        ListingItem.objects.create(listing=listing, product=fornada, price_q=900)
+        vitrine = Position.objects.get(ref="vitrine")
+        Batch.objects.create(
+            ref="FORNADA-HOJE", sku="FORNADA", expiry_date=TUESDAY, quality_grade_ref="standard",
+        )
+        Batch.objects.create(
+            ref="FORNADA-QUINTA", sku="FORNADA", expiry_date=FRIDAY, quality_grade_ref="standard",
+        )
+        Quant.objects.create(sku="FORNADA", position=vitrine, batch="FORNADA-HOJE", _quantity=Decimal("20"))
+        Quant.objects.create(sku="FORNADA", position=vitrine, batch="FORNADA-QUINTA", _quantity=Decimal("3"))
+        items = _items(Client().get(CATALOG, {"date": THURSDAY.isoformat()}).json())
+
+    item = items["FORNADA"]
+    assert item["can_add_to_cart"] is True
+    assert item["available_qty"] == 3
+    assert (item["availability"], item["availability_label"]) == ("available", "Disponível")
+
+
 def test_x1_item_sem_horario_no_dia_nao_oferece_o_adicionar():
     """X1: a fornada existe, mas nenhum turno da quinta começa depois das 19h."""
     with _frozen(OPEN_AT_10):

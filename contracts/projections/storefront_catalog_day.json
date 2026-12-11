@@ -82,8 +82,8 @@
     },
     {
       "allergens": [],
-      "availability": "low_stock",
-      "availability_label": "Últimas unidades",
+      "availability": "available",
+      "availability_label": "Disponível",
       "available_qty": 2,
       "can_add_to_cart": true,
       "category": "paes",

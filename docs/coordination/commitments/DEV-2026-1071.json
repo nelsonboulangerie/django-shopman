@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1071",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4718 (retomada): a ficha DEV-2026-293 decide o Últimas no dia futuro e materializa a decisão da #3376 (issue #4718)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1071 (ficha, aceite e conserto num PR só): a CI prova o vermelho-verde de docs/tests/test_lacunas_4718.py e de test_o_dia_escolhido_nao_herda_o_ultimas_unidades_de_hoje contra o main; o cardápio de um dia futuro não lê o limiar de hoje (#4718); a ficha DEV-2026-293 materializa a decisão da #3376 e as provas passam a medir o conserto; #4718 fechada"
+}
