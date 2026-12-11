@@ -6,12 +6,14 @@ espelho ganha o documento pela migração 0150.
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import importlib
 
 import pytest
 from django.apps import apps
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from shopman.fiscalman import services as fiscal_documents
 from shopman.fiscalman.contracts import FiscalDocumentResult
 from shopman.fiscalman.models import FiscalDocument
@@ -73,6 +75,41 @@ def test_undone_order_with_only_the_document_gets_the_cancellation(monkeypatch):
     assert Directive.objects.filter(topic="fiscal.cancel_nfce", payload__order_ref=order.ref).count() == 1
 
 
+def test_a_returned_order_with_only_the_document_opens_the_return_note():
+    from shopman.shop.services import fiscal
+
+    order = _order("NOTA-ESTORNO", status=Order.Status.RETURNED, channel_ref="pdv")
+    authorized_note(
+        order,
+        access_key=access_key_for(order.ref),
+        authorized_at=(timezone.now() - datetime.timedelta(minutes=5)).isoformat(),
+    )
+    order.refresh_from_db()
+    assert (order.data or {}).get("nfce_access_key") is None
+
+    assert fiscal.open_return_note(order) is True
+
+    order.refresh_from_db()
+    assert order.data[fiscal.RETURN_NOTES_KEY]
+
+
+class _Dest:
+    terminal = None
+
+
+def test_the_print_job_payload_carries_the_document_key():
+    from shopman.backstage.services import order_danfe
+
+    order = _order("NOTA-PAYLOAD", status=Order.Status.DISPATCHED, channel_ref="pdv")
+    authorized_note(order, access_key="5" * 44, authorized_at=timezone.now().isoformat())
+    order.refresh_from_db()
+    assert (order.data or {}).get("nfce_access_key") is None
+
+    job = order_danfe._create_job(order, _Dest(), payload=b"x", reprint=False)
+
+    assert job.document["nfce_access_key"] == "5" * 44
+
+
 def _migrate():
     assert importlib.util.find_spec(MIGRATION) is not None, "a migração 0150 da nota antiga não existe"
     importlib.import_module(MIGRATION).copy_notes(apps, None)
@@ -123,6 +160,14 @@ def test_empty_key_and_existing_document_are_left_alone():
     assert not FiscalDocument.objects.filter(reference__in=["NOTA-VAZIA", "NOTA-TORTA"]).exists()
     assert FiscalDocument.objects.filter(reference="NOTA-JA-TEM").count() == 1
     assert FiscalDocument.objects.get(reference="NOTA-JA-TEM").protocol_number == "135250000000001"
+
+
+def test_a_crooked_key_never_aborts_the_migration():
+    _order("NOTA-TORTA-NFE", nfce_access_key="NFe123", nfce_status="authorized")
+
+    _migrate()
+
+    assert not FiscalDocument.objects.filter(reference="NOTA-TORTA-NFE").exists()
 
 
 def test_a_key_owned_by_another_order_stops_without_writing():
