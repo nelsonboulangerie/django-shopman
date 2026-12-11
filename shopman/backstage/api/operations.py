@@ -2469,6 +2469,20 @@ def _blind_closing_data(closing) -> dict:
     return data
 
 
+def _closing_refusal_payload(exc) -> dict:
+    """O ``error`` de uma recusa nomeada do fechamento, no payload canônico da casa.
+
+    O código específico da exceção vence; o genérico ``operator_refusal`` cede a
+    ``closing_refused``. ``field``, ``focus`` e ``context`` do desafio do PDV
+    continuam no payload quando existem.
+    """
+    payload = named_error_payload(exc, code="closing_refused")
+    for campo in ("field", "focus", "context"):
+        if valor := getattr(exc, campo, None):
+            payload[campo] = valor
+    return payload
+
+
 class DayClosingView(APIView):
     permission_classes = [HasBackstagePermission]
     required_permission = "backstage.perform_closing"
@@ -2525,7 +2539,7 @@ class DayClosingView(APIView):
             )
         except PosIntentError as exc:
             # A assinatura do gerente que libera: o mesmo desafio da sangria.
-            return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+            return Response({"detail": exc.message, "error": _closing_refusal_payload(exc)}, status=exc.status)
         except OperatorRefusal as exc:
             return Response({"detail": str(exc), "error": named_error_payload(exc, code="closing_refused")}, status=400)
         except Exception as exc:  # pragma: no cover - defensive
@@ -2561,7 +2575,7 @@ class DayClosingNotPickedUpView(APIView):
             )
         except PosIntentError as exc:
             # A assinatura do gerente: o mesmo desafio da sangria e da produção aberta.
-            return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+            return Response({"detail": exc.message, "error": _closing_refusal_payload(exc)}, status=exc.status)
         return Response({"ok": True, "orders": record["orders"], "approved_by": record["approved_by"]})
 
 
