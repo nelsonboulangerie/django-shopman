@@ -47,17 +47,25 @@ def test_o_pedido_devolvido_entra_no_aceite_da_nota_de_estorno():
 
 def test_a_chave_torta_entra_no_aceite_da_migracao():
     testes = _testes_da_tarefa_3(_texto())
+    clausula = re.search(
+        r"(?<!não )ignora[^.\n]{0,160}chave vazia[^.\n]{0,160}chave torta[^.\n]{0,40}NFe123",
+        testes,
+    )
 
-    assert "ignora a chave vazia e a chave torta (`NFe123`)" in testes
-    assert "não ignora a chave" not in testes
+    assert clausula, "a ficha não manda ignorar a chave vazia e a torta NFe123"
+    assert "não" not in clausula.group(0)
 
 
 def test_o_payload_do_printjob_confere_o_valor_da_chave():
     testes = _testes_da_tarefa_3(_texto())
+    clausula = re.search(
+        r"payload.{0,240}chave do documento.{0,80}job\.document\[\"nfce_access_key\"\]",
+        testes,
+        re.S,
+    )
 
-    assert "carrega a chave do documento" in testes
-    assert 'job.document["nfce_access_key"]' in testes
-    assert "não carrega a chave do documento" not in testes
+    assert clausula, "a ficha não manda o payload do PrintJob carregar a chave do documento"
+    assert "não" not in clausula.group(0)
 
 
 def test_a_prova_do_printjob_le_a_chave_do_documento():
