@@ -332,6 +332,85 @@ describe("AnnouncementPreview — request epoch e fidelidade", () => {
     wrapper.unmount();
   });
 
+  // Decisão do dono em #2444 (a): na revisão, o erro de imagem troca a saída
+  // "Corrigir imagem nos modelos" pelo gesto que resolve ali mesmo: tirar a foto.
+  it("na revisão, o erro de imagem oferece Tirar foto no lugar de mandar aos modelos", async () => {
+    vi.stubGlobal(
+      "$fetch",
+      vi.fn().mockRejectedValue({
+        data: {
+          code: "marketing_media_host_not_allowed",
+          detail: "Esta imagem não pode ser usada na publicação.",
+          field_errors: {
+            image_url: ["Este domínio ainda não foi aprovado pela loja."],
+          },
+          retryable: false,
+        },
+      }),
+    );
+    const wrapper = mountPreview({ announcementId: 7, retakeable: true });
+
+    await vi.advanceTimersByTimeAsync(400);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Tirar foto");
+    const error = wrapper.get("[data-testid='preview-error']");
+    const button = error
+      .findAll("button")
+      .find((candidate) => candidate.text() === "Tirar foto");
+    expect(button).toBeTruthy();
+    await button!.trigger("click");
+    expect(wrapper.emitted("retake")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("sem foto, mostra a marca da loja no lugar da imagem", async () => {
+    vi.stubGlobal(
+      "$fetch",
+      vi.fn().mockResolvedValue(batch({ instagram: "Croissant saiu" })),
+    );
+    const wrapper = mountPreview({ brandName: "Nelson" });
+
+    await vi.advanceTimersByTimeAsync(400);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Nelson");
+    const brand = wrapper.find("[data-preview-brand]");
+    expect(brand.exists()).toBe(true);
+    expect(brand.text()).toContain("Nelson");
+    // A marca ocupa o lugar DENTRO do cartão da postagem, não uma faixa solta.
+    const post = brand.element.parentElement as HTMLElement;
+    expect(post.className).toContain("max-w-[18rem]");
+    expect(post.textContent).toContain("Croissant saiu");
+    wrapper.unmount();
+  });
+
+  it("erro de imagem temporário ainda oferece tirar foto na revisão", async () => {
+    vi.stubGlobal(
+      "$fetch",
+      vi.fn().mockRejectedValue({
+        data: {
+          code: "google_media_unreachable",
+          detail: "A imagem demorou para responder.",
+          retryable: true,
+        },
+      }),
+    );
+    const wrapper = mountPreview({ announcementId: 7, retakeable: true });
+
+    await vi.advanceTimersByTimeAsync(400);
+    await flushPromises();
+
+    const error = wrapper.get("[data-testid='preview-error']");
+    const button = error
+      .findAll("button")
+      .find((candidate) => candidate.text() === "Tirar foto");
+    expect(button).toBeTruthy();
+    await button!.trigger("click");
+    expect(wrapper.emitted("retake")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it("mantém nova tentativa somente para falha temporária", async () => {
     const fetch = vi
       .fn()

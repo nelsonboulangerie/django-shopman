@@ -25,6 +25,10 @@ const props = withDefaults(defineProps<{ experience?: "current" | "v2" }>(), {
   experience: "current",
 });
 
+// A marca da loja no lugar da foto ausente. Fonte única: o mesmo `Shop.short_name`
+// que nomeia o PWA de operador, lido pelo kit. Vazio é vazio: nada de marca inventada.
+const { prefix: shopBrand } = useOperatorAppName();
+
 // Mesma leitura do histórico: sucesso PARCIAL não se disfarça de pendente.
 // Se o Google saiu e o Instagram falhou, a linha precisa chamar atenção.
 const OUTCOME_META = {
@@ -404,6 +408,7 @@ useHead(() => ({
               :busy="busyPk === announcement.pk"
               :ai-assist-available="aiAssistAvailable"
               :draft-owner="draftOwner"
+              :brand-name="shopBrand"
               :shop-timezone="shopTimezone"
               :quiet-hours-suspended-for-local-simulation="
                 quietHoursSuspendedForLocalSimulation

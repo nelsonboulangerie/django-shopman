@@ -46,6 +46,8 @@ import { alertActions } from "../../../../operator-kit/app/utils/alertActions";
 
 const route = useRoute();
 const pk = computed(() => Number(route.params.id));
+// A marca da loja no lugar da foto ausente, pela fonte única do nome curto da casa.
+const { prefix: shopBrand } = useOperatorAppName();
 
 const [legacyRequest, resultRequest] = await Promise.all([
   useFetch<{
@@ -653,6 +655,7 @@ useHead({ title: "Anúncio" });
               :reject-blocked-reason="capabilityBlock.reject"
               :proceed-blocked-reason="capabilityBlock.proceed"
               :draft-owner="draftOwner"
+              :brand-name="shopBrand"
               :shop-timezone="shopTimezone"
               :quiet-hours-suspended-for-local-simulation="
                 quietHoursSuspendedForLocalSimulation

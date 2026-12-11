@@ -76,6 +76,9 @@ const props = defineProps<{
    *  abrir e falhar no servidor (beta 05/11, ge:MKT-03). */
   rejectBlockedReason?: string;
   proceedBlockedReason?: string;
+  /** Nome curto da casa (`Shop.short_name`, o mesmo do PWA de operador). Sem ele, o
+   *  lugar da foto continua dizendo "Sem foto". Com ele, a marca ocupa o lugar. */
+  brandName?: string;
 }>();
 
 const emit = defineEmits<{
@@ -713,9 +716,20 @@ defineExpose({
         :alt="`Foto de ${productLabel || 'produto'}`"
         class="h-56 w-full object-cover sm:h-72"
       >
-      <div v-else class="grid h-56 w-full place-content-center justify-items-center gap-1.5 text-sm text-muted-foreground sm:h-72">
-        <Icon name="lucide:image-off" class="size-7" aria-hidden="true" />
-        Sem foto
+      <div
+        v-else
+        class="grid h-56 w-full place-content-center justify-items-center gap-1.5 bg-card text-muted-foreground sm:h-72"
+        :data-review-brand="brandName ? '' : undefined"
+      >
+        <template v-if="brandName">
+          <!-- A marca chega da página/painel (Shop.short_name); o cartão não inventa. -->
+          <span class="text-2xl font-semibold tracking-wide text-foreground">{{ brandName }}</span>
+          <span class="text-xs">Sem foto do produto</span>
+        </template>
+        <template v-else>
+          <Icon name="lucide:image-off" class="size-7" aria-hidden="true" />
+          Sem foto
+        </template>
       </div>
       <span
         v-if="shownPhoto"
@@ -938,6 +952,9 @@ defineExpose({
         :platforms="platforms"
         :platform-labels="platformLabels"
         :google-business="previewGoogleBusiness"
+        :brand-name="brandName"
+        retakeable
+        @retake="camera.open()"
       />
     </div>
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1022",
+  "tipo": "compromisso",
+  "origem": "chat",
+  "compromisso": "Marketing #2444 (MKT-09): sem foto, a prévia mostra a marca da loja e oferece Tirar foto na revisão",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4917, trilho rápido DEV-2026-1022 (aceites da marca e do Tirar foto vermelho-verde na CI)"
+}
