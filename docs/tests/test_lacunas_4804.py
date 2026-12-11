@@ -57,7 +57,9 @@ def test_lacuna_5_o_aceite_recusa_a_remocao_do_import():
     guarda = getattr(modulo, "_erros", None)
     assert callable(guarda), "o aceite ainda só olha a docstring: um módulo sem o import passa"
     texto = ORIGEM.read_text(encoding="utf-8")
-    mutado = texto.replace(f"{IMPORT}\n", "", 1)
-    assert mutado != texto, "o módulo não tem mais a linha de import que a lacuna remove"
-    assert guarda(mutado), "o aceite aceita o módulo sem o import de save_if_claimed"
+    remocao = texto.replace(f"{IMPORT}\n", "", 1)
+    comentario = texto.replace(f"{IMPORT}\n", f"# {IMPORT}\n", 1)
+    assert remocao != texto and comentario != texto, "o módulo não tem mais a linha de import que a lacuna remove"
+    assert guarda(remocao), "o aceite aceita o módulo sem o import de save_if_claimed"
+    assert guarda(comentario), "o aceite aceita o import comentado, que não importa nada"
     assert guarda(texto) == []

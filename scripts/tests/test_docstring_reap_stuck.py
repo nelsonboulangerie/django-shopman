@@ -17,6 +17,16 @@ EXERCISES = ("packages/orderman/shopman/orderman/management/commands/process_dir
 IMPORT = "from shopman.orderman.claims import save_if_claimed"
 
 
+def _importa(arvore: ast.Module) -> bool:
+    """O módulo importa `save_if_claimed` de `shopman.orderman.claims` por um import de verdade, não um comentário."""
+    return any(
+        isinstance(no, ast.ImportFrom)
+        and no.module == "shopman.orderman.claims"
+        and any(alias.name == "save_if_claimed" for alias in no.names)
+        for no in ast.walk(arvore)
+    )
+
+
 def _erros(texto: str) -> list[str]:
     """As violações do contrato no texto dado; vazio no estado certo.
 
@@ -30,8 +40,8 @@ def _erros(texto: str) -> list[str]:
         erros.append("a docstring não cita save_if_claimed")
     if "_claim_matches" in docstring:
         erros.append("a docstring ainda cita _claim_matches")
-    if IMPORT not in texto:
-        erros.append(f"o módulo não tem `{IMPORT}`")
+    if not _importa(arvore):
+        erros.append(f"o módulo não tem `{IMPORT}` como import de verdade")
     return erros
 
 
