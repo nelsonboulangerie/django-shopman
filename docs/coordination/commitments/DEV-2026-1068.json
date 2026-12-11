@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR pendente, trilho rápido DEV-2026-1068 (as cinco lacunas da auditoria #4861)"
+  "prova": "PR #4992, trilho rápido DEV-2026-1068 (as cinco lacunas da auditoria #4861: público do alerta, travas e prova do contrato)"
 }
