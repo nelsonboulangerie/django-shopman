@@ -16,6 +16,7 @@ contra a volta do campo removido.
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 
@@ -39,10 +40,46 @@ def _cabecalho(texto: str) -> dict:
     return json.loads("\n".join(linhas[inicio + 1:fim]))
 
 
-def _corpo(nome: str = NOME) -> str:
-    texto = _texto(RAIZ / TESTE)
-    assert f"def {nome}(" in texto, f"o teste real {nome} não existe"
-    return texto.split(f"def {nome}(")[1].split("\ndef ")[0]
+def _arvore() -> ast.Module:
+    try:
+        return ast.parse(_texto(RAIZ / TESTE))
+    except SyntaxError as exc:
+        assert False, f"o teste real não é Python válido: {exc}"
+
+
+def _funcao(nome: str = NOME) -> ast.FunctionDef:
+    arvore = _arvore()
+    for node in ast.walk(arvore):
+        if isinstance(node, ast.FunctionDef) and node.name == nome:
+            return node
+    assert False, f"o teste real {nome} não existe"
+
+
+def _chamadas(funcao: ast.FunctionDef) -> list[ast.Call]:
+    return sorted(
+        (node for node in ast.walk(funcao) if isinstance(node, ast.Call)),
+        key=lambda node: (node.lineno, node.col_offset),
+    )
+
+
+def _nome(chamada: ast.Call) -> str:
+    if isinstance(chamada.func, ast.Name):
+        return chamada.func.id
+    if isinstance(chamada.func, ast.Attribute):
+        return chamada.func.attr
+    return ""
+
+
+def _cria_saldo(chamada: ast.Call) -> bool:
+    alvo = chamada.func
+    return (
+        isinstance(alvo, ast.Attribute)
+        and alvo.attr == "create"
+        and isinstance(alvo.value, ast.Attribute)
+        and alvo.value.attr == "objects"
+        and isinstance(alvo.value.value, ast.Name)
+        and alvo.value.value.id == "Quant"
+    )
 
 
 def test_a_ficha_declara_o_teste_real_do_sku_state():
@@ -63,17 +100,21 @@ def test_o_servico_le_a_regua_do_sku_e_nao_o_campo_removido():
 
 
 def test_o_teste_real_percorre_o_aviso_sem_substituir_o_sku_state():
-    corpo = _corpo()
+    chamadas = _chamadas(_funcao())
+    nomes = [_nome(chamada) for chamada in chamadas]
+    assert "notify_back_in_stock" in nomes, "o teste real não percorre o aviso de estoque"
+    assert "_deliver_queued" in nomes, "o teste real não entrega a mensagem"
+    assert "assert_called_once" in nomes, "o teste real não prova a entrega"
+    assert any(_cria_saldo(chamada) for chamada in chamadas), (
+        "o teste real não cria saldo de verdade"
+    )
+    assert nomes.index("notify_back_in_stock") < nomes.index("_deliver_queued"), (
+        "o teste real entrega antes de avaliar o aviso"
+    )
+    corpo = ast.get_source_segment(_texto(RAIZ / TESTE), _funcao()) or ""
     assert 'patch("shopman.storefront.services.sku_state.resolve"' not in corpo, (
         "o teste real ainda substitui o sku_state.resolve por dublê"
     )
-    assert "notify_back_in_stock" in corpo, "o teste real não percorre o aviso de estoque"
-    assert "Quant.objects.create" in corpo, "o teste real não cria saldo de verdade"
-    assert "_deliver_queued()" in corpo, "o teste real não entrega a mensagem"
-    assert corpo.index("notify_back_in_stock") < corpo.index("_deliver_queued()"), (
-        "o teste real entrega antes de avaliar o aviso"
-    )
-    assert "assert_called_once" in corpo, "o teste real não prova a entrega"
 
 
 def test_a_frente_e_o_aceite_estao_registrados():
