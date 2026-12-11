@@ -151,21 +151,27 @@ def test_lacuna_5_a_prova_do_contrato_oficial_e_exata():
 
 def test_a_referencia_tem_as_linhas_exatas_do_contrato_oficial():
     secao = _texto(REFERENCIA).split("## 7.", 1)[1]
+    linhas = [linha.strip() for linha in secao.splitlines() if linha.strip()]
 
-    assert (
+    # A seção inteira, na ordem: linha nova ou complemento contraditório reprova.
+    assert linhas == [
+        "Contratos conferidos na Merchant API (10/12/2026)",
+        "Fonte oficial, lida antes do reparo DEV-2026-312:",
         '- `POST /order/v1.0/orders/{id}/dispatch` leva `{"deliveredBy": "MERCHANT"}` '
-        "e só vale para entrega própria"
-    ) in secao
-    assert "- O aceite tem 8 min (`createdAt` no imediato, `preparationStartDateTime` no agendado):" in secao
-    assert (
+        "e só vale para entrega própria",
+        "(`DELIVERY` com `deliveredBy = MERCHANT`):",
+        "https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/endpoints",
+        "- O aceite tem 8 min (`createdAt` no imediato, `preparationStartDateTime` no agendado):",
+        "https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/fundamentals",
         "- `DELIVERY_ADDRESS_CHANGE_REQUESTED` (DAR) traz o novo endereço em `metadata.address`; "
-        "`DELIVERY_PHONE_CHANGE`"
-    ) in secao
-    assert "`DELIVERY_PHONE_CHANGE`\n  traz `oldPhone` e pede atualizar o contato:" in secao
-    assert (
+        "`DELIVERY_PHONE_CHANGE`",
+        "traz `oldPhone` e pede atualizar o contato:",
+        "https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/events",
         "- `RECOMMENDED_PREPARATION_START` é sugestão do Preparo Inteligente; "
-        "vale o `preparationStartDateTime` quando ele"
-    ) in secao
+        "vale o `preparationStartDateTime` quando ele",
+        "for mais restritivo:",
+        "https://developer.ifood.com.br/pt-BR/docs/food/guides/modules/order/scheduled-orders",
+    ]
 
 
 def test_o_reparo_entra_fechado_no_trilho_rapido_e_o_compromisso_feito():
