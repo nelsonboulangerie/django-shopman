@@ -231,12 +231,21 @@ CONCIERGE_UNAVAILABLE_KEYS = (
 )
 
 
+def _clean_error(row):
+    """O erro do clean(), ou None. Assert simples para o vermelho ser AssertionError (#4229)."""
+    try:
+        row.clean()
+    except ValidationError as exc:
+        return exc
+    return None
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("key", CONCIERGE_UNAVAILABLE_KEYS)
 def test_copy_da_concierge_com_motivo_nao_passa_no_admin(key):
-    with pytest.raises(ValidationError) as excinfo:
-        _row(key, message="Esgotado").clean()
-    assert excinfo.value.code == UNAVAILABLE_SAYS_REASON
+    erro = _clean_error(_row(key, message="Esgotado"))
+    assert erro is not None, f"{key} aceitou o motivo no Admin"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
 
 
 @pytest.mark.django_db
@@ -253,23 +262,23 @@ def test_copy_da_concierge_com_a_frase_do_dono_passa(key):
 def test_copy_da_concierge_com_motivo_fora_da_lista_nao_passa(key):
     """O nome do item mais a frase é o texto inteiro: "fora do canal" também não passa."""
     default = default_for(key)
-    with pytest.raises(ValidationError) as excinfo:
-        _row(key, message=f"{default.message.rstrip('.')} porque está fora do canal.").clean()
-    assert excinfo.value.code == UNAVAILABLE_SAYS_REASON
+    erro = _clean_error(_row(key, message=f"{default.message.rstrip('.')} porque está fora do canal."))
+    assert erro is not None, f"{key} aceitou o motivo fora da lista"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
 
 
 @pytest.mark.django_db
 def test_copy_da_concierge_com_a_frase_e_mais_texto_nao_passa():
-    with pytest.raises(ValidationError) as excinfo:
-        _row("CONCIERGE_CART_UNAVAILABLE", message="{item}: não está disponível agora. Fale com a gente.").clean()
-    assert excinfo.value.code == UNAVAILABLE_SAYS_REASON
+    erro = _clean_error(_row("CONCIERGE_CART_UNAVAILABLE", message="{item}: não está disponível agora. Fale com a gente."))
+    assert erro is not None, "a copy da Conversa aceitou texto além da frase"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
 
 
 @pytest.mark.django_db
 def test_copy_da_concierge_sem_o_nome_do_item_nao_passa():
-    with pytest.raises(ValidationError) as excinfo:
-        _row("CONCIERGE_CART_UNAVAILABLE", message="não está disponível agora.").clean()
-    assert excinfo.value.code == UNAVAILABLE_SAYS_REASON
+    erro = _clean_error(_row("CONCIERGE_CART_UNAVAILABLE", message="não está disponível agora."))
+    assert erro is not None, "a copy da Conversa aceitou a frase sem o nome do item"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
 
 
 @pytest.mark.django_db
