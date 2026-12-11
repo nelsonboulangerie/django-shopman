@@ -10,6 +10,10 @@ import { markFor, type PrepMark } from "../../app/composables/useMiseEnPlace";
 
 const tickets = ref<WeighingTicketProjection[]>([]);
 const miseLines = ref<Array<Record<string, unknown>>>([]);
+// A guarda de cada lente: com leitura boa (mesmo vazia), a projeção existe; sem
+// leitura nenhuma, ela é nula. É o que distingue "li e não há nada" de "não li" (#4568).
+const miseHasGuard = ref(true);
+const weighingHasGuard = ref(true);
 const printSpy = vi.fn();
 // A leitura de cada lente: o erro, o "Tentar de novo" e a data que a tela pediu.
 const miseError = ref<unknown>(null);
@@ -84,13 +88,17 @@ function installGlobals() {
   vi.stubGlobal("useMiseEnPlace", (date: { value: string }) => {
     shownDate = date;
     return {
-      projection: computed(() => ({
-        work_order_count: 1,
-        has_stock_readings: true,
-        purchase_url: purchaseUrl.value,
-        previous_open_count: previousOpenCount.value,
-        previous_open_date: "2026-09-09",
-      })),
+      projection: computed(() =>
+        miseHasGuard.value
+          ? {
+              work_order_count: 1,
+              has_stock_readings: true,
+              purchase_url: purchaseUrl.value,
+              previous_open_count: previousOpenCount.value,
+              previous_open_date: "2026-09-09",
+            }
+          : null,
+      ),
       lines: miseLines,
       expand: ref(false),
       pending: ref(false),
@@ -108,7 +116,7 @@ function installGlobals() {
   }));
   vi.stubGlobal("useOperatorAppLink", () => ({ attrsFor: () => ({}) }));
   vi.stubGlobal("useWeighing", () => ({
-    projection: weighingProjection,
+    projection: computed(() => (weighingHasGuard.value ? weighingProjection.value : null)),
     tickets,
     dateDisplay: ref("10 set 2026"),
     pending: ref(false),
@@ -217,6 +225,8 @@ beforeEach(() => {
   toggleSpy.mockReset();
   serverMarks.value = [];
   purchaseUrl.value = "https://compras.example/";
+  miseHasGuard.value = true;
+  weighingHasGuard.value = true;
   miseLines.value = [];
   miseError.value = null;
   weighError.value = null;
@@ -498,11 +508,37 @@ describe("Preparação — dado velho e atalho do vazio", () => {
 
   it("sem dado nenhum e com a leitura falhando, segue o Não foi possível carregar, sem aviso", () => {
     tickets.value = [];
+    weighingHasGuard.value = false;
     weighError.value = new Error("Django parado");
     const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
 
     expect(wrapper.text()).toContain("Não foi possível carregar os preparos.");
     expect(alertsOf(wrapper).some((alert) => alert.id.startsWith("stale-read"))).toBe(false);
+  });
+
+  it("dia sem preparos e com a releitura falhando: a guarda vazia fica na tela e o cabeçalho avisa", () => {
+    tickets.value = [];
+    weighError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+
+    expect(headerOf(wrapper).props("stale")).toBe(true);
+    const stale = alertsOf(wrapper).find((alert) => alert.id === "stale-read-preparos")!;
+    expect(stale.title).toBe("Sem atualizar: a tela mostra os preparos da última leitura");
+    expect(wrapper.text()).toContain("Nenhum preparo para pesar nesta data.");
+    expect(wrapper.text()).not.toContain("Não foi possível carregar os preparos.");
+  });
+
+  it("dia sem lista e com a releitura falhando: a guarda vazia fica na tela e o cabeçalho avisa", async () => {
+    miseLines.value = [];
+    miseError.value = new Error("Django parado");
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+    await openInsumos(wrapper);
+
+    expect(headerOf(wrapper).props("stale")).toBe(true);
+    const stale = alertsOf(wrapper).find((alert) => alert.id === "stale-read-insumos")!;
+    expect(stale.title).toBe("Sem atualizar: a tela mostra a lista da última leitura");
+    expect(wrapper.text()).toContain("Nada para separar nesta data.");
+    expect(wrapper.text()).not.toContain("Não foi possível carregar a lista.");
   });
 
   it("o lote de ontem em produção segue no cabeçalho junto do aviso de dado velho", () => {

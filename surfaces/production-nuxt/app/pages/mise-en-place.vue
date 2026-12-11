@@ -91,16 +91,17 @@ const MODE_ITEMS = [
   { label: "Por insumo", value: "insumos" },
 ];
 
-// Tolerante a dado velho: se a atualização falhar mas já houver lista, mantém a lista
-// no ar (os composables guardam a última leitura boa) e o cabeçalho avisa (dado velho
-// visível > tela em branco, #3671).
+// Tolerante a dado velho: se a atualização falhar mas já houver uma leitura, mantém a
+// última leitura boa no ar (os composables a guardam) e o cabeçalho avisa (dado velho
+// visível > tela em branco, #3671). A guarda vazia de um dia sem preparos também conta:
+// `lines.length`/`tickets.length` não distinguem "li e não há nada" de "não li" (#4568).
 const staleIngredients = computed(() =>
-  isStale({ error: !!error.value, hasData: lines.value.length > 0 }),
+  isStale({ error: !!error.value, hasData: !!projection.value }),
 );
 const staleWeighing = computed(() =>
   isStale({
     error: !!weighing.error.value,
-    hasData: weighing.tickets.value.length > 0,
+    hasData: !!weighing.projection.value,
   }),
 );
 
@@ -313,13 +314,13 @@ function refreshAll() {
       <!-- ── Modo Insumos: agregado do dia (provisionamento + checklist) ── -->
       <template v-if="mode === 'insumos'">
         <p
-          v-if="pending && !lines.length"
+          v-if="pending && !projection"
           class="text-sm text-muted-foreground"
         >
           Carregando…
         </p>
         <div
-          v-else-if="error && !lines.length"
+          v-else-if="error && !projection"
           class="grid place-items-center gap-2 rounded-md border border-dashed border-destructive/30 py-16 text-center text-muted-foreground"
         >
           <Icon name="lucide:cloud-off" class="size-8 text-destructive/70" />
@@ -491,13 +492,13 @@ function refreshAll() {
       <!-- ── Modo Por preparo: a pesagem real (fonte das etiquetas) ── -->
       <template v-else>
         <p
-          v-if="weighing.pending.value && !weighing.tickets.value.length"
+          v-if="weighing.pending.value && !weighing.projection.value"
           class="text-sm text-muted-foreground"
         >
           Carregando…
         </p>
         <div
-          v-else-if="weighing.error.value && !weighing.tickets.value.length"
+          v-else-if="weighing.error.value && !weighing.projection.value"
           class="grid place-items-center gap-2 rounded-md border border-dashed border-destructive/30 py-16 text-center text-muted-foreground"
         >
           <Icon name="lucide:cloud-off" class="size-8 text-destructive/70" />
