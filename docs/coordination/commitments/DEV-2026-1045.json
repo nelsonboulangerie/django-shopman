@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1045",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4731: a ficha DEV-2026-293 não promete teste real do sku_state no aviso de estoque (issue #4731)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1045: docs/tests/test_lacunas_4731.py falha por AssertionError no main 4f03aded0 e passa no PR; o teste real test_stock_alert_path_resolves_the_real_sku_state percorre o aviso de estoque sem dublê de sku_state.resolve; #4731 fechada"
+}
