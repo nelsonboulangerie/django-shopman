@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #5004, trilho rápido DEV-2026-1079 (ficha, aceite e conserto num PR só): shopman/shop/tests/test_normas_revogadas_em_comentarios.py falha por AssertionError no main de antes com as 7 citações de RDC 26/2015 e RDC 135/2017 e passa neste PR, que troca as citações por RDC 727/2022 e RDC 715/2022 sem mudar regra; fecha a #4444."
+  "prova": "PR #5004, trilho rápido DEV-2026-1079 (ficha, aceite e conserto num PR só): shopman/shop/tests/test_normas_revogadas_em_comentarios.py falha por AssertionError no main de antes porque os quatro arquivos citavam RDC 26/2015 e RDC 135/2017 e passa neste PR, que troca as citações por RDC 727/2022 e RDC 715/2022 sem mudar regra; fecha a #4444."
 }
