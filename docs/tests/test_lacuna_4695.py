@@ -16,10 +16,13 @@ caso e a prova 3 lê a cadeia pelo importlib.metadata.
 from __future__ import annotations
 
 import ast
+import importlib.metadata
 import json
 import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-284.md"
@@ -128,6 +131,54 @@ def test_lacuna_2_a_prova_exercita_a_cadeia_instalada():
         assert ferramenta not in comando, f"a prova da cadeia usa rede: {ferramenta}"
     proc = subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=300)
     assert proc.returncode == 0, (proc.stdout + proc.stderr)[-2000:]
+
+
+def _codigo_do_python(comando: str) -> str:
+    """O código do `python -c` da prova, sem o prefixo de shell."""
+    achado = re.search(r'"\$PY" -c "(.*)"$', comando)
+    assert achado is not None, comando
+    return achado.group(1)
+
+
+def _requisitos(metadado: dict[str, list[str]]):
+    return metadado.get
+
+
+def test_lacuna_3_a_prova_recusa_botocore_apenas_por_extra(monkeypatch):
+    """#4946: se o boto3 só exigir botocore com um extra, a prova da cadeia tem de reprovar."""
+    prova = _prova_da_cadeia()
+    assert prova is not None, "a ficha não tem prova da cadeia instalada"
+    monkeypatch.setattr(
+        importlib.metadata,
+        "requires",
+        _requisitos(
+            {
+                "django-storages": ["boto3; extra == 's3'"],
+                "boto3": ["botocore; extra == 'crt'"],
+                "botocore": ["python-dateutil<3.0.0"],
+            }
+        ),
+    )
+    with pytest.raises(AssertionError):
+        exec(_codigo_do_python(prova["comando"]), {})
+
+
+def test_lacuna_3_a_prova_aceita_a_cadeia_incondicional(monkeypatch):
+    """A prova não pode reprovar a instalação normal, que é a que sustenta a trava."""
+    prova = _prova_da_cadeia()
+    assert prova is not None, "a ficha não tem prova da cadeia instalada"
+    monkeypatch.setattr(
+        importlib.metadata,
+        "requires",
+        _requisitos(
+            {
+                "django-storages": ["boto3; extra == 's3'"],
+                "boto3": ["botocore>=1.44.12,<1.45.0"],
+                "botocore": ["python-dateutil<3.0.0"],
+            }
+        ),
+    )
+    exec(_codigo_do_python(prova["comando"]), {})
 
 
 def test_as_duas_lacunas_da_issue_4695_nao_se_repetem():
