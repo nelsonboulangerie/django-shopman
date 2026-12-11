@@ -105,7 +105,7 @@ jobs:
       # local perde a paridade, e conferem que as partes dos shards concordam
       # entre Makefile, matriz e Coverage Gate.
       - name: Executor local, shards e hook de promoção
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_pendente_do_aceite.py -q
 
       # Dono, 25/11: "NÃO DEIXAR que esse tipo de 'sacada' se perca". Seed
       # completo contado (crescer reprova), quem semeia no shard certo, shards

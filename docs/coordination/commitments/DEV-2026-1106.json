@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1106",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4408: o cadeado dos testes de scripts ignora o aceite pendente de um caso fora do padrão test_ (pendente_caso.py)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5032, trilho rápido DEV-2026-1106: aceite scripts/tests/test_pendente_do_aceite.py prova vermelho-verde na CI; fecha #4408"
+}
