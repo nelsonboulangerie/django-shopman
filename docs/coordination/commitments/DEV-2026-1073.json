@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1073",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Log da TaOn mascara o id da parada (stop=[phone]) e o event do aviso (#4544)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1073: o aceite shopman/shop/tests/test_telemetry_redaction.py falha por AssertionError no main de antes e passa no PR; a máscara de texto libera stop= e event= na forma técnica e mantém o telefone solto mascarado; #4544 fechada."
+}

@@ -279,6 +279,15 @@ def test_ride_reference_survives_but_a_loose_phone_does_not():
     assert redact_text("ride_ref=776753357 fone 43999998888") == "ride_ref=776753357 fone [phone]"
 
 
+def test_stop_and_event_references_survive_but_a_loose_phone_does_not():
+    """O id da parada tem forma de telefone e o event (UUID) saía mutilado."""
+    line = ("machine.webhook kind=status request=802425912 code=ER "
+            "event=12345678-9012-4f1a-a5b8-7c6d5e4f3a2b stop=43998761203 "
+            "will_reopen=no company=1 sha256=123456789012")
+    assert redact_text(line) == line
+    assert redact_text("ligar 43998761203") == "ligar [phone]"
+
+
 def test_both_formatters_keep_the_taon_driver_out_of_the_log():
     """Se alguém voltar a logar o corpo cru do webhook, os dois formatters seguram."""
 
