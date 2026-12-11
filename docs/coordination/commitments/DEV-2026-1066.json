@@ -7,6 +7,6 @@
   "criado": "2026-12-11",
   "revisar_em": "2026-12-18",
   "gatilho": "-",
-  "estado": "EM_EXECUCAO",
-  "prova": "Ficha DEV-2026-307 atualizada nesta parte 1 com as três decisões da auditoria #4840; o runner e o aceite entram no PR #4984, que fecha a #4840"
+  "estado": "FEITO",
+  "prova": "PR #4988 (parte 1: ficha 307) e PR #4984 (parte 2: runner e aceite): o runner recusa EXPERIENCE_NOW que passa da meia-noite antes das rodadas; docs/tests/test_lacunas_4840_ficha.py prova as três lacunas da #4840; fecha a #4840"
 }
