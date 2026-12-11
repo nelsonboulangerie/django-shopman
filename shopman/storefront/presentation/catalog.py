@@ -20,6 +20,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from django.utils import timezone
 from shopman.utils.monetary import format_money
 
 from shopman.shop.discount_spread import SPLIT_OF
@@ -981,7 +982,14 @@ def _availability_states(
     bundle_skus = [p.sku for p in products if getattr(p, "is_bundle", False)]
     avail_map = _batch_availability(skus, channel_ref, bundle_skus=bundle_skus, target_date=target_date)
     # "Últimas unidades": o limiar é do SKU (a % sobre o dia dele), o teto é do canal.
-    thresholds = catalog_context.running_low_thresholds(skus)
+    # O selo é fato de AGORA (#4718): num dia escolhido, o teto é o daquele dia e o
+    # limiar seria o de hoje, dois dias no mesmo selo. Sem régua própria do dia
+    # futuro, o cardápio dele responde a disponibilidade e a promessa, sem "Últimas".
+    thresholds = (
+        catalog_context.running_low_thresholds(skus)
+        if target_date is None or target_date == timezone.localdate()
+        else {}
+    )
 
     states: dict[str, _AvailabilityState] = {}
     for p in products:
