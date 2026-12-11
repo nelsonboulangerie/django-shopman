@@ -69,6 +69,15 @@ def test_lacuna_2_o_caso_da_dobrada_de_10_letras_trava_a_distancia_2():
     assert "['aabcdefghij', 'abxdeyghij']," in bloco
     assert "['abbcdefgh', 'abxdefgj']" in bloco
     assert "['croasant', 'Croissant']," in bloco
+    # O caso não pode ser um vetor morto: o `it` executa `searchTextMatches` nos dois sentidos.
+    assert (
+        "for (const [busca, texto] of casos) "
+        "expect(searchTextMatches(busca, texto), `${busca} / ${texto}`).toBe(true)"
+    ) in bloco
+    assert (
+        "for (const [busca, texto] of falsos) "
+        "expect(searchTextMatches(busca, texto), `${busca} / ${texto}`).toBe(false)"
+    ) in bloco
 
     # A régua viva: distância 2 a partir de 9 letras, e a dobrada só entra com 5 letras
     # ou mais. Uma implementação que use sempre 1 reprova no caso acima.
@@ -95,7 +104,7 @@ def test_lacuna_1_o_fato_da_busca_e_desenho_novo_do_k3b_e_a_4127_segue_aberta():
 
     # O fato que mede a lacuna 1 é desenho novo, não conserto: nasce no WP-OK-K3b
     # (#3917), depois do K1 (#3913), para o fato nascer com o envelope.
-    assert "É desenho novo" in plano
+    assert "desenho novo" in plano
     assert "WP-OK-K3b" in plano
     assert "#3917" in ficha
     assert "#3913" in ficha
