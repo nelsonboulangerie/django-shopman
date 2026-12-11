@@ -64,7 +64,9 @@ def is_only_the_phrase(text: str) -> bool:
 def says_only_the_phrase_with_item(text: str) -> bool:
     """A mensagem da Conversa é o nome do item e a frase do dono, sem nada além.
 
-    Reusa a validação do título (#4237): tirado o nome do item, o resto é a frase
-    inteira. Assim o motivo livre, fora da lista, também não passa (#4229).
+    Reusa a validação do título (#4237): exige o nome do item, tira-o e confere
+    que o resto é a frase inteira. Assim o motivo livre, fora da lista, também
+    não passa (#4229), e a mensagem não fica sem dizer de que item se trata.
     """
-    return is_only_the_phrase(ITEM_PREFIX.sub("", text, count=1).strip())
+    rest, replaced = ITEM_PREFIX.subn("", text, count=1)
+    return replaced == 1 and is_only_the_phrase(rest.strip())

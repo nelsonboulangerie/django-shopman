@@ -266,6 +266,13 @@ def test_copy_da_concierge_com_a_frase_e_mais_texto_nao_passa():
 
 
 @pytest.mark.django_db
+def test_copy_da_concierge_sem_o_nome_do_item_nao_passa():
+    with pytest.raises(ValidationError) as excinfo:
+        _row("CONCIERGE_CART_UNAVAILABLE", message="não está disponível agora.").clean()
+    assert excinfo.value.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
 def test_formulario_do_admin_recusa_o_motivo_na_copy_da_concierge():
     data = {"key": "CONCIERGE_CART_UNAVAILABLE", "moment": "*", "audience": "*", "title": "", "active": "on"}
     form = OmotenashiCopyForm(data={**data, "message": "Esgotado"})
