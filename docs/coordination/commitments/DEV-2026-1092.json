@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1092: aceite docs/tests/test_lacunas_4510.py vermelho-verde na CI (ficha DEV-2026-1092 FECHADA)"
+  "prova": "PR #5019, trilho rápido DEV-2026-1092: aceite docs/tests/test_lacunas_4510.py vermelho-verde na CI (ficha DEV-2026-1092 FECHADA)"
 }
