@@ -99,6 +99,7 @@ def test_address_change_updates_the_order_and_the_trail(code):
     alert = OperatorAlert.objects.get(type="ifood_delivery_address_changed", order_ref=order.ref)
     # A ação é o tipo do alerta; a copy é revisada na ficha.
     assert alert.message.strip()
+    assert alert.audience == "orders"
     assert not OperatorAlert.objects.filter(type="ifood_event_unhandled").exists()
 
 
@@ -154,6 +155,7 @@ def test_phone_change_fetches_the_new_relay(event):
     assert "0800 000" in trail.payload["note"] and "0800 222" in trail.payload["note"]
     alert = OperatorAlert.objects.get(type="ifood_delivery_phone_changed", order_ref=order.ref)
     assert alert.message.strip()
+    assert alert.audience == "orders"
     assert not OperatorAlert.objects.filter(type="ifood_event_unhandled").exists()
 
 
