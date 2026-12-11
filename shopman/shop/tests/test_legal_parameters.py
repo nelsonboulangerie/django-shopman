@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from shopman.shop.legal_parameters import (
     JANELA_DE_REVISAO_DIAS,
@@ -152,3 +153,51 @@ def test_toda_conferencia_tem_a_leitura_gravada():
                     f"e o conferido_em é {p.conferido_em.isoformat()}"
                 )
     assert not faltas, "Conferência sem a leitura gravada:\n  " + "\n  ".join(faltas)
+
+
+def test_as_correcoes_centrais_da_conferencia_ficam_travadas():
+    """Mexer só em `conferido_em`, `conferido_por` e `nota` não passa mais.
+
+    A auditoria da ficha DEV-2026-264 (#4462) mediu que os testes acima
+    deixariam passar uma conferência que só move a data: a lactose podia
+    continuar citando a RDC 135/2017 revogada na norma, na fonte e na URN, e os
+    alérgenos podiam continuar contando 19 em vez dos 17 alimentos/grupos do
+    Anexo III. Este teste trava o que a conferência de 08/12/2026 corrigiu.
+    """
+    por_chave = {p.chave: p for p in PARAMETROS}
+
+    lactose = por_chave["limiar_sem_lactose"]
+    assert lactose.norma.startswith("RDC 715/2022"), lactose.norma
+    assert "RDC 727/2022" in lactose.norma
+    assert "numeroAto=00000715" in lactose.fonte
+    assert lactose.urn.endswith(";715")
+    assert "numeroAto=00000135" not in lactose.fonte
+    assert not lactose.urn.endswith(";135")
+
+    alergenos = por_chave["alergenos_declaracao_obrigatoria"]
+    assert "17 alimentos/grupos" in alergenos.valor
+    assert "18 itens" in alergenos.valor
+    assert "19 alimentos/grupos" not in alergenos.valor
+    assert "numeroAto=00000727" in alergenos.fonte
+    assert alergenos.urn.endswith(";727")
+
+    pendente = por_chave["pode_conter_contaminacao_cruzada"]
+    assert "PENDENTE" in pendente.nota
+    assert "#4443" in pendente.nota
+
+    # K5: o número de lei tem fonte oficial em todo parâmetro. Não basta o
+    # esquema https: o host tem de ser um dos domínios oficiais que a
+    # conferência leu. A URN só entra onde a norma tem identificador LexML; a
+    # Portaria do Inmetro não tem.
+    hosts_oficiais = {
+        "anvisalegis.datalegis.net",
+        "www.planalto.gov.br",
+        "bvsms.saude.gov.br",
+        "anmlegis.datalegis.net",
+    }
+    for p in PARAMETROS:
+        host = urlsplit(p.fonte).hostname
+        assert host in hosts_oficiais, f"{p.chave} sem fonte oficial: {host}"
+    assert all(
+        p.urn for p in PARAMETROS if p.chave != "conteudo_liquido_produto_pre_medido"
+    )
