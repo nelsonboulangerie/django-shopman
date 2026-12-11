@@ -125,7 +125,7 @@ def test_a_ficha_do_reparo_e_o_compromisso_entram_fechados():
     assert dado["tipo"] == "reparo"
     assert dado["trilho"] == "rapido"
     assert dado["estado"] == "FECHADA"
-    assert set(dado["aceite"]) == {ACEITE, "shopman/storefront/tests/api/test_catalog_para_quando.py"}
+    assert set(dado["aceite"]) == {ACEITE}
     assert len(dado["tarefas"]) == 1 and dado["tarefas"][0]["papel"] == "execucao"
 
     compromisso = json.loads(_texto(COMPROMISSO))
