@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1049",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4783: o aceite do espelho GHCR aceita a condição em disjunção e deixa o espelho de Ubuntu 24.04 rodar no runner 26.04",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4957, trilho rápido DEV-2026-1049 (aceite que rejeita a disjunção, vermelho-verde na CI)"
+}

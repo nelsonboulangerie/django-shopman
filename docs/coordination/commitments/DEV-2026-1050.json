@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1050",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4795 e #4807 na ficha DEV-2026-302: a curada com informação extra some quando o assunto operacional responde",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1050 (ficha, aceite e registro num PR só): docs/tests/test_lacunas_4795.py falha por AssertionError no main bcf21da88 (a ficha nova não existe) e passa no PR; a ficha registra as duas lacunas da #4795 e a duplicata #4807, com os casos do pagamento antecipado e da opção sem lactose, o comportamento medido e a decisão de produto pendente na #4958; o comportamento do main não muda; #4795 e #4807 fecham"
+}

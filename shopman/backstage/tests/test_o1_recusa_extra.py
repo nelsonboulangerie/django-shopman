@@ -132,9 +132,37 @@ def test_invariantes_internas_continuam_value_error():
 def test_recusas_de_operador_nascem_com_nome():
     with pytest.raises(OperatorRefusal):
         normalize_tab_ref("")
-    with pytest.raises(OperatorRefusal):
+    with pytest.raises(OperatorRefusal) as exc:
         _parse_qty("1O")
+    assert exc.value.recovery == "Use um número inteiro, por exemplo 3."
     assert issubclass(PosIntentError, OperatorRefusal)
+
+
+def test_fechamento_publica_o_recovery_da_quantidade_ilegivel(monkeypatch):
+    from types import SimpleNamespace
+
+    from django.test import RequestFactory
+
+    from shopman.backstage.api import operations
+    from shopman.backstage.api.operations import DayClosingView
+
+    monkeypatch.setattr(operations, "build_day_closing", lambda: SimpleNamespace(already_closed=False, items=[]))
+
+    def recusa(**kwargs):
+        raise OperatorRefusal(
+            "Quantidade inválida: '1O'. Use um número inteiro.",
+            recovery="Use um número inteiro, por exemplo 3.",
+        )
+
+    monkeypatch.setattr(operations.closing_service, "perform_day_closing", recusa)
+    request = RequestFactory().post("/api/v1/backstage/closing/", {})
+    request.user = SimpleNamespace(get_username=lambda: "gerente")
+
+    response = DayClosingView().post(request)
+
+    assert response.status_code == 400
+    assert response.data["error"]["code"] == "closing_refused"
+    assert response.data["error"]["recovery"] == "Use um número inteiro, por exemplo 3."
 
 
 def test_recusa_de_catalogo_leva_error_code():

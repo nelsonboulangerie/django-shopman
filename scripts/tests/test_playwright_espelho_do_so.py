@@ -12,6 +12,12 @@ import yaml
 EXERCISES = (".github/workflows/surfaces-gate.yml",)
 
 GATE = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "surfaces-gate.yml"
+CLAUSULAS_DO_ESPELHO = (
+    "steps.playwright.outputs.key",
+    "steps.playwright-cache.outputs.cache-hit != 'true'",
+    "runner.os == 'Linux'",
+    "steps.playwright.outputs.mirror_ok == 'true'",
+)
 
 
 def _passos() -> dict[str, dict]:
@@ -72,6 +78,4 @@ def test_runner_ubuntu_24_arm64_nao_usa_o_espelho_amd64(tmp_path):
 
 def test_o_passo_do_espelho_so_roda_com_o_espelho_valido():
     se = _passos()["Navegadores do espelho do repositório (GHCR)"]["if"]
-    assert "steps.playwright.outputs.mirror_ok == 'true'" in se
-    assert "steps.playwright-cache.outputs.cache-hit != 'true'" in se
-    assert "runner.os == 'Linux'" in se
+    assert tuple(clausula.strip() for clausula in se.split("&&")) == CLAUSULAS_DO_ESPELHO, se
