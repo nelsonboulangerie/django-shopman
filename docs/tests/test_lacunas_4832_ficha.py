@@ -18,11 +18,12 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-FICHA = RAIZ / "docs/frentes/DEV-2026-307.md"
+FICHA = Path(os.environ.get("LACUNAS_4832_FICHA") or RAIZ / "docs/frentes/DEV-2026-307.md")
 FICHA_DO_REPARO = RAIZ / "docs/frentes/DEV-2026-1062.md"
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1062.json"
 PILHA = RAIZ / "scripts/run_storefront_journeys.sh"
 COMPARACAO = RAIZ / "scripts/run_experience_compare.sh"
+CLOCK = RAIZ / "shopman/shop/tests/e2e/test_experience_compare_clock.py"
 JORNADA = RAIZ / "surfaces/storefront-nuxt/tests/pages/test_03_encomenda_fechada.test.ts"
 RELATORIO = "surfaces/storefront-nuxt/scripts/experience-compare-report.mjs"
 EXPORT = 'if [[ "${STORE_CLOSED}" == "1" ]]; then export JOURNEY_STORE_CLOSED=1; fi'
@@ -48,6 +49,12 @@ LACUNAS = (
 def _texto(caminho: Path) -> str:
     assert caminho.is_file(), f"falta {caminho}"
     return caminho.read_text(encoding="utf-8")
+
+
+def _sem_comentarios(texto: str) -> str:
+    """O TypeScript sem `//` nem `/* */`: um arquivo só de comentários não prova caso nenhum."""
+    texto = re.sub(r"/\*.*?\*/", "", texto, flags=re.S)
+    return "\n".join(linha for linha in texto.splitlines() if not linha.lstrip().startswith("//"))
 
 
 def _cabecalho(texto: str) -> dict:
@@ -110,11 +117,17 @@ def _rodar_comparacao(tmp_path: Path, saida: Path, *, falha_seed: bool = False) 
         'if [[ -e "${EXPERIENCE_OUT}/fechada/relatorio.html" || -e "${EXPERIENCE_OUT}/relatorio.html" ]]; then\n'
         '  printf "%s\\n" "${EXPERIENCE_OUT}" >> "${FAKE_STALE_LOG}"\n'
         "fi\n"
+        'printf "pilha %s %s\\n" "${EXPERIENCE_SCENE}" "${EXPERIENCE_VARIANT}" >> "${FAKE_SEQ_LOG}"\n'
         'printf "%s\\n" "$*" >> "${FAKE_LOG}"\n'
         'bash -c "${JOURNEYS_AFTER_SEED}"\n'
     )
     node = raiz / "bin/node"
-    node.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"${FAKE_NODE_LOG}\"\nexit 0\n")
+    node.write_text(
+        "#!/usr/bin/env bash\n"
+        'printf "relatorio %s\\n" "${@: -1}" >> "${FAKE_SEQ_LOG}"\n'
+        "printf '%s\\n' \"$*\" >> \"${FAKE_NODE_LOG}\"\n"
+        "exit 0\n"
+    )
     python = raiz / "python"
     python.write_text(
         f"#!{sys.executable}\nimport os, subprocess, sys\n"
@@ -138,6 +151,7 @@ def _rodar_comparacao(tmp_path: Path, saida: Path, *, falha_seed: bool = False) 
             "FAKE_LOG": str(tmp_path / "rodadas.log"),
             "FAKE_NODE_LOG": str(tmp_path / "node.log"),
             "FAKE_STALE_LOG": str(tmp_path / "relatorio-velho.log"),
+            "FAKE_SEQ_LOG": str(tmp_path / "sequencia.log"),
             "FAKE_SEED_FAIL": "1" if falha_seed else "0",
             "PYTHON": str(python),
         }
@@ -166,6 +180,12 @@ def test_lacuna_1_o_teste_do_relogio_esta_no_escopo():
     tarefas = _cabecalho(_texto(FICHA))["tarefas"]
     execucao = next(t for t in tarefas if t["papel"] == "execucao")
     assert "shopman/shop/tests/e2e/test_experience_compare_clock.py" in execucao["pode_tocar"]
+    texto = _texto(CLOCK)
+    assert '("antes", "fechada", "a")' in texto
+    assert '("depois", "fechada", "b")' in texto
+    assert '{"2026-12-09T10:02:00-03:00"}' in texto
+    assert '{("03-encomenda-outro-dia",)}' in texto
+    assert 'assert {r["fechada"] for r in fechadas} == {"1"}' in texto
 
 
 def test_lacuna_2_a_pilha_exige_as_duas_variaveis(tmp_path):
@@ -178,7 +198,7 @@ def test_lacuna_2_a_pilha_exige_as_duas_variaveis(tmp_path):
 
 
 def test_lacuna_3_o_aceite_da_jornada_tem_o_caminho_aberto():
-    texto = _texto(JORNADA)
+    texto = _sem_comentarios(_texto(JORNADA))
     assert "aberta:" in texto
     assert "addsFromMenu" in texto
     assert "expect(chamadas).not.toContain('goto /menu')" in texto
@@ -193,7 +213,7 @@ def test_lacuna_4_o_seed_e_o_clock_vao_com_e_comercial(tmp_path):
 
 
 def test_lacuna_5_a_prova_executa_o_aceite_real():
-    texto = _texto(JORNADA)
+    texto = _sem_comentarios(_texto(JORNADA))
     assert "import('../e2e/journeys/03-encomenda-outro-dia.spec')" in texto
     assert "estado.teste!.fn" in texto
     assert "addsFromMenu" in texto
@@ -211,6 +231,15 @@ def test_lacunas_7_e_9_o_relatorio_roda_depois_do_laco(tmp_path):
     saida = tmp_path / "saida"
     proc = _rodar_comparacao(tmp_path, saida)
     assert proc.returncode == 0, proc.stderr
+    sequencia = (tmp_path / "sequencia.log").read_text(encoding="utf-8").splitlines()
+    assert sequencia == [
+        "pilha aberta a",
+        "pilha aberta b",
+        f"relatorio {saida}",
+        "pilha fechada a",
+        "pilha fechada b",
+        f"relatorio {saida}/fechada",
+    ], sequencia
     relatorios = [linha for linha in (tmp_path / "node.log").read_text(encoding="utf-8").splitlines() if linha]
     assert len(relatorios) == 2, relatorios
     assert {linha.rsplit(" ", 1)[-1] for linha in relatorios} == {str(saida), str(saida / "fechada")}
