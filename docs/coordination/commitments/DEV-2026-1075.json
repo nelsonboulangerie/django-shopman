@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1075",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Produção: Nova receita mostra codename ao operador (#4555)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1075: a recusa do inventário de receitas sem codename e a tela Nova receita com a saída para quem não lê (aceites pytest e vitest)"
+}

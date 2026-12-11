@@ -69,7 +69,7 @@ from shopman.shop.services.remote_mutations import (
 from .permissions import HasBackstagePermission
 from .projections import projection_data
 
-_MSG_VIEW = "O inventário de receitas exige backstage.operate_production."
+_MSG_VIEW = "As receitas pedem uma permissão que este operador não tem. Peça a liberação a quem administra a loja."
 _MSG_EDIT = "Só a gestão da produção cria, edita e publica ficha técnica."
 
 #: Códigos do Craftsman que são conflito de ESTADO, não de campo: 409, não 400.

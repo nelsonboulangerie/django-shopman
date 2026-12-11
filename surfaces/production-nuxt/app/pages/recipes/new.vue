@@ -39,7 +39,7 @@ const doorChoice = computed({
   },
 });
 
-const { canEdit, captureAvailable, pending: accessPending } = useRecipeBookAccess();
+const { canView, canEdit, captureAvailable, pending: accessPending } = useRecipeBookAccess();
 const { creating, createEntry } = useRecipeBook(ref(""), ref(""), ref(false));
 const capture = useRecipeCapture();
 
@@ -222,7 +222,18 @@ const touch = useTouchPointer();
   <main class="flex min-h-0 flex-1 flex-col">
     <RecipeHeader title="Nova receita" back="/recipes" hide-refresh />
 
-    <section v-if="!accessPending && !canEdit" class="grid flex-1 place-items-center p-6 text-center">
+    <section v-if="!accessPending && !canView" class="grid flex-1 place-items-center p-6 text-center">
+      <div class="grid max-w-md gap-2 rounded-md border border-dashed p-10">
+        <Icon name="lucide:lock" class="mx-auto size-8 text-muted-foreground" />
+        <p class="text-base font-semibold">Seu acesso não inclui as receitas</p>
+        <p class="text-sm text-muted-foreground">Peça a liberação a quem administra a loja.</p>
+        <NuxtLink to="/" class="mt-1 text-sm text-primary underline-offset-2 hover:underline"
+          >Voltar para a produção</NuxtLink
+        >
+      </div>
+    </section>
+
+    <section v-else-if="!accessPending && !canEdit" class="grid flex-1 place-items-center p-6 text-center">
       <div class="grid max-w-md gap-2 rounded-md border border-dashed p-10">
         <Icon name="lucide:lock" class="mx-auto size-8 text-muted-foreground" />
         <p class="text-base font-semibold">Só leitura</p>
