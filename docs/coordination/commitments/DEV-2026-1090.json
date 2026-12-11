@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1090",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4475 (arquivos citados na issue): issues #4475",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR # a abrir, trilho rápido DEV-2026-1090 (ficha FECHADA, aceite docs/tests/test_lacunas_4475.py); fecha a #4475 no merge"
+}
