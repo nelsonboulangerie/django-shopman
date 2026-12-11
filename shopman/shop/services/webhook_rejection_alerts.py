@@ -44,8 +44,19 @@ def provider_from_source(value: str) -> str:
 
 
 def provider_text(provider: str) -> tuple[str, str]:
-    """O ``(rótulo, ação)`` do provedor no sino; fora da tabela, o nome da rota e nenhum gesto."""
-    return _PROVIDERS.get(provider, (provider, _NO_ACTION))
+    """O ``(rótulo, ação)`` do provedor no sino; fora da tabela, o nome da rota e nenhum gesto.
+
+    O contrato proíbe jargão no sino mesmo quando o nome chega como dado: nome que carrega webhook,
+    servidor, API, token ou payload vira o rótulo neutro. O aviso do Admin e o ``source_ref``
+    guardam o nome cru.
+    """
+    if provider in _PROVIDERS:
+        return _PROVIDERS[provider]
+    label = str(provider or "").strip()
+    prohibited = ("webhook", "servidor", "api", "token", "payload")
+    if not label or any(word in label.casefold() for word in prohibited):
+        label = "um provedor"
+    return label, _NO_ACTION
 
 
 def notify(provider: str, *, alert, since) -> int:
