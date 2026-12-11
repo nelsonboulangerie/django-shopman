@@ -29,11 +29,11 @@ def test_lacuna_2_o_go_live_pula_sem_escrever():
 
 def test_lacuna_3_o_worker_parado_explica_o_aviso_ja_aberto():
     trecho = _texto().split("`watchman_worker_parado`", 1)[1].split("- Portas", 1)[0]
-    assert "retorna 1" in trecho or "cria" in trecho or "novo aviso" in trecho
+    assert "retorna 1" in trecho and "aviso real aberto" in trecho and "duplicado" in trecho
 
 
 def test_lacuna_4_o_aceite_nao_grava_batimento_nem_cache_de_webhook():
-    assert "record_webhook_delivery" in _tarefa_1() or "nao grava batimento" in _tarefa_1()
+    assert "record_webhook_delivery" in _tarefa_1() and "worker_heartbeat.beat" in _tarefa_1()
 
 
 def test_lacuna_5_o_aceite_falha_por_assertion():
