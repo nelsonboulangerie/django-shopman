@@ -940,3 +940,120 @@ def test_armar_que_levanta_nao_cala_a_conferencia_dos_webhooks(relogio, monkeypa
     falhas = _registros(operacional, "flow_watch.arm_failed")
     assert falhas
     assert all(r.levelno == logging.ERROR for r in falhas)
+
+
+# ── As bordas que a ficha aprovada não prometia (DEV-2026-1083, #4486) ────
+
+
+def _provedores_das_rotas() -> set[str]:
+    """O primeiro segmento de cada rota sob ``api/webhooks/``: o provedor que o vigia anota."""
+    from django.urls import get_resolver
+
+    prefixo = "api/webhooks/"
+    achados: set[str] = set()
+
+    def _anda(resolver, ate: str = "") -> None:
+        for padrao in resolver.url_patterns:
+            caminho = ate + str(padrao.pattern)
+            if hasattr(padrao, "url_patterns"):
+                _anda(padrao, caminho)
+            elif caminho.startswith(prefixo):
+                provedor = caminho[len(prefixo) :].split("/", 1)[0].lstrip("^")
+                if provedor and not provedor.startswith("<"):
+                    achados.add(provedor)
+
+    _anda(get_resolver())
+    return achados
+
+
+def test_provedor_das_rotas_cabe_no_ref_do_fluxo_vigiado(relogio):
+    from shopman.shop.models import WatchedFlow
+
+    limite = WatchedFlow._meta.get_field("ref").max_length - len("webhook:")
+    provedores = _provedores_das_rotas()
+    assert provedores, "contrato: há rotas sob api/webhooks/"
+    longos = sorted(provedor for provedor in provedores if len(provedor) > limite)
+    assert not longos, (
+        f"provedor de rota maior que {limite} caracteres: {longos}; o ref do WatchedFlow cortaria o nome"
+    )
+
+
+def test_limiar_geral_zero_vence_o_limiar_por_provedor(relogio, gerente):
+    """``webhook_open_hours: 0`` desliga todos: um limiar por provedor esquecido não reacende o vigia."""
+    flow_watch = _flow_watch()
+    loja = _loja(
+        defaults={"flow_watch": {"webhook_open_hours": 2, "webhook_open_hours_by_provider": {"efi": 2}}}
+    )
+    flow_watch.record_webhook_delivery("efi")
+    relogio.anda(hours=2)
+    assert flow_watch.check_webhooks() == 1
+    aviso = _um(_silencios())
+
+    loja.defaults = {"flow_watch": {"webhook_open_hours": 0, "webhook_open_hours_by_provider": {"efi": 2}}}
+    loja.save()
+    assert flow_watch.check_webhooks() == 0
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is not None
+    assert aviso.resolved_by == "sistema: vigia do webhook efi desligado"
+    assert _um(_sinos("webhook:efi", gerente)).lifecycle == "resolved"
+
+
+def test_watched_providers_ordena_pelo_nome_e_nao_pela_criacao(relogio):
+    flow_watch = _flow_watch()
+    flow_watch.record_webhook_delivery("stripe")
+    relogio.anda(seconds=61)
+    flow_watch.record_webhook_delivery("efi")
+    assert flow_watch.watched_providers() == ["efi", "stripe"]
+
+
+def test_aviso_que_nao_nasce_nao_abre_sino_nem_fato_e_a_vez_solta(
+    relogio, monkeypatch, operacional, gerente
+):
+    from shopman.shop.services import observability
+
+    flow_watch = _flow_watch()
+    flow_watch.record_webhook_delivery("efi")
+    relogio.anda(hours=24)
+    original = observability.create_operator_alert
+    chamadas = []
+
+    def _sem_aviso(**kwargs):
+        chamadas.append(kwargs)
+        return None
+
+    monkeypatch.setattr(observability, "create_operator_alert", _sem_aviso)
+    assert flow_watch.check_webhooks() == 0
+    assert len(chamadas) == 1
+    assert not _silencios().exists()
+    assert not _sinos("webhook:efi", gerente).exists()
+    assert not _registros(operacional, "flow.stopped")
+    assert cache.get("flow_watch:alerting:webhook:efi") is None
+
+    monkeypatch.setattr(observability, "create_operator_alert", original)
+    assert flow_watch.check_webhooks() == 1
+    assert _silencios().count() == 1
+    assert _um(_sinos("webhook:efi", gerente))
+
+
+def test_o_vigia_volta_a_fila_depois_de_uma_conferencia_boa(relogio):
+    from shopman.orderman import worker_heartbeat
+
+    worker_heartbeat.beat("maintenance_worker")
+    directive = _roda_vigia()
+    directive.refresh_from_db()
+    assert directive.status == "queued"
+    assert directive.attempts == 0
+    assert directive.available_at == INICIO + timedelta(minutes=5)
+    assert not _parados().exists()
+
+
+def test_check_stopped_flows_com_vigia_em_running_nao_arma_outro(relogio):
+    from shopman.orderman.models import Directive
+
+    _confere()
+    vigia = _um(Directive.objects.filter(topic=TOPICO))
+    vigia.status = "running"
+    vigia.save(update_fields=["status"])
+    _confere()
+    assert Directive.objects.filter(topic=TOPICO).count() == 1
+    assert Directive.objects.get(pk=vigia.pk).status == "running"

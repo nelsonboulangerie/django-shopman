@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1083",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reparo do lote DEV-2026-265: quatro casos que o aceite do fluxo parado não cobre (#4486)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5009, trilho rápido DEV-2026-1083 (aceite do fluxo parado cobre as oito bordas, vermelho-verde na CI)"
+}

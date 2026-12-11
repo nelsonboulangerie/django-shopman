@@ -75,6 +75,9 @@ def _valid(value, ceiling: int) -> bool:
 def _webhook_hours(config: dict, provider: str) -> int:
     general = config.get("webhook_open_hours")
     hours = general if _valid(general, _MAX_HOURS) else _DEFAULT_HOURS
+    if hours == 0:
+        # 0 no geral desliga todos: um limiar por provedor esquecido não reacende o vigia.
+        return 0
     by_provider = config.get("webhook_open_hours_by_provider")
     own = by_provider.get(provider) if isinstance(by_provider, dict) else None
     return own if _valid(own, _MAX_HOURS) else hours
