@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -19,6 +20,7 @@ const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const surfacesDir = resolve(kitDir, "..");
 const BASELINE = join(kitDir, "tests/support/menuPendingBaseline.json");
 const FLOOR = join(kitDir, "tests/support/menuPendingBaselineFloor.json");
+const FLOOR_SHA256 = "df700313c0ea57f0914cba0d026a82e01fdc3ae9e4d1150b8b87b553cc0e1b25";
 
 describe("clique nunca inerte no item de menu", () => {
   it("item async declara loading, disabled e preventDefault; a lista só encolhe", () => {
@@ -33,6 +35,7 @@ describe("clique nunca inerte no item de menu", () => {
     const floor = JSON.parse(readFileSync(FLOOR, "utf8")) as Record<string, string[]>;
     expect(Object.keys(floor)).toHaveLength(36);
     expect(Object.values(floor).flat()).toHaveLength(51);
+    expect(createHash("sha256").update(JSON.stringify(floor)).digest("hex")).toBe(FLOOR_SHA256);
     expect(baselineOutsideFloor(baseline, floor)).toEqual([]);
   });
 
