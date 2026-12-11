@@ -145,7 +145,7 @@ function value(field: string, value: unknown): string {
       variant="ghost"
       icon="i-lucide-x"
       label="Descartar"
-      :ui="{ label: 'sr-only' }"
+      class="[&_[data-slot='label']]:sr-only"
       @click="$emit('discard')"
     />
   </p>
