@@ -1488,9 +1488,12 @@ def test_choice_of_issue_4214_cases():
 
 
 def _pendente(caminho: str) -> bool:
-    """O aceite pendente (§3.4.3, `caminho_pendente`) não roda na suíte até a entrega: nenhum teste o escolhe (DEV-2026-254)."""
+    """O aceite pendente (§3.4.3, `caminho_pendente`) não roda na suíte até a entrega: nenhum teste o escolhe (DEV-2026-254).
+
+    A forma é a de `check_frentes.caminho_pendente` para qualquer aceite (`pendente_<nome final>.py`), não só
+    `pendente_test_*.py` (#4408): um aceite `scripts/tests/caso.py` também espera como `pendente_caso.py`."""
     nome = caminho.rpartition("/")[2]
-    return nome.startswith("pendente_test_") and nome.endswith(".py")
+    return nome.startswith("pendente_") and nome.endswith(".py")
 
 
 def _orfaos(root: Path) -> list[str]:
@@ -1515,7 +1518,8 @@ def test_scripts_tests_lock_reports_an_orphan(tmp_path):
 
 def test_scripts_tests_lock_ignores_the_pending_acceptance(tmp_path):
     """DEV-2026-254: o aceite pendente (`pendente_test_*.py`, §3.4.3) não roda na suíte até a entrega; não é órfão."""
-    fora = ["scripts/tests/pendente_test_y.py", "scripts/tests/fixtures/pendente_test_z.py"]
+    fora = ["scripts/tests/pendente_test_y.py", "scripts/tests/fixtures/pendente_test_z.py",
+            "scripts/tests/pendente_caso.py", "scripts/tests/fixtures/pendente_caso.py"]
     dentro = ["scripts/tests/fixtures/b.json", "scripts/tests/fixtures/test_pendente_v.py",
               "scripts/tests/fixtures/x_pendente_test_y.py", "scripts/tests/pendente_test_w.txt",
               "scripts/tests/pendente_x.json"]
