@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "commit 2187b693afb, trilho rápido DEV-2026-1060 (aceite do B.I. declara a tela e mede as consultas)"
+  "prova": "commit e71156eee9c, trilho rápido DEV-2026-1060 (aceite docs/tests/test_lacunas_4829.py lê a ficha e mede as consultas)"
 }
