@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { pt_br as ptBr } from "@nuxt/ui/locale";
@@ -10,8 +10,9 @@ import { describe, expect, it } from "vitest";
 // navegador; o e2e deliveriesHouseRide continua sendo a observação no DOM.
 describe("região do toast", () => {
   it("monta Notificações (F8) com o locale pt-BR e o hotkey do viewport", () => {
-    // A ficha 303 registra a decisão que esta trava executa; sem ela, o aceite falha no main.
-    const ficha = readFileSync(resolve(process.cwd(), "../../docs/frentes/DEV-2026-1064.md"), "utf8");
+    // A ficha do reparo registra a decisão que esta trava executa; sem ela, o aceite falha no main.
+    const caminhoDaFicha = resolve(process.cwd(), "../../docs/frentes/DEV-2026-1064.md");
+    const ficha = existsSync(caminhoDaFicha) ? readFileSync(caminhoDaFicha, "utf8") : "";
     expect(ficha).toContain("## Decisões da auditoria #4839");
     expect(ficha).toContain("Notificações (F8)");
 
