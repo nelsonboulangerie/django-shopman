@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1038",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4667 na ficha DEV-2026-287: a prévia do dono sem issue, o contrato do not-me sem released e a prova 6 sem executar o teste do servidor (issue #4667)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1038 (ficha, aceite e conserto num PR só): docs/tests/test_lacunas_4667.py falha por AssertionError no main 1e06e9759 e passa no PR; o contrato da tarefa 3 da DEV-2026-287 lê o released (#4762) e a prova 6 executa test_nao_sou_eu_desliga_o_numero_da_conta_e_encerra_a_sessao; a lacuna da prévia do dono fica na #4938; #4667 fechada"
+}
