@@ -44,13 +44,19 @@ def test_notice_is_inside_the_action_footer_of_the_three_forms():
     )
     for path, marker in pairs:
         source = _source(path)
-        start = source.index(marker)
-        notice = source.index("<DraftRecoveryNotice", start)
+        start = source.find(marker)
+        assert start >= 0, path
+        notice = source.find("<DraftRecoveryNotice", start)
         assert notice > start, path
-        assert notice < source.index("</div>", start), path
+        close = source.find("</div>", start)
+        assert 0 < notice < close, path
 
     page = _source("surfaces/marketing-nuxt/app/pages/announcements/[id].vue")
-    assert "<DraftRecoveryNotice\n" in page
-    assert page.index("<DraftRecoveryNotice\n") < page.index("<OperatorActionBar\n")
-    desk = page.index("data-review-desk-actions")
-    assert "<DraftRecoveryNotice" in page[desk:page.index("</div>", desk)]
+    notice = page.find("<DraftRecoveryNotice\n")
+    action = page.find("<OperatorActionBar\n")
+    assert notice >= 0
+    assert action > notice
+    desk = page.find("data-review-desk-actions")
+    assert desk >= 0
+    desk_close = page.find("</div>", desk)
+    assert 0 < page.find("<DraftRecoveryNotice", desk) < desk_close
