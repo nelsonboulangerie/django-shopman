@@ -7449,8 +7449,11 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "PHRASE",
+            "PHRASE_ONLY",
             "REASONS",
+            "TITLE_COPY_KEYS",
             "UNAVAILABLE_COPY_FIELDS",
+            "is_only_the_phrase",
             "says_only_the_phrase"
           ]
         }

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1076",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Admin: texto de indisponibilidade com motivo fora da lista passa no clean() (#4237)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5002, trilho rápido DEV-2026-1076 (o título do selo e da folha aceita só a frase do dono; vermelho-verde na CI)"
+}
