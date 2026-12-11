@@ -563,6 +563,7 @@ describe("AnnouncementCard", () => {
       { brandName: "Nelson" },
     );
 
+    expect(wrapper.text()).toContain("Nelson");
     const brand = wrapper.find("[data-review-brand]");
     expect(brand.exists()).toBe(true);
     expect(brand.text()).toContain("Nelson");

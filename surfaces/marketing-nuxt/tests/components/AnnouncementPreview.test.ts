@@ -353,6 +353,7 @@ describe("AnnouncementPreview — request epoch e fidelidade", () => {
     await vi.advanceTimersByTimeAsync(400);
     await flushPromises();
 
+    expect(wrapper.text()).toContain("Tirar foto");
     const error = wrapper.get("[data-testid='preview-error']");
     const button = error
       .findAll("button")
@@ -373,6 +374,7 @@ describe("AnnouncementPreview — request epoch e fidelidade", () => {
     await vi.advanceTimersByTimeAsync(400);
     await flushPromises();
 
+    expect(wrapper.text()).toContain("Nelson");
     const brand = wrapper.find("[data-preview-brand]");
     expect(brand.exists()).toBe(true);
     expect(brand.text()).toContain("Nelson");
