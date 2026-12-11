@@ -52,6 +52,12 @@ def _tarefa_3() -> str:
     return texto.split("### Tarefa 3:")[1].split("## Constituição")[0]
 
 
+def _fora_desta_frente() -> str:
+    texto = _texto(FICHA)
+    assert "## Fora desta frente" in texto, "a ficha não tem a seção Fora desta frente"
+    return texto.split("## Fora desta frente", 1)[1].split("## Notas por tarefa", 1)[0]
+
+
 def _corpo_do_teste(nome: str = TESTE_SERVIDOR) -> str:
     texto = _texto(SERVIDOR)
     assert f"def {nome}(" in texto, f"o teste {nome} não existe no servidor"
@@ -59,10 +65,12 @@ def _corpo_do_teste(nome: str = TESTE_SERVIDOR) -> str:
 
 
 def test_lacuna_1_a_previa_do_dono_fica_na_issue_4938():
-    ficha = _texto(FICHA)
-    assert "#4938" in ficha, "a ficha não aponta para a issue da prévia do dono"
-    assert "não foi produzida nem aprovada" in ficha, "a ficha ainda trata a prévia como pendente sem fato"
-    assert "a prévia vai no relatório" not in ficha, "a ficha ainda promete a prévia no relatório"
+    secao = _fora_desta_frente()
+    assert "a prévia vai no relatório" not in secao, "a ficha ainda promete a prévia no relatório"
+    bullet = next((item for item in secao.split("\n- ") if "A prévia do dono" in item), "")
+    assert bullet, "a seção Fora desta frente não lista a prévia do dono"
+    assert "não foi produzida nem aprovada" in bullet, "a prévia não está registrada como não produzida"
+    assert "#4938" in bullet, "o item da prévia não aponta para a issue"
 
 
 def test_lacuna_2_o_contrato_le_o_released():
@@ -70,6 +78,11 @@ def test_lacuna_2_o_contrato_le_o_released():
     assert "released" in contrato, "o contrato da tarefa 3 não lê o released"
     assert AVISO_NAO_DESLIGADO in contrato, "o contrato não diz o aviso de quando nada foi desligado"
     assert "#4762" in contrato, "o contrato não cita o PR que consertou a tela"
+    assert "Com `released === true`" in contrato, "o contrato não separa o caso released true"
+    assert "Com `released`\n  falso, ausente ou em texto" in contrato, (
+        "o contrato não separa o caso released falso, ausente ou em texto"
+    )
+    assert 'a tela nunca diz "Pronto" sem o' in contrato, "o contrato deixa o Pronto sem o released true"
     tela = _texto(TELA)
     assert "released" in tela and AVISO_NAO_DESLIGADO in tela, "o aceite da tela não trava o released falso"
     assert "it.each([" in tela, "o aceite da tela não tabela os casos"
