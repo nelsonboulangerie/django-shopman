@@ -77,6 +77,7 @@ def test_nome_fora_da_tabela_que_o_sino_proibe_vira_rotulo_neutro(nome):
     from shopman.shop.services import webhook_rejection_alerts
 
     rotulo, _acao = webhook_rejection_alerts.provider_text(nome)
+    assert rotulo == "um provedor"
     texto = rotulo.casefold()
     for palavra in PROIBIDAS:
         assert palavra not in texto, f"{palavra!r} no rótulo de {nome!r}: {rotulo!r}"
