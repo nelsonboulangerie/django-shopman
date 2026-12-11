@@ -10,6 +10,7 @@ desfeito. No PR ele passa, com os três casos escritos e os testes que os exerce
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -36,25 +37,27 @@ def _testes_da_tarefa_3(texto: str) -> str:
 
 def test_o_pedido_devolvido_entra_no_aceite_da_nota_de_estorno():
     testes = _testes_da_tarefa_3(_texto())
+    clausula = re.search(r"pedido devolvido.{0,400}?abre a nota de estorno por `fiscal.cancel`", testes, re.S)
 
-    assert "devolvido" in testes
-    assert "`returned`" in testes
-    assert "fiscal.cancel" in testes
-    assert "fiscal.open_return_note" in testes
+    assert clausula, "a ficha não promete que o pedido devolvido abre a nota de estorno"
+    assert "não" not in clausula.group(0), clausula.group(0)
+    assert "fiscal.cancel" in clausula.group(0)
     assert "docs/tests/test_lacuna_4643.py" in testes
 
 
 def test_a_chave_torta_entra_no_aceite_da_migracao():
     testes = _testes_da_tarefa_3(_texto())
 
-    assert "torta" in testes
-    assert "`NFe123`" in testes
+    assert "ignora a chave vazia e a chave torta (`NFe123`)" in testes
+    assert "não ignora a chave" not in testes
 
 
 def test_o_payload_do_printjob_confere_o_valor_da_chave():
     testes = _testes_da_tarefa_3(_texto())
 
+    assert "carrega a chave do documento" in testes
     assert 'job.document["nfce_access_key"]' in testes
+    assert "não carrega a chave do documento" not in testes
 
 
 def test_a_prova_do_printjob_le_a_chave_do_documento():
