@@ -59,3 +59,11 @@ def test_o_baseline_tem_piso_e_recusa_divida_nova():
     )
     assert "baselineOutsideFloor" in guardrail, "o guardrail não compara o mapa com o piso"
     assert "menuPendingBaselineFloor.json" in guardrail, "o guardrail não lê o piso congelado"
+    corpo = "\n".join(linha.split("//")[0] for linha in suporte.splitlines())
+    assert "const permitidos = new Set(floor[file] ?? []);" in corpo, (
+        "a comparação não monta o conjunto do piso"
+    )
+    assert "if (!permitidos.has(handler)) fora.push(`${file}:${handler}`);" in corpo, (
+        "a comparação não registra o handler fora do piso"
+    )
+    assert "return fora.sort();" in corpo, "a comparação não devolve o resultado ordenado"
