@@ -1325,9 +1325,16 @@ def cloud_evidence(head: str, tree: str) -> dict | None:
         # run verde do commit (#3907, run 46917762165; #3924, run 46931904354; 02/12/2026). O run verde
         # do HEAD se escolhe aqui, pelo ``headSha`` e pela ``conclusion`` que o próprio gh devolve.
         runs = json.loads(gh("run", "list", "-R", revisor.repo_slug(), "--workflow", "preflight-nuvem.yml",
-                             "--json", "databaseId,headSha,conclusion", "--limit", "50"))
-        green = next((run for run in runs if run.get("headSha") == head and run.get("conclusion") == "success"), None)
-        if green is None:
+                             "--json", "databaseId,headSha,conclusion,createdAt", "--limit", "50"))
+        do_head = [run for run in runs if run.get("headSha") == head]
+        if not do_head:
+            return None
+        # Dois runs do mesmo head: o mais recente decide; no empate, a falha vence (mesma régua da esteira).
+        chave = lambda run: (run.get("createdAt") or "", int(run.get("databaseId") or 0))  # noqa: E731
+        recente = max(chave(run) for run in do_head)
+        empate = [run for run in do_head if chave(run) == recente]
+        green = next((run for run in empate if run.get("conclusion") not in (None, "", "success", "cancelled")), empate[0])
+        if green.get("conclusion") != "success":
             return None
         with tempfile.TemporaryDirectory() as tmp:
             gh("run", "download", str(green["databaseId"]), "-R", revisor.repo_slug(), "-n", f"preflight-{head}", "-D", tmp)

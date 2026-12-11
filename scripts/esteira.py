@@ -41,6 +41,11 @@ RELIGA_MAX = 2  # vezes que a fila religa o auto-merge ou roda de novo o check c
 PRAZO_APOS_MIN, PRAZO_PREFLIGHT_MIN = 360, 70
 NUMERO = re.compile(r"[1-9]\d*")
 FRENTE_RE = re.compile(r"DEV-\d{4}-\d{3,}")
+COMPROMISSO_RE = re.compile(
+    r"(?m)^\s*Compromisso:\s*(?P<valor>(?:DEV-\d{4}-\d{3,}|#\d{3,})"
+    r"(?:\s*,\s*(?:DEV-\d{4}-\d{3,}|#\d{3,}))*|nenhum)\s*$",
+    re.IGNORECASE,
+)
 ORIGIN_RE = re.compile(r"(?:https://github\.com/|git@github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?/?")
 COMANDOS = {
     "vigia": {"--pr", "--max"},
@@ -350,7 +355,8 @@ class Esteira:
                 raise Sai("DEPENDENCIA_SEM_MERGE", f"o PR {n} fechou sem merge")
             if d.get("state") != "MERGED":
                 return None
-            if not re.search(rf"(?m)^\s*Compromisso:.*\b{re.escape(frente)}\b", d.get("body") or ""):
+            citados = [m.group("valor") for m in COMPROMISSO_RE.finditer(d.get("body") or "")]
+            if not any(re.search(rf"\b{re.escape(frente)}\b", valor, re.IGNORECASE) for valor in citados):
                 raise Sai("ERRO_LOCAL", f"o PR {n} não cita Compromisso: {frente}; não é execução desta frente")
             return (d.get("mergeCommit") or {}).get("oid")
 

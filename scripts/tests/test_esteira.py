@@ -642,6 +642,14 @@ def test_fecha_recusa_pr_que_nao_cita_a_frente(mundo, capsys):
     saiu(capsys, 7, "ERRO_LOCAL", 13)
     assert not mundo.worktrees and not mundo.chamadas_de("gh", "pr", "create")
 
+def test_fecha_recusa_compromisso_malformado(mundo, capsys):
+    """A linha precisa ser um `Compromisso:` canônico: texto solto antes do ID não é registro da frente."""
+    _fecha_pronto(mundo)
+    mundo.prs[7] = [pr(state="MERGED", mergeCommit={"oid": MC}, body=f"Compromisso: lixo {FRENTE}\n")]
+    assert roda("fecha", "--frente", FRENTE, "--pr", 7) == 13
+    saiu(capsys, 7, "ERRO_LOCAL", 13)
+    assert not mundo.worktrees and not mundo.chamadas_de("gh", "pr", "create")
+
 def test_fecha_execucao_fechada_sem_merge_sai_7(mundo, capsys):
     mundo.prs[7] = [pr(state="CLOSED")]
     assert roda("fecha", "--frente", FRENTE, "--pr", 7) == 7
@@ -705,15 +713,34 @@ def test_fato_que_nao_grava_nao_termina_em_sucesso(mundo, capsys, tmp_path, monk
     assert "esteira: PR 7 ERRO_LOCAL (código 13)" in capturado.out
     assert "não gravei" in capturado.err
 
-def test_o_repositorio_do_revisor_e_do_local_ci_sai_do_origin():
+def test_evidencia_da_nuvem_recusa_verde_antigo_quando_o_run_novo_falhou(monkeypatch):
+    """A mesma precedência do preflight vale para a evidência local: o run mais novo do head decide."""
+    from scripts import local_ci
+    monkeypatch.setattr(local_ci.revisor, "repo_slug", lambda: "acme/loja", raising=False)
+
+    def fake(*args):
+        if args[:2] == ("run", "list"):
+            return json.dumps([
+                {"databaseId": 10, "headSha": "h1", "conclusion": "success", "createdAt": "2026-12-11T10:00:00Z"},
+                {"databaseId": 11, "headSha": "h1", "conclusion": "failure", "createdAt": "2026-12-11T11:00:00Z"},
+            ])
+        out = Path(args[args.index("-D") + 1])
+        (out / "t1.json").write_text(json.dumps({"tree": "t1", "level": "preflight", "status": "pass"}))
+        return ""
+
+    monkeypatch.setattr(local_ci, "gh", fake)
+    assert local_ci.cloud_evidence("h1", "t1") is None
+
+def test_o_repositorio_do_revisor_e_do_local_ci_sai_do_origin(monkeypatch):
     """Nenhum repositório fixo: o revisor e o `make ready` leem o `origin` do checkout (como a esteira)."""
     fontes = "\n".join((REPO / "scripts" / nome).read_text(encoding="utf-8") for nome in ("revisor.py", "local_ci.py"))
     assert 'REPO_SLUG = "nelsonboulangerie/django-shopman"' not in fontes, "repositório fixo no revisor ou no local_ci"
     from scripts import revisor
-    slug = getattr(revisor, "repo_slug", None)
-    assert slug is not None, "o revisor não deriva o repositório do origin"
-    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
-    assert slug() == url.removesuffix(".git").rsplit("github.com", 1)[-1].lstrip(":/")
+    derivar = getattr(revisor, "_origin_slug", None)
+    assert derivar is not None, "o revisor não deriva o repositório do origin"
+    feito = subprocess.CompletedProcess([], 0, "git@github.com:acme/loja.git\n", "")
+    monkeypatch.setattr(revisor.subprocess, "run", lambda *a, **k: feito)
+    assert derivar() == "acme/loja"
 
 # ── make ───────────────────────────────────────────────────────────────────
 
