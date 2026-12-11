@@ -36,7 +36,7 @@ def test_lacuna_2_a_faixa_de_60px_declara_a_folga_em_px():
 def test_lacuna_3_a_medicao_da_loja_entra_na_ficha():
     texto = _texto()
     assert "docs/coordination/EVIDENCE/OC-33-B1-para-quando/auditoria.txt" in texto
-    assert "texto_legivel_sob_a_seta" in texto
+    assert "texto_legivel_sob_a_seta=['Amanhã · A partir das 12h']" in texto
 
 
 def test_lacuna_4_o_adiamento_da_3630_cita_prova():
