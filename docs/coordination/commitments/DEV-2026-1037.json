@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1037 (PR desta frente): docs/tests/test_lacuna_4666.py falha por AssertionError no main de antes e passa no PR; a ficha DEV-2026-284 ganha a prova 7 que roda o aceite do dateutil e lê a exigência do botocore instalado; #4666 fechada"
+  "prova": "trilho rápido DEV-2026-1037 (PR #4937): docs/tests/test_lacuna_4666.py falha por AssertionError no main de antes e passa no PR; a ficha DEV-2026-284 ganha a prova 7 que roda o aceite do dateutil e lê a exigência do botocore instalado; #4666 fechada"
 }
