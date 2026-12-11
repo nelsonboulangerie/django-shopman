@@ -29,6 +29,13 @@ def _comandos() -> str:
     return "\n".join(prova["comando"] for prova in provas)
 
 
+def _secao(titulo: str) -> str:
+    linhas = FICHA.read_text(encoding="utf-8").splitlines()
+    inicio = next(i for i, linha in enumerate(linhas) if linha.strip() == f"## {titulo}")
+    fim = next((i for i in range(inicio + 1, len(linhas)) if linhas[i].startswith("## ")), len(linhas))
+    return "\n".join(linhas[inicio + 1 : fim])
+
+
 def test_a_ficha_prende_o_merchant_e_os_hosts_do_vivo():
     comandos = _comandos()
     assert MERCHANT in comandos
@@ -45,9 +52,9 @@ def test_a_baseline_medida_pelo_gate_fica_no_cabecalho():
 
 
 def test_a_prova_da_copia_cifrada_fica_com_a_limpeza():
-    texto = FICHA.read_text(encoding="utf-8")
-    assert "#4651" in texto
-    assert "ANTES e DEPOIS" in texto
+    fora = _secao("Fora desta frente")
+    assert "#4651" in fora
+    assert "ANTES e DEPOIS" in fora
 
 
 def test_a_varredura_da_prova_2_ignora_o_pycache():
