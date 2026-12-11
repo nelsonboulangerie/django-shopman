@@ -59,7 +59,13 @@ def test_lacuna_5_o_aceite_recusa_a_remocao_do_import():
     texto = ORIGEM.read_text(encoding="utf-8")
     remocao = texto.replace(f"{IMPORT}\n", "", 1)
     comentario = texto.replace(f"{IMPORT}\n", f"# {IMPORT}\n", 1)
-    assert remocao != texto and comentario != texto, "o módulo não tem mais a linha de import que a lacuna remove"
+    apelido = texto.replace(IMPORT, f"{IMPORT} as outro_nome", 1)
+    aninhado = texto.replace(f"{IMPORT}\n", "", 1).replace(
+        "def _reap_stuck_directives", f"def _outro():\n    {IMPORT}\n\n\ndef _reap_stuck_directives", 1)
+    mutacoes = (remocao, comentario, apelido, aninhado)
+    assert all(m != texto for m in mutacoes), "o módulo não tem a linha de import da lacuna"
     assert guarda(remocao), "o aceite aceita o módulo sem o import de save_if_claimed"
     assert guarda(comentario), "o aceite aceita o import comentado, que não importa nada"
+    assert guarda(apelido), "o aceite aceita o import apelidado, e save_if_claimed some do escopo"
+    assert guarda(aninhado), "o aceite aceita o import dentro de uma função, fora do escopo do módulo"
     assert guarda(texto) == []

@@ -18,12 +18,12 @@ IMPORT = "from shopman.orderman.claims import save_if_claimed"
 
 
 def _importa(arvore: ast.Module) -> bool:
-    """O módulo importa `save_if_claimed` de `shopman.orderman.claims` por um import de verdade, não um comentário."""
+    """O módulo importa `save_if_claimed` de `shopman.orderman.claims` com esse nome: não vale comentário nem alias."""
     return any(
         isinstance(no, ast.ImportFrom)
         and no.module == "shopman.orderman.claims"
-        and any(alias.name == "save_if_claimed" for alias in no.names)
-        for no in ast.walk(arvore)
+        and any(alias.name == "save_if_claimed" and alias.asname in (None, "save_if_claimed") for alias in no.names)
+        for no in arvore.body
     )
 
 
