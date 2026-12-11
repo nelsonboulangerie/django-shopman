@@ -19,6 +19,19 @@ from pathlib import Path
 FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-276.md"
 RUNNER = re.compile(r"(?:python3?\s+-m\s+pytest|\bpytest\b|\bnpx\s+vitest\b|node_modules/\.bin/vitest|\bplaywright\b)")
 
+# Os oito comandos de `provas` da ficha em 6a0835503, a árvore do main de antes. O sandbox do
+# revisor não tem git (#4293); este snapshot é a consulta ao main que ele consegue medir.
+COMANDOS_DO_MAIN = (
+    "F=surfaces/operator-kit/server/utils/eventStream.ts && grep -qF 'return followUpstream(upstream.body, event, controller);' $F && sed -n '/^function followUpstream/,/^}/p' $F | grep -A2 'catch (err) {' | grep -qF 'event.node.res.destroy();' && grep -qF 'Django morre no meio do stream: derruba a resposta para o EventSource reconectar (WP-F15)' surfaces/operator-kit/tests/eventStream.test.ts",
+    "F=surfaces/storefront-nuxt/app/composables/useWhatsappReturn.ts && grep -qF 'const healthy = elapsed < 30_000 ? 4_000 : elapsed < 120_000 ? 7_000 : 15_000' $F && grep -qF 'return Math.min(20_000, healthy + failures * 3_000)' $F",
+    "grep -qF 'def origin_fingerprint(session_key: str) -> str:' packages/doorman/shopman/doorman/services/link_state.py && grep -qF '\"origin\": origin,' packages/doorman/shopman/doorman/services/site_context.py && grep -qF 'origin = origin_fingerprint(session.session_key)' shopman/shop/services/access.py",
+    "grep -qF 'access_service.confirm_on_arrival(revoke_ref)' shopman/shop/handlers/access_link.py && grep -qF 'def confirm_site_release(release_ref: str) -> dict | None:' shopman/shop/services/access.py",
+    "grep -qF 'return super().can_read_channel(user, channel)' shopman/shop/eventstream.py && grep -qF 'send_event(f\"order-{order_ref}\", event_type, payload)' shopman/shop/handlers/_sse_emitters.py",
+    "for x in 'export const MAX_ATTEMPTS_NEVER_OPENED = 5' 'export const BASE_DELAY_MS = 2_000' 'export const CAP_MS = 60_000' 'export const STABLE_MS = 30_000' 'const delay = Math.min(CAP_MS, BASE_DELAY_MS * 2 ** attempt)'; do grep -rqF \"$x\" surfaces/storefront-nuxt/app/composables/ || exit 1; done && grep -qF \"import { BASE_DELAY_MS, CAP_MS, MAX_ATTEMPTS_NEVER_OPENED, STABLE_MS } from './useOrderTrackingStream'\" surfaces/storefront-nuxt/app/composables/useLiveStore.ts",
+    "F=surfaces/storefront-nuxt/tests/journeys/j14-entrar-pelo-whatsapp.spec.ts && grep -qF \"test('J14: no celular, a cliente nova entra pelo WhatsApp e a aba de origem entra ao voltar'\" $F && grep -qF \"test('J14: no computador, a mensagem chega e a aba só entra com o toque em \\\"Liberar\\\"'\" $F && grep -qF \"test('J14: no computador, \\\"Não foi você?\\\" desfaz a entrada que o toque liberou'\" $F",
+    "grep -qF '_fail(\"symbol-coverage\", f\"uncovered top-level symbols: {uncovered_symbols}\")' scripts/check_orchestrator_units.py && python3 -c \"import json,sys; d=json.load(open('docs/architecture/orchestrator-inventory.json')); t=json.dumps(d); sys.exit(0 if all(x in t for x in ('confirm_site_release','pop_site_release','site_origin')) else 1)\"",
+)
+
 
 def _provas() -> list[dict]:
     """O array `provas` do cabeçalho JSON, sem a prosa que o `sed` do achado também lia."""
@@ -33,9 +46,9 @@ def _bruto() -> str:
 
 
 def test_lacuna_1_as_provas_registram_o_main_e_rodam_um_runner():
-    bruto = _bruto()
-    assert "main" in bruto, "nenhuma prova da ficha cita o main de antes"
-    assert any(RUNNER.search(prova.get("comando", "")) for prova in _provas()), "nenhuma prova roda pytest ou vitest"
+    provas = _provas()
+    assert any("main" in prova.get("comando", "") for prova in provas), "nenhum comando da ficha cita o main de antes"
+    assert any(RUNNER.search(prova.get("comando", "")) for prova in provas), "nenhuma prova roda pytest ou vitest"
 
 
 def test_lacuna_2_as_provas_conferem_o_corpo_dos_testes():
@@ -49,6 +62,12 @@ def test_lacuna_2_as_provas_conferem_o_corpo_dos_testes():
     assert "test.step(" in bruto
     assert "isPhoneProject" in bruto
     assert "test.skip(true" not in bruto
+
+
+def test_o_main_de_antes_reprova_as_duas_lacunas():
+    """O snapshot de 6a0835503 não tem comando com main nem runner: as duas lacunas eram reais."""
+    assert not any("main" in comando for comando in COMANDOS_DO_MAIN)
+    assert not any(RUNNER.search(comando) for comando in COMANDOS_DO_MAIN)
 
 
 def test_o_conserto_do_proxy_e_da_espera_continua_no_main():
