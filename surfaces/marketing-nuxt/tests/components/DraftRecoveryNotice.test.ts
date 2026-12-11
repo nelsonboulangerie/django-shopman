@@ -105,7 +105,8 @@ describe("DraftRecoveryNotice — o rascunho salvo é discreto e some sozinho", 
   it("mostra o fato em uma linha, sem o bloco de alerta e sem 'neste dispositivo'", () => {
     const wrapper = savedNotice("saved");
 
-    const inline = wrapper.get("[data-draft-recovery-inline]");
+    const inline = wrapper.find("[data-draft-recovery-inline]");
+    expect(inline.exists()).toBe(true);
     expect(inline.text()).toContain("Rascunho salvo");
     expect(inline.text()).toMatch(/\d{2}h\d{2}/);
     expect(inline.text()).not.toContain("neste dispositivo");
