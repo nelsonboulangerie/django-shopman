@@ -18,6 +18,7 @@ neste PR. Lê `docs/` e `scripts/`; não toca rede, banco, browser nem node.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import subprocess
@@ -75,23 +76,42 @@ def _rodar(comando: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=60)
 
 
+def _pede_pulo(fonte: str) -> bool:
+    """A suíte pede pulo de verdade: `pytestmark` com `skip` ou um decorador `pytest.mark.skip*`.
+
+    A leitura é pelo AST, não por expressão regular: um comentário que cita `@pytest.mark.skip` não
+    muda a execução e não pode reprovar a prova."""
+    for no in ast.walk(ast.parse(fonte)):
+        if isinstance(no, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in no.targets):
+            if "skip" in ast.unparse(no.value):
+                return True
+        elif isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for decorador in no.decorator_list:
+                texto = ast.unparse(decorador)
+                if "pytest" in texto and "skip" in texto:
+                    return True
+    return False
+
+
 def _prova_viva(*ids: str) -> None:
-    """Roda os testes do revisor que cobrem a lacuna: verdes, sem pulo, com ao menos um teste.
+    """Roda os testes do revisor que cobrem a lacuna: todos verdes, sem pulo nem afrouxamento.
 
     O `_texto` também é lido porque o caso 1 da revisão troca o conteúdo da suíte sem tocar no disco;
     o pulo de verdade é barrado pela própria rodada (`0 skipped`)."""
-    fonte = _texto(TESTE_TS)
-    assert not re.search(r"pytestmark\s*=\s*pytest\.mark\.skip|@pytest\.mark\.skip", fonte), (
-        "a suíte do pendente em TS pede pulo"
-    )
-    proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "no:django", "-p", "no:cacheprovider", "-q",
-         *(f"scripts/tests/test_revisor_pendente_ts.py::{i}" for i in ids)],
-        cwd=RAIZ, capture_output=True, text=True, timeout=180,
-    )
+    assert not _pede_pulo(_texto(TESTE_TS)), "a suíte do pendente em TS pede pulo"
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pytest", "-p", "no:django", "-p", "no:cacheprovider", "-q",
+             *(f"scripts/tests/test_revisor_pendente_ts.py::{i}" for i in ids)],
+            cwd=RAIZ, capture_output=True, text=True, timeout=180,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AssertionError(f"a prova viva {ids} passou de 180s") from exc
     assert proc.returncode == 0, (ids, proc.stdout[-1500:], proc.stderr[-1500:])
     saida = proc.stdout + proc.stderr
-    assert " skipped" not in saida, f"a prova viva {ids} foi pulada"
+    assert not re.search(r"\b\d+ (failed|error|errors|skipped|xfailed|xpassed|deselected)\b", saida), (
+        f"a prova viva {ids} não rodou tudo verde: {saida[-800:]}"
+    )
     assert re.search(r"\b\d+ passed\b", saida), f"a prova viva {ids} não rodou teste nenhum"
 
 
