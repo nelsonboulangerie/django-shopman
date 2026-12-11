@@ -8112,8 +8112,10 @@ class POSTabOpenView(ServerTimingMixin, APIView):
         try:
             ref = pos_tabs_service.normalize_tab_ref(tab_ref)
         except OperatorRefusal as exc:
+            error = named_error_payload(exc, code="invalid_tab_ref")
+            error.setdefault("recovery", "Use um hífen, por exemplo 77-2.")
             return Response(
-                {"detail": f"{exc} Use um hífen, por exemplo 77-2.", "error": {"code": "invalid_tab_ref"}},
+                {"detail": f"{exc} Use um hífen, por exemplo 77-2.", "error": error},
                 status=422,
             )
         session = Session.objects.filter(channel_ref=POS_CHANNEL_REF, state="open", handle_ref=ref).first()
