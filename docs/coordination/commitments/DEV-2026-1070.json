@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1070",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4708 (retomada): o aceite da ficha DEV-2026-289 só exercita a EXERCISES anotada quando ela não é lida; um teste que a declara anotada e lê ROOT / EXERCISES[0] escapa da trava. Issue #4708.",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1070: o caso da EXERCISES anotada e lida entra no aceite da DEV-2026-289; docs/tests/test_lacunas_4708.py falha por AssertionError no main de antes e passa no PR; fecha a #4708"
+}
