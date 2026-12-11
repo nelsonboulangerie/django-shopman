@@ -3,10 +3,10 @@
 A auditoria do PR #4595 mediu a contradição na árvore 3bbb681b2e94: o contrato mandava o script recusar
 ``2026-02-30`` com ``datetime.fromisoformat``, mas o caso de formas válidas mandava as duas rodadas receberem
 esse mesmo texto. O main já corrigiu a ficha em ``d11d475e7`` (PR #4595); este teste fica como trava da
-coerência entre o contrato, o caso da ficha, a validação do script e o teste do relógio.
+coerência da ficha e do registro desta frente. A validação do script e a cobertura do teste do relógio são as
+provas 3 e 4 da ficha DEV-2026-1030, e o teste real da recusa já roda no arquivo do relógio.
 """
 
-import ast
 import json
 import re
 from pathlib import Path
@@ -15,10 +15,9 @@ RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-282.md"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1030.md"
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1030.json"
-SCRIPT = RAIZ / "scripts/run_experience_compare.sh"
-TESTE_DO_RELOGIO = RAIZ / "shopman/shop/tests/e2e/test_experience_compare_clock.py"
 INSTANTE_INVALIDO = "2026-02-30T10:00:00-03:00"
 ACEITE = "docs/tests/test_lacuna_4613.py"
+PR_DA_PROVA = "PR #4927"
 
 
 def _texto(caminho: Path) -> str:
@@ -56,37 +55,6 @@ def test_o_contrato_recusa_pelo_mesmo_parser_do_relogio():
     assert "recusa `2026-02-30`" in texto
 
 
-def test_o_script_executa_a_validacao_da_data_invalida():
-    linhas = [
-        linha.strip()
-        for linha in _texto(SCRIPT).splitlines()
-        if "datetime.fromisoformat(sys.argv[1])" in linha
-    ]
-    assert linhas, "o script não usa datetime.fromisoformat"
-    assert any(linha.startswith("|| !") for linha in linhas), linhas
-
-
-def test_o_teste_do_relogio_cobre_a_recusa_da_data_invalida():
-    arvore = ast.parse(_texto(TESTE_DO_RELOGIO))
-    funcao = next(
-        (no for no in arvore.body if isinstance(no, ast.FunctionDef) and no.name == "test_recusa_instante_invalido"),
-        None,
-    )
-    assert funcao is not None, "o teste da recusa sumiu do arquivo do relógio"
-    parametros = [
-        ast.unparse(argumento)
-        for decorador in funcao.decorator_list
-        if isinstance(decorador, ast.Call) and ast.unparse(decorador.func).endswith("parametrize")
-        for argumento in decorador.args
-    ]
-    assert any(INSTANTE_INVALIDO in parametro for parametro in parametros), parametros
-
-
-def test_o_script_e_o_teste_do_relogio_cobrem_a_data_invalida():
-    test_o_script_executa_a_validacao_da_data_invalida()
-    test_o_teste_do_relogio_cobre_a_recusa_da_data_invalida()
-
-
 def test_a_frente_registra_a_lacuna_ja_resolvida():
     assert FICHA_DA_FRENTE.is_file(), "a ficha DEV-2026-1030 registra a verificação da lacuna #4613"
     assert COMPROMISSO.is_file(), "o compromisso DEV-2026-1030 registra a verificação da lacuna #4613"
@@ -101,5 +69,8 @@ def test_a_frente_registra_a_lacuna_ja_resolvida():
     assert ACEITE in tarefa["pode_tocar"]
     compromisso = json.loads(_texto(COMPROMISSO))
     assert compromisso["estado"] == "FEITO"
-    assert "#4613" in compromisso["prova"]
-    assert "d11d475e7" in compromisso["prova"]
+    prova = compromisso["prova"]
+    assert prova.startswith("Verificação no origin/main ae3c38c0d:")
+    assert "Issue #4613 fechada com a prova" in prova
+    assert PR_DA_PROVA in prova
+    assert ACEITE in prova
