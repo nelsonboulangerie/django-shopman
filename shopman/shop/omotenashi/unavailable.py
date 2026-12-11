@@ -25,7 +25,21 @@ UNAVAILABLE_COPY_FIELDS = {
     "CART_CHECKOUT_BLOCK_UNAVAILABLE": "message",
 }
 
+#: Os títulos do selo e da folha: a frase do dono é o texto inteiro (#4237).
+TITLE_COPY_KEYS = frozenset(key for key, field in UNAVAILABLE_COPY_FIELDS.items() if field == "title")
+
+#: A frase do dono sozinha no título; só maiúscula e pontuação variam (#4237).
+PHRASE_ONLY = re.compile(
+    r"[.!?,;:…\"'()\[\]-]*\s*não (está |estão )?disponíve(l|is) agora\s*[.!?,;:…\"'()\[\]-]*\s*",
+    re.IGNORECASE,
+)
+
 
 def says_only_the_phrase(text: str) -> bool:
     """O texto diz a frase do dono e nenhum motivo."""
     return bool(PHRASE.search(text)) and not REASONS.search(text)
+
+
+def is_only_the_phrase(text: str) -> bool:
+    """O título é a frase do dono inteira, sem nada além (maiúscula e pontuação variam)."""
+    return bool(PHRASE_ONLY.fullmatch(text))

@@ -115,10 +115,48 @@ def test_campo_mostrado_vazio_cai_no_texto_do_codigo_e_passa():
     _row("AVAILABILITY_UNAVAILABLE", title="", message="Volte mais tarde.").clean()
 
 
+# ── A #4237: o título do selo e da folha é a frase do dono inteira ─────
+#
+# A lista de motivos é a do dono e não enumera todo motivo possível. Fechar o
+# motivo livre pede que o título inteiro seja a frase, sem nada além; maiúscula e
+# pontuação variam. A mensagem da sacola é uma frase inteira e segue pela lista.
+
+
 @pytest.mark.django_db
-def test_motivo_fora_da_lista_passa_ate_a_4237():
-    """O limite escrito na DEV-2026-216: a lista é a do dono; o motivo livre é a decisão da #4237."""
-    _row("AVAILABILITY_UNAVAILABLE", title="Não disponível agora porque o forno quebrou.").clean()
+@pytest.mark.parametrize("key", ["AVAILABILITY_UNAVAILABLE", "KINTSUGI_SHORTAGE_GENERIC"])
+def test_titulo_com_motivo_fora_da_lista_nao_passa(key):
+    erro = None
+    try:
+        _row(key, title="Não disponível agora porque o forno quebrou.").clean()
+    except ValidationError as exc:
+        erro = exc
+    assert erro is not None, f"{key} aceitou o motivo livre no título"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Não disponível agora",
+        "NÃO DISPONÍVEL AGORA!",
+        "não está disponível agora.",
+        "Não estão disponíveis agora?",
+    ],
+)
+def test_titulo_com_a_frase_do_dono_inteira_passa(title):
+    _row("AVAILABILITY_UNAVAILABLE", title=title).clean()
+
+
+@pytest.mark.django_db
+def test_titulo_com_a_frase_e_mais_texto_nao_passa():
+    erro = None
+    try:
+        _row("KINTSUGI_SHORTAGE_GENERIC", title="Não disponível agora. Fale com a gente.").clean()
+    except ValidationError as exc:
+        erro = exc
+    assert erro is not None, "o título aceitou texto além da frase"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
 
 
 @pytest.mark.django_db
