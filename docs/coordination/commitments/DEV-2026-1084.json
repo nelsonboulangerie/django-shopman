@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1084",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4427: os aliases do import no pytest e a prova da origem #4107",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #0, trilho rápido DEV-2026-1084 (as duas lacunas da auditoria #4427 travadas no aceite)"
+}
