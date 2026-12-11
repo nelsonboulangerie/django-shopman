@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 
 FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-277.md"
-RUNNER = re.compile(r"(?:python3?|\.venv/bin/python) -m pytest")
+RUNNER = re.compile(r'(?:python3?|\.venv/bin/python|\$PY"?)\s+-m\s+pytest')
 
 
 def _provas() -> list[dict]:
