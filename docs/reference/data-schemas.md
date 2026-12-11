@@ -535,7 +535,7 @@ aceita, `S` em espera, `E` em andamento, `F` finalizada, `N` não atendida,
   "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho)
     {"ride_ref": "184501", "status": "N", "requested_at": "iso", "status_at": {"D": "iso", "N": "iso"}, "ended_at": "iso",
      "final_value_q": 1200,        // só quando a TaOn fechou valor (inclusive taxa de cancelamento): o B.I. soma o custo daqui
-     "estimate": {...},            // só da corrida terminada (F), cotação para quando falta o valor final
+     "estimate": {...},            // da corrida que terminou (F) ou da N/C que pode ser retomada; cotação para quando falta o valor final
      "ride_orders": ["NB-A", "NB-B"],  // só da corrida com várias paradas
      "reopens": [...]}             // só quando houve desistência nela (mesmo formato de `courier.reopens`)
   ],
