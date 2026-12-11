@@ -63,7 +63,7 @@ def _frente() -> dict:
     assert tarefa["papel"] == "execucao"
     for caminho in (
         ACEITE,
-        "docs/frentes/DEV-2026-303.md",
+        "docs/frentes/DEV-2026-1052.md",
         "docs/tests/test_lacunas_4799.py",
         "surfaces/operator-kit/tests/guardrails.pendingAction.menuSelect.composable.test.ts",
     ):
@@ -75,10 +75,8 @@ def test_lacuna_1_a_varredura_mora_num_lugar_so_e_esta_no_escopo():
     _frente()
     prosa = _prosa(HISTORICA)
     assert "./support/menuPending`" not in prosa, "a T1 ainda manda importar um módulo que não pode criar"
-    assert "support/menuPending.ts` fora do `pode_tocar`" in prosa, "a ficha não registra a correção do caminho"
-    assert "a varredura mora em `tests/support/menuPending.ts`" in prosa, (
-        "a ficha não diz onde a varredura mora"
-    )
+    assert "Lacuna 1" in _prosa(FICHA), "a ficha nova não registra a lacuna 1"
+    assert "tests/support/menuPending.ts" in _prosa(FICHA), "a ficha nova não diz onde a varredura mora"
     assert "surfaces/operator-kit/tests/support/menuPending.ts" in _frente()["tarefas"][0]["pode_tocar"]
 
 
@@ -98,9 +96,8 @@ def test_lacuna_3_o_mecanismo_da_divida_e_um_so():
     assert "`tests/support/menuPendingBaseline.json`: o mapa medido" in prosa, (
         "a ficha não descreve o baseline como o mapa medido"
     )
-    assert "Só encolhe" in prosa and "36 arquivos, 51 handlers" in prosa, (
-        "a ficha não registra a remediação única nem a regra de só encolher"
-    )
+    assert "Só encolhe" in prosa, "a ficha histórica não registra a regra de só encolher"
+    assert "36 arquivos e 51 handlers" in _prosa(FICHA), "a ficha nova não registra a remediação"
     guardrail = _texto(GUARDRAIL)
     assert 'from "./support/menuPending"' in guardrail, "o guardrail não chama a varredura do módulo"
     assert "menuPendingBaseline.json" in guardrail, "o guardrail não compara com o baseline"
@@ -135,12 +132,13 @@ def test_lacuna_4_a_varredura_enxerga_composable_e_import_local():
         "history.vue passou a ter async; o caso deixou de exercitar o composable"
     )
 
-    prosa = _prosa(HISTORICA)
+    prosa = _prosa(FICHA)
     assert "#4799" in prosa and "36 arquivos e 51 handlers" in prosa, (
-        "a ficha não registra a correção da auditoria e a remediação"
+        "a ficha nova não registra a correção da auditoria e a remediação"
     )
     assert "pacote externo" in prosa and "referência" in prosa, "a ficha não declara o limite que sobra"
     assert "Promise sem" in prosa and "$fetch" in prosa, "a ficha não decide o retorno de Promise sem async"
+    assert "PR só de docs" in prosa, "a ficha não registra o PR de docs da ficha histórica"
     assert "contextFor(imported" in guardrail, "o guardrail não exercita o import local pelo contextFor"
 
 
