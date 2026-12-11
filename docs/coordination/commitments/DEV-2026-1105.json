@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1105",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4379, árvore 75ddf5cb0703 (#4387): contrato da esteira e scripts/esteira.py",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5033, trilho rápido DEV-2026-1105: os oito casos do aceite scripts/tests/test_esteira.py, vermelho-verde na CI"
+}

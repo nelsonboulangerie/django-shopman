@@ -61,7 +61,31 @@ from check_frentes import (  # noqa: E402
     trilho_rapido_vigente,
 )
 
-REPO_SLUG = "nelsonboulangerie/django-shopman"
+_ORIGIN_RE = re.compile(r"(?:https://github\.com/|git@github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?/?")
+
+
+def _origin_slug() -> str | None:
+    """O `origin` deste checkout, ou ``None`` se ele não existe ou não é GitHub (o `--help` num recorte)."""
+    try:
+        feito = subprocess.run(["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    achado = _ORIGIN_RE.fullmatch(feito.stdout.strip()) if feito.returncode == 0 else None
+    return f"{achado.group(1)}/{achado.group(2)}" if achado else None
+
+
+_REPO_SLUG: str | None = _origin_slug()  # resolvido uma vez, onde o módulo sobe; o dublê do teste não o alcança
+
+
+def repo_slug() -> str:
+    """owner/name do `origin` deste checkout: nenhum repositório fixo no código."""
+    global _REPO_SLUG
+    if _REPO_SLUG is None:
+        _REPO_SLUG = _origin_slug()
+        if _REPO_SLUG is None:
+            raise RuntimeError("o origin não é https://github.com/<dono>/<nome> nem git@github.com:<dono>/<nome>")
+    return _REPO_SLUG
+
 CONFIG = SCRIPTS / "revisor.json"
 SCHEMA = SCRIPTS / "revisor.schema.json"
 ORDEM = Path(".claude/agents/revisor.md")
@@ -582,7 +606,7 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
         except Exception as exc:  # o aviso nunca levanta: qualquer falha só se diz no stderr
             print(f"⚠️ aviso ao dono não saiu ({nome}): {exc}", file=sys.stderr)
             return None
-    if (lista := tentar("issue", "list", "-R", REPO_SLUG, "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number,title,body", ler=lambda s: json.loads(s or "[]"))) is None:
+    if (lista := tentar("issue", "list", "-R", repo_slug(), "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number,title,body", ler=lambda s: json.loads(s or "[]"))) is None:
         return
     abertas = [i for i in (lista if isinstance(lista, list) else []) if isinstance(i, dict) and i.get("title") == titulo]  # busca aproximada
     causa = causa_do_motivo(motivo) if motivo is not None else None
@@ -592,17 +616,17 @@ def avisar_dono(nome: str, motivo: str | None, pr: int, arvore: str) -> None:
     for aberta in abertas:  # duas, se dois `rodar` em paralelo abriram
         n, linhas = str(aberta["number"]), str(aberta.get("body") or "").splitlines()
         if motivo is None:
-            tentar("issue", "comment", n, "-R", REPO_SLUG, "--body", f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando.")
-            tentar("issue", "close", n, "-R", REPO_SLUG)
+            tentar("issue", "comment", n, "-R", repo_slug(), "--body", f"O {nome} voltou a responder na revisão do PR #{pr}, árvore {arvore[:12]}. Fechando.")
+            tentar("issue", "close", n, "-R", repo_slug())
         elif f"Causa: {causa}" not in linhas or PENDENTE in linhas:  # causa nova, ou o comentário dela ainda não saiu
-            tentar("issue", "edit", n, "-R", REPO_SLUG, "--body", f"{corpo}{PENDENTE}\n")
-            if tentar("issue", "comment", n, "-R", REPO_SLUG, "--body", f"A causa mudou para {causa}. Ação: {acao}") is not None:
-                tentar("issue", "edit", n, "-R", REPO_SLUG, "--body", corpo)
+            tentar("issue", "edit", n, "-R", repo_slug(), "--body", f"{corpo}{PENDENTE}\n")
+            if tentar("issue", "comment", n, "-R", repo_slug(), "--body", f"A causa mudou para {causa}. Ação: {acao}") is not None:
+                tentar("issue", "edit", n, "-R", repo_slug(), "--body", corpo)
     if motivo is None or abertas:
         return
-    criar = ("issue", "create", "-R", REPO_SLUG, "--title", titulo, "--body", corpo)
+    criar = ("issue", "create", "-R", repo_slug(), "--title", titulo, "--body", corpo)
     with contextlib.suppress(Exception):  # sem a variável ou dono recusado: o aviso sai sem dono
-        if dono := gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", REPO_SLUG):
+        if dono := gh("variable", "get", "CI_ALERT_ASSIGNEE", "-R", repo_slug()):
             gh(*criar, "--assignee", dono)
             return
     tentar(*criar)
@@ -1170,15 +1194,15 @@ FORCE_PUSHES = ("query($owner:String!,$name:String!,$number:Int!,$endCursor:Stri
 
 def commits_que_o_pr_teve(pr: int, gh=gh) -> list[str]:
     """Os commits do PR hoje e os que um force-push ou squash tirou dele (o GitHub os guarda; DEV-2026-246)."""
-    info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits,baseRefOid"))
+    info = json.loads(gh("pr", "view", str(pr), "-R", repo_slug(), "--json", "commits,baseRefOid"))
     commits = [c["oid"] for c in info.get("commits", [])]
-    dono, nome = REPO_SLUG.split("/")
+    dono, nome = repo_slug().split("/")
     paginas = json.loads(gh("api", "graphql", "--paginate", "--slurp", "-f", f"query={FORCE_PUSHES}",
                             "-F", f"owner={dono}", "-F", f"name={nome}", "-F", f"number={pr}"))
     for pagina in paginas:
         for evento in pagina["data"]["repository"]["pullRequest"]["timelineItems"]["nodes"]:
             if antes := (evento.get("beforeCommit") or {}).get("oid"):  # entra mesmo se a base já o contém (compare vazio)
-                historico = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/compare/{info['baseRefOid']}...{antes}?per_page=100"))
+                historico = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo_slug()}/compare/{info['baseRefOid']}...{antes}?per_page=100"))
                 commits += [antes, *(c["sha"] for parte in historico for c in parte.get("commits", []))]
     return list(dict.fromkeys(commits))
 
@@ -1188,7 +1212,7 @@ def rodadas_publicadas(pr: int, gh=gh) -> int:
     rodada; comentário não conta, qualquer um o escreve). Status sem marca é anterior à DEV-2026-246 e conta como antes."""
     arvores: set[str] = set()
     for oid in commits_que_o_pr_teve(pr, gh):
-        paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/commits/{oid}/statuses?per_page=100"))
+        paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo_slug()}/commits/{oid}/statuses?per_page=100"))
         for st in (s for pagina in paginas for s in pagina):  # todos: o `/status` combinado guarda só o mais novo por contexto
             m = re.search(r"árvore ([0-9a-f]{40})(?: · PR #(\d+) · (\w+))?$", st.get("description") or "")
             if st.get("context") == CONTEXTO and st.get("state") in ("success", "failure") and m and (
@@ -1240,7 +1264,7 @@ QUEM_PUBLICA = ("OWNER", "MEMBER", "COLLABORATOR")  # o `veredito` publica com o
 
 def vereditos_publicados(pr: int, gh=gh) -> list[dict]:
     """Os vereditos que o `veredito` publicou como comentário no PR, do mais velho ao mais novo."""
-    paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{REPO_SLUG}/issues/{pr}/comments?per_page=100"))
+    paginas = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo_slug()}/issues/{pr}/comments?per_page=100"))
     achados = []
     for comentario in (c for pagina in paginas for c in pagina):
         casou = VEREDITO_NO_COMENTARIO.match(comentario.get("body") or "")
@@ -1333,7 +1357,7 @@ def cmd_rodar(args) -> int:
     if cego and not saida:
         print("✗ --cego pede --saida <dir>: o veredito às cegas nunca é publicado", file=sys.stderr)
         return 2
-    info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "headRefOid,baseRefOid,title,body"))
+    info = json.loads(gh("pr", "view", str(args.pr), "-R", repo_slug(), "--json", "headRefOid,baseRefOid,title,body"))
     head, base = info["headRefOid"], info["baseRefOid"]
     no_repositorio(ROOT, head, base)
     arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
@@ -1464,8 +1488,8 @@ def interino(pasta: Path, pr: int, arvore: str, caidos: list[str], spec: str, di
 
 
 def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
-    head = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "headRefOid"))["headRefOid"]
-    return head, gh("api", f"repos/{REPO_SLUG}/commits/{head}", "--jq", ".commit.tree.sha")
+    head = json.loads(gh("pr", "view", str(pr), "-R", repo_slug(), "--json", "headRefOid"))["headRefOid"]
+    return head, gh("api", f"repos/{repo_slug()}/commits/{head}", "--jq", ".commit.tree.sha")
 
 
 def veredito_da_arvore(head: str, arvore: str, gh=gh, pr: int | None = None) -> dict | None:
@@ -1473,9 +1497,9 @@ def veredito_da_arvore(head: str, arvore: str, gh=gh, pr: int | None = None) -> 
     árvore); status de commit com outra árvore não conta. Uma busca só, para `publicado` e para a `t4`."""
     commits = [head]
     if pr is not None:
-        commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "commits")).get("commits", [])] or commits
+        commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", repo_slug(), "--json", "commits")).get("commits", [])] or commits
     for oid in dict.fromkeys([*commits, head]):
-        status = json.loads(gh("api", f"repos/{REPO_SLUG}/commits/{oid}/status")).get("statuses", [])
+        status = json.loads(gh("api", f"repos/{repo_slug()}/commits/{oid}/status")).get("statuses", [])
         achou = next((s for s in status if s.get("context") == CONTEXTO and s.get("state") in ("success", "failure")
                       and arvore in (s.get("description") or "")), None)
         if achou:
@@ -1503,7 +1527,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
         print(f"✗ {vale}", file=sys.stderr)
         return 3
     if medir:  # JSON escrito à mão: a máquina refaz a medição (do arquivo só vêm os achados do modelo) e o veredito
-        info = json.loads(gh("pr", "view", str(args.pr), "-R", REPO_SLUG, "--json", "baseRefOid,body"))
+        info = json.loads(gh("pr", "view", str(args.pr), "-R", repo_slug(), "--json", "baseRefOid,body"))
         try:
             no_repositorio(ROOT, head, info["baseRefOid"])
             rapidas, fichas = fichas_auditadas(info["baseRefOid"], head)
@@ -1530,16 +1554,16 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
     if lacunas:  # antes de publicar: sem a issue, nada sai (saída 3)
         titulo = f"Lacunas da auditoria do PR #{args.pr}"  # uma issue por PR: a árvore muda a cada commit, e a rodada nova acrescenta
         try:
-            abertas = json.loads(gh("issue", "list", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
+            abertas = json.loads(gh("issue", "list", "-R", repo_slug(), "--label", "ficou-de-fora", "--search", f"{titulo} in:title",
                                     "--limit", "1000", "--json", "number,title,url,body,comments") or "[]")
             do_pr = sorted((i for i in abertas if i["title"] == titulo or i["title"].startswith(f"{titulo}, árvore ")),
                            key=lambda i: i["number"])  # o título antigo leva a árvore; com várias, a mais velha
             if aberta := next(iter(do_pr), None):
                 url = aberta["url"]  # a repetição que acha lacuna nova a acrescenta por comentário (K2); nada se edita
                 if faltam := [a for a in lacunas if a not in lacunas_registradas(aberta)]:
-                    gh("issue", "comment", str(aberta["number"]), "-R", REPO_SLUG, "--body", json.dumps(faltam, ensure_ascii=False, indent=2))
+                    gh("issue", "comment", str(aberta["number"]), "-R", repo_slug(), "--body", json.dumps(faltam, ensure_ascii=False, indent=2))
             else:
-                url = gh("issue", "create", "-R", REPO_SLUG, "--label", "ficou-de-fora", "--title", titulo,
+                url = gh("issue", "create", "-R", repo_slug(), "--label", "ficou-de-fora", "--title", titulo,
                          "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
         except subprocess.CalledProcessError as exc:
             print(f"✗ a issue das lacunas não abriu ({exc}): nada publicado, rode de novo", file=sys.stderr)
@@ -1547,9 +1571,9 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
         aviso = f"Lacunas importantes que o teto de rodadas não deixou reprovar: {url}\n"
     corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
              f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n{aviso}\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
-    gh("pr", "comment", str(args.pr), "-R", REPO_SLUG, "--body", corpo)
+    gh("pr", "comment", str(args.pr), "-R", repo_slug(), "--body", corpo)
     estado = "success" if dado["veredito"] == "APROVA" else "failure"
-    gh("api", "-X", "POST", f"repos/{REPO_SLUG}/statuses/{head}", "-f", f"state={estado}",
+    gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", f"state={estado}",
        "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore} · PR #{args.pr} · {'auditoria' if auditoria else 'código'}")
     print(f"✓ veredito publicado no PR #{args.pr} e status '{CONTEXTO}' = {estado} em {head[:9]}")
     return 0
@@ -1558,7 +1582,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
 def t4(pr: int, gh=gh) -> str | None:
     """A recusa da T4, ou ``None``: status `revisor` success no head, com a árvore exata dele."""
     try:
-        info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "files,author,createdAt,headRefOid,baseRefOid"))
+        info = json.loads(gh("pr", "view", str(pr), "-R", repo_slug(), "--json", "files,author,createdAt,headRefOid,baseRefOid"))
         criado = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
         arquivos = [f["path"] for f in info.get("files") or []]
         auditoria = any(re.fullmatch(r"docs/frentes/DEV-[^/]+\.md", f) for f in arquivos)
