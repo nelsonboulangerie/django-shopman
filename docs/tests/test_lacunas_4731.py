@@ -47,7 +47,7 @@ def _arvore() -> ast.Module:
     try:
         return ast.parse(_texto(RAIZ / TESTE))
     except SyntaxError as exc:
-        assert False, f"o teste real não é Python válido: {exc}"
+        raise AssertionError(f"o teste real não é Python válido: {exc}") from exc
 
 
 def _funcao(nome: str = NOME) -> ast.FunctionDef:
@@ -55,7 +55,7 @@ def _funcao(nome: str = NOME) -> ast.FunctionDef:
     for node in ast.walk(arvore):
         if isinstance(node, ast.FunctionDef) and node.name == nome:
             return node
-    assert False, f"o teste real {nome} não existe"
+    raise AssertionError(f"o teste real {nome} não existe")
 
 
 def _chamadas(funcao: ast.FunctionDef) -> list[ast.Call]:
