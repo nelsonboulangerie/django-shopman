@@ -1901,9 +1901,9 @@ make limpeza            # apaga (ensaio=0 também)
 ```
 
 Cada rodada grava em `~/.shopman-limpeza/<data>.jsonl` (ensaio: `<data>.ensaio.jsonl`) o caminho,
-os bytes e o motivo. A rodada de verdade não depende de ensaio gravado: a segurança está na lista
-de permitidos. Quem acrescenta ou afrouxa uma classe de alvo traz no PR a saída do `make limpeza
-ensaio=1`.
+os bytes e o motivo do que saiu; a pasta que fica por link entra como `pulada`, com o caminho e o
+motivo. A rodada de verdade não depende de ensaio gravado: a segurança está na lista de permitidos.
+Quem acrescenta ou afrouxa uma classe de alvo traz no PR a saída do `make limpeza ensaio=1`.
 
 ## `make estado` (vigia da máquina)
 

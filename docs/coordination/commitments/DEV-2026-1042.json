@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1042",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4723: o log diário da limpeza não registra a pasta que fica por link (#4725)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4947, trilho rápido DEV-2026-1042: o log diário registra a pasta que fica por link, com aceite vermelho-verde na CI"
+}
