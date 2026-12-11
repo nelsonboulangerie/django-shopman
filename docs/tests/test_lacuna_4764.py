@@ -37,6 +37,8 @@ def _exercita_o_arm64(prova: dict) -> bool:
     comando = prova["comando"]
     return (
         "RUNNER_ARCH=ARM64" in comando
+        and "ImageOS=ubuntu24" in comando
+        and "key=playwright-ubuntu24-ARM64" in comando
         and "mirror_ok=false" in comando
         and f"awk '/- name: {PASSO}/" in comando
         and ".github/workflows/surfaces-gate.yml" in comando
