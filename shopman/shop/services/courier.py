@@ -1960,6 +1960,9 @@ def apply_status(order, machine_status: str, *, source: str, details: dict | Non
                 block.setdefault("door_charge", door_charge(order))
             if status == "F":
                 block["finished_at"] = now_iso
+                finished_progress = enrichment.get("progress")
+                if isinstance(finished_progress, dict) and finished_progress.get("trip_km") is not None:
+                    block["progress"] = {**block.get("progress", {}), "trip_km": finished_progress["trip_km"]}
             order.emit_event(event_type=_STATUS_EVENT, actor=source,
                              payload={"status": status, "ride_ref": ride_id})
             failed_ride = status in ("N", "C")
@@ -2222,21 +2225,29 @@ def _enrich_accepted(block: dict, details: dict | None, *, order_ref: str) -> No
 
 
 def _enrich_finished(block: dict, details: dict | None) -> None:
-    """Corrida finalizada: valor final cobrado pela central (best-effort)."""
+    """Corrida finalizada: valor final e distância percorrida (best-effort)."""
+
+    def remember_trip_km(progress) -> None:
+        # A distância percorrida da v2 vale mais que a estimativa da v1.
+        trip_km = progress.get("trip_km") if isinstance(progress, dict) else None
+        if trip_km is not None:
+            block["progress"] = {**block.get("progress", {}), "trip_km": trip_km}
+
     adapter = delivery_services.courier_backend(block)
     if adapter is None:
         return
     if isinstance(details, dict) and details.get("final_value_q") is not None:
         block["final_value_q"] = int(details["final_value_q"])
+        remember_trip_km(details.get("progress"))
         return
     try:
         info = details if isinstance(details, dict) and "finished" in details else adapter.get_details(block["ride_ref"])
-        finished = info.get("finished") or {}
-        final_value = finished.get("final_value")
-        if final_value is not None:
-            from shopman.shop.adapters.courier_machine import _to_q
+        from shopman.shop.adapters.courier_machine import snapshot_from_details
 
-            block["final_value_q"] = _to_q(final_value)
+        snapshot = snapshot_from_details(info)
+        if snapshot.get("final_value_q") is not None:
+            block["final_value_q"] = int(snapshot["final_value_q"])
+        remember_trip_km(snapshot.get("progress"))
     except CourierError as exc:
         logger.warning("courier.finished_details_failed ride_ref=%s: %s", block.get("ride_ref"), exc)
 

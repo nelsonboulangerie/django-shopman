@@ -114,7 +114,8 @@ class CourierError(Exception):
     """
 
     def __init__(self, message: str, *, transient: bool, outcome_unknown: bool | None = None,
-                 codes: tuple[int, ...] = (), grouped_into: str = ""):
+                 codes: tuple[int, ...] = (), grouped_into: str = "",
+                 status_code: int | None = None):
         super().__init__(message)
         self.transient = transient
         self.outcome_unknown = transient if outcome_unknown is None else outcome_unknown
@@ -122,6 +123,8 @@ class CourierError(Exception):
         self.codes = tuple(codes)
         #: A corrida que absorveu esta (recusa 97, ``solicitacao_agrupadora_id``), ou vazio.
         self.grouped_into = str(grouped_into or "")
+        #: O HTTP da borda, quando houve resposta (404 na v1 de detalhes, 429 etc.).
+        self.status_code = status_code
 
 
 #: A TaOn juntou a corrida a outra: a leitura recusa e diz qual é a agrupadora.
@@ -280,7 +283,8 @@ def _request(method: str, path: str, *, base: str | None = None, params: dict | 
 
     if resp.status_code >= 500:
         raise CourierError(
-            f"Machine HTTP {resp.status_code}: {resp.text[:200]}", transient=True
+            f"Machine HTTP {resp.status_code}: {resp.text[:200]}", transient=True,
+            status_code=resp.status_code,
         )
 
     try:
@@ -289,13 +293,15 @@ def _request(method: str, path: str, *, base: str | None = None, params: dict | 
         raise CourierError(
             f"Machine HTTP {resp.status_code}: resposta não-JSON: {resp.text[:200]}",
             transient=resp.status_code >= 500, outcome_unknown=resp.status_code < 400 or resp.status_code >= 500,
+            status_code=resp.status_code,
         ) from exc
 
     # O endpoint de detalhes (/api/integracao/v1) responde o objeto direto, sem envelope.
     if "success" not in payload:
         if resp.status_code >= 400:
             raise CourierError(
-                f"Machine HTTP {resp.status_code}: {resp.text[:200]}", transient=False
+                f"Machine HTTP {resp.status_code}: {resp.text[:200]}", transient=False,
+                status_code=resp.status_code,
             )
         return payload
 
@@ -305,9 +311,13 @@ def _request(method: str, path: str, *, base: str | None = None, params: dict | 
             f"[{e.get('code')}] {e.get('message')}" for e in errors if isinstance(e, dict)
         ) or resp.text[:200]
         raise CourierError(f"Machine recusou ({resp.status_code}): {detail}", transient=False,
-                           codes=_error_codes(errors), grouped_into=_grouped_into(errors))
+                           codes=_error_codes(errors), grouped_into=_grouped_into(errors),
+                           status_code=resp.status_code)
 
     response = payload.get("response")
+    if not isinstance(response, (dict, list)):
+        # A v2 envelopa em ``data``; a v1 detalhes responde o objeto direto.
+        response = payload.get("data")
     return response if isinstance(response, (dict, list)) else {}
 
 
@@ -389,10 +399,23 @@ def get_status(courier_ref: str) -> str:
 
 
 def get_details(courier_ref: str) -> dict:
-    """Detalhes da corrida (GET /api/integracao/v1/request/:id): driver, progress, finished."""
+    """Detalhes da corrida: v1 ``request/{id}`` e, se ela der 404, a v2.
+
+    A v1 responde 404 nesta conta (medido em 08/12/2026) e a v2
+    ``entregas/{id}/detalhes`` responde o mesmo detalhe; o valor final e a
+    distância percorrida só existem na v2. As duas respostas passam por
+    :func:`snapshot_from_details`, que é a única normalização.
+    """
     if _inert():
         return {}
-    return _request("GET", f"/request/{courier_ref}", base=_details_base())
+    try:
+        return _request("GET", f"/request/{courier_ref}", base=_details_base())
+    except CourierError as exc:
+        if exc.status_code != 404:
+            raise
+    # A v2 é a mesma conta com ``/api/v2/integracao`` (a sonda já a lê assim).
+    return _request("GET", f"/entregas/{courier_ref}/detalhes",
+                    base=_base_url().replace("/api/integracao", "/api/v2/integracao"))
 
 
 # ── Leitura da corrida (o que o polling aplica) ─────────────────────
@@ -575,6 +598,13 @@ def snapshot_from_details(payload: dict) -> dict:
     accepted_at = _text(progress.get("accepted_at"))
     eta_seconds = _number(progress.get("accept_eta_seconds"))
     final_value = finished.get("final_value")
+    # A v2 diz a distância percorrida; a v1 só a estimativa. A percorrida vale
+    # mais para o custo e para o B.I.; a estimativa fica como queda.
+    traveled_km = progress.get("traveled_distance_km")
+    if traveled_km in (None, ""):
+        traveled_km = payload.get("traveled_distance_km")
+    if traveled_km in (None, ""):
+        traveled_km = finished.get("traveled_distance_km")
     cancelled = cancellations[-1] if cancellations else {}
     return {
         "status": status,
@@ -588,7 +618,8 @@ def snapshot_from_details(payload: dict) -> dict:
             "arrived_pickup_at": _text(progress.get("pickup_arrival")),
             "picked_up_at": _text(progress.get("start_trip")),
             "trip_minutes": _number(progress.get("estimated_duration_minutes")),
-            "trip_km": _number(progress.get("estimated_distance_km")),
+            "trip_km": _number(traveled_km) if traveled_km not in (None, "")
+            else _number(progress.get("estimated_distance_km")),
             "finished_at": _text(finished.get("finished_at")),
             "cancelled_at": _text(cancelled.get("cancelled_at")),
             "cancelled_reason": _text(cancelled.get("cancelled_reason")),
