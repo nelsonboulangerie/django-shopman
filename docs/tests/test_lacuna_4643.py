@@ -39,6 +39,7 @@ def test_o_pedido_devolvido_entra_no_aceite_da_nota_de_estorno():
 
     assert "devolvido" in testes
     assert "`returned`" in testes
+    assert "fiscal.cancel" in testes
     assert "fiscal.open_return_note" in testes
     assert "docs/tests/test_lacuna_4643.py" in testes
 
@@ -73,16 +74,19 @@ class _Dest:
 
 
 @pytest.mark.django_db
-def test_a_returned_order_with_only_the_document_opens_the_return_note():
+def test_a_returned_order_with_only_the_document_opens_the_return_note(monkeypatch):
     import datetime
 
     from django.utils import timezone
     from shopman.orderman.models import Order
 
     from shopman.backstage.models import OperatorAlert
+    from shopman.shop.fiscal import fiscal_pool
     from shopman.shop.models import Channel
     from shopman.shop.services import fiscal
     from shopman.shop.tests.fiscal_document_support import authorized_note
+
+    monkeypatch.setattr(fiscal_pool, "get_backend", lambda *a, **k: object())
 
     Channel.objects.get_or_create(ref="pdv", defaults={"name": "PDV"})
     order = Order.objects.create(
@@ -96,7 +100,7 @@ def test_a_returned_order_with_only_the_document_opens_the_return_note():
     order.refresh_from_db()
     assert (order.data or {}).get("nfce_access_key") is None
 
-    assert fiscal.open_return_note(order) is True
+    fiscal.cancel(order)
 
     order.refresh_from_db()
     assert order.data[fiscal.RETURN_NOTES_KEY]
