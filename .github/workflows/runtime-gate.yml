@@ -188,7 +188,7 @@ jobs:
             --author "${{ github.event.pull_request.user.login }}"
 
       - name: "T6: M2 do placar e guarda dos workflows"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_id_dev_quatro_digitos.py scripts/tests/test_playwright_deps_com_update.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_aceite_espelho_rejeita_desjuncao.py scripts/tests/test_id_dev_quatro_digitos.py scripts/tests/test_playwright_deps_com_update.py -q
 
       # DEV-2026-189: a esteira do Chefe espera sempre com prazo e sai com um código por desfecho;
       # o aceite prova cada código com um dublê do gh/git/make e um relógio falso, sem rede.
