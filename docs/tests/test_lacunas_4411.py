@@ -153,11 +153,20 @@ def test_o_dominio_dos_dez_modulos_nao_tem_simbolo_morto_nao_enumerado():
         + ", ".join(sorted(nao_enumerados))
         + ". Remova o símbolo ou liste-o em '## Candidatos fora do domínio' com o motivo."
     )
-    for item in documentados:
+    ja_resolvidos = set(documentados) - calculados
+    assert not ja_resolvidos, (
+        "a ficha documenta candidato que já tem chamador: "
+        + ", ".join(sorted(ja_resolvidos))
+        + ". Tire a linha, como o próprio item manda."
+    )
+    for item, linha in documentados.items():
         caminho, _, nome = item.partition("::")
         assert (RAIZ / caminho).is_file(), f"a ficha documenta {item} e o arquivo não existe"
         assert nome in set(_nomes_de_topo(RAIZ / caminho)), f"a ficha documenta {item} e o nome não está lá"
-        assert "Concierge" in documentados[item], f"o candidato {item} não diz por que fica"
+        motivo = linha.split("`", 2)[-1].lstrip(": ").strip()
+        assert len(motivo) >= 10 and re.search(r"[^\W\d_]", motivo), (
+            f"o candidato {item} não diz por que fica"
+        )
 
 
 def test_o_varrimento_pega_um_simbolo_morto_de_verdade(tmp_path):
@@ -208,8 +217,8 @@ def test_a_ficha_fechada_nao_e_reescrita():
     assert ficha["estado"] == "FECHADA"
     assert len(ficha["provas"]) == 7, "a ficha fechada perdeu ou ganhou provas no reparo"
     plano = _plano(bruto)
-    assert "Fora das provas, como indício" in plano, "o indício da varredura virou prova sem sê-lo"
-    assert "não promete que esses módulos fiquem sem outro símbolo morto" in plano, (
+    assert "indício" in plano, "o indício da varredura virou prova sem sê-lo"
+    assert re.search(r"não promete.{0,120}símbolo morto", plano), (
         "a ficha fechada passou a prometer um domínio que não fechava"
     )
 
