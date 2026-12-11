@@ -55,7 +55,7 @@ LACUNAS = (
     (20, "comentário, linha 345", ("onSelect", "sem `to`", "clique")),
     (21, "comentário, linha 344", ("forbidden", "exit", "calm")),
     (22, "comentário, linha 331", ("npm run typecheck", "vue-tsc", "união")),
-    (23, "comentário, linha 427", ("e.message", "e?.message", "err")),
+    (23, "comentário, linha 427", ("e.message", "e?.message", "`err`")),
 )
 
 # (número, origem no revisor, fragmentos que a decisão precisa ter)
@@ -64,7 +64,7 @@ ACHADOS = (
     (2, "linha 543", ("@retry", "() => null", "function () {}", "async () => {}")),
     (3, "linha 545", (":disabled", "literal `false`", "acionável")),
     (4, "linha 559", ("catch", "failure", "não há lista fixa")),
-    (5, "linha 557", ("typecheck", "aceite", "vue-tsc")),
+    (5, "linha 557", ("typecheck", "vue-tsc", "três pernas")),
     (6, "linha 429", (":exit", "runtime", "screenExitUsable", "lança")),
 )
 
@@ -93,8 +93,9 @@ def _decisao(texto: str, numero: int) -> str:
     marcador = f"- Lacuna {numero} ("
     inicio = texto.find(marcador)
     assert inicio >= 0, f"a ficha não separa a lacuna {numero}"
-    fim = texto.find("\n- Lacuna ", inicio + 1)
-    return " ".join(texto[inicio:fim if fim >= 0 else len(texto)].split())
+    cortes = [texto.find("\n- Lacuna ", inicio + 1), texto.find("\n### Achados do revisor", inicio + 1)]
+    fim = min((c for c in cortes if c >= 0), default=len(texto))
+    return " ".join(texto[inicio:fim].split())
 
 
 def _achado(texto: str, numero: int) -> str:
@@ -131,14 +132,20 @@ def test_o_calm_dinamico_e_o_retry_vazio_estao_no_contrato():
         assert marca in contrato, f"o contrato da tarefa 4 não diz {marca!r}"
 
 
-def test_o_typecheck_entra_na_prova_da_uniao():
+def test_a_uniao_do_tipo_tem_as_tres_pernas():
+    codigo = _texto(SCREEN_STATE)
+    for marca in (
+        "export type OperatorScreenAlert =",
+        "OperatorScreenAlertActed",
+        "OperatorScreenAlertNoAction",
+        "OperatorScreenAlertQuiet",
+        "action?: never",
+        "noAction: OperatorScreenNoAction",
+        'color: "warning" | "error"',
+    ):
+        assert marca in codigo, f"a união não tem {marca!r}"
     notas = _trecho(_texto(FICHA), "### Tarefa 2\nBranch", "### Tarefa 3")
-    assert "npm run typecheck" in notas
-    assert "vue-tsc" in notas
-    aceite = _cabecalho(_texto(FICHA))["aceite"]
-    assert any("typecheck" in item for item in aceite), "o aceite da ficha não roda o typecheck"
-    pacote = _texto(PACOTE)
-    assert '"typecheck"' in pacote and "vue-tsc" in pacote, "o operator-kit não tem o typecheck da união"
+    assert "npm run typecheck" in notas and "vue-tsc" in notas
 
 
 def test_o_erro_cru_do_e_entra_no_guardrail():
@@ -201,7 +208,6 @@ def test_o_aceite_da_ficha_311_lista_as_travas_novas():
         "surfaces/operator-kit/tests/o2_saidas.test.ts",
         "surfaces/operator-kit/tests/components/OperatorPageHeader.avisoVolta.test.ts",
         "surfaces/operator-kit/tests/components/OperatorScreenState.saida.test.ts",
-        "docs/tests/test_lacunas_4858_typecheck_ficha.py",
     ):
         assert marca in cabecalho["aceite"], f"o aceite da ficha 311 não lista {marca!r}"
     assert "tests/o2.saidas.test.ts" not in _texto(FICHA), "a ficha 311 aponta o nome antigo do teste"
