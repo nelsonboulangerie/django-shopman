@@ -519,6 +519,60 @@ def test_rodadas_publicadas_conta_arvores_distintas_com_status_do_revisor():
         revisor.rodadas_publicadas(PR, gh=cai)
 
 
+def test_status_sem_marca_conta_como_hoje():
+    """#4371 lacuna 1: o status publicado antes da DEV-2026-246, sem marca, conta como hoje.
+
+    A decisão está em `docs/frentes/DEV-2026-246.md` (`## Decisão a confirmar`) e a ficha fechada não é reescrita
+    (#4991); este caso é a trava viva: nenhum PR em curso recomeça a conta do teto.
+    """
+    def gh(*a):
+        if a[:2] == ("pr", "view"):
+            return json.dumps({"commits": [{"oid": "c1"}], "baseRefOid": "base"})
+        if a[:2] == ("api", "graphql"):
+            return json.dumps([{"data": {"repository": {"pullRequest": {"timelineItems": {"nodes": []}}}}}])
+        return json.dumps([[_status("a", marca=None)]])
+
+    assert revisor.rodadas_publicadas(PR, gh=gh) == 1
+
+
+@pytest.mark.parametrize("ponto", ["force-push", "compare", "statuses"])
+def test_rodadas_publicadas_sobe_o_erro_de_cada_leitura_depois_do_pr(ponto):
+    """#4371 lacuna 2: falha do GraphQL, do compare ou dos `/statuses` sobe, mesmo depois de uma leitura que deu certo.
+
+    Engolir a falha perderia a rodada tirada por force-push e zeraria o teto (K2). O caso mede cada ponto separado,
+    para uma implementação que só repasse o erro do `pr view` não passar.
+    """
+    chamadas: list[tuple] = []
+
+    def gh(*a):
+        chamadas.append(a)
+        if a[:2] == ("pr", "view"):
+            return json.dumps({"commits": [{"oid": "c1"}, {"oid": "c2"}], "baseRefOid": "base"})
+        if a[:2] == ("api", "graphql"):
+            if ponto == "force-push":
+                raise subprocess.CalledProcessError(1, a)
+            return json.dumps([{"data": {"repository": {"pullRequest": {"timelineItems": {
+                "nodes": [{"beforeCommit": {"oid": "c0"}}]}}}}}])
+        caminho = next(x for x in a if x.startswith("repos/"))
+        if "/compare/" in caminho:
+            if ponto == "compare":
+                raise subprocess.CalledProcessError(1, a)
+            return json.dumps([{"commits": [{"sha": "c0"}]}])
+        assert caminho.endswith("/statuses?per_page=100")
+        if ponto == "statuses" and caminho.split("/")[-2] == "c2":
+            raise subprocess.CalledProcessError(1, a)
+        return json.dumps([[]])
+
+    with pytest.raises(subprocess.CalledProcessError):
+        revisor.rodadas_publicadas(PR, gh=gh)
+    lidos = [x for a in chamadas for x in a if isinstance(x, str)]
+    assert any(a[:2] == ("pr", "view") for a in chamadas), "a falha tem de vir depois da leitura inicial do PR"
+    if ponto == "compare":
+        assert any(a[:2] == ("api", "graphql") for a in chamadas), "o compare falhou antes do GraphQL dos force-push"
+    if ponto == "statuses":
+        assert any("commits/c1/statuses" in x for x in lidos), "o status falhou antes de uma leitura que deu certo"
+
+
 @SANDBOX_REAL
 @pytest.mark.parametrize("entrada", ["rodar", "veredito"])
 @pytest.mark.parametrize("anteriores,veredito,codigo,issues", [(1, "REPROVA", 1, 0), (2, "APROVA", 0, 1)])
