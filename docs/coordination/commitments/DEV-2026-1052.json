@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1052 (um PR com ficha, aceite e código): docs/tests/test_lacunas_4799.py falha por AssertionError no main de antes, sem surfaces/operator-kit/tests/support/menuPending.ts, e passa no PR; a varredura resolve composables e imports locais e o baseline remedido tem history.vue, o KDS e seating.vue; a ficha DEV-2026-303 registra a correção e o limite; #4799 fechada no merge"
+  "prova": "trilho rápido DEV-2026-1052 (um PR com ficha, aceite e código): docs/tests/test_lacunas_4799.py falha por AssertionError no main de antes, sem surfaces/operator-kit/tests/support/menuPending.ts, e passa no PR; o aceite de comportamento no vitest prova o composable; a varredura resolve composables e imports locais e o baseline remedido tem history.vue, o KDS e seating.vue; a ficha nova registra a correção e o limite; o texto da ficha histórica 303 vai no PR só de docs (T2); #4799 fechada no merge"
 }

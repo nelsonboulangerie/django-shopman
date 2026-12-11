@@ -21,6 +21,11 @@ describe("a varredura do menu enxerga o async de composable", () => {
     )).toEqual([]);
   });
 
+  it("marca o refresh do useAsyncData", () => {
+    const source = "<script setup>const { refresh } = useAsyncData('x', () => $fetch('/x')); const items = [{ label: 'x', onSelect: () => void refresh() }]</script>";
+    expect(menuSelectsWithoutPending(source, { asyncNames: ["refresh"] })).toEqual(["refresh"]);
+  });
+
   it("marca o método de objeto vindo de composable", () => {
     const source = "<script setup>const seating = usePosSeating(); const items = [{ label: 'x', onSelect: () => void seating.save() }]</script>";
     expect(menuSelectsWithoutPending(source, { asyncObjects: { seating: ["save"] } })).toEqual(["save"]);
