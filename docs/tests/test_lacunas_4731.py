@@ -18,6 +18,9 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -70,6 +73,29 @@ def _nome(chamada: ast.Call) -> str:
     return ""
 
 
+def _roda_o_teste_real() -> subprocess.CompletedProcess:
+    """Executa o teste real na árvore do aceite; no main de antes o arquivo não existe."""
+    assert (RAIZ / TESTE).is_file(), f"falta {TESTE}"
+    caminhos = [str(RAIZ)]
+    pacotes = RAIZ / "packages"
+    if pacotes.is_dir():
+        caminhos.extend(sorted(str(pasta) for pasta in pacotes.iterdir() if pasta.is_dir()))
+    env = {
+        **os.environ,
+        "DATABASE_URL": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings_test",
+        "PYTHONPATH": os.pathsep.join([*caminhos, os.environ.get("PYTHONPATH", "")]),
+    }
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", f"{TESTE}::{NOME}"],
+        cwd=RAIZ,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
 def _cria_saldo(chamada: ast.Call) -> bool:
     alvo = chamada.func
     return (
@@ -100,6 +126,11 @@ def test_o_servico_le_a_regua_do_sku_e_nao_o_campo_removido():
 
 
 def test_o_teste_real_percorre_o_aviso_sem_substituir_o_sku_state():
+    proc = _roda_o_teste_real()
+    assert proc.returncode == 0, (
+        "o teste real falhou:\n"
+        f"{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
+    )
     chamadas = _chamadas(_funcao())
     nomes = [_nome(chamada) for chamada in chamadas]
     assert "notify_back_in_stock" in nomes, "o teste real não percorre o aviso de estoque"
