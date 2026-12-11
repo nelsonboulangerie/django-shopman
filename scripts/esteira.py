@@ -184,20 +184,24 @@ class Esteira:
 
     # ── fila ──────────────────────────────────────────────────────────────
 
-    def make_ready(self, n: int, cwd: str | None, motivo: str | None) -> None:
+    def make_ready(self, n: int, cwd: str | None, motivo: str | None, limite: float) -> None:
         argv = ["make", "ready", f"pr={n}"] + ([f"sem_preflight={motivo}"] if motivo else [])
         for tentativa in (1, 2):
             rc, saida = rodar(argv, cwd=cwd)
             print(saida, end="")
             if rc == 0:
                 return
+            if agora() >= limite:  # o max vale para a fila inteira: sem tempo, não repete
+                raise Sai("PRAZO", "o make ready falhou e o prazo da fila venceu")
             if tentativa == 1:
                 dormir(LEITURA_S)  # o artefato do preflight demora a aparecer (#3967)
+                if agora() >= limite:
+                    raise Sai("PRAZO", "o make ready falhou e o prazo da fila venceu antes da segunda tentativa")
         raise Sai("FORA_DA_FILA", "make ready saiu diferente de 0 duas vezes")
 
     def fila(self, n: int, cwd: str | None = None, motivo: str | None = None) -> str:
         limite = agora() + self.max_s
-        self.make_ready(n, cwd, motivo)
+        self.make_ready(n, cwd, motivo, limite)
         religou = rodou = 0
         while True:
             try:
@@ -207,7 +211,7 @@ class Esteira:
                     religou += 1
                     print(f"esteira: {s.detalhe}; religo o auto-merge ({religou}/{RELIGA_MAX})")
                     self.mudar(["gh", "pr", "merge", str(n), "--repo", self.repo, "--disable-auto"])
-                    self.make_ready(n, cwd, motivo)
+                    self.make_ready(n, cwd, motivo, limite)
                 elif s.desfecho == "CANCELADO" and rodou < RELIGA_MAX:
                     rodou += 1
                     print(f"esteira: {s.detalhe}; rodo de novo ({rodou}/{RELIGA_MAX})")
@@ -311,11 +315,19 @@ class Esteira:
     def esperar_preflight(self, branch: str, h: str, limite: float) -> None:
         def passo():
             runs = self.ler_json(["gh", "run", "list", "--repo", self.repo, "--branch", branch,
-                                  "--json", "databaseId,headSha,status,conclusion"])
+                                  "--json", "databaseId,headSha,status,conclusion,createdAt"])
             if not isinstance(runs, list):
                 return FALHOU
-            run = next((r for r in runs if r.get("headSha") == h), None)
-            if not run or run.get("status") != "completed":
+            do_head = [r for r in runs if r.get("headSha") == h]
+            if not do_head:
+                return None
+            # Dois runs do mesmo headSha: o mais recente decide; no empate, a falha vence.
+            chave = lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0))  # noqa: E731
+            recente = max(chave(r) for r in do_head)
+            empate = [r for r in do_head if chave(r) == recente]
+            run = next((r for r in empate if r.get("status") == "completed"
+                        and r.get("conclusion") not in (None, "", "success", "cancelled")), empate[0])
+            if run.get("status") != "completed":
                 return None
             if run.get("conclusion") != "success":
                 raise Sai("PREFLIGHT_VERMELHO", f"run {run.get('databaseId')} do preflight: {run.get('conclusion')}")
@@ -331,12 +343,16 @@ class Esteira:
         limite = agora() + self.max_s
 
         def merged():
-            d = self.ler_pr(n, "state,mergeCommit")
+            d = self.ler_pr(n, "state,mergeCommit,body")
             if d is FALHOU:
                 return FALHOU
             if d.get("state") == "CLOSED":
                 raise Sai("DEPENDENCIA_SEM_MERGE", f"o PR {n} fechou sem merge")
-            return (d.get("mergeCommit") or {}).get("oid") if d.get("state") == "MERGED" else None
+            if d.get("state") != "MERGED":
+                return None
+            if not re.search(rf"(?m)^\s*Compromisso:.*\b{re.escape(frente)}\b", d.get("body") or ""):
+                raise Sai("ERRO_LOCAL", f"o PR {n} não cita Compromisso: {frente}; não é execução desta frente")
+            return (d.get("mergeCommit") or {}).get("oid")
 
         mc = self.esperar(merged, limite)
         print(f"esteira: PR {n} no main ({mc[:7]}); espero o Deploy Images que o contém")
@@ -455,8 +471,8 @@ def repositorio() -> tuple[str, str] | None:
     return (m.group(1), m.group(2)) if m else None
 
 
-def registrar(fato: dict) -> None:
-    """Acrescenta o fato ao log, que só cresce; falha ao gravar só se imprime."""
+def registrar(fato: dict) -> bool:
+    """Acrescenta o fato ao log, que só cresce; sem gravação, quem chamou troca a saída para ERRO_LOCAL (K2)."""
     log = Path(os.environ.get("SHOPMAN_ESTEIRA_LOG") or Path.home() / ".shopman-esteira" / "eventos.jsonl")
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -464,6 +480,8 @@ def registrar(fato: dict) -> None:
             arquivo.write(json.dumps(fato, ensure_ascii=False) + "\n")
     except OSError as erro:
         print(f"esteira: não gravei o fato em {log}: {erro}", file=sys.stderr)
+        return False
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -494,9 +512,12 @@ def main(argv: list[str]) -> int:
         desfecho = "ERRO_LOCAL"
         print(f"esteira: {type(erro).__name__}: {erro}")
     codigo = CODIGOS[desfecho]
+    fato = {"pr": pr, "comando": comando, "desfecho": desfecho, "codigo": codigo,
+            "minutos": int((agora() - inicio) // 60), "em": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
+    if not registrar(fato):
+        # O fato é a promessa da K2: sem ele, não há sucesso que se possa afirmar.
+        desfecho, codigo = "ERRO_LOCAL", 13
     print(f"esteira: PR {pr if pr is not None else '-'} {desfecho} (código {codigo})")
-    registrar({"pr": pr, "comando": comando, "desfecho": desfecho, "codigo": codigo,
-               "minutos": int((agora() - inicio) // 60), "em": dt.datetime.now().astimezone().isoformat(timespec="seconds")})
     return codigo
 
 

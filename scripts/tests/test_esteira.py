@@ -57,7 +57,7 @@ def pr(n=7, **muda):
     dado = {
         "number": n, "state": "OPEN", "mergeStateStatus": "CLEAN", "autoMergeRequest": {"enabledAt": "2026-12-07T10:00:00Z"},
         "statusCheckRollup": [], "isDraft": False, "title": "feat: coisa", "headRefName": "claude/coisa",
-        "headRefOid": H, "mergeCommit": None,
+        "headRefOid": H, "mergeCommit": None, "body": f"Compromisso: {FRENTE}\n",
     }
     dado.update(muda)
     return dado
@@ -323,6 +323,13 @@ def test_fila_make_ready_que_falha_repete_uma_vez(mundo, capsys, rcs, codigo, de
     saiu(capsys, 7, desfecho, codigo)
     assert [a for a, _ in mundo.chamadas_de("make")] == [["make", "ready", "pr=7"]] * 2 and mundo.t >= 60
 
+def test_fila_com_prazo_vencido_nao_repete_o_make_ready(mundo, capsys):
+    """O `max` vale para a fila inteira: vencido depois da primeira falha, sai PRAZO antes de repetir."""
+    mundo.ready_rc = [1]
+    assert roda("fila", "--pr", 7, "--max", 1) == 3
+    saiu(capsys, 7, "PRAZO", 3)
+    assert len(mundo.chamadas_de("make")) == 1, "repetiu o make ready depois do prazo"
+
 def test_fila_religa_o_auto_merge_duas_vezes_e_sai_4_na_terceira(mundo, capsys):
     mundo.merge_no_ready = False
     assert roda("fila", "--pr", 7, "--max", 600) == 4
@@ -492,6 +499,27 @@ def test_revisa_preflight_vermelho_sai_9(mundo, capsys):
     saiu(capsys, 7, "PREFLIGHT_VERMELHO", 9)
     assert not mundo.chamadas_de("make")
 
+def test_revisa_preflight_de_dois_runs_da_mesma_arvore_vale_o_mais_recente(mundo, capsys):
+    """Dois runs do mesmo headSha: o mais recente decide, e a falha dele não pode enfileirar a árvore."""
+    antigo_verde = {"databaseId": 30, "headSha": H, "status": "completed", "conclusion": "success",
+                    "createdAt": "2026-12-07T10:00:00Z"}
+    novo_vermelho = {"databaseId": 31, "headSha": H, "status": "completed", "conclusion": "failure",
+                     "createdAt": "2026-12-07T11:00:00Z"}
+    mundo.preflight = [[antigo_verde, novo_vermelho]]
+    assert roda("revisa-e-enfileira", "--pr", 7) == 9
+    saiu(capsys, 7, "PREFLIGHT_VERMELHO", 9)
+    assert not mundo.chamadas_de("make")
+
+def test_revisa_preflight_verde_mais_recente_depois_do_vermelho_segue(mundo, capsys):
+    antigo_vermelho = {"databaseId": 30, "headSha": H, "status": "completed", "conclusion": "failure",
+                       "createdAt": "2026-12-07T10:00:00Z"}
+    novo_verde = {"databaseId": 31, "headSha": H, "status": "completed", "conclusion": "success",
+                  "createdAt": "2026-12-07T11:00:00Z"}
+    mundo.preflight = [[antigo_vermelho, novo_verde]]
+    assert roda("revisa-e-enfileira", "--pr", 7) == 0
+    saiu(capsys, 7, "MERGED", 0)
+    assert mundo.chamadas_de("make")
+
 def test_revisa_preflight_de_outra_arvore_nao_conta_e_o_prazo_e_70_min(mundo, capsys):
     mundo.preflight = [[{"databaseId": 30, "headSha": "f" * 40, "status": "completed", "conclusion": "success"}]]
     assert roda("revisa-e-enfileira", "--pr", 7) == 3
@@ -606,6 +634,14 @@ def test_fecha_deploy_que_nao_contem_o_merge_nao_conta(mundo, capsys):
     saiu(capsys, 7, "PRAZO", 3)
     assert not mundo.chamadas_de("gh", "pr", "create")
 
+def test_fecha_recusa_pr_que_nao_cita_a_frente(mundo, capsys):
+    """O PR da execução carrega `Compromisso: <frente>`; outro PR mergeado não fecha esta ficha."""
+    _fecha_pronto(mundo)
+    mundo.prs[7] = [pr(state="MERGED", mergeCommit={"oid": MC}, body="Compromisso: DEV-2026-888\n")]
+    assert roda("fecha", "--frente", FRENTE, "--pr", 7) == 13
+    saiu(capsys, 7, "ERRO_LOCAL", 13)
+    assert not mundo.worktrees and not mundo.chamadas_de("gh", "pr", "create")
+
 def test_fecha_execucao_fechada_sem_merge_sai_7(mundo, capsys):
     mundo.prs[7] = [pr(state="CLOSED")]
     assert roda("fecha", "--frente", FRENTE, "--pr", 7) == 7
@@ -659,6 +695,25 @@ def test_cada_saida_vira_uma_linha_de_fato_que_so_cresce(mundo, capsys, tmp_path
     assert {k: dois[k] for k in ("pr", "desfecho", "codigo")} == {"pr": 7, "desfecho": "VERMELHO", "codigo": 1}
     assert isinstance(um["minutos"], int) and um["minutos"] == 3
     assert dt.datetime.fromisoformat(um["em"]).tzinfo is not None
+
+def test_fato_que_nao_grava_nao_termina_em_sucesso(mundo, capsys, tmp_path, monkeypatch):
+    """Sem o fato durável, o comando não pode sair 0 (K2): o destino é um diretório e a gravação falha."""
+    monkeypatch.setenv("SHOPMAN_ESTEIRA_LOG", str(tmp_path))
+    mundo.prs[7] = [pr(state="MERGED")]
+    assert roda("vigia", "--pr", 7) == 13
+    capturado = capsys.readouterr()
+    assert "esteira: PR 7 ERRO_LOCAL (código 13)" in capturado.out
+    assert "não gravei" in capturado.err
+
+def test_o_repositorio_do_revisor_e_do_local_ci_sai_do_origin():
+    """Nenhum repositório fixo: o revisor e o `make ready` leem o `origin` do checkout (como a esteira)."""
+    fontes = "\n".join((REPO / "scripts" / nome).read_text(encoding="utf-8") for nome in ("revisor.py", "local_ci.py"))
+    assert 'REPO_SLUG = "nelsonboulangerie/django-shopman"' not in fontes, "repositório fixo no revisor ou no local_ci"
+    from scripts import revisor
+    slug = getattr(revisor, "repo_slug", None)
+    assert slug is not None, "o revisor não deriva o repositório do origin"
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
+    assert slug() == url.removesuffix(".git").rsplit("github.com", 1)[-1].lstrip(":/")
 
 # ── make ───────────────────────────────────────────────────────────────────
 

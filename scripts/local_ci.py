@@ -74,7 +74,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
-REPO_SLUG = "nelsonboulangerie/django-shopman"
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import check_commitments  # noqa: E402  (os registros derivados: a mesma função do escopo da T3)
@@ -1325,13 +1324,13 @@ def cloud_evidence(head: str, tree: str) -> dict | None:
         # Sem filtro da API (``--status success`` nem ``--commit``): os dois índices deixaram de listar o
         # run verde do commit (#3907, run 46917762165; #3924, run 46931904354; 02/12/2026). O run verde
         # do HEAD se escolhe aqui, pelo ``headSha`` e pela ``conclusion`` que o próprio gh devolve.
-        runs = json.loads(gh("run", "list", "-R", REPO_SLUG, "--workflow", "preflight-nuvem.yml",
+        runs = json.loads(gh("run", "list", "-R", revisor.repo_slug(), "--workflow", "preflight-nuvem.yml",
                              "--json", "databaseId,headSha,conclusion", "--limit", "50"))
         green = next((run for run in runs if run.get("headSha") == head and run.get("conclusion") == "success"), None)
         if green is None:
             return None
         with tempfile.TemporaryDirectory() as tmp:
-            gh("run", "download", str(green["databaseId"]), "-R", REPO_SLUG, "-n", f"preflight-{head}", "-D", tmp)
+            gh("run", "download", str(green["databaseId"]), "-R", revisor.repo_slug(), "-n", f"preflight-{head}", "-D", tmp)
             for path in Path(tmp).rglob(f"{tree}.json"):
                 data = json.loads(path.read_text())
                 if data.get("tree") == tree:
@@ -1384,7 +1383,7 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     """Promove o PR à fila só com evidência para o HEAD exato."""
     fetch_main(root)  # antes de qualquer gh/git: o ledger e a base que se conferem são os do main de agora
     problems: list[str] = []
-    info = json.loads(gh("pr", "view", str(pr), "-R", REPO_SLUG, "--json", "headRefOid,headRefName,isDraft,state,baseRefName,body,mergeable,author,createdAt,files"))
+    info = json.loads(gh("pr", "view", str(pr), "-R", revisor.repo_slug(), "--json", "headRefOid,headRefName,isDraft,state,baseRefName,body,mergeable,author,createdAt,files"))
     head = info["headRefOid"]
     local_head = git("rev-parse", "HEAD", cwd=root)
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True).stdout.strip()
@@ -1455,7 +1454,7 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     print(evidence_line(evidence, tree))
     # Sem flag de estratégia: com fila obrigatória, a fila é dona (esteira-stop-hook).
     # --match-head-commit: se alguém empurrar depois desta conferência, o GitHub recusa.
-    cmd = ["gh", "pr", "merge", str(pr), "-R", REPO_SLUG, "--auto", "--match-head-commit", head]
+    cmd = ["gh", "pr", "merge", str(pr), "-R", revisor.repo_slug(), "--auto", "--match-head-commit", head]
     if dry_run:
         print("(dry-run) " + " ".join(cmd))
         return 0
