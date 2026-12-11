@@ -90,7 +90,7 @@ def test_geocoding_falha_de_transporte_fala_portugues_com_saida():
 @pytest.mark.parametrize(("code", "message"), [
     ("LISTING_NOT_FOUND", "Mudança aplicada, mas este canal não existe mais. Atualize a tela."),
     ("LISTING_NOT_ACTIVE", "Mudança aplicada, mas este canal está pausado. Ative o canal e sincronize de novo."),
-    ("PROJECTION_BACKEND_NOT_CONFIGURED", "Mudança aplicada, mas este canal não tem vitrine externa configurada."),
+    ("PROJECTION_BACKEND_NOT_CONFIGURED", "Mudança aplicada, mas este canal não tem vitrine externa configurada. Peça ao suporte técnico para configurar a vitrine externa."),
     ("CODIGO_NOVO", "Mudança aplicada, mas não foi possível sincronizar esta vitrine agora. Tente de novo."),
 ])
 def test_catalog_error_do_core_e_traduzido_por_codigo(code, message, monkeypatch):

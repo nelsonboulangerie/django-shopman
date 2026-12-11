@@ -52,7 +52,7 @@ def _reconcile_if_projected(surface_ref: str) -> None:
 _RECONCILE_REFUSALS = {
     "LISTING_NOT_FOUND": "Mudança aplicada, mas este canal não existe mais. Atualize a tela.",
     "LISTING_NOT_ACTIVE": "Mudança aplicada, mas este canal está pausado. Ative o canal e sincronize de novo.",
-    "PROJECTION_BACKEND_NOT_CONFIGURED": "Mudança aplicada, mas este canal não tem vitrine externa configurada.",
+    "PROJECTION_BACKEND_NOT_CONFIGURED": "Mudança aplicada, mas este canal não tem vitrine externa configurada. Peça ao suporte técnico para configurar a vitrine externa.",
 }
 
 
