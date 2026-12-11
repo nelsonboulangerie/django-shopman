@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1046",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4761, árvore 8a3d783583cd (#4764): a ficha DEV-2026-299 não registrava nem exercitava a premissa linux/amd64 do espelho",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1046: docs/tests/test_lacuna_4764.py falha por AssertionError no main d34d7ca80 e passa no PR; a ficha DEV-2026-299 ganha a prova que roda o passo com RUNNER_ARCH=ARM64 e cobra mirror_ok=false; #4764 fechada"
+}
