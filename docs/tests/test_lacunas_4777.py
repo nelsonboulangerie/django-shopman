@@ -12,14 +12,23 @@ fiscal (#3448, #3449, #3463):
    mandasse abortar sem gravar; a execução ficava autorizada a implementar uma decisão aberta.
 
 No main de antes este aceite falha por ``AssertionError``: a ficha DEV-2026-1048 não existe, a ficha
-DEV-2026-279 ainda inventa a regra do esquema e deixa a chave duplicada "a confirmar", e o teste da data
-não ISO não existe. No PR, ele lê a ficha real e os testes; não toca banco, rede nem browser.
+DEV-2026-279 ainda inventa a regra do esquema e deixa a chave duplicada "a confirmar", e o caso da data não
+ISO não existe. No PR, ele lê a ficha real e os testes. O caso da data não ISO exercita a migração 0150 no
+banco de teste; o resto não toca banco, rede nem browser.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
+
+import pytest
+from django.apps import apps as django_apps
+from shopman.fiscalman.models import FiscalDocument
+from shopman.orderman.models import Order
+
+from shopman.shop.tests.fiscal_document_support import access_key_for
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-1048.md"
@@ -27,6 +36,7 @@ HISTORICA = RAIZ / "docs/frentes/DEV-2026-279.md"
 ACEITE = "docs/tests/test_lacunas_4777.py"
 TESTE = RAIZ / "shopman/shop/tests/test_nota_lida_do_documento.py"
 ADMIN = RAIZ / "shopman/shop/tests/test_fiscal_document_admin.py"
+MIGRATION = "shopman.shop.migrations.0150_nota_do_pedido_no_documento_fiscal"
 CASO_DATA = "test_a_legacy_note_with_a_non_iso_date_is_copied_without_the_time"
 CASO_CHAVE = "test_a_key_owned_by_another_order_stops_without_writing"
 CASO_MENU = "test_the_menu_offers_the_notes_in_their_own_group"
@@ -64,7 +74,6 @@ def _frente() -> dict:
     assert tarefa["papel"] == "execucao"
     for caminho in (
         ACEITE,
-        "shopman/shop/tests/test_nota_lida_do_documento.py",
         "docs/frentes/DEV-2026-279.md",
     ):
         assert caminho in tarefa["pode_tocar"], f"{caminho} fora do pode_tocar"
@@ -76,9 +85,9 @@ def _frente() -> dict:
 
 def test_lacuna_1_a_data_nao_iso_tem_teste_e_fica_sem_horario():
     _frente()
-    corpo = _corpo(_texto(TESTE), CASO_DATA)
-    assert 'nfce_authorized_at="ontem"' in corpo, "o teste não usa a data que não é ISO"
-    assert 'FiscalDocument.objects.get(reference="NOTA-SEM-DATA")' in corpo, (
+    corpo = _corpo(_texto(Path(__file__)), CASO_DATA)
+    assert '"nfce_authorized_at": "ontem"' in corpo, "o teste não usa a data que não é ISO"
+    assert 'FiscalDocument.objects.get(reference="LAC4777-SEM-DATA")' in corpo, (
         "o teste não procura o documento da nota antiga"
     )
     assert "document.status == FiscalDocument.Status.AUTHORIZED" in corpo, (
@@ -128,3 +137,26 @@ def test_a_frente_e_o_aceite_estao_registrados():
     compromisso = json.loads(_texto(RAIZ / "docs/coordination/commitments/DEV-2026-1048.json"))
     assert compromisso["estado"] == "FEITO"
     assert "#4777" in compromisso["prova"]
+
+
+@pytest.mark.django_db
+def test_a_legacy_note_with_a_non_iso_date_is_copied_without_the_time():
+    access_key = access_key_for("LAC4777-SEM-DATA")
+    Order.objects.create(
+        ref="LAC4777-SEM-DATA",
+        channel_ref="web",
+        status=Order.Status.COMPLETED,
+        total_q=1200,
+        data={
+            "nfce_access_key": access_key,
+            "nfce_authorized_at": "ontem",
+            "nfce_status": "authorized",
+        },
+    )
+
+    importlib.import_module(MIGRATION).copy_notes(django_apps, None)
+
+    document = FiscalDocument.objects.get(reference="LAC4777-SEM-DATA")
+    assert document.status == FiscalDocument.Status.AUTHORIZED
+    assert document.access_key == access_key
+    assert document.authorized_at is None

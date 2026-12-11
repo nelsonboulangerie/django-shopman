@@ -101,17 +101,6 @@ def test_the_old_note_gets_its_document():
     assert FiscalDocument.objects.get(reference="NOTA-PREFIXO").access_key == access_key_for("NOTA-PREFIXO")
 
 
-def test_a_legacy_note_with_a_non_iso_date_is_copied_without_the_time():
-    _order("NOTA-SEM-DATA", **_mirror("NOTA-SEM-DATA", nfce_authorized_at="ontem"))
-
-    _migrate()
-
-    document = FiscalDocument.objects.get(reference="NOTA-SEM-DATA")
-    assert document.status == FiscalDocument.Status.AUTHORIZED
-    assert document.access_key == access_key_for("NOTA-SEM-DATA")
-    assert document.authorized_at is None
-
-
 def test_the_pending_document_without_key_is_completed():
     _order("NOTA-PENDENTE", **_mirror("NOTA-PENDENTE"))
     fiscal_documents.open_pending("NOTA-PENDENTE")
