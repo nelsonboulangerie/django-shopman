@@ -240,8 +240,14 @@ const touch = useTouchPointer();
         <p class="text-sm text-muted-foreground">
           Tente de novo. Se continuar, avise quem administra a loja.
         </p>
-        <NuxtButton class="mx-auto mt-1" color="neutral" variant="outline" icon="i-lucide-refresh-cw"
-          label="Tentar de novo" @click="refreshAccess" />
+        <NuxtButton
+          class="mx-auto mt-1"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-refresh-cw"
+          label="Tentar de novo"
+          @click="refreshAccess()"
+        />
         <NuxtLink to="/" class="text-sm text-primary underline-offset-2 hover:underline"
           >Voltar para a produção</NuxtLink
         >
