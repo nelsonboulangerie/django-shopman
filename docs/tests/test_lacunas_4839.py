@@ -47,8 +47,8 @@ def test_lacuna_1_a_prova_do_toast_mede_o_nome_exato_e_a_trava_do_locale():
     comando = prova["comando"]
     assert 'name: "Notificações (F8)"' in comando, "a prova não mede o nome exato que o e2e usa"
     assert "Este dispositivo não tem impressora" in comando, "a prova não mede o texto do toast"
-    assert "surfaces/operator-kit/tests/toasterRegion.test.ts" in comando, (
-        "a prova não aponta a trava que executa o locale e o viewport"
+    assert "vitest run tests/toasterRegion.test.ts" in comando, (
+        "a prova não executa a trava que monta o locale e o viewport"
     )
 
     trava = _texto(TOAST)
@@ -63,8 +63,8 @@ def test_lacuna_2_a_prova_do_picker_mede_o_fallback_e_o_teste_que_simula_a_ordem
     comando = prova["comando"]
     assert "optionFor(value, items.value)" in comando, "a prova não mede a lista viva"
     assert "optionFor(value, lastItems.value)" in comando, "a prova não mede o fallback do conserto"
-    assert "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts" in comando, (
-        "a prova não aponta o teste que simula a ordem do vendor"
+    assert "vitest run tests/components/IngredientPicker.test.ts" in comando, (
+        "a prova não executa o teste que simula a ordem do vendor"
     )
     assert "recipeCrud.spec.ts" in comando and "toBeFocused" in comando, (
         "a prova não aponta o e2e que seleciona Levain e cobra o foco"
@@ -88,7 +88,7 @@ def test_a_ficha_registra_as_duas_decisoes_e_o_resultado_do_e2e():
     assert "Lacuna 1" in secao and "Lacuna 2" in secao, "a seção não separa as duas lacunas"
     assert "Notificações (F8)" in secao, "a seção não registra o nome do toast"
     assert "lastItems.value" in secao, "a seção não registra o fallback do picker"
-    assert "9/9" in secao and "4/4" in secao, "a seção não registra o resultado do e2e no #4815"
+    assert "roda na CI" in secao, "a seção não diz que o e2e roda na CI, sem replicar o navegador"
     assert "não afirma mais a ordem do vendor como fato provado por grep" in secao, (
         "a seção não corrige a autorização baseada em grep"
     )
