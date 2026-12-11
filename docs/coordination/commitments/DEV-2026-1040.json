@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1040 (ficha, aceite e conserto num PR só): a CI prova o vermelho-verde de docs/tests/test_lacunas_4690.py contra o main; o aceite passa no PR; a ficha DEV-2026-290 decide que a linha 1514 de ProductionStageGrid.vue não é ofensora e a trava não afrouxa, nem se estreita ao nome quantity (lacuna #4945); #4690 e #4945 fechadas"
+  "prova": "trilho rápido DEV-2026-1040 (ficha, aceite e conserto num PR só): a CI prova o vermelho-verde de docs/tests/test_lacunas_4690.py contra o main; o aceite passa no PR; a ficha DEV-2026-290 decide que a linha 1514 de ProductionStageGrid.vue não é ofensora, nenhum braço do HAND_JOINED acusa a grade e a trava não afrouxa, nem se estreita ao nome quantity (lacuna #4945); #4690 e #4945 fechadas"
 }
