@@ -17,6 +17,8 @@ import {
   clearBrowserMarketingDraft,
   useMarketingDraftOwner,
 } from "~/composables/useMarketingDraft";
+import type { MarketingDraftState } from "~/composables/useMarketingDraft";
+import type { MarketingDraftConflict } from "~/utils/marketingDraft";
 import {
   preserveMarketingReceipt,
   restoreMarketingReceipt,
@@ -416,18 +418,20 @@ const card = ref<{
   continueDecision: () => void;
   canContinue: boolean;
   continueBlockedReason: string;
-  draftState: () => string;
+  draftState: () => MarketingDraftState;
   draftSavedAt: () => number;
-  draftConflicts: () => unknown[];
+  draftConflicts: () => MarketingDraftConflict[];
   draftLabels: Record<string, string>;
   draftDescribe: (field: string, value: unknown) => string | undefined;
   draftKeepLocal: () => void;
   draftKeepServer: () => void;
   draftDiscard: () => void;
 } | null>(null);
-const draftState = computed(() => card.value?.draftState?.() ?? "");
+const draftState = computed<MarketingDraftState>(() => card.value?.draftState?.() ?? "");
 const draftSavedAt = computed(() => card.value?.draftSavedAt?.() ?? 0);
-const draftConflicts = computed(() => card.value?.draftConflicts?.() ?? []);
+const draftConflicts = computed<MarketingDraftConflict[]>(
+  () => card.value?.draftConflicts?.() ?? [],
+);
 const draftLabels = computed(() => card.value?.draftLabels ?? {});
 function draftDescribe(field: string, value: unknown) {
   return card.value?.draftDescribe?.(field, value);
