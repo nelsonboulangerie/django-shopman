@@ -86,6 +86,9 @@ def test_lacuna_1_as_duas_telas_vazias_sao_distintas_e_testadas():
     assert "com todos os lotes já finalizados, a tela diz isso e também leva à Produção (#3654)" in teste, (
         "o teste do caso com todos finalizados não existe em ClosePage.test.ts"
     )
+    assert "busca sem resultado não manda para a Produção: há lote no dia (#3654)" in teste, (
+        "o teste da busca ativa sem resultado não existe em ClosePage.test.ts"
+    )
 
     decisao = _decisao(1)
     assert "duas telas vazias" in decisao
