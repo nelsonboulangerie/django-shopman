@@ -20,4 +20,5 @@ def _cabecalho(texto: str) -> dict:
 def test_prova_14_le_o_comportamento_do_voltar_para_hoje():
     comando = _cabecalho(FICHA.read_text(encoding="utf-8"))["provas"][13]["comando"]
     assert "delete rest.day" in comando
+    assert "//.*" in comando
     assert "surfaces/bi-nuxt/app/pages/index.vue" in comando
