@@ -1,0 +1,26 @@
+── Drift do spec do App Platform ──
+/Users/pablovalentini/Dev/Claude/django-shopman/.venv/bin/python scripts/check_do_spec_drift.py  --context shopman-do-app-admin
+Spec versionado : .do/app.alpha-subdomains.yaml
+App vivo        : app 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f
+envs de app     : vivo=137 versionado=139
+domínios        : vivo=8 versionado=8
+bancos anexados : vivo=2 versionado=2
+componentes     : vivo=9 versionado=9
+
+Diferenças declaradas como esperadas (não são drift):
+  ✅ CONCIERGE_TRIAGE_CLASSIFIER: só no vivo, sai no update de propósito — nenhum código lê: a triagem perdeu o classificador trocável no WP-08 (#2833), e o teste do spec proíbe a chave morta.
+  ✅ IFOOD_CANCELLATION_CODE: só no vivo, sai no update de propósito — nenhum código lê: o cancelamento do iFood usa o de-para fixo dos motivos (#2207).
+  ✅ SHOPMAN_INTENT_PILOT_PROVIDERS_APPROVED: só no vivo, sai no update de propósito — nenhum código lê: saiu do código e do arquivo com a Conexão de IA do Admin (#2306).
+  ✅ FOCUS_NFE_ENVIRONMENT: só no arquivo, de propósito — declarada explícita no arquivo; o vivo não a tem e cai no default do settings.py, que é o mesmo `homologacao`. Aplicar não muda comportamento.
+  ✅ MACHINE_API_BASE: só no arquivo, de propósito — declarada explícita no arquivo com `https://api.taximachine.com.br/api/integracao`, o MESMO valor padrão do SHOPMAN_MACHINE no config/settings.py. Aplicar não muda comportamento.
+  ✅ MACHINE_DETAILS_BASE: só no arquivo, de propósito — declarada explícita no arquivo com `https://api.taximachine.com.br/api/integracao/v1`, o MESMO valor padrão do SHOPMAN_MACHINE no config/settings.py. Aplicar não muda comportamento.
+  ✅ MACHINE_FORMA_PAGAMENTO: só no arquivo, de propósito — declarada explícita no arquivo com `F`, o MESMO valor padrão do SHOPMAN_MACHINE no config/settings.py. Aplicar não muda comportamento.
+  ✅ MACHINE_TIMEOUT: só no arquivo, de propósito — declarada explícita no arquivo com `15`, o MESMO valor padrão do SHOPMAN_MACHINE no config/settings.py. Aplicar não muda comportamento.
+  ✅ SHOPMAN_FISCAL_EMISSION_RESOLVER: vivo='shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt' versionado='shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt,shopman.shop.fiscal_resolvers.intermediated_sale', de propósito — o resolver do intermediador (iFood sem CPF sai com NFC-e presencial, ADR-035) está no arquivo e entra no vivo na janela do dono, com o delta do go-live. Aplicado, esta entrada sai.
+  ✅ SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED: vivo='true' versionado='false', de propósito — a publicação é ARMADA NO PAINEL pela operação. O template de deploy nunca pré-arma publicação pública (test_deploy_templates_never_prearm_publication_canary). O arquivo fica em `false` de propósito; o vivo fica em `true` por decisão de operação.
+  ✅ SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED: vivo='true' versionado='false', de propósito — a publicação é ARMADA NO PAINEL pela operação. O template de deploy nunca pré-arma publicação pública (test_deploy_templates_never_prearm_publication_canary). O arquivo fica em `false` de propósito; o vivo fica em `true` por decisão de operação.
+  ✅ SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED: vivo='true' versionado='false', de propósito — a publicação é ARMADA NO PAINEL pela operação. O template de deploy nunca pré-arma publicação pública (test_deploy_templates_never_prearm_publication_canary). O arquivo fica em `false` de propósito; o vivo fica em `true` por decisão de operação.
+  ✅ BI__NUXT_PUBLIC_ORDERS_URL: só no arquivo, de propósito — os atalhos do B.I. estão certos no arquivo (test_nuxt_deploy_config.py) e faltam no vivo, que cai no endereço local do build. Entram no próximo update, issue #4651.
+  ✅ BI__NUXT_PUBLIC_PRODUCTION_URL: só no arquivo, de propósito — os atalhos do B.I. estão certos no arquivo (test_nuxt_deploy_config.py) e faltam no vivo, que cai no endereço local do build. Entram no próximo update, issue #4651.
+
+- [OK] spec_drift: o spec versionado descreve o app vivo inteiro.

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1035",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Lacunas da auditoria: #4663 (as provas da DEV-2026-285 prendem o baseline do vivo, não copiam o próprio arquivo)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4935, trilho rápido DEV-2026-1035: a ficha DEV-2026-285 prende o merchant 0c7b8e5f, a ordem img,sistema e a baseline do gate (app 40b86e35) no cabeçalho; a evidência do gate de 10/12 fica em docs/coordination/EVIDENCE/DEV-2026-285; docs/tests/test_lacuna_4663.py vermelho por assertion no main e verde no PR; a prova da cópia cifrada fica com a #4651. Os casos do aceite do drift (lacunas 1 e 2) vão no PR de código seguinte, que fecha a #4663"
+}
