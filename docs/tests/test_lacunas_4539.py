@@ -76,20 +76,29 @@ def _rodar(comando: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=60)
 
 
+def _marcador_de_pulo(no: ast.AST) -> bool:
+    """O nó é `pytest.mark.skip` ou `pytest.mark.skipif` (com ou sem chamada)."""
+    alvo = no.func if isinstance(no, ast.Call) else no
+    return isinstance(alvo, ast.Attribute) and alvo.attr in {"skip", "skipif"}
+
+
 def _pede_pulo(fonte: str) -> bool:
-    """A suíte pede pulo de verdade: `pytestmark` com `skip` ou um decorador `pytest.mark.skip*`.
+    """A suíte pede pulo de verdade: `pytestmark` com `skip`/`skipif` ou um decorador `pytest.mark.skip*`.
 
     A leitura é pelo AST, não por expressão regular: um comentário que cita `@pytest.mark.skip` não
-    muda a execução e não pode reprovar a prova."""
-    for no in ast.walk(ast.parse(fonte)):
+    muda a execução e não pode reprovar a prova, e um nome livre como `skip_db` numa fixture também
+    não é marcador."""
+    try:
+        arvore = ast.parse(fonte)
+    except (SyntaxError, ValueError) as exc:
+        raise AssertionError(f"a suíte do pendente em TS não é Python válido: {exc}") from exc
+    for no in ast.walk(arvore):
         if isinstance(no, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in no.targets):
-            if "skip" in ast.unparse(no.value):
+            if _marcador_de_pulo(no.value):
                 return True
         elif isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            for decorador in no.decorator_list:
-                texto = ast.unparse(decorador)
-                if "pytest" in texto and "skip" in texto:
-                    return True
+            if any(_marcador_de_pulo(decorador) for decorador in no.decorator_list):
+                return True
     return False
 
 
