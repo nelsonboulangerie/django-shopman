@@ -163,6 +163,25 @@ def test_lacuna_3_a_prova_recusa_botocore_apenas_por_extra(monkeypatch):
         exec(_codigo_do_python(prova["comando"]), {})
 
 
+def test_lacuna_3_a_prova_recusa_boto3_sem_o_extra_s3(monkeypatch):
+    """#4946: marcador de ambiente não prova que o extra s3 é o que puxa o boto3."""
+    prova = _prova_da_cadeia()
+    assert prova is not None, "a ficha não tem prova da cadeia instalada"
+    monkeypatch.setattr(
+        importlib.metadata,
+        "requires",
+        _requisitos(
+            {
+                "django-storages": ["boto3; python_version >= '3'"],
+                "boto3": ["botocore"],
+                "botocore": ["python-dateutil<3.0.0"],
+            }
+        ),
+    )
+    with pytest.raises(AssertionError):
+        exec(_codigo_do_python(prova["comando"]), {})
+
+
 def test_lacuna_3_a_prova_aceita_a_cadeia_incondicional(monkeypatch):
     """A prova não pode reprovar a instalação normal, que é a que sustenta a trava."""
     prova = _prova_da_cadeia()
