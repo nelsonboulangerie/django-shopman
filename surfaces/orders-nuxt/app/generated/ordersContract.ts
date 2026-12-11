@@ -1435,6 +1435,7 @@ export interface DeliveryServiceOptionProjection {
 /** O plano das corridas (``ride_plan``): o MESMO do sheet de chamar e do Painel. */
 export interface RidePlanProjection {
   suggestions: RideSuggestionProjection[];
+  empty_reason: string;
   service: string;
   service_reason: string;
   service_options: DeliveryServiceOptionProjection[];

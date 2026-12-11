@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1081",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Entregas: sem sugestão de juntar corridas, a tela não diz por quê; decide também se pedido em preparo com hora prevista entra no plano (issue #4558).",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "este PR, trilho rápido DEV-2026-1081: motivo do plano vazio na projection e na tela das Entregas, aceite pytest vermelho-verde na CI (#4558)"
+}

@@ -138,6 +138,7 @@ def test_quoted_and_cheaper_together_comes_marked(shop):
     assert suggestion["separate_q"] == 2500
     assert suggestion["saving_q"] == 850
     assert suggestion["late_code"] == "B"
+    assert plan["reason"] == ""
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
@@ -145,7 +146,9 @@ def test_quoted_without_the_minimum_saving_is_not_a_suggestion(shop):
     shop.defaults = {"delivery": {"ride_suggestion": {"saving_min_q": 1000}}}
     shop.save()
     a, b = _at("CR-A", -23.310, -51.160), _at("CR-B", -23.305, -51.160)
-    assert ride_plan.ride_plan([a, b])["suggestions"] == []
+    plan = ride_plan.ride_plan([a, b])
+    assert plan["suggestions"] == []
+    assert plan["reason"] == "no_saving"
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
@@ -172,7 +175,19 @@ def test_an_order_still_in_preparation_never_enters(shop):
     b = _at("CR-B", -23.305, -51.160)
     Order.objects.filter(pk=b.pk).update(status=Order.Status.PREPARING)
     b.refresh_from_db()
-    assert ride_plan.ride_plan([a, b])["suggestions"] == []
+    plan = ride_plan.ride_plan([a, b])
+    assert plan["suggestions"] == []
+    assert plan["reason"] == "not_two"
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_two_ready_far_apart_say_nothing_combines(shop):
+    # Pontos opostos, longe: juntos passam do desvio e da espera a mais.
+    a = _at("CR-A", -23.310, -51.145)
+    b = _at("CR-B", -23.310, -51.175)
+    plan = ride_plan.ride_plan([a, b])
+    assert plan["suggestions"] == []
+    assert plan["reason"] == "no_group"
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
@@ -202,7 +217,9 @@ def test_plan_carries_the_service_the_admin_marks_as_default(shop):
 def test_without_a_courier_service_there_is_no_plan(shop):
     a, b = _at("CR-A", -23.310, -51.160), _at("CR-B", -23.305, -51.160)
     with override_settings(SHOPMAN_COURIER_ADAPTER=None):
-        assert ride_plan.ride_plan([a, b])["suggestions"] == []
+        plan = ride_plan.ride_plan([a, b])
+    assert plan["suggestions"] == []
+    assert plan["reason"] == "courier_off"
 
 
 def test_admin_edits_the_four_params_and_saves_only_what_differs(shop):

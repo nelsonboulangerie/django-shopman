@@ -478,6 +478,19 @@ def test_waiting_brings_the_house_suggestion_and_the_badge_never_asks_the_centra
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
+def test_waiting_in_preparation_says_why_there_is_no_suggestion(shop):
+    """O teste real do dono (08/12): pedidos criados no PDV e levados direto às Entregas,
+    sem avançar o status. Nenhum entra no plano e a tela ficava em silêncio (#4558)."""
+    _at("EN-PREPARO-A", -23.30, -51.16, status=Order.Status.PREPARING)
+    _at("EN-PREPARO-B", -23.305, -51.16, status=Order.Status.PREPARING)
+
+    plan = build_deliveries().ride_plan
+
+    assert plan.suggestions == ()
+    assert getattr(plan, "empty_reason", "") == "As sugestões aparecem quando os pedidos ficam prontos."
+
+
+@override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
 def test_card_call_refs_are_the_ready_ones_that_can_be_called_now(shop):
     """O "Chamar entregador" do cartão Pronto (#2876): só o pronto que aguarda e dá
     para chamar agora; o em preparo conta no selo, a corrida na rua não aparece."""
