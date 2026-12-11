@@ -277,6 +277,9 @@ const draftNotice = computed(() => ({
   savedAt: draft.savedAt.value,
   conflicts: draft.conflicts.value,
 }));
+const draftKeepLocal = () => draft.keepLocal();
+const draftKeepServer = () => draft.keepServer();
+const draftDiscard = () => draft.discard();
 
 // O `NuxtForm` pede um estado; a validação é a do `canSubmit` (e a do servidor).
 const formState = computed(() => ({ name: name.value, body: body.value }));
@@ -469,9 +472,9 @@ function submit() {
         :saved-at="draftNotice.savedAt"
         :conflicts="draftNotice.conflicts"
         :labels="DRAFT_LABELS"
-        @keep-local="draft.keepLocal()"
-        @keep-server="draft.keepServer()"
-        @discard="draft.discard()"
+        @keep-local="draftKeepLocal"
+        @keep-server="draftKeepServer"
+        @discard="draftDiscard"
       />
       <NuxtButton
         type="submit"
