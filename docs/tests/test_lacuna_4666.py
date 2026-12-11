@@ -47,7 +47,9 @@ def _prova_do_dateutil() -> dict | None:
     """A prova da ficha DEV-2026-284 que roda o aceite do dateutil, se ela existe."""
     for prova in _cabecalho(FICHA)["provas"]:
         comando = prova.get("comando", "")
-        if "test_travas_do_dependabot.py" in comando and "-m pytest" in comando:
+        # A prova 7 executa o pytest com o python da árvore; a prova 4 só cita a linha
+        # do workflow dentro de um `-c`, e por isso não pode ser confundida com ela.
+        if '"$PY" -m pytest' in comando and "test_travas_do_dependabot.py" in comando:
             return prova
     return None
 
@@ -70,6 +72,7 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
 def test_lacuna_2_a_prova_do_motivo_consulta_a_exigencia_instalada():
     prova = _prova_do_dateutil()
     assert prova is not None, "a ficha não tem prova que rode o aceite do dateutil"
+    assert _cabecalho(FICHA)["provas"].index(prova) == 6, "a prova 7 é a que executa o aceite do dateutil"
     comando = prova["comando"]
     for rede in ("pip install", "pip download", "curl ", "wget "):
         assert rede not in comando, f"a prova do motivo usa rede: {rede}"
