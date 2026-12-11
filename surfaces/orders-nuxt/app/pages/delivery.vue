@@ -139,6 +139,9 @@ const suggestions = computed(() => {
     .filter((suggestion) => suggestion.refs.every((ref) => !failing.has(ref)));
 });
 const headline = computed(() => suggestionsHeadline(suggestions.value));
+// O servidor já decidiu por que o plano está vazio (pedido em preparo, par que não
+// combina, economia abaixo do mínimo): a tela só mostra o motivo, sem refazer a regra.
+const emptySuggestionsReason = computed(() => data.value?.ride_plan?.empty_reason ?? "");
 function callFailedAgain(failed: FailedRide) {
   const kept = editing.value.filter((ride) => ride.refs.length);
   const ride = rideFromFailed(failed, freeNumbers.value, kept);
@@ -455,6 +458,10 @@ const fiscalAlerts = computed(() => deliveriesFiscalAlerts(data.value));
               </ul>
               <NuxtButton v-if="callAll" block class="mt-2 min-h-11" icon="i-lucide-bike" :label="callAll" data-ride-suggestions-call-all @click="acceptSuggestions(suggestions, { call: true })" />
             </div>
+            <!-- Sem sugestão, a lista diz por quê em vez de ficar em silêncio (#4558). -->
+            <p v-if="waiting.length && emptySuggestionsReason" class="mt-2 px-2 op-micro text-muted" data-ride-suggestions-empty>
+              {{ emptySuggestionsReason }}
+            </p>
             <ul class="mt-2 flex flex-col">
               <li v-for="stop in waiting" :key="stop.ref">
                 <!-- Chamada sem resposta: a linha não entra em corrida; o gesto é conferir e chamar de novo. -->

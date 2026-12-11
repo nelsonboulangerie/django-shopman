@@ -232,6 +232,8 @@ class RidePlanProjection:
     """
 
     suggestions: tuple[RideSuggestionProjection, ...] = ()
+    #: Por que não há sugestão agora ("" quando há): a página mostra no lugar do cartão.
+    empty_reason: str = ""
     service: str = ""
     service_reason: str = ""
     service_options: tuple[DeliveryServiceOptionProjection, ...] = ()
@@ -674,6 +676,19 @@ def _tasks_needed(orders: list[Order]) -> list[Order]:
     return needed
 
 
+#: O motivo de o plano estar vazio, na frase que a tela mostra. O plano diz o fato
+#: (``ride_plan.ride_plan()["reason"]``); aqui ele vira linguagem de operador.
+_PLAN_REASON_COPY = {
+    "no_origin": "A loja não tem endereço no mapa.",
+    "courier_off": "As sugestões de corrida não estão ligadas nesta loja.",
+    "not_ready": "As sugestões aparecem quando os pedidos ficam prontos.",
+    "not_two": "As sugestões aparecem com dois ou mais pedidos prontos que podem ir juntos.",
+    "no_group": "Nenhum par de pedidos combina numa corrida agora.",
+    "no_saving": "Nenhuma corrida economiza o mínimo agora.",
+    "quote_untrusted": "A cotação da corrida junta não bateu com a soma das separadas. Monte a corrida à mão.",
+}
+
+
 def _ride_plan(waiting: list[Order], stops: tuple[DeliveryStopProjection, ...], *, tasks: dict) -> RidePlanProjection:
     from shopman.shop.services import ride_plan
 
@@ -704,6 +719,7 @@ def _ride_plan(waiting: list[Order], stops: tuple[DeliveryStopProjection, ...], 
         ))
     return RidePlanProjection(
         suggestions=tuple(suggestions),
+        empty_reason=_PLAN_REASON_COPY.get(str(plan.get("reason") or ""), ""),
         service=plan["service"],
         service_reason=plan["service_reason"],
         service_options=tuple(DeliveryServiceOptionProjection(**option) for option in plan["service_options"]),
