@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1104",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4386: o ciclo de auxiliares do conftest na escolha local dos testes de scripts (issue #4386)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5031, trilho rápido DEV-2026-1104 (ficha FECHADA, aceite docs/tests/test_lacunas_4386.py); fecha a #4386 no merge"
+}

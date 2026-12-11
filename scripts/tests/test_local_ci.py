@@ -1604,6 +1604,26 @@ def test_choice_follows_the_conftest_helper_call(tmp_path):
     assert _escolhidos(root, "scripts/m_chamada.py") == ["scripts/tests/test_chama.py"]  # o teste chama direto
 
 
+_CONFTEST_CICLO = (
+    "import pytest\n\n\ndef ajuda():\n    import m_ajuda\n    return outra()\n\n\n"
+    "def outra():\n    import m_outra\n    return ajuda()\n\n\n"
+    "@pytest.fixture\ndef ciclica():\n    return ajuda()\n")
+
+
+def test_choice_terminates_the_conftest_helper_cycle(tmp_path):
+    """#4386: com ajuda() chamando outra() e outra() chamando ajuda(), a escolha termina nos dois módulos."""
+    root = _repo_falso(tmp_path, {
+        "pytest.ini": "[pytest]\n",
+        "scripts/tests/conftest.py": _CONFTEST_CICLO,
+        "scripts/m_ajuda.py": "",
+        "scripts/m_outra.py": "",
+        "scripts/tests/test_pede.py": "def test_a(ciclica):\n    pass\n",
+        "scripts/tests/test_nada.py": "def test_b(tmp_path):\n    pass\n",
+    })
+    for modulo in ("ajuda", "outra"):  # o ciclo fecha e os dois lados vão com quem pede a fixture
+        assert _escolhidos(root, f"scripts/m_{modulo}.py") == ["scripts/tests/test_pede.py"], modulo
+
+
 def _registro_do_pytest(root: Path, tmp_path: Path, rel: str) -> set[str]:
     registro = tmp_path / f"{Path(rel).stem}.log"
     registro.write_text("", encoding="utf-8")
