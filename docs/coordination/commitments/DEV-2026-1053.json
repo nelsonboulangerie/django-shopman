@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #0, trilho rápido DEV-2026-1053: as cinco lacunas da #4804, com o aceite docs/tests/test_lacunas_4804.py vermelho no main e verde no PR e a guarda do import no aceite da DEV-2026-305"
+  "prova": "PR #4962, trilho rápido DEV-2026-1053: as cinco lacunas da #4804, com o aceite docs/tests/test_lacunas_4804.py vermelho no main e verde no PR e a guarda do import no aceite da DEV-2026-305"
 }
