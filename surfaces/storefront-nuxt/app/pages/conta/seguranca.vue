@@ -691,7 +691,12 @@ function startExport () {
 async function confirmDeleteAccount () {
   if (!privacyRequestsAvailable.value) return
   // O estado pode ter mudado com o diálogo aberto: confere de novo antes do SMS.
-  if (!privacyIssue.value && await deletionBlocked()) return false
+  if (!privacyIssue.value) {
+    if (await deletionBlocked()) return false
+    // A conferência pode demorar, e o Voltar segue habilitado durante ela (#4534). Quem
+    // fechou a caixa já cancelou: o GET que termina depois não abre o passo do código.
+    if (!deleteAccountOpen.value) return false
+  }
   stepUpResumed = false
   // Retomada de uma tentativa que falhou: a marca do step-up pode estar viva (vale 10
   // minutos), e pedir um código novo à toa é atrito. Tenta direto com a MESMA chave de
