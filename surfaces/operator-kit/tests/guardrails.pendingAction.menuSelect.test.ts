@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -54,6 +55,23 @@ describe("clique nunca inerte no item de menu", () => {
 
     const withSignals = "<script setup>const { refresh } = useCampaignHistory(); const items = [{ label: 'x', loading: saving, disabled: saving, onSelect: (event) => { event.preventDefault(); void refresh() } }]</script>";
     expect(menuSelectsWithoutPending(withSignals, { asyncNames: ["refresh"] })).toEqual([]);
+  });
+
+  it("resolve o import local pelo contextFor, sem injetar o nome pronta", () => {
+    const raiz = mkdtempSync(join(tmpdir(), "menu-pendente-"));
+    try {
+      mkdirSync(join(raiz, "app", "pages"), { recursive: true });
+      mkdirSync(join(raiz, "app", "utils"), { recursive: true });
+      writeFileSync(join(raiz, "app", "utils", "refresh.ts"), "export async function refresh() { await $fetch('/x'); }\n");
+      const arquivo = join(raiz, "app", "pages", "index.vue");
+      const imported = "<script setup>import { refresh } from '~/utils/refresh'; const items = [{ label: 'x', onSelect: () => void refresh() }]</script>";
+      writeFileSync(arquivo, imported);
+      const contexto = contextFor(imported, arquivo, raiz);
+      expect([...(contexto.asyncNames ?? [])]).toContain("refresh");
+      expect(menuSelectsWithoutPending(imported, contexto)).toEqual(["refresh"]);
+    } finally {
+      rmSync(raiz, { recursive: true, force: true });
+    }
   });
 
   it("resolve o caso que motivou a frente em history.vue, no KDS e em seating.vue", () => {

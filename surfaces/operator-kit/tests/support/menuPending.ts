@@ -13,7 +13,8 @@ import { dirname, join, relative, resolve } from "node:path";
 // mora aqui, com um resolvedor de composables e imports locais, e o teste da layer
 // apenas a chama. Limite declarado: uma função async de pacote externo, passada por
 // referência (`onSelect: goToReview`) ou devolvida por composable que não resolve fica
-// fora do alcance; a revisão humana fecha isso.
+// fora do alcance; a revisão humana fecha isso. Também fica fora a função que devolve Promise
+// sem `async`/`await` (por exemplo `refresh: () => $fetch(...)`).
 
 export interface MenuPendingContext {
   /** Nomes locais que vêm de composable ou import local e são assíncronos. */

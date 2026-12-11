@@ -128,6 +128,8 @@ def test_lacuna_4_a_varredura_enxerga_composable_e_import_local():
         "a ficha não registra a correção da auditoria e a remediação"
     )
     assert "pacote externo" in prosa and "referência" in prosa, "a ficha não declara o limite que sobra"
+    assert "Promise sem" in prosa and "$fetch" in prosa, "a ficha não decide o retorno de Promise sem async"
+    assert "contextFor(imported" in guardrail, "o guardrail não exercita o import local pelo contextFor"
 
 
 def test_a_frente_e_o_aceite_estao_registrados():
