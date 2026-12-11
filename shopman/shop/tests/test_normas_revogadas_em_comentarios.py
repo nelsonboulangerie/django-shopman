@@ -25,6 +25,8 @@ PADRAO = re.compile(
     + "|".join(re.escape(norma) for norma in REVOGADAS)
     + r")"
 )
+# Linha que diz que a norma foi revogada é histórico, não fonte vigente.
+REVOGACAO = re.compile(r"revog", re.IGNORECASE)
 
 # Onde a revogação é o assunto: o módulo que guarda os parâmetros, os testes que
 # leem esse módulo e o arquivo histórico das migrações. Nesses lugares a norma
@@ -52,9 +54,18 @@ def test_nenhum_comentario_cita_rdc_revogada_como_vigente():
         for numero, linha in enumerate(
             caminho.read_text(encoding="utf-8").splitlines(), 1
         ):
-            if PADRAO.search(linha):
+            if PADRAO.search(linha) and not REVOGACAO.search(linha):
                 achados.append(f"{relativo}:{numero}: {linha.strip()}")
     assert not achados, (
         "Norma revogada citada como vigente (as vigentes são RDC 727/2022 e "
         "RDC 715/2022):\n" + "\n".join(achados)
     )
+
+
+def test_comentario_que_diz_revogada_nao_e_achado(tmp_path, monkeypatch):
+    """Dizer que a norma foi revogada é histórico e não pode derrubar o aceite."""
+    modulo = tmp_path / "shopman" / "x.py"
+    modulo.parent.mkdir()
+    modulo.write_text("# A RDC 26/2015 foi revogada.\n", encoding="utf-8")
+    monkeypatch.setattr(f"{__name__}.RAIZ", tmp_path)
+    test_nenhum_comentario_cita_rdc_revogada_como_vigente()
