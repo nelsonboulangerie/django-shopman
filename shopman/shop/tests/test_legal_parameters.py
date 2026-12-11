@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from shopman.shop.legal_parameters import (
     JANELA_DE_REVISAO_DIAS,
@@ -184,10 +185,19 @@ def test_as_correcoes_centrais_da_conferencia_ficam_travadas():
     assert "PENDENTE" in pendente.nota
     assert "#4443" in pendente.nota
 
-    # K5: o número de lei tem fonte oficial em todo parâmetro. A URN só entra
-    # onde a norma tem identificador LexML; a Portaria do Inmetro não tem.
+    # K5: o número de lei tem fonte oficial em todo parâmetro. Não basta o
+    # esquema https: o host tem de ser um dos domínios oficiais que a
+    # conferência leu. A URN só entra onde a norma tem identificador LexML; a
+    # Portaria do Inmetro não tem.
+    hosts_oficiais = {
+        "anvisalegis.datalegis.net",
+        "www.planalto.gov.br",
+        "bvsms.saude.gov.br",
+        "anmlegis.datalegis.net",
+    }
     for p in PARAMETROS:
-        assert p.fonte.startswith("https://"), f"{p.chave} sem fonte oficial"
+        host = urlsplit(p.fonte).hostname
+        assert host in hosts_oficiais, f"{p.chave} sem fonte oficial: {host}"
     assert all(
         p.urn for p in PARAMETROS if p.chave != "conteudo_liquido_produto_pre_medido"
     )
