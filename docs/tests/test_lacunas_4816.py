@@ -116,7 +116,9 @@ def test_lacuna_2_o_aceite_trava_a_recusa_honesta():
     }
     for nome, marcas in esperado.items():
         fonte = funcoes.get(nome, "")
-        assert "assert " in fonte, f"o aceite não tem asserção em {nome}"
+        assert _tem_asserção_comparativa(fonte), f"o aceite não compara valores em {nome}"
+        if nome != "test_500_fora_de_view_drf_fala_json_em_api":
+            assert "pytest.raises" in fonte, f"o aceite não exercita a exceção em {nome}"
         for marca in marcas:
             assert marca in fonte, f"o aceite não prova {marca} em {nome}"
 
@@ -133,8 +135,12 @@ def test_lacuna_4_o_guarda_ve_os_dois_lados():
     assert "todos os operandos" in ficha, "a ficha não diz que o BoolOp é lido inteiro"
     assert "dois ramos" in ficha, "a ficha não diz que o IfExp é lido inteiro"
     fonte = _funcoes(_texto(GUARDA)).get("test_generic_exception_text_behind_fallback_or_conditional_fails", "")
-    assert "_refusal(com_or_depois)" in fonte, "o teste não executa o segundo operando do BoolOp"
-    assert "_refusal(com_if_no_corpo)" in fonte, "o teste não executa o ramo body do IfExp"
+    assert 'assert _refusal(com_or_depois) == ["exception_text"]' in fonte, (
+        "o teste não exige exception_text no segundo operando do BoolOp"
+    )
+    assert 'assert _refusal(com_if_no_corpo) == ["exception_text"]' in fonte, (
+        "o teste não exige exception_text no ramo body do IfExp"
+    )
 
 
 def test_as_quatro_decisoes_estao_na_ficha():
@@ -155,6 +161,14 @@ def test_a_ficha_do_reparo_e_o_compromisso_estao_fechados():
     compromisso = json.loads(_texto(COMPROMISSO))
     assert compromisso["estado"] == "FEITO"
     assert "#4816" in compromisso["prova"]
+
+
+def _tem_asserção_comparativa(fonte: str) -> bool:
+    """A função tem um ``assert`` que compara valores; ``assert True`` não conta."""
+    return any(
+        isinstance(node, ast.Assert) and isinstance(node.test, ast.Compare)
+        for node in ast.walk(ast.parse(fonte))
+    )
 
 
 def _conteudo_base(ref: str, caminho: str, alternativa: str = "") -> str:
