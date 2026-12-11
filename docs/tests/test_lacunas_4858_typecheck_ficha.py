@@ -1,9 +1,9 @@
 """Aceite só de docs das 23 lacunas da auditoria #4858 na ficha DEV-2026-311.
 
-A auditoria do PR #4850 publicou cinco lacunas no corpo da #4858 e dezoito nos três comentários. As
-lacunas 1 a 14 e 17 a 21 já estavam resolvidas no `main` pelas revisões da ficha e pelo código do
-#4874, e viram trava; as lacunas 9, 15, 16, 22 e 23 ganham o contrato que faltava. O teste lê a ficha
-e os arquivos reais, sem executar Vitest, Django, banco ou rede.
+A auditoria do PR #4850 publicou cinco lacunas no corpo da #4858 e dezoito nos três comentários. O
+revisor do PR #4986 mediu mais seis. As lacunas 1 a 8, 10 a 14 e 17 a 21 já tinham decisão no texto ou
+no código e viram trava; as lacunas 9, 15, 16, 22 e 23 e os seis achados ganham o contrato que faltava.
+O teste lê a ficha e os arquivos reais, sem executar Vitest, Django, banco ou rede.
 
 No `main` de antes (bd50d1803) este arquivo falha por `AssertionError` porque a seção de decisões e o
 texto do `:calm`, do `@retry`, do `disabled`, do typecheck e do `e.message` ainda não existem. Com a
@@ -58,6 +58,16 @@ LACUNAS = (
     (23, "comentário, linha 427", ("e.message", "e?.message", "err")),
 )
 
+# (número, origem no revisor, fragmentos que a decisão precisa ter)
+ACHADOS = (
+    (1, "linha 530", ("runtime", "lança", "calm")),
+    (2, "linha 543", ("@retry", "() => null", "function () {}", "async () => {}")),
+    (3, "linha 545", (":disabled", "literal `false`", "acionável")),
+    (4, "linha 559", ("catch", "failure", "não há lista fixa")),
+    (5, "linha 557", ("typecheck", "aceite", "vue-tsc")),
+    (6, "linha 429", (":exit", "runtime", "screenExitUsable", "lança")),
+)
+
 
 def _texto(caminho: Path) -> str:
     assert caminho.is_file(), f"falta {caminho}"
@@ -87,6 +97,14 @@ def _decisao(texto: str, numero: int) -> str:
     return " ".join(texto[inicio:fim if fim >= 0 else len(texto)].split())
 
 
+def _achado(texto: str, numero: int) -> str:
+    marcador = f"- Achado {numero} ("
+    inicio = texto.find(marcador)
+    assert inicio >= 0, f"a ficha não separa o achado {numero}"
+    fim = texto.find("\n- Achado ", inicio + 1)
+    return " ".join(texto[inicio:fim if fim >= 0 else len(texto)].split())
+
+
 @pytest.mark.parametrize(("numero", "origem", "fragmentos"), LACUNAS)
 def test_lacuna_decidida(numero: int, origem: str, fragmentos: tuple[str, ...]) -> None:
     texto = _texto(FICHA)
@@ -95,6 +113,16 @@ def test_lacuna_decidida(numero: int, origem: str, fragmentos: tuple[str, ...]) 
     assert f"Lacuna {numero} ({origem})" in trecho, f"a ficha não separa a lacuna {numero}"
     for fragmento in fragmentos:
         assert fragmento in trecho, f"a lacuna {numero} não decide {fragmento!r}"
+
+
+@pytest.mark.parametrize(("numero", "origem", "fragmentos"), ACHADOS)
+def test_achado_decidido(numero: int, origem: str, fragmentos: tuple[str, ...]) -> None:
+    texto = _texto(FICHA)
+    assert "### Achados do revisor da #4858" in texto, "a ficha não registra os achados do revisor"
+    trecho = _achado(texto, numero)
+    assert f"Achado {numero} ({origem})" in trecho, f"a ficha não separa o achado {numero}"
+    for fragmento in fragmentos:
+        assert fragmento in trecho, f"o achado {numero} não decide {fragmento!r}"
 
 
 def test_o_calm_dinamico_e_o_retry_vazio_estao_no_contrato():
@@ -107,6 +135,8 @@ def test_o_typecheck_entra_na_prova_da_uniao():
     notas = _trecho(_texto(FICHA), "### Tarefa 2\nBranch", "### Tarefa 3")
     assert "npm run typecheck" in notas
     assert "vue-tsc" in notas
+    aceite = _cabecalho(_texto(FICHA))["aceite"]
+    assert any("typecheck" in item for item in aceite), "o aceite da ficha não roda o typecheck"
     pacote = _texto(PACOTE)
     assert '"typecheck"' in pacote and "vue-tsc" in pacote, "o operator-kit não tem o typecheck da união"
 
@@ -171,6 +201,7 @@ def test_o_aceite_da_ficha_311_lista_as_travas_novas():
         "surfaces/operator-kit/tests/o2_saidas.test.ts",
         "surfaces/operator-kit/tests/components/OperatorPageHeader.avisoVolta.test.ts",
         "surfaces/operator-kit/tests/components/OperatorScreenState.saida.test.ts",
+        "docs/tests/test_lacunas_4858_typecheck_ficha.py",
     ):
         assert marca in cabecalho["aceite"], f"o aceite da ficha 311 não lista {marca!r}"
     assert "tests/o2.saidas.test.ts" not in _texto(FICHA), "a ficha 311 aponta o nome antigo do teste"
@@ -180,7 +211,7 @@ def test_a_ficha_do_reparo_e_o_compromisso_estao_fechados():
     cabecalho = _cabecalho(_texto(FICHA_DO_REPARO))
     assert cabecalho["trilho"] == "rapido"
     assert cabecalho["estado"] == "FECHADA"
-    assert cabecalho["aceite"] == ["docs/tests/test_lacunas_4858_ficha.py"]
+    assert cabecalho["aceite"] == ["docs/tests/test_lacunas_4858_typecheck_ficha.py"]
     compromisso = json.loads(_texto(COMPROMISSO))
     assert compromisso["estado"] == "FEITO"
     assert "#4858" in compromisso["prova"]
