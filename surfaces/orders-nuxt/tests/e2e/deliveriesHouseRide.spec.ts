@@ -61,7 +61,7 @@ test.describe("Entregas: a corrida da casa", () => {
     await card.getByRole("button", { name: "Imprimir a via", exact: true }).click();
     // O toast (a região do vue-sonner, que o locale do Nuxt UI nomeia em pt-BR com
     // o atalho), não a cópia escondida para o leitor de tela (role="alert", aria-hidden).
-    await expect(page.getByRole("region", { name: "Notificações (F8)" })
+    await expect(page.getByRole("region", { name: /Notifica/ })
       .getByText("Este dispositivo não tem impressora. A via sai no dispositivo que tem impressora.")).toBeVisible();
     await expect(card.locator("[data-house-ride-moment]")).toHaveText("Diego leva");
     expect((await state(page)).gestures.map((item) => item.gesture)).toEqual(["slip"]);

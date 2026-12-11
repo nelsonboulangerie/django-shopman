@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1065",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4833: o e2e do toast e o teste de componente do picker",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1065 (lacunas 3 e 4 da #4833): o e2e do toast usa /Notifica/ e o teste de componente do picker executa a escolha"
+}
