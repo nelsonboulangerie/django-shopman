@@ -453,13 +453,17 @@ def test_log_diario_registra_a_pasta_que_fica_por_link(tmp_path):
     raiz.mkdir(parents=True)
     (raiz / "atalho").symlink_to(fora, target_is_directory=True)
     ctx = _ctx(tmp_path, wts=[])
-    saida: list[str] = []
-    assert limpeza.rodar(ctx, True, saida.append) == 0
-    assert any(x.startswith("fica   ") and "atalho" in x for x in saida)
-    log = next((ctx.casa / ".shopman-limpeza").glob("*.ensaio.jsonl")).read_text()
-    assert any(ln.get("pulada", "").endswith(f"atalho: {limpeza.MOTIVO_LINK}")
-               for ln in map(json.loads, log.splitlines())), log
-    assert (fora / "precioso.txt").exists()
+    for ensaio in (True, False):
+        saida: list[str] = []
+        assert limpeza.rodar(ctx, ensaio, saida.append) == 0
+        assert any(x.startswith("fica   ") and "atalho" in x for x in saida)
+        logs = [p for p in (ctx.casa / ".shopman-limpeza").glob("*.jsonl")
+                if (".ensaio" in p.name) == ensaio]
+        assert len(logs) == 1, ensaio
+        log = logs[0].read_text()
+        assert any(ln.get("pulada", "").endswith(f"atalho: {limpeza.MOTIVO_LINK}")
+                   for ln in map(json.loads, log.splitlines())), (ensaio, log)
+        assert (fora / "precioso.txt").exists()
 
 
 def test_hardlink_com_nome_protegido_na_worktree_nao_soma(tmp_path):
