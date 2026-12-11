@@ -15,7 +15,9 @@ caso e a prova 3 lê a cadeia pelo importlib.metadata.
 
 from __future__ import annotations
 
+import ast
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -25,6 +27,27 @@ ACEITE_DO_DATEUTIL = RAIZ / "scripts/tests/test_travas_do_dependabot.py"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1041.md"
 ACEITE = "docs/tests/test_lacuna_4695.py"
 CASO_COMBINADO = '{"updates": [{"package-ecosystem": "pip", "directory": "/"}, None]}'
+MODULOS_DO_MOTIVO = {"importlib.metadata", "packaging.requirements"}
+FERRAMENTAS_DE_REDE = (
+    "pip install",
+    "pip download",
+    "curl ",
+    "wget ",
+    "git clone",
+    "npm install",
+    "urllib",
+    "http.client",
+    "socket",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "ftplib",
+    "smtplib",
+    "websockets",
+    "ssh ",
+    "scp ",
+    "/dev/tcp",
+)
 
 
 def _texto(caminho: Path) -> str:
@@ -48,13 +71,46 @@ def _prova_da_cadeia() -> dict | None:
     return None
 
 
+def _tortos() -> ast.Tuple | None:
+    """A tupla TORTOS do aceite do dateutil, lida por AST (o texto não prova que o caso é exercitado)."""
+    arvore = ast.parse(_texto(ACEITE_DO_DATEUTIL))
+    for no in arvore.body:
+        if isinstance(no, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TORTOS" for t in no.targets):
+            return no.value if isinstance(no.value, ast.Tuple) else None
+    return None
+
+
+def _imports(comando: str) -> set[str]:
+    """Os módulos importados no comando, inclusive dentro de um `python -c`."""
+    achados = re.findall(r"(?:from\s+([\w.]+)\s+import\s+|(?<!from )\bimport\s+([\w.]+))", comando)
+    return {a or b for a, b in achados}
+
+
 def test_lacuna_1_o_contrato_promete_a_entrada_pip_seguida_de_nao_mapa():
     texto = _texto(FICHA)
     assert CASO_COMBINADO in texto, "a ficha não promete o caso combinado da #4695"
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
     assert CASO_COMBINADO in contrato, "o caso combinado está fora do contrato da ficha"
-    # O aceite do dateutil já cobre o caso; a ficha passa a prometer o mesmo.
-    assert '{"updates": [PIP, None]}' in _texto(ACEITE_DO_DATEUTIL)
+    tortos = _tortos()
+    assert tortos is not None, "o aceite do dateutil não declara TORTOS como tupla"
+    combinados = []
+    for elemento in tortos.elts:
+        if not isinstance(elemento, ast.Dict):
+            continue
+        chaves = [k.value for k in elemento.keys if isinstance(k, ast.Constant)]
+        if "updates" not in chaves:
+            continue
+        valor = elemento.values[chaves.index("updates")]
+        if (
+            isinstance(valor, ast.List)
+            and len(valor.elts) == 2
+            and isinstance(valor.elts[0], ast.Name)
+            and valor.elts[0].id == "PIP"
+            and isinstance(valor.elts[1], ast.Constant)
+            and valor.elts[1].value is None
+        ):
+            combinados.append(elemento)
+    assert combinados, "o caso combinado não está em TORTOS: a ficha promete o que o aceite não exercita"
 
 
 def test_lacuna_2_a_prova_exercita_a_cadeia_instalada():
@@ -63,8 +119,13 @@ def test_lacuna_2_a_prova_exercita_a_cadeia_instalada():
     comando = prova["comando"]
     for nome in ("django-storages", "boto3", "botocore", "python-dateutil"):
         assert nome in comando, f"a prova da cadeia não lê {nome}"
-    for rede in ("pip install", "pip download", "curl ", "wget "):
-        assert rede not in comando, f"a prova da cadeia usa rede: {rede}"
+    importados = _imports(comando)
+    assert importados, "a prova da cadeia não importa nada"
+    assert importados <= MODULOS_DO_MOTIVO, (
+        f"a prova da cadeia importa módulo fora da lista: {sorted(importados - MODULOS_DO_MOTIVO)}"
+    )
+    for ferramenta in FERRAMENTAS_DE_REDE:
+        assert ferramenta not in comando, f"a prova da cadeia usa rede: {ferramenta}"
     proc = subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=300)
     assert proc.returncode == 0, (proc.stdout + proc.stderr)[-2000:]
 
