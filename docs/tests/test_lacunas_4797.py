@@ -1,4 +1,5 @@
-"""Aceite do reparo das lacunas da auditoria #4797 na ficha DEV-2026-301.
+"""Aceite do reparo das lacunas da auditoria #4797. O contrato do reparo fica na ficha DEV-2026-1051; a
+DEV-2026-301 guarda a história da primeira versão.
 
 A auditoria mediu dez lacunas na primeira versão da ficha. As de contrato e de
 aceite que o main já resolveu ficam travadas pelos testes existentes; aqui ficam
@@ -22,8 +23,8 @@ from django.core.management import call_command
 
 from shopman.backstage.services import fantasma_alpha as sonda
 
-FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-301.md"
-NOVA_FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-1051.md"
+FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-1051.md"
+NOVA_FICHA = FICHA
 TZ = ZoneInfo(django_settings.TIME_ZONE)
 DIA = date(2026, 12, 8)
 AGORA = datetime(2026, 12, 8, 11, 0, tzinfo=TZ)
@@ -145,15 +146,20 @@ def test_a_ficha_do_reparo_existe():
     assert NOVA_FICHA.exists(), "falta docs/frentes/DEV-2026-1051.md"
 
 
+def _texto_ficha() -> str:
+    assert FICHA.exists(), "falta docs/frentes/DEV-2026-1051.md"
+    return FICHA.read_text(encoding="utf-8")
+
+
 def test_a_ficha_decide_o_modelo_e_a_migracao():
-    texto = FICHA.read_text(encoding="utf-8")
+    texto = _texto_ficha()
     assert "FantasmaAlphaRun" in texto
     assert "migração" in texto
     assert "uma linha por volta" in texto or "cada volta vira uma linha" in texto
 
 
 def test_a_ficha_declara_o_limite_do_cache():
-    texto = FICHA.read_text(encoding="utf-8")
+    texto = _texto_ficha()
     assert "cache não é o armazenamento" in texto
     assert "sobrepõem" in texto
     assert "banco" in texto
