@@ -164,10 +164,13 @@ def test_a_referencia_tem_as_linhas_exatas_do_contrato_oficial():
     assert "createdAt" in prazo and "preparationStartDateTime" in prazo
     endereco = [linha for linha in secao.splitlines() if "DELIVERY_ADDRESS_CHANGE_REQUESTED" in linha][0]
     assert "metadata.address" in endereco
-    # O `oldPhone` tem de ser do item do DELIVERY_PHONE_CHANGE, não de outra linha da seção.
+    # O `oldPhone` tem de vir depois do nome do evento, no item do DELIVERY_PHONE_CHANGE.
     linhas = secao.splitlines()
     telefone = next(i for i, linha in enumerate(linhas) if "DELIVERY_PHONE_CHANGE" in linha)
-    assert "oldPhone" in " ".join(linhas[telefone:telefone + 2])
+    depois = linhas[telefone].split("DELIVERY_PHONE_CHANGE", 1)[1]
+    if telefone + 1 < len(linhas):
+        depois += " " + linhas[telefone + 1]
+    assert "oldPhone" in depois
     assert "RECOMMENDED_PREPARATION_START" in secao
 
 
