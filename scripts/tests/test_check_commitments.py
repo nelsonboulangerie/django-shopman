@@ -1172,6 +1172,36 @@ def test_py_com_nome_de_teste_fora_de_tests_e_fonte_de_producao_do_orquestrador(
     assert _derivados([f], [f], {f: "M"}) == ORQUESTRADOR_4
 
 
+def test_t3_admite_os_quatro_registros_derivados_do_orquestrador():
+    fonte = "shopman/shop/services/pedido.py"
+    tarefa = {"n": 1, "pode_tocar": [fonte], "teto_linhas": 100}
+    derivados = _derivados([fonte], [fonte], {fonte: "M"})
+    assert derivados == ORQUESTRADOR_4
+    arquivos = [fonte, *sorted(derivados)]
+    # sem a lista de derivados os quatro registros ficam fora do `pode_tocar`: é ela que os admite
+    fora = guard.check_scope("DEV-2026-230", tarefa, arquivos, None)
+    assert len(fora) == 4
+    assert all(erro.endswith("fora do pode_tocar da tarefa 1 de DEV-2026-230") for erro in fora)
+    # com a lista que o `check_task` passa, os quatro entram no escopo da T3
+    assert guard.check_scope("DEV-2026-230", tarefa, arquivos, None,
+                             derivados=frozenset(derivados)) == []
+
+
+def test_t3_conta_as_linhas_dos_registros_derivados_no_teto():
+    fonte = "shopman/shop/services/pedido.py"
+    tarefa = {"n": 1, "pode_tocar": [fonte], "teto_linhas": 13}
+    derivados = _derivados([fonte], [fonte], {fonte: "M"})
+    arquivos = [fonte, *sorted(derivados)]
+    added = {fonte: 1, **dict.fromkeys(derivados, 3)}
+    # 1 linha na fonte + 3 em cada um dos quatro registros = 13, exatamente o teto
+    assert guard.check_scope("DEV-2026-230", tarefa, arquivos, added,
+                             derivados=frozenset(derivados)) == []
+    tarefa["teto_linhas"] = 12
+    erros = guard.check_scope("DEV-2026-230", tarefa, arquivos, added,
+                              derivados=frozenset(derivados))
+    assert len(erros) == 1 and "13 linhas adicionadas" in erros[0] and "é 12" in erros[0]
+
+
 def test_issue_semanal_so_toca_a_de_titulo_exato(tmp_path: Path, gh_falso):
     script = Path(__file__).resolve().parents[1] / "commitments_issue.sh"
     parecidas = [{"number": 3900, "title": "Revisar compromissos vencidos da Concierge"},
