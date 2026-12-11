@@ -49,6 +49,14 @@ def _cabecalho(texto: str) -> dict:
     return json.loads("\n".join(linhas[inicio + 1:fim]))
 
 
+def _trecho(texto: str, inicio: str, fim: str) -> str:
+    """O trecho entre dois marcadores, com espaços normalizados: o ponto exato do contrato."""
+    assert inicio in texto, f"a ficha não tem {inicio!r}"
+    depois = texto.split(inicio, 1)[1]
+    assert fim in depois, f"a ficha não tem {fim!r} depois de {inicio!r}"
+    return " ".join(depois.split(fim, 1)[0].split())
+
+
 def _decisao(texto: str, numero: int) -> str:
     marcador = f"- Lacuna {numero} ("
     inicio = texto.find(marcador)
@@ -58,7 +66,8 @@ def _decisao(texto: str, numero: int) -> str:
 
 
 def test_lacuna_1_a_recusa_diz_o_que_resolve():
-    assert f'"{FRASE}"' in _texto(FICHA), "a ficha não repete a frase com saída"
+    contrato = _trecho(_texto(FICHA), "## Contrato", "## Constituição")
+    assert f'"{FRASE}"' in contrato, "o contrato não repete a frase com saída"
 
 
 def test_lacuna_2_o_aceite_trava_a_recusa_honesta():
@@ -74,9 +83,13 @@ def test_lacuna_3_a_tarefa_de_execucao_tem_os_seis_registros():
 
 
 def test_lacuna_4_o_guarda_ve_os_dois_lados():
-    ficha = _texto(FICHA)
-    assert "todos os operandos" in ficha, "a ficha não diz que o BoolOp é lido inteiro"
-    assert "dois ramos" in ficha, "a ficha não diz que o IfExp é lido inteiro"
+    contrato = _trecho(
+        _texto(FICHA),
+        "- `scripts/check_refusal_has_detail.py`:",
+        "- `scripts/constitution-baseline.json`:",
+    )
+    assert "todos os operandos" in contrato, "o contrato não diz que o BoolOp é lido inteiro"
+    assert "dois ramos" in contrato, "o contrato não diz que o IfExp é lido inteiro"
 
 
 def test_as_quatro_decisoes_estao_na_ficha():
