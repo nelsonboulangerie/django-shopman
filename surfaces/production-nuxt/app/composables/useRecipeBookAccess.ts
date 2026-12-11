@@ -3,11 +3,12 @@
 // backend (ler = backstage.operate_production; escrever = shop.manage_production;
 // leitura automática = credencial do provedor configurada) — em vez de duplicar a
 // regra aqui, a nav consulta GET recipes/access/ (mesmo padrão do useReportsAccess).
-// 403/erro = some, sem alarde: é um operador de chão, não uma falha.
+// 403 = some, sem alarde: é um operador de chão, não uma falha. Erro de rede ou
+// 500 não é falta de permissão: a tela mostra a falha e oferece tentar de novo.
 import type { AccessResponse } from "~/types/recipeBook";
 
 export function useRecipeBookAccess() {
-  const { data, error, pending } = useFetch<AccessResponse>("/api/v1/backstage/recipes/access/", {
+  const { data, error, pending, refresh } = useFetch<AccessResponse>("/api/v1/backstage/recipes/access/", {
     key: "recipe-book-access",
     server: true,
   });
@@ -17,5 +18,5 @@ export function useRecipeBookAccess() {
   const canEdit = computed(() => !!access.value?.can_edit);
   const captureAvailable = computed(() => !!access.value?.capture_available);
 
-  return { access, canView, canEdit, captureAvailable, pending };
+  return { access, canView, canEdit, captureAvailable, pending, error, refresh };
 }

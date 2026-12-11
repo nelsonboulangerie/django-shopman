@@ -38,6 +38,7 @@ const capture = {
 
 let canView = true;
 let canEdit = true;
+let accessError = false;
 
 const stubs = {
   ...nuxtUiStubs,
@@ -61,6 +62,8 @@ function installGlobals() {
     canEdit: computed(() => canEdit),
     captureAvailable: computed(() => false),
     pending: ref(false),
+    error: computed(() => (accessError ? new Error("a sonda falhou") : null)),
+    refresh: vi.fn(),
   }));
   vi.stubGlobal("useRecipeBook", () => ({ creating: ref(false), createEntry: vi.fn() }));
   vi.stubGlobal("useRecipeCapture", () => capture);
@@ -70,6 +73,7 @@ function installGlobals() {
 beforeEach(() => {
   canView = true;
   canEdit = true;
+  accessError = false;
   installGlobals();
 });
 
@@ -86,6 +90,17 @@ describe("Nova receita: quem não lê as receitas", () => {
     expect(wrapper.text()).toContain("Peça a liberação a quem administra a loja");
     expect(wrapper.text()).not.toContain("Só leitura");
     expect(wrapper.find('a[href="/"]').exists()).toBe(true);
+  });
+
+  it("quando a sonda falha, não afirma falta de permissão e oferece tentar de novo", async () => {
+    accessError = true;
+    canView = false;
+    const wrapper = mount(RecipeNewPage, { global: { stubs } });
+    await nextTick();
+
+    expect(wrapper.text()).toContain("Não foi possível conferir seu acesso");
+    expect(wrapper.text()).toContain("Tentar de novo");
+    expect(wrapper.text()).not.toContain("Seu acesso não inclui as receitas");
   });
 
   it("quem lê, mas não edita, continua vendo o estado de só leitura", async () => {

@@ -39,7 +39,14 @@ const doorChoice = computed({
   },
 });
 
-const { canView, canEdit, captureAvailable, pending: accessPending } = useRecipeBookAccess();
+const {
+  canView,
+  canEdit,
+  captureAvailable,
+  pending: accessPending,
+  error: accessError,
+  refresh: refreshAccess,
+} = useRecipeBookAccess();
 const { creating, createEntry } = useRecipeBook(ref(""), ref(""), ref(false));
 const capture = useRecipeCapture();
 
@@ -222,7 +229,26 @@ const touch = useTouchPointer();
   <main class="flex min-h-0 flex-1 flex-col">
     <RecipeHeader title="Nova receita" back="/recipes" hide-refresh />
 
-    <section v-if="!accessPending && !canView" class="grid flex-1 place-items-center p-6 text-center">
+    <section v-if="accessPending" class="grid flex-1 place-items-center p-6 text-center">
+      <p class="text-sm text-muted-foreground" role="status">Conferindo seu acesso às receitas.</p>
+    </section>
+
+    <section v-else-if="accessError" class="grid flex-1 place-items-center p-6 text-center">
+      <div class="grid max-w-md gap-2 rounded-md border border-dashed p-10">
+        <Icon name="lucide:cloud-off" class="mx-auto size-8 text-muted-foreground" />
+        <p class="text-base font-semibold">Não foi possível conferir seu acesso</p>
+        <p class="text-sm text-muted-foreground">
+          Tente de novo. Se continuar, avise quem administra a loja.
+        </p>
+        <NuxtButton class="mx-auto mt-1" color="neutral" variant="outline" icon="i-lucide-refresh-cw"
+          label="Tentar de novo" @click="refreshAccess" />
+        <NuxtLink to="/" class="text-sm text-primary underline-offset-2 hover:underline"
+          >Voltar para a produção</NuxtLink
+        >
+      </div>
+    </section>
+
+    <section v-else-if="!canView" class="grid flex-1 place-items-center p-6 text-center">
       <div class="grid max-w-md gap-2 rounded-md border border-dashed p-10">
         <Icon name="lucide:lock" class="mx-auto size-8 text-muted-foreground" />
         <p class="text-base font-semibold">Seu acesso não inclui as receitas</p>
@@ -233,7 +259,7 @@ const touch = useTouchPointer();
       </div>
     </section>
 
-    <section v-else-if="!accessPending && !canEdit" class="grid flex-1 place-items-center p-6 text-center">
+    <section v-else-if="!canEdit" class="grid flex-1 place-items-center p-6 text-center">
       <div class="grid max-w-md gap-2 rounded-md border border-dashed p-10">
         <Icon name="lucide:lock" class="mx-auto size-8 text-muted-foreground" />
         <p class="text-base font-semibold">Só leitura</p>

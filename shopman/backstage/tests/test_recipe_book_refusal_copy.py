@@ -19,6 +19,11 @@ pytestmark = pytest.mark.django_db
 
 LIST_URL = "/api/v1/backstage/recipes/"
 
+RECUSA = (
+    "As receitas pedem uma permissão que este operador não tem. "
+    "Peça a liberação a quem administra a loja."
+)
+
 
 def test_a_recusa_do_inventario_nao_mostra_codename(client):
     """Quem não abre as receitas lê o que fazer, não o nome técnico da permissão."""
@@ -29,5 +34,7 @@ def test_a_recusa_do_inventario_nao_mostra_codename(client):
 
     assert response.status_code == 403
     detail = response.json()["detail"]
-    assert "backstage.operate_production" not in detail
-    assert "Peça a liberação a quem administra a loja" in detail
+    assert detail == RECUSA
+    assert "backstage." not in detail
+    assert "craftsman." not in detail
+    assert "shop." not in detail
