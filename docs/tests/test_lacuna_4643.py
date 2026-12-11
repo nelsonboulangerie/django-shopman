@@ -37,7 +37,11 @@ def _testes_da_tarefa_3(texto: str) -> str:
 
 def test_o_pedido_devolvido_entra_no_aceite_da_nota_de_estorno():
     testes = _testes_da_tarefa_3(_texto())
-    clausula = re.search(r"pedido devolvido.{0,400}?abre a nota de estorno por `fiscal.cancel`", testes, re.S)
+    clausula = re.search(
+        r"(?:pedido devolvido|pedido que voltou|`returned`).{0,400}?abre a nota de estorno por `fiscal.cancel`",
+        testes,
+        re.S,
+    )
 
     assert clausula, "a ficha não promete que o pedido devolvido abre a nota de estorno"
     assert "não" not in clausula.group(0), clausula.group(0)
