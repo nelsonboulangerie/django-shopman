@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1062",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4832 na ficha DEV-2026-307: as 10 lacunas do contrato, as travas e o relatorio fechado velho (docs)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do reparo de docs DEV-2026-1062: a ficha DEV-2026-307 ganha a seção Decisões da auditoria #4832 com as dez lacunas; docs/tests/test_lacunas_4832_ficha.py prova o vermelho-verde na CI e trava a derivação de STORE_CLOSED e o relatório fechado velho; fecha a #4832"
+}
