@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1089",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4462: o aceite da DEV-2026-264 não trava as correções centrais e a prova não exercita a indisponibilidade do DOU",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR # (a confirmar), trilho rápido DEV-2026-1089 (as duas lacunas da auditoria #4462 travadas no aceite)"
+}
