@@ -111,6 +111,7 @@ def test_a_ficha_do_bi_declara_a_tela_e_a_medida_das_consultas():
     """O `aceite` tem os dois lados da jornada e a Tarefa 1 diz como as consultas são medidas."""
     cabecalho, texto = _ficha()
     assert "surfaces/bi-nuxt/tests/production.test.ts" in cabecalho["aceite"]
+    assert "docs/tests/test_lacunas_4829.py" in cabecalho["aceite"]
     tarefa_1 = texto.split("### Tarefa 1:", 1)[1].split("### Tarefa 2:", 1)[0]
     assert "mede com `CaptureQueriesContext`" in tarefa_1
     assert "mesmo número de consultas" in tarefa_1
