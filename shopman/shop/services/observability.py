@@ -12,6 +12,7 @@ from contextvars import ContextVar
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 from django.core.cache import cache
 from django.db import transaction
@@ -57,6 +58,7 @@ def create_operator_alert(
     order_ref: str = "",
     debounce_minutes: int = 15,
     dedupe_key: str = "",
+    paging_key: str = "",
     respond_by=None,
     stamp_dedupe: bool = True,
     technical_detail: str = "",
@@ -70,6 +72,9 @@ def create_operator_alert(
 
     ``technical_detail``: rastro de engenharia, gravado no campo próprio do alerta e
     lido só por quem audita o caixa. Não entra na mensagem que a operação lê.
+
+    ``paging_key``: identidade da causa no e-mail crítico, quando o tipo do aviso não basta
+    (a série de recusas é uma por provedor); sem ela, o e-mail continua preso ao tipo.
     """
     message = str(message or "").strip()
     if not message:
@@ -139,7 +144,7 @@ def create_operator_alert(
         try:
             from shopman.shop.services.critical_alerts import enqueue
 
-            enqueue(alert)
+            enqueue(alert, paging_key=paging_key)
         except Exception:
             logger.exception("operator_alert.external_enqueue_failed")
     return alert
@@ -244,8 +249,43 @@ def _rejection_timeout() -> int:
 
 def _rejection_keys(provider: str) -> dict[str, str]:
     base = _rejection_key(provider)
-    names = ("count", "first", "klass", "pk", "bell", "alerting")
+    names = ("count", "first", "klass", "pk", "bell", "alerting", "version")
     return {"last": base, **{name: f"{base}:{name}" for name in names}}
+
+
+def _count_key(provider: str, version: str) -> str:
+    """A conta vive na versão da série: o recomeço estreia chave nova, sem apagar a do outro."""
+    return f"{_rejection_key(provider)}:count:{version}"
+
+
+def _series_version(provider: str, *, last, now) -> str:
+    """A versão da série; o recomeço é elegido, não apagado.
+
+    Quem leu o mesmo ``last`` vencido chega à MESMA versão pelo ``get_or_set`` do marcador
+    daquele instante: a conta nova nasce em chave própria e as duas respostas somam nela.
+    """
+    keys = _rejection_keys(provider)
+    timeout = _rejection_timeout()
+    restarted = last is not None and now - last > WEBHOOK_REJECTION_GAP
+    if restarted:
+        # O marcador elege a versão E o primeiro instante: quem perdeu a eleição usa o
+        # mesmo ``first`` e não reescreve o fato da primeira recusa.
+        marker = f"{keys['last']}:reset:{last.isoformat()}"
+        state = cache.get_or_set(marker, {"version": uuid4().hex, "first": now}, timeout=timeout)
+        version = state["version"]
+        # A série nova começa do zero: some a marca do aviso/sino da série anterior.
+        cache.delete_many([keys["pk"], keys["bell"], keys["alerting"], keys["count"]])
+        cache.set(keys["first"], state["first"], timeout=timeout)
+    else:
+        version = cache.get(keys["version"])
+        if version is None:
+            candidate = uuid4().hex
+            if cache.add(keys["version"], candidate, timeout=timeout):
+                version = candidate
+            else:
+                version = cache.get(keys["version"]) or candidate
+    cache.set(keys["version"], version, timeout=timeout)
+    return version
 
 
 def _webhook_delivered(provider: str) -> None:
@@ -253,8 +293,10 @@ def _webhook_delivered(provider: str) -> None:
     from shopman.shop.services import flow_watch, webhook_rejection_alerts
 
     keys = _rejection_keys(provider)
-    if cache.get(keys["last"]) is not None or cache.get(keys["count"]) is not None:
-        cache.delete_many(list(keys.values()))
+    version = cache.get(keys["version"])
+    count_key = _count_key(provider, version) if version else ""
+    if cache.get(keys["last"]) is not None or (count_key and cache.get(count_key) is not None):
+        cache.delete_many([*keys.values(), *([count_key] if count_key else [])])
     # O fecho não depende do cache: aviso aberto, cache perdido e 2xx fecham do mesmo jeito.
     if alert_adapter.open_pk("webhook_failed") is not None:
         flow_watch.webhook_back(provider)
@@ -302,17 +344,16 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
     keys = _rejection_keys(provider)
     timeout = _rejection_timeout()
     last = cache.get(keys["last"])
-    if last is not None and now - last > WEBHOOK_REJECTION_GAP:
-        # Passou da janela: a série recomeça com a recusa que chegou.
-        cache.delete_many([keys[name] for name in ("count", "first", "pk", "bell", "alerting")])
-    if cache.add(keys["count"], 1, timeout=timeout):
+    version = _series_version(provider, last=last, now=now)
+    count_key = _count_key(provider, version)
+    if cache.add(count_key, 1, timeout=timeout):
         count = 1
     else:
         try:
-            count = cache.incr(keys["count"])
-            cache.touch(keys["count"], timeout=timeout)
+            count = cache.incr(count_key)
+            cache.touch(count_key, timeout=timeout)
         except ValueError:
-            cache.set(keys["count"], 1, timeout=timeout)
+            cache.set(count_key, 1, timeout=timeout)
             count = 1
     cache.add(keys["first"], now, timeout=timeout)
     # Enquanto a série vive, as marcas dela vivem: renova o prazo de cada uma que existe.
@@ -350,6 +391,7 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
                 severity="critical",
                 message=text(),
                 dedupe_key=_series_marker(provider),
+                paging_key=_series_marker(provider),
             )
             if alert is not None:
                 pk = alert.pk
