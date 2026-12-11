@@ -26,12 +26,12 @@ def test_review_shows_the_shop_brand_where_the_photo_is_missing():
     assert "Sem foto do produto" in source
     assert "brandName" in source
     assert "Tirar foto" in source
-    assert ':brand-name="shopBrand"' in _source(
-        "surfaces/marketing-nuxt/app/pages/announcements/[id].vue"
-    )
-    assert ':brand-name="shopBrand"' in _source(
-        "surfaces/marketing-nuxt/app/components/MarketingBoard.vue"
-    )
+    page = _source("surfaces/marketing-nuxt/app/pages/announcements/[id].vue")
+    board = _source("surfaces/marketing-nuxt/app/components/MarketingBoard.vue")
+    assert "const { prefix: shopBrand } = useOperatorAppName();" in page
+    assert "const { prefix: shopBrand } = useOperatorAppName();" in board
+    assert ':brand-name="shopBrand"' in page
+    assert ':brand-name="shopBrand"' in board
 
 
 def test_preview_shows_the_brand_inside_the_post_and_retake_wins():
