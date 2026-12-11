@@ -7392,6 +7392,7 @@
             "_fmt",
             "_history_signals",
             "_is_birthday",
+            "_is_vip",
             "logger"
           ]
         }
