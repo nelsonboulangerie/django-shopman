@@ -1,0 +1,18 @@
+---
+{
+  "id": "DEV-2026-304",
+  "tipo": "reparo",
+  "estado": "FECHADA",
+  "aceite": ["shopman/backstage/tests/test_o1_recusa_honesta.py"],
+  "tarefas": [
+    {"n": 1, "papel": "aceite", "modelo": "opus", "pode_tocar": ["shopman/backstage/tests/pendente_test_o1_recusa_honesta.py"]},
+    {"n": 2, "papel": "execucao", "modelo": "deepseek",
+     "pode_tocar": ["shopman/backstage/services/catalog.py", "docs/architecture/orchestrator-inventory.json"]}
+  ]
+}
+---
+## Contrato
+- `PROJECTION_BACKEND_NOT_CONFIGURED`: "Mudança aplicada, mas este canal não tem vitrine externa configurada."
+
+Recorte de 90fd4e3c3: o cabeçalho real da ficha e a linha da recusa, sem a seção de decisões
+da auditoria #4816.

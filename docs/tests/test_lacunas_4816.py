@@ -31,6 +31,12 @@ COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1056.json"
 CATALOGO = RAIZ / "shopman/backstage/services/catalog.py"
 TESTE_O1 = RAIZ / "shopman/backstage/tests/test_o1_recusa_honesta.py"
 GUARDA = RAIZ / "scripts/tests/test_constitution_guards.py"
+FIXTURES = RAIZ / "docs/tests/fixtures"
+RECORTES = {
+    "docs/frentes/DEV-2026-304.md": "ficha.txt",
+    "shopman/backstage/services/catalog.py": "catalog.txt",
+    "scripts/tests/test_constitution_guards.py": "guarda.txt",
+}
 FRASE = (
     "Mudança aplicada, mas este canal não tem vitrine externa configurada. "
     "Peça ao suporte técnico para configurar a vitrine externa."
@@ -52,31 +58,6 @@ LACUNAS = (
 )
 TABELA = "_RECONCILE_REFUSALS"
 CODIGO = "PROJECTION_BACKEND_NOT_CONFIGURED"
-FICHA_BASE = (
-    "---\n"
-    + json.dumps({
-        "id": "DEV-2026-304",
-        "tipo": "reparo",
-        "estado": "FECHADA",
-        "aceite": ["shopman/backstage/tests/test_o1_recusa_honesta.py"],
-        "tarefas": [
-            {"n": 1, "papel": "aceite", "modelo": "opus", "pode_tocar": ["pendente.py"]},
-            {"n": 2, "papel": "execucao", "modelo": "deepseek",
-             "pode_tocar": ["shopman/backstage/services/catalog.py",
-                            "docs/architecture/orchestrator-inventory.json"]},
-        ],
-    }, ensure_ascii=False, indent=2)
-    + "\n---\n## Jornada\nSem a seção de decisões e sem os seis registros.\n"
-)
-CATALOGO_BASE = (
-    f'{TABELA} = {{"{CODIGO}": "Mudança aplicada, mas este canal não tem vitrine externa configurada."}}\n'
-)
-GUARDA_BASE = (
-    "def test_generic_exception_text_behind_fallback_or_conditional_fails():\n"
-    "    pass\n"
-)
-
-
 def _texto(caminho: Path) -> str:
     assert caminho.is_file(), f"falta {caminho.relative_to(RAIZ)}"
     return caminho.read_text(encoding="utf-8")
@@ -135,6 +116,7 @@ def test_lacuna_2_o_aceite_trava_a_recusa_honesta():
     }
     for nome, marcas in esperado.items():
         fonte = funcoes.get(nome, "")
+        assert "assert " in fonte, f"o aceite não tem asserção em {nome}"
         for marca in marcas:
             assert marca in fonte, f"o aceite não prova {marca} em {nome}"
 
@@ -175,18 +157,21 @@ def test_a_ficha_do_reparo_e_o_compromisso_estao_fechados():
     assert "#4816" in compromisso["prova"]
 
 
-def _conteudo_base(ref: str, caminho: str, alternativa: str) -> str:
-    """O arquivo no commit ``ref``; sem git (a cópia do revisor), a alternativa declarada."""
+def _conteudo_base(ref: str, caminho: str, alternativa: str = "") -> str:
+    """O arquivo no commit ``ref``; sem git (a cópia do revisor), o recorte versionado sob ``fixtures/<ref>/``."""
     proc = subprocess.run(["git", "show", f"{ref}:{caminho}"], capture_output=True, text=True)
-    return proc.stdout if proc.returncode == 0 else alternativa
+    if proc.returncode == 0:
+        return proc.stdout
+    recorte = FIXTURES / ref / RECORTES.get(caminho, Path(caminho).name)
+    return recorte.read_text(encoding="utf-8") if recorte.is_file() else alternativa
 
 
 def test_o_estado_base_de_90fd4e3c3_e_rejeitado(monkeypatch):
     """O controle negativo: lê o commit 90fd4e3c3 e o aceite reprova as quatro lacunas daquele estado."""
     base = "90fd4e3c3"
-    ficha = _conteudo_base(base, "docs/frentes/DEV-2026-304.md", FICHA_BASE)
-    catalogo = _conteudo_base(base, "shopman/backstage/services/catalog.py", CATALOGO_BASE)
-    guarda = _conteudo_base(base, "scripts/tests/test_constitution_guards.py", GUARDA_BASE)
+    ficha = _conteudo_base(base, "docs/frentes/DEV-2026-304.md")
+    catalogo = _conteudo_base(base, "shopman/backstage/services/catalog.py")
+    guarda = _conteudo_base(base, "scripts/tests/test_constitution_guards.py")
     modulo = sys.modules[__name__]
     conteudos = {modulo.FICHA: ficha, modulo.CATALOGO: catalogo, modulo.GUARDA: guarda}
     monkeypatch.setattr(modulo, "_texto", lambda caminho: conteudos[caminho])
