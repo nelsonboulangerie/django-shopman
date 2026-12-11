@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1091: a lacuna do provedor maior que o ref vira teste e guarda em flow_watch, e as lacunas 2 e 3 já estão travadas desde o #5009"
+  "prova": "PR #5018, trilho rápido DEV-2026-1091 (lacuna do provedor maior que o ref vira teste e guarda em flow_watch; lacunas 2 e 3 já travadas desde o #5009)"
 }
