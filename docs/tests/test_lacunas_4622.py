@@ -33,7 +33,7 @@ def test_lacuna_3_o_worker_parado_explica_o_aviso_ja_aberto():
 
 
 def test_lacuna_4_o_aceite_nao_grava_batimento_nem_cache_de_webhook():
-    assert "record_webhook_delivery" in _tarefa_1() and "worker_heartbeat.beat" in _tarefa_1()
+    assert "não chama `record_webhook_delivery`" in _tarefa_1() and "não grava batimento" in _tarefa_1() and "nem o renova" in _tarefa_1()
 
 
 def test_lacuna_5_o_aceite_falha_por_assertion():
