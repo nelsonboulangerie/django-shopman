@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { contextFor, menuSelectsWithoutPending, scanRepo } from "./support/menuPending";
+
+export { menuSelectsWithoutPending };
 import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
 
 // Clique nunca inerte no item de menu (DEV-2026-303, #3629): o `NuxtDropdownMenu` é
@@ -22,6 +24,13 @@ describe("clique nunca inerte no item de menu", () => {
     expect(scanRepo(surfacesDir, ["operator-kit", ...OPERATOR_KIT_SURFACES])).toEqual(
       JSON.parse(readFileSync(BASELINE, "utf8")),
     );
+  });
+
+  it("o mapa não cresce sobre a base anterior", () => {
+    // O baseline só encolhe a partir da remediação de 11/12/2026; o teto é a base anterior.
+    const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Record<string, string[]>;
+    expect(Object.keys(baseline).length).toBeLessThanOrEqual(36);
+    expect(Object.values(baseline).flat().length).toBeLessThanOrEqual(51);
   });
 
   it("reconhece o item mudo, o incompleto e o que gira", () => {

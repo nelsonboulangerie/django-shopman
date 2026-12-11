@@ -16,8 +16,9 @@ A auditoria do PR #4793 mediu quatro lacunas na ficha que documenta a frente do 
 
 No main de antes este aceite falha por ``AssertionError``: o módulo `tests/support/menuPending.ts`
 não existe, a ficha ainda não registra a correção e o baseline não tem os três casos. No PR, ele lê
-a ficha real, o módulo, o guardrail e o baseline; o vitest da layer exercita a varredura. Nada toca
-banco, rede ou browser.
+a ficha real, o módulo, o guardrail e o baseline; o aceite de comportamento roda no vitest
+(`vitest run tests/guardrails.pendingAction.menuSelect.composable.test.ts`) e a CI o prova. Nada
+toca banco, rede ou browser.
 """
 
 from __future__ import annotations
@@ -55,11 +56,17 @@ def _frente() -> dict:
     assert cabecalho["id"] == "DEV-2026-1052"
     assert cabecalho["estado"] == "FECHADA"
     assert cabecalho["trilho"] == "rapido"
-    assert cabecalho["aceite"] == [ACEITE]
+    assert ACEITE in cabecalho["aceite"]
+    assert "surfaces/operator-kit/tests/guardrails.pendingAction.menuSelect.composable.test.ts" in cabecalho["aceite"]
     assert len(cabecalho["tarefas"]) == 1
     tarefa = cabecalho["tarefas"][0]
     assert tarefa["papel"] == "execucao"
-    for caminho in (ACEITE, "docs/frentes/DEV-2026-303.md", "docs/tests/test_lacunas_4799.py"):
+    for caminho in (
+        ACEITE,
+        "docs/frentes/DEV-2026-303.md",
+        "docs/tests/test_lacunas_4799.py",
+        "surfaces/operator-kit/tests/guardrails.pendingAction.menuSelect.composable.test.ts",
+    ):
         assert caminho in tarefa["pode_tocar"], f"{caminho} fora do pode_tocar"
     return cabecalho
 
@@ -102,6 +109,11 @@ def test_lacuna_3_o_mecanismo_da_divida_e_um_so():
 def test_lacuna_4_a_varredura_enxerga_composable_e_import_local():
     _frente()
     assert MODULO.is_file(), "falta surfaces/operator-kit/tests/support/menuPending.ts"
+    vitest = RAIZ / "surfaces/operator-kit/tests/guardrails.pendingAction.menuSelect.composable.test.ts"
+    assert vitest.is_file(), "falta o aceite de comportamento no vitest"
+    assert 'from "./guardrails.pendingAction.menuSelect.test"' in _texto(vitest), (
+        "o aceite de comportamento não importa a varredura do guardrail"
+    )
     modulo = _texto(MODULO)
     assert "export function contextFor" in modulo, "a varredura não resolve o contexto do consumidor"
     assert "useFetch" in modulo and "useAsyncData" in modulo, "a varredura não conhece o refresh do useFetch"
