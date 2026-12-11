@@ -132,8 +132,9 @@ def test_invariantes_internas_continuam_value_error():
 def test_recusas_de_operador_nascem_com_nome():
     with pytest.raises(OperatorRefusal):
         normalize_tab_ref("")
-    with pytest.raises(OperatorRefusal):
+    with pytest.raises(OperatorRefusal) as exc:
         _parse_qty("1O")
+    assert exc.value.recovery == "Use um número inteiro, por exemplo 3."
     assert issubclass(PosIntentError, OperatorRefusal)
 
 
