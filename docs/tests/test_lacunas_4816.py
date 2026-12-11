@@ -180,7 +180,7 @@ def test_o_estado_base_de_90fd4e3c3_e_rejeitado(tmp_path, monkeypatch):
     )
     catalogo_base = tmp_path / "catalog.py"
     catalogo_base.write_text(
-        f'_{TABELA} = {{"{CODIGO}": "Mudança aplicada, mas este canal não tem vitrine externa configurada."}}\n'
+        f'{TABELA} = {{"{CODIGO}": "Mudança aplicada, mas este canal não tem vitrine externa configurada."}}\n'
         f'# a frase nova no comentário não vale: "{FRASE}"\n'
     )
     guarda_base = tmp_path / "guarda.py"
