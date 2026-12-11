@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-17",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1032 (PR deste lote): docs/tests/test_lacuna_4628_provas.py falha por AssertionError no main de antes e passa no PR; a prova 7 da DEV-2026-277 roda o test_seed_sem_futuro.py com a linha de stockman.Hold.expires_at removida e cobra a falha pelo rótulo do campo; #4628 fechada"
+  "prova": "trilho rápido DEV-2026-1032 (PR #4930): docs/tests/test_lacuna_4628_provas.py falha por AssertionError no main de antes e passa no PR; a prova 7 da DEV-2026-277 roda o test_seed_sem_futuro.py com a linha de stockman.Hold.expires_at removida, fixa o PYTHONPATH da árvore e cobra a falha por AssertionError no rótulo do campo; #4628 fechada"
 }
