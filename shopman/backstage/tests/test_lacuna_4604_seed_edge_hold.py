@@ -34,12 +34,18 @@ def _teste_real_trava_o_pedido_de_borda() -> bool:
     for no in ast.walk(arvore):
         if not isinstance(no, ast.Assign) or not isinstance(no.value, ast.Call):
             continue
-        if any(
-            kw.arg == "data__has_key"
-            and isinstance(kw.value, ast.Constant)
-            and kw.value.value == "edge_case"
-            for kw in no.value.keywords
-        ):
+        palavras = {kw.arg: kw.value for kw in no.value.keywords}
+        has_edge_case = (
+            isinstance(palavras.get("data__has_key"), ast.Constant)
+            and palavras["data__has_key"].value == "edge_case"
+        )
+        status = palavras.get("status__in")
+        valores = (
+            {el.value for el in status.elts if isinstance(el, ast.Constant)}
+            if isinstance(status, (ast.List, ast.Tuple, ast.Set))
+            else set()
+        )
+        if has_edge_case and {"accepted", "preparing", "ready"} <= valores:
             selecionados.update(
                 alvo.id for alvo in no.targets if isinstance(alvo, ast.Name)
             )
