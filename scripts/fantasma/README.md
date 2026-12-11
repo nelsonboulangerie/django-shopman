@@ -80,11 +80,13 @@ dia, de segunda a sábado, a partir das 10h30. Só roda com `SHOPMAN_ENVIRONMENT
 go-live armado. Não pede credencial nem contexto `doctl`.
 
 - **O que faz:** o papel 7 de `papeis.md` (operador no balcão) e o papel 8 (evento do Watchman), numa
-  transação que termina desfeita. Nada da volta fica no banco; o resultado fica no cache compartilhado
-  (abaixo). As portas que saem do processo (o e-mail crítico síncrono, HTTP, o e-mail do Django) são
+  transação que termina desfeita. Nada da volta fica no banco, exceto o resultado: cada volta vira uma
+  linha de `FantasmaAlphaRun` (abaixo). As portas que saem do processo (o e-mail crítico síncrono, HTTP, o
+  e-mail do Django) são
   trocadas por gravadores durante a volta.
-- **Onde ler o resultado:** o resultado de cada volta fica no cache compartilhado do alpha, que o deploy
-  não troca. `python manage.py fantasma_alpha --resultado` imprime o último em JSON, com o dia, a hora, o
+- **Onde ler o resultado:** o resultado de cada volta fica no banco do alpha, na tabela
+  `FantasmaAlphaRun`, que o deploy não troca. `python manage.py fantasma_alpha --resultado` imprime o
+  último em JSON, com o dia, a hora, o
   `ok` e cada conferência; `--resultado --dia AAAA-MM-DD` lê um dia. O log do componente
   `maintenance-worker` continua: uma linha `INFO` que começa por `fantasma_alpha: volta simulada`, diz
   `desfeita sem sobra` (ou `o desfazer FALHOU` quando algo ficou gravado) e lista cada conferência com `ok`

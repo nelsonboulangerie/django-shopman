@@ -1,0 +1,165 @@
+"""Aceite do reparo das lacunas da auditoria #4797. O contrato do reparo fica na ficha DEV-2026-1051; a
+DEV-2026-301 guarda a história da primeira versão.
+
+A auditoria mediu dez lacunas na primeira versão da ficha. As de contrato e de
+aceite que o main já resolveu ficam travadas pelos testes existentes; aqui ficam
+as que ainda valiam no `origin/main`: a gravação parcial, as duas voltas
+sobrepostas, o término fora de ordem e o limite do cache. O teste de
+comportamento falha por asserção no main de antes e passa neste PR; o de contrato
+lê a ficha real.
+"""
+
+from __future__ import annotations
+
+import threading
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from django.conf import settings as django_settings
+from django.core.cache import cache, caches
+from django.core.management import call_command
+
+from shopman.backstage.services import fantasma_alpha as sonda
+
+FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-1051.md"
+NOVA_FICHA = FICHA
+TZ = ZoneInfo(django_settings.TIME_ZONE)
+DIA = date(2026, 12, 8)
+AGORA = datetime(2026, 12, 8, 11, 0, tzinfo=TZ)
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def sem_cache_antigo():
+    cache.clear()
+    yield
+    cache.clear()
+
+
+def _model():
+    import shopman.backstage.models as models
+
+    assert hasattr(models, "FantasmaAlphaRun"), "contrato: FantasmaAlphaRun"
+    return models.FantasmaAlphaRun
+
+
+def _volta() -> dict:
+    return {"checks": [{"name": "conferencia", "ok": True, "detail": None}], "external_calls": []}
+
+
+def test_a_gravacao_e_atomica_uma_volta_que_nao_grava_nao_deixa_meia(monkeypatch):
+    """Se o banco não grava a segunda volta, a primeira fica inteira: nem lista nova com último velho."""
+    sonda._record(AGORA, _volta())
+    model = _model()
+
+    def falha(*args, **kwargs):
+        raise ConnectionError("o banco não gravou")
+
+    monkeypatch.setattr(model.objects, "create", falha)
+    sonda._record(AGORA + timedelta(hours=1), _volta())
+
+    assert [registro["ran_at"][11:16] for registro in sonda.resultado(DIA)] == ["11:00"]
+    assert sonda.resultado()["ran_at"].startswith("2026-12-08T11:00")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_duas_voltas_sobrepostas_guardam_as_duas(monkeypatch):
+    """Duas gravações concorrentes viram duas linhas, sem a última apagar a primeira."""
+    barreira = threading.Barrier(2, timeout=1.0)
+    backend = type(caches["default"])
+    original = backend.get
+
+    def le_e_espera(self, key, default=None, version=None):
+        valor = original(self, key, default, version)
+        if key.startswith("fantasma-alpha:resultado"):
+            try:
+                barreira.wait()
+            except threading.BrokenBarrierError:
+                pass
+        return valor
+
+    monkeypatch.setattr(backend, "get", le_e_espera)
+    erros: list[BaseException] = []
+
+    def grava(hora: datetime) -> None:
+        try:
+            sonda._record(hora, _volta())
+        except BaseException as exc:  # noqa: BLE001 - a falha da thread vira asserção
+            erros.append(exc)
+
+    primeira = threading.Thread(target=grava, args=(AGORA,))
+    segunda = threading.Thread(target=grava, args=(AGORA + timedelta(hours=1),))
+    primeira.start()
+    segunda.start()
+    primeira.join(10)
+    segunda.join(10)
+
+    assert not primeira.is_alive() and not segunda.is_alive()
+    assert erros == []
+    guardadas = sonda.resultado(DIA)
+    assert len(guardadas) == 2
+    assert {registro["ran_at"][11:16] for registro in guardadas} == {"11:00", "12:00"}
+    assert sonda.resultado() == guardadas[-1]
+
+
+def test_termino_fora_de_ordem_preserva_ordem_cronologica():
+    """Se a volta das 12h termina antes da das 11h, a lista e o último seguem por ran_at."""
+    sonda._record(AGORA + timedelta(hours=1), _volta())
+    sonda._record(AGORA, _volta())
+
+    guardadas = sonda.resultado(DIA)
+    assert [registro["ran_at"][11:16] for registro in guardadas] == ["11:00", "12:00"]
+    assert sonda.resultado()["ran_at"][11:16] == "12:00"
+
+
+def test_sem_resultado_no_banco_a_consulta_diz_que_nao_ha(capsys):
+    """Sem linha no banco, a consulta diz que não há resultado."""
+    assert sonda.resultado() is None
+    assert sonda.resultado(DIA) is None
+    call_command("fantasma_alpha", "--resultado")
+    assert "nenhum resultado" in capsys.readouterr().out
+
+
+def test_rollback_false_sem_a_setting_recusa_antes_de_rodar():
+    """A borda do main: rollback=False só roda com FANTASMA_ALPHA_ALLOW_COMMIT=True."""
+    with pytest.raises(ValueError):
+        sonda.run(rollback=False)
+
+
+def test_resultado_recusa_tipo_que_nao_e_data():
+    """A borda do main: outro tipo levanta TypeError, não coage."""
+    with pytest.raises(TypeError):
+        sonda.resultado(object())
+
+
+def test_resultado_usa_o_dia_local_do_datetime_com_fuso():
+    """A borda do main: 10/12 01:00 em UTC ainda é 09/12 em São Paulo."""
+    sonda._record(datetime(2026, 12, 9, 22, 0, tzinfo=TZ), _volta())
+    consulta = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)
+    assert sonda.resultado(consulta)[-1]["day"] == "2026-12-09"
+
+
+def test_a_ficha_do_reparo_existe():
+    assert NOVA_FICHA.exists(), "falta docs/frentes/DEV-2026-1051.md"
+
+
+def _texto_ficha() -> str:
+    assert FICHA.exists(), "falta docs/frentes/DEV-2026-1051.md"
+    return FICHA.read_text(encoding="utf-8")
+
+
+def test_a_ficha_decide_o_modelo_e_a_migracao():
+    texto = _texto_ficha()
+    assert "FantasmaAlphaRun" in texto
+    assert "migração" in texto
+    assert "uma linha por volta" in texto or "cada volta vira uma linha" in texto
+
+
+def test_a_ficha_declara_o_limite_do_cache():
+    texto = _texto_ficha()
+    assert "cache não é o armazenamento" in texto
+    assert "sobrepõem" in texto
+    assert "banco" in texto

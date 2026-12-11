@@ -38,6 +38,11 @@
     "backstage.DeliveryDevice": {
       "kind": "reference"
     },
+    "backstage.FantasmaAlphaRun": {
+      "kind": "fact",
+      "actor": "sistema: a sonda roda sozinha no maintenance_worker",
+      "readers": ["shopman/backstage/services/fantasma_alpha.py"]
+    },
     "backstage.HistoricalSale": {
       "kind": "fact",
       "actor": "sistema: venda importada do PDV anterior; o lote de importação (ImportBatch) diz quem importou"

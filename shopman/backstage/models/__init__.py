@@ -12,6 +12,7 @@ from .consumption import Beverage, ConsumptionRole, ProductConsumptionTag, Readi
 from .daily_sales import DailySalesFact
 from .day_context import DayContext, HolidayScope
 from .delivery_device import DeliveryDevice
+from .fantasma_alpha import FantasmaAlphaRun
 from .historical_sale import HistoricalSale, HistoricalSaleItem
 from .import_batch import ImportBatch
 from .incidents import IncidentAction, IncidentReaderCredential
@@ -72,6 +73,7 @@ __all__ = [
     "DayClosing",
     "DayContext",
     "DeliveryDevice",
+    "FantasmaAlphaRun",
     "HolidayScope",
     "HistoricalSale",
     "HistoricalSaleItem",
