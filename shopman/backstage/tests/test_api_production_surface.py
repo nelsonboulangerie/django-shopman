@@ -1664,6 +1664,57 @@ def test_plano_aceita_revisao_nula_so_na_celula_vazia(
     ]
 
 
+# A #4409 mediu que a ficha da #4343 decidia o nulo do plano, mas não a chave
+# ausente: tornar `expected_rev` opcional no plano deixava todo o aceite verde
+# e fazia a chave ausente criar lote. Só o nulo explícito diz "célula vazia";
+# a chave ausente é recusa `required` e não cria nada.
+@pytest.mark.django_db
+def test_plano_sem_revisao_e_recusado_e_so_o_nulo_cria_na_celula_vazia(
+    client,
+    recipe,
+    production_operator,
+):
+    client.force_login(production_operator)
+    cell = {
+        "recipe_id": recipe.pk,
+        "quantity": "20",
+        "target_date": date.today().isoformat(),
+        "position_ref": "forno",
+    }
+
+    sem_revisao = production_mutation_post(
+        client,
+        reverse("api-backstage-wo-plan"),
+        data={**cell, "idempotency_key": "plano-sem-revisao"},
+        content_type="application/json",
+    )
+
+    assert sem_revisao.status_code == 400
+    body = sem_revisao.json()
+    assert body["error"]["code"] == "validation_error"
+    assert [(issue["field"], issue["code"]) for issue in body["error"]["issues"]] == [
+        ("expected_rev", "required")
+    ]
+    assert body["field"] == "expected_rev"
+    assert isinstance(body["detail"], str) and body["detail"].strip()
+    assert list(body["errors"]) == ["expected_rev"]
+    assert body["errors"]["expected_rev"]
+    assert not WorkOrder.objects.filter(recipe=recipe).exists()
+
+    nulo = production_mutation_post(
+        client,
+        reverse("api-backstage-wo-plan"),
+        data={**cell, "expected_rev": None, "idempotency_key": "plano-nulo-explicito"},
+        content_type="application/json",
+    )
+
+    assert nulo.status_code == 200
+    assert nulo.json()["result"] == "created"
+    assert list(WorkOrder.objects.filter(recipe=recipe).values_list("quantity", "rev", "status")) == [
+        (Decimal("20"), 0, WorkOrder.Status.PLANNED)
+    ]
+
+
 @pytest.mark.django_db
 def test_expired_projection_is_rejected_before_the_mutation(
     client,
