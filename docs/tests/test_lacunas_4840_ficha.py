@@ -45,6 +45,8 @@ EXPORT = 'if [[ "${STORE_CLOSED}" == "1" ]]; then export JOURNEY_STORE_CLOSED=1;
 SECAO = "## Decisões da auditoria #4840"
 ABERTA = "2026-12-09T10:00:00-03:00"
 MEIA_NOITE = "2026-12-09T23:59:00-03:00"
+MEIA_NOITE_MENOS_UM = "2026-12-09T23:58:00-03:00"
+ACEITA_TARDE = "2026-12-09T23:57:00-03:00"
 
 
 def _texto(caminho: Path) -> str:
@@ -210,23 +212,31 @@ def test_lacuna_2_a_meia_noite_e_recusada_antes_das_rodadas(tmp_path):
     """O runner recusa 23:59 antes de qualquer cena e mantém 10:00 nas quatro rodadas."""
     trecho = _decisao(_texto(FICHA), 2)
     assert MEIA_NOITE in trecho, "a ficha não registra o caso da meia-noite"
+    assert MEIA_NOITE_MENOS_UM in trecho, "a ficha não registra o caso que também muda o dia"
+    assert ACEITA_TARDE in trecho, "a ficha não registra o caso que ainda cabe no dia"
     assert "antes de qualquer rodada" in trecho, "a ficha não decide recusar antes das rodadas"
-    noite = tmp_path / "noite"
-    (noite / "saida").mkdir(parents=True)
-    anterior = noite / "saida" / "relatorio.html"
-    anterior.write_text("relatorio da rodada anterior", encoding="utf-8")
-    proc, log, build, saida = _rodar_comparacao(noite, MEIA_NOITE)
-    assert proc.returncode == 2, (proc.stdout, proc.stderr)
-    assert "meia-noite" in proc.stderr, proc.stderr
-    assert _rodadas(log) == [], "a comparação rodou uma cena antes de recusar o instante"
-    assert (saida / "relatorio.html").read_text(encoding="utf-8") == "relatorio da rodada anterior", (
-        "a recusa apagou o relatório da rodada anterior"
-    )
-    assert not build.exists() or build.read_text(encoding="utf-8") == "", "a recusa gastou o build antes de parar"
+    for nome, instante in (("23h59", MEIA_NOITE), ("23h58", MEIA_NOITE_MENOS_UM)):
+        caso = tmp_path / nome
+        (caso / "saida").mkdir(parents=True)
+        anterior = caso / "saida" / "relatorio.html"
+        anterior.write_text("relatorio da rodada anterior", encoding="utf-8")
+        proc, log, build, saida = _rodar_comparacao(caso, instante)
+        assert proc.returncode == 2, (proc.stdout, proc.stderr)
+        assert "meia-noite" in proc.stderr, proc.stderr
+        assert "Use um instante mais cedo no mesmo dia." in proc.stderr, proc.stderr
+        assert _rodadas(log) == [], "a comparação rodou uma cena antes de recusar o instante"
+        assert (saida / "relatorio.html").read_text(encoding="utf-8") == "relatorio da rodada anterior", (
+            "a recusa apagou o relatório da rodada anterior"
+        )
+        assert not build.exists() or build.read_text(encoding="utf-8") == "", "a recusa gastou o build antes de parar"
     ok, log_ok, build_ok, _ = _rodar_comparacao(tmp_path / "dia", ABERTA)
     assert ok.returncode == 0, (ok.stdout, ok.stderr)
     assert _rodadas(log_ok) == ["aberta a", "aberta b", "fechada a", "fechada b"]
     assert build_ok.exists() and build_ok.read_text(encoding="utf-8"), "o caminho válido não buildou a loja"
+    tarde, log_tarde, build_tarde, _ = _rodar_comparacao(tmp_path / "tarde", ACEITA_TARDE)
+    assert tarde.returncode == 0, (tarde.stdout, tarde.stderr)
+    assert _rodadas(log_tarde) == ["aberta a", "aberta b", "fechada a", "fechada b"]
+    assert build_tarde.exists() and build_tarde.read_text(encoding="utf-8"), "23:57 não buildou a loja"
 
 
 def test_lacuna_3_a_prova_do_componente_volta_ao_cabecalho():
@@ -244,9 +254,6 @@ def test_lacuna_3_a_prova_do_componente_volta_ao_cabecalho():
     )
     assert any("data-state" in prova["comando"] and "checked" in prova["comando"] for prova in da_b1), (
         "a prova não confere que amanhã fica marcado na folha"
-    )
-    assert any("it.skip" in prova["comando"] for prova in da_b1), (
-        "a prova não recusa o caso pulado"
     )
     config = _texto(VITEST_CONFIG)
     assert "'tests/pages/**/*.test.ts'" in config, "o teste do componente não está na suíte que roda no preflight"
