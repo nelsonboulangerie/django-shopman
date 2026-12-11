@@ -13,6 +13,7 @@ from unfold.admin import ModelAdmin
 from unfold.decorators import display
 from unfold.widgets import UnfoldAdminTextareaWidget
 
+from shopman.shop.admin.history_reason import HistoryReasonAdminMixin
 from shopman.shop.config import ChannelConfig, deep_merge
 from shopman.shop.models import Channel
 
@@ -141,7 +142,7 @@ class ChannelForm(forms.ModelForm):
 
 
 @admin.register(Channel)
-class ChannelAdmin(ModelAdmin):
+class ChannelAdmin(HistoryReasonAdminMixin, ModelAdmin):
     """Admin para canais de venda com configuração por aspecto."""
 
     form = ChannelForm

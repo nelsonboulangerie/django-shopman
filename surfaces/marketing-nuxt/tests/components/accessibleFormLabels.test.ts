@@ -231,7 +231,7 @@ describe("a tela lê a fonte única do rótulo acessível", () => {
       const wrapper = mount(CampaignForm, {
         props: {
           rule: null,
-          triggers: [{ value: "schedule", label: "Agendado" }],
+          triggers: [{ value: "schedule", label: "Agendada" }],
           platformOptions: [{ value: "whatsapp", label: "WhatsApp" }],
           templates: [],
           offers: [],

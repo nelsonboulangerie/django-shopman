@@ -51,7 +51,7 @@ class Trigger(models.TextChoices):
     #: (`process_directives --watch`), com latência de segundos em vez dos até 5 minutos
     #: do ciclo de manutenção. Só este gatilho aceita `schedule` do tipo
     #: `once`/`recurring`.
-    SCHEDULE = "schedule", "Agendado"
+    SCHEDULE = "schedule", "Agendada"
 
 
 class AnnouncementStatus(models.TextChoices):

@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode
 from shopman.utils.formatting import format_local
 
 from shopman.backstage.alert_specs import deadline_for, deadline_kind, spec_for
+from shopman.backstage.permissions import can_audit_cash
 from shopman.backstage.projections.production import (
     ProductionActionConfirmationProjection,
     ProductionActionIdempotencyProjection,
@@ -79,6 +80,20 @@ def readable_message(message: str) -> str:
     return _DEDUPE_SUFFIX.sub("", str(message or "")).strip()
 
 
+def display_message(alert) -> str:
+    """A mensagem do alerta para a superfície, sem código técnico.
+
+    O ``unhandled_exception`` sempre mostra a frase da casa; o rastro mora no
+    ``technical_detail``, que o Admin só entrega a quem audita o caixa. Linhas
+    anteriores à separação foram movidas para o detalhe técnico pela migração.
+    """
+    if alert.type == "unhandled_exception":
+        from shopman.shop.services.unhandled_errors import PUBLIC_MESSAGE
+
+        return PUBLIC_MESSAGE
+    return readable_message(alert.message)
+
+
 def _deadline_iso(alert) -> str:
     deadline = deadline_for(alert)
     return deadline.isoformat() if deadline else ""
@@ -118,7 +133,7 @@ def build_operator_alerts_projection(*, alerts, counts, surface: str = "", user=
     revenue_share: dict[int, str] = {}
     if user is not None and any(alert.type == "bi_below_baseline" for alert in alert_rows):
         from shopman.backstage.bi.alerts import revenue_share_messages
-        from shopman.backstage.permissions import can_audit_cash, can_view_bi
+        from shopman.backstage.permissions import can_view_bi
 
         if can_view_bi(user) or can_audit_cash(user):
             revenue_share = revenue_share_messages(
@@ -133,7 +148,10 @@ def build_operator_alerts_projection(*, alerts, counts, surface: str = "", user=
             severity=alert.severity,
             severity_label=alert.get_severity_display(),
             audience=alert.audience,
-            message=_with_ago(readable_message(revenue_share.get(alert.pk) or alert.message), handoff.get(alert.pk)),
+            message=_with_ago(
+                revenue_share.get(alert.pk) or display_message(alert),
+                handoff.get(alert.pk),
+            ),
             order_ref=alert.order_ref,
             created_at_display=format_local(alert.created_at, "%d/%m às {clock}"),
             respond_by_iso=_deadline_iso(alert),

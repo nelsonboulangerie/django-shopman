@@ -320,6 +320,26 @@ def describe_occurrence(schedule: dict | None) -> str:
     return texto[:1].upper() + texto[1:]
 
 
+def describe_next_occurrence(schedule: dict | None, *, now=None) -> str:
+    """A próxima ocasião que dispara, na frase do card: "Sai em 12/12 às 17h30".
+
+    Vazio quando não há próxima ocasião (config inválida, período encerrado ou ``once``
+    que já passou): quem chama não inventa uma data.
+    """
+    if not isinstance(schedule, dict):
+        return ""
+    try:
+        timezone_name = marketing_time.schedule_timezone(schedule)
+    except ValueError:
+        return ""
+    moment = next_occurrence(schedule, now=now)
+    if moment is None:
+        return ""
+    localized = marketing_time.local(moment, timezone_name=timezone_name)
+    suffix = f" ({timezone_name})" if schedule.get("timezone") else ""
+    return f"Sai em {localized:%d/%m} às {format_clock(localized.time())}{suffix}"
+
+
 def _parse_datetime(value, *, timezone_name: str, strict_timezone: bool = False):
     if isinstance(value, datetime):
         parsed = value

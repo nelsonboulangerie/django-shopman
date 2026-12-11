@@ -155,7 +155,7 @@ class DurableCommitmentLedger(CommitmentLedger):
                 "episode_id": entry.commitment.episode_id or "",
                 "is_open": entry.is_open,
                 "commitment": entry.commitment.to_document(),
-                "history": [record.to_document() for record in entry.history],
+                "history_entries": [record.to_document() for record in entry.history],
                 "entry": {"move": entry.move, "need": _need_document(entry.need),
                           "binding": ({"channel": entry.binding.channel, "conversation_ref": entry.binding.conversation_ref}
                                       if entry.binding is not None else None),
@@ -179,7 +179,7 @@ def commitment_ledger(ctx: TrustedContext) -> DurableCommitmentLedger:
             Commitment.from_document(row.commitment), move=stored.get("move", ""),
             need=_need_of(stored["need"]), binding=ChannelBinding(**binding) if binding else None,
             recipient=stored.get("recipient", "unknown"), identity=stored.get("identity", "anonymous"),
-            ticket_id=stored.get("ticket_id"), history=[Commitment.from_document(d) for d in row.history],
+            ticket_id=stored.get("ticket_id"), history=[Commitment.from_document(d) for d in row.history_entries],
             notified=row.notified, escalated=row.escalated)
         ledger.entries[row.commitment_id] = entry
         ledger.events.extend(CommitmentEvent(e["kind"], row.commitment_id, e["at"], e.get("ref")) for e in row.events)

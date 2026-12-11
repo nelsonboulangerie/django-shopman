@@ -93,3 +93,23 @@ def get_finished_work_orders(skus: list[str], cutoff_date) -> list[tuple]:
             finished_at__date__gte=cutoff_date,
         ).values_list("output_sku", "finished_at")
     )
+
+
+def get_finished_work_orders_for_day(skus: list[str], day) -> list[tuple]:
+    """[(output_sku, finished_at)] das fornadas FECHADAS daquele dia.
+
+    É a fonte viva da prontidão: o lote que já saiu hoje é fato, não a
+    declaração do cadastro nem a mediana dos últimos 30 dias. A data é a do
+    lote (``target_date``), a mesma que a Produção e a reserva usam; um lote
+    que termina depois da meia-noite continua sendo o lote do dia dele.
+    """
+    from shopman.craftsman.models import WorkOrder
+
+    return list(
+        WorkOrder.objects.filter(
+            output_sku__in=skus,
+            status=WorkOrder.Status.FINISHED,
+            target_date=day,
+            finished_at__isnull=False,
+        ).values_list("output_sku", "finished_at")
+    )
