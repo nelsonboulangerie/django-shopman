@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-279.md"
 
 
@@ -38,6 +40,7 @@ def test_o_pedido_devolvido_entra_no_aceite_da_nota_de_estorno():
     assert "devolvido" in testes
     assert "`returned`" in testes
     assert "fiscal.open_return_note" in testes
+    assert "docs/tests/test_lacuna_4643.py" in testes
 
 
 def test_a_chave_torta_entra_no_aceite_da_migracao():
@@ -59,3 +62,85 @@ def test_a_prova_do_printjob_le_a_chave_do_documento():
 
     assert printjob is not None, "a prova do PrintJob não lê fiscal.note(order)"
     assert 'getattr(note, "number", "")' in printjob["comando"]
+
+
+# Os três casos de comportamento da lacuna. Ficam neste aceite para o PR ser só de docs; o código já
+# os resolve desde o #4706, e o que a #4643 pede é o aceite que os nomeia e os trava.
+
+
+class _Dest:
+    terminal = None
+
+
+@pytest.mark.django_db
+def test_a_returned_order_with_only_the_document_opens_the_return_note():
+    import datetime
+
+    from django.utils import timezone
+    from shopman.backstage.models import OperatorAlert
+    from shopman.orderman.models import Order
+    from shopman.shop.models import Channel
+    from shopman.shop.services import fiscal
+    from shopman.shop.tests.fiscal_document_support import authorized_note
+
+    Channel.objects.get_or_create(ref="pdv", defaults={"name": "PDV"})
+    order = Order.objects.create(
+        ref="DEV-4643-ESTORNO", channel_ref="pdv", status=Order.Status.RETURNED, total_q=100, data={},
+    )
+    authorized_note(
+        order,
+        access_key="4" * 44,
+        authorized_at=(timezone.now() - datetime.timedelta(minutes=5)).isoformat(),
+    )
+    order.refresh_from_db()
+    assert (order.data or {}).get("nfce_access_key") is None
+
+    assert fiscal.open_return_note(order) is True
+
+    order.refresh_from_db()
+    assert order.data[fiscal.RETURN_NOTES_KEY]
+    assert OperatorAlert.objects.filter(
+        type=fiscal.RETURN_NOTE_ALERT_TYPE, order_ref=order.ref,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_a_crooked_key_never_aborts_the_migration():
+    import importlib
+
+    from django.apps import apps
+    from shopman.fiscalman.models import FiscalDocument
+    from shopman.orderman.models import Order
+    from shopman.shop.models import Channel
+
+    Channel.objects.get_or_create(ref="pdv", defaults={"name": "PDV"})
+    Order.objects.create(
+        ref="DEV-4643-TORTA", channel_ref="pdv", status=Order.Status.COMPLETED, total_q=100,
+        data={"nfce_access_key": "NFe123", "nfce_status": "authorized"},
+    )
+
+    migration = importlib.import_module("shopman.shop.migrations.0150_nota_do_pedido_no_documento_fiscal")
+    migration.copy_notes(apps, None)
+
+    assert not FiscalDocument.objects.filter(reference="DEV-4643-TORTA").exists()
+
+
+@pytest.mark.django_db
+def test_the_print_job_payload_carries_the_document_key():
+    from django.utils import timezone
+    from shopman.backstage.services import order_danfe
+    from shopman.orderman.models import Order
+    from shopman.shop.models import Channel
+    from shopman.shop.tests.fiscal_document_support import authorized_note
+
+    Channel.objects.get_or_create(ref="pdv", defaults={"name": "PDV"})
+    order = Order.objects.create(
+        ref="DEV-4643-PAYLOAD", channel_ref="pdv", status=Order.Status.DISPATCHED, total_q=100, data={},
+    )
+    authorized_note(order, access_key="5" * 44, authorized_at=timezone.now().isoformat())
+    order.refresh_from_db()
+    assert (order.data or {}).get("nfce_access_key") is None
+
+    job = order_danfe._create_job(order, _Dest(), payload=b"x", reprint=False)
+
+    assert job.document["nfce_access_key"] == "5" * 44
