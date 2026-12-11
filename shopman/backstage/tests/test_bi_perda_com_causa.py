@@ -8,14 +8,18 @@ diferença sem causa registrada e a resposta da API.
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import count
+from pathlib import Path
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from shopman.craftsman.models import Recipe, WorkOrder, WorkOrderEvent
@@ -234,3 +238,39 @@ def test_api_leva_as_partes_do_dia(client, recipe):
     assert "loss_parts" in day, "a API do B.I. ainda não leva as partes da perda"
     [part] = day["loss_parts"]
     assert (part["kind"], part["quantity"], part["cause"], part["who"]) == ("declared", "2", "Assou demais", "Ana")
+
+
+def test_a_leitura_nao_consulta_por_lote(recipe):
+    """Uma `_ReportLookup()` por leitura: o número de consultas não cresce com os lotes."""
+    hoje = timezone.localdate()
+    _fechar(_lote(recipe, target=hoje), "10", [{"quantity": "10", "quality_grade_ref": "standard"}])
+    with CaptureQueriesContext(connection) as um_lote:
+        build_bi_production()
+
+    for offset in range(1, 5):
+        _fechar(
+            _lote(recipe, target=hoje - timedelta(days=offset)),
+            "10",
+            [{"quantity": "10", "quality_grade_ref": "standard"}],
+        )
+    with CaptureQueriesContext(connection) as cinco_lotes:
+        build_bi_production()
+
+    assert len(cinco_lotes) == len(um_lote), "a leitura passou a pagar consulta por lote"
+
+
+def test_a_ficha_do_bi_declara_a_tela_e_a_medida_das_consultas():
+    """A auditoria #4829: o aceite da ficha declara a tela e mede as consultas.
+
+    O teste Python sozinho não prova a jornada na tela; o vitest de
+    `surfaces/bi-nuxt/tests/production.test.ts` lê `ProductionLots.vue` e prova a
+    célula da perda. A ficha declara os dois lados no `aceite`, e o contrato de uma
+    `_ReportLookup()` por leitura tem uma medida de consultas, não só prosa.
+    """
+    raiz = Path(__file__).resolve().parents[3]
+    texto = (raiz / "docs/frentes/DEV-2026-306.md").read_text(encoding="utf-8")
+    cabecalho = json.loads(texto.split("---", 2)[1])
+
+    assert "surfaces/bi-nuxt/tests/production.test.ts" in cabecalho["aceite"]
+    tarefa_1 = texto.split("### Tarefa 1:", 1)[1].split("### Tarefa 2:", 1)[0]
+    assert "CaptureQueriesContext" in tarefa_1 or "número de consultas" in tarefa_1
