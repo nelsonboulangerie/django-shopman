@@ -4,7 +4,7 @@
     "gh api repos/nelsonboulangerie/django-shopman/actions/jobs/146436476335",
     "gh run view --job 146436476335 --log"
   ],
-  "log_sha256": "d4346417c4ac0d21bd00cc75dbb4f36b38b3d662495a92116cbcb60d1cd89520",
+  "log_sha256": "b4499b19e9df9435718fb984c23249602ade5400f8e5f30ec7cdb22b569d2e1e",
   "job": {
     "id": 146436476335,
     "run_id": 47761362756,
@@ -21,7 +21,8 @@
     "duration": "5.3m"
   },
   "log_lines": [
-    "2026-12-07T06:15:17.2575546Z   643 skipped",
-    "2026-12-07T06:15:17.2576032Z   267 passed (5.3m)"
-  ]
+    "production-nuxt\tUNKNOWN STEP\t2026-12-07T06:15:17.2575546Z   643 skipped",
+    "production-nuxt\tUNKNOWN STEP\t2026-12-07T06:15:17.2576032Z   267 passed (5.3m)"
+  ],
+  "full_log_sha256": "d4346417c4ac0d21bd00cc75dbb4f36b38b3d662495a92116cbcb60d1cd89520"
 }

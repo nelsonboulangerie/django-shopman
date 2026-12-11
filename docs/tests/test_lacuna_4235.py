@@ -22,6 +22,7 @@ runs com prova que roda offline. Este arquivo falha por `AssertionError` no main
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -32,7 +33,9 @@ FICHA = RAIZ / "docs/frentes/DEV-2026-1100.md"
 LEDGER = RAIZ / "docs/coordination/commitments/DEV-2026-1100.json"
 FICHA_AUDITADA = RAIZ / "docs/frentes/DEV-2026-214.md"
 MEDIDA = RAIZ / "docs/tests/fixtures/run47783828060.json"
+MEDIDA_LOG = RAIZ / "docs/tests/fixtures/run47783828060.log"
 FILA = RAIZ / "docs/tests/fixtures/job146436476335.json"
+FILA_LOG = RAIZ / "docs/tests/fixtures/job146436476335.log"
 LOCAL_CI = RAIZ / "scripts/local_ci.py"
 TESTE_LOCAL_CI = RAIZ / "scripts/tests/test_local_ci.py"
 ACEITE = "docs/tests/test_lacuna_4235.py"
@@ -56,7 +59,10 @@ def _cabecalho(texto: str) -> dict:
 
 def test_o_retrato_do_run_47783828060_traz_o_placar_e_a_duracao_da_ficha():
     retrato = _json(MEDIDA)
-    assert retrato["log_sha256"] == "affc507ff336066c30b9355511955c1b6d15efb39f031506df87dcd06875717c"
+    recorte = _texto(MEDIDA_LOG)
+    assert hashlib.sha256(recorte.encode("utf-8")).hexdigest() == retrato["log_sha256"]
+    assert retrato["full_log_sha256"] == "affc507ff336066c30b9355511955c1b6d15efb39f031506df87dcd06875717c"
+    assert retrato["log_lines"] == recorte.splitlines()
     run = retrato["run"]
     assert run["databaseId"] == 47783828060
     assert run["workflowName"] == "Preflight na nuvem"
@@ -86,7 +92,10 @@ def test_o_retrato_do_run_47783828060_traz_o_placar_e_a_duracao_da_ficha():
 
 def test_o_retrato_do_job_146436476335_repete_o_placar_da_fila():
     retrato = _json(FILA)
-    assert retrato["log_sha256"] == "d4346417c4ac0d21bd00cc75dbb4f36b38b3d662495a92116cbcb60d1cd89520"
+    recorte = _texto(FILA_LOG)
+    assert hashlib.sha256(recorte.encode("utf-8")).hexdigest() == retrato["log_sha256"]
+    assert retrato["full_log_sha256"] == "d4346417c4ac0d21bd00cc75dbb4f36b38b3d662495a92116cbcb60d1cd89520"
+    assert retrato["log_lines"] == recorte.splitlines()
     job = retrato["job"]
     assert (job["id"], job["run_id"], job["name"], job["conclusion"]) == (
         146436476335, 47761362756, "production-nuxt", "success"
@@ -122,7 +131,9 @@ def test_a_ficha_do_reparo_registra_as_duas_lacunas_e_a_prova_dos_runs():
     for run in ("47783828060", "146436476335"):
         assert run in comandos
     assert "docs/tests/fixtures/run47783828060.json" in comandos
+    assert "docs/tests/fixtures/run47783828060.log" in comandos
     assert "docs/tests/fixtures/job146436476335.json" in comandos
+    assert "docs/tests/fixtures/job146436476335.log" in comandos
 
 
 def test_a_prova_dos_runs_roda_sem_rede_e_bate():
