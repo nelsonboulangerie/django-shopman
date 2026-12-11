@@ -91,7 +91,8 @@ def test_gold_tier_is_vip():
 
 def test_vip_without_recent_order_is_still_vip():
     customer = _customer("CUS-VIP-04")
-    # Sem pedido no recorte de 90 dias: o insight guarda o histórico antigo.
+    # Pedido antigo, fora do recorte de 90 dias: o insight guarda o histórico.
+    _order(customer, days_ago=120)
     _insight(customer, "champion")
 
     assert _audience(customer) == AUDIENCE_VIP
