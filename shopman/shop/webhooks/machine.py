@@ -185,7 +185,7 @@ class MachineWebhookView(APIView):
                 _schedule_syncs(orders, ride_ref)
             return Response({"status": "ok", "kind": "event", "code": ride_status}, status=http.HTTP_200_OK)
 
-        from shopman.shop.adapters.courier_machine import TERMINAL_STATUSES
+        from shopman.shop.adapters.courier_machine import TERMINAL_STATUSES, CourierError
         from shopman.shop.services import courier
 
         # Corrida com várias paradas: o mesmo id em cada pedido dela.
@@ -242,6 +242,11 @@ class MachineWebhookView(APIView):
                     adapter = delivery_services.courier_backend()
                     try:
                         details = {**event, **(adapter.get_details(str(ride_ref)) if adapter else {})}
+                    except CourierError as exc:
+                        # Erro esperado da central (a v1 de detalhes responde 404 nesta
+                        # conta): uma linha com a corrida, sem traceback. Cada pedido
+                        # busca sozinho, como antes.
+                        logger.warning("machine.webhook: detalhes da corrida ride_ref=%s: %s", ride_ref, exc)
                     except Exception:  # silêncio-deliberado: cada pedido busca sozinho, como antes
                         logger.warning("machine.webhook: detalhes da corrida ride_ref=%s", ride_ref, exc_info=True)
                 outcomes = [courier.apply_status(order, ride_status, source="webhook", details=details, at=at)

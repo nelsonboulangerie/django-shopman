@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1072",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "TaOn: a leitura de detalhes v1 dá 404 e o valor final e a distância da corrida se perdem, com traceback no log (#4553)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1072: o aceite shopman/shop/tests/test_courier_taon_details.py falha por AssertionError no main de antes e passa no PR; a v1 de detalhes cai para a v2, o F grava final_value_q e a distância percorrida em progress.trip_km, e o webhook registra a 404 esperada em uma linha sem traceback; #4553 fechada e #4997 aberta para a distância no B.I."
+}
