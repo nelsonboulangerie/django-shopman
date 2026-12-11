@@ -122,7 +122,10 @@ function value(field: string, value: unknown): string {
       />
     </template>
   </NuxtAlert>
-  <!-- O2: o gesto de descartar mora no mesmo aviso, e o aviso sai sozinho. -->
+  <!-- O2: o gesto de descartar mora no mesmo aviso, e o aviso sai sozinho.
+       A linha cede espaço aos botões da ação; o Descartar fica só no ícone para não
+       apertar o rótulo de quem envia. A página monta este mesmo aviso no rodapé de
+       ação do desktop e no do celular. -->
   <p
     v-else-if="inlineVisible && state"
     class="flex items-center gap-1.5 text-xs text-muted-foreground"
