@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR desta frente, trilho rápido DEV-2026-1049 (aceite que rejeita a disjunção, vermelho-verde na CI)"
+  "prova": "PR #4957, trilho rápido DEV-2026-1049 (aceite que rejeita a disjunção, vermelho-verde na CI)"
 }
