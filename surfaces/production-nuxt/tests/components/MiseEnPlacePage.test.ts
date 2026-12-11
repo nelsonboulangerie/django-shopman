@@ -140,6 +140,13 @@ const stubs = {
   },
   Icon: true,
   NuxtLink: { props: ["to"], template: `<a :data-to="JSON.stringify(to)"><slot /></a>` },
+  // O período de verdade é do kit; aqui ele só entrega outra data à tela.
+  OperatorPeriodPicker: {
+    name: "OperatorPeriodPicker",
+    props: ["modelValue", "today"],
+    emits: ["update:modelValue"],
+    template: `<button type="button" data-period-picker @click="$emit('update:modelValue', { preset: 'day', from: '2026-09-09', to: '' })" />`,
+  },
   // A tabela do kit tem teste próprio; aqui ela só desenha as células da tela.
   OperatorTable: {
     props: ["data", "columns", "expandAt", "pinned"],
@@ -506,13 +513,18 @@ describe("Preparação — dado velho e atalho do vazio", () => {
     expect(alertsOf(wrapper).map((alert) => alert.id)).toEqual(["stale-read-preparos", "previous-open"]);
   });
 
-  it("os dois vazios levam ao Planejamento com a data da tela", async () => {
+  it("os dois vazios levam ao Planejamento com a data escolhida fora de hoje", async () => {
     tickets.value = [];
     miseLines.value = [];
     const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
-    const expected = JSON.stringify({ path: "/plan", query: { date: shownDate.value } });
 
-    expect(shownDate.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // A tela saiu de hoje pelo período: o atalho tem de levar a data da tela,
+    // nunca a de hoje (um `todayISO` ou um literal de hoje não passam daqui).
+    await wrapper.get("[data-period-picker]").trigger("click");
+    await nextTick();
+    expect(shownDate.value).toBe("2026-09-09");
+    const expected = JSON.stringify({ path: "/plan", query: { date: "2026-09-09" } });
+
     expect(wrapper.text()).toContain("Nenhum preparo para pesar nesta data.");
     expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);
 
