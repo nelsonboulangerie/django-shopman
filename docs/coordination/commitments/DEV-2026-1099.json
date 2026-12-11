@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #0 (a abrir), trilho rápido DEV-2026-1099 (ficha FECHADA, aceite docs/tests/test_lacunas_4127.py): trava a lacuna 2 no main e registra a lacuna 1 no WP-OK-K3b (#3917), que fecha a #4127"
+  "prova": "PR #5026, trilho rápido DEV-2026-1099 (ficha FECHADA, aceite docs/tests/test_lacunas_4127.py): trava a lacuna 2 no main e registra a lacuna 1 no WP-OK-K3b (#3917), que fecha a #4127"
 }
