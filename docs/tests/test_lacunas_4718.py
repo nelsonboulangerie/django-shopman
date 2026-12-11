@@ -37,12 +37,17 @@ REGUA = RAIZ / "shopman/shop/services/running_low.py"
 ACEITE = "docs/tests/test_lacunas_4718.py"
 GUARDA = "if target_date is None or target_date == timezone.localdate()"
 CASO = "test_o_dia_escolhido_nao_herda_o_ultimas_unidades_de_hoje"
-SECAO = "### Dia futuro no cardápio (decisão da auditoria #4718, a confirmar com o dono)"
+SECAO = "### Dia futuro no cardápio (decisão da auditoria #4718)"
+DECISAO_MARCADOR = "#### Decisão materializada da issue #3376 (dono, 23/11/2026)"
 
+#: A decisão da issue #3376, palavra por palavra. O aceite compara o texto INTEIRO: trocar uma
+#: palavra da citação (por exemplo "fica como está" por "passa a ignorar o teto do canal") reprova.
 DECISAO_3376 = (
-    '"Acabando" é fato do SKU, não do canal. Vale UMA régua em todo lugar, sem matriz SKU × canal.',
-    "Muda só o LIMITE, que deixa de ser o número fixo do canal e passa a ser",
-    'Quem decide "quanto é',
+    '"Acabando" é fato do SKU, não do canal. Vale UMA régua em todo lugar, sem matriz SKU × canal. '
+    "O desenho de `basic_availability` fica como está: o valor comparado continua sendo o **teto do canal** "
+    "(`promised_ceiling`, depois do safety_margin, das posições e das reservas). Muda só o LIMITE, que deixa de "
+    "ser o número fixo do canal e passa a ser `ceil(% do SKU × referência do dia do SKU)`. Quem decide \"quanto é "
+    'pouco\" é o SKU; quem decide \"quanto este canal pode vender\" é o canal.'
 )
 
 
@@ -72,12 +77,29 @@ def _pronto_e(texto: str) -> str:
     return texto.split("## Pronto é", 1)[1].split("## O que a base já resolve", 1)[0]
 
 
+def _citacao(texto: str) -> str:
+    """O bloco da citação inteira, sem o marcador de quote: é o texto que o aceite compara."""
+    linhas = texto.splitlines()
+    inicio = next(i for i, linha in enumerate(linhas) if linha.startswith(DECISAO_MARCADOR))
+    corpo: list[str] = []
+    for linha in linhas[inicio + 1:]:
+        if linha.startswith(">"):
+            corpo.append(linha.lstrip(">").strip())
+        elif corpo and not linha.strip():
+            continue
+        elif corpo:
+            break
+    assert corpo, "a seção da #3376 não tem a citação"
+    return " ".join(" ".join(corpo).split())
+
+
 def test_a_ficha_293_decide_o_dia_futuro_e_o_cardapio_segue():
     auditada = _texto(AUDITADA)
     decisao = _secao(auditada, SECAO)
     for fragmento in ("fato de AGORA", "sem o selo de escassez", "low_stock_threshold = 0",
-                      "régua própria daquele dia", "a confirmar com o dono"):
+                      "Decisão tomada pela saída conservadora"):
         assert fragmento in decisao, f"a decisão do dia futuro não diz {fragmento!r}"
+    assert "a confirmar com o dono" not in auditada, "a ficha deixa a decisão de produto aberta"
     pronto = _pronto_e(auditada)
     assert "é do dia de hoje" in pronto, "o Pronto é não fixa o Últimas ao dia de hoje"
     assert "limiar 0" in pronto, "o Pronto é não diz que o dia escolhido fica sem limiar"
@@ -94,9 +116,8 @@ def test_a_ficha_293_materializa_a_decisao_da_3376():
     assert any("3376" in prova["comando"] for prova in provas), (
         "nenhuma prova da ficha consulta ou materializa a decisão da issue #3376"
     )
-    secao = _secao(auditada, "#### Decisão materializada da issue #3376 (dono, 23/11/2026)")
-    for fragmento in DECISAO_3376:
-        assert fragmento in secao, f"a decisão da #3376 não está materializada: falta {fragmento!r}"
+    assert DECISAO_MARCADOR in auditada, "a ficha não materializa a decisão da #3376"
+    assert _citacao(auditada) == DECISAO_3376, "a citação da #3376 não é a decisão inteira, palavra por palavra"
     regua = _texto(REGUA)
     assert "def day_thresholds(skus)" in regua, "a régua única do SKU saiu do código"
     assert "on_hand.get(sku, 0) + gone.get(sku, 0)" in regua, (
