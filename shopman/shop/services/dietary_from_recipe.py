@@ -218,7 +218,7 @@ def derive_recipe_dietary_claims(
       dizer "não tem NADA de origem animal": mel, banha e gelatina não são
       alergênicos e não aparecem no campo de alérgenos.
     - `sem lactose` é fato sobre a receita **com limiar objetivo na norma**
-      (RDC 135/2017: < 100 mg/100 g). Pão de farinha, água, sal e levain está em
+      (RDC 715/2022: < 100 mg/100 g). Pão de farinha, água, sal e levain está em
       zero. E não conflita com o aviso de traços: intolerância à lactose é
       dose-dependente; alergia à proteína do leite é outra coisa, e é dela que o
       `food_safety_notice` cuida.
