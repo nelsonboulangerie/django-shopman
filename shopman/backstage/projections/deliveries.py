@@ -685,6 +685,7 @@ _PLAN_REASON_COPY = {
     "not_two": "As sugestões aparecem com dois ou mais pedidos prontos que podem ir juntos.",
     "no_group": "Nenhum par de pedidos combina numa corrida agora.",
     "no_saving": "Nenhuma corrida economiza o mínimo agora.",
+    "quote_untrusted": "A cotação da corrida junta não bateu com a soma das separadas. Monte a corrida à mão.",
 }
 
 

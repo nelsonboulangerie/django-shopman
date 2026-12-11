@@ -166,7 +166,9 @@ def test_without_every_quote_the_suggestion_shows_unmarked(shop):
 def test_a_together_quote_shorter_than_one_alone_fails_the_sanity_check(shop):
     a, b = _at("CR-A", -23.310, -51.160), _at("CR-B", -23.305, -51.160)
     with mock.patch.object(courier, "estimate_for_order", return_value={"value_q": 2000, "km": 9.0}):
-        assert ride_plan.ride_plan([a, b])["suggestions"] == []
+        plan = ride_plan.ride_plan([a, b])
+    assert plan["suggestions"] == []
+    assert plan["reason"] == "quote_untrusted"
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)

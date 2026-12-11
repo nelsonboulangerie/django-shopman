@@ -290,10 +290,12 @@ def _quote(group: Group, by_ref: dict, settings: dict) -> dict:
     sane = float(together.get("km") or 0) >= max(float(solo.get("km") or 0) for solo in solos)
     suggested = (sane and saving_q >= settings["saving_min_q"]
                  and saving_q * 100 >= settings["saving_min_percent"] * separate_q)
+    why = "" if suggested else ("no_saving" if sane else "quote_untrusted")
     refs = [ref for ref in (together.get("stops") or []) if ref in by_ref]
     return {
         "quoted": True,
         "suggested": suggested,
+        "why": why,
         "together": {key: together[key] for key in ("value_q", "minutes", "km", "with_return") if key in together},
         "separate_q": separate_q,
         "saving_q": saving_q,
@@ -323,7 +325,9 @@ def ride_plan(waiting, *, quote: bool = True, tasks: dict | None = None) -> dict
     ``reason`` diz por que ``suggestions`` está vazio, quando está: ``no_origin`` (a loja
     não tem coordenada), ``courier_off`` (sem central), ``not_ready`` (nenhum pedido
     pronto), ``not_two`` (menos de dois candidatos), ``no_group`` (nenhum par combina) ou
-    ``no_saving`` (as corridas cotadas não passam a economia mínima). Com sugestão, vazio.
+    ``no_saving`` (as corridas cotadas não passam a economia mínima) ou
+    ``quote_untrusted`` (a cotação junta não bateu com a soma das separadas). Com
+    sugestão, vazio.
     """
     from shopman.shop.models import Shop
     from shopman.shop.services import courier, delivery_services
@@ -356,6 +360,7 @@ def ride_plan(waiting, *, quote: bool = True, tasks: dict | None = None) -> dict
         now=timezone.now().timestamp(),
     )
     suggestions = []
+    skipped = []
     for group in groups:
         if len(suggestions) >= MAX_SUGGESTIONS:
             break
@@ -364,6 +369,7 @@ def ride_plan(waiting, *, quote: bool = True, tasks: dict | None = None) -> dict
             "refs": list(group.refs)}
         if priced["quoted"] and not priced["suggested"]:
             # Cotada e sem economia (ou a cotação não passou na trava): não é sugestão.
+            skipped.append(priced.get("why") or "no_saving")
             continue
         suggestions.append({
             **asdict(group),
@@ -373,6 +379,14 @@ def ride_plan(waiting, *, quote: bool = True, tasks: dict | None = None) -> dict
             "late_code": short_ref(group.late_ref),
             "detour_km": round(group.detour_km, 2),
         })
-    plan = {"suggestions": suggestions, "reason": "" if suggestions else ("no_saving" if groups else "no_group"), **service}
+    if suggestions:
+        reason = ""
+    elif "quote_untrusted" in skipped:
+        reason = "quote_untrusted"
+    elif skipped:
+        reason = "no_saving"
+    else:
+        reason = "no_group"
+    plan = {"suggestions": suggestions, "reason": reason, **service}
     cache.set(key, plan, CACHE_SECONDS)
     return plan

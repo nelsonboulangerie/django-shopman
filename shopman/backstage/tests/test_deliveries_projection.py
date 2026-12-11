@@ -490,6 +490,23 @@ def test_waiting_in_preparation_says_why_there_is_no_suggestion(shop):
     assert getattr(plan, "empty_reason", "") == "As sugestões aparecem quando os pedidos ficam prontos."
 
 
+@pytest.mark.parametrize("reason, phrase", [
+    ("no_origin", "A loja não tem endereço no mapa."),
+    ("courier_off", "As sugestões de corrida não estão ligadas nesta loja."),
+    ("not_ready", "As sugestões aparecem quando os pedidos ficam prontos."),
+    ("not_two", "As sugestões aparecem com dois ou mais pedidos prontos que podem ir juntos."),
+    ("no_group", "Nenhum par de pedidos combina numa corrida agora."),
+    ("no_saving", "Nenhuma corrida economiza o mínimo agora."),
+    ("quote_untrusted", "A cotação da corrida junta não bateu com a soma das separadas. Monte a corrida à mão."),
+])
+def test_each_empty_plan_reason_has_its_operator_phrase(reason, phrase):
+    """Cada motivo que o plano devolve tem a sua frase: a tela nunca mostra um vazio sem explicação."""
+    from shopman.backstage.projections import deliveries as deliveries_projection
+
+    copy = getattr(deliveries_projection, "_PLAN_REASON_COPY", {})
+    assert copy.get(reason) == phrase
+
+
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
 def test_card_call_refs_are_the_ready_ones_that_can_be_called_now(shop):
     """O "Chamar entregador" do cartão Pronto (#2876): só o pronto que aguarda e dá
