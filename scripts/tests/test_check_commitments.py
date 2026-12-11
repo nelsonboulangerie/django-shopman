@@ -1172,33 +1172,38 @@ def test_py_com_nome_de_teste_fora_de_tests_e_fonte_de_producao_do_orquestrador(
     assert _derivados([f], [f], {f: "M"}) == ORQUESTRADOR_4
 
 
+def _frente_da_t3(tarefa: dict) -> guard.Frente:
+    return guard.Frente("DEV-2026-230", "reparo", "ABERTA", (tarefa,), ())
+
+
+def _corpo_da_t3() -> str:
+    return "Compromisso: DEV-2026-230\nTarefa: 1\n"
+
+
 def test_t3_admite_os_quatro_registros_derivados_do_orquestrador():
     fonte = "shopman/shop/services/pedido.py"
     tarefa = {"n": 1, "pode_tocar": [fonte], "teto_linhas": 100}
-    derivados = _derivados([fonte], [fonte], {fonte: "M"})
-    assert derivados == ORQUESTRADOR_4
-    arquivos = [fonte, *sorted(derivados)]
-    # sem a lista de derivados os quatro registros ficam fora do `pode_tocar`: é ela que os admite
-    fora = guard.check_scope("DEV-2026-230", tarefa, arquivos, None)
-    assert len(fora) == 4
-    assert all(erro.endswith("fora do pode_tocar da tarefa 1 de DEV-2026-230") for erro in fora)
-    # com a lista que o `check_task` passa, os quatro entram no escopo da T3
-    assert guard.check_scope("DEV-2026-230", tarefa, arquivos, None,
-                             derivados=frozenset(derivados)) == []
+    assert _derivados([fonte], [fonte], {fonte: "M"}) == ORQUESTRADOR_4
+    arquivos = [fonte, *sorted(ORQUESTRADOR_4)]
+    # o caminho real: `check_task` deriva os quatro e os entrega ao `check_scope`
+    erros = guard.check_task(_corpo_da_t3(), ["DEV-2026-230"], created=None, files=arquivos,
+                             frentes=[_frente_da_t3(tarefa)], status={fonte: "M"})
+    assert erros == [], "check_task não admitiu os quatro registros derivados"
 
 
 def test_t3_conta_as_linhas_dos_registros_derivados_no_teto():
     fonte = "shopman/shop/services/pedido.py"
     tarefa = {"n": 1, "pode_tocar": [fonte], "teto_linhas": 13}
-    derivados = _derivados([fonte], [fonte], {fonte: "M"})
-    arquivos = [fonte, *sorted(derivados)]
-    added = {fonte: 1, **dict.fromkeys(derivados, 3)}
+    arquivos = [fonte, *sorted(ORQUESTRADOR_4)]
+    added = {fonte: 1, **dict.fromkeys(ORQUESTRADOR_4, 3)}
     # 1 linha na fonte + 3 em cada um dos quatro registros = 13, exatamente o teto
-    assert guard.check_scope("DEV-2026-230", tarefa, arquivos, added,
-                             derivados=frozenset(derivados)) == []
+    assert guard.check_task(_corpo_da_t3(), ["DEV-2026-230"], created=None, files=arquivos,
+                            frentes=[_frente_da_t3(tarefa)], added=added,
+                            status={fonte: "M"}) == []
     tarefa["teto_linhas"] = 12
-    erros = guard.check_scope("DEV-2026-230", tarefa, arquivos, added,
-                              derivados=frozenset(derivados))
+    erros = guard.check_task(_corpo_da_t3(), ["DEV-2026-230"], created=None, files=arquivos,
+                             frentes=[_frente_da_t3(tarefa)], added=added,
+                             status={fonte: "M"})
     assert len(erros) == 1 and "13 linhas adicionadas" in erros[0] and "é 12" in erros[0]
 
 

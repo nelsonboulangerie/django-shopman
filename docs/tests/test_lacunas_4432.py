@@ -65,16 +65,14 @@ def test_a_lacuna_vira_teste_trava_que_executa_a_t3():
     guard = _check_scope()
     fonte = "shopman/shop/services/pedido.py"
     tarefa = {"n": 1, "pode_tocar": [fonte], "teto_linhas": 10}
-    derivados = {d.registro for d in guard.registros_derivados([fonte], [fonte], {fonte: "M"})}
-    assert derivados == set(guard.REGISTROS_ORQUESTRADOR)
-    arquivos = [fonte, *sorted(derivados)]
-    fora = guard.check_scope("DEV-2026-230", tarefa, arquivos, None)
-    assert len(fora) == 4 and all("fora do pode_tocar" in erro for erro in fora)
-    assert guard.check_scope("DEV-2026-230", tarefa, arquivos, None,
-                             derivados=frozenset(derivados)) == []
-    linhas = {fonte: 1, **dict.fromkeys(derivados, 3)}
-    erros = guard.check_scope("DEV-2026-230", tarefa, arquivos, linhas,
-                              derivados=frozenset(derivados))
+    frente = guard.Frente("DEV-2026-230", "reparo", "ABERTA", (tarefa,), ())
+    corpo = "Compromisso: DEV-2026-230\nTarefa: 1\n"
+    arquivos = [fonte, *sorted(guard.REGISTROS_ORQUESTRADOR)]
+    assert guard.check_task(corpo, ["DEV-2026-230"], created=None, files=arquivos,
+                            frentes=[frente], status={fonte: "M"}) == []
+    linhas = {fonte: 1, **dict.fromkeys(guard.REGISTROS_ORQUESTRADOR, 3)}
+    erros = guard.check_task(corpo, ["DEV-2026-230"], created=None, files=arquivos,
+                             frentes=[frente], added=linhas, status={fonte: "M"})
     assert len(erros) == 1 and "13 linhas adicionadas" in erros[0]
 
 
