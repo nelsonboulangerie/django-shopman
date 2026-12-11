@@ -397,3 +397,28 @@ def test_nao_sou_eu_desliga_o_numero_da_conta_e_encerra_a_sessao(client, ana):
     ana.refresh_from_db()
     assert ana.phone == ""
     assert ana.addresses.exists()  # o endereço segue da Ana; só o número saiu
+
+
+def test_nao_sou_eu_sem_numero_ligado_encerra_a_sessao(client):
+    """O número da sessão já não está ligado a esta conta: nada é desligado, mas a sessão termina."""
+    sem_contato = Customer.objects.create(ref="CUST-NOT-ME-SEM-CONTATO", first_name="Ana", phone=NUMERO)
+    outro = Customer.objects.create(ref="CUST-NOT-ME-OUTRO", first_name="Outro")
+    _conversa_da_ana, vinculo = _conversa(sem_contato)
+    _entrar(client, sem_contato)
+    # O contato do número existe, mas não é desta conta: o serviço real devolve lista vazia.
+    assert ContactPoint.objects.filter(customer=sem_contato, value_normalized=NUMERO).exists()
+    ContactPoint.objects.filter(customer=sem_contato, value_normalized=NUMERO).update(customer=outro)
+
+    response = client.post(
+        "/api/v1/account/not-me/", data=json.dumps({"confirm": True}), content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assert response.json()["ok"] is True
+    assert response.json()["released"] is False
+    assert client.get("/api/v1/account/addresses/").status_code == 401
+    vinculo.refresh_from_db()
+    assert vinculo.status == ConversationBinding.Status.ACTIVE
+    sem_contato.refresh_from_db()
+    assert sem_contato.phone == NUMERO
+    assert ContactPoint.objects.filter(customer=outro, value_normalized=NUMERO).exists()
