@@ -15,11 +15,13 @@ from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
 from shopman.shop.omotenashi.unavailable import (
+    ITEM_COPY_KEYS,
     REASONS,
     TITLE_COPY_KEYS,
     UNAVAILABLE_COPY_FIELDS,
     is_only_the_phrase,
     says_only_the_phrase,
+    says_only_the_phrase_with_item,
 )
 
 
@@ -76,12 +78,18 @@ class OmotenashiCopy(models.Model):
             )
         # Ao cliente, item que não se vende agora diz só a frase do dono, sem o
         # motivo (#3939, #4217). O campo mostrado vazio cai no texto do código.
-        # No selo e na folha, o título inteiro é a frase (#4237): assim o motivo
-        # livre, fora da lista, também não passa.
+        # No selo e na folha, o título inteiro é a frase (#4237); na Conversa, a
+        # mensagem é o nome do item mais a frase (#4229): assim o motivo livre,
+        # fora da lista, também não passa.
         shown = UNAVAILABLE_COPY_FIELDS.get(self.key)
         if self.active and shown:
             shown_text = getattr(self, shown)
-            said = is_only_the_phrase if self.key in TITLE_COPY_KEYS else says_only_the_phrase
+            if self.key in TITLE_COPY_KEYS:
+                said = is_only_the_phrase
+            elif self.key in ITEM_COPY_KEYS:
+                said = says_only_the_phrase_with_item
+            else:
+                said = says_only_the_phrase
             if any(REASONS.search(text) for text in (self.title, self.message)) or (
                 shown_text and not said(shown_text)
             ):

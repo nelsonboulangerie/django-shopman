@@ -37,12 +37,18 @@ UNAVAILABLE_COPY_FIELDS = {
 #: Os títulos do selo e da folha: a frase do dono é o texto inteiro (#4237).
 TITLE_COPY_KEYS = frozenset(key for key, field in UNAVAILABLE_COPY_FIELDS.items() if field == "title")
 
+#: As chaves da Conversa: o nome do item vem antes da frase do dono, nada além.
+ITEM_COPY_KEYS = frozenset(key for key in UNAVAILABLE_COPY_FIELDS if key.startswith("CONCIERGE_"))
+
 #: A frase do dono sozinha no título; só maiúscula e pontuação variam (#4237).
 PHRASE_ONLY = re.compile(
     r"[.!?,;:…\"'()\[\]-]*\s*não (?:está disponível|estão disponíveis|disponível) agora"
     r"\s*[.!?,;:…\"'()\[\]-]*\s*",
     re.IGNORECASE,
 )
+
+#: O nome do item na frente da frase da Conversa ("“{name}” não está...", "{item}: não está...").
+ITEM_PREFIX = re.compile(r"^[\s\"'“”]*(?:\{item\}|\{name\})[\s\"'“”]*:?\s*")
 
 
 def says_only_the_phrase(text: str) -> bool:
@@ -53,3 +59,12 @@ def says_only_the_phrase(text: str) -> bool:
 def is_only_the_phrase(text: str) -> bool:
     """O título é a frase do dono inteira, sem nada além (maiúscula e pontuação variam)."""
     return bool(PHRASE_ONLY.fullmatch(text))
+
+
+def says_only_the_phrase_with_item(text: str) -> bool:
+    """A mensagem da Conversa é o nome do item e a frase do dono, sem nada além.
+
+    Reusa a validação do título (#4237): tirado o nome do item, o resto é a frase
+    inteira. Assim o motivo livre, fora da lista, também não passa (#4229).
+    """
+    return is_only_the_phrase(ITEM_PREFIX.sub("", text, count=1).strip())
