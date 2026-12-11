@@ -35,6 +35,10 @@
 # EXPERIENCE_NOW escolhe o instante da cena aberta (padrão hoje às 10:00 na casa); rodar à
 # noite não muda o que se compara (#3574).
 #
+# A cena fechada precisa caber no mesmo dia local: se EXPERIENCE_NOW mais 2 min passar da
+# meia-noite, a comparação recusa o instante antes de qualquer rodada (o seed recusaria o
+# fechamento e as cenas abertas já teriam rodado à toa).
+#
 # A pilha usa as portas JOURNEYS_*_PORT do run_storefront_journeys.sh. Rode sob a trava de
 # prévia da máquina: `lockf /tmp/shopman-previa.lock make experience-compare`.
 set -euo pipefail
@@ -56,6 +60,19 @@ EXPERIENCE_CLOSED_NOW="$("${PYTHON_BIN}" -c 'import sys; from datetime import da
   echo "EXPERIENCE_NOW inválido: '${EXPERIENCE_NOW}' não vira o instante da cena fechada." >&2
   exit 2
 }
+if ! "${PYTHON_BIN}" -c '
+import sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+fuso = ZoneInfo("America/Sao_Paulo")
+aberta = datetime.fromisoformat(sys.argv[1]).astimezone(fuso)
+fechada = datetime.fromisoformat(sys.argv[2]).astimezone(fuso)
+sys.exit(0 if fechada.date() == aberta.date() else 1)
+' "${EXPERIENCE_NOW}" "${EXPERIENCE_CLOSED_NOW}"; then
+  echo "EXPERIENCE_NOW inválido: '${EXPERIENCE_NOW}' deixaria a cena fechada depois da meia-noite. Use um instante mais cedo no mesmo dia." >&2
+  exit 2
+fi
 
 if [[ -z "${EXPERIENCE_REFS:-}" ]]; then
   EXPERIENCE_REFS="$(

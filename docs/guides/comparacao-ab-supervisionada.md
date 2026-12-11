@@ -89,8 +89,9 @@ casa (`-03:00`), gravado no arquivo `clock` da pasta de controle antes do `migra
 novo antes de o Django subir, e lido pelo navegador (`config/test_clock.py`). Na cena
 fechada, o seed lê `EXPERIENCE_NOW` e a casa fecha em `EXPERIENCE_NOW` mais 1 min; o `clock`
 é regravado em `EXPERIENCE_NOW` mais 2 min antes de o Django subir, e A e B veem a mesma
-loja fechada. O instante precisa deixar a casa fechar antes da meia-noite (o seed recusa o
-contrário). Para fixar outro instante, rode
+loja fechada. O instante precisa deixar a cena fechada no mesmo dia local: se `EXPERIENCE_NOW`
+mais 2 min passar da meia-noite, a comparação recusa antes de qualquer rodada, com saída 2.
+Para fixar outro instante, rode
 `EXPERIENCE_NOW=2026-12-09T10:00:00-03:00 make experience-compare` (o script recusa instante
 sem fuso ou data que não existe).
 
