@@ -79,15 +79,19 @@ def _rodar(comando: str) -> subprocess.CompletedProcess:
 def _marcador_de_pulo(no: ast.AST) -> bool:
     """O nó é `pytest.mark.skip` ou `pytest.mark.skipif` (com ou sem chamada).
 
-    O dono do marcador tem de ser `pytest.mark` (ou `mark`, do `from pytest import mark`): um
-    decorador alheio chamado `skip`, como `@auditoria.skip`, não é marcador do pytest."""
+    O caminho tem de ser o canônico `pytest.mark.skip` ou `pytest.mark.skipif`: um decorador alheio
+    chamado `skip` ou `mark`, como `@auditoria.skip` ou uma classe `mark` local, não é marcador do
+    pytest. Um alias de importação não é reconhecido aqui, mas o pulo de verdade cai na rodada."""
     alvo = no.func if isinstance(no, ast.Call) else no
     if not (isinstance(alvo, ast.Attribute) and alvo.attr in {"skip", "skipif"}):
         return False
     dono = alvo.value
-    if isinstance(dono, ast.Attribute):
-        return dono.attr == "mark" and isinstance(dono.value, ast.Name) and dono.value.id == "pytest"
-    return isinstance(dono, ast.Name) and dono.id == "mark"
+    return (
+        isinstance(dono, ast.Attribute)
+        and dono.attr == "mark"
+        and isinstance(dono.value, ast.Name)
+        and dono.value.id == "pytest"
+    )
 
 
 def _pede_pulo(fonte: str) -> bool:
