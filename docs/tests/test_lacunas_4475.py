@@ -12,7 +12,6 @@ PR. Ele lê `docs/`, `shopman/` e o histórico do git; não toca rede, banco nem
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
