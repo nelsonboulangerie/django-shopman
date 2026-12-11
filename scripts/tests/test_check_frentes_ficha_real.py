@@ -82,6 +82,12 @@ def test_exercises_lida_conta(tmp_path):
     assert _onde(_trava("fichas_reais")(_raiz(tmp_path, {X: teste}))) == [(X, 1)]
 
 
+def test_exercises_anotada_lida_conta(tmp_path):
+    teste = ('EXERCISES: tuple[str, ...] = ("docs/frentes/DEV-2099-901.md",)\n\n\n'
+             "def test_le():\n    return (ROOT / EXERCISES[0]).read_text()\n")
+    assert _onde(_trava("fichas_reais")(_raiz(tmp_path, {X: teste}))) == [(X, 1)]
+
+
 def test_o_que_nao_le_ficha_real_nao_conta(tmp_path):
     teste = (
         '"""Lê docs/frentes/DEV-2099-901.md na docstring do módulo."""\n'
