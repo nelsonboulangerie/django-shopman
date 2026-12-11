@@ -268,10 +268,14 @@ def _series_version(provider: str, *, last, now) -> str:
     timeout = _rejection_timeout()
     restarted = last is not None and now - last > WEBHOOK_REJECTION_GAP
     if restarted:
+        # O marcador elege a versão E o primeiro instante: quem perdeu a eleição usa o
+        # mesmo ``first`` e não reescreve o fato da primeira recusa.
         marker = f"{keys['last']}:reset:{last.isoformat()}"
-        version = cache.get_or_set(marker, uuid4().hex, timeout=timeout)
+        state = cache.get_or_set(marker, {"version": uuid4().hex, "first": now}, timeout=timeout)
+        version = state["version"]
         # A série nova começa do zero: some a marca do aviso/sino da série anterior.
-        cache.delete_many([keys["first"], keys["pk"], keys["bell"], keys["alerting"], keys["count"]])
+        cache.delete_many([keys["pk"], keys["bell"], keys["alerting"], keys["count"]])
+        cache.set(keys["first"], state["first"], timeout=timeout)
     else:
         version = cache.get(keys["version"])
         if version is None:

@@ -75,3 +75,24 @@ def test_duas_respostas_no_recomeco_contam_as_duas_e_o_aviso_nasce_na_quinta(ope
         message__contains=f"Webhook {PROVEDOR} falhou (recusa em série)",
     ).count() == 1
     cache.clear()
+
+
+def test_segunda_leitura_vencida_nao_reescreve_o_inicio_da_serie(monkeypatch):
+    """A segunda resposta do recomeço usa o primeiro instante eleito, não o seu próprio."""
+    cache.clear()
+    provider = "corrida-inicio"
+    keys = observability._rejection_keys(provider)
+    vencido = timezone.now() - observability.WEBHOOK_REJECTION_GAP - timedelta(minutes=1)
+    inicio = vencido + observability.WEBHOOK_REJECTION_GAP + timedelta(minutes=2)
+    segunda = inicio + timedelta(seconds=30)
+    cache.set(keys["last"], vencido, timeout=observability._rejection_timeout())
+
+    with monkeypatch.context() as stale_read:
+        stale_read.setattr(observability, "cache", _StaleReadCache(cache, keys["last"], vencido))
+        stale_read.setattr(observability.timezone, "now", lambda: inicio)
+        observability._webhook_rejected(provider, 401, "credencial")
+        stale_read.setattr(observability.timezone, "now", lambda: segunda)
+        observability._webhook_rejected(provider, 401, "credencial")
+
+    assert cache.get(keys["first"]) == inicio
+    cache.clear()
