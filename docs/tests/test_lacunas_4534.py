@@ -56,11 +56,12 @@ def test_a_ficha_do_reparo_entra_fechada_no_trilho_rapido():
     assert dado["tipo"] == "reparo"
     assert dado["trilho"] == "rapido"
     assert dado["estado"] == "FECHADA"
-    assert dado["aceite"] == [ACEITE, "surfaces/storefront-nuxt/tests/pages/accountSecurity.test.ts"]
+    assert dado["aceite"] == [ACEITE]
     assert len(dado["tarefas"]) == 1
     assert dado["tarefas"][0]["papel"] == "execucao"
     for arquivo in dado["aceite"]:
         assert arquivo in dado["tarefas"][0]["pode_tocar"], f"o aceite {arquivo} fora do pode_tocar"
+    assert "surfaces/storefront-nuxt/tests/pages/accountSecurity.test.ts" in dado["tarefas"][0]["pode_tocar"]
 
 
 def test_a_lacuna_1_vira_teste_e_o_voltar_invalida_a_continuacao():
