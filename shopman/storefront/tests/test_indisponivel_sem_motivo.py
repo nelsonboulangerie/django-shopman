@@ -213,3 +213,78 @@ def _import_from_vault(title: str):
 def test_importar_do_cofre_recusa_o_motivo():
     assert _import_from_vault("Esgotado").has_validation_errors()
     assert not _import_from_vault("Não disponível agora").has_validation_errors()
+
+
+# ── A #4229: a copy CONCIERGE_* editada no Admin ───────────────────────
+#
+# A Conversa já tem a lista das frases que dizem ao cliente que o item da casa
+# não se vende agora (``test_concierge_nao_disponivel_agora``). A regra do dono
+# vale para a copy editada no Admin como vale para a Loja: a linha ativa dessas
+# chaves com o motivo não passa.
+
+CONCIERGE_UNAVAILABLE_KEYS = (
+    "CONCIERGE_ENGINE_ITEM_UNAVAILABLE",
+    "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
+    "CONCIERGE_NOT_FOR_SALE",
+    "CONCIERGE_ASKED_UNAVAILABLE",
+    "CONCIERGE_CART_UNAVAILABLE",
+)
+
+
+def _clean_error(row):
+    """O erro do clean(), ou None. Assert simples para o vermelho ser AssertionError (#4229)."""
+    try:
+        row.clean()
+    except ValidationError as exc:
+        return exc
+    return None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", CONCIERGE_UNAVAILABLE_KEYS)
+def test_copy_da_concierge_com_motivo_nao_passa_no_admin(key):
+    erro = _clean_error(_row(key, message="Esgotado"))
+    assert erro is not None, f"{key} aceitou o motivo no Admin"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", CONCIERGE_UNAVAILABLE_KEYS)
+def test_copy_da_concierge_com_a_frase_do_dono_passa(key):
+    default = default_for(key)
+    _row(key, message=default.message).clean()
+    # Desativar é a saída: a linha desativada não chega à Conversa.
+    _row(key, message="Esgotado", active=False).clean()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", CONCIERGE_UNAVAILABLE_KEYS)
+def test_copy_da_concierge_com_motivo_fora_da_lista_nao_passa(key):
+    """O nome do item mais a frase é o texto inteiro: "fora do canal" também não passa."""
+    default = default_for(key)
+    erro = _clean_error(_row(key, message=f"{default.message.rstrip('.')} porque está fora do canal."))
+    assert erro is not None, f"{key} aceitou o motivo fora da lista"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+def test_copy_da_concierge_com_a_frase_e_mais_texto_nao_passa():
+    erro = _clean_error(_row("CONCIERGE_CART_UNAVAILABLE", message="{item}: não está disponível agora. Fale com a gente."))
+    assert erro is not None, "a copy da Conversa aceitou texto além da frase"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+def test_copy_da_concierge_sem_o_nome_do_item_nao_passa():
+    erro = _clean_error(_row("CONCIERGE_CART_UNAVAILABLE", message="não está disponível agora."))
+    assert erro is not None, "a copy da Conversa aceitou a frase sem o nome do item"
+    assert erro.code == UNAVAILABLE_SAYS_REASON
+
+
+@pytest.mark.django_db
+def test_formulario_do_admin_recusa_o_motivo_na_copy_da_concierge():
+    data = {"key": "CONCIERGE_CART_UNAVAILABLE", "moment": "*", "audience": "*", "title": "", "active": "on"}
+    form = OmotenashiCopyForm(data={**data, "message": "Esgotado"})
+    assert not form.is_valid()
+    assert UNAVAILABLE_SAYS_REASON in _codes(form)
+    assert OmotenashiCopyForm(data={**data, "message": "{item}: não está disponível agora."}).is_valid()

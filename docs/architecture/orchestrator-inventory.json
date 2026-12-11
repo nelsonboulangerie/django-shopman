@@ -7449,13 +7449,16 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "ITEM_COPY_KEYS",
+            "ITEM_PREFIX",
             "PHRASE",
             "PHRASE_ONLY",
             "REASONS",
             "TITLE_COPY_KEYS",
             "UNAVAILABLE_COPY_FIELDS",
             "is_only_the_phrase",
-            "says_only_the_phrase"
+            "says_only_the_phrase",
+            "says_only_the_phrase_with_item"
           ]
         }
       ]
