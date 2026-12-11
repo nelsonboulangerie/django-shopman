@@ -738,6 +738,9 @@ useHead({ title: "Campanhas" });
                 {{ formatCount(row.original.reached_total) }}
                 {{ row.original.reached_total === 1 ? "cliente" : "clientes" }}</template
               >
+              <template v-else-if="row.original.next_run_label">{{
+                row.original.next_run_label
+              }}</template>
               <template v-else>Ainda não disparou</template>
               <span v-if="row.original.failed_count" class="text-error">
                 · {{ formatCount(row.original.failed_count) }}
