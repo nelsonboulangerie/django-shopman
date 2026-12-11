@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1031",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4622 (ficha DEV-2026-280): as cinco lacunas do aceite do fantasma do alpha",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1031: as cinco lacunas da #4622 na ficha DEV-2026-280, com docs/tests/test_lacunas_4622.py vermelho no main e verde no PR"
+}
