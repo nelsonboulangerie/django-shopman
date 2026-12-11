@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1033",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4643: as 3 lacunas da ficha DEV-2026-279 (devolução com documento e sem espelho abre a nota de estorno, chave torta na migração, payload da DANFE lido do documento)",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4931, trilho rápido DEV-2026-1033: o aceite docs/tests/test_lacuna_4643.py falha por assertion no main de antes e passa no PR"
+}
