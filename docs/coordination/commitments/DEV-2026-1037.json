@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1037",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4666: a ficha DEV-2026-284 prometia cinco casos que aceitavam listas de versões do erpbrasil sem travar as incompatíveis, e as provas passavam sem consultar a exigência instalada do botocore. A emenda de 09/12 tirou o erpbrasil da frente e declarou os fatos de rede como evidência; falta a prova offline do motivo e a trava contra a volta do contrato fraco.",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1037 (PR desta frente): docs/tests/test_lacuna_4666.py falha por AssertionError no main de antes e passa no PR; a ficha DEV-2026-284 ganha a prova 7 que roda o aceite do dateutil e lê a exigência do botocore instalado; #4666 fechada"
+}
