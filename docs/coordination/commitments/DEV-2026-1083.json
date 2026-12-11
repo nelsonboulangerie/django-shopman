@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1083, vermelho-verde na CI (número no corpo do PR)"
+  "prova": "PR #5009, trilho rápido DEV-2026-1083 (aceite do fluxo parado cobre as oito bordas, vermelho-verde na CI)"
 }
