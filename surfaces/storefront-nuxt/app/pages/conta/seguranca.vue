@@ -25,6 +25,9 @@ const deleteAccountOpen = ref(false)
 const deleteAccountAcknowledged = ref(false)
 const deleteAccountPending = ref(false)
 const deleteAccountIdempotencyKey = ref('')
+// Cada abertura da caixa é uma tentativa. O GET de conferência de uma tentativa cancelada
+// não pode retomar o gesto quando a caixa reabre (#4534).
+let deleteAccountAttempt = 0
 const deleteIntentStorageKey = 'shopman.account-deletion-intent.v1'
 const deviceIssue = ref('')
 const revokeDeviceOpen = ref(false)
@@ -344,6 +347,7 @@ async function exportData () {
 async function askDeleteAccount () {
   clearPrivacyIssue()
   if (await deletionBlocked()) return
+  deleteAccountAttempt += 1
   deleteAccountAcknowledged.value = false
   if (import.meta.client && !deleteAccountIdempotencyKey.value) {
     deleteAccountIdempotencyKey.value = sessionStorage.getItem(deleteIntentStorageKey) || crypto.randomUUID()
@@ -353,6 +357,7 @@ async function askDeleteAccount () {
 }
 
 function cancelDeleteAccount () {
+  deleteAccountAttempt += 1
   deleteAccountOpen.value = false
   deleteAccountAcknowledged.value = false
   deleteAccountIdempotencyKey.value = ''
@@ -690,12 +695,14 @@ function startExport () {
  * motivo nela, e só fecha quando a vez é do passo do código (#4459). */
 async function confirmDeleteAccount () {
   if (!privacyRequestsAvailable.value) return
+  const attempt = deleteAccountAttempt
   // O estado pode ter mudado com o diálogo aberto: confere de novo antes do SMS.
   if (!privacyIssue.value) {
     if (await deletionBlocked()) return false
     // A conferência pode demorar, e o Voltar segue habilitado durante ela (#4534). Quem
-    // fechou a caixa já cancelou: o GET que termina depois não abre o passo do código.
-    if (!deleteAccountOpen.value) return false
+    // fechou a caixa já cancelou, e a caixa reaberta é outra tentativa: a conferência da
+    // tentativa antiga não abre o passo do código nem retoma o gesto cancelado.
+    if (attempt !== deleteAccountAttempt || !deleteAccountOpen.value) return false
   }
   stepUpResumed = false
   // Retomada de uma tentativa que falhou: a marca do step-up pode estar viva (vale 10

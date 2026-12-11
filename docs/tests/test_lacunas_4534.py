@@ -69,11 +69,15 @@ def test_a_lacuna_1_vira_teste_e_o_voltar_invalida_a_continuacao():
 
     # O defeito: a conferência roda sem `deleteAccountPending`, então o Voltar pode fechar a
     # caixa antes de o GET terminar. A continuação invalida no fechamento.
+    assert "let deleteAccountAttempt = 0" in seguranca
     assert "if (await deletionBlocked()) return false" in seguranca
-    assert "if (!deleteAccountOpen.value) return false" in seguranca
+    assert "if (attempt !== deleteAccountAttempt || !deleteAccountOpen.value) return false" in seguranca
     bloco = seguranca.split("async function confirmDeleteAccount", 1)[1].split("stepUpResumed = false", 1)[0]
+    assert "const attempt = deleteAccountAttempt" in bloco
     assert "await deletionBlocked()" in bloco
-    assert "if (!deleteAccountOpen.value) return false" in bloco
+    assert "if (attempt !== deleteAccountAttempt || !deleteAccountOpen.value) return false" in bloco
+    # Reabrir a caixa é outra tentativa: o contador sobe na abertura e no cancelamento.
+    assert seguranca.count("deleteAccountAttempt += 1") == 2
 
     # O teste que descreve o defeito: segura o GET, toca Voltar, solta o GET e cobra que o
     # passo do código não abriu.
@@ -86,9 +90,16 @@ def test_a_lacuna_1_vira_teste_e_o_voltar_invalida_a_continuacao():
     assert "expect(requestCodeCalls).toBe(0)" in caso
     assert "expect(document.querySelector('[role=\"alertdialog\"]')).toBeNull()" in caso
 
+    # A caixa reaberta é outra tentativa: a conferência antiga não retoma o gesto cancelado.
+    reaberta = "a caixa reaberta é outra tentativa: a conferência antiga não retoma o gesto cancelado (#4534)"
+    assert reaberta in teste
+    caso_reaberta = teste.split(reaberta, 1)[1].split("it('", 1)[0]
+    assert "expect(requestCodeCalls).toBe(0)" in caso_reaberta
+    assert "expect(caixa?.textContent).toContain('Excluir sua conta?')" in caso_reaberta
+
     # O GET também é segurável no harness, senão o teste não reproduz a janela.
     assert "let checkHold: Promise<void> | null = null" in teste
-    assert "if (checkHold) await checkHold" in teste
+    assert "const hold = checkHold" in teste
     assert "checkHold = null" in teste
 
 

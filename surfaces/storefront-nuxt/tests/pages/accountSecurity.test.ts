@@ -139,7 +139,10 @@ registerEndpoint('/api/v1/account/delete/', {
 registerEndpoint('/api/v1/account/delete/', {
   method: 'GET',
   handler: async () => {
-    if (checkHold) await checkHold
+    // Só a próxima conferência é segurada; a reabertura da caixa responde na hora.
+    const hold = checkHold
+    checkHold = null
+    if (hold) await hold
     return blockedDetail ? { blocked: true, detail: blockedDetail } : { blocked: false }
   }
 })
@@ -444,6 +447,36 @@ describe('conta/seguranca — excluir a conta', () => {
     // O Voltar já cancelou: o GET que termina depois não pode abrir o passo do código.
     expect(requestCodeCalls).toBe(0)
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  })
+
+  it('a caixa reaberta é outra tentativa: a conferência antiga não retoma o gesto cancelado (#4534)', async () => {
+    const page = await openSecurity([device()])
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await flushPromises()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+
+    let release!: () => void
+    checkHold = new Promise((resolve) => { release = resolve })
+    await buttonBy(body(), 'Continuar')!.trigger('click')
+    await settle()
+    await buttonBy(body(), 'Voltar')!.trigger('click')
+    await settle()
+
+    // Reabre a caixa e reconhece de novo, sem tocar "Continuar" nesta tentativa nova.
+    await buttonBy(page, 'Excluir minha conta')!.trigger('click')
+    await settle()
+    await body().find('#delete-account-ack').trigger('click')
+    await flushPromises()
+
+    release()
+    await settle()
+
+    // O GET da tentativa cancelada termina com a caixa aberta de novo: ele não pode abrir o
+    // passo do código nem pedir SMS para o gesto que a pessoa já tinha cancelado.
+    expect(requestCodeCalls).toBe(0)
+    const caixa = document.querySelector('[role="alertdialog"]')
+    expect(caixa?.textContent).toContain('Excluir sua conta?')
   })
 
   it('retomada recusada de novo: a caixa fica aberta com o motivo e não pede código (#4459)', async () => {
