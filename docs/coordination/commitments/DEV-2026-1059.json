@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1059",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Segunda lacuna da #4823: o aceite da ficha DEV-2026-304 não declara o teste extra que cobre geocoding, CatalogError e invariantes",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR de trilho rápido DEV-2026-1059 (aceite da lista da ficha 304, vermelho-verde na CI)"
+}
