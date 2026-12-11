@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1069",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4799 (retomada): a auditoria do PR #4961 (#4964) pede a prova executável do aceite de composable e um baseline que não aceite dívida nova no lugar da antiga",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1069 (um PR com ficha, aceite e código): docs/tests/test_lacunas_4964.py falha por AssertionError no main de antes (sem o piso congelado e sem prova que execute o vitest do composable) e passa neste PR; o piso menuPendingBaselineFloor.json congela 36 arquivos e 51 handlers; baselineOutsideFloor recusa dívida nova e o vitest cobre a troca; a ficha 1052 ganha a prova que executa o aceite de composable. A #4964 fecha no merge."
+}
