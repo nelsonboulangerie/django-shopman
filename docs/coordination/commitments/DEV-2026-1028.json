@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1028",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacuna da auditoria #4922: a prova 14 do Voltar para hoje lê o comportamento (delete rest.day), não só o comentário",
+  "dono": "Engenharia",
+  "criado": "2026-12-10",
+  "revisar_em": "2026-12-17",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4924, trilho rápido DEV-2026-1028: a prova 14 da ficha DEV-2026-278 lê o delete rest.day, com docs/tests/test_lacuna_4922.py vermelho no main e verde no PR"
+}
