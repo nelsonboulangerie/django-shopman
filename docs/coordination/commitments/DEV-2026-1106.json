@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR de trilho rápido DEV-2026-1106: aceite scripts/tests/test_pendente_do_aceite.py prova vermelho-verde na CI; fecha #4408"
+  "prova": "PR #5032, trilho rápido DEV-2026-1106: aceite scripts/tests/test_pendente_do_aceite.py prova vermelho-verde na CI; fecha #4408"
 }
