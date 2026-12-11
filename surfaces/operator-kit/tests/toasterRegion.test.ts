@@ -1,4 +1,7 @@
-import { pt } from "@nuxt/ui/locale";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { pt_br as ptBr } from "@nuxt/ui/locale";
 import { ToastViewport } from "reka-ui";
 import { describe, expect, it } from "vitest";
 
@@ -7,6 +10,11 @@ import { describe, expect, it } from "vitest";
 // navegador; o e2e deliveriesHouseRide continua sendo a observação no DOM.
 describe("região do toast", () => {
   it("monta Notificações (F8) com o locale pt-BR e o hotkey do viewport", () => {
+    // A ficha 303 registra a decisão que esta trava executa; sem ela, o aceite falha no main.
+    const ficha = readFileSync(resolve(process.cwd(), "../../docs/frentes/DEV-2026-303.md"), "utf8");
+    expect(ficha).toContain("## Decisões da auditoria #4839");
+    expect(ficha).toContain("Notificações (F8)");
+
     const props = (
       ToastViewport as unknown as {
         props: {
@@ -17,7 +25,7 @@ describe("região do toast", () => {
     ).props;
 
     expect(props.hotkey.default()).toEqual(["F8"]);
-    const template = pt.messages.toaster.viewport;
+    const template = ptBr.messages.toaster.viewport;
     expect(template).toBe("Notificações ({hotkey})");
     expect(template.replace("{hotkey}", props.hotkey.default().join("+"))).toBe("Notificações (F8)");
     expect(props.label.default.replace("{hotkey}", "F8")).toBe("Notifications (F8)");

@@ -47,14 +47,14 @@ def test_lacuna_1_a_prova_do_toast_mede_o_nome_exato_e_a_trava_do_locale():
     comando = prova["comando"]
     assert 'name: "Notificações (F8)"' in comando, "a prova não mede o nome exato que o e2e usa"
     assert "Este dispositivo não tem impressora" in comando, "a prova não mede o texto do toast"
-    assert "vitest run tests/toasterRegion.test.ts" in comando, (
-        "a prova não executa a trava que monta o locale e o viewport"
+    assert "toasterRegion.test.ts" in comando, (
+        "a prova não aponta o aceite que executa o locale e o viewport"
     )
 
     trava = _texto(TOAST)
     assert '@nuxt/ui/locale' in trava, "a trava não importa o locale do Nuxt UI 4.13"
     assert "ToastViewport" in trava, "a trava não lê o viewport do reka-ui"
-    assert "pt.messages.toaster.viewport" in trava, "a trava não lê o nome do locale pt-BR"
+    assert "ptBr.messages.toaster.viewport" in trava, "a trava não lê o nome do locale pt-BR"
     assert 'toBe("Notificações (F8)")' in trava, "a trava não monta o nome que o e2e procura"
 
 
@@ -63,8 +63,8 @@ def test_lacuna_2_a_prova_do_picker_mede_o_fallback_e_o_teste_que_simula_a_ordem
     comando = prova["comando"]
     assert "optionFor(value, items.value)" in comando, "a prova não mede a lista viva"
     assert "optionFor(value, lastItems.value)" in comando, "a prova não mede o fallback do conserto"
-    assert "vitest run tests/components/IngredientPicker.test.ts" in comando, (
-        "a prova não executa o teste que simula a ordem do vendor"
+    assert "IngredientPicker.test.ts" in comando, (
+        "a prova não aponta o aceite que simula a ordem do vendor"
     )
     assert "recipeCrud.spec.ts" in comando and "toBeFocused" in comando, (
         "a prova não aponta o e2e que seleciona Levain e cobra o foco"
@@ -94,13 +94,29 @@ def test_a_ficha_registra_as_duas_decisoes_e_o_resultado_do_e2e():
     )
 
 
+def test_os_aceites_executaveis_estao_na_ficha_e_leem_a_decisao():
+    cabecalho = _cabecalho(_texto(FICHA_DO_REPARO))
+    assert "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts" in cabecalho["aceite"]
+    assert "surfaces/operator-kit/tests/toasterRegion.test.ts" in cabecalho["aceite"]
+    picker = _texto(PICKER)
+    toast = _texto(TOAST)
+    for trava in (picker, toast):
+        assert "## Decisões da auditoria #4839" in trava, (
+            "o aceite executável não falha no main de antes pela ficha sem a decisão"
+        )
+
+
 def test_a_frente_e_o_compromisso_estao_fechados():
     cabecalho = _cabecalho(_texto(FICHA_DO_REPARO))
     assert cabecalho["id"] == "DEV-2026-1064"
     assert cabecalho["tipo"] == "reparo"
     assert cabecalho["trilho"] == "rapido"
     assert cabecalho["estado"] == "FECHADA"
-    assert cabecalho["aceite"] == [ACEITE]
+    assert cabecalho["aceite"] == [
+        ACEITE,
+        "surfaces/production-nuxt/tests/components/IngredientPicker.test.ts",
+        "surfaces/operator-kit/tests/toasterRegion.test.ts",
+    ]
     assert len(cabecalho["tarefas"]) == 1
     tarefa = cabecalho["tarefas"][0]
     assert tarefa["papel"] == "execucao"
