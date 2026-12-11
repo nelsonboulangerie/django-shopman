@@ -75,6 +75,12 @@ def test_lacuna_1_o_desdobrar_atrasado_nao_e_exibido_nem_vira_guarda():
     assert 'fetched().value = payload("2026-07-06", false);' in caso
     assert caso.count("expect(lines.value).toEqual([]);") == 2
     assert "fetched().value = null;" in caso
+    assert (
+        "expect(lines.value).toEqual([]);\n"
+        "    fetched().value = null;\n"
+        "    await nextTick();\n"
+        "    expect(lines.value).toEqual([]);"
+    ) in caso
 
 
 def test_lacuna_2_o_vazio_leva_a_data_da_tela_fora_de_hoje():
@@ -94,3 +100,8 @@ def test_lacuna_2_o_vazio_leva_a_data_da_tela_fora_de_hoje():
     assert caso.count('expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);') == 2
     assert 'expect(wrapper.text()).toContain("Nenhum preparo para pesar nesta data.");' in caso
     assert 'expect(wrapper.text()).toContain("Nada para separar nesta data.");' in caso
+    assert (
+        "await openInsumos(wrapper);\n"
+        '    expect(wrapper.text()).toContain("Nada para separar nesta data.");\n'
+        '    expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);'
+    ) in caso
