@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1063",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4833 (ficha DEV-2026-303): limite do import/Promise, aceite do toast, localizador do locale e prova do picker",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #4983 (código: e2e do toast com /Notifica/ e teste de componente do picker) e PR #4981 (docs: ficha DEV-2026-303 com as quatro lacunas da #4833)"
+}
