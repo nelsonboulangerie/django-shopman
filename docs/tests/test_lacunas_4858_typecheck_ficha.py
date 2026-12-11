@@ -141,6 +141,22 @@ def test_o_typecheck_entra_na_prova_da_uniao():
     assert '"typecheck"' in pacote and "vue-tsc" in pacote, "o operator-kit não tem o typecheck da união"
 
 
+def test_o_typecheck_roda_quando_a_superficie_esta_instalada():
+    """A prova executável: com a superfície instalada, o vue-tsc roda; sem ela, o CI tem o passo."""
+    import subprocess
+
+    raiz = RAIZ / "surfaces/operator-kit"
+    if not (raiz / "node_modules").is_dir():
+        assert "typecheck" in _texto(RAIZ / ".github/workflows/surfaces-gate.yml"), (
+            "a CI não tem o passo de typecheck da superfície"
+        )
+        return
+    proc = subprocess.run(
+        ["npm", "run", "typecheck"], cwd=raiz, capture_output=True, text=True, timeout=900
+    )
+    assert proc.returncode == 0, (proc.stdout + proc.stderr)[-1500:]
+
+
 def test_o_erro_cru_do_e_entra_no_guardrail():
     contrato = _trecho(_texto(FICHA), "### Tarefa 4", "## Constituição")
     for marca in ("e.message", "e?.message", "`err`"):
