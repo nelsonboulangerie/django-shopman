@@ -297,7 +297,7 @@ def _erro(request):
     return JsonResponse({}, status=500)
 
 
-_PROVEDOR_LONGO = "p" * 73  # um a mais que "webhook:" (8) + o ref de 80
+_PROVEDOR_LONGO = "p" * 73  # 80 do ref menos 8 de "webhook:" mais um: não cabe no campo
 
 
 urlpatterns = [
@@ -1071,8 +1071,9 @@ def test_post_200_de_provedor_maior_que_o_ref_nao_grava_ref_invalido(client, rel
 
     O ``WatchedFlow.ref`` comporta 80 caracteres; o caminho ``/api/webhooks/<provider>/``
     aceita um segmento maior. Antes, o 2xx gravava ``webhook:<provider>`` acima do limite
-    (e o PostgreSQL recusava em silêncio para o operador); agora a anotação recusa antes
-    de gravar e o middleware registra ``flow_watch.record_failed``, sem mudar o 200.
+    (no PostgreSQL o banco recusava a linha e o fluxo ficava fora do vigia); agora a
+    anotação recusa antes de gravar e o middleware registra ``flow_watch.record_failed``,
+    sem mudar o 200.
     """
     from shopman.shop.models import WatchedFlow
 
