@@ -367,6 +367,37 @@ def test_notify_sends_and_marks_when_available():
     assert sub.notified_at is not None
 
 
+def test_stock_alert_path_resolves_the_real_sku_state():
+    """A lacuna da auditoria #4731: o aviso percorre o serviço real, sem dublê.
+
+    Os outros casos deste arquivo substituem ``sku_state.resolve`` por um dublê.
+    Este cria o produto e o saldo de verdade e deixa o caminho inteiro rodar. Se
+    alguém voltar a ler ``ChannelConfig.stock.low_stock_threshold`` (que o #4719
+    removeu), o ``AttributeError`` é engolido pelo ``try/except`` do aviso e a
+    mensagem nunca sai.
+    """
+    from shopman.stockman.models import Position, PositionKind, Quant
+
+    product = _publish(sku="SKU-REAL-STATE")
+    vitrine, _ = Position.objects.get_or_create(
+        ref="vitrine",
+        defaults={"name": "Vitrine", "kind": PositionKind.PHYSICAL, "is_saleable": True},
+    )
+    Quant.objects.create(sku=product.sku, position=vitrine, _quantity=Decimal("5"))
+    sub = stock_alerts.subscribe(product.sku, phone=PHONE, adult_declared=True)
+
+    with patch("shopman.shop.notifications.notify", return_value=MagicMock(success=True)) as nf:
+        notified = stock_alerts.notify_back_in_stock(product.sku)
+        _deliver_queued()
+
+    assert notified == 1
+    nf.assert_called_once()
+    assert nf.call_args.kwargs["event"] == "stock_arrived"
+    assert nf.call_args.kwargs["recipient"] == PHONE
+    sub.refresh_from_db()
+    assert sub.notified_at is not None
+
+
 def test_notify_context_includes_truthful_availability_phrase():
     stock_alerts.subscribe("SKU-1", phone=PHONE, alert_type="production_ready", adult_declared=True)
     with (
