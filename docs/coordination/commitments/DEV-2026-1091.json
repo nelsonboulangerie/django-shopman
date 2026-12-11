@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1091",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4485 (fluxo parado): provedor maior que o ref, minutos tortos do worker e aviso que não nasce",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1091: a lacuna do provedor maior que o ref vira teste e guarda em flow_watch, e as lacunas 2 e 3 já estão travadas desde o #5009"
+}

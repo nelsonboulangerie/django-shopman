@@ -96,8 +96,19 @@ def _when(moment) -> str:
 
 
 def record_webhook_delivery(provider: str) -> None:
-    """Uma entrega aceita do provedor: grava a hora, no máximo uma vez por minuto."""
+    """Uma entrega aceita do provedor: grava a hora, no máximo uma vez por minuto.
+
+    Provedor que não cabe em ``WatchedFlow.ref`` é recusado antes de qualquer escrita:
+    sem isso, o 2xx de uma rota longa estouraria o ``varchar(80)`` no PostgreSQL e o
+    fluxo sumiria do vigia sem ninguém saber. O middleware já transforma a exceção em
+    ``flow_watch.record_failed`` e devolve o mesmo status ao provedor.
+    """
     from shopman.shop.models import WatchedFlow
+
+    ref = f"{_WEBHOOK}{provider}"
+    limite = WatchedFlow._meta.get_field("ref").max_length
+    if len(ref) > limite:
+        raise ValueError(f"provedor com {len(provider)} caracteres não cabe no ref de {limite} caracteres")
 
     now = timezone.now()
     key = f"flow_watch:recorded:{provider}"
