@@ -1086,6 +1086,7 @@ def test_post_200_de_provedor_maior_que_o_ref_nao_grava_ref_invalido(client, rel
     assert resposta.status_code == 200
     assert not WatchedFlow.objects.filter(ref__startswith="webhook:").exists()
     assert provider not in flow_watch.watched_providers()
+    assert cache.get(f"flow_watch:recorded:{provider}") is None
     falhas = _registros(operacional, "flow_watch.record_failed")
     assert [registro.provider for registro in falhas] == [provider]
     assert all(registro.levelno == logging.ERROR for registro in falhas)
