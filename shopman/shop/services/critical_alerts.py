@@ -26,10 +26,12 @@ from shopman.shop.notifications import notify
 logger = logging.getLogger(__name__)
 
 
-def _debounce_key(alert) -> str:
-    # A trava é por tipo + pedido: o segundo pedido com o mesmo problema é outro
-    # aviso, e some se a chave for só o tipo. Alerta sem pedido (backend fora,
-    # loja do iFood fechada) é do sistema inteiro, e fica por tipo.
+def _debounce_key(alert, paging_key: str = "") -> str:
+    # A trava é a identidade da causa: o provedor que declarou a série, o pedido do
+    # aviso, ou o tipo quando o aviso é do sistema inteiro. Sem isso, duas séries de
+    # provedores diferentes em 15 min deixavam um só e-mail (#4376).
+    if paging_key:
+        return f"{alert.type}:{paging_key}"
     order_ref = str(getattr(alert, "order_ref", "") or "").strip()
     return f"{alert.type}:{order_ref}" if order_ref else alert.type
 
@@ -72,7 +74,7 @@ def _email_context(alert) -> dict:
     }
 
 
-def enqueue(alert):
+def enqueue(alert, *, paging_key: str = ""):
     recipient = str(getattr(settings, "SHOPMAN_ALERT_EMAIL", "") or "").strip()
     if not recipient:
         # Alerta crítico sem ninguém para receber o e-mail: só o Admin e o
@@ -87,7 +89,7 @@ def enqueue(alert):
         return None
     with transaction.atomic():
         receipt, created = IdempotencyKey.objects.get_or_create(
-            scope="operator_critical_email", key=_debounce_key(alert),
+            scope="operator_critical_email", key=_debounce_key(alert, paging_key),
             defaults={"status": "in_progress", "expires_at": None},
         )
         receipt = IdempotencyKey.objects.select_for_update().get(pk=receipt.pk)

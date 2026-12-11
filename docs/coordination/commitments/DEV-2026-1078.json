@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1078",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Recusa em série: corrida no recomeço (#4406) e e-mail do segundo provedor (#4376)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1078: dois aceites vermelho-verde na CI (corrida no recomeço e e-mail do segundo provedor)"
+}
