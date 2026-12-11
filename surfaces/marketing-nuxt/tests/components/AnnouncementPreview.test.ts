@@ -373,7 +373,8 @@ describe("AnnouncementPreview — request epoch e fidelidade", () => {
     await vi.advanceTimersByTimeAsync(400);
     await flushPromises();
 
-    const brand = wrapper.get("[data-preview-brand]");
+    const brand = wrapper.find("[data-preview-brand]");
+    expect(brand.exists()).toBe(true);
     expect(brand.text()).toContain("Nelson");
     // A marca ocupa o lugar DENTRO do cartão da postagem, não uma faixa solta.
     const post = brand.element.parentElement as HTMLElement;
