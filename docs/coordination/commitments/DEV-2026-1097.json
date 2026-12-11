@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR desta frente, trilho rápido DEV-2026-1097 (a guarda vazia da Preparação vira teste com vermelho-verde na CI); fecha a #4568 no merge"
+  "prova": "PR #5024, trilho rápido DEV-2026-1097 (a guarda vazia da Preparação vira teste com vermelho-verde na CI); fecha a #4568 no merge"
 }
