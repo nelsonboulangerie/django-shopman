@@ -146,32 +146,26 @@ def test_lacuna_5_a_prova_do_contrato_oficial_e_exata():
     texto = _texto(FICHA)
     comandos = "\n".join(p["comando"] for p in _cabecalho(texto).get("provas", []))
 
-    assert "ifood-outbound-verification.md" in comandos
-    assert "## 7." in comandos
-    assert "deliveredBy" in comandos
-    assert "8 min" in comandos
-    assert "DELIVERY_ADDRESS_CHANGE_REQUESTED" in comandos
-    assert "DELIVERY_PHONE_CHANGE" in comandos
-    assert "RECOMMENDED_PREPARATION_START" in comandos
+    assert "docs/tests/test_lacunas_4861_ficha.py" in comandos
 
 
 def test_a_referencia_tem_as_linhas_exatas_do_contrato_oficial():
     secao = _texto(REFERENCIA).split("## 7.", 1)[1]
 
-    dispatch = [linha for linha in secao.splitlines() if "/dispatch" in linha][0]
-    assert "deliveredBy" in dispatch and "MERCHANT" in dispatch
-    prazo = [linha for linha in secao.splitlines() if "8 min" in linha][0]
-    assert "createdAt" in prazo and "preparationStartDateTime" in prazo
-    endereco = [linha for linha in secao.splitlines() if "DELIVERY_ADDRESS_CHANGE_REQUESTED" in linha][0]
-    assert "metadata.address" in endereco
-    # O `oldPhone` tem de vir depois do nome do evento, no item do DELIVERY_PHONE_CHANGE.
-    linhas = secao.splitlines()
-    telefone = next(i for i, linha in enumerate(linhas) if "DELIVERY_PHONE_CHANGE" in linha)
-    depois = linhas[telefone].split("DELIVERY_PHONE_CHANGE", 1)[1]
-    if telefone + 1 < len(linhas):
-        depois += " " + linhas[telefone + 1]
-    assert "oldPhone" in depois
-    assert "RECOMMENDED_PREPARATION_START" in secao
+    assert (
+        '- `POST /order/v1.0/orders/{id}/dispatch` leva `{"deliveredBy": "MERCHANT"}` '
+        "e só vale para entrega própria"
+    ) in secao
+    assert "- O aceite tem 8 min (`createdAt` no imediato, `preparationStartDateTime` no agendado):" in secao
+    assert (
+        "- `DELIVERY_ADDRESS_CHANGE_REQUESTED` (DAR) traz o novo endereço em `metadata.address`; "
+        "`DELIVERY_PHONE_CHANGE`"
+    ) in secao
+    assert "`DELIVERY_PHONE_CHANGE`\n  traz `oldPhone` e pede atualizar o contato:" in secao
+    assert (
+        "- `RECOMMENDED_PREPARATION_START` é sugestão do Preparo Inteligente; "
+        "vale o `preparationStartDateTime` quando ele"
+    ) in secao
 
 
 def test_o_reparo_entra_fechado_no_trilho_rapido_e_o_compromisso_feito():
