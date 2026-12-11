@@ -19,7 +19,9 @@ neste PR. Lê `docs/` e `scripts/`; não toca rede, banco, browser nem node.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -73,6 +75,26 @@ def _rodar(comando: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=60)
 
 
+def _prova_viva(*ids: str) -> None:
+    """Roda os testes do revisor que cobrem a lacuna: verdes, sem pulo, com ao menos um teste.
+
+    O `_texto` também é lido porque o caso 1 da revisão troca o conteúdo da suíte sem tocar no disco;
+    o pulo de verdade é barrado pela própria rodada (`0 skipped`)."""
+    fonte = _texto(TESTE_TS)
+    assert not re.search(r"pytestmark\s*=\s*pytest\.mark\.skip|@pytest\.mark\.skip", fonte), (
+        "a suíte do pendente em TS pede pulo"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:django", "-p", "no:cacheprovider", "-q",
+         *(f"scripts/tests/test_revisor_pendente_ts.py::{i}" for i in ids)],
+        cwd=RAIZ, capture_output=True, text=True, timeout=180,
+    )
+    assert proc.returncode == 0, (ids, proc.stdout[-1500:], proc.stderr[-1500:])
+    saida = proc.stdout + proc.stderr
+    assert " skipped" not in saida, f"a prova viva {ids} foi pulada"
+    assert re.search(r"\b\d+ passed\b", saida), f"a prova viva {ids} não rodou teste nenhum"
+
+
 def test_lacuna_1_o_json_do_vitest_e_o_browser_que_nao_abre_tem_prova():
     revisor, teste = _texto(REVISOR), _texto(TESTE_TS)
     assert 'if str(e.get("name", "")).endswith(f"/{alvo}")' in revisor, (
@@ -92,8 +114,12 @@ def test_lacuna_1_o_json_do_vitest_e_o_browser_que_nao_abre_tem_prova():
 
     auditada = " ".join(_texto(FICHA_AUDITADA).split())
     assert "Fora das provas, como indício" in auditada, "a ficha fechada perdeu o rótulo da tabela"
+    _prova_viva(
+        "test_cada_caso_de_saida_tem_o_seu_motivo",
+        "test_o_navegador_que_nao_abriu_nao_prova_e_e_revisor_fora",
+    )
     decisao = _decisao(1)
-    for termo in ("indício", "#4543", "descartada", "#4991"):
+    for termo in ("indício", "#4543", "motivo", "#4991"):
         assert termo in decisao, f"a decisão da lacuna 1 não nomeia {termo}"
 
 
@@ -112,6 +138,7 @@ def test_lacuna_2_o_postinstall_tem_o_path_do_projeto():
     assert 'assert set(caminho[:2]) == {str(m.copia / pasta / "node_modules/.bin"), str(m.node.parent)}' in teste, (
         "o teste não afirma as duas pastas na frente do PATH"
     )
+    _prova_viva("test_o_postinstall_roda_sob_o_perfil_logo_depois_do_npm_ci_com_o_path_do_projeto")
     decisao = _decisao(2)
     for termo in ("PATH", "node_modules/.bin", "#4543"):
         assert termo in decisao, f"a decisão da lacuna 2 não nomeia {termo}"
@@ -139,6 +166,7 @@ def test_lacuna_3_o_perfil_leva_as_leituras_do_node_e_do_navegador():
     assert "assert str(mundo.navegador) in mundo.perfil() and LEIT in mundo.perfil()" in teste, (
         "o teste não afirma a leitura do navegador no perfil do Playwright"
     )
+    _prova_viva("test_o_perfil_do_pendente_ts_leva_a_leitura_do_node_e_no_playwright_a_do_navegador")
     decisao = _decisao(3)
     for termo in ("perfil", "leitura_do_node", "navegador"):
         assert termo in decisao, f"a decisão da lacuna 3 não nomeia {termo}"
@@ -158,6 +186,10 @@ def test_lacuna_4_o_playwright_recebe_a_raiz_dos_browsers():
     assert "def test_navegador_do_playwright_e_a_pasta_da_revisao_do_browsers_json" in teste, (
         "a pasta do Chromium pela revisão do browsers.json não tem teste"
     )
+    _prova_viva(
+        "test_playwright_comandos_ambiente_e_a_config_de_testdir_mais_funda",
+        "test_navegador_do_playwright_e_a_pasta_da_revisao_do_browsers_json",
+    )
     decisao = _decisao(4)
     for termo in ("raiz", "PLAYWRIGHT_BROWSERS_PATH", "Chromium"):
         assert termo in decisao, f"a decisão da lacuna 4 não nomeia {termo}"
@@ -173,6 +205,7 @@ def test_lacuna_5_as_specs_sao_lidas_em_suites_aninhadas():
     assert '"suites": [{"title": "e", "specs": [feito]}]' in teste, (
         "o dublê não monta uma suite dentro de outra"
     )
+    _prova_viva("test_playwright_acha_a_spec_em_suites_de_suites_e_em_suites_rasas_pelo_rootdir")
     decisao = _decisao(5)
     for termo in ("suites", "describe", "recurs"):
         assert termo in decisao, f"a decisão da lacuna 5 não nomeia {termo}"
@@ -188,6 +221,7 @@ def test_lacuna_6_o_npm_ci_roda_com_o_ambiente_minimo():
         'assert env == revisor.ambiente_minimo(mundo.medicao) and "GH_TOKEN" not in env and "ghp_falso" not in env.values()'
         in teste
     ), "o teste não afirma que o npm ci não leva segredo do ambiente"
+    _prova_viva("test_o_npm_ci_nao_leva_segredo_do_ambiente")
     decisao = _decisao(6)
     for termo in ("ambiente_minimo", "npm ci", "segredo"):
         assert termo in decisao, f"a decisão da lacuna 6 não nomeia {termo}"
@@ -214,6 +248,10 @@ def test_lacuna_7_o_exclude_nao_perde_o_padrao_do_vitest():
     assert 'assert not re.search(r"\\bexclude:\\s*\\[\\s*\\.\\.\\.pendente", texto)' in teste, (
         "o teste não recusa o exclude só com ...pendente"
     )
+    _prova_viva(
+        "test_vitest_exclui_o_pendente_em_cada_projeto_e_so_com_a_variavel_ele_volta",
+        "test_status_nuxt_ganha_vitest_config_so_com_o_exclude_do_pendente",
+    )
     decisao = _decisao(7)
     for termo in ("configDefaults", "node_modules", "status-nuxt"):
         assert termo in decisao, f"a decisão da lacuna 7 não nomeia {termo}"
@@ -221,6 +259,8 @@ def test_lacuna_7_o_exclude_nao_perde_o_padrao_do_vitest():
 
 def test_as_sete_lacunas_ficam_como_retrato_historico():
     """A ficha fechada mantém as frases que a issue mediu; o aceite não as corrige (#4991)."""
+    texto = _texto(FICHA_AUDITADA)
+    assert "### Tarefa 1" in texto and "### Tarefa 2" in texto, "a Tarefa 1 da ficha fechada foi apagada"
     for numero, comando in TESTES_DA_ISSUE.items():
         proc = _rodar(comando)
         assert proc.returncode == 1, (
@@ -256,6 +296,12 @@ def test_a_ficha_fechada_nao_e_reescrita():
     assert ficha["estado"] == "FECHADA"
     assert len(ficha["provas"]) == 15, "a ficha fechada perdeu ou ganhou provas no reparo"
     assert ficha["tipo"] == "frente"
+    assert "### Tarefa 1" in bruto and "### Tarefa 2" in bruto, "a Tarefa 1 da ficha fechada foi apagada"
+    tarefa1 = bruto.split("### Tarefa 1", 1)[1].split("### Tarefa 2", 1)[0]
+    assert "O aceite `scripts/tests/pendente_test_revisor_pendente_ts.py`" in tarefa1, (
+        "a Tarefa 1 da ficha fechada perdeu o aceite que ela descreve"
+    )
+    assert "A trava da loja" in tarefa1, "a Tarefa 1 da ficha fechada perdeu um caso do contrato"
     texto = " ".join(bruto.split())
     assert "Fora das provas, como indício" in texto, "o rótulo da tabela de indícios foi reescrito"
     assert "o teste falhou" in texto, "a tabela de indícios da ficha fechada foi reescrita"
