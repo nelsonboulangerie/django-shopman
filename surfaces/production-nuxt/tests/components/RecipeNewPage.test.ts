@@ -39,6 +39,7 @@ const capture = {
 let canView = true;
 let canEdit = true;
 let accessError = false;
+let accessPending = false;
 
 const stubs = {
   ...nuxtUiStubs,
@@ -61,7 +62,7 @@ function installGlobals() {
     canView: computed(() => canView),
     canEdit: computed(() => canEdit),
     captureAvailable: computed(() => false),
-    pending: ref(false),
+    pending: ref(accessPending),
     error: computed(() => (accessError ? new Error("a sonda falhou") : null)),
     refresh: vi.fn(),
   }));
@@ -74,6 +75,7 @@ beforeEach(() => {
   canView = true;
   canEdit = true;
   accessError = false;
+  accessPending = false;
   installGlobals();
 });
 
@@ -90,6 +92,16 @@ describe("Nova receita: quem não lê as receitas", () => {
     expect(wrapper.text()).toContain("Peça a liberação a quem administra a loja");
     expect(wrapper.text()).not.toContain("Só leitura");
     expect(wrapper.find('a[href="/"]').exists()).toBe(true);
+  });
+
+  it("enquanto a sonda responde, só confere o acesso e não decide", async () => {
+    accessPending = true;
+    const wrapper = mount(RecipeNewPage, { global: { stubs } });
+    await nextTick();
+
+    expect(wrapper.text()).toContain("Conferindo seu acesso às receitas");
+    expect(wrapper.text()).not.toContain("Seu acesso não inclui as receitas");
+    expect(wrapper.text()).not.toContain("Só leitura");
   });
 
   it("quando a sonda falha, não afirma falta de permissão e oferece tentar de novo", async () => {
