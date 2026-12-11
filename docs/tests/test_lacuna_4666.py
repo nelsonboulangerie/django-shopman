@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -72,12 +73,28 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
 def test_lacuna_2_a_prova_do_motivo_consulta_a_exigencia_instalada():
     prova = _prova_do_dateutil()
     assert prova is not None, "a ficha não tem prova que rode o aceite do dateutil"
-    assert _cabecalho(FICHA)["provas"].index(prova) == 6, "a prova 7 é a que executa o aceite do dateutil"
     comando = prova["comando"]
     for rede in ("pip install", "pip download", "curl ", "wget "):
         assert rede not in comando, f"a prova do motivo usa rede: {rede}"
+    texto = " ".join(_texto(FICHA).split())
+    frases = re.split(r"(?<=[.!?])\s+", texto)
+    rede = [frase for frase in frases if "fatos de rede" in frase.lower()]
+    assert rede, "a ficha não declara os fatos de rede"
+    assert any(
+        "evidência" in frase
+        and "não são evidência" not in frase
+        and "não é evidência" not in frase
+        for frase in rede
+    ), "a ficha não declara os fatos de rede como evidência"
+    assert "provas" in texto and ("repositório" in texto or "repo" in texto)
     proc = subprocess.run(["bash", "-c", comando], cwd=RAIZ, capture_output=True, text=True, timeout=300)
     assert proc.returncode == 0, (proc.stdout + proc.stderr)[-2000:]
+
+
+def test_a_prova_do_dateutil_e_a_setima():
+    prova = _prova_do_dateutil()
+    assert prova is not None, "a ficha não tem prova que rode o aceite do dateutil"
+    assert _cabecalho(FICHA)["provas"].index(prova) == 6, "a prova 7 é a que executa o aceite do dateutil"
 
 
 def test_o_aceite_do_dateutil_le_a_exigencia_instalada():
