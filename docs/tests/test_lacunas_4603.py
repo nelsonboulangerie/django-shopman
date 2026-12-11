@@ -42,4 +42,4 @@ def test_lacuna_3_a_medicao_da_loja_entra_na_ficha():
 def test_lacuna_4_o_adiamento_da_3630_cita_prova():
     linhas = _texto().splitlines()
     inicio = next(n for n, linha in enumerate(linhas) if linha.startswith("- #3630"))
-    assert "prova" in linhas[inicio] or "prova" in linhas[inicio + 1]
+    assert "prova 14" in linhas[inicio] or "prova 14" in linhas[inicio + 1]
