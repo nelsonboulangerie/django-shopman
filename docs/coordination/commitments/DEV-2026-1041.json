@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1041",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria do PR #4686, árvore 990ec9060be2 (#4695)",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1041 (PR #4944): docs/tests/test_lacuna_4695.py falha por AssertionError no main de antes e passa no PR; a ficha DEV-2026-284 promete o caso combinado da entrada pip e a prova 3 lê a cadeia instalada do django-storages[s3] ao python-dateutil<3, recusando o botocore opcional e o marcador que não é do extra s3; #4695 e #4946 fechadas"
+}
