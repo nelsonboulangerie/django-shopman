@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR deste trilho rápido (DEV-2026-1105): os cinco casos do aceite scripts/tests/test_esteira.py, vermelho-verde na CI"
+  "prova": "PR #5033, trilho rápido DEV-2026-1105: os seis casos do aceite scripts/tests/test_esteira.py, vermelho-verde na CI"
 }
