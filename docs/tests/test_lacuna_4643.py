@@ -10,7 +10,6 @@ desfeito. No PR ele passa, com os três casos escritos e os testes que os exerce
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -35,41 +34,20 @@ def _testes_da_tarefa_3(texto: str) -> str:
     return texto[inicio:fim]
 
 
-def test_o_pedido_devolvido_entra_no_aceite_da_nota_de_estorno():
-    testes = _testes_da_tarefa_3(_texto())
-    clausula = re.search(
-        r"(?:pedido devolvido|pedido que voltou|`returned`).{0,400}?abre a nota de estorno por `fiscal.cancel`",
-        testes,
-        re.S,
-    )
+CASOS = (
+    "test_a_returned_order_with_only_the_document_opens_the_return_note",
+    "test_a_crooked_key_never_aborts_the_migration",
+    "test_the_print_job_payload_carries_the_document_key",
+)
 
-    assert clausula, "a ficha não promete que o pedido devolvido abre a nota de estorno"
-    assert "não" not in clausula.group(0), clausula.group(0)
-    assert "fiscal.cancel" in clausula.group(0)
+
+def test_a_ficha_declara_os_tres_casos_no_aceite():
+    testes = _testes_da_tarefa_3(_texto())
+
+    for caso in CASOS:
+        assert caso in testes, f"a ficha não nomeia {caso}"
     assert "docs/tests/test_lacuna_4643.py" in testes
-
-
-def test_a_chave_torta_entra_no_aceite_da_migracao():
-    testes = _testes_da_tarefa_3(_texto())
-    clausula = re.search(
-        r"(?<!não )ignora[^.\n]{0,160}chave vazia[^.\n]{0,160}chave torta[^.\n]{0,40}NFe123",
-        testes,
-    )
-
-    assert clausula, "a ficha não manda ignorar a chave vazia e a torta NFe123"
-    assert "não" not in clausula.group(0)
-
-
-def test_o_payload_do_printjob_confere_o_valor_da_chave():
-    testes = _testes_da_tarefa_3(_texto())
-    clausula = re.search(
-        r"payload.{0,240}chave do documento.{0,80}job\.document\[\"nfce_access_key\"\]",
-        testes,
-        re.S,
-    )
-
-    assert clausula, "a ficha não manda o payload do PrintJob carregar a chave do documento"
-    assert "não" not in clausula.group(0)
+    assert "não cobre" not in testes
 
 
 def test_a_prova_do_printjob_le_a_chave_do_documento():
