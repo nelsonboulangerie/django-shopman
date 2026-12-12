@@ -29,11 +29,13 @@ RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-284.md"
 ACEITE_DO_DATEUTIL = RAIZ / "scripts/tests/test_travas_do_dependabot.py"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1037.md"
+COMPROMISSO_DA_FRENTE = RAIZ / "docs/coordination/commitments/DEV-2026-1037.json"
 ACEITE = "docs/tests/test_lacuna_4666.py"
 TESTE_DA_TRAVA = "test_dateutil_segue_travado_porque_o_botocore_exige"
 
 
 def _texto(caminho: Path) -> str:
+    assert caminho.is_file(), f"falta {caminho.relative_to(RAIZ)}"
     return caminho.read_text(encoding="utf-8")
 
 
@@ -61,6 +63,11 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     assert "test_as_tres_travas_medidas" not in texto
     assert "test_erpbrasil_tem_grupo_proprio" not in texto
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
+    # Qualquer nome novo que prometa travar versão do erpbrasil cai aqui: a trava inteira
+    # ficou fora desta frente, na #3700, e o contrato não pode voltar a prometê-la.
+    assert not re.search(r"test_[a-z0-9_]*(?:erpbrasil|erp_brasil)", contrato), (
+        "o contrato promete uma trava do erpbrasil sem fixar as versões"
+    )
     # O contrato atual trava só o dateutil, com a faixa exata que o aceite cobra.
     assert '{"dependency-name": "python-dateutil", "versions": [">=3.0.0"]}' in contrato
     assert "Nada do erpbrasil" in contrato
@@ -155,3 +162,11 @@ def test_a_frente_registra_as_lacunas_resolvidas():
     tarefa = cabecalho["tarefas"][0]
     assert tarefa["papel"] == "execucao"
     assert ACEITE in tarefa["pode_tocar"]
+
+
+def test_o_compromisso_da_frente_esta_feito():
+    """O contrato da ficha manda o compromisso FEITO, com a prova do PR; o aceite lê o registro."""
+    registro = json.loads(_texto(COMPROMISSO_DA_FRENTE))
+    assert registro["id"] == "DEV-2026-1037"
+    assert registro["estado"] == "FEITO"
+    assert "#4937" in registro["prova"]

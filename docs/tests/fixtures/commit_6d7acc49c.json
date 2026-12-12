@@ -1,0 +1,20 @@
+{
+  "capturado_em": "2026-12-11",
+  "metodo": "git show -s --format='%H %ci %s' 6d7acc49c; git merge-base --is-ancestor 6d7acc49c origin/main; git show 6d7acc49c:docs/frentes/DEV-2026-284.md; git show -s --format='%H %ci %s' 72ea3c25e; git merge-base --is-ancestor 72ea3c25e 6d7acc49c",
+  "commit": "6d7acc49c69c1d0a0850d8a2ceb7a413fb22ac9b",
+  "data": "2026-12-11 02:35:17 +0000",
+  "assunto": "Merge pull request #4930 from nelsonboulangerie/dsh/lac4628",
+  "ancestral_de_origin_main": true,
+  "ficha_284": {
+    "trava_dateutil": "{\"dependency-name\": \"python-dateutil\", \"versions\": [\">=3.0.0\"]}",
+    "tem_trava_dateutil": true,
+    "nada_do_erpbrasil": true,
+    "fora_3700": true
+  },
+  "merge_do_4686": {
+    "commit": "72ea3c25ed4fe5149d85e520a534d460d5ff8e3a",
+    "data": "2026-12-09 15:16:46 +0000",
+    "assunto": "Merge pull request #4686 from nelsonboulangerie/claude/284-emenda",
+    "ancestral_de_6d7acc49c": true
+  }
+}
