@@ -45,6 +45,13 @@ PRIMEIRO_CASO_DA_J14 = (
     "async ({ page, request }, testInfo) => {\n"
 )
 
+# As provas 1 e 7 da ficha DEV-2026-276 em 1a148dc49^, a árvore de antes do conserto. O snapshot é
+# a consulta à base que o sandbox do revisor, sem `.git`, consegue medir (#4293, #4532).
+COMANDOS_DO_MAIN_DE_ANTES = (
+    r"""F=surfaces/operator-kit/server/utils/eventStream.ts && T=surfaces/operator-kit/tests/eventStream.test.ts && grep -qF 'return followUpstream(upstream.body, event, controller);' $F && sed -n '/^function followUpstream/,/^}/p' $F | grep -A4 'catch (err) {' | grep -qF 'event.node.res.destroy();' && sed -n '/Django morre no meio do stream/,/^  });/p' $T | grep -qF 'const destroy = vi.spyOn(res, "destroy");' && sed -n '/Django morre no meio do stream/,/^  });/p' $T | grep -qF 'expect(destroy).toHaveBeenCalled();' && ! grep -qE 'it\.fails|it\.skip|describe\.skip|test\.fails' $T""",
+    r"""F=surfaces/storefront-nuxt/tests/journeys/j14-entrar-pelo-whatsapp.spec.ts && grep -qF "test('J14: no celular, a cliente nova entra pelo WhatsApp e a aba de origem entra ao voltar'" $F && grep -qF "test('J14: no computador, a mensagem chega e a aba só entra com o toque em \"Liberar\"'" $F && grep -qF "test('J14: no computador, \"Não foi você?\" desfaz a entrada que o toque liberou'" $F && test $(grep -c 'test.step(' $F) -ge 20 && test $(grep -c 'expect(' $F) -ge 50 && grep -qF 'test.skip(!isPhoneProject(testInfo)' $F && test $(grep -c 'test.skip(isPhoneProject(testInfo)' $F) -eq 2 && ! grep -qE 'test\.describe\.skip|test\.describe\.fixme|test\.fixme|test\.skip\(true|test\.fails' $F""",
+)
+
 
 def _texto(caminho: Path) -> str:
     assert caminho.is_file(), f"falta {caminho.relative_to(RAIZ)}"
@@ -86,6 +93,15 @@ def test_prova_7_recusa_skip_incondicional():
     comando = _provas_auditadas()[6]["comando"]
     filtros = re.findall(r"grep -qE '([^']+)'", comando)
     assert any(re.search(filtro, "test.skip()") for filtro in filtros)
+
+
+def test_o_main_de_antes_do_conserto_reprova_as_duas_lacunas():
+    prova_1, prova_7 = COMANDOS_DO_MAIN_DE_ANTES
+    assert r"test\.skip" not in prova_1, "a prova 1 de antes já recusava test.skip"
+    filtros = re.findall(r"grep -qE '([^']+)'", prova_7)
+    assert not any(re.search(filtro, "test.skip()") for filtro in filtros), (
+        "a prova 7 de antes já recusava o skip incondicional"
+    )
 
 
 def test_prova_1_recusa_o_caso_trocado_por_test_skip(tmp_path):
