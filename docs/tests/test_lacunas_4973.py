@@ -31,6 +31,9 @@ COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1118.json"
 FIXTURE_HISTORICA = RAIZ / "docs/reports/DEV-2026-304-baseline-historica.json"
 FIXTURE_1059 = RAIZ / "docs/tests/fixtures/ficha_1059_777797ec1.json"
 ACEITE = "docs/tests/test_lacunas_4973.py"
+# O digest vive no teste, não só no fixture: recalcular o hash no arquivo adulterado não engana a trava.
+SHA256_BASELINE = "50fed3365c39cb3a8e8f61251e248b1508a2ed566d5de5162708288f9e765997"
+SHA256_SNAPSHOT_1059 = "545fd325acc5618e2db38788096c1523120b7f91c35bd6d13130a4d18b74a412"
 EXTRA = "shopman/backstage/tests/test_o1_recusa_extra.py"
 HONESTA = "shopman/backstage/tests/test_o1_recusa_honesta.py"
 GEOCODING = (
@@ -123,7 +126,8 @@ def test_a_prova_historica_confere_a_distribuicao_das_19_violacoes():
 
     fixture = json.loads(_texto(FIXTURE_HISTORICA))
     assert fixture["_origem"] == "git show 2443f09fd:scripts/constitution-baseline.json"
-    assert fixture["_sha256"] == _sha256({k: v for k, v in fixture.items() if k != "_sha256"})
+    assert fixture["_sha256"] == SHA256_BASELINE
+    assert _sha256({k: v for k, v in fixture.items() if k != "_sha256"}) == SHA256_BASELINE
     base = fixture["refusal_has_detail"]
     violacoes = [k for k, e in base.items() if e["classe"] == "violacao"]
     assert len(violacoes) == 19
@@ -142,7 +146,8 @@ def test_as_lacunas_da_ficha_1059_nao_viraram_contrato_no_main():
     assert snapshot["pr"] == "4971"
     assert snapshot["estado_do_pr"] == "fechado sem merge"
     assert snapshot["extraido_por"] == "git show 777797ec1:docs/frentes/DEV-2026-1059.md"
-    assert snapshot["sha256"] == _sha256({k: v for k, v in snapshot.items() if k != "sha256"})
+    assert snapshot["sha256"] == SHA256_SNAPSHOT_1059
+    assert _sha256({k: v for k, v in snapshot.items() if k != "sha256"}) == SHA256_SNAPSHOT_1059
     assert "docs/frentes/DEV-2026-1059.md" not in snapshot["pode_tocar"]
     assert "docs/coordination/commitments/DEV-2026-1059.json" not in snapshot["pode_tocar"]
     assert "|| true" in snapshot["prova_1"]
