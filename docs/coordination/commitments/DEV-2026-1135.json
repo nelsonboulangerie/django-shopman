@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1135",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Revisor: PR que fecha lista de Lacunas da auditoria não gera issue nova de lacunas, vira nota no veredito (#4991)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR da frente rápida DEV-2026-1135 (testes de aceite vermelho-verde na CI)"
+}

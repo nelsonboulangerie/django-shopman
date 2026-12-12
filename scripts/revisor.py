@@ -1252,6 +1252,33 @@ def teto_atingido(dado: dict, fichas: dict, pr: int, gh=gh) -> bool:
     return bool(fichas) and lacuna and rodadas_publicadas(pr, gh) >= TETO_LACUNA_AUDITORIA
 
 
+TITULO_DAS_LACUNAS = "Lacunas da auditoria"
+NOTA_DE_LACUNAS = ("Lacunas importantes sem teste que a máquina visse falhar: este PR fecha uma lista de lacunas da auditoria, "
+                   "então elas ficam só no veredito, sem issue nova (#4991).\n")
+
+
+def fecha_lista_de_lacunas(corpo: str, gh=gh) -> bool:
+    """O corpo do PR traz `Closes #N` (ou Fixes/Resolves) de uma issue cujo título abre com "Lacunas da auditoria"."""
+    for numero in dict.fromkeys(re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)", corpo or "", re.IGNORECASE)):
+        try:
+            titulo = json.loads(gh("issue", "view", numero, "-R", repo_slug(), "--json", "title")).get("title") or ""
+        except (subprocess.CalledProcessError, ValueError, AttributeError):
+            continue
+        if titulo.startswith(TITULO_DAS_LACUNAS):
+            return True
+    return False
+
+
+def regra_das_lacunas(dado: dict, fichas: dict, pr: int, corpo: str, gh=gh) -> tuple[bool, list[dict], str]:
+    """(rebaixada, lacunas para a issue, nota do veredito). PR que fecha lista de lacunas: a lacuna importante não reprova
+    nem abre issue (DEV-2026-188: aceite não se reprova por falta de cobertura); o `defeito` com teste visto falhar não muda."""
+    if bool(fichas) and any(a["gravidade"] == "importante" and a.get("classe") == "lacuna" for a in dado["achados"]) \
+            and fecha_lista_de_lacunas(corpo, gh):
+        return True, [], NOTA_DE_LACUNAS
+    rebaixada = teto_atingido(dado, fichas, pr, gh)
+    return rebaixada, lacunas_rebaixadas(dado, rebaixada), ""
+
+
 def lacunas_rebaixadas(dado: dict, rebaixada: bool) -> list[dict]:
     """As lacunas importantes que o teto de rodadas deixou de fazer reprovar (K2: viram issue, não somem)."""
     return [a for a in dado["achados"] if rebaixada and a["gravidade"] == "importante" and a.get("classe") == "lacuna"]
@@ -1428,14 +1455,14 @@ def cmd_rodar(args) -> int:
 
     pasta = Path(saida) if saida else SAIDA
     lacunas: list[dict] = []
+    nota = ""
     try:
         with frentes_do_pr(info["body"] or "", fichas, rapidas) as main:
             dado = na_copia(ROOT, head, lambda copia: tudo(copia, main))
         if conv:  # antes da medição: o que ficou fora do escopo da rodada não vai à máquina como bloqueio
             dado = convergir(dado, conv)
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
-            rebaixada = teto_atingido(dado, fichas, args.pr, gh)
-            lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
+            rebaixada, lacunas, nota = regra_das_lacunas(dado, fichas, args.pr, info["body"] or "", gh)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
     except TodosFora:
         if fichas:
@@ -1475,7 +1502,7 @@ def cmd_rodar(args) -> int:
         guardar_crua(arquivo, medicao)
     print(f"{dado['veredito']} ({dado['revisor']}, árvore {arvore[:12]}, {len(dado['achados'])} achado(s)): {arquivo}")
     if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas,
-                                                                 auditoria=bool(fichas))):
+                                                                 auditoria=bool(fichas), nota=nota)):
         return falha
     return 0 if dado["veredito"] == "APROVA" else 1
 
@@ -1525,7 +1552,7 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
     return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
-def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False) -> int:
+def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -1552,8 +1579,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
                                                                       info["baseRefOid"], fichas, rapidas))
             if medicao:
                 guardar_crua(Path(args.arquivo), medicao)
-            rebaixada = teto_atingido(dado, fichas, args.pr, gh)
-            lacunas = lacunas_rebaixadas(dado, rebaixada)  # dos achados do modelo, antes do corte da medição no teto
+            rebaixada, lacunas, nota = regra_das_lacunas(dado, fichas, args.pr, info.get("body") or "", gh)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medicao, bool(fichas) and not rebaixada)
         except Indisponivel as exc:
             print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
@@ -1562,7 +1588,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
             print("✗ o `teste` de um achado não pôde ser medido (ambiente ou estouro): nada publicado, rode de novo", file=sys.stderr)
             return 3
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
-    aviso = ""
+    aviso = nota
     if lacunas:  # antes de publicar: sem a issue, nada sai (saída 3)
         titulo = f"Lacunas da auditoria do PR #{args.pr}"  # uma issue por PR: a árvore muda a cada commit, e a rodada nova acrescenta
         try:
@@ -1580,7 +1606,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
         except subprocess.CalledProcessError as exc:
             print(f"✗ a issue das lacunas não abriu ({exc}): nada publicado, rode de novo", file=sys.stderr)
             return 3
-        aviso = f"Lacunas importantes que o teto de rodadas não deixou reprovar: {url}\n"
+        aviso += f"Lacunas importantes que o teto de rodadas não deixou reprovar: {url}\n"
     corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
              f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n{aviso}\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
     gh("pr", "comment", str(args.pr), "-R", repo_slug(), "--body", corpo)
