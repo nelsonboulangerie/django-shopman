@@ -73,6 +73,7 @@ def test_a_ficha_e_o_compromisso_do_reparo_entram_fechados_e_feitos():
             "pode_tocar": [
                 "docs/frentes/DEV-2026-1113.md",
                 "docs/coordination/commitments/DEV-2026-1113.json",
+                "docs/tests/fixtures/ficha_1033_56421b2c7.json",
                 ACEITE,
             ],
         }
