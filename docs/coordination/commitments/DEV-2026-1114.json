@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1114 (ficha FECHADA, aceite docs/tests/test_lacunas_4940.py): o guarda da #4666 recusa a trava fraca do erpbrasil sob nome novo, a ficha DEV-2026-1037 ganha a prova 5 do origin/main 6d7acc49c e do PR #4686 com retrato real, e o aceite lê o compromisso DEV-2026-1037 FEITO; fecha a #4940 no merge"
+  "prova": "trilho rápido DEV-2026-1114 (PR #5041, ficha FECHADA, aceite docs/tests/test_lacunas_4940.py): o guarda da #4666 recusa a trava fraca do erpbrasil sob nome novo, a ficha DEV-2026-1037 ganha a prova 5 do origin/main 6d7acc49c e do PR #4686 com retrato real, e o aceite lê o compromisso DEV-2026-1037 FEITO; fecha a #4940 no merge"
 }
