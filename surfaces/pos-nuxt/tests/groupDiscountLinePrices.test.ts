@@ -68,4 +68,14 @@ describe("a linha partida pelo rateio do desconto fixo (#3327)", () => {
 
     expect(lineTotalQ(item)).toBe(4532);
   });
+
+  it("a resposta sem total do grupo limpa o total partido", () => {
+    const item = cafe({ qty: 3, price_q: 1300, charged_price_q: 1133, line_total_q: 3400, priced_qty: 3 });
+
+    applyLinePrices([item], { L1: { charged_price_q: 1300, list_price_q: 1300, pricing_discount: null } });
+
+    expect(item.line_total_q).toBeUndefined();
+    expect(item.priced_qty).toBeUndefined();
+    expect(lineTotalQ(item)).toBe(3900);
+  });
 });

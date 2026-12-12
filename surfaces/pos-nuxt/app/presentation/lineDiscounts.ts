@@ -144,11 +144,19 @@ export function applyLinePrices(
     if (JSON.stringify(item.pricing_discount ?? null) !== JSON.stringify(next)) {
       item.pricing_discount = next;
     }
-    if (typeof price.line_total_q === "number" && item.line_total_q !== price.line_total_q) {
+    // O total do grupo vale só para a linha que o servidor ainda está
+    // precificando. Quando a resposta não o traz (o cupom saiu, a linha voltou a
+    // ser inteira), os dois campos antigos saem; senão a tela continuaria
+    // mostrando o total partido, que é o preço de outra compra.
+    if (typeof price.line_total_q === "number") {
       item.line_total_q = price.line_total_q;
+    } else {
+      delete item.line_total_q;
     }
-    if (typeof price.priced_qty === "number" && item.priced_qty !== price.priced_qty) {
+    if (typeof price.priced_qty === "number") {
       item.priced_qty = price.priced_qty;
+    } else {
+      delete item.priced_qty;
     }
     if (item.price_pending) item.price_pending = false;
     if (price.manual_discount_discarded) discarded.push(item.line_id);

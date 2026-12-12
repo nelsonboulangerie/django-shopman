@@ -86,6 +86,14 @@ def _linhas(session) -> list[tuple]:
     return [(int(i["qty"]), int(i["unit_price_q"]), int(i["line_total_q"])) for i in session.items]
 
 
+def _fired_qty(session_key: str) -> int:
+    return sum(
+        item["qty"]
+        for ticket in KDSTicket.objects.filter(session_key=session_key)
+        for item in ticket.items
+    )
+
+
 def test_a_comanda_do_pdv_parte_a_linha_e_fecha_em_34_reais(linha_de_1300):  # noqa: F811
     _promo_fixa()
     session = _save(linha_de_1300)
@@ -133,8 +141,7 @@ def test_o_disparo_da_cozinha_nao_repete_a_unidade_da_parte(linha_de_1300):  # n
         actor="test",
         operator_username="marina",
     )
-    tickets = KDSTicket.objects.filter(session_key=session.session_key)
-    assert sum(item["qty"] for ticket in tickets for item in ticket.items) == 3
+    assert _fired_qty(session.session_key) == 3
 
     # O operador salva de novo: a parte nasce de novo, e o disparo não manda mais um.
     session = _save(linha_de_1300, request_id="salvar-2")
@@ -145,7 +152,9 @@ def test_o_disparo_da_cozinha_nao_repete_a_unidade_da_parte(linha_de_1300):  # n
         operator_username="marina",
     )
 
-    assert sum(item["qty"] for ticket in tickets for item in ticket.items) == 3
+    # Consulta nova depois do segundo disparo: um QuerySet já avaliado devolveria
+    # o cache da primeira soma e esconderia o ticket extra.
+    assert _fired_qty(session.session_key) == 3
 
 
 def test_a_venda_sem_comanda_tambem_revisa_o_desconto_exato(linha_de_1300):  # noqa: F811
