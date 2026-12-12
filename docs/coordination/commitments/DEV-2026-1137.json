@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1137",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote operator-kit: comentários e nomes de teste ainda chamam o token de altura de 44 px (#2816)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Trilho rápido DEV-2026-1137, aceite touchTokenCopy vermelho no main e verde no PR (CI)"
+}

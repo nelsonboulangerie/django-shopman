@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe("OperatorDayPicker (Tipo 1)", () => {
-  it("quatro botões de 44 px: Hoje, Amanhã, a próxima data nominada e Outra data", async () => {
+  it("quatro botões de 32 px: Hoje, Amanhã, a próxima data nominada e Outra data", async () => {
     const wrapper = await mount(OperatorDayPicker, { props: { modelValue: "", today: TODAY, min: TODAY } });
     const radios = wrapper.findAll('[role="radio"]');
     expect(radios).toHaveLength(4);

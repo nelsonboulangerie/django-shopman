@@ -17,10 +17,10 @@
 // `useRouteFilters` (ou `filtersToQuery`/`filtersFromQuery`).
 //
 // `touch`: a mesma barra no tamanho `md` oficial do Nuxt UI. Nos apps que vestem a
-// suíte (ver `useSuiteMarker`), também o envelope de toque do balcão (`min-h-control`,
-// 44 px; 48 px em tablet touch) no gatilho, nos chips, no X e nos itens do painel; sem
-// `touch`, ali, só os itens do painel ganham o envelope no celular. Sem `touch`, a barra
-// usa `xs`, compacta para mouse. Nenhuma regra CSS global infla os controles.
+// suíte (ver `useSuiteMarker`), também o token do balcão (`min-h-control`, 32 px) no
+// gatilho, nos chips, no X e nos itens do painel; sem `touch`, ali, só os itens do
+// painel ganham o envelope no celular. Sem `touch`, a barra usa `xs`, compacta para
+// mouse. Nenhuma regra CSS global infla os controles.
 import {
   activeDimensions,
   chipLabel,
@@ -52,9 +52,9 @@ const controlSize = computed(() =>
   props.touch ? ("md" as const) : ("xs" as const),
 );
 // Alvo de toque, OPT-IN pelo marcador da suíte (`useSuiteMarker`): nos sete apps não
-// migrados `touch` volta a dar o `min-h-control` do `main` (44 px; 48 em tablet
-// touch), e no celular os itens do painel são sempre de toque. O Gestor passa `touch`
-// contando com o `md` canônico (32 px) e fica como está.
+// migrados `touch` volta a dar o `min-h-control` do `main` (32 px), e no celular os
+// itens do painel são sempre de toque. O Gestor passa `touch` contando com o `md`
+// canônico (32 px) e fica como está.
 const root = ref<HTMLElement | null>(null);
 const suiteMarked = useSuiteMarker(root);
 const touchTarget = computed(() =>

@@ -68,8 +68,8 @@ const ui = computed<CheckboxGroupUi>(() => ({
   fieldset: [props.variant === "table" ? "w-full" : "", props.ui?.fieldset]
     .filter(Boolean)
     .join(" "),
-  // 44 px pertence ao alvo inteiro. O quadrado visual continua com a dimensão
-  // canônica de 20 px, igual ao `UiCheckbox` individual.
+  // O alvo de toque é o item inteiro (`min-h-control`, 32 px). O quadrado visual
+  // continua com a dimensão canônica de 20 px, igual ao `UiCheckbox` individual.
   item: ["min-h-control", props.variant === "list" ? "py-1 pr-1" : "", props.ui?.item]
     .filter(Boolean)
     .join(" "),

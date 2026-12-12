@@ -5,7 +5,7 @@
 // três jeitos. O raciocínio, a medição e o que cada um resolvia melhor estão em
 // `~/presentation/appBar.ts`. Aqui fica o desenho único:
 //
-// - alvo de toque `min-h-control` (44px, o token da casa) — o B.I. e o Compras estavam
+// - alvo de toque `min-h-control` (32px, o token da casa) — o B.I. e o Compras estavam
 //   em `h-8`, metade disso, numa barra que se usa com a mão ocupada;
 // - `aria-current="page"` na aba ativa, que faz o leitor de tela dizer onde ele está;
 // - a aba ativa é trazida para dentro da área visível ao montar, ao trocar de seção e

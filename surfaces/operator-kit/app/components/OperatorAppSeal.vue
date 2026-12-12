@@ -2,7 +2,8 @@
 // O selo do app na barra de 56px, onde o rail não existe (celular e tablet em pé):
 // identidade e caminho para a Central, como o selo do topo do rail (V6-KIT, T-06).
 // Uma peça para o `OperatorPageHeader` e para os cabeçalhos próprios (a venda do PDV, a
-// Central). O alvo de toque é de 44px (a régua da casa); o selo desenhado tem 36.
+// Central). O alvo de toque é de 48 px (o selo desenhado tem 32 px e o botão quadrado
+// soma 8 px de respiro em cada lado); o token da casa (`min-h-control`) mede 32.
 // Na própria Central (sem `operatorHubUrl` para onde voltar, ou `home`), é só identidade.
 // No app que adotou o trocador (o shell recebeu `switcherSections`, modelo de navegação
 // de 31/10), o selo abre o trocador: seções deste app, outros apps, a Central e quem opera.
