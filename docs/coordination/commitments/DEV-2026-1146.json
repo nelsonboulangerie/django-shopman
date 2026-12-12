@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1146",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Remoção #2671: tabela congelada COMMITMENTS.md e o código de transição",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
