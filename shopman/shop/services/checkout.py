@@ -254,6 +254,29 @@ def map_checkout_error(exc: Exception) -> dict[str, str] | None:
     return None
 
 
+#: A frase da loja nas recusas do envio que vêm de MUDANÇA NA CONTA (#3286).
+#: O Core fala da sessão e da identidade dele; o cliente fala da conta dele e da
+#: sacola, e precisa saber o que aconteceu e o que resolve. A ação mora na tela,
+#: que é quem conhece a saída certa (entrar de novo ou falar com a loja).
+#:
+#: ``customer_identity_ambiguous`` e ``customer_identity_mismatch`` são as irmãs
+#: que a cerca do titular produz quando o ref da sacola e o telefone de quem está
+#: logado não apontam para o mesmo cadastro; o cliente lê a mesma frase.
+#: ``locked`` não nasce no canal web (a sessão nasce com ``edit_policy="open"``),
+#: e o mapa fica pronto para o dia em que nascer.
+ACCOUNT_REFUSAL_DETAILS: dict[str, str] = {
+    "customer_inactive": "Sua conta não está ativa. O pedido não foi enviado.",
+    "customer_identity_changed": "Seus dados mudaram durante o envio. O pedido não foi enviado.",
+    "customer_identity_ambiguous": "Seus dados mudaram durante o envio. O pedido não foi enviado.",
+    "customer_identity_mismatch": "Seus dados mudaram durante o envio. O pedido não foi enviado.",
+    "session_anonymized": (
+        "Sua conta foi excluída e esta sacola não pode mais ser usada. "
+        "O pedido não foi enviado."
+    ),
+    "locked": "Esta sacola não pode ser alterada. O pedido não foi enviado.",
+}
+
+
 def map_order_error(exc: Exception) -> CheckoutDomainError | None:
     """Map Orderman checkout errors without leaking Orderman imports to surfaces."""
     from shopman.orderman.exceptions import OrderError
@@ -266,7 +289,7 @@ def map_order_error(exc: Exception) -> CheckoutDomainError | None:
     unprocessable_codes = {"pix_test_amount_limit"}
     http_status = 409 if code in conflict_codes else (422 if code in unprocessable_codes else 400)
     return CheckoutDomainError(
-        detail=getattr(exc, "message", str(exc)),
+        detail=ACCOUNT_REFUSAL_DETAILS.get(code) or getattr(exc, "message", str(exc)),
         error_code=code,
         context=getattr(exc, "context", {}),
         http_status=http_status,

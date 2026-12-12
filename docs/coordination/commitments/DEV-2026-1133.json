@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1133",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: recusas do envio por mudança de conta com a frase da casa (#3286)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR a abrir, trilho rápido DEV-2026-1133 (recusas por mudança de conta com a frase da casa e o aceite de API vermelho-verde)"
+}

@@ -12,10 +12,17 @@
  * saída, nunca o caminho escrito); `tone` separa o fim de um gesto que deu certo
  * (`success`, o padrão) do aviso que pede atenção (`attention`), para o ícone não dizer
  * "deu certo" sobre uma recusa.
+ *
+ * A ação é interna (`to`) ou externa (`href` + `target`), como o WhatsApp da casa: a
+ * recusa por mudança de conta (#3286) manda falar com a loja, que mora fora do app.
  */
 export interface PageNoticeAction {
   label: string
-  to: string
+  /** Destino interno: navegação do app. */
+  to?: string
+  /** Destino externo: abre fora do app (o WhatsApp da casa). */
+  href?: string
+  target?: string
 }
 
 export type PageNoticeTone = 'success' | 'attention'

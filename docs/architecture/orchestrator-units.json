@@ -8245,6 +8245,7 @@
             "process_ops",
             "map_checkout_error",
             "map_order_error",
+            "ACCOUNT_REFUSAL_DETAILS",
             "RefusedCart",
             "refused_cart",
             "RECENTLY_SENT_WINDOW",

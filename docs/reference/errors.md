@@ -282,6 +282,25 @@ a tela vazia com o aviso de página e o botão "Ver o cardápio"; enquanto ele e
 vista, a etapa e a barra do total não repetem a frase nem a saída. Nenhuma dessas
 recusas vira toast (`utils/checkoutBagRefusal.ts`, `components/PageNotice.vue`).
 
+### O envio recusa porque a conta mudou no meio do checkout (400)
+
+`POST /api/v1/checkout/` também não repassa a frase do Core quando a recusa vem da
+CONTA (#3286). `checkout.map_order_error` troca o texto do Orderman pela frase da
+casa, e `finalizar.vue` a apresenta no aviso de página, com a ação que resolve
+(`utils/checkoutAccountRefusal.ts`):
+
+| `error_code` | quando | `detail` | ação |
+|--------------|--------|----------|------|
+| `customer_inactive` | o titular é desativado entre a revisão e o selo | "Sua conta não está ativa. O pedido não foi enviado." | "Falar com a loja" (WhatsApp) |
+| `customer_identity_changed` | a identidade da sessão muda na revalidação do selo | "Seus dados mudaram durante o envio. O pedido não foi enviado." | "Entrar de novo" → `/entrar?next=/finalizar` |
+| `customer_identity_mismatch` / `customer_identity_ambiguous` | o ref da sacola e o telefone de quem está logado não são do mesmo titular | idem | idem |
+| `session_anonymized` | a exclusão da conta anonimiza a sacola antes do selo | "Sua conta foi excluída e esta sacola não pode mais ser usada. O pedido não foi enviado." | "Falar com a loja" (WhatsApp) |
+| `locked` | a sessão do canal não aceita edição | "Esta sacola não pode ser alterada. O pedido não foi enviado." | "Falar com a loja" (WhatsApp) |
+
+`locked` não nasce no canal web: a sessão nasce com `edit_policy="open"`
+(`ChannelConfig.editing.policy`), e o mapa fica pronto para o dia em que nascer.
+Sem o WhatsApp da casa, a saída conservadora da tela é "Ver o cardápio" → `/menu`.
+
 ### Recusa nomeada: contato já usado por outro cadastro (409)
 
 `PATCH /api/v1/account/profile/` recusa a troca de e-mail quando o valor já

@@ -7,6 +7,7 @@ import { cartLinePromise, orderReadyLine } from '~/presentation/promise'
 import { exceedsPaymentConstraint, pixProviderTestConstraint } from '~/presentation/paymentConstraints'
 import { PICKUP_TAX_ID_WHY, TAX_ID_WHY, taxIdError, formatTaxId, isValidTaxId, taxIdDigits, taxIdLooksComplete } from '~/presentation/taxId'
 import { displayBrazilianPhone, normalizeAuthPhone } from '~/utils/authPhone'
+import { checkoutAccountRefusal } from '~/utils/checkoutAccountRefusal'
 import { checkoutBagRefusal, ORDER_ALREADY_SENT_MESSAGE } from '~/utils/checkoutBagRefusal'
 import { CHECKOUT_DRAFT_KEY, parseCheckoutDraft, removeCheckoutDraft } from '~/utils/checkoutDraft'
 import { CHECKOUT_RECOVERY_DELAYS_MS, startCheckoutRecovery, type CheckoutRecoveryLoop, type CheckoutRecoveryOutcome } from '~/utils/checkoutRecovery'
@@ -1677,6 +1678,19 @@ async function submitCheckout () {
       showPageNotice(bagRefusal.message, route.path, {
         tone: 'attention',
         action: { label: bagRefusal.actionLabel, to: bagRefusal.href }
+      })
+      return
+    }
+    // A conta mudou no meio do checkout (#3286): a sacola não é mais desta conta.
+    // O aviso de página diz o que aconteceu e oferece a saída que resolve: entrar
+    // de novo (identidade mudou) ou falar com a loja (conta inativa ou excluída).
+    const accountRefusal = checkoutAccountRefusal(data, checkout.value?.support_whatsapp_url)
+    if (accountRefusal) {
+      serverError.value = ''
+      confirmOpen.value = false
+      showPageNotice(accountRefusal.message, route.path, {
+        tone: 'attention',
+        action: accountRefusal.action
       })
       return
     }
