@@ -227,6 +227,70 @@ def test_lacuna_6_a_pilha_real_exporta_o_marcador(tmp_path):
     assert proc.stdout == "1", "a pilha real não exportou JOURNEY_STORE_CLOSED=1"
 
 
+def _node_roda() -> bool:
+    """O sandbox do `revisor.py provar` não lê o node de `/opt/homebrew`; a CI lê."""
+    try:
+        return subprocess.run(["node", "-e", ""], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _relatorio_real_publica(tmp_path: Path, *, auditoria: str, playwright: str) -> None:
+    """Executa o relatório real sobre uma rodada mínima e cobra os dois fatos no Markdown.
+
+    O `audit.json` de cada passo traz a regra `regra-do-audit`; o `playwright.json` traz a
+    jornada `01-jornada` aprovada. Se o relatório parar de ler qualquer uma das duas
+    entradas, o Markdown deixa de citar a regra ou o status, mesmo que os nomes continuem
+    em strings ou comentários.
+    """
+    if not _node_roda():
+        return
+    saida = tmp_path / "relatorio"
+    passo = saida / "a" / "01-jornada" / "passo-1"
+    passo.mkdir(parents=True)
+    (saida / "a" / "rodada.json").write_text(
+        json.dumps({"startedAt": "2026-12-09T10:00:00-03:00", "customer": "cliente-da-prova", "refs": ["prova-4980"]}),
+        encoding="utf-8",
+    )
+    (saida / "a" / playwright).write_text(
+        json.dumps({"suites": [{"specs": [{"file": "01-jornada.spec.ts", "tests": [{"results": [{"status": "passed"}]}]}]}]}),
+        encoding="utf-8",
+    )
+    (passo / auditoria).write_text(
+        json.dumps(
+            {
+                "step": "passo-1",
+                "url": "/prova-audit",
+                "viewports": {
+                    "375": {
+                        "axe": [
+                            {
+                                "id": "regra-do-audit",
+                                "impact": "serious",
+                                "nodes": 1,
+                                "help": "achado gravado no audit.json",
+                            }
+                        ]
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        ["node", str(RAIZ / RELATORIO), str(saida)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    markdown = (saida / "relatorio.md").read_text(encoding="utf-8")
+    assert "regra-do-audit" in markdown, "o relatório real não publicou o achado lido de audit.json"
+    assert "## 01-jornada (A: passou · B: -)" in markdown, (
+        "o relatório real não publicou o status lido de playwright.json"
+    )
+
+
 def test_lacunas_7_e_9_o_relatorio_roda_depois_do_laco(tmp_path):
     saida = tmp_path / "saida"
     proc = _rodar_comparacao(tmp_path, saida)
@@ -243,15 +307,9 @@ def test_lacunas_7_e_9_o_relatorio_roda_depois_do_laco(tmp_path):
     relatorios = [linha for linha in (tmp_path / "node.log").read_text(encoding="utf-8").splitlines() if linha]
     assert len(relatorios) == 2, relatorios
     assert {linha.rsplit(" ", 1)[-1] for linha in relatorios} == {str(saida), str(saida / "fechada")}
-    # A auditoria #4980: o node falso confere a chamada, mas o relatório real precisa continuar lendo
-    # as capturas e os fatos de cada passo (audit.json) e o status da rodada (playwright.json).
-    texto_do_relatorio = _sem_comentarios(_texto(RAIZ / RELATORIO))
-    assert "readJson(join(root, journey, step, 'audit.json'))" in texto_do_relatorio, (
-        "o relatório real não lê o audit.json de cada passo"
-    )
-    assert "readJson(join(root, 'playwright.json'))" in texto_do_relatorio, (
-        "o relatório real não lê o playwright.json da rodada"
-    )
+    # A auditoria #4980: o node falso confere a chamada, e o relatório real é executado sobre
+    # uma rodada mínima; as capturas e os fatos vêm do audit.json e o status, do playwright.json.
+    _relatorio_real_publica(tmp_path, auditoria="audit.json", playwright="playwright.json")
 
 
 def test_lacuna_8_o_guarda_deriva_o_marcador(tmp_path):
