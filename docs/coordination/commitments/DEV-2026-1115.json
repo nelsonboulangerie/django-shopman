@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1115 (ficha, aceite e conserto num PR só): docs/tests/test_lacunas_4951.py falha por AssertionError no main 27490bc5f e passa no PR; a ficha DEV-2026-1044 passa a executar usePosOfflineSales.report.test.ts no vitest e a medir test_pos_offline_queue.py pelo JUnit e por test_shards.py --measure numa cópia do registro; docs/tests/test_lacunas_4753.py confere a faixa do peso da fila; #4951 fechada"
+  "prova": "PR #5042, trilho rápido DEV-2026-1115 (ficha, aceite e conserto num PR só): docs/tests/test_lacunas_4951.py falha por AssertionError no main 27490bc5f e passa no PR; a ficha DEV-2026-1044 passa a executar usePosOfflineSales.report.test.ts no vitest e a medir test_pos_offline_queue.py pelo JUnit e por test_shards.py --measure numa cópia do registro; docs/tests/test_lacunas_4753.py confere a faixa do peso da fila; #4951 fechada"
 }
