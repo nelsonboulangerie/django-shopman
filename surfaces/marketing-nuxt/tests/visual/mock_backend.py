@@ -231,12 +231,12 @@ def template(pk: int = 1, *, dependency: bool = False, requires_product: bool = 
         "pk": pk,
         "name": "Novidades da padaria" if pk == 1 else f"Modelo sazonal {pk}",
         "body": (
-            "A fornada de {{ product_name }} acabou de sair. "
+            "{{ product_name }} disponível a partir das 10h. "
             "Reserve pelo site e retire ainda hoje. 🥖✨"
         ),
         "platform_variants": {
             "instagram": {
-                "body": "Fornada pronta: {{ product_name }} 🥖",
+                "body": "{{ product_name }} disponível a partir das 10h 🥖",
                 "publication_format": "story",
             },
             "whatsapp": {"body": "{{ product_name }} disponível a partir das 10h."},

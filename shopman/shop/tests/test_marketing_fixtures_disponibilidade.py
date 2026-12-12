@@ -95,3 +95,18 @@ def test_marketing_fixtures_falam_de_disponibilidade_e_nao_de_sair_do_forno():
         "Fixture de corpo de anúncio ainda diz sair do forno; sobre o produto a casa fala de "
         "disponibilidade ('Disponível a partir das 10h'). Onde:\n  " + "\n  ".join(offenders)
     )
+
+
+def test_mock_visual_do_anuncio_diz_quando_o_produto_esta_disponivel():
+    """A ausência da frase antiga não basta: o modelo do mock precisa dizer a hora."""
+    import runpy
+
+    mock = runpy.run_path(str(ROOT / "surfaces/marketing-nuxt/tests/visual/mock_backend.py"))
+    model = mock["template"]()
+    bodies = [model["body"], *(variant["body"] for variant in model["platform_variants"].values())]
+    bodies.append(mock["legacy_announcement"]()["body"])
+    without_availability = [body for body in bodies if "disponíve" not in body.casefold()]
+    assert without_availability == [], (
+        "O mock visual do anúncio não diz quando o produto está disponível: "
+        + " | ".join(without_availability)
+    )
