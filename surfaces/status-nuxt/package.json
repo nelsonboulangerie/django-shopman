@@ -25,26 +25,26 @@
     "@vueuse/nuxt": "^14.4.0",
     "nuxt": "4.6.4",
     "tailwindcss": "^4.3.0",
-    "vue": "^3.5.46",
-    "vue-router": "^5.5.3"
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261127.1",
-    "@iconify-json/lucide": "^1.2.160",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@iconify-json/lucide": "^1.2.165",
     "@nuxt/eslint": "^1.17.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   },
   "overrides": {
     "tar": "^8.0.0",
     "@nuxt/kit": "4.6.4",
     "@nuxt/schema": "4.6.4",
     "esbuild": "^0.28.2",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "svgo": "^4.1.0",
     "glob": "^14.0.7",
     "minimatch": "^11.0.4",
