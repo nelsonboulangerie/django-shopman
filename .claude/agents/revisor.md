@@ -58,6 +58,12 @@ Exceção: se o corpo do PR tem `Closes #N` de uma issue "Lacunas da auditoria�
 `lacuna` `importante` não reprova nem abre issue nova; a máquina a deixa como nota no veredito (#4991). `defeito` com
 `teste` que a máquina viu falhar reprova como sempre.
 
+**Prova de fato histórico** (commit, PR, histórico do main): no sandbox ela roda sem `.git` e sem `gh`
+(#4293). Sob `SHOPMAN_PROVA_OFFLINE=1`, ela lê o retrato declarado na cópia (arquivo fixo com o
+conteúdo e o digest dele). Isso não é achado. É achado: o retrato não bater com o digest declarado; a
+prova pular (sair 0) fora do modo offline quando falta a fonte, em vez de falhar; ou a ficha afirmar um
+fato histórico sem retrato nem prova.
+
 **Rodada convergente** (o PR já tem veredito publicado; o pedido avisa, com `.revisor/anteriores.json` e
 `.revisor/interdiff.patch`): confira cada achado anterior (o que ainda vale volta com o `cenario` começando
 em `[anterior N]`, N a posição dele na lista) e procure defeito só nas linhas do interdiff. Achado novo
