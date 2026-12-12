@@ -32,10 +32,13 @@
 - Decide o Chefe, sem perguntar (dono, 04/12): escopo, critério de vaga, desempenho da CI, ordem e modelos. Ao dono só credencial dele, reseed, produto ou escopo, apagar dado e Core.
 - Revisor nunca para: DeepSeek, Codex, Opus e, se todos caírem, o Chefe revisa interinamente (#4068).
 - `isolation: "remote"` do Agent rodou LOCAL sem aviso (04/12): nuvem de verdade é sessão de nuvem ou o preflight. No zsh, refspec é `"${h}:refs/..."` (`$h:r` corta o SHA). `codex exec` precisa de `</dev/null`.
+- Símbolo novo de nível superior em `shopman/shop/` exige o manifesto `docs/architecture/orchestrator-units.json` no `pode_tocar` (#4066).
+- Despacho dá a `## Camada` em três linhas (`Camada:`, `A base já resolve:`, `Por que não é remendo:`); numa linha só a trava reprova depois de revisor e preflight verdes (#4103).
 - O `make brief` não copia o bloco de bordas da ficha: até a 189 t2, o Chefe as anexa ao despacho.
 - Revisor que não lê o corpo do PR não respeita lacuna declarada: achado que pode voltar como importante se conserta no PR (#4113 voltou importante na rodada 8 do #4107). Família de bordas que reaparece (3 rodadas) se fecha pelo desenho, em lista do que vale, nunca caso a caso (#4110).
 - Fechar ficha muda só o `estado` (isento da auditoria); a T5 confere o fechamento pela máquina. A narrativa vai ao corpo do PR: prosa de fato na ficha sem `provas` é lacuna importante na auditoria (#4114).
 - Ficha errou quatro vezes em 04/12 (184 pesos de shard, 183 `weight_for`, 177 manifesto, 172 t3 ordem): afirmação de fato sem execução é hipótese. Falha repetida do mesmo tipo é defeito do processo: o Chefe para e redesenha sem esperar o dono (185).
+- Toda espera em segundo plano sai em QUALQUER desfecho: merge, check vermelho (só o resultado mais recente de cada check), fora da fila sem auto-merge, verde e fora da fila há 15 min, ou prazo vencido (`vigia-pr.sh` na pasta de notas). O #4085 ficou 2h verde, com auto-merge e fora da fila, e o laço que só esperava "MERGED" não acordou ninguém (dono, 04/12: "não queria ter que ser babá"). Executor despachado tem prazo com despertador.
 - Corpo de PR editado depois do check não vale por `rerun`, que relê o evento antigo: feche e reabra o PR (mesmo HEAD). A linha `Origem do defeito` é da T6 (`check_commitments.py`).
 - Aceite não se reprova por falta de cobertura (DEV-2026-188): sete rodadas seguidas do #4088 acharam pares novos (7, 3, 3, 5, 4, 2, 3); sob a regra "só defeito do próprio aceite que a máquina vê" passou na primeira. A falta de cobertura vira borda nominal da tarefa, na ficha e no docstring do aceite ("fora do aceite (entregue à tN)").
 - Critério que o revisor aplica mora na ORDEM dele (`.claude/agents/revisor.md`) e no DIFF; ele roda sem o corpo do PR e a ordem vence a ficha (#4092, DEV-2026-187).
@@ -47,4 +50,5 @@
 - Corpo editado depois do check: commit vazio e `make revisa-e-enfileira` (o veredito T4 é da árvore exata).
 - Fila que derruba ficha por T1 (dois ABERTA no mesmo arquivo) só volta depois que a outra fecha no `main`; confira o log do `Quality + deploy contract` do `merge_group` antes de reenfileirar (251 e 255, 08/12).
 - Parâmetros legais (`shopman/shop/legal_parameters.py`) vencem em 90 dias e travam a fila no dia em que vencem; cada leitura mora em `docs/reference/normas/` (URL oficial, data, trecho literal). Os 8 vencem juntos em 09/03/2027 (#4491).
+- I7 decidido em 08/12: revisor na ordem DeepSeek, Codex, Opus; executor Haiku, sobe a Sonnet acima de 120 linhas ou depois de duas reprovações.
 - Da rodada 3 em diante só defeito medido reprova a ficha; reprovou duas vezes pela mesma razão, para e redesenha (249, 263, 264).

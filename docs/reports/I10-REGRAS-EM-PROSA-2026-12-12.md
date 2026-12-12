@@ -1,7 +1,7 @@
 # I10, parte do repositório: regras em prosa do CLAUDE.md e da Passagem (12/12/2026)
 
 Compromisso: DEV-2026-1125. Medida M7 (linhas do `CLAUDE.md`): 235 antes, 229 depois. Itens da
-Passagem do `CHEFE.md`: 44 antes, 34 depois. As 675 memórias ficam de fora: estão em `~/.claude`,
+Passagem do `CHEFE.md`: 44 antes, 38 depois. As 675 memórias ficam de fora: estão em `~/.claude`,
 fora do repositório, e dependem da autorização do dono para serem lidas.
 
 Classes: **(a)** já tem trava que a máquina roda; **(b)** referência que fica; **(c)** obsoleta ou
@@ -71,15 +71,15 @@ script manda.
 | 35 | decide o Chefe | (b) | | fica |
 | 36 | vaga por arquivo (T1); revisor nunca para | (a)+(b) | T1 em `check_frentes.py`; a segunda frase não tem trava | primeira frase removida |
 | 37 | `isolation: "remote"`, refspec, `codex exec` | (b) | | fica |
-| 38 | símbolo novo exige manifesto | (a) | `check_orchestrator_units.py` (`symbol-coverage`) e seu teste | removida |
+| 38 | símbolo novo exige manifesto | (b) | `check_orchestrator_units.py` tem a checagem, mas a falha não foi provocada por execução aqui | fica |
 | 39 | até a 185 entrar, à mão | (c) | frente DEV-2026-185 está FECHADA; a regra virou trava | removida |
 | 40 | aceite com variáveis da CI falsas | (a) | `scripts/revisor.py` roda o aceite com `GITHUB_REF`, `PR_BASE_SHA`, `PR_BODY` falsos | removida |
-| 41 | `## Camada` em três linhas | (a) | `check_camada.py` | removida |
+| 41 | `## Camada` em três linhas | (b) | `check_camada.py` existe, mas a reprovação de uma linha só não foi provada por execução | fica |
 | 42 | `make brief` não copia bordas | (b) | `brief.py` ainda não copia | fica |
 | 43 | revisor sem o corpo do PR | (b) | | fica |
 | 44 | fechar ficha muda só o estado | (b) | a T5 cobre o fechamento, o resto é lição | fica |
 | 45 | ficha errou quatro vezes | (b) | | fica |
-| 46 | espera com qualquer desfecho | (a) | `scripts/esteira.py vigia` e `test_esteira.py` (vermelho, fora da fila, 15 leituras, prazo) | removida |
+| 46 | espera com qualquer desfecho | (b) | `esteira.py vigia` e `test_esteira.py` cobrem, mas não foram rodados depois da edição | fica |
 | 47 | corpo de reparo, `Origem do defeito` | (a)+(b) | T6 em `check_commitments.py`; fica a lição do `rerun` | reduzida |
 | 48 | aceite não se reprova por cobertura | (b) | | fica |
 | 49 | critério do revisor mora na ordem | (b) | | fica |
@@ -92,7 +92,7 @@ script manda.
 | 56 | corpo editado: commit vazio | (b) | | fica |
 | 57 | fila derruba ficha por T1 | (b) | | fica |
 | 58 | parâmetros legais vencem em 90 dias | (b) | a trava barra no dia; a prosa guarda a data | fica |
-| 59 | I7: ordem de revisores e executor | (a)+(c) | `scripts/revisor.json` (`ordem`); executor na tabela de papéis do esquema e na §8 | removida |
+| 59 | I7: ordem de revisores e executor | (b) | `scripts/revisor.json` e o esquema dizem o mesmo, sem prova por execução | fica |
 | 60 | da rodada 3, só defeito medido | (b) | | fica |
 
-Resultado: 44 itens para 34 (10 removidos por inteiro, 3 reduzidos).
+Resultado: 44 itens para 38 (6 removidos por inteiro, 3 reduzidos).
