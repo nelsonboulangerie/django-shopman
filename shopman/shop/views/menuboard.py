@@ -27,6 +27,8 @@ from shopman.shop.menuboard_access import (
 )
 from shopman.shop.projections.menuboard import MenuboardError, build_menuboard, resolve_menuboard
 
+_JSON_IN_SCRIPT = {ord("<"): "\\u003C", ord(">"): "\\u003E", ord("&"): "\\u0026"}
+
 
 class MenuboardPageView(View):
     """Página do quadro-negro (HTML). Embute o estado inicial p/ paint imediato."""
@@ -48,7 +50,10 @@ class MenuboardPageView(View):
                 # é o mesmo estado embutido para o Alpine continuar de onde o
                 # servidor parou, sem uma ida à rede só para repetir o que já veio.
                 "board": board,
-                "initial": json.dumps(asdict(board), ensure_ascii=False),
+                # Texto da casa vai cru para dentro de um <script>: `<`, `>` e `&`
+                # escapados (como o `json_script` do Django) para um `</script>`
+                # num título não fechar o bloco.
+                "initial": json.dumps(asdict(board), ensure_ascii=False).translate(_JSON_IN_SCRIPT),
             },
         )
         # Operador logado abrindo o quadro autoriza ESTE dispositivo: é o

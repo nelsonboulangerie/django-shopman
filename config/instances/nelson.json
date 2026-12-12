@@ -213,7 +213,57 @@
                 "bebidas-geladas",
                 "doces"
               ],
-              "prices_from": "pdv"
+              "prices_from": "pdv",
+              "board": {
+                "title": "Menu Café",
+                "lead": [
+                  "Peça aqui no balcão",
+                  "Servimos na mesa"
+                ],
+                "seal": "Preparamos na hora",
+                "seal_icon": "clock",
+                "footer": "Produção artesanal sujeita à disponibilidade de ingredientes. Consulte.",
+                "texture": "paint",
+                "sections": [
+                  {
+                    "ref": "bebidas-quentes",
+                    "subtitle": [
+                      "Chaud",
+                      "Hot",
+                      "ホット"
+                    ],
+                    "icon": "hot"
+                  },
+                  {
+                    "ref": "bebidas-geladas",
+                    "subtitle": [
+                      "Frais",
+                      "Iced",
+                      "アイス"
+                    ],
+                    "icon": "cold"
+                  },
+                  {
+                    "ref": "doces",
+                    "subtitle": [
+                      "Douceurs",
+                      "Sweets",
+                      "スイーツ"
+                    ]
+                  }
+                ],
+                "photos": [
+                  "CAP",
+                  "SP",
+                  "CAPMO",
+                  "CTFV",
+                  "FRAP",
+                  "SDLA",
+                  "PCHOC",
+                  "MDLN",
+                  "COE"
+                ]
+              }
             }
           }
         }
@@ -235,7 +285,67 @@
                 "folhados",
                 "salgados"
               ],
-              "prices_from": "pdv"
+              "prices_from": "pdv",
+              "rotate_seconds": 24,
+              "items_per_page": 19,
+              "board": {
+                "title": "Boulangerie",
+                "lead": [
+                  "Peça aqui no balcão",
+                  "Servimos na mesa"
+                ],
+                "seal": "Feito na casa",
+                "seal_icon": "wheat",
+                "footer": "Produção artesanal sujeita à disponibilidade de ingredientes. Consulte.",
+                "texture": "paint",
+                "sections": [
+                  {
+                    "ref": "rusticos",
+                    "subtitle": [
+                      "Rustiques",
+                      "Rustic",
+                      "ハード"
+                    ]
+                  },
+                  {
+                    "ref": "macios",
+                    "subtitle": [
+                      "Moelleux",
+                      "Soft",
+                      "ソフト"
+                    ]
+                  },
+                  {
+                    "ref": "folhados",
+                    "subtitle": [
+                      "Viennoiseries",
+                      "Pastries",
+                      "クロワッサン"
+                    ]
+                  },
+                  {
+                    "ref": "salgados",
+                    "subtitle": [
+                      "Salés",
+                      "Savory",
+                      "軽食"
+                    ]
+                  }
+                ],
+                "photos": [
+                  "TRADI",
+                  "CPG",
+                  "CI",
+                  "FORMA",
+                  "MELON",
+                  "BRBB",
+                  "CRO",
+                  "PCHOC",
+                  "CQMO",
+                  "JB",
+                  "QJQT"
+                ]
+              }
             }
           }
         }

@@ -8428,15 +8428,24 @@
         {
           "responsibility": "leitura",
           "symbols": [
+            "MenuboardArt",
             "MenuboardError",
             "MenuboardGroup",
             "MenuboardItem",
             "MenuboardPage",
             "MenuboardProjection",
             "OFF_MESSAGE",
+            "SEAL_ICONS",
+            "SECTION_ICONS",
+            "TEXTURES",
+            "_art",
+            "_board",
+            "_choice",
             "_display",
             "_nonneg_int",
             "_paginate",
+            "_text",
+            "_texts",
             "build_menuboard",
             "resolve_menuboard"
           ]
@@ -15966,7 +15975,8 @@
           "symbols": [
             "MenuboardControlView",
             "MenuboardDataView",
-            "MenuboardPageView"
+            "MenuboardPageView",
+            "_JSON_IN_SCRIPT"
           ]
         }
       ]

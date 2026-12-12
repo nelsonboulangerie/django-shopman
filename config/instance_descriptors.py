@@ -378,6 +378,9 @@ def _mapping_fields() -> dict[tuple[str, ...], frozenset | None]:
         ("lifecycle",): frozenset({"transitions", "terminal_statuses"}),
         ("fulfillment", "stage_goal_minutes"): frozenset(STAGE_GOAL_DEFAULTS),
         ("notifications", "routing"): None,
+        ("display", "board"): frozenset(
+            {"title", "lead", "seal", "seal_icon", "footer", "texture", "sections", "photos"}
+        ),
     }
 
 

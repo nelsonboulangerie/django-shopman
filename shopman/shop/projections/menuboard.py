@@ -19,7 +19,7 @@ Superfície INTERNA, não pública: preço alcançável publicamente é preço a
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass(frozen=True)
@@ -29,12 +29,36 @@ class MenuboardItem:
     price_q: int  # centavos — a superfície formata (appearance na apresentação)
     available: bool
     description: str
+    # A polaroid do item: ``Product.image_url``, só para os SKUs que a casa
+    # escolheu em ``display.board.photos``. Vazio = o item não ganha foto.
+    image_url: str = ""
 
 
 @dataclass(frozen=True)
 class MenuboardGroup:
     title: str
     items: tuple[MenuboardItem, ...] = field(default_factory=tuple)
+    # ``display.board.sections`` (item com ``ref`` da coleção): a linha em versal sob o
+    # título (ex.: "Chaud", "Hot", "ホット") e o ícone dos itens ("hot", "cold").
+    ref: str = ""
+    subtitle: tuple[str, ...] = field(default_factory=tuple)
+    icon: str = ""
+
+    @property
+    def available_items(self) -> tuple[MenuboardItem, ...]:
+        """O que a pintura do servidor mostra: indisponível some da TV."""
+        return tuple(it for it in self.items if it.available)
+
+
+@dataclass(frozen=True)
+class MenuboardArt:
+    """Os textos e escolhas visuais da casa (``display.board``), já saneados."""
+
+    lead: tuple[str, ...] = field(default_factory=tuple)
+    seal: str = ""
+    seal_icon: str = ""
+    footer: str = ""
+    texture: str = ""
 
 
 @dataclass(frozen=True)
@@ -66,6 +90,13 @@ class MenuboardProjection:
     # Canal ativo + automático fora da janela: a TV segue ligada, mas descansa.
     is_sleeping: bool = False
     sleep_messages: tuple[str, ...] = field(default_factory=tuple)
+    # Em descanso: quando a loja abre de novo ("amanhã às 7h"); vazio = sem grade.
+    sleep_opens: str = ""
+    art: MenuboardArt = field(default_factory=MenuboardArt)
+
+    @property
+    def has_available(self) -> bool:
+        return any(g.available_items for g in self.groups)
 
 
 #: A frase da tela preta. Fala com quem está na loja olhando a TV: o que fazer
@@ -99,6 +130,53 @@ def _display(channel) -> dict:
     return (channel.config or {}).get("display") or {}
 
 
+#: Ícones que a tela sabe desenhar à esquerda do item.
+SECTION_ICONS = frozenset({"hot", "cold"})
+#: Selos que a tela sabe desenhar no canto do cabeçalho.
+SEAL_ICONS = frozenset({"clock", "wheat"})
+#: Acabamentos do traço: "paint" = tinta pintada à mão (leve); "" = liso.
+TEXTURES = frozenset({"paint"})
+
+
+def _board(display: dict) -> dict:
+    board = display.get("board")
+    return board if isinstance(board, dict) else {}
+
+
+def _text(value, *, limit: int = 120) -> str:
+    """Texto de config editável: só string, sem espaço sobrando, com teto."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:limit]
+
+
+def _choice(value, allowed: frozenset) -> str:
+    """Valor de vocabulário fechado: só string conhecida; o resto (até lista ou objeto) vira vazio."""
+    return value if isinstance(value, str) and value in allowed else ""
+
+
+def _texts(values, *, limit: int) -> tuple[str, ...]:
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, (list, tuple)):
+        return ()
+    return tuple(t for t in (_text(v) for v in values) if t)[:limit]
+
+
+def _art(display: dict) -> MenuboardArt:
+    """A arte da casa, saneada: chave torta vira ausência, nunca erro na TV."""
+    board = _board(display)
+    seal_icon = _choice(board.get("seal_icon"), SEAL_ICONS)
+    texture = _choice(board.get("texture"), TEXTURES)
+    return MenuboardArt(
+        lead=_texts(board.get("lead"), limit=3),
+        seal=_text(board.get("seal"), limit=40),
+        seal_icon=seal_icon,
+        footer=_text(board.get("footer"), limit=160),
+        texture=texture,
+    )
+
+
 def _nonneg_int(value) -> int:
     """Config vem de JSONField editável: valor torto vira 0 (sem paginação)."""
     if isinstance(value, bool) or not isinstance(value, int):
@@ -126,7 +204,7 @@ def _paginate(groups: tuple[MenuboardGroup, ...], items_per_page: int) -> tuple[
         for start in range(0, len(group.items), items_per_page):
             chunk = group.items[start : start + items_per_page]
             title = group.title if start == 0 else f"{group.title} (cont.)"
-            parts.append(MenuboardGroup(title=title, items=chunk))
+            parts.append(replace(group, title=title, items=chunk))
 
     pages: list[MenuboardPage] = []
     current: list[MenuboardGroup] = []
@@ -153,7 +231,7 @@ def build_menuboard(ref: str, *, now=None) -> MenuboardProjection:
     if not effective_active(channel, now=now):
         return MenuboardProjection(
             ref=ref,
-            title="",
+            title=_text(_board(_display(channel)).get("title")) or channel.name,
             subtitle="",
             pages=(MenuboardPage(),),
             is_active=False,
@@ -165,13 +243,24 @@ def build_menuboard(ref: str, *, now=None) -> MenuboardProjection:
     if automatic.is_sleeping:
         return MenuboardProjection(
             ref=ref,
-            title="",
+            title=_text(_board(_display(channel)).get("title")) or channel.name,
             subtitle="",
             pages=(MenuboardPage(),),
             is_sleeping=True,
             sleep_messages=automatic.idle_messages,
+            sleep_opens=automatic.opens_line,
+            art=_art(_display(channel)),
         )
     display = _display(channel)
+    board_cfg = _board(display)
+    photo_skus = set(_texts(board_cfg.get("photos"), limit=60))
+    # Lista de ``{ref, subtitle, icon}``, não mapa por ref: ref de coleção tem
+    # hífen e o descritor de instância só aceita chave-identificador.
+    sections_cfg = {
+        s["ref"]: s
+        for s in (board_cfg.get("sections") if isinstance(board_cfg.get("sections"), list) else [])
+        if isinstance(s, dict) and isinstance(s.get("ref"), str)
+    }
     collection_refs = list(display.get("collections") or [])
     paused = set(display.get("paused_skus") or [])
     hidden = set(display.get("hidden_skus") or [])
@@ -213,10 +302,21 @@ def build_menuboard(ref: str, *, now=None) -> MenuboardProjection:
                     price_q=prices.get(product.sku, product.base_price_q),
                     available=available,
                     description=product.short_description or "",
+                    image_url=(product.image_url or "") if product.sku in photo_skus else "",
                 )
             )
         if items:
-            groups.append(MenuboardGroup(title=coll.name, items=tuple(items)))
+            section = sections_cfg.get(coll_ref, {})
+            icon = _choice(section.get("icon"), SECTION_ICONS)
+            groups.append(
+                MenuboardGroup(
+                    title=coll.name,
+                    items=tuple(items),
+                    ref=coll_ref,
+                    subtitle=_texts(section.get("subtitle"), limit=3),
+                    icon=icon,
+                )
+            )
 
     rotate_seconds = _nonneg_int(display.get("rotate_seconds"))
     items_per_page = _nonneg_int(display.get("items_per_page"))
@@ -228,8 +328,9 @@ def build_menuboard(ref: str, *, now=None) -> MenuboardProjection:
 
     return MenuboardProjection(
         ref=ref,
-        title=channel.name,
+        title=_text(board_cfg.get("title")) or channel.name,
         subtitle="",
+        art=_art(display),
         groups=tuple(groups),
         available_count=available_count,
         pages=_paginate(tuple(groups), items_per_page),

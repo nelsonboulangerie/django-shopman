@@ -41,10 +41,13 @@ o desktop combinado deve medir 3840×1080.
 
 ```bash
 sudo apt update
-sudo apt install chromium libcec6 cec-utils
+sudo apt install chromium libcec6 cec-utils fonts-noto-cjk
 cec-client -l
 ls -l /dev/cec0 /dev/cec1
 ```
+
+`fonts-noto-cjk` desenha os subtítulos em japonês das seções (ホット, アイス);
+sem ele, aparecem quadradinhos.
 
 `cec-client -l` deve enxergar dois adaptadores. Confirme qual conector corresponde
 a `/dev/cec0` e `/dev/cec1`; se vierem invertidos, troque apenas esses valores no

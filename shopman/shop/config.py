@@ -417,6 +417,13 @@ class ChannelConfig:
         # Menuboard: teto de itens por página. 0 = tudo numa página. Seções
         # inteiras se agrupam até o teto; seção maior que o teto quebra em
         # partes com o mesmo título e sufixo de continuação.
+        board: dict = field(default_factory=dict)
+        # Menuboard: a ARTE do quadro, que é da casa e não do código (tenant =
+        # config + dados + marca). Chaves em ``docs/reference/data-schemas.md``
+        # §8: ``title``, ``lead``, ``seal``, ``seal_icon``, ``footer``,
+        # ``texture``, ``sections`` (subtítulo e ícone por coleção) e ``photos``
+        # (os SKUs que ganham polaroid; a foto é ``Product.image_url``). Lida
+        # por ``projections/menuboard.py``, que descarta o que vier torto.
 
     # ── 8. Regras ──
 
