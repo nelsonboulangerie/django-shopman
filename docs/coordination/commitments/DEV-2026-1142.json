@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-19",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "Trilho rápido DEV-2026-1142 (aceite vermelho-verde na CI do PR deste conserto)"
+  "prova": "PR #5077 (aceite vermelho-verde na CI)"
 }
