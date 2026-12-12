@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1125",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "I10, parte do repositório: triagem das regras em prosa do CLAUDE.md e da Passagem do CHEFE.md",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
