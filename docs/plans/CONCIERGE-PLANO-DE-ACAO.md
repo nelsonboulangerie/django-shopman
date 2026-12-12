@@ -37,7 +37,7 @@
 
 | Fato | Prova |
 |---|---|
-| A Concierge saiu do que segura a tag (D-035, 10/11) e a frente reabre agora (DEV-2026-029, 16/11) | `docs/coordination/DECISIONS.md`, `docs/coordination/COMMITMENTS.md` |
+| A Concierge saiu do que segura a tag (D-035, 10/11) e a frente reabre agora (DEV-2026-029, 16/11) | `docs/coordination/DECISIONS.md`, `docs/coordination/commitments/DEV-2026-029.json` |
 | A porta única de IA está no `main`: conexão e rota por propósito no Admin, chave cifrada, `customer_text_approved` | commit `b7f04f1c1`; `shopman/shop/ai.py` |
 | O freio e o medidor (E1) **não** estão no `main`: o PR #2316 está aberto, em conflito, com 7 checks vermelhos, parado desde 12/11 | [MEDIDO] `gh pr view 2316 --json mergeable,statusCheckRollup`; não existe `AiInvocation` em `shopman/` |
 | Alpha sem chave: conexões `anthropic` e `jev` ativas, liberadas para mensagem de cliente, as duas **sem chave** | [MEDIDO] alpha, conexão direta 25060, transação somente leitura, 16/11: `shop_aiconnection` |

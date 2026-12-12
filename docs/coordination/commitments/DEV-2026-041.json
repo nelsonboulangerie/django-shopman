@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-041",
+  "tipo": "solicitacao",
+  "origem": "chat 2026-11-16",
+  "compromisso": "Preciso confirmar com certeza absoluta se nossa interface no Gestor de Pedidos está sendo capaz de atualizar em tempo real, de facto, nossa loja real no iFood. Tivemos alguns problemas de cancelamento, preciso saber se as pausas e TUDO o MAIS está realmente sincronizado. Sem falha, sem desculpa.",
+  "dono": "Engenharia",
+  "criado": "2026-11-16",
+  "revisar_em": "2026-11-23",
+  "gatilho": "-",
+  "estado": "EM_EXECUCAO",
+  "prova": "#2556 (diagnóstico medido em produção + avisos de toda falha de sincronização; módulo Merchant espera homologação do iFood, chamado 36323618)"
+}

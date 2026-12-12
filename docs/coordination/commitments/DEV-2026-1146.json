@@ -7,6 +7,6 @@
   "criado": "2026-12-12",
   "revisar_em": "2026-12-19",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5079 remove COMMITMENTS.md e o código de transição; check-fast pass"
 }

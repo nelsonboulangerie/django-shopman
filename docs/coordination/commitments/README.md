@@ -16,7 +16,7 @@ colunas de antes (`id`, `tipo`, `origem`, `compromisso`, `dono`, `criado`,
 `revisar_em`, `gatilho`, `estado`, `prova`), todas texto. O nome do arquivo é o ID.
 
 Por quê: até 18/11/2026 o ledger era uma tabela única em
-[`COMMITMENTS.md`](../COMMITMENTS.md), e todo PR escrevia a sua linha no mesmo
+`COMMITMENTS.md` (removida em 12/12/2026), e todo PR escrevia a sua linha no mesmo
 lugar. Com vinte PRs em voo, cada merge deixava os seguintes CONFLICTING, a fila os
 derrubava e eles esperavam a CI inteira de novo (#2556, #2622, #2623, #2627, #2629,
 #2651, #2668, #2670, no mesmo dia). Com um arquivo por ID, dois PRs nunca tocam o

@@ -48,25 +48,8 @@ def _repo(tmp_path: Path, rows: list[str] | None = None) -> Path:
     return tmp_path
 
 
-def _legacy(tmp_path: Path, rows: list[str]) -> Path:
-    """DEPRECATED(remove by 2026-11-25): a tabela congelada da transição."""
-    docs = tmp_path / "docs/coordination"
-    docs.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(rows)
-    (docs / "COMMITMENTS.md").write_text(
-        "# COMMITMENTS\n\n"
-        f"{guard.START}\n"
-        "| id | tipo | origem | compromisso | dono | criado | revisar_em | gatilho | estado | prova |\n"
-        "|---|---|---|---|---|---|---|---|---|---|\n"
-        f"{body}\n"
-        f"{guard.END}\n",
-        encoding="utf-8",
-    )
-    return tmp_path
-
-
 def _entries(root: Path) -> list[guard.Entry]:
-    entries, errors = guard.load_ledger(root)
+    entries, errors = guard.load_entry_files(root)
     assert errors == []
     return entries
 
@@ -75,25 +58,6 @@ def test_ledger_valido(tmp_path: Path):
     root = _repo(tmp_path, [_row()])
 
     assert guard.validate(_entries(root), TODAY) == []
-
-
-def test_rejeita_id_com_dois_compromissos(tmp_path: Path):
-    root = _repo(tmp_path, [_row()])
-    _legacy(root, [_row(compromisso="outro item verificável")])
-
-    _, errors = guard.load_ledger(root)
-
-    assert any("o mesmo ID tem um compromisso no arquivo e outro" in e for e in errors)
-
-
-def test_rejeita_id_duplicado_na_tabela_congelada(tmp_path: Path):
-    (tmp_path / guard.LEDGER_DIR).mkdir(parents=True)
-    _legacy(tmp_path, [_row(), _row(compromisso="outro item verificável")])
-
-    entries, errors = guard.load_ledger(tmp_path)
-
-    assert errors == []
-    assert any("id duplicado" in error for error in guard.validate(entries, TODAY))
 
 
 def test_rejeita_aberto_sem_revisar(tmp_path: Path):
@@ -210,7 +174,7 @@ def test_next_id_e_append(tmp_path: Path):
         "002" if dt.date.today().year == 2026 else "001"
     )
     assert (root / guard.LEDGER_DIR / f"{entry.id}.json").exists()
-    entries, errors = guard.load_ledger(root)
+    entries, errors = guard.load_entry_files(root)
     assert errors == []
     assert "o dono pediu para corrigir o fluxo" in {e.compromisso for e in entries}
     assert guard.validate(entries, TODAY) == []
@@ -296,7 +260,7 @@ def test_arquivo_com_id_diferente_do_nome_reprova(tmp_path: Path):
         guard.entry_json(_entry(_row(id="DEV-2026-001"))), encoding="utf-8"
     )
 
-    _, errors = guard.load_ledger(tmp_path)
+    _, errors = guard.load_entry_files(tmp_path)
 
     assert any("diferente do nome do arquivo" in error for error in errors)
 
@@ -306,7 +270,7 @@ def test_arquivo_com_campo_faltando_reprova(tmp_path: Path):
     directory.mkdir(parents=True)
     (directory / "DEV-2026-001.json").write_text('{"id": "DEV-2026-001"}', encoding="utf-8")
 
-    _, errors = guard.load_ledger(tmp_path)
+    _, errors = guard.load_entry_files(tmp_path)
 
     assert any("faltam campos" in error for error in errors)
 
@@ -320,93 +284,12 @@ def test_write_entry_nunca_sobrescreve(tmp_path: Path):
 
 def test_indice_e_gerado_ordenado(tmp_path: Path):
     root = _repo(tmp_path, [_row(id="DEV-2026-010"), _row(id="DEV-2026-002")])
-    entries, _ = guard.load_ledger(root)
+    entries, _ = guard.load_entry_files(root)
 
     table = guard._report_table(entries)
 
     assert table.index("DEV-2026-002") < table.index("DEV-2026-010")
     assert table.splitlines()[0].startswith("| id | tipo |")
-
-
-# ── Transição: tabela congelada. DEPRECATED(remove by 2026-11-25) ─────
-
-
-def test_linha_antiga_so_na_tabela_ainda_vale(tmp_path: Path):
-    """PR aberto antes da migração traz a linha na tabela; o gate a conhece."""
-    root = _repo(tmp_path, [_row()])
-    _legacy(root, [_row(id="DEV-2026-053", criado="2026-11-18", compromisso="pedido em voo")])
-
-    entries, errors = guard.load_ledger(root)
-
-    assert errors == []
-    assert "DEV-2026-053" in {entry.id for entry in entries}
-    assert (
-        guard.check_pr_body(
-            "Compromisso: DEV-2026-053\n", entries, created=dt.date(2026, 11, 18)
-        )
-        == []
-    )
-    assert any("DEV-2026-053" in warning for warning in guard.legacy_warnings(root))
-
-
-def test_tabela_congelada_reprova_linha_nova(tmp_path: Path):
-    root = _repo(tmp_path, [_row()])
-    _legacy(root, [_row(id="DEV-2026-060", criado="2026-11-19", revisar="2026-11-26")])
-
-    _, errors = guard.load_ledger(root)
-
-    assert any("congelado" in error for error in errors)
-
-
-def test_copia_da_migracao_nao_duplica(tmp_path: Path):
-    root = _repo(tmp_path, [_row()])
-    _legacy(root, [_row()])
-
-    entries, errors = guard.load_ledger(root)
-
-    assert errors == []
-    assert [entry.id for entry in entries] == ["DEV-2026-001"]
-    assert guard.validate(entries, TODAY) == []
-    assert guard.legacy_warnings(root) == []
-
-
-def test_tabela_que_mudou_o_estado_vira_aviso(tmp_path: Path):
-    root = _repo(tmp_path, [_row()])
-    _legacy(root, [_row(estado="FEITO", prova="#2600")])
-
-    entries, errors = guard.load_ledger(root)
-
-    assert errors == []
-    assert entries[0].estado == "ABERTO"  # vale o arquivo
-    assert any(
-        "estado" in warning and "prova" in warning for warning in guard.legacy_warnings(root)
-    )
-
-
-def test_migracao_e_sem_perda(tmp_path: Path):
-    (tmp_path / guard.LEDGER_DIR).mkdir(parents=True)
-    rows = [
-        _row(),
-        _row(id="DEV-2026-002", compromisso="fala com 'aspas', acentuação e (parênteses)"),
-    ]
-    _legacy(tmp_path, rows)
-    legacy, _ = guard.load_legacy_table(tmp_path)
-
-    created = guard.migrate_legacy(tmp_path)
-    files, errors = guard.load_entry_files(tmp_path)
-
-    assert created == ["DEV-2026-001", "DEV-2026-002"]
-    assert errors == []
-    assert files == legacy
-    assert guard.migrate_legacy(tmp_path) == []  # idempotente
-
-
-def test_migracao_recusa_id_repetido(tmp_path: Path):
-    (tmp_path / guard.LEDGER_DIR).mkdir(parents=True)
-    _legacy(tmp_path, [_row(), _row(compromisso="outro item verificável")])
-
-    with pytest.raises(SystemExit, match="DEV-2026-001"):
-        guard.migrate_legacy(tmp_path)
 
 
 # ── IDs em voo ────────────────────────────────────────────────────────
@@ -467,25 +350,16 @@ def test_ids_em_voo_saem_dos_arquivos_e_da_tabela_de_cada_ref(tmp_path: Path):
                     'DEV-2026-055.json:  "id": "DEV-2026-055",\n'
                 )
             )
-        if "grep" in cmd:
-            return _Done(
-                stdout=(
-                    "refs/remotes/origin/claude/b:docs/coordination/COMMITMENTS.md:"
-                    "| DEV-2026-051 | solicitacao | chat | x | Eng | 2026-11-18 |\n"
-                    "refs/heads/rascunho:docs/coordination/COMMITMENTS.md:"
-                    "texto que cita | DEV-2026-099 | fora de linha de tabela\n"
-                )
-            )
         return _Done()
 
     ids = guard.inflight_ids(tmp_path, run=run)
 
-    assert ids == {"DEV-2026-055", "DEV-2026-051"}
+    assert ids == {"DEV-2026-055"}
     fetch = next(cmd for cmd in calls if "fetch" in cmd)
     assert "+refs/heads/claude/a:refs/remotes/origin/claude/a" in fetch
     assert "+refs/heads/main:refs/remotes/origin/main" in fetch
     greps = [cmd for cmd in calls if "grep" in cmd]
-    assert len(greps) == 2  # todas as refs numa chamada só, por caminho
+    assert len(greps) == 1  # todas as refs numa chamada só
     assert "refs/heads/rascunho" in greps[0]
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-051",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "vamos contratar maquinas maiores (larger runners) para destravar a fila do CI",
+  "dono": "Engenharia",
+  "criado": "2026-11-18",
+  "revisar_em": "2026-11-25",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
