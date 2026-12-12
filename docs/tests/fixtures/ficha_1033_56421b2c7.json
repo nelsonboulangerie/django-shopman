@@ -1,0 +1,10 @@
+{
+  "commit": "56421b2c7",
+  "arquivo": "docs/frentes/DEV-2026-1033.md",
+  "extraido_por": "git show 56421b2c7:docs/frentes/DEV-2026-1033.md",
+  "pode_tocar": [
+    "docs/frentes/DEV-2026-279.md",
+    "docs/tests/test_lacuna_4643.py",
+    "shopman/shop/tests/test_nota_lida_do_documento.py"
+  ]
+}
