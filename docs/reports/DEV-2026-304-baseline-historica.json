@@ -1,4 +1,5 @@
 {
+  "_origem": "git show 2443f09fd:scripts/constitution-baseline.json",
   "refusal_has_detail": {
     "shopman/backstage/api/catalog.py::CatalogAiAssistView.post::exception_text": {
       "count": 1,
@@ -154,5 +155,6 @@
       "classe": "excecao",
       "motivo": "responde a máquina (webhook de gateway/marketplace, link servidor a servidor, sonda de saúde ou beacon de telemetria), não a uma pessoa; o corpo segue o contrato do outro lado"
     }
-  }
+  },
+  "_sha256": "50fed3365c39cb3a8e8f61251e248b1508a2ed566d5de5162708288f9e765997"
 }
