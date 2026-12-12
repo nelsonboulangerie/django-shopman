@@ -1451,7 +1451,7 @@ export interface FailedRideProjection {
   number: number | null;
 }
 
-/** DeliveriesProjection(origin: 'DeliveryPointProjection | None', waiting: 'tuple[DeliveryStopProjection, ...]', rides: 'tuple[DeliveryRideProjection, ...]', max_stops: 'int', machines: 'tuple[dict, ...]' = <factory>, courier_on: 'bool' = True, house_on: 'bool' = False, maps_key: 'str' = '', group_action: 'Action | None' = None, free_numbers: 'tuple[int, ...]' = (), next_number: 'int | None' = None, ride_plan: 'RidePlanProjection | None' = None, failed_rides: 'tuple[FailedRideProjection, ...]' = ()) */
+/** DeliveriesProjection(origin: 'DeliveryPointProjection | None', waiting: 'tuple[DeliveryStopProjection, ...]', rides: 'tuple[DeliveryRideProjection, ...]', max_stops: 'int', machines: 'tuple[dict, ...]' = <factory>, courier_on: 'bool' = True, house_on: 'bool' = False, maps_key: 'str' = '', group_action: 'Action | None' = None, free_numbers: 'tuple[int, ...]' = (), next_number: 'int | None' = None, service_day: 'str' = '', ride_plan: 'RidePlanProjection | None' = None, failed_rides: 'tuple[FailedRideProjection, ...]' = ()) */
 export interface DeliveriesProjection {
   origin: DeliveryPointProjection | null;
   waiting: DeliveryStopProjection[];
@@ -1464,6 +1464,7 @@ export interface DeliveriesProjection {
   group_action: Action | null;
   free_numbers: number[];
   next_number: number | null;
+  service_day: string;
   ride_plan: RidePlanProjection | null;
   failed_rides: FailedRideProjection[];
 }

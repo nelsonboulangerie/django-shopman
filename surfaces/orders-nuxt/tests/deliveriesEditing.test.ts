@@ -18,6 +18,7 @@ import {
   ridesNeedingMachine,
   routeOrder,
   type EditingQuote,
+  type EditingRide,
   type RoutePoint,
 } from "~/presentation/deliveries";
 
@@ -47,7 +48,7 @@ function deliveries(waiting: DeliveryStopProjection[]): DeliveriesProjection {
     waiting: waiting.map((item) => ({ ...item, dispatch_action: action(item.ref) as never })),
     rides: [], max_stops: 4, machines: [], courier_on: true, house_on: false, maps_key: "",
     group_action: group as never, free_numbers: [4, 5, 6, 7], next_number: 4,
-    ride_plan: null,
+    ride_plan: null, service_day: "2026-12-12",
   };
 }
 
@@ -255,5 +256,90 @@ describe("chamar não deixa corrida fantasma em Editando (#4559)", () => {
 
     expect(editing.value.map((ride) => [ride.number, ride.refs])).toEqual([[5, [C03]]]);
     expect(flow.failures.value[5]?.title).toBe("A corrida E não abriu (C03)");
+  });
+});
+
+describe("a montagem sobrevive a sair da tela (#4557)", () => {
+  const A47 = "WEB-0A47";
+  const C03 = "WEB-0C03";
+  const D12 = "WEB-0D12";
+  const KEY = "orders:delivery-draft:2026-12-12";
+
+  // O rascunho mora no navegador do dispositivo (por loja e dia): o teste usa a mesma
+  // interface do `localStorage` para sair da tela e voltar sem recarregar o módulo.
+  function memoryStorage(): Storage {
+    const data = new Map<string, string>();
+    return {
+      get length() { return data.size; },
+      clear: () => data.clear(),
+      getItem: (key) => data.get(key) ?? null,
+      key: (index) => [...data.keys()][index] ?? null,
+      removeItem: (key) => { data.delete(key); },
+      setItem: (key, value) => { data.set(key, String(value)); },
+    };
+  }
+
+  beforeEach(() => {
+    env.reset();
+    execute.mockReset().mockResolvedValue(true);
+    executeRide.mockReset().mockResolvedValue({ outcome: "applied" });
+    executePath.mockReset().mockResolvedValue({ outcome: "applied" });
+  });
+
+  it("montar, sair e voltar mantém as corridas e a letra ativa", async () => {
+    const storage = memoryStorage();
+    const first = ref<DeliveriesProjection | null>(deliveries([stop(A47), stop(C03), stop(D12)]));
+    const editing = ref<EditingRide[]>([]);
+    const active = ref(0);
+    useCourierCall({ data: first, refresh: vi.fn(async () => undefined), editing, active, draftKey: ref(KEY), draftStorage: storage });
+    editing.value = [{ number: 4, refs: [A47, C03] }, { number: 5, refs: [D12] }];
+    active.value = 5;
+    await nextTick();
+
+    // A segunda visita é uma tela nova: refs novos, a mesma chave do dispositivo.
+    const second = ref<DeliveriesProjection | null>(deliveries([stop(A47), stop(C03), stop(D12)]));
+    const restored = ref<EditingRide[]>([]);
+    const restoredActive = ref(0);
+    useCourierCall({ data: second, refresh: vi.fn(async () => undefined), editing: restored, active: restoredActive, draftKey: ref(KEY), draftStorage: storage });
+
+    expect(restored.value).toEqual([{ number: 4, refs: [A47, C03] }, { number: 5, refs: [D12] }]);
+    expect(restoredActive.value).toBe(5);
+  });
+
+  it("pedido que deixou de esperar sai do rascunho sozinho", async () => {
+    const storage = memoryStorage();
+    storage.setItem(KEY, JSON.stringify({ version: 1, active: 4, rides: [{ number: 4, refs: [A47, C03] }] }));
+    const source = ref<DeliveriesProjection | null>(deliveries([stop(A47)]));
+    const editing = ref<EditingRide[]>([]);
+    const active = ref(0);
+
+    useCourierCall({ data: source, refresh: vi.fn(async () => undefined), editing, active, draftKey: ref(KEY), draftStorage: storage });
+
+    expect(editing.value).toEqual([{ number: 4, refs: [A47] }]);
+    expect(JSON.parse(storage.getItem(KEY)!).rides).toEqual([{ number: 4, refs: [A47] }]);
+  });
+
+  it("chamar a corrida limpa o rascunho deste dispositivo", async () => {
+    const storage = memoryStorage();
+    const source = ref<DeliveriesProjection | null>(deliveries([stop(A47)]));
+    const editing = ref<EditingRide[]>([]);
+    const active = ref(0);
+    const flow = useCourierCall({ data: source, refresh: vi.fn(async () => undefined), editing, active, draftKey: ref(KEY), draftStorage: storage });
+    editing.value = [{ number: 4, refs: [A47] }];
+    active.value = 4;
+    await nextTick();
+    expect(storage.getItem(KEY)).not.toBeNull();
+
+    // O evento da chamada relê a projeção antes da resposta: o pedido já não espera.
+    execute.mockImplementation(async () => {
+      source.value = deliveries([]);
+      await nextTick();
+      return true;
+    });
+    await flow.call();
+    await nextTick();
+
+    expect(editing.value).toEqual([]);
+    expect(storage.getItem(KEY)).toBeNull();
   });
 });
