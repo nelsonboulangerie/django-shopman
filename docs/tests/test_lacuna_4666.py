@@ -29,11 +29,54 @@ RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-284.md"
 ACEITE_DO_DATEUTIL = RAIZ / "scripts/tests/test_travas_do_dependabot.py"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1037.md"
+COMPROMISSO_DA_FRENTE = RAIZ / "docs/coordination/commitments/DEV-2026-1037.json"
 ACEITE = "docs/tests/test_lacuna_4666.py"
 TESTE_DA_TRAVA = "test_dateutil_segue_travado_porque_o_botocore_exige"
+CONTRATO_DA_284 = """
+- `scripts/tests/test_travas_do_dependabot.py` (o aceite; a tarefa 1 o reescreve inteiro como
+  `scripts/tests/pendente_test_travas_do_dependabot.py`, a tarefa 2 o entrega com `git mv`, byte a byte). Sem
+  Django e sem rede (`-p no:django`). Docstring em português que cita a #3891. Declara no nível do módulo
+  `EXERCISES = (".github/dependabot.yml", "constraints.txt")`. Nada do erpbrasil.
+  - Uma função `travas_do_pip(dado)` recebe o YAML já lido (`yaml.safe_load`) e devolve a lista do `ignore` da única
+    entrada de `updates` com `package-ecosystem: pip` e `directory: /`. Reprova por `AssertionError`, nunca
+    `AttributeError` nem `KeyError`: `updates` ausente ou que não é lista; entrada de `updates` que não é mapa;
+    nenhuma ou mais de uma entrada pip da raiz; `ignore` que não é lista; entrada do `ignore` que não é mapa;
+    raiz do YAML que não é mapa (`None`, lista, texto, número, booleano).
+    `ignore` ausente vale lista vazia.
+  - `test_dateutil_travado_a_partir_da_3`: no `.github/dependabot.yml` do checkout, exatamente uma entrada do
+    `ignore` do pip tem `dependency-name: python-dateutil`, e ela é igual a
+    `{"dependency-name": "python-dateutil", "versions": [">=3.0.0"]}`. Com o `main`, falha por `AssertionError`.
+  - `test_entrada_torta_reprova_por_assercao`: `travas_do_pip` levanta `AssertionError` (`pytest.raises`) para
+    cada um destes: `None`, `[]`, `"texto"`, `1`, `True`, `{}`, `{"updates": None}`, `{"updates": [None]}`, `{"updates": ["pip"]}`,
+    `{"updates": [{"package-ecosystem": "pip", "directory": "/"}, None]}` (a entrada pip válida seguida de uma
+    que não é mapa), `{"updates": []}`, duas entradas pip da raiz, `{"updates": [{"package-ecosystem": "pip", "directory": "/",
+    "ignore": None}]}` e o mesmo com `"ignore": [None]` e `"ignore": ["python-dateutil"]`; e devolve `[]` para a
+    entrada pip da raiz sem `ignore`. Passa com o `main`.
+  - `test_dateutil_segue_travado_porque_o_botocore_exige`: o `constraints.txt` fixa `python-dateutil` numa 2.x
+    (linha `nome==versão`, nome em minúsculas, `packaging.version.Version`); a exigência de `python-dateutil` sem
+    `marker` em `importlib.metadata.requires("botocore")` aparece uma vez e tem o teto exatamente em `3.0.0`: algum
+    item do `req.specifier` com operador `<` e `Version(item.version) == Version("3.0.0")`. Teto em outra versão
+    (`<4`, `<2.10`) ou só `!=3.0.0` reprova: a trava começa na primeira versão recusada, e ela mudou. A mensagem dessa asserção começa por `Trava sem motivo:` e diz que a trava do `python-dateutil` passa à
+    primeira versão que o `botocore` recusa, ou sai se ele não recusar nenhuma. Passa com o `main`.
+  - Nenhum outro caso.
+- `.github/dependabot.yml`, só o `ignore` da seção do pip e o comentário acima dele: a entrada `erpbrasil.*` e o
+  comentário dela ficam como estão; depois dela entram as linhas
+  `      - dependency-name: "python-dateutil"` e `        versions: [">=3.0.0"]`; o comentário diz o choque medido
+  (o `botocore`, que o `django-storages[s3]` puxa, exige `python-dateutil<3`; a 4.0 não instala), a #3891, e que
+  `scripts/tests/test_travas_do_dependabot.py` reprova quando o motivo some. Nenhum travessão. Nada mais muda.
+- `.github/workflows/runtime-gate.yml`: `scripts/tests/test_travas_do_dependabot.py` entra na linha de pytest do
+  passo "Canonical go-live docs have no drift", entre `scripts/tests/test_scripts_tests_na_fila.py` e
+  `scripts/tests/test_vigia_maquina.py`. Nada mais muda.
+- Um teste existente muda, e só nisto: `scripts/tests/test_check_orchestrator_units.py`,
+  `test_canonical_docs_step_runs_the_script_tests_in_parallel`, trava palavra por palavra essa linha (prova 6); na
+  tupla de nomes dele, `"travas_do_dependabot"` entra entre `"scripts_tests_na_fila"` e `"vigia_maquina"` (como
+  fizeram a DEV-2026-218 e a DEV-2026-221). Nenhum outro teste existente muda; nada fora do `pode_tocar`.
+
+"""
 
 
 def _texto(caminho: Path) -> str:
+    assert caminho.is_file(), f"falta {caminho.relative_to(RAIZ)}"
     return caminho.read_text(encoding="utf-8")
 
 
@@ -61,9 +104,11 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     assert "test_as_tres_travas_medidas" not in texto
     assert "test_erpbrasil_tem_grupo_proprio" not in texto
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
-    # O contrato atual trava só o dateutil, com a faixa exata que o aceite cobra.
-    assert '{"dependency-name": "python-dateutil", "versions": [">=3.0.0"]}' in contrato
-    assert "Nada do erpbrasil" in contrato
+    # O contrato é fechado: ele não muda, e a trava fraca do erpbrasil não volta sob nome
+    # novo, nem com marca, entidade HTML ou comentário. O texto exato de hoje é a trava.
+    assert contrato == CONTRATO_DA_284, (
+        "o contrato da DEV-2026-284 mudou; a trava fraca do erpbrasil não pode voltar"
+    )
     # O que ficou de fora tem issue própria: a trava inteira do erpbrasil segue na #3700.
     fora = texto.split("## Fora desta frente", 1)[1]
     assert "#3700" in fora
@@ -155,3 +200,11 @@ def test_a_frente_registra_as_lacunas_resolvidas():
     tarefa = cabecalho["tarefas"][0]
     assert tarefa["papel"] == "execucao"
     assert ACEITE in tarefa["pode_tocar"]
+
+
+def test_o_compromisso_da_frente_esta_feito():
+    """O contrato da ficha manda o compromisso FEITO, com a prova do PR; o aceite lê o registro."""
+    registro = json.loads(_texto(COMPROMISSO_DA_FRENTE))
+    assert registro["id"] == "DEV-2026-1037"
+    assert registro["estado"] == "FEITO"
+    assert "#4937" in registro["prova"]
