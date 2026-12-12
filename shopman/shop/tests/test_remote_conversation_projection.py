@@ -20,8 +20,6 @@ def _channel_policy(**overrides):
 def _promise(**overrides):
     values = {
         "state": "received",
-        "title": "Recebemos seu pedido.",
-        "message": "Vamos conferir a disponibilidade.",
         "tone": "info",
         "actions": (),
         "deadline_at": None,
