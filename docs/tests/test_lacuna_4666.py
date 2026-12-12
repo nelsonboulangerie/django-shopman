@@ -17,6 +17,7 @@ e lê a exigência do botocore instalado.
 from __future__ import annotations
 
 import ast
+import html
 import importlib.util
 import json
 import re
@@ -43,6 +44,12 @@ NOMES_DO_CONTRATO = frozenset({
     "test_travas_do_dependabot",
     "test_vigia_maquina",
 })
+# As duas únicas linhas do `## Contrato` que podem falar do erpbrasil: o "Nada do erpbrasil"
+# e a entrada `erpbrasil.*` do Dependabot que fica como está (sem as pontas).
+LINHAS_COM_ERPBASIL = (
+    '`EXERCISES = (".github/dependabot.yml", "constraints.txt")`. Nada do erpbrasil.',
+    "- `.github/dependabot.yml`, só o `ignore` da seção do pip e o comentário acima dele: a entrada `erpbrasil.*` e o",
+)
 
 
 def _texto(caminho: Path) -> str:
@@ -68,6 +75,19 @@ def _prova_do_dateutil() -> dict | None:
     return None
 
 
+def _sem_marcacao(texto: str) -> str:
+    """O que o leitor vê: sem comentário nem tag HTML, com as entidades resolvidas."""
+    sem_comentarios = re.sub(r"<!--.*?-->", "", texto, flags=re.DOTALL)
+    # Tag de verdade começa com letra ou `/`; o `<` de `<3` e de `<2.10` fica como está.
+    sem_tags = re.sub(r"</?[A-Za-z][^>]*>", "", sem_comentarios)
+    return html.unescape(sem_tags)
+
+
+def _chave_da_linha(linha: str) -> str:
+    """A linha em letras e números minúsculos: marca, conector e pontuação não partem a palavra."""
+    return re.sub(r"[^a-z0-9]", "", linha.lower())
+
+
 def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     texto = _texto(FICHA)
     # Os dois casos que a auditoria viu nascerem aceitando listas sem fixar as versões.
@@ -75,18 +95,21 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     assert "test_erpbrasil_tem_grupo_proprio" not in texto
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
     # O contrato é fechado: ele lista os casos que existem, e nenhum caso novo pode voltar,
-    # inclusive um nome de teste obfuscado, que o ASCII descarta. A palavra erpbrasil só
-    # aparece nas duas linhas de hoje: o "Nada do erpbrasil" e a entrada `erpbrasil.*` do
-    # Dependabot que fica como está. A trava inteira do erpbrasil segue fora, na #3700.
-    so_ascii = "".join(caractere for caractere in contrato if caractere.isascii())
-    nomes = set(re.findall(r"test_[A-Za-z0-9_]+", so_ascii))
+    # inclusive um nome de teste obfuscado. A palavra erpbrasil só aparece nas duas linhas
+    # de hoje, e a comparação passa por entidades HTML, comentários e tags (o que o leitor
+    # vê) e ignora marcas que partem a palavra. A trava inteira segue fora, na #3700.
+    visivel = _sem_marcacao(contrato)
+    nomes = set(re.findall(r"test_\w+", visivel))
     assert nomes <= NOMES_DO_CONTRATO, (
         f"o contrato promete um caso novo: {sorted(nomes - NOMES_DO_CONTRATO)}"
     )
-    linhas = [linha for linha in so_ascii.splitlines() if "erpbrasil" in linha.lower()]
-    assert linhas and all(
-        "nada do erpbrasil" in linha.lower() or "`erpbrasil.*`" in linha for linha in linhas
-    ), "o contrato voltou a prometer uma trava do erpbrasil"
+    linhas = [
+        linha.strip() for linha in visivel.splitlines()
+        if "erpbrasil" in _chave_da_linha(linha)
+    ]
+    assert linhas == list(LINHAS_COM_ERPBASIL), (
+        f"o contrato voltou a falar do erpbrasil fora das duas linhas de hoje: {linhas}"
+    )
     # O contrato atual trava só o dateutil, com a faixa exata que o aceite cobra.
     assert '{"dependency-name": "python-dateutil", "versions": [">=3.0.0"]}' in contrato
     assert "Nada do erpbrasil" in contrato
