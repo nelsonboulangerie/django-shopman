@@ -64,8 +64,9 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     assert "test_erpbrasil_tem_grupo_proprio" not in texto
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
     # Qualquer nome novo que prometa travar versão do erpbrasil cai aqui: a trava inteira
-    # ficou fora desta frente, na #3700, e o contrato não pode voltar a prometê-la.
-    assert not re.search(r"test_[a-z0-9_]*(?:erpbrasil|erp_brasil)", contrato), (
+    # ficou fora desta frente, na #3700, e o contrato não pode voltar a prometê-la. O nome
+    # de teste é identificador Python, então a busca ignora maiúsculas e minúsculas.
+    assert not re.search(r"test_\w*(?:erpbrasil|erp_brasil)", contrato, re.IGNORECASE), (
         "o contrato promete uma trava do erpbrasil sem fixar as versões"
     )
     # O contrato atual trava só o dateutil, com a faixa exata que o aceite cobra.

@@ -51,26 +51,27 @@ def _aceite_da_4666():
 
 
 def test_lacuna_1_o_guarda_recusa_trava_fraca_do_erpbrasil_sob_nome_novo(monkeypatch):
-    """O nome fraco que a auditoria inventou (`test_erpbrasil_faixas`) também tem de reprovar."""
+    """Nomes novos, inclusive com maiúsculas, também têm de reprovar."""
     modulo = _aceite_da_4666()
     original = modulo._texto
-    fraco = original(modulo.FICHA).replace(
-        "## Constituição",
-        "- `test_erpbrasil_faixas`: aceita qualquer lista exata como trava do erpbrasil.\n\n## Constituição",
-        1,
-    )
-    monkeypatch.setattr(
-        modulo,
-        "_texto",
-        lambda caminho: fraco if caminho == modulo.FICHA else original(caminho),
-    )
-    try:
-        modulo.test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes()
-    except AssertionError:
-        return
-    raise AssertionError(
-        "o guarda aceitou a trava fraca do erpbrasil sob o nome novo `test_erpbrasil_faixas`"
-    )
+    for nome in ("test_erpbrasil_faixas", "test_ERPBRASIL_faixas"):
+        fraco = original(modulo.FICHA).replace(
+            "## Constituição",
+            f"- `{nome}`: aceita qualquer lista exata como trava do erpbrasil.\n\n## Constituição",
+            1,
+        )
+        monkeypatch.setattr(
+            modulo,
+            "_texto",
+            lambda caminho, fraco=fraco: fraco if caminho == modulo.FICHA else original(caminho),
+        )
+        try:
+            modulo.test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes()
+        except AssertionError:
+            continue
+        raise AssertionError(
+            f"o guarda aceitou a trava fraca do erpbrasil sob o nome novo `{nome}`"
+        )
 
 
 def test_lacuna_2_a_ficha_prova_o_origin_main_citado():
