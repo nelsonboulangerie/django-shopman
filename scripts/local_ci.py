@@ -467,7 +467,7 @@ def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
     """Arquivos do repositório que `rel` importa (sem seguir), resolvidos pelo nome como o Python resolve.
 
     Cada nome vira o módulo (o pacote antes do arquivo) e o ``__init__.py`` de cada pacote pai, que o Python
-    também roda (#4214). O primeiro componente escolhe as bases: o pacote regular ou o módulo da primeira base vence
+    também roda (#4214). Cada componente escolhe as bases (#4407): o pacote regular ou o módulo da primeira base vence
     a porção namespace de qualquer base; sem nenhum, o nome se procura em todas as porções, na ordem. O import
     relativo parte da pasta de quem importa (o Python o resolve também no pacote namespace, sem ``__init__.py``).
     O nome absoluto ``shopman.<...>`` se procura também em cada pasta de ``packages/``, depois da raiz: o instalador
@@ -493,11 +493,16 @@ def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
             regular = next((b for b in where if (root / b / parts[0] / "__init__.py").is_file()
                             or (root / b / f"{parts[0]}.py").is_file()), None)
             search = (regular,) if regular is not None else where
+            for i in range(2, len(parts)):  # cada componente: o pacote regular ou o módulo da 1ª base que o tem vence
+                inner = next((b for b in search if (root / b.joinpath(*parts[:i]) / "__init__.py").is_file()
+                              or (root / b.joinpath(*parts[:i])).with_suffix(".py").is_file()), None)
+                search = (inner,) if inner is not None else search
             module = {b: (b.joinpath(*parts, "__init__.py"), b.joinpath(*parts[:-1], f"{parts[-1]}.py")) for b in search}
             hit = next(((b, c) for b in search for c in module[b] if (root / c).is_file()), None)
             # Sem arquivo, entram todos os candidatos: o módulo apagado ainda escolhe quem o importa.
             for b in [hit[0]] if hit else search:
                 found.update(b.joinpath(*parts[:i], "__init__.py").as_posix() for i in range(1, len(parts)))
+                found.update(b.joinpath(*parts[:i]).with_suffix(".py").as_posix() for i in range(2, len(parts)))
                 found.update(c.as_posix() for c in ([hit[1]] if hit else module[b]))
     return found
 
