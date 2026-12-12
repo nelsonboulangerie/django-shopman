@@ -124,3 +124,39 @@ def test_conferido_o_aviso_fecha(monkeypatch):
     assert not OperatorAlert.objects.filter(type=ALERTA, resolved_at__isnull=True).exists(), (
         "a causa acabou na conferência; o aviso aberto não pode silenciar o trimestre seguinte"
     )
+
+
+@pytest.mark.django_db
+def test_o_aviso_critico_sai_no_email_do_canal(monkeypatch, settings):
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import NOTIFICATION_SEND
+
+    settings.SHOPMAN_ALERT_EMAIL = "dono@example.com"
+    _quase_vencido(monkeypatch, 14)
+    _rodar("--vencidos", "--alertar")
+
+    assert Directive.objects.filter(
+        topic=NOTIFICATION_SEND, payload__event="operator_critical"
+    ).exists(), "o aviso crítico não virou Directive de e-mail"
+
+
+@pytest.mark.django_db
+def test_o_mesmo_alerta_e_atualizado_quando_vence(monkeypatch):
+    from shopman.backstage.models import OperatorAlert
+
+    _quase_vencido(monkeypatch, 14)
+    _rodar("--vencidos", "--alertar")
+    alerta = OperatorAlert.objects.filter(type=ALERTA).first()
+    assert alerta is not None
+    pk = alerta.pk
+
+    _quase_vencido(monkeypatch, -1)
+    _rodar("--vencidos", "--alertar")
+
+    assert OperatorAlert.objects.filter(type=ALERTA).count() == 1, (
+        "o vencimento não pode multiplicar o aviso já aberto"
+    )
+    alerta.refresh_from_db()
+    assert alerta.pk == pk
+    assert "passaram da conferência" in alerta.message

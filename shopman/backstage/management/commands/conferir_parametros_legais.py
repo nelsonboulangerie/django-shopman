@@ -141,7 +141,7 @@ class Command(BaseCommand):
         # aviso chegar a quem não abre o sino. A mensagem muda quando o prazo
         # vence, e o alerta aberto é atualizado em vez de multiplicado.
         severidade = "critical"
-        mensagem = _mensagem_de_conferencia(pendentes, vencidos=bool(velhos))
+        mensagem = _mensagem_de_conferencia(velhos, proximos)
 
         # ⚠️ Um alerta por vez, não um por dia. O worker roda a cada ciclo; sem
         # esta guarda o gestor receberia a mesma cobrança todo dia até conferir,
@@ -206,17 +206,20 @@ def _norma_curta(p) -> str:
     return p.norma.split("(")[0].split(",")[0].split(";")[0].strip()
 
 
-def _mensagem_de_conferencia(pendentes, *, vencidos: bool) -> str:
-    chaves = ", ".join(f"{p.chave} ({_norma_curta(p)})" for p in pendentes)
-    if vencidos:
-        abertura = f"{len(pendentes)} parâmetro(s) de lei passaram da conferência"
-    else:
-        abertura = (
-            f"{len(pendentes)} parâmetro(s) de lei vencem a conferência em até "
-            f"{DIAS_DE_AVISO} dias"
+def _mensagem_de_conferencia(velhos, proximos) -> str:
+    """Diz o estado de cada grupo: vencido e a vencer não são a mesma coisa."""
+    partes = []
+    if velhos:
+        partes.append(f"{len(velhos)} parâmetro(s) de lei passaram da conferência")
+    if proximos:
+        partes.append(
+            f"{len(proximos)} parâmetro(s) de lei vencem em até {DIAS_DE_AVISO} dias"
         )
+    chaves = ", ".join(
+        f"{p.chave} ({_norma_curta(p)})" for p in [*velhos, *proximos]
+    )
     return (
-        f"{abertura}: {chaves}. "
+        f"{' e '.join(partes)}: {chaves}. "
         "A legislação muda; parâmetro velho faz o sistema ensinar a errar. "
         "Leia a norma em docs/reference/normas/ e rode "
         "`manage.py conferir_parametros_legais` para ver o valor e o link."
