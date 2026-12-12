@@ -67,6 +67,24 @@ export type CashGesture =
 export interface CashFailure {
   gesture: CashGesture;
   message: string;
+  /**
+   * Quando a saída não é repetir o gesto: enviar a fila de vendas sem conexão
+   * ou abrir a lista dela (uma venda recusada pelo servidor).
+   */
+  resolution?: "send_offline_sales" | "review_offline_sales";
+}
+
+/** A etiqueta do botão que resolve a falha, na mesma fonte para as duas telas. */
+export function cashFailureActionLabel(failure: CashFailure | null): string {
+  if (failure?.resolution === "send_offline_sales") return "Enviar as vendas";
+  if (failure?.resolution === "review_offline_sales") return "Abrir vendas sem conexão";
+  return "Tentar de novo";
+}
+
+export function cashFailureActionIcon(failure: CashFailure | null): string {
+  if (failure?.resolution === "send_offline_sales") return "i-lucide-send";
+  if (failure?.resolution === "review_offline_sales") return "i-lucide-list-checks";
+  return "i-lucide-rotate-ccw";
 }
 
 export function usePosCashSession({ pos, actions, refresh, action }: CashSessionDeps) {
@@ -204,6 +222,15 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   // servidor recusa (409 `cash_close_pending`) o que ela ainda não tinha mostrado.
   const closePendencies = computed(() => pos.value?.cash_runtime?.close_pendencies ?? []);
 
+  // A fila zerou (o envio deu certo): o aviso que mandava enviar não fica na
+  // tela cobrando um gesto que já foi feito.
+  watch(
+    () => offlineSales.unsentCount.value,
+    (pending) => {
+      if (!pending && cashFailure.value?.resolution) cashFailure.value = null;
+    },
+  );
+
   function closeCashShift(payload: {
     amount: string;
     notes: string;
@@ -211,9 +238,16 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   }): Promise<boolean> {
     const blocked = cashManagement.value?.blocks_close_when_offline_queue_pending === false
       ? ""
-      : cashCloseBlockedByQueue(offlineSales.unsentCount.value);
+      : cashCloseBlockedByQueue(offlineSales.unsentCount.value, offlineSales.conflictCount.value);
     if (blocked) {
-      toast.error(blocked);
+      // A recusa mora no aviso do gesto, não num toast atrás do véu do diálogo
+      // (#2952). A fila pendente pede o gesto que a resolve: enviar, ou abrir a
+      // lista quando o servidor já recusou alguma venda.
+      cashFailure.value = {
+        gesture: "close_shift",
+        message: blocked,
+        resolution: offlineSales.conflictCount.value > 0 ? "review_offline_sales" : "send_offline_sales",
+      };
       return Promise.resolve(false);
     }
     const body: Record<string, unknown> = {
@@ -556,6 +590,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     dismissCashFailure,
     openCashShift,
     closeCashShift,
+    // A fila sem conexão, para as telas do fechamento levarem ao gesto que a
+    // resolve quando ela barra o caixa (#2952).
+    offlineSales,
     closePendencies,
     offlineReviewSales,
     registerCashMovement,

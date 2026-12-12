@@ -50,7 +50,19 @@ import {
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
 import type { ClosingPendingProduction } from "~/types/closing";
-import { DRAWER_DENOMINATIONS, closeShiftDevicesWarning, formatAmountInput, shiftOpenedLine } from "~/presentation/cash";
+import {
+  DRAWER_DENOMINATIONS,
+  closeShiftDevicesWarning,
+  formatAmountInput,
+  offlineReviewClosingNotice,
+  offlineReviewLine,
+  shiftOpenedLine,
+} from "~/presentation/cash";
+import {
+  cashFailureActionIcon,
+  cashFailureActionLabel,
+  type ManagerApproval,
+} from "~/composables/usePosCashSession";
 import { toast } from "vue-sonner";
 
 useHead({ title: "Fim do dia" });
@@ -180,7 +192,16 @@ const step = useState<"cash" | "count" | "day">(closingState("step"), () => (cas
 // A falha do fechamento mora no passo, junto da contagem (`cashFailure`, WP-E6):
 // o `closeCashShift` não abre toast para ela, e sem o aviso aqui o caixa não
 // fechava e a tela ficava muda (#2726).
-const { busy: cashBusy, closeCashShift, closePendencies, cashFailure, dismissCashFailure } = usePosCashSession({ pos, actions, refresh: refreshPos, action });
+const {
+  busy: cashBusy,
+  closeCashShift,
+  closePendencies,
+  cashFailure,
+  dismissCashFailure,
+  managerChallenge,
+  offlineReviewSales,
+  offlineSales,
+} = usePosCashSession({ pos, actions, refresh: refreshPos, action });
 // A comanda pendente abre no PDV pela query `?tab=<ref>`; o fim do dia sai da frente.
 function openClosePendency(ref: string) {
   void navigateTo({ path: "/", query: { tab: ref } });
@@ -218,6 +239,46 @@ function clearDrawerState() {
 }
 // O selo ecoa o número antes de fechar: é a última leitura antes de ele virar a única
 // palavra do operador no livro.
+// A recusa da fila sem conexão e o desafio do gerente têm a MESMA contagem: o
+// reenvio da assinatura não pode pedir para contar de novo (#2952, #2953).
+const closeAuthOpen = ref(false);
+const closeAuthError = computed(() =>
+  managerChallenge.value?.code === "manager_approval_invalid" ? managerChallenge.value.message : "",
+);
+watch(managerChallenge, (challenge) => { if (challenge) closeAuthOpen.value = true; });
+const offlineSalesOpen = ref(false);
+function resolveCloseFailure() {
+  if (cashFailure.value?.resolution === "send_offline_sales") {
+    void offlineSales.flush();
+    return;
+  }
+  if (cashFailure.value?.resolution === "review_offline_sales") {
+    offlineSalesOpen.value = true;
+    return;
+  }
+  void confirmDrawer();
+}
+async function closeDrawer(managerApproval: ManagerApproval | null = null): Promise<boolean> {
+  const counted = drawerDisplay.value;
+  const closed = await closeCashShift({
+    amount: formatAmountInput(drawerQ.value),
+    notes: drawerNote.value.trim(),
+    managerApproval,
+  });
+  if (closed) {
+    // A confirmação do que aconteceu (beta 05/11, PDV-20): o passo mudar não diz.
+    toast.success(`Caixa fechado com ${counted} contados.`);
+    clearDrawerState();
+    step.value = "count";
+    managerChallenge.value = null;
+    closeAuthOpen.value = false;
+  }
+  return closed;
+}
+async function authorizeClose(approval: ManagerApproval) {
+  closeAuthOpen.value = false;
+  await closeDrawer(approval);
+}
 async function confirmDrawer() {
   // Gaveta vazia é legítima (o dinheiro já saiu numa sangria), mas "nada contado" e
   // "confirmei sem contar" têm a mesma cara: o zero pede a pergunta com o nome dele,
@@ -233,14 +294,7 @@ async function confirmDrawer() {
     cancelLabel: "Voltar à contagem",
   });
   if (!ok) return;
-  const counted = drawerDisplay.value;
-  const closed = await closeCashShift({ amount: formatAmountInput(drawerQ.value), notes: drawerNote.value.trim() });
-  if (closed) {
-    // A confirmação do que aconteceu (beta 05/11, PDV-20): o passo mudar não diz.
-    toast.success(`Caixa fechado com ${counted} contados.`);
-    clearDrawerState();
-    step.value = "count";
-  }
+  await closeDrawer();
 }
 const steps = computed(() =>
   closingSteps({
@@ -709,6 +763,31 @@ const discrepancyColumns = [
             </div>
             <!-- O pendurado, pelo nome, antes de contar (WP-E11). -->
             <PosClosePendencies :pendencies="closePendencies" @open="openClosePendency" />
+            <!-- Venda sem conexão a conferir: fecha com o gerente. O aviso vem
+                 ANTES da contagem, para a assinatura não ser surpresa (#2953). -->
+            <!-- O2: o próprio gesto do passo (contar e confirmar) -->
+            <NuxtAlert
+              v-if="offlineReviewSales.length"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-scale"
+              :title="offlineReviewClosingNotice(offlineReviewSales)"
+              data-closing-offline-review
+            >
+              <template #description>
+                <p>O preço cobrado não bate com o catálogo daquela hora. O fechamento vai pedir a autorização de um gerente.</p>
+                <ul class="mt-2 grid gap-1">
+                  <li
+                    v-for="(sale, index) in offlineReviewSales"
+                    :key="`${sale.order_ref}-${index}`"
+                    class="tabular-nums"
+                    data-closing-offline-review-line
+                  >
+                    {{ offlineReviewLine(sale) }}
+                  </li>
+                </ul>
+              </template>
+            </NuxtAlert>
             <p class="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 op-body text-muted-foreground">
               <Icon name="lucide:eye-off" class="mt-0.5 size-4 shrink-0" />
               <span>Contagem cega: o esperado não aparece, nem depois. Conte o que está na gaveta.</span>
@@ -739,9 +818,10 @@ const discrepancyColumns = [
             <PosCashFailureNotice
               :failure="cashFailure"
               gesture="close_shift"
-              action-label="Tentar de novo"
+              :action-label="cashFailureActionLabel(cashFailure)"
+              :action-icon="cashFailureActionIcon(cashFailure)"
               :busy="cashBusy"
-              @action="confirmDrawer()"
+              @action="resolveCloseFailure"
               @dismiss="dismissCashFailure"
             />
             <NuxtButton
@@ -1343,6 +1423,50 @@ const discrepancyColumns = [
       :error="releaseError"
       @authorize="(username: string, pin: string) => authorizeRelease({ username, pin })"
       @authorize-badge="(badge: string) => authorizeRelease({ badge })"
+    />
+
+    <!-- O gerente que assina o fechamento com venda sem conexão a conferir. A
+         contagem já está na tela e é a MESMA que volta com a assinatura (#2953). -->
+    <OperatorManagerAuth
+      v-model:open="closeAuthOpen"
+      action="close_shift_review"
+      :amount-q="drawerQ"
+      :operator-name="closing?.operator_display || ''"
+      :managers="managers"
+      :busy="cashBusy"
+      :error="closeAuthError"
+      @authorize="(username: string, pin: string) => authorizeClose({ username, pin })"
+      @authorize-badge="(badge: string) => authorizeClose({ badge })"
+    >
+      <template #context>
+        <div class="grid gap-2" data-closing-close-manager-context>
+          <p class="text-base font-semibold text-highlighted">
+            Fechar o caixa com <span class="tabular-nums">{{ drawerDisplay }}</span> contados
+          </p>
+          <ul v-if="offlineReviewSales.length" class="grid gap-1 text-sm text-muted-foreground">
+            <li
+              v-for="(sale, index) in offlineReviewSales"
+              :key="`${sale.order_ref}-${index}`"
+              class="tabular-nums"
+              data-closing-close-manager-review-line
+            >
+              {{ offlineReviewLine(sale) }}
+            </li>
+          </ul>
+        </div>
+      </template>
+    </OperatorManagerAuth>
+
+    <PosOfflineSalesDialog
+      v-model:open="offlineSalesOpen"
+      :online="offlineSales.isOnline.value !== false"
+      :sales="offlineSales.sales.value"
+      :sending="offlineSales.sending.value"
+      :durable="offlineSales.durable.value"
+      :sale-enabled="pos?.offline_sale_enabled === true"
+      @send-now="offlineSales.flush()"
+      @retry="(id: string) => offlineSales.retry(id)"
+      @send-with-server-total="(id: string) => offlineSales.sendWithServerTotal(id)"
     />
   </main>
 </template>

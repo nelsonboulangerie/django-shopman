@@ -19,6 +19,8 @@ const props = defineProps<{
    * fazer e já traz o gesto na mão, em vez de mandar procurar o botão do diálogo.
    */
   actionLabel?: string;
+  /** O ícone do gesto que resolve; "Tentar de novo" quando não vem. */
+  actionIcon?: string;
   /** O gesto está em voo: o botão do aviso espera junto com o do diálogo. */
   busy?: boolean;
 }>();
@@ -57,7 +59,7 @@ watch(
     :title="props.failure?.message"
     :actions="alertActions('error', [props.actionLabel ? {
       label: props.actionLabel,
-      icon: 'i-lucide-rotate-ccw',
+      icon: props.actionIcon || 'i-lucide-rotate-ccw',
       disabled: props.busy,
       loading: props.busy,
       onClick: () => emit('action'),
