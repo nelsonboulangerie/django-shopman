@@ -1,23 +1,19 @@
-"""Aceite: a ordem do revisor diz como tratar prova de fato histórico no sandbox (retrato offline)."""
+"""Aceite: a ordem do revisor traz, verbatim, o parágrafo da prova de fato histórico (retrato offline)."""
 import os
 from pathlib import Path
 
 ORDEM = Path(os.environ.get("ORDEM_DO_REVISOR") or Path(__file__).resolve().parents[2] / ".claude" / "agents" / "revisor.md")
 
-
-def _texto() -> str:
-    return " ".join(ORDEM.read_text(encoding="utf-8").split())
-
-
-def test_ordem_cita_modo_offline_retrato_e_digest():
-    texto = _texto()
-    assert "SHOPMAN_PROVA_OFFLINE" in texto
-    assert "retrato" in texto
-    assert "digest" in texto
+PARAGRAFO = (
+    "**Prova de fato histórico** (commit, PR, histórico do main): no sandbox ela roda sem `.git` e sem `gh`\n"
+    "(#4293). Sob `SHOPMAN_PROVA_OFFLINE=1`, ela lê o retrato declarado na cópia (arquivo fixo com o\n"
+    "conteúdo e o digest dele). Isso não é achado. É achado: o retrato não bater com o digest declarado; a\n"
+    "prova pular (sair 0) fora do modo offline quando falta a fonte, em vez de falhar; ou a ficha afirmar um\n"
+    "fato histórico sem retrato nem prova.\n"
+)
 
 
-def test_ordem_diz_quando_e_achado():
-    texto = _texto()
-    assert "o retrato não bater com o digest" in texto
-    assert "a prova pular (sair 0) fora do modo offline" in texto
-    assert "sem retrato nem prova" in texto
+def test_ordem_traz_o_paragrafo_da_prova_historica_tal_qual():
+    texto = ORDEM.read_text(encoding="utf-8")
+    assert PARAGRAFO in texto
+    assert texto.count("**Prova de fato histórico**") == 1

@@ -7,6 +7,6 @@
   "criado": "2026-12-12",
   "revisar_em": "2026-12-19",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5087: a ordem do revisor ganhou o parágrafo da prova de fato histórico e o aceite test_revisor_ordem_retrato_offline.py o trava"
 }
