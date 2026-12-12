@@ -3675,9 +3675,13 @@ export function usePosSale(deps: PosSaleDeps) {
       // (O2: o aviso vive enquanto a causa vive).
       if (!stored) {
         toast.warning(
-          "A comanda sem conexão não está salva neste dispositivo. "
-            + "Não recarregue a página antes de validar: os itens podem se perder.",
-          { id: LOCAL_DRAFT_STORAGE_TOAST_ID, duration: Infinity },
+          "A comanda sem conexão não está salva neste dispositivo. Confira o armazenamento "
+            + "e não recarregue a página antes de validar: os itens podem se perder.",
+          {
+            id: LOCAL_DRAFT_STORAGE_TOAST_ID,
+            duration: Infinity,
+            action: { label: "Tentar de novo", onClick: () => recordTabDraft() },
+          },
         );
       } else {
         toast.dismiss?.(LOCAL_DRAFT_STORAGE_TOAST_ID);

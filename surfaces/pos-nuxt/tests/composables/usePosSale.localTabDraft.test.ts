@@ -112,9 +112,9 @@ describe("usePosSale: a comanda local sem conexão no dispositivo", () => {
       await settle(50);
 
       expect(vi.mocked(toast.warning)).toHaveBeenCalledWith(
-        "A comanda sem conexão não está salva neste dispositivo. "
-          + "Não recarregue a página antes de validar: os itens podem se perder.",
-        { id: "pos-local-draft-storage", duration: Infinity },
+        "A comanda sem conexão não está salva neste dispositivo. Confira o armazenamento "
+          + "e não recarregue a página antes de validar: os itens podem se perder.",
+        expect.objectContaining({ id: "pos-local-draft-storage", duration: Infinity }),
       );
     } finally {
       Object.defineProperty(globalThis, "localStorage", { configurable: true, value: realStorage });
