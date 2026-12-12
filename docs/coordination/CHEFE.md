@@ -1,8 +1,7 @@
 # Estado do Chefe
 
 ## Fila
-- DEV-2026-280 (I8 fase 2, sonda do fantasma no alpha): ABERTA, aceite no main (#4626), tarefa 2 em execução.
-- Fora isso, vazia. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
+- Vazia. A DEV-2026-280 (I8 fase 2) fechou no #4696; em 12/12 fecharam a DEV-2026-1146 (#5079, #5086), a 1149 (#5087, regra do retrato offline na ordem do revisor) e o reparo da 1118 (#5045). Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
 
 ## Abertas
 - Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.
