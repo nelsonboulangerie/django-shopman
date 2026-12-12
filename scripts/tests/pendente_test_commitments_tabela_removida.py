@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,11 +70,30 @@ SIMBOLOS_LEGADOS = re.compile(
 )
 
 
-def _tracked(path: str) -> list[Path]:
-    out = subprocess.run(
-        ["git", "ls-files", path], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout.split()
-    return [ROOT / name for name in out if (ROOT / name).is_file()]
+SEM_VARREDURA = {".git", "node_modules", ".venv", ".revisor", ".claude", "__pycache__", "EVIDENCE", ".nuxt", ".output"}
+# Os que ainda citam a tabela como coisa do passado ou são desta frente (nomeados, não por padrão).
+HISTORICOS = {
+    "docs/coordination/commitments/README.md",
+    "scripts/check_commitments.py",
+    "docs/coordination/commitments/DEV-2026-1146.json",
+    "docs/frentes/DEV-2026-1146.md",
+    "scripts/tests/test_commitments_tabela_removida.py",
+    "scripts/tests/pendente_test_commitments_tabela_removida.py",
+}
+
+
+def _arquivos(base: str) -> list[Path]:
+    """Os arquivos de texto sob `base`, sem depender do git (o revisor roda numa cópia sem .git)."""
+    achados = []
+    for caminho in (ROOT / base).rglob("*"):
+        if SEM_VARREDURA & set(caminho.relative_to(ROOT).parts) or not caminho.is_file():
+            continue
+        achados.append(caminho)
+    return achados
+
+
+def _le(caminho: Path) -> str:
+    return caminho.read_text(encoding="utf-8", errors="ignore")
 
 
 def test_a_tabela_congelada_nao_existe():
@@ -85,7 +103,7 @@ def test_a_tabela_congelada_nao_existe():
 def test_nenhum_script_carrega_a_marca_de_prazo_vencida():
     achados = [
         str(p.relative_to(ROOT))
-        for p in _tracked("scripts")
+        for p in _arquivos("scripts")
         if "remove by " + "2026-11-25" in p.read_text(encoding="utf-8")
     ]
     assert achados == []
@@ -94,7 +112,7 @@ def test_nenhum_script_carrega_a_marca_de_prazo_vencida():
 def test_nenhum_script_carrega_o_codigo_de_transicao():
     achados = [
         str(p.relative_to(ROOT))
-        for p in _tracked("scripts")
+        for p in _arquivos("scripts")
         if p.suffix == ".py"
         and p.name != Path(__file__).name
         and p.name != "pendente_" + Path(__file__).name
@@ -108,3 +126,14 @@ def test_as_quatro_linhas_so_da_tabela_viraram_arquivo_com_os_mesmos_campos():
         arquivo = ROOT / "docs/coordination/commitments" / f"{ident}.json"
         assert arquivo.is_file(), ident
         assert json.loads(arquivo.read_text(encoding="utf-8")) == esperado
+
+
+def test_so_os_arquivos_historicos_citam_a_tabela():
+    achados = sorted(
+        str(p.relative_to(ROOT))
+        for p in [*_arquivos("."),]
+        if p.suffix in {".py", ".md", ".yml", ".yaml", ".json", ".toml", ".ts", ".vue", ".mjs", ".sh"}
+        and "COMMITMENTS" + ".md" in _le(p)
+        and str(p.relative_to(ROOT)) not in HISTORICOS
+    )
+    assert achados == []
