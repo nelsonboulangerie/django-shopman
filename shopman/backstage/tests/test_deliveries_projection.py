@@ -12,6 +12,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 from shopman.orderman.models import Order
 
@@ -79,6 +80,12 @@ def test_waiting_lists_deliveries_without_a_ride_with_coordinates(shop):
     assert (first.latitude, first.longitude, first.place) == (-23.30, -51.16, "Centro")
     assert deliveries.rides == ()
     assert deliveries_waiting_count() == 2
+
+
+def test_the_projection_carries_the_service_day_for_the_screen_draft(shop):
+    # A chave do rascunho da montagem é por loja e dia (#4557); o dia vem da mesma
+    # régua do Gestor, não do relógio civil do tablet.
+    assert build_deliveries().service_day == timezone.localdate().isoformat()
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)

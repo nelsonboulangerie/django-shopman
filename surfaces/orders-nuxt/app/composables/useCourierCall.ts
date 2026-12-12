@@ -77,6 +77,11 @@ export interface CourierCallOptions {
   active?: Ref<number>;
   /** Depois de uma chamada que abriu corrida: o Painel e o detalhe releem o que mostram. */
   onCalled?: (refs: string[]) => unknown;
+  /** A chave do rascunho da montagem (loja e dia) no armazenamento do dispositivo;
+   *  sem ela, a edição não é persistida (#4557). */
+  draftKey?: Ref<string>;
+  /** O armazenamento do dispositivo; o `localStorage` do navegador por padrão. */
+  draftStorage?: Storage;
 }
 
 export function useCourierCall(options: CourierCallOptions) {
@@ -110,11 +115,138 @@ export function useCourierCall(options: CourierCallOptions) {
       ride.number = next;
     }
   });
-  // O que sumiu da lista (chamado em outro lugar, cancelado) sai da edição.
+  // O que sumiu da lista (chamado em outro lugar, cancelado) sai da edição. A
+  // corrida que perdeu TODOS os pedidos para a projeção também sai: vazia, ela não
+  // é montagem de ninguém. A corrida vazia aberta de propósito pelo operador não
+  // passa por aqui e continua na tela.
   watch(waitingAll, (list) => {
     const alive = new Set(list.map((stop) => stop.ref));
-    for (const ride of editing.value) ride.refs = ride.refs.filter((ref) => alive.has(ref));
+    const next: EditingRide[] = [];
+    for (const ride of editing.value) {
+      const refs = ride.refs.filter((ref) => alive.has(ref));
+      if (ride.refs.length > 0 && refs.length === 0) continue;
+      ride.refs = refs;
+      next.push(ride);
+    }
+    editing.value = next;
+    if (!next.some((ride) => ride.number === active.value)) active.value = next[0]?.number ?? 0;
   });
+
+  // ── o rascunho da montagem no dispositivo (#4557) ──────────────────────────
+  // A montagem é estado pré-commit da tela, e a projeção não a guarda. Ela sobrevive
+  // à navegação e ao recarregar no armazenamento DESTE dispositivo, por loja e dia
+  // (`draftKey`): outro operador, ou outro dia, começa uma montagem limpa. A chave
+  // só existe quando a tela pede a persistência; o Painel e o detalhe não pedem.
+  interface StoredDraft {
+    active: number;
+    rides: EditingRide[];
+  }
+  const draftKey = options.draftKey;
+  const draftStorage = options.draftStorage ?? (() => {
+    try {
+      return typeof localStorage === "undefined" ? null : localStorage;
+    } catch {
+      return null;
+    }
+  })();
+
+  function parseDraft(raw: string | null): StoredDraft | null {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { active?: unknown; rides?: unknown };
+      if (!parsed || !Array.isArray(parsed.rides)) return null;
+      const refsSeen = new Set<string>();
+      const numbersSeen = new Set<number>();
+      const rides: EditingRide[] = [];
+      for (const item of parsed.rides) {
+        if (!item || typeof item !== "object") continue;
+        const number = Number((item as { number?: unknown }).number);
+        const refs = (item as { refs?: unknown }).refs;
+        if (!Number.isInteger(number) || number < 1 || number > 26 || numbersSeen.has(number) || !Array.isArray(refs)) continue;
+        const clean = refs
+          .filter((ref): ref is string => typeof ref === "string" && ref.length > 0)
+          .filter((ref) => !refsSeen.has(ref));
+        if (!clean.length) continue;
+        for (const ref of clean) refsSeen.add(ref);
+        numbersSeen.add(number);
+        rides.push({ number, refs: clean });
+      }
+      if (!rides.length) return null;
+      return { active: Number(parsed.active) || 0, rides };
+    } catch {
+      // Rascunho ilegível de uma versão antiga não trava a tela.
+      return null;
+    }
+  }
+
+  function clearDraft() {
+    const key = draftKey?.value;
+    if (!key || !draftStorage) return;
+    try {
+      draftStorage.removeItem(key);
+    } catch {
+      // Sem armazenamento (janela privada, cota): a edição vale enquanto a tela vive.
+    }
+  }
+
+  function restoreDraft() {
+    const key = draftKey?.value;
+    if (!key || !draftStorage) return;
+    // A montagem viva da tela não é trocada por um rascunho: a leitura só acontece
+    // quando a edição ainda está vazia (a primeira visita, ou a chave do dia chegando).
+    if (editing.value.length) return;
+    let raw: string | null;
+    try {
+      raw = draftStorage.getItem(key);
+    } catch {
+      return;
+    }
+    const draft = parseDraft(raw);
+    if (!draft) return;
+    // A projeção manda: pedido que já foi chamado, cancelado ou deixou de esperar
+    // não volta para a montagem. Sem a projeção ainda, restaura e o `watch` acima
+    // poda quando ela chegar.
+    const alive = data.value ? new Set(waitingAll.value.map((stop) => stop.ref)) : null;
+    const rides = draft.rides
+      .map((ride) => ({ number: ride.number, refs: alive ? ride.refs.filter((ref) => alive.has(ref)) : ride.refs }))
+      .filter((ride) => ride.refs.length > 0);
+    if (!rides.length) {
+      clearDraft();
+      return;
+    }
+    editing.value = rides;
+    active.value = rides.some((ride) => ride.number === draft.active) ? draft.active : rides[0]!.number;
+  }
+
+  function rememberDraft() {
+    const key = draftKey?.value;
+    if (!key || !draftStorage) return;
+    const rides = editing.value
+      .filter((ride) => ride.refs.length)
+      .map((ride) => ({ number: ride.number, refs: [...ride.refs] }));
+    try {
+      // Sem montagem, a chave some: o rascunho não fica velho no dispositivo.
+      if (!rides.length) {
+        draftStorage.removeItem(key);
+        return;
+      }
+      const chosen = rides.some((ride) => ride.number === active.value) ? active.value : rides[0]!.number;
+      draftStorage.setItem(key, JSON.stringify({ version: 1, active: chosen, rides }));
+    } catch {
+      // Sem armazenamento: a edição continua só nesta tela.
+    }
+  }
+
+  if (draftKey) {
+    restoreDraft();
+    // A restauração já poda o que a projeção não sustenta; grava o estado podado
+    // antes de a tela seguir (o `watch` abaixo só vê as mudanças seguintes).
+    rememberDraft();
+    // O dia de serviço chega com a projeção: a chave nasce aí e o rascunho daquele
+    // dia é lido. `editing`/`active` gravam a cada mudança (inclusive a poda).
+    watch(draftKey, () => restoreDraft());
+    watch([editing, active], rememberDraft, { deep: true });
+  }
 
   // ── cotação e ordem de cada corrida (P1-10, J03) ───────────────────────────
   const quotes = useEditingQuotes(editing);

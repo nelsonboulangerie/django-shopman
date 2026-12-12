@@ -287,6 +287,9 @@ class DeliveriesProjection:
     free_numbers: tuple[int, ...] = ()
     #: O primeiro livre (``None`` quando as 26 letras estão ocupadas).
     next_number: int | None = None
+    #: O dia de serviço da loja (``timezone.localdate``): a tela usa na chave do
+    #: rascunho da montagem, por loja e dia (#4557). A mesma régua do Gestor.
+    service_day: str = ""
     #: As corridas que a casa sugere juntar (``ride_plan``). ``None`` no selo do menu,
     #: que nunca pergunta à central.
     ride_plan: RidePlanProjection | None = None
@@ -770,6 +773,7 @@ def build_deliveries(*, user=None, with_plan: bool = True) -> DeliveriesProjecti
         group_action=courier_ride_action([order for order in waiting if order.ref in joinable], user=user),
         free_numbers=free_numbers,
         next_number=free_numbers[0] if free_numbers else None,
+        service_day=timezone.localdate().isoformat(),
         ride_plan=_ride_plan(waiting, stops, tasks=reads.tasks) if with_plan else None,
         failed_rides=failed,
     )
