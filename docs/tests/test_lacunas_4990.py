@@ -1,21 +1,20 @@
-"""Aceite da lacuna #4990 na ficha DEV-2026-1063 (DEV-2026-1120).
+"""Aceite da lacuna #4990 na ficha DEV-2026-1120 (DEV-2026-1120).
 
-A auditoria do PR #4981 (issue #4990) apontou que a ficha dava dois resultados ao
-`import { refresh } from "~/composables/x"`: o "Pronto é" mandava a função importada
-para fora e o "O que a base já resolve" dizia que imports locais nomeados entram.
+A auditoria do PR #4981 (issue #4990) apontou que a ficha DEV-2026-1063 dava dois
+resultados ao `import { refresh } from "~/composables/x"`: o "Pronto é" mandava a
+função importada para fora e o "O que a base já resolve" dizia que imports locais
+nomeados entram.
 
 O teste literal da issue passa no main porque a ficha cita "pacote externo", não
 "outro arquivo". A lacuna viva é a sobreposição: a importação nomeada de um módulo
 local entra e a função que devolve Promise sem `async`/`await` fica fora. Para uma
 função local importada que devolve Promise sem `async`, as duas regras se aplicam e
-o executor não sabe se ela é detectada ou vai para a revisão humana.
+o executor não sabia se ela era detectada ou ia para a revisão humana.
 
-Este aceite prende o domínio fechado na ficha operatória: a importação nomeada
-local entra só quando a função é declarada `async`; a que devolve Promise sem
-`async`/`await` fica fora mesmo importada de módulo local. Lê só `docs/`; não toca
-Django, banco, rede nem browser. O teste 1 é o literal da issue e vira trava; o
-teste 2 reprova o texto do main de antes por `AssertionError`. A ficha histórica
-DEV-2026-303 fica como registro fechado: a composição operatória vive na 1063.
+A ficha histórica DEV-2026-1063 fica como registro fechado; a composição operatória
+vive na ficha do reparo, DEV-2026-1120, que este aceite lê e prende. Lê só `docs/`;
+não toca Django, banco, rede nem browser. O teste 1 é o literal da issue e vira
+trava; o teste 2 reprova o texto do main de antes por `AssertionError`.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-FICHA_DO_REPARO = RAIZ / "docs/frentes/DEV-2026-1063.md"
+FICHA_HISTORICA = RAIZ / "docs/frentes/DEV-2026-1063.md"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1120.md"
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1120.json"
 ACEITE_4833 = RAIZ / "docs/tests/test_lacunas_4833.py"
@@ -42,7 +41,7 @@ def _caminho_da_prova(nome: str, padrao: Path) -> Path:
     return Path(valor).resolve() if valor else padrao
 
 
-TEXTO_DO_REPARO = _caminho_da_prova("LACUNAS_4990_FICHA_1063", FICHA_DO_REPARO)
+TEXTO_DA_FRENTE = _caminho_da_prova("LACUNAS_4990_FICHA_1120", FICHA_DA_FRENTE)
 
 
 def _texto(caminho: Path) -> str:
@@ -65,7 +64,7 @@ def _secao(texto: str, titulo: str) -> str:
 
 
 def test_lacuna_1_o_teste_literal_da_issue_vira_trava():
-    texto = " ".join(TEXTO_DO_REPARO.read_text(encoding="utf-8").split())
+    texto = " ".join(_texto(FICHA_HISTORICA).split())
     assert not (
         "função importada de outro arquivo" in texto
         and "imports locais nomeados" in texto
@@ -73,7 +72,7 @@ def test_lacuna_1_o_teste_literal_da_issue_vira_trava():
 
 
 def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
-    pronto = " ".join(_secao(_texto(TEXTO_DO_REPARO), "## Pronto é").split())
+    pronto = " ".join(_secao(_texto(TEXTO_DA_FRENTE), "## Pronto é").split())
     assert _SO_ASYNC.search(pronto), (
         "o Pronto é não diz que a importação nomeada local entra só quando a função é declarada async"
     )
@@ -86,7 +85,7 @@ def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
 
 
 def test_lacuna_3_o_aceite_da_auditoria_4833_continua_ligado():
-    cabecalho = _cabecalho(_texto(FICHA_DO_REPARO))
+    cabecalho = _cabecalho(_texto(FICHA_HISTORICA))
     assert "docs/tests/test_lacunas_4833.py" in cabecalho["aceite"], (
         "a ficha 1063 perdeu o aceite que prende a auditoria #4833"
     )

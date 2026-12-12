@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,9 @@ import { contextFor, menuSelectsWithoutPending } from "./support/menuPending";
 
 describe("import local no item de menu (DEV-2026-1120)", () => {
   it("aceita o export async, recusa a Promise sem async e prende a ficha", () => {
-    const ficha = readFileSync("../../docs/frentes/DEV-2026-1063.md", "utf8");
+    const caminhoFicha = "../../docs/frentes/DEV-2026-1120.md";
+    expect(existsSync(caminhoFicha)).toBe(true);
+    const ficha = readFileSync(caminhoFicha, "utf8");
     expect(ficha).toMatch(
       /importação nomeada de um módulo local[^.]*?(só|exclusivamente|apenas|somente)[^.]*?`async`/,
     );
