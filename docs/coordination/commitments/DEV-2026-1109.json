@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1109",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4127 (segunda volta) (arquivos: os citados na issue): issues #4127",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #0, trilho rápido DEV-2026-1109 (ficha FECHADA, aceite docs/tests/test_lacunas_4127_segunda_volta.py): fecha a #4127 com a lacuna 2 travada e o contrato do fato da busca no WP-OK-K3b (#3917)"
+}
