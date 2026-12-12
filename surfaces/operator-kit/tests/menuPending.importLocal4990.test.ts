@@ -15,11 +15,11 @@ describe("import local no item de menu (DEV-2026-1120)", () => {
   it("aceita o export async, recusa a Promise sem async e prende a ficha", () => {
     const caminhoFicha = "../../docs/frentes/DEV-2026-1120.md";
     expect(existsSync(caminhoFicha)).toBe(true);
-    const ficha = readFileSync(caminhoFicha, "utf8");
-    expect(ficha).toMatch(
+    const prosa = readFileSync(caminhoFicha, "utf8").replace(/\s+/g, " ");
+    expect(prosa).toMatch(
       /importação nomeada de um módulo local[^.]*?(só|exclusivamente|apenas|somente)[^.]*?`async`/,
     );
-    expect(ficha).toContain("mesmo importada de módulo local");
+    expect(prosa).toContain("mesmo importada de módulo local");
 
     const raiz = mkdtempSync(join(tmpdir(), "menu-local-4990-"));
     try {
