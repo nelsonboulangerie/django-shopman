@@ -54,3 +54,34 @@ def test_whatsapp_sem_versao_no_descritor_usa_a_vigente():
 
     assert result["success"] is True
     assert captured["url"] == "https://graph.facebook.com/v27.0/123/messages"
+
+
+def test_descritor_com_versao_explicita_vence_o_default():
+    assert catalog_projection_meta._api_version({"api_version": "v99.0"}) == "v99.0"
+
+    with override_settings(SHOPMAN_MARKETING_META={"api_version": "v99.0"}):
+        assert marketing_delivery_meta._config()["api_version"] == "v99.0"
+
+    captured = {}
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        return _Resp(json.dumps({"messages": [{"id": "wamid.ABC"}]}).encode())
+
+    cfg = {
+        "PHONE_NUMBER_ID": "123",
+        "ACCESS_TOKEN": "tok",
+        "GRAPH_VERSION": "v99.0",
+        "timeout": 5,
+    }
+    with mock.patch.object(wa, "urlopen", fake_urlopen):
+        wa._api_call({"messaging_product": "whatsapp"}, cfg)
+
+    assert captured["url"] == "https://graph.facebook.com/v99.0/123/messages"
