@@ -77,4 +77,8 @@ describe('finalizar.vue trata a recusa de conta com o aviso de página, sem toas
   it('o aviso é de atenção, nesta página, com a ação que a recusa decidiu', () => {
     expect(branch).toMatch(/showPageNotice\(accountRefusal\.message, route\.path, \{\s*tone: 'attention',\s*action: accountRefusal\.action/)
   })
+
+  it('a sacola anonimizada some da tela junto com a chave que a API esqueceu', () => {
+    expect(branch).toMatch(/accountRefusal\.kind === 'session_anonymized'\) clearCart\(\)/)
+  })
 })

@@ -169,6 +169,15 @@ def test_sacola_anonimizada_durante_o_envio_fala_a_frase_da_loja(bag, monkeypatc
     body = resp.json()
     _assert_house_sentence(body, BAG_ANONYMIZED)
     assert body["error_code"] == "session_anonymized"
+    # A sacola anonimizada não serve mais, e a API esquece a chave: o cardápio
+    # precisa conseguir abrir uma sacola nova, e não bater na sessão de antes.
+    assert "cart_session_key" not in client.session
+    restarted = client.put(
+        "/api/v1/cart/skus/PAO-FRANCES/",
+        data={"qty": 1},
+        content_type="application/json",
+    )
+    assert restarted.status_code == 200, restarted.content
 
 
 def test_outra_conta_na_sacola_durante_o_envio_fala_a_frase_da_loja(bag, monkeypatch):

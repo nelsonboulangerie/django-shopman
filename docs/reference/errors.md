@@ -300,6 +300,9 @@ casa, e `finalizar.vue` a apresenta no aviso de página, com a ação que resolv
 `locked` não nasce no canal web: a sessão nasce com `edit_policy="open"`
 (`ChannelConfig.editing.policy`), e o mapa fica pronto para o dia em que nascer.
 Sem o WhatsApp da casa, a saída conservadora da tela é "Ver o cardápio" → `/menu`.
+Na recusa `session_anonymized` a API também esquece a chave da sacola na sessão do
+navegador, e a tela limpa a sacola local: o cardápio abre uma sacola nova em vez de
+bater na sessão anonimizada.
 
 ### Recusa nomeada: contato já usado por outro cadastro (409)
 

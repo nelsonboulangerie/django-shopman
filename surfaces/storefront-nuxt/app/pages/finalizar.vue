@@ -1688,6 +1688,9 @@ async function submitCheckout () {
     if (accountRefusal) {
       serverError.value = ''
       confirmOpen.value = false
+      // A conta excluída anonimizou a sacola: a API já esqueceu a chave, e a tela
+      // também esquece os itens para o cardápio abrir uma sacola nova de verdade.
+      if (accountRefusal.kind === 'session_anonymized') clearCart()
       showPageNotice(accountRefusal.message, route.path, {
         tone: 'attention',
         action: accountRefusal.action
