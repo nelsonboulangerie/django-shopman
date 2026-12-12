@@ -30,7 +30,7 @@ from shopman.shop.services.display_catalog import DisplayItem
 _META_CFG = {
     "catalog_id": "cat-123",
     "access_token": "tok-xyz",
-    "api_version": "v21.0",
+    "api_version": "v27.0",
     "api_base": "https://graph.mock.test",
     "currency": "BRL",
     "batch_size": 5000,
@@ -119,7 +119,7 @@ def test_project_posts_expected_batch(fake_headers):
 
     assert result.success is True
     assert result.projected == 1
-    assert captured["url"] == "https://graph.mock.test/v21.0/cat-123/items_batch"
+    assert captured["url"] == "https://graph.mock.test/v27.0/cat-123/items_batch"
     body = captured["json"]
     assert body["item_type"] == "PRODUCT_ITEM"
     assert body["allow_upsert"] is True

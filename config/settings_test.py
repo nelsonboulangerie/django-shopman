@@ -170,7 +170,7 @@ SHOPMAN_WHATSAPP.update(  # noqa: F405
     STOREFRONT_URL="",
     PHONE_NUMBER_ID="",
     ACCESS_TOKEN="",
-    GRAPH_VERSION="v21.0",
+    GRAPH_VERSION=GRAPH_API_VERSION,  # noqa: F405
     DEFAULT_LANG="pt_BR",
     timeout=15,
     templates={},

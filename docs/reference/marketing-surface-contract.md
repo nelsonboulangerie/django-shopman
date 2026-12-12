@@ -543,7 +543,8 @@ padrão): confira no Access Token Debugger que o usuário é `shopman-api` e "Ex
 Nunca" antes de colar no painel. Ensaio de 2026-09-25: anúncio 34 (campanha "Ensaio
 Facebook", só Facebook, revisão ligada) publicou foto + legenda na Página
 `764222643620409`, recibo `accepted` no ledger e post conferido na Página. O adapter
-chama a Graph API `v21.0` (`META_API_VERSION`), que expira em 2027-01-21.
+chama a Graph API `v27.0` (`META_API_VERSION`), versão estável publicada em
+2026-11-04. A `v21.0` é removida pela Meta em 2027-01-21.
 
 O app OAuth do Google é do tipo **Interno** no Google Cloud: o Google não pede página
 inicial pública nem verificação do app, então o Storefront não tem página própria para

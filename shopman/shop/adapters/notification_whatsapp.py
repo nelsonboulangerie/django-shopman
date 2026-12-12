@@ -56,7 +56,7 @@ def _text_payload(to: str, message: str) -> dict:
 
 
 def _api_call(payload: dict, config: dict) -> dict:
-    version = config.get("GRAPH_VERSION", "v21.0")
+    version = config.get("GRAPH_VERSION") or settings.GRAPH_API_VERSION
     phone_number_id = config["PHONE_NUMBER_ID"]
     url = f"https://graph.facebook.com/{version}/{phone_number_id}/messages"
     request = Request(
