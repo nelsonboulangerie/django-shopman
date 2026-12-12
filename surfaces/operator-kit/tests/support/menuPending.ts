@@ -173,9 +173,15 @@ function importedAsyncNames(source: string, file: string, surfaceDir: string): S
       if (!pair) continue;
       const exported = pair[1]!;
       const local = pair[2] ?? exported;
+      // O módulo local pode declarar `export async function X`, `export const X = async`,
+      // `export let X = async` ou `export var X = async`; as quatro formas entram.
+      const bindingAsync =
+        new RegExp(`export\\s+const\\s+${exported}\\s*=\\s*async\\b`).test(targetSource)
+        || [...targetSource.matchAll(/export\s+let\s+(\w+)\s*=\s*async\b/g)].some((m) => m[1] === exported)
+        || [...targetSource.matchAll(/export\s+var\s+(\w+)\s*=\s*async\b/g)].some((m) => m[1] === exported);
       if (
         new RegExp(`export\\s+async\\s+function\\s+${exported}\\b`).test(targetSource)
-        || new RegExp(`export\\s+const\\s+${exported}\\s*=\\s*async\\b`).test(targetSource)
+        || bindingAsync
       ) {
         names.add(local);
       }
