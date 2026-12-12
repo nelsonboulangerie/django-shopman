@@ -28,7 +28,9 @@ arms itself:
 5. Every migration file added AFTER the tag that contains a destructive
    operation (``RemoveField``, ``DeleteModel``, ``RenameField``,
    ``RenameModel``, ``AlterField``) must carry an explicit expand-contract
-   marker — ``# expand-contract: <fase> — <link do plano>``. Before the tag
+   marker — ``# expand-contract: <fase> — <link do plano>``. An ``AlterField`` that
+   leaves the column untouched (only ``choices``, ``help_text``...) does not count
+   (same ruler as the deploy gate, ``migration_safety``). Before the tag
    this check is an honest no-op (skipped, not silently passed).
 
 Reserved for go-live (WP-GAP-07): replaying a real production *baseline*
@@ -294,6 +296,35 @@ def _baseline_replay() -> MigrationCheck:
     )
 
 
+def violations_that_change_schema(violations, loader) -> list[tuple[str, list[str]]]:
+    """Tira das violações o ``AlterField`` que não muda a coluna (só ``choices``, ``help_text``...).
+
+    Usa a régua do gate de deploy (``migration_safety.destructive_operation_names``), medida contra o
+    estado de ANTES da migração. Migração que o ``loader`` não acha, ou estado ilegível, segue na lista
+    (falha fechada).
+    """
+    from shopman.shop.migration_safety import destructive_operation_names
+
+    kept: list[tuple[str, list[str]]] = []
+    for path, ops in violations:
+        key, migration = next(
+            (
+                (k, m)
+                for k, m in loader.disk_migrations.items()
+                if path.endswith(type(m).__module__.replace(".", "/") + ".py")
+            ),
+            (None, None),
+        )
+        if migration is not None:
+            try:
+                ops = destructive_operation_names(migration, loader.project_state(key, at_end=False))
+            except Exception:  # noqa: BLE001 — estado ilegível: mantém a violação
+                pass
+        if ops:
+            kept.append((path, list(ops)))
+    return kept
+
+
 def _expand_contract_markers() -> MigrationCheck:
     """ADR-015: post-tag migrations with destructive ops need the marker.
 
@@ -310,7 +341,11 @@ def _expand_contract_markers() -> MigrationCheck:
             message="pré-go-live: política ADR-015 inativa (tag go-live-v1 ausente).",
         )
     try:
+        from django.db.migrations.loader import MigrationLoader
+
         violations = check_adr015.expand_contract_violations(ROOT)
+        if violations:
+            violations = violations_that_change_schema(violations, MigrationLoader(None, ignore_no_migrations=True))
     except RuntimeError as exc:
         return MigrationCheck(
             id=check_id,
