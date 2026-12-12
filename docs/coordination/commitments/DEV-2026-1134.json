@@ -7,6 +7,6 @@
   "criado": "2026-12-12",
   "revisar_em": "2026-12-19",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5067, trilho rápido DEV-2026-1134 (ficha FECHADA, aceite shopman/storefront/tests/api/test_order_conversation_copy.py)"
 }
