@@ -39,6 +39,7 @@ NOVA = RAIZ / "docs/frentes/DEV-2026-1044.md"
 LEDGER = RAIZ / "docs/coordination/commitments/DEV-2026-1044.json"
 ACEITE = "docs/tests/test_lacunas_4753.py"
 SERVIDOR = RAIZ / "shopman/backstage/tests/test_pos_offline_queue.py"
+SERVIDOR_REL = "shopman/backstage/tests/test_pos_offline_queue.py"
 ACEITE_DO_PDV = "shopman/backstage/tests/test_pos_fila_de_outro_dispositivo.py"
 REPORT = RAIZ / "surfaces/pos-nuxt/tests/composables/usePosOfflineSales.report.test.ts"
 REGISTROS = ("scripts/test-cost-baseline.json", "scripts/test-shard-weights.json")
@@ -98,9 +99,8 @@ def test_lacuna_1_o_escopo_traz_os_dois_registros_de_custo():
     assert derivados <= set(pode), sorted(derivados - set(pode))
     pesos = json.loads(_texto(RAIZ / "scripts/test-shard-weights.json"))["seconds"]
     assert ACEITE_DO_PDV in pesos, "o teste novo não tem peso medido em test-shard-weights.json"
-    assert "shopman/backstage/tests/test_pos_offline_queue.py" in pesos, (
-        "o teste da fila que o aceite usa também não tem peso medido"
-    )
+    assert SERVIDOR_REL in pesos, "o teste da fila que o aceite usa também não tem peso medido"
+    assert 10 <= pesos[SERVIDOR_REL] <= 90, "o peso da fila não parece medido"
 
 
 def test_lacuna_2_o_plano_e_o_teste_cobrem_a_volta_e_o_relogio():
