@@ -89,14 +89,16 @@ def _chave_da_linha(linha: str) -> str:
 
 
 def _tokens_de_teste(texto: str) -> set[str]:
-    """Os identificadores de teste que o texto nomeia, sem a pontuação que vem depois."""
+    """Cada identificador de teste que o texto nomeia, a partir de cada `test_`."""
     achados = set()
-    for bruto in re.findall(r"test_[^\s`]+", texto):
-        token = bruto
-        while token and not token.isidentifier():
-            token = token[:-1]
-        if token.startswith("test_"):
-            achados.add(token)
+    for achado in re.finditer(r"test_", texto):
+        resto = texto[achado.start():]
+        token = ""
+        for fim in range(1, len(resto) + 1):
+            if not resto[:fim].isidentifier():
+                break
+            token = resto[:fim]
+        achados.add(token)
     return achados
 
 
