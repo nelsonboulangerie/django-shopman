@@ -56,7 +56,7 @@ cffi==2.1.1
 chardet==7.7.0
 charset-normalizer==3.5.3
 constantly==23.10.4
-cryptography==50.0.2
+cryptography==51.0.1
 daphne==4.2.3
 diff-match-patch==20241021
 defusedxml==0.7.1
