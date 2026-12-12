@@ -24,14 +24,16 @@ describe("import local no item de menu (DEV-2026-1120)", () => {
       mkdirSync(join(raiz, "app", "utils"), { recursive: true });
       mkdirSync(join(raiz, "app", "pages"), { recursive: true });
       writeFileSync(join(raiz, "app", "utils", "refresh.ts"), "export async function refresh() { await $fetch('/x'); }\n");
+      writeFileSync(join(raiz, "app", "utils", "constAsync.ts"), "export const refreshConst = async () => { await $fetch('/x'); };\n");
       writeFileSync(join(raiz, "app", "utils", "promise.ts"), "export const refreshPromise = () => $fetch('/x');\n");
       const arquivo = join(raiz, "app", "pages", "index.vue");
-      const fonte = "<script setup>import { refresh } from '~/utils/refresh'; import { refreshPromise } from '~/utils/promise'; const items = [{ label: 'x', onSelect: () => void refresh() }, { label: 'y', onSelect: () => void refreshPromise() }]</script>";
+      const fonte = "<script setup>import { refresh } from '~/utils/refresh'; import { refreshConst } from '~/utils/constAsync'; import { refreshPromise } from '~/utils/promise'; const items = [{ label: 'x', onSelect: () => void refresh() }, { label: 'y', onSelect: () => void refreshConst() }, { label: 'z', onSelect: () => void refreshPromise() }]</script>";
       writeFileSync(arquivo, fonte);
       const contexto = contextFor(fonte, arquivo, raiz);
       expect([...(contexto.asyncNames ?? [])]).toContain("refresh");
+      expect([...(contexto.asyncNames ?? [])]).toContain("refreshConst");
       expect([...(contexto.asyncNames ?? [])]).not.toContain("refreshPromise");
-      expect(menuSelectsWithoutPending(fonte, contexto)).toEqual(["refresh"]);
+      expect(menuSelectsWithoutPending(fonte, contexto)).toEqual(["refresh", "refreshConst"]);
     } finally {
       rmSync(raiz, { recursive: true, force: true });
     }
