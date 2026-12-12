@@ -49,7 +49,7 @@ def product(settings):
 def template():
     return AnnouncementTemplate.objects.create(
         name="Fornada pronta",
-        body="{{product_name}} acabou de sair do forno! {{hashtags}} Garanta o seu: {{link}}",
+        body="{{product_name}} disponível a partir das 10h! {{hashtags}} Garanta o seu: {{link}}",
     )
 
 
@@ -179,7 +179,7 @@ class TestTriggerFilter:
 class TestContent:
     def test_variables_are_substituted(self, product, rule):
         announcement = campaign.evaluate("production_finished", _context())[0]
-        assert announcement.body.startswith("Croissant Tradicional acabou de sair do forno!")
+        assert announcement.body.startswith("Croissant Tradicional disponível a partir das 10h!")
 
     def test_unknown_variable_is_field_addressed(self):
         with pytest.raises(MarketingContractError) as caught:
@@ -597,9 +597,9 @@ class TestPreview:
     """
 
     def test_it_resolves_the_variables(self, product):
-        result = campaign.preview("{{product_name}} saiu do forno!", sku=product.sku)
+        result = campaign.preview("{{product_name}} disponível a partir das 10h!", sku=product.sku)
 
-        assert result["body"] == f"{product.name} saiu do forno!"
+        assert result["body"] == f"{product.name} disponível a partir das 10h!"
         assert result["product_name"] == product.name
 
     def test_an_unknown_variable_blocks_preview_at_the_field(self, product):

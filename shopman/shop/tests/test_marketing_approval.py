@@ -97,7 +97,7 @@ def _approve(
         publish_timezone=publish_timezone,
         content=content
         or {
-            "body": "Croissant saiu do forno.",
+            "body": "Croissant disponível a partir das 10h.",
             "hashtags": ["feitohoje"],
             "image_url": "https://example.test/croissant.jpg",
             "link": "https://example.test/produto/croissant",
@@ -121,7 +121,7 @@ def test_approval_records_whether_ai_copy_was_edited(actor):
     )
     template = AnnouncementTemplate.objects.create(
         name="Fornada IA",
-        body="{{product_name}} saiu do forno.",
+        body="{{product_name}} disponível a partir das 10h.",
         use_ai_generation=True,
     )
     rule = Campaign.objects.create(

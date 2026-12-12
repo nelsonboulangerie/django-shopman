@@ -130,11 +130,11 @@ def _late_work_order() -> WorkOrder:
 
 
 def _pending_announcement(*, expires_in: int = 10) -> Announcement:
-    template = AnnouncementTemplate.objects.create(name="Fornada", body="{{product_name}} saiu do forno!")
+    template = AnnouncementTemplate.objects.create(name="Fornada", body="{{product_name}} disponível a partir das 10h!")
     return Announcement.objects.create(
         template=template,
         status=AnnouncementStatus.PENDING_REVIEW,
-        content={"body": "Croissant saiu do forno"},
+        content={"body": "Croissant disponível a partir das 10h"},
         platforms=["instagram"],
         audience={"total": 86},
         expires_at=timezone.now() + timedelta(minutes=expires_in),

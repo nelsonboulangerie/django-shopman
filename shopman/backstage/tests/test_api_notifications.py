@@ -63,7 +63,7 @@ def _post() -> Announcement:
     )
     return Announcement.objects.create(
         rule=rule, template=template, status=AnnouncementStatus.PENDING_REVIEW,
-        content={"body": "Saiu do forno"}, platforms=["instagram"],
+        content={"body": "Disponível a partir das 10h"}, platforms=["instagram"],
     )
 
 
@@ -86,7 +86,7 @@ def _notification(user, *, announcement=None, actionable=True) -> UserNotificati
         user=user,
         category="campaign",
         title="Anúncio pronto para revisão",
-        message="Croissant saiu do forno",
+        message="Croissant disponível a partir das 10h",
         action_data={"announcement_id": announcement.pk} if announcement else {},
         is_actionable=actionable,
         severity=(

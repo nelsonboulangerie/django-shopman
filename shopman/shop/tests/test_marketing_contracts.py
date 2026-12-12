@@ -27,7 +27,7 @@ from shopman.shop.tests.marketing_fakes import (
 def _artifact() -> ResolvedDispatchArtifact:
     return ResolvedDispatchArtifact(
         platform="whatsapp",
-        body="Croissant saiu do forno.",
+        body="Croissant disponível a partir das 10h.",
         hashtags=("padaria", "feitohoje"),
         link="https://example.test/p/croissant",
         content_version=7,

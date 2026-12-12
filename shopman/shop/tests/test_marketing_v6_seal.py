@@ -348,7 +348,7 @@ def test_retake_photo_is_reencoded_and_travels_with_the_approval(client, setting
     client.force_login(reviewer)
     announcement = Announcement.objects.create(
         status=AnnouncementStatus.PENDING_REVIEW,
-        content={"body": "Croissant saindo do forno."},
+        content={"body": "Croissant disponível a partir das 10h."},
         platforms=["instagram"],
         platform_content={"instagram": {"image_url": "/media/produto.jpg", "format": "feed"}},
     )
@@ -426,7 +426,7 @@ def test_campaign_rename_migration_only_touches_the_seed_name():
     from shopman.shop.models import AnnouncementTemplate, Campaign, Trigger
 
     migration = import_module("shopman.shop.migrations.0090_campanha_lote_pronto")
-    template = AnnouncementTemplate.objects.create(name="Saída do forno", body="{{product_name}} saiu")
+    template = AnnouncementTemplate.objects.create(name="Lote disponível", body="{{product_name}} disponível a partir das 10h")
     Campaign.objects.create(name="Fornada pronta", trigger=Trigger.PRODUCTION_FINISHED, template=template)
     Campaign.objects.create(name="Fornada da tarde", trigger=Trigger.PRODUCTION_FINISHED, template=template)
     migration.forward(apps, None)

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1123",
+  "tipo": "reparo",
+  "origem": "chat",
+  "compromisso": "Marketing: as fixtures e o mock visual dizem saiu do forno; trocar pelo vocabulário de disponibilidade (lote da triagem, issue #4908)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR desta frente, trilho rápido DEV-2026-1123 (fixtures do lote Marketing com disponibilidade, vermelho-verde na CI)"
+}

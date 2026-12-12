@@ -37,7 +37,7 @@ def gestor():
 @pytest.fixture
 def template():
     return AnnouncementTemplate.objects.create(
-        name="Relâmpago", body="{{product_name}} saiu do forno!"
+        name="Relâmpago", body="{{product_name}} disponível a partir das 10h!"
     )
 
 

@@ -52,7 +52,7 @@ function makeAnnouncement(over: Partial<Announcement> = {}): Announcement {
     version: 1,
     status: "pending_review",
     status_label: "aguardando aprovação",
-    body: "Croissant saiu do forno",
+    body: "Croissant disponível a partir das 10h",
     image_url: "",
     hashtags: ["padaria"],
     link: "/p/croissant",
@@ -577,7 +577,7 @@ describe("AnnouncementCard", () => {
       .mockResolvedValueOnce({
         suggestion: {
           ref: "11111111-1111-4111-8111-111111111111",
-          body: "Croissant acabou de sair do forno.",
+          body: "Croissant disponível a partir das 10h.",
           hashtags: ["Croissant", "Fornada"],
           used_fact_ids: ["product_name"],
           warnings: ["operator_should_verify_tone"],
@@ -633,7 +633,7 @@ describe("AnnouncementCard", () => {
     );
     expect(
       (wrapper.find("textarea").element as HTMLTextAreaElement).value,
-    ).toBe("Croissant acabou de sair do forno.");
+    ).toBe("Croissant disponível a partir das 10h.");
     expect(wrapper.emitted("approve")).toBeFalsy();
 
     await wrapper.get("[data-testid=publish-now]").trigger("click");
@@ -710,7 +710,7 @@ describe("AnnouncementCard", () => {
 
     expect(
       (wrapper.find("textarea").element as HTMLTextAreaElement).value,
-    ).toBe("Croissant saiu do forno");
+    ).toBe("Croissant disponível a partir das 10h");
   });
 
   it("restores a draft after refresh or a failed authenticated command", async () => {
@@ -762,7 +762,7 @@ describe("AnnouncementCard", () => {
     await flushPromises();
 
     expect((bob.find("textarea").element as HTMLTextAreaElement).value).toBe(
-      "Croissant saiu do forno",
+      "Croissant disponível a partir das 10h",
     );
     expect(bob.text()).not.toContain("Rascunho restaurado");
   });
