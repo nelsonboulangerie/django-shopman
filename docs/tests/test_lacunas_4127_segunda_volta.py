@@ -136,6 +136,14 @@ def _secao(texto: str, titulo: str) -> str:
     return texto[inicio:inicio + proximo.start()] if proximo else texto[inicio:]
 
 
+def _contrato(texto: str) -> dict:
+    """O bloco JSON do contrato, a parte que o executor e o teste leem igual."""
+    contrato = _secao(texto, "Contrato")
+    bloco = re.search(r"```json\n(.*?)\n```", contrato, re.DOTALL)
+    assert bloco, "falta o bloco json do contrato"
+    return json.loads(bloco.group(1))
+
+
 def test_lacuna_1_o_contrato_decide_o_fato_da_busca_e_a_4127_fecha():
     ficha = _texto(FICHA)
     contrato = _secao(ficha, "Contrato")
@@ -144,20 +152,23 @@ def test_lacuna_1_o_contrato_decide_o_fato_da_busca_e_a_4127_fecha():
     # a mede, sem reescrever a ficha fechada (#4991).
     assert re.search(r"busca[^\n]*(fato|evento)|(?:fato|evento)[^\n]*busca", contrato) is not None
 
-    # Os campos e o leitor são os da D1 do dono e do plano do WP-OK-K3b: quem é cliente
-    # identificado ou sessão anônima, SKU quando houver e motivo numa lista fechada. O
-    # resultado aproximado não ganha fato próprio (opção A do Chefe).
-    for campo in ("termo", "motivo", "canal", "hora", "cliente", "SKU quando houver"):
-        assert campo in contrato
-    assert "sessão anônima" in contrato
-    assert "no_product" in contrato
-    assert "out_of_stock" in contrato
-    assert "#3917" in contrato
-    assert "#3913" in contrato
-    assert "D1" in contrato
-    assert "decisão A" in contrato
-    assert "resultado aproximado não ganha fato próprio" in contrato
-    assert "A #4127 fecha" in contrato
+    # O contrato é um bloco JSON, não redação livre: o executor e o teste leem os mesmos
+    # campos, e uma reescrita da prosa não reprova uma decisão equivalente.
+    dado = _contrato(ficha)
+    assert dado["fato"] == "search.miss"
+    assert dado["wp"] == "#3917"
+    assert dado["depois_de"] == "#3913"
+    assert set(dado["quem"]) == {"customer_ref", "anonymous_session"}
+    assert set(dado["campos"]) == {"term", "reason", "channel", "at", "sku"}
+    assert dado["sku"] == "opcional"
+    assert set(dado["motivos"]) == {"no_product", "unavailable", "out_of_stock"}
+    assert "unavailable" in contrato
+    assert dado["precedencia"] == ["unavailable", "out_of_stock"]
+    assert dado["resultado_aproximado"] == "sem fato próprio"
+    assert dado["escritor"] == "shopman/shop"
+    assert dado["leitor"] == "B.I. de Sobra e falta"
+    assert set(dado["decisoes"]) == {"D1", "A"}
+    assert dado["fecha"] == "#4127"
 
     # A ficha auditada não é reescrita: continua FECHADA, com as três provas e o aceite.
     auditada = _cabecalho(_texto(FICHA_AUDITADA))
