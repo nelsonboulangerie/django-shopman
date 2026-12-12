@@ -132,7 +132,7 @@ def test_so_os_arquivos_historicos_citam_a_tabela():
     achados = sorted(
         str(p.relative_to(ROOT))
         for p in [*_arquivos("."),]
-        if p.suffix in {".py", ".md", ".yml", ".yaml", ".json", ".toml", ".ts", ".vue", ".mjs", ".sh"}
+        if p.stat().st_size < 5_000_000
         and "COMMITMENTS" + ".md" in _le(p)
         and str(p.relative_to(ROOT)) not in HISTORICOS
     )
