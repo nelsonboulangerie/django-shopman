@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1151",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Autorizo o acesso normal à essa pasta, como exceção. Só traga para o repositório o que representar concretamente ganho.",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

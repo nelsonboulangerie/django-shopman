@@ -11,7 +11,6 @@
 
 ## Esperando o dono
 - 46 decisões de 12/12 (issues que só ele decide, Core C1 a C12 inclusive), cada uma com exemplo e recomendação, na página de Pendências: https://claude.ai/artifact/79ddveqx5xEd7uRL8i8qN9 (ids `d1212-<issue>`; as respostas caem no db da página, coleção `answers`).
-- Autorização para gravar memória fora da pasta Dev (#5056).
 
 ## Passagem
 - Um PR de estado do esquema por rodada (ficha, `CHEFE.md` e spec juntos), não um por decisão. Em 03 e 04/12, 19 de 23 grupos da fila foram puxados por PR só de docs, com média de 18 min. Medir de novo em 07/12.
