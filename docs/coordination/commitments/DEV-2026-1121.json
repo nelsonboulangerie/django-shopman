@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-19",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a abrir, trilho rápido DEV-2026-1121 (ficha FECHADA, aceite shopman/backstage/tests/test_o1_recusa_extra.py); fecha a #4972 no merge"
+  "prova": "PR #5049, trilho rápido DEV-2026-1121 (ficha FECHADA, aceite shopman/backstage/tests/test_o1_recusa_extra.py); fecha a #4972 no merge"
 }
