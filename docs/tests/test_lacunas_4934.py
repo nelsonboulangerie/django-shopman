@@ -13,8 +13,8 @@ lá; passa no PR.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +34,7 @@ SNAPSHOT_DO_PODE_TOCAR = """[
     "docs/tests/test_lacuna_4643.py",
     "shopman/shop/tests/test_nota_lida_do_documento.py"
 ]"""
+SNAPSHOT_SHA256 = "eed7e87515f6707ba34968e7c40bbd88501f2a55e8fcac344c4a80da37d21b73"
 CAMINHOS_DO_REPARO = (
     "docs/frentes/DEV-2026-1033.md",
     "docs/coordination/commitments/DEV-2026-1033.json",
@@ -68,6 +69,7 @@ def _escopo_da_arvore_auditada() -> list[str]:
 
 
 def test_o_snapshot_bate_com_a_arvore_auditada():
+    assert hashlib.sha256(SNAPSHOT_DO_PODE_TOCAR.encode("utf-8")).hexdigest() == SNAPSHOT_SHA256
     if not (RAIZ / ".git").exists():
         assert _escopo_da_arvore_auditada(), "o snapshot da árvore auditada ficou vazio"
         return
@@ -141,7 +143,7 @@ def test_a_ficha_e_o_compromisso_do_reparo_entram_fechados_e_feitos():
     ]
     assert compromisso["id"] == "DEV-2026-1113"
     assert compromisso["estado"] == "FEITO"
-    assert re.search(r"PR #\d+", compromisso["prova"]), compromisso["prova"]
+    assert "PR #5040" in compromisso["prova"], compromisso["prova"]
     assert ACEITE in compromisso["prova"], compromisso["prova"]
 
 
