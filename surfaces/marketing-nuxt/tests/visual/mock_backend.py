@@ -231,15 +231,15 @@ def template(pk: int = 1, *, dependency: bool = False, requires_product: bool = 
         "pk": pk,
         "name": "Novidades da padaria" if pk == 1 else f"Modelo sazonal {pk}",
         "body": (
-            "A fornada de {{ product_name }} acabou de sair. "
+            "{{ product_name }} disponível a partir das 10h. "
             "Reserve pelo site e retire ainda hoje. 🥖✨"
         ),
         "platform_variants": {
             "instagram": {
-                "body": "Fornada pronta: {{ product_name }} 🥖",
+                "body": "{{ product_name }} disponível a partir das 10h 🥖",
                 "publication_format": "story",
             },
-            "whatsapp": {"body": "{{ product_name }} saiu do forno."},
+            "whatsapp": {"body": "{{ product_name }} disponível a partir das 10h."},
         },
         "variables": ["product_name"],
         "use_ai_generation": False,
@@ -266,7 +266,7 @@ def legacy_announcement(pk: int = 41, *, status: str = "pending_review") -> dict
         "version": 3,
         "status": status,
         "status_label": labels.get(status, status),
-        "body": "Pães de fermentação natural saíram do forno. Reserve para retirar hoje.",
+        "body": "Pães de fermentação natural disponíveis a partir das 10h. Reserve para retirar hoje.",
         "image_url": "",
         "platform_content": {
             "instagram": {

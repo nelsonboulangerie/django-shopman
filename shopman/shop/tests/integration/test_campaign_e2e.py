@@ -69,7 +69,7 @@ def recipe(product, vitrine):
 def rule():
     template = AnnouncementTemplate.objects.create(
         name="Fornada pronta",
-        body="{{product_name}} acabou de sair do forno! {{hashtags}} Peça: {{link}}",
+        body="{{product_name}} disponível a partir das 10h! {{hashtags}} Peça: {{link}}",
     )
     return Campaign.objects.create(
         name="Fornada excelente → redes",
@@ -131,7 +131,7 @@ def test_excellent_bake_reaches_the_manager_as_an_approvable_post(
     announcement = Announcement.objects.get()
     assert announcement.status == AnnouncementStatus.PENDING_REVIEW
     assert announcement.body == (
-        "Croissant acabou de sair do forno! #croissant #fresquinho Peça: " + announcement.content["link"]
+        "Croissant disponível a partir das 10h! #croissant #fresquinho Peça: " + announcement.content["link"]
     )
     assert announcement.trigger_context["work_order_ref"] == work_order.ref
 

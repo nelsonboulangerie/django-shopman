@@ -431,18 +431,16 @@ describe("o gesto de dinheiro do caixa é Saída de caixa e Entrada de caixa", (
 // alguém (template, atributo, literal de string, nome de teste). A leitura é do
 // texto inteiro, não linha a linha, porque frase de template quebra no meio.
 //
-// ## Quem fica de fora, e por quê (exceção declarada, nunca calada)
+// ## Quem fica de fora, e por quê
 //
 //   - **storefront-nuxt** — fora do escopo desta trava inteira (ver o topo do
 //     arquivo). A loja segue a mesma regra do dono, com a trava DELA: a voz do
 //     cliente não é o vocabulário do operador.
-//   - **marketing-nuxt/tests/** — as fixtures e o mock visual do Marketing levam
-//     CORPO DE ANÚNCIO ("Croissant saiu do forno"), que é o texto que a casa
-//     escreve PARA o cliente, não texto de operador. É a mesma linha de audiência
-//     que deixa "fornada" no Marketing. O `app/` do Marketing NÃO está exento: os
-//     exemplos do formulário de modelo e o fato do lote já dizem "ficar pronto".
-//     E o mock visual tem um motivo mecânico a mais: mexer no corpo do anúncio
-//     dele muda os retratos, e baseline só se regera no navegador da CI.
+//
+// As fixtures e o mock visual do Marketing também levam corpo de anúncio, mas
+// desde o lote #4908 eles dizem "Disponível a partir das 10h": sobre o PRODUTO a
+// casa fala de disponibilidade, e essa é a mesma frase do seed (#2801). Por isso
+// não há mais exceção para `marketing-nuxt/tests/` nesta regra.
 //
 // A irmã em Python é `shopman/backstage/tests/test_vocabulario_de_tela.py`.
 const OUT_OF_OVEN_VERB =
@@ -458,12 +456,6 @@ function saysOutOfOven(text: string): boolean {
   BANNED_OUT_OF_OVEN.lastIndex = 0;
   return BANNED_OUT_OF_OVEN.test(text);
 }
-
-/** Texto para o cliente dentro de app de operador: corpo de anúncio em fixture e mock. */
-const EXEMPT_FROM_OUT_OF_OVEN = ["marketing-nuxt/tests/"];
-
-const isOutOfOvenExempt = (file: string) =>
-  EXEMPT_FROM_OUT_OF_OVEN.some((prefix) => relative(surfacesDir, file).startsWith(prefix));
 
 /** Lê o texto inteiro (a frase pode quebrar de linha) e devolve `arquivo:linha: trecho`. */
 function outOfOvenOffenders(file: string): string[] {
@@ -509,33 +501,21 @@ describe("a casa diz ficar pronto, nunca sair do forno", () => {
   });
 
   it("nenhum texto de operador diz que algo sai do forno", () => {
-    const leaks = SOURCES.filter((file) => !isOutOfOvenExempt(file)).flatMap(outOfOvenOffenders);
+    const leaks = SOURCES.flatMap(outOfOvenOffenders);
 
     expect(
       leaks,
       "A casa diz 'ficar pronto', nunca 'sair do forno' (decisão do dono, 16/11/2026).\n" +
         "A trava não escreve a substituição porque o verbo concorda com o que ficou\n" +
         "pronto: 'Saíram do forno' sobre unidades vira 'Ficaram prontas', 'o lote sai\n" +
-        "do forno' vira 'o lote fica pronto'. Leia a linha. Se o texto é corpo de\n" +
-        "anúncio ou aviso que a casa escreve PARA o cliente, ele não é texto de\n" +
-        "operador: declare a exceção em EXEMPT_FROM_OUT_OF_OVEN, com o motivo.\n" +
+        "do forno' vira 'o lote fica pronto'. Leia a linha. Corpo de anúncio fala de\n" +
+        "disponibilidade ('Disponível a partir das 10h'), não do forno.\n" +
         `Onde:\n  ${leaks.join("\n  ")}`,
     ).toEqual([]);
   }, 30_000);
 
-  // Exceção sem prazo vira permanente. Esta é travada pelo CONTEÚDO da lista e pela
-  // prova de que ainda esconde alguma coisa: no dia em que as fixtures do Marketing
-  // não disserem mais a frase, este teste reprova e a exceção sai junto.
-  it("a única exceção é o corpo de anúncio nas fixtures do Marketing, e ela ainda esconde algo", () => {
-    expect(EXEMPT_FROM_OUT_OF_OVEN).toEqual(["marketing-nuxt/tests/"]);
-    const hidden = SOURCES.filter(isOutOfOvenExempt).flatMap(outOfOvenOffenders);
-    expect(hidden.length).toBeGreaterThan(0);
-  }, 30_000);
-
   it("a varredura enxerga o B.I., o Marketing e a Produção", () => {
-    const paths = SOURCES.filter((file) => !isOutOfOvenExempt(file)).map((file) =>
-      relative(surfacesDir, file),
-    );
+    const paths = SOURCES.map((file) => relative(surfacesDir, file));
     expect(paths).toContain("bi-nuxt/app/presentation/production.ts");
     expect(paths).toContain("bi-nuxt/app/components/ProductionLots.vue");
     expect(paths).toContain("marketing-nuxt/app/components/AnnouncementTemplateForm.vue");

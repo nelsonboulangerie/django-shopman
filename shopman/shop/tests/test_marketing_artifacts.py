@@ -65,7 +65,7 @@ def test_pure_resolver_is_stable_immutable_and_recipient_free():
     values = {
         "platform": "instagram",
         "content": {
-            "body": "Croissant saiu do forno ✨",
+            "body": "Croissant disponível a partir das 10h ✨",
             "hashtags": ["feitohoje", "croissant"],
             "link": "https://shop.example/produto/croissant",
         },
@@ -107,7 +107,7 @@ def test_multichannel_variants_match_the_golden_and_inherit_only_absent_fields()
         "tag": "feitohoje",
     }
     content = {
-        "body": "Croissant Tradicional acabou de sair do forno ✨",
+        "body": "Croissant Tradicional disponível a partir das 10h ✨",
         "hashtags": ["feitohoje", "croissant"],
         "image_url": "https://cdn.example/croissant.jpg",
         "link": variables["link"],
@@ -204,7 +204,7 @@ def test_non_whatsapp_artifact_cannot_carry_a_flow_binding():
 
 def test_preview_approved_evidence_and_provider_receive_the_exact_same_hash():
     preview = campaign.preview(
-        "Croissant saiu do forno ✨",
+        "Croissant disponível a partir das 10h ✨",
         platform="instagram",
         platform_content={"instagram": {"image_url": "/media/croissant.jpg"}},
         content_version=2,

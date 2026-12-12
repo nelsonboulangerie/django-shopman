@@ -27,7 +27,7 @@ def product():
 
 @pytest.fixture
 def rule():
-    template = AnnouncementTemplate.objects.create(name="T", body="{{product_name}} saiu do forno")
+    template = AnnouncementTemplate.objects.create(name="T", body="{{product_name}} disponível a partir das 10h")
     return Campaign.objects.create(
         name="Fornada",
         trigger="production_finished",
@@ -193,7 +193,7 @@ class TestPostHandler:
             rule=rule,
             template=rule.template,
             status=AnnouncementStatus.PUBLISHING,
-            content={"body": "Croissant saiu do forno"},
+            content={"body": "Croissant disponível a partir das 10h"},
             platforms=["instagram"],
         )
 
@@ -274,7 +274,7 @@ class TestNotifyHandler:
             rule=rule,
             template=template,
             status=AnnouncementStatus.PUBLISHING,
-            content={"body": "Saiu do forno", "link": "https://loja/p/x"},
+            content={"body": "Disponível a partir das 10h", "link": "https://loja/p/x"},
             platforms=["whatsapp"],
             trigger_context={"sku": SKU},
         )

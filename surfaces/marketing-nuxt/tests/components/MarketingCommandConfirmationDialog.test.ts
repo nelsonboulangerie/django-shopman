@@ -111,7 +111,7 @@ describe("MarketingCommandConfirmationDialog", () => {
           body: {
             base_version: 3,
             publish_mode: "now",
-            body: "Fornada saiu do forno. Reserve pelo site.",
+            body: "Pães disponíveis a partir das 10h. Reserve pelo site.",
             hashtags: ["padaria", "fornada"],
           },
           href: "/api/v1/backstage/marketing/announcements/42/approve/",
@@ -143,7 +143,7 @@ describe("MarketingCommandConfirmationDialog", () => {
       },
     });
 
-    expect(wrapper.text()).toContain("Fornada saiu do forno. Reserve pelo site.");
+    expect(wrapper.text()).toContain("Pães disponíveis a partir das 10h. Reserve pelo site.");
     expect(wrapper.text()).toContain("#padaria #fornada");
     expect(wrapper.find("img").attributes("src")).toBe("/media/fornada.jpg");
   });

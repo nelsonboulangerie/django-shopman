@@ -195,7 +195,7 @@ def _wave_target(**over):
 
     fields = {
         "pk": 7,
-        "body": "Saiu do forno!",
+        "body": "Disponível a partir das 10h!",
         "content": {"link": "/oferta/semana-do-pao", "variables": {}},
         "expires_at": None,
     }

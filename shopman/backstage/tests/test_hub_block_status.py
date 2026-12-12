@@ -126,12 +126,12 @@ def test_compras_sem_pedido_diz_o_estado_calmo(client):
 
 @override_settings(SHOPMAN_SURFACE_URLS=SURFACE_URLS)
 def test_marketing_diz_as_decisoes_da_fila_e_as_campanhas_ligadas(client):
-    template = AnnouncementTemplate.objects.create(name="Fornada", body="{{product_name}} saiu do forno!")
+    template = AnnouncementTemplate.objects.create(name="Fornada", body="{{product_name}} disponível a partir das 10h!")
     Campaign.objects.create(name="Fornada", trigger="production_finished", template=template, platforms=["instagram"])
     Announcement.objects.create(
         template=template,
         status=AnnouncementStatus.PENDING_REVIEW,
-        content={"body": "Croissant saiu do forno"},
+        content={"body": "Croissant disponível a partir das 10h"},
         platforms=["instagram"],
         expires_at=timezone.now() + timedelta(minutes=10),
     )

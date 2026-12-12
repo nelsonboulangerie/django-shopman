@@ -34,7 +34,7 @@ def product():
 def template():
     return AnnouncementTemplate.objects.create(
         name="Fornada",
-        body="{{product_name}} saiu do forno!",
+        body="{{product_name}} disponível a partir das 10h!",
         use_ai_generation=True,
         ai_prompt="Fale do cheiro.",
     )
@@ -111,7 +111,7 @@ def test_ai_opt_in_never_changes_announcement_birth(configured, monkeypatch, tem
 
     announcement = campaign_service._create_announcement(_rule(template), {"sku": product.sku})
 
-    assert announcement.content["body"] == "Croissant saiu do forno!"
+    assert announcement.content["body"] == "Croissant disponível a partir das 10h!"
     assert called == []
 
 
@@ -136,7 +136,7 @@ def test_ai_can_never_inherit_no_approval_auto_dispatch(configured, monkeypatch,
         {"sku": product.sku},
     )
 
-    assert announcement.content["body"] == "Croissant saiu do forno!"
+    assert announcement.content["body"] == "Croissant disponível a partir das 10h!"
     assert provider_calls == []
     assert dispatches == [announcement.pk]
 

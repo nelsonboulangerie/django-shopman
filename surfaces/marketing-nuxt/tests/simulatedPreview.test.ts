@@ -21,7 +21,7 @@ const LABELS = {
 
 function content(over: Partial<Record<string, unknown>> = {}) {
   return {
-    body: "Pães de fermentação natural saíram do forno.",
+    body: "Pães de fermentação natural disponíveis a partir das 10h.",
     hashtags: ["#padaria"],
     imageUrl: "https://example.invalid/pao.jpg",
     link: "",
