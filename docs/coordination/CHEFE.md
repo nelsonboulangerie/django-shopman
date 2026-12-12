@@ -10,7 +10,7 @@
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
 
 ## Esperando o dono
-- 46 decisões de 12/12 (issues que só ele decide, Core C1 a C12 inclusive), cada uma com exemplo e recomendação, na página de Pendências: https://claude.ai/artifact/79ddveqx5xEd7uRL8i8qN9 (ids `d1212-<issue>`; as respostas caem no db da página, coleção `answers`).
+- 42 decisões de 12/12 (issues que só ele decide, Core C1 a C12 inclusive; respondidas no chat em 12/12: #2665, #3785, #2340 e #4443, que geraram #5095, #5096 e #5097), cada uma com exemplo e recomendação, na página de Pendências: https://claude.ai/artifact/79ddveqx5xEd7uRL8i8qN9 (ids `d1212-<issue>`; as respostas caem no db da página, coleção `answers`).
 
 ## Passagem
 - Um PR de estado do esquema por rodada (ficha, `CHEFE.md` e spec juntos), não um por decisão. Em 03 e 04/12, 19 de 23 grupos da fila foram puxados por PR só de docs, com média de 18 min. Medir de novo em 07/12.

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1152",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "4 (Venda sem internet com aval do gerente) = A, anotar para quando desenvolvermos a venda sem internet (pós go-live). 5 (Caixa aprender sozinho o desvio normal) = A, somente enquanto não há histórico; parâmetro fixo somente enquanto não houver histórico considerável, aproveitar cross-system. 6 (Nota fiscal de cartão) = A, anotar a intenção de integrar (Stone). 7 (Aviso Pode conter) = A, mantém o aviso como cautela, MVP do Programa de Controle de Alergênicos o quanto antes.",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
