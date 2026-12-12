@@ -20,6 +20,7 @@ já cobrem os caminhos no main. A ficha continua FECHADA e não ganha decisão n
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -54,6 +55,14 @@ def _cabecalho(caminho: Path) -> dict:
     inicio = linhas.index("---")
     fim = linhas.index("---", inicio + 1)
     return json.loads("\n".join(linhas[inicio + 1 : fim]))
+
+
+def _canonico(dado: dict) -> bytes:
+    return json.dumps(dado, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _sha256(dado: dict) -> str:
+    return hashlib.sha256(_canonico(dado)).hexdigest()
 
 
 def _prova(termo: str) -> dict:
@@ -109,10 +118,12 @@ def test_a_prova_historica_confere_a_distribuicao_das_19_violacoes():
     comando = _prova("medição histórica")["comando"]
 
     assert "git show 2443f09fd" in comando
+    assert "_sha256" in comando
     assert comando.count("startswith(") >= 3
 
     fixture = json.loads(_texto(FIXTURE_HISTORICA))
     assert fixture["_origem"] == "git show 2443f09fd:scripts/constitution-baseline.json"
+    assert fixture["_sha256"] == _sha256({k: v for k, v in fixture.items() if k != "_sha256"})
     base = fixture["refusal_has_detail"]
     violacoes = [k for k, e in base.items() if e["classe"] == "violacao"]
     assert len(violacoes) == 19
@@ -130,6 +141,8 @@ def test_as_lacunas_da_ficha_1059_nao_viraram_contrato_no_main():
     assert snapshot["commit"] == "777797ec1"
     assert snapshot["pr"] == "4971"
     assert snapshot["estado_do_pr"] == "fechado sem merge"
+    assert snapshot["extraido_por"] == "git show 777797ec1:docs/frentes/DEV-2026-1059.md"
+    assert snapshot["sha256"] == _sha256({k: v for k, v in snapshot.items() if k != "sha256"})
     assert "docs/frentes/DEV-2026-1059.md" not in snapshot["pode_tocar"]
     assert "docs/coordination/commitments/DEV-2026-1059.json" not in snapshot["pode_tocar"]
     assert "|| true" in snapshot["prova_1"]
