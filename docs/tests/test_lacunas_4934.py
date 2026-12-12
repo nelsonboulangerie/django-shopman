@@ -12,8 +12,10 @@ lá; passa no PR.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -26,6 +28,13 @@ CAMINHOS_DO_REPARO = {
     "docs/frentes/DEV-2026-1033.md",
     "docs/coordination/commitments/DEV-2026-1033.json",
 }
+# O `pode_tocar` da árvore auditada (primeiro commit do PR #4931, 56421b2c7), sem os dois
+# caminhos do reparo. O portão T3 tem de aceitá-los mesmo assim, pelo conjunto `proprios`.
+ESCOPO_DA_ARVORE_AUDITADA = (
+    "docs/frentes/DEV-2026-279.md",
+    "docs/tests/test_lacuna_4643.py",
+    "shopman/shop/tests/test_nota_lida_do_documento.py",
+)
 
 
 def _texto(caminho: Path) -> str:
@@ -72,6 +81,34 @@ def test_a_ficha_e_o_compromisso_do_reparo_entram_fechados_e_feitos():
     assert compromisso["estado"] == "FEITO"
     assert re.findall(r"PR #(\d+)", compromisso["prova"]) == [PR], compromisso["prova"]
     assert ACEITE in compromisso["prova"], compromisso["prova"]
+
+
+def test_o_portao_t3_aceita_a_ficha_e_o_ledger_do_proprio_pr():
+    sys.path.insert(0, str(RAIZ / "scripts"))
+    from check_commitments import check_task
+    from check_frentes import Frente
+
+    tarefa = {"n": 1, "papel": "execucao", "pode_tocar": list(ESCOPO_DA_ARVORE_AUDITADA)}
+    frente = Frente(id="DEV-2026-1033", tipo="reparo", estado="FECHADA", tarefas=(tarefa,), aceite=(), trilho="rapido")
+    arquivos = [
+        *CAMINHOS_DO_REPARO,
+        "docs/tests/test_lacuna_4643.py",
+        "shopman/shop/tests/test_nota_lida_do_documento.py",
+    ]
+
+    erros = check_task(
+        "Compromisso: DEV-2026-1033\nTarefa: 1\n",
+        ["DEV-2026-1033"],
+        created=dt.date(2026, 12, 11),
+        files=arquivos,
+        frentes=[frente],
+        added=None,
+        entrega={},
+        vigente=True,
+        feitos=frozenset({"DEV-2026-1033"}),
+    )
+
+    assert erros == [], erros
 
 
 def test_a_ficha_auditada_continua_fechada():
