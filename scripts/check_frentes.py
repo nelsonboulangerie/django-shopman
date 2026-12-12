@@ -40,7 +40,7 @@ ESTADOS = ("RASCUNHO", "PRONTA", "ABERTA", "NO_AR", "FECHADA", "CANCELADA")
 CAMPOS_TAREFA = ("n", "papel", "modelo", "pode_tocar")
 SECOES_CHEFE = ("Fila", "Abertas", "Esperando o dono", "Passagem")
 TETO_CHEFE = 80
-TETO_CLAUDE_MD = 235  # linhas do CLAUDE.md quando a T8 nasceu (03/12/2026); só desce
+TETO_CLAUDE_MD = 229  # 235 quando a T8 nasceu (03/12/2026); 229 depois do I10 (12/12/2026); só desce
 # Arquivo encerrado em 03/12/2026: o registro vivo passou a ser a frente e o ledger. A
 # contagem de arquivos (fora o README.md do topo) fica congelada; apagar pode, somar não.
 ARQUIVO_ENCERRADO = {Path("docs/coordination/ROUNDS"): 160, Path("docs/coordination/ORDERS"): 5}

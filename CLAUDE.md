@@ -42,8 +42,6 @@ Várias sessões trabalham ao mesmo tempo. O checkout principal é chão comum.
 - **`git stash` é do repositório inteiro.** Use `git diff > /tmp/x.patch` ou branch de rascunho.
 - **Scratchpad é da worktree pai**, dividido entre agentes: nome único por frente
   (`pr888-nota.md`, nunca `pr.md`) e releia antes de publicar.
-- **Migração:** antes do PR, `ls <app>/migrations | sed 's/_.*//' | sort | uniq -d` (número
-  repetido só acusa no `migrate`).
 - **PR `CONFLICTING` não dispara workflow.** Ausência de check é bloqueio:
   `gh pr view <N> --json mergeable`. "Na fila" é `autoMergeRequest` ligado (esperando os
   checks) ou, depois que entrou, `mergeQueueEntry` no GraphQL, quando o `autoMergeRequest`
@@ -92,10 +90,8 @@ quem tem o browser da CI, numa sessão só.
   passa só se o pendente foi dito e o trabalho está publicado. Não o contorne: publique.
 - **Relate fato:** saída de comando, não contagem. Estimativa nunca aparece como medida.
   Evidência local nunca dispensa check remoto.
-- **Desempenho da suíte é decisão guardada:** teste que roda o `seed` completo conta em
-  `scripts/test-cost-baseline.json` (`make test-cost`); shards por peso
-  (`scripts/test_shards.py`); teto da fila em `scripts/ci-time-budget.json`. Afrouxar é
-  decisão escrita no PR.
+- **Desempenho da suíte** é travado por `make test-cost` (seed, shards, pesos) e pelo teto de
+  `scripts/ci-time-budget.json`. Afrouxar é decisão escrita no PR.
 
 ## 4. A solicitação: a fala do dono vira linha antes do primeiro edit
 
@@ -189,10 +185,8 @@ item sem ninguém assumindo é `BLOQUEADO`, não `ABERTO`.
 **Configuração e superfícies**
 - Configuração de loja não entra por env nem `settings` (ADR-042): mora na `Shop`, no
   descritor `config/instances/` ou no cofre. Trava: `scripts/check_tenant_config.py`.
-- Uma versão só por pacote compartilhado em `surfaces/`, a mais alta, em faixa e lock (trava
-  `make test-surface-versions`; exceção declarada no `EXCEPTIONS` do guard).
-- Superfície nova nasce por `make new-surface` (registro em `surfaces/registry.json` e em todo
-  lugar que enumera superfícies; trava `make test-surface-registry`).
+- Superfície nova nasce por `make new-surface`; travam `make test-surface-versions` (uma versão
+  só por pacote compartilhado, a mais alta) e `make test-surface-registry` (`surfaces/registry.json`).
 - Tempo real por SSE sobre um fetch canônico, que segue sendo a verdade; poll só como queda.
   Canal nomeado com permissão no `ShopmanChannelManager`, proxy pelo `proxyEventStream` do BFF
   (ADR-016).
