@@ -2146,6 +2146,10 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountValue = "";
     cart.discountReason = "";
     forgetManagerApproval();
+    if (localDraftStorageWarned) {
+      localDraftStorageWarned = false;
+      toast.dismiss(LOCAL_DRAFT_STORAGE_TOAST_ID);
+    }
     cart.clientRequestId = "";
     cart.localTab = false;
     customerLookup.value = null;
@@ -3646,6 +3650,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const id = operatorSessionData.value?.operator?.id;
     return id == null ? "" : String(id);
   }
+  const LOCAL_DRAFT_STORAGE_TOAST_ID = "pos-local-draft-storage";
   let localDraftStorageWarned = false;
   function recordTabDraft() {
     if (!import.meta.client) return;
@@ -3668,15 +3673,18 @@ export function usePosSale(deps: PosSaleDeps) {
         fields: pickTabDraftFields(cart),
       });
       // Sem storage não há segunda cópia: a pessoa precisa saber antes de
-      // recarregar. Um aviso por comanda; quando a gravação volta, ele rearma.
+      // recarregar. O aviso fica na tela SEM prazo enquanto a gravação falha e
+      // sai sozinho quando ela volta (O2: o aviso vive enquanto a causa vive).
       if (!stored && !localDraftStorageWarned) {
         localDraftStorageWarned = true;
         toast.warning(
           "A comanda sem conexão não está salva neste dispositivo. "
             + "Não recarregue a página antes de validar: os itens podem se perder.",
+          { id: LOCAL_DRAFT_STORAGE_TOAST_ID, duration: Infinity },
         );
-      } else if (stored) {
+      } else if (stored && localDraftStorageWarned) {
         localDraftStorageWarned = false;
+        toast.dismiss(LOCAL_DRAFT_STORAGE_TOAST_ID);
       }
       return;
     }
