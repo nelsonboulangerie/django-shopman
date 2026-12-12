@@ -26,10 +26,10 @@ afterEach(() => {
 
 describe("UiFilterChip", () => {
   // DECISÃO MUDOU (WP-OPERADOR-NUXTUI-ONDAS, onda 0, 08/10/2026): esta trava exigia
-  // o tamanho compacto (sem `min-h-control`) e consagrou a perda do alvo de 44 px da
+  // o tamanho compacto (sem `min-h-control`) e consagrou a perda do alvo de toque da
   // pílula no balcão do PDV (Encomendas), que nenhum app pediu. O Gestor não usa a
-  // pílula (usa NuxtTabs). A pílula volta ao alvo de toque da casa até cada app migrar.
-  it("tem o alvo de toque da casa (44/48 px), com rótulo, ícone e contagem tabular", async () => {
+  // pílula (usa NuxtTabs). A pílula volta ao token da casa até cada app migrar.
+  it("tem o alvo de toque da casa (32 px), com rótulo, ícone e contagem tabular", async () => {
     const wrapper = await mount(UiFilterChip, {
       props: { active: true, count: 12 },
       slots: { default: () => "Balcão", icon: () => h("i", { class: "glyph" }) },
@@ -55,7 +55,7 @@ describe("UiFilterChip", () => {
 });
 
 describe("UiIconButton", () => {
-  it("é um alvo quadrado de 44 px pelo token, com nome acessível", async () => {
+  it("é um alvo quadrado de 32 px pelo token, com nome acessível", async () => {
     const wrapper = await mount(UiIconButton, {
       props: { icon: "lucide:refresh-cw", label: "Atualizar", spinning: true },
     });
@@ -68,7 +68,7 @@ describe("UiIconButton", () => {
 });
 
 describe("UiSearchInput", () => {
-  it("tem 44 px de altura pelo token e limpa pelo botão, também de 44 px", async () => {
+  it("tem 32 px de altura pelo token e limpa pelo botão, também de 32 px", async () => {
     const wrapper = await mount(UiSearchInput, {
       props: { modelValue: "brioche", ariaLabel: "Buscar pedidos" },
     });

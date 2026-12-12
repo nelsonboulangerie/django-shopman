@@ -18,7 +18,8 @@ import type { ChoiceOption } from "../../app/types/choice";
 // nativo do browser pintado por cima — desenho do sistema operacional dentro do
 // desenho da casa, e sem estado indeterminado em lugar nenhum. O que estes casos
 // prendem não é o pixel: é o contrato que faz a peça servir a quem atende balcão
-// com uma mão só — alvo de 44 px, ARIA correto e teclado completo.
+// com uma mão só — alvo de toque folgado (o token de 32 px, com o checkbox maior
+// pelo pseudo-elemento), ARIA correto e teclado completo.
 
 const mounted: VueWrapper[] = [];
 const page = () => new DOMWrapper(document.body);
@@ -34,7 +35,7 @@ afterEach(() => {
 });
 
 describe("UiCheckbox", () => {
-  it("é um checkbox por ARIA, com alvo de 44 px pelo token", async () => {
+  it("é um checkbox por ARIA, com alvo de 32 px pelo token", async () => {
     const wrapper = await mount(UiCheckbox, { props: { modelValue: false, label: "Aniversariantes de hoje" } });
 
     const control = wrapper.get('[role="checkbox"]');
@@ -76,7 +77,7 @@ describe("UiCheckbox", () => {
     expect(wrapper.get(`#${describedBy}`).text()).toBe("Clientes com risco alto de não voltar.");
   });
 
-  it("sem rótulo, o alvo continua sendo um quadrado de 44 px", async () => {
+  it("sem rótulo, o alvo continua sendo um quadrado de 32 px pelo token", async () => {
     const wrapper = await mount(UiCheckbox, { attrs: { "aria-label": "Selecionar linha" } });
     const control = wrapper.get('[role="checkbox"]');
 
@@ -140,7 +141,7 @@ describe("UiCheckboxGroup", () => {
 });
 
 describe("UiSwitch", () => {
-  it("usa a anatomia do Nuxt UI e mantém o alvo operacional de 44 px", async () => {
+  it("usa a anatomia do Nuxt UI e mantém o alvo operacional de 32 px", async () => {
     const wrapper = await mount(UiSwitch, { props: { modelValue: false }, attrs: { "aria-label": "Ativo" } });
 
     const root = wrapper.get('[data-slot="switch"]');
@@ -536,7 +537,7 @@ describe("UiToggleChip", () => {
   // com o rótulo ao lado; o chip é uma pílula cuja CAIXA INTEIRA acende. Ele fica para
   // escolhas compactas e posicionais, como os dias da semana. Listas nomeadas são um
   // `UiCheckboxGroup`, mesmo quando também caberiam numa linha.
-  it("é um checkbox por ARIA, com alvo de 44 px pelo token", async () => {
+  it("é um checkbox por ARIA, com alvo de 32 px pelo token", async () => {
     const wrapper = await mount(UiToggleChip, {
       props: { modelValue: false, label: "Instagram" },
     });

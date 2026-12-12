@@ -122,7 +122,7 @@ describe("catálogo vivo", () => {
   });
 
   // DECISÃO MUDOU DE NOVO (dono, 09/10/2026, opção 1): campos e botões na altura `md`
-  // (32 px) em TODOS os apps, inclusive PDV e Cozinha. O opt-in de toque de 44 px
+  // (32 px) em TODOS os apps, inclusive PDV e Cozinha. O opt-in de toque
   // (`suite-page:h-control`, onda 0 de 08/10) saiu do tema, e o token `control` mede
   // 32 px sem degrau de tablet. A trava agora recusa a volta de qualquer um dos dois.
   it("mantém campos e botões na altura md em todos os apps, sem opt-in de toque", () => {
