@@ -74,9 +74,12 @@ def test_lacuna_1_o_teste_literal_da_issue_vira_trava():
 
 def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
     pronto = " ".join(_secao(_texto(TEXTO_DO_REPARO), "## Pronto é").split())
-    assert (
-        "importação nomeada de um módulo local entra só quando a função é declarada `async`"
-        in pronto
+    assert any(
+        frase in pronto
+        for frase in (
+            "importação nomeada de um módulo local entra só quando a função é declarada `async`",
+            "importação nomeada de um módulo local só entra quando a função é declarada `async`",
+        )
     ), "o Pronto é não diz quando a importação nomeada local entra"
     assert "mesmo importada de módulo local" in pronto, (
         "o Pronto é não diz que a Promise sem async fica fora mesmo vindo de módulo local"
@@ -88,12 +91,20 @@ def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
 
 def test_lacuna_3_a_ficha_historica_concorda_com_o_reparo():
     texto = _prosa(TEXTO_HISTORICO)
-    assert "importação nomeada de um módulo local entra quando a função é declarada `async`" in texto, (
-        "a ficha histórica não diz quando a importação nomeada local entra"
-    )
+    assert any(
+        frase in texto
+        for frase in (
+            "importação nomeada de um módulo local entra quando a função é declarada `async`",
+            "importação nomeada de um módulo local só entra quando a função é declarada `async`",
+        )
+    ), "a ficha histórica não diz quando a importação nomeada local entra"
     assert "mesmo importada de módulo local" in texto, (
         "a ficha histórica não diz que a Promise sem async fica fora mesmo vindo de módulo local"
     )
+    assert not (
+        "reexportação também ficam fora; a varredura cobre a importação nomeada." in texto
+        and "mesmo importada de módulo local" in texto
+    ), "a ficha histórica ainda dá dois resultados ao import local sem async"
 
 
 def test_lacuna_4_o_aceite_da_auditoria_4833_continua_ligado():
