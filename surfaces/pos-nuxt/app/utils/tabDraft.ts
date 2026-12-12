@@ -132,13 +132,15 @@ export function readTabDraft(now: number = Date.now()): TabDraft | null {
   }
 }
 
-export function writeTabDraft(draft: TabDraft): void {
+export function writeTabDraft(draft: TabDraft): boolean {
   try {
-    globalThis.localStorage?.setItem(TAB_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    if (!globalThis.localStorage) return false;
+    globalThis.localStorage.setItem(TAB_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    return true;
   } catch {
-    // silêncio-deliberado: storage cheio ou recusado (modo privado). A venda segue
-    // na tela e o salvamento automático segue tentando; só a volta depois de uma
-    // sessão caída fica sem o rascunho.
+    // A comanda do servidor segue na tela e o salvamento automático tenta de novo;
+    // na comanda local, quem chama PRECISA avisar: o rascunho é a única cópia.
+    return false;
   }
 }
 

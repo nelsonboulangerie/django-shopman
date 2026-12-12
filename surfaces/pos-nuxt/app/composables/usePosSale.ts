@@ -3646,6 +3646,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const id = operatorSessionData.value?.operator?.id;
     return id == null ? "" : String(id);
   }
+  let localDraftStorageWarned = false;
   function recordTabDraft() {
     if (!import.meta.client) return;
     if (tabLoading.value) return;
@@ -3656,7 +3657,7 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!cart.tabRef) return;
       const previous = readTabDraft();
       const sameTab = previous?.localTab === true && previous.tabRef === cart.tabRef;
-      writeTabDraft({
+      const stored = writeTabDraft({
         tabRef: cart.tabRef,
         tabDisplay: cart.tabDisplay,
         tabSessionKey: "",
@@ -3666,6 +3667,17 @@ export function usePosSale(deps: PosSaleDeps) {
         savedAt: new Date().toISOString(),
         fields: pickTabDraftFields(cart),
       });
+      // Sem storage não há segunda cópia: a pessoa precisa saber antes de
+      // recarregar. Um aviso por comanda; quando a gravação volta, ele rearma.
+      if (!stored && !localDraftStorageWarned) {
+        localDraftStorageWarned = true;
+        toast.warning(
+          "A comanda sem conexão não está salva neste dispositivo. "
+            + "Não recarregue a página antes de validar: os itens podem se perder.",
+        );
+      } else if (stored) {
+        localDraftStorageWarned = false;
+      }
       return;
     }
     if (!hasOpenTab.value || !cart.tabSessionKey) return;

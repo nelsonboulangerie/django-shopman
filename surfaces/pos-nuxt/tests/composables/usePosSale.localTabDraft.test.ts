@@ -8,6 +8,7 @@
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
+import { toast } from "vue-sonner";
 
 import { readTabDraft } from "~/utils/tabDraft";
 import { usePosOfflineSales } from "~/composables/usePosOfflineSales";
@@ -51,6 +52,7 @@ beforeEach(() => {
   window.localStorage.clear();
   online = false;
   operatorId.value = 7;
+  vi.mocked(toast.warning).mockClear();
   Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, get: () => online });
 });
 
@@ -90,5 +92,31 @@ describe("usePosSale: a comanda local sem conexão no dispositivo", () => {
     expect(
       reloaded.handles.actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/")),
     ).toHaveLength(0);
+  });
+
+  it("sem storage, a comanda local avisa que não está salva no dispositivo", async () => {
+    const h = offlineSale();
+    await h.sale.openTab("15");
+    const realStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: () => null,
+        setItem: () => { throw new Error("storage cheio"); },
+        removeItem: () => {},
+      },
+    });
+
+    try {
+      h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+      await settle(50);
+
+      expect(vi.mocked(toast.warning)).toHaveBeenCalledWith(
+        "A comanda sem conexão não está salva neste dispositivo. "
+          + "Não recarregue a página antes de validar: os itens podem se perder.",
+      );
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: realStorage });
+    }
   });
 });
