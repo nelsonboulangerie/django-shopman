@@ -10680,6 +10680,7 @@
             "_CAN_ORIGIN_KEYS",
             "_CAN_REASON_KEYS",
             "_alert_cancelled_not_applied",
+            "_notify_cancelled",
             "_first_text",
             "_compose_delivery_address",
             "_delivery_change_reason",
@@ -17745,7 +17746,10 @@
           "symbols": [
             "ORDER_NEW_AWAITING_ACCEPTANCE",
             "ORDER_STALE_AWAITING_ACCEPTANCE",
+            "ORDER_CANCELLED_BY_MARKETPLACE",
+            "AWAITING_CONDITIONS",
             "CONDITIONS",
+            "CANCELLED_NOTICE_TTL",
             "PERMISSION",
             "OWNER_ORDERS",
             "source_ref",
@@ -17753,6 +17757,7 @@
             "deep_link",
             "notify_new_order",
             "notify_stale_order",
+            "notify_marketplace_cancellation",
             "resolve",
             "reconcile",
             "external_deadline"

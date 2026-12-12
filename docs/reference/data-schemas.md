@@ -1030,7 +1030,11 @@ com `Urgency: high`, que vibra e fica na tela até alguém tocar) para quem tem
 o pedido novo já nasce com o alerta pessoal `order_new_awaiting_acceptance`, com o prazo
 de `data.ifood.confirm_by` no título; o lembrete de pedido parado o substitui. Os dois
 somem quando o pedido sai de `new` (`lifecycle.dispatch` → `order_acceptance_alerts.resolve`,
-e a leitura do sino reconcilia). Issue #2324.
+e a leitura do sino reconcilia). Issue #2324. Quando o iFood cancela o pedido (`CAN`), os
+dois fecham com `order_cancelled` e nasce o alerta pessoal `order_cancelled_by_marketplace`
+(mesma categoria e severidade), com o motivo de `data.ifood.remote_cancelled.reason` no
+título; não nasce quando a própria loja pediu o cancelamento (`ifood_cancellation` pendente)
+e expira pela leitura do sino depois de `CANCELLED_NOTICE_TTL` (12 h). DEV-2026-1154, #5100.
 
 #### `stock.consume_made_to_order` e `stock.settle_made_to_order_cancellation`
 
