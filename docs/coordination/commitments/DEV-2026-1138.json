@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1138",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Seed: lote planejado sem físico na vitrine (#3404) e STOCK_CONSUMED sem baixa (#2339)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1138 (ficha FECHADA, aceite shopman/backstage/tests/test_nelson_seed_operational.py)"
+}

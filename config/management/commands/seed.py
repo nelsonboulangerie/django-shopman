@@ -728,9 +728,10 @@ STOCK_VITRINE = {
     "BGL": 18,
     "TRABB": 20,
     # Finos
+    # O Croissant é fornada FECHADA de hoje (PRODUCTION_PLAN, índice 5): a vitrine
+    # tem o que o lote já rendeu. O Pain au Chocolat de hoje é lote PLANEJADO
+    # (índice 6), e o pão de um lote que não abriu não está na vitrine (#3404).
     "CRO": 42,
-    # O Pain au Chocolat de hoje é lote PLANEJADO (PRODUCTION_PLAN, índice 6): o pão
-    # de um lote que não abriu não está na vitrine (#3404).
     "FORMA": 18,
     "KUP": 8,
     "MELON": 11,
@@ -6391,7 +6392,7 @@ class Command(BaseCommand):
         today_ceiling = timezone.now() - timedelta(minutes=2)
         today_schedule = []
         for index, (ref, qty, start_hm, finish_hm) in enumerate(production_plan):
-            if index in (0, 1, 7, 9):
+            if index in (0, 1, 5, 7, 9):
                 status = WorkOrder.Status.FINISHED
             elif index in (2, 3, 4, 10, 11):
                 status = WorkOrder.Status.STARTED
