@@ -273,3 +273,20 @@ def test_recipe_compare_view_aponta_o_campo_invalido(monkeypatch):
     assert response.data["field"] == "b"
     assert response.data["error"]["code"] == "recipe_compare_refused"
     assert response.data["errors"] == {"b": [response.data["detail"]]}
+
+
+def test_recipe_compare_recusa_numero_unicode():
+    from types import SimpleNamespace
+
+    from shopman.backstage.api.recipe_book import RecipeCompareView
+
+    try:
+        response = RecipeCompareView().get(
+            SimpleNamespace(query_params={"a": "massa@1", "b": "massa@²"})
+        )
+    except ValueError as exc:
+        raise AssertionError("a referência inválida escapou como ValueError") from exc
+
+    assert response.status_code == 400
+    assert response.data["field"] == "b"
+    assert response.data["error"]["recovery"] == "Use <ref>@<n>."

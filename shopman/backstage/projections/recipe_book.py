@@ -1782,7 +1782,7 @@ def parse_version_ref(value: str) -> tuple[str, int]:
     """``"<ref>@<n>"`` em ``(ref, n)``. Levanta ``OperatorRefusal`` quando não tem essa cara."""
     text = str(value or "").strip()
     ref, at, number = text.rpartition("@")
-    if not at or not ref or not number.isdigit() or int(number) < 1:
+    if not at or not ref or not number.isascii() or not number.isdigit() or int(number) < 1:
         raise OperatorRefusal(
             f"Referência de versão inválida: '{text}'. Use <ref>@<n>.",
             recovery="Use <ref>@<n>.",
