@@ -273,6 +273,35 @@ def test_volta_gravada_vende_leva_a_pronto_e_o_watchman_percebe(alpha):
     assert UserNotification.objects.filter(user=alpha, source_ref="worker:maintenance_worker").exists()
 
 
+@override_settings(FANTASMA_ALPHA_ALLOW_COMMIT=True)
+def test_aviso_aberto_do_worker_antes_da_volta_vale_como_percepcao_sem_duplicar(alpha):
+    """Um ``directive_worker_stale`` real já aberto: o retorno 0 do vigia é a percepção, não falha."""
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.models import UserNotification
+    from shopman.shop.services import flow_watch
+
+    aviso = OperatorAlert.objects.create(
+        type=flow_watch.WORKER_ALERT,
+        severity="critical",
+        message="O maintenance_worker não roda.\n\n" + flow_watch.WORKER_MARKER,
+    )
+    abertos = OperatorAlert.objects.filter(
+        type=flow_watch.WORKER_ALERT, message__contains=flow_watch.WORKER_MARKER, resolved_at__isnull=True,
+    )
+    assert abertos.count() == 1
+
+    resultado = _sonda().run(force=True, rollback=False)
+
+    parado = _conferencia(resultado, "watchman_worker_parado")
+    assert parado["ok"] is True, parado["detail"]
+    assert parado["detail"]["alert_pk"] == aviso.pk
+    depois = abertos.count()
+    assert depois == 1, "a volta duplicou o aviso que já estava aberto"
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is None
+    assert UserNotification.objects.filter(user=alpha, source_ref=flow_watch.WORKER_FLOW).exists()
+
+
 def test_volta_desfeita_pelo_run_nao_deixa_linha():
     antes = _contagens()
     resultado = _sonda().run(force=True)
@@ -337,6 +366,35 @@ def test_sem_batimento_o_worker_parado_falha_com_sem_batimento():
     assert parado["ok"] is False
     assert "sem batimento" in str(parado["detail"])
     assert _conferencia(resultado, "operador_venda_balcao")["ok"] is True
+
+
+def test_a_volta_nao_grava_batimento_nem_entrega_de_webhook(monkeypatch):
+    """A sonda observa o batimento e o webhook: não renova um nem grava entrega do outro."""
+    from shopman.orderman import worker_heartbeat
+
+    from shopman.shop.services import flow_watch
+
+    chamadas: list[str] = []
+
+    def anota(nome: str):
+        def porta(*args, **kwargs):
+            chamadas.append(nome)
+            return None
+
+        return porta
+
+    monkeypatch.setattr(worker_heartbeat, "beat", anota("worker_heartbeat.beat"))
+    monkeypatch.setattr(flow_watch, "record_webhook_delivery", anota("flow_watch.record_webhook_delivery"))
+    batimento_antes = worker_heartbeat.last_beat(flow_watch.WORKER)
+    assert batimento_antes is not None, "o preparo grava o batimento"
+
+    resultado = _sonda().run(force=True)
+
+    assert resultado["ran"] is True
+    assert all(c["ok"] for c in resultado["checks"]), resultado["checks"]
+    assert chamadas == [], "a sonda tocou uma porta que devia só observar"
+    assert worker_heartbeat.last_beat(flow_watch.WORKER) == batimento_antes
+    assert cache.get("flow_watch:recorded:fantasma-alpha") is None
 
 
 def _chama_porta(porta: str) -> None:
