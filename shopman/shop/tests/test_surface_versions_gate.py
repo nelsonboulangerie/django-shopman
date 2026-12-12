@@ -298,13 +298,24 @@ PISOS = {
 }
 
 
+def chave_semver(version: str) -> tuple:
+    """Chave de ordem do semver: pré-lançamento vem antes do release (1.4.5-beta.1 < 1.4.5).
+
+    Metadado de build (`+...`) não conta. Identificador numérico ordena antes do textual.
+    """
+    core, _, pre = version.split("+")[0].partition("-")
+    numbers = tuple(int(part) for part in core.split("."))
+    idents = tuple((0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")) if pre else ()
+    return numbers, 0 if pre else 1, idents
+
+
 def abaixo_do_piso(root: Path) -> list[str]:
     abaixo = []
     for package, (floor, apps) in PISOS.items():
         for app in apps:
             lock = json.loads((root / "surfaces" / app / "package-lock.json").read_text(encoding="utf-8"))
             version = lock["packages"][f"node_modules/{package}"]["version"]
-            if tuple(int(part) for part in version.split(".")) < floor:
+            if chave_semver(version) < chave_semver(".".join(map(str, floor))):
                 abaixo.append(f"{app}: {package} {version} abaixo do piso {'.'.join(map(str, floor))}")
     return abaixo
 
