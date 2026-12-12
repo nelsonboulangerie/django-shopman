@@ -83,6 +83,14 @@ def _prova(termo: str, ficha: Path = FICHA_AUDITADA) -> dict:
     return achadas[0]
 
 
+def _tem_commit(sha: str) -> bool:
+    if not (RAIZ / ".git").exists():
+        return False
+    return subprocess.run(
+        ["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=RAIZ, capture_output=True
+    ).returncode == 0
+
+
 def _sem_git_nem_gh(tmp_path: Path, nomes: tuple[str, ...]) -> dict:
     for nome in nomes:
         exe = tmp_path / nome
@@ -231,8 +239,8 @@ def test_a_prova_historica_falha_sem_git(tmp_path):
 
 
 def test_a_prova_historica_le_o_commit_2443f09fd():
-    if not (RAIZ / ".git").exists():
-        pytest.skip("sem .git: a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
+    if not _tem_commit("2443f09fd"):
+        pytest.skip("a cópia não tem o commit 2443f09fd; a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
     fonte = subprocess.run(
         ["git", "show", "2443f09fd:scripts/constitution-baseline.json"],
         cwd=RAIZ, capture_output=True, text=True, check=True,
@@ -244,8 +252,8 @@ def test_a_prova_historica_le_o_commit_2443f09fd():
 
 
 def test_o_snapshot_1059_vem_do_commit_777797ec1():
-    if not (RAIZ / ".git").exists():
-        pytest.skip("sem .git: a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
+    if not _tem_commit("777797ec1"):
+        pytest.skip("a cópia não tem o commit 777797ec1; a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
     texto = subprocess.run(
         ["git", "show", "777797ec1:docs/frentes/DEV-2026-1059.md"],
         cwd=RAIZ, capture_output=True, text=True, check=True,
