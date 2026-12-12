@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-19",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1132, vermelho-verde na CI (aceite do PDV parte a linha e fecha exato)"
+  "prova": "PR #5066, trilho rápido DEV-2026-1132, vermelho-verde na CI (o aceite do PDV parte a linha e fecha exato)"
 }
