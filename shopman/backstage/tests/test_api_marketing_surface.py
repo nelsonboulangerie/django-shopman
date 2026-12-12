@@ -86,7 +86,7 @@ def gestor():
 
 @pytest.fixture
 def template():
-    return AnnouncementTemplate.objects.create(name="Fornada", body="{{product_name}} saiu do forno!")
+    return AnnouncementTemplate.objects.create(name="Fornada", body="{{product_name}} disponível a partir das 10h!")
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def rule(template):
 def _post(rule, template, *, status=AnnouncementStatus.PENDING_REVIEW, **kwargs) -> Announcement:
     defaults = {
         "content": {
-            "body": "Croissant saiu do forno",
+            "body": "Croissant disponível a partir das 10h",
             "hashtags": ["padaria"],
             "image_url": "/media/croissant.jpg",
             "link": "https://loja.example.com/produto/cro",
@@ -201,7 +201,7 @@ class TestBoard:
         assert board["stats"]["pending_count"] == 1
         assert board["shop_timezone"] == "America/Sao_Paulo"
         card = board["pending"][0]
-        assert card["body"] == "Croissant saiu do forno"
+        assert card["body"] == "Croissant disponível a partir das 10h"
         assert card["audience_total"] == 15
         assert card["rule_name"] == "Fornada de pães"
         assert card["platform_content"] == {}
@@ -630,7 +630,7 @@ class TestPostDecision:
         assert response.json()["field_errors"] == {"body": ["Variável não reconhecida: nome_errado."]}
         announcement.refresh_from_db()
         assert announcement.version == 1
-        assert announcement.content["body"] == "Croissant saiu do forno"
+        assert announcement.content["body"] == "Croissant disponível a partir das 10h"
 
     def test_edit_returns_next_version_and_stale_edit_preserves_current_draft(self, client, gestor, rule, template):
         announcement = _post(rule, template)
@@ -683,7 +683,7 @@ class TestPostDecision:
 
         assert response.status_code == 400
         announcement.refresh_from_db()
-        assert announcement.content["body"] == "Croissant saiu do forno"
+        assert announcement.content["body"] == "Croissant disponível a partir das 10h"
 
     def test_empty_body_is_refused(self, client, gestor, rule, template):
         announcement = _post(rule, template)
@@ -1621,7 +1621,7 @@ class TestAnnouncementReviewPreview:
             rule,
             template,
             content={
-                "body": "Croissant saiu do forno: /produto/cro",
+                "body": "Croissant disponível a partir das 10h: /produto/cro",
                 "hashtags": [],
                 "image_url": "/media/croissant.jpg",
                 "link": "/produto/cro",
@@ -2169,7 +2169,7 @@ class TestManualFire:
         assert result["receipt"]["outcome"]["sku"] == product.sku
         announcement = Announcement.objects.get(rule=rule)
         assert announcement.trigger_context["sku"] == product.sku
-        assert announcement.content["body"] == "Madeleine saiu do forno!"
+        assert announcement.content["body"] == "Madeleine disponível a partir das 10h!"
         receipt = MarketingCommandReceipt.objects.get(ref=result["receipt"]["ref"])
         assert MarketingAuditEvent.objects.get(command=receipt).facts["sku"] == product.sku
 
@@ -3362,7 +3362,7 @@ class TestGoogleBusinessPost:
             PREVIEW_URL,
             data={
                 "announcement": announcement.pk,
-                "body": "Croissant saiu do forno",
+                "body": "Croissant disponível a partir das 10h",
                 "platforms": ["google_business"],
                 "google_business": {
                     "publication_format": "standard",

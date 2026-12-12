@@ -11,11 +11,11 @@ import { OPERATOR_KIT_SURFACES as APPS } from "./support/surfaceRegistry";
 //
 // Sete apps desenhavam o próprio cabeçalho, e "o mesmo" já não era o mesmo:
 // `px-4 py-2.5` no Gestor/B.I./Compras, `px-4 py-2` no PDV, `px-4 py-3` no Hub,
-// `px-3 py-2 sm:px-4` no Marketing; aba de `min-h-control` (44px) no Gestor, `h-11` no
-// Marketing e **`h-8`** no B.I. e no Compras — metade do alvo de toque que o token
-// `--spacing-control` define para a casa. O `chipClass(active)` do B.I. e o do Compras
-// eram cópia byte a byte um do outro. E a aba ativa só era trazida para a área visível
-// no Marketing, onde o defeito tinha aparecido de verdade.
+// `px-3 py-2 sm:px-4` no Marketing; aba de `min-h-control` (hoje 32 px, o token da
+// casa) no Gestor, `h-11` no Marketing e **`h-8`** no B.I. e no Compras — três
+// alturas para a mesma régua que o token `--spacing-control` define. O `chipClass(active)`
+// do B.I. e o do Compras eram cópia byte a byte um do outro. E a aba ativa só era
+// trazida para a área visível no Marketing, onde o defeito tinha aparecido de verdade.
 //
 // ## Por que a trava é por LISTA e não por proibição
 //

@@ -19,7 +19,7 @@ enxerga o contexto operacional da casa.
 
 O repo já tem as peças: `backstage` para a superfície de operador, `hub-nuxt`
 como home mobile-first autenticada, SSE, permissões por `has_perm`, e o ledger
-`docs/coordination/COMMITMENTS.md` com IDs `DEV-`.
+`docs/coordination/commitments/` com IDs `DEV-`.
 
 ## Decisão
 

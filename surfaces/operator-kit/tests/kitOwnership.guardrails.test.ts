@@ -378,9 +378,9 @@ describe("operator-kit: o que é do kit não renasce copiado no app", () => {
 });
 
 describe("operator-kit: os primitivos respeitam o token de alvo de toque", () => {
-  // `--spacing-control: 2.75rem` (44 px) vive no operator-theme.css. O literal
-  // equivalente (`size-11`/`h-11`) renderiza igual HOJE e some no dia em que o token
-  // mudar; foi assim que a cópia do Marketing acabou com um chip de `h-9` (36 px).
+  // `--spacing-control: 2rem` (32 px) vive no operator-theme.css. O literal acima do
+  // degrau md (`size-11`/`h-11`) não segue o token e some quando ele muda; foi assim
+  // que a cópia do Marketing acabou com um chip de `h-9` (36 px).
   const TOKENLESS = /\b(?:size|h|min-h)-(?:9|10|11)\b/;
 
   // Comentário fora ANTES de medir: o próprio cabeçalho destes arquivos CITA o `h-9`

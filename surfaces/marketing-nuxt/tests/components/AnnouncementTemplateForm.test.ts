@@ -101,7 +101,7 @@ function template(
   return {
     pk: 3,
     name: "Lote",
-    body: "{{product_name}} saiu do forno",
+    body: "{{product_name}} disponível a partir das 10h",
     platform_variants: {},
     variables: ["product_name"],
     use_ai_generation: false,
@@ -293,7 +293,7 @@ describe("AnnouncementTemplateForm draft recovery", () => {
       body: string;
       platform_variants: Record<string, Record<string, unknown>>;
     };
-    expect(payload.body).toBe("{{product_name}} saiu do forno");
+    expect(payload.body).toBe("{{product_name}} disponível a partir das 10h");
     expect(payload.platform_variants.instagram).toMatchObject({
       publication_format: "feed",
       body: "{{product_name}} no Feed, com mais contexto",

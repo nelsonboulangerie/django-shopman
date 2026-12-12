@@ -1002,6 +1002,11 @@ except json.JSONDecodeError:
     # Fail closed: configuração inválida equivale a nenhum alvo autorizado.
     SHOPMAN_MARKETING_TEST_TARGETS = {}
 
+# Versão estável vigente da Graph API da Meta (v27.0, publicada em 04/11/2026).
+# A v21.0 é removida pela Meta em 21/01/2027. Fonte:
+# https://developers.facebook.com/docs/graph-api/changelog
+GRAPH_API_VERSION = "v27.0"
+
 # ── WhatsApp (Meta Cloud API direto — spike/avaliação) ──────────────
 # Seam para o adapter notification_whatsapp (Meta Cloud API direto, sem ManyChat).
 # Inerte enquanto PHONE_NUMBER_ID/ACCESS_TOKEN vazios. Decisão ManyChat-vs-direto:
@@ -1011,7 +1016,7 @@ SHOPMAN_WHATSAPP = {
     "STOREFRONT_URL": os.environ.get("WHATSAPP_STOREFRONT_URL", ""),
     "PHONE_NUMBER_ID": os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
     "ACCESS_TOKEN": os.environ.get("WHATSAPP_ACCESS_TOKEN", ""),
-    "GRAPH_VERSION": os.environ.get("WHATSAPP_GRAPH_VERSION", "v21.0"),
+    "GRAPH_VERSION": os.environ.get("WHATSAPP_GRAPH_VERSION", GRAPH_API_VERSION),
     "DEFAULT_LANG": os.environ.get("WHATSAPP_TEMPLATE_LANG", "pt_BR"),
     "timeout": MANYCHAT_API_TIMEOUT,
     # event → Meta template config. Vazio = manda texto (só dentro da janela 24h).
@@ -1080,7 +1085,7 @@ SHOPMAN_IFOOD = {
 SHOPMAN_META = {
     "catalog_id": os.environ.get("META_CATALOG_ID", "").strip(),
     "access_token": os.environ.get("META_ACCESS_TOKEN", "").strip(),
-    "api_version": os.environ.get("META_API_VERSION", "v21.0").strip(),
+    "api_version": os.environ.get("META_API_VERSION", GRAPH_API_VERSION).strip(),
     "api_base": os.environ.get("META_API_BASE", "https://graph.facebook.com"),
     "currency": os.environ.get("META_CURRENCY", "BRL").strip(),
     "batch_size": int(os.environ.get("META_BATCH_SIZE", "5000")),

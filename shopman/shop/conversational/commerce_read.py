@@ -651,8 +651,9 @@ class ShopmanCommerceRead:
             from shopman.shop.services.conversation import build_order_conversation
 
             projection = build_order_conversation(order, channel_ref=self.channel_ref)
-            found = {"title": projection.title, "message": projection.message,
-                     "order_url": projection.tracking_url}
+            # Sem apresentador injetado (a camada de loja é quem apresenta), a
+            # projeção de conversa só dá o dado e o endereço: sem texto inventado.
+            found = {"order_url": projection.tracking_url}
         return {key: str(found.get(key) or "") for key in ("title", "message", "order_url")}
 
     def _order_conduct(self, ctx: TrustedContext, order) -> dict:

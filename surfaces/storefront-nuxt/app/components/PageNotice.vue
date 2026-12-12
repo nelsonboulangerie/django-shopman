@@ -39,7 +39,17 @@ watch(() => route.path, (path, previous) => {
     >
       <UiAlertDescription class="text-foreground">{{ notice!.message }}</UiAlertDescription>
       <div v-if="notice!.action" class="mt-3">
-        <UiButton size="sm" :to="notice!.action.to" data-page-notice-action>
+        <UiButton v-if="notice!.action.to" size="sm" :to="notice!.action.to" data-page-notice-action>
+          {{ notice!.action.label }}
+        </UiButton>
+        <UiButton
+          v-else-if="notice!.action.href"
+          size="sm"
+          :href="notice!.action.href"
+          :target="notice!.action.target"
+          rel="noopener"
+          data-page-notice-action
+        >
           {{ notice!.action.label }}
         </UiButton>
       </div>

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1149",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Regra do retrato offline na ordem do revisor: prova histórica sem .git no sandbox não é achado (decisão do Chefe 12/12, PR #5045, #4293)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5087: a ordem do revisor ganhou o parágrafo da prova de fato histórico e o aceite test_revisor_ordem_retrato_offline.py o trava"
+}

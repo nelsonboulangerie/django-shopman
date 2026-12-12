@@ -23,15 +23,18 @@ _PAYMENT_ACTIONS = {"copy_pix", "pay_card", "retry_payment"}
 
 @dataclass(frozen=True)
 class RemoteConversationProjection:
-    """Compact customer-facing contract for conversational surfaces."""
+    """Compact contract for conversational surfaces, data only.
+
+    Título e frase do momento são apresentação: quem responde ao cliente os
+    compõe de ``storefront.presentation.order_tracking`` (a mesma frase da
+    página /pedido), porque este módulo vive em ``shop`` e não importa a loja.
+    """
 
     order_ref: str
     order_status: str
     channel_ref: str
     source_projection: str
     state: str
-    title: str
-    message: str
     tone: str
     actions: tuple[Action, ...]
     deadline_at: str | None
@@ -84,8 +87,6 @@ def build_order_conversation(
         channel_ref=resolved_channel_ref,
         source_projection=source_projection,
         state=str(getattr(promise, "state", "")),
-        title=str(getattr(promise, "title", "")),
-        message=str(getattr(promise, "message", "")),
         tone=str(getattr(promise, "tone", "info") or "info"),
         actions=_conversation_actions(
             promise,

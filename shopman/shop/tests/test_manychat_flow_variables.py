@@ -247,7 +247,7 @@ def test_the_campaign_path_sends_the_shared_fields(db, monkeypatch):
 
     recipient = type("R", (), {"phone": "+5543981234567", "first_name": "Pablo"})()
     content = {
-        "body": "Saiu do forno",
+        "body": "Disponível a partir das 10h",
         "variables": {
             "product_name": "Baguete", "product_sku": "BAGUETE", "available_qty": "12",
             "availability_phrase": "No momento temos 12 un. disponíveis.",
@@ -255,7 +255,7 @@ def test_the_campaign_path_sends_the_shared_fields(db, monkeypatch):
         },
     }
     announcement = type(
-        "A", (), {"pk": 1, "body": "Saiu do forno", "content": content, "platform_results": {}}
+        "A", (), {"pk": 1, "body": "Disponível a partir das 10h", "content": content, "platform_results": {}}
     )()
 
     handler._send_to([recipient], announcement=announcement)

@@ -72,12 +72,19 @@ def instalar(raiz: Path, app: str, run=subprocess.run) -> None:
             raise Ambiente(f"npm ci em {pasta.relative_to(raiz)} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
 
 
-def emprestar(velha: Path, root: Path, app: str) -> None:
-    """A árvore da base usa o `node_modules` do HEAD (link): a base não tem instalação própria."""
+def emprestar(velha: Path, root: Path, app: str, run=subprocess.run) -> None:
+    """A árvore da base usa o `node_modules` do HEAD, por hardlink DENTRO da base.
+
+    O link simbólico para fora da raiz quebrava o runtime do `@nuxt/test-utils`
+    (`/@fs/...` fora de `server.fs.allow`) e o aceite de componente morria por
+    ambiente, não por assertion. O hardlink mantém a base autocontida e barata.
+    """
     for pasta in pastas_node(root, app):
         destino = velha / pasta.relative_to(root) / "node_modules"
         if not destino.exists() and destino.parent.is_dir():
-            destino.symlink_to(pasta / "node_modules", target_is_directory=True)
+            proc = run(["cp", "-al", str(pasta / "node_modules"), str(destino)], capture_output=True, text=True)
+            if proc.returncode:
+                raise Ambiente(f"cp -al de {pasta / 'node_modules'} para {destino} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
 
 
 def preparar_nuxt(raiz: Path, app: str, run=subprocess.run) -> None:

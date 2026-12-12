@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1131",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote PDV sem conexão: a comanda local em montagem sobrevive ao recarregar (#3319)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1131: ficha, aceite e conserto no mesmo PR (#3319)"
+}

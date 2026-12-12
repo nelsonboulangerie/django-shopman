@@ -1691,19 +1691,91 @@ def _write_hold_gaps(data: dict, gaps: list[dict]) -> None:
 
 
 def _alert_hold_gap(order, sku: str, qty, error_code) -> None:
-    """Pedido commitado sem reserva para um item — operador precisa saber."""
-    from shopman.shop.services.observability import create_operator_alert
+    """Pedido commitado sem reserva para um item — operador precisa saber.
 
+    Venda cobrada sem conexão: a mercadoria já saiu e o preparo saiu na hora da
+    cobrança, então quem vai faltar na separação é o PEDIDO REMOTO cuja reserva
+    o estoque físico consumido deixou sem lastro. O aviso nomeia esse pedido;
+    sem reserva de outro pedido para nomear, o aviso fica na própria venda sem
+    prometer uma separação que ela não tem.
+    """
+    from shopman.shop.services.observability import create_operator_alert
+    from shopman.shop.services.order_helpers import is_saved_offline_sale
+
+    if is_saved_offline_sale(order):
+        at_risk = _order_holds_at_risk(order, sku, qty)
+        if at_risk:
+            for ref, part in at_risk:
+                create_operator_alert(
+                    type="stock_hold_gap",
+                    severity="warning",
+                    message=(
+                        f"Pedido {ref} pode faltar na separação: a venda sem conexão "
+                        f"{order.ref} consumiu {_qty_text(part)}× {sku} do estoque reservado."
+                    ),
+                    order_ref=ref,
+                    dedupe_key=f"stock_hold_gap:{ref}:{sku}",
+                )
+            return
+        message = (
+            f"Venda {order.ref} ficou SEM reserva de estoque para {_qty_text(qty)}× {sku} "
+            f"({error_code or 'sem código'}). O estoque não cobre a venda; confira a prateleira."
+        )
+    else:
+        message = (
+            f"Pedido {order.ref} ficou SEM reserva de estoque para {qty}× {sku} "
+            f"({error_code or 'sem código'}). O item pode faltar na separação."
+        )
     create_operator_alert(
         type="stock_hold_gap",
         severity="warning",
-        message=(
-            f"Pedido {order.ref} ficou SEM reserva de estoque para {qty}× {sku} "
-            f"({error_code or 'sem código'}). O item pode faltar na separação."
-        ),
+        message=message,
         order_ref=order.ref,
         dedupe_key=f"stock_hold_gap:{order.ref}:{sku}",
     )
+
+
+def _order_holds_at_risk(order, sku: str, qty) -> list[tuple[str, Decimal]]:
+    """Reservas de OUTROS pedidos que o estoque consumido deixou sem lastro.
+
+    A venda sem conexão abate o físico quando sobe. Reserva de pedido não cede
+    (só a de carrinho cede): o que a venda não conseguiu reservar é justamente
+    o que vai faltar na separação desses pedidos. A fila é a das reservas mais
+    antigas primeiro, e cada pedido recebe só a parte que lhe cabe no buraco.
+    Reserva de demanda (sem quant) fica de fora: ela nunca teve lastro, e a
+    venda não foi quem a prejudicou. As reservas do mesmo pedido somam num
+    aviso só, porque a ``dedupe_key`` é por pedido e SKU.
+    """
+    from shopman.stockman import Hold
+
+    from shopman.shop.services.order_helpers import get_commitment_date
+
+    day = get_commitment_date(order) or timezone.localdate()
+    rows = (
+        Hold.objects.active()
+        .filter(sku=sku, target_date=day, metadata__reference__startswith="order:")
+        .exclude(metadata__reference=f"order:{order.ref}")
+        .order_by("created_at", "pk")
+    )
+    remaining = Decimal(str(qty))
+    named: dict[str, Decimal] = {}
+    for hold in rows:
+        if remaining <= 0:
+            break
+        # Reserva de DEMANDA (quant=None) nunca teve lastro: o buraco dela já
+        # existia antes da venda e não foi esta venda que a prejudicou.
+        if hold.quant_id is None:
+            continue
+        reference = str((hold.metadata or {}).get("reference") or "")
+        ref = reference.partition(":")[2]
+        if not ref:
+            continue
+        part = min(Decimal(str(hold.quantity)), remaining)
+        # Um pedido pode ter mais de uma reserva do mesmo SKU. O aviso é UM por
+        # pedido (a dedupe_key), então a quantidade tem de vir somada.
+        named[ref] = named.get(ref, Decimal("0")) + part
+        remaining -= part
+    return list(named.items())
 
 
 def _expand_if_bundle(sku: str, qty: Decimal) -> list[dict]:

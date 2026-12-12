@@ -20,7 +20,6 @@ import {
   freeMachines,
   moneyInput,
 } from "../../../operator-kit/app/presentation/custody";
-import { clockHHMM } from "../../../operator-kit/app/presentation/courierProgress";
 import {
   timeTone,
   type TimeTone,
@@ -31,7 +30,8 @@ import {
 // do pedido é o mesmo no Gestor e no PDV; o board lê as mesmas peças.
 import { joinFacts } from "../../../operator-kit/app/presentation/orderDetail";
 import { readingCsvText } from "../../../operator-kit/app/presentation/readingChart";
-import { formatDateClock } from "../../../operator-kit/app/presentation/clock";
+import { formatClock, formatDateClock } from "../../../operator-kit/app/presentation/clock";
+import { STORE_TIME_ZONE } from "../../../operator-kit/app/presentation/dates";
 import { blockWaits, promiseWaitLines } from "./orderPromise";
 
 export {
@@ -1609,7 +1609,7 @@ export function equipmentOutLine(
   return joinFacts(
     refs.length > 1 ? `Pedidos ${joinRefs(refs)}` : `Pedido ${refs[0]}`,
     item.customer_name,
-    Number.isFinite(outMs) ? `saiu às ${clockHHMM(outMs)}` : "",
+    Number.isFinite(outMs) ? `saiu às ${formatClock(outMs, STORE_TIME_ZONE)}` : "",
   );
 }
 

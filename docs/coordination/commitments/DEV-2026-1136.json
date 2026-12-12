@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1136",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Marketing da triagem de 07/12: a copy do destino (#2397) e os itens de copy da #2608 (itens 1 a 3). Itens 4 e 5 da #2608 vão ao Ficou de fora.",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5070, trilho rápido DEV-2026-1136 (três aceites de copy, vermelho-verde na CI); #5069 aberta para os itens 4 e 5 da #2608"
+}

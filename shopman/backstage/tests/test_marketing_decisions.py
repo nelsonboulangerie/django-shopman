@@ -50,7 +50,7 @@ def rule():
 def _pending(rule, *, minutes: int | None, **kwargs) -> Announcement:
     now = timezone.now()
     defaults = {
-        "content": {"body": "Croissant saiu do forno, 24 unidades"},
+        "content": {"body": "Croissant disponível a partir das 10h, 24 unidades"},
         "platforms": ["instagram", "facebook", "whatsapp"],
         "audience": {"eligible_count": 86, "total": 86},
         "trigger_context": {"sku": "CRO-001"},
@@ -237,7 +237,7 @@ def test_endpoint_needs_marketing_capability_and_carries_no_copy(client, rule):
     assert payload["items"][0]["kind"] == "review"
     serialized = json.dumps(payload, ensure_ascii=False)
     # Texto do anúncio não viaja na fila: ela aponta, a tela do anúncio mostra.
-    assert "Croissant saiu do forno" not in serialized
+    assert "Croissant disponível a partir das 10h" not in serialized
     assert not any(key.endswith("_label") for key in payload["items"][0])
 
 

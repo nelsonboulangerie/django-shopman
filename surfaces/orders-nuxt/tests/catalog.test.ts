@@ -494,3 +494,16 @@ describe("importTotalLabels", () => {
     expect(page).not.toContain("atualizado(s)");
   });
 });
+
+describe("a célula de canal sem o produto não usa travessão", () => {
+  it("a célula vazia diz o rótulo do app", () => {
+    const page = readFileSync(
+      new URL("../app/pages/catalog.vue", import.meta.url),
+      "utf8",
+    );
+    const start = page.indexOf('class="grid h-10 place-items-center');
+    const empty = page.slice(start, page.indexOf("</div>", start));
+    expect(empty).not.toContain("—");
+    expect(empty).toContain("cellView(row, cell).label");
+  });
+});

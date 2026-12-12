@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-053",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O alerta lifecycle_phase_stuck exige atenção no Gestor. Referência: IFOOD-261118-3030",
+  "dono": "Engenharia",
+  "criado": "2026-11-18",
+  "revisar_em": "2026-11-25",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

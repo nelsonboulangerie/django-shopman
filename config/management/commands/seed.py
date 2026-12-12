@@ -728,9 +728,10 @@ STOCK_VITRINE = {
     "BGL": 18,
     "TRABB": 20,
     # Finos
+    # O Croissant é fornada FECHADA de hoje (PRODUCTION_PLAN, índice 5): a vitrine
+    # tem o que o lote já rendeu. O Pain au Chocolat de hoje é lote PLANEJADO
+    # (índice 6), e o pão de um lote que não abriu não está na vitrine (#3404).
     "CRO": 42,
-    # O Pain au Chocolat de hoje é lote PLANEJADO (PRODUCTION_PLAN, índice 6): o pão
-    # de um lote que não abriu não está na vitrine (#3404).
     "FORMA": 18,
     "KUP": 8,
     "MELON": 11,
@@ -6391,7 +6392,7 @@ class Command(BaseCommand):
         today_ceiling = timezone.now() - timedelta(minutes=2)
         today_schedule = []
         for index, (ref, qty, start_hm, finish_hm) in enumerate(production_plan):
-            if index in (0, 1, 7, 9):
+            if index in (0, 1, 5, 7, 9):
                 status = WorkOrder.Status.FINISHED
             elif index in (2, 3, 4, 10, 11):
                 status = WorkOrder.Status.STARTED
@@ -6402,7 +6403,12 @@ class Command(BaseCommand):
             finish_at = None
             if status == WorkOrder.Status.FINISHED:
                 if ref == "croissant":
-                    finished = max((started * Decimal("0.70")).quantize(Decimal("1")), Decimal("1"))
+                    # A vitrine tem o que o lote fechado rendeu (#3404): o
+                    # rendimento é o mesmo número do lote de abertura, e o
+                    # iniciado cobre esse número. A diferença vira perda.
+                    shelf = Decimal(str(STOCK_VITRINE["CRO"]))
+                    started = max(started, shelf)
+                    finished = shelf
                 else:
                     finished = max(started - Decimal(str((index % 4) + 1)), Decimal("1"))
                 finish_at = at(today, finish_hm)
@@ -6483,6 +6489,41 @@ class Command(BaseCommand):
                 operator_ref=["chef:ana", "chef:joao", "chef:maria"][index % 3],
             )
             wo_count += 1
+
+        # ── O físico do Croissant vem da fornada fechada ─────────────────────
+        #
+        # ``_seed_stock`` abriu a vitrine com o lote padrão ``CRO-...-SEED``, mas
+        # o lote de hoje é uma fornada FECHADA (#3404): o físico tem de sair dos
+        # lotes de OUTPUT dela, com as quantidades e os graus que o fechamento
+        # gravou. Sem esta troca, o cronograma e o estoque contariam o mesmo
+        # número por acaso, em lotes diferentes.
+        from shopman.stockman.models import Quant
+
+        vitrine_pos = Position.objects.get(ref="vitrine")
+        croissant_lot = WorkOrder.objects.filter(
+            source_ref=f"seed:production:today:{today.isoformat()}:croissant"
+        ).first()
+        if croissant_lot is not None:
+            opening_batch = f"CRO-{today:%Y%m%d}-SEED"
+            for quant in Quant.objects.filter(
+                sku="CRO", position=vitrine_pos, batch=opening_batch, _quantity__gt=0
+            ):
+                stock.adjust(
+                    quant,
+                    Decimal("0"),
+                    reason="A fornada fechada do Croissant assume a vitrine (#3404)",
+                )
+            for item in croissant_lot.items.filter(kind=WorkOrderItem.Kind.OUTPUT):
+                stock.receive(
+                    quantity=item.quantity,
+                    sku="CRO",
+                    position=vitrine_pos,
+                    batch=item.batch_ref,
+                    reason=(
+                        "A fornada fechada do Croissant assume a vitrine "
+                        f"(#3404): {croissant_lot.ref}"
+                    ),
+                )
 
         # Future horizon: planned production for one week ahead. Today and the
         # future are reconciled together below: the old implementation emitted

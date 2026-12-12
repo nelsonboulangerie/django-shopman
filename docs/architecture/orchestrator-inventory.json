@@ -4618,9 +4618,11 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DIAS_DE_AVISO",
             "JANELA_DE_REVISAO_DIAS",
             "PARAMETROS",
             "ParametroLegal",
+            "a_vencer",
             "vencidos"
           ]
         }
@@ -13773,6 +13775,7 @@
             "is_counter_takeaway",
             "is_for_a_later_day",
             "is_preorder",
+            "is_saved_offline_sale",
             "is_test_order",
             "json_quantity",
             "logger",
@@ -15304,6 +15307,7 @@
             "_load_session_holds",
             "_order_hold_backstop",
             "_order_hold_ttl_minutes",
+            "_order_holds_at_risk",
             "_reconcile_decrease",
             "_reconcile_increase",
             "_retag_hold_for_order",

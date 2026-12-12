@@ -240,7 +240,7 @@ def _config() -> dict:
     raw = getattr(settings, "SHOPMAN_MARKETING_META", {}) or {}
     return {
         "api_base": str(raw.get("api_base") or "https://graph.facebook.com").rstrip("/"),
-        "api_version": str(raw.get("api_version") or "v21.0").strip("/"),
+        "api_version": str(raw.get("api_version") or settings.GRAPH_API_VERSION).strip("/"),
         "ig_user_id": str(raw.get("ig_user_id") or ""),
         "page_id": str(raw.get("page_id") or ""),
         "page_access_token": str(raw.get("page_access_token") or ""),

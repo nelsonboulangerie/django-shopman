@@ -234,7 +234,7 @@ def test_a_message_without_price_clears_the_price_of_the_previous_one(provider, 
     assert mc.send(
         "+5543999990001",
         "announcement_published",
-        {"body": "Croissant saiu do forno", "product_name": "Croissant"},
+        {"body": "Croissant disponível a partir das 10h", "product_name": "Croissant"},
     ) is True
 
     first, second = _fields_between_flows(provider)
@@ -564,7 +564,7 @@ def _recipient(ref: str, phone: str):
 
 def _wave_announcement():
     return SimpleNamespace(
-        pk=91, body="Saiu do forno!", content={"link": "", "variables": {}}, expires_at=None,
+        pk=91, body="Disponível a partir das 10h!", content={"link": "", "variables": {}}, expires_at=None,
     )
 
 

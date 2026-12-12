@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1148",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lições de 12/12 (madrugada e manhã) na Passagem do CHEFE.md e as decisões do dono na página de Pendências",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

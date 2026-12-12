@@ -37,7 +37,7 @@ def _announcement(name: str) -> Announcement:
     )
     return Announcement.objects.create(
         rule=rule, template=template, status=AnnouncementStatus.PENDING_REVIEW,
-        content={"body": "Saiu do forno"}, platforms=["instagram"],
+        content={"body": "Disponível a partir das 10h"}, platforms=["instagram"],
     )
 
 

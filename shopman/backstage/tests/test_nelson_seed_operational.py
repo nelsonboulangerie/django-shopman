@@ -626,6 +626,52 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
     )
     assert sum(q.quantity for q in in_vitrine) == lot.started_qty
 
+    # #3404: nenhum lote PLANEJADO de hoje tem físico na vitrine. O Croissant é
+    # fornada fechada do dia (índice 5 do plano), então a vitrine pode tê-lo; o
+    # Pain au Chocolat segue planejado e sem físico até a Cozinha finalizar.
+    planned_today = WorkOrder.objects.filter(
+        source_ref__startswith="seed:production:today:",
+        status=WorkOrder.Status.PLANNED,
+    )
+    for planned_lot in planned_today:
+        physical = Quant.objects.filter(
+            sku=planned_lot.output_sku, position__ref="vitrine", _quantity__gt=0
+        )
+        assert not physical.exists(), (
+            f"o lote planejado de {planned_lot.output_sku} já está na vitrine: "
+            f"{list(physical.values_list('batch', '_quantity'))}"
+        )
+    croissant = WorkOrder.objects.get(
+        source_ref=f"seed:production:today:{timezone.localdate().isoformat()}:croissant"
+    )
+    assert croissant.status == WorkOrder.Status.FINISHED, (
+        "o Croissant da vitrine precisa ser fornada fechada, não lote planejado"
+    )
+    produced = sum(
+        croissant.items.filter(kind=WorkOrderItem.Kind.OUTPUT).values_list("quantity", flat=True),
+        Decimal("0"),
+    )
+    today_batch = f"CRO-{timezone.localdate():%Y%m%d}"
+    physical = Quant.objects.filter(
+        sku="CRO",
+        position__ref="vitrine",
+        batch__contains=today_batch,
+        _quantity__gt=0,
+    )
+    on_shelf = sum(physical.values_list("_quantity", flat=True), Decimal("0"))
+    output_batches = set(
+        croissant.items.filter(kind=WorkOrderItem.Kind.OUTPUT).values_list("batch_ref", flat=True)
+    )
+    physical_batches = set(physical.values_list("batch", flat=True))
+    assert on_shelf == produced, (
+        "a vitrine não tem o que a fornada fechada rendeu: "
+        f"{on_shelf} contra {produced}"
+    )
+    assert physical_batches <= output_batches, (
+        "o físico do Croissant na vitrine não está nos lotes da fornada fechada: "
+        f"{sorted(physical_batches - output_batches)}"
+    )
+
 
 @pytest.mark.django_db
 def test_seeded_batches_can_run_the_real_start_and_finish_stock_flow(monkeypatch):
@@ -704,14 +750,16 @@ def test_seeded_batches_can_run_the_real_start_and_finish_stock_flow(monkeypatch
     assert started_finished == already_started.started_qty
     assert already_started.status == WorkOrder.Status.FINISHED
 
-    # The user-facing CT path begins as PLANNED, then performs both real
+    # The user-facing planned path begins as PLANNED, then performs both real
     # transitions. This guards the normal plan → production → stock flow too.
+    # O Croissant de hoje é fornada fechada (#3404); o Pain au Chocolat segue
+    # planejado e é quem exercita a virada.
     work_order = WorkOrder.objects.get(
-        source_ref=f"seed:production:today:{today.isoformat()}:croissant"
+        source_ref=f"seed:production:today:{today.isoformat()}:pain-chocolat"
     )
     assert work_order.status == WorkOrder.Status.PLANNED
     planned = Quant.objects.get(
-        sku="CRO",
+        sku="PCHOC",
         target_date=today,
         position=production,
         batch="",
@@ -727,7 +775,7 @@ def test_seeded_batches_can_run_the_real_start_and_finish_stock_flow(monkeypatch
     )
     work_order.refresh_from_db()
     started = Quant.objects.get(
-        sku="CRO",
+        sku="PCHOC",
         target_date=today,
         position=production,
         batch="started",
@@ -754,7 +802,7 @@ def test_seeded_batches_can_run_the_real_start_and_finish_stock_flow(monkeypatch
     assert finished == work_order.started_qty
     assert work_order.status == WorkOrder.Status.FINISHED
     assert Quant.objects.filter(
-        sku="CRO",
+        sku="PCHOC",
         target_date__isnull=True,
         batch=output.batch_ref,
         _quantity=work_order.started_qty,

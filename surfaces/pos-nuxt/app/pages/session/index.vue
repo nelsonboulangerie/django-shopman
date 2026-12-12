@@ -48,7 +48,12 @@ import {
   DRAWER_DENOMINATIONS,
 } from "~/presentation/cash";
 import type { SessionTile } from "~/presentation/cash";
-import type { CashGesture, ManagerApproval } from "~/composables/usePosCashSession";
+import {
+  cashFailureActionIcon,
+  cashFailureActionLabel,
+  type CashGesture,
+  type ManagerApproval,
+} from "~/composables/usePosCashSession";
 import type { DayClosingResponse } from "~/types/closing";
 
 useHead({ title: "Caixa" });
@@ -71,6 +76,7 @@ const {
   closeCashShift,
   closePendencies,
   offlineReviewSales,
+  offlineSales,
   registerCashMovement,
   canOpenDrawer,
   drawerUnavailableReason,
@@ -99,6 +105,20 @@ function remember(gesture: CashGesture, again: () => void) {
 }
 function retryCashGesture(gesture: CashGesture) {
   retries[gesture]?.();
+}
+// A fila de vendas sem conexão barrou o fechamento (#2952): a saída do aviso
+// envia a fila, ou abre a lista quando o servidor já recusou alguma venda.
+const offlineSalesOpen = ref(false);
+function resolveCloseFailure() {
+  if (cashFailure.value?.resolution === "send_offline_sales") {
+    void offlineSales.flush();
+    return;
+  }
+  if (cashFailure.value?.resolution === "review_offline_sales") {
+    offlineSalesOpen.value = true;
+    return;
+  }
+  retryCashGesture("close_shift");
 }
 
 // Entrada do FECHAMENTO DO DIA (contagem cega de sobras): o gate é da API
@@ -1582,7 +1602,15 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
              caixa" (porta com nome do destino); repetir o verbo do ato aqui
              ensinava a apertar no automático. -->
         <div class="grid w-full gap-3">
-          <PosCashFailureNotice :failure="cashFailure" gesture="close_shift" action-label="Tentar de novo" :busy="busy" @action="retryCashGesture('close_shift')" @dismiss="dismissCashFailure" />
+          <PosCashFailureNotice
+            :failure="cashFailure"
+            gesture="close_shift"
+            :action-label="cashFailureActionLabel(cashFailure)"
+            :action-icon="cashFailureActionIcon(cashFailure)"
+            :busy="busy"
+            @action="resolveCloseFailure"
+            @dismiss="dismissCashFailure"
+          />
           <NuxtButton
             v-if="!confirmingClose"
             size="xl"
@@ -1642,5 +1670,17 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
         </div>
       </template>
     </OperatorManagerAuth>
+
+    <PosOfflineSalesDialog
+      v-model:open="offlineSalesOpen"
+      :online="offlineSales.isOnline.value !== false"
+      :sales="offlineSales.sales.value"
+      :sending="offlineSales.sending.value"
+      :durable="offlineSales.durable.value"
+      :sale-enabled="pos?.offline_sale_enabled === true"
+      @send-now="offlineSales.flush()"
+      @retry="(id: string) => offlineSales.retry(id)"
+      @send-with-server-total="(id: string) => offlineSales.sendWithServerTotal(id)"
+    />
   </main>
 </template>

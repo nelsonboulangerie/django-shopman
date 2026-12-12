@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1145",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reparo #2371: AlterField só de choices não exige marcador expand-contract",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR da frente rápida DEV-2026-1145 (aceite vermelho-verde na CI; fecha #2371, origem #2001)"
+}

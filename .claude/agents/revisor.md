@@ -54,6 +54,15 @@ contrato, nesta ordem: (1) o contrato fecha o domínio de entrada, com o resulta
 possível? (2) o aceite que a ficha promete cobre cada classe do contrato? (3) o `pode_tocar` e os
 registros derivados cobrem o que os portões exigem? (4) toda afirmação de fato está em `provas`, e
 a prova exercita o que afirma? Na auditoria, `lacuna` `importante` reprova.
+Exceção: se o corpo do PR tem `Closes #N` de uma issue "Lacunas da auditoria…", o PR existe para fechar lacunas:
+`lacuna` `importante` não reprova nem abre issue nova; a máquina a deixa como nota no veredito (#4991). `defeito` com
+`teste` que a máquina viu falhar reprova como sempre.
+
+**Prova de fato histórico** (commit, PR, histórico do main): no sandbox ela roda sem `.git` e sem `gh`
+(#4293). Sob `SHOPMAN_PROVA_OFFLINE=1`, ela lê o retrato declarado na cópia (arquivo fixo com o
+conteúdo e o digest dele). Isso não é achado. É achado: o retrato não bater com o digest declarado; a
+prova pular (sair 0) fora do modo offline quando falta a fonte, em vez de falhar; ou a ficha afirmar um
+fato histórico sem retrato nem prova.
 
 **Rodada convergente** (o PR já tem veredito publicado; o pedido avisa, com `.revisor/anteriores.json` e
 `.revisor/interdiff.patch`): confira cada achado anterior (o que ainda vale volta com o `cenario` começando

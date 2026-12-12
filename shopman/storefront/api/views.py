@@ -95,6 +95,12 @@ _BAG_REFUSAL_CODES = frozenset(
 #: O selo do Core ainda corre com esta mesma chave (o recibo da loja expirou antes).
 _CORE_SEAL_IN_PROGRESS = "in_progress"
 
+#: Recusas em que a sacola do navegador não volta a servir (#3286). A exclusão da
+#: conta anonimiza a sessão; manter a chave apontando para ela faria a próxima
+#: linha da sacola bater na mesma sessão anonimizada. Sem a chave, o cardápio
+#: abre uma sacola nova, que é a saída que o aviso promete.
+_FORGOTTEN_CART_CODES = frozenset({"session_anonymized"})
+
 ORDER_ALREADY_SENT = "Este pedido já foi enviado."
 BAG_GONE = "Sua sacola ficou vazia antes do envio."
 SEAL_IN_PROGRESS = "Seu pedido ainda está sendo enviado. Aguarde a confirmação nesta tela."
@@ -692,6 +698,9 @@ class CheckoutView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if order_error is not None:
+                if order_error.error_code in _FORGOTTEN_CART_CODES:
+                    # A sacola anonimizada não serve mais: a próxima linha abre uma nova.
+                    request.session.pop("cart_session_key", None)
                 return Response(
                     {
                         "detail": order_error.detail,

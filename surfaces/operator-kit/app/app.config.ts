@@ -106,6 +106,10 @@ export default defineAppConfig({
       slots: { base: "justify-center" },
       compoundVariants: [
         { color: "primary", variant: "soft", class: "text-(--primary-ink)" },
+        // O `solid` oficial clareia o fundo com `bg-primary/75` no hover/active: no
+        // claro o branco cai para 3,07:1. O token `--primary-hover` é opaco e passa
+        // o AA nos dois temas (trava: `tests/primarySolidContrast.test.ts`).
+        { color: "primary", variant: "solid", class: "hover:bg-(--primary-hover) active:bg-(--primary-hover)" },
       ],
     },
     // Selo: uma variante só, `soft` (sem borda), nas 6 cores neutral, primary,

@@ -53,7 +53,7 @@ def announcement():
     )
     template = AnnouncementTemplate.objects.create(
         name="Fornada",
-        body="{{product_name}} saiu do forno.",
+        body="{{product_name}} quentinho.",
         use_ai_generation=True,
         ai_prompt="Uma frase curta.",
     )
@@ -70,7 +70,7 @@ def announcement():
 def _valid_response() -> str:
     return json.dumps(
         {
-            "body": "Croissant saiu do forno.",
+            "body": "Croissant quentinho.",
             "hashtags": ["Croissant"],
             "used_fact_ids": ["product_name", "event_type"],
             "warnings": [],
@@ -120,7 +120,7 @@ def test_structured_suggestion_uses_only_canonical_facts_and_writes_hash_audit(
         request_id="req-safe",
     )
 
-    assert result.body == "Croissant saiu do forno."
+    assert result.body == "Croissant quentinho."
     assert result.used_fact_ids == ("product_name", "event_type")
     assert result.facts[0].value == "Croissant"
     assert calls[0]["timeout"] == 2

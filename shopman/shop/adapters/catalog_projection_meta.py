@@ -49,7 +49,7 @@ Authentication is a System User token via
 
     catalog_id:    Meta Commerce Catalog id.
     access_token:  System User access token (Business Manager).
-    api_version:   Graph version (default ``v21.0``).
+    api_version:   Graph version (default ``v27.0``).
     api_base:      Base URL (default ``https://graph.facebook.com``).
     currency:      ISO 4217 for ``price`` (default ``BRL``).
     batch_size:    Max requests per ``items_batch`` call (default 5000, capped there).
@@ -60,6 +60,7 @@ from __future__ import annotations
 import logging
 
 import requests
+from django.conf import settings
 from shopman.offerman.protocols.projection import ProjectedItem, ProjectionResult
 
 from shopman.shop.services import display_catalog, meta_auth
@@ -80,8 +81,6 @@ class MetaRateLimitError(Exception):
 
 
 def _get_config() -> dict:
-    from django.conf import settings
-
     return getattr(settings, "SHOPMAN_META", {}) or {}
 
 
@@ -90,7 +89,7 @@ def _base_url(cfg: dict) -> str:
 
 
 def _api_version(cfg: dict) -> str:
-    return str(cfg.get("api_version") or "v21.0").strip("/")
+    return str(cfg.get("api_version") or settings.GRAPH_API_VERSION).strip("/")
 
 
 def _endpoint(cfg: dict) -> str:

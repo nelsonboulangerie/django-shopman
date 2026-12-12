@@ -72,6 +72,10 @@
 
   --primary: #8b6b2e; /* Brass-700 — latão = ação do operador */
   --primary-foreground: #ffffff;
+  /* Hover do botão cheio (nuxt/ui#button `solid`): o padrão clareia o fundo com
+     `bg-primary/75`, que dá 3,07:1 com o branco. Brass-800 opaco mantém o AA (7,5:1)
+     e ainda escurece no hover. A trava é `tests/primarySolidContrast.test.ts`. */
+  --primary-hover: #6b5019;
   /* Latão como TEXTO sobre o próprio latão a 10% (Button/Badge `soft`): o puro dá
      4,35:1 e reprova o AA (matriz da Produção, o "Mais" ativo da barra). 85% latão +
      15% do texto dá 5,05:1 e continua lido como latão. */
@@ -166,6 +170,9 @@
 
   --primary: #d4a53f; /* Brass claro — ação dourada pop no escuro */
   --primary-foreground: #221610;
+  /* No escuro o hover escurece na direção do Brass-600; o texto escuro continua
+     acima do AA (6,6:1). */
+  --primary-hover: #c8962f;
   /* No escuro o latão claro já passa sobre a tinta a 10%; misturar com o creme o
      apagaria. */
   --primary-ink: var(--primary);

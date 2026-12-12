@@ -2,7 +2,7 @@
 // Search box das barras de trabalho do operador — icon affordance + clear button +
 // expand-on-focus. Todos os boards usam (Pedidos: pedidos; Catálogo: produto/SKU;
 // Marketing: campanhas), so width and behaviour are identical. Exposes focus() for
-// the "/" keyboard shortcut. `h-control`/`size-control` = 44 px do operator-theme.css.
+// the "/" keyboard shortcut. `h-control`/`size-control` = 32 px do operator-theme.css.
 //
 // `shortcut` ENSINA a tecla dentro do campo (a busca das prévias v3, `_search3.html`:
 // "/" à direita, some quando há texto). Visual da suíte (`suite:`, UX-KIT-V1): largura

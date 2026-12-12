@@ -12,7 +12,9 @@ ou lifecycle. O bot coleta intencao, chama Shopman e renderiza a resposta.
 
 A projection conversacional e `RemoteConversationProjection`, construida por
 `shopman.shop.services.conversation.build_order_conversation(order, channel_ref=...)`.
-Ela deriva de:
+Ela carrega so dado: `title` e `message` sao a apresentacao da pagina /pedido
+(`storefront.presentation.order_tracking.build_order_tracking(order).promise`),
+que a API da loja compoe na resposta. Ela deriva de:
 
 - `OrderTrackingProjection`, para status oficial, promise, recovery, timeline
   resumida, total e cancelamento.

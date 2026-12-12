@@ -70,7 +70,14 @@ export const TAB_DRAFT_FIELDS: ReadonlyArray<keyof TabDraftFields> = [
 
 export interface TabDraft {
   tabRef: string;
+  /** O número como a tela o mostra (a comanda local não tem sessão para o dar). */
+  tabDisplay?: string;
   tabSessionKey: string;
+  /**
+   * Comanda aberta SEM CONEXÃO, só na tela: não há sessão no servidor para
+   * reabrir. O rascunho é a única cópia dos itens até a venda ser validada.
+   */
+  localTab?: boolean;
   /**
    * Os itens que o servidor tinha quando o rascunho começou (`tabItemsKey`). É contra
    * eles que a volta confere se outra estação mexeu na comanda. Não é a revisão:
@@ -96,8 +103,13 @@ function isTabDraft(value: unknown): value is TabDraft {
   if (!value || typeof value !== "object") return false;
   const draft = value as Record<string, unknown>;
   const fields = draft.fields as Record<string, unknown> | undefined;
-  return typeof draft.tabRef === "string" && draft.tabRef !== ""
-    && typeof draft.tabSessionKey === "string" && draft.tabSessionKey !== ""
+  // A comanda do servidor se identifica pela sessão; a local, pelo número e
+  // pela marca. Local com sessão preenchida seria rascunho de outro caminho.
+  const serverTab = typeof draft.tabSessionKey === "string" && draft.tabSessionKey !== "";
+  const localTab = draft.localTab === true
+    && typeof draft.tabRef === "string" && draft.tabRef !== "";
+  return (serverTab || localTab)
+    && typeof draft.tabRef === "string" && draft.tabRef !== ""
     && typeof draft.baseItemsKey === "string"
     && typeof draft.operatorId === "string"
     && typeof draft.savedAt === "string" && !Number.isNaN(Date.parse(draft.savedAt))
@@ -120,13 +132,15 @@ export function readTabDraft(now: number = Date.now()): TabDraft | null {
   }
 }
 
-export function writeTabDraft(draft: TabDraft): void {
+export function writeTabDraft(draft: TabDraft): boolean {
   try {
-    globalThis.localStorage?.setItem(TAB_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    if (!globalThis.localStorage) return false;
+    globalThis.localStorage.setItem(TAB_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    return true;
   } catch {
-    // silêncio-deliberado: storage cheio ou recusado (modo privado). A venda segue
-    // na tela e o salvamento automático segue tentando; só a volta depois de uma
-    // sessão caída fica sem o rascunho.
+    // A comanda do servidor segue na tela e o salvamento automático tenta de novo;
+    // na comanda local, quem chama PRECISA avisar: o rascunho é a única cópia.
+    return false;
   }
 }
 

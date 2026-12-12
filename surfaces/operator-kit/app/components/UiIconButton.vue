@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Square icon action (size-control, 44 px) das barras de trabalho do operador — refresh, export,
+// Square icon action (size-control, 32 px) das barras de trabalho do operador — refresh, export,
 // print, theme, view toggles. One neutral resting style; `active` tints it like a
 // pressed segment, `spinning` animates the glyph (refresh-in-flight). Renders a
 // native <button> as root so parent `@click`/`:disabled` fall through.

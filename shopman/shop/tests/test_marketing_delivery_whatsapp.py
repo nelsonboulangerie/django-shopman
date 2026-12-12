@@ -135,7 +135,7 @@ def _approved_campaign(settings, monkeypatch, *, audience: int, mode: str = "can
 
     template = AnnouncementTemplate.objects.create(
         name="Testando o app de Mkt",
-        body="{{product_name}} saiu do forno por {{price}}.",
+        body="{{product_name}} disponível a partir das 10h por {{price}}.",
     )
     rule = Campaign.objects.create(
         name="Testando o app de Mkt",
@@ -574,7 +574,7 @@ def test_flow_variables_come_from_the_sealed_artifact_not_the_live_product(manyc
 
     fields = _fields(calls)
     assert execution.target.state == DeliveryTarget.State.ACCEPTED
-    assert resolved["body"] == "Baguete Gergelim saiu do forno por R$ 12,00."
+    assert resolved["body"] == "Baguete Gergelim disponível a partir das 10h por R$ 12,00."
     assert fields["body"] == resolved["body"]
     assert fields["product_name"] == "Baguete Gergelim"
     assert fields["price"] == "R$ 12,00"

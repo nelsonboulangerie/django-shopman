@@ -33,13 +33,18 @@ lembrete com data, para que ninguém confie num número velho por esquecimento.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 #: Quanto tempo um parâmetro legal pode ficar sem alguém olhar.
 #: teto de revisão humana. A catraca é trimestral porque consulta pública,
 #: consolidação e norma local podem mudar antes de um aniversário; o worker
 #: não repete alerta enquanto o anterior continuar pendente.
 JANELA_DE_REVISAO_DIAS = 90
+
+#: Antecedência com que a casa avisa que a conferência vai vencer. A trava do CI
+#: só acusa no dia seguinte ao vencimento; sem este aviso, o vermelho da fila é o
+#: primeiro a saber (#4491). O alerta ao gestor nasce dentro desta janela.
+DIAS_DE_AVISO = 14
 
 
 @dataclass(frozen=True)
@@ -59,8 +64,16 @@ class ParametroLegal:
     urn: str = ""
     nota: str = ""
 
+    def vence_em(self) -> date:
+        """O último dia da janela: no dia seguinte a conferência está vencida."""
+        return self.conferido_em + timedelta(days=JANELA_DE_REVISAO_DIAS)
+
+    def dias_para_vencer(self, hoje: date) -> int:
+        """Dias até a conferência vencer. Zero é o último dia; negativo, já passou."""
+        return (self.vence_em() - hoje).days
+
     def vencido_em(self, hoje: date) -> bool:
-        return (hoje - self.conferido_em).days > JANELA_DE_REVISAO_DIAS
+        return self.dias_para_vencer(hoje) < 0
 
 
 PARAMETROS: tuple[ParametroLegal, ...] = (
@@ -305,3 +318,11 @@ def vencidos(hoje: date | None = None) -> list[ParametroLegal]:
     """Os parâmetros que ninguém confere há mais de uma janela trimestral."""
     hoje = hoje or date.today()
     return [p for p in PARAMETROS if p.vencido_em(hoje)]
+
+
+def a_vencer(
+    hoje: date | None = None, dias: int = DIAS_DE_AVISO
+) -> list[ParametroLegal]:
+    """Os parâmetros que vencem dentro da antecedência de aviso, e ainda não venceram."""
+    hoje = hoje or date.today()
+    return [p for p in PARAMETROS if 0 <= p.dias_para_vencer(hoje) <= dias]
