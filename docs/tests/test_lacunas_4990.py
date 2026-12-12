@@ -10,11 +10,12 @@ local entra e a função que devolve Promise sem `async`/`await` fica fora. Para
 função local importada que devolve Promise sem `async`, as duas regras se aplicam e
 o executor não sabe se ela é detectada ou vai para a revisão humana.
 
-Este aceite prende o domínio fechado: a importação nomeada local entra só quando a
-função é declarada `async`; a que devolve Promise sem `async`/`await` fica fora
-mesmo importada de módulo local. Lê só `docs/`; não toca Django, banco, rede nem
-browser. O teste 1 é o literal da issue e vira trava; os testes 2 e 3 reprovam o
-texto do main de antes por `AssertionError`.
+Este aceite prende o domínio fechado na ficha operatória: a importação nomeada
+local entra só quando a função é declarada `async`; a que devolve Promise sem
+`async`/`await` fica fora mesmo importada de módulo local. Lê só `docs/`; não toca
+Django, banco, rede nem browser. O teste 1 é o literal da issue e vira trava; o
+teste 2 reprova o texto do main de antes por `AssertionError`. A ficha histórica
+DEV-2026-303 fica como registro fechado: a composição operatória vive na 1063.
 """
 
 from __future__ import annotations
@@ -26,7 +27,6 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA_DO_REPARO = RAIZ / "docs/frentes/DEV-2026-1063.md"
-FICHA_HISTORICA = RAIZ / "docs/frentes/DEV-2026-303.md"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1120.md"
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1120.json"
 ACEITE_4833 = RAIZ / "docs/tests/test_lacunas_4833.py"
@@ -43,16 +43,11 @@ def _caminho_da_prova(nome: str, padrao: Path) -> Path:
 
 
 TEXTO_DO_REPARO = _caminho_da_prova("LACUNAS_4990_FICHA_1063", FICHA_DO_REPARO)
-TEXTO_HISTORICO = _caminho_da_prova("LACUNAS_4990_FICHA_303", FICHA_HISTORICA)
 
 
 def _texto(caminho: Path) -> str:
     assert caminho.is_file(), f"falta {caminho.relative_to(RAIZ)}"
     return caminho.read_text(encoding="utf-8")
-
-
-def _prosa(caminho: Path) -> str:
-    return " ".join(_texto(caminho).split())
 
 
 def _cabecalho(texto: str) -> dict:
@@ -90,21 +85,7 @@ def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
     )
 
 
-def test_lacuna_3_a_ficha_historica_concorda_com_o_reparo():
-    texto = _prosa(TEXTO_HISTORICO)
-    assert _SO_ASYNC.search(texto), (
-        "a ficha histórica não diz que a importação nomeada local entra só quando a função é declarada async"
-    )
-    assert "mesmo importada de módulo local" in texto, (
-        "a ficha histórica não diz que a Promise sem async fica fora mesmo vindo de módulo local"
-    )
-    assert not (
-        "reexportação também ficam fora; a varredura cobre a importação nomeada." in texto
-        and "mesmo importada de módulo local" in texto
-    ), "a ficha histórica ainda dá dois resultados ao import local sem async"
-
-
-def test_lacuna_4_o_aceite_da_auditoria_4833_continua_ligado():
+def test_lacuna_3_o_aceite_da_auditoria_4833_continua_ligado():
     cabecalho = _cabecalho(_texto(FICHA_DO_REPARO))
     assert "docs/tests/test_lacunas_4833.py" in cabecalho["aceite"], (
         "a ficha 1063 perdeu o aceite que prende a auditoria #4833"
@@ -112,7 +93,7 @@ def test_lacuna_4_o_aceite_da_auditoria_4833_continua_ligado():
     assert ACEITE_4833.is_file(), "falta docs/tests/test_lacunas_4833.py"
 
 
-def test_lacuna_5_a_frente_entra_fechada_e_o_compromisso_feito():
+def test_lacuna_4_a_frente_entra_fechada_e_o_compromisso_feito():
     cabecalho = _cabecalho(_texto(FICHA_DA_FRENTE))
     assert cabecalho["trilho"] == "rapido"
     assert cabecalho["estado"] == "FECHADA"
