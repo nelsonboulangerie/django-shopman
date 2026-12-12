@@ -15488,7 +15488,6 @@
             "_resource_id",
             "_review_message",
             "_source_command",
-            "_vapid_ready",
             "logger"
           ]
         }

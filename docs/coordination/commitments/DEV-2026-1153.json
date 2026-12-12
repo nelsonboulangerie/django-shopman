@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1153",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "temos tido alguns cancelamentos no iFood, só que não estamos sendo notificados normalmente... só ficamos sabendo depois do cancelamento! App do iFood aberto, normalmente. Volume alto. Aparentemente tudo certo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "EM_EXECUCAO",
+  "prova": "-"
+}
