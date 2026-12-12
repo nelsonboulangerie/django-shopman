@@ -138,7 +138,7 @@ export const HISTORY_FILTERS: readonly HistoryFilter[] = [
     label: "Situação",
     options: [
       { value: "not_started", label: "Ainda não iniciada" },
-      { value: "fanout_pending", label: "Preparando destinos" },
+      { value: "fanout_pending", label: "Preparando as plataformas" },
       { value: "delivering", label: "Em andamento" },
       { value: "succeeded", label: "Concluída" },
       { value: "completed_with_failures", label: "Concluída com falhas" },

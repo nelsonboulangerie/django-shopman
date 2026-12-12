@@ -11,6 +11,7 @@ import {
   platformSwitchedOffNote,
   recoveryActionExplanation,
 } from "~/presentation/marketingResult";
+import { HISTORY_FILTERS } from "~/presentation/marketingHistory";
 import type {
   DeliveryCountsProjectionV2,
   MarketingActionProjectionV2,
@@ -210,5 +211,30 @@ describe("quanto já está preparado, na grandeza da plataforma", () => {
         fanout_expected: 1,
       }),
     ).toBe("postagem ainda não preparada");
+  });
+});
+
+describe("o resultado fala de plataformas, não de destinos", () => {
+  it("o preparo do fanout nomeia as plataformas", () => {
+    expect(deliveryStatePresentation("fanout_pending")).toMatchObject({
+      label: "Preparando as plataformas",
+    });
+  });
+
+  it("a entrega expirada nomeia as plataformas", () => {
+    const expired = deliveryStatePresentation("expired");
+    expect(expired.detail).toBe(
+      "O prazo venceu antes de todas as plataformas iniciarem.",
+    );
+    expect(expired.detail).not.toMatch(/destino/i);
+  });
+});
+
+describe("o filtro de Enviados usa o mesmo nome do estado", () => {
+  it("o recorte de fanout pendente nomeia as plataformas", () => {
+    const outcome = HISTORY_FILTERS.find((filter) => filter.name === "outcome");
+    expect(
+      outcome?.options.find((option) => option.value === "fanout_pending")?.label,
+    ).toBe("Preparando as plataformas");
   });
 });
