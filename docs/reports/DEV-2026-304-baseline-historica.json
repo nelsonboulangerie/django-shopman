@@ -1,4 +1,5 @@
 {
+  "_origem": "git show 2443f09fd:scripts/constitution-baseline.json",
   "refusal_has_detail": {
     "shopman/backstage/api/catalog.py::CatalogAiAssistView.post::exception_text": {
       "count": 1,

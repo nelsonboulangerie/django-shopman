@@ -1,0 +1,13 @@
+{
+  "commit": "777797ec1",
+  "arquivo": "docs/frentes/DEV-2026-1059.md",
+  "extraido_por": "git show 777797ec1:docs/frentes/DEV-2026-1059.md",
+  "pr": "4971",
+  "estado_do_pr": "fechado sem merge",
+  "pode_tocar": [
+    "docs/frentes/DEV-2026-304.md",
+    "docs/reports/DEV-2026-304-baseline-historica.json",
+    "docs/tests/test_lacunas_4823.py"
+  ],
+  "prova_1": "python3 -c \"import json, pathlib; p=pathlib.Path('docs/frentes/DEV-2026-304.md'); h=json.loads(p.read_text().split('---', 2)[1]); assert 'shopman/backstage/tests/test_o1_recusa_extra.py' in h['aceite']\"; git show f87f3885f31bd65519cbe32e40458838757d6cfb:docs/frentes/DEV-2026-304.md >/dev/null 2>&1 || true"
+}
