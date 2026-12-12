@@ -11,14 +11,14 @@ lê a ficha real.
 
 from __future__ import annotations
 
-import threading
+import multiprocessing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 from django.conf import settings as django_settings
-from django.core.cache import cache, caches
+from django.core.cache import cache
 from django.core.management import call_command
 
 from shopman.backstage.services import fantasma_alpha as sonda
@@ -66,40 +66,43 @@ def test_a_gravacao_e_atomica_uma_volta_que_nao_grava_nao_deixa_meia(monkeypatch
 
 
 @pytest.mark.django_db(transaction=True)
-def test_duas_voltas_sobrepostas_guardam_as_duas(monkeypatch):
-    """Duas gravações concorrentes viram duas linhas, sem a última apagar a primeira."""
-    barreira = threading.Barrier(2, timeout=1.0)
-    backend = type(caches["default"])
-    original = backend.get
+def test_duas_voltas_sobrepostas_guardam_as_duas():
+    """Duas gravações concorrentes em processos distintos viram duas linhas, sem a última apagar a primeira."""
+    from django.db import connection, connections
 
-    def le_e_espera(self, key, default=None, version=None):
-        valor = original(self, key, default, version)
-        if key.startswith("fantasma-alpha:resultado"):
-            try:
-                barreira.wait()
-            except threading.BrokenBarrierError:
-                pass
-        return valor
+    if "sqlite" in connection.settings_dict.get("ENGINE", ""):
+        pytest.skip("a concorrência entre processos exige Postgres; o SQLite do fallback local é em memória")
+    if "fork" not in multiprocessing.get_all_start_methods():
+        pytest.skip("a concorrência entre processos usa fork; a CI roda em Linux")
 
-    monkeypatch.setattr(backend, "get", le_e_espera)
-    erros: list[BaseException] = []
+    contexto = multiprocessing.get_context("fork")
+    barreira = contexto.Barrier(2, timeout=30)
+    erros = contexto.Queue()
 
     def grava(hora: datetime) -> None:
+        connections.close_all()  # a conexão herdada é do pai; o filho abre a dele
         try:
+            barreira.wait()
             sonda._record(hora, _volta())
-        except BaseException as exc:  # noqa: BLE001 - a falha da thread vira asserção
-            erros.append(exc)
+        except BaseException as exc:  # noqa: BLE001 - a falha do processo vira asserção
+            erros.put(f"{type(exc).__name__}: {exc}")
 
-    primeira = threading.Thread(target=grava, args=(AGORA,))
-    segunda = threading.Thread(target=grava, args=(AGORA + timedelta(hours=1),))
-    primeira.start()
-    segunda.start()
-    primeira.join(10)
-    segunda.join(10)
+    connections.close_all()  # o pai não segura conexão enquanto os filhos gravam
+    processos = [contexto.Process(target=grava, args=(hora,)) for hora in (AGORA, AGORA + timedelta(hours=1))]
+    for processo in processos:
+        processo.start()
+    for processo in processos:
+        processo.join(60)
 
-    assert not primeira.is_alive() and not segunda.is_alive()
-    assert erros == []
+    assert all(not processo.is_alive() for processo in processos), "um processo de gravação não terminou"
+    assert [processo.exitcode for processo in processos] == [0, 0]
+    falhas = []
+    while not erros.empty():
+        falhas.append(erros.get())
+    assert falhas == []
+
     guardadas = sonda.resultado(DIA)
+    assert guardadas is not None, "a volta não deixou resultado durável"
     assert len(guardadas) == 2
     assert {registro["ran_at"][11:16] for registro in guardadas} == {"11:00", "12:00"}
     assert sonda.resultado() == guardadas[-1]
