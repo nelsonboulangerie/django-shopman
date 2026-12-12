@@ -572,7 +572,7 @@ PENDENTE = "Comentário da causa nova: pendente"  # some do corpo quando o comen
 SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
 CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
-    ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|refresh token was already used|token.expired|sem DEEPSEEK_API_KEY"),
+    ("chave", r"\b(http|status|error|code)[\s:=]{0,3}40[13]\b|\b40[13]\s+(unauthori[sz]ed|forbidden)|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|refresh token was already used|token.expired|sem DEEPSEEK_API_KEY"),
     ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita|or newer is required"),
 )
 ACOES = {
