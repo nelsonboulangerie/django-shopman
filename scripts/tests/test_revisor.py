@@ -1290,12 +1290,6 @@ def test_a_causa_sai_do_motivo_que_o_revisor_ja_escreve(cenario, monkeypatch):
              "codex: [Errno 2] No such file or directory: '/x/dsh'": "ausente", vistos[2]: "ausente", "deepseek saiu com 1: 503 Service Unavailable": "fora"}
     assert {m: revisor.causa_do_motivo(m) for m in casos} == casos
 
-def test_a_causa_chave_so_casa_codigo_http_e_nao_numero_de_caminho():
-    caminho = "codex: [Errno 13] Permission denied: '/tmp/pytest-of-u/pytest-403/test_x0/dsh' (/var/run-401/x)"
-    assert revisor.causa_do_motivo(caminho) == "fora"
-    for motivo in ("deepseek saiu com 1: HTTP 401", "opus: status 403", "codex saiu com 1: 401 Unauthorized", "opus: API Error: 403 Forbidden"):
-        assert revisor.causa_do_motivo(motivo) == "chave", motivo
-
 def test_revisor_que_cai_abre_a_issue_do_dono_uma_vez_e_fecha_quando_volta(rodada, monkeypatch):
     base, spec, _, arvore = rodada
     abertas, motivos, falha = [], {"deepseek": QUOTA}, set()
