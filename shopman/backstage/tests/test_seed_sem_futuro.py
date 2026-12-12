@@ -48,6 +48,16 @@ def test_seed_de_madrugada_nao_deixa_nada_no_futuro_nem_fora_de_ordem(seeded_at_
     now = seeded_at_dawn
     janela_fim = now + timedelta(days=10)
 
+    from shopman.stockman.models import Hold
+
+    # Antes da varredura ampla: uma reserva vencida falha na própria asserção e não
+    # fica mascarada por uma reserva futura válida (#4933). A do pedido aberto nasce valendo.
+    seeded_holds = Hold.objects.all()
+    assert seeded_holds.exists()
+    assert not seeded_holds.filter(expires_at__lte=now).exists(), list(
+        seeded_holds.filter(expires_at__lte=now).values_list("pk", "expires_at")[:5]
+    )
+
     no_futuro = []
     for model in apps.get_models():
         for field in model._meta.concrete_fields:
@@ -64,15 +74,6 @@ def test_seed_de_madrugada_nao_deixa_nada_no_futuro_nem_fora_de_ordem(seeded_at_
                 exemplo = rows.values_list("pk", field.name).first()
                 no_futuro.append(f"{label}: {count} (ex.: {exemplo})")
     assert not no_futuro, "o seed gravou fatos depois do agora:\n" + "\n".join(no_futuro)
-
-    from shopman.stockman.models import Hold
-
-    # A isenção acima não esconde reserva vencida: a do pedido aberto nasce valendo.
-    seeded_holds = Hold.objects.all()
-    assert seeded_holds.exists()
-    assert not seeded_holds.filter(expires_at__lte=now).exists(), list(
-        seeded_holds.filter(expires_at__lte=now).values_list("pk", "expires_at")[:5]
-    )
 
     from shopman.payman.models import PaymentIntent
 
