@@ -128,6 +128,7 @@ def test_a_ficha_do_reparo_entra_fechada_e_o_compromisso_feito():
         ACEITE,
         "docs/tests/test_lacunas_4797.py",
         "shopman/backstage/tests/test_fantasma_alpha_resultado.py",
+        "shopman/backstage/tests/support.py",
         "scripts/run_runtime_tests.py",
     ):
         assert caminho in tarefa["pode_tocar"], f"o caminho {caminho} ficou fora do pode_tocar"

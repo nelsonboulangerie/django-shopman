@@ -30,6 +30,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from shopman.backstage.tests.support import banco_de_teste_para_processo
+
 pytestmark = pytest.mark.django_db
 
 SONDA = "shopman.backstage.services.fantasma_alpha"
@@ -285,21 +287,17 @@ with open(os.environ["SAIDA"], "w", encoding="utf-8") as arquivo:
 @pytest.mark.django_db(transaction=True)
 def test_o_resultado_vive_no_banco_depois_do_processo(tmp_path):
     """O fato não mora na memória: um processo grava, termina, e outro processo o lê."""
-    from django.db import connection
+    with banco_de_teste_para_processo(tmp_path):
+        grava = tmp_path / "grava_resultado.py"
+        grava.write_text(_GRAVA_RESULTADO, encoding="utf-8")
+        le = tmp_path / "le_resultado.py"
+        le.write_text(_LE_RESULTADO, encoding="utf-8")
+        saida = tmp_path / "resultado.json"
 
-    if "sqlite" in connection.settings_dict.get("ENGINE", ""):
-        pytest.skip("o processo novo não enxerga o SQLite em memória do pytest; a CI roda em Postgres")
+        escritor = _rodar_no_processo_novo(grava, {})
+        assert escritor.returncode == 0, (escritor.stdout, escritor.stderr)
 
-    grava = tmp_path / "grava_resultado.py"
-    grava.write_text(_GRAVA_RESULTADO, encoding="utf-8")
-    le = tmp_path / "le_resultado.py"
-    le.write_text(_LE_RESULTADO, encoding="utf-8")
-    saida = tmp_path / "resultado.json"
+        leitor = _rodar_no_processo_novo(le, {"SAIDA": str(saida)})
+        assert leitor.returncode == 0, (leitor.stdout, leitor.stderr)
 
-    escritor = _rodar_no_processo_novo(grava, {})
-    assert escritor.returncode == 0, (escritor.stdout, escritor.stderr)
-
-    leitor = _rodar_no_processo_novo(le, {"SAIDA": str(saida)})
-    assert leitor.returncode == 0, (leitor.stdout, leitor.stderr)
-
-    assert json.loads(saida.read_text(encoding="utf-8")) == {"day": "2026-12-08", "ok": True}
+        assert json.loads(saida.read_text(encoding="utf-8")) == {"day": "2026-12-08", "ok": True}

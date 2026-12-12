@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+from contextlib import contextmanager, suppress
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.utils import timezone
 
@@ -18,6 +20,44 @@ from shopman.backstage.api.production_freshness import (
     signed_source_revision,
 )
 from shopman.backstage.models import ImportBatch
+
+
+@contextmanager
+def banco_de_teste_para_processo(pasta: Path):
+    """Um banco que um processo novo enxerga.
+
+    O SQLite do pytest-django é em memória e não atravessa processo. Para os
+    aceites de fronteira de processo, o SQLite vira um arquivo temporário; no
+    Postgres o banco de teste já é visível a outro processo e nada muda.
+    """
+    from django.db import connections
+
+    original = connections.settings["default"]
+    if "sqlite" not in original.get("ENGINE", ""):
+        yield original
+        return
+
+    arquivo = pasta / "processo.sqlite3"
+    substituto = {
+        **original,
+        "NAME": str(arquivo),
+        "TEST": {**(original.get("TEST") or {}), "NAME": str(arquivo)},
+    }
+    connections.close_all()
+    with suppress(AttributeError):
+        del connections["default"]
+    connections.settings["default"] = substituto
+    try:
+        from shopman.backstage.models import FantasmaAlphaRun
+
+        with connections["default"].schema_editor() as editor:
+            editor.create_model(FantasmaAlphaRun)
+        yield substituto
+    finally:
+        connections.close_all()
+        with suppress(AttributeError):
+            del connections["default"]
+        connections.settings["default"] = original
 
 
 def historical_batch(source: str = "yooga") -> ImportBatch:

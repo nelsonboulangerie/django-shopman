@@ -22,6 +22,7 @@ from django.core.cache import cache
 from django.core.management import call_command
 
 from shopman.backstage.services import fantasma_alpha as sonda
+from shopman.backstage.tests.support import banco_de_teste_para_processo
 
 FICHA = Path(__file__).resolve().parents[2] / "docs/frentes/DEV-2026-1051.md"
 NOVA_FICHA = FICHA
@@ -66,46 +67,45 @@ def test_a_gravacao_e_atomica_uma_volta_que_nao_grava_nao_deixa_meia(monkeypatch
 
 
 @pytest.mark.django_db(transaction=True)
-def test_duas_voltas_sobrepostas_guardam_as_duas():
+def test_duas_voltas_sobrepostas_guardam_as_duas(tmp_path):
     """Duas gravações concorrentes em processos distintos viram duas linhas, sem a última apagar a primeira."""
-    from django.db import connection, connections
+    from django.db import connections
 
-    if "sqlite" in connection.settings_dict.get("ENGINE", ""):
-        pytest.skip("a concorrência entre processos exige Postgres; o SQLite do fallback local é em memória")
     if "fork" not in multiprocessing.get_all_start_methods():
         pytest.skip("a concorrência entre processos usa fork; a CI roda em Linux")
 
-    contexto = multiprocessing.get_context("fork")
-    barreira = contexto.Barrier(2, timeout=30)
-    erros = contexto.Queue()
+    with banco_de_teste_para_processo(tmp_path):
+        contexto = multiprocessing.get_context("fork")
+        barreira = contexto.Barrier(2, timeout=30)
+        erros = contexto.Queue()
 
-    def grava(hora: datetime) -> None:
-        connections.close_all()  # a conexão herdada é do pai; o filho abre a dele
-        try:
-            barreira.wait()
-            sonda._record(hora, _volta())
-        except BaseException as exc:  # noqa: BLE001 - a falha do processo vira asserção
-            erros.put(f"{type(exc).__name__}: {exc}")
+        def grava(hora: datetime) -> None:
+            connections.close_all()  # a conexão herdada é do pai; o filho abre a dele
+            try:
+                barreira.wait()
+                sonda._record(hora, _volta())
+            except BaseException as exc:  # noqa: BLE001 - a falha do processo vira asserção
+                erros.put(f"{type(exc).__name__}: {exc}")
 
-    connections.close_all()  # o pai não segura conexão enquanto os filhos gravam
-    processos = [contexto.Process(target=grava, args=(hora,)) for hora in (AGORA, AGORA + timedelta(hours=1))]
-    for processo in processos:
-        processo.start()
-    for processo in processos:
-        processo.join(60)
+        connections.close_all()  # o pai não segura conexão enquanto os filhos gravam
+        processos = [contexto.Process(target=grava, args=(hora,)) for hora in (AGORA, AGORA + timedelta(hours=1))]
+        for processo in processos:
+            processo.start()
+        for processo in processos:
+            processo.join(60)
 
-    assert all(not processo.is_alive() for processo in processos), "um processo de gravação não terminou"
-    assert [processo.exitcode for processo in processos] == [0, 0]
-    falhas = []
-    while not erros.empty():
-        falhas.append(erros.get())
-    assert falhas == []
+        assert all(not processo.is_alive() for processo in processos), "um processo de gravação não terminou"
+        assert [processo.exitcode for processo in processos] == [0, 0]
+        falhas = []
+        while not erros.empty():
+            falhas.append(erros.get())
+        assert falhas == []
 
-    guardadas = sonda.resultado(DIA)
-    assert guardadas is not None, "a volta não deixou resultado durável"
-    assert len(guardadas) == 2
-    assert {registro["ran_at"][11:16] for registro in guardadas} == {"11:00", "12:00"}
-    assert sonda.resultado() == guardadas[-1]
+        guardadas = sonda.resultado(DIA)
+        assert guardadas is not None, "a volta não deixou resultado durável"
+        assert len(guardadas) == 2
+        assert {registro["ran_at"][11:16] for registro in guardadas} == {"11:00", "12:00"}
+        assert sonda.resultado() == guardadas[-1]
 
 
 def test_termino_fora_de_ordem_preserva_ordem_cronologica():
