@@ -21,7 +21,6 @@ import importlib.util
 import json
 import re
 import subprocess
-import unicodedata
 from pathlib import Path
 
 import pytest
@@ -33,6 +32,17 @@ FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1037.md"
 COMPROMISSO_DA_FRENTE = RAIZ / "docs/coordination/commitments/DEV-2026-1037.json"
 ACEITE = "docs/tests/test_lacuna_4666.py"
 TESTE_DA_TRAVA = "test_dateutil_segue_travado_porque_o_botocore_exige"
+# Os casos que o `## Contrato` da DEV-2026-284 nomeia hoje; nenhum outro pode entrar.
+NOMES_DO_CONTRATO = frozenset({
+    "test_canonical_docs_step_runs_the_script_tests_in_parallel",
+    "test_check_orchestrator_units",
+    "test_dateutil_segue_travado_porque_o_botocore_exige",
+    "test_dateutil_travado_a_partir_da_3",
+    "test_entrada_torta_reprova_por_assercao",
+    "test_scripts_tests_na_fila",
+    "test_travas_do_dependabot",
+    "test_vigia_maquina",
+})
 
 
 def _texto(caminho: Path) -> str:
@@ -64,17 +74,19 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     assert "test_as_tres_travas_medidas" not in texto
     assert "test_erpbrasil_tem_grupo_proprio" not in texto
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
-    # Qualquer nome novo que prometa travar versão do erpbrasil cai aqui: a trava inteira
-    # ficou fora desta frente, na #3700, e o contrato não pode voltar a prometê-la. O nome
-    # de teste é identificador Python, então a busca ignora maiúsculas e minúsculas e
-    # remove marcas combinantes e caracteres de formato que partem a palavra erpbrasil.
-    sem_marcas = "".join(
-        caractere for caractere in contrato
-        if not unicodedata.combining(caractere) and unicodedata.category(caractere) != "Cf"
+    # O contrato é fechado: ele lista os casos que existem, e nenhum caso novo pode voltar,
+    # inclusive um nome de teste obfuscado, que o ASCII descarta. A palavra erpbrasil só
+    # aparece nas duas linhas de hoje: o "Nada do erpbrasil" e a entrada `erpbrasil.*` do
+    # Dependabot que fica como está. A trava inteira do erpbrasil segue fora, na #3700.
+    so_ascii = "".join(caractere for caractere in contrato if caractere.isascii())
+    nomes = set(re.findall(r"test_[A-Za-z0-9_]+", so_ascii))
+    assert nomes <= NOMES_DO_CONTRATO, (
+        f"o contrato promete um caso novo: {sorted(nomes - NOMES_DO_CONTRATO)}"
     )
-    assert not re.search(r"test_\S*(?:erpbrasil|erp_brasil)", sem_marcas, re.IGNORECASE), (
-        "o contrato promete uma trava do erpbrasil sem fixar as versões"
-    )
+    linhas = [linha for linha in so_ascii.splitlines() if "erpbrasil" in linha.lower()]
+    assert linhas and all(
+        "nada do erpbrasil" in linha.lower() or "`erpbrasil.*`" in linha for linha in linhas
+    ), "o contrato voltou a prometer uma trava do erpbrasil"
     # O contrato atual trava só o dateutil, com a faixa exata que o aceite cobra.
     assert '{"dependency-name": "python-dateutil", "versions": [">=3.0.0"]}' in contrato
     assert "Nada do erpbrasil" in contrato
