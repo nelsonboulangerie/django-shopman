@@ -52,9 +52,9 @@ def _texto(caminho: Path) -> str:
 
 
 def _sem_comentarios(texto: str) -> str:
-    """O TypeScript sem `//` nem `/* */`: um arquivo só de comentários não prova caso nenhum."""
+    """O TypeScript sem `//` nem `/* */`: leitura comentada não prova caso nem entrada."""
     texto = re.sub(r"/\*.*?\*/", "", texto, flags=re.S)
-    return "\n".join(linha for linha in texto.splitlines() if not linha.lstrip().startswith("//"))
+    return "\n".join(linha.split("//", 1)[0] for linha in texto.splitlines())
 
 
 def _cabecalho(texto: str) -> dict:
