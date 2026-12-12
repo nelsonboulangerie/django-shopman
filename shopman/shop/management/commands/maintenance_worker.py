@@ -303,8 +303,9 @@ MAINTENANCE_COMMANDS = (
     "compute_product_affinity",
     # A lei muda e ninguém avisa. Este é o único item da lista que não olha o
     # movimento da casa — olha o RELÓGIO contra a data em que alguém conferiu a
-    # norma. Barato (nenhuma consulta externa) e carrega o próprio portão: só
-    # cria alerta quando há vencido, e o alerta é deduplicado pela janela.
+    # norma. Barato (nenhuma consulta externa) e carrega o próprio portão: o
+    # alerta nasce quando o parâmetro vence ou entra na antecedência de aviso, e
+    # é deduplicado enquanto a causa viver.
     #
     # ⚠️ Vai para o GESTOR, não para o CI: quem responde por cumprir a norma é
     # quem opera, e teste vermelho ele não vê.
