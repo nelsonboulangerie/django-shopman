@@ -1742,6 +1742,9 @@ def _order_holds_at_risk(order, sku: str, qty) -> list[tuple[str, Decimal]]:
     (só a de carrinho cede): o que a venda não conseguiu reservar é justamente
     o que vai faltar na separação desses pedidos. A fila é a das reservas mais
     antigas primeiro, e cada pedido recebe só a parte que lhe cabe no buraco.
+    Reserva de demanda (sem quant) fica de fora: ela nunca teve lastro, e a
+    venda não foi quem a prejudicou. As reservas do mesmo pedido somam num
+    aviso só, porque a ``dedupe_key`` é por pedido e SKU.
     """
     from shopman.stockman import Hold
 
@@ -1755,18 +1758,24 @@ def _order_holds_at_risk(order, sku: str, qty) -> list[tuple[str, Decimal]]:
         .order_by("created_at", "pk")
     )
     remaining = Decimal(str(qty))
-    named: list[tuple[str, Decimal]] = []
+    named: dict[str, Decimal] = {}
     for hold in rows:
         if remaining <= 0:
             break
+        # Reserva de DEMANDA (quant=None) nunca teve lastro: o buraco dela já
+        # existia antes da venda e não foi esta venda que a prejudicou.
+        if hold.quant_id is None:
+            continue
         reference = str((hold.metadata or {}).get("reference") or "")
         ref = reference.partition(":")[2]
         if not ref:
             continue
         part = min(Decimal(str(hold.quantity)), remaining)
-        named.append((ref, part))
+        # Um pedido pode ter mais de uma reserva do mesmo SKU. O aviso é UM por
+        # pedido (a dedupe_key), então a quantidade tem de vir somada.
+        named[ref] = named.get(ref, Decimal("0")) + part
         remaining -= part
-    return named
+    return list(named.items())
 
 
 def _expand_if_bundle(sku: str, qty: Decimal) -> list[dict]:
