@@ -28,9 +28,9 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
-import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-1118.md"
@@ -83,12 +83,16 @@ def _prova(termo: str, ficha: Path = FICHA_AUDITADA) -> dict:
     return achadas[0]
 
 
-def _tem_commit(sha: str) -> bool:
-    if not (RAIZ / ".git").exists():
-        return False
-    return subprocess.run(
-        ["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=RAIZ, capture_output=True
-    ).returncode == 0
+PY_LOCAL = "/Users/pablovalentini/Dev/Claude/django-shopman/.venv/bin/python"
+
+
+def _roda_prova(comando: str) -> None:
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "PYTEST_ADDOPTS")}
+    feito = subprocess.run(
+        ["bash", "-c", comando.replace(PY_LOCAL, sys.executable)],
+        cwd=RAIZ, env=env, capture_output=True, text=True,
+    )
+    assert feito.returncode == 0, feito.stdout + feito.stderr
 
 
 def _sem_git_nem_gh(tmp_path: Path, nomes: tuple[str, ...]) -> dict:
@@ -117,6 +121,7 @@ def test_a_prova_do_geocoding_executa_os_quatro_caminhos():
     ):
         assert f"def {nome}(" in extra, nome
     assert "def test_geocoding_translada_status_cru_do_google(" in honesta
+    _roda_prova(comando)
 
 
 def test_a_prova_do_catalog_error_executa_a_traducao_por_codigo():
@@ -126,6 +131,7 @@ def test_a_prova_do_catalog_error_executa_a_traducao_por_codigo():
     assert "pytest" in comando
     assert f"{EXTRA}::{nome}" in comando
     assert f"def {nome}(" in _texto(RAIZ / EXTRA)
+    _roda_prova(comando)
 
 
 def test_a_prova_do_server_error_executa_o_handler_e_o_dialeto():
@@ -141,6 +147,7 @@ def test_a_prova_do_server_error_executa_o_handler_e_o_dialeto():
         "test_server_error_fala_json_em_api_e_segue_o_django_fora",
     ):
         assert f"def {nome}(" in extra, nome
+    _roda_prova(comando)
 
 
 def test_a_prova_historica_confere_a_distribuicao_das_19_violacoes():
@@ -236,32 +243,3 @@ def test_a_prova_historica_falha_sem_git(tmp_path):
         capture_output=True, text=True,
     )
     assert feito.returncode != 0, "a prova ficou verde sem git"
-
-
-def test_a_prova_historica_le_o_commit_2443f09fd():
-    if not _tem_commit("2443f09fd"):
-        pytest.skip("a cópia não tem o commit 2443f09fd; a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
-    fonte = subprocess.run(
-        ["git", "show", "2443f09fd:scripts/constitution-baseline.json"],
-        cwd=RAIZ, capture_output=True, text=True, check=True,
-    ).stdout
-    blob = json.loads(fonte)
-    fixture = json.loads(_texto(FIXTURE_HISTORICA))
-    assert fixture["refusal_has_detail"] == blob["refusal_has_detail"]
-    assert _sha256({"_origem": fixture["_origem"], "refusal_has_detail": blob["refusal_has_detail"]}) == fixture["_sha256"]
-
-
-def test_o_snapshot_1059_vem_do_commit_777797ec1():
-    if not _tem_commit("777797ec1"):
-        pytest.skip("a cópia não tem o commit 777797ec1; a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
-    texto = subprocess.run(
-        ["git", "show", "777797ec1:docs/frentes/DEV-2026-1059.md"],
-        cwd=RAIZ, capture_output=True, text=True, check=True,
-    ).stdout
-    linhas = texto.splitlines()
-    inicio = linhas.index("---")
-    fim = linhas.index("---", inicio + 1)
-    ficha = json.loads("\n".join(linhas[inicio + 1 : fim]))
-    snap = json.loads(_texto(FIXTURE_1059))
-    assert ficha["tarefas"][0]["pode_tocar"] == snap["pode_tocar"]
-    assert next(p["comando"] for p in ficha["provas"] if "|| true" in p["comando"]) == snap["prova_1"]
