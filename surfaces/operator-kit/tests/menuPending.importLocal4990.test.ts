@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,12 +6,19 @@ import { describe, expect, it } from "vitest";
 import { contextFor, menuSelectsWithoutPending } from "./support/menuPending";
 
 // Contrato da DEV-2026-1120 (#4990): a importação nomeada de um módulo local entra
-// quando a função é declarada `async`; a que devolve Promise sem `async`/`await`
-// fica fora, mesmo importada de módulo local. Este teste executa a varredura real,
-// não só o texto da ficha.
+// só quando a função é declarada `async`; a que devolve Promise sem `async`/`await`
+// fica fora, mesmo importada de módulo local. Este teste executa a varredura real e
+// prende o texto que o executor lê; no main de antes, o texto ainda dá dois
+// resultados e o aceite vermelho-verde falha por AssertionError.
 
 describe("import local no item de menu (DEV-2026-1120)", () => {
-  it("aceita o export async e recusa a função que só devolve Promise", () => {
+  it("aceita o export async, recusa a Promise sem async e prende a ficha", () => {
+    const ficha = readFileSync("../../docs/frentes/DEV-2026-1063.md", "utf8");
+    expect(ficha).toMatch(
+      /importação nomeada de um módulo local[^.]*?(só|exclusivamente|apenas|somente)[^.]*?`async`/,
+    );
+    expect(ficha).toContain("mesmo importada de módulo local");
+
     const raiz = mkdtempSync(join(tmpdir(), "menu-local-4990-"));
     try {
       mkdirSync(join(raiz, "app", "utils"), { recursive: true });

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -29,6 +30,10 @@ FICHA_HISTORICA = RAIZ / "docs/frentes/DEV-2026-303.md"
 FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1120.md"
 COMPROMISSO = RAIZ / "docs/coordination/commitments/DEV-2026-1120.json"
 ACEITE_4833 = RAIZ / "docs/tests/test_lacunas_4833.py"
+_SO_ASYNC = re.compile(
+    r"importação nomeada de um módulo local[^.]*?"
+    r"(?:só|exclusivamente|apenas|somente)[^.]*?`async`"
+)
 
 
 def _caminho_da_prova(nome: str, padrao: Path) -> Path:
@@ -74,13 +79,9 @@ def test_lacuna_1_o_teste_literal_da_issue_vira_trava():
 
 def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
     pronto = " ".join(_secao(_texto(TEXTO_DO_REPARO), "## Pronto é").split())
-    assert any(
-        frase in pronto
-        for frase in (
-            "importação nomeada de um módulo local entra só quando a função é declarada `async`",
-            "importação nomeada de um módulo local só entra quando a função é declarada `async`",
-        )
-    ), "o Pronto é não diz quando a importação nomeada local entra"
+    assert _SO_ASYNC.search(pronto), (
+        "o Pronto é não diz que a importação nomeada local entra só quando a função é declarada async"
+    )
     assert "mesmo importada de módulo local" in pronto, (
         "o Pronto é não diz que a Promise sem async fica fora mesmo vindo de módulo local"
     )
@@ -91,13 +92,9 @@ def test_lacuna_2_o_reparo_fecha_o_import_local_que_devolve_promise():
 
 def test_lacuna_3_a_ficha_historica_concorda_com_o_reparo():
     texto = _prosa(TEXTO_HISTORICO)
-    assert any(
-        frase in texto
-        for frase in (
-            "importação nomeada de um módulo local entra quando a função é declarada `async`",
-            "importação nomeada de um módulo local só entra quando a função é declarada `async`",
-        )
-    ), "a ficha histórica não diz quando a importação nomeada local entra"
+    assert _SO_ASYNC.search(texto), (
+        "a ficha histórica não diz que a importação nomeada local entra só quando a função é declarada async"
+    )
     assert "mesmo importada de módulo local" in texto, (
         "a ficha histórica não diz que a Promise sem async fica fora mesmo vindo de módulo local"
     )
