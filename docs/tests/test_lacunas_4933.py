@@ -23,6 +23,8 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[2]
 TESTE_DO_SEED = RAIZ / "shopman/backstage/tests/test_seed_sem_futuro.py"
 FICHA_AUDITADA = RAIZ / "docs/frentes/DEV-2026-277.md"
@@ -71,16 +73,41 @@ def test_a_reserva_vencida_e_conferida_antes_da_varredura_ampla():
     )
 
 
+def _conferir_prova_7(comando: str) -> None:
+    """A prova 7 só vale se remove a isenção, grava o teste sem ela e então roda o pytest."""
+    assert '"stockman.Hold.expires_at",' in comando
+    assert "grep -vF" in comando, "a prova 7 não remove a linha da isenção"
+    assert '> "$F"' in comando, "a prova 7 não grava o teste sem a linha da isenção"
+    assert "-m pytest" in comando, "a prova 7 não roda o teste"
+    assert comando.index("grep -vF") < comando.index("-m pytest"), (
+        "a prova 7 roda o pytest antes de remover a isenção"
+    )
+    assert comando.index('> "$F"') < comando.index("-m pytest"), (
+        "a prova 7 roda o pytest antes de gravar o teste sem a isenção"
+    )
+    assert "trap" in comando, "a prova 7 não restaura o teste"
+    assert "test_seed_sem_futuro.py" in comando
+    assert "AssertionError: o seed gravou fatos depois do agora:" in comando
+    assert "stockman.Hold.expires_at:" in comando
+
+
 def test_a_prova_7_remove_a_isencao_e_cobra_o_rotulo_do_campo():
     """A prova 7 continua sendo a que remove a isenção e cobra o rótulo da varredura."""
     provas = _cabecalho(FICHA_AUDITADA).get("provas") or []
     assert len(provas) >= 7, "a ficha auditada perdeu a prova 7"
-    comando = provas[6]["comando"]
     assert provas[6].get("saida") == 0
-    assert '"stockman.Hold.expires_at",' in comando
-    assert "-m pytest" in comando
-    assert "AssertionError: o seed gravou fatos depois do agora:" in comando
-    assert "stockman.Hold.expires_at:" in comando
+    _conferir_prova_7(provas[6]["comando"])
+
+
+def test_o_aceite_recusa_uma_prova_que_nao_remove_a_isencao():
+    """O aceite não pode aceitar uma prova que só confere a linha e roda o teste normal."""
+    comando = (
+        "grep -qF '\"stockman.Hold.expires_at\",' \"$F\" && "
+        "python -m pytest \"$F\"; printf 'AssertionError: o seed gravou fatos depois do agora: "
+        "stockman.Hold.expires_at:'"
+    )
+    with pytest.raises(AssertionError):
+        _conferir_prova_7(comando)
 
 
 def test_o_teste_do_seed_ainda_cobre_as_duas_pontas():
