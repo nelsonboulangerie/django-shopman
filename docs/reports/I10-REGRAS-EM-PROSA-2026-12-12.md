@@ -44,8 +44,8 @@ linhas no `CLAUDE.md` e 38 itens na Passagem.
 | §8 Admin/Unfold | (b) | ponteiro para a skill; trava só em páginas listadas | fica |
 | §9 Comandos, §10 Leia antes | (b) | ponteiros | fica |
 
-Resultado: 235 para 229 linhas. O teto da T8 (`TETO_CLAUDE_MD`) desce para 229, como o próprio
-script manda.
+Resultado: 235 para 229 linhas. O teto da T8 (`TETO_CLAUDE_MD`) ainda é 235: descê-lo mexe em código e a T2 exige frente
+ABERTA, que é do Chefe (issue #5059).
 
 ## Passagem do CHEFE.md (numeração pelas linhas do arquivo antes do PR)
 
