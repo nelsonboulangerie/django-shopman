@@ -88,7 +88,7 @@ export function deliveryStatePresentation(
       icon: "lucide:clock-3",
     },
     fanout_pending: {
-      label: "Preparando os destinos",
+      label: "Preparando as plataformas",
       detail: "O público está sendo transformado em entregas rastreáveis.",
       tone: "quiet",
       icon: "lucide:loader-circle",
@@ -130,7 +130,7 @@ export function deliveryStatePresentation(
     },
     expired: {
       label: "Entrega expirada",
-      detail: "O prazo venceu antes de todos os destinos iniciarem.",
+      detail: "O prazo venceu antes de todas as plataformas iniciarem.",
       tone: "attention",
       icon: "lucide:timer-off",
     },

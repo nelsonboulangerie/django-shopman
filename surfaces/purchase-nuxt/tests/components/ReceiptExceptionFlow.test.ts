@@ -35,7 +35,11 @@ const caixa: MaterialConversion = {
   id: "caixa", materialSku: "MANT-SS", supplierRef: null, label: "caixa 5 kg", toBaseFactor: 5, kind: "conventional", isActive: true,
 };
 
-function viewOf(counted: number | null, patch: Partial<ReceiptLine> = {}) {
+function viewOf(
+  counted: number | null,
+  patch: Partial<ReceiptLine> = {},
+  declaredVolumes = 0,
+) {
   const line: ReceiptLine = {
     id: "l1",
     materialSku: "MANT-SS",
@@ -51,12 +55,23 @@ function viewOf(counted: number | null, patch: Partial<ReceiptLine> = {}) {
     ...patch,
   };
   const previews = [receiptLinePreview(line, "invoice", [manteiga], [caixa])!];
-  return receiptExceptionView(previews, "invoice", 0, counted);
+  return receiptExceptionView(previews, "invoice", declaredVolumes, counted);
 }
 
-function mountFlow(counted: number | null = null, extra: { priceCheck?: ReceiptPriceCheck | null; lineCount?: number } = {}) {
+function mountFlow(
+  counted: number | null = null,
+  extra: { priceCheck?: ReceiptPriceCheck | null; lineCount?: number; declaredVolumes?: number } = {},
+) {
+  const declaredVolumes = extra.declaredVolumes ?? 0;
   return mount(ReceiptExceptionFlow, {
-    props: { view: viewOf(counted), materials: [manteiga], lineCount: 1, totalCostQ: 88000, declaredVolumes: 0, ...extra },
+    props: {
+      view: viewOf(counted, {}, declaredVolumes),
+      materials: [manteiga],
+      lineCount: 1,
+      totalCostQ: 88000,
+      declaredVolumes,
+      ...extra,
+    },
     global: { stubs: { Icon: true, OperatorDayPicker: true } },
   });
 }
@@ -75,6 +90,14 @@ describe("ReceiptExceptionFlow — a conferência por exceção", () => {
 
     await buttonWith(wrapper, "Contei 4 volumes").trigger("click");
     expect(wrapper.emitted("count")).toEqual([[4]]);
+  });
+
+  it("com um item e um volume, o texto fica no singular", () => {
+    const wrapper = mountFlow(null, { lineCount: 1, declaredVolumes: 1 });
+    expect(wrapper.text()).toContain("A nota diz 1 volume");
+    expect(wrapper.text()).not.toContain("1 volumes");
+    expect(wrapper.text()).toContain("Ver 1 item");
+    expect(wrapper.text()).not.toContain("Ver os 1 itens");
   });
 
   it("um volume a menos muda o que se declara", async () => {

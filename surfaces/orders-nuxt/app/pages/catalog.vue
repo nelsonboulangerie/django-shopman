@@ -2406,7 +2406,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
                 v-else
                 class="grid h-10 place-items-center rounded-md text-xs text-muted-foreground/30"
               >
-                —
+                {{ cellView(row, cell).label }}
               </div>
             </template>
           </template>

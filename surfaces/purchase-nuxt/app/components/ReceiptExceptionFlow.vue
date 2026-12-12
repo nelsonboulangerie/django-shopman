@@ -87,10 +87,12 @@ const countMismatch = computed(() => props.view.countedVolumes !== null && !prop
 // Contou e bateu: o cartão dos volumes recolhe e a validade sobe para o topo (v4 b).
 const volumesSettled = computed(() => props.view.countOk && props.view.countedVolumes !== null);
 
-const volumesSource = computed(() =>
-  props.declaredVolumes > 0 ? `A nota diz ${props.view.expectedVolumes} volumes (caixas, sacos, fardos)`
-  : `As embalagens da nota somam ${props.view.expectedVolumes} volumes`,
-);
+const volumesSource = computed(() => {
+  const volumes = props.view.expectedVolumes === 1 ? "volume" : "volumes";
+  return props.declaredVolumes > 0
+    ? `A nota diz ${props.view.expectedVolumes} ${volumes} (caixas, sacos, fardos)`
+    : `As embalagens da nota somam ${props.view.expectedVolumes} ${volumes}`;
+});
 
 const headline = computed(() =>
   props.view.exceptions.length === 0 ? "Tudo bate com a nota"
@@ -264,7 +266,7 @@ const matchedNames = computed(() => props.view.matched.map((preview) => receiptL
         class="mt-3"
         variant="ghost"
         :trailing-icon="matchedExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-        :label="`Ver os ${lineCount} itens`"
+        :label="lineCount === 1 ? 'Ver 1 item' : `Ver os ${lineCount} itens`"
         :aria-expanded="matchedExpanded"
         data-exception-see-items
         @click="matchedExpanded = !matchedExpanded"
