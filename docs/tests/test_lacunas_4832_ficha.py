@@ -243,6 +243,15 @@ def test_lacunas_7_e_9_o_relatorio_roda_depois_do_laco(tmp_path):
     relatorios = [linha for linha in (tmp_path / "node.log").read_text(encoding="utf-8").splitlines() if linha]
     assert len(relatorios) == 2, relatorios
     assert {linha.rsplit(" ", 1)[-1] for linha in relatorios} == {str(saida), str(saida / "fechada")}
+    # A auditoria #4980: o node falso confere a chamada, mas o relatório real precisa continuar lendo
+    # as capturas e os fatos de cada passo (audit.json) e o status da rodada (playwright.json).
+    texto_do_relatorio = _texto(RAIZ / RELATORIO)
+    assert "readJson(join(root, journey, step, 'audit.json'))" in texto_do_relatorio, (
+        "o relatório real não lê o audit.json de cada passo"
+    )
+    assert "readJson(join(root, 'playwright.json'))" in texto_do_relatorio, (
+        "o relatório real não lê o playwright.json da rodada"
+    )
 
 
 def test_lacuna_8_o_guarda_deriva_o_marcador(tmp_path):
