@@ -26,6 +26,11 @@ DEFEITO = {**LACUNA, "classe": "defeito", "teste": "def test_x():\n    assert Fa
 FICHAS = {"docs/frentes/DEV-2026-1.md": "x"}
 
 
+@pytest.fixture(autouse=True)
+def sem_git(monkeypatch):
+    monkeypatch.setattr(revisor, "repo_slug", lambda: "dono/repo")  # a cópia de revisão não tem `.git`: o slug vem do remoto
+
+
 NOTA = getattr(revisor, "NOTA_DE_LACUNAS", "nota de lacunas")
 
 
