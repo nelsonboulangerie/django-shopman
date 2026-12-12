@@ -21,6 +21,9 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -73,38 +76,91 @@ def test_a_reserva_vencida_e_conferida_antes_da_varredura_ampla():
     )
 
 
+def _prova_7() -> str:
+    provas = _cabecalho(FICHA_AUDITADA).get("provas") or []
+    assert len(provas) >= 7, "a ficha auditada perdeu a prova 7"
+    assert provas[6].get("saida") == 0
+    return provas[6]["comando"]
+
+
 def _conferir_prova_7(comando: str) -> None:
     """A prova 7 só vale se remove a isenção, grava o teste sem ela e então roda o pytest."""
-    assert '"stockman.Hold.expires_at",' in comando
-    assert "grep -vF" in comando, "a prova 7 não remove a linha da isenção"
-    assert '> "$F"' in comando, "a prova 7 não grava o teste sem a linha da isenção"
-    assert "-m pytest" in comando, "a prova 7 não roda o teste"
-    assert comando.index("grep -vF") < comando.index("-m pytest"), (
-        "a prova 7 roda o pytest antes de remover a isenção"
+    tokens = shlex.split(comando, posix=True)
+    linha = '"stockman.Hold.expires_at",'
+    assert linha in tokens
+    remove = next(
+        (i for i in range(len(tokens) - 2) if tokens[i:i + 2] == ["grep", "-vF"] and tokens[i + 2] == linha),
+        None,
     )
-    assert comando.index('> "$F"') < comando.index("-m pytest"), (
-        "a prova 7 roda o pytest antes de gravar o teste sem a isenção"
+    assert remove is not None, "a prova 7 não remove a linha da isenção com grep -vF"
+    trecho = tokens[remove + 3:remove + 8]
+    assert "$F" in trecho, "a prova 7 não lê o teste"
+    sem = next((t for t in trecho if t.endswith("seed_sem_futuro.sem")), None)
+    assert sem, "a prova 7 não grava a cópia sem a isenção"
+    devolve = next(
+        (i for i in range(remove + 3, len(tokens) - 3) if tokens[i:i + 4] == ["cat", sem, ">", "$F"]),
+        None,
     )
-    assert "trap" in comando, "a prova 7 não restaura o teste"
-    assert "test_seed_sem_futuro.py" in comando
+    assert devolve is not None, "a prova 7 não devolve a cópia sem a isenção ao teste"
+    pytest_i = next(
+        (i for i in range(devolve, len(tokens) - 1) if tokens[i:i + 2] == ["-m", "pytest"]),
+        None,
+    )
+    assert pytest_i is not None, "a prova 7 não roda o pytest depois de remover a isenção"
+    assert "trap" in tokens, "a prova 7 não restaura o teste"
     assert "AssertionError: o seed gravou fatos depois do agora:" in comando
     assert "stockman.Hold.expires_at:" in comando
 
 
 def test_a_prova_7_remove_a_isencao_e_cobra_o_rotulo_do_campo():
     """A prova 7 continua sendo a que remove a isenção e cobra o rótulo da varredura."""
-    provas = _cabecalho(FICHA_AUDITADA).get("provas") or []
-    assert len(provas) >= 7, "a ficha auditada perdeu a prova 7"
-    assert provas[6].get("saida") == 0
-    _conferir_prova_7(provas[6]["comando"])
+    _conferir_prova_7(_prova_7())
 
 
-def test_o_aceite_recusa_uma_prova_que_nao_remove_a_isencao():
-    """O aceite não pode aceitar uma prova que só confere a linha e roda o teste normal."""
+def test_a_prova_7_remove_a_isencao_de_verdade(tmp_path):
+    """Executa a remoção da prova 7 num arquivo temporário, com o pytest trocado por um falso."""
+    alvo = tmp_path / "seed_sem_futuro.py"
+    alvo.write_text('FUTURO = {\n    "stockman.Hold.expires_at",\n}\n', encoding="utf-8")
+    marca = tmp_path / "sem_isencao"
+    falso = tmp_path / "pytest_falso.sh"
+    falso.write_text(
+        "#!/bin/sh\n"
+        'F="$1"\n'
+        "if grep -qF '\"stockman.Hold.expires_at\",' \"$F\"; then\n"
+        '  echo "a isenção ainda está no arquivo"\n'
+        "  exit 0\n"
+        "fi\n"
+        f'touch "{marca}"\n'
+        'echo "AssertionError: o seed gravou fatos depois do agora:"\n'
+        'echo "stockman.Hold.expires_at: 1 (ex.: 1)"\n'
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    falso.chmod(0o755)
+    comando = _prova_7()
+    assert "F=shopman/backstage/tests/test_seed_sem_futuro.py" in comando
+    assert '"$PY" -m pytest' in comando
+    comando = comando.replace("F=shopman/backstage/tests/test_seed_sem_futuro.py", f"F={alvo}", 1)
+    comando = comando.replace('"$PY" -m pytest', str(falso), 1)
+    proc = subprocess.run(
+        ["bash", "-c", comando],
+        cwd=tmp_path,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert marca.exists(), "o pytest falso viu a isenção ainda no arquivo"
+
+
+def test_o_aceite_recusa_uma_prova_que_so_menciona_os_passos():
+    """O aceite não pode aceitar uma prova que só imprime os passos e roda o teste normal."""
     comando = (
+        "printf 'grep -vF > \"$F\" trap test_seed_sem_futuro.py "
+        "AssertionError: o seed gravou fatos depois do agora: "
+        "stockman.Hold.expires_at:' >/dev/null && "
         "grep -qF '\"stockman.Hold.expires_at\",' \"$F\" && "
-        "python -m pytest \"$F\"; printf 'AssertionError: o seed gravou fatos depois do agora: "
-        "stockman.Hold.expires_at:'"
+        "python -m pytest \"$F\""
     )
     with pytest.raises(AssertionError):
         _conferir_prova_7(comando)
