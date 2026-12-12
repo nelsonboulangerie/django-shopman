@@ -1779,11 +1779,14 @@ def _bake_loss_basis(ref: str) -> str:
 
 
 def parse_version_ref(value: str) -> tuple[str, int]:
-    """``"<ref>@<n>"`` em ``(ref, n)``. Levanta ``ValueError`` quando não tem essa cara."""
+    """``"<ref>@<n>"`` em ``(ref, n)``. Levanta ``OperatorRefusal`` quando não tem essa cara."""
     text = str(value or "").strip()
     ref, at, number = text.rpartition("@")
     if not at or not ref or not number.isdigit() or int(number) < 1:
-        raise OperatorRefusal(f"Referência de versão inválida: '{text}'. Use <ref>@<n>.")
+        raise OperatorRefusal(
+            f"Referência de versão inválida: '{text}'. Use <ref>@<n>.",
+            recovery="Use <ref>@<n>.",
+        )
     return ref, int(number)
 
 

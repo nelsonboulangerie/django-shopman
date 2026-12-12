@@ -188,3 +188,88 @@ def test_falha_do_caixa_nao_publica_base_error_e_nomeia_cash_error():
         "detail": "Abra o caixa.",
         "error": {"code": "SHIFT_NOT_OPEN", "message": "Abra o caixa."},
     }
+
+
+def test_recipe_compare_view_devolve_o_codigo_da_recusa():
+    from types import SimpleNamespace
+
+    from shopman.backstage.api.recipe_book import RecipeCompareView
+
+    response = RecipeCompareView().get(SimpleNamespace(query_params={"a": "foo", "b": "bar"}))
+
+    assert response.status_code == 400
+    assert response.data["error"]["code"] == "recipe_compare_refused"
+    assert response.data["error"]["message"]
+    assert response.data["error"].get("recovery") == "Use <ref>@<n>."
+
+
+@pytest.mark.django_db
+def test_cancelamento_recusado_devolve_o_codigo_order_refused(client, monkeypatch):
+    from django.contrib.auth.models import Permission, User
+    from django.contrib.contenttypes.models import ContentType
+    from django.urls import reverse
+    from shopman.orderman.models import Order
+
+    from shopman.backstage.services import orders as orders_service
+    from shopman.shop.models import Shop
+    from shopman.shop.services.operator_orders import operational_revision
+
+    Shop.objects.create(name="Loja O1")
+    user = User.objects.create_user("o1-orders", password="pw", is_staff=True)
+    user.user_permissions.add(
+        Permission.objects.get(
+            content_type=ContentType.objects.get(app_label="shop", model="shop"),
+            codename="manage_orders",
+        )
+    )
+    order = Order.objects.create(
+        ref="ORD-O1-REFUSED",
+        channel_ref="web",
+        status="accepted",
+        total_q=1500,
+        data={"customer": {"name": "Ana"}, "payment": {"method": "cash"}},
+    )
+    client.force_login(user)
+
+    def recusa(order, reason_key):
+        raise OperatorRefusal("O motivo mudou no marketplace. Atualize a lista e tente de novo.")
+
+    monkeypatch.setattr(orders_service, "prepare_cancellation", recusa)
+
+    response = client.post(
+        reverse("api-backstage-order-cancel", args=[order.ref]),
+        data={
+            "reason_key": "out_of_stock",
+            "expected_actor_id": user.pk,
+            "base_revision": operational_revision(order),
+            "idempotency_key": "o1-order-refused",
+        },
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    payload = response.json()
+    assert payload["error"]["code"] == "order_refused"
+    assert payload["error"]["message"] == "O motivo mudou no marketplace. Atualize a lista e tente de novo."
+
+
+def test_recipe_compare_view_aponta_o_campo_invalido(monkeypatch):
+    from types import SimpleNamespace
+
+    from shopman.backstage.api.recipe_book import RecipeCompareView
+    from shopman.backstage.projections import recipe_book as projections
+
+    def resolve(value):
+        projections.parse_version_ref(value)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(projections, "resolve_version", resolve)
+
+    response = RecipeCompareView().get(
+        SimpleNamespace(query_params={"a": "massa-tradicao@1", "b": "bar"})
+    )
+
+    assert response.status_code == 400
+    assert response.data["field"] == "b"
+    assert response.data["error"]["code"] == "recipe_compare_refused"
+    assert response.data["errors"] == {"b": [response.data["detail"]]}

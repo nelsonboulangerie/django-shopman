@@ -45,6 +45,7 @@ from shopman.backstage.projections.recipe_book import (
     build_recipe_review_queue,
     build_recipe_sheet,
     build_recipe_sheet_list,
+    parse_version_ref,
     resolve_recipe_book_access,
     wire_formula,
 )
@@ -693,11 +694,21 @@ class RecipeCompareView(_RecipeBookBase):
                      "errors": {field: ["Informe a versão no formato <ref>@<n>."]}},
                     status=400,
                 )
+        def refusal(exc: OperatorRefusal, field: str) -> Response:
+            return Response({"detail": str(exc), "field": field, "errors": {field: [str(exc)]},
+                "error": named_error_payload(exc, code="recipe_compare_refused")}, status=400)
+
+        # Valida as duas referências antes de consultar o inventário: a recusa nomeia
+        # o campo que a pessoa precisa corrigir, não sempre o primeiro.
+        for field, value in (("a", a), ("b", b)):
+            try:
+                parse_version_ref(value)
+            except OperatorRefusal as exc:
+                return refusal(exc, field)
         try:
             compare = build_recipe_compare(a, b)
         except OperatorRefusal as exc:
-            return Response({"detail": str(exc), "field": "a", "errors": {"a": [str(exc)]},
-                "error": named_error_payload(exc, code="recipe_compare_refused")}, status=400)
+            return refusal(exc, "a")
         except (RecipeEntryNotFound, RecipeVersionNotFound) as exc:
             raise NotFound(str(exc)) from exc
         return Response({"compare": projection_data(compare)})

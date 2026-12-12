@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1121",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacuna 2 da auditoria #4972: a resposta de RecipeCompareView precisa levar error.recovery e apontar o campo inválido",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR a abrir, trilho rápido DEV-2026-1121 (ficha FECHADA, aceite shopman/backstage/tests/test_o1_recusa_extra.py); fecha a #4972 no merge"
+}
