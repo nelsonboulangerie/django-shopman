@@ -149,11 +149,8 @@ def test_lacuna_1_o_contrato_decide_o_fato_da_busca_e_a_4127_fecha():
     contrato = _secao(ficha, "Contrato")
 
     # A pergunta da auditoria, aplicada na camada certa: o contrato liga a busca ao fato que
-    # a mede, sem reescrever a ficha fechada (#4991).
-    assert re.search(r"busca[^\n]*(fato|evento)|(?:fato|evento)[^\n]*busca", contrato) is not None
-
-    # O contrato é um bloco JSON, não redação livre: o executor e o teste leem os mesmos
-    # campos, e uma reescrita da prosa não reprova uma decisão equivalente.
+    # a mede, sem reescrever a ficha fechada (#4991). O bloco JSON é a fonte única; a prosa
+    # é só explicação, e uma reescrita dela não reprova uma decisão equivalente.
     dado = _contrato(ficha)
     assert dado["fato"] == "search.miss"
     assert dado["wp"] == "#3917"
