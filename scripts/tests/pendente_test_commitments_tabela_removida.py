@@ -70,13 +70,13 @@ SIMBOLOS_LEGADOS = re.compile(
 )
 
 
-SEM_VARREDURA = {".git", "node_modules", ".venv", ".revisor", ".claude", "__pycache__", "EVIDENCE", ".nuxt", ".output"}
+# docs/frentes/ é registro de coordenação, não leitor da tabela.
+SEM_VARREDURA = {".git", "frentes", "node_modules", ".venv", ".revisor", ".claude", "__pycache__", "EVIDENCE", ".nuxt", ".output"}
 # Os que ainda citam a tabela como coisa do passado ou são desta frente (nomeados, não por padrão).
 HISTORICOS = {
     "docs/coordination/commitments/README.md",
     "scripts/check_commitments.py",
     "docs/coordination/commitments/DEV-2026-1146.json",
-    "docs/frentes/DEV-2026-1146.md",
     "scripts/tests/test_commitments_tabela_removida.py",
     "scripts/tests/pendente_test_commitments_tabela_removida.py",
 }
