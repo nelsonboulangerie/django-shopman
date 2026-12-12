@@ -11,9 +11,13 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
+import os
 import socket
+import subprocess
+import sys
 from datetime import date, datetime
 from io import StringIO
+from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -25,6 +29,8 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
+
+from shopman.backstage.tests.support import banco_de_teste_para_processo
 
 pytestmark = pytest.mark.django_db
 
@@ -195,12 +201,103 @@ def test_o_comando_consulta_o_ultimo_e_o_dia():
     assert [c["name"] for c in json.loads(ultimo.getvalue())["checks"]] == CONFERENCIAS
 
 
-def test_o_resultado_vive_no_banco_depois_do_processo():
-    """O fato não mora na memória do processo: uma consulta nova, noutro processo, o lê."""
-    from shopman.backstage.models import FantasmaAlphaRun
+def _db_do_teste_em_env() -> dict[str, str]:
+    """A configuração do banco de teste para um processo novo, sem o pool do processo pai."""
+    from django.db import connection
 
-    _sonda().run(now=TERCA_11)
+    config = dict(connection.settings_dict)
+    options = dict(config.get("OPTIONS") or {})
+    options.pop("pool", None)
+    essenciais = {
+        "ENGINE": config.get("ENGINE"),
+        "NAME": config.get("NAME"),
+        "USER": config.get("USER"),
+        "PASSWORD": config.get("PASSWORD"),
+        "HOST": config.get("HOST"),
+        "PORT": config.get("PORT"),
+        "OPTIONS": options,
+        "CONN_MAX_AGE": config.get("CONN_MAX_AGE"),
+        "CONN_HEALTH_CHECKS": config.get("CONN_HEALTH_CHECKS"),
+        "DISABLE_SERVER_SIDE_CURSORS": config.get("DISABLE_SERVER_SIDE_CURSORS"),
+    }
+    return {"SHOPMAN_TEST_DB": json.dumps(essenciais)}
 
-    guardado = FantasmaAlphaRun.objects.get()
-    assert guardado.day == DIA
-    assert guardado.ok is True
+
+def _rodar_no_processo_novo(script: Path, env: dict[str, str], timeout: int = 60) -> subprocess.CompletedProcess:
+    raiz = Path(__file__).resolve().parents[3]
+    caminhos = [str(raiz), *sorted(str(pasta) for pasta in (raiz / "packages").iterdir() if pasta.is_dir())]
+    return subprocess.run(
+        [sys.executable, str(script)],
+        cwd=raiz,
+        env={
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "config.settings_test",
+            "PYTHONPATH": os.pathsep.join([*caminhos, os.environ.get("PYTHONPATH", "")]),
+            **_db_do_teste_em_env(),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+_GRAVA_RESULTADO = """
+import json
+import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+
+settings.DATABASES["default"] = json.loads(os.environ["SHOPMAN_TEST_DB"])
+import django
+
+django.setup()
+
+from shopman.backstage.services import fantasma_alpha as sonda
+
+sonda._record(
+    datetime(2026, 12, 8, 11, 0, tzinfo=ZoneInfo(settings.TIME_ZONE)),
+    {"checks": [{"name": "conferencia", "ok": True, "detail": None}], "external_calls": []},
+)
+assert sonda.resultado() is not None, "o processo escritor não deixou linha no banco"
+"""
+
+_LE_RESULTADO = """
+import json
+import os
+
+from django.conf import settings
+
+settings.DATABASES["default"] = json.loads(os.environ["SHOPMAN_TEST_DB"])
+import django
+
+django.setup()
+
+from shopman.backstage.models import FantasmaAlphaRun
+
+run = FantasmaAlphaRun.objects.order_by("-ran_at", "-pk").first()
+assert run is not None, "o processo leitor não achou o resultado no banco"
+with open(os.environ["SAIDA"], "w", encoding="utf-8") as arquivo:
+    json.dump({"day": run.day.isoformat(), "ok": run.ok}, arquivo)
+"""
+
+
+@pytest.mark.django_db(transaction=True)
+def test_o_resultado_vive_no_banco_depois_do_processo(tmp_path):
+    """O fato não mora na memória: um processo grava, termina, e outro processo o lê."""
+    with banco_de_teste_para_processo(tmp_path):
+        grava = tmp_path / "grava_resultado.py"
+        grava.write_text(_GRAVA_RESULTADO, encoding="utf-8")
+        le = tmp_path / "le_resultado.py"
+        le.write_text(_LE_RESULTADO, encoding="utf-8")
+        saida = tmp_path / "resultado.json"
+
+        escritor = _rodar_no_processo_novo(grava, {})
+        assert escritor.returncode == 0, (escritor.stdout, escritor.stderr)
+
+        leitor = _rodar_no_processo_novo(le, {"SAIDA": str(saida)})
+        assert leitor.returncode == 0, (leitor.stdout, leitor.stderr)
+
+        assert json.loads(saida.read_text(encoding="utf-8")) == {"day": "2026-12-08", "ok": True}

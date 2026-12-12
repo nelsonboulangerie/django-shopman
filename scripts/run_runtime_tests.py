@@ -149,6 +149,12 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Dois relays da mesma estação não podem capturar/imprimir a mesma etiqueta.
     # A garantia depende de SELECT FOR UPDATE SKIP LOCKED no PostgreSQL real.
     "shopman/backstage/tests/test_production_print_jobs_postgresql.py",
+    # O resultado da volta do fantasma_alpha é gravado por um processo e lido por
+    # outro, e a sobreposição grava em dois processos ao mesmo tempo: o SQLite em
+    # memória do shard não enxerga outro processo, então os dois aceites da #4966
+    # só provam a fronteira no PostgreSQL real.
+    "docs/tests/test_lacunas_4797.py",
+    "shopman/backstage/tests/test_fantasma_alpha_resultado.py",
     "shopman/shop/tests/test_deploy_checks.py",
     "shopman/shop/tests/test_health.py",
     # Pool do psycopg sob ASGI: conexão órfã de request cancelado volta ao pool, e

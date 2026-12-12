@@ -14,15 +14,23 @@ A auditoria do PR #4971 publicou seis lacunas em duas fichas fechadas:
 5. a prova da tradução do `CatalogError` procurava duas linhas, sem executar os quatro códigos.
 6. a prova do `handler500` e do `server_error` procurava o handler e a condição, sem executar o JSON.
 
-O conserto é na camada da prova: as quatro provas da ficha fechada passam a executar os testes que
-já cobrem os caminhos no main. A ficha continua FECHADA e não ganha decisão nova (#4991).
+A auditoria do PR #5045 (#5048) mostrou que a prova histórica e o snapshot de 1059 eram
+autocertificados. O conserto é na camada da prova: as quatro provas da ficha fechada executam os
+testes que já cobrem os caminhos no main; a prova histórica lê `git show 2443f09fd:` e o snapshot
+de 1059 lê `git show 777797ec1:` quando a cópia tem `.git` e `gh`. Sem os dois, o desvio é explícito
+em `SHOPMAN_PROVA_OFFLINE` (a convenção do `revisor.py provar`), e a prova falha em vez de pular em
+silêncio. A ficha continua FECHADA e não ganha decisão nova (#4991).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
+import subprocess
 from pathlib import Path
+
+import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-1118.md"
@@ -68,11 +76,21 @@ def _sha256(dado: dict) -> str:
     return hashlib.sha256(_canonico(dado)).hexdigest()
 
 
-def _prova(termo: str) -> dict:
-    provas = _cabecalho(FICHA_AUDITADA)["provas"]
+def _prova(termo: str, ficha: Path = FICHA_AUDITADA) -> dict:
+    provas = _cabecalho(ficha)["provas"]
     achadas = [p for p in provas if termo in p["afirma"]]
     assert len(achadas) == 1, [(p["afirma"], p["comando"]) for p in achadas]
     return achadas[0]
+
+
+def _sem_git_nem_gh(tmp_path: Path, nomes: tuple[str, ...]) -> dict:
+    for nome in nomes:
+        exe = tmp_path / nome
+        exe.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        exe.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "SHOPMAN_PROVA_OFFLINE"}
+    env["PATH"] = f"{tmp_path}:{env['PATH']}"
+    return env
 
 
 def test_a_prova_do_geocoding_executa_os_quatro_caminhos():
@@ -120,7 +138,8 @@ def test_a_prova_do_server_error_executa_o_handler_e_o_dialeto():
 def test_a_prova_historica_confere_a_distribuicao_das_19_violacoes():
     comando = _prova("medição histórica")["comando"]
 
-    assert "git show 2443f09fd" in comando
+    assert comando.count("git show 2443f09fd:scripts/constitution-baseline.json") >= 2
+    assert "SHOPMAN_PROVA_OFFLINE" in comando
     assert "_sha256" in comando
     assert comando.count("startswith(") >= 3
 
@@ -153,6 +172,8 @@ def test_as_lacunas_da_ficha_1059_nao_viraram_contrato_no_main():
     assert "git log origin/main" in prova
     assert "git show 777797ec1:docs/frentes/DEV-2026-1059.md" in prova
     assert "gh pr view 4971" in prova
+    assert "SHOPMAN_PROVA_OFFLINE" in prova
+    assert "if git rev-parse" not in prova and "if command -v gh" not in prova
     assert "docs/frentes/DEV-2026-1059.md" not in snapshot["pode_tocar"]
     assert "docs/coordination/commitments/DEV-2026-1059.json" not in snapshot["pode_tocar"]
     assert "|| true" in snapshot["prova_1"]
@@ -188,3 +209,51 @@ def test_a_ficha_e_o_compromisso_do_reparo_entram_fechados_e_feitos():
     assert compromisso["estado"] == "FEITO"
     assert compromisso["prova"].startswith("PR #")
     assert ACEITE in compromisso["prova"]
+
+
+def test_a_prova_da_1059_falha_sem_git_e_gh(tmp_path):
+    comando = _prova("nunca entrou no main", FICHA)["comando"]
+    assert "SHOPMAN_PROVA_OFFLINE" in comando
+    feito = subprocess.run(
+        ["bash", "-c", comando], cwd=RAIZ, env=_sem_git_nem_gh(tmp_path, ("git", "gh")),
+        capture_output=True, text=True,
+    )
+    assert feito.returncode != 0, "a prova ficou verde sem git e sem gh"
+
+
+def test_a_prova_historica_falha_sem_git(tmp_path):
+    comando = _prova("medição histórica")["comando"]
+    feito = subprocess.run(
+        ["bash", "-c", comando], cwd=RAIZ, env=_sem_git_nem_gh(tmp_path, ("git",)),
+        capture_output=True, text=True,
+    )
+    assert feito.returncode != 0, "a prova ficou verde sem git"
+
+
+def test_a_prova_historica_le_o_commit_2443f09fd():
+    if not (RAIZ / ".git").exists():
+        pytest.skip("sem .git: a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
+    fonte = subprocess.run(
+        ["git", "show", "2443f09fd:scripts/constitution-baseline.json"],
+        cwd=RAIZ, capture_output=True, text=True, check=True,
+    ).stdout
+    blob = json.loads(fonte)
+    fixture = json.loads(_texto(FIXTURE_HISTORICA))
+    assert fixture["refusal_has_detail"] == blob["refusal_has_detail"]
+    assert _sha256({"_origem": fixture["_origem"], "refusal_has_detail": blob["refusal_has_detail"]}) == fixture["_sha256"]
+
+
+def test_o_snapshot_1059_vem_do_commit_777797ec1():
+    if not (RAIZ / ".git").exists():
+        pytest.skip("sem .git: a prova roda o ramo SHOPMAN_PROVA_OFFLINE")
+    texto = subprocess.run(
+        ["git", "show", "777797ec1:docs/frentes/DEV-2026-1059.md"],
+        cwd=RAIZ, capture_output=True, text=True, check=True,
+    ).stdout
+    linhas = texto.splitlines()
+    inicio = linhas.index("---")
+    fim = linhas.index("---", inicio + 1)
+    ficha = json.loads("\n".join(linhas[inicio + 1 : fim]))
+    snap = json.loads(_texto(FIXTURE_1059))
+    assert ficha["tarefas"][0]["pode_tocar"] == snap["pode_tocar"]
+    assert next(p["comando"] for p in ficha["provas"] if "|| true" in p["comando"]) == snap["prova_1"]

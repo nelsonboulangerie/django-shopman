@@ -5,7 +5,7 @@
 //  1. Aguardando: entregas do dia sem corrida chamada (projeção ``deliveries``).
 //  2. Editando: as corridas que o operador está juntando, cada uma com a sua letra
 //     e cor (a letra é o nome da corrida; o número só escolhe a cor e a letra).
-//     Estado só da tela: nada é gravado até "Chamar".
+//     A montagem mora no dispositivo (por loja e dia) e nada é gravado até "Chamar".
 //  3. Corridas: as chamadas, vivas. No mapa a rota fica a 50% e só a moto leva a
 //     cor cheia; na coluna, cada uma é um espelho que abre o detalhe (`?ride=<chave>`).
 //
@@ -43,6 +43,7 @@ import { DEFAULT_CARRIER, busyNotice, chipValue, noteLabel, toPayToday } from "~
 import { NOBODY_TAKES } from "~/composables/useCourierCall";
 import { planServiceName } from "~/presentation/courierCall";
 import { deliveryServiceName } from "../../../operator-kit/app/presentation/deliveryService";
+import { appScopedKey } from "../../../operator-kit/app/utils/appScopedKey";
 
 const route = useRoute();
 const adminBase = String(useRuntimeConfig().public.adminBaseUrl ?? "");
@@ -64,6 +65,13 @@ onBeforeUnmount(() => clearInterval(clock));
 
 const rides = computed(() => data.value?.rides ?? []);
 
+// A montagem sobrevive a sair da tela no dispositivo (#4557): a chave é do app e do
+// dia de serviço da loja, para a montagem de ontem não reaparecer hoje.
+const draftKey = computed(() => {
+  const day = String(data.value?.service_day ?? "");
+  return day ? appScopedKey(`delivery-draft:${day}`, useRuntimeConfig().app.baseURL) : "";
+});
+
 // ── editando ────────────────────────────────────────────────────────────────
 const editing = ref<EditingRide[]>([]);
 const active = ref(0);
@@ -74,7 +82,7 @@ const {
   chooseMachine, changeOf, setChange, sending, failure, failures, dismissFailure,
   callLabel, machineMissing, nobodyTakes, canCall, summary, call, callSeparately,
   openSheet, toggleCompanion, closeSheet, confirmSheet, confirmAlone, sheet,
-} = useCourierCall({ data, refresh, editing, active });
+} = useCourierCall({ data, refresh, editing, active, draftKey });
 // O acerto do dia de cada entregador da casa, sob a escala (M4, #2527).
 const payToday = computed(() => toPayToday(crew.value));
 const editingNumbers = computed(() => editing.value.map((ride) => ride.number));
