@@ -88,18 +88,32 @@ def _chave_da_linha(linha: str) -> str:
     return re.sub(r"[^a-z0-9]", "", linha.lower())
 
 
+def _tokens_de_teste(texto: str) -> set[str]:
+    """Os identificadores de teste que o texto nomeia, sem a pontuação que vem depois."""
+    achados = set()
+    for bruto in re.findall(r"test_[^\s`]+", texto):
+        token = bruto
+        while token and not token.isidentifier():
+            token = token[:-1]
+        if token.startswith("test_"):
+            achados.add(token)
+    return achados
+
+
 def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     texto = _texto(FICHA)
     # Os dois casos que a auditoria viu nascerem aceitando listas sem fixar as versões.
     assert "test_as_tres_travas_medidas" not in texto
     assert "test_erpbrasil_tem_grupo_proprio" not in texto
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
-    # O contrato é fechado: ele lista os casos que existem, e nenhum caso novo pode voltar,
-    # inclusive um nome de teste obfuscado. A palavra erpbrasil só aparece nas duas linhas
-    # de hoje, e a comparação passa por entidades HTML, comentários e tags (o que o leitor
-    # vê) e ignora marcas que partem a palavra. A trava inteira segue fora, na #3700.
+    # O contrato é fechado: ele lista os casos que existem, e nenhum caso novo pode voltar.
+    # Nome de teste tem de ser ASCII e estar na lista fechada. A palavra erpbrasil só aparece
+    # nas duas linhas exatas de hoje, comparadas como o leitor as vê (entidades HTML,
+    # comentários e tags resolvidos). A trava inteira segue fora, na #3700.
     visivel = _sem_marcacao(contrato)
-    nomes = set(re.findall(r"test_\w+", visivel))
+    nomes = _tokens_de_teste(visivel)
+    fora_do_ascii = sorted(nome for nome in nomes if not nome.isascii())
+    assert not fora_do_ascii, f"o contrato nomeia caso com caractere fora do ASCII: {fora_do_ascii}"
     assert nomes <= NOMES_DO_CONTRATO, (
         f"o contrato promete um caso novo: {sorted(nomes - NOMES_DO_CONTRATO)}"
     )
