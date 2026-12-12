@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1127",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fechar o lote Conferir três issues provavelmente já resolvidas: #3315 #2464 #3493",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Frente de fechamento DEV-2026-1127 (12/12/2026, origin/main 156e37736): #3315 fechada com a prova do PR #3318 mergeado em 8ffbe8c (tabDraft.ts, usePosSale.ts e usePosSale.tabDraft.test.ts no main); #3493 fechada com a prova do teste test_campagne_in_the_singular_is_the_pain_de_campagne (30 passed) e da regra de som em reference.py e tools.py; #2464 comentada e segue aberta, porque o Pronto de entrega ou encomenda ainda não pede a quantidade (volume_check só avisa no despacho). Nenhum PR de código e nenhuma issue nova."
+}
