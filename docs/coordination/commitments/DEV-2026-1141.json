@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1141",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso 14 dias antes de vencer parâmetro legal: os 8 vencem juntos em 09/03/2027, a fila não pode ser o alarme (#4491)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5076, trilho rápido DEV-2026-1141 (aceite do aviso 14 dias antes, vermelho-verde na CI)"
+}

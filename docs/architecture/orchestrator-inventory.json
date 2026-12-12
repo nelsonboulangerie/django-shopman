@@ -4618,9 +4618,11 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DIAS_DE_AVISO",
             "JANELA_DE_REVISAO_DIAS",
             "PARAMETROS",
             "ParametroLegal",
+            "a_vencer",
             "vencidos"
           ]
         }
