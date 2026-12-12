@@ -11,7 +11,8 @@
 - DEV-2026-168: alerta quando revisor externo, o `claude` de linha de comando ou o Jev caem por saldo, chave ou login.
 
 ## Esperando o dono
-- Nada.
+- 46 decisões de 12/12 (issues que só ele decide, Core C1 a C12 inclusive), cada uma com exemplo e recomendação, na página de Pendências: https://claude.ai/artifact/79ddveqx5xEd7uRL8i8qN9 (ids `d1212-<issue>`; as respostas caem no db da página, coleção `answers`).
+- Autorização para gravar memória fora da pasta Dev (#5056).
 
 ## Passagem
 - Um PR de estado do esquema por rodada (ficha, `CHEFE.md` e spec juntos), não um por decisão. Em 03 e 04/12, 19 de 23 grupos da fila foram puxados por PR só de docs, com média de 18 min. Medir de novo em 07/12.
@@ -52,3 +53,8 @@
 - Parâmetros legais (`shopman/shop/legal_parameters.py`) vencem em 90 dias e travam a fila no dia em que vencem; cada leitura mora em `docs/reference/normas/` (URL oficial, data, trecho literal). Os 8 vencem juntos em 09/03/2027 (#4491).
 - I7 decidido em 08/12: revisor na ordem DeepSeek, Codex, Opus; executor Haiku, sobe a Sonnet acima de 120 linhas ou depois de duas reprovações.
 - Da rodada 3 em diante só defeito medido reprova a ficha; reprovou duas vezes pela mesma razão, para e redesenha (249, 263, 264).
+- Acesso a arquivo (dono, 11/12): o Chefe lê e escreve só dentro de `~/Dev`. Saída de comando e de agente vai para `~/Dev/Claude/.chefe-trabalho/`, nunca para `/private/tmp`; o classificador recusa a leitura de lá.
+- APROVA vale para a árvore exata: qualquer mudança depois dele, até subir um teto na ficha, pede nova rodada antes do `make ready` (#5081 caiu no T4). E o auto-merge ligado por um `make ready` antigo continua ligado depois de um REPROVA: desligue (`gh pr merge N --disable-auto`) ao saber do REPROVA (#5083, #5079).
+- Achado do revisor sobre linhas alheias à frente num arquivo do diff costuma ser base velha: compare com `git merge-base origin/main <head>` antes de mexer (#5079, `runtime-gate.yml`). Ref de PR com force-push só se atualiza com `+` no fetch.
+- `pgrep -f padrão` acha a si mesmo: use `pgrep -f "[x]..."`.
+- Página de Pendências: a lista lida do db vem congelada (`push` lança "object is not extensible" e a página toda some). Copie antes de juntar e confira a página renderizada depois de qualquer mudança no `boot()`.
