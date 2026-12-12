@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-18",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR em abertura, trilho rápido DEV-2026-1113 (ficha FECHADA, aceite docs/tests/test_lacunas_4934.py); fecha a #4934 no merge"
+  "prova": "PR #5040, trilho rápido DEV-2026-1113 (ficha FECHADA, aceite docs/tests/test_lacunas_4934.py); fecha a #4934 no merge"
 }
