@@ -647,6 +647,21 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
     assert croissant.status == WorkOrder.Status.FINISHED, (
         "o Croissant da vitrine precisa ser fornada fechada, não lote planejado"
     )
+    produced = sum(
+        croissant.items.filter(kind=WorkOrderItem.Kind.OUTPUT).values_list("quantity", flat=True),
+        Decimal("0"),
+    )
+    current_batch = f"CRO-{timezone.localdate():%Y%m%d}-SEED"
+    on_shelf = sum(
+        Quant.objects.filter(
+            sku="CRO", position__ref="vitrine", batch=current_batch
+        ).values_list("_quantity", flat=True),
+        Decimal("0"),
+    )
+    assert on_shelf <= produced, (
+        "a vitrine tem mais Croissant do que a fornada fechada rendeu: "
+        f"{on_shelf} contra {produced}"
+    )
 
 
 @pytest.mark.django_db

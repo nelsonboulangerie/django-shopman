@@ -6403,7 +6403,12 @@ class Command(BaseCommand):
             finish_at = None
             if status == WorkOrder.Status.FINISHED:
                 if ref == "croissant":
-                    finished = max((started * Decimal("0.70")).quantize(Decimal("1")), Decimal("1"))
+                    # A vitrine tem o que o lote fechado rendeu (#3404): o
+                    # rendimento é o mesmo número do lote de abertura, e o
+                    # iniciado cobre esse número. A diferença vira perda.
+                    shelf = Decimal(str(STOCK_VITRINE["CRO"]))
+                    started = max(started, shelf)
+                    finished = shelf
                 else:
                     finished = max(started - Decimal(str((index % 4) + 1)), Decimal("1"))
                 finish_at = at(today, finish_hm)
