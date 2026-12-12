@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1142",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Meta Graph API v21.0 expira em 21/01/2027; issue #2349",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5077 (aceite vermelho-verde na CI)"
+}
