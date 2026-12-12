@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import subprocess
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -38,8 +40,8 @@ JORNADA = RAIZ / "surfaces/storefront-nuxt/tests/pages/test_03_encomenda_fechada
 LEDGER = RAIZ / "docs/coordination/commitments/DEV-2026-1119.json"
 ACEITE = "docs/tests/test_lacunas_4980.py"
 LEITURAS = (
-    "readJson(join(root, journey, step, 'audit.json'))",
-    "readJson(join(root, 'playwright.json'))",
+    ".map(step => readJson(join(root, journey, step, 'audit.json')))",
+    "results: results(readJson(join(root, 'playwright.json')))",
 )
 
 
@@ -62,14 +64,78 @@ def _prova(comando_contem: str) -> dict:
     return achadas[0]
 
 
+def _sem_comentarios_js(texto: str) -> str:
+    """O JavaScript sem `//` nem `/* */`: uma leitura comentada não é leitura."""
+    texto = re.sub(r"/\*.*?\*/", "", texto, flags=re.S)
+    return "\n".join(linha.split("//", 1)[0] for linha in texto.splitlines())
+
+
 def _corpo_do_relatorio(texto: str) -> str:
-    """O `run(variant)` do relatório real, sem os comentários do topo do arquivo."""
+    """O `run(variant)` do relatório real, sem comentários, com as leituras em uso."""
+    texto = _sem_comentarios_js(texto)
     inicio = texto.index("function run (variant) {")
     fim = texto.index("\n}\n", inicio)
     return texto[inicio:fim]
 
 
-def test_lacuna_1_a_trava_le_o_relatorio_real():
+def _node_disponivel() -> bool:
+    """O sandbox do `revisor.py provar` não lê o node de `/opt/homebrew`; a CI lê."""
+    try:
+        return subprocess.run(["node", "-e", ""], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _rodar_relatorio(tmp_path: Path) -> str:
+    """Executa o relatório real sobre uma rodada mínima e devolve o Markdown publicado.
+
+    Um `audit.json` com a regra `regra-do-audit` e um `playwright.json` com a jornada
+    `01-jornada` aprovada: se o relatório parar de ler qualquer uma das duas entradas, o
+    Markdown deixa de citar a regra ou o status, mesmo que o nome do arquivo continue no texto.
+    """
+    saida = tmp_path / "saida"
+    passo = saida / "a" / "01-jornada" / "passo-1"
+    passo.mkdir(parents=True)
+    (saida / "a" / "rodada.json").write_text(
+        json.dumps({"startedAt": "2026-12-09T10:00:00-03:00", "customer": "cliente-da-prova", "refs": ["prova-4980"]}),
+        encoding="utf-8",
+    )
+    (saida / "a" / "playwright.json").write_text(
+        json.dumps({"suites": [{"specs": [{"file": "01-jornada.spec.ts", "tests": [{"results": [{"status": "passed"}]}]}]}]}),
+        encoding="utf-8",
+    )
+    (passo / "audit.json").write_text(
+        json.dumps(
+            {
+                "step": "passo-1",
+                "url": "/prova-audit",
+                "viewports": {
+                    "375": {
+                        "axe": [
+                            {
+                                "id": "regra-do-audit",
+                                "impact": "serious",
+                                "nodes": 1,
+                                "help": "achado gravado no audit.json",
+                            }
+                        ]
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        ["node", str(RELATORIO), str(saida)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return (saida / "relatorio.md").read_text(encoding="utf-8")
+
+
+def test_lacuna_1_a_trava_le_o_relatorio_real(tmp_path):
     bloco = _texto(ACEITE_ANTIGO).split("def test_lacunas_7_e_9", 1)[1].split("\ndef ", 1)[0]
     assert "audit.json" in bloco, "a trava antiga não confere o audit.json"
     assert "playwright.json" in bloco, "a trava antiga não confere o playwright.json"
@@ -79,6 +145,13 @@ def test_lacuna_1_a_trava_le_o_relatorio_real():
         assert leitura in corpo, f"o relatório real não lê {leitura!r}"
     assert "journeys[journey]" in corpo, "o relatório não publica os passos lidos do audit.json"
     assert "results:" in corpo, "o relatório não publica os resultados lidos do playwright.json"
+    if _node_disponivel():
+        markdown = _rodar_relatorio(tmp_path)
+        assert "prova-4980" in markdown, "o relatório não publicou a rodada lida de rodada.json"
+        assert "regra-do-audit" in markdown, "o relatório não publicou o achado lido de audit.json"
+        assert "## 01-jornada (A: passou · B: -)" in markdown, (
+            "o relatório não publicou o status lido de playwright.json"
+        )
 
 
 def test_lacuna_2_a_ficha_1062_executa_o_vitest():
