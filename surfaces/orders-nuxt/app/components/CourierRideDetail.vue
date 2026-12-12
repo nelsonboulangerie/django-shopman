@@ -20,7 +20,8 @@ import { rideChargeNotices, rideLine, rideNotice, rideStale, whatsappLink } from
 import { callCourier, type HouseGesture } from "~/presentation/houseCouriers";
 import { alertActions } from "../../../operator-kit/app/utils/alertActions";
 import { courierCancelNotice } from "../../../operator-kit/app/presentation/courierCancel";
-import { clockHHMM } from "../../../operator-kit/app/presentation/courierProgress";
+import { formatClock } from "../../../operator-kit/app/presentation/clock";
+import { STORE_TIME_ZONE } from "../../../operator-kit/app/presentation/dates";
 import { deliveryServiceName } from "../../../operator-kit/app/presentation/deliveryService";
 import { courierPositionLine } from "~/presentation/courierPosition";
 
@@ -84,7 +85,7 @@ function copyLink(url: string, key: string) {
 // Na corrida de várias paradas o link é de cada parada (#2491): "o link da corrida"
 // seria o de um cliente só, pronto para ir a outro.
 const stopLinks = computed(() => props.ride.stops.length > 1 && !house.value);
-const at = (iso: string) => (iso ? clockHHMM(Date.parse(iso)) : "");
+const at = (iso: string) => (iso ? formatClock(Date.parse(iso), STORE_TIME_ZONE) : "");
 // "Posição agora, pela TaOn" · "Última posição há 3 min (12h45), pela TaOn" (F7b).
 const positionClock = useNowTick();
 const positionLine = computed(() => (located.value.length ? courierPositionLine(props.ride.position, positionClock.value) : ""));

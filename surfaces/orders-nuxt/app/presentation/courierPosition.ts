@@ -6,7 +6,8 @@
 //  · até 2 min: "Posição de há 40 s". No mapa: "Estava aqui há 40 s".
 //  · depois: "Última posição há 3 min (12h45)". No mapa a moto ESMAECE e diz
 //    "Estava aqui há 3 min". Sem amarelo: não há o que fazer, só saber.
-import { clockHHMM } from "../../../operator-kit/app/presentation/courierProgress";
+import { formatClock } from "../../../operator-kit/app/presentation/clock";
+import { STORE_TIME_ZONE } from "../../../operator-kit/app/presentation/dates";
 
 /** Até aqui a posição é "agora". */
 export const FRESH_SECONDS = 20;
@@ -47,7 +48,7 @@ export function courierPositionAge(at: string | null | undefined, now: number): 
     seconds,
     fresh: false,
     stale: true,
-    sentence: `Última posição há ${ago(seconds)} (${clockHHMM(taken)})`,
+    sentence: `Última posição há ${ago(seconds)} (${formatClock(taken, STORE_TIME_ZONE)})`,
     mapLabel: `Estava aqui há ${ago(seconds)}`,
   };
 }
