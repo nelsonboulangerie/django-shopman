@@ -493,14 +493,16 @@ def _imported_files(root: Path, rel: str, tree: ast.Module) -> set[str]:
             regular = next((b for b in where if (root / b / parts[0] / "__init__.py").is_file()
                             or (root / b / f"{parts[0]}.py").is_file()), None)
             search = (regular,) if regular is not None else where
-            for i in range(2, len(parts)):  # cada componente: o pacote regular da 1ª base que o tem vence as outras
-                inner = next((b for b in search if (root / b.joinpath(*parts[:i]) / "__init__.py").is_file()), None)
+            for i in range(2, len(parts)):  # cada componente: o pacote regular ou o módulo da 1ª base que o tem vence
+                inner = next((b for b in search if (root / b.joinpath(*parts[:i]) / "__init__.py").is_file()
+                              or (root / b.joinpath(*parts[:i])).with_suffix(".py").is_file()), None)
                 search = (inner,) if inner is not None else search
             module = {b: (b.joinpath(*parts, "__init__.py"), b.joinpath(*parts[:-1], f"{parts[-1]}.py")) for b in search}
             hit = next(((b, c) for b in search for c in module[b] if (root / c).is_file()), None)
             # Sem arquivo, entram todos os candidatos: o módulo apagado ainda escolhe quem o importa.
             for b in [hit[0]] if hit else search:
                 found.update(b.joinpath(*parts[:i], "__init__.py").as_posix() for i in range(1, len(parts)))
+                found.update(b.joinpath(*parts[:i]).with_suffix(".py").as_posix() for i in range(2, len(parts)))
                 found.update(c.as_posix() for c in ([hit[1]] if hit else module[b]))
     return found
 

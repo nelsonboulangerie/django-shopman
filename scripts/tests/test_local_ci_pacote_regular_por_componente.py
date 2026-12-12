@@ -16,3 +16,14 @@ def test_regular_package_wins_at_every_component(tmp_path):
     })
     assert _escolhidos(root, "packages/z/shopman/foo/bar.py") == []
     assert _escolhidos(root, "packages/zeta/shopman/zeta/mod.py") == ["scripts/tests/test_b.py"]
+
+
+def test_intermediate_module_shadows_later_package(tmp_path):
+    """`shopman/foo.py` na raiz vence o pacote `shopman.foo` de packages/: mexer nele escolhe o teste, o de packages/ não."""
+    root = _repo_falso(tmp_path / "repo", {
+        "scripts/tests/test_a.py": "try:\n    import shopman.foo.bar\nexcept ModuleNotFoundError:\n    pass\n",
+        "shopman/foo.py": "",
+        "packages/z/shopman/foo/__init__.py": "", "packages/z/shopman/foo/bar.py": "",
+    })
+    assert _escolhidos(root, "shopman/foo.py") == ["scripts/tests/test_a.py"]
+    assert _escolhidos(root, "packages/z/shopman/foo/bar.py") == []
