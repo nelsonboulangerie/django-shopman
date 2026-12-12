@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-19",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #5079 remove COMMITMENTS.md e o código de transição; check-fast pass"
+  "prova": "PR #5079 no main (1340db0), deploy verde no run 48962680875 do Deploy Images"
 }
