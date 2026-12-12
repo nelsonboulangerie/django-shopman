@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1129",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: no passo 1 do Fim do dia, fechar o caixa com venda sem conexão a conferir abre Quem autoriza e reenvia a mesma contagem (#2953)",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5064, trilho rápido DEV-2026-1128 (lote PDV #2952 e #2953: recusas dentro do Fechar caixa e Quem autoriza no Fim do dia)"
+}

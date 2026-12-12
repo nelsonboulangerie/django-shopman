@@ -8,6 +8,7 @@ tudo; o revisor da rodada 2 em diante só bloqueia achado anterior ou linha do i
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -332,15 +333,18 @@ def test_vitest_npm_ci_que_falha_e_ambiente_nunca_verde(tmp_path: Path):
                                       lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "ERESOLVE"))
 
 
-def test_vitest_a_base_pega_o_node_modules_do_head_por_link(tmp_path: Path):
+def test_vitest_a_base_pega_o_node_modules_do_head_por_hardlink(tmp_path: Path):
     head, base = tmp_path / "head", tmp_path / "base"
     _superficie(head, "pos-nuxt", estende=True)
     _superficie(base, "pos-nuxt", estende=True)
     for pasta in ("surfaces/operator-kit", "surfaces/pos-nuxt"):
         (head / pasta / "node_modules").mkdir()
+        (head / pasta / "node_modules" / "marcador.txt").write_text("ok")
     prova_vermelho_verde.emprestar(base, head, "pos-nuxt")
     for pasta in ("surfaces/operator-kit", "surfaces/pos-nuxt"):
-        assert (base / pasta / "node_modules").resolve() == (head / pasta / "node_modules").resolve()
+        destino = base / pasta / "node_modules"
+        assert destino.is_dir() and not destino.is_symlink()
+        assert os.path.samefile(destino / "marcador.txt", head / pasta / "node_modules" / "marcador.txt")
 
 
 def test_vitest_prepara_o_nuxt_da_base_com_o_ambiente_de_desenvolvimento(tmp_path: Path):

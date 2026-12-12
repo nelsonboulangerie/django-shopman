@@ -322,11 +322,17 @@ export function offlineQueueAlert(input: {
 }
 
 /** A frase que barra o fechamento do caixa com a fila cheia. */
-export function cashCloseBlockedByQueue(pending: number): string {
+export function cashCloseBlockedByQueue(pending: number, conflicts = 0): string {
   if (pending <= 0) return "";
-  return pending === 1
-    ? "1 venda feita sem conexão ainda não foi enviada. Envie antes de fechar o caixa."
-    : `${pending} vendas feitas sem conexão ainda não foram enviadas. Envie antes de fechar o caixa.`;
+  const base = pending === 1
+    ? "1 venda feita sem conexão ainda não foi enviada."
+    : `${pending} vendas feitas sem conexão ainda não foram enviadas.`;
+  if (conflicts > 0) {
+    return `${base} ${conflicts === 1
+      ? "Uma delas não entrou"
+      : `${conflicts} delas não entraram`}: abra a lista para resolver antes de fechar o caixa.`;
+  }
+  return `${base} Envie antes de fechar o caixa.`;
 }
 
 /**
