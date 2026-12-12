@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-19",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #a abrir, trilho rápido DEV-2026-1124 (ficha FECHADA, aceite docs/tests/test_lacunas_5047.py); a lacuna de prova da #5047, com a de código no PR #5049"
+  "prova": "PR #5055, trilho rápido DEV-2026-1124 (ficha FECHADA, aceite docs/tests/test_lacunas_5047.py); a lacuna de prova da #5047, com a de código no PR #5049"
 }
