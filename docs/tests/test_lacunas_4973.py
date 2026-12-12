@@ -31,7 +31,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 RAIZ = Path(__file__).resolve().parents[2]
 FICHA = RAIZ / "docs/frentes/DEV-2026-1118.md"
 FICHA_AUDITADA = RAIZ / "docs/frentes/DEV-2026-304.md"
