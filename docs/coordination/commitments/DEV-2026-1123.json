@@ -1,6 +1,6 @@
 {
   "id": "DEV-2026-1123",
-  "tipo": "reparo",
+  "tipo": "solicitacao",
   "origem": "chat",
   "compromisso": "Marketing: as fixtures e o mock visual dizem saiu do forno; trocar pelo vocabulário de disponibilidade (lote da triagem, issue #4908)",
   "dono": "Engenharia",
