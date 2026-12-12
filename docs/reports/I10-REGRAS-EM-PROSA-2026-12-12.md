@@ -1,8 +1,8 @@
 # I10, parte do repositório: regras em prosa do CLAUDE.md e da Passagem (12/12/2026)
 
 Compromisso: DEV-2026-1125. Medida M7 (linhas do `CLAUDE.md`): 235 antes, 229 depois. Itens da
-Passagem do `CHEFE.md`: 44 antes, 38 depois. As 675 memórias ficam de fora: estão em `~/.claude`,
-fora do repositório, e dependem da autorização do dono para serem lidas.
+Passagem do `CHEFE.md`: 44 antes, 38 depois. As memórias do dono (530 arquivos, não 675) foram triadas depois da autorização dele em 12/12:
+seção final.
 
 Classes: **(a)** já tem trava que a máquina roda; **(b)** referência que fica; **(c)** obsoleta ou
 duplicada. Regra de corte: do dono, só sai com trava provada; na dúvida, fica.
@@ -97,3 +97,37 @@ ABERTA, que é do Chefe (issue #5059).
 | 60 | da rodada 3, só defeito medido | (b) | | fica |
 
 Resultado: 44 itens para 38 (6 removidos por inteiro, 3 reduzidos).
+
+## Memórias do dono (12/12/2026, depois da autorização)
+
+Autorização do dono, como exceção, só para a pasta de memória do projeto: nada potencialmente
+prejudicial, e ao repositório só o que for ganho concreto (DEV-2026-1151). O conteúdo das memórias
+não entra aqui nem foi a modelo externo. Três agentes Claude leram em paralelo, sem escrever. Antes
+de qualquer mudança, a pasta inteira foi copiada para fora do repositório.
+
+| Classe | feedback | project | reference e índice | Total |
+|---|---|---|---|---|
+| (a) já tem trava | 12 | 6 | 5 | 23 |
+| (b) fica | 135 | 114 | 153 | 402 |
+| (c) duplicada | 32 | 1 | 7 | 40 |
+| (c) vencida | 3 | 46 | 7 | 56 |
+| (d) candidata a trava | 3 | 2 | 1 | 6 |
+| (e) contradiz o versionado | 1 | 1 | 2 | 4 |
+
+O que foi aplicado na memória:
+
+- **Arquivo morto.** 85 das 96 duplicadas ou vencidas foram para o arquivo morto, onde seguem
+  legíveis. As outras 11 ficam no índice principal, porque são correções que o dono deu mais de uma
+  vez: o texto versionado as cobre, mas tirá-las da leitura de cada sessão não traz ganho.
+- **Correções.** As quatro que contradiziam o versionado, mais uma duplicata delas, ganharam uma
+  linha que diz qual regra vale: `make ready`, com a bateria leve local e a pesada na nuvem.
+- **Ponteiros.** Os sub-índices tinham 43 ponteiros velhos e uma duplicata; 22 apontavam para
+  arquivos movidos depois. Todos foram consertados, e hoje há zero ponteiros quebrados entre
+  memórias.
+- **Índice novo.** 91 memórias vivas que nenhum índice listava ganharam um índice próprio.
+- **Medidas.** O `MEMORY.md` foi de 12.529 para 12.375 bytes, abaixo do teto de cerca de 24 KB. A
+  raiz da pasta foi de 530 para 445 arquivos.
+
+Das seis candidatas a trava, cinco têm ganho concreto e viraram issue (ver `## Ficou de fora` do
+PR): #5089, #5090, #5091, #5092 e #5093. A sexta, hostnames antigos de staging e alpha no código,
+foi medida: hoje só aparecem em testes que conferem esses hosts de propósito. Fica como referência.
