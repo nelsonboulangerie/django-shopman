@@ -22,6 +22,7 @@ describe("import local no item de menu (DEV-2026-1120)", () => {
     const raiz = mkdtempSync(join(tmpdir(), "menu-local-4990-"));
     try {
       mkdirSync(join(raiz, "app", "utils"), { recursive: true });
+      mkdirSync(join(raiz, "app", "pages"), { recursive: true });
       writeFileSync(join(raiz, "app", "utils", "refresh.ts"), "export async function refresh() { await $fetch('/x'); }\n");
       writeFileSync(join(raiz, "app", "utils", "promise.ts"), "export const refreshPromise = () => $fetch('/x');\n");
       const arquivo = join(raiz, "app", "pages", "index.vue");
