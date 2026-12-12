@@ -123,23 +123,41 @@ def test_lacuna_2_o_caso_da_dobrada_de_10_letras_trava_a_distancia_2():
     assert _bloco(menu, "export function searchTextMatches") == SEARCH_TEXT_MATCHES
 
 
+def _secao(texto: str, titulo: str) -> str:
+    """O corpo da seção `## <titulo>`, sem as seções seguintes.
+
+    O cabeçalho da ficha cita os nomes das seções dentro dos comandos de prova; a busca é
+    pela linha de título, não pela primeira ocorrência do texto.
+    """
+    titulo_na_linha = re.search(rf"^## {re.escape(titulo)}\s*$", texto, re.MULTILINE)
+    assert titulo_na_linha, f"falta a seção '## {titulo}'"
+    inicio = titulo_na_linha.end()
+    proximo = re.search(r"^## ", texto[inicio:], re.MULTILINE)
+    return texto[inicio:inicio + proximo.start()] if proximo else texto[inicio:]
+
+
 def test_lacuna_1_o_contrato_decide_o_fato_da_busca_e_a_4127_fecha():
     ficha = _texto(FICHA)
+    contrato = _secao(ficha, "Contrato")
 
-    # A pergunta da auditoria, aplicada na camada certa: a ficha do reparo liga a busca ao
-    # fato que a mede, sem reescrever a ficha fechada (#4991).
-    assert re.search(r"busca[^\n]*(fato|evento)|(?:fato|evento)[^\n]*busca", ficha) is not None
+    # A pergunta da auditoria, aplicada na camada certa: o contrato liga a busca ao fato que
+    # a mede, sem reescrever a ficha fechada (#4991).
+    assert re.search(r"busca[^\n]*(fato|evento)|(?:fato|evento)[^\n]*busca", contrato) is not None
 
-    # Os campos e o leitor são os da D1 do dono e do WP-OK-K3b; o resultado aproximado não
-    # ganha fato próprio (opção A do Chefe).
-    for campo in ("termo", "motivo", "canal", "hora", "cliente", "produto"):
-        assert campo in ficha
-    assert "#3917" in ficha
-    assert "#3913" in ficha
-    assert "D1" in ficha
-    assert "decisão A" in ficha
-    assert "resultado aproximado não ganha fato próprio" in ficha
-    assert "A #4127 fecha" in ficha
+    # Os campos e o leitor são os da D1 do dono e do plano do WP-OK-K3b: quem é cliente
+    # identificado ou sessão anônima, SKU quando houver e motivo numa lista fechada. O
+    # resultado aproximado não ganha fato próprio (opção A do Chefe).
+    for campo in ("termo", "motivo", "canal", "hora", "cliente", "SKU quando houver"):
+        assert campo in contrato
+    assert "sessão anônima" in contrato
+    assert "no_product" in contrato
+    assert "out_of_stock" in contrato
+    assert "#3917" in contrato
+    assert "#3913" in contrato
+    assert "D1" in contrato
+    assert "decisão A" in contrato
+    assert "resultado aproximado não ganha fato próprio" in contrato
+    assert "A #4127 fecha" in contrato
 
     # A ficha auditada não é reescrita: continua FECHADA, com as três provas e o aceite.
     auditada = _cabecalho(_texto(FICHA_AUDITADA))
