@@ -124,14 +124,17 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: |
-            surfaces/operator-kit/package-lock.json
-            surfaces/storefront-nuxt/package-lock.json
-            surfaces/orders-nuxt/package-lock.json
-            surfaces/kds-nuxt/package-lock.json
-            surfaces/production-nuxt/package-lock.json
-            surfaces/pos-nuxt/package-lock.json
+
+      # Cache do npm só RESTAURA na fila; quem grava é o `main` (push). O
+      # `cache: npm` do setup-node gravava no ref da fila, cache que só o próprio
+      # grupo lê (mesma regra e prefixo de chave do Surfaces Gate; #2803).
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('surfaces/operator-kit/package-lock.json', 'surfaces/storefront-nuxt/package-lock.json', 'surfaces/orders-nuxt/package-lock.json', 'surfaces/kds-nuxt/package-lock.json', 'surfaces/production-nuxt/package-lock.json', 'surfaces/pos-nuxt/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install Chrome
         uses: browser-actions/setup-chrome@v2
@@ -154,6 +157,14 @@ jobs:
           for app in storefront-nuxt orders-nuxt kds-nuxt production-nuxt pos-nuxt; do
             (cd "surfaces/$app" && npm ci)
           done
+
+      - name: Save npm cache
+        if: ${{ github.event_name != 'merge_group' && steps.npm-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
       - name: Omotenashi browser-QA gate (strict)
         env:
@@ -353,8 +364,15 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: surfaces/storefront-nuxt/package-lock.json
+
+      # Só restaura na fila, como no Browser QA acima (#2803).
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('surfaces/storefront-nuxt/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Create virtualenv
         run: python -m venv .venv
@@ -365,6 +383,14 @@ jobs:
       - name: Install Nuxt store dependencies
         run: npm ci
         working-directory: surfaces/storefront-nuxt
+
+      - name: Save npm cache
+        if: ${{ github.event_name != 'merge_group' && steps.npm-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
       - name: Storefront E2E
         env:
