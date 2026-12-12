@@ -23,7 +23,6 @@ def test_ids_de_tres_e_quatro_digitos_casam():
         assert cf.FICHA_REAL_RE.search(f"docs/frentes/{ident}.md")
         assert placar.FRENTE_RE.search(f"docs/frentes/{ident}.md")
         assert cc._FILE_ID_RE.search(f"{ident}.json")
-        assert cc._ROW_ID_RE.search(f"| {ident} | x")
     assert not cc.ID_RE.match("DEV-2026-99")
 
 

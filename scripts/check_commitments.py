@@ -61,15 +61,7 @@ from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_DIR = Path("docs/coordination/commitments")
-# DEPRECATED(remove by 2026-11-25): a tabela única congelada. Os PRs abertos em
-# 18/11/2026 ainda trazem linha nela; até a data, o gate lê as linhas que não têm
-# arquivo e reprova linha nova (criado a partir de LEGACY_TABLE_FROZEN). A limpeza
-# roda `--migrate-legacy`, apaga a tabela e tudo o que tem esta marca.
-LEGACY_TABLE = Path("docs/coordination/COMMITMENTS.md")
-LEGACY_TABLE_FROZEN = dt.date(2026, 11, 19)
 LEGACY = Path("docs/coordination/DECISIONS.md")
-START = "<!-- commitments:start -->"
-END = "<!-- commitments:end -->"
 
 COLUMNS = (
     "id",
@@ -172,10 +164,6 @@ class Entry:
         return self.estado in TERMINAL
 
 
-def _cells(line: str) -> list[str]:
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
-
-
 def _date(value: str) -> dt.date | None:
     if not DATE_RE.match(value or ""):
         return None
@@ -247,136 +235,6 @@ def write_entry(root: Path, entry: Entry) -> Path:
     with path.open("x", encoding="utf-8") as handle:
         handle.write(entry_json(entry))
     return path
-
-
-# ── Tabela congelada (transição) ──────────────────────────────────────
-
-
-def parse_ledger(text: str) -> tuple[list[Entry], list[str]]:
-    """Lê a tabela entre os marcadores. Devolve (entradas, erros de forma)."""
-    if START not in text or END not in text:
-        return [], [f"ledger sem os marcadores {START} / {END}"]
-    body = text.split(START, 1)[1].split(END, 1)[0]
-    lines = [line for line in body.splitlines() if line.strip().startswith("|")]
-    if len(lines) < 3:
-        return [], ["ledger sem cabeçalho, separador e linhas"]
-    header = _cells(lines[0])
-    if tuple(header) != COLUMNS:
-        return [], [
-            "cabeçalho do ledger divergente: esperado "
-            + " | ".join(COLUMNS)
-            + ", lido "
-            + " | ".join(header)
-        ]
-    entries: list[Entry] = []
-    errors: list[str] = []
-    for line in lines[2:]:
-        cells = _cells(line)
-        if len(cells) != len(COLUMNS):
-            errors.append(
-                f"linha com {len(cells)} colunas (esperado {len(COLUMNS)}): {line[:90]}"
-            )
-            continue
-        entries.append(Entry(**dict(zip(COLUMNS, cells, strict=True))))
-    return entries, errors
-
-
-# DEPRECATED(remove by 2026-11-25): leitura da tabela congelada.
-def load_legacy_table(root: Path = ROOT) -> tuple[list[Entry], list[str]]:
-    path = root / LEGACY_TABLE
-    if not path.exists():
-        return [], []
-    text = path.read_text(encoding="utf-8")
-    if START not in text and END not in text:
-        return [], []
-    return parse_ledger(text)
-
-
-def _same_commitment(a: Entry, b: Entry) -> bool:
-    return " ".join(a.compromisso.split()) == " ".join(b.compromisso.split())
-
-
-def load_ledger(root: Path = ROOT) -> tuple[list[Entry], list[str]]:
-    """Arquivos por entrada + linhas da tabela congelada que ainda não têm arquivo.
-
-    O arquivo é a verdade. Linha da tabela com o mesmo ID e o mesmo compromisso é
-    a cópia da migração (ou um PR antigo mudando o estado: vira aviso em
-    `legacy_warnings`). Mesmo ID com compromisso diferente é colisão: erro.
-    """
-    files, errors = load_entry_files(root)
-    legacy, legacy_errors = load_legacy_table(root)
-    errors += [f"{LEGACY_TABLE.name}: {error}" for error in legacy_errors]
-    by_id = {entry.id: entry for entry in files}
-    merged = list(files)
-    for row in legacy:
-        current = by_id.get(row.id)
-        if current is None:
-            created = _date(row.criado)
-            if created is not None and created >= LEGACY_TABLE_FROZEN:
-                errors.append(
-                    f"{row.id}: linha nova no {LEGACY_TABLE.name}, congelado desde "
-                    f"{LEGACY_TABLE_FROZEN.isoformat()}; registre com `make intake` "
-                    f"(vira {LEDGER_DIR}/{row.id}.json)"
-                )
-            merged.append(row)
-        elif not _same_commitment(current, row):
-            errors.append(
-                f"{row.id}: o mesmo ID tem um compromisso no arquivo e outro no "
-                f"{LEGACY_TABLE.name}; renumere a linha da tabela com `make intake`"
-            )
-    return merged, errors
-
-
-# DEPRECATED(remove by 2026-11-25): avisos da transição.
-def legacy_warnings(root: Path = ROOT) -> list[str]:
-    files, _ = load_entry_files(root)
-    legacy, _ = load_legacy_table(root)
-    by_id = {entry.id: entry for entry in files}
-    warnings: list[str] = []
-    pending = [row.id for row in legacy if row.id not in by_id]
-    if pending:
-        warnings.append(
-            f"{len(pending)} linha(s) só no {LEGACY_TABLE.name} congelado "
-            f"({', '.join(pending)}); `--migrate-legacy` cria o arquivo de cada uma"
-        )
-    for row in legacy:
-        current = by_id.get(row.id)
-        if current is not None and _same_commitment(current, row) and current != row:
-            fields = [
-                column
-                for column in COLUMNS
-                if getattr(current, column) != getattr(row, column)
-            ]
-            warnings.append(
-                f"{row.id}: a tabela congelada diverge do arquivo em {', '.join(fields)}; "
-                f"vale o arquivo ({LEDGER_DIR}/{row.id}.json), copie a mudança para lá"
-            )
-    return warnings
-
-
-# DEPRECATED(remove by 2026-11-25): a migração da tabela para arquivos.
-def migrate_legacy(root: Path = ROOT) -> list[str]:
-    """Cria o arquivo de cada linha da tabela que ainda não tem. Devolve os IDs."""
-    legacy, errors = load_legacy_table(root)
-    if errors:
-        raise SystemExit("tabela congelada inválida:\n  " + "\n  ".join(errors))
-    files, _ = load_entry_files(root)
-    existing = {entry.id for entry in files}
-    counts: dict[str, int] = {}
-    for row in legacy:
-        counts[row.id] = counts.get(row.id, 0) + 1
-    repeated = sorted(ref for ref, count in counts.items() if count > 1)
-    if repeated:
-        raise SystemExit(
-            "IDs repetidos na tabela; renumere antes de migrar: " + ", ".join(repeated)
-        )
-    created: list[str] = []
-    for row in legacy:
-        if row.id in existing:
-            continue
-        write_entry(root, row)
-        created.append(row.id)
-    return created
 
 
 # ── Validação ─────────────────────────────────────────────────────────
@@ -519,7 +377,7 @@ def fetch_issues(labels: tuple[str, ...] = ISSUE_LABELS) -> tuple[list[dict], li
 
 def orphan_issues(root: Path, issues: list[dict]) -> list[dict]:
     """Issue aberta com label que nenhuma entrada do ledger cita por #numero."""
-    entries, _ = load_ledger(root)
+    entries, _ = load_entry_files(root)
     text = "\n".join(" ".join(getattr(entry, c) for c in COLUMNS) for entry in entries)
     candidate = root / LEGACY
     if candidate.exists():
@@ -1111,7 +969,6 @@ class InflightError(RuntimeError):
 
 
 _FILE_ID_RE = re.compile(r"(DEV-\d{4}-\d{3,})\.json")
-_ROW_ID_RE = re.compile(r"^\|\s*(DEV-\d{4}-\d{3,})\s*\|")
 
 
 def _git(root: Path, *args: str, run=subprocess.run):
@@ -1119,30 +976,22 @@ def _git(root: Path, *args: str, run=subprocess.run):
 
 
 def ids_in_refs(root: Path, refs: list[str], run=subprocess.run) -> set[str]:
-    """IDs dos arquivos por entrada e da tabela congelada em cada ref.
+    """IDs dos arquivos por entrada em cada ref.
 
-    Duas chamadas de `git grep` cobrem todas as refs de uma vez; é o que mantém o
+    Uma chamada de `git grep` cobre todas as refs de uma vez; é o que mantém o
     intake rápido com dezenas de PRs abertos.
     """
     found: set[str] = set()
     if not refs:
         return found
-    for pattern, path in (('"id"', str(LEDGER_DIR)), ("| DEV-", str(LEGACY_TABLE))):
-        result = _git(root, "grep", "-I", "-F", "-e", pattern, *refs, "--", path, run=run)
-        if result.returncode not in (0, 1):
-            raise InflightError(f"git grep: {result.stderr.strip()[:160]}")
-        for line in result.stdout.splitlines():
-            # formato: <ref>:<caminho>:<conteúdo>
-            if path == str(LEDGER_DIR):
-                match = _FILE_ID_RE.search(line)
-                if match:
-                    found.add(match.group(1))
-                continue
-            marker = f"{LEGACY_TABLE}:"
-            content = line.split(marker, 1)[1] if marker in line else line
-            match = _ROW_ID_RE.match(content)
-            if match:
-                found.add(match.group(1))
+    result = _git(root, "grep", "-I", "-F", "-e", '"id"', *refs, "--", str(LEDGER_DIR), run=run)
+    if result.returncode not in (0, 1):
+        raise InflightError(f"git grep: {result.stderr.strip()[:160]}")
+    for line in result.stdout.splitlines():
+        # formato: <ref>:<caminho>:<conteúdo>
+        match = _FILE_ID_RE.search(line)
+        if match:
+            found.add(match.group(1))
     return found
 
 
@@ -1285,7 +1134,7 @@ def append_entry(
     `reservar(id)` é a reserva atômica no remoto (`reservar_id`): se devolve False o ID
     é de outro e o próximo número é tentado. Só o ID reservado vira arquivo.
     """
-    entries, errors = load_ledger(root)
+    entries, errors = load_entry_files(root)
     if errors:
         raise SystemExit("ledger inválido, conserte antes de adicionar:\n  " + "\n  ".join(errors))
     today = dt.date.today()
@@ -1464,11 +1313,6 @@ def main(argv: list[str] | None = None) -> int:
         help="com --add: não consulta PRs abertos (só branches locais e worktrees). "
         "Risco de colisão com PR em voo",
     )
-    parser.add_argument(
-        "--migrate-legacy",
-        action="store_true",
-        help="DEPRECATED(remove by 2026-11-25): cria o arquivo de cada linha da tabela congelada",
-    )
     parser.add_argument("--quote", default="", help="fala literal do dono")
     parser.add_argument("--compromisso", default="", help="resumo de uma linha (default: a fala)")
     parser.add_argument("--tipo", default="solicitacao", choices=sorted(TYPES))
@@ -1488,11 +1332,6 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(f"[FAIL] {error}", file=sys.stderr)
         return 1 if errors else 0
-
-    if args.migrate_legacy:
-        created = migrate_legacy(root)
-        print(f"{len(created)} arquivo(s) criado(s) em {LEDGER_DIR}: {', '.join(created) or '-'}")
-        return 0
 
     if args.add:
         if not args.quote.strip():
@@ -1538,9 +1377,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"arquivo: {LEDGER_DIR}/{entry.id}.json", file=sys.stderr)
         return 0
 
-    entries, errors = load_ledger(root)
+    entries, errors = load_entry_files(root)
     errors += validate(entries, today)
-    warnings = legacy_warnings(root)
+    warnings: list[str] = []
     legacy = legacy_overdue(root, today)
     orphans: list[dict] = []
     issue_errors: list[str] = []

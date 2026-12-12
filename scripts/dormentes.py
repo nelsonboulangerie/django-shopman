@@ -165,7 +165,7 @@ def achados_worktrees(worktrees: list[dict], branches_com_pr_aberto: set[str],
 def achados_compromissos(hoje: dt.date) -> list[tuple[str, str]]:
     from scripts import check_commitments as cc
 
-    entradas, _erros = cc.load_ledger(ROOT)
+    entradas, _erros = cc.load_entry_files(ROOT)
     saida = []
     for e in cc.overdue(entradas, hoje):
         venceu = dt.date.fromisoformat(e.revisar_em)

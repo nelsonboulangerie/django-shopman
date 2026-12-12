@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-045",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Em paralelo ao trabalho que tem sido feito para desenvolver a Concierge do Shopman (Nice), quero desenvolver um trabalho somente leitura primeiro. Ele guiará uma refatoração posterior da Nice. O objetivo é criar um framework agnóstico para lidar com essa demanda, algo como uma inteligência de comércio conversacional",
+  "dono": "Engenharia",
+  "criado": "2026-11-17",
+  "revisar_em": "2026-11-24",
+  "gatilho": "-",
+  "estado": "EM_EXECUCAO",
+  "prova": "#2623 (estudo: arquitetura de referência, resposta do Claude)"
+}
