@@ -12,7 +12,7 @@ import revisor  # noqa: E402
 
 
 def test_numero_de_caminho_com_401_ou_403_nao_vira_chave():
-    caminho = "codex: [Errno 13] Permission denied: '/tmp/pytest-of-u/pytest-403/test_x0/dsh' (/var/run-401/x)"
+    caminho = "codex: [Errno 13] Permission denied: '/tmp/pytest-of-u/pytest-403/test_x0/dsh' (/var/run-401/x) '/tmp/http401/results' /tmp/status403"
     assert revisor.causa_do_motivo(caminho) == "fora"
 
 
