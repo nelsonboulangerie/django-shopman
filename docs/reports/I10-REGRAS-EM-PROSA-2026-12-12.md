@@ -16,8 +16,9 @@ duplicada. Regra de corte: do dono, só sai com trava provada; na dúvida, fica.
 `test_import_boundaries.py`, `test_vocabulario_de_tela.py`, `test_copy_sem_travessao.py`,
 `test_help_text_sem_travessao.py`, `test_check_frentes.py`, `test_layer_decision.py`,
 `test_check_tenant_config.py`, `test_check_orchestrator_units.py`. Depois da edição, o lote de
-`test_check_frentes`, `test_local_ci`, `test_esteira`, `test_check_commitments`, `test_revisor`
-roda de novo (resultado no corpo do PR).
+`test_check_frentes`, `test_local_ci`, `test_esteira`, `test_check_commitments`,
+`test_layer_decision` e `test_revisor` rodou de novo: 487 testes passaram. A contagem final é 229
+linhas no `CLAUDE.md` e 38 itens na Passagem.
 
 ## CLAUDE.md (por seção)
 
