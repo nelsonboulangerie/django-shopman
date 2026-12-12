@@ -33,8 +33,9 @@ const emit = defineEmits<{ success: [] }>();
 
 const LOGIN_TIMEOUT_MESSAGE = "O sistema demorou para responder e você não entrou. Tente entrar de novo.";
 const LOGIN_NO_ANSWER_MESSAGE = "O sistema não respondeu e você não entrou. Tente entrar de novo.";
-// Alvo de toque do `main` (44 px; 48 em tablet touch) só nas páginas que vestem a
-// suíte (`suite-page:`, os sete apps não migrados): o Gestor fica no tamanho oficial.
+// Alvo de toque do `main` (`min-h-control`, 32 px; com campos grandes,
+// `min-h-action`, 48 px) só nas páginas que vestem a suíte (`suite-page:`, os sete apps
+// não migrados): o Gestor fica no tamanho oficial.
 // Os campos ganham o mesmo envelope pelo `app.config` (input `lg`/`xl`); o botão, aqui.
 const touchAction = computed(() =>
   props.largeFields ? "suite-page:min-h-action" : "suite-page:min-h-control",

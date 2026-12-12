@@ -3,7 +3,8 @@
 //
 // A anatomia, o teclado, o estado misto e a integração com formulários pertencem
 // ao `NuxtCheckbox` (Reka UI). Este wrapper conserva somente a API já usada pelos
-// apps e amplia o alvo para o token de 44 px sem redesenhar o controle.
+// apps e amplia o alvo de toque para 44 px (20 px do quadrado + 2 × 12 px de
+// `after:-inset-3`) sem redesenhar o controle.
 import { computed, useAttrs, useId, useTemplateRef } from "vue";
 
 defineOptions({ inheritAttrs: false });
@@ -45,8 +46,8 @@ const ui = computed(() => ({
     hasDescription.value ? "py-1.5" : "items-center",
     hasLabel.value ? "pr-1" : "size-control items-center justify-center",
   ].join(" "),
-  // O pseudo-element amplia a área clicável até o root de 44 px sem transformar
-  // o quadrado canônico de 20 px num bloco gigante.
+  // O pseudo-element amplia a área clicável até 44 px (20 px + 2 × 12 px) sem
+  // transformar o quadrado canônico de 20 px num bloco gigante.
   base: "relative size-5 after:absolute after:-inset-3 after:content-['']",
   icon: "size-4",
   wrapper: "text-sm",

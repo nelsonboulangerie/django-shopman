@@ -5,9 +5,10 @@
 // Quatro apps escreviam a mesma barra à mão (Gestor, B.I., Marketing, Compras), e a
 // medição de 22/09/2026 mostrou que "a mesma" já não era a mesma:
 //
-// - altura da aba: `min-h-control` (44px) no Gestor, `h-11` no Marketing, **`h-8`** no
-//   B.I. e no Compras — metade do alvo de toque que o token `--spacing-control` define
-//   para a casa inteira, e o dobro da chance de errar o toque com a mão ocupada;
+// - altura da aba: `min-h-control` (hoje 32 px, o token da casa) no Gestor, `h-11` no
+//   Marketing, **`h-8`** no B.I. e no Compras — três literais para a mesma régua, que
+//   o token `--spacing-control` define para a casa inteira, e o dobro da chance de
+//   errar o toque com a mão ocupada;
 // - a aba ativa só era trazida para dentro da área visível no Marketing. Nos outros,
 //   numa tela estreita, a seção em que o operador estava podia ficar fora da barra —
 //   ele lia a barra e concluía que estava em outra seção (o bug está documentado em
