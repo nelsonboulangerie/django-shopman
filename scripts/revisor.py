@@ -572,7 +572,7 @@ PENDENTE = "Comentário da causa nova: pendente"  # some do corpo quando o comen
 SEGREDO = r"(sk-|eyJ|Bearer\s+)\S+|[A-Za-z0-9_-]{32,}"  # formatos de credencial: o repositório é público
 CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
-    ("chave", r"\b40[13]\b|unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|refresh token was already used|token.expired|sem DEEPSEEK_API_KEY"),
+    ("chave", r"unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|refresh token was already used|token.expired|sem DEEPSEEK_API_KEY"),
     ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita|or newer is required"),
 )
 ACOES = {
@@ -588,8 +588,20 @@ ACOES = {
 }
 
 
+HTTP_CHAVE = (r"(?<![\w/\\-])(?:http|status)[\s:=]{1,3}40[13](?![\w/\\-])"  # `HTTP 401`, `status=403`, `status: 403`
+              r"|(?<![\w/\\-])40[13]\s+(?:unauthori[sz]ed|forbidden)(?![\w/\\-])")  # `401 Unauthorized`, `403 Forbidden`
+
+
+def sem_caminho(motivo: str) -> str:
+    """O motivo sem os tokens de caminho (têm `/` ou `\\`); `HTTP/1.1` não é caminho e vira `HTTP`."""
+    motivo = re.sub(r"\bHTTP/\d(?:\.\d)?", "HTTP", motivo, flags=re.IGNORECASE)
+    return " ".join(t for t in motivo.split() if "/" not in t and "\\" not in t)
+
+
 def causa_do_motivo(motivo: str) -> str:
-    return next((causa for causa, regex in CAUSAS if re.search(regex, motivo, re.IGNORECASE)), "fora")
+    """Só o código HTTP vira `chave`: número dentro de caminho (`pytest-403`, `/tmp/http 401/x`) não é credencial caída."""
+    return next((causa for causa, regex in CAUSAS if re.search(regex, motivo, re.IGNORECASE)
+                 or (causa == "chave" and re.search(HTTP_CHAVE, sem_caminho(motivo), re.IGNORECASE))), "fora")
 
 
 def sem_segredo(texto: str) -> str:
