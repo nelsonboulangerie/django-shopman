@@ -29,6 +29,20 @@ describe('PageNotice', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   })
 
+  it('a ação externa abre fora do app, no WhatsApp da casa (#3286)', async () => {
+    const path = useRoute().path
+    usePageNotice().show('Sua conta não está ativa. O pedido não foi enviado.', path, {
+      tone: 'attention',
+      action: { label: 'Falar com a loja', href: 'https://wa.me/554333231997', target: '_blank' }
+    })
+    const wrapper = await mountSuspended(PageNotice)
+
+    const action = wrapper.find('[data-page-notice-action]')
+    expect(action.text()).toBe('Falar com a loja')
+    expect(action.attributes('href')).toBe('https://wa.me/554333231997')
+    expect(action.attributes('target')).toBe('_blank')
+  })
+
   it('o X tira o aviso, com ação ou sem', async () => {
     const path = useRoute().path
     usePageNotice().show('Sua sacola ficou vazia antes do envio.', path, {
