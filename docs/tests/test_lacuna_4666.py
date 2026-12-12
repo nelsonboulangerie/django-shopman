@@ -32,7 +32,8 @@ FICHA_DA_FRENTE = RAIZ / "docs/frentes/DEV-2026-1037.md"
 COMPROMISSO_DA_FRENTE = RAIZ / "docs/coordination/commitments/DEV-2026-1037.json"
 ACEITE = "docs/tests/test_lacuna_4666.py"
 TESTE_DA_TRAVA = "test_dateutil_segue_travado_porque_o_botocore_exige"
-CONTRATO_DA_284 = """- `scripts/tests/test_travas_do_dependabot.py` (o aceite; a tarefa 1 o reescreve inteiro como
+CONTRATO_DA_284 = """
+- `scripts/tests/test_travas_do_dependabot.py` (o aceite; a tarefa 1 o reescreve inteiro como
   `scripts/tests/pendente_test_travas_do_dependabot.py`, a tarefa 2 o entrega com `git mv`, byte a byte). Sem
   Django e sem rede (`-p no:django`). Docstring em português que cita a #3891. Declara no nível do módulo
   `EXERCISES = (".github/dependabot.yml", "constraints.txt")`. Nada do erpbrasil.
@@ -69,7 +70,9 @@ CONTRATO_DA_284 = """- `scripts/tests/test_travas_do_dependabot.py` (o aceite; a
 - Um teste existente muda, e só nisto: `scripts/tests/test_check_orchestrator_units.py`,
   `test_canonical_docs_step_runs_the_script_tests_in_parallel`, trava palavra por palavra essa linha (prova 6); na
   tupla de nomes dele, `"travas_do_dependabot"` entra entre `"scripts_tests_na_fila"` e `"vigia_maquina"` (como
-  fizeram a DEV-2026-218 e a DEV-2026-221). Nenhum outro teste existente muda; nada fora do `pode_tocar`."""
+  fizeram a DEV-2026-218 e a DEV-2026-221). Nenhum outro teste existente muda; nada fora do `pode_tocar`.
+
+"""
 
 
 def _texto(caminho: Path) -> str:
@@ -103,7 +106,7 @@ def test_lacuna_1_a_ficha_nao_promete_trava_do_erpbrasil_sem_fixar_as_versoes():
     contrato = texto.split("## Contrato", 1)[1].split("## Constituição", 1)[0]
     # O contrato é fechado: ele não muda, e a trava fraca do erpbrasil não volta sob nome
     # novo, nem com marca, entidade HTML ou comentário. O texto exato de hoje é a trava.
-    assert contrato.strip() == CONTRATO_DA_284, (
+    assert contrato == CONTRATO_DA_284, (
         "o contrato da DEV-2026-284 mudou; a trava fraca do erpbrasil não pode voltar"
     )
     # O que ficou de fora tem issue própria: a trava inteira do erpbrasil segue na #3700.
