@@ -978,9 +978,11 @@ class DiscountModifier:
                     disc_type=src_type,
                     label=src_name or src_type,
                     items=items,
-                    # O PDV não parte linha: a revisão da comanda e o disparo da
-                    # cozinha casam a linha pela ``line_id`` do payload (#3240).
-                    split=(session.data or {}).get("origin_channel") != "pos",
+                    # O PDV também parte a linha (#3327). A revisão da comanda, o
+                    # save e o disparo da cozinha tratam a origem e a parte como
+                    # uma linha só: ``merged_for_display`` antes de ler o preço e
+                    # de disparar, e a parte volta à origem no próximo save.
+                    split=True,
                 )
                 if target_q > 0
                 else 0
