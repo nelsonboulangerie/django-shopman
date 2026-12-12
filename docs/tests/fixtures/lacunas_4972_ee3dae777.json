@@ -1,0 +1,12 @@
+{
+  "commit": "ee3dae777",
+  "pode_tocar_1054": [
+    "docs/frentes/DEV-2026-1054.md",
+    "docs/frentes/DEV-2026-304.md",
+    "docs/coordination/commitments/DEV-2026-1054.json",
+    "docs/tests/test_lacunas_4805.py"
+  ],
+  "prova_historica_304": "set -o pipefail; python3 -c \"import json; d=json.load(open('docs/reports/DEV-2026-304-baseline-historica.json'))['refusal_has_detail']; v=[k for k,e in d.items() if e['classe']=='violacao']; x=[k for k,e in d.items() if e['classe']=='excecao']; assert len(v)==19 and len(x)==8\"",
+  "afirma_historica_304": "a medição histórica no PR #4788 (commit 2443f09fd): o guarda O1 media 19 violações (7 no catálogo, 11 em operações, 1 no livro de receitas) e 8 exceções de máquina",
+  "parse_version_ref_ee3dae777": "def parse_version_ref(value: str) -> tuple[str, int]:\n    \"\"\"``\"<ref>@<n>\"`` em ``(ref, n)``. Levanta ``ValueError`` quando não tem essa cara.\"\"\"\n    text = str(value or \"\").strip()\n    ref, at, number = text.rpartition(\"@\")\n    if not at or not ref or not number.isdigit() or int(number) < 1:\n        raise OperatorRefusal(f\"Referência de versão inválida: '{text}'. Use <ref>@<n>.\")\n    return ref, int(number)\n"
+}
