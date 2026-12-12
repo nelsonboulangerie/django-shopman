@@ -275,10 +275,17 @@ def test_recipe_compare_view_aponta_o_campo_invalido(monkeypatch):
     assert response.data["errors"] == {"b": [response.data["detail"]]}
 
 
-def test_recipe_compare_recusa_numero_unicode():
+def test_recipe_compare_recusa_numero_unicode(monkeypatch):
     from types import SimpleNamespace
 
     from shopman.backstage.api.recipe_book import RecipeCompareView
+    from shopman.backstage.projections import recipe_book as projections
+
+    def resolve(value):
+        projections.parse_version_ref(value)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(projections, "resolve_version", resolve)
 
     try:
         response = RecipeCompareView().get(
