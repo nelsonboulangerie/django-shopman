@@ -31,6 +31,7 @@ from shopman.shop import product_options
 from shopman.shop.services import payment_gate
 from shopman.shop.services.order_helpers import (
     get_commitment_date,
+    is_saved_offline_sale,
     is_test_order,
     json_quantity,
 )
@@ -100,6 +101,13 @@ def dispatch(order) -> list:
     # visível e operável.
     if is_test_order(order):
         logger.info("kds.dispatch: pedido de teste order=%s — ticket suprimido", order.ref)
+        return []
+
+    # Venda cobrada SEM CONEXÃO: a mercadoria e o preparo já saíram na hora da
+    # cobrança. Subir a venda depois não é trabalho novo na Cozinha; um ticket
+    # aqui só poria som e meta de 5 minutos num café que o cliente já bebeu.
+    if is_saved_offline_sale(order):
+        logger.info("kds.dispatch: venda guardada order=%s — ticket suprimido", order.ref)
         return []
 
     lines = _order_to_lines(order)
