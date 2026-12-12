@@ -148,6 +148,11 @@ def test_as_lacunas_da_ficha_1059_nao_viraram_contrato_no_main():
     assert snapshot["extraido_por"] == "git show 777797ec1:docs/frentes/DEV-2026-1059.md"
     assert snapshot["sha256"] == SHA256_SNAPSHOT_1059
     assert _sha256({k: v for k, v in snapshot.items() if k != "sha256"}) == SHA256_SNAPSHOT_1059
+
+    prova = next(p for p in _cabecalho(FICHA)["provas"] if "nunca entrou no main" in p["afirma"])["comando"]
+    assert "git log origin/main" in prova
+    assert "git show 777797ec1:docs/frentes/DEV-2026-1059.md" in prova
+    assert "gh pr view 4971" in prova
     assert "docs/frentes/DEV-2026-1059.md" not in snapshot["pode_tocar"]
     assert "docs/coordination/commitments/DEV-2026-1059.json" not in snapshot["pode_tocar"]
     assert "|| true" in snapshot["prova_1"]
@@ -163,6 +168,7 @@ def test_a_ficha_auditada_continua_fechada_e_as_quatro_provas_executam():
     assert "pytest" in _prova("geocoding reverso")["comando"]
     assert "pytest" in _prova("orquestrador traduz o CatalogError")["comando"]
     assert "pytest" in _prova("path de exceção não mapeada")["comando"]
+    assert "pytest" in _prova("medição histórica")["comando"]
 
 
 def test_a_ficha_e_o_compromisso_do_reparo_entram_fechados_e_feitos():
