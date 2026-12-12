@@ -56,6 +56,21 @@ def is_test_order(order) -> bool:
     return False
 
 
+def is_saved_offline_sale(order) -> bool:
+    """A venda foi cobrada SEM CONEXÃO e chegou ao servidor depois?
+
+    O PDV carimba ``data.pos.offline`` com a hora da cobrança quando a venda
+    entra pela fila do dispositivo. A mercadoria e o preparo saíram naquele
+    momento: ao subir, a venda não é trabalho novo da Cozinha nem tem separação
+    para faltar. Só o carimbo conta; venda com conexão não o tem.
+    """
+    data = getattr(order, "data", None) or {}
+    pos = data.get("pos")
+    if not isinstance(pos, dict):
+        return False
+    return isinstance(pos.get("offline"), dict) and bool(pos["offline"])
+
+
 def delivery_ownership(order) -> str:
     """De quem é a responsabilidade de levar este pedido até o cliente?
 
