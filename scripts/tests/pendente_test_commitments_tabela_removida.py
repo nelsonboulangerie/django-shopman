@@ -71,7 +71,7 @@ SIMBOLOS_LEGADOS = re.compile(
 
 
 # docs/frentes/ é registro de coordenação, não leitor da tabela.
-SEM_VARREDURA = {".git", "frentes", "node_modules", ".venv", ".revisor", ".claude", "__pycache__", "EVIDENCE", ".nuxt", ".output"}
+SEM_VARREDURA = {".git", "frentes", "node_modules", ".venv", ".revisor", ".claude", "__pycache__", ".nuxt", ".output"}
 # Os que ainda citam a tabela como coisa do passado ou são desta frente (nomeados, não por padrão).
 HISTORICOS = {
     "docs/coordination/commitments/README.md",
@@ -86,7 +86,12 @@ def _arquivos(base: str) -> list[Path]:
     """Os arquivos de texto sob `base`, sem depender do git (o revisor roda numa cópia sem .git)."""
     achados = []
     for caminho in (ROOT / base).rglob("*"):
-        if SEM_VARREDURA & set(caminho.relative_to(ROOT).parts) or not caminho.is_file():
+        relativo = caminho.relative_to(ROOT).as_posix()
+        if (
+            SEM_VARREDURA & set(caminho.relative_to(ROOT).parts)
+            or relativo.startswith("docs/coordination/EVIDENCE/")
+            or not caminho.is_file()
+        ):
             continue
         achados.append(caminho)
     return achados
@@ -132,8 +137,7 @@ def test_so_os_arquivos_historicos_citam_a_tabela():
     achados = sorted(
         str(p.relative_to(ROOT))
         for p in [*_arquivos("."),]
-        if p.stat().st_size < 5_000_000
-        and "COMMITMENTS" + ".md" in _le(p)
+        if "COMMITMENTS" + ".md" in _le(p)
         and str(p.relative_to(ROOT)) not in HISTORICOS
     )
     assert achados == []
