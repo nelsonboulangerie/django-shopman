@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1120",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lacunas da auditoria #4990 (issue #4990): fechar a lacuna da ficha DEV-2026-1063, que dá dois resultados ao import nomeado local.",
+  "dono": "Engenharia",
+  "criado": "2026-12-11",
+  "revisar_em": "2026-12-18",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR a abrir, trilho rápido DEV-2026-1120 (fecha a lacuna #4990 com o contrato do import local e o aceite)"
+}
