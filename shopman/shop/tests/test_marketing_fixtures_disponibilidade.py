@@ -105,7 +105,11 @@ def test_mock_visual_do_anuncio_diz_quando_o_produto_esta_disponivel():
     model = mock["template"]()
     bodies = [model["body"], *(variant["body"] for variant in model["platform_variants"].values())]
     bodies.append(mock["legacy_announcement"]()["body"])
-    without_availability = [body for body in bodies if "disponíve" not in body.casefold()]
+    without_availability = [
+        body
+        for body in bodies
+        if not re.search(r"\bdisponíve(?:l|is)\s+a partir das 10h", body, re.IGNORECASE)
+    ]
     assert without_availability == [], (
         "O mock visual do anúncio não diz quando o produto está disponível: "
         + " | ".join(without_availability)
