@@ -651,16 +651,25 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
         croissant.items.filter(kind=WorkOrderItem.Kind.OUTPUT).values_list("quantity", flat=True),
         Decimal("0"),
     )
-    current_batch = f"CRO-{timezone.localdate():%Y%m%d}-SEED"
-    on_shelf = sum(
-        Quant.objects.filter(
-            sku="CRO", position__ref="vitrine", batch=current_batch
-        ).values_list("_quantity", flat=True),
-        Decimal("0"),
+    today_batch = f"CRO-{timezone.localdate():%Y%m%d}"
+    physical = Quant.objects.filter(
+        sku="CRO",
+        position__ref="vitrine",
+        batch__contains=today_batch,
+        _quantity__gt=0,
     )
-    assert on_shelf <= produced, (
-        "a vitrine tem mais Croissant do que a fornada fechada rendeu: "
+    on_shelf = sum(physical.values_list("_quantity", flat=True), Decimal("0"))
+    output_batches = set(
+        croissant.items.filter(kind=WorkOrderItem.Kind.OUTPUT).values_list("batch_ref", flat=True)
+    )
+    physical_batches = set(physical.values_list("batch", flat=True))
+    assert on_shelf == produced, (
+        "a vitrine não tem o que a fornada fechada rendeu: "
         f"{on_shelf} contra {produced}"
+    )
+    assert physical_batches <= output_batches, (
+        "o físico do Croissant na vitrine não está nos lotes da fornada fechada: "
+        f"{sorted(physical_batches - output_batches)}"
     )
 
 

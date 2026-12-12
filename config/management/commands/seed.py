@@ -6490,6 +6490,41 @@ class Command(BaseCommand):
             )
             wo_count += 1
 
+        # ── O físico do Croissant vem da fornada fechada ─────────────────────
+        #
+        # ``_seed_stock`` abriu a vitrine com o lote padrão ``CRO-...-SEED``, mas
+        # o lote de hoje é uma fornada FECHADA (#3404): o físico tem de sair dos
+        # lotes de OUTPUT dela, com as quantidades e os graus que o fechamento
+        # gravou. Sem esta troca, o cronograma e o estoque contariam o mesmo
+        # número por acaso, em lotes diferentes.
+        from shopman.stockman.models import Quant
+
+        vitrine_pos = Position.objects.get(ref="vitrine")
+        croissant_lot = WorkOrder.objects.filter(
+            source_ref=f"seed:production:today:{today.isoformat()}:croissant"
+        ).first()
+        if croissant_lot is not None:
+            opening_batch = f"CRO-{today:%Y%m%d}-SEED"
+            for quant in Quant.objects.filter(
+                sku="CRO", position=vitrine_pos, batch=opening_batch, _quantity__gt=0
+            ):
+                stock.adjust(
+                    quant,
+                    Decimal("0"),
+                    reason="A fornada fechada do Croissant assume a vitrine (#3404)",
+                )
+            for item in croissant_lot.items.filter(kind=WorkOrderItem.Kind.OUTPUT):
+                stock.receive(
+                    quantity=item.quantity,
+                    sku="CRO",
+                    position=vitrine_pos,
+                    batch=item.batch_ref,
+                    reason=(
+                        "A fornada fechada do Croissant assume a vitrine "
+                        f"(#3404): {croissant_lot.ref}"
+                    ),
+                )
+
         # Future horizon: planned production for one week ahead. Today and the
         # future are reconciled together below: the old implementation emitted
         # ``production_changed`` only here, which made future supply cumulative
