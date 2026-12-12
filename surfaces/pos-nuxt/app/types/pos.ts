@@ -797,6 +797,15 @@ export interface POSCartItem {
    *  manual). ⚠️ Não é `price_q`: aquele é o número de restauração — pré-desconto
    *  manual — e com desconto na linha ele é MAIOR do que o cliente paga. */
   charged_price_q?: number;
+  /** O TOTAL da linha como o servidor a precificou, quando ele não é
+   *  ``qty × charged_price_q``: a linha partida pelo rateio do desconto fixo
+   *  tem 2 unidades a um preço e 1 a outro, e só o total do grupo fecha o
+   *  centavo. Vale enquanto ``priced_qty`` for a quantidade da tela. */
+  line_total_q?: number;
+  /** A quantidade que o servidor precificou junto de ``line_total_q``. Se o
+   *  operador mudou a quantidade, o total volta a ser ``qty × charged_price_q``
+   *  até a próxima resposta do servidor. */
+  priced_qty?: number;
   /** A linha mudou o desconto e o servidor ainda não disse o que ela cobra: a
    *  tela mostra "calculando" no total da linha, sem fazer a conta do motor. Só
    *  da tela; nunca viaja nem entra na chave da revisão. */
@@ -1140,7 +1149,7 @@ export interface POSSaleReviewProjection {
    *  automático que venceu, desconto manual descartado). Sem comanda vêm todas;
    *  com comanda, as que o motor reviu com desconto manual (o resto, quem diz é o
    *  eco do salvar). Mesmo formato, aplicado por `applyLinePrices`. */
-  line_prices?: Record<string, Pick<POSCartItem, "charged_price_q" | "list_price_q" | "pricing_discount"> & {
+  line_prices?: Record<string, Pick<POSCartItem, "charged_price_q" | "list_price_q" | "pricing_discount" | "line_total_q" | "priced_qty"> & {
     manual_discount_discarded?: boolean;
   }>;
   /** Só na revisão montada pela TELA sem conexão (`offlineSaleReview`): a hora

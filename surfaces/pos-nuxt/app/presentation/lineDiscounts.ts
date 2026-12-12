@@ -71,6 +71,14 @@ export function lineDiscountBadge(
  *  o dedo acabou de fazer (tela). Multiplicar os dois não é calcular política.
  */
 export function lineTotalQ(item: POSCartItem): number {
+  // A linha partida pelo rateio do desconto fixo (#3327) tem o total do grupo:
+  // 2 unidades a um preço e 1 a outro, e `qty × unitário` erra o centavo. O
+  // total do servidor vale só enquanto a quantidade é a que ele precificou;
+  // depois de um toque, a multiplicação da tela é a conta honesta até a próxima
+  // revisão confirmar.
+  if (typeof item.line_total_q === "number" && item.priced_qty === item.qty) {
+    return item.line_total_q;
+  }
   // Na linha pesada, `peso × preço do quilo` arredondado como o kernel — nunca
   // `preço × 0,312`, que dá fração de centavo.
   return lineAmountQ(unitChargedQ(item), item);
@@ -104,7 +112,10 @@ export function lineSavingsQ(item: POSCartItem): number {
  *  e na revisão. `manual_discount_discarded`: o motor descartou o desconto que o
  *  operador deu nesta linha, porque o automático dela é maior ("maior desconto
  *  ganha, um por item"). Quem decide é o motor; a tela só repete. */
-export type POSLinePrice = Pick<POSCartItem, "charged_price_q" | "list_price_q" | "pricing_discount"> & {
+export type POSLinePrice = Pick<
+  POSCartItem,
+  "charged_price_q" | "list_price_q" | "pricing_discount" | "line_total_q" | "priced_qty"
+> & {
   manual_discount_discarded?: boolean;
 };
 
@@ -133,6 +144,12 @@ export function applyLinePrices(
     if (JSON.stringify(item.pricing_discount ?? null) !== JSON.stringify(next)) {
       item.pricing_discount = next;
     }
+    if (typeof price.line_total_q === "number" && item.line_total_q !== price.line_total_q) {
+      item.line_total_q = price.line_total_q;
+    }
+    if (typeof price.priced_qty === "number" && item.priced_qty !== price.priced_qty) {
+      item.priced_qty = price.priced_qty;
+    }
     if (item.price_pending) item.price_pending = false;
     if (price.manual_discount_discarded) discarded.push(item.line_id);
   }
@@ -150,7 +167,13 @@ export function applyLinePrices(
  */
 export function linesWithoutServerPrices(items: readonly POSCartItem[]): Array<Partial<POSCartItem>> {
   return items.map(({
-    charged_price_q: _charged, list_price_q: _list, pricing_discount: _auto, price_pending: _pending, ...rest
+    charged_price_q: _charged,
+    list_price_q: _list,
+    pricing_discount: _auto,
+    line_total_q: _lineTotal,
+    priced_qty: _pricedQty,
+    price_pending: _pending,
+    ...rest
   }) => rest);
 }
 

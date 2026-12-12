@@ -250,15 +250,17 @@ def test_o_acompanhamento_mostra_a_linha_inteira(web):
     assert [(i.sku, i.qty, i.line_total_q) for i in items] == [("CRO", 3, 3400)]
 
 
-def test_o_pdv_nao_parte_linha(web):
-    """A revisão da comanda e o disparo da cozinha casam a linha pela ``line_id`` do
-    payload: no PDV o rateio segue com o centavo a mais para a cliente."""
+def test_o_pdv_tambem_parte_linha_e_fecha_exato(web):
+    """O PDV parte a linha como a loja (#3327): a revisão, o save e o disparo da
+    cozinha tratam a origem e a parte como uma compra só, e o cupom de R$ 5,00
+    fecha o total em R$ 34,00, não em R$ 33,99."""
     _fixed_coupon("PRIMEIRACOMPRA", 500)
     key = _cart(web, 3, origin="pos")
 
     cart_service.validate_and_apply_coupon(session_key=key, channel_ref=web, code="PRIMEIRACOMPRA")
 
-    assert _lines(key) == [(3, 1133, 3399)]
+    assert _lines(key) == [(2, 1133, 2266), (1, 1134, 1134)]
+    assert Session.objects.get(session_key=key).pricing["total_q"] == 3400
 
 
 # ── a NFC-e ────────────────────────────────────────────────────────────────

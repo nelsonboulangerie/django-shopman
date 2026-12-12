@@ -57,3 +57,15 @@ describe("desconto do grupo na venda sem comanda", () => {
     expect(JSON.stringify(linesWithoutServerPrices(items))).not.toBe(before);
   });
 });
+
+describe("a linha partida pelo rateio do desconto fixo (#3327)", () => {
+  it("o total do grupo fecha o centavo enquanto a quantidade é a precificada", () => {
+    const item = cafe({ qty: 3, price_q: 1300, charged_price_q: 1133, line_total_q: 3400, priced_qty: 3 });
+
+    expect(lineTotalQ(item)).toBe(3400);
+
+    item.qty = 4;
+
+    expect(lineTotalQ(item)).toBe(4532);
+  });
+});

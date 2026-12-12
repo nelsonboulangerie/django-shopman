@@ -3338,12 +3338,22 @@ def _tab_line_price_fields(item: dict, manual_originals: dict[str, int]) -> dict
     desconto manual muda o preço no servidor, e a tela que só relesse estes
     números ao reabrir a comanda mostraria o total velho até um recarregar.
     """
-    return {
+    qty = weighed_sale.qty_number(item.get("qty", 1))
+    charged_q = _int_q(item.get("unit_price_q", 0))
+    fields = {
         "pricing_discount": _tab_payload_pricing_discount(item),
         "list_price_q": _tab_line_list_price_q(item, manual_originals),
-        "charged_price_q": _int_q(item.get("unit_price_q", 0)),
+        "charged_price_q": charged_q,
         "manual_discount_discarded": _manual_discount_discarded(item),
     }
+    # Só a linha partida pelo rateio tem o total do grupo diferente de
+    # ``qty × unitário`` (#3327). Fora dela, os dois campos seriam redundância e
+    # mudariam um contrato que já tem consumidores.
+    line_total_q = _int_q(item.get("line_total_q")) or monetary_mult(Decimal(str(qty)), charged_q)
+    if line_total_q != monetary_mult(Decimal(str(qty)), charged_q):
+        fields["line_total_q"] = line_total_q
+        fields["priced_qty"] = qty
+    return fields
 
 
 def _manual_discount_discarded(item: dict) -> bool:
@@ -3367,10 +3377,14 @@ def tab_line_prices(session: Session) -> dict[str, dict]:
 
     Sem consulta: lê só ``session.items`` e ``session.pricing``.
     """
+    from shopman.shop.discount_spread import merged_for_display
+
     manual_originals = _manual_discount_originals(session)
+    # O eco do salvar fala a língua da tela: a linha partida volta inteira
+    # (#3327), com o total do grupo, e a parte não vira uma segunda linha.
     return {
         item["line_id"]: _tab_line_price_fields(item, manual_originals)
-        for item in (session.items or [])
+        for item in merged_for_display(session.items or [])
         if item.get("line_id") and not _is_delivery_fee_item(item)
     }
 
@@ -3425,6 +3439,7 @@ def build_open_tab(session: Session) -> dict:
     The stored ``tab_ref``/``tab_display`` are already normalized at open time,
     so they are read back verbatim (no re-normalization).
     """
+    from shopman.shop.discount_spread import merged_for_display
     from shopman.shop.services.pos_intent import pos_session_revision
     from shopman.shop.services.pos_sales_mode import sales_mode
 
@@ -3476,7 +3491,10 @@ def build_open_tab(session: Session) -> dict:
             # Quem lançou e quem editou (``pos_intent.stamp_line_authorship``).
             "authorship": (item.get("meta") or {}).get("pos_authorship") or None,
         }
-        for item in (session.items or [])
+        # A linha partida pelo rateio do desconto fixo é uma compra só (#3327):
+        # a origem volta com a quantidade e o total do grupo, e a parte não
+        # aparece como um segundo Croissant na tela do operador.
+        for item in merged_for_display(session.items or [])
         if not _is_delivery_fee_item(item)
     ]
 

@@ -1253,14 +1253,27 @@ def _review_priced_lines(
             disc = {}
         manual_meta = (with_manual.get(index) or {}).get("meta") or {}
         manual_disc = manual_meta.get("_disc") or {}
-        if manual_disc.get("type") == "manual":
+        manual_won = manual_disc.get("type") == "manual"
+        if manual_won:
             list_q = _int_q(manual_meta.get("_list_q")) or list_q
             charged_q = list_q - _int_q(manual_disc.get("amount_q"))
             disc = dict(manual_disc)
         line_meta: dict = {"_list_q": list_q, **({"_disc": disc} if disc else {})}
         if manual_meta.get("manual_discount"):
             line_meta["manual_discount"] = dict(manual_meta["manual_discount"])
-        lines.append({"line_id": line_id, "unit_price_q": charged_q, "meta": line_meta})
+        qty = _line_qty(item)
+        # O manual que venceu a linha cobra em todas as unidades: o total é
+        # ``qty × cobrado``, não o grupo do fixo de pedido que ele deslocou. Só a
+        # linha partida sem manual manda o total do grupo (#3327).
+        group_total_q = 0 if manual_won else _int_q(engine_line.get("line_total_q"))
+        lines.append({
+            "line_id": line_id,
+            "unit_price_q": charged_q,
+            "qty": weighed_sale.qty_number(qty),
+            "line_total_q": group_total_q or monetary_mult(Decimal(str(qty)), charged_q),
+            "priced_qty": weighed_sale.qty_number(qty),
+            "meta": line_meta,
+        })
     return tuple(lines)
 
 
@@ -2343,6 +2356,18 @@ def move_pos_tab_lines(
         )
     _refuse_edit_session_move(source, field="from_session_key")
 
+    # A tela mostra a linha partida pelo rateio como uma só (#3327): mover a
+    # origem leva a parte junto, senão o centavo do desconto fica na comanda
+    # antiga e a compra se divide em duas.
+    from shopman.shop.discount_spread import SPLIT_OF
+
+    siblings = [
+        str(item.get("line_id") or "")
+        for item in (source.items or [])
+        if (item.get("meta") or {}).get(SPLIT_OF) in line_ids
+    ]
+    line_ids = list(dict.fromkeys([*line_ids, *(line_id for line_id in siblings if line_id)]))
+
     target_created = False
     if to_session_key:
         target = _get_open_pos_tab_session_by_key(channel_ref=channel.ref, session_key=to_session_key)
@@ -2637,9 +2662,16 @@ def _carry_kitchen_state(*, source_session_key: str, target_session_key: str, li
 
 
 def _session_to_fire_lines(session: Session) -> list[dict]:
-    """Normalize an open comanda's items to source-agnostic KDS fire lines."""
+    """Normalize an open comanda's items to source-agnostic KDS fire lines.
+
+    A linha partida pelo rateio (#3327) vai à cozinha UMA vez, com a quantidade
+    da compra e a ``line_id`` da origem: o ledger do KDS é por linha, e disparar
+    a parte como linha nova mandava um Croissant a mais.
+    """
+    from shopman.shop.discount_spread import merged_for_display
+
     lines = []
-    for item in (session.items or []):
+    for item in merged_for_display(session.items or []):
         meta = item.get("meta") or {}
         lines.append({
             "line_id": item.get("line_id", ""),
@@ -4241,7 +4273,12 @@ def _payload_subtotal_q(payload: dict) -> int:
     subtotal_q = 0
     for item in payload.get("items", []):
         try:
-            subtotal_q += monetary_mult(Decimal(_line_qty(item)), int(item.get("unit_price_q", 0)))
+            # A linha partida pelo rateio tem o total do grupo carimbado pelo
+            # motor (#3327): qty × unitário não representa o centavo da parte.
+            if item.get("line_total_q") is not None:
+                subtotal_q += int(item["line_total_q"])
+            else:
+                subtotal_q += monetary_mult(Decimal(_line_qty(item)), int(item.get("unit_price_q", 0)))
         except (TypeError, ValueError):
             continue
     return max(0, subtotal_q)
@@ -4402,11 +4439,16 @@ def _stamp_engine_prices(
     )
     if probed is None:
         return stamped
-    priced = {str(line.get("line_id") or ""): line for line in probed[0]}
+    # A sonda pode ter partido a linha no rateio do desconto fixo (#3327); a
+    # revisão compra o grupo inteiro, e o total dele é o que fecha o centavo.
+    from shopman.shop.discount_spread import merged_for_display, split_siblings
+
+    priced = {str(line.get("line_id") or ""): line for line in merged_for_display(probed[0])}
     for index, item in enumerate(items):
         if not isinstance(item, dict) or _is_delivery_fee_item(item):
             continue
-        line = priced.get(f"{_PRICING_PROBE_LINE}{index}")
+        probe_id = f"{_PRICING_PROBE_LINE}{index}"
+        line = priced.get(probe_id)
         if not line:
             continue
         price_q = _int_q(line.get("unit_price_q"))
@@ -4414,6 +4456,12 @@ def _stamp_engine_prices(
             continue
         item["unit_price_q"] = price_q
         item["list_price_q"] = _int_q((line.get("meta") or {}).get("_list_q")) or price_q
+        if split_siblings(probed[0], probe_id):
+            item["line_total_q"] = _int_q(line.get("line_total_q")) or monetary_mult(
+                Decimal(str(_line_qty(item))), price_q
+            )
+        else:
+            item.pop("line_total_q", None)
         stamped[index] = line
     return stamped
 
@@ -4448,7 +4496,14 @@ def _stamp_tab_engine_prices(
         return {}
     if _session_prices_payload(session, payload) and _stamp_tab_prices_from_engine_lines(payload, session):
         # A revisão também restaura a linha quando o último desconto foi removido.
-        lines = {str(line.get("line_id") or ""): line for line in (session.items or [])}
+        # A linha partida pelo rateio volta inteira (#3327): a tela e a revisão
+        # compram 3 Croissants, não 2 + 1.
+        from shopman.shop.discount_spread import merged_for_display
+
+        lines = {
+            str(line.get("line_id") or ""): line
+            for line in merged_for_display(session.items or [])
+        }
         return {
             index: {
                 **copy.deepcopy(lines[str(item.get("line_id") or "")]),
@@ -4473,7 +4528,15 @@ def _stamp_tab_prices_from_engine_lines(payload: dict, session) -> bool:
     Onde o manual venceu, o automático que perdeu não fica gravado em lugar
     nenhum: devolve ``False`` e quem responde é a sonda do motor.
     """
-    lines = {str(line.get("line_id") or ""): line for line in (session.items or []) if isinstance(line, dict)}
+    from shopman.shop.discount_spread import merged_for_display, split_siblings
+
+    # Origem e parte são uma linha só (#3327): a parte não casa com o payload, e
+    # ler só a origem prometia o total de 2 das 3 unidades.
+    lines = {
+        str(line.get("line_id") or ""): line
+        for line in merged_for_display(session.items or [])
+        if isinstance(line, dict)
+    }
     prices: dict[int, int] = {}
     for index, item in enumerate(payload.get("items") or []):
         if not isinstance(item, dict) or _is_delivery_fee_item(item):
@@ -4496,8 +4559,18 @@ def _stamp_tab_prices_from_engine_lines(payload: dict, session) -> bool:
         prices[index] = max(0, list_q - _int_q(disc.get("amount_q")))
     items = payload.get("items") or []
     for index, price_q in prices.items():
+        line = lines[str(items[index].get("line_id"))]
         items[index]["unit_price_q"] = price_q
-        items[index]["list_price_q"] = _int_q((lines[str(items[index].get("line_id"))].get("meta") or {}).get("_list_q"))
+        items[index]["list_price_q"] = _int_q((line.get("meta") or {}).get("_list_q"))
+        # Só a linha partida manda o total do grupo (#3327): 2 a R$ 11,33 + 1 a
+        # R$ 11,34 = R$ 34,00, não 3 × R$ 11,33. Nas demais, o total da sessão
+        # pode ser o PÓS-desconto de pedido e não o preço da linha do payload.
+        if split_siblings(session.items or [], str(items[index].get("line_id") or "")):
+            items[index]["line_total_q"] = _int_q(line.get("line_total_q")) or monetary_mult(
+                Decimal(str(_line_qty(items[index]))), price_q
+            )
+        else:
+            items[index].pop("line_total_q", None)
     return True
 
 
@@ -4666,8 +4739,12 @@ def _stamp_engine_manual_discounts(
         return {}
     items = payload.get("items") or []
     engine_by_index: dict[int, dict] = {}
+    from shopman.shop.discount_spread import merged_for_display
+
     if session is not None and _session_prices_payload(session, payload):
-        by_line_id = {str(line.get("line_id") or ""): line for line in (session.items or [])}
+        by_line_id = {
+            str(line.get("line_id") or ""): line for line in merged_for_display(session.items or [])
+        }
         for index, item in enumerate(items):
             if isinstance(item, dict) and not _is_delivery_fee_item(item):
                 line = by_line_id.get(str(item.get("line_id") or ""))
@@ -4687,7 +4764,9 @@ def _stamp_engine_manual_discounts(
         if probed is None:
             return {}
         engine_items, engine_pricing = probed
-        by_line_id = {str(line.get("line_id") or ""): line for line in engine_items}
+        by_line_id = {
+            str(line.get("line_id") or ""): line for line in merged_for_display(engine_items)
+        }
         for index, item in enumerate(items):
             line = by_line_id.get(f"{_PRICING_PROBE_LINE}{index}")
             if isinstance(item, dict) and line is not None:
@@ -4720,8 +4799,13 @@ def _session_prices_payload(session, payload: dict) -> bool:
         discount = _normalize_line_discount(raw)
         return (discount["type"], float(discount["value"])) if discount else None
 
+    from shopman.shop.discount_spread import merged_for_display
+
+    # O carrinho guarda a linha partida pelo rateio; a tela compra a linha
+    # inteira (#3327). Comparar a parte com o payload mandaria toda revisão de
+    # comanda partida para a sonda e o total voltaria sem o centavo da parte.
     session_lines = {}
-    for line in session.items or []:
+    for line in merged_for_display(session.items or []):
         if not isinstance(line, dict) or _is_delivery_fee_item(line):
             continue
         meta = line.get("meta") or {}
