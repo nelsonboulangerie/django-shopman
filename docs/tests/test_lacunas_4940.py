@@ -60,6 +60,7 @@ def test_lacuna_1_o_guarda_recusa_trava_fraca_do_erpbrasil_sob_nome_novo(monkeyp
         "test_e\u0301erpbrasil_faixas",
         "test_e\u034frpbrasil_faixas",
         "test_dateutil_travado_a_partir_da_3\u034f",
+        "test_dateutil_travado_a_partir_da_3\u200bcaso_novo",
         "test_dateutil_travado_a_partir_da_3/test_caso_novo",
     ):
         fraco = original(modulo.FICHA).replace(
