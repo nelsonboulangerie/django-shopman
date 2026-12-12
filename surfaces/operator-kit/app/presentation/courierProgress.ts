@@ -91,19 +91,14 @@ function hourIsSingular(clock: string): boolean {
  * duração (o "~1h43" tinha as duas leituras). "Prevista" já diz que é estimativa.
  */
 export function clockTarget(ms: number): string {
-  const clock = clockHHMM(ms);
+  const clock = formatClock(ms, STORE_TIME_ZONE);
   return `para ${hourIsSingular(clock) ? "a" : "as"} ${clock}`;
 }
 
 /** "às 15h50" ou "à 1h31": o instante em que algo aconteceu. */
 export function atClock(ms: number): string {
-  const clock = clockHHMM(ms);
+  const clock = formatClock(ms, STORE_TIME_ZONE);
   return `${hourIsSingular(clock) ? "à" : "às"} ${clock}`;
-}
-
-/** "15h50", no fuso da loja (o dispositivo pode estar em outro). */
-export function clockHHMM(ms: number): string {
-  return formatClock(new Date(ms), STORE_TIME_ZONE);
 }
 
 export function courierProgress(
@@ -117,7 +112,7 @@ export function courierProgress(
 
   const sync = epoch(courier.sync_since);
   if (sync !== null && !ended)
-    view.stale = `A ${deliveryServiceName(courier.service_name)} não informa a corrida desde ${clockHHMM(sync)}.`;
+    view.stale = `A ${deliveryServiceName(courier.service_name)} não informa a corrida desde ${formatClock(sync, STORE_TIME_ZONE)}.`;
 
   const reopened = epoch(courier.reopened_at);
   if (state === "grouped") view.waiting = `${groupedTitle(courier.service_name)}. ${GROUPED_HINT}.`;

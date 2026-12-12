@@ -13,7 +13,6 @@ import {
   type CourierChargeOutdated,
 } from "../../../operator-kit/app/presentation/courierCharge";
 import {
-  clockHHMM,
   GROUPED_HINT,
   groupedTitle,
   reopenedHint,
@@ -21,6 +20,8 @@ import {
   transferTitle,
   withdrawalTitle,
 } from "../../../operator-kit/app/presentation/courierProgress";
+import { formatClock } from "../../../operator-kit/app/presentation/clock";
+import { STORE_TIME_ZONE } from "../../../operator-kit/app/presentation/dates";
 import { deliveryServiceName } from "../../../operator-kit/app/presentation/deliveryService";
 
 /** Uma corrida que o operador está juntando, antes de chamar (estado só da tela). */
@@ -376,7 +377,7 @@ export function rideLine(ride: DeliveryRideProjection, now: number): RideLine {
         title: `${who} em rota`,
         hint: [
           `${done} de ${ride.stops.length} entregues`,
-          ride.delivery_eta_at ? `termina por volta de ${clockHHMM(Date.parse(ride.delivery_eta_at))}` : "",
+          ride.delivery_eta_at ? `termina por volta de ${formatClock(Date.parse(ride.delivery_eta_at), STORE_TIME_ZONE)}` : "",
         ].filter(Boolean).join(" · "),
       };
     case "back":
@@ -480,7 +481,7 @@ export function rideStale(ride: Pick<DeliveryRideProjection, "sync_since" | "sta
   if (ride.state === "back") return "";
   const since = Date.parse(ride.sync_since ?? "");
   return Number.isFinite(since)
-    ? `A ${deliveryServiceName(ride.service_name)} não informa a corrida desde ${clockHHMM(since)}.`
+    ? `A ${deliveryServiceName(ride.service_name)} não informa a corrida desde ${formatClock(since, STORE_TIME_ZONE)}.`
     : "";
 }
 
