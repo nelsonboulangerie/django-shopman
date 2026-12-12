@@ -104,6 +104,7 @@ import {
   readTabDraft,
   tabItemsKey,
   writeTabDraft,
+  type TabDraft,
 } from "~/utils/tabDraft";
 import type { ManagerApproval } from "~/composables/usePosCashSession";
 import { pendingPixDeadlineMs, pendingPixExpired, readPendingPix, writePendingPix, type PendingPix } from "~/utils/pendingPixStore";
@@ -3647,7 +3648,27 @@ export function usePosSale(deps: PosSaleDeps) {
   }
   function recordTabDraft() {
     if (!import.meta.client) return;
-    if (tabLoading.value || !hasOpenTab.value || cart.localTab || !cart.tabSessionKey) return;
+    if (tabLoading.value) return;
+    // Comanda aberta SEM CONEXÃO: não há sessão no servidor nem salvamento
+    // automático que a guarde. O rascunho no dispositivo é a única cópia dos
+    // itens até a venda ser validada; um recarregar não pode apagá-los (#3319).
+    if (cart.localTab) {
+      if (!cart.tabRef) return;
+      const previous = readTabDraft();
+      const sameTab = previous?.localTab === true && previous.tabRef === cart.tabRef;
+      writeTabDraft({
+        tabRef: cart.tabRef,
+        tabDisplay: cart.tabDisplay,
+        tabSessionKey: "",
+        localTab: true,
+        baseItemsKey: sameTab ? previous!.baseItemsKey : tabItemsKey([]),
+        operatorId: currentOperatorId(),
+        savedAt: new Date().toISOString(),
+        fields: pickTabDraftFields(cart),
+      });
+      return;
+    }
+    if (!hasOpenTab.value || !cart.tabSessionKey) return;
     if (lastPersistedContent && intentContent() === lastPersistedContent) {
       clearTabDraft();
       return;
@@ -3669,7 +3690,7 @@ export function usePosSale(deps: PosSaleDeps) {
   async function applyTabDraft(payload: POSTabPayload) {
     if (!import.meta.client) return;
     const draft = readTabDraft();
-    if (!draft || draft.tabSessionKey !== (payload.tab_session_key || payload.session_key)) return;
+    if (!draft || draft.localTab || draft.tabSessionKey !== (payload.tab_session_key || payload.session_key)) return;
     if (draft.operatorId !== currentOperatorId()) return; // é de outra pessoa: espera por ela
     if (draftMatchesServer(draft, payload.items || [])) {
       // A gravação chegou e só a resposta se perdeu: nada a devolver.
@@ -3693,6 +3714,18 @@ export function usePosSale(deps: PosSaleDeps) {
     scheduleAutosave();
     toast.success("O que foi lançado antes de a sessão cair voltou para a comanda.");
   }
+  /** A comanda local voltou do dispositivo: sem servidor, o rascunho é a venda. */
+  function applyLocalTabDraft(draft: TabDraft) {
+    cart.tabRef = draft.tabRef;
+    cart.tabDisplay = draft.tabDisplay || draft.tabRef;
+    cart.tabNumber = draft.tabRef;
+    cart.localTab = true;
+    Object.assign(cart, draft.fields);
+    showTabs.value = false;
+    tabLoading.value = false;
+    invalidateReview();
+    toast.success("A comanda sem conexão voltou como você deixou.");
+  }
   // Depois de entrar de novo (o login recarrega a página), a venda reabre sozinha na
   // comanda do rascunho, uma vez, quando o terminal já respondeu. Retomar não é
   // começar venda nova: a trava da gaveta não morde aqui.
@@ -3704,7 +3737,11 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!draft || draft.operatorId !== currentOperatorId()) return;
     // Depois do setup: a venda inteira já existe quando a comanda abre.
     void nextTick(() => {
-      if (hasOpenTab.value || cart.items.length) return;
+      if (hasOpenTab.value || cart.localTab || cart.items.length) return;
+      if (draft.localTab) {
+        applyLocalTabDraft(draft);
+        return;
+      }
       void openTab(draft.tabRef, { drawerChecked: true });
     });
   }, { immediate: true });
