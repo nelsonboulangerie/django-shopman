@@ -247,13 +247,30 @@ def _relatorio_real_publica(tmp_path: Path, *, auditoria: str, playwright: str) 
         return
     saida = tmp_path / "relatorio"
     passo = saida / "a" / "01-jornada" / "passo-1"
+    outra = saida / "a" / "02-outra" / "passo-1"
     passo.mkdir(parents=True)
+    outra.mkdir(parents=True)
     (saida / "a" / "rodada.json").write_text(
         json.dumps({"startedAt": "2026-12-09T10:00:00-03:00", "customer": "cliente-da-prova", "refs": ["prova-4980"]}),
         encoding="utf-8",
     )
     (saida / "a" / playwright).write_text(
-        json.dumps({"suites": [{"specs": [{"file": "01-jornada.spec.ts", "tests": [{"results": [{"status": "passed"}]}]}]}]}),
+        json.dumps(
+            {
+                "suites": [
+                    {
+                        "specs": [
+                            {"file": "01-jornada.spec.ts", "tests": [{"results": [{"status": "passed"}]}]},
+                            {"file": "02-outra.spec.ts", "tests": [{"results": [{"status": "failed"}]}]},
+                        ]
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (outra / auditoria).write_text(
+        json.dumps({"step": "passo-1", "url": "/outra", "viewports": {}}),
         encoding="utf-8",
     )
     (passo / auditoria).write_text(
@@ -287,7 +304,10 @@ def _relatorio_real_publica(tmp_path: Path, *, auditoria: str, playwright: str) 
     markdown = (saida / "relatorio.md").read_text(encoding="utf-8")
     assert "regra-do-audit" in markdown, "o relatório real não publicou o achado lido de audit.json"
     assert "## 01-jornada (A: passou · B: -)" in markdown, (
-        "o relatório real não publicou o status lido de playwright.json"
+        "o relatório real não publicou o status aprovado lido de playwright.json"
+    )
+    assert "## 02-outra (A: falhou · B: -)" in markdown, (
+        "o relatório real não publicou o status reprovado lido de playwright.json"
     )
 
 

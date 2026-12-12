@@ -76,13 +76,26 @@ def _rodar_relatorio(tmp_path: Path) -> str:
     """
     saida = tmp_path / "saida"
     passo = saida / "a" / "01-jornada" / "passo-1"
+    outra = saida / "a" / "02-outra" / "passo-1"
     passo.mkdir(parents=True)
+    outra.mkdir(parents=True)
     (saida / "a" / "rodada.json").write_text(
         json.dumps({"startedAt": "2026-12-09T10:00:00-03:00", "customer": "cliente-da-prova", "refs": ["prova-4980"]}),
         encoding="utf-8",
     )
     (saida / "a" / "playwright.json").write_text(
-        json.dumps({"suites": [{"specs": [{"file": "01-jornada.spec.ts", "tests": [{"results": [{"status": "passed"}]}]}]}]}),
+        json.dumps(
+            {
+                "suites": [
+                    {
+                        "specs": [
+                            {"file": "01-jornada.spec.ts", "tests": [{"results": [{"status": "passed"}]}]},
+                            {"file": "02-outra.spec.ts", "tests": [{"results": [{"status": "failed"}]}]},
+                        ]
+                    }
+                ]
+            }
+        ),
         encoding="utf-8",
     )
     (passo / "audit.json").write_text(
@@ -126,7 +139,10 @@ def test_lacuna_1_a_trava_le_o_relatorio_real(tmp_path):
         assert "prova-4980" in markdown, "o relatório não publicou a rodada lida de rodada.json"
         assert "regra-do-audit" in markdown, "o relatório não publicou o achado lido de audit.json"
         assert "## 01-jornada (A: passou · B: -)" in markdown, (
-            "o relatório não publicou o status lido de playwright.json"
+            "o relatório não publicou o status aprovado lido de playwright.json"
+        )
+        assert "## 02-outra (A: falhou · B: -)" in markdown, (
+            "o relatório não publicou o status reprovado lido de playwright.json"
         )
 
 
