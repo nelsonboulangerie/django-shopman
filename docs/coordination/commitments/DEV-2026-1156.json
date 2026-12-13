@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1156",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Trava DOORMAN_TRUSTED_PROXY_DEPTH (issue #5093): spec de produção com a env e check de deploy que reprova o spec sem ela",
+  "dono": "Engenharia",
+  "criado": "2026-12-13",
+  "revisar_em": "2026-12-20",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1156 (spec de produção com DOORMAN_TRUSTED_PROXY_DEPTH e check de deploy, vermelho-verde na CI)"
+}

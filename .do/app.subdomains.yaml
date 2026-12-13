@@ -422,24 +422,25 @@ envs:
   # real na cadeia `xff=` contando da direita) e replique o número aqui.
   # NÃO ligue SHOPMAN_LOG_CLIENT_IP em produção (loga IP de cliente = dado pessoal).
   #
-  # ⚠️ RE-MEDIR: a cadeia ficou UM SALTO MAIS LONGA em 01/09. Até então os dois
-  # BFFs Nitro montavam os cabeçalhos do zero e NÃO repassavam o X-Forwarded-For
-  # — o único IP que chegava ao Django era o de saída do Nitro, igual para todo
+  # Em 01/09 a cadeia ficou UM SALTO MAIS LONGA: até então os dois BFFs Nitro
+  # montavam os cabeçalhos do zero e NÃO repassavam o X-Forwarded-For, então o
+  # único IP que chegava ao Django era o de saída do Nitro, igual para todo
   # visitante, e o rate limit anônimo era um balde global (medido: ~20 chamadas
   # em /auth/request-code/ trancavam a loja inteira por uma hora). Os proxies
-  # passaram a repassar o XFF (`server/utils/djangoProxy.ts` nos dois), então o
-  # IP real do cliente agora ESTÁ na cadeia — mais à esquerda do que estava
-  # quando o `2` do alpha foi medido.
+  # passaram a repassar o XFF (`server/utils/djangoProxy.ts` nos dois), e o IP
+  # real do cliente agora ESTÁ na cadeia.
   #
-  # O número abaixo NÃO foi medido depois dessa mudança, e por isso segue
-  # comentado: chutá-lo é escolher o balde errado com confiança. Meça com o
-  # diagnóstico acima e escreva o valor aqui E no spec do alpha — o
-  # `NUM_PROXIES` do DRF lê a MESMA env (config/settings.py), então os dois
-  # limitadores contam igual por construção.
-  # - key: DOORMAN_TRUSTED_PROXY_DEPTH
-  #   value: "<medir>"
-  #   scope: RUN_TIME
-  #   type: GENERAL
+  # O `2` é o valor do spec do alpha, a MESMA topologia de balanceador da
+  # DigitalOcean: é a conta de quem conecta DIRETO no `api.`. O salto extra do
+  # BFF é lido por SHOPMAN_BFF_PROXY_SECRET (componente `web`), então ele não
+  # muda este número. O `NUM_PROXIES` do DRF lê a MESMA env
+  # (config/settings.py), então os dois limitadores contam igual por
+  # construção. Se a topologia mudar, remeça com o diagnóstico acima e
+  # atualize os dois specs; não ligue SHOPMAN_LOG_CLIENT_IP em produção.
+  - key: DOORMAN_TRUSTED_PROXY_DEPTH
+    value: "2"
+    scope: RUN_TIME
+    type: GENERAL
 
 
   # ── O que só existia no painel, e por isso sumia no `apps update` ─────
