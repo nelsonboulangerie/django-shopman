@@ -39,6 +39,8 @@ import logging
 from datetime import date, datetime, time, timedelta
 from statistics import median
 
+from django.utils import timezone
+
 logger = logging.getLogger(__name__)
 
 
@@ -60,13 +62,9 @@ DEFAULT_HISTORY_DAYS = 30
 
 
 def _local_date() -> date:
-    try:
-        from django.utils import timezone
-
-        return timezone.localtime().date()
-    except Exception:
-        logger.debug("product_readiness: could not read Django local date", exc_info=True)
-        return date.today()
+    # O dia da casa é o do Django, não o do relógio do processo: o fallback
+    # anterior (date.today()) escondia um Django sem fuso atrás da data do host.
+    return timezone.localdate()
 
 
 def parse_clock(raw) -> time | None:

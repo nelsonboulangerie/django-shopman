@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1155",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Trava DTZ002/DTZ011: ligar a regra no ruff para o código de produção (testes isentos) e trocar os date.today() fora de tests/ por timezone.localdate(), issues #5090",
+  "dono": "Engenharia",
+  "criado": "2026-12-13",
+  "revisar_em": "2026-12-20",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5107, trilho rápido DEV-2026-1155 (ruff DTZ002/DTZ011 no código de produção, date.today() trocado por timezone.localdate(), vermelho-verde na CI)"
+}

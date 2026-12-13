@@ -35,6 +35,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from django.utils import timezone
+
 #: Quanto tempo um parâmetro legal pode ficar sem alguém olhar.
 #: teto de revisão humana. A catraca é trimestral porque consulta pública,
 #: consolidação e norma local podem mudar antes de um aniversário; o worker
@@ -316,7 +318,7 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
 
 def vencidos(hoje: date | None = None) -> list[ParametroLegal]:
     """Os parâmetros que ninguém confere há mais de uma janela trimestral."""
-    hoje = hoje or date.today()
+    hoje = hoje or timezone.localdate()
     return [p for p in PARAMETROS if p.vencido_em(hoje)]
 
 
@@ -324,5 +326,5 @@ def a_vencer(
     hoje: date | None = None, dias: int = DIAS_DE_AVISO
 ) -> list[ParametroLegal]:
     """Os parâmetros que vencem dentro da antecedência de aviso, e ainda não venceram."""
-    hoje = hoje or date.today()
+    hoje = hoje or timezone.localdate()
     return [p for p in PARAMETROS if 0 <= p.dias_para_vencer(hoje) <= dias]

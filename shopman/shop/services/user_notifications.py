@@ -6,7 +6,6 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -617,7 +616,13 @@ def push_user_notification(
             exc_info=True,
         )
 
-    if not enqueue_web_push or not _vapid_ready():
+    # Sem conferir VAPID aqui, de propósito: quem cria o aviso nem sempre é quem
+    # envia. O pedido do iFood nasce no ``ifood-poll-worker``, que não tem (nem
+    # deve ter) a chave privada; a chave mora no ``directive-worker``, onde o
+    # handler ``notification.push`` recusa alto quando ela falta. Conferir aqui
+    # calava o aviso de pedido novo: nenhum push saiu de 16/11 a 12/12/2026
+    # (DEV-2026-1153). Sem dispositivo ligado não há o que enfileirar.
+    if not enqueue_web_push:
         return
     if not PushSubscription.objects.filter(
         user_id=notification.user_id,
@@ -782,13 +787,6 @@ def _push_after_commit(
         push_user_notification(fresh, enqueue_web_push=enqueue_web_push)
 
     transaction.on_commit(_send, robust=True)
-
-
-def _vapid_ready() -> bool:
-    return all(
-        str(getattr(settings, name, "") or "").strip()
-        for name in ("VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_CLAIMS_EMAIL")
-    )
 
 
 def _push_batch_after_commit(*, user_id: int) -> None:

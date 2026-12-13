@@ -132,9 +132,23 @@ line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B", "C4", "UP"]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "DTZ002", "DTZ011"]
 ignore = [
     "E501",   # line too long — handled by line-length setting
     "E402",   # module-level import not at top — intentional lazy imports in adapters
     "B008",   # function call in default argument — common Django pattern
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# #5090: o dia do sistema em teste é o do relógio de teste, e o contrato da suíte
+# é fixá-lo pelo Django (`timezone.now`), não pelo fuso do runner.
+"**/tests/**" = ["DTZ002", "DTZ011"]
+"**/test_*.py" = ["DTZ002", "DTZ011"]
+"**/conftest.py" = ["DTZ002", "DTZ011"]
+# #5090: estes scripts rodam antes do install e sem settings do Django
+# (`check_commitments.py` diz isso na docstring). `timezone.localdate()` exigiria
+# um projeto configurado; o dia deles é o do runner, de propósito.
+"scripts/**" = ["DTZ002", "DTZ011"]
+# #5090: Core é sagrado. O caso de `packages/stockman/models/batch.py` fica na
+# #5106; o conserto lá não entra neste PR.
+"packages/**" = ["DTZ002", "DTZ011"]
