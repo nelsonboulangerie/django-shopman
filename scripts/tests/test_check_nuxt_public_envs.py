@@ -1,0 +1,130 @@
+"""Aceite da trava de `runtimeConfig.public` × spec do alpha (DEV-2026-1157, #5091).
+
+A regra: o Nuxt deriva `NUXT_PUBLIC_<CHAVE>` do nome da chave pública; sem a env no serviço,
+o bundle serve o fallback de dev. O teste carrega o script por caminho (com `assert` de
+existência antes do import), reproduz um caso sintético e confere a ligação na CI e no Makefile.
+No `main` de antes, o primeiro `assert` falha: é o vermelho-verde do trilho rápido.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "check_nuxt_public_envs.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "runtime-gate.yml"
+MAKEFILE = ROOT / "Makefile"
+
+
+def _modulo():
+    assert SCRIPT.is_file(), "scripts/check_nuxt_public_envs.py não existe: a trava não nasceu"
+    spec = importlib.util.spec_from_file_location("check_nuxt_public_envs", SCRIPT)
+    assert spec is not None and spec.loader is not None, "o script não é importável por caminho"
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def _escrever(root: Path, relativo: str, texto: str) -> None:
+    caminho = root / relativo
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    caminho.write_text(texto, encoding="utf-8")
+
+
+def _caso(root: Path, *, com_env: bool) -> None:
+    """Um app de operador que usa `public.posUrl`; o spec tem (ou não) a env do Gestor."""
+    _escrever(
+        root,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "orders": {
+                        "dir": "orders-nuxt",
+                        "deployment": "digitalocean",
+                        "service": "operator-floor",
+                        "uses_operator_kit": True,
+                    }
+                }
+            }
+        ),
+    )
+    _escrever(
+        root,
+        "surfaces/orders-nuxt/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        '      djangoBaseUrl: process.env.NUXT_PUBLIC_DJANGO_BASE_URL || "http://127.0.0.1:8000",\n'
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    _escrever(
+        root,
+        "surfaces/orders-nuxt/app/components/OrderPreorderList.vue",
+        "<script setup lang=\"ts\">\n"
+        'const posUrl = computed(() => String(useRuntimeConfig().public.posUrl || ""));\n'
+        "</script>\n",
+    )
+    _escrever(
+        root,
+        "surfaces/operator-kit/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        '      posUrl: process.env.NUXT_PUBLIC_POS_URL || "http://127.0.0.1:3002/",\n'
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    if com_env:
+        envs = (
+            "  - name: operator-floor\n"
+            "    envs:\n"
+            "      - key: NUXT_PUBLIC_DJANGO_BASE_URL\n"
+            "      - key: ORDERS__NUXT_PUBLIC_POS_URL\n"
+            "  - name: operator-office\n"
+            "    envs:\n"
+            "      - key: NUXT_PUBLIC_POS_URL\n"
+        )
+    else:
+        envs = "  - name: operator-floor\n    envs:\n      - key: NUXT_PUBLIC_DJANGO_BASE_URL\n  - name: operator-office\n    envs: []\n"
+    _escrever(root, ".do/app.alpha-subdomains.yaml", "services:\n" + envs)
+
+
+def test_a_trava_existe_e_reprova_o_caso_sintetico(tmp_path):
+    modulo = _modulo()
+    _caso(tmp_path, com_env=False)
+    faltas = modulo.faltantes(tmp_path)
+    assert faltas, "a trava aceitou uma chave sem env"
+    assert any("ORDERS__NUXT_PUBLIC_POS_URL" in falta for falta in faltas), faltas
+    assert any("operator-kit" in falta and "NUXT_PUBLIC_POS_URL" in falta for falta in faltas), faltas
+
+
+def test_a_trava_aceita_o_mesmo_caso_com_as_envs(tmp_path):
+    modulo = _modulo()
+    _caso(tmp_path, com_env=True)
+    assert modulo.faltantes(tmp_path) == []
+
+
+def test_a_trava_esta_ligada_na_ci_e_no_make():
+    assert "scripts/check_nuxt_public_envs.py" in WORKFLOW.read_text(encoding="utf-8")
+    assert "check-nuxt-public" in MAKEFILE.read_text(encoding="utf-8")
+
+
+def test_o_spec_do_alpha_tem_o_caso_real_do_gestor():
+    spec = yaml.safe_load((ROOT / ".do" / "app.alpha-subdomains.yaml").read_text(encoding="utf-8"))
+    floor = next(servico for servico in spec["services"] if servico["name"] == "operator-floor")
+    envs = {entrada["key"]: entrada for entrada in floor["envs"]}
+    assert "ORDERS__NUXT_PUBLIC_POS_URL" in envs, "a env que o Gestor usa para o link do PDV sumiu do spec"
+    assert envs["ORDERS__NUXT_PUBLIC_POS_URL"]["value"] == "https://sistema.boulangerie.com.br/pdv/"
+
+
+def test_a_trava_passa_no_repositorio():
+    modulo = _modulo()
+    assert modulo.faltantes(ROOT) == []

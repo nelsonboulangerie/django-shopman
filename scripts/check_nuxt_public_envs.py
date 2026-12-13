@@ -1,0 +1,203 @@
+#!/usr/bin/env python
+"""Trava: toda chave de ``runtimeConfig.public`` tem a env ``NUXT_PUBLIC_<CHAVE>`` no spec do alpha.
+
+O Nuxt deriva o nome da env do nome da chave pública: ``public.posUrl`` só escuta
+``NUXT_PUBLIC_POS_URL``. Chave com outro nome (ou sem a env no serviço) é ignorada em
+silêncio, e o bundle serve o fallback de dev. Foi o incidente de 28/08/2026: a chave
+``djangoPublicBaseUrl`` escutava ``NUXT_PUBLIC_DJANGO_PUBLIC_BASE_URL``, que não existia,
+e o alpha servia ``http://127.0.0.1:8000`` (relatório da revisão alpha do Gestor, §10).
+
+A regra do dono (triagem das memórias do I10, #5056) ficou sem trava até a #5091. Este
+script a roda: lê o ``runtimeConfig.public`` de cada ``surfaces/*/nuxt.config.ts``,
+cruza com ``.do/app.alpha-subdomains.yaml`` e reprova a chave sem env no serviço que
+serve o app. Para os apps de operador, a env pode ser a do grupo (``NUXT_PUBLIC_X``) ou a
+do app (``<APP>__NUXT_PUBLIC_X``), como o ``operator-router`` distribui. A layer
+``operator-kit`` não tem serviço próprio: cada chave dela precisa existir em ao menos um
+serviço de operador, e as chaves que um app usa são conferidas no serviço desse app.
+
+Só stdlib e PyYAML (o mesmo que o resto de ``scripts/`` usa).
+
+    python scripts/check_nuxt_public_envs.py
+    python scripts/check_nuxt_public_envs.py --root <checkout>
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError as exc:  # pragma: no cover - o .venv da raiz tem PyYAML
+    print("PyYAML ausente — rode com .venv/bin/python", file=sys.stderr)
+    raise SystemExit(2) from exc
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = Path(".do") / "app.alpha-subdomains.yaml"
+LAYER = "operator-kit"
+
+#: Chave pública que não é configuração de deploy, com o motivo. Só entra aqui o que não
+#: pode virar env: constante de segurança, valor vazio de propósito ou fonte automática.
+EXCECOES = {
+    "operatorSessionPath": (
+        "constante de segurança: a antessala é a trava de servidor de cada app "
+        "(shopman/backstage/station_trust.py), não configuração de deploy"
+    ),
+    "ifoodHomologationClientId": (
+        "vazio em todo ambiente de verdade; só o runtime local de teste da homologação "
+        "do iFood preenche"
+    ),
+    "appVersion": (
+        "a fonte é o SOURCE_VERSION que o App Platform injeta; a env "
+        "NUXT_PUBLIC_APP_VERSION é override opcional, sem valor fixo no spec"
+    ),
+}
+
+_CHAVE = re.compile(r"^(\s+)([A-Za-z_$][\w$]*)\s*:")
+_RUNTIME = re.compile(r"^\s*runtimeConfig\s*:\s*\{")
+_PUBLIC = re.compile(r"^\s*public\s*:\s*\{")
+_USO = (
+    re.compile(r"\bpublic\.([A-Za-z_$][\w$]*)\b"),
+    re.compile(r"\bpublic\[\s*['\"]([A-Za-z_$][\w$]*)['\"]\s*\]"),
+)
+
+
+def chave_da_env(chave: str) -> str:
+    """``djangoBaseUrl`` -> ``NUXT_PUBLIC_DJANGO_BASE_URL`` (a regra do Nuxt)."""
+    snake = re.sub(r"(?<!^)(?=[A-Z])", "_", chave).upper()
+    return f"NUXT_PUBLIC_{snake}"
+
+
+def _indentacao(linha: str) -> int:
+    return len(linha) - len(linha.lstrip())
+
+
+def chaves_publicas(texto: str) -> dict[str, str]:
+    """As chaves de primeiro nível de ``runtimeConfig.public``, na ordem do arquivo."""
+    linhas = texto.splitlines()
+    inicio = next((i for i, linha in enumerate(linhas) if _RUNTIME.match(linha)), None)
+    if inicio is None:
+        return {}
+    publico = next(
+        (
+            (i, _indentacao(linhas[i]))
+            for i in range(inicio, len(linhas))
+            if _PUBLIC.match(linhas[i]) and _indentacao(linhas[i]) > _indentacao(linhas[inicio])
+        ),
+        None,
+    )
+    if publico is None:
+        return {}
+    inicio_publico, indent = publico
+    chaves: dict[str, str] = {}
+    profundidade = 0
+    for i in range(inicio_publico, len(linhas)):
+        linha = linhas[i]
+        if i > inicio_publico:
+            match = _CHAVE.match(linha)
+            if match and _indentacao(linha) == indent + 2 and profundidade == 1:
+                chaves[match.group(2)] = linha.strip()
+        profundidade += linha.count("{") - linha.count("}")
+        if profundidade <= 0:
+            break
+    return chaves
+
+
+def _envs(spec: dict, servico: str) -> set[str]:
+    for item in spec.get("services") or []:
+        if item.get("name") == servico:
+            return {entrada["key"] for entrada in item.get("envs") or [] if entrada.get("key")}
+    return set()
+
+
+def _usada_no_app(pasta: Path, chave: str) -> bool:
+    """O app usa ``public.<chave>`` no código? Testes e artefatos de build ficam de fora."""
+    for base in ("app", "server"):
+        raiz = pasta / base
+        if not raiz.is_dir():
+            continue
+        for arquivo in raiz.rglob("*"):
+            if arquivo.suffix not in {".ts", ".vue", ".mjs", ".js"} or arquivo.name == "nuxt.config.ts":
+                continue
+            if any(parte in {"node_modules", ".nuxt", ".output", "tests", "test", "test-results"} for parte in arquivo.parts):
+                continue
+            try:
+                texto = arquivo.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            for padrao in _USO:
+                if any(nome == chave for nome in padrao.findall(texto)):
+                    return True
+    return False
+
+
+def _servicos_de_operador(registry: dict) -> set[str]:
+    return {
+        surface["service"]
+        for surface in registry.values()
+        if surface.get("deployment") == "digitalocean" and surface.get("uses_operator_kit") and surface.get("service")
+    }
+
+
+def faltantes(root: Path = ROOT) -> list[str]:
+    """As chaves públicas sem env no serviço, uma linha por falta."""
+    spec = yaml.safe_load((root / SPEC).read_text(encoding="utf-8")) or {}
+    registry = json.loads((root / "surfaces" / "registry.json").read_text(encoding="utf-8"))["surfaces"]
+    kit = chaves_publicas((root / "surfaces" / LAYER / "nuxt.config.ts").read_text(encoding="utf-8"))
+    servicos_kit = _servicos_de_operador(registry)
+    envs_kit = set().union(*(_envs(spec, servico) for servico in servicos_kit)) if servicos_kit else set()
+    faltas: list[str] = []
+
+    for identificador, surface in sorted(registry.items()):
+        if surface.get("deployment") != "digitalocean" or not surface.get("service"):
+            continue
+        pasta = root / "surfaces" / surface["dir"]
+        config = pasta / "nuxt.config.ts"
+        if not config.is_file():
+            continue
+        chaves = dict(chaves_publicas(config.read_text(encoding="utf-8")))
+        for chave in kit:
+            if chave not in chaves and _usada_no_app(pasta, chave):
+                chaves[chave] = kit[chave]
+        envs = _envs(spec, surface["service"])
+        prefixo = f"{identificador.upper()}__"
+        for chave in chaves:
+            if chave in EXCECOES:
+                continue
+            env = chave_da_env(chave)
+            if env not in envs and f"{prefixo}{env}" not in envs:
+                faltas.append(
+                    f"{surface['dir']} ({surface['service']}): {chave} sem {env} "
+                    f"(nem {prefixo}{env}); o Nuxt serve o fallback de dev"
+                )
+
+    for chave in kit:
+        if chave in EXCECOES:
+            continue
+        env = chave_da_env(chave)
+        if env not in envs_kit and not any(entrada.endswith(f"__{env}") for entrada in envs_kit):
+            faltas.append(
+                f"{LAYER}: {chave} sem {env} em nenhum serviço de operador "
+                f"({', '.join(sorted(servicos_kit)) or 'nenhum'}); o Nuxt serve o fallback de dev"
+            )
+    return faltas
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT, help="checkout a conferir (default: a raiz do repositório)")
+    args = parser.parse_args(argv)
+    faltas = faltantes(args.root)
+    if faltas:
+        for falta in faltas:
+            print(f"✗ {falta}")
+        return 1
+    print("✓ toda chave de runtimeConfig.public tem env NUXT_PUBLIC_* no spec do alpha")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
