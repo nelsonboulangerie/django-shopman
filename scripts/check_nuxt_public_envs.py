@@ -70,14 +70,6 @@ def chave_da_env(chave: str) -> str:
     return f"NUXT_PUBLIC_{snake}"
 
 
-def _fim_do_comentario(texto: str, i: int) -> int:
-    if texto.startswith("//", i):
-        fim = texto.find("\n", i)
-        return len(texto) if fim < 0 else fim + 1
-    fim = texto.find("*/", i + 2)
-    return len(texto) if fim < 0 else fim + 2
-
-
 def _ler_string(texto: str, i: int) -> int:
     """O índice depois da string que abre em ``i`` (aspas simples, duplas ou crase)."""
     aspa = texto[i]
@@ -92,56 +84,117 @@ def _ler_string(texto: str, i: int) -> int:
     return i
 
 
-def chaves_publicas(texto: str) -> dict[str, str]:
-    """As chaves de primeiro nível de ``runtimeConfig.public``, na ordem do arquivo.
+def _sem_comentarios(texto: str) -> str:
+    """O mesmo texto com os comentários trocados por espaço (as strings ficam intactas)."""
+    saida = list(texto)
+    i = 0
+    while i < len(texto):
+        if texto[i] in "\"'`":
+            i = _ler_string(texto, i)
+            continue
+        if texto.startswith("//", i):
+            fim = texto.find("\n", i)
+            fim = len(texto) if fim < 0 else fim
+            for j in range(i, fim):
+                saida[j] = " "
+            i = fim
+            continue
+        if texto.startswith("/*", i):
+            fim = texto.find("*/", i + 2)
+            fim = len(texto) if fim < 0 else fim + 2
+            for j in range(i, fim):
+                if saida[j] != "\n":
+                    saida[j] = " "
+            i = fim
+            continue
+        i += 1
+    return "".join(saida)
 
-    Varre o objeto caractere a caractere, com strings e comentários fora do caminho: a chave
-    pode vir entre aspas (com hífen, apóstrofo ou escape) ou como identificador.
-    """
-    runtime = re.search(r"runtimeConfig\s*:\s*\{", texto)
-    if runtime is None:
-        return {}
-    publico = re.search(r"\bpublic\s*:\s*\{", texto[runtime.end():])
-    if publico is None:
-        return {}
-    i = runtime.end() + publico.end()
-    chaves: dict[str, str] = {}
+
+def _mascarar(texto: str) -> str:
+    """Comentários e o conteúdo das strings viram espaço: a busca acha o código, não o exemplo."""
+    saida = list(_sem_comentarios(texto))
+    i = 0
+    while i < len(texto):
+        if texto[i] in "\"'`":
+            fim = _ler_string(texto, i)
+            for j in range(i + 1, max(i + 1, fim - 1)):
+                if saida[j] != "\n":
+                    saida[j] = " "
+            i = fim
+            continue
+        i += 1
+    return "".join(saida)
+
+
+def _pular_espacos(texto: str, i: int) -> int:
+    while i < len(texto) and texto[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def _ler_chave(texto: str, i: int) -> tuple[str | None, int]:
+    """Lê uma chave em ``i`` (identificador, string ou literal computado) e devolve o fim."""
+    if texto[i] in "\"'`":
+        fim = _ler_string(texto, i)
+        literal = texto[i:fim]
+        try:
+            return ast.literal_eval(literal), fim
+        except (ValueError, SyntaxError):
+            return literal[1:-1], fim
+    if texto[i] == "[":
+        j = _pular_espacos(texto, i + 1)
+        if j < len(texto) and texto[j] in "\"'`":
+            fim = _ler_string(texto, j)
+            literal = texto[j:fim]
+            try:
+                chave = ast.literal_eval(literal)
+            except (ValueError, SyntaxError):
+                chave = literal[1:-1]
+            j = _pular_espacos(texto, fim)
+            if j < len(texto) and texto[j] == "]":
+                return chave, j + 1
+        return None, i + 1
+    if texto[i].isalpha() or texto[i] in "_$":
+        fim = i
+        while fim < len(texto) and (texto[fim].isalnum() or texto[fim] in "_$"):
+            fim += 1
+        return texto[i:fim], fim
+    return None, i + 1
+
+
+def _objeto(texto: str, i: int) -> dict[str, int]:
+    """As chaves de primeiro nível do objeto que abre antes de ``i``, com o índice do valor."""
+    chaves: dict[str, int] = {}
     nivel = 1
     esperando_chave = True
     while i < len(texto):
-        if texto.startswith("//", i) or texto.startswith("/*", i):
-            i = _fim_do_comentario(texto, i)
-            continue
         caractere = texto[i]
         if esperando_chave and nivel == 1:
             if caractere in " \t\r\n,":
                 i += 1
                 continue
             if caractere == "}":
-                break
-            if caractere in "\"'":
-                fim = _ler_string(texto, i)
-                literal = texto[i:fim]
-                try:
-                    chave = ast.literal_eval(literal)
-                except (ValueError, SyntaxError):
-                    chave = literal[1:-1]
-                i = fim
-            elif caractere.isalpha() or caractere in "_$":
-                fim = i
-                while fim < len(texto) and (texto[fim].isalnum() or texto[fim] in "_$"):
-                    fim += 1
-                chave = texto[i:fim]
-                i = fim
-            else:
-                i += 1
-                continue
-            while i < len(texto) and texto[i] in " \t\r\n":
-                i += 1
-            if i < len(texto) and texto[i] == ":":
-                chaves[str(chave)] = str(chave)
-                i += 1
+                return chaves
+            if texto.startswith("...", i):
                 esperando_chave = False
+                i += 3
+                continue
+            chave, i = _ler_chave(texto, i)
+            if chave is None:
+                esperando_chave = False
+                continue
+            j = _pular_espacos(texto, i)
+            if j < len(texto) and texto[j] == ":":
+                chaves[str(chave)] = j + 1
+                i = j + 1
+                esperando_chave = False
+                continue
+            if j < len(texto) and texto[j] in ",}":
+                chaves[str(chave)] = i  # propriedade abreviada
+                i = j
+                continue
+            esperando_chave = False
             continue
         if caractere in "\"'`":
             i = _ler_string(texto, i)
@@ -153,7 +206,7 @@ def chaves_publicas(texto: str) -> dict[str, str]:
         if caractere in "})]":
             nivel -= 1
             if nivel == 0:
-                break
+                return chaves
             i += 1
             continue
         if nivel == 1 and caractere == ",":
@@ -162,6 +215,21 @@ def chaves_publicas(texto: str) -> dict[str, str]:
             continue
         i += 1
     return chaves
+
+
+def chaves_publicas(texto: str) -> dict[str, str]:
+    """As chaves de primeiro nível de ``runtimeConfig.public``, na ordem do arquivo."""
+    limpo = _sem_comentarios(texto)
+    runtime = re.search(r"runtimeConfig\s*:\s*\{", _mascarar(texto))
+    if runtime is None:
+        return {}
+    publico = _objeto(limpo, runtime.end()).get("public")
+    if publico is None:
+        return {}
+    publico = _pular_espacos(limpo, publico)
+    if not limpo.startswith("{", publico):
+        return {}
+    return {str(chave): str(chave) for chave in _objeto(limpo, publico + 1)}
 
 
 def _envs(spec: dict, servico: str) -> set[str]:

@@ -12,6 +12,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -316,3 +317,41 @@ def test_chave_entre_aspas_com_apostrofo_tambem_exige_env(tmp_path):
     _escrever(tmp_path, "surfaces/operator-kit/nuxt.config.ts", "export default defineNuxtConfig({ runtimeConfig: {} })\n")
     _escrever(tmp_path, ".do/app.alpha-subdomains.yaml", "services:\n  - name: svc\n    envs: []\n")
     assert modulo.faltantes(tmp_path), "a chave com apóstrofo passou sem env"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "/* runtimeConfig: { public: {} } */ export default defineNuxtConfig({runtimeConfig:{public:{apiUrl:'http://127.0.0.1'}}})\n",
+        "export default defineNuxtConfig({runtimeConfig:{public:{\"apiUrl\" /* URL pública */ : 'http://127.0.0.1', laterUrl: 'http://127.0.0.1'}}})\n",
+        "export default defineNuxtConfig({runtimeConfig:{public:{[\"apiUrl\"]: 'http://127.0.0.1', laterUrl: 'http://127.0.0.1'}}})\n",
+        "export default defineNuxtConfig({runtimeConfig:{public:{[`apiUrl`]: 'http://127.0.0.1'}}})\n",
+        "const apiUrl = 'http://127.0.0.1'; export default defineNuxtConfig({runtimeConfig:{public:{apiUrl}}})\n",
+        "const s = 'runtimeConfig: { public: {} }'; export default defineNuxtConfig({runtimeConfig:{public:{apiUrl:'http://127.0.0.1'}}})\n",
+        "export default defineNuxtConfig({runtimeConfig:{nested:{public:{foo:'x'}},public:{apiUrl:'http://127.0.0.1'}}})\n",
+    ],
+)
+def test_formatos_validos_de_chave_nao_escapam_da_trava(tmp_path, config):
+    """Comentário antes ou entre a chave, chave computada e propriedade abreviada são TS válido."""
+    modulo = _modulo()
+    _escrever(
+        tmp_path,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "sample": {
+                        "dir": "sample-nuxt",
+                        "deployment": "digitalocean",
+                        "service": "svc",
+                        "uses_operator_kit": False,
+                    }
+                }
+            }
+        ),
+    )
+    _escrever(tmp_path, "surfaces/sample-nuxt/nuxt.config.ts", config)
+    _escrever(tmp_path, "surfaces/operator-kit/nuxt.config.ts", "export default defineNuxtConfig({ runtimeConfig: {} })\n")
+    _escrever(tmp_path, ".do/app.alpha-subdomains.yaml", "services:\n  - name: svc\n    envs: []\n")
+    faltas = modulo.faltantes(tmp_path)
+    assert any("NUXT_PUBLIC_API_URL" in falta for falta in faltas), faltas
