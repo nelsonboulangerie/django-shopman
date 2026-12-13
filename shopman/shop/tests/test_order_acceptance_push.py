@@ -164,7 +164,9 @@ def test_pedido_ifood_novo_criado_sem_vapid_chega_ao_celular_pelo_worker_que_tem
         lifecycle._handle_confirmation(ifood_order, IFOOD_CONFIG)
 
     alert = UserNotification.objects.get(user=attendant)
-    directive = _push_directives().get()
+    pushes = _push_directives()
+    assert pushes.exists(), "o aviso de pedido novo criado sem VAPID não enfileirou push nenhum"
+    directive = pushes.get()
     assert directive.payload["notification_id"] == alert.pk
 
     with VAPID:
