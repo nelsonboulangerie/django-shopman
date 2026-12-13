@@ -281,3 +281,38 @@ def test_prefixo_no_servico_errado_nao_satisfaz_a_layer(tmp_path):
     )
     faltas = modulo.faltantes(tmp_path)
     assert any("operator-kit" in falta and "NUXT_PUBLIC_POS_URL" in falta for falta in faltas), faltas
+
+
+def test_chave_entre_aspas_com_apostrofo_tambem_exige_env(tmp_path):
+    """Aspas duplas podem conter apóstrofo; a chave não pode escapar da varredura."""
+    modulo = _modulo()
+    _escrever(
+        tmp_path,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "sample": {
+                        "dir": "sample-nuxt",
+                        "deployment": "digitalocean",
+                        "service": "svc",
+                        "uses_operator_kit": False,
+                    }
+                }
+            }
+        ),
+    )
+    _escrever(
+        tmp_path,
+        "surfaces/sample-nuxt/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        '      "customer\'sUrl": "http://127.0.0.1:8000",\n'
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    _escrever(tmp_path, "surfaces/operator-kit/nuxt.config.ts", "export default defineNuxtConfig({ runtimeConfig: {} })\n")
+    _escrever(tmp_path, ".do/app.alpha-subdomains.yaml", "services:\n  - name: svc\n    envs: []\n")
+    assert modulo.faltantes(tmp_path), "a chave com apóstrofo passou sem env"

@@ -12,8 +12,9 @@ script a roda: lê o ``runtimeConfig.public`` de cada ``surfaces/*/nuxt.config.t
 cruza com ``.do/app.alpha-subdomains.yaml`` e reprova a chave sem env no serviço que
 serve o app. Para os apps de operador, a env pode ser a do grupo (``NUXT_PUBLIC_X``) ou a
 do app (``<APP>__NUXT_PUBLIC_X``), como o ``operator-router`` distribui. A layer
-``operator-kit`` não tem serviço próprio: cada chave dela precisa existir em ao menos um
-serviço de operador, e as chaves que um app usa são conferidas no serviço desse app.
+``operator-kit`` não tem serviço próprio: cada chave dela precisa existir no serviço de um
+app que usa a layer (a env direta em qualquer serviço de operador, ou o prefixo ``<APP>__``
+no serviço daquele app), e as chaves que um app usa são conferidas no serviço desse app.
 
 Só stdlib e PyYAML (o mesmo que o resto de ``scripts/`` usa).
 
@@ -24,6 +25,7 @@ Só stdlib e PyYAML (o mesmo que o resto de ``scripts/`` usa).
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -56,12 +58,9 @@ EXCECOES = {
     ),
 }
 
-_CHAVE = re.compile(r"^(\s+)(?:[\"']([^\"']+)[\"']|([A-Za-z_$][\w$]*))\s*:")
-_RUNTIME = re.compile(r"^\s*runtimeConfig\s*:\s*\{")
-_PUBLIC = re.compile(r"^\s*public\s*:\s*\{")
 _USO = (
     re.compile(r"\bpublic\.([A-Za-z_$][\w$]*)\b"),
-    re.compile(r"\bpublic\[\s*['\"]([^'\"]+)['\"]\s*\]"),
+    re.compile(r"\bpublic\[\s*['\"](.*?)['\"]\s*\]"),
 )
 
 
@@ -71,38 +70,97 @@ def chave_da_env(chave: str) -> str:
     return f"NUXT_PUBLIC_{snake}"
 
 
-def _indentacao(linha: str) -> int:
-    return len(linha) - len(linha.lstrip())
+def _fim_do_comentario(texto: str, i: int) -> int:
+    if texto.startswith("//", i):
+        fim = texto.find("\n", i)
+        return len(texto) if fim < 0 else fim + 1
+    fim = texto.find("*/", i + 2)
+    return len(texto) if fim < 0 else fim + 2
+
+
+def _ler_string(texto: str, i: int) -> int:
+    """O índice depois da string que abre em ``i`` (aspas simples, duplas ou crase)."""
+    aspa = texto[i]
+    i += 1
+    while i < len(texto):
+        if texto[i] == "\\":
+            i += 2
+            continue
+        if texto[i] == aspa:
+            return i + 1
+        i += 1
+    return i
 
 
 def chaves_publicas(texto: str) -> dict[str, str]:
-    """As chaves de primeiro nível de ``runtimeConfig.public``, na ordem do arquivo."""
-    linhas = texto.splitlines()
-    inicio = next((i for i, linha in enumerate(linhas) if _RUNTIME.match(linha)), None)
-    if inicio is None:
+    """As chaves de primeiro nível de ``runtimeConfig.public``, na ordem do arquivo.
+
+    Varre o objeto caractere a caractere, com strings e comentários fora do caminho: a chave
+    pode vir entre aspas (com hífen, apóstrofo ou escape) ou como identificador.
+    """
+    runtime = re.search(r"runtimeConfig\s*:\s*\{", texto)
+    if runtime is None:
         return {}
-    publico = next(
-        (
-            (i, _indentacao(linhas[i]))
-            for i in range(inicio, len(linhas))
-            if _PUBLIC.match(linhas[i]) and _indentacao(linhas[i]) > _indentacao(linhas[inicio])
-        ),
-        None,
-    )
+    publico = re.search(r"\bpublic\s*:\s*\{", texto[runtime.end():])
     if publico is None:
         return {}
-    inicio_publico, indent = publico
+    i = runtime.end() + publico.end()
     chaves: dict[str, str] = {}
-    profundidade = 0
-    for i in range(inicio_publico, len(linhas)):
-        linha = linhas[i]
-        if i > inicio_publico:
-            match = _CHAVE.match(linha)
-            if match and _indentacao(linha) == indent + 2 and profundidade == 1:
-                chaves[match.group(2) or match.group(3)] = linha.strip()
-        profundidade += linha.count("{") - linha.count("}")
-        if profundidade <= 0:
-            break
+    nivel = 1
+    esperando_chave = True
+    while i < len(texto):
+        if texto.startswith("//", i) or texto.startswith("/*", i):
+            i = _fim_do_comentario(texto, i)
+            continue
+        caractere = texto[i]
+        if esperando_chave and nivel == 1:
+            if caractere in " \t\r\n,":
+                i += 1
+                continue
+            if caractere == "}":
+                break
+            if caractere in "\"'":
+                fim = _ler_string(texto, i)
+                literal = texto[i:fim]
+                try:
+                    chave = ast.literal_eval(literal)
+                except (ValueError, SyntaxError):
+                    chave = literal[1:-1]
+                i = fim
+            elif caractere.isalpha() or caractere in "_$":
+                fim = i
+                while fim < len(texto) and (texto[fim].isalnum() or texto[fim] in "_$"):
+                    fim += 1
+                chave = texto[i:fim]
+                i = fim
+            else:
+                i += 1
+                continue
+            while i < len(texto) and texto[i] in " \t\r\n":
+                i += 1
+            if i < len(texto) and texto[i] == ":":
+                chaves[str(chave)] = str(chave)
+                i += 1
+                esperando_chave = False
+            continue
+        if caractere in "\"'`":
+            i = _ler_string(texto, i)
+            continue
+        if caractere in "{([":
+            nivel += 1
+            i += 1
+            continue
+        if caractere in "})]":
+            nivel -= 1
+            if nivel == 0:
+                break
+            i += 1
+            continue
+        if nivel == 1 and caractere == ",":
+            esperando_chave = True
+            i += 1
+            continue
+        i += 1
     return chaves
 
 
