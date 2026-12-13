@@ -2635,7 +2635,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 15 cm de diâmetro x 10 cm de altura",
             },
             "CPX": {
-                "allergens": ["glúten", "castanhas"],
+                "allergens": ["glúten", "castanha-de-caju", "castanha-do-brasil"],
                 "dietary_info": ["100% vegetal"],
                 "serves": "4 a 6 pessoas",
                 "approx_dimensions": "aprox. 15 x 15 x 10 cm",
@@ -2671,7 +2671,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 12 x 8 x 5 cm",
             },
             "PCHOC": {
-                "allergens": ["glúten", "leite", "ovos", "soja"],
+                "allergens": ["glúten", "leite", "ovos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 11 x 7 x 4 cm",
@@ -2695,13 +2695,13 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 8 x 5 x 3 cm",
             },
             "CQMO": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "mostarda", "pimenta-do-reino", "sulfitos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 16 x 12 x 5 cm",
             },
             "CQMA": {
-                "allergens": ["glúten", "leite", "ovos"],
+                "allergens": ["glúten", "leite", "ovos", "sulfitos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 16 x 12 x 7 cm",
@@ -2791,7 +2791,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 18 x 10 x 10 cm",
             },
             "KUP": {
-                "allergens": ["glúten"],
+                "allergens": ["glúten", "leite"],
                 "dietary_info": [],
                 "serves": "2 a 3 pessoas",
                 "approx_dimensions": "aprox. 18 x 10 x 8 cm",
@@ -2803,13 +2803,13 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 12 x 10 cm",
             },
             "BICH": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "ovos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 12 x 10 cm",
             },
             "BRRSN": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "ovos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 12 x 10 cm",
@@ -2821,13 +2821,13 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 10 x 8 cm",
             },
             "CQCOM": {
-                "allergens": ["glúten", "leite", "ovos"],
+                "allergens": ["glúten", "leite", "mostarda", "ovos", "pimenta-do-reino", "sulfitos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 14 x 12 cm",
             },
             "QJQT": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "sulfitos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 14 x 12 cm",
@@ -2839,13 +2839,13 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 26 x 6 cm",
             },
             "DELI": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "ovos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 16 x 6 cm",
             },
             "HOD": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "ovos"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 16 x 6 cm",
