@@ -49,6 +49,7 @@ GUARDS: dict[str, list[str]] = {
         "scripts/check_operator_shortcuts.py",
         "scripts/check_theme_baseline_contract.py",
         "scripts/check_npm_audit_gate.mjs",
+        "scripts/check_nuxt_public_envs.py",
     ],
     "vocabulario-copy": [
         "shopman/backstage/tests/test_vocabulario_de_tela.py",

@@ -1142,6 +1142,11 @@ services:
     scope: RUN_AND_BUILD_TIME
     value: 'https://api.boulangerie.com.br'
     type: GENERAL
+  # Estado inicial do rail do kit; o padrão é compacto nos dois grupos.
+  - key: NUXT_PUBLIC_RAIL_DEFAULT_STATE
+    scope: RUN_TIME
+    value: 'compact'
+    type: GENERAL
   # ── PDV ──
   - key: POS__NUXT_PUBLIC_ADMIN_BASE_URL
     scope: RUN_TIME
@@ -1177,6 +1182,11 @@ services:
   - key: ORDERS__NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_TIME
     value: 'https://sistema.boulangerie.com.br/'
+    type: GENERAL
+  # O Gestor remarca a encomenda no PDV; sem esta env o link cai em 127.0.0.1:3002.
+  - key: ORDERS__NUXT_PUBLIC_POS_URL
+    scope: RUN_TIME
+    value: 'https://sistema.boulangerie.com.br/pdv/'
     type: GENERAL
   # ── Produção (sistema./prod) ──
   - key: PRODUCTION__NUXT_PUBLIC_OPERATOR_HUB_URL
@@ -1269,6 +1279,11 @@ services:
   - key: NUXT_PUBLIC_OPERATOR_HUB_URL
     scope: RUN_AND_BUILD_TIME
     value: 'https://sistema.boulangerie.com.br/'
+    type: GENERAL
+  # Estado inicial do rail do kit; o padrão é compacto nos dois grupos.
+  - key: NUXT_PUBLIC_RAIL_DEFAULT_STATE
+    scope: RUN_TIME
+    value: 'compact'
     type: GENERAL
   # B.I.: os atalhos de lotes e planejamento abrem os apps do ambiente.
   - key: BI__NUXT_PUBLIC_PRODUCTION_URL

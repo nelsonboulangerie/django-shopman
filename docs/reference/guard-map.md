@@ -78,6 +78,7 @@ As guardas das cláusulas pétreas (C2, C3, C5, C6, C7, C10, C11 e ADR-025) são
 | Vocabulário de tela (dispositivo/aparelho) no Django | test_vocabulario_de_tela.py + test_vocabulario_abertura_fechamento.py + test_vocabulario_etapa_da_receita.py | make test-backstage |
 | Vocabulário/copy/UX nos apps Nuxt (noEmDash, jargon, copyNeverTruncates, identifiers, a11y…) | surfaces/operator-kit/tests/guardrails.*.test.ts (~30, entre eles guardrails.vocabulary.test.ts) | make test-operator-ux |
 | Audit de dependências npm | check_npm_audit_gate.mjs | CI surfaces-gate |
+| Chave runtimeConfig.public com a env NUXT_PUBLIC_* no spec do alpha | check_nuxt_public_envs.py | make check-nuxt-public |
 
 ## 7. Qualidade de código
 
