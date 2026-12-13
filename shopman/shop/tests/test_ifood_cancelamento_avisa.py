@@ -211,9 +211,11 @@ def test_ifood_cancela_pedido_ja_concluido_aqui_tambem_avisa(attendant, django_c
 def test_motivo_longo_do_ifood_cabe_no_titulo(attendant, django_capture_on_commit_callbacks):
     _order()
 
-    _process(_can({"CANCEL_ORIGIN": "IFOOD", "CANCEL_REASON": "Motivo " + "muito longo " * 40}),
-             django_capture_on_commit_callbacks)
+    reason = "Motivo " + "muito longo " * 20 + "chargeback confirmado"  # 268: passa do título (200), cabe no fato (300)
+    _process(_can({"CANCEL_ORIGIN": "IFOOD", "CANCEL_REASON": reason}), django_capture_on_commit_callbacks)
 
     notice = _one_notice(attendant)
     assert len(notice.title) <= 200
     assert notice.title.startswith("Pedido iFood 6868 cancelado: motivo muito longo")
+    # O corte é só do título: a mensagem leva o motivo inteiro, inclusive o fim.
+    assert "chargeback confirmado" in notice.message

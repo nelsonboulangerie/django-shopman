@@ -158,9 +158,11 @@ def notify_marketplace_cancellation(order, *, reason: str, applied: bool = True)
     reason = str(reason or "").strip().rstrip(".")
     reason = f"{reason[:1].lower()}{reason[1:]}"
     head = f"{who} cancelado: "
-    if reason and len(head) + len(reason) > _TITLE_MAX:
-        reason = reason[: _TITLE_MAX - len(head) - 1].rstrip() + "…"
-    title = f"{head}{reason}" if reason else f"{who} cancelado no iFood"
+    # Só o título é cortado (limite do campo); a mensagem leva o motivo inteiro.
+    short = reason
+    if len(head) + len(short) > _TITLE_MAX:
+        short = short[: _TITLE_MAX - len(head) - 1].rstrip() + "…"
+    title = f"{head}{short}" if reason else f"{who} cancelado no iFood"
     said = f"{who} foi cancelado no iFood: {reason}." if reason else f"{who} foi cancelado no iFood."
     status = order.get_status_display().lower()
     if applied:
