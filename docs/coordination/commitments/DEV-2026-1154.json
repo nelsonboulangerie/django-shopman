@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1154",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aprovado: siga agora com o #5100. Quando o iFood cancela um pedido, o operador recebe um aviso pessoal crítico com o motivo do iFood. Avisos abertos daquele pedido fecham com motivo declarado, nunca em silêncio.",
+  "dono": "Engenharia",
+  "criado": "2026-12-12",
+  "revisar_em": "2026-12-19",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "#5103 (o CAN do iFood vira aviso pessoal crítico com o motivo; fecha #5100)"
+}

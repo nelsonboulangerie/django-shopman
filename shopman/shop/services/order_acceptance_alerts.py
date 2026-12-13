@@ -19,6 +19,14 @@ iFood): ``resolve`` é chamado pelo ``lifecycle.dispatch`` a cada fase, e o
 ``reconcile`` é a rede da leitura do sino. Push ainda na fila de um aviso já
 resolvido não sai (``NotificationPushHandler`` lê o lifecycle antes de enviar).
 
+* **Cancelado pelo iFood** (DEV-2026-1154, #5100) — o iFood cancelou o pedido
+  (``CAN``): por falta de aceite, a pedido do cliente ou por ele mesmo. Os dois
+  avisos acima fecham com o motivo ``order_cancelled`` e este os segue, com o
+  motivo que o iFood mandou, para ninguém preparar nem entregar o que já não
+  existe. Em 12/12/2026 o 6868 caiu por falta de aceite e o balcão só soube
+  depois. Não nasce quando foi a própria loja que pediu o cancelamento por aqui
+  (quem pediu já sabe). Fica no sino por um turno (``CANCELLED_NOTICE_TTL``).
+
 Corpo fica vazio no Web Push (categoria ``order`` é sensível, ver
 ``handlers/notification_push._push_payload``): o TÍTULO precisa dizer tudo.
 """
@@ -26,7 +34,7 @@ Corpo fica vazio no Web Push (categoria ``order`` é sensível, ver
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -37,7 +45,15 @@ logger = logging.getLogger(__name__)
 
 ORDER_NEW_AWAITING_ACCEPTANCE = "order_new_awaiting_acceptance"
 ORDER_STALE_AWAITING_ACCEPTANCE = "order_stale_awaiting_acceptance"
-CONDITIONS = (ORDER_NEW_AWAITING_ACCEPTANCE, ORDER_STALE_AWAITING_ACCEPTANCE)
+ORDER_CANCELLED_BY_MARKETPLACE = "order_cancelled_by_marketplace"
+#: Os avisos que existem enquanto o pedido espera aceite.
+AWAITING_CONDITIONS = (ORDER_NEW_AWAITING_ACCEPTANCE, ORDER_STALE_AWAITING_ACCEPTANCE)
+CONDITIONS = (*AWAITING_CONDITIONS, ORDER_CANCELLED_BY_MARKETPLACE)
+#: O aviso de cancelamento informa um fato: vale pelo resto do turno, contado de quando
+#: nasceu, e depois expira.
+CANCELLED_NOTICE_TTL = timedelta(hours=12)
+#: UserNotification.title tem 200 caracteres; o motivo do iFood é cortado para caber.
+_TITLE_MAX = 200
 PERMISSION = "shop.manage_orders"
 OWNER_ORDERS = "orders"
 
@@ -130,12 +146,49 @@ def notify_stale_order(order, *, deadline: datetime | None = None) -> int:
     return created
 
 
+def notify_marketplace_cancellation(order, *, reason: str, applied: bool = True) -> int:
+    """O iFood cancelou o pedido: quem atende fica sabendo na hora, com o motivo dele.
+
+    reason é o motivo que o iFood mandou (CANCEL_REASON). applied=False
+    quando o pedido não pôde ser cancelado aqui: ainda ativo (pode sair para
+    entrega, o caso mais perigoso) ou já encerrado (concluído, devolvido). Devolve
+    quantos avisos nasceram.
+    """
+    who = _order_label(order)
+    reason = str(reason or "").strip().rstrip(".")
+    reason = f"{reason[:1].lower()}{reason[1:]}"
+    head = f"{who} cancelado: "
+    # Só o título é cortado (limite do campo); a mensagem leva o motivo inteiro.
+    short = reason
+    if len(head) + len(short) > _TITLE_MAX:
+        short = short[: _TITLE_MAX - len(head) - 1].rstrip() + "…"
+    title = f"{head}{short}" if reason else f"{who} cancelado no iFood"
+    said = f"{who} foi cancelado no iFood: {reason}." if reason else f"{who} foi cancelado no iFood."
+    status = order.get_status_display().lower()
+    if applied:
+        message = f"{said} Não prepare nem entregue. Se o preparo já começou, pare."
+    elif order.status in Order.TERMINAL_STATUSES:
+        message = f"{said} Aqui ele já estava {status}: confira no Portal do iFood o que muda para a loja."
+    else:
+        message = (
+            f"{said} Aqui ele ainda está {status}. "
+            "Não entregue: confira no Portal do iFood e encerre o pedido aqui."
+        )
+    return _notify(
+        order,
+        condition=ORDER_CANCELLED_BY_MARKETPLACE,
+        title=title,
+        message=message,
+        deadline=timezone.now() + CANCELLED_NOTICE_TTL,
+    )
+
+
 def resolve(order) -> int:
-    """O pedido saiu de ``new``: os avisos de aceite somem. Barato quando não há nenhum."""
+    """O pedido saiu de ``new``: os avisos de aceite fecham com o motivo (``order_<status>``)."""
     if order.status == Order.Status.NEW:
         return 0
     outcome = f"order_{order.status}"
-    return sum(_close(condition, order.ref, outcome_code=outcome) for condition in CONDITIONS)
+    return sum(_close(condition, order.ref, outcome_code=outcome) for condition in AWAITING_CONDITIONS)
 
 
 def reconcile(source_condition: str, value: str) -> int:
@@ -151,6 +204,23 @@ def reconcile(source_condition: str, value: str) -> int:
             source_ref=value,
             state=NotificationLifecycle.EXPIRED,
             outcome_code="order_missing",
+        )
+    if source_condition == ORDER_CANCELLED_BY_MARKETPLACE:
+        # O fato não acaba: o aviso vale pelo turno, contado de quando nasceu, e então expira.
+        from django.db.models import Min
+
+        from shopman.shop.models import UserNotification
+
+        born = UserNotification.objects.filter(
+            source_condition=source_condition, source_ref=value,
+        ).aggregate(first=Min("created_at"))["first"]
+        if born is not None and timezone.now() - born < CANCELLED_NOTICE_TTL:
+            return 0
+        return reconcile_condition(
+            source_condition=source_condition,
+            source_ref=value,
+            state=NotificationLifecycle.EXPIRED,
+            outcome_code="notice_ttl",
         )
     if order.status != Order.Status.NEW:
         return reconcile_condition(
@@ -236,11 +306,15 @@ def _clock(moment: datetime) -> str:
 
 
 __all__ = [
+    "AWAITING_CONDITIONS",
+    "CANCELLED_NOTICE_TTL",
     "CONDITIONS",
+    "ORDER_CANCELLED_BY_MARKETPLACE",
     "ORDER_NEW_AWAITING_ACCEPTANCE",
     "ORDER_STALE_AWAITING_ACCEPTANCE",
     "deep_link",
     "external_deadline",
+    "notify_marketplace_cancellation",
     "notify_new_order",
     "notify_stale_order",
     "reconcile",

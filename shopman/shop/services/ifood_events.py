@@ -1276,6 +1276,22 @@ def _alert_cancelled_not_applied(order, facts: dict) -> None:
     )
 
 
+def _notify_cancelled(order, facts: dict, *, applied: bool) -> None:
+    """Aviso pessoal crítico de que o iFood cancelou (DEV-2026-1154, #5100).
+
+    Falha do aviso não desfaz nem segura o cancelamento: o evento segue tratado e
+    a falha fica no log, como a dos avisos de aceite no ``lifecycle``.
+    """
+    try:
+        from shopman.shop.services import order_acceptance_alerts
+
+        order_acceptance_alerts.notify_marketplace_cancellation(
+            order, reason=str(facts.get("reason") or ""), applied=applied,
+        )
+    except Exception:
+        logger.exception("ifood_events: aviso de cancelamento não criado para o pedido %s", order.ref)
+
+
 def _record_cancellation_facts(order, facts: dict, event_id: str) -> None:
     data = dict(order.data or {})
     remote = dict(data.get("ifood") or {})
@@ -1340,8 +1356,10 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         return "deduped"
 
     try:
-        from shopman.shop.services import cancellation
+        from shopman.shop.services import cancellation, ifood_cancellation
 
+        # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
+        requested_here = ifood_cancellation.is_pending(order)
         _record_cancellation_facts(order, facts, event_id)
         cancelled = cancellation.cancel(
             order,
@@ -1355,8 +1373,14 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
                 "leaving unacknowledged for operational review", order_id, order.status,
             )
             _alert_cancelled_not_applied(order, facts)
+            _notify_cancelled(order, facts, applied=False)
             webhook_idempotency.mark_failed(claim)
             return "failed"
+        if cancelled and not requested_here:
+            _notify_cancelled(order, facts, applied=True)
+        elif not cancelled and not requested_here:
+            # Já encerrado aqui (concluído, devolvido): nada a cancelar, mas o fato avisa.
+            _notify_cancelled(order, facts, applied=False)
         outcome = "ingested" if cancelled else "deduped"
     except Exception:
         logger.exception("ifood_events: failed to cancel order %s (event %s)", order_id, event_id)
