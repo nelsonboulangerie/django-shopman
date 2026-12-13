@@ -128,3 +128,79 @@ def test_o_spec_do_alpha_tem_o_caso_real_do_gestor():
 def test_a_trava_passa_no_repositorio():
     modulo = _modulo()
     assert modulo.faltantes(ROOT) == []
+
+
+def test_chave_entre_aspas_tambem_exige_env(tmp_path):
+    """O TypeScript aceita `"apiUrl": ...`; o parser não pode deixar a chave passar fora da trava."""
+    modulo = _modulo()
+    _escrever(
+        tmp_path,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "sample": {
+                        "dir": "sample-nuxt",
+                        "deployment": "digitalocean",
+                        "service": "svc",
+                        "uses_operator_kit": False,
+                    }
+                }
+            }
+        ),
+    )
+    _escrever(
+        tmp_path,
+        "surfaces/sample-nuxt/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        '      "apiUrl": "http://127.0.0.1:8000",\n'
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    _escrever(tmp_path, "surfaces/operator-kit/nuxt.config.ts", "export default defineNuxtConfig({ runtimeConfig: {} })\n")
+    _escrever(tmp_path, ".do/app.alpha-subdomains.yaml", "services:\n  - name: svc\n    envs: []\n")
+    faltas = modulo.faltantes(tmp_path)
+    assert any("NUXT_PUBLIC_API_URL" in falta for falta in faltas), faltas
+
+
+def test_prefixo_de_app_inexistente_nao_satisfaz_a_layer(tmp_path):
+    """`TYPO__NUXT_PUBLIC_POS_URL` não chega a filho nenhum: o prefixo tem de ser de app do grupo."""
+    modulo = _modulo()
+    _escrever(
+        tmp_path,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "orders": {
+                        "dir": "app",
+                        "deployment": "digitalocean",
+                        "service": "svc",
+                        "uses_operator_kit": True,
+                    }
+                }
+            }
+        ),
+    )
+    _escrever(tmp_path, "surfaces/app/nuxt.config.ts", "export default defineNuxtConfig({ runtimeConfig: { public: {} } })\n")
+    _escrever(
+        tmp_path,
+        "surfaces/operator-kit/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        "      posUrl: 'http://127.0.0.1:3002/',\n"
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    _escrever(
+        tmp_path,
+        ".do/app.alpha-subdomains.yaml",
+        "services:\n  - name: svc\n    envs:\n      - key: TYPO__NUXT_PUBLIC_POS_URL\n",
+    )
+    faltas = modulo.faltantes(tmp_path)
+    assert any("operator-kit" in falta and "NUXT_PUBLIC_POS_URL" in falta for falta in faltas), faltas

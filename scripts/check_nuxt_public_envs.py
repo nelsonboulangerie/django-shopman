@@ -56,7 +56,7 @@ EXCECOES = {
     ),
 }
 
-_CHAVE = re.compile(r"^(\s+)([A-Za-z_$][\w$]*)\s*:")
+_CHAVE = re.compile(r"^(\s+)[\"']?([A-Za-z_$][\w$]*)[\"']?\s*:")
 _RUNTIME = re.compile(r"^\s*runtimeConfig\s*:\s*\{")
 _PUBLIC = re.compile(r"^\s*public\s*:\s*\{")
 _USO = (
@@ -178,7 +178,11 @@ def faltantes(root: Path = ROOT) -> list[str]:
         if chave in EXCECOES:
             continue
         env = chave_da_env(chave)
-        if env not in envs_kit and not any(entrada.endswith(f"__{env}") for entrada in envs_kit):
+        if env not in envs_kit and not any(
+            f"{identificador.upper()}__{env}" in envs_kit
+            for identificador, surface in registry.items()
+            if surface.get("deployment") == "digitalocean" and surface.get("uses_operator_kit")
+        ):
             faltas.append(
                 f"{LAYER}: {chave} sem {env} em nenhum serviço de operador "
                 f"({', '.join(sorted(servicos_kit)) or 'nenhum'}); o Nuxt serve o fallback de dev"
