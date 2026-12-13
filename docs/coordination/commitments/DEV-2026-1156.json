@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-20",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1156 (spec de produção com DOORMAN_TRUSTED_PROXY_DEPTH e check de deploy, vermelho-verde na CI)"
+  "prova": "PR #5108, trilho rápido DEV-2026-1156 (spec de produção com DOORMAN_TRUSTED_PROXY_DEPTH e check de deploy, vermelho-verde na CI)"
 }
