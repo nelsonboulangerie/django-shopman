@@ -282,9 +282,23 @@ def test_service_keeps_sse_and_creates_one_persistent_push_directive(
     }
 
 
-def test_service_without_vapid_keeps_sse_but_does_not_enqueue(notification, subscription):
+def test_service_without_vapid_still_enqueues_for_the_worker_that_has_it(notification, subscription):
+    """Quem cria o aviso não precisa da chave: ela mora no processo que envia.
+
+    No deploy, o ``ifood-poll-worker`` cria o aviso de pedido novo e não tem VAPID;
+    o ``directive-worker`` tem. Calar aqui foi o que fez o aviso de pedido iFood
+    nunca chegar ao celular (DEV-2026-1153). Sem a chave em lugar nenhum, o
+    handler recusa alto (``test_missing_vapid_is_terminal``), nunca em silêncio.
+    """
     with override_settings(VAPID_PRIVATE_KEY="", VAPID_PUBLIC_KEY="", VAPID_CLAIMS_EMAIL=""):
         with patch("django_eventstream.send_event") as send_event:
             push_user_notification(notification)
+    send_event.assert_called_once()
+    assert Directive.objects.filter(topic="notification.push").count() == 1
+
+
+def test_service_without_device_keeps_sse_and_enqueues_nothing(notification):
+    with patch("django_eventstream.send_event") as send_event:
+        push_user_notification(notification)
     send_event.assert_called_once()
     assert not Directive.objects.filter(topic="notification.push").exists()

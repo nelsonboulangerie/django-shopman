@@ -152,6 +152,30 @@ def test_pedido_ifood_novo_vira_push_critico_para_quem_atende(
     assert payload["body"] == ""
 
 
+def test_pedido_ifood_novo_criado_sem_vapid_chega_ao_celular_pelo_worker_que_tem(
+    ifood_order, attendant, device, django_capture_on_commit_callbacks
+):
+    """O caso do alpha: o aviso nasce no ``ifood-poll-worker`` (sem chave VAPID) e
+    sai pelo ``directive-worker`` (com a chave). Até 12/12/2026 nenhum push de
+    pedido iFood novo foi enfileirado; o iFood cancelou o 6868 sem ninguém ver o
+    aviso das 14h11 no celular (DEV-2026-1153)."""
+    no_vapid = override_settings(VAPID_PRIVATE_KEY="", VAPID_PUBLIC_KEY="", VAPID_CLAIMS_EMAIL="")
+    with no_vapid, django_capture_on_commit_callbacks(execute=True):
+        lifecycle._handle_confirmation(ifood_order, IFOOD_CONFIG)
+
+    alert = UserNotification.objects.get(user=attendant)
+    pushes = _push_directives()
+    assert pushes.exists(), "o aviso de pedido novo criado sem VAPID não enfileirou push nenhum"
+    directive = pushes.get()
+    assert directive.payload["notification_id"] == alert.pk
+
+    with VAPID:
+        webpush = _deliver(directive)
+    call = webpush.call_args.kwargs
+    assert call["headers"] == {"Urgency": "high"}
+    assert json.loads(call["data"])["title"] == f"Pedido iFood 3417 novo: aceite até {_clock(ifood_order)}"
+
+
 @VAPID
 def test_aviso_de_5_min_vira_push_e_substitui_o_do_pedido_novo(
     ifood_order, attendant, device, django_capture_on_commit_callbacks
