@@ -32,7 +32,10 @@ from shopman.shop.services import ifood_cancellation, ifood_events, order_accept
 
 pytestmark = pytest.mark.django_db
 
-CANCELLED = order_acceptance_alerts.ORDER_CANCELLED_BY_MARKETPLACE
+# Literais de propósito: no main de antes estes nomes não existem, e o aceite tem de
+# falhar por assertion (prova vermelho-verde), não por erro de import.
+CANCELLED = "order_cancelled_by_marketplace"
+TTL = timedelta(hours=12)
 NOT_CONFIRMED = {
     "CANCEL_CODE": "902",
     "CANCEL_ORIGIN": "SCHEDULER",
@@ -91,6 +94,12 @@ def _cancel_notices(user):
     return list(UserNotification.objects.filter(user=user, source_condition=CANCELLED))
 
 
+def _one_notice(user):
+    notices = _cancel_notices(user)
+    assert len(notices) == 1, f"esperava um aviso de cancelamento, achei {len(notices)}"
+    return notices[0]
+
+
 def test_ifood_cancela_por_falta_de_aceite_e_quem_atende_recebe_o_motivo(
     attendant, django_capture_on_commit_callbacks
 ):
@@ -105,7 +114,7 @@ def test_ifood_cancela_por_falta_de_aceite_e_quem_atende_recebe_o_motivo(
 
     order.refresh_from_db()
     assert order.status == "cancelled"
-    (notice,) = _cancel_notices(attendant)
+    notice = _one_notice(attendant)
     assert notice.severity == NotificationSeverity.CRITICAL
     assert notice.category == "order"
     # Push de pedido vai sem corpo: o título diz o que houve e por quê.
@@ -134,7 +143,7 @@ def test_aviso_de_cancelamento_vai_ao_celular(attendant, django_capture_on_commi
 
     _process(_can(NOT_CONFIRMED), django_capture_on_commit_callbacks)
 
-    (notice,) = _cancel_notices(attendant)
+    notice = _one_notice(attendant)
     assert Directive.objects.filter(
         topic="notification.push", payload__notification_id=notice.pk,
     ).exists()
@@ -160,7 +169,7 @@ def test_ifood_cancela_pedido_que_ja_saiu_avisa_para_nao_entregar(attendant, dja
                        django_capture_on_commit_callbacks)
 
     assert summary["failed"] == 1  # sem ACK: o iFood reentrega, e o aviso não duplica
-    (notice,) = _cancel_notices(attendant)
+    notice = _one_notice(attendant)
     assert notice.title == "Pedido iFood 6868 cancelado: desisti do pedido"
     assert "Não entregue" in notice.message
 
@@ -176,12 +185,35 @@ def test_aviso_de_cancelamento_fica_no_sino_pelo_turno_e_depois_expira(
     # A transição de fase não fecha o aviso de cancelamento: ele é o fato, não a espera.
     assert order_acceptance_alerts.resolve(order) == 0
     assert order_acceptance_alerts.reconcile(CANCELLED, source) == 0
-    (notice,) = _cancel_notices(attendant)
+    notice = _one_notice(attendant)
     assert notice.lifecycle == NotificationLifecycle.UNSEEN
 
-    Order.objects.filter(pk=order.pk).update(
-        updated_at=timezone.now() - order_acceptance_alerts.CANCELLED_NOTICE_TTL - timedelta(minutes=1),
-    )
+    # Conta de quando o aviso nasceu: o pedido mexido depois não estica o turno.
+    UserNotification.objects.filter(pk=notice.pk).update(created_at=timezone.now() - TTL - timedelta(minutes=1))
+    Order.objects.filter(pk=order.pk).update(updated_at=timezone.now())
     assert order_acceptance_alerts.reconcile(CANCELLED, source) == 1
     notice.refresh_from_db()
     assert notice.lifecycle == NotificationLifecycle.EXPIRED
+
+
+def test_ifood_cancela_pedido_ja_concluido_aqui_tambem_avisa(attendant, django_capture_on_commit_callbacks):
+    _order("completed")
+
+    summary = _process(_can({"CANCEL_ORIGIN": "CONSUMER", "CANCEL_REASON": "Não recebi o pedido"}),
+                       django_capture_on_commit_callbacks)
+
+    assert summary["failed"] == 0
+    notice = _one_notice(attendant)
+    assert notice.title == "Pedido iFood 6868 cancelado: não recebi o pedido"
+    assert "já estava concluído" in notice.message
+
+
+def test_motivo_longo_do_ifood_cabe_no_titulo(attendant, django_capture_on_commit_callbacks):
+    _order()
+
+    _process(_can({"CANCEL_ORIGIN": "IFOOD", "CANCEL_REASON": "Motivo " + "muito longo " * 40}),
+             django_capture_on_commit_callbacks)
+
+    notice = _one_notice(attendant)
+    assert len(notice.title) <= 200
+    assert notice.title.startswith("Pedido iFood 6868 cancelado: motivo muito longo")

@@ -1378,6 +1378,9 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
             return "failed"
         if cancelled and not requested_here:
             _notify_cancelled(order, facts, applied=True)
+        elif not cancelled and not requested_here:
+            # Já encerrado aqui (concluído, devolvido): nada a cancelar, mas o fato avisa.
+            _notify_cancelled(order, facts, applied=False)
         outcome = "ingested" if cancelled else "deduped"
     except Exception:
         logger.exception("ifood_events: failed to cancel order %s (event %s)", order_id, event_id)
