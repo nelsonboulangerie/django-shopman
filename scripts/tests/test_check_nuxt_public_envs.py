@@ -204,3 +204,80 @@ def test_prefixo_de_app_inexistente_nao_satisfaz_a_layer(tmp_path):
     )
     faltas = modulo.faltantes(tmp_path)
     assert any("operator-kit" in falta and "NUXT_PUBLIC_POS_URL" in falta for falta in faltas), faltas
+
+
+def test_chave_entre_aspas_com_hifen_tambem_exige_env(tmp_path):
+    """`"api-url"` é chave válida de objeto TS; a env derivada é `NUXT_PUBLIC_API_URL`."""
+    modulo = _modulo()
+    _escrever(
+        tmp_path,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "sample": {
+                        "dir": "sample-nuxt",
+                        "deployment": "digitalocean",
+                        "service": "svc",
+                        "uses_operator_kit": False,
+                    }
+                }
+            }
+        ),
+    )
+    _escrever(
+        tmp_path,
+        "surfaces/sample-nuxt/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        '      "api-url": "http://127.0.0.1:8000",\n'
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    _escrever(tmp_path, "surfaces/operator-kit/nuxt.config.ts", "export default defineNuxtConfig({ runtimeConfig: {} })\n")
+    _escrever(tmp_path, ".do/app.alpha-subdomains.yaml", "services:\n  - name: svc\n    envs: []\n")
+    faltas = modulo.faltantes(tmp_path)
+    assert any("NUXT_PUBLIC_API_URL" in falta for falta in faltas), faltas
+
+
+def test_prefixo_no_servico_errado_nao_satisfaz_a_layer(tmp_path):
+    """O prefixo de um app só vale no serviço daquele app: o launcher do outro grupo recusa a chave."""
+    modulo = _modulo()
+    _escrever(
+        tmp_path,
+        "surfaces/registry.json",
+        json.dumps(
+            {
+                "surfaces": {
+                    "orders": {"dir": "orders", "deployment": "digitalocean", "service": "floor", "uses_operator_kit": True},
+                    "bi": {"dir": "bi", "deployment": "digitalocean", "service": "office", "uses_operator_kit": True},
+                }
+            }
+        ),
+    )
+    for app in ("orders", "bi"):
+        _escrever(
+            tmp_path,
+            f"surfaces/{app}/nuxt.config.ts",
+            "export default defineNuxtConfig({ runtimeConfig: { public: {} } })\n",
+        )
+    _escrever(
+        tmp_path,
+        "surfaces/operator-kit/nuxt.config.ts",
+        'export default defineNuxtConfig({\n'
+        "  runtimeConfig: {\n"
+        "    public: {\n"
+        "      posUrl: 'http://127.0.0.1:3002/',\n"
+        "    },\n"
+        "  },\n"
+        "})\n",
+    )
+    _escrever(
+        tmp_path,
+        ".do/app.alpha-subdomains.yaml",
+        "services:\n  - name: floor\n    envs: []\n  - name: office\n    envs:\n      - key: ORDERS__NUXT_PUBLIC_POS_URL\n",
+    )
+    faltas = modulo.faltantes(tmp_path)
+    assert any("operator-kit" in falta and "NUXT_PUBLIC_POS_URL" in falta for falta in faltas), faltas

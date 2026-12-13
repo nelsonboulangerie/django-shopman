@@ -56,18 +56,18 @@ EXCECOES = {
     ),
 }
 
-_CHAVE = re.compile(r"^(\s+)[\"']?([A-Za-z_$][\w$]*)[\"']?\s*:")
+_CHAVE = re.compile(r"^(\s+)(?:[\"']([^\"']+)[\"']|([A-Za-z_$][\w$]*))\s*:")
 _RUNTIME = re.compile(r"^\s*runtimeConfig\s*:\s*\{")
 _PUBLIC = re.compile(r"^\s*public\s*:\s*\{")
 _USO = (
     re.compile(r"\bpublic\.([A-Za-z_$][\w$]*)\b"),
-    re.compile(r"\bpublic\[\s*['\"]([A-Za-z_$][\w$]*)['\"]\s*\]"),
+    re.compile(r"\bpublic\[\s*['\"]([^'\"]+)['\"]\s*\]"),
 )
 
 
 def chave_da_env(chave: str) -> str:
     """``djangoBaseUrl`` -> ``NUXT_PUBLIC_DJANGO_BASE_URL`` (a regra do Nuxt)."""
-    snake = re.sub(r"(?<!^)(?=[A-Z])", "_", chave).upper()
+    snake = re.sub(r"[-.]+", "_", re.sub(r"(?<!^)(?=[A-Z])", "_", chave)).upper()
     return f"NUXT_PUBLIC_{snake}"
 
 
@@ -99,7 +99,7 @@ def chaves_publicas(texto: str) -> dict[str, str]:
         if i > inicio_publico:
             match = _CHAVE.match(linha)
             if match and _indentacao(linha) == indent + 2 and profundidade == 1:
-                chaves[match.group(2)] = linha.strip()
+                chaves[match.group(2) or match.group(3)] = linha.strip()
         profundidade += linha.count("{") - linha.count("}")
         if profundidade <= 0:
             break
@@ -148,7 +148,14 @@ def faltantes(root: Path = ROOT) -> list[str]:
     registry = json.loads((root / "surfaces" / "registry.json").read_text(encoding="utf-8"))["surfaces"]
     kit = chaves_publicas((root / "surfaces" / LAYER / "nuxt.config.ts").read_text(encoding="utf-8"))
     servicos_kit = _servicos_de_operador(registry)
-    envs_kit = set().union(*(_envs(spec, servico) for servico in servicos_kit)) if servicos_kit else set()
+    envs_por_servico = {servico: _envs(spec, servico) for servico in servicos_kit}
+    servico_do_app = {
+        identificador: surface["service"]
+        for identificador, surface in registry.items()
+        if surface.get("deployment") == "digitalocean"
+        and surface.get("uses_operator_kit")
+        and surface.get("service")
+    }
     faltas: list[str] = []
 
     for identificador, surface in sorted(registry.items()):
@@ -178,13 +185,14 @@ def faltantes(root: Path = ROOT) -> list[str]:
         if chave in EXCECOES:
             continue
         env = chave_da_env(chave)
-        if env not in envs_kit and not any(
-            f"{identificador.upper()}__{env}" in envs_kit
-            for identificador, surface in registry.items()
-            if surface.get("deployment") == "digitalocean" and surface.get("uses_operator_kit")
-        ):
+        direta = any(env in envs for envs in envs_por_servico.values())
+        prefixada = any(
+            f"{identificador.upper()}__{env}" in envs_por_servico.get(servico, set())
+            for identificador, servico in servico_do_app.items()
+        )
+        if not direta and not prefixada:
             faltas.append(
-                f"{LAYER}: {chave} sem {env} em nenhum serviço de operador "
+                f"{LAYER}: {chave} sem {env} no serviço de um app que usa a layer "
                 f"({', '.join(sorted(servicos_kit)) or 'nenhum'}); o Nuxt serve o fallback de dev"
             )
     return faltas
