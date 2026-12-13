@@ -29,6 +29,7 @@ from __future__ import annotations
 from datetime import date
 
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from shopman.shop.legal_parameters import (
     DIAS_DE_AVISO,
@@ -53,7 +54,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opts):
-        hoje = date.today()
+        hoje = timezone.localdate()
         alvo = vencidos(hoje) if opts["vencidos"] else list(PARAMETROS)
 
         if not alvo:

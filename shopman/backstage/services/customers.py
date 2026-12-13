@@ -18,6 +18,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from shopman.backstage.services.exceptions import CustomerMergeError, CustomerMutationError, CustomerNotFound
 
@@ -67,7 +68,7 @@ def _birthday(value) -> date | None:
         parsed = date.fromisoformat(str(value))
     except ValueError:
         raise _mutation_error("Informe a data no formato dia, mês e ano.", field="birthday") from None
-    if parsed > date.today():
+    if parsed > timezone.localdate():
         raise _mutation_error("A data de nascimento não pode estar no futuro.", field="birthday")
     return parsed
 
