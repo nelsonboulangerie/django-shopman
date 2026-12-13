@@ -329,6 +329,7 @@ def test_chave_entre_aspas_com_apostrofo_tambem_exige_env(tmp_path):
         "const apiUrl = 'http://127.0.0.1'; export default defineNuxtConfig({runtimeConfig:{public:{apiUrl}}})\n",
         "const s = 'runtimeConfig: { public: {} }'; export default defineNuxtConfig({runtimeConfig:{public:{apiUrl:'http://127.0.0.1'}}})\n",
         "export default defineNuxtConfig({runtimeConfig:{nested:{public:{foo:'x'}},public:{apiUrl:'http://127.0.0.1'}}})\n",
+        "/* \" exemplo */\nconst exemplo = 'runtimeConfig: { public: {} }'\nexport default defineNuxtConfig({runtimeConfig:{public:{apiUrl:'http://127.0.0.1'}}})\n",
     ],
 )
 def test_formatos_validos_de_chave_nao_escapam_da_trava(tmp_path, config):

@@ -113,11 +113,12 @@ def _sem_comentarios(texto: str) -> str:
 
 def _mascarar(texto: str) -> str:
     """Comentários e o conteúdo das strings viram espaço: a busca acha o código, não o exemplo."""
-    saida = list(_sem_comentarios(texto))
+    limpo = _sem_comentarios(texto)
+    saida = list(limpo)
     i = 0
-    while i < len(texto):
-        if texto[i] in "\"'`":
-            fim = _ler_string(texto, i)
+    while i < len(limpo):
+        if limpo[i] in "\"'`":
+            fim = _ler_string(limpo, i)
             for j in range(i + 1, max(i + 1, fim - 1)):
                 if saida[j] != "\n":
                     saida[j] = " "
