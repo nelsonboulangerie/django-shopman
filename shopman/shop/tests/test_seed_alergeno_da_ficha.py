@@ -98,6 +98,7 @@ def test_alergeno_declarado_a_mao_e_o_derivado_da_ficha():
     declarados = _dict_literal(arvore, "PDP_METADATA")
 
     divergencias: list[str] = []
+    nao_derivaveis: list[str] = []
     conferidos = 0
 
     for sku, rotulo in declarados.items():
@@ -107,6 +108,10 @@ def test_alergeno_declarado_a_mao_e_o_derivado_da_ficha():
 
         derivado = _alergenos_da_ficha(sku, receitas, perfis)
         if derivado is None:
+            # Insumo sem perfil completo: a derivação real também para, mas
+            # aqui isso não pode virar "passou". O rótulo manual ficaria sem
+            # prova nenhuma, calado.
+            nao_derivaveis.append(sku)
             continue
 
         conferidos += 1
@@ -115,6 +120,10 @@ def test_alergeno_declarado_a_mao_e_o_derivado_da_ficha():
                 f"{sku}: declara {sorted(manual)}, a ficha deriva {sorted(set(derivado))}"
             )
 
+    assert not nao_derivaveis, (
+        "Produto com ficha e alérgeno manual sem a cadeia de insumos completa:\n  "
+        + "\n  ".join(nao_derivaveis)
+    )
     assert conferidos >= 30, (
         "a varredura não achou produtos com rótulo manual e ficha; o filtro quebrou"
     )
