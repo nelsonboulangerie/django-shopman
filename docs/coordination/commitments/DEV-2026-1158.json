@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1158",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote Trava de alérgeno da ficha: teste do seed compara o alérgeno declarado à mão com o derivado das fichas, sub-receitas incluídas, e corrige o seed onde divergir (#5092)",
+  "dono": "Engenharia",
+  "criado": "2026-12-13",
+  "revisar_em": "2026-12-20",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR em abertura, trilho rápido DEV-2026-1158 (teste do seed compara alérgeno manual com o derivado da ficha; 11 rótulos corrigidos)"
+}
