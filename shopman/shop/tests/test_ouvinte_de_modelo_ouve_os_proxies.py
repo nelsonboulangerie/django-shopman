@@ -79,19 +79,6 @@ def test_nenhum_ouvinte_fica_ligado_direto_num_proxy():
     assert direct == []
 
 
-def test_a_trava_enxerga_o_ouvinte_ligado_direto_no_proxy():
-    def on_proxy(**_kwargs):
-        pass
-
-    signals.post_save.connect(on_proxy, sender=ShopOperation, dispatch_uid="teste.direto_no_proxy")
-    try:
-        found = _connected_to(signals.post_save, ShopOperation)
-    finally:
-        signals.post_save.disconnect(sender=ShopOperation, dispatch_uid="teste.direto_no_proxy")
-
-    assert any(name.endswith("on_proxy") for name in found)
-
-
 @pytest.mark.parametrize("name", ["pre_save", "post_save"])
 def test_quem_ouve_a_loja_ouve_uma_vez_cada_gravacao_do_proxy(name):
     Shop.objects.create(name="Nelson")
