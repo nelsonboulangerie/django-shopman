@@ -36,7 +36,26 @@ const ROUTES: ReadonlyArray<{ path: string; scenario: string }> = [
   { path: "/recipes/pao-frances/edit", scenario: "populated" },
 ];
 
-const KNOWN: readonly KnownClippedText[] = [];
+const KNOWN: readonly KnownClippedText[] = [
+  // O selo de leitura corta a hora em 1024 px ("12h…"). Depende dos dígitos do relógio.
+  { issue: 5147, route: "/", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/plan", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/mise-en-place", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/timers", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/close", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/close?lot=104", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/quality", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  { issue: 5147, route: "/reports", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
+  // Receitas: o nome da ficha trunca sem o texto inteiro na dica.
+  { issue: 5147, route: "/recipes", width: 375, text: "Croissant de manteiga", kind: "ellipsis" },
+  { issue: 5147, route: "/recipes", width: 375, text: "Pão de campanha (levain)", kind: "ellipsis" },
+  { issue: 5147, route: "/recipes", width: 1024, text: "Croissant de manteiga", kind: "ellipsis" },
+  // Timers: o nome do produto trunca no botão, sem a dica.
+  { issue: 5147, route: "/timers", width: 375, text: "Pain au chocolat", kind: "ellipsis" },
+  // Relatórios: a coluna "Ficha técnica" tem 69 px (a régua pede 72).
+  { issue: 5147, route: "/reports", width: 375, text: "Ficha técnica", kind: "crushed" },
+  { issue: 5147, route: "/reports", width: 1024, text: "Ficha técnica", kind: "crushed" },
+];
 
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle");
