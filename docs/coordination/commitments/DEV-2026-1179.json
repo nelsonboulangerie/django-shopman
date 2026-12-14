@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1179",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "J-P1 confere a loja ANTES de a Cozinha confirmar o lote (#5074, resto da #3404)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "decisão do dono na #5074: o que a loja diz do lote planejado de hoje antes de a Cozinha finalizar",
+  "estado": "BLOQUEADO",
+  "prova": "Não virou conferência nova. Medido em 14/12/2026 (build_product_detail do PCHOC, relógio fixo, seed --flush): antes do lote a loja já vende (planned_ok, Adicionar aceso, vitrine 0), então 'não vendável antes' contradiz o produto de hoje; às 3h30 a promessa é 'Disponível a partir das 9h' antes e depois de finalizar, e às 13h é 'Disponível agora' antes e depois. Nenhum job da CI roda a J-P1 (test:operator só nos package.json). A issue #5074 segue aberta com a medida e a pergunta."
+}
