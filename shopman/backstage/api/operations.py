@@ -1722,7 +1722,7 @@ class OperatorBadgeLostView(APIView):
             if travou_ate is not None:
                 return _pin_locked_response(travou_ate)
             return Response(
-                {"detail": "PIN inválido.", "error": {"code": "operator_pin_invalid"}},
+                {"detail": operator_service.wrong_pin_detail(alvo), "error": {"code": "operator_pin_invalid"}},
                 status=403,
             )
 
