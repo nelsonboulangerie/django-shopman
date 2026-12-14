@@ -117,8 +117,8 @@ export async function expectNoUndeclaredClippedText(
     const viewport = page.viewportSize() ?? { width, height: 900 };
     for (const finding of violations) {
       const target = page.locator(`[data-clipped-text="${finding.mark}"]`).first();
-      await target.scrollIntoViewIfNeeded({ timeout: 2_000 }).catch(() => {});
-      const box = await target.boundingBox().catch(() => null);
+      await target.scrollIntoViewIfNeeded();
+      const box = await target.boundingBox();
       if (!box) continue;
       const x = Math.max(0, Math.floor(box.x - 48));
       const y = Math.max(0, Math.floor(box.y - 48));
@@ -128,7 +128,7 @@ export async function expectNoUndeclaredClippedText(
         width: Math.max(1, Math.min(viewport.width - x, Math.ceil(box.width + 96))),
         height: Math.max(1, Math.min(viewport.height - y, Math.ceil(box.height + 96))),
       };
-      await page.screenshot({ path: join(evidence, `${slug}__${finding.mark}.png`), clip }).catch(() => {});
+      await page.screenshot({ path: join(evidence, `${slug}__${finding.mark}.png`), clip });
     }
     return triage;
   }
