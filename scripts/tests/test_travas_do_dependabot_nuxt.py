@@ -44,7 +44,6 @@ LOTE_NUXT = {
     "globals": "17.15.0",
     "prettier": "3.10.2",
     "sharp": "0.35.6",
-    "tailwind-merge": "3.7.3",
     "vue": "3.5.47",
     "vue-eslint-parser": "10.5.1",
     "vue-router": "5.6.1",
