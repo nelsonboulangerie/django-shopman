@@ -18,14 +18,15 @@ def test_fila_morta_e_pr_fechado_saem_mesmo_abaixo_do_limite():
         cache(1, "refs/heads/main", 1000),
         cache(2, "refs/heads/gh-readonly-queue/main/pr-1", 500),
         cache(3, "refs/pull/2/merge", 400),
+        cache(4, "refs/pull/3/merge", 300),
     ]
 
     delete, _, after, over_limit = plan_cleanup(
-        caches, {2}, set(), limit_bytes=9000 * MB, target_bytes=8000 * MB
+        caches, {3}, set(), limit_bytes=9000 * MB, target_bytes=8000 * MB
     )
 
-    assert [c.id for c in delete] == [2]
-    assert after == 1400 * MB
+    assert [c.id for c in delete] == [2, 3]
+    assert after == 1300 * MB
     assert over_limit is False
 
 

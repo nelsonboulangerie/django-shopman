@@ -51,6 +51,8 @@ def test_a_politica_executa_o_contrato():
         Cache(2, "refs/heads/gh-readonly-queue/main/pr-1", 2000 * mb, "2026-12-14T00:00:00Z"),
         Cache(3, "refs/pull/10/merge", 3000 * mb, "2026-12-10T00:00:00Z"),
         Cache(4, "refs/pull/11/merge", 3000 * mb, "2026-12-11T00:00:00Z"),
+        Cache(5, "refs/heads/gh-readonly-queue/main/pr-2", 100 * mb, "2026-12-14T00:00:00Z"),
+        Cache(6, "refs/pull/99/merge", 100 * mb, "2026-12-14T00:00:00Z"),
     ]
 
     delete, _, after, over_limit = plan_cleanup(
@@ -61,6 +63,6 @@ def test_a_politica_executa_o_contrato():
         target_bytes=8000 * mb,
     )
 
-    assert [cache.id for cache in delete] == [3]
+    assert {cache.id for cache in delete} == {3, 5, 6}
     assert after == 7000 * mb
     assert over_limit is True
