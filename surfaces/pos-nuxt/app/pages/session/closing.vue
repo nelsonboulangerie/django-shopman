@@ -305,6 +305,20 @@ const steps = computed(() =>
     dayClosed: Boolean(closing.value?.already_closed),
   }),
 );
+// A régua de etapas rola até a etapa atual: em 375 px a terceira nasce fora da
+// faixa (#3352). O foco da régua é a própria etapa, pelo mecanismo do kit
+// (`useNextFocus`), nunca por um `scrollIntoView` avulso. Na montagem o kit
+// confere só o eixo vertical; a etapa restaurada fora da faixa horizontal é
+// trazida aqui, e só quando está fora: a etapa já visível não move a página.
+const { reveal: revealStep } = useNextFocus(() => step.value, { focus: false });
+onMounted(() => {
+  const target = document.querySelector<HTMLElement>(`[data-focus-target="${step.value}"]`);
+  const rail = target?.closest("ol");
+  if (!target || !rail) return;
+  const alvo = target.getBoundingClientRect();
+  const faixa = rail.getBoundingClientRect();
+  if (alvo.left < faixa.left || alvo.right > faixa.right) revealStep(target, { focus: false });
+});
 const summary = computed(() => closingCountSummary(countItems.value, quantities));
 // "Maior sobra: Baguette (8) · Ver tudo" (v4 passo 3): sai das contagens, em peças.
 const biggestLeftover = computed(() => {
@@ -663,7 +677,7 @@ const discrepancyColumns = [
     >
       <template v-for="(item, index) in steps" :key="item.key">
         <li v-if="index" class="h-0.5 min-w-6 flex-1 rounded-full" :class="steps[index - 1]?.state === 'done' ? 'bg-success' : 'bg-border'" aria-hidden="true" />
-        <li class="flex shrink-0 items-center gap-2.5" :aria-current="item.state === 'current' ? 'step' : undefined" :data-closing-step="item.key" :data-state="item.state">
+        <li class="flex shrink-0 items-center gap-2.5" :aria-current="item.state === 'current' ? 'step' : undefined" :data-closing-step="item.key" :data-state="item.state" :data-focus-target="item.key">
           <span
             class="grid size-10 shrink-0 place-items-center rounded-full op-title"
             :class="item.state === 'done'
