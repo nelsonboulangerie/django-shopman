@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1188",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dependabot build-tooling de 14/12: PR #5153 (color-mode, reka-ui, tailwind-merge, vue-router em 12 diretórios) com 17 checks vermelhos; absorver o que passa e fechar o #5153",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1188: vue-router 5.7.1 nas 11 superfícies (vermelho-verde na CI); tailwind-merge 3.7.3 já estava no main (PR #5141); color-mode 4.2.0 e reka-ui 2.12.0 seguem segurados pelas issues #3726 e #5118; #5153 fechado com comentário"
+}
