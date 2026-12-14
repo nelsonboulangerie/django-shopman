@@ -24,6 +24,7 @@ import {
   tileLinkAttrs,
 } from "../app/presentation/hub";
 import type { HubTileProjection } from "../app/types/hub";
+import { screenSource, screenTemplate } from "./screenSource";
 
 const tile = (over: Partial<HubTileProjection> = {}): HubTileProjection => ({
   ref: "pos",
@@ -245,7 +246,7 @@ describe("camada da suíte (prévia v4)", () => {
   });
 
   it("a hora em destaque, com o dia embaixo, é a peça do kit (a do KDS), na mesa e no celular", () => {
-    const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
+    const app = screenSource;
     // Dono, 02/12/2026: a hora no mesmo peso da saudação, à direita; o dia embaixo.
     expect(app).toMatch(/data-hub-clock>\s*<OperatorClock part="time" :offset-ms="clockOffset" class="font-semibold text-highlighted" \/>/);
     expect(app).toContain('<OperatorClock part="day" :offset-ms="clockOffset" class="absolute top-full right-0 mt-1" />');
@@ -292,8 +293,8 @@ describe("um app, um nome", () => {
 // Fase 2 (WP-FASE2-UX-OPERADOR, onda da Central): a Central no shell da suíte, com as
 // peças do kit no lugar delas e o conjunto mínimo.
 describe("a Central no shell da suíte (fase 2)", () => {
-  const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
-  const template = app.slice(app.indexOf("<template>"));
+  const app = screenSource;
+  const template = screenTemplate;
 
   it("veste o shell e o cabeçalho do kit, com aviso e ⋯ nos lugares declarados", () => {
     expect(template).toContain("<OperatorSuiteShell");
@@ -319,7 +320,7 @@ describe("selo, aviso e nome acessível do bloco", () => {
   it("o selo diz a cadência pela voz aprovada, só no curto (dono, 01/12/2026)", () => {
     expect(HUB_REFRESH_LABEL).toBe("Atualiza sozinho a cada 30 s");
     expect(HUB_REFRESH_SHORT_LABEL).toBe("A cada 30 s");
-    const app = readFileSync(resolve(APP_DIR, "app.vue"), "utf8");
+    const app = screenSource;
     expect(app).toContain(':label="HUB_REFRESH_SHORT_LABEL"');
     expect(app).not.toContain(':label="HUB_REFRESH_LABEL"');
   });

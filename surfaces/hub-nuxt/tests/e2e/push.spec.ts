@@ -11,8 +11,12 @@ test.describe("Central — Web Push", () => {
 
     const handlers: Record<string, (event: unknown) => void> = {};
     const targets: string[] = [];
+    // O worker lê a raiz do app no escopo do registro (`self.registration.scope`): a
+    // Central mora na raiz da origem.
+    const origin = new URL(baseURL!).origin;
     const worker = {
-      location: { origin: new URL(baseURL!).origin },
+      location: { origin },
+      registration: { scope: `${origin}/` },
       addEventListener(name: string, handler: (event: unknown) => void) {
         handlers[name] = handler;
       },

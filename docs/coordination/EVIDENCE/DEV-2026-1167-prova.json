@@ -1,0 +1,58 @@
+{
+  "gerado_em": "2026-12-14",
+  "main": "8a357ea9f2a3dc1d6ccea0f79c1c6cc9b171dc09",
+  "prs": {
+    "5124": {
+      "headRefOid": "0573d84852d12f922d083ec4a8b288abfcb7109d",
+      "mergeable": "MERGEABLE",
+      "state": "OPEN",
+      "title": "chore(deps): bump the build-tooling group across 12 directories with 11 updates"
+    },
+    "5125": {
+      "headRefOid": "3282b643e49da6e3bfd8c274a88ca5fce3a5e1ba",
+      "mergeable": "MERGEABLE",
+      "state": "OPEN",
+      "title": "chore(deps): bump the python-runtime group with 2 updates"
+    },
+    "5126": {
+      "headRefOid": "0c8518b4e5ab34016a87ae1a6ea5b8de832cd730",
+      "mergeable": "MERGEABLE",
+      "state": "OPEN",
+      "title": "chore(deps-dev): bump the nuxt-test-utils group across 11 directories with 1 update"
+    },
+    "5127": {
+      "headRefOid": "c8d0c05e38a2237709fedc74cda7922bdc1b175d",
+      "mergeable": "MERGEABLE",
+      "state": "OPEN",
+      "title": "chore(deps): bump @nuxt/ui from 4.13.1 to 4.13.2 in /surfaces/operator-kit in the nuxt-other group across 1 directory"
+    }
+  },
+  "checks_vermelhos": {
+    "5125 Quality + deploy contract (job 151530650758)": [
+      "E       AssertionError: idna está em 3.22 no constraints.txt; o lote revisado do Dependabot (#5111 e #4244) fixa 3.21",
+      "FAILED scripts/tests/test_travas_do_dependabot.py::test_pin_do_lote_python_do_dependabot_esta_aplicado[idna-3.21] - AssertionError: idna está em 3.22 no constraints.txt; o lote revisado do Dependabot (#5111 e #4244) fixa 3.21",
+      "1 failed, 546 passed in 34.74s"
+    ],
+    "5127 operator-kit (job 151531432196)": [
+      "AssertionError: expected '^4.13.2' to be '^4.13.1' // Object.is equality",
+      "Tests  1 failed | 2343 passed (2344)",
+      "##[error]AssertionError: expected '^4.13.2' to be '^4.13.1' // Object.is equality"
+    ],
+    "5124 bi-nuxt (job 151435111919)": [
+      "[error] (0 , _kit.addRendererPlugin) is not a function"
+    ],
+    "5124 Quality + deploy contract (job 151434918826)": [
+      "E       AssertionError: @nuxtjs/color-mode passou do teto segurado (4.1.0): {'bi-nuxt': '^4.2.0', 'hub-nuxt': '^4.2.0', 'kds-nuxt': '^4.2.0', 'kitchensink-nuxt': '^4.2.0', 'marketing-nuxt': '^4.2.0', 'orders-nuxt': '^4.2.0', 'pos-nuxt': '^4",
+      "E       AssertionError: reka-ui passou do teto segurado (2.11.0): {'bi-nuxt': '2.12.0', 'hub-nuxt': '2.12.0', 'kds-nuxt': '2.12.0', 'kitchensink-nuxt': '2.12.0', 'marketing-nuxt': '2.12.0', 'operator-kit': '2.12.0', 'orders-nuxt': '2.12.0',",
+      "E       AssertionError: tailwind-merge passou do teto segurado (3.7.1): {'bi-nuxt': '^3.7.3', 'hub-nuxt': '^3.7.3', 'kds-nuxt': '^3.7.3', 'kitchensink-nuxt': '^3.7.3', 'marketing-nuxt': '^3.7.3', 'operator-kit': '^3.7.3', 'orders-nuxt': '^3"
+    ],
+    "5124 Versões das superfícies (job 151434918160)": [
+      "2 divergência(s) em 1 app(s). A regra é uma versão só por pacote compartilhado, e é a mais alta.",
+      "(cd surfaces/operator-router && npm install eslint-config-prettier@10.2.0)"
+    ],
+    "5124 operator-kit (job 151435111874)": [
+      "Test Files  12 failed | 229 passed (241)",
+      "Tests  20 failed | 2324 passed (2344)"
+    ]
+  }
+}

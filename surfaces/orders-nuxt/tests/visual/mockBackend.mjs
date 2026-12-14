@@ -51,6 +51,37 @@ function catalogPayload(url) {
   }
   return body;
 }
+// Ficha do cliente (`/customers/<ref>`): a linha gravada da lista, completada com dados
+// fictícios. É a tela com parâmetro que a sonda de clique abre (`clickProbePlan.mjs`).
+function customerDetailPayload(ref) {
+  const list = recordedFor(new URL("http://mock/api/v1/backstage/customers/"))?.list;
+  const row = list?.items?.find((item) => item.ref === ref);
+  if (!row) return null;
+  const [firstName, ...rest] = row.name.split(" ");
+  return { customer: {
+    ...row, is_active: true, merged_into_ref: "", birthday_display: "", created_display: "há 2 anos",
+    notes: "Prefere contato depois das 10h.", total_spent_display: "R$ 1.842,30",
+    identifiers: [{ type_label: "WhatsApp", value: "+5543997777777" }], consents: [],
+    addresses: [{
+      id: 7, revision: "2026-10-14T21:00:00Z", label: "Casa", label_code: "home",
+      formatted_address: "Rua das Flores, 10, Centro, Londrina, PR", route: "Rua das Flores",
+      street_number: "10", complement: "", neighborhood: "Centro", city: "Londrina",
+      state_code: "PR", postal_code: "86000-000", delivery_instructions: "", is_default: true, is_verified: true,
+    }],
+    recent_orders: [{
+      ref: "WEB-261006-F90", channel_label: "Loja online", status_label: "Entregue",
+      ordered_at_display: "ontem às 16:42", total_display: "R$ 86,40",
+    }],
+    candidates: [], actions: [{ ref: "merge_preview" }], revision: "2026-10-14T21:00:00Z",
+    first_name: firstName, last_name: rest.join(" "), customer_type: "individual", document: "", birthday: "",
+    phone: "+5543997777777", price_tiers: [], tags: [], house_account: false, house_account_limit: "",
+    fiscal_cpf_na_nota: false, fiscal_email_receipt: false,
+    form: {
+      customer_types: [{ value: "individual", label: "Pessoa física" }, { value: "business", label: "Pessoa jurídica" }],
+      price_tiers: [{ value: "PADRAO", label: "Padrão" }],
+    },
+  } };
+}
 // Tabelão de produtos: as linhas do catálogo gravado com uma classificação fiscal
 // de exemplo (as revisões são fictícias; o mock não grava).
 function productSheetPayload() {
@@ -440,6 +471,11 @@ createServer((req, res) => {
       send(res, 200, volumeCheck(body));
     });
     return;
+  }
+  const customerDetail = req.method === "GET" && path.match(/^\/api\/v1\/backstage\/customers\/(CLI-[\w-]+)\/$/);
+  if (customerDetail) {
+    const payload = customerDetailPayload(customerDetail[1]);
+    if (payload) { send(res, 200, payload); return; }
   }
   if (path === "/api/v1/backstage/orders/") {
     if (scenario === "error") {

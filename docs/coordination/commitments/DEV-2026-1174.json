@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1174",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cache da CI do main perto do alvo da limpeza: o main ganha teto próprio e a limpeza avisa como fato visível quando o main sozinho passa do alvo (#5132)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1174: o main poda blob do buildkit e chave substituída (ensaio de 14/12: 9.272 MB para 6.652 MB) e abre issue quando passa do alvo (#5132)"
+}

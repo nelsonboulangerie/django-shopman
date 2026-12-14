@@ -84,13 +84,13 @@ et_xmlfile==2.0.0
 frozenlist==1.8.0
 gripcontrol==4.4.0
 h11==0.16.0
-http-ece==1.2.1
+http-ece==1.2.2
 httpcore==1.0.9
 httpcore2==2.18.1
 httpx==0.29.0
 httpx2==2.18.1
 hyperlink==21.0.0
-idna==3.21
+idna==3.22
 Incremental==24.11.0
 inflection==0.6.1
 isodate==0.7.2
