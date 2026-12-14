@@ -87,10 +87,23 @@ function scrollOf(element: Element) {
   return index < 0 ? undefined : scrolled.mock.calls[index]?.[0];
 }
 
+function box(left: number, right: number): DOMRect {
+  return {
+    left,
+    right,
+    top: 0,
+    bottom: 44,
+    width: right - left,
+    height: 44,
+    x: left,
+    y: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
 describe("Fim do dia em 375 px: a régua mostra a etapa atual", () => {
   it("ao entrar no passo 3, a régua rola até a etapa atual", async () => {
     const page = await openScreen();
-    // A montagem revela a etapa inicial; o que este teste mede é a troca.
     scrolled.mockClear();
 
     const current = await goToDay(page);
@@ -104,13 +117,24 @@ describe("Fim do dia em 375 px: a régua mostra a etapa atual", () => {
     page.unmount();
   });
 
-  it("ao reabrir com o passo 3 restaurado, a régua rola até ele na montagem", async () => {
+  it("na montagem com a etapa inicial visível, a régua não se mexe", async () => {
+    const page = await openScreen();
+    expect(scrolled).not.toHaveBeenCalled();
+    page.unmount();
+  });
+
+  it("ao reabrir com o passo 3 restaurado fora da faixa, a régua rola até ele na montagem", async () => {
     const page = await openScreen();
     await goToDay(page);
     page.unmount();
 
-    // O estado do app guarda o passo: reabrir cai direto no resumo, com a
-    // terceira etapa fora da faixa. A montagem precisa trazê-la para dentro.
+    // A faixa de 375 px: a etapa 3 começa em 383 e termina em 512. O estado do
+    // app guarda o passo: reabrir cai direto no resumo, com ela fora da faixa.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.matches("[data-closing-steps]")) return box(0, 375);
+      if (this.matches('[data-closing-step="day"]')) return box(383, 512);
+      return box(0, 0);
+    });
     scrolled.mockClear();
     const back = await openScreen();
     const day = back.find('[data-closing-step="day"]');
