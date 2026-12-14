@@ -77,13 +77,10 @@ class _LastError(Exception):
 def on_shop_saved(sender, instance, **kwargs) -> None:
     """A loja foi salva (horário, calendário…): regravar no iFood depois do commit.
 
-    Liga sem ``sender`` e filtra pela instância porque o Admin salva a loja por
-    proxies (``ShopOperation`` e irmãos), e ``post_save`` de proxy chega com o
-    proxy como sender — ``sender=Shop`` perderia justamente a tela do horário.
+    O Admin salva a loja por proxies (``ShopOperation`` e irmãos); o ouvinte liga em
+    ``sender=Shop`` e ouve a tela do horário pelo repasse de ``shop/proxy_signals.py``.
     """
-    from shopman.shop.models import Shop
-
-    if not isinstance(instance, Shop) or kwargs.get("raw"):
+    if kwargs.get("raw"):
         return
     transaction.on_commit(lambda: ifood_merchant.enqueue_sync("shop_saved"), robust=True)
 
