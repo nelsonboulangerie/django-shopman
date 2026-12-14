@@ -408,6 +408,29 @@ const BOARD_POPULATED = {
   },
 };
 
+// ── Cenário POVOADO com quantidade em kg (#4592) ──────────────────────────────────────
+// `e2e_scenario=populated-kg`: o quadro povoado mais uma massa medida em kg, com um lote a
+// confirmar e outro em produção. As colunas Planejado e Previsto mostram "43,2 kg" e
+// "21,6 kg", e o `quantityOneLine.spec.ts` mede que número e unidade não se separam.
+const MASSA_KG = { pk: 7, ref: "massa-folhada", sku: "MASSA-FOLHADA", name: "Massa folhada", kind: "base", kind_label: "Base" };
+const KG_ROW = {
+  ...matrixRow(MASSA_KG, {
+    planned: [workOrder(110, MASSA_KG, "planned", "21.6")],
+    started: [workOrder(111, MASSA_KG, "started", "21.6")],
+  }),
+  output_unit: "kg",
+};
+const KG_ORDERS = [...KG_ROW.planned_orders, ...KG_ROW.started_orders];
+const BOARD_POPULATED_KG = {
+  board: {
+    ...BOARD_POPULATED.board,
+    work_orders: [...KG_ORDERS, ...POPULATED_ORDERS],
+    planned_queue: [KG_ORDERS[0], ...BOARD_POPULATED.board.planned_queue],
+    started_queue: [KG_ORDERS[1], ...BOARD_POPULATED.board.started_queue],
+    matrix_rows: [KG_ROW, ...POPULATED_ROWS],
+  },
+};
+
 function qcOrder(pk, recipe, extra) {
   return {
     ...QC.qc.orders[0],
@@ -1050,7 +1073,7 @@ const TIMER_TAGS_POPULATED = {
   ].map(([ref, label, minutes]) => ({ ref, label, minutes, origin: "admin" })),
 };
 
-function populatedResponse(url) {
+function populatedResponse(url, { kg = false } = {}) {
   if (/\/production\/timer-tags\/?(\?|$)/.test(url)) return TIMER_TAGS_POPULATED;
   if (/\/production\/qc\/?(\?|$)/.test(url)) return QC_POPULATED;
   if (/\/production\/weighing\/?(\?|$)/.test(url)) return WEIGHING_POPULATED;
@@ -1063,7 +1086,7 @@ function populatedResponse(url) {
   if (card) return recipeDetail(card);
   if (/\/recipes\/access\/?(\?|$)/.test(url)) return { access: RECIPE_ACCESS };
   if (/\/recipes\/?(\?|$)/.test(url)) return RECIPE_BOOK;
-  if (/\/production\/?(\?|$)/.test(url)) return BOARD_POPULATED;
+  if (/\/production\/?(\?|$)/.test(url)) return kg ? BOARD_POPULATED_KG : BOARD_POPULATED;
   if (/\/production\/forecast\/?(\?|$)/.test(url)) return FORECAST_POPULATED;
   return null;
 }
@@ -1171,7 +1194,9 @@ const server = createServer((req, res) => {
   if (cookie.includes("e2e_forecast=down") && /\/production\/forecast\/?(\?|$)/.test(url)) {
     return json(res, 503, { detail: "Sem conexão com o servidor." });
   }
-  const populatedBody = populated ? populatedResponse(url) : null;
+  const populatedBody = populated
+    ? populatedResponse(url, { kg: cookie.includes("e2e_scenario=populated-kg") })
+    : null;
   if (populatedBody) return json(res, 200, populatedBody);
   if (/\/production\/forecast\/?(\?|$)/.test(url)) return json(res, 200, FORECAST);
   if (/\/production\/kds\/?(\?|$)/.test(url)) return json(res, 200, KDS);
