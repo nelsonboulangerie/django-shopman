@@ -97,14 +97,15 @@ async function confirmar() {
              colunas no celular e some do `sm` para cima (`sm:contents`), devolvendo os
              botões ao arranjo de sempre do alerta. O alerta fica sem ajuste por fora:
              a trava do Gestor (`canonicalPilot.guardrails`) só o admite nas peças que
-             nomeia. -->
+             nomeia. Os botões ficam no tamanho `md` da suíte, o mesmo da ação de aviso
+             (`alertActions`): o `xs` media 24 px de altura e errava o toque no
+             celular (#2608, item 4). -->
         <div
           class="grid w-full grid-cols-2 gap-2 sm:contents"
           data-station-setup-actions
         >
           <NuxtButton
             v-if="options.length"
-            size="xs"
             color="neutral"
             variant="outline"
             :label="copy.setup_confirm"
@@ -113,7 +114,6 @@ async function confirmar() {
           />
           <NuxtButton
             v-else-if="emptyTo"
-            size="xs"
             color="neutral"
             variant="outline"
             icon="i-lucide-map-pin-plus"
@@ -122,7 +122,6 @@ async function confirmar() {
             data-station-setup-empty-link
           />
           <NuxtButton
-            size="xs"
             color="neutral"
             variant="outline"
             label="Agora não"

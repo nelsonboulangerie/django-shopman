@@ -46,7 +46,7 @@ type Rule =
 // ausente = teto zero em todas as regras.
 const CEILING: Record<string, Partial<Record<Rule, number>>> = {
   "operator-kit": {
-    buttonSize: 9,
+    buttonSize: 6,
     buttonVariant: 10,
     // `buttonColor` caiu para zero com a exceção da ação de aviso: os dois `warning`
     // que sobravam são as ações do aviso de descarte do `OperatorReasonDialog`.
