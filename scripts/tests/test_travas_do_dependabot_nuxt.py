@@ -75,6 +75,10 @@ DECLARANTES = {
         "pos-nuxt", "production-nuxt", "purchase-nuxt", "status-nuxt", "storefront-nuxt",
     },
     "@vitejs/plugin-vue": {"bi-nuxt", "marketing-nuxt", "purchase-nuxt"},
+    "tailwind-merge": {
+        "bi-nuxt", "hub-nuxt", "kds-nuxt", "kitchensink-nuxt", "marketing-nuxt", "operator-kit", "orders-nuxt",
+        "pos-nuxt", "production-nuxt", "purchase-nuxt", "storefront-nuxt",
+    },
 }
 
 

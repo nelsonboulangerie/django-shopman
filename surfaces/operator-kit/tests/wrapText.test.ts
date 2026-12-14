@@ -1,11 +1,9 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { twMerge } from "tailwind-merge";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
-
-import { WRAP_TEXT } from "../app/presentation/wrapText";
 
 // Texto da casa não se corta (#5119). O `truncate` dos slots do Nuxt UI são três
 // propriedades, e quem o desfaz é a cascata, não o merge: até o tailwind-merge 3.7.1 o
@@ -14,6 +12,10 @@ import { WRAP_TEXT } from "../app/presentation/wrapText";
 
 const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const surfacesDir = resolve(kitDir, "..");
+// A constante é lida do arquivo, sem `import`: este teste é aceite do trilho rápido e, na
+// árvore de antes (sem o arquivo), tem de reprovar pelo `expect`, nunca por erro de import.
+const own = join(kitDir, "app/presentation/wrapText.ts");
+const WRAP_TEXT = (existsSync(own) ? readFileSync(own, "utf8") : "").match(/^export const WRAP_TEXT = "([^"]+)";$/m)?.[1] ?? "";
 const classes = WRAP_TEXT.split(" ");
 
 /** O valor que vence na cascata para a propriedade: a última regra, das classes dadas, que a declara. */
@@ -33,6 +35,10 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 
 describe("WRAP_TEXT, o texto que quebra em vez de se cortar", () => {
+  it("mora em presentation/wrapText.ts, com as três classes", () => {
+    expect(classes).toEqual(["overflow-visible", "text-clip", "whitespace-normal"]);
+  });
+
   it("desfaz as três propriedades do truncate na cascata do Tailwind", async () => {
     const compiler = await compile("@tailwind utilities;");
     const css = compiler.build(["truncate", ...classes]);
@@ -48,7 +54,6 @@ describe("WRAP_TEXT, o texto que quebra em vez de se cortar", () => {
   });
 
   it("é o único lugar da suíte que escreve text-clip: ninguém desfaz o truncate pela metade", () => {
-    const own = join(kitDir, "app/presentation/wrapText.ts");
     const offenders: string[] = [];
     for (const app of readdirSync(surfacesDir)) {
       const appDir = join(surfacesDir, app, "app");

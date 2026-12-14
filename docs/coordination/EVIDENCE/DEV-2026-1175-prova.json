@@ -1,0 +1,34 @@
+{
+  "gerado_em": "2026-12-14",
+  "main": "831c3acd4",
+  "aceite_no_main_de_antes": {
+    "comando": "pytest -p no:django scripts/tests/test_travas_do_dependabot_nuxt.py (árvore do origin/main com só o aceite trazido)",
+    "resultado": "1 failed, 21 passed",
+    "falha": "AssertionError: tailwind-merge abaixo do lote Nuxt do Dependabot: as 11 superfícies em ^3.7.1"
+  },
+  "tailwind_merge": {
+    "3.7.1": "'text-overflow': ['truncate', 'text-ellipsis', 'text-clip']",
+    "3.7.3": "'text-overflow': ['text-ellipsis', 'text-clip']; truncate: ['truncate']; conflito truncate -> ['text-overflow', 'overflow', 'overflow-x', 'overflow-y', 'whitespace']",
+    "testes_com_3.7.3_antes_do_conserto": "OperatorMoreMenu.test.ts e SuiteChrome.test.ts: 2 failed, 52 passed; classe lida: 'truncate text-clip whitespace-normal'",
+    "ordem_do_tailwindcss_4.3.5": [
+      ".truncate",
+      ".overflow-visible",
+      ".text-clip",
+      ".whitespace-normal"
+    ]
+  },
+  "reka_ui": {
+    "npm_view": {
+      "@nuxt/ui": "4.13.2 (última)",
+      "@nuxt/ui@4.13.2 dependencies.reka-ui": "2.11.0",
+      "reka-ui": "2.12.0 (última)"
+    },
+    "npm_ls_com_kit_em_2.12.0": [
+      "@nuxt/ui@4.13.1 > reka-ui@2.11.0",
+      "@nuxt/ui@4.13.1 > vaul-vue@0.4.1 > reka-ui@2.12.0 deduped",
+      "reka-ui@2.12.0"
+    ],
+    "duas_copias": "OperatorInbox.test.ts e UiChoicePrimitives.test.ts: 5 failed, 67 passed",
+    "uma_copia_por_overrides": "5 arquivos, 8 failed, 80 passed (uma das 8 é o guard do título único, que fixa 2.11.0; outra é a do truncate do tailwind-merge 3.7.3, medida junto): OperatorInbox (3: popover sem data-reka-popper-content-wrapper), UiChoicePrimitives (1: select filtrado segue com opção), UiNuxtStructuralPrimitives (2: calendário do seletor de data não abre)"
+  }
+}
