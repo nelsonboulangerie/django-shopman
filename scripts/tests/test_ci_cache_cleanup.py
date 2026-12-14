@@ -125,3 +125,49 @@ def test_cli_imprime_id_e_tamanho(tmp_path: Path, capsys):
     out = capsys.readouterr()
     assert out.out.strip() == f"7 {300 * MB}"
     assert "apagar 1 caches" in out.err
+
+
+def _main_cache(id_, key, mb, created, accessed):
+    return Cache(id=id_, ref="refs/heads/main", size=mb * MB, last_accessed=accessed, key=key, created=created)
+
+
+def test_sem_indice_no_main_nenhum_blob_sai():
+    from datetime import UTC, datetime
+
+    from scripts.ci_cache_cleanup import plan_main
+
+    caches = [_main_cache(1, "buildkit-blob-1-sha256:" + "a" * 64, 300, "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")]
+
+    assert plan_main(caches, now=datetime(2026, 12, 14, tzinfo=UTC)) == []
+
+
+def test_blob_tocado_pelo_indice_mais_novo_do_escopo_atrasado_fica():
+    from datetime import UTC, datetime
+
+    from scripts.ci_cache_cleanup import plan_main
+
+    caches = [
+        _main_cache(1, "index-web-1-x#1", 0, "2026-12-14T06:05:49Z", "2026-12-14T06:05:49Z"),
+        _main_cache(2, "index-pos-1-x#3", 0, "2026-12-14T14:40:58Z", "2026-12-14T14:40:58Z"),
+        _main_cache(3, "buildkit-blob-1-sha256:" + "a" * 64, 30, "2026-12-14T06:05:30Z", "2026-12-14T06:05:30Z"),
+        _main_cache(4, "buildkit-blob-1-sha256:" + "b" * 64, 30, "2026-12-14T05:00:00Z", "2026-12-14T05:00:00Z"),
+    ]
+
+    assert [c.id for c in plan_main(caches, now=datetime(2026, 12, 14, 15, tzinfo=UTC))] == [4]
+
+
+def test_chave_de_conteudo_so_sai_sem_leitura_ha_um_dia_e_com_substituta():
+    from datetime import UTC, datetime
+
+    from scripts.ci_cache_cleanup import plan_main
+
+    old = "codeql-trap-1-2.27.6-javascript-" + "1" * 40
+    new = "codeql-trap-1-2.27.6-javascript-" + "2" * 40
+    caches = [
+        _main_cache(1, old, 24, "2026-12-14T05:07:44Z", "2026-12-14T05:34:11Z"),
+        _main_cache(2, new, 24, "2026-12-14T14:42:18Z", "2026-12-14T14:49:29Z"),
+        _main_cache(3, "npm-Linux-X64-" + "9" * 64, 170, "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z"),
+    ]
+
+    assert plan_main(caches, now=datetime(2026, 12, 14, 15, tzinfo=UTC)) == []
+    assert [c.id for c in plan_main(caches, now=datetime(2026, 12, 15, 6, tzinfo=UTC))] == [1]
