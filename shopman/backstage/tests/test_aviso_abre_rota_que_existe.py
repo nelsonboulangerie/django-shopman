@@ -9,9 +9,13 @@ Esta trava lê as páginas das superfícies (``surfaces/<app>/app/pages``) e con
 para cada aviso que o backend produz, que o caminho existe no app aonde ele chega:
 
 - categoria com base própria (``_CATEGORY_BASE_SETTING``): o app daquela base;
-- categoria sem base (``sign_in``, ``system``): caminho relativo, resolvido pelo
-  worker contra o app inscrito, então TODO app que assina a categoria no
-  ``nuxt.config.ts`` tem de servir o caminho.
+- categoria sem base (``sign_in``, ``system``): o caminho sai sem endereço de app e
+  o worker o resolve na ORIGEM do app inscrito (``new URL("/x", escopo)`` ignora o
+  caminho do escopo). Na suíte de origem única (ADR-052) a origem é de todos, e o
+  caminho cai no app dono do prefixo (``path`` do ``surfaces/registry.json``; a
+  raiz é a Central). Então o app inscrito tem de ser o dono do prefixo E servir o
+  caminho: app montado em ``/gestor`` que assinasse ``sign_in`` reprova aqui,
+  porque o toque sairia dele.
 """
 
 from __future__ import annotations
@@ -23,8 +27,7 @@ from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.test import TestCase
-from django.utils import timezone
+from django.test import TestCase, override_settings
 from shopman.doorman.models import PinCredential
 
 from shopman.backstage.services import sign_in_audit
@@ -91,22 +94,39 @@ def _subscribers(category: str) -> list[str]:
     return found
 
 
-def _push_destinations(category: str) -> list[str]:
-    """Os apps aonde o toque no push de ``category`` pode chegar."""
-    base_setting = _CATEGORY_BASE_SETTING.get(category)
-    if base_setting:
-        return [spec["dir"] for spec in _registry().values() if spec.get("base_url_env") == base_setting]
-    return _subscribers(category)
+def _suite_owner(path: str) -> tuple[str, str]:
+    """Na origem única, o app dono de ``path`` (prefixo mais longo) e o caminho dentro dele."""
+    clean = "/" + urlsplit(path).path.strip("/")
+    mounts = sorted(
+        ((spec["path"].rstrip("/"), spec["dir"]) for spec in _registry().values() if spec.get("path")),
+        key=lambda mount: len(mount[0]),
+        reverse=True,
+    )
+    for prefix, surface in mounts:
+        if clean == prefix or clean.startswith(prefix + "/"):
+            return surface, clean[len(prefix):] or "/"
+    raise AssertionError(f"nenhum app de operador é dono de {path}")
 
 
 def _missing(notification: UserNotification) -> list[str]:
-    """Os apps que NÃO servem o caminho do push deste aviso (vazio = o toque abre tela)."""
-    target = _push_payload(notification)["action_url"]
-    return [
-        f"{surface}: {target}"
-        for surface in _push_destinations(notification.category)
-        if not _serves(surface, target)
-    ]
+    """Por que o toque no push deste aviso NÃO abre a tela certa (vazio = abre)."""
+    return _missing_for(notification.category, _push_payload(notification)["action_url"])
+
+
+def _missing_for(category: str, target: str, *, subscribers: list[str] | None = None) -> list[str]:
+    base_setting = _CATEGORY_BASE_SETTING.get(category)
+    if base_setting:
+        # Com base própria, o caminho é relativo àquele app, qualquer que seja o inscrito.
+        apps = [spec["dir"] for spec in _registry().values() if spec.get("base_url_env") == base_setting]
+        return [f"{surface}: {target}" for surface in apps if not _serves(surface, target)]
+    problems = []
+    for surface in _subscribers(category) if subscribers is None else subscribers:
+        owner, inner = _suite_owner(target)
+        if owner != surface:
+            problems.append(f"{surface}: {target} cai em {owner}, fora do app inscrito")
+        elif not _serves(surface, inner):
+            problems.append(f"{surface}: {target}")
+    return problems
 
 
 class LeitorDeRotasTests(TestCase):
@@ -123,11 +143,29 @@ class LeitorDeRotasTests(TestCase):
 
     def test_o_aviso_de_acesso_chega_a_algum_app(self):
         """Sem assinante, a conferência do aviso de acesso não conferiria nada."""
-        self.assertIn("hub-nuxt", _push_destinations(NotificationCategory.SIGN_IN))
+        self.assertIn("hub-nuxt", _subscribers(NotificationCategory.SIGN_IN))
+
+    def test_na_origem_unica_o_caminho_cai_no_app_dono_do_prefixo(self):
+        self.assertEqual(_suite_owner("/"), ("hub-nuxt", "/"))
+        self.assertEqual(_suite_owner("/gestor/PED-123"), ("orders-nuxt", "/PED-123"))
+        self.assertEqual(_suite_owner("/account/sign-ins"), ("hub-nuxt", "/account/sign-ins"))
+
+    def test_app_fora_da_raiz_que_assine_categoria_sem_base_reprova(self):
+        """``new URL("/", "https://sistema.x/gestor/")`` é a Central: o toque sairia do Gestor."""
+        self.assertEqual(_missing_for("sign_in", "/", subscribers=["hub-nuxt"]), [])
+        self.assertEqual(
+            _missing_for("sign_in", "/", subscribers=["orders-nuxt"]),
+            ["orders-nuxt: / cai em hub-nuxt, fora do app inscrito"],
+        )
 
 
+@override_settings(RATELIMIT_ENABLE=False)
 class AvisoDeAcessoAbreTelaQueExisteTests(TestCase):
-    """#5156: sucesso, recusa, bloqueio e revogação levam a uma tela que existe."""
+    """#5156: sucesso, recusa, bloqueio e revogação levam a uma tela que existe.
+
+    O freio por conta (5/min) fica desligado: o bloqueio do PIN nasce das recusas
+    seguidas, pelo fluxo real.
+    """
 
     def setUp(self):
         Shop.objects.create(name="Test Shop", brand_name="Test")
@@ -142,14 +180,32 @@ class AvisoDeAcessoAbreTelaQueExisteTests(TestCase):
     def _unlock(self, pin):
         return self.client.post(UNLOCK, {"operator_id": self.op.pk, "pin": pin, "perm": POS_PERM})
 
+    #: Os quatro avisos de acesso, pelo começo do título de cada um.
+    KINDS = (
+        "Sua conta foi usada",
+        "Tentativa recusada na sua conta",
+        "Seu PIN foi bloqueado por tentativas",
+        "Acessos da sua conta foram revogados",
+    )
+
+    def _titles(self):
+        return list(
+            UserNotification.objects.filter(user=self.op, category=NotificationCategory.SIGN_IN).values_list(
+                "title", flat=True
+            )
+        )
+
     def test_todo_aviso_de_acesso_aponta_para_rota_que_o_app_serve(self):
         self._unlock("1234")
-        self._unlock("0000")
-        sign_in_audit.notify_pin_locked(self.op, timezone.now())
+        # O bloqueio nasce do fluxo real: recusas seguidas até a conta travar.
+        for _ in range(PinCredential.objects.get(user=self.op).max_attempts):
+            self._unlock("0000")
         sign_in_audit.revoke_access(user=self.op, requested_by=self.op)
 
+        titles = self._titles()
+        for kind in self.KINDS:
+            self.assertTrue(any(title.startswith(kind) for title in titles), f"o cenário não produziu: {kind}")
         avisos = list(UserNotification.objects.filter(category=NotificationCategory.SIGN_IN))
-        self.assertGreaterEqual(len(avisos), 3, "o cenário tem de produzir os avisos de acesso")
         sem_tela = sorted({linha for aviso in avisos for linha in _missing(aviso)})
         self.assertEqual(sem_tela, [], "aviso de acesso aponta para rota que o app não serve")
 
