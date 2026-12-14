@@ -220,6 +220,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "ifood_store_sync_failed": ("orders", "/", "Conferir o iFood na Fila"),
     # O módulo de loja ainda não liberado: pausa e horário só pelo Portal.
     "ifood_store_module_pending": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
+    # A resposta da negociação que pode não ter chegado: só o Portal diz o que valeu.
+    "ifood_negotiation_response_unconfirmed": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # Gestor: produto que sumiu do cardápio por coleção desativada.
     "catalog_hidden_by_inactive_collection": ("orders", "/catalog", "Abrir o Catálogo"),
     # Compras: a NF-e que diverge do cadastro fiscal.
@@ -530,6 +532,9 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
         found = _NO_MODEL_CAUSE.search(alert.message or "")
         path, label = _no_model_home(found.group(1) if found else "")
         return ("admin", path, label)
+    if alert.type == "ai_no_balance":
+        # A conexão sem saldo se troca onde as conexões moram (o aviso diz o caminho).
+        return ("admin", *_no_model_home(""))
     catalog_href = _catalog_product_href(alert)
     if catalog_href:
         return ("orders", catalog_href, "Conferir o GTIN no Catálogo")

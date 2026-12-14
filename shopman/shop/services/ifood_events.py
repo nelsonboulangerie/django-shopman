@@ -1351,20 +1351,26 @@ def _notify_cancelled(order, facts: dict, *, applied: bool) -> None:
 
 
 def _record_cancellation_facts(order, facts: dict, event_id: str) -> None:
-    data = dict(order.data or {})
-    remote = dict(data.get("ifood") or {})
-    if remote.get("remote_cancelled"):
-        return
+    from django.db import transaction
     from django.utils import timezone
 
-    remote["remote_cancelled"] = {
-        "event_id": event_id, "observed_at": timezone.now().isoformat(),
-        "origin": facts.get("origin", ""), "code": facts.get("code", ""), "reason": facts.get("reason", ""),
-        "metadata": facts.get("metadata") or {},
-    }
-    data["ifood"] = remote
-    order.data = data
-    order.save(update_fields=["data", "updated_at"])
+    # Relê sob a trava: o pedido foi lido antes, e gravar o JSON daquela leitura
+    # apagaria o que entrou depois (uma negociação que o HSD acabou de gravar).
+    with transaction.atomic():
+        locked = type(order).objects.select_for_update().get(pk=order.pk)
+        data = dict(locked.data or {})
+        remote = dict(data.get("ifood") or {})
+        if not remote.get("remote_cancelled"):
+            remote["remote_cancelled"] = {
+                "event_id": event_id, "observed_at": timezone.now().isoformat(),
+                "origin": facts.get("origin", ""), "code": facts.get("code", ""), "reason": facts.get("reason", ""),
+                "metadata": facts.get("metadata") or {},
+            }
+            data["ifood"] = remote
+            locked.data = data
+            locked.save(update_fields=["data", "updated_at"])
+        order.data = locked.data
+        order.updated_at = locked.updated_at
 
 
 def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
@@ -1402,8 +1408,13 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         webhook_idempotency.mark_failed(claim)
         return "failed"
     facts = cancellation_facts(metadata)
+    # O pedido cancelado não tem mais o que negociar, e o iFood nem sempre manda o
+    # HSS junto do CAN: a negociação aberta fecha aqui (DEV-2026-1171).
+    from shopman.shop.services import ifood_handshake
+
     if order.status == "cancelled":
         _record_cancellation_facts(order, facts, event_id)
+        ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         # Legacy versions cancelled locally before sending requestCancellation.
         # CAN still confirms remote ownership, so queued legacy callbacks must
         # be suppressed even when no further local transition is needed.
@@ -1419,6 +1430,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
         requested_here = ifood_cancellation.is_pending(order)
         _record_cancellation_facts(order, facts, event_id)
+        ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
             order,
             reason=cancellation_reason_copy(facts),

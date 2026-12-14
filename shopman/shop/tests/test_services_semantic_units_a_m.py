@@ -834,12 +834,10 @@ def test_ifood_event_tick_polls_then_processes(monkeypatch):
     assert ifood_events.run_once() == {"received": 1}
 
 
-def test_ifood_handshake_alert_ignores_an_unknown_order(monkeypatch):
+def test_ifood_handshake_alert_ignores_an_unknown_order(db):
+    # Com banco: o aviso relê o pedido sob trava (DEV-2026-1171), e o pedido não existe.
     from shopman.shop.services import ifood_handshake
 
-    query = MagicMock()
-    query.first.return_value = None
-    monkeypatch.setattr(ifood_handshake.Order, "objects", SimpleNamespace(filter=lambda **_kwargs: query))
     assert ifood_handshake.sync_alert("missing") is None
 
 

@@ -30,8 +30,9 @@ resolvido não sai (``NotificationPushHandler`` lê o lifecycle antes de enviar)
   (``HANDSHAKE_DISPUTE``) abre um prazo e o iFood decide sozinho se a loja não
   responder. Antes o pedido só interrompia a tela do Gestor; quem atende pelo
   celular não via nada. Nasce com ``ifood_negotiation_open``, o mesmo prazo da
-  negociação no título, e fecha quando o operador responde, o iFood decide ou o
-  prazo vence (a leitura do sino reconcilia).
+  negociação no título, e fecha quando o operador responde, o iFood decide, o
+  prazo vence (a leitura do sino reconcilia) ou o iFood cancela o pedido
+  (``order_cancelled``, DEV-2026-1171).
 
 Corpo fica vazio no Web Push (categoria ``order`` é sensível, ver
 ``handlers/notification_push._push_payload``): o TÍTULO precisa dizer tudo.
@@ -204,6 +205,12 @@ def sync_negotiation(order) -> int:
     from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
     from shopman.shop.services import ifood_handshake
 
+    # Quem chama leu o pedido antes, e outra mudança pode ter sido gravada desde
+    # então (o web respondendo uma negociação, o poll gravando outra): decidir sobre
+    # a leitura antiga fecharia o aviso da negociação nova. A trava é a das escritas.
+    order = Order.objects.select_for_update().filter(pk=order.pk).first()
+    if order is None:
+        return 0
     opened = ifood_handshake.open_negotiation(order)
     active = UserNotification.objects.filter(
         source_condition=IFOOD_NEGOTIATION_OPEN,
@@ -286,24 +293,7 @@ def reconcile(source_condition: str, value: str) -> int:
             outcome_code="order_missing",
         )
     if source_condition == IFOOD_NEGOTIATION_OPEN:
-        from shopman.shop.models import UserNotification
-        from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
-        from shopman.shop.services import ifood_handshake
-
-        if ifood_handshake.open_negotiation(order) is not None:
-            return 0
-        active = UserNotification.objects.filter(
-            source_condition=source_condition, source_ref=value,
-            lifecycle__in=ACTIVE_NOTIFICATION_STATES,
-        )
-        outcome = ifood_handshake.negotiation_outcome(order, dispute_id=_alerted_dispute(active))
-        return reconcile_condition(
-            source_condition=source_condition,
-            source_ref=value,
-            state=NotificationLifecycle.EXPIRED if outcome == "negotiation_expired"
-            else NotificationLifecycle.RESOLVED,
-            outcome_code=outcome,
-        )
+        return _reconcile_negotiation(order.pk, value)
     if source_condition == ORDER_CANCELLED_BY_MARKETPLACE:
         # O fato não acaba: o aviso vale pelo turno, contado de quando nasceu, e então expira.
         from django.db.models import Min
@@ -329,6 +319,31 @@ def reconcile(source_condition: str, value: str) -> int:
             outcome_code=f"order_{order.status}",
         )
     return 0
+
+
+@transaction.atomic
+def _reconcile_negotiation(order_pk, value: str) -> int:
+    """A rede do sino para a negociação, sob a mesma trava do ``sync_negotiation``."""
+    from shopman.shop.models import NotificationLifecycle, UserNotification
+    from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
+    from shopman.shop.services import ifood_handshake
+    from shopman.shop.services.user_notifications import reconcile_condition
+
+    order = Order.objects.select_for_update().filter(pk=order_pk).first()
+    if order is None or ifood_handshake.open_negotiation(order) is not None:
+        return 0
+    active = UserNotification.objects.filter(
+        source_condition=IFOOD_NEGOTIATION_OPEN, source_ref=value,
+        lifecycle__in=ACTIVE_NOTIFICATION_STATES,
+    )
+    outcome = ifood_handshake.negotiation_outcome(order, dispute_id=_alerted_dispute(active))
+    return reconcile_condition(
+        source_condition=IFOOD_NEGOTIATION_OPEN,
+        source_ref=value,
+        state=NotificationLifecycle.EXPIRED if outcome == "negotiation_expired"
+        else NotificationLifecycle.RESOLVED,
+        outcome_code=outcome,
+    )
 
 
 def external_deadline(order) -> datetime | None:

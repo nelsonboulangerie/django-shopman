@@ -2,6 +2,12 @@
 
 HSS records a negotiation outcome; only CAN changes order cancellation state.
 Ambiguous delivery never retries a financial decision automatically.
+
+O ``CAN`` que chega com a negociação ainda aberta a encerra aqui
+(``close_for_cancelled_order``): não há o que responder sobre um pedido que não
+existe mais. A resposta do operador que não chegou ao iFood (envio sem
+confirmação, ou prazo vencido antes do envio) vira aviso no Gestor, como os
+outros callbacks do iFood que não chegam (DEV-2026-1171).
 """
 import logging
 from copy import deepcopy
@@ -54,7 +60,7 @@ def _records(order):
 def _save(order, records):
     data = deepcopy(order.data or {})
     data.setdefault("ifood", {})["handshakes"] = records
-    data["ifood"]["handshake_pending"] = any(r.get("state") != "settled" for r in records.values())
+    data["ifood"]["handshake_pending"] = any(r.get("state") not in _FINISHED_STATES for r in records.values())
     order.data = data
     order.save(update_fields=["data", "updated_at"])
     # Toda mudança de estado passa por aqui; o aviso do Gestor acompanha depois do
@@ -64,6 +70,14 @@ def _save(order, records):
 
 
 ALERT_TYPE = "ifood_negotiation_open"
+#: A resposta do operador pode não ter chegado ao iFood (``unknown``) ou não saiu a
+#: tempo (``expired``): o aviso da negociação já fechou com a resposta dele.
+RESPONSE_UNCONFIRMED_ALERT = "ifood_negotiation_response_unconfirmed"
+_UNCONFIRMED_STATES = {"unknown", "expired"}
+#: O iFood cancelou o pedido (``CAN``) com a negociação ainda aberta.
+ORDER_CANCELLED_STATE = "order_cancelled"
+#: Nada mais a esperar do iFood nem da loja nesta negociação.
+_FINISHED_STATES = {"settled", ORDER_CANCELLED_STATE}
 _TIMEOUT_LABELS = {
     "ACCEPT_CANCELLATION": "o iFood cancela",
     "REJECT_CANCELLATION": "o pedido segue",
@@ -87,12 +101,26 @@ def sync_alert(order_ref):
     O aviso é a interrupção do Gestor: sem Visto, a tela abre o modal; depois do
     Visto, lembra até a causa acabar. A causa acaba quando ninguém mais pode
     responder (o operador respondeu, o iFood decidiu, o prazo venceu)."""
+    from shopman.shop.services import order_acceptance_alerts
+
+    # Roda depois do commit, e duas mudanças do mesmo pedido (o web respondendo uma
+    # negociação, o poll gravando outra) rodam ao mesmo tempo: sem a trava, quem leu
+    # o pedido antes fecharia o aviso que o outro acabou de abrir.
+    with transaction.atomic():
+        order = Order.objects.select_for_update().filter(ref=order_ref, channel_ref="ifood").first()
+        if order is None:
+            return
+        _sync_negotiation_alert(order)
+        _sync_unconfirmed_alert(order)
+        # A tela é do Gestor; o celular de quem atende recebe pela mesma via do pedido
+        # novo (DEV-2026-1164, #5099).
+        order_acceptance_alerts.sync_negotiation(order)
+
+
+def _sync_negotiation_alert(order):
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
-    order = Order.objects.filter(ref=order_ref, channel_ref="ifood").first()
-    if order is None:
-        return
     open_records = [(dispute_id, record) for dispute_id, record in _records(order).items() if _open(record)]
     if not open_records:
         alert_adapter.resolve(ALERT_TYPE, order_ref=order.ref, actor="ifood_handshake")
@@ -107,11 +135,47 @@ def sync_alert(order_ref):
                 order_ref=order.ref,
                 respond_by=expires,
             )
-    # A tela é do Gestor; o celular de quem atende recebe pela mesma via do pedido
-    # novo (DEV-2026-1164, #5099).
-    from shopman.shop.services import order_acceptance_alerts
 
-    order_acceptance_alerts.sync_negotiation(order)
+
+def _sync_unconfirmed_alert(order):
+    """A resposta que não chegou ao iFood avisa até o iFood dizer o resultado (HSS)."""
+    from shopman.utils.formatting import format_clock
+
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.observability import create_operator_alert
+
+    display = str(((order.data or {}).get("ifood") or {}).get("display_id") or "").strip()
+    name = f"{order.ref} (iFood #{display})" if display else order.ref
+    for dispute_id, record in _records(order).items():
+        # Um aviso por negociação: o resultado de uma não fecha o aviso da outra. O
+        # ":" do fim impede que "dispute-1" case com "dispute-10".
+        marker = f"{RESPONSE_UNCONFIRMED_ALERT}:{order.ref}:{dispute_id}:"
+        if record.get("state") not in _UNCONFIRMED_STATES:
+            alert_adapter.resolve_matching(
+                RESPONSE_UNCONFIRMED_ALERT, message_contains=marker, actor="ifood_handshake", order_ref=order.ref,
+            )
+            continue
+        if record.get("state") == "expired":
+            message = (
+                f"A resposta à negociação do pedido {name} não foi enviada: o prazo do iFood venceu "
+                "antes do envio. O iFood decidiu sozinho. Confira a negociação no Portal do iFood."
+            )
+        else:
+            expires = _expiry(record.get("raw") or {})
+            until = (f" até {format_clock(expires)}"
+                     if expires and timezone.is_aware(expires) and expires > timezone.now() else "")
+            message = (
+                f"A resposta à negociação do pedido {name} pode não ter chegado ao iFood: o envio ficou "
+                f"sem confirmação. Não responda de novo por aqui. Confira a negociação no Portal do iFood{until}."
+            )
+        create_operator_alert(
+            type=RESPONSE_UNCONFIRMED_ALERT,
+            severity="error",
+            message=message,
+            order_ref=order.ref,
+            dedupe_key=marker,
+            debounce_minutes=24 * 60,
+        )
 
 
 def _extra(raw, key, default=None):
@@ -269,6 +333,7 @@ def _notice(record):
         "unknown": "Envio sem confirmação. Consulte a negociação no iFood antes de qualquer nova decisão.",
         "settled": "Resultado registrado pelo iFood. O cancelamento do pedido depende do evento de cancelamento.",
         "expired": "Prazo encerrado antes do envio; aguarde o resultado do iFood.",
+        ORDER_CANCELLED_STATE: "O iFood cancelou o pedido. Não há mais o que responder.",
     }.get(record.get("state"), "Negociação vencida ou cenário não suportado; consulte o iFood.")
 
 
@@ -321,6 +386,8 @@ def negotiation_outcome(order, dispute_id=""):
         return "negotiation_expired"
     if state == "settled":
         return "ifood_decided"
+    if state == ORDER_CANCELLED_STATE:
+        return "order_cancelled"
     if state in {"queued", "sending", "sent", "unknown", "awaiting_customer"}:
         return "operator_answered"
     return "negotiation_closed"
@@ -364,7 +431,7 @@ def persist_event(order, event, *, settlement):
         record["settlements"][identifier] = deepcopy(raw)
         if raw["status"] != "ALTERNATIVE_REPLIED":
             record["state"] = "settled"
-        elif record.get("state") != "settled":
+        elif record.get("state") not in _FINISHED_STATES:
             record["state"] = "awaiting_customer"
     else:
         reasons = _extra(raw, "acceptCancellationReasons", [])
@@ -380,6 +447,36 @@ def persist_event(order, event, *, settlement):
     record["last_event_id"] = str(event["id"])
     _save(order, records)
     return True
+
+
+def close_for_cancelled_order(order, *, event_id=""):
+    """O iFood cancelou o pedido (``CAN``): a negociação aberta acaba com ele.
+
+    O ``HSS`` nem sempre vem junto. Sem isto o aviso seguia pedindo resposta, até o
+    prazo, para um pedido que não existe mais. O fato fica no registro
+    (``closed``) e os avisos fecham pela via de sempre (``_save`` → ``sync_alert``).
+    Devolve quantas negociações fechou; ``order`` sai com o ``data`` gravado.
+    Falha aqui não segura o cancelamento: o aviso vence no prazo dele."""
+    try:
+        with transaction.atomic():
+            locked = Order.objects.select_for_update().get(pk=order.pk)
+            records = deepcopy(_records(locked))
+            closed = 0
+            for record in records.values():
+                if record.get("state") != "open":
+                    continue
+                record["state"] = ORDER_CANCELLED_STATE
+                record["closed"] = {"reason": "order_cancelled", "event_id": str(event_id or ""),
+                                    "at": timezone.now().isoformat()}
+                closed += 1
+            if closed:
+                _save(locked, records)
+                order.data = locked.data
+                order.updated_at = locked.updated_at
+            return closed
+    except Exception:
+        logger.exception("ifood_handshake: negociação não encerrada no cancelamento do pedido %s", order.ref)
+        return 0
 
 
 def _alternative_body(raw, *, alternative_id, amount_q, minutes, reason):
