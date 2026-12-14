@@ -12,15 +12,40 @@ import { describe, expect, it } from "vitest";
 
 const css = resolve(dirname(fileURLToPath(import.meta.url)), "../app/assets/css");
 
-/** Cada `@custom-variant nome (seletor);` de uma linha, nos CSS do kit. */
-function variants(): { file: string; name: string; selector: string }[] {
+type Variant = { file: string; name: string; selector: string };
+
+/** O texto até o fecho que casa com a abertura em `open` (parêntese ou chave); "" se não fecha. */
+function enclosed(source: string, open: number): string {
+  const [opening, closing] = source[open] === "(" ? ["(", ")"] : ["{", "}"];
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === opening) depth += 1;
+    else if (source[index] === closing && (depth -= 1) === 0) return source.slice(open + 1, index);
+  }
+  return "";
+}
+
+/** Os seletores de cada `@custom-variant` de um CSS, nas duas formas do Tailwind 4: a de uma
+ *  linha, `nome (seletor);`, e a de bloco, `nome { seletor { @slot; } }`. No bloco, seletor é o
+ *  que abre cada chave e não é regra-arroba. Forma que a trava não lê (sem parêntese nem
+ *  chave, ou sem fecho) volta com seletor "", e a trava reprova. */
+export function variantsOf(source: string, file = ""): Variant[] {
+  return [...source.matchAll(/@custom-variant\s+([\w-]+)\s*/g)].flatMap((match) => {
+    const name = match[1]!;
+    const open = match.index + match[0].length;
+    const body = "({".includes(source[open] ?? "?") ? enclosed(source, open) : "";
+    if (source[open] !== "{") return [{ file, name, selector: body.trim() }];
+    const selectors = [...body.matchAll(/([^{};]+)\{/g)].map((rule) => rule[1]!.trim()).filter((rule) => !rule.startsWith("@"));
+    // Bloco só de regra-arroba (`rail`, `norail`) não tem seletor: lido, e nada a reprovar.
+    return body.trim() ? selectors.map((selector) => ({ file, name, selector })) : [{ file, name, selector: "" }];
+  });
+}
+
+/** Cada `@custom-variant` dos CSS do kit. */
+function variants(): Variant[] {
   return readdirSync(css)
     .filter((file) => file.endsWith(".css"))
-    .flatMap((file) =>
-      [...readFileSync(join(css, file), "utf8").matchAll(/^@custom-variant\s+([\w-]+)\s+\((.+)\);\s*$/gm)].map(
-        (match) => ({ file, name: match[1]!, selector: match[2]! }),
-      ),
-    );
+    .flatMap((file) => variantsOf(readFileSync(join(css, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), file));
 }
 
 /** As alternativas do seletor: a vírgula só separa fora de parênteses. */
@@ -45,8 +70,17 @@ function hasAfterSubject(selector: string): boolean {
 }
 
 describe("variante com :has() não recalcula o documento inteiro", () => {
-  it("o kit declara variantes de uma linha (a trava lê alguma coisa)", () => {
+  it("a trava lê toda variante do kit, de uma linha ou de bloco", () => {
     expect(variants().map((variant) => variant.name)).toContain("suite-page");
+    expect(variants().filter((variant) => !variant.selector).map((variant) => `${variant.file}: ${variant.name}`)).toEqual([]);
+    const block = variantsOf("@custom-variant bypass {\n  &:where(:root:has([data-bypass]) *) { @slot; }\n}\n");
+    expect(block).toEqual([{ file: "", name: "bypass", selector: "&:where(:root:has([data-bypass]) *)" }]);
+    expect(block.every((variant) => hasAfterSubject(variant.selector))).toBe(true);
+    const nested = variantsOf("@custom-variant any-hover {\n  @media (any-hover: hover) {\n    &:hover, &:has(.x) { @slot; }\n  }\n}");
+    expect(nested.map((variant) => variant.selector)).toEqual(["&:hover, &:has(.x)"]);
+    expect(variantsOf("@custom-variant solta;")).toEqual([{ file: "", name: "solta", selector: "" }]);
+    expect(variantsOf("@custom-variant aberta {\n  &:has(.x) { @slot; }\n")).toEqual([{ file: "", name: "aberta", selector: "" }]);
+    expect(variantsOf("@custom-variant rail {\n  @media (min-width: 768px) { @slot; }\n}")).toEqual([]);
   });
 
   it("nenhuma variante põe :has() depois do & (no composto do próprio elemento)", () => {

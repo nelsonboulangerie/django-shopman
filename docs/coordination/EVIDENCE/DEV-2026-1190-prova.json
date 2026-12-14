@@ -1,0 +1,223 @@
+{
+  "frente": "DEV-2026-1190",
+  "colhido_em": "2026-12-14",
+  "o_que_e": "Retrato do que os runs citados na ficha mediram: a sonda de clique no painel do produto do Catálogo do Gestor (tela catalog-product, ms até o primeiro sinal) e os jobs de retrato da CI do PR #5165.",
+  "sonda_de_clique": {
+    "49351054620": {
+      "arvore": "PR #5162 sem a variante do kit (commit b024ffd6e)",
+      "alvos": [
+        {
+          "alvo": "Arquivar",
+          "status": "slow",
+          "ms": 109
+        },
+        {
+          "alvo": "Mais ações do produto",
+          "status": "slow",
+          "ms": 214
+        },
+        {
+          "alvo": "Fechar",
+          "status": "slow",
+          "ms": 103
+        },
+        {
+          "alvo": "Geral",
+          "status": "excluded",
+          "ms": null
+        },
+        {
+          "alvo": "Preço e config",
+          "status": "slow",
+          "ms": 105
+        },
+        {
+          "alvo": "Ingredientes e nutrição",
+          "status": "slow",
+          "ms": 107
+        },
+        {
+          "alvo": "Redes sociais",
+          "status": "slow",
+          "ms": 115
+        },
+        {
+          "alvo": "Fiscal",
+          "status": "slow",
+          "ms": 115
+        },
+        {
+          "alvo": "Vínculos",
+          "status": "slow",
+          "ms": 113
+        },
+        {
+          "alvo": "Pausar Loja online",
+          "status": "ok",
+          "ms": 22
+        },
+        {
+          "alvo": "Pausar iFood",
+          "status": "ok",
+          "ms": 19
+        },
+        {
+          "alvo": "Sugerir Descrição curta com IA",
+          "status": "ok",
+          "ms": 90
+        },
+        {
+          "alvo": "Sugerir Descrição longa com IA",
+          "status": "ok",
+          "ms": 88
+        },
+        {
+          "alvo": "Descartar",
+          "status": "slow",
+          "ms": 179
+        }
+      ]
+    },
+    "49349878594": {
+      "arvore": "PR #5162 com a variante do kit deste PR (commit 62da84319)",
+      "alvos": [
+        {
+          "alvo": "Arquivar",
+          "status": "ok",
+          "ms": 27
+        },
+        {
+          "alvo": "Mais ações do produto",
+          "status": "slow",
+          "ms": 163
+        },
+        {
+          "alvo": "Fechar",
+          "status": "ok",
+          "ms": 21
+        },
+        {
+          "alvo": "Geral",
+          "status": "excluded",
+          "ms": null
+        },
+        {
+          "alvo": "Preço e config",
+          "status": "ok",
+          "ms": 27
+        },
+        {
+          "alvo": "Ingredientes e nutrição",
+          "status": "ok",
+          "ms": 22
+        },
+        {
+          "alvo": "Redes sociais",
+          "status": "ok",
+          "ms": 22
+        },
+        {
+          "alvo": "Fiscal",
+          "status": "ok",
+          "ms": 22
+        },
+        {
+          "alvo": "Vínculos",
+          "status": "ok",
+          "ms": 24
+        },
+        {
+          "alvo": "Pausar Loja online",
+          "status": "ok",
+          "ms": 18
+        },
+        {
+          "alvo": "Pausar iFood",
+          "status": "ok",
+          "ms": 19
+        },
+        {
+          "alvo": "Sugerir Descrição curta com IA",
+          "status": "ok",
+          "ms": 15
+        },
+        {
+          "alvo": "Sugerir Descrição longa com IA",
+          "status": "ok",
+          "ms": 16
+        },
+        {
+          "alvo": "Descartar",
+          "status": "ok",
+          "ms": 24
+        }
+      ]
+    }
+  },
+  "trace_do_toque": {
+    "49346881870": {
+      "nota": "trace com a regra reescrita na página, branch descartável click-probe/diag-5149 (apagado); números lidos do log do run",
+      "aba_preco_e_config_ms": {
+        "forma_antiga": 135,
+        "has_no_ancestral": 39
+      },
+      "arquivar_ms": {
+        "forma_antiga": 143,
+        "has_no_ancestral": 46
+      },
+      "elementos_recalculados": {
+        "forma_antiga": 10846,
+        "has_no_ancestral_aba": 19,
+        "has_no_ancestral_arquivar": 169
+      }
+    }
+  },
+  "retratos_da_ci": {
+    "49351247502": {
+      "workflow": "Retratos presos ao macOS",
+      "head": "680eb97a371e477c17e9e990ce85906cee2c2ba9",
+      "conclusao": "success",
+      "jobs": [
+        {
+          "nome": "Retratos — matriz",
+          "conclusao": "success"
+        },
+        {
+          "nome": "Retratos macOS — pos-nuxt",
+          "conclusao": "success"
+        },
+        {
+          "nome": "Retratos macOS — marketing-nuxt",
+          "conclusao": "success"
+        },
+        {
+          "nome": "Retratos — aviso de falha no main",
+          "conclusao": "skipped"
+        }
+      ]
+    },
+    "49358991589": {
+      "workflow": "Retratos presos ao macOS",
+      "head": "b11cab84d0c7d7f9857d2a40e74c33e5fccc69a6",
+      "conclusao": "success",
+      "jobs": [
+        {
+          "nome": "Retratos — matriz",
+          "conclusao": "success"
+        },
+        {
+          "nome": "Retratos macOS — marketing-nuxt",
+          "conclusao": "success"
+        },
+        {
+          "nome": "Retratos macOS — pos-nuxt",
+          "conclusao": "success"
+        },
+        {
+          "nome": "Retratos — aviso de falha no main",
+          "conclusao": "skipped"
+        }
+      ]
+    }
+  }
+}
