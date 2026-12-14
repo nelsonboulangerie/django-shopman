@@ -68,13 +68,16 @@ def test_heartbeat_twice_creates_no_seed_alert_and_real_late_lot_still_alerts(re
     ]
     real_late = _lot(recipe, status=WorkOrder.Status.STARTED, started_hours_ago=2)
     real_forgotten = _lot(recipe, status=WorkOrder.Status.PLANNED, days_ago=1)
+    real_unfinished = _lot(recipe, status=WorkOrder.Status.STARTED, days_ago=1, started_hours_ago=0.5)
 
     _heartbeat()
     resolve_alerts_ended_by_fact()
     _heartbeat()
 
     assert list(_alerts(seed_refs).values_list("type", "order_ref", "resolved_by")) == []
-    assert set(_alerts([real_late.ref, real_forgotten.ref]).values_list("type", "order_ref", "resolved_at")) == {
+    real_refs = [real_late.ref, real_forgotten.ref, real_unfinished.ref]
+    assert set(_alerts(real_refs).values_list("type", "order_ref", "resolved_at")) == {
         ("production_late", real_late.ref, None),
         ("production_forgotten", real_forgotten.ref, None),
+        ("production_unfinished", real_unfinished.ref, None),
     }
