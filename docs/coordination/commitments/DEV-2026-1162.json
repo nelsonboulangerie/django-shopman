@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1162",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dependências Nuxt/build/actions: juntar os bumps do Dependabot #4863, #4737, #4736 e #4734 num PR só",
+  "dono": "Engenharia",
+  "criado": "2026-12-13",
+  "revisar_em": "2026-12-20",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5117, trilho rápido DEV-2026-1162 (bumps #4863, #4737, #4736 e #4734 no mesmo PR, vermelho-verde na CI)"
+}
