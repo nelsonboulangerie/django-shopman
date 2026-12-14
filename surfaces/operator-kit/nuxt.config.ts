@@ -132,8 +132,13 @@ export default defineNuxtConfig({
   // cópia: duas pilhas de DismissableLayer e dois stores de toast independentes.
   // Nesse segundo caso o comando é aceito por uma cópia de vue-sonner, enquanto o
   // OperatorSonner observa a outra, e a mensagem nunca aparece.
+  //
+  // O `@iconify/vue` guarda os ícones registrados: o plugin `iconStyles.client.ts` do kit
+  // abre o pacote de ícones do cliente e o `@nuxt/icon` tem de ler o MESMO registro
+  // (#5161). Com duas cópias o pacote ficaria aberto numa que o módulo não lê, e ele iria
+  // buscar cada ícone na rede, que a CSP recusa.
   vite: {
-    resolve: { dedupe: ["reka-ui", "vue-sonner"] },
+    resolve: { dedupe: ["reka-ui", "vue-sonner", "@iconify/vue"] },
   },
 
   // O Drawer do Nuxt UI vem do `vaul-vue`, que só existe em `operator-kit/node_modules`
