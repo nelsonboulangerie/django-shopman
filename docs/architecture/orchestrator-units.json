@@ -10742,7 +10742,14 @@
             "ALERT_TYPE",
             "_TIMEOUT_LABELS",
             "open_negotiation",
-            "negotiation_outcome"
+            "negotiation_outcome",
+            "RESPONSE_UNCONFIRMED_ALERT",
+            "_UNCONFIRMED_STATES",
+            "ORDER_CANCELLED_STATE",
+            "_FINISHED_STATES",
+            "_sync_negotiation_alert",
+            "_sync_unconfirmed_alert",
+            "close_for_cancelled_order"
           ]
         }
       ],
@@ -17768,7 +17775,8 @@
             "sync_negotiation",
             "_negotiation_text",
             "_alerted_dispute",
-            "_next_negotiation_version"
+            "_next_negotiation_version",
+            "_reconcile_negotiation"
           ]
         }
       ],

@@ -1344,8 +1344,13 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         webhook_idempotency.mark_failed(claim)
         return "failed"
     facts = cancellation_facts(metadata)
+    # O pedido cancelado não tem mais o que negociar, e o iFood nem sempre manda o
+    # HSS junto do CAN: a negociação aberta fecha aqui (DEV-2026-1171).
+    from shopman.shop.services import ifood_handshake
+
     if order.status == "cancelled":
         _record_cancellation_facts(order, facts, event_id)
+        ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         # Legacy versions cancelled locally before sending requestCancellation.
         # CAN still confirms remote ownership, so queued legacy callbacks must
         # be suppressed even when no further local transition is needed.
@@ -1361,6 +1366,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
         requested_here = ifood_cancellation.is_pending(order)
         _record_cancellation_facts(order, facts, event_id)
+        ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
             order,
             reason=cancellation_reason_copy(facts),
