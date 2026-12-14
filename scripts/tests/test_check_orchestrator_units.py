@@ -1274,6 +1274,6 @@ def test_canonical_docs_step_runs_the_script_tests_in_parallel():
             "check_canonical_docs", "check_migrations_alterfield_choices", "check_commitments*", "codeql_analyze_verdict", "constituicao_na_ficha",
             "constituicao_no_revisor", "customer_cancellation_policy", "dormentes", "exclusive_collections_policy",
             "fantasma_achados", "group_free_shipping_policy", "incident_bridge", "limpeza", "npm_audit_watch",
-            "rating_contact_policy", "ruff_dtz_producao", "scripts_tests_na_fila", "tmp_orfaos", "travas_do_dependabot", "vigia_maquina", "docstring_reap_stuck",
+            "rating_contact_policy", "ruff_dtz_producao", "scripts_tests_na_fila", "tmp_orfaos", "travas_do_dependabot", "travas_do_dependabot_nuxt", "vigia_maquina", "docstring_reap_stuck",
             "documentacao_divergente", "check_nuxt_public_envs")) + " -q",
     ]
