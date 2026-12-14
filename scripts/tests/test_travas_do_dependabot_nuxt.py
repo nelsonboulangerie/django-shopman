@@ -37,7 +37,6 @@ LOTE_NUXT = {
     "@iconify/collections": "1.0.775",
     "@internationalized/number": "3.6.10",
     "@nuxt/icon": "2.6.5",
-    "@nuxtjs/color-mode": "4.2.0",
     "@types/google.maps": "3.67.1",
     "@vitejs/plugin-vue": "6.1.1",
     "eslint": "10.16.0",
