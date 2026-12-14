@@ -18,6 +18,7 @@ import { useScreen } from "../composables/useScreen";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { OPERATOR_APPS, type OperatorAppRef } from "../../appIdentity";
+import { WRAP_TEXT } from "../presentation/wrapText";
 import {
   SUITE_SEARCH_COPY as COPY,
   normalizeSuiteQuery,
@@ -267,8 +268,8 @@ const levelGroups = computed(() => {
 // Texto da casa não se corta: o rótulo e a descrição do item quebram linha em vez do
 // corte com reticências do oficial ("O filtro desta tela c…"). Uma vez aqui.
 const SEARCH_UI = {
-  itemLabel: "whitespace-normal text-clip",
-  itemDescription: "whitespace-normal text-clip",
+  itemLabel: WRAP_TEXT,
+  itemDescription: WRAP_TEXT,
 };
 
 defineExpose({ focus: openSearch, open: openSearch });

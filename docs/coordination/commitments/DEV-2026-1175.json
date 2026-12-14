@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1175",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "operator-kit, destravar os bumps segurados de reka-ui e tailwind-merge: issues #5118 (reka-ui 2.12.0) e #5119 (tailwind-merge 3.7.3)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5141, trilho rápido DEV-2026-1175: tailwind-merge 3.7.3 nas 11 superfícies com o texto que quebra provado na cascata (#5119, vermelho-verde na CI); reka-ui 2.12.0 segue na #5118, com a causa medida"
+}

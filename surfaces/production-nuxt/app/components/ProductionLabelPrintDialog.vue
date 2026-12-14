@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import type { WeighingTicketProjection } from "~/types/production";
+import { WRAP_TEXT } from "../../../operator-kit/app/presentation/wrapText";
 import type {
   ProductionBlindLabel,
   ProductionPreparationLabelTicket,
@@ -387,7 +388,7 @@ function close() {
 
 // Texto da casa não se corta: rótulo longo ("Não saíram ou saiu incompleto") quebra
 // linha no botão de largura cheia em vez de virar reticências.
-const WRAP_UI = { label: "text-clip whitespace-normal text-center" };
+const WRAP_UI = { label: `${WRAP_TEXT} text-center` };
 </script>
 
 <template>

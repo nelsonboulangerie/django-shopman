@@ -18,6 +18,7 @@ import OperatorPhoneMenu from "../../app/components/OperatorPhoneMenu.vue";
 import OperatorSectionBar from "../../app/components/OperatorSectionBar.vue";
 import OperatorSuiteRail from "../../app/components/OperatorSuiteRail.vue";
 import type { OperatorSection } from "../../app/presentation/appBar";
+import { WRAP_TEXT } from "../../app/presentation/wrapText";
 
 const SECTIONS: OperatorSection[] = [
   {
@@ -518,7 +519,9 @@ describe("OperatorPageHeader", () => {
   it("o título não se corta: quebra em linhas e a barra cresce só quando precisa (PR-K5)", async () => {
     const wrapper = await mountHeader();
     const title = wrapper.get("h1").classes();
-    expect(title).not.toContain("truncate");
+    // O `truncate` do slot oficial pode seguir na lista (tailwind-merge 3.7.3, #5119):
+    // quem o desfaz são as três classes do `WRAP_TEXT` (`tests/wrapText.test.ts`).
+    expect(title).toEqual(expect.arrayContaining(WRAP_TEXT.split(" ")));
     expect(title).not.toEqual(expect.arrayContaining([expect.stringMatching(/^line-clamp/)]));
     expect(title).toEqual(expect.arrayContaining(["whitespace-normal", "min-w-min"]));
     const root = wrapper.get("[data-operator-page-header]").classes();

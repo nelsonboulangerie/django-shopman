@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { h, nextTick } from "vue";
 
 import OperatorMoreMenu from "../../app/components/OperatorMoreMenu.vue";
+import { WRAP_TEXT } from "../../app/presentation/wrapText";
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | null = null;
 
@@ -76,9 +77,12 @@ describe("OperatorMoreMenu, o ⋯ único", () => {
     await openMenu();
     const label = document.querySelector<HTMLElement>('[data-slot="itemLabel"]')!;
     const description = document.querySelector<HTMLElement>('[data-slot="itemDescription"]')!;
+    // O `truncate` do slot oficial pode seguir na lista (tailwind-merge 3.7.3, #5119):
+    // quem o desfaz são as três classes do `WRAP_TEXT`, que vencem na cascata
+    // (`tests/wrapText.test.ts` prova a ordem com o Tailwind de verdade).
     for (const node of [label, description]) {
-      expect(node.className).toContain("whitespace-normal");
-      expect(node.className).not.toMatch(/\btruncate\b/);
+      expect(node.className.split(" ")).toEqual(expect.arrayContaining(WRAP_TEXT.split(" ")));
+      expect(node.className).not.toMatch(/\bline-clamp/);
     }
   });
 
