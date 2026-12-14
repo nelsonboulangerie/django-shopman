@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1160",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dependências Python: juntar os bumps do Dependabot #5111 (python-runtime, 22 atualizações) e #4244 (cryptography 51.0.1)",
+  "dono": "Engenharia",
+  "criado": "2026-12-13",
+  "revisar_em": "2026-12-20",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1160 (bumps #5111 e #4244 no constraints.txt, vermelho-verde na CI)"
+}

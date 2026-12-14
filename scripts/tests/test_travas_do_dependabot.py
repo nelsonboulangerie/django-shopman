@@ -79,3 +79,41 @@ def test_dateutil_segue_travado_porque_o_botocore_exige():
         f"Trava sem motivo: o teto do botocore instalado no python-dateutil não é mais 3.0.0 ({req}); a trava do python-dateutil "
         "no .github/dependabot.yml passa à primeira versão que ele recusa, ou sai se ele não recusar nenhuma (#3891)"
     )
+
+
+# DEV-2026-1160: o lote de dependências Python do Dependabot (#5111 e #4244). O #5111 trazia 22 pacotes do grupo
+# `python-runtime` e o #4244 o `cryptography` 51.0.1; os dois mexiam só no `constraints.txt` e foram absorvidos
+# juntos. O teste trava o conjunto revisado: se um pin do lote voltar atrás, ele nomeia o pacote.
+LOTE_PYTHON = {
+    "anthropic": "2.20.0",
+    "boto3": "1.44.23",
+    "botocore": "1.44.23",
+    "cryptography": "51.0.1",
+    "django": "6.1.4",
+    "django-import-export": "4.4.7",
+    "django-otp": "1.8.1",
+    "httpcore2": "2.18.1",
+    "httpx2": "2.18.1",
+    "idna": "3.21",
+    "inflection": "0.6.1",
+    "lxml": "6.2.1",
+    "opentelemetry-api": "1.46.1",
+    "phonenumbers": "9.0.45",
+    "platformdirs": "4.14.10",
+    "psycopg": "3.3.10",
+    "psycopg-binary": "3.3.10",
+    "psycopg-pool": "3.3.4",
+    "pyopenssl": "26.5.1",
+    "rapidfuzz": "3.14.7",
+    "sentry-sdk": "3.1.0",
+    "signxml": "5.4.0",
+    "txaio": "26.11.1",
+}
+
+
+@pytest.mark.parametrize(("nome", "versao"), sorted(LOTE_PYTHON.items()))
+def test_pin_do_lote_python_do_dependabot_esta_aplicado(nome, versao):
+    assert _fixado(nome) == Version(versao), (
+        f"{nome} está em {_fixado(nome)} no constraints.txt; o lote revisado do Dependabot (#5111 e #4244) "
+        f"fixa {versao}"
+    )
