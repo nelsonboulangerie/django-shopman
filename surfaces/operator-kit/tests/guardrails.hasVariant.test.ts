@@ -23,6 +23,27 @@ function variants(): { file: string; name: string; selector: string }[] {
     );
 }
 
+/** As alternativas do seletor: a vírgula só separa fora de parênteses. */
+function alternatives(selector: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  [...selector].forEach((char, index) => {
+    if (char === "(") depth += 1;
+    else if (char === ")") depth -= 1;
+    else if (char === "," && depth === 0) {
+      parts.push(selector.slice(start, index));
+      start = index + 1;
+    }
+  });
+  return [...parts, selector.slice(start)];
+}
+
+/** `:has()` depois do `&`, na mesma alternativa: a condição ficou no composto do elemento. */
+function hasAfterSubject(selector: string): boolean {
+  return alternatives(selector).some((part) => part.includes("&") && part.slice(part.indexOf("&")).includes(":has("));
+}
+
 describe("variante com :has() não recalcula o documento inteiro", () => {
   it("o kit declara variantes de uma linha (a trava lê alguma coisa)", () => {
     expect(variants().map((variant) => variant.name)).toContain("suite-page");
@@ -30,9 +51,27 @@ describe("variante com :has() não recalcula o documento inteiro", () => {
 
   it("nenhuma variante põe :has() depois do & (no composto do próprio elemento)", () => {
     const offenders = variants()
-      .filter((variant) => /&[^,]*:has\(/.test(variant.selector))
+      .filter((variant) => hasAfterSubject(variant.selector))
       .map((variant) => `${variant.file}: ${variant.name} (${variant.selector})`);
     expect(offenders).toEqual([]);
+  });
+
+  it("a trava lê a vírgula de dentro do parêntese como parte da mesma alternativa", () => {
+    for (const selector of [
+      '&:where(:root:has([data-suite="v3"]) *)',
+      "&:where(.eligible, :has(.marker))",
+      "&:is(.a, .b):has(.marker)",
+      ".plain &, &:has(.marker)",
+    ]) {
+      expect(hasAfterSubject(selector), selector).toBe(true);
+    }
+    for (const selector of [
+      ':where(:root:has([data-suite="v3"], [data-operator-catalog])) &',
+      ":where(.wrap:has(.marker)) &, &:where(.plain)",
+      "&:where(.a, .b)",
+    ]) {
+      expect(hasAfterSubject(selector), selector).toBe(false);
+    }
   });
 
   it("suite-page casa pela página: a raiz que tem o marcador, em qualquer descendente", () => {
