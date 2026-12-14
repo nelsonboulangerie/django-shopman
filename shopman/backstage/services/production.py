@@ -1943,15 +1943,23 @@ def _refuse_growth_past_produced_preparo(
         current = Decimal(str(target.quantity)) if target is not None else Decimal("0")
         preparo, product = _input_names([sku, recipe.output_sku])
         day = target_date.strftime("%d/%m")
-        if most > current:
-            raise ProductionPreparoCeilingError(
-                f"A produção de {day} já começou e {preparo} só dá para planejar até {_qty(most)} neste lote. "
-                f"Para mais, diminua outro item feito com {preparo}."
-            )
-        raise ProductionPreparoCeilingError(
-            f"A produção de {day} já começou e {preparo} não dá para mais {product}. "
-            f"Para crescer, diminua outro item feito com {preparo}."
+        fact = (
+            f"A produção de {day} já começou e {preparo} só dá para planejar até {_qty(most)} neste lote."
+            if most > current
+            else f"A produção de {day} já começou e {preparo} não dá para mais {product}."
         )
+        # Remanejar só é saída quando há outro item planejado da mesma massa para
+        # diminuir; sem ele, a encomenda acima do plano é do Gestor (D-042).
+        movable = any(
+            lot.status == WorkOrder.Status.PLANNED and lot.quantity > 0 and (target is None or lot.pk != target.pk)
+            for lot in using
+        )
+        way_out = (
+            f"Para mais, diminua outro item planejado com {preparo}."
+            if movable
+            else "Nenhum item planejado com ela pode diminuir: a encomenda acima disso fica com o Gestor."
+        )
+        raise ProductionPreparoCeilingError(f"{fact} {way_out}")
 
 
 def apply_start(

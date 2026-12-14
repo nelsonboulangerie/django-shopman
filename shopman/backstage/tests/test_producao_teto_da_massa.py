@@ -96,7 +96,7 @@ def test_lote_novo_depois_da_abertura_passa_da_massa_e_e_recusado(recipes, confi
 
     assert refusal == (
         f"A produção de {DAY} já começou e Massa Teto não dá para mais Pain au Chocolat Teto. "
-        "Para crescer, diminua outro item feito com Massa Teto."
+        "Para mais, diminua outro item planejado com Massa Teto."
     )
     assert _lots(recipes["pchoc"]) == [("started", Decimal("36"))]
 
@@ -140,7 +140,7 @@ def test_cancelar_um_item_devolve_a_massa_e_a_recusa_diz_ate_quanto(recipes, con
 
     assert refusal == (
         f"A produção de {DAY} já começou e Massa Teto só dá para planejar até 48 neste lote. "
-        "Para mais, diminua outro item feito com Massa Teto."
+        "Nenhum item planejado com ela pode diminuir: a encomenda acima disso fica com o Gestor."
     )
     _plan(recipes["pchoc"], "48")
     assert _lots(recipes["pchoc"]) == [("started", Decimal("36")), ("planned", Decimal("48"))]
@@ -172,3 +172,16 @@ def test_item_sem_preparo_nao_entra_na_regra(recipes, confirmed):
     _plan(recipes["pao"], "30")
 
     assert _lots(recipes["pao"]) == [("planned", Decimal("30"))]
+
+
+@pytest.mark.django_db
+def test_sem_item_para_diminuir_a_recusa_manda_ao_gestor(recipes):
+    pchoc = craft.plan(recipes["pchoc"], 10, date=TODAY, position_ref="")
+    craft.start(pchoc, quantity=10, expected_rev=pchoc.rev)
+
+    refusal = _refusal(recipes["pchoc"], "1")
+
+    assert refusal == (
+        f"A produção de {DAY} já começou e Massa Teto não dá para mais Pain au Chocolat Teto. "
+        "Nenhum item planejado com ela pode diminuir: a encomenda acima disso fica com o Gestor."
+    )
