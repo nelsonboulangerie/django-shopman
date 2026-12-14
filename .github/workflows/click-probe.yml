@@ -1,0 +1,123 @@
+name: Sonda de clique (madrugada)
+
+# A sonda de clique sem resposta (DEV-2026-094) nas telas com parâmetro: pedido, cliente e
+# produto do catálogo no Gestor, receita na Produção. Cada app sobe compilado contra o
+# backend hermético dele (sem Django, sem dado vivo) e a sonda toca cada alvo da tela.
+#
+# NÃO roda no PR nem na fila: é medição, e relógio de CI oscila (mesma decisão das jornadas
+# da loja, 21/11/2026). Roda uma vez por madrugada, quando alguém pede (workflow_dispatch)
+# e no push de um branch `click-probe/<nome>`, que é como se prova uma mudança na sonda
+# antes do merge. Reprova quando uma tela não abre ou um alvo é pulado; lento e sem
+# resposta saem no relatório (artefato `sonda-de-clique`). Na madrugada, a reprovação abre
+# uma issue ou comenta na que já está aberta; quando volta a passar, fecha.
+
+"on":
+  schedule:
+    # 03:47 BRT: depois das jornadas da loja, com a fila parada.
+    - cron: "47 6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - "click-probe/**"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: click-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  click-probe:
+    name: Sonda de clique
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 40
+
+    env:
+      CLICK_PROBE_OUT: ${{ github.workspace }}/click-probe-out
+      CI: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            surfaces/operator-kit/package-lock.json
+            surfaces/orders-nuxt/package-lock.json
+            surfaces/production-nuxt/package-lock.json
+
+      # Os apps estendem a layer: o kit precisa existir antes do `npm ci` deles.
+      - name: Install operator-kit layer deps
+        run: npm ci
+        working-directory: surfaces/operator-kit
+
+      - name: Install Gestor dependencies
+        run: npm ci
+        working-directory: surfaces/orders-nuxt
+
+      - name: Install Produção dependencies
+        run: npm ci
+        working-directory: surfaces/production-nuxt
+
+      - name: Install Playwright Chromium
+        run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
+        working-directory: surfaces/operator-kit
+
+      - name: Sonda
+        run: bash scripts/run_click_probe.sh
+
+      - name: Relatório
+        if: always()
+        run: cat "${CLICK_PROBE_OUT}"/*.txt >> "${GITHUB_STEP_SUMMARY}" 2>/dev/null || true
+
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonda-de-clique
+          path: click-probe-out
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Abrir ou comentar a issue da falha
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create sonda-de-clique --color B60205 \
+            --description "A sonda de clique reprovou na rodada da madrugada" >/dev/null 2>&1 || true
+          {
+            echo "A sonda de clique reprovou: ${RUN_URL}"
+            echo
+            echo "O relatório e os logs estão no artefato \`sonda-de-clique\` da rodada."
+            echo
+            echo '```'
+            grep -h "REPROVA" "${CLICK_PROBE_OUT}"/*.txt | head -40 || true
+            echo '```'
+          } > "${RUNNER_TEMP}/issue.md"
+          open=$(gh issue list --label sonda-de-clique --state open --json number --jq '.[0].number // empty')
+          if [ -n "${open}" ]; then
+            gh issue comment "${open}" --body-file "${RUNNER_TEMP}/issue.md"
+          else
+            gh issue create --label sonda-de-clique \
+              --title "A sonda de clique reprovou na rodada da madrugada" \
+              --body-file "${RUNNER_TEMP}/issue.md"
+          fi
+
+      - name: Fechar a issue quando voltar a passar
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label sonda-de-clique --state open --json number --jq '.[0].number // empty')
+          if [ -n "${open}" ]; then
+            gh issue close "${open}" --comment "A sonda de clique voltou a passar: ${RUN_URL}"
+          fi
