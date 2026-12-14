@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1163: cache de 10.664 MB para 7.982 MB, sem tocar no main nem em fila viva"
+  "prova": "PR #5121, trilho rápido DEV-2026-1163: cache de 10.664 MB para 7.982 MB, sem tocar no main nem em fila viva"
 }
