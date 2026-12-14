@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1161",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Retratos macOS reprovando no main: Marketing (#5053) e PDV (#5105) no run 49031041640",
+  "dono": "Engenharia",
+  "criado": "2026-12-13",
+  "revisar_em": "2026-12-20",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Retratos de assinatura do Marketing promovidos do artefato do run 49031041640; aceite scripts/tests/test_marketing_retratos_promovidos_da_ci.py no trilho rápido, com vermelho-verde na CI"
+}
