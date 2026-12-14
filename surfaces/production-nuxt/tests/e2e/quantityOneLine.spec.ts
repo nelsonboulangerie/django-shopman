@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
 // #4592 (origem #3669): no quadro de lotes, "21,6 kg" nunca se separa entre o número e a
@@ -97,8 +99,11 @@ for (const viewport of VIEWPORTS) {
         path: testInfo.outputPath(`quadro-de-lotes-kg-${viewport.width}.png`),
         fullPage: true,
       });
+      // Em arquivo, para sair no artefato também quando passa.
+      const measurePath = testInfo.outputPath(`medida-kg-${viewport.width}.json`);
+      writeFileSync(measurePath, JSON.stringify({ viewport, measured }, null, 2));
       await testInfo.attach(`medida-kg-${viewport.width}.json`, {
-        body: JSON.stringify(measured, null, 2),
+        path: measurePath,
         contentType: "application/json",
       });
 
