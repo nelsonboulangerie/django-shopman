@@ -64,7 +64,7 @@ LOTE_NUXT = {
     "typescript-eslint": "8.75.0",
     "vue": "3.5.47",
     "vue-eslint-parser": "10.5.1",
-    "vue-router": "5.7.0",
+    "vue-router": "5.7.1",
     "vue-sonner": "2.1.0",
     "vue-tsc": "3.4.1",
 }
@@ -164,7 +164,7 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
         assert set(faixas) == esperados, f"{nome} saiu de {sorted(esperados)}: {sorted(faixas)}"
     antigas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) < minimo}
     assert not antigas, (
-        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127): {antigas}; "
+        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153): {antigas}; "
         f"o lote fixa {versao} ou maior"
     )
     travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}

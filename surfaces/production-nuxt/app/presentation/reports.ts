@@ -163,7 +163,9 @@ export const REPORT_SUPPORT_NUM = { ...REPORT_NUM, supporting: true };
 export const REPORT_HISTORY_COLUMNS = [
   { id: "ref", header: "Lote", enableHiding: false },
   { id: "date", header: "Data" },
-  { accessorKey: "recipe_name", header: "Ficha técnica" },
+  // O cabeçalho fica numa linha só: a tabela larga espremia a coluna até a palavra mais
+  // longa (69 px) e o nome da ficha virava uma palavra por linha (#5147).
+  { accessorKey: "recipe_name", header: "Ficha técnica", meta: { class: { th: "whitespace-nowrap" } } },
   { id: "position", header: "Posto", meta: { supporting: true } },
   { id: "planned", header: "Planejado", meta: REPORT_SUPPORT_NUM },
   { id: "started", header: "Previsto", meta: REPORT_SUPPORT_NUM },

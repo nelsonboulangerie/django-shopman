@@ -20,6 +20,14 @@ export const SCREENS = [
  *  declarado no relatório (`status: "excluded"`), nunca pulado calado. */
 export const EXCLUDED = /bloquear|recarregar|trocar operador|sair|logout|encerrar sess|desconectar|excluir conta|apagar conta|instalar|baixar|imprimir/i;
 
+/** O alvo que não entra na medição, e por quê: `null` quando ele é medido. A aba que já
+ *  está aberta (`current`) não tem o que responder: tocar nela não muda a tela (decisão
+ *  escrita na DEV-2026-1185, #5149); o motivo vai no relatório. */
+export function outOfMeasure(target) {
+  if (target.current) return { note: "aba já aberta" };
+  return target.external || EXCLUDED.test(target.label) ? {} : null;
+}
+
 /** Sinal visível em até este tempo, com a rede atrasada, é resposta ao toque. */
 export const RESPONSE_BUDGET_MS = 100;
 

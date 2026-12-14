@@ -936,7 +936,7 @@ function toggleCell(row: CatalogRowProjection, cell: SurfaceCellProjection) {
 const adminBaseUrl = useRuntimeConfig().public.adminBaseUrl as string;
 const detailChannelCells = computed(() => {
   const row = (matrix.value?.rows ?? []).find(
-    (item) => item.sku === detailSku.value,
+    (item) => item.sku === panelSku.value,
   );
   if (!row) return {};
   return Object.fromEntries(
@@ -1125,12 +1125,19 @@ async function selectCollection(next: string) {
 }
 let detailRequest = 0;
 const detailRoles = ref<SkuRoles | null>(null);
+const detailArchiveReceipt = ref<ProductArchiveReceipt | null>(null);
+// O produto que o painel MOSTRA. Aberto, é o `detailSku`. Fechando, segue o último
+// produto carregado: o painel sai de cena com o que estava na tela, sem trocar o
+// título por "Produto" nem o formulário por "Não foi possível carregar" (#5149).
+const panelSku = computed(() => detailSku.value ?? detail.value?.sku ?? null);
 async function openDetail(row: Pick<CatalogRowProjection, "sku">, tab = "geral") {
   const request = ++detailRequest;
   menuOpen.value = null;
   detailTab.value = tab;
   detailSku.value = row.sku;
   detail.value = null;
+  detailRoles.value = null;
+  detailArchiveReceipt.value = null;
   detailAvailability.value = null;
   detailLoading.value = true;
   try {
@@ -1212,13 +1219,13 @@ watch([skuToClassify, () => matrix.value?.rows], ([sku, rows]) => {
   skuToClassify.value = "";
   void openDetail(row, "config");
 });
+// Fechar tira o produto de `detailSku` (é ele que abre o painel e guarda cada gesto).
+// O detalhe, os selos e o recibo ficam até a próxima abertura (`openDetail` os zera):
+// desmontar o formulário inteiro no toque de fechar custava o toque (#5149).
 function closeDetail() {
   detailRequest++;
-  detailRoles.value = null;
   detailSku.value = null;
-  detail.value = null;
   detailDirty.value = false;
-  detailArchiveReceipt.value = null;
 }
 async function saveDetailComponents(rows: NonNullable<ProductDetailPatch["components"]>) {
   if (!detailSku.value) return false;
@@ -1280,10 +1287,9 @@ async function saveDetail(patch: ProductDetailPatch) {
   if (ok && sku === detailSku.value && request === detailRequest) closeDetail();
 }
 
-const detailArchiveReceipt = ref<ProductArchiveReceipt | null>(null);
 async function setDetailActive(active: boolean) {
   const current = detail.value;
-  if (!current) return;
+  if (!current || !detailSku.value) return;
   const undo = Boolean(
     detailArchiveReceipt.value?.applied.some(
       (row) => row.sku === current.sku && row.before_is_active === active,
@@ -1933,6 +1939,7 @@ useHead({ title: "Catálogo" });
       <!-- A matriz é a tabela da suíte (`OperatorTable`, compacta por padrão): colunas
            dinâmicas, Produto fixado à esquerda e o ⋯ à direita, cabeçalho preso e a
            rolagem por dentro do cartão (`fill`). -->
+      <CatalogMatrixFrame>
       <OperatorTable
         v-model:row-selection="catalogRowSelection"
         v-model:sorting="catalogSorting"
@@ -2022,7 +2029,7 @@ useHead({ title: "Catálogo" });
         </template>
 
         <template #product-cell="{ row: tableRow }">
-          <template v-for="row in [tableRow.original]" :key="row.sku">
+          <CatalogMatrixCell v-slot="{ row }" :row="tableRow.original">
             <div
               :data-dragkey="row.sku"
               class="flex items-center gap-3 sm:min-w-[260px]"
@@ -2184,7 +2191,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
                 </div>
               </div>
             </div>
-          </template>
+          </CatalogMatrixCell>
         </template>
 
         <!-- O cabeçalho da coluna do ⋯ é só para o leitor de tela. Um `header: ""`
@@ -2196,10 +2203,12 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
 
         <!-- ⋯ da linha: as ações menos corriqueiras (editar, pausar tudo, publicar) -->
         <template #actions-cell="{ row: tableRow }">
-          <OperatorMoreMenu
-            :items="rowMenuItems(tableRow.original)"
-            :label="`Mais ações de ${tableRow.original.name}`"
-          />
+          <CatalogMatrixCell v-slot="{ row }" :row="tableRow.original">
+            <OperatorMoreMenu
+              :items="rowMenuItems(row)"
+              :label="`Mais ações de ${row.name}`"
+            />
+          </CatalogMatrixCell>
         </template>
 
         <template
@@ -2207,12 +2216,13 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
           :key="`cell-${surface.ref}`"
           #[`${surfaceColumnId(surface.ref)}-cell`]="{ row: tableRow }"
         >
-          <template
-            v-for="row in [tableRow.original]"
-            :key="`${row.sku}-${surface.ref}`"
+          <CatalogMatrixCell
+            v-slot="{ row, surfaceRef }"
+            :row="tableRow.original"
+            :surface-ref="surface.ref"
           >
             <template
-              v-for="cell in [cellFor(row, surface.ref)]"
+              v-for="cell in [cellFor(row, surfaceRef)]"
               :key="cell.surface_ref"
             >
               <div
@@ -2409,9 +2419,10 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
                 {{ cellView(row, cell).label }}
               </div>
             </template>
-          </template>
+          </CatalogMatrixCell>
         </template>
       </OperatorTable>
+      </CatalogMatrixFrame>
 
       <!-- Paginação do SERVIDOR (fatia B): a matriz não vem inteira. -->
       <div
@@ -2478,7 +2489,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
       :save-collections="saveDetailCollections"
       :save-listing="saveDetailListing"
       :open="detailSku !== null"
-      :sku="detailSku"
+      :sku="panelSku"
       :detail="detail"
       :loading="detailLoading"
       :busy="detailSku !== null && isBusy(detailKey(detailSku))"
@@ -2489,7 +2500,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
       :assist="detailAssist.assist"
       :assist-busy="detailAssist.assistBusy"
       :initial-tab="detailTab"
-      :conflict="detailSku ? productConflict(detailSku) : null"
+      :conflict="panelSku ? productConflict(panelSku) : null"
       :error="errorMsg"
       :channel-cells="detailChannelCells"
       :live-availability="detailAvailability"

@@ -1,0 +1,38 @@
+{
+  "gerado_em": "2026-12-14",
+  "main": "2c11909c8",
+  "pr_5153": {
+    "state": "OPEN",
+    "mergeable": "CONFLICTING",
+    "headRefOid": "c95493bb251af2275b0845f2d51028ed40af7ad8",
+    "pede": {
+      "@nuxtjs/color-mode": "^4.1.0 -> ^4.2.0 (10 superfícies)",
+      "reka-ui": "2.11.0 -> 2.12.0 (11 superfícies)",
+      "tailwind-merge": "^3.7.1 -> ^3.7.3 (11 superfícies)",
+      "vue-router": "^5.7.0 -> ^5.7.1 (11 superfícies)"
+    },
+    "main_ja_tem": {
+      "tailwind-merge": "^3.7.3 nas 11 superfícies (PR 5141); daí o conflito",
+      "vue-router": "^5.7.0 nas 11 superfícies",
+      "@nuxtjs/color-mode": "^4.1.0, segurado pela issue 3726",
+      "reka-ui": "2.11.0, segurado pela issue 5118"
+    }
+  },
+  "checks_vermelhos": {
+    "run_49338109476_superficies": [
+      "bi, hub, kds, kitchensink, marketing, orders, pos, production, purchase e storefront, passo Install dependencies: [error] (0 , _kit.addRendererPlugin) is not a function",
+      "operator-kit, passo Unit tests: AssertionError: expected '2.12.0' to be '2.11.0'; UiChoicePrimitives e UiNuxtStructuralPrimitives reprovam (select filtrado, seletor de data e período)"
+    ],
+    "leitura": "os 17 vermelhos vêm do @nuxtjs/color-mode 4.2.0 e do reka-ui 2.12.0, os dois já segurados; nenhum vem do vue-router 5.7.1"
+  },
+  "aceite_no_main_de_antes": {
+    "comando": "pytest -p no:django scripts/tests/test_travas_do_dependabot_nuxt.py (árvore do origin/main com só o aceite trazido)",
+    "resultado": "1 failed, 27 passed",
+    "falha": "AssertionError: vue-router abaixo do lote Nuxt do Dependabot: as 11 superfícies em ^5.7.0; o lote fixa 5.7.1 ou maior"
+  },
+  "neste_pr": {
+    "aceite": "28 passed",
+    "make_test_surface_versions": "40 pacotes compartilhados por 13 apps, faixa e lock concordando (1 exceção declarada)",
+    "lock": "vue-router 5.7.1, sha512-D1kuSYLISxtBVeS+DZUqImvmuNHJdzI8vUCvfbKb5OhzHxmthYyM8ETDTMoHNhKUukUuNlY14nezAsJcDRAnyA=="
+  }
+}

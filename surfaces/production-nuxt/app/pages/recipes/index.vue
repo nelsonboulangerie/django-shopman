@@ -338,7 +338,9 @@ watch(
               class="grid min-w-0 flex-1 grid-cols-1 content-start gap-2 self-stretch p-3 transition hover:bg-accent/30"
             >
               <div class="flex items-start justify-between gap-2">
-                <p class="min-w-0 truncate font-bold">{{ entry.name }}</p>
+                <!-- O nome quebra em linhas, nunca corta: "Croissant de manteiga" e "Croissant de
+                     amêndoas" não podem virar o mesmo "Croissant de m…" no celular (#5147). -->
+                <p class="min-w-0 break-words font-bold">{{ entry.name }}</p>
                 <NuxtBadge color="neutral" class="shrink-0" :label="entry.kind_label" />
               </div>
 

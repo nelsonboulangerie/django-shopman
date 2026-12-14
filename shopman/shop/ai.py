@@ -87,16 +87,16 @@ def _protocol_for(purpose: str) -> str:
     return AIProtocol.JEV if purpose in JEV_PURPOSES else AIProtocol.ANTHROPIC
 
 
-def _routes() -> dict:
+def _routes(shop=None) -> dict:
     from shopman.shop.models import Shop
 
-    shop = Shop.load()
+    shop = shop or Shop.load()
     routes = getattr(shop, "ai_routes", None) if shop else None
     return routes if isinstance(routes, dict) else {}
 
 
-def _route(purpose: str) -> dict:
-    routes = _routes()
+def _route(purpose: str, shop=None) -> dict:
+    routes = _routes(shop)
     for key in (purpose, "default"):
         route = routes.get(key)
         if isinstance(route, dict) and route.get("connection"):
@@ -116,14 +116,12 @@ def explain(purpose: str) -> str:
     return ""
 
 
-def resolve(purpose: str) -> Resolved:
-    """A conexão e o modelo do propósito. Levanta ``AINotConfigured`` com o motivo."""
+def _connection_for(purpose: str, shop=None):
+    """``(conexão, rota)`` do propósito: a da rota, a da ``default`` ou a única ativa do formato."""
     from shopman.shop.models import AIConnection
 
-    if purpose not in PURPOSES:
-        raise ValueError(f"propósito de IA desconhecido: {purpose}")
     protocol = _protocol_for(purpose)
-    route = _route(purpose)
+    route = _route(purpose, shop)
     active = AIConnection.objects.filter(is_active=True, protocol=protocol)
     if route:
         connection = active.filter(ref=route["connection"]).first()
@@ -145,6 +143,29 @@ def resolve(purpose: str) -> Resolved:
                 code="ambiguous",
             )
         connection = candidates[0]
+    return connection, route
+
+
+def connections_in_use(shop=None) -> frozenset[str]:
+    """Os ``ref`` das conexões que alguma função usa agora (rota, ``default`` ou a única ativa).
+
+    ``shop`` é a loja recém-gravada, para quem ouve o ``post_save`` dela: ali o
+    ``Shop.load()`` ainda devolve a do cache, com as rotas de antes.
+    """
+    refs = set()
+    for purpose in PURPOSES:
+        try:
+            refs.add(_connection_for(purpose, shop)[0].ref)
+        except AINotConfigured:
+            continue
+    return frozenset(refs)
+
+
+def resolve(purpose: str) -> Resolved:
+    """A conexão e o modelo do propósito. Levanta ``AINotConfigured`` com o motivo."""
+    if purpose not in PURPOSES:
+        raise ValueError(f"propósito de IA desconhecido: {purpose}")
+    connection, route = _connection_for(purpose)
     api_key = connection.api_key
     if not api_key:
         raise AINotConfigured(f"a conexão de IA '{connection.ref}' está sem chave", code="no_key")
