@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR da DEV-2026-1185 (trilho rápido): sonda de clique no run 49348373592, alvos do painel do produto em 13 a 34 ms; exceção escrita na #5161"
+  "prova": "PR #5162 (trilho rápido): o toque no painel não redesenha a matriz; sonda de clique no run 49351054620 (Pausar 19 a 22 ms, Sugerir 88 a 90 ms). O estilo que sobra segue no PR #5165 (DEV-2026-1190) e na #5161"
 }
