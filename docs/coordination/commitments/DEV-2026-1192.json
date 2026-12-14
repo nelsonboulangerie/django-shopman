@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1192",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote saídas da fila por failed_checks acima da meta (#5120): medir os grupos reprovados dos últimos 7 dias e consertar as maiores instabilidades vivas",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR_AQUI"
+}
