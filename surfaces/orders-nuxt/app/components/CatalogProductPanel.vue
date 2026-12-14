@@ -956,7 +956,8 @@ const sectionClass =
           data-panel-tabs
         />
 
-        <div>
+        <!-- Âncora da sonda de clique: o painel aberto é a tela do produto. -->
+        <div data-probe-screen="catalog-product">
           <NuxtSkeleton
             v-if="loading"
             class="h-64 w-full"

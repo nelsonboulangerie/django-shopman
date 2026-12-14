@@ -1301,7 +1301,7 @@ const outside = useOutsideStore(
 </script>
 
 <template>
-  <main class="flex min-h-0 flex-1 flex-col" data-compact-page>
+  <main class="flex min-h-0 flex-1 flex-col" data-compact-page data-probe-screen="order">
     <!-- Cabeçalho de UMA linha (G14, prévia v3 `depois-gestor-detalhe`):
          ‹ Pedidos | Pedido S84 · estado · ao vivo | bilhete de volta | ⋯ | a ação primária.
          No celular (v3 `depois-gestor-celular` (c)): ← U68 · iFood · ⋯, e o gesto desce

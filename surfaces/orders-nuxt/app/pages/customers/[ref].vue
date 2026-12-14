@@ -204,7 +204,7 @@ const phoneHeaderActions = computed(() => [
 </script>
 
 <template>
-  <main class="flex min-h-0 flex-1 flex-col">
+  <main class="flex min-h-0 flex-1 flex-col" data-probe-screen="customer">
     <OperatorPageHeader
       :title="customer?.name || 'Cliente'"
       :filters-wrap="false"

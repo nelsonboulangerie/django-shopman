@@ -248,7 +248,7 @@ const publishDiff = computed(() => [
 </script>
 
 <template>
-  <main class="flex min-h-0 flex-1 flex-col">
+  <main class="flex min-h-0 flex-1 flex-col" data-probe-screen="recipe">
     <RecipeHeader
       :title="entry?.name || 'Receita'"
       :subtitle="subtitle"
