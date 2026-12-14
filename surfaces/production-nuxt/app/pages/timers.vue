@@ -119,7 +119,8 @@ useHead({ title: "Timers" });
           :aria-label="`Disparar ${tag.label}, ${minutesLabel(tag.minutes)}`"
           @click="fireTag(tag)"
         >
-          <span class="w-full truncate text-lg font-semibold leading-tight">{{
+          <!-- O nome do ladrilho quebra em linhas, nunca corta: é rótulo de botão (#5147). -->
+          <span class="w-full break-words text-lg font-semibold leading-tight">{{
             tag.label
           }}</span>
           <span class="text-3xl font-bold tabular-nums text-muted-foreground">{{
