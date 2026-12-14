@@ -1,4 +1,4 @@
-"""Três bordas do aviso da negociação do iFood (DEV-2026-1171, revisão do #5122).
+"""Bordas do aviso da negociação do iFood (DEV-2026-1171, revisão do #5122).
 
 1. O iFood cancela o pedido (``CAN``) sem mandar o resultado da negociação
    (``HSS``): o aviso "responda até" seguia ativo até o prazo, pedindo resposta
@@ -7,6 +7,10 @@
    ser gravada fechava o aviso dela.
 3. A resposta do operador fecha o aviso na hora; se o envio ao iFood termina sem
    confirmação, ou o prazo vence antes do envio, ninguém ficava sabendo.
+4. O ``CAN`` que chega com a negociação já respondida e ainda sem o resultado do
+   iFood (resposta sem confirmação, não enviada, na fila, enviada): o aviso de
+   conferir no Portal ficava aberto para sempre e o pedido seguia pendente; e a
+   negociação que chega depois do ``CAN`` pedia resposta (DEV-2026-1183, #5154).
 """
 
 from __future__ import annotations
@@ -353,3 +357,139 @@ def test_resposta_que_chega_ao_ifood_nao_avisa(attendant, django_capture_on_comm
 
     assert _record(order)["state"] == "sent"
     assert not _screen_alerts(order, UNCONFIRMED, active=False).exists()
+
+
+# ── 4. O iFood cancela o pedido com a negociação já respondida, sem resultado ─
+
+
+def _unconfirmed(order, capture, state):
+    """Deixa a resposta do operador sem chegar ao iFood: ``unknown`` ou ``expired``."""
+    payload = _answer(order, capture)
+    if state == "expired":
+        order.refresh_from_db()
+        order.data["ifood"]["handshakes"]["dispute-1"]["raw"]["expiresAt"] = (
+            timezone.now() - timedelta(minutes=1)
+        ).isoformat()
+        order.save(update_fields=["data", "updated_at"])
+        _deliver(payload, capture)
+    else:
+        _deliver(payload, capture, side_effect=requests.Timeout)
+    assert _record(order)["state"] == state
+
+
+@pytest.mark.parametrize("state", ["unknown", "expired"])
+def test_ifood_cancela_o_pedido_e_o_aviso_de_resposta_sem_confirmacao_fecha(
+    state, attendant, django_capture_on_commit_callbacks
+):
+    order = _order()
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+    _unconfirmed(order, django_capture_on_commit_callbacks, state)
+    assert _screen_alerts(order, UNCONFIRMED).count() == 1
+
+    _ingest(_can(), django_capture_on_commit_callbacks)
+
+    order.refresh_from_db()
+    assert order.status == "cancelled"
+    assert not _screen_alerts(order, UNCONFIRMED).exists(), (
+        "o Gestor segue pedindo para conferir a negociação de um pedido cancelado"
+    )
+    assert _screen_alerts(order, UNCONFIRMED, active=False).get().resolved_by == "ifood_handshake"
+    # O fato fica no registro, com o estado em que a negociação estava.
+    record = _record(order)
+    assert record["state"] == "order_cancelled"
+    assert record["closed"]["reason"] == "order_cancelled"
+    assert record["closed"]["event_id"] == "can-7002"
+    assert record["closed"]["state_before"] == state
+    assert record["response"]["decision"] == "accept"
+    assert order.data["ifood"]["handshake_pending"] is False
+    (row,) = ifood_handshake.projection(order)
+    assert row["can_respond"] is False
+    assert row["response_notice"] == "O iFood cancelou o pedido. Não há mais o que responder."
+
+
+def test_resultado_que_chega_depois_do_cancelamento_sem_confirmacao_fica_registrado(
+    attendant, django_capture_on_commit_callbacks
+):
+    order = _order()
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+    _unconfirmed(order, django_capture_on_commit_callbacks, "unknown")
+    _ingest(_can(), django_capture_on_commit_callbacks)
+    assert _record(order)["state"] == "order_cancelled"
+
+    _ingest(_settlement(), django_capture_on_commit_callbacks)
+
+    record = _record(order)
+    assert record["state"] == "settled"
+    assert record["settlements"]["settlement-dispute-1"]["status"] == "ACCEPTED"
+    assert record["closed"]["event_id"] == "can-7002"
+    assert not _screen_alerts(order, UNCONFIRMED).exists()
+
+
+def test_resposta_enviada_nao_deixa_o_pedido_cancelado_pendente(attendant, django_capture_on_commit_callbacks):
+    order = _order()
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+    payload = _answer(order, django_capture_on_commit_callbacks)
+    _deliver(
+        payload, django_capture_on_commit_callbacks,
+        return_value=Mock(status_code=201, json=lambda: {"status": "ACCEPTED"}),
+    )
+    assert _record(order)["state"] == "sent"
+
+    _ingest(_can(), django_capture_on_commit_callbacks)
+
+    record = _record(order)
+    assert order.data["ifood"]["handshake_pending"] is False, "o pedido cancelado segue esperando o iFood"
+    assert record["state"] == "order_cancelled"
+    assert record["closed"]["state_before"] == "sent"
+
+
+def test_resposta_na_fila_nao_sai_depois_do_cancelamento(attendant, django_capture_on_commit_callbacks):
+    order = _order()
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+    payload = _answer(order, django_capture_on_commit_callbacks)
+    assert _record(order)["state"] == "queued"
+
+    _ingest(_can(), django_capture_on_commit_callbacks)
+    sent = _deliver(payload, django_capture_on_commit_callbacks)
+
+    assert sent.call_count == 0, "a resposta saiu para o iFood depois de o pedido ser cancelado"
+    record = _record(order)
+    assert record["state"] == "order_cancelled"
+    assert record["closed"]["state_before"] == "queued"
+    assert order.data["ifood"]["handshake_pending"] is False
+    assert not _screen_alerts(order, UNCONFIRMED, active=False).exists()
+
+
+def test_cancelamento_nao_mexe_na_negociacao_que_o_ifood_ja_decidiu(attendant, django_capture_on_commit_callbacks):
+    order = _order()
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+    _ingest(_settlement(), django_capture_on_commit_callbacks)
+    before = _record(order)
+    assert before["state"] == "settled"
+
+    _ingest(_can(), django_capture_on_commit_callbacks)
+
+    assert _record(order) == before
+
+
+def test_negociacao_que_chega_depois_do_cancelamento_nao_pede_resposta(
+    attendant, django_capture_on_commit_callbacks
+):
+    order = _order()
+    _ingest(_can(), django_capture_on_commit_callbacks)
+    order.refresh_from_db()
+    assert order.status == "cancelled"
+
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+
+    assert not _screen_alerts(order, NEGOTIATION).exists(), "o Gestor pede resposta para um pedido cancelado"
+    assert not _notices(attendant).exists(), "o celular pede resposta para um pedido cancelado"
+    # A negociação fica gravada como veio, já encerrada pelo cancelamento.
+    record = _record(order)
+    assert record["raw"]["id"] == "dispute-1"
+    assert record["state"] == "order_cancelled"
+    assert record["closed"]["event_id"] == "can-7002"
+    assert record["closed"]["state_before"] == "open"
+    assert order.data["ifood"]["handshake_pending"] is False
+    (row,) = ifood_handshake.projection(order)
+    assert row["can_respond"] is False

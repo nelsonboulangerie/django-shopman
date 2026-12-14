@@ -3,9 +3,9 @@
 HSS records a negotiation outcome; only CAN changes order cancellation state.
 Ambiguous delivery never retries a financial decision automatically.
 
-O ``CAN`` que chega com a negociação ainda aberta a encerra aqui
-(``close_for_cancelled_order``): não há o que responder sobre um pedido que não
-existe mais. A resposta do operador que não chegou ao iFood (envio sem
+O ``CAN`` encerra aqui toda negociação que ainda não tem o resultado do iFood
+(``close_for_cancelled_order``): não há o que responder nem o que conferir sobre
+um pedido que não existe mais. A resposta do operador que não chegou ao iFood (envio sem
 confirmação, ou prazo vencido antes do envio) vira aviso no Gestor, como os
 outros callbacks do iFood que não chegam (DEV-2026-1171).
 """
@@ -74,7 +74,7 @@ ALERT_TYPE = "ifood_negotiation_open"
 #: tempo (``expired``): o aviso da negociação já fechou com a resposta dele.
 RESPONSE_UNCONFIRMED_ALERT = "ifood_negotiation_response_unconfirmed"
 _UNCONFIRMED_STATES = {"unknown", "expired"}
-#: O iFood cancelou o pedido (``CAN``) com a negociação ainda aberta.
+#: O iFood cancelou o pedido (``CAN``) antes de dizer o resultado da negociação.
 ORDER_CANCELLED_STATE = "order_cancelled"
 #: Nada mais a esperar do iFood nem da loja nesta negociação.
 _FINISHED_STATES = {"settled", ORDER_CANCELLED_STATE}
@@ -138,7 +138,8 @@ def _sync_negotiation_alert(order):
 
 
 def _sync_unconfirmed_alert(order):
-    """A resposta que não chegou ao iFood avisa até o iFood dizer o resultado (HSS)."""
+    """A resposta que não chegou ao iFood avisa até o iFood dizer o resultado (HSS)
+    ou cancelar o pedido (CAN): os dois tiram o registro de ``unknown``/``expired``."""
     from shopman.utils.formatting import format_clock
 
     from shopman.shop.adapters import alert as alert_adapter
@@ -444,17 +445,35 @@ def persist_event(order, event, *, settlement):
         record["raw"] = deepcopy(raw)
         # Quando a loja ficou sabendo: o relógio da Fila conta daqui até o prazo.
         record["received_at"] = timezone.now().isoformat()
+        # O iFood às vezes manda a negociação depois de já ter cancelado o pedido
+        # (``CAN``): ela é gravada, e nasce encerrada, sem pedir resposta.
+        cancelled = ((order.data or {}).get("ifood") or {}).get("remote_cancelled") or {}
+        if cancelled and record.get("state") not in _FINISHED_STATES:
+            _close_as_cancelled(record, event_id=cancelled.get("event_id"))
     record["last_event_id"] = str(event["id"])
     _save(order, records)
     return True
 
 
+def _close_as_cancelled(record, *, event_id):
+    """Encerra o registro pelo ``CAN``; o estado em que ele estava fica no fato."""
+    record["closed"] = {"reason": "order_cancelled", "event_id": str(event_id or ""),
+                        "at": timezone.now().isoformat(), "state_before": record.get("state")}
+    record["state"] = ORDER_CANCELLED_STATE
+
+
 def close_for_cancelled_order(order, *, event_id=""):
-    """O iFood cancelou o pedido (``CAN``): a negociação aberta acaba com ele.
+    """O iFood cancelou o pedido (``CAN``): a negociação sem resultado acaba com ele.
 
     O ``HSS`` nem sempre vem junto. Sem isto o aviso seguia pedindo resposta, até o
-    prazo, para um pedido que não existe mais. O fato fica no registro
-    (``closed``) e os avisos fecham pela via de sempre (``_save`` → ``sync_alert``).
+    prazo, para um pedido que não existe mais; e o da resposta sem confirmação
+    (``unknown``, ``expired``) seguia para sempre pedindo conferência. Encerra todo
+    registro que ainda não tem o resultado do iFood: aberto, com a resposta na fila
+    ou a caminho, enviada, sem confirmação, vencida ou com a contraproposta à
+    espera do cliente. O que o iFood já decidiu (``settled``) não muda. O fato fica
+    no registro (``closed``) e os avisos fecham pela via de sempre (``_save`` →
+    ``sync_alert``). A resposta que estava na fila não sai mais
+    (``deliver_response`` só envia o que está ``queued``).
     Devolve quantas negociações fechou; ``order`` sai com o ``data`` gravado.
     Falha aqui não segura o cancelamento: o aviso vence no prazo dele."""
     try:
@@ -463,11 +482,9 @@ def close_for_cancelled_order(order, *, event_id=""):
             records = deepcopy(_records(locked))
             closed = 0
             for record in records.values():
-                if record.get("state") != "open":
+                if record.get("state") in _FINISHED_STATES:
                     continue
-                record["state"] = ORDER_CANCELLED_STATE
-                record["closed"] = {"reason": "order_cancelled", "event_id": str(event_id or ""),
-                                    "at": timezone.now().isoformat()}
+                _close_as_cancelled(record, event_id=event_id)
                 closed += 1
             if closed:
                 _save(locked, records)
