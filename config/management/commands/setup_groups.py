@@ -18,9 +18,16 @@ próximo deploy. Grupo que o descritor não declara não é tocado.
 Ao final, a mesma porta instala os grupos comerciais ausentes
 (`setup_commercial_groups`), reaproveitando o hook de release que já existe.
 
+O release é a única porta que roda em todo deploy com o banco vivo, então é ele
+que arma o vigia do `maintenance_worker` (`flow_watch.ensure_maintenance_watch`,
+idempotente). Sem isso, o vigia só existiria depois do primeiro ciclo do próprio
+processo vigiado. Erro ao armar vira log e não derruba o deploy.
+
 Ver `shopman/shop/tests/test_group_permission_parity.py`, que falha se uma
 permission gateando superfície não for concedida a ninguém.
 """
+
+import logging
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
@@ -31,9 +38,14 @@ from config.instance_descriptors import (
     sync_personas,
 )
 
+logger = logging.getLogger("shopman.operational")
+
 
 class Command(BaseCommand):
-    help = "Aplica as personas RBAC do descritor da Instância e os grupos comerciais ausentes."
+    help = (
+        "Aplica as personas RBAC do descritor da Instância, os grupos comerciais "
+        "ausentes e garante o vigia do maintenance_worker armado."
+    )
 
     def handle(self, *args, **options):
         from django.contrib.auth.models import Group
@@ -60,4 +72,23 @@ class Command(BaseCommand):
         # idempotente que garante os grupos comerciais iniciais sem reverter as
         # edições feitas depois pelo Gestor.
         call_command("setup_commercial_groups", stdout=self.stdout)
+        self._arm_maintenance_watch()
         self.stdout.write(self.style.SUCCESS("setup_groups: OK"))
+
+    def _arm_maintenance_watch(self) -> None:
+        """Arma o vigia do maintenance_worker se não há um vivo.
+
+        O release roda em todo deploy com o banco vivo: armar aqui tira o vigia do
+        primeiro ciclo do processo vigiado. Erro do vigia nunca derruba o deploy.
+        """
+        from shopman.shop.services import flow_watch
+
+        try:
+            armed = flow_watch.ensure_maintenance_watch()
+        except Exception:
+            logger.exception("flow_watch.arm_failed", extra={"event": "flow_watch.arm_failed"})
+            self.stderr.write(
+                self.style.WARNING("setup_groups: vigia do maintenance_worker não armou; veja o log.")
+            )
+            return
+        self.stdout.write(f"Vigia do maintenance_worker: armado agora={armed}.")
