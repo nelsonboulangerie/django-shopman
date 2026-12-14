@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1183 (aceite test_ifood_negociacao_bordas.py, vermelho-verde na CI); issue #5154"
+  "prova": "PR #5158, trilho rápido DEV-2026-1183 (aceite test_ifood_negociacao_bordas.py, vermelho-verde na CI); issue #5154"
 }
