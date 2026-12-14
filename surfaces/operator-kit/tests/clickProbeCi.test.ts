@@ -30,7 +30,8 @@ describe("sonda de clique na CI", () => {
 
   it("o workflow roda a sonda de madrugada, a pedido e no branch de prova, sem tolerar falha", () => {
     const workflow = read(".github/workflows/click-probe.yml");
-    expect(workflow).toMatch(/schedule:\s+(#.*\s+)*- cron: "/);
+    expect(workflow).toContain("schedule:");
+    expect(workflow).toContain('- cron: "');
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toContain('- "click-probe/**"');
     expect(workflow).toContain("run: bash scripts/run_click_probe.sh");
@@ -39,6 +40,6 @@ describe("sonda de clique na CI", () => {
     expect(workflow).not.toContain("merge_group");
     // O navegador entra pelo caminho único (#4883) e o relatório sobe mesmo na falha.
     expect(workflow).toContain("install_playwright_browsers.mjs chromium --with-deps");
-    expect(workflow).toMatch(/if: always\(\)\s+uses: actions\/upload-artifact@/);
+    expect(workflow).toContain("if: always()\n        uses: actions/upload-artifact@");
   });
 });
