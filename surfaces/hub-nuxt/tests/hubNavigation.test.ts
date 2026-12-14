@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +6,7 @@ import {
   withSectionShortcuts,
 } from "../../operator-kit/app/presentation/suiteChrome";
 import { hubSections } from "../app/presentation/hub";
+import { screenSource } from "./screenSource";
 
 const HUB_SECTIONS = hubSections();
 const WITH_SETTINGS = hubSections({ settingsUrl: "https://admin.example.test/admin/", needsCount: 3 });
@@ -15,7 +14,7 @@ const WITH_SETTINGS = hubSections({ settingsUrl: "https://admin.example.test/adm
 // O modelo de navegação na Central (aprovado 31/10/2026, implementado app a app desde
 // 02/11): o que se aplica a ela. A Central é a tela inicial e não tem trocador (o shell é
 // `home`), tem uma seção só e, no celular, ganha a linha do chão.
-const app = readFileSync(new URL("../app/app.vue", import.meta.url), "utf8");
+const app = screenSource;
 
 describe("Central: seções", () => {
   it("Início e Precisa de você no topo, cada uma com o seu atalho", () => {
