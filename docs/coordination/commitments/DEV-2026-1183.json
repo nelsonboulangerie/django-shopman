@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1183",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote: aviso de resposta não confirmada da negociação iFood que nunca fecha (#5154). Com a resposta em unknown ou expired e um CAN sem HSS, o aviso ifood_negotiation_response_unconfirmed fica aberto para sempre e handshake_pending segue true.",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1183 (aceite test_ifood_negociacao_bordas.py, vermelho-verde na CI); issue #5154"
+}

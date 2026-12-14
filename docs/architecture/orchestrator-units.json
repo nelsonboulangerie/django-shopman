@@ -10749,7 +10749,8 @@
             "_FINISHED_STATES",
             "_sync_negotiation_alert",
             "_sync_unconfirmed_alert",
-            "close_for_cancelled_order"
+            "close_for_cancelled_order",
+            "_close_as_cancelled"
           ]
         }
       ],
