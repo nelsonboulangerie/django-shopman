@@ -40,8 +40,10 @@ Corpo fica vazio no Web Push (categoria ``order`` é sensível, ver
 from __future__ import annotations
 
 import logging
+import zlib
 from datetime import datetime, timedelta
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Order
@@ -190,6 +192,7 @@ def notify_marketplace_cancellation(order, *, reason: str, applied: bool = True)
     )
 
 
+@transaction.atomic
 def sync_negotiation(order) -> int:
     """O aviso pessoal acompanha a negociação do iFood: nasce, fecha e reabre.
 
@@ -203,21 +206,23 @@ def sync_negotiation(order) -> int:
     from shopman.shop.services import ifood_handshake
 
     opened = ifood_handshake.open_negotiation(order)
-    if opened is None:
-        return _close(
-            IFOOD_NEGOTIATION_OPEN,
-            order.ref,
-            outcome_code=ifood_handshake.negotiation_outcome(order),
-        )
-    raw, deadline, version = opened
     active = UserNotification.objects.filter(
         source_condition=IFOOD_NEGOTIATION_OPEN,
         source_ref=source_ref(order.ref),
         lifecycle__in=ACTIVE_NOTIFICATION_STATES,
     )
-    if active.filter(source_version=version).exists():
-        return 0  # o mesmo aviso já está no sino
-    if active.exists():
+    if opened is None:
+        dispute_id = _alerted_dispute(active)
+        return _close(
+            IFOOD_NEGOTIATION_OPEN,
+            order.ref,
+            outcome_code=ifood_handshake.negotiation_outcome(order, dispute_id=dispute_id),
+        )
+    dispute_id, raw, deadline = opened
+    # O id da disputa é a versão: outra negociação (ou a que assume) refaz o aviso
+    # com o prazo dela, em vez de deixar o prazo da anterior no sino.
+    version = zlib.crc32(dispute_id.encode("utf-8")) % 2_147_483_647 or 1
+    if active.exclude(source_version=version).exists():
         _close(IFOOD_NEGOTIATION_OPEN, order.ref, outcome_code="superseded_by_new_negotiation")
     title, message = _negotiation_text(order, raw, deadline)
     return _notify(
@@ -227,6 +232,7 @@ def sync_negotiation(order) -> int:
         message=message,
         deadline=deadline,
         version=version,
+        action_data={"dispute_id": dispute_id},
     )
 
 
@@ -273,11 +279,17 @@ def reconcile(source_condition: str, value: str) -> int:
             outcome_code="order_missing",
         )
     if source_condition == IFOOD_NEGOTIATION_OPEN:
+        from shopman.shop.models import UserNotification
+        from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
         from shopman.shop.services import ifood_handshake
 
         if ifood_handshake.open_negotiation(order) is not None:
             return 0
-        outcome = ifood_handshake.negotiation_outcome(order)
+        active = UserNotification.objects.filter(
+            source_condition=source_condition, source_ref=value,
+            lifecycle__in=ACTIVE_NOTIFICATION_STATES,
+        )
+        outcome = ifood_handshake.negotiation_outcome(order, dispute_id=_alerted_dispute(active))
         return reconcile_condition(
             source_condition=source_condition,
             source_ref=value,
@@ -326,8 +338,14 @@ def external_deadline(order) -> datetime | None:
 # ── Internos ───────────────────────────────────────────────────────────
 
 
+def _alerted_dispute(active) -> str:
+    """A disputa que o aviso ativo acompanhava, para fechar pelo motivo certo."""
+    row = active.only("action_data").order_by("pk").first()
+    return str(((row.action_data or {}) if row else {}).get("dispute_id") or "")
+
+
 def _notify(order, *, condition: str, title: str, message: str, deadline: datetime | None,
-            version: int = 1) -> int:
+            version: int = 1, action_data: dict | None = None) -> int:
     from django.contrib.auth import get_user_model
 
     from shopman.shop.models import NotificationCategory, NotificationSeverity
@@ -348,7 +366,7 @@ def _notify(order, *, condition: str, title: str, message: str, deadline: dateti
             source_condition=condition,
             source_ref=source_ref(order.ref),
             source_version=version,
-            action_data={"order_ref": order.ref},
+            action_data={"order_ref": order.ref, **(action_data or {})},
             severity=NotificationSeverity.CRITICAL,
             owner_role=OWNER_ORDERS,
             expires_at=deadline,

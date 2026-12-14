@@ -221,4 +221,38 @@ def test_nova_negociacao_depois_de_fechada_abre_aviso_novo(attendant, django_cap
 
     second = _one_alert(attendant)
     assert second.pk != first.pk
-    assert second.source_version == 2
+    assert second.source_version != first.source_version
+
+
+def test_aviso_muda_para_a_negociacao_que_continua_aberta(attendant, django_capture_on_commit_callbacks):
+    _order()
+    first_deadline = timezone.now() + timedelta(minutes=5)
+    second_deadline = timezone.now() + timedelta(minutes=20)
+    _ingest(_event(dispute_id="dispute-1", expiresAt=first_deadline.isoformat()),
+            django_capture_on_commit_callbacks)
+    _ingest(_event(event_id="evt-dispute-2", dispute_id="dispute-2", expiresAt=second_deadline.isoformat()),
+            django_capture_on_commit_callbacks)
+
+    _ingest(_event(event_id="evt-settlement-1", dispute_id="dispute-1", settlement="ACCEPTED"),
+            django_capture_on_commit_callbacks)
+
+    notice = _one_alert(attendant)
+    assert notice.expires_at == second_deadline
+    assert format_clock(second_deadline) in notice.title
+
+
+def test_decisao_da_negociacao_nova_nao_vira_vencimento_da_antiga(
+    attendant, django_capture_on_commit_callbacks
+):
+    _order()
+    _ingest(_event(dispute_id="dispute-1", expiresAt="2020-01-01T12:00:00Z"),
+            django_capture_on_commit_callbacks)
+    _ingest(_event(event_id="evt-dispute-2", dispute_id="dispute-2"), django_capture_on_commit_callbacks)
+    notice = _one_alert(attendant)
+
+    _ingest(_event(event_id="evt-settlement-2", dispute_id="dispute-2", settlement="ACCEPTED"),
+            django_capture_on_commit_callbacks)
+
+    notice.refresh_from_db()
+    assert notice.lifecycle == NotificationLifecycle.RESOLVED
+    assert notice.lifecycle_events.filter(outcome_code="ifood_decided").exists()

@@ -287,36 +287,40 @@ def open_deadline(order):
 
 
 def open_negotiation(order):
-    """A negociação aberta de prazo mais curto: ``(raw, prazo, versão)`` ou ``None``.
+    """A negociação aberta de prazo mais curto: ``(id, raw, prazo)`` ou ``None``.
 
-    A versão é quantas negociações este pedido já viu: uma nova depois de a
-    anterior fechar ganha aviso pessoal novo em ``order_acceptance_alerts``."""
-    records = _records(order)
+    O id da disputa é a identidade da condição: quando o iFood abre outra
+    negociação (ou a anterior fecha e outra assume), o aviso pessoal é refeito
+    com o prazo certo em ``order_acceptance_alerts``."""
     windows = [
-        (record.get("raw") or {}, _expiry(record.get("raw") or {}))
-        for record in records.values()
+        (dispute_id, record.get("raw") or {}, _expiry(record.get("raw") or {}))
+        for dispute_id, record in _records(order).items()
         if _open(record)
     ]
     if not windows:
         return None
-    raw, expires = min(windows, key=lambda window: window[1])
-    return raw, expires, max(1, len(records))
+    return min(windows, key=lambda window: window[2])
 
 
-def negotiation_outcome(order):
-    """Por que a negociação deixou de estar aberta, para o fato que fecha o aviso."""
-    records = list(_records(order).values())
-    if any(record.get("state") == "open" and not _open(record) for record in records):
+def negotiation_outcome(order, dispute_id=""):
+    """Por que a negociação deixou de estar aberta, para o fato que fecha o aviso.
+
+    Olha a negociação que o aviso acompanhava (``dispute_id``); sem ela, a mais
+    recente que a loja recebeu. Um registro antigo vencido não reescreve a
+    decisão do iFood sobre a negociação nova."""
+    records = _records(order)
+    record = records.get(str(dispute_id or ""))
+    if record is None:
+        record = max(records.values(), key=lambda row: str(row.get("received_at") or ""), default=None)
+    if record is None:
+        return "negotiation_closed"
+    state = record.get("state")
+    if state in {"open", "expired"}:
         return "negotiation_expired"
-    if any(record.get("state") == "settled" for record in records):
+    if state == "settled":
         return "ifood_decided"
-    if any(
-        record.get("state") in {"queued", "sending", "sent", "unknown", "awaiting_customer"}
-        for record in records
-    ):
+    if state in {"queued", "sending", "sent", "unknown", "awaiting_customer"}:
         return "operator_answered"
-    if any(record.get("state") == "expired" for record in records):
-        return "negotiation_expired"
     return "negotiation_closed"
 
 
