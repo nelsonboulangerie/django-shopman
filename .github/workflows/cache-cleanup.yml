@@ -12,9 +12,13 @@ name: Limpeza de cache morto
 #
 # Este workflow apaga o cache de quem não volta a ler:
 #   - branch da fila que já não existe (grupo terminou, mergeado ou derrubado);
-#   - `refs/pull/N/merge` de PR fechado.
-# Nunca toca no `main`, em branch vivo nem em PR aberto. Roda ao fim de cada
-# workflow da fila (`workflow_run`), de 10 em 10 minutos como rede, e à mão.
+#   - `refs/pull/N/merge` de PR fechado;
+#   - quando o total passa de 9 GB, os caches de PR mais antigos, até caber em
+#     8 GB. Medido em 14/12/2026: o PR #5117 sozinho tinha 73 caches (8,6 GB) e
+#     a cota de 10 GB expulsava a chave de Playwright do `main` (#4791).
+# Nunca toca no `main` nem em fila viva, e avisa no log quando passa do limite.
+# Roda ao fim de cada workflow da fila (`workflow_run`), de 10 em 10 minutos
+# como rede, e à mão.
 # Regra e números: docs/reference/ci-escopo.md ("Cache dos navegadores mora no main").
 
 "on":
@@ -49,26 +53,28 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           R: ${{ github.repository }}
+          LIMIT_MB: "9000"
+          TARGET_MB: "8000"
         run: |
           set -euo pipefail
           live_queue="$(gh api --paginate "repos/$R/git/matching-refs/heads/gh-readonly-queue/" --jq '.[].ref')"
           open_prs="$(gh api --paginate "repos/$R/pulls?state=open&per_page=100" --jq '.[].number')"
-          gh api --paginate "repos/$R/actions/caches?per_page=100" \
-            --jq '.actions_caches[] | [.id, .ref, .size_in_bytes] | @tsv' > caches.tsv
+          gh api --paginate "repos/$R/actions/caches?per_page=100" --jq '.actions_caches[]' > caches.jsonl
+          printf '%s\n' "$live_queue" > live_queue.txt
+          printf '%s\n' "$open_prs" > open_prs.txt
+          usage_mb="$(gh api "repos/$R/actions/cache/usage" --jq '.active_caches_size_in_bytes / 1000000 | floor')"
+          if [ "$usage_mb" -gt "$LIMIT_MB" ]; then
+            echo "::warning::cache em ${usage_mb} MB, acima de ${LIMIT_MB} MB: apagando caches de PR mais antigos"
+          fi
+          python3 scripts/ci_cache_cleanup.py \
+            --caches caches.jsonl --open-prs open_prs.txt --live-queue live_queue.txt \
+            --limit-mb "$LIMIT_MB" --target-mb "$TARGET_MB" > delete.tsv
           deleted=0; freed=0
-          while IFS=$'\t' read -r id ref size; do
-            dead=""
-            case "$ref" in
-              refs/heads/gh-readonly-queue/*)
-                grep -qxF "$ref" <<<"$live_queue" || dead=1 ;;
-              refs/pull/*/merge)
-                n="${ref#refs/pull/}"; n="${n%/merge}"
-                grep -qxF "$n" <<<"$open_prs" || dead=1 ;;
-            esac
-            [ -n "$dead" ] || continue
+          while IFS=' ' read -r id size; do
+            [ -n "$id" ] || continue
             if gh api -X DELETE "repos/$R/actions/caches/$id" >/dev/null 2>&1; then
               deleted=$((deleted + 1)); freed=$((freed + size))
             fi
-          done < caches.tsv
+          done < delete.tsv
           echo "apagados: $deleted caches, $((freed / 1000000)) MB"
           gh api "repos/$R/actions/cache/usage" --jq '"em uso: \(.active_caches_count) caches, \(.active_caches_size_in_bytes / 1000000 | floor) MB"'

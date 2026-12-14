@@ -1275,5 +1275,5 @@ def test_canonical_docs_step_runs_the_script_tests_in_parallel():
             "constituicao_no_revisor", "customer_cancellation_policy", "dormentes", "exclusive_collections_policy",
             "fantasma_achados", "group_free_shipping_policy", "incident_bridge", "limpeza", "npm_audit_watch",
             "rating_contact_policy", "ruff_dtz_producao", "scripts_tests_na_fila", "tmp_orfaos", "travas_do_dependabot", "vigia_maquina", "docstring_reap_stuck",
-            "documentacao_divergente", "check_nuxt_public_envs")) + " -q",
+            "documentacao_divergente", "check_nuxt_public_envs", "ci_cache_cleanup", "ci_cache_policy_aceite")) + " -q",
     ]
