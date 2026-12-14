@@ -23,14 +23,8 @@
    inclusive nos overlays em portal (lista do select, popover), que nascem fora da
    subárvore marcada e por isso escapam de `suite:`. Usado pelo tema do kit para
    devolver aos sete apps não migrados as alturas de toque do `main` sem tocar o Gestor
-   (WP-OPERADOR-NUXTUI-ONDAS, onda 0).
-
-   O `:has()` fica no ANCESTRAL (`:where(:root:has(…)) &`), nunca dentro do composto do
-   próprio elemento (`&:where(:root:has(…) *)`): casa os mesmos elementos, com a mesma
-   especificidade, mas na segunda forma o navegador não sabe quem depende do `:has()` e
-   recalcula o estilo do documento inteiro a cada nó que entra ou sai (65 ms por toque
-   numa tela de 10 mil nós, medido pela sonda de clique em 14/12/2026, #5149). */
-@custom-variant suite-page (:where(:root:has([data-suite="v3"], [data-operator-catalog])) &);
+   (WP-OPERADOR-NUXTUI-ONDAS, onda 0). */
+@custom-variant suite-page (&:where(:root:has([data-suite="v3"], [data-operator-catalog]) *));
 
 /* Onde mora a navegação do app (V6-KIT, `depois-navegacao.jpg`, nível 1 "Seção"):
    rail compacto no tablet DEITADO e no desktop; barra de seções embaixo no celular e
