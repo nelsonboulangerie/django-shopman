@@ -107,7 +107,11 @@ export function findClippedText(options) {
     if (seen.has(key)) return;
     seen.add(key);
     const r = el.getBoundingClientRect();
+    // Com `mark`, o elemento leva o número do achado: quem chama o acha de novo
+    // na página (para a captura) sem depender do seletor descritivo.
+    if (opts.mark) el.setAttribute("data-clipped-text", String(results.length));
     results.push(Object.assign({
+      mark: results.length,
       kind,
       role: role(el),
       titled: titled(el),
