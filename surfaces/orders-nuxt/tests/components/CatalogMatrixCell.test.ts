@@ -20,17 +20,19 @@ function matrix() {
     return "";
   };
   const busy = reactive(new Set<string>());
+  const selected = reactive(new Set<string>());
   const panel = reactive({ open: true });
   const wrapper = mount(CatalogMatrixHarness, {
     props: {
       rows: rows({ PAO: "Pão", BOLO: "Bolo", CHA: "Chá" }),
       columns: ["web", "ifood"],
       busy,
+      selected,
       panel,
       drawn,
     },
   });
-  return { wrapper, count, busy, panel };
+  return { wrapper, count, busy, selected, panel };
 }
 
 describe("a célula da matriz do Catálogo tem o próprio render", () => {
@@ -69,6 +71,37 @@ describe("a célula da matriz do Catálogo tem o próprio render", () => {
     await nextTick();
     expect(wrapper.get("main").attributes("data-panel-open")).toBe("false");
     expect(Object.values(count).every((times) => times === 1)).toBe(true);
+  });
+
+  // #3628: a 375 px, "Selecionar" levava 207 a 262 ms até o sinal (sonda de clique, run
+  // 49415168973). Marcar uma linha redesenha a tabela, e a tabela entrega a célula por
+  // slot de nome calculado: o Vue força o render de cada célula, e as 1.310 células da
+  // matriz (131 linhas, 10 colunas) se redesenhavam a cada toque (run 49416158086).
+  it("marcar uma linha redesenha a tabela, mas nenhuma célula", async () => {
+    const { wrapper, count, selected } = matrix();
+    selected.add("BOLO");
+    await nextTick();
+    expect(wrapper.findAll("tr")[1]!.attributes("data-selected")).toBe("true");
+    expect(count).toEqual({
+      table: 2,
+      "PAO@web": 1,
+      "PAO@ifood": 1,
+      "BOLO@web": 1,
+      "BOLO@ifood": 1,
+      "CHA@web": 1,
+      "CHA@ifood": 1,
+    });
+  });
+
+  it("depois de a tabela redesenhar, a célula ocupada ainda redesenha só ela", async () => {
+    const { wrapper, count, busy, selected } = matrix();
+    selected.add("PAO");
+    await nextTick();
+    busy.add("CHA@ifood");
+    await nextTick();
+    expect(wrapper.get('[data-cell="CHA@ifood"]').attributes("data-busy")).toBe("true");
+    expect(count["CHA@ifood"]).toBe(2);
+    expect(count["PAO@web"]).toBe(1);
   });
 
   it("linha nova da leitura chega à célula", async () => {
