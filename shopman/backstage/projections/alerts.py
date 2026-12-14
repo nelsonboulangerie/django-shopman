@@ -532,6 +532,9 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
         found = _NO_MODEL_CAUSE.search(alert.message or "")
         path, label = _no_model_home(found.group(1) if found else "")
         return ("admin", path, label)
+    if alert.type == "ai_no_balance":
+        # A conexão sem saldo se troca onde as conexões moram (o aviso diz o caminho).
+        return ("admin", *_no_model_home(""))
     catalog_href = _catalog_product_href(alert)
     if catalog_href:
         return ("orders", catalog_href, "Conferir o GTIN no Catálogo")

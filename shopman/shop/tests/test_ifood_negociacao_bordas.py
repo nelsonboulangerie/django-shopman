@@ -302,6 +302,21 @@ def test_aviso_de_resposta_sem_confirmacao_leva_ao_portal(attendant):
     assert alert_context_href(alert, surface="orders") == ("https://portal.ifood.com.br/", "Abrir o Portal")
 
 
+def test_aviso_de_ia_sem_saldo_leva_as_conexoes_de_ia():
+    # Achado da revisão deste PR num vizinho do mesmo arquivo (#5134): o aviso de
+    # erro não tinha botão. O destino é o que a própria mensagem dele ensina.
+    from django.urls import reverse
+
+    from shopman.backstage.projections.alerts import alert_context_href
+
+    alert = OperatorAlert(type="ai_no_balance", severity="error", message="A conexão está sem saldo.")
+    with override_settings(SHOPMAN_ADMIN_HOST="admin.test"):
+        href, label = alert_context_href(alert, surface="")
+    assert (href, label) != ("", ""), "o aviso de IA sem saldo não leva a lugar nenhum"
+    assert href.endswith(reverse("admin:shop_aiconnection_changelist"))
+    assert label == "Abrir conexões de IA"
+
+
 def test_prazo_vencido_antes_do_envio_avisa_no_gestor(attendant, django_capture_on_commit_callbacks):
     order = _order()
     _ingest(_dispute(), django_capture_on_commit_callbacks)
