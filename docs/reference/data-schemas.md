@@ -1036,6 +1036,14 @@ dois fecham com `order_cancelled` e nasce o alerta pessoal `order_cancelled_by_m
 título; não nasce quando a própria loja pediu o cancelamento (`ifood_cancellation` pendente)
 e expira pela leitura do sino depois de `CANCELLED_NOTICE_TTL` (12 h). DEV-2026-1154, #5100.
 
+Quando o cliente pede o cancelamento na Plataforma de Negociação do iFood
+(`HANDSHAKE_DISPUTE`), além do `OperatorAlert` `ifood_negotiation_open` da tela,
+nasce o alerta pessoal `ifood_negotiation_open` (mesma categoria e severidade)
+para quem tem `shop.manage_orders`, com o prazo de `raw.expiresAt` no título e em
+`expires_at`. Ele fecha quando o operador responde, o iFood decide (HSS) ou o
+prazo vence, e a leitura do sino reconcilia. Uma negociação nova no mesmo pedido
+abre aviso novo. DEV-2026-1164, #5099.
+
 #### `stock.consume_made_to_order` e `stock.settle_made_to_order_cancellation`
 
 A baixa de insumo do item feito na hora (ADR-040). A primeira nasce em

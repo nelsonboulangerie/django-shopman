@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1164",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "iFood: pedido de cancelamento do cliente não chega ao celular na negociação (issues #5099 e #5102; lote dos PRs #5101 e #5103)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Aceite shopman/shop/tests/test_ifood_negociacao_avisa.py falha por AssertionError no main de antes e passa no PR; fecha #5099."
+}
