@@ -215,6 +215,11 @@ watch(customerSheetOpen, async (open) => {
   emit("customerClosed");
 });
 
+// Quem encolhe na barra estreita é o NOME do cliente, que corta com reticências e
+// tem o nome inteiro no `title`. O rótulo ("Cliente", "Identificar cliente") não corta:
+// com ele o chip guarda a largura inteira, e o padding nunca some (#3350).
+const customerShown = computed(() => Boolean(props.customerName || props.customerLookup?.ref));
+
 const confirmClear = ref(false);
 function runClear() {
   confirmClear.value = false;
@@ -326,7 +331,10 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
         <span v-if="title.ref || openedAt" class="mt-0.5 op-micro text-muted-foreground tnum lg:hidden" data-pos-tab-subtitle>{{ [title.ref, openedAt ? `aberta ${openedAt}` : ""].filter(Boolean).join(" · ") }}</span>
       </span>
       <span v-if="title.ref" class="shrink-0 self-end pb-1 op-micro text-muted-foreground tnum max-lg:hidden" data-pos-tab-number>{{ title.ref }}</span>
-      <Icon name="lucide:pencil" class="size-3.5 shrink-0 text-muted-foreground max-lg:hidden" />
+      <!-- O lápis é enfeite (o botão já diz "Renomear comanda"): some abaixo do `lg` e na
+           barra estreita, abaixo de 36rem, onde os chips já trocaram nome por ícone. A
+           1024 px a folga dele é o que deixa o chip Cliente com o padding inteiro (#3350). -->
+      <Icon name="lucide:pencil" class="size-3.5 shrink-0 text-muted-foreground max-lg:hidden @max-[36rem]:hidden" />
     </NuxtButton>
     <span v-else-if="hasOpenTab" class="inline-flex max-w-56 shrink-0 items-center gap-1.5 px-2" data-pos-tab-title>
       <span class="flex min-w-0 flex-col leading-none">
@@ -368,8 +376,8 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       :size="controlSize"
       :color="customerRequired ? 'primary' : 'neutral'"
       variant="outline"
-      class="h-auto min-h-8 min-w-0 shrink gap-2 py-1 @min-[36rem]:min-w-28"
-      :class="customerRequired ? 'motion-safe:animate-pulse' : ''"
+      class="h-auto min-h-8 gap-2 py-1 @min-[36rem]:min-w-28"
+      :class="[customerShown ? 'min-w-0 shrink' : 'shrink-0', customerRequired ? 'motion-safe:animate-pulse' : '']"
       aria-haspopup="dialog"
       :title="customerLockedReason || (customerRequired ? 'A encomenda precisa de cliente: é quem a casa avisa se algo mudar até a data' : 'Cliente (F6)')"
       @click="readOnly ? $emit('openCustomer') : openCustomerSheet()"
@@ -379,7 +387,7 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
         class="size-4 shrink-0"
         :class="customerRequired ? '' : 'text-muted-foreground'"
       />
-      <span v-if="customerName || customerLookup?.ref" class="min-w-0 max-w-44 truncate text-left leading-tight font-semibold max-sm:sr-only" :title="customerName || customerLookup?.email || customerLookup?.tax_id || customerLookup?.ref">{{ customerName || customerLookup?.email || customerLookup?.tax_id || customerLookup?.ref }}</span>
+      <span v-if="customerShown" class="min-w-0 max-w-44 truncate text-left leading-tight font-semibold max-sm:sr-only" :title="customerName || customerLookup?.email || customerLookup?.tax_id || customerLookup?.ref">{{ customerName || customerLookup?.email || customerLookup?.tax_id || customerLookup?.ref }}</span>
       <span v-else class="whitespace-nowrap max-sm:sr-only" :class="customerRequired ? '' : 'text-muted-foreground'"><span class="hidden @min-[50rem]:inline">Identificar cliente</span><span class="@min-[50rem]:hidden">Cliente</span></span>
       <OperatorKbd
         v-if="!coarsePointer"

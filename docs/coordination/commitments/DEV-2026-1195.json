@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1195",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV, chip Cliente apertado na barra da comanda a 1024 px (#3350): conserte o padding que some, sem mudar copy nem desenho",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1195: o chip Cliente só encolhe com o nome, e o lápis do título sai na barra estreita; aceite vermelho-verde na CI (vitest) e trava de geometria a 1024 px (saleBarPadding.spec.ts) vermelha no main e verde no conserto, medidas no navegador da CI"
+}
