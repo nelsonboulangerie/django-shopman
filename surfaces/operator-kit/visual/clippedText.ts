@@ -1,3 +1,4 @@
+import { AssertionError } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -150,7 +151,8 @@ export async function expectNoUndeclaredClippedText(
       ...triage.undeclared.map((finding) => `texto cortado: ${describeClippedText(finding)}`),
       ...triage.stale.map((entry) => `já não corta, tire da lista (#${entry.issue}): ${String(entry.text)}`),
     ];
-    throw new Error(`${app} ${route} a ${width} px\n${lines.join("\n")}`);
+    // Falha de asserção, não erro de ambiente: é a tela que não passou na régua.
+    throw new AssertionError({ message: `${app} ${route} a ${width} px\n${lines.join("\n")}`, actual: lines, expected: [] });
   }
   return triage;
 }

@@ -47,7 +47,20 @@ describe.each(APPS)("sonda de texto cortado na CI: %s", (app) => {
     expect(spec).toContain("expectNoUndeclaredClippedText(");
     expect(spec).toContain("probe: { find: findClippedText, violates: violatesHouseRule }");
     expect(spec).toMatch(/const WIDTHS = \[375, 1024\] as const;/);
-    expect(spec, "a sonda não se desliga com skip, fixme ou only").not.toMatch(/test\.(fixme|only|fail)\(|describe\.(skip|fixme|only)\(/);
+  });
+
+  it("a sonda não se desliga: nada de skip, fixme, only ou fail", () => {
+    // O único skip que vale é o da Produção, que roda as próprias larguras num project
+    // só; e esse project tem de existir na configuração, ou o skip pularia tudo.
+    const projectOnly = /test\.skip\(testInfo\.project\.name !== PROBE_PROJECT, [^\n]*\);\n/;
+    const spec = read(app);
+    if (projectOnly.test(spec)) {
+      const project = /const PROBE_PROJECT = "([^"]+)";/.exec(spec)?.[1];
+      const config = readFileSync(join(surfacesDir, app, "playwright.config.ts"), "utf8");
+      expect(project, `${app}: PROBE_PROJECT não foi achado`).toBeTruthy();
+      expect(config).toContain(`name: "${project}"`);
+    }
+    expect(spec.replace(projectOnly, "")).not.toMatch(/test\.(skip|fixme|only|fail)\(|describe\.(skip|fixme|only|fail)\(/);
   });
 
   it("todo corte conhecido cita a issue que o conserta", () => {
