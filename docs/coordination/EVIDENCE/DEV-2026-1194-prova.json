@@ -1,0 +1,38 @@
+{
+  "gerado_em": "2026-12-14",
+  "main": "d4a00a014",
+  "pr_5172": {
+    "state": "OPEN",
+    "mergeable": "MERGEABLE",
+    "headRefOid": "0a51caa28ea71ee898c12aa2f51f54cbabb6fce5",
+    "pede": {
+      "@nuxtjs/color-mode": "^4.1.0 -> ^4.2.0 (10 superfícies)",
+      "reka-ui": "2.11.0 -> 2.12.0 (11 superfícies)"
+    },
+    "leitura": "o color-mode 4.2.0 declara @nuxt/kit ^4.7.1 (npm view @nuxtjs/color-mode@4.2.0 dependencies); entra junto com o nuxt 4.7.1. O reka-ui 2.12.0 segue segurado pela issue 5118 e não entra."
+  },
+  "causa_3726": {
+    "nuxt_4_6_4": "useRequestFetch() devolve useRequestEvent()?.$fetch (nuxt/dist/app/composables/ssr.js)",
+    "nuxt_4_7_1": "useRequestFetch() devolve createRequestFetch(event), um $fetch.create próprio por visita, guardado num WeakMap (nuxt/dist/app/composables/ssr.js)",
+    "efeito": "o plugin server/plugins/ssrRead.ts observava as leituras trocando o event.$fetch; no 4.7 o shell, o site e o fallback do cardápio passavam por fora dele, e o Server-Timing e o log saíam só com a leitura antecipada",
+    "descartado": "o hook error do Nitro não recebe a falha do useAsyncData neste build: o rendererOptions.captureError só existe com NUXT_INLINE_ERROR_RENDERING, ausente do .output"
+  },
+  "continuum_read_nuxt_4_7_1_sem_o_conserto": {
+    "comando": "cd surfaces/storefront-nuxt && npm ci && npm run build && node --test tests/ssr/continuumRead.test.mjs",
+    "resultado": "tests 6, pass 2, fail 4 (os 3 subtestes de falha e o teste pai)",
+    "falha": "AssertionError: The input did not match the regular expression /ssr_fallback;dur=/. Input: 'ssr;dur=11.74, ssr_primary;dur=2.53'",
+    "leituras_do_backend": "primary (catalog-structure 503), site, shell, primary (public/catalog 200): o fallback é lido, só não é observado"
+  },
+  "neste_pr": {
+    "ssr_contract": "node --test tests/ssr/ssrRead.test.mjs tests/ssr/continuumRead.test.mjs tests/ssr/coldImports.test.mjs: tests 15, pass 15, fail 0",
+    "storefront_unit": "vitest --project unit: 112 arquivos, 1235 testes passaram",
+    "storefront_typecheck": "nuxi typecheck: exit 0",
+    "account_security": "tests/pages/accountSecurity.test.ts: 17 passaram; sem o baseURI, 3 reprovam com TypeError: Invalid URL em nuxt/dist/app/internal/prefetch-util.js",
+    "make_test_surface_versions": "40 pacotes compartilhados por 13 apps, faixa e lock concordando (1 exceção declarada)",
+    "locks": "nuxt, @nuxt/kit e @nuxt/schema 4.7.1, @nuxtjs/color-mode 4.2.0, vite 8.4.3 numa cópia só, reka-ui 2.11.0, nas 12 superfícies Nuxt"
+  },
+  "aceite_no_main_de_antes": {
+    "pytest": "scripts/tests/test_travas_do_dependabot_nuxt.py na árvore do origin/main com só o aceite trazido: 5 failed, 27 passed, todas por AssertionError (nuxt, @nuxt/kit e @nuxtjs/color-mode abaixo do lote; overrides @nuxt/kit e @nuxt/schema abaixo do lote)",
+    "vitest": "tests/ssrReadObserver.test.ts com o plugin e o tipo do origin/main: AssertionError: a visita não oferece o observador à página: expected undefined to be type of 'function'"
+  }
+}
