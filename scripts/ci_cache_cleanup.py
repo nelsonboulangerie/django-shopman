@@ -15,6 +15,24 @@ A regra:
 * o resto (branch vivo que não é PR) fica, e o workflow avisa se o total ainda
   passa do limite.
 
+O `main` tem teto próprio (#5132). Medido em 14/12/2026, 11h50: o `main` sozinho
+tinha 9.272 MB de 10.148 MB, 5.464 MB deles em 104 blobs do buildkit, porque
+cada deploy (`deploy-images.yml`, ``mode=max``) grava camadas novas e as velhas
+ficam. Antes da regra dos PRs, o `main` perde o que nenhuma leitura usa mais:
+
+* blob do buildkit que nenhum índice mais novo tocou. O export de cada escopo
+  toca todo blob que o índice dele cita (medido: no máximo 57 s antes do índice);
+  blob com último uso anterior ao índice mais novo do escopo mais atrasado, com
+  folga de ``BUILDKIT_MARGIN``, não é citado por índice nenhum. Sem índice no
+  `main`, nenhum blob sai;
+* chave de conteúdo (hash no fim: npm, pip, codeql) que uma chave mais nova da
+  mesma família substituiu e ninguém leu desde então nem nas últimas
+  ``STALE_AFTER``. Faltou, o `playwright-cache-main.yml` grava de novo;
+* chave do Playwright e índice do buildkit nunca saem.
+
+Se o `main` sozinho ainda passa do alvo, o script sai com código 3 e o workflow
+abre a issue "Cache do main passou do alvo da limpeza".
+
 O script só decide; quem apaga é o workflow, para o `gh` e o token ficarem
 num lugar só. A saída é uma linha ``<id> <bytes>`` por cache a apagar.
 """
@@ -23,13 +41,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 MAIN_REF = "refs/heads/main"
 QUEUE_PREFIX = "refs/heads/gh-readonly-queue/"
 PR_PREFIX = "refs/pull/"
+MAIN_OVER_TARGET = 3
+BUILDKIT_MARGIN = timedelta(minutes=15)
+STALE_AFTER = timedelta(hours=24)
+_CONTENT_KEY = re.compile(r"^(?P<family>.+?)-?[0-9a-f]{40,64}$")
 
 
 @dataclass(frozen=True)
@@ -38,6 +63,8 @@ class Cache:
     ref: str
     size: int
     last_accessed: str
+    key: str = ""
+    created: str = ""
 
     @property
     def is_pr(self) -> bool:
@@ -50,6 +77,53 @@ class Cache:
     @property
     def is_queue(self) -> bool:
         return self.ref.startswith(QUEUE_PREFIX)
+
+
+def family(key: str) -> str:
+    """Família para o relatório: buildkit, npm, pip, playwright, codeql, ..."""
+    if key.startswith(("buildkit-", "index-")):
+        return "buildkit"
+    if key.startswith("setup-python-"):
+        return "pip"
+    if key.startswith("node-cache-"):
+        return "npm"
+    return key.split("-", 1)[0] or "?"
+
+
+def _when(stamp: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def plan_main(caches: list[Cache], *, now: datetime) -> list[Cache]:
+    """Caches do `main` que nenhuma leitura usa mais (regras no topo do módulo)."""
+    main = [c for c in caches if c.is_main and _when(c.last_accessed) and _when(c.created)]
+    prune: list[Cache] = []
+
+    newest_index: dict[str, datetime] = {}
+    for c in main:
+        if c.key.startswith("index-"):
+            group = c.key.split("#", 1)[0]
+            newest_index[group] = max(newest_index.get(group, _when(c.created)), _when(c.created))
+    if newest_index:
+        cutoff = min(newest_index.values()) - BUILDKIT_MARGIN
+        prune += [c for c in main if c.key.startswith("buildkit-blob-") and _when(c.last_accessed) < cutoff]
+
+    groups: dict[str, list[Cache]] = defaultdict(list)
+    for c in main:
+        match = _CONTENT_KEY.match(c.key)
+        if match and not c.key.startswith(("buildkit-", "index-", "playwright-")):
+            groups[match["family"]].append(c)
+    for members in groups.values():
+        newest = max(_when(c.created) for c in members)
+        prune += [
+            c for c in members
+            if _when(c.last_accessed) < newest - BUILDKIT_MARGIN
+            and _when(c.last_accessed) < now - STALE_AFTER
+        ]
+    return prune
 
 
 def _pr_number(ref: str) -> int | None:
@@ -83,6 +157,8 @@ def _load_caches(path: Path) -> list[Cache]:
                     ref=str(row["ref"]),
                     size=int(row.get("size_in_bytes") or 0),
                     last_accessed=str(row.get("last_accessed_at") or ""),
+                    key=str(row.get("key") or ""),
+                    created=str(row.get("created_at") or ""),
                 )
             )
         except (KeyError, TypeError, ValueError):
@@ -151,25 +227,56 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live-queue", type=Path, required=True, help="um ref de fila viva por linha")
     parser.add_argument("--limit-mb", type=int, default=9000)
     parser.add_argument("--target-mb", type=int, default=8000)
+    parser.add_argument("--report", type=Path, help="markdown com o `main` por família")
+    parser.add_argument("--now", help="ISO 8601; padrão: agora (UTC)")
     args = parser.parse_args(argv)
 
     caches = _load_caches(args.caches)
+    now = _when(args.now) if args.now else datetime.now(UTC)
+    main_prune = plan_main(caches, now=now)
+    main_kept = [c for c in caches if c.is_main and c not in main_prune]
+    main_before = sum(c.size for c in caches if c.is_main)
+    main_after = sum(c.size for c in main_kept)
+    main_over = main_after > args.target_mb * 1_000_000
+
+    rest = [c for c in caches if c not in main_prune]
     delete, before, after, over_limit = plan_cleanup(
-        caches,
+        rest,
         _load_prs(args.open_prs),
         set(_load_refs(args.live_queue)),
         limit_bytes=args.limit_mb * 1_000_000,
         target_bytes=args.target_mb * 1_000_000,
     )
+    before += sum(c.size for c in main_prune)
+    delete = main_prune + delete
     for cache in sorted(delete, key=lambda cache: cache.id):
         print(f"{cache.id} {cache.size}")
+    by_family: dict[str, int] = defaultdict(int)
+    for c in main_kept:
+        by_family[family(c.key)] += c.size
+    families = ", ".join(f"{name} {size / 1_000_000:.0f} MB" for name, size in sorted(by_family.items(), key=lambda kv: -kv[1]))
+    line = (
+        f"main: {main_before / 1_000_000:.0f} MB -> {main_after / 1_000_000:.0f} MB "
+        f"(alvo {args.target_mb} MB); apagar {len(main_prune)} caches sem uso; {families}"
+    )
+    print(line + (" [main acima do alvo]" if main_over else ""), file=sys.stderr)
+    if args.report and main_over:
+        args.report.write_text(
+            f"O cache do `main` sozinho está em {main_after / 1_000_000:.0f} MB depois da poda, "
+            f"acima do alvo de {args.target_mb} MB da limpeza (#5132).\n\n"
+            f"Por família: {families}.\n\n"
+            "A limpeza só apaga do `main` o que nenhuma leitura usa mais; o resto é cache vivo. "
+            "Conserto: achar a família que cresceu e dar teto a quem grava "
+            "(`deploy-images.yml` para buildkit, `playwright-cache-main.yml` para npm e Playwright).\n",
+            encoding="utf-8",
+        )
     print(
         f"cache: {before / 1_000_000:.0f} MB -> {after / 1_000_000:.0f} MB; "
         f"apagar {len(delete)} caches (limite {args.limit_mb} MB, alvo {args.target_mb} MB)"
         + (" [acima do limite]" if over_limit else ""),
         file=sys.stderr,
     )
-    return 0
+    return MAIN_OVER_TARGET if main_over else 0
 
 
 if __name__ == "__main__":

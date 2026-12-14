@@ -175,5 +175,13 @@ min; o grupo seguinte voltou a baixar o apt do zero (run 44552779149). Por isso:
   73 caches (8,6 GB) em `refs/pull/5117/merge`; o cache npm do PR saiu (#4791);
 - [`cache-cleanup.yml`](../../.github/workflows/cache-cleanup.yml) apaga o cache de branch da
   fila que já não existe e de PR fechado, e, quando o total passa de 9 GB, apaga os caches de
-  PR mais antigos até caber em 8 GB. Nunca toca no `main` nem em fila viva, e avisa no log
-  quando o total passa do limite.
+  PR mais antigos até caber em 8 GB. Nunca toca em fila viva, e avisa no log quando o total
+  passa do limite;
+- o `main` tem teto próprio (#5132). Medido em 14/12/2026, 11h50: o `main` sozinho tinha
+  9.272 MB de 10.148 MB, 5.464 MB em blobs do buildkit que cada deploy (`deploy-images.yml`,
+  `mode=max`) deixa. A limpeza poda do `main` só o que nenhuma leitura usa mais: blob do
+  buildkit com último uso anterior ao índice mais novo do escopo mais atrasado (menos 15 min)
+  e chave de conteúdo (npm, pip, codeql) substituída por uma mais nova e sem leitura há 24 h.
+  Chave do Playwright e índice do buildkit nunca saem. O ensaio com os dados de 14/12 levou o
+  `main` a 6.652 MB. Se o `main` podado ainda passa do alvo de 8 GB, a limpeza abre a issue
+  "Cache do main passou do alvo da limpeza", com o tamanho por família, e fecha quando volta.
