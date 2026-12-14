@@ -1,6 +1,6 @@
 // Sonda de clique (DEV-2026-094): para cada botão ou link das telas com parâmetro, mede o
 // tempo do toque até o PRIMEIRO sinal visível (ocupado, desabilitado, barra de rota,
-// painel que abre, troca de tela), com a rede atrasada em LATENCY ms. O plano (telas,
+// painel que abre ou começa a fechar, troca de tela), com a rede atrasada em LATENCY ms. O plano (telas,
 // chave do alvo, veredito) mora em `clickProbePlan.mjs`.
 //
 //   node click-probe.mjs <app> <baseUrl>      # app: orders | production
@@ -119,7 +119,10 @@ async function measure(page, cdp, screen, target) {
       const barOn = (!!bar && parseFloat(getComputedStyle(bar).opacity) > 0 && bar.getBoundingClientRect().width > 0)
         || !!document.querySelector("[data-operator-route-bar], [data-navigation-route-bar]");
       const overlays = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-navigation-wait-overlay], [data-operator-loading-overlay]').length;
-      return [location.href, busy, barOn, overlays, el.getAttribute("aria-expanded"), el.getAttribute("aria-pressed"), el.getAttribute("aria-current"), el.getAttribute("aria-selected"), el.getAttribute("data-state"), text()].join("|");
+      // O painel da tela começou a sair (`data-state="closed"` dispara a animação de
+      // saída): quem tocou em fechar já vê a resposta, antes de o painel sumir do DOM.
+      const panel = scope.matches('[role="dialog"]') ? scope.getAttribute("data-state") : "";
+      return [location.href, busy, barOn, overlays, panel, el.getAttribute("aria-expanded"), el.getAttribute("aria-pressed"), el.getAttribute("aria-current"), el.getAttribute("aria-selected"), el.getAttribute("data-state"), text()].join("|");
     };
     window.__vis = null;
     window.__t0 = null;
