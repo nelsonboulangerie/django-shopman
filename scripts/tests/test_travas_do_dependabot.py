@@ -85,6 +85,9 @@ def test_dateutil_segue_travado_porque_o_botocore_exige():
 # `python-runtime` e o #4244 o `cryptography` 51.0.1; os dois mexiam só no `constraints.txt` e foram absorvidos
 # juntos. O teste trava o conjunto revisado: se um pin do lote voltar atrás, ele nomeia o pacote.
 # DEV-2026-1167: o #5125 (grupo `python-runtime`) sobe o `http-ece` para 1.2.2 e o `idna` para 3.22.
+# DEV-2026-1199: o botocore 1.45.0 (14/12) aceita o python-dateutil 4, que pede o `tzdata`; a resolução sem pin do
+# `scripts/check_constraints.py` passou a incluí-lo, e o guard reprovava todo PR. O pin fica pronto para o dia em
+# que o python-dateutil 4 entrar (#3891); enquanto ele seguir na 2.9, a imagem nem instala o `tzdata`.
 LOTE_PYTHON = {
     "anthropic": "2.20.0",
     "boto3": "1.44.23",
@@ -110,6 +113,7 @@ LOTE_PYTHON = {
     "sentry-sdk": "3.1.0",
     "signxml": "5.4.0",
     "txaio": "26.11.1",
+    "tzdata": "2026.6",
 }
 
 
