@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1165",
+  "tipo": "reparo",
+  "origem": "chat",
+  "compromisso": "Vigia do maintenance_worker armado também no release (#4515)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR # a definir, trilho rápido DEV-2026-1165 (aceite do vigia armado no release, vermelho-verde na CI)"
+}

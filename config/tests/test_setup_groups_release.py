@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from io import StringIO
 from pathlib import Path
 
@@ -9,8 +10,10 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from shopman.orderman.models import Directive
 
 from config.instance_descriptors import load_descriptor
+from shopman.shop.directives import FLOW_WATCH_MAINTENANCE_WORKER
 
 ROOT = Path(__file__).resolve().parents[2]
 NELSON = ROOT / "config/instances/nelson.json"
@@ -77,3 +80,43 @@ def test_sem_descritor_o_release_falha_gritando(settings, tmp_path):
     with pytest.raises(CommandError, match="SHOPMAN_INSTANCE_DESCRIPTOR"):
         _run()
     assert not Group.objects.exists()
+
+
+def _vigias_vivos():
+    return Directive.objects.filter(
+        topic=FLOW_WATCH_MAINTENANCE_WORKER,
+        status__in=("queued", "running"),
+    )
+
+
+def test_release_arma_o_vigia_do_maintenance_worker_uma_vez(settings):
+    settings.SHOPMAN_INSTANCE_DESCRIPTOR = str(NELSON)
+
+    _run()
+    assert _vigias_vivos().count() == 1
+
+    _run()
+    assert _vigias_vivos().count() == 1
+
+
+def test_vigia_que_levanta_vira_log_e_nao_derruba_o_release(settings, monkeypatch, caplog):
+    settings.SHOPMAN_INSTANCE_DESCRIPTOR = str(NELSON)
+    from shopman.shop.services import flow_watch
+
+    def _quebra():
+        raise RuntimeError("armar quebrou")
+
+    monkeypatch.setattr(flow_watch, "ensure_maintenance_watch", _quebra)
+    # ``shopman.operational`` não propaga para a raiz; o handler do caplog entra nele.
+    operacional = logging.getLogger("shopman.operational")
+    operacional.addHandler(caplog.handler)
+    try:
+        out = _run()
+    finally:
+        operacional.removeHandler(caplog.handler)
+
+    assert "setup_groups: OK" in out
+    assert Group.objects.exists()
+    falhas = [registro for registro in caplog.records if getattr(registro, "event", "") == "flow_watch.arm_failed"]
+    assert falhas
+    assert all(registro.levelno == logging.ERROR for registro in falhas)
