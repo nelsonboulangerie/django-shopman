@@ -37,6 +37,8 @@ RELAYED = {
 def _relay_to(signal, concrete):
     def relay(sender, **kwargs):
         kwargs.pop("signal", None)
+        # ADR-025: escrita acoplada: o repasse roda no ponto e na transação do sinal do Django,
+        # e a linha do histórico da gravação se desfaz junto com ela.
         signal.send(sender=concrete, **kwargs)
 
     return relay
