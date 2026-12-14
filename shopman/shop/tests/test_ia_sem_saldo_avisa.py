@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from shopman.backstage.models import OperatorAlert
+from shopman.backstage.services import recipe_capture
 from shopman.shop import ai
 from shopman.shop.models import AiInvocation, AiOutcome, Shop
 from shopman.shop.services import copy_assist
@@ -82,6 +83,7 @@ def test_recusa_por_falta_de_saldo_abre_um_aviso_ao_dono(deepseek):
     assert alert.severity == "error"
     assert alert.audience == "finance", "saldo é decisão do dono, como o teto de gasto"
     assert "'deepseek'" in alert.message and "sem saldo" in alert.message
+    assert ai.PURPOSES["copy"] in alert.message, "o aviso diz qual função foi recusada"
     assert "Recarregue o saldo" in alert.message and "Inteligência artificial" in alert.message
     assert "—" not in alert.message
 
@@ -116,3 +118,13 @@ def test_operador_le_que_falta_saldo_e_nao_tente_mais_tarde(deepseek):
 
     assert "sem saldo" in str(caught.value)
     assert "Tente novamente" not in str(caught.value)
+
+
+def test_leitura_de_receita_diz_que_falta_saldo_e_nao_o_codigo(deepseek):
+    deepseek.error = _no_balance()
+
+    with pytest.raises(recipe_capture.RecipeCaptureError) as caught:
+        recipe_capture.read_recipe(text="Farinha 1 kg, manteiga 500 g")
+
+    assert "sem saldo" in str(caught.value)
+    assert "402" not in str(caught.value)
