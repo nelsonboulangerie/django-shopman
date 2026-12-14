@@ -10740,7 +10740,9 @@
             "REJECT_REASONS",
             "SCENARIOS",
             "ALERT_TYPE",
-            "_TIMEOUT_LABELS"
+            "_TIMEOUT_LABELS",
+            "open_negotiation",
+            "negotiation_outcome"
           ]
         }
       ],
@@ -17761,7 +17763,10 @@
             "notify_marketplace_cancellation",
             "resolve",
             "reconcile",
-            "external_deadline"
+            "external_deadline",
+            "IFOOD_NEGOTIATION_OPEN",
+            "sync_negotiation",
+            "_negotiation_text"
           ]
         }
       ],

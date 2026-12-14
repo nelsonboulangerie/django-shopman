@@ -96,17 +96,22 @@ def sync_alert(order_ref):
     open_records = [(dispute_id, record) for dispute_id, record in _records(order).items() if _open(record)]
     if not open_records:
         alert_adapter.resolve(ALERT_TYPE, order_ref=order.ref, actor="ifood_handshake")
-        return
-    for _dispute_id, record in open_records:
-        raw = record.get("raw") or {}
-        expires = _expiry(raw)
-        create_operator_alert(
-            type=ALERT_TYPE,
-            severity="error",
-            message=_alert_text(order, raw, expires),
-            order_ref=order.ref,
-            respond_by=expires,
-        )
+    else:
+        for _dispute_id, record in open_records:
+            raw = record.get("raw") or {}
+            expires = _expiry(raw)
+            create_operator_alert(
+                type=ALERT_TYPE,
+                severity="error",
+                message=_alert_text(order, raw, expires),
+                order_ref=order.ref,
+                respond_by=expires,
+            )
+    # A tela é do Gestor; o celular de quem atende recebe pela mesma via do pedido
+    # novo (DEV-2026-1164, #5099).
+    from shopman.shop.services import order_acceptance_alerts
+
+    order_acceptance_alerts.sync_negotiation(order)
 
 
 def _extra(raw, key, default=None):
@@ -279,6 +284,40 @@ def open_deadline(order):
         received = parse_datetime(str(record.get("received_at") or "")) or expires
         windows.append((received, expires))
     return min(windows, key=lambda window: window[1]) if windows else None
+
+
+def open_negotiation(order):
+    """A negociação aberta de prazo mais curto: ``(raw, prazo, versão)`` ou ``None``.
+
+    A versão é quantas negociações este pedido já viu: uma nova depois de a
+    anterior fechar ganha aviso pessoal novo em ``order_acceptance_alerts``."""
+    records = _records(order)
+    windows = [
+        (record.get("raw") or {}, _expiry(record.get("raw") or {}))
+        for record in records.values()
+        if _open(record)
+    ]
+    if not windows:
+        return None
+    raw, expires = min(windows, key=lambda window: window[1])
+    return raw, expires, max(1, len(records))
+
+
+def negotiation_outcome(order):
+    """Por que a negociação deixou de estar aberta, para o fato que fecha o aviso."""
+    records = list(_records(order).values())
+    if any(record.get("state") == "open" and not _open(record) for record in records):
+        return "negotiation_expired"
+    if any(record.get("state") == "settled" for record in records):
+        return "ifood_decided"
+    if any(
+        record.get("state") in {"queued", "sending", "sent", "unknown", "awaiting_customer"}
+        for record in records
+    ):
+        return "operator_answered"
+    if any(record.get("state") == "expired" for record in records):
+        return "negotiation_expired"
+    return "negotiation_closed"
 
 
 def projection(order):

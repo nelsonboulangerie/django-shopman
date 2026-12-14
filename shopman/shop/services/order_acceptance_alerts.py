@@ -26,6 +26,12 @@ resolvido não sai (``NotificationPushHandler`` lê o lifecycle antes de enviar)
   existe. Em 12/12/2026 o 6868 caiu por falta de aceite e o balcão só soube
   depois. Não nasce quando foi a própria loja que pediu o cancelamento por aqui
   (quem pediu já sabe). Fica no sino por um turno (``CANCELLED_NOTICE_TTL``).
+* **Cliente pediu cancelamento** (DEV-2026-1164, #5099): a negociação do iFood
+  (``HANDSHAKE_DISPUTE``) abre um prazo e o iFood decide sozinho se a loja não
+  responder. Antes o pedido só interrompia a tela do Gestor; quem atende pelo
+  celular não via nada. Nasce com ``ifood_negotiation_open``, o mesmo prazo da
+  negociação no título, e fecha quando o operador responde, o iFood decide ou o
+  prazo vence (a leitura do sino reconcilia).
 
 Corpo fica vazio no Web Push (categoria ``order`` é sensível, ver
 ``handlers/notification_push._push_payload``): o TÍTULO precisa dizer tudo.
@@ -46,9 +52,10 @@ logger = logging.getLogger(__name__)
 ORDER_NEW_AWAITING_ACCEPTANCE = "order_new_awaiting_acceptance"
 ORDER_STALE_AWAITING_ACCEPTANCE = "order_stale_awaiting_acceptance"
 ORDER_CANCELLED_BY_MARKETPLACE = "order_cancelled_by_marketplace"
+IFOOD_NEGOTIATION_OPEN = "ifood_negotiation_open"
 #: Os avisos que existem enquanto o pedido espera aceite.
 AWAITING_CONDITIONS = (ORDER_NEW_AWAITING_ACCEPTANCE, ORDER_STALE_AWAITING_ACCEPTANCE)
-CONDITIONS = (*AWAITING_CONDITIONS, ORDER_CANCELLED_BY_MARKETPLACE)
+CONDITIONS = (*AWAITING_CONDITIONS, ORDER_CANCELLED_BY_MARKETPLACE, IFOOD_NEGOTIATION_OPEN)
 #: O aviso de cancelamento informa um fato: vale pelo resto do turno, contado de quando
 #: nasceu, e depois expira.
 CANCELLED_NOTICE_TTL = timedelta(hours=12)
@@ -183,6 +190,66 @@ def notify_marketplace_cancellation(order, *, reason: str, applied: bool = True)
     )
 
 
+def sync_negotiation(order) -> int:
+    """O aviso pessoal acompanha a negociação do iFood: nasce, fecha e reabre.
+
+    Chamado pelo ``ifood_handshake.sync_alert`` depois de cada mudança de estado e
+    pela leitura do sino (``reconcile``), que é a rede quando o prazo vence sem
+    evento. Devolve quantos avisos nasceram. Um aviso por pedido: a negociação
+    nova substitui a anterior ainda ativa, com o prazo mais curto.
+    """
+    from shopman.shop.models import UserNotification
+    from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
+    from shopman.shop.services import ifood_handshake
+
+    opened = ifood_handshake.open_negotiation(order)
+    if opened is None:
+        return _close(
+            IFOOD_NEGOTIATION_OPEN,
+            order.ref,
+            outcome_code=ifood_handshake.negotiation_outcome(order),
+        )
+    raw, deadline, version = opened
+    active = UserNotification.objects.filter(
+        source_condition=IFOOD_NEGOTIATION_OPEN,
+        source_ref=source_ref(order.ref),
+        lifecycle__in=ACTIVE_NOTIFICATION_STATES,
+    )
+    if active.filter(source_version=version).exists():
+        return 0  # o mesmo aviso já está no sino
+    if active.exists():
+        _close(IFOOD_NEGOTIATION_OPEN, order.ref, outcome_code="superseded_by_new_negotiation")
+    title, message = _negotiation_text(order, raw, deadline)
+    return _notify(
+        order,
+        condition=IFOOD_NEGOTIATION_OPEN,
+        title=title,
+        message=message,
+        deadline=deadline,
+        version=version,
+    )
+
+
+def _negotiation_text(order, raw, deadline) -> tuple[str, str]:
+    """Título e mensagem da negociação aberta: o assunto, o prazo e o gesto."""
+    who = _order_label(order)
+    clock = _clock(deadline)
+    partial = raw.get("action") == "PARTIAL_CANCELLATION"
+    kind = "cancelamento parcial" if partial else "cancelamento"
+    outcome = {
+        "ACCEPT_CANCELLATION": "o iFood cancela",
+        "REJECT_CANCELLATION": "o pedido segue",
+    }.get(raw.get("timeoutAction"), "o iFood decide sozinho")
+    if partial and outcome == "o iFood cancela":
+        outcome = "o iFood cancela o que o cliente pediu"
+    title = f"{who}: cliente pediu {kind}, responda até {clock}"
+    message = (
+        f"O cliente pediu o {kind} deste pedido. Se ninguém responder até {clock}, "
+        f"{outcome}. Abra o Gestor de pedidos e responda."
+    )
+    return title, message
+
+
 def resolve(order) -> int:
     """O pedido saiu de ``new``: os avisos de aceite fecham com o motivo (``order_<status>``)."""
     if order.status == Order.Status.NEW:
@@ -204,6 +271,19 @@ def reconcile(source_condition: str, value: str) -> int:
             source_ref=value,
             state=NotificationLifecycle.EXPIRED,
             outcome_code="order_missing",
+        )
+    if source_condition == IFOOD_NEGOTIATION_OPEN:
+        from shopman.shop.services import ifood_handshake
+
+        if ifood_handshake.open_negotiation(order) is not None:
+            return 0
+        outcome = ifood_handshake.negotiation_outcome(order)
+        return reconcile_condition(
+            source_condition=source_condition,
+            source_ref=value,
+            state=NotificationLifecycle.EXPIRED if outcome == "negotiation_expired"
+            else NotificationLifecycle.RESOLVED,
+            outcome_code=outcome,
         )
     if source_condition == ORDER_CANCELLED_BY_MARKETPLACE:
         # O fato não acaba: o aviso vale pelo turno, contado de quando nasceu, e então expira.
@@ -246,7 +326,8 @@ def external_deadline(order) -> datetime | None:
 # ── Internos ───────────────────────────────────────────────────────────
 
 
-def _notify(order, *, condition: str, title: str, message: str, deadline: datetime | None) -> int:
+def _notify(order, *, condition: str, title: str, message: str, deadline: datetime | None,
+            version: int = 1) -> int:
     from django.contrib.auth import get_user_model
 
     from shopman.shop.models import NotificationCategory, NotificationSeverity
@@ -266,7 +347,7 @@ def _notify(order, *, condition: str, title: str, message: str, deadline: dateti
             message=message,
             source_condition=condition,
             source_ref=source_ref(order.ref),
-            source_version=1,
+            source_version=version,
             action_data={"order_ref": order.ref},
             severity=NotificationSeverity.CRITICAL,
             owner_role=OWNER_ORDERS,
@@ -309,6 +390,7 @@ __all__ = [
     "AWAITING_CONDITIONS",
     "CANCELLED_NOTICE_TTL",
     "CONDITIONS",
+    "IFOOD_NEGOTIATION_OPEN",
     "ORDER_CANCELLED_BY_MARKETPLACE",
     "ORDER_NEW_AWAITING_ACCEPTANCE",
     "ORDER_STALE_AWAITING_ACCEPTANCE",
@@ -320,4 +402,5 @@ __all__ = [
     "reconcile",
     "resolve",
     "source_ref",
+    "sync_negotiation",
 ]
