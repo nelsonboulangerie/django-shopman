@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1170",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV, o operador não sabe quantas tentativas de PIN restam (#2382, PDV-20, deixado de fora pelo #2142)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5135, trilho rápido DEV-2026-1170 (aceite test_pin_tentativas_restam.py, vermelho-verde na CI)"
+}

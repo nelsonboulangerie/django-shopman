@@ -34,7 +34,8 @@ originais, divergindo o que a cozinha prepara, o estoque, a cobrança e a nota.
 Agora há três destinos, e nenhum deles é silêncio:
 
 - **tratado** — tem processador (``PLC``, ``CFM``, ``DSP``, ``CAN``, ``CON``,
-  handshake, ``ORDER_PATCHED``, ``CANCELLATION_REQUEST_FAILED``, endereço e telefone);
+  handshake, ``ORDER_PATCHED``, ``CANCELLATION_REQUEST_FAILED``, endereço e telefone)
+  ou vira fato no pedido (logística e ``RECOMMENDED_PREPARATION_START``);
 - **inerte** (``_INERT_CODES``) — ACK calado, mas por DECISÃO escrita e com
   motivo ao lado de cada código;
 - **qualquer outro** — ACK (não ackar faria o iFood reentregar em laço) + log de
@@ -93,10 +94,6 @@ _INERT_CODES = {
     "PREPARATION_ENDED", "READY_TO_PICKUP",
     # Agrupamento de entregas do iFood: não muda nada no balcão.
     "DELIVERY_GROUP_ASSIGNED",
-    # Sugestão de horário para pedido agendado, de loja com "Preparo
-    # Inteligente". A casa começa o preparo pelo `preparationStartDateTime` do
-    # próprio pedido, que a documentação chama de mais restritivo.
-    "RECOMMENDED_PREPARATION_START",
     # Pedido de cancelamento em trânsito: quem fecha é o CAN, que é tratado.
     "CANCELLATION_REQUESTED",
     # Tempo de preparo mudado do lado do iFood (portal ou plataforma). Muda só a
@@ -117,6 +114,11 @@ _LOGISTICS_CODES = {
     "DELIVERY_PICKUP_CODE_REQUESTED", "DELIVERY_DROP_CODE_REQUESTED",
     "DELIVERY_DROP_CODE_VALIDATION_SUCCESS",
 }
+# Sugestão de início do preparo do "Preparo Inteligente" do iFood. Vira fato em
+# ``order.data["ifood"]["recommended_preparation_start"]`` (#2343), mas não muda
+# a regra: o preparo daqui abre pelo ``preparationStartDateTime`` do pedido, que
+# a documentação do iFood manda respeitar quando for mais restritivo.
+_RECOMMENDED_PREPARATION_CODES = {"RECOMMENDED_PREPARATION_START"}
 _LOGISTICS_ALIASES = {"ADR": "ASSIGN_DRIVER", "GTO": "GOING_TO_ORIGIN", "AAO": "ARRIVED_AT_ORIGIN",
                       "CLT": "COLLECTED", "AAD": "ARRIVED_AT_DESTINATION"}
 _ACK_BATCH = 100  # iFood acknowledges in batches.
@@ -282,8 +284,11 @@ def process_events(events: list[dict]) -> dict:
                 failed += 1
             continue
 
-        if code in _LOGISTICS_CODES:
-            outcome = _record_logistics(code, event_id, order_id, event.get("metadata"))
+        if code in _LOGISTICS_CODES | _RECOMMENDED_PREPARATION_CODES:
+            if code in _LOGISTICS_CODES:
+                outcome = _record_logistics(code, event_id, order_id, event.get("metadata"))
+            else:
+                outcome = _record_preparation_recommendation(event, event_id, order_id)
             if outcome == "failed":
                 failed += 1  # pedido ainda não existe aqui: sem ACK, o iFood reentrega
             else:
@@ -581,6 +586,59 @@ def _record_logistics(code: str, event_id: str, order_id: str, metadata=None) ->
     return "ingested"
 
 
+def _record_preparation_recommendation(event: dict, event_id: str, order_id: str) -> str:
+    """Grava no pedido a sugestão de início do preparo que o iFood mandou.
+
+    Vale a mais recente pelo ``createdAt`` do evento: uma sugestão mais velha que
+    chega depois não passa por cima, e a reentrega do mesmo evento não regrava.
+    O ``metadata`` vai como veio, sem telefone (``{}`` quando não veio).
+    """
+    from django.db import transaction
+    from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
+    from shopman.orderman.models import Order
+
+    def _instant(value):
+        # ``createdAt`` vem em ISO 8601, com ou sem fração e com ``Z`` ou fuso:
+        # compara-se o instante, nunca o texto. Ilegível conta como "não sei".
+        try:
+            parsed = parse_datetime(str(value or ""))
+        except (TypeError, ValueError):
+            return None
+        return parsed if parsed is not None and timezone.is_aware(parsed) else None
+
+    if not order_id:
+        return "failed"
+    created_at = str(event.get("createdAt") or "")
+    with transaction.atomic():
+        order = Order.objects.select_for_update().filter(
+            channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id,
+        ).first()
+        if order is None:
+            return "failed"
+        data = dict(order.data or {})
+        facts = dict(data.get("ifood") or {})
+        current = facts.get("recommended_preparation_start")
+        if isinstance(current, dict):
+            if current.get("event_id") == event_id:
+                return "deduped"
+            stored, incoming = _instant(current.get("created_at")), _instant(created_at)
+            # Com data legível guardada, só a substitui uma sugestão que prove ser mais nova.
+            if stored is not None and (incoming is None or stored > incoming):
+                return "deduped"
+        metadata = event.get("metadata")
+        record = {
+            "event_id": event_id, "observed_at": timezone.now().isoformat(), "created_at": created_at,
+            "metadata": {k: v for k, v in metadata.items() if "phone" not in str(k).lower()}
+            if isinstance(metadata, dict) else {},
+        }
+        facts["recommended_preparation_start"] = record
+        data["ifood"] = facts
+        order.data = data
+        order.save(update_fields=["data", "updated_at"])
+    return "ingested"
+
+
 def _process_placed(event_id: str, order_id: str) -> str:
     """Ingest one PLACED event. Returns 'ingested' | 'deduped' | 'failed'."""
     if not order_id:
@@ -629,7 +687,7 @@ def is_known_code(code: str) -> bool:
     return code in (
         _PLACED_CODES | _CANCELLATION_CODES | _CONCLUSION_CODES | _CONFIRMATION_CODES | _DISPATCH_CODES
         | _HANDSHAKE_CODES | _PATCH_CODES | _CANCELLATION_REFUSED_CODES | _DELIVERY_ADDRESS_CODES
-        | _DELIVERY_PHONE_CODES | _LOGISTICS_CODES | _INERT_CODES
+        | _DELIVERY_PHONE_CODES | _LOGISTICS_CODES | _RECOMMENDED_PREPARATION_CODES | _INERT_CODES
     )
 
 

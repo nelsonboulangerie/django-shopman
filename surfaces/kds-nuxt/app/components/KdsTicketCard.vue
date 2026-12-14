@@ -78,6 +78,9 @@ const props = withDefaults(
     /** Celular: o ato do ticket em foco mora na ação na base (`OperatorActionBar`, na
      *  página), o Desfazer inclusive, no mesmo botão do Pronto. O card não tem botão. */
     actionInBar?: boolean;
+    /** Mesa: a célula da grade em que o card está ("linha.coluna"). Quando ela muda, o
+     *  card foi parar em outro lugar da tela e o Pronto volta a esperar. */
+    cell?: string;
   }>(),
   {
     density: "cozy",
@@ -87,6 +90,7 @@ const props = withDefaults(
     finishUntil: undefined,
     eyebrow: "",
     actionInBar: false,
+    cell: "",
   },
 );
 const emit = defineEmits<{ start: []; finish: []; seen: []; locked: []; undo: []; open: []; hold: [] }>();
@@ -112,16 +116,30 @@ const longPress = useLongPress(() => emit("hold"));
 // já chega em preparo (outro tablet, recarga) nasce armado.
 const armed = ref(props.ticket.status !== "pending");
 let armTimer: ReturnType<typeof setTimeout> | null = null;
+function holdArm() {
+  armed.value = false;
+  if (armTimer) clearTimeout(armTimer);
+  armTimer = setTimeout(() => (armed.value = true), KDS_ARM_DELAY_MS);
+}
 watch(
   () => props.ticket.status,
   (status, previous) => {
     if (status === "in_progress" && previous === "pending") {
-      armed.value = false;
-      if (armTimer) clearTimeout(armTimer);
-      armTimer = setTimeout(() => (armed.value = true), KDS_ARM_DELAY_MS);
+      holdArm();
     } else if (status !== "in_progress") {
+      if (armTimer) clearTimeout(armTimer);
       armed.value = status !== "pending";
     }
+  },
+);
+// Na mesa a grade se reorganiza (um Pronto sai, um pedido urgente entra) e o card em
+// preparo assume a célula onde o dedo já vinha: o Pronto dele espera de novo, como a
+// base do celular faz quando o pedido em foco troca (`barNeedsArmDelay`). Cada troca
+// recomeça a espera. O card que nasce na célula não espera: só quem mudou de lugar.
+watch(
+  () => props.cell,
+  (cell, previous) => {
+    if (cell && previous && cell !== previous && props.ticket.status === "in_progress") holdArm();
   },
 );
 onBeforeUnmount(() => {
@@ -266,7 +284,14 @@ const d = computed(() => ({
             >
               {{ code }}
             </p>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 op-label text-muted-foreground">
+            <!-- Na escala do card (`d.note`, a das notas e da caixa do que mudou): o 13 px
+                 fixo do `op-label` ficava menor que tudo no card padrão e não crescia na
+                 densidade Ampla (#2608, item 5). -->
+            <div
+              class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-medium text-muted-foreground"
+              :class="d.note"
+              data-kds-overline-row
+            >
               <span
                 v-if="addition"
                 class="inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-semibold pill-info"
@@ -420,7 +445,7 @@ const d = computed(() => ({
           data-kds-finish-block
         >
           <Icon name="lucide:lock" class="mt-0.5 size-4 shrink-0 text-destructive" />
-          <p class="op-label leading-snug">
+          <p class="font-medium leading-snug" :class="d.note" data-kds-finish-block-text>
             <b class="text-destructive">{{ ticket.finish_block_label }}.</b>
             {{ ticket.finish_block_reason }}
           </p>
