@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1193",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ícone visto pela primeira vez recalcula o estilo do documento inteiro (#5161)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido (issue #5161): o CSS dos ícones do pacote do cliente entra na carga, numa folha só; aceite surfaces/operator-kit/tests/bundledIconStyles.test.ts; medição da sonda de clique no corpo do PR"
+}
