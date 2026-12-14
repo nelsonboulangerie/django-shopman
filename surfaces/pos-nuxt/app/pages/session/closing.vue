@@ -33,6 +33,7 @@
 // (`OperatorActionBar`, em fluxo, irmã da região que rola); na mesa ele sobe para o
 // cabeçalho, que não rola. As confirmações são o diálogo da casa (`useConfirm`).
 import type { OperatorActionBarAction } from "../../../../operator-kit/app/presentation/actionBar";
+import { WRAP_TEXT } from "../../../../operator-kit/app/presentation/wrapText";
 import {
   allQuantitiesFilled,
   buildQuantitiesPayload,
@@ -1237,7 +1238,7 @@ const discrepancyColumns = [
                     block
                     trailing-icon="i-lucide-chevron-right"
                     :label="`Maior sobra: ${biggestLeftover.name} (${biggestLeftover.qty}) · Ver tudo`"
-                    :ui="{ label: 'text-clip whitespace-normal text-left' }"
+                    :ui="{ label: `${WRAP_TEXT} text-left` }"
                     data-closing-biggest
                     @click="step = 'count'"
                   />

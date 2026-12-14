@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { POSCartItem, POSPlanBacking } from "~/types/pos";
 import { planLineFact } from "~/presentation/payment";
+import { WRAP_TEXT } from "../../../operator-kit/app/presentation/wrapText";
 import type { ActionAffordance } from "~/presentation/actions";
 import { formatBRL } from "~/utils/posIntent";
 import { globalKeysBlocked } from "~/utils/keyboardGuard";
@@ -714,7 +715,7 @@ const coarsePointer = useMediaQuery("(pointer: coarse)");
 const controlSize = computed(() => (coarsePointer.value ? "xl" : "md"));
 // A coluna de ações do numérico do toque: rótulo de ação não se corta ("Obser…" não
 // diz nada); na coluna estreita do celular ele quebra a linha em vez de truncar.
-const SIDE_KEY_UI = { label: "whitespace-normal text-clip text-center leading-tight", leadingIcon: "size-4" };
+const SIDE_KEY_UI = { label: `${WRAP_TEXT} text-center leading-tight`, leadingIcon: "size-4" };
 /** Uma linha marcada: o bloco dela, com a quantidade. */
 const editorVisible = computed(() => Boolean(selectedLineId.value) && Boolean(activeItem.value));
 /** O bloco de ação existe: uma linha aberta ou várias marcadas. */

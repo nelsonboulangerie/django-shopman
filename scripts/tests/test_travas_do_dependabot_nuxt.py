@@ -11,9 +11,13 @@ faixa continuar a mesma nas 13 superfícies; ele não está na cadência do Depe
 duas ferramentas de lint com os irmãos. O `js-yaml` e o `@cloudflare/workers-types` são `overrides` e
 dependência de `status-nuxt`; o teste os cobre para o lote não voltar pela metade.
 
-Três pacotes do #4863 ficaram segurados por defeito medido: `@nuxtjs/color-mode` 4.2.0, `reka-ui` 2.12.0 e
-`tailwind-merge` 3.7.3. `LOTE_SEGURADO` é o teto de cada um, para o aceite reprovar se eles voltarem sozinhos
-sem a issue que os destrava.
+Dois pacotes do #4863 seguem segurados por defeito medido: `@nuxtjs/color-mode` 4.2.0 e `reka-ui` 2.12.0.
+`LOTE_SEGURADO` é o teto de cada um, para o aceite reprovar se eles voltarem sozinhos sem a issue que os
+destrava. O `reka-ui` só sobe junto com o `@nuxt/ui`: o 4.13.1 e o 4.13.2 fixam `reka-ui` 2.11.0 exato, e a
+2.12.0 ao lado deles vira uma segunda cópia da biblioteca (#5118).
+
+O `tailwind-merge` 3.7.3 era o terceiro segurado e entrou com a DEV-2026-1175 (#5119): o operator-kit passou a
+desfazer o `truncate` pela cascata (`WRAP_TEXT`), sem depender do merge para tirá-lo da lista de classes.
 
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
@@ -48,6 +52,7 @@ LOTE_NUXT = {
     "globals": "17.15.0",
     "prettier": "3.10.2",
     "sharp": "0.35.6",
+    "tailwind-merge": "3.7.3",
     "vue": "3.5.47",
     "vue-eslint-parser": "10.5.1",
     "vue-router": "5.6.1",
@@ -61,7 +66,6 @@ LOTE_OVERRIDES = {"js-yaml": "4.3.3"}
 LOTE_SEGURADO = {
     "@nuxtjs/color-mode": "4.1.0",
     "reka-ui": "2.11.0",
-    "tailwind-merge": "3.7.1",
 }
 
 # Pacotes cuja contagem de declarantes é parte do contrato do lote: um app que perde a declaração reprova.

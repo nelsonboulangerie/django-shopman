@@ -36,6 +36,7 @@
 //     barra nunca perde a ação no meio do gesto.
 import { computed, provide, useId } from "vue";
 
+import { WRAP_TEXT } from "../presentation/wrapText";
 import OperatorButton from "./OperatorButton.vue";
 import OperatorTimedButton from "./OperatorTimedButton.vue";
 
@@ -75,7 +76,7 @@ const fitStyle = computed(() =>
 
 // Texto da casa não se corta: sem curto nem ícone, o rótulo quebra linha em vez de
 // "Iniciar prep…" (`OperatorFitLabel`). Uma vez aqui, nunca na tela.
-const BUTTON_UI = { label: "text-clip whitespace-normal text-center" };
+const BUTTON_UI = { label: `${WRAP_TEXT} text-center` };
 // A segunda ação no contorno da superfície invertida: texto e contorno na cor do texto
 // invertido (o contorno neutro do tema some no escuro). Mora aqui, uma vez.
 const SECONDARY_UI = {

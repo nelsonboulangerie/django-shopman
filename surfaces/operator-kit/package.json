@@ -27,6 +27,7 @@
     "happy-dom": "^21.0.4",
     "nuxt": "4.6.4",
     "reka-ui": "2.11.0",
+    "tailwindcss": "^4.3.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.12",
@@ -46,7 +47,7 @@
     "@unovis/vue": "^1.8.1",
     "@vite-pwa/nuxt": "1.1.1",
     "sharp": "0.35.6",
-    "tailwind-merge": "^3.7.1",
+    "tailwind-merge": "^3.7.3",
     "tailwind-variants": "^3.3.1",
     "vue-sonner": "^2.0.9"
   },

@@ -25,6 +25,7 @@
 import { computed } from "vue";
 
 import { moreMenuGroups, type OperatorMoreMenuItems } from "../presentation/moreMenu";
+import { WRAP_TEXT } from "../presentation/wrapText";
 
 defineOptions({ inheritAttrs: false });
 
@@ -45,8 +46,8 @@ const groups = computed(() => moreMenuGroups(props.items));
 // cortar. Uma vez aqui, nunca na tela que usa o ⋮.
 const MENU_UI = {
   content: "max-w-(--reka-dropdown-menu-content-available-width)",
-  itemLabel: "text-clip whitespace-normal",
-  itemDescription: "text-clip whitespace-normal",
+  itemLabel: WRAP_TEXT,
+  itemDescription: WRAP_TEXT,
 };
 </script>
 

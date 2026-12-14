@@ -1,3 +1,5 @@
+import { WRAP_TEXT } from "./presentation/wrapText";
+
 // Tokens do Nuxt UI redefinidos dentro do rail (ver `ui.dashboardSidebar`).
 const RAIL_SCOPE = [
   "bg-rail text-rail-foreground",
@@ -25,8 +27,8 @@ export default defineAppConfig({
   ui: {
     // O título da barra do topo não se corta ("cópia não se corta"; achado do B.I.,
     // PR-K5): o oficial leva `truncate`, e a 390 px saía "Quem compra no balc…". Aqui
-    // ele quebra em linhas (`text-clip` tira o `truncate` no merge, `whitespace-normal`
-    // deixa quebrar) e a barra cresce além dos 56 px só quando precisa (`min-h`). A
+    // ele quebra em linhas (`WRAP_TEXT` desfaz as três propriedades do `truncate` na
+    // cascata) e a barra cresce além dos 56 px só quando precisa (`min-h`). A
     // coluna da direita é `shrink-0` no oficial: o título nunca empurra os botões.
     //
     // No celular (abaixo de `sm`, README "Barra do topo no celular"), a coluna da
@@ -41,7 +43,7 @@ export default defineAppConfig({
         // `min-w-min`: o título quebra entre palavras, mas nunca fica mais estreito que a
         // maior delas. Com `min-w-0` a barra cheia da mesa do Gestor espremia "Pedidos"
         // em 47 px, e o "s" ficava por baixo do selo de atualização (03/11/2026).
-        title: "text-clip whitespace-normal text-pretty min-w-min max-sm:flex-1 max-sm:basis-0",
+        title: `${WRAP_TEXT} text-pretty min-w-min max-sm:flex-1 max-sm:basis-0`,
       },
     },
     dashboardToolbar: { slots: { root: "bg-card" } },
