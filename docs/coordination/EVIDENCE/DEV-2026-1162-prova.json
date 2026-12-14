@@ -1,0 +1,42 @@
+{
+  "gerado_em": "2026-12-14",
+  "main": "b8d1a50b5ff28e6293917fcfd120155aedef1af5",
+  "prs": {
+    "4863": {
+      "title": "chore(deps): bump the build-tooling group across 12 directories with 19 updates",
+      "state": "OPEN",
+      "mergeable": "MERGEABLE",
+      "headRefOid": "ee2bee24b72e66c52c83553af10b08b3df34c149"
+    },
+    "4737": {
+      "title": "chore(deps): bump the nuxt-runtime-modules group across 11 directories with 1 update",
+      "state": "OPEN",
+      "mergeable": "MERGEABLE",
+      "headRefOid": "21cd33ecb643bf70233a7b1c17415f13e135c31d"
+    },
+    "4736": {
+      "title": "chore(deps-dev): bump the nuxt-framework group across 3 directories with 1 update",
+      "state": "OPEN",
+      "mergeable": "MERGEABLE",
+      "headRefOid": "a5539a9806d2f271e536a74ba5c8694b6fc11ecc"
+    },
+    "4734": {
+      "title": "chore(deps): bump actions/upload-artifact from 5 to 7 in the actions group across 1 directory",
+      "state": "OPEN",
+      "mergeable": "MERGEABLE",
+      "headRefOid": "a79c62d0c0d39d44c704b28f17b6be4f732334ba"
+    }
+  },
+  "versoes_no_main": {
+    "surfaces/bi-nuxt/package.json": {
+      "@nuxt/icon": "^2.6.3",
+      "reka-ui": "2.11.0",
+      "eslint": "^10.15.0"
+    },
+    "surfaces/operator-kit/package.json": {
+      "@iconify-json/lucide": "1.2.160",
+      "reka-ui": "2.11.0"
+    },
+    ".github/workflows/preflight-nuvem.yml": "actions/upload-artifact@v5"
+  }
+}
