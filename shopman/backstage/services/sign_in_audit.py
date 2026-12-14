@@ -361,11 +361,13 @@ ANOMALY_LABELS = {
     "after_failure": "acertou logo depois de errar",
 }
 
-#: Onde a lista de acessos da própria pessoa vai morar nas superfícies de
-#: operador. A notificação já aponta para cá para que "conferir sempre que
-#: quiser" não dependa de o gerente lembrar de um caminho — e para que, no dia
-#: em que a tela existir, os avisos antigos já levem a ela.
-SIGN_IN_LOG_PATH = "/account/sign-ins"
+#: Aonde o toque no aviso de acesso leva: a raiz da origem do app inscrito, que
+#: é a Central (só ela assina a categoria ``sign_in``). A lista "Meus acessos" e
+#: o "Não fui eu" moram no sino, que está em toda tela de app de operador; não
+#: existe rota própria para eles. Tem de ser rota que a superfície serve, senão
+#: o toque abre a página de erro (#5156); a trava é
+#: ``tests/test_aviso_abre_rota_que_existe.py``.
+SIGN_IN_LOG_PATH = "/"
 
 
 def notify(event) -> None:
