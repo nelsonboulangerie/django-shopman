@@ -545,6 +545,17 @@ jobs:
         working-directory: surfaces/${{ matrix.dir }}
         run: node ../../scripts/surface_contract.mjs run "${{ matrix.id }}" pwaBrowser
 
+      # O que o navegador mediu (o `audit.json` do axe da galeria do produto, #5014, e as
+      # capturas) fica no artefato, com ou sem falha.
+      - name: Upload da evidência de navegador do PWA
+        if: always() && matrix.pwa_browser
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.id }}-pwa-browser-evidence
+          path: surfaces/${{ matrix.dir }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
       # O deploy usa esta receita genérica, não o workspace já preparado pelo
       # job. Construí-la aqui prova a ordem real de instalação e impede que o
       # postinstall do consumer só falhe depois do merge, ao publicar no DOCR.

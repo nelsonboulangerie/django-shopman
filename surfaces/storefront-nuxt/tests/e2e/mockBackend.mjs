@@ -14,6 +14,16 @@ const product = JSON.parse(readFileSync(
 ))
 const SKU = product.sku
 
+// O mesmo produto com três fotos (#5014): a galeria só existe com mais de uma foto, e o
+// `productGallery.spec.ts` roda o axe nela. As fotos são arquivos do próprio build.
+const GALLERY_SKU = 'CROISSANT-GALERIA'
+const galleryProduct = {
+  ...product,
+  sku: GALLERY_SKU,
+  image_url: '/pwa/pwa-512x512.png',
+  gallery: ['/pwa/maskable-512x512.png', '/pwa/monochrome-512x512.png']
+}
+
 function cartWith (qty) {
   const unit = product.quote.final_unit_price_q
   const subtotal = unit * qty
@@ -75,6 +85,10 @@ const server = createServer(async (req, res) => {
   const skuMatch = path.match(/^\/api\/v1\/cart\/skus\/([^/]+)\/$/)
   if (productMatch && decodeURIComponent(productMatch[1]) === SKU) {
     res.end(JSON.stringify({ product, cart: cartWith(0) }))
+    return
+  }
+  if (productMatch && decodeURIComponent(productMatch[1]) === GALLERY_SKU) {
+    res.end(JSON.stringify({ product: galleryProduct, cart: cartWith(0) }))
     return
   }
   if (skuMatch && req.method === 'PUT' && decodeURIComponent(skuMatch[1]) === SKU) {
