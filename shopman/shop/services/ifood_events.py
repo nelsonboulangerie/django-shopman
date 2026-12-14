@@ -623,7 +623,8 @@ def _record_preparation_recommendation(event: dict, event_id: str, order_id: str
             if current.get("event_id") == event_id:
                 return "deduped"
             stored, incoming = _instant(current.get("created_at")), _instant(created_at)
-            if stored is not None and incoming is not None and stored > incoming:
+            # Com data legível guardada, só a substitui uma sugestão que prove ser mais nova.
+            if stored is not None and (incoming is None or stored > incoming):
                 return "deduped"
         metadata = event.get("metadata")
         record = {

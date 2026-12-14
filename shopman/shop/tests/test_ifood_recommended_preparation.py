@@ -95,6 +95,8 @@ def test_newer_instant_wins_whatever_the_iso_spelling():
     _run([_event("evt-rps-1", metadata={"v": 1}, created_at="2026-12-15T11:00:00Z")])
     _run([_event("evt-rps-2", metadata={"v": 2}, created_at="2026-12-15T11:00:00.500Z")])
     _run([_event("evt-rps-3", metadata={"v": 3}, created_at="2026-12-15T08:00:01-03:00")])
+    # Sem data legível, não prova ser mais nova: a datada fica.
+    _run([_event("evt-rps-4", metadata={"v": 4}, created_at="sem-data")])
 
     order.refresh_from_db()
     fact = order.data["ifood"].get("recommended_preparation_start") or {}
