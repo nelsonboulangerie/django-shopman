@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR da DEV-2026-1181 (a seguir ao #5146), trilho rápido (aceite da sonda de clique na CI, vermelho-verde na CI)"
+  "prova": "PR #5150, trilho rápido DEV-2026-1181 (aceite da sonda de clique na CI, vermelho-verde na CI)"
 }
