@@ -231,8 +231,11 @@ export function useCatalogMatrix(
   const { realtime } = useBackstageEvents("catalog", refresh);
 
   // Per-cell in-flight guard: a cell key is `${sku}@${surface}`.
-  const busy = ref<Set<string>>(new Set());
-  const isBusy = (key: string) => busy.value.has(key);
+  // Um Set reativo, mexido no lugar: quem pergunta `isBusy(chave)` depende só daquela
+  // chave. Trocar o Set inteiro a cada gesto reexecutava todo leitor de qualquer chave
+  // (a matriz inteira a cada toque no painel do produto, #5149).
+  const busy = reactive(new Set<string>());
+  const isBusy = (key: string) => busy.has(key);
   const cellKey = (sku: string, surface: string) => `${sku}@${surface}`;
 
   const errorMsg = ref("");
@@ -262,9 +265,9 @@ export function useCatalogMatrix(
     observed?: Action,
   ): Promise<boolean> {
     const key = cellKey(sku, surface);
-    if (busy.value.has(key) || !canWrite()) return false;
+    if (busy.has(key) || !canWrite()) return false;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const action =
         observed ??
@@ -294,9 +297,7 @@ export function useCatalogMatrix(
       }
       return false;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -308,9 +309,9 @@ export function useCatalogMatrix(
     patch: Pick<CellPatch, "is_published" | "is_sellable">,
   ): Promise<boolean> {
     const key = productKey(sku);
-    if (busy.value.has(key) || !canWrite()) return false;
+    if (busy.has(key) || !canWrite()) return false;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const action = matrix.value?.rows.find(
         (row) => row.sku === sku,
@@ -338,9 +339,7 @@ export function useCatalogMatrix(
       }
       return false;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -504,9 +503,9 @@ export function useCatalogMatrix(
   // e refaz o fetch canônico, que já traz o estado atualizado quando o worker roda.
   async function resync(sku: string, channelRef?: string): Promise<boolean> {
     const key = channelRef ? cellKey(sku, channelRef) : productKey(sku);
-    if (busy.value.has(key) || !canWrite()) return false;
+    if (busy.has(key) || !canWrite()) return false;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const action = matrix.value?.rows.find(
         (row) => row.sku === sku,
@@ -532,9 +531,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return false;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -544,17 +541,15 @@ export function useCatalogMatrix(
   const socialKey = (sku: string) => `social@${sku}`;
   async function saveSocial(sku: string, patch: SocialPatch): Promise<boolean> {
     const key = socialKey(sku);
-    if (busy.value.has(key) || !canWrite()) return false;
+    if (busy.has(key) || !canWrite()) return false;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       // The action must come from the product the person actually read. Fetching
       // a new base just before writing would hide a concurrent edit.
       return await saveProductDetail(sku, { social: patch });
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -614,10 +609,10 @@ export function useCatalogMatrix(
     patch: ProductDetailPatch,
   ): Promise<boolean> {
     const key = detailKey(sku);
-    if (busy.value.has(key) || productConflicts.value[sku] || !canWrite())
+    if (busy.has(key) || productConflicts.value[sku] || !canWrite())
       return false;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       await intentions.executePath(
         `catalog:${sku}:detail`,
@@ -651,9 +646,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return false;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -665,9 +658,9 @@ export function useCatalogMatrix(
     enabled: boolean,
   ): Promise<ProductDetailProjection | null> {
     const key = `purchase@${sku}`;
-    if (busy.value.has(key) || !canWrite()) return null;
+    if (busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const res = await $fetch<{
         product: ProductDetailProjection;
@@ -686,9 +679,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -706,9 +697,9 @@ export function useCatalogMatrix(
     currentValue: string,
   ): Promise<string> {
     const key = aiAssistKey(sku, field);
-    if (busy.value.has(key)) return "";
+    if (busy.has(key)) return "";
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const res = await $fetch<AiAssistResponse>(
         "/api/v1/backstage/catalog/ai-assist/",
@@ -736,9 +727,7 @@ export function useCatalogMatrix(
       }
       return "";
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -756,9 +745,9 @@ export function useCatalogMatrix(
     observed?: Action,
   ): Promise<boolean> {
     const key = `curation:${operation}:${ref_}`;
-    if (!canWrite() || busy.value.has(key)) return false;
+    if (!canWrite() || busy.has(key)) return false;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       await intentions.executePath(
         key,
@@ -785,9 +774,7 @@ export function useCatalogMatrix(
       }
       return false;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
   async function verifyOrder(
@@ -833,9 +820,9 @@ export function useCatalogMatrix(
   async function createProduct(
     payload: CreateProductPayload,
   ): Promise<CreateProductResponse | null> {
-    if (busy.value.has(createKey) || !canWrite()) return null;
+    if (busy.has(createKey) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(createKey);
+    busy.add(createKey);
     try {
       const result = await intentions.executePath(
         createKey,
@@ -854,9 +841,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(createKey);
-      busy.value = next;
+      busy.delete(createKey);
     }
   }
 
@@ -902,9 +887,9 @@ export function useCatalogMatrix(
     payload: DuplicatePayload,
   ): Promise<CreateProductResponse | null> {
     const key = "catalog:duplicate:" + snapshot.source.sku;
-    if (busy.value.has(key) || !canWrite()) return null;
+    if (busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const result = await intentions.executePath(
         key,
@@ -923,9 +908,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -939,9 +922,9 @@ export function useCatalogMatrix(
     cells: BulkCell[],
   ): Promise<BulkCellsResponse | null> {
     const key = "catalog:cells";
-    if (!cells.length || busy.value.has(key) || !canWrite()) return null;
+    if (!cells.length || busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     const action = {
       ref: "edit-cells",
       kind: "mutation",
@@ -983,9 +966,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -1024,9 +1005,9 @@ export function useCatalogMatrix(
     rows: ProductSheetRowPatch[],
   ): Promise<ProductSheetReceipt | null> {
     const key = "catalog:product-sheet";
-    if (!rows.length || busy.value.has(key) || !canWrite()) return null;
+    if (!rows.length || busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const result = await intentions.executePath(
         key,
@@ -1054,9 +1035,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -1064,9 +1043,9 @@ export function useCatalogMatrix(
     skus: string[],
   ): Promise<ProductsDuplicateReceipt | null> {
     const key = "catalog:products-duplicate";
-    if (!skus.length || busy.value.has(key) || !canWrite()) return null;
+    if (!skus.length || busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     try {
       const result = await intentions.executePath(
         key,
@@ -1093,9 +1072,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
 
@@ -1104,9 +1081,9 @@ export function useCatalogMatrix(
     isActive: boolean,
   ): Promise<ProductArchiveReceipt | null> {
     const key = "catalog:products-active";
-    if (!products.length || busy.value.has(key) || !canWrite()) return null;
+    if (!products.length || busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     const action = {
       ref: isActive ? "unarchive-products" : "archive-products",
       kind: "mutation",
@@ -1153,9 +1130,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
   // ── import CSV: prévia sem gravar e apply com a revisão da prévia (fatia C3)
@@ -1179,9 +1154,9 @@ export function useCatalogMatrix(
     preview: ImportPreview,
   ): Promise<ImportReceipt | null> {
     const key = "catalog:product-import";
-    if (busy.value.has(key) || !canWrite()) return null;
+    if (busy.has(key) || !canWrite()) return null;
     clearError();
-    busy.value = new Set(busy.value).add(key);
+    busy.add(key);
     const action = {
       ref: "import-products",
       kind: "mutation",
@@ -1226,9 +1201,7 @@ export function useCatalogMatrix(
       useSonner.error(errorMsg.value);
       return null;
     } finally {
-      const next = new Set(busy.value);
-      next.delete(key);
-      busy.value = next;
+      busy.delete(key);
     }
   }
   async function uploadPhoto(image: string, filename = ""): Promise<string> {
