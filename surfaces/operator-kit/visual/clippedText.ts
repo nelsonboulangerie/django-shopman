@@ -35,6 +35,8 @@ export interface KnownClippedText {
   /** O texto do achado: igual, ou o padrão quando ele leva hora ou contagem que muda. */
   text: string | RegExp;
   kind?: string;
+  /** O corte depende do conteúdo da hora (os dígitos do relógio): pode não aparecer numa rodada. */
+  varies?: true;
 }
 
 export interface ClippedTextTriage {
@@ -70,7 +72,7 @@ export function triageClippedText(
       undeclared.push(finding);
     }
   }
-  return { undeclared, declared, stale: here.filter((entry) => !used.has(entry)) };
+  return { undeclared, declared, stale: here.filter((entry) => !used.has(entry) && !entry.varies) };
 }
 
 export function describeClippedText(finding: ClippedTextFinding) {

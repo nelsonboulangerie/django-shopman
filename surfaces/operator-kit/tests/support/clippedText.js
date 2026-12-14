@@ -185,10 +185,19 @@ export function findClippedText(options) {
     // …ou da caixa de quem o CONTÉM, sem corte nenhum: o botão "Preencher CPF
     // na nota" que não quebra linha empurra a borda do aviso e passa por cima
     // da coluna vizinha. Três níveis de ancestrais com caixa própria.
+    // Quem sai do fluxo de propósito (o contador no canto do ícone da aba, `absolute`)
+    // não é contido pela caixa de quem está acima: o lugar dele é escolha do desenho,
+    // não texto que empurrou a borda. Sair da tela ou sumir atrás de quem corta
+    // continuam medidos, acima e abaixo.
+    const outOfFlow = (style) => style.position === "absolute" || style.position === "fixed";
     let spilled = false;
-    for (let parent = el.parentElement, depth = 0; parent && parent !== document.body && depth < 4; parent = parent.parentElement) {
+    let placed = outOfFlow(cs);
+    for (let parent = el.parentElement, depth = 0; !placed && parent && parent !== document.body && depth < 4; parent = parent.parentElement) {
       const pcs = getComputedStyle(parent);
-      if (pcs.display === "inline" || pcs.display === "contents") continue;
+      if (pcs.display === "inline" || pcs.display === "contents") {
+        placed = outOfFlow(pcs);
+        continue;
+      }
       depth += 1;
       if (["auto", "scroll"].includes(pcs.overflowX) || ["auto", "scroll"].includes(pcs.overflowY)) break;
       const pbox = parent.getBoundingClientRect();
@@ -197,6 +206,7 @@ export function findClippedText(options) {
         spilled = true;
         break;
       }
+      placed = outOfFlow(pcs);
     }
     if (spilled) continue;
     // …ou de um ancestral que corta (overflow oculto) — o texto está lá, mas

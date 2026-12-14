@@ -45,4 +45,10 @@ describe("triagem do texto cortado", () => {
     const triage = triageClippedText([], known, where);
     expect(triage.stale).toEqual(known);
   });
+
+  it("corte que depende da hora não fica velho na rodada em que não aparece", () => {
+    const known: KnownClippedText[] = [{ issue: 4, route: "/catalog", width: 375, text: /^\d{2}h\d{2}$/, varies: true }];
+    expect(triageClippedText([], known, where).stale).toEqual([]);
+    expect(triageClippedText([finding("12h27", "spill")], known, where).declared.map((entry) => entry.issue)).toEqual([4]);
+  });
 });
