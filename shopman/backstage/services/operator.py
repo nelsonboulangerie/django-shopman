@@ -192,20 +192,32 @@ def unlock_refusal_detail(target_user, *, badge: bool) -> str:
     """
     if badge:
         return "Crachá não reconhecido. Passe de novo ou digite o PIN."
+    return wrong_pin_detail(target_user)
+
+
+def wrong_pin_detail(user, *, lead: str = "PIN incorreto.") -> str:
+    """A frase de quem errou o PIN dele mesmo: o fato e quantas tentativas restam.
+
+    Uma frase só para as três portas em que a pessoa digita o próprio PIN (destrave,
+    troca de PIN, "Perdi meu crachá"): as três contam para a mesma trava, e só o
+    destrave dizia quantas restavam (#2382, PDV-20). A conta é do doorman
+    (``PinCredential.attempts_remaining``). Lida DEPOIS da verificação, que já
+    contou a falha.
+    """
     try:
-        credential = PinCredential.objects.get(user=target_user) if target_user is not None else None
+        credential = PinCredential.objects.get(user=user) if user is not None else None
     except PinCredential.DoesNotExist:
         credential = None
     if credential is None:
-        return "PIN incorreto. Confira e tente de novo."
+        return f"{lead} Confira e tente de novo."
     if credential.is_locked:
         return "PIN travado por excesso de tentativas. Aguarde alguns minutos ou chame o gerente."
-    remaining = credential.max_attempts - credential.attempts
+    remaining = credential.attempts_remaining
     if remaining == 1:
-        return "PIN incorreto. Resta 1 tentativa antes da trava."
+        return f"{lead} Resta 1 tentativa antes da trava."
     if remaining > 1:
-        return f"PIN incorreto. Restam {remaining} tentativas antes da trava."
-    return "PIN incorreto. Confira e tente de novo."
+        return f"{lead} Restam {remaining} tentativas antes da trava."
+    return f"{lead} Confira e tente de novo."
 
 
 #: Quem assina o fechamento de um lote com falta de insumo (decisão 3 do dono,
@@ -288,7 +300,7 @@ def change_own_pin(user, current_pin: str, new_pin: str) -> None:
     if cred.is_locked:
         raise PinChangeError("locked", pin_locked_message(cred.locked_until))
     if not cred.verify(current_pin):
-        raise PinChangeError("invalid_current", "PIN atual incorreto.")
+        raise PinChangeError("invalid_current", wrong_pin_detail(user, lead="PIN atual incorreto."))
     # Trocar pelo mesmo PIN não é troca: a tela diria "PIN atualizado" e nada mudou
     # (beta 05/11, PDV-26). Conferido DEPOIS de provar o atual, para a recusa não
     # virar um oráculo do PIN de ninguém.
