@@ -36,8 +36,10 @@ export default defineNuxtPlugin({
     const style = document.createElement("style");
     style.dataset.operatorKitIcons = String(icons.length);
     style.textContent = css;
-    // Mesmo lugar em que o módulo põe as folhas dele: antes da primeira do `<head>`.
-    const first = document.head.querySelector('style, link[rel="stylesheet"]');
+    // Mesmo lugar em que o módulo põe as folhas dele (`style-order.js`): com camada, no
+    // fim do `<head>`, para a ordem das camadas ser a que a folha do Tailwind já declarou;
+    // sem camada, antes da primeira folha, para qualquer regra do app vencer a do ícone.
+    const first = options.cssLayer ? null : document.head.querySelector('style, link[rel="stylesheet"]');
     if (first) document.head.insertBefore(style, first);
     else document.head.appendChild(style);
   },

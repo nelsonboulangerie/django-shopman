@@ -64,6 +64,9 @@ describe("ícones do pacote do cliente: uma folha só, na carga", () => {
     expect(source).toContain('from "#build/nuxt-icon-client-bundle"');
     expect(source).toContain('options?.mode !== "css"');
     expect(source.match(/document\.createElement\("style"\)/g)).toHaveLength(1);
+    // Com camada, a folha vai para o fim do `<head>`, como as do módulo: posta antes da
+    // folha do Tailwind, ela declararia `base` antes das outras camadas e mudaria a cascata.
+    expect(source).toContain("options.cssLayer ? null : document.head.querySelector(");
   });
 
   it("o registro de ícones é um só: o plugin e o módulo leem a mesma cópia do @iconify/vue", () => {
