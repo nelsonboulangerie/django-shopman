@@ -77,3 +77,6 @@ var/
 
 # Sondas que o test_runtime_gate escreve e apaga (nome único por chamada)
 scripts/_runtime_gate_*_test.py
+
+# Relatório da sonda de clique (scripts/run_click_probe.sh)
+click-probe-out/

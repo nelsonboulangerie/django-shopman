@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1181",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sonda de clique do operator-kit na CI (#4806 item 1): o script que sobe o Gestor e a Produção contra o backend hermético e o workflow da madrugada que roda a sonda e reprova quando ela pula alvo",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR da DEV-2026-1181 (a seguir ao #5146), trilho rápido (aceite da sonda de clique na CI, vermelho-verde na CI)"
+}
