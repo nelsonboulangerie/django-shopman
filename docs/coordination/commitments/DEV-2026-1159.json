@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-20",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1159 (aceite surfaces/pos-nuxt/tests/pages/sessionClosing.stepsRail.test.ts, vermelho-verde na CI)"
+  "prova": "PR #5113, trilho rápido DEV-2026-1159 (aceite surfaces/pos-nuxt/tests/pages/sessionClosing.stepsRail.test.ts, vermelho-verde na CI)"
 }
