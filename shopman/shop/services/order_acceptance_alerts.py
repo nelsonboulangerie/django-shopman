@@ -40,7 +40,6 @@ Corpo fica vazio no Web Push (categoria ``order`` é sensível, ver
 from __future__ import annotations
 
 import logging
-import zlib
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -211,19 +210,27 @@ def sync_negotiation(order) -> int:
         source_ref=source_ref(order.ref),
         lifecycle__in=ACTIVE_NOTIFICATION_STATES,
     )
+    alerted = _alerted_dispute(active)
     if opened is None:
-        dispute_id = _alerted_dispute(active)
         return _close(
             IFOOD_NEGOTIATION_OPEN,
             order.ref,
-            outcome_code=ifood_handshake.negotiation_outcome(order, dispute_id=dispute_id),
+            outcome_code=ifood_handshake.negotiation_outcome(order, dispute_id=alerted),
         )
     dispute_id, raw, deadline = opened
-    # O id da disputa é a versão: outra negociação (ou a que assume) refaz o aviso
-    # com o prazo dela, em vez de deixar o prazo da anterior no sino.
-    version = zlib.crc32(dispute_id.encode("utf-8")) % 2_147_483_647 or 1
-    if active.exclude(source_version=version).exists():
-        _close(IFOOD_NEGOTIATION_OPEN, order.ref, outcome_code="superseded_by_new_negotiation")
+    if dispute_id == alerted and active.exists():
+        version = active.values_list("source_version", flat=True).first() or 1
+    else:
+        if active.exists():
+            # O aviso anterior fecha pelo que de fato aconteceu com a disputa dele;
+            # só a troca para outra negociação ainda aberta é que a substitui.
+            outcome = ifood_handshake.negotiation_outcome(order, dispute_id=alerted)
+            _close(
+                IFOOD_NEGOTIATION_OPEN,
+                order.ref,
+                outcome_code="superseded_by_new_negotiation" if outcome == "negotiation_open" else outcome,
+            )
+        version = _next_negotiation_version(order)
     title, message = _negotiation_text(order, raw, deadline)
     return _notify(
         order,
@@ -342,6 +349,22 @@ def _alerted_dispute(active) -> str:
     """A disputa que o aviso ativo acompanhava, para fechar pelo motivo certo."""
     row = active.only("action_data").order_by("pk").first()
     return str(((row.action_data or {}) if row else {}).get("dispute_id") or "")
+
+
+def _next_negotiation_version(order) -> int:
+    """A versão do próximo aviso: a maior já vista neste pedido mais um.
+
+    Não deriva do id da disputa: hash colide e deixaria o prazo da negociação
+    anterior no sino. O contador do pedido é único e cresce a cada troca."""
+    from django.db.models import Max
+
+    from shopman.shop.models import UserNotification
+
+    top = UserNotification.objects.filter(
+        source_condition=IFOOD_NEGOTIATION_OPEN,
+        source_ref=source_ref(order.ref),
+    ).aggregate(top=Max("source_version"))["top"]
+    return int(top or 0) + 1
 
 
 def _notify(order, *, condition: str, title: str, message: str, deadline: datetime | None,

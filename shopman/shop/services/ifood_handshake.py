@@ -315,7 +315,9 @@ def negotiation_outcome(order, dispute_id=""):
     if record is None:
         return "negotiation_closed"
     state = record.get("state")
-    if state in {"open", "expired"}:
+    if state == "open":
+        return "negotiation_open" if _open(record) else "negotiation_expired"
+    if state == "expired":
         return "negotiation_expired"
     if state == "settled":
         return "ifood_decided"

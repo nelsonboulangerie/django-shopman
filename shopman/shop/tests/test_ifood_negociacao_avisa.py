@@ -232,6 +232,7 @@ def test_aviso_muda_para_a_negociacao_que_continua_aberta(attendant, django_capt
             django_capture_on_commit_callbacks)
     _ingest(_event(event_id="evt-dispute-2", dispute_id="dispute-2", expiresAt=second_deadline.isoformat()),
             django_capture_on_commit_callbacks)
+    first = _one_alert(attendant)
 
     _ingest(_event(event_id="evt-settlement-1", dispute_id="dispute-1", settlement="ACCEPTED"),
             django_capture_on_commit_callbacks)
@@ -239,6 +240,25 @@ def test_aviso_muda_para_a_negociacao_que_continua_aberta(attendant, django_capt
     notice = _one_alert(attendant)
     assert notice.expires_at == second_deadline
     assert format_clock(second_deadline) in notice.title
+    first.refresh_from_db()
+    assert first.lifecycle == NotificationLifecycle.RESOLVED
+    assert first.lifecycle_events.filter(outcome_code="ifood_decided").exists()
+
+
+def test_troca_de_negociacao_nao_usa_hash_no_id(attendant, django_capture_on_commit_callbacks):
+    # Estes dois ids colidiam no CRC32 da versão anterior: a troca não pode depender do id.
+    _order()
+    first_deadline = timezone.now() + timedelta(minutes=5)
+    second_deadline = timezone.now() + timedelta(minutes=20)
+    _ingest(_event(dispute_id="WIbHNjL8lgGE", expiresAt=first_deadline.isoformat()),
+            django_capture_on_commit_callbacks)
+    _ingest(_event(event_id="evt-dispute-2", dispute_id="TJPKrYwRXTsy", expiresAt=second_deadline.isoformat()),
+            django_capture_on_commit_callbacks)
+
+    _ingest(_event(event_id="evt-settlement-1", dispute_id="WIbHNjL8lgGE", settlement="ACCEPTED"),
+            django_capture_on_commit_callbacks)
+
+    assert _one_alert(attendant).expires_at == second_deadline
 
 
 def test_decisao_da_negociacao_nova_nao_vira_vencimento_da_antiga(

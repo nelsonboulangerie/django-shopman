@@ -17767,7 +17767,8 @@
             "IFOOD_NEGOTIATION_OPEN",
             "sync_negotiation",
             "_negotiation_text",
-            "_alerted_dispute"
+            "_alerted_dispute",
+            "_next_negotiation_version"
           ]
         }
       ],
