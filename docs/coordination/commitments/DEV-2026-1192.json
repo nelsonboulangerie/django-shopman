@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR_AQUI"
+  "prova": "PR #5171, trilho rápido DEV-2026-1192 (nova tentativa do apt por fonte própria; aceite vermelho-verde na CI)"
 }
