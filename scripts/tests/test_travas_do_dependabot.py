@@ -84,6 +84,7 @@ def test_dateutil_segue_travado_porque_o_botocore_exige():
 # DEV-2026-1160: o lote de dependências Python do Dependabot (#5111 e #4244). O #5111 trazia 22 pacotes do grupo
 # `python-runtime` e o #4244 o `cryptography` 51.0.1; os dois mexiam só no `constraints.txt` e foram absorvidos
 # juntos. O teste trava o conjunto revisado: se um pin do lote voltar atrás, ele nomeia o pacote.
+# DEV-2026-1167: o #5125 (grupo `python-runtime`) sobe o `http-ece` para 1.2.2 e o `idna` para 3.22.
 LOTE_PYTHON = {
     "anthropic": "2.20.0",
     "boto3": "1.44.23",
@@ -92,9 +93,10 @@ LOTE_PYTHON = {
     "django": "6.1.4",
     "django-import-export": "4.4.7",
     "django-otp": "1.8.1",
+    "http-ece": "1.2.2",
     "httpcore2": "2.18.1",
     "httpx2": "2.18.1",
-    "idna": "3.21",
+    "idna": "3.22",
     "inflection": "0.6.1",
     "lxml": "6.2.1",
     "opentelemetry-api": "1.46.1",
@@ -114,6 +116,6 @@ LOTE_PYTHON = {
 @pytest.mark.parametrize(("nome", "versao"), sorted(LOTE_PYTHON.items()))
 def test_pin_do_lote_python_do_dependabot_esta_aplicado(nome, versao):
     assert _fixado(nome) == Version(versao), (
-        f"{nome} está em {_fixado(nome)} no constraints.txt; o lote revisado do Dependabot (#5111 e #4244) "
+        f"{nome} está em {_fixado(nome)} no constraints.txt; o lote revisado do Dependabot (#5111, #4244 e #5125) "
         f"fixa {versao}"
     )
