@@ -14,9 +14,9 @@
 // O que este script faz no lugar do comando único:
 // 1. dependências de sistema (só Linux, só com --with-deps) em passo próprio,
 //    reaproveitando os .deb guardados no cache do workflow;
-// 2. cada tentativa tem teto; estourou, mata o grupo de processos e tenta de
-//    novo, a partir da segunda com o archive.ubuntu.com à frente do espelho
-//    da Azure (lento não é falha para o apt, ele nunca troca sozinho);
+// 2. cada tentativa tem teto; estourou ou falhou, mata o grupo de processos e
+//    tenta de novo, a partir da segunda com o apt lendo só o arquivo oficial do
+//    Ubuntu por uma fonte que o próprio script escreve (ver "Fonte própria");
 // 3. os navegadores (CDN do Playwright) com o mesmo teto e nova tentativa, a
 //    partir da segunda pelo bucket do Google (ver "Chromium sem o CDN" abaixo).
 // Falha gritando depois da última tentativa: o job fica vermelho em minutos,
@@ -49,8 +49,10 @@ const DEPS_TIMEOUT_MS = Number(process.env.PLAYWRIGHT_DEPS_TIMEOUT_MS ?? 5 * 60_
 const BROWSER_TIMEOUT_MS = Number(process.env.PLAYWRIGHT_BROWSER_TIMEOUT_MS ?? 3 * 60_000);
 const DEB_CACHE = process.env.PLAYWRIGHT_APT_CACHE ?? join(homedir(), ".cache", "playwright-apt");
 const APT_ARCHIVES = "/var/cache/apt/archives";
-const APT_MIRRORS = "/etc/apt/apt-mirrors.txt";
-const FALLBACK_MIRROR = "http://archive.ubuntu.com/ubuntu/";
+const OS_RELEASE = "/etc/os-release";
+const OWN_APT_SOURCE = "/etc/apt/playwright-ubuntu.list";
+const OWN_APT_CONF = "/etc/apt/apt.conf.d/99-playwright-ubuntu-source";
+const UBUNTU_KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg";
 const CFT_BUCKET = process.env.PLAYWRIGHT_CFT_BUCKET ?? "https://storage.googleapis.com/chrome-for-testing-public";
 const CFT_FALLBACK_FIRST = process.env.PLAYWRIGHT_CFT_FALLBACK_FIRST === "1";
 
@@ -100,12 +102,48 @@ function runWithTimeout(command, commandArgs, timeoutMs, env = process.env) {
   });
 }
 
-function preferFallbackMirror() {
-  if (!existsSync(APT_MIRRORS)) return;
-  const current = readFileSync(APT_MIRRORS, "utf8");
-  if (current.trimStart().startsWith(FALLBACK_MIRROR)) return;
-  log(`pondo ${FALLBACK_MIRROR} à frente em ${APT_MIRRORS}`);
-  sh(`{ echo '${FALLBACK_MIRROR}'; grep -v '^${FALLBACK_MIRROR}' ${APT_MIRRORS}; } | sudo tee ${APT_MIRRORS}.new >/dev/null && sudo mv ${APT_MIRRORS}.new ${APT_MIRRORS}`);
+// Fonte própria (14/12/2026, #5120). Medido na fila de 07 a 14/12: 8 jobs morreram
+// aqui com as três tentativas iguais, por dois defeitos das fontes apt do runner,
+// nenhum do PR. (a) Sete, na imagem ubuntu-26.04 20261207: a imagem só tinha o
+// repositório da Microsoft, o `apt-get update` saía 0 com 401 kB e nenhum índice
+// do Ubuntu, e o install-deps caía com `Unable to locate package`. (b) Um, em
+// 11/12: o Ubuntu respondeu, o packages.microsoft.com deu 403 e o `update` saiu
+// 100 por um repositório de que o Playwright não precisa. Repetir o mesmo apt
+// com as mesmas fontes não muda nada, e reordenar a lista de espelhos da imagem
+// também não (a fonte do Ubuntu nem existia). As dependências do Playwright
+// saem todas do arquivo oficial do Ubuntu; então, da segunda tentativa em
+// diante, o apt lê só ele, por uma lista escrita aqui, e ignora o que a imagem
+// trouxe. O archive.ubuntu.com direto é também a saída do espelho lento de 06/11.
+// Ao fim (deu certo ou não) as fontes da imagem voltam, para os passos seguintes.
+export function ubuntuArchiveSource(osRelease, arch) {
+  const field = (name) => new RegExp(`^${name}="?([^"\\n]*)"?$`, "m").exec(osRelease ?? "")?.[1] ?? "";
+  const codename = field("VERSION_CODENAME") || field("UBUNTU_CODENAME");
+  if (field("ID") !== "ubuntu" || !/^[a-z]+$/.test(codename)) return null;
+  // amd64 mora no archive; as outras arquiteturas, no ports.
+  const uri = arch === "x64" ? "http://archive.ubuntu.com/ubuntu/" : "http://ports.ubuntu.com/ubuntu-ports/";
+  return ["", "-updates", "-security"]
+    .map((pocket) => `deb [signed-by=${UBUNTU_KEYRING}] ${uri} ${codename}${pocket} main restricted universe multiverse\n`)
+    .join("");
+}
+
+// O apt lê só a lista dada: nem o sources.list da imagem, nem o sources.list.d dela.
+export function aptOnlySource(listPath) {
+  return `Dir::Etc::sourcelist "${listPath}";\nDir::Etc::sourceparts "-";\n`;
+}
+
+function sudoWrite(path, content) {
+  return spawnSync("sudo", ["tee", path], { input: content, stdio: ["pipe", "ignore", "inherit"] }).status === 0;
+}
+
+function useOwnUbuntuSource() {
+  const source = existsSync(OS_RELEASE) ? ubuntuArchiveSource(readFileSync(OS_RELEASE, "utf8"), process.arch) : null;
+  if (!source) return log("sistema sem codinome do Ubuntu: sigo com as fontes apt da imagem");
+  log(`apt lendo só o arquivo oficial do Ubuntu (${OWN_APT_SOURCE}); as fontes da imagem ficam de fora até o fim da instalação`);
+  if (!sudoWrite(OWN_APT_SOURCE, source) || !sudoWrite(OWN_APT_CONF, aptOnlySource(OWN_APT_SOURCE))) restoreImageSources();
+}
+
+function restoreImageSources() {
+  if (existsSync(OWN_APT_CONF) || existsSync(OWN_APT_SOURCE)) sh(`sudo rm -f ${OWN_APT_CONF} ${OWN_APT_SOURCE}`);
 }
 
 // 10/12/2026 (#4883): em runners da imagem ubuntu-26.04 20261207 o
@@ -133,22 +171,26 @@ async function installSystemDeps() {
   // O apt-get guarda os .deb por padrão; a linha garante, caso a imagem mude.
   sh(`echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-playwright-debs >/dev/null`);
 
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    log(`dependências de sistema, tentativa ${attempt}/${ATTEMPTS}`);
-    if (attempt > 1) {
-      cleanUpInterruptedApt();
-      preferFallbackMirror();
+  try {
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+      log(`dependências de sistema, tentativa ${attempt}/${ATTEMPTS}`);
+      if (attempt > 1) {
+        cleanUpInterruptedApt();
+        useOwnUbuntuSource();
+      }
+      if (
+        (await refreshAptIndex(attempt)) &&
+        (await runWithTimeout("npx", ["playwright", "install-deps", ...engines], DEPS_TIMEOUT_MS))
+      ) {
+        sh(`cp ${APT_ARCHIVES}/*.deb ${JSON.stringify(DEB_CACHE)}/ 2>/dev/null || true`);
+        log(`${readdirSync(DEB_CACHE).filter((name) => name.endsWith(".deb")).length} pacotes .deb guardados para o próximo run`);
+        return true;
+      }
     }
-    if (
-      (await refreshAptIndex(attempt)) &&
-      (await runWithTimeout("npx", ["playwright", "install-deps", ...engines], DEPS_TIMEOUT_MS))
-    ) {
-      sh(`cp ${APT_ARCHIVES}/*.deb ${JSON.stringify(DEB_CACHE)}/ 2>/dev/null || true`);
-      log(`${readdirSync(DEB_CACHE).filter((name) => name.endsWith(".deb")).length} pacotes .deb guardados para o próximo run`);
-      return true;
-    }
+    return false;
+  } finally {
+    restoreImageSources();
   }
-  return false;
 }
 
 async function installBrowsers() {
@@ -174,7 +216,7 @@ async function installBrowsers() {
 async function main() {
   if (withDeps && platform() === "linux") {
     if (!(await installSystemDeps())) {
-      console.error(`::error::dependências de sistema do Playwright não instalaram em ${ATTEMPTS} tentativas de ${DEPS_TIMEOUT_MS / 60_000} min (espelho apt lento ou fora do ar)`);
+      console.error(`::error::dependências de sistema do Playwright não instalaram em ${ATTEMPTS} tentativas de ${DEPS_TIMEOUT_MS / 60_000} min (nem pelas fontes apt da imagem, nem pelo arquivo oficial do Ubuntu)`);
       process.exit(1);
     }
   }
