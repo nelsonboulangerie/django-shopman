@@ -1032,12 +1032,13 @@ def sem_comentarios(texto: str) -> str:
                     else t for i, t in enumerate(tokens))
 
 
-def citado(teste: str, copia: Path, raizes: list[Path]) -> tuple[list[Path], list[Path]]:
+def citado(teste: str, copia: Path, raizes: list[Path], largo: bool = False) -> tuple[list[Path], list[Path]]:
     """(caminhos, módulos) que o `teste` cita e existem: caminho na cópia e módulo (import) de uma das `raizes` do
-    PYTHONPATH, este pelo arquivo ou pasta mais fundo que o nome pontuado alcança. Comentário não conta: no shell sai
+    PYTHONPATH, este pelo arquivo ou pasta mais fundo que o nome pontuado alcança (na raiz em que chega mais fundo). Comentário não conta: no shell sai
     pelo `shlex` (`false # scripts/x.py` não exercita nada); no pytest vale só o que o AST lê como código, o import
     absoluto e o literal de texto dentro de uma chamada, nunca comentário, docstring ou literal solto (#4108). Texto
-    que não se lê não cita."""
+    que não se lê não cita. `largo` (o do controle, que tira mais para rebaixar menos) lê no shell todo `import` e
+    `from ... import ...`, também no meio da linha (`python -c '...'`), com o nome pontuado inteiro."""
     try:
         if "def test_" in teste:
             arvore = ast.parse(teste)
@@ -1049,6 +1050,9 @@ def citado(teste: str, copia: Path, raizes: list[Path]) -> tuple[list[Path], lis
         else:
             textos = [sem_comentarios(teste)]
             nomes = re.findall(r"^\s*(?:from|import)\s+([\w]+)", textos[0], re.MULTILINE)
+            if largo:
+                nomes += [f"{de}.{nome}" if de else so for de, nome, so in
+                          re.findall(r"\bfrom\s+([\w.]+)\s+import\s+(\w+)|\bimport\s+([\w.]+)", textos[0])]
     except (SyntaxError, ValueError):
         return [], []
     caminhos = []
@@ -1057,12 +1061,11 @@ def citado(teste: str, copia: Path, raizes: list[Path]) -> tuple[list[Path], lis
         if "/" in token and not token.startswith("/") and alvo.is_relative_to(copia.resolve()) and alvo.exists():
             caminhos.append(alvo)
     modulos = []
-    for partes in (n.split(".") for n in nomes):
-        for r in raizes:
-            if (r / partes[0]).is_dir() or (r / f"{partes[0]}.py").is_file():
-                fundo = next(p for i in range(len(partes), 0, -1) for p in (r.joinpath(*partes[:i]).with_suffix(".py"), r.joinpath(*partes[:i]))
-                             if p.is_file() or p.is_dir())
-                modulos.append(fundo.resolve())
+    for partes in (n.strip(".").split(".") for n in nomes if n.strip(".")):
+        fundos = [(i, p.resolve()) for r in raizes if (r / partes[0]).is_dir() or (r / f"{partes[0]}.py").is_file()
+                  for i, p in [next((i, p) for i in range(len(partes), 0, -1)
+                                    for p in (r.joinpath(*partes[:i]).with_suffix(".py"), r.joinpath(*partes[:i])) if p.is_file() or p.is_dir())]]
+        modulos += [p for i, p in fundos if i == max(f[0] for f in fundos)]  # pacote repartido entre raízes: só onde o nome chega mais fundo
     return caminhos, modulos
 
 
@@ -1079,8 +1082,9 @@ def falha_sozinho(teste: str, copia: Path, raizes: list[Path], visto: tuple, rod
     """O controle do teste que falhou (#4426): `rodar()` de novo, na mesma cópia, sem o que o teste cita, devolve a
     mesma falha já vista (`visto`). Módulo citado vira módulo vazio (o import sem uso segue passando, o
     uso cai); caminho citado sai do lugar (quem lê cai, quem só o nomeia não). Só se mexe dentro da cópia, e tudo
-    volta ao fim. Sem nada para tirar, ou com o controle que não roda, não se afirma nada: o teste segue medido."""
-    caminhos, modulos = citado(teste, copia, raizes)
+    volta ao fim. Sem nada para tirar, ou com o controle que não roda, não se afirma nada: o teste segue medido (como o
+    pytest que sai 1 sem linha `E `, que `medir_testes` nem traz aqui)."""
+    caminhos, modulos = citado(teste, copia, raizes, largo=True)
     raiz = copia.resolve()
     guarda, movidos, vazios = Path(tempfile.mkdtemp(prefix="controle-", dir=copia.parent)), [], set()
     try:
@@ -1150,7 +1154,7 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
         else:
             if codigo not in (0, 1):  # lista do que vale: só 0 e 1 medem; coleta do pytest (2, 5) é do teste, o resto é ambiente
                 a["rebaixado"] = "coleta" if pytest_ and codigo in (2, 5) else "ambiente"
-            elif codigo and falha_sozinho(a["teste"], copia, raizes, visto, falha):
+            elif codigo and (visto[1] or not pytest_) and falha_sozinho(a["teste"], copia, raizes, visto, falha):  # pytest sem linha `E `: não rodou
                 a["rebaixado"] = FALHA_SOZINHO
             else:
                 a["medido"] = "nao_reproduz" if codigo == 0 else "reproduz"

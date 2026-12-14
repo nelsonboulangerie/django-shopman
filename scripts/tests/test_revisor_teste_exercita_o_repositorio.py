@@ -42,6 +42,8 @@ PELO_REPOSITORIO = [  # falham pelo que o repositório tem: sem o que citam, fal
     "! grep -q 'LIMITE = 80' scripts/alvo.py",
     "cat scripts/alvo.py | grep -q 'LIMITE = 81'",
     "test ! -f scripts/alvo.py",
+    # o import no meio da linha: o que o teste exercita é o módulo, o caminho citado é só enfeite (medido no #4975)
+    "python3 -c 'from scripts import alvo; nome = \"docs/guia.md\"; assert alvo.LIMITE == 81, nome'",
 ]
 
 
@@ -50,6 +52,8 @@ def copia(tmp_path, monkeypatch):
     copia = tmp_path / "copia"
     (copia / "scripts").mkdir(parents=True)
     (copia / "scripts" / "alvo.py").write_text(ALVO, encoding="utf-8")
+    (copia / "docs").mkdir()
+    (copia / "docs" / "guia.md").write_text("guia\n", encoding="utf-8")
     repassa = tmp_path / "repassa"  # no lugar do `sandbox-exec -f perfil comando...`: roda só o comando
     repassa.write_text('#!/bin/sh\nshift 2\nexec "$@"\n', encoding="utf-8")
     repassa.chmod(0o755)
@@ -88,3 +92,10 @@ def test_o_controle_devolve_a_copia_como_estava(copia, teste):
 
 def test_o_rebaixado_por_falhar_sozinho_nao_segura_a_publicacao():
     assert (getattr(revisor, "FALHA_SOZINHO", None), FALHA_SOZINHO in revisor.SEGURAM) == (FALHA_SOZINHO, False)
+
+
+def test_pytest_que_sai_1_sem_linha_de_erro_nao_rodou_e_segue_reproduz(copia, monkeypatch):
+    """O pytest que cai antes de rodar o teste (plugin que não sobe) sai 1 sem linha `E `: duas rodadas iguais não provam nada."""
+    monkeypatch.setattr(revisor, "run", lambda cmd, **kw: revisor.subprocess.CompletedProcess(cmd, 1, "", "Traceback: o plugin não subiu"))
+    visto = _medir(copia, PELO_REPOSITORIO[4])
+    assert (visto["medido"], visto.get("rebaixado")) == ("reproduz", None)
