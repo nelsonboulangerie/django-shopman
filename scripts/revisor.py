@@ -1032,29 +1032,87 @@ def sem_comentarios(texto: str) -> str:
                     else t for i, t in enumerate(tokens))
 
 
-def cita_o_repositorio(teste: str, copia: Path, raizes: list[Path]) -> bool:
-    """O `teste` cita caminho existente na cópia ou módulo (import) de uma das `raizes` do PYTHONPATH. Comentário não
-    conta: no shell sai pelo `shlex` (`false # scripts/x.py` não exercita nada); no pytest vale só o que o AST lê como
-    código, o import absoluto e o literal de texto dentro de uma chamada, nunca comentário, docstring ou literal solto
-    (#4108). Texto que não se lê não cita."""
+def citado(teste: str, copia: Path, raizes: list[Path], largo: bool = False) -> tuple[list[Path], list[Path]]:
+    """(caminhos, módulos) que o `teste` cita e existem: caminho na cópia e módulo (import) de uma das `raizes` do
+    PYTHONPATH, este pelo arquivo ou pasta mais fundo que o nome pontuado alcança (na raiz em que chega mais fundo). Comentário não conta: no shell sai
+    pelo `shlex` (`false # scripts/x.py` não exercita nada); no pytest vale só o que o AST lê como código, o import
+    absoluto e o literal de texto dentro de uma chamada, nunca comentário, docstring ou literal solto (#4108). Texto
+    que não se lê não cita. `largo` (o do controle, que tira mais para rebaixar menos) lê no shell todo `import` e
+    `from ... import ...`, também no meio da linha (`python -c '...'`), com o nome pontuado inteiro."""
     try:
         if "def test_" in teste:
             arvore = ast.parse(teste)
             textos = [n.value for c in ast.walk(arvore) if isinstance(c, ast.Call)
                       for n in ast.walk(c) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-            modulos = [a.name.split(".")[0] for n in ast.walk(arvore) if isinstance(n, ast.Import) for a in n.names]
-            modulos += [n.module.split(".")[0] for n in ast.walk(arvore)
-                        if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module]
+            nomes = [a.name for n in ast.walk(arvore) if isinstance(n, ast.Import) for a in n.names]
+            nomes += [f"{n.module}.{a.name}" for n in ast.walk(arvore)
+                      if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module for a in n.names]
         else:
             textos = [sem_comentarios(teste)]
-            modulos = re.findall(r"^\s*(?:from|import)\s+([\w]+)", textos[0], re.MULTILINE)
+            nomes = re.findall(r"^\s*(?:from|import)\s+([\w]+)", textos[0], re.MULTILINE)
+            if largo:
+                nomes += [f"{de}.{nome}" if de else so for de, nome, so in
+                          re.findall(r"\bfrom\s+([\w.]+)\s+import\s+(\w+)|\bimport\s+([\w.]+)", textos[0])]
     except (SyntaxError, ValueError):
-        return False
+        return [], []
+    caminhos = []
     for token in (t for texto in textos for t in re.findall(r"[\w.\-/]+", texto)):
         alvo = (copia / token).resolve()
         if "/" in token and not token.startswith("/") and alvo.is_relative_to(copia.resolve()) and alvo.exists():
-            return True
-    return any((r / m).is_dir() or (r / f"{m}.py").is_file() for m in modulos for r in raizes)
+            caminhos.append(alvo)
+    modulos = []
+    for partes in (n.strip(".").split(".") for n in nomes if n.strip(".")):
+        fundos = [(i, p.resolve()) for r in raizes if (r / partes[0]).is_dir() or (r / f"{partes[0]}.py").is_file()
+                  for i, p in [next((i, p) for i in range(len(partes), 0, -1)
+                                    for p in (r.joinpath(*partes[:i]).with_suffix(".py"), r.joinpath(*partes[:i])) if p.is_file() or p.is_dir())]]
+        modulos += [p for i, p in fundos if i == max(f[0] for f in fundos)]  # pacote repartido entre raízes: só onde o nome chega mais fundo
+    return caminhos, modulos
+
+
+def cita_o_repositorio(teste: str, copia: Path, raizes: list[Path]) -> bool:
+    """O `teste` cita caminho existente na cópia ou módulo de uma das `raizes` (`citado`): é o filtro de entrada da
+    medição, não a prova de que o teste exercita o que cita (essa é do `falha_sozinho`)."""
+    return any(citado(teste, copia, raizes))
+
+
+FALHA_SOZINHO = "o teste falha igual sem o que cita do repositório"
+
+
+def falha_sozinho(teste: str, copia: Path, raizes: list[Path], visto: tuple, rodar) -> bool:
+    """O controle do teste que falhou (#4426): `rodar()` de novo, na mesma cópia, sem o que o teste cita, devolve a
+    mesma falha já vista (`visto`). Módulo citado vira módulo vazio (o import sem uso segue passando, o
+    uso cai); caminho citado sai do lugar (quem lê cai, quem só o nomeia não). Só se mexe dentro da cópia, e tudo
+    volta ao fim. Sem nada para tirar, ou com o controle que não roda, não se afirma nada: o teste segue medido (como o
+    pytest que sai 1 sem linha `E `, que `medir_testes` nem traz aqui)."""
+    if (copia / ".git").exists():  # checkout de verdade não se mexe: o controle é só da cópia descartável do `na_copia`
+        return False
+    caminhos, modulos = citado(teste, copia, raizes, largo=True)
+    raiz = copia.resolve()
+    guarda, movidos, vazios = Path(tempfile.mkdtemp(prefix="controle-", dir=copia.parent)), [], set()
+    try:
+        for alvo in dict.fromkeys([*modulos, *caminhos]):  # módulos antes: o caminho que é o módulo citado fica vazio
+            if alvo in vazios or alvo == raiz or not alvo.is_relative_to(raiz) or raiz.joinpath(".revisor").is_relative_to(alvo) \
+                    or not alvo.exists():
+                continue
+            pasta = alvo.is_dir()
+            shutil.move(alvo, guarda / str(len(movidos)))
+            movidos.append(alvo)
+            if alvo in modulos:
+                (alvo / "__init__.py" if pasta else alvo).parent.mkdir(parents=True, exist_ok=True)
+                (alvo / "__init__.py" if pasta else alvo).write_text("", encoding="utf-8")
+                vazios.add(alvo)
+        if not movidos:
+            return False
+        try:
+            return rodar() == visto
+        except (subprocess.TimeoutExpired, OSError):
+            return False
+    finally:
+        for i, alvo in reversed(list(enumerate(movidos))):
+            if alvo in vazios:
+                shutil.rmtree(alvo) if alvo.is_dir() else alvo.unlink()
+            shutil.move(guarda / str(i), alvo)
+        shutil.rmtree(guarda, ignore_errors=True)
 
 
 def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
@@ -1082,8 +1140,15 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
             arquivo.write_text(a["teste"], encoding="utf-8")
         comando = [str(python), "-m", "pytest", "-p", "no:cacheprovider", "-q", str(arquivo.relative_to(copia))] if pytest_ \
             else ["bash", "-c", a["teste"]]
+
+        def falha(comando=comando, pytest_=pytest_) -> tuple[int, list[str]]:  # o que duas rodadas têm de igual: a saída e, no pytest, as linhas do erro
+            proc = run([SANDBOX, "-f", str(perfil), *comando], cwd=copia, env=env, timeout=LIMITE_TESTE)
+            linhas = (proc.stdout + proc.stderr).splitlines()
+            return proc.returncode, [x for x in linhas if x.startswith("E ")] if pytest_ else linhas
+
         try:
-            codigo = run([SANDBOX, "-f", str(perfil), *comando], cwd=copia, env=env, timeout=LIMITE_TESTE).returncode
+            visto = falha()
+            codigo = visto[0]
         except subprocess.TimeoutExpired:
             a["rebaixado"] = "estouro"
         except OSError:
@@ -1091,6 +1156,8 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
         else:
             if codigo not in (0, 1):  # lista do que vale: só 0 e 1 medem; coleta do pytest (2, 5) é do teste, o resto é ambiente
                 a["rebaixado"] = "coleta" if pytest_ and codigo in (2, 5) else "ambiente"
+            elif codigo and (visto[1] or not pytest_) and falha_sozinho(a["teste"], copia, raizes, visto, falha):  # pytest sem linha `E `: não rodou
+                a["rebaixado"] = FALHA_SOZINHO
             else:
                 a["medido"] = "nao_reproduz" if codigo == 0 else "reproduz"
     return saida

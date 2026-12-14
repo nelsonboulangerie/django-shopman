@@ -782,8 +782,9 @@ describe("OperatorLiveStatus", () => {
     expect(fit.classes()).toContain("op-fit-scope");
     const style = fit.attributes("style") ?? "";
     // Completo e curto, cada um com o respiro do selo (1rem); o curto é menor.
-    const full = Number(style.match(/--op-fit-full:\s*calc\(([\d.]+)em \+ 1rem\)/)?.[1]);
-    const shortEm = Number(style.match(/--op-fit-short:\s*calc\(([\d.]+)em \+ 1rem\)/)?.[1]);
+    // Completo e curto têm "60": cada dígito leva 1 px de folga (#5147).
+    const full = Number(style.match(/--op-fit-full:\s*calc\(([\d.]+)em \+ 1rem \+ 2px\)/)?.[1]);
+    const shortEm = Number(style.match(/--op-fit-short:\s*calc\(([\d.]+)em \+ 1rem \+ 2px\)/)?.[1]);
     expect(full).toBeGreaterThan(shortEm);
     expect(shortEm).toBeGreaterThan(0);
     expect(style).toContain("width: calc(var(--op-fit-full) + 0.25px)");

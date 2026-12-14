@@ -7569,6 +7569,27 @@
       ]
     },
     {
+      "path": "shopman/shop/proxy_signals.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "RELAYED",
+            "_relay_to",
+            "connect"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/policies/__init__.py",
       "touchpoints": [
         "outro"

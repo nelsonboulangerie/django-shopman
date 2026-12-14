@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1187",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Selo de leitura corta a hora em 1024 px na Produção (OperatorLiveStatus): item 1 da #5147",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1187: o selo de leitura reserva 1 px por dígito e a hora não corta mais; a KNOWN da sonda da Produção ficou vazia (aceite vermelho-verde na CI); fecha a #5147"
+}

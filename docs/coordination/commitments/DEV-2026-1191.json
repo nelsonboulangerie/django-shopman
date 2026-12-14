@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1191",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote: ouvintes de sinal ligados só em Shop perdem a gravação feita por modelo proxy (achado do PR #5159)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Aceite shopman/shop/tests/test_ouvinte_de_modelo_ouve_os_proxies.py falha por AssertionError no main de antes e passa no PR; fecha #5169."
+}

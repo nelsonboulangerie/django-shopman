@@ -509,10 +509,11 @@ def _register_ifood_merchant() -> None:
         IFoodMerchantSyncHandler,
         on_shop_saved,
     )
+    from shopman.shop.models import Shop
 
     registry.register_directive_handler(IFoodMerchantSyncHandler())
     registry.register_directive_handler(IFoodMerchantInterruptionHandler())
-    post_save.connect(on_shop_saved, weak=False, dispatch_uid="shopman.ifood_merchant.shop_saved")
+    post_save.connect(on_shop_saved, sender=Shop, weak=False, dispatch_uid="shopman.ifood_merchant.shop_saved")
     logger.info("shopman.handlers: registered iFood merchant sync.")
 
 
