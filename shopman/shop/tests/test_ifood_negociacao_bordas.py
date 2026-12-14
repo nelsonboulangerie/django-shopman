@@ -188,6 +188,23 @@ def test_resultado_que_chega_depois_do_cancelamento_fica_registrado(
     assert not _notices(attendant).exists()
 
 
+def test_cancelamento_nao_apaga_a_negociacao_gravada_depois_da_leitura(
+    attendant, django_capture_on_commit_callbacks
+):
+    order = _order()
+    # O CAN leu o pedido aqui; a negociação entra antes de ele gravar o cancelamento.
+    stale = Order.objects.get(pk=order.pk)
+    _ingest(_dispute(), django_capture_on_commit_callbacks)
+
+    facts = ifood_events.cancellation_facts(_can()["metadata"])
+    ifood_events._record_cancellation_facts(stale, facts, "can-7002")
+
+    assert "dispute-1" in (stale.data["ifood"].get("handshakes") or {}), "o CAN apagou a negociação"
+    order.refresh_from_db()
+    assert "dispute-1" in (order.data["ifood"].get("handshakes") or {}), "o CAN apagou a negociação"
+    assert order.data["ifood"]["remote_cancelled"]["event_id"] == "can-7002"
+
+
 # ── 2. Corrida: o pedido lido antes não fecha o aviso da negociação nova ──────
 
 
@@ -254,6 +271,35 @@ def test_resultado_do_ifood_fecha_o_aviso_de_resposta_sem_confirmacao(
 
     assert not _screen_alerts(order, UNCONFIRMED).exists()
     assert _screen_alerts(order, UNCONFIRMED, active=False).get().resolved_by == "ifood_handshake"
+
+
+def test_resultado_de_uma_negociacao_nao_deixa_o_aviso_dela_preso_pela_outra(
+    attendant, django_capture_on_commit_callbacks
+):
+    order = _order()
+    expiry = (timezone.now() + timedelta(minutes=5)).isoformat()
+    pending = {"state": "unknown", "raw": {"expiresAt": expiry}, "settlements": {}}
+    with django_capture_on_commit_callbacks(execute=True):
+        ifood_handshake._save(order, {"dispute-1": dict(pending), "dispute-10": dict(pending)})
+    assert _screen_alerts(order, UNCONFIRMED).count() == 2
+
+    with django_capture_on_commit_callbacks(execute=True):
+        ifood_handshake._save(
+            order, {"dispute-1": {**pending, "state": "settled"}, "dispute-10": dict(pending)},
+        )
+
+    (still,) = _screen_alerts(order, UNCONFIRMED)
+    assert f":{order.ref}:dispute-10:" in still.message
+
+
+def test_aviso_de_resposta_sem_confirmacao_leva_ao_portal(attendant):
+    from shopman.backstage.projections.alerts import alert_context_href
+
+    alert = OperatorAlert(
+        type=UNCONFIRMED, severity="error", order_ref="IFOOD-261214-7002",
+        message="Confira a negociação no Portal do iFood.",
+    )
+    assert alert_context_href(alert, surface="orders") == ("https://portal.ifood.com.br/", "Abrir o Portal")
 
 
 def test_prazo_vencido_antes_do_envio_avisa_no_gestor(attendant, django_capture_on_commit_callbacks):

@@ -144,14 +144,17 @@ def _sync_unconfirmed_alert(order):
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
-    pending = [(dispute_id, record) for dispute_id, record in _records(order).items()
-               if record.get("state") in _UNCONFIRMED_STATES]
-    if not pending:
-        alert_adapter.resolve(RESPONSE_UNCONFIRMED_ALERT, order_ref=order.ref, actor="ifood_handshake")
-        return
     display = str(((order.data or {}).get("ifood") or {}).get("display_id") or "").strip()
     name = f"{order.ref} (iFood #{display})" if display else order.ref
-    for dispute_id, record in pending:
+    for dispute_id, record in _records(order).items():
+        # Um aviso por negociação: o resultado de uma não fecha o aviso da outra. O
+        # ":" do fim impede que "dispute-1" case com "dispute-10".
+        marker = f"{RESPONSE_UNCONFIRMED_ALERT}:{order.ref}:{dispute_id}:"
+        if record.get("state") not in _UNCONFIRMED_STATES:
+            alert_adapter.resolve_matching(
+                RESPONSE_UNCONFIRMED_ALERT, message_contains=marker, actor="ifood_handshake", order_ref=order.ref,
+            )
+            continue
         if record.get("state") == "expired":
             message = (
                 f"A resposta à negociação do pedido {name} não foi enviada: o prazo do iFood venceu "
@@ -170,7 +173,7 @@ def _sync_unconfirmed_alert(order):
             severity="error",
             message=message,
             order_ref=order.ref,
-            dedupe_key=f"{RESPONSE_UNCONFIRMED_ALERT}:{order.ref}:{dispute_id}",
+            dedupe_key=marker,
             debounce_minutes=24 * 60,
         )
 
