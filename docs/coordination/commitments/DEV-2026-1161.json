@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-20",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "Retratos de assinatura do Marketing promovidos do artefato do run 49031041640; aceite scripts/tests/test_marketing_retratos_promovidos_da_ci.py no trilho rápido, com vermelho-verde na CI"
+  "prova": "PR #5116, trilho rápido DEV-2026-1161: retratos de assinatura do Marketing promovidos do artefato do run 49031041640; aceite scripts/tests/test_marketing_retratos_promovidos_da_ci.py com vermelho-verde na CI"
 }
