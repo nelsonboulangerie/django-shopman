@@ -23,17 +23,28 @@ if [[ "$1" == "scripts/click-probe.mjs" && " $STUB_FAIL " == *" $2 "* ]]; then e
 exit 0
 `;
 
+// O `curl` do script pergunta se o servidor já responde: o dublê responde quando o
+// servidor daquela porta já deixou a linha dele no registro, como um servidor de pé.
+const CURL_STUB = `#!/usr/bin/env bash
+port="\${@: -1}"; port="\${port##*:}"; port="\${port%%/*}"
+for _ in $(seq 1 100); do
+  grep -qE "\\|(mock|port)=\${port}\\|" "$STUB_LOG" && exit 0
+  sleep 0.05
+done
+exit 1
+`;
+
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 /** Roda o script com os dublês; `failing` são os apps em que a sonda reprova. */
-function run(failing = "", apps?: string) {
+function run(failing = "", apps?: string, build = false) {
   expect(existsSync(scriptPath), "scripts/run_click_probe.sh existe").toBe(true);
   const dir = mkdtempSync(join(tmpdir(), "click-probe-"));
   dirs.push(dir);
-  for (const [name, body] of [["node", NODE_STUB], ["curl", "#!/usr/bin/env bash\nexit 0\n"], ["lsof", "#!/usr/bin/env bash\nexit 1\n"]] as const) {
+  for (const [name, body] of [["node", NODE_STUB], ["npx", NODE_STUB], ["curl", CURL_STUB], ["lsof", "#!/usr/bin/env bash\nexit 1\n"]] as const) {
     writeFileSync(join(dir, name), body);
     chmodSync(join(dir, name), 0o755);
   }
@@ -47,7 +58,7 @@ function run(failing = "", apps?: string) {
       STUB_LOG: log,
       STUB_FAIL: failing,
       CLICK_PROBE_OUT: join(dir, "out"),
-      CLICK_PROBE_SKIP_BUILD: "1",
+      CLICK_PROBE_SKIP_BUILD: build ? "0" : "1",
       ...(apps ? { CLICK_PROBE_APPS: apps } : {}),
     },
   });
@@ -67,6 +78,17 @@ describe("sonda de clique na CI", () => {
     expect(calls).toContain("production-nuxt|.output/server/index.mjs|mock=|port=3295|upstream=http://127.0.0.1:28795|out=|test-upstream");
     expect(calls).toContain(`operator-kit|scripts/click-probe.mjs production http://127.0.0.1:3295|mock=|port=|upstream=|out=${out}|`);
     expect(calls).toHaveLength(6);
+  });
+
+  it("sem o atalho, o script compila cada app apontado para o backend dele antes de subir", () => {
+    const { status, calls } = run("", undefined, true);
+    expect(status).toBe(0);
+    const orders = calls.indexOf("orders-nuxt|nuxt build|mock=|port=|upstream=http://127.0.0.1:28794|out=|client-only");
+    const production = calls.indexOf("production-nuxt|nuxt build|mock=|port=|upstream=http://127.0.0.1:28795|out=|test-upstream");
+    expect(orders).toBe(0);
+    expect(production).toBeGreaterThan(orders);
+    expect(calls.indexOf("production-nuxt|.output/server/index.mjs|mock=|port=3295|upstream=http://127.0.0.1:28795|out=|test-upstream")).toBeGreaterThan(production);
+    expect(calls).toHaveLength(8);
   });
 
   it("a reprovação da sonda num app reprova a rodada sem esconder o outro", () => {
