@@ -266,7 +266,14 @@ const d = computed(() => ({
             >
               {{ code }}
             </p>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 op-label text-muted-foreground">
+            <!-- Na escala do card (`d.note`, a das notas e da caixa do que mudou): o 13 px
+                 fixo do `op-label` ficava menor que tudo no card padrão e não crescia na
+                 densidade Ampla (#2608, item 5). -->
+            <div
+              class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-medium text-muted-foreground"
+              :class="d.note"
+              data-kds-overline-row
+            >
               <span
                 v-if="addition"
                 class="inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-semibold pill-info"
@@ -420,7 +427,7 @@ const d = computed(() => ({
           data-kds-finish-block
         >
           <Icon name="lucide:lock" class="mt-0.5 size-4 shrink-0 text-destructive" />
-          <p class="op-label leading-snug">
+          <p class="font-medium leading-snug" :class="d.note" data-kds-finish-block-text>
             <b class="text-destructive">{{ ticket.finish_block_label }}.</b>
             {{ ticket.finish_block_reason }}
           </p>
