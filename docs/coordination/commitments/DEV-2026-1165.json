@@ -1,6 +1,6 @@
 {
   "id": "DEV-2026-1165",
-  "tipo": "reparo",
+  "tipo": "solicitacao",
   "origem": "chat",
   "compromisso": "Vigia do maintenance_worker armado também no release (#4515)",
   "dono": "Engenharia",
