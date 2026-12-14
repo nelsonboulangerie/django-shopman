@@ -7,6 +7,6 @@
   "criado": "2026-12-14",
   "revisar_em": "2026-12-21",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5165 (trilho rápido): o :has() da variante suite-page vai para o ancestral; sonda de clique no run 49349878594 (abas 22 a 27 ms, Fechar 21, Descartar 24); retratos da CI sem diferença (run 49351247502)"
 }
