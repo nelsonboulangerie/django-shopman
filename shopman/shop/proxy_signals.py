@@ -8,8 +8,10 @@ antes e o histórico (``simple_history``) não ganhava a linha de quem mudou e q
 
 A regra é uma só, para todo modelo e todo ouvinte, inclusive o de biblioteca: cada
 proxy repassa os quatro sinais com o modelo concreto como ``sender`` e a mesma
-instância. Quem quer ouvir a loja liga o ouvinte em ``sender=Shop`` e ouve toda
-gravação, por qualquer página.
+instância. Quem quer ouvir a loja liga o ouvinte em ``sender=Shop`` e ouve todo
+``save`` e todo ``delete``, por qualquer página. O que o Django não anuncia em modelo
+nenhum (``QuerySet.update``, ``bulk_create``, SQL cru) segue sem sinal, igual no
+modelo e no proxy.
 
 Por isso ninguém liga ouvinte direto num proxy nem faz laço pelos proxies: ligado
 nos dois, o ouvinte rodaria duas vezes. A trava é

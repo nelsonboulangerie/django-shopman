@@ -173,3 +173,46 @@ def test_apagar_a_loja_pelo_proxy_fica_no_historico():
     ShopOperation.objects.get().delete()
 
     assert list(history.objects.filter(id=shop.pk).values_list("history_type", flat=True)) == ["-", "+"]
+
+
+def test_o_historico_da_gravacao_pelo_proxy_diz_quem_e_quando(django_user_model, rf):
+    """Quem: o operador do request, pela mesma via do Admin (``HistoryRequestMiddleware``)."""
+    from simple_history.models import HistoricalRecords
+
+    operator = django_user_model.objects.create_user("gerente", is_staff=True)
+    shop = Shop.objects.create(name="Nelson")
+    request = rf.post("/admin/shop/shopoperation/")
+    request.user = operator
+
+    HistoricalRecords.context.request = request
+    try:
+        page = ShopOperation.objects.get()
+        page.name = "Nelson Boulangerie"
+        page.save()
+    finally:
+        del HistoricalRecords.context.request
+
+    row = shop.history.first()
+    assert (row.history_type, row.history_user, row.name) == ("~", operator, "Nelson Boulangerie")
+    assert row.history_date is not None
+
+
+def test_update_em_lote_nao_anuncia_nem_pelo_modelo_nem_pelo_proxy():
+    """O limite da regra: o repasse cobre o que o Django anuncia (``save`` e ``delete``).
+
+    ``QuerySet.update`` não manda sinal em modelo nenhum; pelo proxy fica igual ao modelo.
+    """
+    Shop.objects.create(name="Nelson")
+    calls = []
+
+    def listener(sender, **_kwargs):
+        calls.append(sender)
+
+    signals.post_save.connect(listener, sender=Shop, dispatch_uid="teste.update")
+    try:
+        Shop.objects.update(name="Pelo modelo")
+        ShopOperation.objects.update(name="Pelo proxy")
+    finally:
+        signals.post_save.disconnect(sender=Shop, dispatch_uid="teste.update")
+
+    assert calls == []
