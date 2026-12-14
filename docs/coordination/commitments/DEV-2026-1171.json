@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1171",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso da negociação iFood, bordas achadas na revisão do #5122: cancelamento sem HSS deixa o aviso pedindo resposta, corrida fecha o aviso da negociação nova, envio sem confirmação não avisa ninguém",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Aceite shopman/shop/tests/test_ifood_negociacao_bordas.py falha por AssertionError no main de antes e passa no PR; fecha #5137."
+}

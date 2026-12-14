@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,6 +10,7 @@ import {
   tileAttentionCount,
 } from "../app/presentation/hub";
 import type { HubTileProjection } from "../app/types/hub";
+import { screenSource, screenTemplate } from "./screenSource";
 
 // A lista de apps simples (dono, 04/11/2026: "Simplifique! Só algum indicador mais
 // simples"): cada app é o ícone e o nome, e no máximo UM indicador, o número no canto
@@ -31,8 +30,8 @@ const tile = (over: Partial<HubTileProjection> = {}): HubTileProjection => ({
   ...over,
 });
 
-const app = readFileSync(new URL("../app/app.vue", import.meta.url), "utf8");
-const template = app.slice(app.indexOf("<template>"));
+const app = screenSource;
+const template = screenTemplate;
 
 describe("o indicador do app", () => {
   it("é o número do que pede alguém; em dia, nada", () => {

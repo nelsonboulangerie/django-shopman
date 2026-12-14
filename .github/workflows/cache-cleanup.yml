@@ -16,7 +16,14 @@ name: Limpeza de cache morto
 #   - quando o total passa de 9 GB, os caches de PR mais antigos, até caber em
 #     8 GB. Medido em 14/12/2026: o PR #5117 sozinho tinha 73 caches (8,6 GB) e
 #     a cota de 10 GB expulsava a chave de Playwright do `main` (#4791).
-# Nunca toca no `main` nem em fila viva, e avisa no log quando passa do limite.
+#   - no `main`, só o que nenhuma leitura usa mais: blob do buildkit que nenhum
+#     índice mais novo tocou e chave de conteúdo (npm, pip, codeql) substituída
+#     por uma mais nova. Medido em 14/12/2026, 11h50: o `main` sozinho tinha
+#     9.272 MB, 5.464 MB em blobs do buildkit; a poda o leva a 6.652 MB (#5132).
+#     Chave do Playwright e índice do buildkit nunca saem.
+# Nunca toca em fila viva. Avisa no log quando o total passa do limite e abre a
+# issue "Cache do main passou do alvo da limpeza" quando o `main` sozinho, já
+# podado, passa do alvo; fecha sozinha quando volta.
 # Roda ao fim de cada workflow da fila (`workflow_run`), de 10 em 10 minutos
 # como rede, e à mão.
 # Regra e números: docs/reference/ci-escopo.md ("Cache dos navegadores mora no main").
@@ -42,6 +49,7 @@ concurrency:
 permissions:
   actions: write
   contents: read
+  issues: write
   pull-requests: read
 
 jobs:
@@ -52,7 +60,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - env:
+      - id: cleanup
+        env:
           GH_TOKEN: ${{ github.token }}
           R: ${{ github.repository }}
           LIMIT_MB: "9000"
@@ -68,9 +77,18 @@ jobs:
           if [ "$usage_mb" -gt "$LIMIT_MB" ]; then
             echo "::warning::cache em ${usage_mb} MB, acima de ${LIMIT_MB} MB: apagando caches de PR mais antigos"
           fi
+          set +e
           python3 scripts/ci_cache_cleanup.py \
             --caches caches.jsonl --open-prs open_prs.txt --live-queue live_queue.txt \
-            --limit-mb "$LIMIT_MB" --target-mb "$TARGET_MB" > delete.tsv
+            --limit-mb "$LIMIT_MB" --target-mb "$TARGET_MB" --report main.md > delete.tsv
+          code=$?
+          set -e
+          [ "$code" = "0" ] || [ "$code" = "3" ] || exit "$code"
+          main_over="$([ "$code" = "3" ] && echo true || echo false)"
+          echo "main_over=$main_over" >> "$GITHUB_OUTPUT"
+          if [ "$main_over" = "true" ]; then
+            echo "::error::o main sozinho passou de ${TARGET_MB} MB depois da poda; ver a issue do cache do main"
+          fi
           deleted=0; freed=0
           while IFS=' ' read -r id size; do
             [ -n "$id" ] || continue
@@ -80,3 +98,31 @@ jobs:
           done < delete.tsv
           echo "apagados: $deleted caches, $((freed / 1000000)) MB"
           gh api "repos/$R/actions/cache/usage" --jq '"em uso: \(.active_caches_count) caches, \(.active_caches_size_in_bytes / 1000000 | floor) MB"'
+
+      # O `main` acima do alvo, já podado, é cache vivo: a limpeza não resolve
+      # sozinha e a cota volta a expulsar a chave do Playwright (#4791). Vira
+      # issue (uma só, sem comentar a cada 10 min) e fecha quando volta.
+      - name: Abrir ou fechar a issue do cache do main
+        if: steps.cleanup.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAIN_OVER: ${{ steps.cleanup.outputs.main_over }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Cache do main passou do alvo da limpeza
+          ASSIGNEE: ${{ vars.CI_ALERT_ASSIGNEE }}
+        run: |
+          set -euo pipefail
+          n="$(python3 scripts/issue_aberta.py "$TITLE")"
+          if [ "$MAIN_OVER" = "true" ] && [ -z "$n" ]; then
+            printf '\nMedido no run %s.\n' "$RUN_URL" >> main.md
+            if [ -n "$ASSIGNEE" ]; then
+              gh issue create --title "$TITLE" --body-file main.md --assignee "$ASSIGNEE" \
+                || gh issue create --title "$TITLE" --body-file main.md
+            else
+              gh issue create --title "$TITLE" --body-file main.md
+            fi
+          elif [ "$MAIN_OVER" = "false" ] && [ -n "$n" ]; then
+            gh issue comment "$n" --body "A limpeza ($RUN_URL) mediu o cache do main dentro do alvo. Fechando."
+            gh issue close "$n"
+          fi

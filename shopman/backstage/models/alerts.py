@@ -374,6 +374,10 @@ class OperatorAlert(models.Model):
         # tem minutos para responder; sem resposta, o iFood aplica a ação de prazo
         # dele. Tem `respond_by`: o Gestor interrompe a tela até alguém ver.
         ("ifood_negotiation_open", "iFood: negociação esperando resposta"),
+        # O operador respondeu a negociação e a resposta pode não ter chegado ao
+        # iFood (envio sem confirmação), ou o prazo venceu antes do envio. Fecha
+        # quando o iFood manda o resultado (DEV-2026-1171).
+        ("ifood_negotiation_response_unconfirmed", "iFood: resposta da negociação sem confirmação"),
         # O aceite saiu daqui e não chegou ao iFood (o ``confirm`` falhou): a cozinha
         # trabalha e o iFood cancela sozinho no prazo dele. Tem `respond_by` (o prazo
         # do iFood) e a ação mora no pedido: "Tentar de novo". Fecha quando o
@@ -490,6 +494,7 @@ class OperatorAlert(models.Model):
         "concierge_no_model",
         "faq_drafts_waiting",
         "ifood_negotiation_open",
+        "ifood_negotiation_response_unconfirmed",
         "ifood_delivery_address_changed",
         "ifood_delivery_phone_changed",
         "ifood_cancellation_refused",

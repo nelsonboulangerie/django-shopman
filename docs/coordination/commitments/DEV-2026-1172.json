@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1172",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Central, mismatch de hidratação que impede o Playwright no gate: consertar a causa raiz do Hydration node mismatch do rail e promover o test:e2e da Central ao gate, tirando a exceção do contrato (#2473)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR deste arquivo, trilho rápido DEV-2026-1172 (aceite do link interno, vermelho-verde na CI; test:e2e da Central no gate)"
+}

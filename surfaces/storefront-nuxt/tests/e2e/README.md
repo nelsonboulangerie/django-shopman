@@ -27,7 +27,16 @@ npm run test:e2e
 ```
 
 A CI de superfícies roda o build, o vitest e a régua de medida do storefront; esta
-suíte com mock é local. O fluxo de dados da seção 2 é o que a CI executa em todo PR.
+suíte com mock é local, com duas exceções que a fila roda no job `PWA — storefront`
+(`npm run test:pwa`, o único com a loja compilada, o mock e o navegador): o
+`pwa.spec.ts` e o `productGallery.spec.ts`. O fluxo de dados da seção 2 é o que a CI
+executa em todo PR.
+
+`productGallery.spec.ts` (#5014) abre o produto de três fotos do mock
+(`CROISSANT-GALERIA`) a 375 e a 1366 px e roda o axe-core na galeria: nenhuma violação de
+`scrollable-region-focusable` nem de `target-size`, com as duas regras medindo de fato.
+O `audit.json` de cada largura e a captura da galeria saem no artefato
+`storefront-pwa-browser-evidence` do job.
 
 ## 2. Fluxo crítico com dados no CI: o E2E do Django
 

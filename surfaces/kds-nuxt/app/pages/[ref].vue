@@ -288,6 +288,12 @@ const { settling: gridSettling, guard: whenSettled } = useKdsGridSettle(
   () => placementSignature(slice.value.visible, slice.value.placements),
   { stillMoving: () => Boolean(gridBox.value?.querySelector(KDS_GRID_MOVING_SELECTOR)) },
 );
+// A célula de cada ticket, dita ao card: quem muda de célula volta a esperar antes de
+// aceitar o Pronto (`KDS_ARM_DELAY_MS`), além do silêncio da grade que se acomoda.
+function placementCell(pk: number): string {
+  const place = slice.value.placements.get(pk);
+  return place ? `${place.row}.${place.column}` : "";
+}
 function placementStyle(pk: number) {
   const place = slice.value.placements.get(pk);
   if (!place) return {};
@@ -709,6 +715,7 @@ function clearSearchAndFilter() {
                     :addition="view.additionPks.has(card.pk)"
                     :finishing="view.finishingPks.has(card.pk)"
                     :finish-until="finishUntil.get(card.pk)"
+                    :cell="placementCell(card.pk)"
                     @open="whenSettled(() => (openTicketPk = card.pk))"
                     @start="whenSettled(() => start(card.pk))"
                     @finish="whenSettled(() => finish(card.pk))"

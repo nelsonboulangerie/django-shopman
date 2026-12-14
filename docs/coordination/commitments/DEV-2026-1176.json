@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1176",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Provas de navegador que ficaram de fora: quantidade em kg da Produção numa linha só em 1024 e 375 px, como trava de geometria na CI (#4592)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1176 (aceite quantityOneLineGate vermelho-verde na CI; trava de navegador tests/e2e/quantityOneLine.spec.ts), fecha #4592"
+}

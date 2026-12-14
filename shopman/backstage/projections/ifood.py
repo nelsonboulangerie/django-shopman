@@ -196,6 +196,32 @@ def total_lines(order):
     return tuple(lines)
 
 
+def _suggested_preparation(facts: dict):
+    """A hora que o Preparo Inteligente do iFood sugeriu (``RECOMMENDED_PREPARATION_START``).
+
+    O formato do ``metadata`` desse evento não está documentado aqui: vale a primeira
+    data com fuso entre os valores dele. Sem data legível, nada aparece. É só leitura:
+    o preparo continua abrindo pelo ``preparationStartDateTime``.
+    """
+    from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
+
+    record = facts.get("recommended_preparation_start")
+    metadata = record.get("metadata") if isinstance(record, dict) else None
+    if not isinstance(metadata, dict):
+        return None
+    for value in metadata.values():
+        if not isinstance(value, str):
+            continue
+        try:
+            parsed = parse_datetime(value)
+        except (TypeError, ValueError):
+            continue
+        if parsed is not None and timezone.is_aware(parsed):
+            return parsed
+    return None
+
+
 def operation_summary(order) -> tuple[str, ...]:
     if order.channel_ref != "ifood":
         return ()
@@ -235,6 +261,9 @@ def operation_summary(order) -> tuple[str, ...]:
                 dt = None
             if dt is not None and timezone.is_aware(dt):
                 lines.append(f"{label}: {format_local(dt, '%d/%m/%Y às {clock}')}")
+        suggested = _suggested_preparation(facts)
+        if suggested is not None:
+            lines.append(f"Preparo sugerido pelo iFood: {format_local(suggested, '%d/%m/%Y às {clock}')}")
         reason = ifood_schedule.block_reason(order)
         if reason:
             lines.append(reason)

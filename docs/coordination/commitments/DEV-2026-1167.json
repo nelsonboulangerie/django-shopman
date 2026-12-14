@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1167",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dependências do Dependabot de 14/12: juntar num PR só os bumps #5125 (python-runtime), #5126 (nuxt-test-utils), #5127 (@nuxt/ui 4.13.2) e #5124 (build-tooling), segurando o que quebra",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1167 (bumps #5125, #5126, #5127 e 8 das 11 do #5124 no mesmo PR; color-mode, reka-ui e tailwind-merge seguem segurados por #3726, #5118 e #5119)"
+}
