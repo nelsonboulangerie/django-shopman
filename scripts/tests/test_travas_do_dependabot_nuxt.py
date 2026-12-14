@@ -74,6 +74,12 @@ LOTE_SEGURADO = {
     "tailwind-merge": "3.7.1",
 }
 
+# As 11 superfícies com `@nuxt/test-utils`: as 10 com tela própria e o `operator-kit`.
+APPS_COM_TESTE = frozenset({
+    "bi-nuxt", "hub-nuxt", "kds-nuxt", "kitchensink-nuxt", "marketing-nuxt", "operator-kit", "orders-nuxt",
+    "pos-nuxt", "production-nuxt", "purchase-nuxt", "storefront-nuxt",
+})
+
 # Pacotes cuja contagem de declarantes é parte do contrato do lote: um app que perde a declaração reprova.
 DECLARANTES = {
     "@nuxt/icon": {
@@ -81,6 +87,17 @@ DECLARANTES = {
         "pos-nuxt", "production-nuxt", "purchase-nuxt", "status-nuxt", "storefront-nuxt",
     },
     "@vitejs/plugin-vue": {"bi-nuxt", "marketing-nuxt", "purchase-nuxt"},
+    # DEV-2026-1167: os declarantes de cada pacote do lote de 14/12, como estavam no #5124, #5126 e #5127.
+    "@nuxt/test-utils": APPS_COM_TESTE,
+    "vue-sonner": APPS_COM_TESTE,
+    "motion-v": APPS_COM_TESTE - {"operator-kit"},
+    "vue-router": (APPS_COM_TESTE - {"operator-kit"}) | {"status-nuxt"},
+    "eslint-config-prettier": APPS_COM_TESTE | {"operator-router", "status-nuxt"},
+    "@nuxt/ui": {"operator-kit"},
+    "@iconify-json/tabler": {"operator-kit"},
+    "@iconify/collections": {"operator-kit"},
+    "typescript-eslint": {"operator-kit"},
+    "@cloudflare/workers-types": {"status-nuxt"},
 }
 
 
