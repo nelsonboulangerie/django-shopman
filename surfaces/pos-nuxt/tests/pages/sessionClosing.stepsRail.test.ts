@@ -50,6 +50,8 @@ beforeEach(() => {
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
+  // Cada cenário começa do passo inicial da tela, sem contagens guardadas.
+  clearNuxtState((key) => key.startsWith("pos-closing:"));
 });
 
 afterEach(() => {
@@ -65,25 +67,56 @@ async function settle() {
   await nextTick();
 }
 
+async function openScreen() {
+  const page = await mountSuspended(ClosingPage, { attachTo: document.body });
+  await flushPromises();
+  await settle();
+  return page;
+}
+
+async function goToDay(page: Awaited<ReturnType<typeof openScreen>>) {
+  for (const input of page.findAll("input[data-count-input]")) await input.setValue("1");
+  await page.find("[data-closing-review]").trigger("click");
+  await settle();
+  return page.find('[data-closing-step="day"]');
+}
+
+/** As opções da rolagem que o kit pediu para aquele elemento (undefined se não rolou). */
+function scrollOf(element: Element) {
+  const index = scrolled.mock.contexts.indexOf(element as never);
+  return index < 0 ? undefined : scrolled.mock.calls[index]?.[0];
+}
+
 describe("Fim do dia em 375 px: a régua mostra a etapa atual", () => {
   it("ao entrar no passo 3, a régua rola até a etapa atual", async () => {
-    const page = await mountSuspended(ClosingPage, { attachTo: document.body });
-    await flushPromises();
-    await settle();
-    // A montagem pode revelar a etapa inicial; o que este teste mede é a troca.
+    const page = await openScreen();
+    // A montagem revela a etapa inicial; o que este teste mede é a troca.
     scrolled.mockClear();
 
-    for (const input of page.findAll("input[data-count-input]")) await input.setValue("1");
-    await page.find("[data-closing-review]").trigger("click");
-    await settle();
-
-    const current = page.find('[data-closing-step="day"]');
+    const current = await goToDay(page);
     expect(current.attributes("aria-current")).toBe("step");
     // A etapa atual é o alvo do mecanismo do kit, e foi ela que a régua trouxe
     // para dentro da faixa: nada de rolar a página por conta própria.
     expect(current.attributes("data-focus-target")).toBe("day");
     expect(scrolled.mock.contexts).toContain(current.element);
+    expect(scrollOf(current.element)).toEqual({ block: "start", behavior: "smooth" });
 
     page.unmount();
+  });
+
+  it("ao reabrir com o passo 3 restaurado, a régua rola até ele na montagem", async () => {
+    const page = await openScreen();
+    await goToDay(page);
+    page.unmount();
+
+    // O estado do app guarda o passo: reabrir cai direto no resumo, com a
+    // terceira etapa fora da faixa. A montagem precisa trazê-la para dentro.
+    scrolled.mockClear();
+    const back = await openScreen();
+    const day = back.find('[data-closing-step="day"]');
+    expect(day.attributes("aria-current")).toBe("step");
+    expect(scrolled.mock.contexts).toContain(day.element);
+
+    back.unmount();
   });
 });
