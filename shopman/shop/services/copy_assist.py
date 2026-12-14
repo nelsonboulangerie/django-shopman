@@ -89,7 +89,7 @@ def suggest(
     """
     import anthropic
 
-    from shopman.shop import ai
+    from shopman.shop import ai, ai_governor
 
     try:
         client, model = ai.anthropic_client(purpose, timeout=timeout)
@@ -106,6 +106,9 @@ def suggest(
         # Provider messages may echo request fragments or identifiers.  The caller gets
         # a stable, useful failure while the exception class remains server-side only.
         logger.warning("copy_assist.provider_failed exception_class=%s", type(exc).__name__)
+        if ai_governor.is_no_balance(exc):
+            # Tentar depois não resolve: o freio já avisou o dono (#5128).
+            raise CopyAssistError(ai_governor.NO_BALANCE_TEXT) from exc
         raise CopyAssistError("O assistente não respondeu. Tente novamente mais tarde.") from exc
 
     # Resposta cortada no teto não é resposta: é meia frase, ou meio JSON, que

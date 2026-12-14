@@ -404,6 +404,9 @@ class OperatorAlert(models.Model):
         # 11/11 aconteceu sem nenhum dos dois.
         ("ai_budget_warning", "IA perto do teto de gasto do dia"),
         ("ai_budget_stopped", "IA parou: teto de gasto do dia atingido"),
+        # O provedor recusou por falta de saldo (HTTP 402, #5128): as funções da conexão
+        # caem sem IA. Um por conexão; fecha na primeira chamada que passa por ela.
+        ("ai_no_balance", "IA sem saldo no provedor"),
         # O polling do iFood (``ifood_poll --watch``) não tem resposta do iFood há
         # mais de 2 min: pedido novo não entra, e o iFood cancela em 8 min o que
         # ninguém aceitar. Fecha sozinho quando o polling volta a responder
@@ -444,6 +447,7 @@ class OperatorAlert(models.Model):
     FINANCE_TYPES = {
         "ai_budget_warning",
         "ai_budget_stopped",
+        "ai_no_balance",
         "payment_reconciliation_failed",
         "payment_ledger_drift",
         "cash_shift_open_at_closing",
