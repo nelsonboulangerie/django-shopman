@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1199",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o guard de constraints reprova todo PR desde 14/12 à noite: tzdata sem pin (o botocore 1.45.0 aceita o python-dateutil 4, que pede tzdata); achado na frente do nuxt 4.7 (PR #5176)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1199: tzdata==2026.6 no constraints.txt; o guard de constraints volta a cobrir os 121 pacotes; aceite LOTE_PYTHON vermelho-verde na CI"
+}
