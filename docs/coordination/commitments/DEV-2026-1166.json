@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1166",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Frente iFood 1412: o evento RECOMMENDED_PREPARATION_START não é consumido (#2343)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do trilho rápido DEV-2026-1166 (aceite test_ifood_recommended_preparation.py)"
+}

@@ -453,7 +453,7 @@ def test_process_events_in_progress_claim_is_not_acked(db, fake_headers):
 def test_process_events_ignores_non_placed_codes(db, fake_headers):
     from shopman.shop.services import ifood_events
 
-    events = [{"id": "evt-3", "fullCode": "RECOMMENDED_PREPARATION_START", "orderId": "o9"}]
+    events = [{"id": "evt-3", "fullCode": "DELIVERY_GROUP_ASSIGNED", "orderId": "o9"}]
     with patch("shopman.shop.services.ifood_events.acknowledge", return_value=True) as mock_ack:
         summary = ifood_events.process_events(events)
 

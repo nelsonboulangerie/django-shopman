@@ -1,0 +1,88 @@
+"""Aceite DEV-2026-1166 (#2343): o ``RECOMMENDED_PREPARATION_START`` vira fato no pedido.
+
+No ``main`` de antes o código estava em ``_INERT_CODES``: ACK calado e a sugestão do
+Preparo Inteligente se perdia. Agora ela fica em ``data["ifood"]["recommended_preparation_start"]``,
+com o ``metadata`` do evento, e o preparo continua abrindo pelo ``preparationStartDateTime``.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import pytest
+from django.test import override_settings
+from shopman.orderman.models import Order
+
+from shopman.shop.services import ifood_events
+
+IFOOD_CFG = {"client_id": "x", "client_secret": "y", "merchant_id": ""}
+_CODE = "RECOMMENDED_PREPARATION_START"
+_START = "2026-12-15T12:30:00.000Z"
+
+
+def _order():
+    return Order.objects.create(
+        ref="IFD-SUGESTAO", channel_ref="ifood", external_ref="ifood-sugestao",
+        status="new", total_q=1000,
+        data={"ifood": {"order_timing": "SCHEDULED", "schedule": {"preparation_start_at": _START}}},
+    )
+
+
+def _event(event_id="evt-rps-1", *, order_id="ifood-sugestao", metadata=None, created_at="2026-12-15T11:00:00.000Z"):
+    return {
+        "id": event_id, "code": _CODE, "fullCode": _CODE, "orderId": order_id,
+        "createdAt": created_at, "metadata": metadata if metadata is not None else {},
+    }
+
+
+def _run(events):
+    with patch.object(ifood_events, "acknowledge", return_value=True) as ack:
+        summary = ifood_events.process_events(events)
+    return summary, ack
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_recommendation_is_recorded_on_the_order_and_acked():
+    order = _order()
+    metadata = {"recommendedPreparationStart": "2026-12-15T12:10:00.000Z", "customerPhone": "0800"}
+
+    summary, ack = _run([_event(metadata=metadata)])
+
+    order.refresh_from_db()
+    fact = (order.data.get("ifood") or {}).get("recommended_preparation_start")
+    assert fact is not None, "a sugestão do Preparo Inteligente se perdeu"
+    assert fact["event_id"] == "evt-rps-1"
+    assert fact["created_at"] == "2026-12-15T11:00:00.000Z"
+    assert fact["metadata"] == {"recommendedPreparationStart": "2026-12-15T12:10:00.000Z"}
+    assert fact["observed_at"]
+    # A regra do preparo não muda: o agendamento do pedido continua intacto.
+    assert order.data["ifood"]["schedule"] == {"preparation_start_at": _START}
+    assert summary["failed"] == 0
+    ack.assert_called_once_with(["evt-rps-1"])
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_newest_recommendation_wins_and_redelivery_does_not_rewrite():
+    order = _order()
+    _run([_event("evt-rps-1", metadata={"v": 1})])
+    _run([_event("evt-rps-2", metadata={"v": 2}, created_at="2026-12-15T11:05:00.000Z")])
+    summary, ack = _run([_event("evt-rps-2", metadata={"v": 3})])
+    # Fora de ordem: a sugestão mais velha que chega depois não passa por cima.
+    _run([_event("evt-rps-0", metadata={"v": 0}, created_at="2026-12-15T10:00:00.000Z")])
+
+    order.refresh_from_db()
+    fact = order.data["ifood"].get("recommended_preparation_start") or {}
+    assert fact.get("event_id") == "evt-rps-2"
+    assert fact.get("metadata") == {"v": 2}
+    ack.assert_called_once_with(["evt-rps-2"])
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_recommendation_for_unknown_order_is_not_acked():
+    summary, ack = _run([_event(order_id="pedido-que-nao-chegou")])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()

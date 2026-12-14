@@ -11573,6 +11573,7 @@
           "symbols": [
             "_LOGISTICS_ALIASES",
             "_LOGISTICS_CODES",
+            "_RECOMMENDED_PREPARATION_CODES",
             "_alert_patched",
             "_alert_unhandled_event",
             "_apply_patch",
@@ -11593,6 +11594,7 @@
             "_reconcile_locked",
             "_record_logistics",
             "_record_poll_success",
+            "_record_preparation_recommendation",
             "_record_remote",
             "_refresh_financials",
             "is_known_code",
