@@ -1084,6 +1084,8 @@ def falha_sozinho(teste: str, copia: Path, raizes: list[Path], visto: tuple, rod
     uso cai); caminho citado sai do lugar (quem lê cai, quem só o nomeia não). Só se mexe dentro da cópia, e tudo
     volta ao fim. Sem nada para tirar, ou com o controle que não roda, não se afirma nada: o teste segue medido (como o
     pytest que sai 1 sem linha `E `, que `medir_testes` nem traz aqui)."""
+    if (copia / ".git").exists():  # checkout de verdade não se mexe: o controle é só da cópia descartável do `na_copia`
+        return False
     caminhos, modulos = citado(teste, copia, raizes, largo=True)
     raiz = copia.resolve()
     guarda, movidos, vazios = Path(tempfile.mkdtemp(prefix="controle-", dir=copia.parent)), [], set()

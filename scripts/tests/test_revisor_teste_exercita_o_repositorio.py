@@ -99,3 +99,11 @@ def test_pytest_que_sai_1_sem_linha_de_erro_nao_rodou_e_segue_reproduz(copia, mo
     monkeypatch.setattr(revisor, "run", lambda cmd, **kw: revisor.subprocess.CompletedProcess(cmd, 1, "", "Traceback: o plugin não subiu"))
     visto = _medir(copia, PELO_REPOSITORIO[4])
     assert (visto["medido"], visto.get("rebaixado")) == ("reproduz", None)
+
+
+def test_checkout_de_verdade_nao_entra_no_controle(copia, monkeypatch):
+    """Com `.git` a pasta é um checkout, não a cópia descartável: nada sai do lugar e o achado segue como medido."""
+    (copia / ".git").mkdir()
+    monkeypatch.setattr(revisor.shutil, "move", lambda *a, **k: pytest.fail("mexeu num checkout"))
+    visto = _medir(copia, SOZINHO[7])
+    assert (visto["medido"], visto.get("rebaixado")) == ("reproduz", None)
