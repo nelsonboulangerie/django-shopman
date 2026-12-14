@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR a numerar, trilho rápido DEV-2026-1189 (aceite do controle sem o citado, vermelho-verde na CI); issue #4426"
+  "prova": "PR #5166, trilho rápido DEV-2026-1189 (aceite do controle sem o citado, vermelho-verde na CI); fecha a issue #4426"
 }
