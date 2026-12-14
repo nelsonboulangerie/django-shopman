@@ -3,13 +3,17 @@
 Os quatro PRs mexem em `surfaces/*/package.json`, nos lockfiles ao lado deles e num passo de workflow, e
 seguiam abertos com as versões velhas no `main`. Este teste lê os mesmos arquivos que o Dependabot altera,
 sem rede e sem instalar nada: cada pacote do lote precisa estar na versão do PR ou acima, em toda superfície
-que o declara, e o lock de cada superfície precisa concordar com a faixa. O `actions/upload-artifact` fica
-na v7 em todos os workflows, como os outros passos do repositório já usam.
+que o declara, e o lock de cada superfície precisa satisfazer a faixa declarada. O `actions/upload-artifact`
+fica na v7 em todos os workflows, como os outros passos do repositório já usam.
 
 O lote revisado é o dos quatro PRs juntos. O `operator-router` entra no `eslint` e no `globals` para a
 faixa continuar a mesma nas 13 superfícies; ele não está na cadência do Dependabot, mas compartilha as
 duas ferramentas de lint com os irmãos. O `js-yaml` e o `@cloudflare/workers-types` são `overrides` e
 dependência de `status-nuxt`; o teste os cobre para o lote não voltar pela metade.
+
+Três pacotes do #4863 ficaram segurados por defeito medido: `@nuxtjs/color-mode` 4.2.0, `reka-ui` 2.12.0 e
+`tailwind-merge` 3.7.3. `LOTE_SEGURADO` é o teto de cada um, para o aceite reprovar se eles voltarem sozinhos
+sem a issue que os destrava.
 
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
@@ -53,6 +57,22 @@ LOTE_NUXT = {
 # `overrides` que o #4863 subiu junto; o lock do pacote é transitivo, então a faixa é a prova do lote.
 LOTE_OVERRIDES = {"js-yaml": "4.3.3"}
 
+# O teto de cada pacote que o lote NÃO absorveu por defeito medido. Só sobe quando a issue que o segura fechar.
+LOTE_SEGURADO = {
+    "@nuxtjs/color-mode": "4.1.0",
+    "reka-ui": "2.11.0",
+    "tailwind-merge": "3.7.1",
+}
+
+# Pacotes cuja contagem de declarantes é parte do contrato do lote: um app que perde a declaração reprova.
+DECLARANTES = {
+    "@nuxt/icon": {
+        "bi-nuxt", "hub-nuxt", "kds-nuxt", "kitchensink-nuxt", "marketing-nuxt", "orders-nuxt",
+        "pos-nuxt", "production-nuxt", "purchase-nuxt", "status-nuxt", "storefront-nuxt",
+    },
+    "@vitejs/plugin-vue": {"bi-nuxt", "marketing-nuxt", "purchase-nuxt"},
+}
+
 
 def _manifestos() -> list[Path]:
     return sorted((ROOT / "surfaces").glob("*/package.json"))
@@ -66,6 +86,23 @@ def _dado(caminho: Path) -> dict:
 def _versao(faixa: object) -> Version:
     assert isinstance(faixa, str) and faixa, f"faixa de versão vazia ou que não é texto: {faixa!r}"
     return Version(faixa.strip().lstrip("^~=v"))
+
+
+def _satisfaz(faixa: str, versao: str) -> bool:
+    """A versão travada cabe na faixa do npm. Cobre o `^`, o `~` e o pino exato que o lote usa."""
+    texto = faixa.strip()
+    alvo = Version(versao)
+    if texto.startswith("^"):
+        base = Version(texto[1:])
+        if base.major:
+            return alvo >= base and alvo.major == base.major
+        if base.minor:
+            return alvo >= base and alvo.major == 0 and alvo.minor == base.minor
+        return alvo == base
+    if texto.startswith("~"):
+        base = Version(texto[1:])
+        return alvo >= base and (alvo.major, alvo.minor) == (base.major, base.minor)
+    return alvo == Version(texto)
 
 
 def _travada(caminho: Path, nome: str) -> str:
@@ -87,6 +124,9 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
             if faixa is not None:
                 faixas[caminho.parent.name] = faixa
     assert faixas, f"{nome} não é declarado por nenhuma superfície"
+    esperados = DECLARANTES.get(nome)
+    if esperados is not None:
+        assert set(faixas) == esperados, f"{nome} saiu de {sorted(esperados)}: {sorted(faixas)}"
     antigas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) < minimo}
     assert not antigas, (
         f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736): {antigas}; o lote fixa {versao} ou maior"
@@ -95,6 +135,8 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
     antigas = {app: travada for app, travada in travadas.items() if Version(travada) < minimo}
     assert not antigas, f"o lock de {nome} ficou abaixo do lote ({versao}): {antigas}"
     assert len(set(travadas.values())) == 1, f"{nome} tem versões travadas diferentes entre superfícies: {travadas}"
+    fora_da_faixa = {app: travada for app, travada in travadas.items() if not _satisfaz(faixas[app], travada)}
+    assert not fora_da_faixa, f"o lock de {nome} não cabe na faixa declarada: {fora_da_faixa}"
 
 
 @pytest.mark.parametrize(("nome", "versao"), sorted(LOTE_OVERRIDES.items()))
@@ -109,14 +151,40 @@ def test_override_do_lote_nuxt_esta_aplicado(nome, versao):
     assert not antigas, f"{nome} abaixo do lote Nuxt do Dependabot (#4863): {antigas}; o lote fixa {versao}"
 
 
-def test_upload_artifact_do_lote_esta_na_versao_7():
+@pytest.mark.parametrize(("nome", "teto"), sorted(LOTE_SEGURADO.items()))
+def test_pacote_segurado_do_lote_nuxt_nao_sobe(nome, teto):
+    limite = Version(teto)
+    faixas = {}
+    for caminho in _manifestos():
+        dados = _dado(caminho)
+        for campo in ("dependencies", "devDependencies"):
+            faixa = (dados.get(campo) or {}).get(nome)
+            if faixa is not None:
+                faixas[caminho.parent.name] = faixa
+    assert faixas, f"{nome} não é declarado por nenhuma superfície"
+    altas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) > limite}
+    assert not altas, f"{nome} passou do teto segurado ({teto}): {altas}"
+    travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}
+    altas = {app: travada for app, travada in travadas.items() if Version(travada) > limite}
+    assert not altas, f"o lock de {nome} passou do teto segurado ({teto}): {altas}"
+
+
+def _usos_de_upload(workflow: Path) -> list[str]:
     usos = []
-    for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
-        for linha in workflow.read_text(encoding="utf-8").splitlines():
-            if "actions/upload-artifact@" in linha:
-                usos.append((workflow.name, linha.strip()))
+    for linha in workflow.read_text(encoding="utf-8").splitlines():
+        codigo = linha.split("#", 1)[0].strip()
+        if re.match(r"uses:\s*actions/upload-artifact@", codigo):
+            usos.append(codigo)
+    return usos
+
+
+def test_upload_artifact_do_lote_esta_na_versao_7():
+    usos = [(workflow.name, uso) for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+            for uso in _usos_de_upload(workflow)]
     assert usos, "nenhum workflow usa actions/upload-artifact"
-    antigos = [(nome, linha) for nome, linha in usos if not re.search(r"actions/upload-artifact@v7\b", linha)]
+    antigos = [(nome, uso) for nome, uso in usos if not re.fullmatch(r"uses:\s*actions/upload-artifact@v7", uso)]
     assert not antigos, f"actions/upload-artifact fora da v7: {antigos}"
-    preflight = (ROOT / ".github" / "workflows" / "preflight-nuvem.yml").read_text(encoding="utf-8")
-    assert "actions/upload-artifact@v7" in preflight, "o preflight da nuvem não publica a evidência na v7"
+    preflight = _usos_de_upload(ROOT / ".github" / "workflows" / "preflight-nuvem.yml")
+    assert preflight == ["uses: actions/upload-artifact@v7"], (
+        f"o preflight da nuvem não publica a evidência com um passo executável na v7: {preflight}"
+    )
