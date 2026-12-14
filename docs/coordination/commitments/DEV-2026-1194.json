@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1194",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "subir o nuxt para 4.7.x com os retratos do kitchensink verdes, e absorver o Dependabot #5172 (issue #3726, PR #5172)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

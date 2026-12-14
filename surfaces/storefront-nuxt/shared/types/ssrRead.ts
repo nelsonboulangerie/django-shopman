@@ -20,4 +20,6 @@ export interface StorefrontSsrRead {
   ownerRequest?: object
   reads: SsrReadTiming[]
   reported?: boolean
+  /** Observa um fetch desta visita (`useStorefrontRequestFetch`), sem mudar corpo nem erro. */
+  observe?: <T extends (...args: never[]) => Promise<unknown>>(fetcher: T) => T
 }

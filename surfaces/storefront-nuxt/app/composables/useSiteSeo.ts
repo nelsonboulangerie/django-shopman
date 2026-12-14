@@ -32,7 +32,7 @@ function emptySite (): SiteSeoState {
 
 export function useSiteSeo () {
   const apiPath = useShopmanApiPath()
-  const requestFetch = import.meta.server ? useRequestFetch() : $fetch
+  const requestFetch = useStorefrontRequestFetch()
   const headers = import.meta.server ? { cookie: '' } : undefined
   const url = apiPath('/api/v1/storefront/site/')
   const request = useAsyncData<SiteSeoState>(

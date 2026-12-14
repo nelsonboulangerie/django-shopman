@@ -124,16 +124,6 @@ updates:
       - dependency-name: "@playwright/test"
       - dependency-name: "playwright"
       - dependency-name: "playwright-core"
-      # nuxt 4.7: o fallback do Continuum da loja deixa de disparar quando o snapshot
-      # falha (continuumRead 6/6 no 4.6.4, 3/6 no 4.7). Destrava quando o upstream
-      # corrigir ou o fallback for adaptado; ponto de partida no branch
-      # claude/deps-nuxt-47 (#3726). Os três andam juntos (overrides dos 12 apps).
-      - dependency-name: "nuxt"
-        versions: [">=4.7.0"]
-      - dependency-name: "@nuxt/kit"
-        versions: [">=4.7.0"]
-      - dependency-name: "@nuxt/schema"
-        versions: [">=4.7.0"]
 
   # ── Python (raiz) ───────────────────────────────────────────────────────────
   # Sem alerta aberto hoje, mas é aqui que mora o risco real: `pyproject.toml`
