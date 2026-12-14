@@ -37,3 +37,30 @@ def test_limpeza_tem_limite_e_apaga_pr_quando_passa():
     assert "LIMIT_MB" in env and "TARGET_MB" in env
     assert "--limit-mb" in run and "--target-mb" in run
     assert "::warning::" in run
+
+
+def test_a_politica_executa_o_contrato():
+    try:
+        from scripts.ci_cache_cleanup import Cache, plan_cleanup
+    except ImportError:
+        raise AssertionError("a política do cache ainda não existe no main (#4791)") from None
+
+    mb = 1_000_000
+    caches = [
+        Cache(1, "refs/heads/main", 2000 * mb, "2026-12-14T00:00:00Z"),
+        Cache(2, "refs/heads/gh-readonly-queue/main/pr-1", 2000 * mb, "2026-12-14T00:00:00Z"),
+        Cache(3, "refs/pull/10/merge", 3000 * mb, "2026-12-10T00:00:00Z"),
+        Cache(4, "refs/pull/11/merge", 3000 * mb, "2026-12-11T00:00:00Z"),
+    ]
+
+    delete, _, after, over_limit = plan_cleanup(
+        caches,
+        {10, 11},
+        {"refs/heads/gh-readonly-queue/main/pr-1"},
+        limit_bytes=9000 * mb,
+        target_bytes=8000 * mb,
+    )
+
+    assert [cache.id for cache in delete] == [3]
+    assert after == 7000 * mb
+    assert over_limit is True
