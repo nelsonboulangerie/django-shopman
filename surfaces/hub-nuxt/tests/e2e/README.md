@@ -12,6 +12,8 @@ em `baseURL '/'`). `npm run test:e2e`.
 - **`mobileTiles.spec.ts`**: a grade no celular (duas colunas, nome inteiro) e a hidratação
   sem divergência na carga direta (#2473).
 - **`overlap.spec.ts`**: nada se sobrepõe de 390 a 1440 px, com e sem conexão.
+- **`routes.spec.ts`**: endereço que não existe mostra a página de erro com a saída;
+  `/support` e `/shortcuts/<app>` redirecionam pelo servidor.
 - **`push.spec.ts`**: o clique do aviso abre a `action_url` que o servidor assinou.
 
 Roda no gate das superfícies (`"browser": "test:e2e"` em `surfaces/contracts.json`).
