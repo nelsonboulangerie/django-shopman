@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-20",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR do trilho rápido DEV-2026-1160 (bumps #5111 e #4244 no constraints.txt, vermelho-verde na CI)"
+  "prova": "PR #5114, trilho rápido DEV-2026-1160 (bumps #5111 e #4244 no constraints.txt, vermelho-verde na CI)"
 }
