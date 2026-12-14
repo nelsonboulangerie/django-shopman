@@ -262,21 +262,27 @@ class ShopmanConfig(AppConfig):
         logger.info("ShopmanConfig: handlers registered.")
 
     def _connect_ai_no_balance_closing(self):
-        """Rota de IA trocada, conexão desativada ou apagada: o aviso de sem saldo confere se ainda vale."""
+        """Rota de IA trocada, conexão desativada ou apagada: o aviso de sem saldo confere se ainda vale.
+
+        O ``post_save`` sai com a classe de quem gravou: a página Loja → Inteligência
+        artificial grava pelo proxy ``ShopIntegrations``, e ouvir só ``Shop`` a perdia.
+        Por isso o ouvinte liga em ``Shop``, em ``AIConnection`` e em cada proxy deles.
+        """
+        from django.apps import apps
         from django.db.models.signals import post_delete, post_save
 
         from shopman.shop.ai_governor import close_no_balance_out_of_use
+        from shopman.shop.models import AIConnection, Shop
 
-        for signal, sender, name in (
-            (post_save, "shop.Shop", "shop_saved"),
-            (post_save, "shop.AIConnection", "connection_saved"),
-            (post_delete, "shop.AIConnection", "connection_deleted"),
-        ):
-            signal.connect(
-                close_no_balance_out_of_use,
-                sender=sender,
-                dispatch_uid=f"shopman.shop.ai_no_balance.{name}",
-            )
+        for model in apps.get_models():
+            if not issubclass(model, (Shop, AIConnection)):
+                continue
+            for signal in (post_save, post_delete):
+                signal.connect(
+                    close_no_balance_out_of_use,
+                    sender=model,
+                    dispatch_uid=f"shopman.shop.ai_no_balance.{model._meta.label_lower}.{signal is post_save}",
+                )
 
     def _register_rules(self):
         """Wire rule cache invalidation and defer DB-backed bootstrap until DB is ready."""

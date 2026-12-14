@@ -17,7 +17,7 @@ import pytest
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop import ai
-from shopman.shop.models import AIConnection, Shop
+from shopman.shop.models import AIConnection, Shop, ShopIntegrations
 from shopman.shop.tests.ai_support import configure_ai
 
 pytestmark = pytest.mark.django_db
@@ -72,6 +72,15 @@ def test_o_aviso_fecha_quando_o_dono_troca_a_conexao_das_funcoes(sem_saldo):
     assert _open_alerts().count() == 0, "a saída que o próprio aviso oferece tem de fechá-lo"
     closed = OperatorAlert.objects.get(type="ai_no_balance")
     assert closed.resolved_at is not None and closed.resolved_by, "o fechamento fica com quem e quando"
+
+
+def test_o_aviso_fecha_na_troca_pela_pagina_da_loja(sem_saldo):
+    """Loja → Inteligência artificial grava pelo proxy ``ShopIntegrations``, e o sinal sai com ele."""
+    integrations = ShopIntegrations.objects.get(pk=Shop.load().pk)
+    integrations.ai_routes = {"default": {"connection": "reserva"}}
+    integrations.save()
+
+    assert _open_alerts().count() == 0
 
 
 def test_o_aviso_fecha_quando_a_conexao_e_desativada(sem_saldo):
