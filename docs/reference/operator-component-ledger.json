@@ -453,7 +453,7 @@
         {
           "id": "home",
           "source_files": [
-            "app/app.vue"
+            "app/pages/index.vue"
           ],
           "routes": [
             "/"

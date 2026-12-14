@@ -9,6 +9,12 @@ em `baseURL '/'`). `npm run test:e2e`.
   a saudação + a grade de apps; cada tile linka pra sua superfície (Loja = config abre em
   nova aba).
 - **`resilience.spec.ts`** — banner offline (kit) via `context.setOffline`.
+- **`mobileTiles.spec.ts`**: a grade no celular (duas colunas, nome inteiro) e a hidratação
+  sem divergência na carga direta (#2473).
+- **`overlap.spec.ts`**: nada se sobrepõe de 390 a 1440 px, com e sem conexão.
+- **`push.spec.ts`**: o clique do aviso abre a `action_url` que o servidor assinou.
+
+Roda no gate das superfícies (`"browser": "test:e2e"` em `surfaces/contracts.json`).
 
 ## Fora daqui (Django real — reviewer local)
 
