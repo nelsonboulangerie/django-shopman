@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1173",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS na mesa: o card que muda de célula chega armado sob o dedo (#2408). O card que troca de posição na grade volta a esperar o KDS_ARM_DELAY_MS antes de aceitar o Pronto.",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR a numerar, trilho rápido DEV-2026-1173 (aceite do card que troca de célula, vermelho-verde na CI)"
+}
