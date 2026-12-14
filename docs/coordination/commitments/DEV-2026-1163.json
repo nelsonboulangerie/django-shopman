@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1163",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "CI: o cache do repositório (10,6 GB) expulsa a chave do Playwright do main e derruba a fila (#4791, lote #5120)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5121, trilho rápido DEV-2026-1163: cache de 10.664 MB para 7.982 MB, sem tocar no main nem em fila viva"
+}

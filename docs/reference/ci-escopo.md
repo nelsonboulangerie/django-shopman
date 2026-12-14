@@ -169,9 +169,11 @@ branches da fila (71 entradas do `cache: npm` do setup-node, ~170 MB por app por
 Actions despeja pelo uso mais antigo, e o cache de navegadores do `main` saiu em menos de 25
 min; o grupo seguinte voltou a baixar o apt do zero (run 44552779149). Por isso:
 
-- o npm do app-quality e do PWA **só restaura** na fila (`actions/cache/restore`, chave
-  `npm-<os>-<arch>-<hash dos locks do app e do kit>`); grava no PR e no `main`, pelo job
-  `npm` do mesmo `playwright-cache-main.yml`;
+- o npm do app-quality e do PWA **só restaura** no PR e na fila (`actions/cache/restore`,
+  chave `npm-<os>-<arch>-<hash dos locks do app e do kit>`); quem grava é o job `npm` do
+  `playwright-cache-main.yml`, no `main`. Medido em 14/12/2026: o PR #5117 sozinho tinha
+  73 caches (8,6 GB) em `refs/pull/5117/merge`; o cache npm do PR saiu (#4791);
 - [`cache-cleanup.yml`](../../.github/workflows/cache-cleanup.yml) apaga o cache de branch da
-  fila que já não existe e de PR fechado, ao fim de cada workflow da fila e de 10 em 10 min.
-  Nunca toca no `main`, em branch vivo nem em PR aberto.
+  fila que já não existe e de PR fechado, e, quando o total passa de 9 GB, apaga os caches de
+  PR mais antigos até caber em 8 GB. Nunca toca no `main` nem em fila viva, e avisa no log
+  quando o total passa do limite.
