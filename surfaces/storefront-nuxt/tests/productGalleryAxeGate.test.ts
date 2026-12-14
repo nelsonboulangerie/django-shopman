@@ -15,7 +15,14 @@ describe('trava de navegador do axe na galeria do produto (#5014)', () => {
     expect(spec).toContain("'scrollable-region-focusable', 'target-size'")
     expect(spec).toContain('axe-core/axe.min.js')
     expect(spec).toContain("testInfo.outputPath('audit.json')")
+    expect(spec).toContain('{ width: 375, height: 812 }')
+    expect(spec).toContain('{ width: 1366, height: 768 }')
+    // Reprova com violação, com regra sem veredito e com regra que não mediu nada.
     expect(spec).toContain('expect(audit.violations')
+    expect(spec).toContain('expect(audit.incomplete')
+    expect(spec).toContain('expect(audit.passes.map(entry => entry.rule).sort()).toEqual([...RULES])')
+    // A evidência é gravada antes da primeira asserção.
+    expect(spec.indexOf('writeFileSync(auditPath')).toBeLessThan(spec.indexOf('expect(geometry.scroll'))
   })
 
   it('o mock serve o produto com mais de uma foto', () => {

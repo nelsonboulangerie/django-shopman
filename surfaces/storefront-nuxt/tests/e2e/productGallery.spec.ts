@@ -30,10 +30,8 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1366, height: 768 
       await expect(strip).toBeVisible()
       await page.waitForLoadState('networkidle')
 
-      // A trava só vale com a faixa rolável de verdade e os pontos na tela.
       const geometry = await strip.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth }))
-      expect(geometry.scroll, 'a faixa de fotos rola na horizontal').toBeGreaterThan(geometry.client)
-      await expect(page.getByRole('button', { name: /^Ir para a foto \d$/ })).toHaveCount(3)
+      const dots = await page.getByRole('button', { name: /^Ir para a foto \d$/ }).count()
 
       await page.addScriptTag({ content: AXE_SOURCE })
       const result = await page.evaluate(async ({ panel, rules }) => {
@@ -52,6 +50,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1366, height: 768 
         scope: PANEL,
         rules: RULES,
         strip: geometry,
+        dots,
         violations: summary(result.violations),
         incomplete: summary(result.incomplete),
         passes: summary(result.passes),
@@ -62,6 +61,10 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1366, height: 768 
       await testInfo.attach('audit.json', { path: auditPath, contentType: 'application/json' })
       await page.locator(PANEL).screenshot({ path: testInfo.outputPath(`galeria-${viewport.width}.png`) })
 
+      // As asserções vêm depois do audit.json e da captura: a evidência sai também quando reprova.
+      // A trava só vale com a faixa rolável de verdade e os três pontos na tela.
+      expect(geometry.scroll, 'a faixa de fotos rola na horizontal').toBeGreaterThan(geometry.client)
+      expect(dots, 'um ponto por foto').toBe(3)
       expect(audit.violations, 'regra do axe violada na galeria do produto').toEqual([])
       expect(audit.incomplete, 'regra do axe sem veredito na galeria do produto').toEqual([])
       // As duas regras mediram a galeria: regra que não se aplica não prova nada.
