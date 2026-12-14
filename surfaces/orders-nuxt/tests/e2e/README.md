@@ -19,6 +19,12 @@ confere que a recusa NÃO aparece).
   1280, 1024, 768 e 390 px: nada visível se desenha por cima de outra coisa visível
   (`expectNoOperatorOverlap` do kit). Os refs do mock têm a forma real (`WEB-20260625-0008`,
   `IFOOD-260914-1515`): o "BLOCKED" de antes passava da coluna de 80 px da fila.
+- **`clippedText.spec.ts`**: a sonda de texto cortado (#2377). Nas telas da trava da sobreposição e no
+  detalhe de dois pedidos, mede cada tela em 375 e 1024 px com `findClippedText` e a régua da casa (`violatesHouseRule`, do kit): aviso e
+  título nunca se cortam, coluna esmagada nunca passa, e o resto só passa cortado com o texto inteiro
+  no `title`. Texto cortado que ninguém declarou reprova; o que corta hoje fica em `KNOWN`, com a issue
+  que o conserta, e a entrada que deixou de cortar reprova até sair da lista. Para levantar os achados
+  com o recorte de cada um: `CLIPPED_TEXT_EVIDENCE=<pasta>` (não reprova).
 - **`resilience.spec.ts`** — `<OfflineBanner>` (kit) aparece ao cair a rede e some ao voltar.
 - **`promiseResolve.spec.ts`**: o diálogo "Resolver" da promessa em risco (WP-G08). O
   cookie `e2e_promise=risk` põe na fila do mock um pedido com a promessa em risco

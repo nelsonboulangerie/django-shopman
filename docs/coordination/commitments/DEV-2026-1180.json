@@ -7,6 +7,6 @@
   "criado": "2026-12-14",
   "revisar_em": "2026-12-21",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1180: sonda de texto cortado nos e2e do Gestor, da Cozinha e da Produção (aceite vermelho-verde na CI); os cortes achados na Produção viraram a issue #5147"
 }
