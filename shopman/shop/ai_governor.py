@@ -469,3 +469,30 @@ def _resolve_no_balance(connection_ref: str) -> None:
             alert.resolve_matching(NO_BALANCE_ALERT, message_contains=marker, actor="ia")
     except Exception:
         logger.exception("ai_governor.no_balance_resolve_failed connection=%s", connection_ref)
+
+
+def close_no_balance_out_of_use(sender=None, instance=None, **_signal) -> None:
+    """A conexão sem saldo saiu de uso (rota trocada, conexão desativada ou apagada): o aviso fecha.
+
+    É a segunda saída que o próprio aviso oferece. A conexão que nenhuma função usa não
+    recebe mais chamada, então a volta dela nunca fecharia o aviso (#5155). Ouve o
+    ``post_save`` da loja e o ``post_save``/``post_delete`` da conexão (``apps.py``).
+    """
+    from shopman.shop import ai
+    from shopman.shop.adapters import alert
+    from shopman.shop.models import Shop
+
+    shop = instance if isinstance(instance, Shop) else None
+    fields = _signal.get("update_fields")
+    if shop is not None and fields is not None and "ai_routes" not in fields:
+        return
+    try:
+        rows = alert.open_rows(NO_BALANCE_ALERT)
+        if not rows:
+            return
+        in_use = [_no_balance_marker(ref) for ref in ai.connections_in_use(shop)]
+        for pk, _order_ref, message in rows:
+            if not any(marker in message for marker in in_use):
+                alert.resolve_pk(pk, actor="ia")
+    except Exception:
+        logger.exception("ai_governor.no_balance_out_of_use_failed")

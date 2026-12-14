@@ -88,6 +88,9 @@ class ShopmanConfig(AppConfig):
         # 11. Announcement truth closes/refreshes every personal alert sibling.
         import shopman.shop.user_notification_signals  # noqa: F401
 
+        # 11a. Conexão de IA sem saldo que sai de uso fecha o aviso dela (#5155).
+        self._connect_ai_no_balance_closing()
+
         # 11b. Apagar campanha exclusiva de grupo: antes da FK do anúncio virar
         #      nula, os anúncios dela herdam os grupos (nunca viram envio para todos).
         self._connect_campaign_exclusivity_inheritance()
@@ -257,6 +260,23 @@ class ShopmanConfig(AppConfig):
 
         register_all()
         logger.info("ShopmanConfig: handlers registered.")
+
+    def _connect_ai_no_balance_closing(self):
+        """Rota de IA trocada, conexão desativada ou apagada: o aviso de sem saldo confere se ainda vale."""
+        from django.db.models.signals import post_delete, post_save
+
+        from shopman.shop.ai_governor import close_no_balance_out_of_use
+
+        for signal, sender, name in (
+            (post_save, "shop.Shop", "shop_saved"),
+            (post_save, "shop.AIConnection", "connection_saved"),
+            (post_delete, "shop.AIConnection", "connection_deleted"),
+        ):
+            signal.connect(
+                close_no_balance_out_of_use,
+                sender=sender,
+                dispatch_uid=f"shopman.shop.ai_no_balance.{name}",
+            )
 
     def _register_rules(self):
         """Wire rule cache invalidation and defer DB-backed bootstrap until DB is ready."""
