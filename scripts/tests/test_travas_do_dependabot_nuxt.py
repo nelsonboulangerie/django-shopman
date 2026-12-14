@@ -15,6 +15,10 @@ Três pacotes do #4863 ficaram segurados por defeito medido: `@nuxtjs/color-mode
 `tailwind-merge` 3.7.3. `LOTE_SEGURADO` é o teto de cada um, para o aceite reprovar se eles voltarem sozinhos
 sem a issue que os destrava.
 
+DEV-2026-1167 junta o lote de 14/12: o #5126 (`@nuxt/test-utils` 4.5.0 em 11 superfícies), o #5127 (`@nuxt/ui`
+4.13.2 no operator-kit) e 8 das 11 atualizações do #5124 (`build-tooling`). Os três segurados seguem fora pelo
+mesmo motivo de antes, e o #5124 fica aberto com eles.
+
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
 
@@ -35,22 +39,28 @@ ROOT = Path(__file__).resolve().parents[2]
 # A menor versão revisada de cada pacote do lote. Igual ou acima passa: um Dependabot futuro que suba o
 # pacote em todas as superfícies de uma vez não precisa reescrever esta lista.
 LOTE_NUXT = {
-    "@cloudflare/workers-types": "5.20261203.1",
+    "@cloudflare/workers-types": "5.20261209.1",
     "@iconify-json/lucide": "1.2.165",
-    "@iconify-json/tabler": "1.2.49",
-    "@iconify/collections": "1.0.775",
+    "@iconify-json/tabler": "1.2.50",
+    "@iconify/collections": "1.0.776",
     "@internationalized/number": "3.6.10",
     "@nuxt/icon": "2.6.5",
+    "@nuxt/test-utils": "4.5.0",
+    "@nuxt/ui": "4.13.2",
     "@types/google.maps": "3.67.1",
     "@vitejs/plugin-vue": "6.1.1",
     "eslint": "10.16.0",
+    "eslint-config-prettier": "10.2.0",
     "eslint-plugin-vue": "10.13.0",
     "globals": "17.15.0",
+    "motion-v": "2.14.0",
     "prettier": "3.10.2",
     "sharp": "0.35.6",
+    "typescript-eslint": "8.75.0",
     "vue": "3.5.47",
     "vue-eslint-parser": "10.5.1",
-    "vue-router": "5.6.1",
+    "vue-router": "5.7.0",
+    "vue-sonner": "2.1.0",
     "vue-tsc": "3.4.1",
 }
 
@@ -64,6 +74,12 @@ LOTE_SEGURADO = {
     "tailwind-merge": "3.7.1",
 }
 
+# As 11 superfícies com `@nuxt/test-utils`: as 10 com tela própria e o `operator-kit`.
+APPS_COM_TESTE = frozenset({
+    "bi-nuxt", "hub-nuxt", "kds-nuxt", "kitchensink-nuxt", "marketing-nuxt", "operator-kit", "orders-nuxt",
+    "pos-nuxt", "production-nuxt", "purchase-nuxt", "storefront-nuxt",
+})
+
 # Pacotes cuja contagem de declarantes é parte do contrato do lote: um app que perde a declaração reprova.
 DECLARANTES = {
     "@nuxt/icon": {
@@ -71,6 +87,17 @@ DECLARANTES = {
         "pos-nuxt", "production-nuxt", "purchase-nuxt", "status-nuxt", "storefront-nuxt",
     },
     "@vitejs/plugin-vue": {"bi-nuxt", "marketing-nuxt", "purchase-nuxt"},
+    # DEV-2026-1167: os declarantes de cada pacote do lote de 14/12, como estavam no #5124, #5126 e #5127.
+    "@nuxt/test-utils": APPS_COM_TESTE,
+    "vue-sonner": APPS_COM_TESTE,
+    "motion-v": APPS_COM_TESTE - {"operator-kit"},
+    "vue-router": (APPS_COM_TESTE - {"operator-kit"}) | {"status-nuxt"},
+    "eslint-config-prettier": APPS_COM_TESTE | {"operator-router", "status-nuxt"},
+    "@nuxt/ui": {"operator-kit"},
+    "@iconify-json/tabler": {"operator-kit"},
+    "@iconify/collections": {"operator-kit"},
+    "typescript-eslint": {"operator-kit"},
+    "@cloudflare/workers-types": {"status-nuxt"},
 }
 
 
@@ -129,7 +156,8 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
         assert set(faixas) == esperados, f"{nome} saiu de {sorted(esperados)}: {sorted(faixas)}"
     antigas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) < minimo}
     assert not antigas, (
-        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736): {antigas}; o lote fixa {versao} ou maior"
+        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127): {antigas}; "
+        f"o lote fixa {versao} ou maior"
     )
     travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}
     antigas = {app: travada for app, travada in travadas.items() if Version(travada) < minimo}
