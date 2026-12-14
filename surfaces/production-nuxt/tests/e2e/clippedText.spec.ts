@@ -36,17 +36,7 @@ const ROUTES: ReadonlyArray<{ path: string; scenario: string }> = [
   { path: "/recipes/pao-frances/edit", scenario: "populated" },
 ];
 
-const KNOWN: readonly KnownClippedText[] = [
-  // O selo de leitura corta a hora em 1024 px ("12h…"). Depende dos dígitos do relógio.
-  { issue: 5147, route: "/", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/plan", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/mise-en-place", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/timers", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/close", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/close?lot=104", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/quality", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-  { issue: 5147, route: "/reports", width: 1024, text: /^\d{2}h\d{2}$/, varies: true },
-];
+const KNOWN: readonly KnownClippedText[] = [];
 
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle");

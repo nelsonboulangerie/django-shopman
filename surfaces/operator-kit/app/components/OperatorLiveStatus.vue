@@ -96,9 +96,18 @@ const short = computed(() => {
   return value && value !== display.value ? value : "";
 });
 
+// A FOLGA DOS DÍGITOS (#5147). Sem posicionamento subpixel (o Chromium no Linux e no
+// Windows), o avanço de cada glifo é arredondado a pixel inteiro, e no corpo de 12 px do
+// selo o dígito ganha até 0,8 px sobre a estimativa (medido no Chromium da CI em
+// 14/12/2026: "2" e "7" com 8 px, estimados em 7,2). A hora são quatro dígitos: "12h27"
+// pedia 36 px numa caixa de 35 e saía "12h…". Um pixel por dígito cobre o arredondamento;
+// é pixel, e não `em`, porque o arredondamento é do pixel.
+const DIGIT_HINT_PX = 1;
+
 function length(text: string, leadRem: number): string {
   const em = Math.round(labelWidthEm(text) * 1000) / 1000;
-  return `calc(${em}em + ${leadRem}rem)`;
+  const hint = (text.match(/\d/g)?.length ?? 0) * DIGIT_HINT_PX;
+  return hint ? `calc(${em}em + ${leadRem}rem + ${hint}px)` : `calc(${em}em + ${leadRem}rem)`;
 }
 
 // As larguras são do selo inteiro (texto, sinal e respiro), comparadas com o
