@@ -107,7 +107,11 @@ export function findClippedText(options) {
     if (seen.has(key)) return;
     seen.add(key);
     const r = el.getBoundingClientRect();
+    // Com `mark`, o elemento leva o número do achado: quem chama o acha de novo
+    // na página (para a captura) sem depender do seletor descritivo.
+    if (opts.mark) el.setAttribute("data-clipped-text", String(results.length));
     results.push(Object.assign({
+      mark: results.length,
       kind,
       role: role(el),
       titled: titled(el),
@@ -149,7 +153,9 @@ export function findClippedText(options) {
     // longa: se ela não cabe na linha, a caixa é mais estreita que o texto.
     let block = el;
     while (block && block.parentElement && getComputedStyle(block).display === "inline") block = block.parentElement;
-    if (text.length >= 12 && block.clientWidth > 0 && block.clientWidth < 72) {
+    // Uma palavra só não vira "uma palavra por linha": o selo "Viennoiserie" em 70 px
+    // cabe inteiro. Se ela não couber, quem acusa é o corte ou o vazamento, abaixo.
+    if (text.length >= 12 && /\s/.test(text) && block.clientWidth > 0 && block.clientWidth < 72) {
       report(el, "crushed", cs, { width: block.clientWidth });
       continue;
     }
@@ -181,10 +187,19 @@ export function findClippedText(options) {
     // …ou da caixa de quem o CONTÉM, sem corte nenhum: o botão "Preencher CPF
     // na nota" que não quebra linha empurra a borda do aviso e passa por cima
     // da coluna vizinha. Três níveis de ancestrais com caixa própria.
+    // Quem sai do fluxo de propósito (o contador no canto do ícone da aba, `absolute`)
+    // não é contido pela caixa de quem está acima: o lugar dele é escolha do desenho,
+    // não texto que empurrou a borda. Sair da tela ou sumir atrás de quem corta
+    // continuam medidos, acima e abaixo.
+    const outOfFlow = (style) => style.position === "absolute" || style.position === "fixed";
     let spilled = false;
-    for (let parent = el.parentElement, depth = 0; parent && parent !== document.body && depth < 4; parent = parent.parentElement) {
+    let placed = outOfFlow(cs);
+    for (let parent = el.parentElement, depth = 0; !placed && parent && parent !== document.body && depth < 4; parent = parent.parentElement) {
       const pcs = getComputedStyle(parent);
-      if (pcs.display === "inline" || pcs.display === "contents") continue;
+      if (pcs.display === "inline" || pcs.display === "contents") {
+        placed = outOfFlow(pcs);
+        continue;
+      }
       depth += 1;
       if (["auto", "scroll"].includes(pcs.overflowX) || ["auto", "scroll"].includes(pcs.overflowY)) break;
       const pbox = parent.getBoundingClientRect();
@@ -193,6 +208,7 @@ export function findClippedText(options) {
         spilled = true;
         break;
       }
+      placed = outOfFlow(pcs);
     }
     if (spilled) continue;
     // …ou de um ancestral que corta (overflow oculto) — o texto está lá, mas

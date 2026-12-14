@@ -21,6 +21,12 @@ npm run test:e2e
   contraste forçado e copy longa. A
   viewport reduzida cobre apenas o **reflow equivalente** a zoom 200%, não o
   zoom real. Screenshots determinísticos são anexados como artefatos para revisão.
+- **clippedText.spec**: a sonda de texto cortado (#2377). Nas telas da trava da sobreposição, no cenário
+  povoado e só no project `chromium-desktop`, mede cada tela em 375 e 1024 px com `findClippedText` e a régua da casa (`violatesHouseRule`, do kit): aviso e
+  título nunca se cortam, coluna esmagada nunca passa, e o resto só passa cortado com o texto inteiro
+  no `title`. Texto cortado que ninguém declarou reprova; o que corta hoje fica em `KNOWN`, com a issue
+  que o conserta, e a entrada que deixou de cortar reprova até sair da lista. Para levantar os achados
+  com o recorte de cada um: `CLIPPED_TEXT_EVIDENCE=<pasta>` (não reprova).
 - **quantityOneLine.spec**: no quadro de lotes com uma massa em kg (cenário
   `populated-kg` do mock), número e unidade ficam numa linha só em 1024 e em 375 px,
   medido pelos retângulos do texto e não por retrato (#4592). As capturas das duas

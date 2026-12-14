@@ -22,6 +22,12 @@ npm run test:e2e
   (Bancada e Cafés cheias; Lanches, Separação e Saída vazias), a Bancada sem ticket, o
   login e o `/pickup`. As estações cheias usam o cookie `e2e_kds=preview`, que liga os
   quadros da prévia só para aquela requisição, sem trocar o modo do mock.
+- **clippedText.spec**: a sonda de texto cortado (#2377). Nas telas da trava da sobreposição (estações
+  cheias pela prévia, Bancada sem ticket, login e `/pickup`), mede cada tela em 375 e 1024 px com `findClippedText` e a régua da casa (`violatesHouseRule`, do kit): aviso e
+  título nunca se cortam, coluna esmagada nunca passa, e o resto só passa cortado com o texto inteiro
+  no `title`. Texto cortado que ninguém declarou reprova; o que corta hoje fica em `KNOWN`, com a issue
+  que o conserta, e a entrada que deixou de cortar reprova até sair da lista. Para levantar os achados
+  com o recorte de cada um: `CLIPPED_TEXT_EVIDENCE=<pasta>` (não reprova).
 
 ## O que fica para o reviewer local (Django real)
 
