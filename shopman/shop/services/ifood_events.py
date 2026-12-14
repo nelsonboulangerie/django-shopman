@@ -591,11 +591,21 @@ def _record_preparation_recommendation(event: dict, event_id: str, order_id: str
 
     Vale a mais recente pelo ``createdAt`` do evento: uma sugestão mais velha que
     chega depois não passa por cima, e a reentrega do mesmo evento não regrava.
-    O ``metadata`` vai como veio, sem telefone.
+    O ``metadata`` vai como veio, sem telefone (``{}`` quando não veio).
     """
     from django.db import transaction
     from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
     from shopman.orderman.models import Order
+
+    def _instant(value):
+        # ``createdAt`` vem em ISO 8601, com ou sem fração e com ``Z`` ou fuso:
+        # compara-se o instante, nunca o texto. Ilegível conta como "não sei".
+        try:
+            parsed = parse_datetime(str(value or ""))
+        except (TypeError, ValueError):
+            return None
+        return parsed if parsed is not None and timezone.is_aware(parsed) else None
 
     if not order_id:
         return "failed"
@@ -609,14 +619,18 @@ def _record_preparation_recommendation(event: dict, event_id: str, order_id: str
         data = dict(order.data or {})
         facts = dict(data.get("ifood") or {})
         current = facts.get("recommended_preparation_start")
-        if isinstance(current, dict) and (
-            current.get("event_id") == event_id or str(current.get("created_at") or "") > created_at
-        ):
-            return "deduped"
-        record = {"event_id": event_id, "observed_at": timezone.now().isoformat(), "created_at": created_at}
+        if isinstance(current, dict):
+            if current.get("event_id") == event_id:
+                return "deduped"
+            stored, incoming = _instant(current.get("created_at")), _instant(created_at)
+            if stored is not None and incoming is not None and stored > incoming:
+                return "deduped"
         metadata = event.get("metadata")
-        if isinstance(metadata, dict):
-            record["metadata"] = {k: v for k, v in metadata.items() if "phone" not in str(k).lower()}
+        record = {
+            "event_id": event_id, "observed_at": timezone.now().isoformat(), "created_at": created_at,
+            "metadata": {k: v for k, v in metadata.items() if "phone" not in str(k).lower()}
+            if isinstance(metadata, dict) else {},
+        }
         facts["recommended_preparation_start"] = record
         data["ifood"] = facts
         order.data = data

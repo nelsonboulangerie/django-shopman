@@ -86,3 +86,29 @@ def test_recommendation_for_unknown_order_is_not_acked():
 
     assert summary["failed"] == 1
     ack.assert_not_called()
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_newer_instant_wins_whatever_the_iso_spelling():
+    order = _order()
+    _run([_event("evt-rps-1", metadata={"v": 1}, created_at="2026-12-15T11:00:00Z")])
+    _run([_event("evt-rps-2", metadata={"v": 2}, created_at="2026-12-15T11:00:00.500Z")])
+    _run([_event("evt-rps-3", metadata={"v": 3}, created_at="2026-12-15T08:00:01-03:00")])
+
+    order.refresh_from_db()
+    fact = order.data["ifood"].get("recommended_preparation_start") or {}
+    assert fact.get("event_id") == "evt-rps-3"
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_event_without_metadata_still_records_the_key():
+    order = _order()
+    event = _event()
+    event.pop("metadata")
+    _run([event])
+
+    order.refresh_from_db()
+    fact = order.data["ifood"].get("recommended_preparation_start") or {}
+    assert fact.get("metadata") == {}
