@@ -68,6 +68,9 @@ function collect(page, screen) {
         href,
         // Abre outra aba ou outro programa: o sinal não é desta tela.
         external: el.getAttribute("target") === "_blank" || /^(tel:|mailto:|whatsapp:|https?:\/\/(?!127\.|localhost))/.test(href),
+        // A aba que já está aberta: tocar nela não muda a tela, e não há o que medir
+        // (decisão escrita na DEV-2026-1185, #5149).
+        current: el.getAttribute("role") === "tab" && el.getAttribute("aria-selected") === "true",
       });
     }
     window.__probeEls = els;
@@ -176,8 +179,8 @@ for (const screen of screens) {
   console.error(`${app} ${screen.path}: ${targets.length} alvos`);
   for (const target of targets) {
     const row = { app, screen: screen.screen, path: screen.path, tag: target.tag, label: target.label, href: target.href, key: target.key };
-    if (target.external || EXCLUDED.test(target.label)) {
-      results.push({ ...row, status: "excluded" });
+    if (target.external || target.current || EXCLUDED.test(target.label)) {
+      results.push({ ...row, status: "excluded", ...(target.current ? { note: "aba já aberta" } : {}) });
       continue;
     }
     const opened = await open(screen);
