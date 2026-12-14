@@ -112,3 +112,35 @@ def test_event_without_metadata_still_records_the_key():
     order.refresh_from_db()
     fact = order.data["ifood"].get("recommended_preparation_start") or {}
     assert fact.get("metadata") == {}
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_gestor_detail_reads_the_suggested_hour_and_the_gate_stays():
+    from shopman.backstage.projections.ifood import operation_summary
+    from shopman.shop.services import ifood_schedule
+
+    order = _order()
+    order.data["ifood"]["schedule"].update({
+        "delivery_start_at": "2026-12-15T13:00:00.000Z", "delivery_end_at": "2026-12-15T13:30:00.000Z",
+    })
+    order.save(update_fields=["data"])
+    before = ifood_schedule.preparation_start(order)
+    _run([_event(metadata={"recommendedPreparationStart": "2026-12-15T12:10:00.000Z"})])
+
+    order.refresh_from_db()
+    lines = operation_summary(order)
+    assert "Preparo sugerido pelo iFood: 15/12/2026 às 9h10" in lines, lines
+    assert ifood_schedule.preparation_start(order) == before
+
+
+@pytest.mark.django_db
+@override_settings(SHOPMAN_IFOOD=IFOOD_CFG)
+def test_gestor_detail_is_silent_without_a_readable_hour():
+    from shopman.backstage.projections.ifood import operation_summary
+
+    order = _order()
+    _run([_event(metadata={"motivo": "sem hora"})])
+
+    order.refresh_from_db()
+    assert not any(line.startswith("Preparo sugerido") for line in operation_summary(order))
