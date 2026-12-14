@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1184",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "aviso de acesso à conta abre página que não existe: o push de acesso leva action_url /account/sign-ins, rota que nenhuma superfície serve (#5156)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR deste arquivo, trilho rápido DEV-2026-1184 (aceite test_aviso_abre_rota_que_existe.py, vermelho-verde na CI; fecha a #5156)"
+}
