@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1168",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "IA do app recusada por falta de saldo (402): issue #5128, PaymentRequiredError Insufficient Balance da DeepSeek; falta de saldo vira aviso ao dono",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Aceite shopman/shop/tests/test_ia_sem_saldo_avisa.py falha por AssertionError no main de antes e passa no PR; fecha #5128."
+}

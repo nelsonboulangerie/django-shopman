@@ -17,6 +17,10 @@ preço conta pelo preço mais alto dela.
 Medir nunca derruba a chamada, mas o freio derruba: quando ele diz não, levanta
 ``AIDisabled`` ou ``AIBudgetExceeded``, que são ``AINotConfigured`` para quem
 chama. Cada função já sabe seguir sem IA quando ela não está configurada.
+
+O provedor que recusa por falta de saldo (HTTP 402) também vira aviso ao dono, um por
+conexão enquanto a causa durar: cada função já cai sem IA, mas sem o aviso ninguém
+recarregava (#5128). O aviso fecha sozinho na primeira chamada que passa pela conexão.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from shopman.shop.ai import AINotConfigured
+from shopman.shop.ai import PURPOSES, AINotConfigured
 from shopman.shop.services.ai_pricing import LLM_PRICES, model_prices
 
 logger = logging.getLogger(__name__)
@@ -59,6 +63,11 @@ DEFAULT_MAX_OUTPUT_TOKENS = 4096
 CHARS_PER_TOKEN = 3
 
 SHOP_SCOPE = "shop"
+
+#: O aviso da conexão sem saldo no provedor (``OperatorAlert.type``).
+NO_BALANCE_ALERT = "ai_no_balance"
+#: A frase de quem pediu a IA e recebeu a recusa por falta de saldo.
+NO_BALANCE_TEXT = "A IA está sem saldo no provedor. O dono já recebeu o aviso para recarregar."
 
 
 class AIDisabled(AINotConfigured):
@@ -294,6 +303,10 @@ def settle(lease: Lease, *, usage=None, error: BaseException | None = None) -> N
             error_type=type(error).__name__ if error is not None else "",
         )
         _alert_if_near_cap(lease.purpose)
+        if error is None:
+            _resolve_no_balance(lease.connection_ref)
+        elif is_no_balance(error):
+            _alert_no_balance(lease, error)
     except Exception:
         logger.exception("ai_governor.settle_failed purpose=%s", lease.purpose)
 
@@ -409,3 +422,50 @@ def _alert_if_near_cap(purpose: str) -> None:
                 f"{_scope_label(row.scope)} (US$ {cap:.2f} por dia).",
                 f"teto {_scope_label(row.scope)} (",
             )
+
+
+def is_no_balance(error: BaseException | None) -> bool:
+    """O provedor recusou por falta de saldo: HTTP 402 ou erro ``billing_error`` (DeepSeek, #5128)."""
+    if error is None:
+        return False
+    if getattr(error, "status_code", None) == 402:
+        return True
+    body = getattr(error, "body", None)
+    inner = body.get("error") if isinstance(body, dict) else None
+    return isinstance(inner, dict) and inner.get("type") == "billing_error"
+
+
+def _no_balance_marker(connection_ref: str) -> str:
+    return f"conexão de IA '{connection_ref}'"
+
+
+def _alert_no_balance(lease: Lease, error: BaseException) -> None:
+    """Um aviso por conexão enquanto ele estiver aberto: a recusa seguinte não repete."""
+    from shopman.shop.adapters import alert
+
+    marker = _no_balance_marker(lease.connection_ref)
+    try:
+        if alert.recent_exists(NO_BALANCE_ALERT, None, message_contains=marker):
+            return
+        alert.create(
+            NO_BALANCE_ALERT,
+            "error",
+            f"A {marker} está sem saldo: o provedor recusa as chamadas. As funções dessa conexão "
+            f"seguem sem IA (a primeira recusa: {PURPOSES.get(lease.purpose, lease.purpose)}). "
+            "Recarregue o saldo no provedor, ou troque a conexão em Loja → Inteligência artificial.",
+            technical_detail=f"{type(error).__name__} purpose={lease.purpose} model={lease.model}",
+        )
+    except Exception:
+        logger.exception("ai_governor.no_balance_alert_failed connection=%s", lease.connection_ref)
+
+
+def _resolve_no_balance(connection_ref: str) -> None:
+    """A conexão respondeu: o saldo voltou, e o aviso dela fecha."""
+    from shopman.shop.adapters import alert
+
+    marker = _no_balance_marker(connection_ref)
+    try:
+        if alert.recent_exists(NO_BALANCE_ALERT, None, message_contains=marker):
+            alert.resolve_matching(NO_BALANCE_ALERT, message_contains=marker, actor="ia")
+    except Exception:
+        logger.exception("ai_governor.no_balance_resolve_failed connection=%s", connection_ref)

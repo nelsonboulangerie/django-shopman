@@ -389,7 +389,7 @@ def read_recipe(
 
     import anthropic
 
-    from shopman.shop import ai
+    from shopman.shop import ai, ai_governor
 
     try:
         client, model = ai.anthropic_client("recipe")
@@ -416,6 +416,8 @@ def read_recipe(
         raise RecipeCaptureError("O provedor de IA está ocupado. Tente de novo em instantes.") from exc
     except anthropic.APIStatusError as exc:
         _log_provider_failure(exc)
+        if ai_governor.is_no_balance(exc):
+            raise RecipeCaptureError(ai_governor.NO_BALANCE_TEXT) from exc
         raise RecipeCaptureError(f"O provedor de IA respondeu com erro ({exc.status_code}).") from exc
     except anthropic.APIConnectionError as exc:
         _log_provider_failure(exc)
