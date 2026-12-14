@@ -10,6 +10,7 @@ from django.utils import timezone
 from shopman.shop.adapters import alert as alert_adapter
 from shopman.shop.directives import PRODUCTION_LATE_CHECK
 from shopman.shop.handlers._resilient import resilient_receiver
+from shopman.shop.handlers.alert_resolution import work_order_alert_end
 from shopman.shop.production_config import ProductionConfig
 
 logger = logging.getLogger(__name__)
@@ -307,7 +308,11 @@ def _announce_late_lots_to_orders() -> int:
 
 
 def check_late_started_orders(*, selected_date=None) -> int:
-    """Create alerts for started work orders beyond their target window."""
+    """Create alerts for started work orders beyond their target window.
+
+    Lote cujo aviso um fato já encerra (:func:`work_order_alert_end`, a mesma
+    regra do resolvedor) não vira aviso.
+    """
     from shopman.craftsman.models import WorkOrder
 
     qs = WorkOrder.objects.filter(status=WorkOrder.Status.STARTED).select_related("recipe")
@@ -320,6 +325,8 @@ def check_late_started_orders(*, selected_date=None) -> int:
         started_at = work_order.started_at or work_order.created_at
         target_minutes = _target_minutes(work_order)
         if started_at > now - timedelta(minutes=target_minutes):
+            continue
+        if work_order_alert_end("production_late", work_order):
             continue
         if _recent_exists("production_late", work_order.ref):
             continue
@@ -350,7 +357,10 @@ def check_late_started_orders(*, selected_date=None) -> int:
 
 
 def check_forgotten_planned_orders(*, today=None) -> int:
-    """Create alerts for planned work orders whose target date has passed."""
+    """Create alerts for planned work orders whose target date has passed.
+
+    Lote cujo aviso um fato já encerra (:func:`work_order_alert_end`) não vira aviso.
+    """
     from shopman.craftsman.models import WorkOrder
 
     today = today or timezone.localdate()
@@ -361,6 +371,8 @@ def check_forgotten_planned_orders(*, today=None) -> int:
 
     created = 0
     for work_order in qs:
+        if work_order_alert_end("production_forgotten", work_order):
+            continue
         if _recent_exists("production_forgotten", work_order.ref):
             continue
         message = (
@@ -414,6 +426,8 @@ def check_unfinished_started_orders(*, today=None) -> int:
 
     created = 0
     for work_order in qs:
+        if work_order_alert_end("production_unfinished", work_order):
+            continue
         if _recent_exists("production_unfinished", work_order.ref):
             # Guarda de corrida entre dois heartbeats: o marcador é gravado
             # depois do alerta, então a janela curta ainda pede dedup.

@@ -6378,7 +6378,7 @@ class Command(BaseCommand):
         # O dia é montado ANTES de gravar qualquer fornada porque os dois blocos
         # (pré-preparo e acabado) precisam sair do MESMO relógio. Um deles não é
         # fixo: a fornada travada (índice 2) nasce atrasada em relação ao AGORA,
-        # senão o alerta ``production_late`` só aparece se o seed for rodado na
+        # senão o atraso da Produção só aparece se o seed for rodado na
         # hora certa do dia. Misturar esse horário flutuante com uma tabela de
         # horas fixas foi o que inverteu a ordem da padaria de madrugada — com o
         # seed rodado antes das ~5h25 a massa terminava DEPOIS de a primeira
@@ -6415,8 +6415,8 @@ class Command(BaseCommand):
             start_at = at(today, start_hm) if status != WorkOrder.Status.PLANNED else None
             if status == WorkOrder.Status.STARTED and index == 2:
                 # A fornada travada: começou há mais tempo do que a janela da
-                # ficha permite, medido do agora — é ela que acende o alerta de
-                # atraso na tela de produção logo depois do reseed.
+                # ficha permite, medido do agora — é ela que acende o atraso na
+                # tela de produção logo depois do reseed.
                 start_at = timezone.now() - timedelta(
                     minutes=self._max_started_minutes_for_recipe(ref) + 15
                 )
@@ -8350,15 +8350,15 @@ class Command(BaseCommand):
         self.stdout.write("  🚨 Alertas operacionais...")
 
         from shopman.shop.handlers.production_alerts import (
-            check_late_started_orders,
             create_stock_short_alert,
             ensure_late_check_scheduled,
             maybe_create_low_yield_alert,
         )
 
+        # Sem aviso de atraso: lote do seed é ensaio, e a regra da casa o encerra
+        # (alert_resolution.work_order_alert_end). A fornada travada segue atrasada
+        # na Produção; aviso de lote atrasado é só de lote real (#5175).
         ensure_late_check_scheduled()
-        today = timezone.localdate()
-        created_late = check_late_started_orders(selected_date=today)
         created_yield = 0
         for work_order in WorkOrder.objects.filter(
             source_ref__startswith="seed:production:today:",
@@ -8385,7 +8385,7 @@ class Command(BaseCommand):
         active_count = OperatorAlert.objects.filter(resolved_at__isnull=True).count()
         self.stdout.write(
             f"  ✅ Alertas operacionais ativos: {active_count}"
-            f" ({created_late} atraso, {created_yield} rendimento)"
+            f" ({created_yield} rendimento)"
         )
 
     # ────────────────────────────────────────────────────────────────
