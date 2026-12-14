@@ -50,8 +50,9 @@ const KNOWN: readonly KnownClippedText[] = [
   { issue: 5147, route: "/recipes", width: 375, text: "Croissant de manteiga", kind: "ellipsis" },
   { issue: 5147, route: "/recipes", width: 375, text: "Pão de campanha (levain)", kind: "ellipsis" },
   { issue: 5147, route: "/recipes", width: 1024, text: "Croissant de manteiga", kind: "ellipsis" },
-  // Timers: o nome do produto trunca no botão, sem a dica.
-  { issue: 5147, route: "/timers", width: 375, text: "Pain au chocolat", kind: "ellipsis" },
+  // Timers: o nome do produto trunca no botão, sem a dica. Faltam 2 px no navegador da
+  // CI; na fonte do macOS ele cabe.
+  { issue: 5147, route: "/timers", width: 375, text: "Pain au chocolat", kind: "ellipsis", varies: true },
   // Relatórios: a coluna "Ficha técnica" tem 69 px (a régua pede 72).
   { issue: 5147, route: "/reports", width: 375, text: "Ficha técnica", kind: "crushed" },
   { issue: 5147, route: "/reports", width: 1024, text: "Ficha técnica", kind: "crushed" },

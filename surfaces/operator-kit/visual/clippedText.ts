@@ -35,7 +35,10 @@ export interface KnownClippedText {
   /** O texto do achado: igual, ou o padrão quando ele leva hora ou contagem que muda. */
   text: string | RegExp;
   kind?: string;
-  /** O corte depende do conteúdo da hora (os dígitos do relógio): pode não aparecer numa rodada. */
+  /**
+   * O corte pode não aparecer numa rodada: depende de conteúdo que muda (os dígitos da
+   * hora) ou está na fronteira do pixel (a fonte de outra plataforma desenha 2 px a menos).
+   */
   varies?: true;
 }
 
@@ -53,7 +56,11 @@ function matches(finding: ClippedTextFinding, known: KnownClippedText) {
   return typeof known.text === "string" ? known.text === finding.text : known.text.test(finding.text);
 }
 
-/** Separa o que viola a régua, numa tela e largura, entre o declarado, o novo e o que já saiu. */
+/**
+ * Separa o que viola a régua, numa tela e largura, entre o declarado, o novo e o que já
+ * saiu. Cada entrada da lista cobre UM achado: o segundo elemento que corta o mesmo texto
+ * é corte novo, não carona na entrada do primeiro.
+ */
 export function triageClippedText(
   violations: readonly ClippedTextFinding[],
   known: readonly KnownClippedText[],
@@ -64,7 +71,7 @@ export function triageClippedText(
   const declared: Array<ClippedTextFinding & { issue: number }> = [];
   const used = new Set<KnownClippedText>();
   for (const finding of violations) {
-    const entry = here.find((candidate) => matches(finding, candidate));
+    const entry = here.find((candidate) => !used.has(candidate) && matches(finding, candidate));
     if (entry) {
       used.add(entry);
       declared.push({ ...finding, issue: entry.issue });
@@ -111,7 +118,8 @@ export async function expectNoUndeclaredClippedText(
   });
 
   const evidence = process.env.CLIPPED_TEXT_EVIDENCE;
-  if (evidence && violations.length) {
+  if (evidence) {
+    if (!violations.length) return triage;
     mkdirSync(evidence, { recursive: true });
     writeFileSync(join(evidence, `${slug}.json`), JSON.stringify({ app, route, width, violations }, null, 2));
     const viewport = page.viewportSize() ?? { width, height: 900 };

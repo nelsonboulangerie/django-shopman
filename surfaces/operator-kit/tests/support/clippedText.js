@@ -153,7 +153,9 @@ export function findClippedText(options) {
     // longa: se ela não cabe na linha, a caixa é mais estreita que o texto.
     let block = el;
     while (block && block.parentElement && getComputedStyle(block).display === "inline") block = block.parentElement;
-    if (text.length >= 12 && block.clientWidth > 0 && block.clientWidth < 72) {
+    // Uma palavra só não vira "uma palavra por linha": o selo "Viennoiserie" em 70 px
+    // cabe inteiro. Se ela não couber, quem acusa é o corte ou o vazamento, abaixo.
+    if (text.length >= 12 && /\s/.test(text) && block.clientWidth > 0 && block.clientWidth < 72) {
       report(el, "crushed", cs, { width: block.clientWidth });
       continue;
     }
