@@ -25,17 +25,17 @@ export function remoteMethod (method: string | null | undefined): HttpRequestMet
 export function retainedRemoteMutationKey (resource: string, prefix: string): string {
   let key = ''
   if (import.meta.client) {
-    try { key = sessionStorage.getItem(`shopman-intention:${resource}`) || '' } catch { /* storage denied */ }
+    try { key = sessionStorage.getItem(`shopman-intention:${resource}`) || '' } catch { /* silêncio-deliberado: storage negado, nasce uma chave nova */ }
   }
   if (!key || key.length > 128) key = newRemoteMutationKey(prefix)
   if (import.meta.client) {
-    try { sessionStorage.setItem(`shopman-intention:${resource}`, key) } catch { /* caller retains it in memory */ }
+    try { sessionStorage.setItem(`shopman-intention:${resource}`, key) } catch { /* silêncio-deliberado: storage negado, quem chamou guarda a chave na memória */ }
   }
   return key
 }
 
 export function forgetRemoteMutationKey (resource: string) {
   if (import.meta.client) {
-    try { sessionStorage.removeItem(`shopman-intention:${resource}`) } catch { /* storage denied */ }
+    try { sessionStorage.removeItem(`shopman-intention:${resource}`) } catch { /* silêncio-deliberado: storage negado, nada guardado a esquecer */ }
   }
 }

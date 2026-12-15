@@ -167,7 +167,7 @@ export function useShopSession () {
         for (const key of Object.keys(sessionStorage)) {
           if (key.startsWith('shopman-intention:')) sessionStorage.removeItem(key)
         }
-      } catch { /* storage unavailable */ }
+      } catch { /* silêncio-deliberado: storage indisponível, nada foi guardado nele */ }
     }
     state.value = emptyState()
   }

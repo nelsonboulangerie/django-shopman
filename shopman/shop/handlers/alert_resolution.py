@@ -204,6 +204,25 @@ def _is_seed_work_order(work_order) -> bool:
     return str(work_order.source_ref or "").startswith("seed:") or bool((work_order.meta or {}).get("seed"))
 
 
+def work_order_alert_end(alert_type: str, work_order) -> str:
+    """O fato do lote que encerra este aviso de produção, ou ``""`` quando ele é de gente.
+
+    Uma regra só para os dois lados: :func:`resolve_alerts_ended_by_fact` fecha o
+    aviso aberto por ela, e o heartbeat ``production.late_check`` não cria o aviso
+    que ela já encerra. Antes o heartbeat recriava a cada 15 minutos o aviso do lote
+    do seed que o resolvedor fechava 5 minutos depois (cerca de 6 mil por dia no
+    alpha, #5175).
+    """
+    from shopman.shop.handlers.production_alerts import _RESOLVED_ALERT_TYPES_BY_ACTION
+
+    if _is_seed_work_order(work_order):
+        return "lote do seed"
+    action = _WORK_ORDER_ACTION_BY_STATUS.get(work_order.status, "")
+    if alert_type in _RESOLVED_ALERT_TYPES_BY_ACTION.get(action, ()):
+        return f"lote já {_WORK_ORDER_STATE_WORDS[work_order.status]}"
+    return ""
+
+
 _IFOOD_UNHANDLED_MARKER = re.compile(r"Dedupe: ifood_event_unhandled:(?P<code>\S+)")
 
 
@@ -231,17 +250,10 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
     if ref.startswith("WO-"):
         from shopman.craftsman.models import WorkOrder
 
-        from shopman.shop.handlers.production_alerts import _RESOLVED_ALERT_TYPES_BY_ACTION
-
         work_order = WorkOrder.objects.filter(ref=ref).first()
         if work_order is None:
             return "lote que não existe mais"
-        if _is_seed_work_order(work_order):
-            return "lote do seed"
-        action = _WORK_ORDER_ACTION_BY_STATUS.get(work_order.status, "")
-        if alert_type in _RESOLVED_ALERT_TYPES_BY_ACTION.get(action, ()):
-            return f"lote já {_WORK_ORDER_STATE_WORDS[work_order.status]}"
-        return ""
+        return work_order_alert_end(alert_type, work_order)
     from shopman.orderman.models import Order
 
     from shopman.shop import lifecycle

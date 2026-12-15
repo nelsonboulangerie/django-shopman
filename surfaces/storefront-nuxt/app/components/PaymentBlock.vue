@@ -61,7 +61,7 @@ async function writeToClipboard (text: string): Promise<boolean> {
       return true
     }
   } catch {
-    // segue para o copiar do navegador
+    // silêncio-deliberado: segue para o copiar do navegador logo abaixo, que diz se deu certo
   }
   try {
     return selectPixCode() !== null && document.execCommand('copy')

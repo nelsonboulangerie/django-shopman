@@ -163,6 +163,6 @@ function saveStoredTaps (taps: EarlyTap[]): void {
     if (taps.length) window.sessionStorage.setItem(EARLY_TAP_STORE, JSON.stringify(taps.map(tap => ({ k: tap.key, n: tap.name }))))
     else window.sessionStorage.removeItem(EARLY_TAP_STORE)
   } catch {
-    // Armazenamento bloqueado: a garantia entre páginas some, a da página fica.
+    // silêncio-deliberado: armazenamento bloqueado: a garantia entre páginas some, a da página fica.
   }
 }

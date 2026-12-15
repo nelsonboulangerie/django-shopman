@@ -76,7 +76,9 @@ def db_template(event: str) -> tuple[str | None, str | None]:
         if obj:
             return (obj.subject or None, obj.body or None)
     except Exception:
-        logger.debug("notification_templates: lookup failed for event=%s", event, exc_info=True)
+        # Alto: a mensagem sai com o texto padrão do código, e não com o que a loja escreveu
+        # no Admin. Ninguém perceberia a troca sem esta linha (K2, #3918).
+        logger.warning("notification_templates.lookup_failed event=%s", event, exc_info=True)
     return (None, None)
 
 

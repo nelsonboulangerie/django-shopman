@@ -34,7 +34,7 @@ async function onClick () {
   try {
     await toggle(props.sku, active.value)
   } catch {
-    // toast já tratado no composable; estado revertido
+    // silêncio-deliberado: o useFavoritesState já mostra o erro e devolve o coração ao estado de antes
   } finally {
     submitting.value = false
   }

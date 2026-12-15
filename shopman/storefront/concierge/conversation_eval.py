@@ -478,7 +478,7 @@ def replay_turns(*, days: int = 7, channel_ref: str = "whatsapp", conversation_i
                     conversation.refresh_from_db(fields=["state"])
                     with_team = conversation.state != Conversation.State.ACTIVE
             raise _Rollback
-    except _Rollback:
+    except _Rollback:  # silêncio-deliberado: é o próprio fim do replay, que desfaz o banco; não é falha
         pass
     finally:
         # A transação desfaz o banco, não o cache: a loja que o replay mudou (a IA paga

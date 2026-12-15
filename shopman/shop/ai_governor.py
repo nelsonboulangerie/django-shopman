@@ -20,7 +20,9 @@ chama. Cada função já sabe seguir sem IA quando ela não está configurada.
 
 O provedor que recusa por falta de saldo (HTTP 402) também vira aviso ao dono, um por
 conexão enquanto a causa durar: cada função já cai sem IA, mas sem o aviso ninguém
-recarregava (#5128). O aviso fecha sozinho na primeira chamada que passa pela conexão.
+recarregava (#5128). A chave recusada (401, 403) e o Jev fora do ar (5xx, sem conexão,
+sem resposta) seguem a mesma via, cada causa com o seu aviso (#4146). O aviso fecha
+sozinho na primeira chamada que passa pela conexão.
 """
 
 from __future__ import annotations
@@ -66,6 +68,8 @@ SHOP_SCOPE = "shop"
 
 #: O aviso da conexão sem saldo no provedor (``OperatorAlert.type``).
 NO_BALANCE_ALERT = "ai_no_balance"
+#: Os avisos de conexão parada, um por causa: sem saldo, chave recusada, fora do ar.
+PROVIDER_ALERTS = ("ai_no_balance", "ai_key_refused", "ai_provider_down")
 #: A frase de quem pediu a IA e recebeu a recusa por falta de saldo.
 NO_BALANCE_TEXT = "A IA está sem saldo no provedor. O dono já recebeu o aviso para recarregar."
 
@@ -304,9 +308,11 @@ def settle(lease: Lease, *, usage=None, error: BaseException | None = None) -> N
         )
         _alert_if_near_cap(lease.purpose)
         if error is None:
-            _resolve_no_balance(lease.connection_ref)
-        elif is_no_balance(error):
-            _alert_no_balance(lease, error)
+            _resolve_provider_alerts(lease.connection_ref)
+        else:
+            alert_type = provider_alert_type(error, protocol=lease.protocol)
+            if alert_type:
+                _alert_provider(alert_type, lease, error)
     except Exception:
         logger.exception("ai_governor.settle_failed purpose=%s", lease.purpose)
 
@@ -320,7 +326,11 @@ def metered(
     estimate_usd_value: float,
     protocol: str = "anthropic",
 ):
-    """Reserva antes, acerta depois. O ``yield`` entrega um dict onde se põe o ``usage``."""
+    """Reserva antes, acerta depois. O ``yield`` entrega um dict onde se põe o ``usage``.
+
+    Quem recebe a recusa como resposta, sem exceção (``ai.jev_post``), põe no dict a
+    ``error`` que ela representa: a chamada é acertada como falha, e não como sucesso.
+    """
     lease = reserve(
         purpose,
         connection_ref=connection_ref,
@@ -334,7 +344,7 @@ def metered(
     except BaseException as exc:
         settle(lease, usage=box.get("usage"), error=exc)
         raise
-    settle(lease, usage=box.get("usage"))
+    settle(lease, usage=box.get("usage"), error=box.get("error"))
 
 
 def _record(
@@ -424,55 +434,116 @@ def _alert_if_near_cap(purpose: str) -> None:
             )
 
 
-def is_no_balance(error: BaseException | None) -> bool:
-    """O provedor recusou por falta de saldo: HTTP 402 ou erro ``billing_error`` (DeepSeek, #5128)."""
-    if error is None:
-        return False
-    if getattr(error, "status_code", None) == 402:
-        return True
+def _status_of(error: BaseException) -> int | None:
+    """O código HTTP da recusa: no erro do SDK (``status_code``) ou na resposta do ``requests``."""
+    status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(getattr(error, "response", None), "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def _error_kind(error: BaseException) -> str:
     body = getattr(error, "body", None)
     inner = body.get("error") if isinstance(body, dict) else None
-    return isinstance(inner, dict) and inner.get("type") == "billing_error"
+    return str(inner.get("type") or "") if isinstance(inner, dict) else ""
 
 
-def _no_balance_marker(connection_ref: str) -> str:
+def _unreachable(error: BaseException) -> bool:
+    import requests
+
+    return isinstance(error, (ConnectionError, TimeoutError, requests.ConnectionError, requests.Timeout))
+
+
+def provider_alert_type(error: BaseException | None, *, protocol: str = "anthropic") -> str:
+    """O aviso que a falha abre, ou vazio: a conexão parou por uma causa que só o dono resolve.
+
+    Sem saldo (402 ou ``billing_error``) e chave recusada (401, 403) valem para toda conexão.
+    Fora do ar (5xx, sem conexão, sem resposta) só para o Jev: no LLM, o SDK já tentou de
+    novo e o tempo esgotado é o prazo de quem chama (a Concierge corta cedo), não a queda.
+    """
+    if error is None:
+        return ""
+    status = _status_of(error)
+    kind = _error_kind(error)
+    if status == 402 or kind == "billing_error":
+        alert_type = "ai_no_balance"
+    elif status in (401, 403) or kind in ("authentication_error", "permission_error"):
+        alert_type = "ai_key_refused"
+    elif protocol == "jev" and ((status is not None and status >= 500) or _unreachable(error)):
+        alert_type = "ai_provider_down"
+    else:
+        return ""
+    return alert_type
+
+
+def is_no_balance(error: BaseException | None) -> bool:
+    """O provedor recusou por falta de saldo: HTTP 402 ou erro ``billing_error`` (DeepSeek, #5128)."""
+    return provider_alert_type(error) == NO_BALANCE_ALERT
+
+
+def _connection_marker(connection_ref: str) -> str:
     return f"conexão de IA '{connection_ref}'"
 
 
-def _alert_no_balance(lease: Lease, error: BaseException) -> None:
-    """Um aviso por conexão enquanto ele estiver aberto: a recusa seguinte não repete."""
+def _provider_message(alert_type: str, lease: Lease, error: BaseException) -> str:
+    marker = _connection_marker(lease.connection_ref)
+    purpose = PURPOSES.get(lease.purpose, lease.purpose)
+    if alert_type == NO_BALANCE_ALERT:
+        return (
+            f"A {marker} está sem saldo: o provedor recusa as chamadas. As funções dessa conexão "
+            f"seguem sem IA (a primeira recusa: {purpose}). "
+            "Recarregue o saldo no provedor, ou troque a conexão em Loja → Inteligência artificial."
+        )
+    if alert_type == "ai_key_refused":
+        return (
+            f"A {marker} teve a chave recusada pelo provedor. As funções dessa conexão seguem sem "
+            f"IA (a primeira recusa: {purpose}). Confira a chave em Conexões de IA, ou troque a "
+            "conexão em Loja → Inteligência artificial."
+        )
+    status = _status_of(error)
+    cause = f"o provedor falhou (HTTP {status})" if status else "o provedor não respondeu"
+    return (
+        f"A {marker} está fora do ar: {cause}. As funções dessa conexão seguem sem IA (a "
+        f"primeira falha: {purpose}). O aviso fecha sozinho quando ela voltar a responder; se "
+        "demorar, troque a conexão em Loja → Inteligência artificial."
+    )
+
+
+def _alert_provider(alert_type: str, lease: Lease, error: BaseException) -> None:
+    """Um aviso por conexão e causa enquanto ele estiver aberto: a recusa seguinte não repete."""
     from shopman.shop.adapters import alert
 
-    marker = _no_balance_marker(lease.connection_ref)
+    marker = _connection_marker(lease.connection_ref)
     try:
-        if alert.recent_exists(NO_BALANCE_ALERT, None, message_contains=marker):
+        if alert.recent_exists(alert_type, None, message_contains=marker):
             return
         alert.create(
-            NO_BALANCE_ALERT,
+            alert_type,
             "error",
-            f"A {marker} está sem saldo: o provedor recusa as chamadas. As funções dessa conexão "
-            f"seguem sem IA (a primeira recusa: {PURPOSES.get(lease.purpose, lease.purpose)}). "
-            "Recarregue o saldo no provedor, ou troque a conexão em Loja → Inteligência artificial.",
-            technical_detail=f"{type(error).__name__} purpose={lease.purpose} model={lease.model}",
+            _provider_message(alert_type, lease, error),
+            technical_detail=(
+                f"{type(error).__name__} status={_status_of(error)} purpose={lease.purpose} model={lease.model}"
+            ),
         )
     except Exception:
-        logger.exception("ai_governor.no_balance_alert_failed connection=%s", lease.connection_ref)
+        logger.exception("ai_governor.provider_alert_failed type=%s connection=%s", alert_type, lease.connection_ref)
 
 
-def _resolve_no_balance(connection_ref: str) -> None:
-    """A conexão respondeu: o saldo voltou, e o aviso dela fecha."""
+def _resolve_provider_alerts(connection_ref: str) -> None:
+    """A conexão respondeu: o saldo, a chave e o provedor voltaram, e os avisos dela fecham."""
     from shopman.shop.adapters import alert
 
-    marker = _no_balance_marker(connection_ref)
-    try:
-        if alert.recent_exists(NO_BALANCE_ALERT, None, message_contains=marker):
-            alert.resolve_matching(NO_BALANCE_ALERT, message_contains=marker, actor="ia")
-    except Exception:
-        logger.exception("ai_governor.no_balance_resolve_failed connection=%s", connection_ref)
+    marker = _connection_marker(connection_ref)
+    for alert_type in PROVIDER_ALERTS:
+        try:
+            if alert.recent_exists(alert_type, None, message_contains=marker):
+                alert.resolve_matching(alert_type, message_contains=marker, actor="ia")
+        except Exception:
+            logger.exception("ai_governor.provider_alert_resolve_failed type=%s connection=%s", alert_type, connection_ref)
 
 
-def close_no_balance_out_of_use(sender=None, instance=None, **_signal) -> None:
-    """A conexão sem saldo saiu de uso (rota trocada, conexão desativada ou apagada): o aviso fecha.
+def close_provider_alerts_out_of_use(sender=None, instance=None, **_signal) -> None:
+    """A conexão parada saiu de uso (rota trocada, conexão desativada ou apagada): o aviso fecha.
 
     É a segunda saída que o próprio aviso oferece. A conexão que nenhuma função usa não
     recebe mais chamada, então a volta dela nunca fecharia o aviso (#5155). Ouve o
@@ -487,12 +558,12 @@ def close_no_balance_out_of_use(sender=None, instance=None, **_signal) -> None:
     if shop is not None and fields is not None and "ai_routes" not in fields:
         return
     try:
-        rows = alert.open_rows(NO_BALANCE_ALERT)
+        rows = [row for alert_type in PROVIDER_ALERTS for row in alert.open_rows(alert_type)]
         if not rows:
             return
-        in_use = [_no_balance_marker(ref) for ref in ai.connections_in_use(shop)]
+        in_use = [_connection_marker(ref) for ref in ai.connections_in_use(shop)]
         for pk, _order_ref, message in rows:
             if not any(marker in message for marker in in_use):
                 alert.resolve_pk(pk, actor="ia")
     except Exception:
-        logger.exception("ai_governor.no_balance_out_of_use_failed")
+        logger.exception("ai_governor.provider_alert_out_of_use_failed")

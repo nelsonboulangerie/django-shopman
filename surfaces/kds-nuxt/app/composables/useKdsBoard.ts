@@ -207,7 +207,7 @@ export function useKdsBoard(stationRef: string) {
     try {
       navigator.vibrate(400);
     } catch {
-      // Navegador sem vibração: o som e a faixa continuam avisando.
+      // silêncio-deliberado: navegador sem vibração: o som e a faixa continuam avisando.
     }
   }
 
@@ -412,7 +412,7 @@ export function useKdsBoard(stationRef: string) {
       body: "{}",
     }).then(async (res) => {
       if (res.ok) return null;
-      const data = await res.json().catch(() => null);
+      const data = await res.json().catch(() => null); // silêncio-deliberado: corpo ilegível; o erro segue com o status logo abaixo
       throw { status: res.status, data };
     });
   }

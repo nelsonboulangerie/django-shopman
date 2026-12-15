@@ -233,9 +233,9 @@ async function confirmDay (value: string) {
   pendingAdd.value = null
   if (!pending) return
   const meta = { ...pending.meta, date: value }
-  // O erro do Adicionar já tem a tela dele (a folha de substitutos, o aviso da sacola).
+  // silêncio-deliberado: o erro do Adicionar já tem a tela dele (a folha de substitutos, o aviso da sacola).
   if (pending.options) void addLineWithOptions(meta, pending.qty, pending.options).catch(() => {})
-  else void setSkuQty(meta, pending.qty).catch(() => {})
+  else void setSkuQty(meta, pending.qty).catch(() => {}) // silêncio-deliberado: idem acima
 }
 
 // EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22

@@ -411,6 +411,10 @@ class OperatorAlert(models.Model):
         # O provedor recusou por falta de saldo (HTTP 402, #5128): as funções da conexão
         # caem sem IA. Um por conexão; fecha na primeira chamada que passa por ela.
         ("ai_no_balance", "IA sem saldo no provedor"),
+        # A mesma via, outras causas (#4146): o provedor recusou a chave (401, 403), ou o
+        # Jev está fora do ar (5xx, sem conexão, sem resposta). Um por conexão e causa.
+        ("ai_key_refused", "IA com a chave recusada pelo provedor"),
+        ("ai_provider_down", "IA fora do ar no provedor"),
         # O polling do iFood (``ifood_poll --watch``) não tem resposta do iFood há
         # mais de 2 min: pedido novo não entra, e o iFood cancela em 8 min o que
         # ninguém aceitar. Fecha sozinho quando o polling volta a responder
@@ -452,6 +456,8 @@ class OperatorAlert(models.Model):
         "ai_budget_warning",
         "ai_budget_stopped",
         "ai_no_balance",
+        "ai_key_refused",
+        "ai_provider_down",
         "payment_reconciliation_failed",
         "payment_ledger_drift",
         "cash_shift_open_at_closing",

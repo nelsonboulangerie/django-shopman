@@ -29,7 +29,7 @@ export function useAvailableOnly () {
     try {
       localStorage.setItem(AVAILABLE_ONLY_STORAGE_KEY, on ? 'on' : 'off')
     } catch {
-      // Sem storage, a escolha vale só nesta visita.
+      // silêncio-deliberado: sem storage, a escolha vale só nesta visita.
     }
   }
 

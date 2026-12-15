@@ -279,7 +279,8 @@ def load_facts(conversation, *, now: datetime | None = None, channel_ref: str = 
                 if sku:
                     facts.cart[sku] = {"name": item.get("name") or sku, "qty": item.get("qty")}
     except Exception:
-        logger.debug("concierge.dialogue cart degraded", exc_info=True)
+        # Alto: sem a sacola, a Concierge responde como se ela estivesse vazia (K2, #3918).
+        logger.warning("concierge.facts.cart_failed conversation=%s", conversation.pk, exc_info=True)
     try:
         from shopman.orderman.models import Order
 
@@ -305,6 +306,7 @@ def load_facts(conversation, *, now: datetime | None = None, channel_ref: str = 
             facts.recent_order = OrderFact(latest.ref, latest.status, order_label(latest, now=now),
                                            str((latest.data or {}).get("fulfillment_type") or ""), closed_at)
     except Exception:
-        logger.debug("concierge.dialogue orders degraded", exc_info=True)
+        # Alto: sem os pedidos, a Concierge responde como se o cliente não tivesse nenhum (K2, #3918).
+        logger.warning("concierge.facts.orders_failed conversation=%s", conversation.pk, exc_info=True)
     return facts
 
