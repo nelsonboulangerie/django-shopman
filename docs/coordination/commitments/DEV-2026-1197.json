@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1197",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Catálogo do Gestor a 375 px, abrir item, ampliar foto e selecionar sem sinal por 116 a 174 ms (#3628)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5182 (trilho rápido, issue #3628): cada célula da matriz do Catálogo é componente sem slot e o nome que abre gira por chave; aceite surfaces/orders-nuxt/tests/catalogMatrixRenderBoundary.test.ts; sonda de clique a 375 px no run 49419346786: Selecionar em 62 a 73 ms (antes 207 a 235), Abrir 67 a 68, Ampliar foto 55 a 57; Selecionar todas 135 ms fica na #5179"
+}

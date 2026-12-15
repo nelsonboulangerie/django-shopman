@@ -57,6 +57,7 @@ import type {
 } from "~/types/catalog";
 import { refDebounced } from "@vueuse/core";
 
+import { catalogMatrixCell, catalogMatrixColumnCell } from "~/utils/catalogMatrixCell";
 import { alertActions } from "../../../operator-kit/app/utils/alertActions";
 import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import type { OperatorHeaderAction } from "../../../operator-kit/app/presentation/pageHeader";
@@ -195,6 +196,11 @@ const firstFeedRef = computed(
 );
 const cellFor = (row: CatalogRowProjection, surfaceRef: string) =>
   row.cells.find((cell) => cell.surface_ref === surfaceRef)!;
+// As células da matriz: componente sem slot por célula, para a tabela redesenhar sem
+// redesenhar as células (`utils/catalogMatrixCell.ts`, #3628).
+const [DefineProductCell, ProductCell] = catalogMatrixCell();
+const [DefineActionsCell, ActionsCell] = catalogMatrixCell();
+const [DefineSurfaceCell, SurfaceCell] = catalogMatrixColumnCell();
 const catalogColumns = computed(() => [
   {
     id: "product",
@@ -1086,6 +1092,14 @@ function resyncRow(row: CatalogRowProjection) {
 const detailSku = ref<string | null>(null);
 const detail = ref<ProductDetailProjection | null>(null);
 const detailLoading = ref(false);
+// O nome tocado gira até o detalhe chegar. Por chave, num Set reativo mexido no lugar
+// (como o "ocupado" do `useCatalogMatrix`): cada célula de produto pergunta só pela
+// própria linha, e abrir um produto redesenha só ela, não as 131 (#3628).
+const openingRow = reactive(new Set<string>());
+function markOpening(sku: string | null) {
+  for (const key of openingRow) if (key !== sku) openingRow.delete(key);
+  if (sku) openingRow.add(sku);
+}
 const detailTab = ref("geral");
 const detailDirty = ref(false);
 // Células do Tabelão alteradas e não salvas (o grid informa por update:dirty).
@@ -1140,6 +1154,7 @@ async function openDetail(row: Pick<CatalogRowProjection, "sku">, tab = "geral")
   detailArchiveReceipt.value = null;
   detailAvailability.value = null;
   detailLoading.value = true;
+  markOpening(row.sku);
   try {
     const result = await fetchProductDetail(row.sku);
     if (request === detailRequest && detailSku.value === row.sku) {
@@ -1147,7 +1162,10 @@ async function openDetail(row: Pick<CatalogRowProjection, "sku">, tab = "geral")
       detailRoles.value = result?.roles ?? null;
     }
   } finally {
-    if (request === detailRequest) detailLoading.value = false;
+    if (request === detailRequest) {
+      detailLoading.value = false;
+      markOpening(null);
+    }
   }
 }
 // Chegando de um alerta (`?sku=AGUA-500&tab=social`, o GTIN que a SEFAZ recusou),
@@ -1226,6 +1244,7 @@ function closeDetail() {
   detailRequest++;
   detailSku.value = null;
   detailDirty.value = false;
+  markOpening(null);
 }
 async function saveDetailComponents(rows: NonNullable<ProductDetailPatch["components"]>) {
   if (!detailSku.value) return false;
@@ -1936,6 +1955,380 @@ useHead({ title: "Catálogo" });
         </div>
       </NuxtCard>
 
+      <!-- As células da matriz, escritas uma vez e desenhadas por linha. Cada uma é um
+           componente sem slot, com a linha (e a coluna) como props: quando a tabela se
+           redesenha (marcar uma linha, ordenar), o Vue compara as props e não desce
+           nas células da mesma linha (#3628). O conteúdo usa SÓ `row` e `surfaceRef`. -->
+      <DefineProductCell v-slot="{ row }">
+        <div
+          :data-dragkey="row.sku"
+          class="flex items-center gap-3 sm:min-w-[260px]"
+        >
+          <!-- handle de arrastar (pointer events): aparece só quando a coleção ativa é reordenável -->
+          <span v-if="canReorderRows" class="touch-none">
+            <NuxtButton
+              type="button"
+              icon="i-lucide-grip-vertical"
+              color="neutral"
+              variant="ghost"
+              square
+              aria-label="Arrastar para reordenar"
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              aria-description="Use as setas para cima ou para baixo para mover este produto."
+              title="Arrastar ou usar as setas para reordenar nesta coleção"
+              @pointerdown="rowPointerDown(row.sku, $event)"
+              @keydown="rowKeyDown(row.sku, $event)"
+              @click.stop
+            />
+          </span>
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <!-- UAvatar mantém foto e fallback na mesma geometria canônica. -->
+            <NuxtButton
+              v-if="row.image_url && !brokenImages.has(row.sku)"
+              color="neutral"
+              variant="ghost"
+              square
+              :aria-label="`Ampliar foto de ${row.name}`"
+              :data-catalog-thumb="row.sku"
+              @click.stop.prevent="
+                zoom = { url: row.image_url, name: row.name }
+              "
+            >
+              <NuxtAvatar
+                :src="row.image_url"
+                :alt="row.name"
+                size="md"
+                :class="
+                  rowStatuses[row.sku]?.off ? 'opacity-50 grayscale' : ''
+                "
+                @error="imageFailed(row.sku)"
+              />
+            </NuxtButton>
+            <!-- Sem foto (ou foto quebrada), o fallback continua sendo UAvatar. -->
+            <span
+              v-else
+              class="inline-flex shrink-0 p-1.5"
+              aria-hidden="true"
+              data-letter-tile
+            >
+              <NuxtAvatar
+                :text="letterTile(row.name).letter"
+                color="primary"
+                size="md"
+                :class="
+                  rowStatuses[row.sku]?.off ? 'opacity-50 grayscale' : ''
+                "
+              />
+            </span>
+            <div class="flex min-w-0 flex-col">
+              <span
+                class="flex flex-wrap items-center gap-1.5 font-medium"
+                :class="
+                  rowStatuses[row.sku]?.off
+                    ? 'text-muted-foreground'
+                    : 'text-foreground'
+                "
+              >
+                <!-- O nome abre o produto (GES-25): o ⋯ > Editar detalhes eram dois toques. -->
+                <NuxtButton
+                  type="button"
+                  variant="ghost"
+                  color="neutral"
+                  class="p-0 text-start font-medium hover:bg-transparent"
+                  :label="row.name"
+                  :aria-label="`Abrir ${row.name}`"
+                  data-catalog-open
+                  :loading="openingRow.has(row.sku)"
+                  @click.stop="openDetail(row)"
+                />
+                <NuxtBadge
+                  v-if="rowStatuses[row.sku]?.label"
+                  :color="
+                    rowStatuses[row.sku]?.tone === 'danger'
+                      ? 'error'
+                      : rowStatuses[row.sku]?.tone === 'amber'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                  :label="rowStatuses[row.sku]?.label"
+                  :title="rowStatuses[row.sku]?.hint || undefined"
+                />
+                <!-- esgotado que repõe por produção: o próximo lote reativa sozinho -->
+                <span
+                  v-if="row.sold_out && row.replenish_qty"
+                  class="shrink-0 text-xs font-normal text-muted-foreground"
+                  >Repõe {{ row.replenish_qty }} no lote</span
+                >
+                <!-- acabando pela % do SKU (DEV-2026-077), a mesma régua do PDV:
+                     o mesmo selo, "Resta 1" / "Restam 6" -->
+                <NuxtBadge
+                  v-else-if="!rowStatuses[row.sku]?.off && row.low_stock"
+                  color="warning"
+                  :label="row.stock_qty === 1 ? 'Resta 1' : `Restam ${row.stock_qty}`"
+                />
+                <!-- sync com erro em N plataforma(s): salta à vista + atalho p/ reenviar tudo -->
+                <NuxtButton
+                  v-if="rowSyncErrors(row)"
+                  type="button"
+                  icon="i-lucide-triangle-alert"
+                  :label="String(rowSyncErrors(row))"
+                  color="error"
+                  variant="ghost"
+                  :disabled="
+                    isBusy(productKey(row.sku)) ||
+                    !row.resync_action?.enabled
+                  "
+                  :title="`Erro de sincronização em ${rowSyncErrors(row)} plataforma(s). Toque para reenviar tudo.`"
+                  @click.stop="resyncRow(row)"
+                />
+              </span>
+              <!-- uma linha só: com a coluna em largura fixa, sem `nowrap` o SKU +
+                     preço + coleção quebram e a linha da matriz cresce. -->
+              <span
+                class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground"
+              >
+                <span class="shrink-0 font-mono">{{ row.sku }}</span>
+                <span class="shrink-0 text-muted-foreground/40">·</span>
+                <span class="shrink-0 tabular-nums">{{
+                  row.base_price_display
+                }}</span>
+                <template v-if="row.primary_collection_name"
+                  ><span class="shrink-0 text-muted-foreground/40">·</span
+                  ><span class="truncate">{{
+                    row.primary_collection_name
+                  }}</span></template
+                >
+              </span>
+              <div
+                v-if="phoneChannelChips(row, surfaces).length"
+                class="mt-1 flex flex-wrap gap-1 sm:hidden"
+                data-catalog-phone-channels
+              >
+                <NuxtBadge
+                  v-for="chip in phoneChannelChips(row, surfaces)"
+                  :key="chip.ref"
+                  :color="chip.tone"
+                  :label="chip.label"
+                />
+              </div>
+              <div v-if="rowValidities(row, surfaces).length" class="mt-1 flex flex-wrap gap-1">
+                <NuxtBadge
+v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
+                  color="neutral" class="max-w-full whitespace-normal" data-catalog-validity>
+                  {{ validity.channels }}: {{ validity.label }}
+                </NuxtBadge>
+              </div>
+            </div>
+          </div>
+        </div>
+      </DefineProductCell>
+      <DefineActionsCell v-slot="{ row }">
+        <OperatorMoreMenu
+          :items="rowMenuItems(row)"
+          :label="`Mais ações de ${row.name}`"
+        />
+      </DefineActionsCell>
+      <DefineSurfaceCell v-slot="{ row, surfaceRef }">
+        <template
+          v-for="cell in [cellFor(row, surfaceRef)]"
+          :key="cell.surface_ref"
+        >
+          <div
+            v-if="cell.in_listing"
+            class="flex items-center justify-center gap-1"
+            :class="rowStatuses[row.sku]?.off ? 'opacity-50 grayscale' : ''"
+          >
+            <!-- ÁREA 1 — toggle: verde=ligado&disponível · cinza=pausado (posição off).
+                 Linha "fora" (esgotado/oculto) mantém a POSIÇÃO e esmaece a célula, como a
+                 foto da linha: o `neutral` do Switch pinta escuro e gritava mais que o verde.
+                 Vale para canal (vende) E feed (só exibe) — a mesma pausa por item. -->
+            <NuxtSwitch
+              color="success"
+              :model-value="cell.is_sellable"
+              :disabled="
+                isBusy(cellKey(row.sku, cell.surface_ref)) ||
+                !cell.action?.enabled
+              "
+              :aria-label="
+                cell.is_sellable
+                  ? `${cellView(row, cell).label}. Toque para pausar neste ${surfaceWord(cell)}.`
+                  : `Ativar neste ${surfaceWord(cell)}`
+              "
+              :title="
+                cell.is_sellable
+                  ? `${cellView(row, cell).label}. Toque para pausar neste ${surfaceWord(cell)}.`
+                  : `Pausado. Toque para ativar neste ${surfaceWord(cell)}.`
+              "
+              @update:model-value="toggleCell(row, cell)"
+            />
+
+            <span
+              v-if="cell.pause_audit"
+              class="max-w-40 text-xs text-muted-foreground"
+              >{{ cell.pause_audit }}</span
+            >
+
+            <!-- Feed não vende: sem divisória nem preço. Ocultar fica na barra de seleção. -->
+            <template v-if="isCellTransactional(cell)">
+              <!-- divisória: deixa claro que toggle e preço são controles distintos -->
+              <NuxtSeparator orientation="vertical" class="h-5" />
+
+              <!-- ÁREA 2 — preço, ao lado do toggle: base = ícone $ apagado; ALTERADO =
+                 seta ↑/↓ colorida + valor. title = valor; clique = popover. -->
+              <NuxtPopover
+                :open="isEditing(row.sku, cell.surface_ref)"
+                :content="{ align: 'center' }"
+                @update:open="
+                  (v) => {
+                    if (!v) void closePrice();
+                  }
+                "
+              >
+                <NuxtButton
+                  type="button"
+                  color="neutral"
+                  variant="ghost"
+                  :disabled="
+                    isBusy(cellKey(row.sku, cell.surface_ref)) ||
+                    !cell.action?.enabled
+                  "
+                  :title="priceTitle(row, cell)"
+                  :aria-label="`Preço em ${surfaceName(cell.surface_ref)}: ${cell.price_display}. Toque para editar.`"
+                  @click="startEdit(row, cell)"
+                >
+                  <span
+                    v-if="cellPrice(row, cell).differs"
+                    class="flex items-center gap-0.5"
+                  >
+                    <Icon
+                      :name="
+                        cellPrice(row, cell).delta === 'up'
+                          ? 'lucide:arrow-up'
+                          : 'lucide:arrow-down'
+                      "
+                      class="size-2.5 shrink-0"
+                      :class="
+                        rowStatuses[row.sku]?.off
+                          ? 'text-muted-foreground/60'
+                          : cellPrice(row, cell).delta === 'up'
+                            ? 'text-warning'
+                            : 'text-success'
+                      "
+                    />
+                    <span
+                      class="text-xs font-semibold tabular-nums"
+                      :class="
+                        cell.is_sellable
+                          ? 'text-foreground'
+                          : 'text-muted-foreground line-through'
+                      "
+                      >{{ cell.price_display.replace("R$ ", "") }}</span
+                    >
+                  </span>
+                  <Icon
+                    v-else
+                    name="lucide:circle-dollar-sign"
+                    class="size-3.5 text-muted-foreground/40"
+                  />
+                </NuxtButton>
+                <template #content>
+                  <div class="w-64 space-y-3 p-4">
+                    <NuxtFormField
+                      :label="`Preço · ${surfaceName(cell.surface_ref)}`"
+                      :description="`Base do produto: ${row.base_price_display}`"
+                      :error="priceError || undefined"
+                    >
+                      <NuxtInput
+                        v-model="priceInput"
+                        class="w-full"
+                        type="text"
+                        inputmode="decimal"
+                        autofocus
+                        @keyup.enter="commitPrice(row, cell)"
+                        @keyup.esc="closePrice()"
+                      />
+                    </NuxtFormField>
+                    <NuxtAlert
+                      v-if="priceConflict(cell)"
+                      color="warning"
+                      variant="subtle"
+                      title="O preço mudou"
+                      :description="`Agora: ${cell.price_display}. Seu valor digitado foi mantido.`"
+                      :actions="
+                        alertActions('warning', [
+                          {
+                            label: 'Conferir e manter meu preço',
+                            onClick: () => keepPrice(cell),
+                          },
+                        ])
+                      "
+                    />
+                    <div class="flex justify-end gap-2">
+                      <NuxtButton
+                        color="neutral"
+                        variant="ghost"
+                        label="Cancelar"
+                        @click="closePrice()"
+                      />
+                      <NuxtButton
+                        label="Salvar preço"
+                        :disabled="
+                          priceConflict(cell) ||
+                          isBusy(cellKey(row.sku, cell.surface_ref))
+                        "
+                        @click="commitPrice(row, cell)"
+                      />
+                    </div>
+                  </div>
+                </template>
+              </NuxtPopover>
+            </template>
+
+            <!-- ÁREA 3 — selo de SYNC (produto × plataforma), inline ao lado do preço,
+                 só em superfície que projeta. Acionável (erro/sincronizando/nunca) =
+                 botão "reenviar agora"; senão só informa. Vem por último para não
+                 empurrar o toggle de lugar nas colunas em que não aparece. -->
+            <template v-if="cellSync(cell).show">
+              <NuxtButton
+                v-if="cellSync(cell).actionable"
+                type="button"
+                :icon="cellSync(cell).icon"
+                :color="cellSync(cell).color"
+                variant="ghost"
+                square
+                :disabled="
+                  isBusy(cellKey(row.sku, cell.surface_ref)) ||
+                  !row.resync_action?.enabled
+                "
+                :title="`${cellSync(cell).label}${cell.sync_error ? ' · ' + cell.sync_error : ''}. Toque para reenviar agora.`"
+                :aria-label="`${cellSync(cell).label} em ${surfaceName(cell.surface_ref)}. Toque para reenviar agora.`"
+                @click="resyncCell(row, cell)"
+              />
+              <Icon
+                v-else
+                :name="cellSync(cell).icon"
+                class="size-4 shrink-0"
+                :class="{
+                  'text-success': cellSync(cell).color === 'success',
+                  'text-warning': cellSync(cell).color === 'warning',
+                  'text-error': cellSync(cell).color === 'error',
+                  'text-muted-foreground':
+                    cellSync(cell).color === 'neutral',
+                }"
+                :title="cellSync(cell).label"
+                :aria-label="`${cellSync(cell).label} em ${surfaceName(cell.surface_ref)}`"
+              />
+            </template>
+          </div>
+          <div
+            v-else
+            class="grid h-10 place-items-center rounded-md text-xs text-muted-foreground/30"
+          >
+            {{ cellView(row, cell).label }}
+          </div>
+        </template>
+      </DefineSurfaceCell>
+
       <!-- A matriz é a tabela da suíte (`OperatorTable`, compacta por padrão): colunas
            dinâmicas, Produto fixado à esquerda e o ⋯ à direita, cabeçalho preso e a
            rolagem por dentro do cartão (`fill`). -->
@@ -2029,169 +2422,7 @@ useHead({ title: "Catálogo" });
         </template>
 
         <template #product-cell="{ row: tableRow }">
-          <CatalogMatrixCell v-slot="{ row }" :row="tableRow.original">
-            <div
-              :data-dragkey="row.sku"
-              class="flex items-center gap-3 sm:min-w-[260px]"
-            >
-              <!-- handle de arrastar (pointer events): aparece só quando a coleção ativa é reordenável -->
-              <span v-if="canReorderRows" class="touch-none">
-                <NuxtButton
-                  type="button"
-                  icon="i-lucide-grip-vertical"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  aria-label="Arrastar para reordenar"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-description="Use as setas para cima ou para baixo para mover este produto."
-                  title="Arrastar ou usar as setas para reordenar nesta coleção"
-                  @pointerdown="rowPointerDown(row.sku, $event)"
-                  @keydown="rowKeyDown(row.sku, $event)"
-                  @click.stop
-                />
-              </span>
-              <div class="flex min-w-0 flex-1 items-center gap-3">
-                <!-- UAvatar mantém foto e fallback na mesma geometria canônica. -->
-                <NuxtButton
-                  v-if="row.image_url && !brokenImages.has(row.sku)"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  :aria-label="`Ampliar foto de ${row.name}`"
-                  :data-catalog-thumb="row.sku"
-                  @click.stop.prevent="
-                    zoom = { url: row.image_url, name: row.name }
-                  "
-                >
-                  <NuxtAvatar
-                    :src="row.image_url"
-                    :alt="row.name"
-                    size="md"
-                    :class="
-                      rowStatuses[row.sku]?.off ? 'opacity-50 grayscale' : ''
-                    "
-                    @error="imageFailed(row.sku)"
-                  />
-                </NuxtButton>
-                <!-- Sem foto (ou foto quebrada), o fallback continua sendo UAvatar. -->
-                <span
-                  v-else
-                  class="inline-flex shrink-0 p-1.5"
-                  aria-hidden="true"
-                  data-letter-tile
-                >
-                  <NuxtAvatar
-                    :text="letterTile(row.name).letter"
-                    color="primary"
-                    size="md"
-                    :class="
-                      rowStatuses[row.sku]?.off ? 'opacity-50 grayscale' : ''
-                    "
-                  />
-                </span>
-                <div class="flex min-w-0 flex-col">
-                  <span
-                    class="flex flex-wrap items-center gap-1.5 font-medium"
-                    :class="
-                      rowStatuses[row.sku]?.off
-                        ? 'text-muted-foreground'
-                        : 'text-foreground'
-                    "
-                  >
-                    <!-- O nome abre o produto (GES-25): o ⋯ > Editar detalhes eram dois toques. -->
-                    <NuxtButton
-                      type="button"
-                      variant="ghost"
-                      color="neutral"
-                      class="p-0 text-start font-medium hover:bg-transparent"
-                      :label="row.name"
-                      :aria-label="`Abrir ${row.name}`"
-                      data-catalog-open
-                      :loading="detailLoading && detailSku === row.sku"
-                      @click.stop="openDetail(row)"
-                    />
-                    <NuxtBadge
-                      v-if="rowStatuses[row.sku]?.label"
-                      :color="
-                        rowStatuses[row.sku]?.tone === 'danger'
-                          ? 'error'
-                          : rowStatuses[row.sku]?.tone === 'amber'
-                            ? 'warning'
-                            : 'neutral'
-                      "
-                      :label="rowStatuses[row.sku]?.label"
-                      :title="rowStatuses[row.sku]?.hint || undefined"
-                    />
-                    <!-- esgotado que repõe por produção: o próximo lote reativa sozinho -->
-                    <span
-                      v-if="row.sold_out && row.replenish_qty"
-                      class="shrink-0 text-xs font-normal text-muted-foreground"
-                      >Repõe {{ row.replenish_qty }} no lote</span
-                    >
-                    <!-- acabando pela % do SKU (DEV-2026-077), a mesma régua do PDV:
-                         o mesmo selo, "Resta 1" / "Restam 6" -->
-                    <NuxtBadge
-                      v-else-if="!rowStatuses[row.sku]?.off && row.low_stock"
-                      color="warning"
-                      :label="row.stock_qty === 1 ? 'Resta 1' : `Restam ${row.stock_qty}`"
-                    />
-                    <!-- sync com erro em N plataforma(s): salta à vista + atalho p/ reenviar tudo -->
-                    <NuxtButton
-                      v-if="rowSyncErrors(row)"
-                      type="button"
-                      icon="i-lucide-triangle-alert"
-                      :label="String(rowSyncErrors(row))"
-                      color="error"
-                      variant="ghost"
-                      :disabled="
-                        isBusy(productKey(row.sku)) ||
-                        !row.resync_action?.enabled
-                      "
-                      :title="`Erro de sincronização em ${rowSyncErrors(row)} plataforma(s). Toque para reenviar tudo.`"
-                      @click.stop="resyncRow(row)"
-                    />
-                  </span>
-                  <!-- uma linha só: com a coluna em largura fixa, sem `nowrap` o SKU +
-                         preço + coleção quebram e a linha da matriz cresce. -->
-                  <span
-                    class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground"
-                  >
-                    <span class="shrink-0 font-mono">{{ row.sku }}</span>
-                    <span class="shrink-0 text-muted-foreground/40">·</span>
-                    <span class="shrink-0 tabular-nums">{{
-                      row.base_price_display
-                    }}</span>
-                    <template v-if="row.primary_collection_name"
-                      ><span class="shrink-0 text-muted-foreground/40">·</span
-                      ><span class="truncate">{{
-                        row.primary_collection_name
-                      }}</span></template
-                    >
-                  </span>
-                  <div
-                    v-if="phoneChannelChips(row, surfaces).length"
-                    class="mt-1 flex flex-wrap gap-1 sm:hidden"
-                    data-catalog-phone-channels
-                  >
-                    <NuxtBadge
-                      v-for="chip in phoneChannelChips(row, surfaces)"
-                      :key="chip.ref"
-                      :color="chip.tone"
-                      :label="chip.label"
-                    />
-                  </div>
-                  <div v-if="rowValidities(row, surfaces).length" class="mt-1 flex flex-wrap gap-1">
-                    <NuxtBadge
-v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
-                      color="neutral" class="max-w-full whitespace-normal" data-catalog-validity>
-                      {{ validity.channels }}: {{ validity.label }}
-                    </NuxtBadge>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </CatalogMatrixCell>
+          <ProductCell :row="tableRow.original" />
         </template>
 
         <!-- O cabeçalho da coluna do ⋯ é só para o leitor de tela. Um `header: ""`
@@ -2203,12 +2434,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
 
         <!-- ⋯ da linha: as ações menos corriqueiras (editar, pausar tudo, publicar) -->
         <template #actions-cell="{ row: tableRow }">
-          <CatalogMatrixCell v-slot="{ row }" :row="tableRow.original">
-            <OperatorMoreMenu
-              :items="rowMenuItems(row)"
-              :label="`Mais ações de ${row.name}`"
-            />
-          </CatalogMatrixCell>
+          <ActionsCell :row="tableRow.original" />
         </template>
 
         <template
@@ -2216,210 +2442,7 @@ v-for="validity in rowValidities(row, surfaces)" :key="validity.label"
           :key="`cell-${surface.ref}`"
           #[`${surfaceColumnId(surface.ref)}-cell`]="{ row: tableRow }"
         >
-          <CatalogMatrixCell
-            v-slot="{ row, surfaceRef }"
-            :row="tableRow.original"
-            :surface-ref="surface.ref"
-          >
-            <template
-              v-for="cell in [cellFor(row, surfaceRef)]"
-              :key="cell.surface_ref"
-            >
-              <div
-                v-if="cell.in_listing"
-                class="flex items-center justify-center gap-1"
-                :class="rowStatuses[row.sku]?.off ? 'opacity-50 grayscale' : ''"
-              >
-                <!-- ÁREA 1 — toggle: verde=ligado&disponível · cinza=pausado (posição off).
-                     Linha "fora" (esgotado/oculto) mantém a POSIÇÃO e esmaece a célula, como a
-                     foto da linha: o `neutral` do Switch pinta escuro e gritava mais que o verde.
-                     Vale para canal (vende) E feed (só exibe) — a mesma pausa por item. -->
-                <NuxtSwitch
-                  color="success"
-                  :model-value="cell.is_sellable"
-                  :disabled="
-                    isBusy(cellKey(row.sku, cell.surface_ref)) ||
-                    !cell.action?.enabled
-                  "
-                  :aria-label="
-                    cell.is_sellable
-                      ? `${cellView(row, cell).label}. Toque para pausar neste ${surfaceWord(cell)}.`
-                      : `Ativar neste ${surfaceWord(cell)}`
-                  "
-                  :title="
-                    cell.is_sellable
-                      ? `${cellView(row, cell).label}. Toque para pausar neste ${surfaceWord(cell)}.`
-                      : `Pausado. Toque para ativar neste ${surfaceWord(cell)}.`
-                  "
-                  @update:model-value="toggleCell(row, cell)"
-                />
-
-                <span
-                  v-if="cell.pause_audit"
-                  class="max-w-40 text-xs text-muted-foreground"
-                  >{{ cell.pause_audit }}</span
-                >
-
-                <!-- Feed não vende: sem divisória nem preço. Ocultar fica na barra de seleção. -->
-                <template v-if="isCellTransactional(cell)">
-                  <!-- divisória: deixa claro que toggle e preço são controles distintos -->
-                  <NuxtSeparator orientation="vertical" class="h-5" />
-
-                  <!-- ÁREA 2 — preço, ao lado do toggle: base = ícone $ apagado; ALTERADO =
-                     seta ↑/↓ colorida + valor. title = valor; clique = popover. -->
-                  <NuxtPopover
-                    :open="isEditing(row.sku, cell.surface_ref)"
-                    :content="{ align: 'center' }"
-                    @update:open="
-                      (v) => {
-                        if (!v) void closePrice();
-                      }
-                    "
-                  >
-                    <NuxtButton
-                      type="button"
-                      color="neutral"
-                      variant="ghost"
-                      :disabled="
-                        isBusy(cellKey(row.sku, cell.surface_ref)) ||
-                        !cell.action?.enabled
-                      "
-                      :title="priceTitle(row, cell)"
-                      :aria-label="`Preço em ${surfaceName(cell.surface_ref)}: ${cell.price_display}. Toque para editar.`"
-                      @click="startEdit(row, cell)"
-                    >
-                      <span
-                        v-if="cellPrice(row, cell).differs"
-                        class="flex items-center gap-0.5"
-                      >
-                        <Icon
-                          :name="
-                            cellPrice(row, cell).delta === 'up'
-                              ? 'lucide:arrow-up'
-                              : 'lucide:arrow-down'
-                          "
-                          class="size-2.5 shrink-0"
-                          :class="
-                            rowStatuses[row.sku]?.off
-                              ? 'text-muted-foreground/60'
-                              : cellPrice(row, cell).delta === 'up'
-                                ? 'text-warning'
-                                : 'text-success'
-                          "
-                        />
-                        <span
-                          class="text-xs font-semibold tabular-nums"
-                          :class="
-                            cell.is_sellable
-                              ? 'text-foreground'
-                              : 'text-muted-foreground line-through'
-                          "
-                          >{{ cell.price_display.replace("R$ ", "") }}</span
-                        >
-                      </span>
-                      <Icon
-                        v-else
-                        name="lucide:circle-dollar-sign"
-                        class="size-3.5 text-muted-foreground/40"
-                      />
-                    </NuxtButton>
-                    <template #content>
-                      <div class="w-64 space-y-3 p-4">
-                        <NuxtFormField
-                          :label="`Preço · ${surfaceName(cell.surface_ref)}`"
-                          :description="`Base do produto: ${row.base_price_display}`"
-                          :error="priceError || undefined"
-                        >
-                          <NuxtInput
-                            v-model="priceInput"
-                            class="w-full"
-                            type="text"
-                            inputmode="decimal"
-                            autofocus
-                            @keyup.enter="commitPrice(row, cell)"
-                            @keyup.esc="closePrice()"
-                          />
-                        </NuxtFormField>
-                        <NuxtAlert
-                          v-if="priceConflict(cell)"
-                          color="warning"
-                          variant="subtle"
-                          title="O preço mudou"
-                          :description="`Agora: ${cell.price_display}. Seu valor digitado foi mantido.`"
-                          :actions="
-                            alertActions('warning', [
-                              {
-                                label: 'Conferir e manter meu preço',
-                                onClick: () => keepPrice(cell),
-                              },
-                            ])
-                          "
-                        />
-                        <div class="flex justify-end gap-2">
-                          <NuxtButton
-                            color="neutral"
-                            variant="ghost"
-                            label="Cancelar"
-                            @click="closePrice()"
-                          />
-                          <NuxtButton
-                            label="Salvar preço"
-                            :disabled="
-                              priceConflict(cell) ||
-                              isBusy(cellKey(row.sku, cell.surface_ref))
-                            "
-                            @click="commitPrice(row, cell)"
-                          />
-                        </div>
-                      </div>
-                    </template>
-                  </NuxtPopover>
-                </template>
-
-                <!-- ÁREA 3 — selo de SYNC (produto × plataforma), inline ao lado do preço,
-                     só em superfície que projeta. Acionável (erro/sincronizando/nunca) =
-                     botão "reenviar agora"; senão só informa. Vem por último para não
-                     empurrar o toggle de lugar nas colunas em que não aparece. -->
-                <template v-if="cellSync(cell).show">
-                  <NuxtButton
-                    v-if="cellSync(cell).actionable"
-                    type="button"
-                    :icon="cellSync(cell).icon"
-                    :color="cellSync(cell).color"
-                    variant="ghost"
-                    square
-                    :disabled="
-                      isBusy(cellKey(row.sku, cell.surface_ref)) ||
-                      !row.resync_action?.enabled
-                    "
-                    :title="`${cellSync(cell).label}${cell.sync_error ? ' · ' + cell.sync_error : ''}. Toque para reenviar agora.`"
-                    :aria-label="`${cellSync(cell).label} em ${surfaceName(cell.surface_ref)}. Toque para reenviar agora.`"
-                    @click="resyncCell(row, cell)"
-                  />
-                  <Icon
-                    v-else
-                    :name="cellSync(cell).icon"
-                    class="size-4 shrink-0"
-                    :class="{
-                      'text-success': cellSync(cell).color === 'success',
-                      'text-warning': cellSync(cell).color === 'warning',
-                      'text-error': cellSync(cell).color === 'error',
-                      'text-muted-foreground':
-                        cellSync(cell).color === 'neutral',
-                    }"
-                    :title="cellSync(cell).label"
-                    :aria-label="`${cellSync(cell).label} em ${surfaceName(cell.surface_ref)}`"
-                  />
-                </template>
-              </div>
-              <div
-                v-else
-                class="grid h-10 place-items-center rounded-md text-xs text-muted-foreground/30"
-              >
-                {{ cellView(row, cell).label }}
-              </div>
-            </template>
-          </CatalogMatrixCell>
+          <SurfaceCell :row="tableRow.original" :surface-ref="surface.ref" />
         </template>
       </OperatorTable>
       </CatalogMatrixFrame>
