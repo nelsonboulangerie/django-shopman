@@ -32,7 +32,8 @@ def _to_float(value) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         # Coordenada gravada e ilegível: a taxa por distância não se calcula.
-        logger.warning("delivery_distance.coordinate_unreadable raw=%r", value)
+        # Só o tipo vai ao log: a coordenada é do endereço do cliente.
+        logger.warning("delivery_distance.coordinate_unreadable type=%s", type(value).__name__)
         return None
 
 
