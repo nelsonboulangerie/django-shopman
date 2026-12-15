@@ -443,13 +443,14 @@ MUTE_CATCH_BLOCK_RE = re.compile(r"\bcatch\s*(?:\(\s*[^)]*\))?\s*\{\s*\}")
 # que o importa daqui (#3918). Os testes dele valem para os dois
 # (`shopman/shop/tests/test_silent_swallow_apagador.py`).
 
-#: Depois destes, `/` abre regex literal; depois de nome, número, `)` ou `]`, é divisão.
+#: Depois destes, `/` abre regex literal; depois de nome, número, `]` ou `)` de expressão, é divisão.
 #: `<` e `>` ficam fora (no `<template>` do Vue, `</div>` não é regex), menos a seta `=>`.
 _REGEX_PRECEDERS = set("(,=:[!&|?{};+-*%~^")
 _REGEX_PRECEDING_WORDS = frozenset(
     {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
      "yield", "await"}
 )
+_COMMAND_HEADS = frozenset({"if", "while", "for", "with"})
 
 
 def _opens_regex(text: str, done: list[str], i: int) -> bool:
@@ -461,6 +462,22 @@ def _opens_regex(text: str, done: list[str], i: int) -> bool:
         j -= 1
     if j < 0 or done[j] in _REGEX_PRECEDERS or (j > 0 and done[j - 1] + done[j] == "=>"):
         return True
+    if done[j] == ")":
+        # `)` de `if (...)`, `while (...)`, `for (...)` ou `with (...)` abre comando: `/` é regex.
+        # Qualquer outro `)` fecha expressão: `/` é divisão.
+        depth = 0
+        while j >= 0:
+            depth += {")": 1, "(": -1}.get(done[j], 0)
+            if depth == 0:
+                break
+            j -= 1
+        j -= 1
+        while j >= 0 and done[j] in " \t\r\n":
+            j -= 1
+        k = j
+        while k >= 0 and (done[k].isalnum() or done[k] in "_$"):
+            k -= 1
+        return "".join(done[k + 1 : j + 1]) in _COMMAND_HEADS
     k = j
     while k >= 0 and (done[k].isalnum() or done[k] in "_$"):
         k -= 1

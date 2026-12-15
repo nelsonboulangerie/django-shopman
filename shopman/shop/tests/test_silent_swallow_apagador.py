@@ -81,6 +81,11 @@ def _fonte(molde: str, sitios: dict[str, str]) -> str:
         ('const re = /"/; try { a() } BLOCO', [1]),
         ("const pattern = /BLOCO/", []),
         ("const x = a / b; try { a() } BLOCO", [1]),
+        ("const y = (a + 1) / b / c; try { a() } BLOCO", [1]),
+        # o `)` de `if (...)`, `while (...)` e `for (...)` abre comando: o `/` seguinte é regex
+        ("if (ok) /[/*]/.test(x); try { a() } BLOCO", [1]),
+        ("while (f(x)) /[/*]/.exec(s); try { a() } BLOCO", [1]),
+        ("for (;;) /[/*]/.test(x)\ntry { a() } BLOCO", [2]),
         # aspa solta num texto não apaga o código das linhas seguintes
         ("<p>Copo d'água</p>\n<script>\ntry { a() } BLOCO\n</script>", [3]),
         # a linha do achado é a linha real
