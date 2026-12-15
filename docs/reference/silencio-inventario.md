@@ -4,6 +4,33 @@
 > `make test-silent-swallow all=1` (`scripts/check_silent_swallow.py`).
 > Regenerar com o mesmo comando; a coluna **Estado** é a única escrita à mão.
 
+## Remedição de 14/12/2026 (K2, #3918)
+
+No `main` `d3bb8e9f2`, o gate (`make test-silent-swallow all=1`) acha **uma** contradição só:
+`packages/craftsman/shopman/craftsman/contrib/demand/backend.py`. A régua do K2 é mais dura
+que a do gate: **nenhum engolimento mudo sem marcador**, com ou sem vizinho que grita.
+
+`shopman/shop` e `shopman/storefront` estão **zerados** nessa régua, e a trava é
+`test_shop_e_storefront_sem_engolimento_mudo_sem_marcador` em
+`shopman/shop/tests/test_silent_swallow_gate.py` (raízes em `K2_RAIZES_ZERADAS`; raiz nova
+entra quando a onda dela zerar). Os 12 sítios que restavam, e o que cada um virou:
+
+| Sítio | Decisão |
+|---|---|
+| `handlers/__init__.py`, registro dos sinais da produção e do catálogo | a guarda de `ImportError` saiu: Craftsman e Offerman são dependência do orquestrador, e ela só escondia receptor quebrado |
+| `services/reschedule.py`, ticket da cozinha | a guarda de `ImportError` saiu: o modelo do ticket já carrega no boot, e ela liberava remarcar pedido que já está na cozinha |
+| `presentation/account.py`, data de nascimento | a guarda saiu: `DateField` formatado não falha |
+| `adapters/_notification_templates.py`, texto do Admin | `logger.warning`: a mensagem sai com o texto padrão, não com o da loja |
+| `marketing_security_signals.py`, geração de autorização | `logger.error`: a permissão mudou e as autorizações abertas seguem valendo |
+| `services/fomo.py`, estoque do selo | `logger.warning`: `check` não levanta; se levantar, é defeito |
+| `services/social_publish_rules.py`, regra da plataforma | `logger.warning`: os padrões passam por cima da regra que o operador ligou |
+| `concierge/answer_reading.py`, sacola e pedidos | `logger.warning`: a Concierge responderia como se não houvesse sacola nem pedido |
+| `services/session_transfer.py`, segunda tentativa | marcador: a linha cai em "unavailable" e a pessoa vê a diferença |
+| `concierge/conversation_eval.py`, `_Rollback` | marcador: é o fim do replay, que desfaz o banco |
+
+O que resta na régua do K2, por raiz (arquivos · sítios): `packages/` 13 · 17,
+`shopman/backstage` 4 · 6, `surfaces/` 83 · 134. São as próximas ondas da #3918.
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não
@@ -242,38 +269,38 @@ mudez estrita — mas o dano é o da faixa):
 | `packages/guestman/shopman/guestman/services/customer.py`<br><sub>já grita na linha 283 · except_pass</sub> | `210` | cliente nasce sem a tabela de preço combinada e paga o cheio | ⬜ aberto |
 | `packages/orderman/shopman/orderman/services/commit.py`<br><sub>já grita na linha 222 · except_pass</sub> | `329`, `419`, `459` | encomenda perde a marcação e o lembrete véspera; cliente esquece de retirar | ⬜ aberto |
 | `packages/stockman/shopman/stockman/contrib/alerts/handlers.py`<br><sub>já grita na linha 130 · except_debug</sub> | `127` | alerta de estoque baixo não vira tarefa; produto acaba sem ninguém repor | ⬜ aberto |
-| `shopman/shop/adapters/notification_manychat.py`<br><sub>já grita na linha 238 · except_debug</sub> | `219` | template configurado no Admin é ignorado e o cliente recebe a mensagem errada | ⬜ aberto |
-| `shopman/shop/adapters/stock.py`<br><sub>já grita na linha 204 · except_debug/except_pass</sub> | `299`, `315` | reserva fica presa e o produto some da vitrine mesmo tendo estoque | ⬜ aberto |
-| `shopman/shop/handlers/_stock_receivers.py`<br><sub>já grita na linha 77 · except_debug/except_pass</sub> | `44`, `117`, `231`, `299`, `305` | fornada chega e quem estava esperando não é avisado; reserva morre pendurada | ⬜ aberto |
-| `shopman/shop/handlers/campaign.py`<br><sub>já grita na linha 370 · except_pass</sub> | `48` | novidade e volta de produto nunca viram campanha; cliente não fica sabendo | ⬜ aberto |
-| `shopman/shop/modifiers.py`<br><sub>já grita na linha 598 · except_debug</sub> | `824` | desconto por segmento não aplica e o cliente paga sem a promoção prometida | ⬜ aberto |
-| `shopman/shop/projections/order_tracking.py`<br><sub>já grita na linha 1401 · except_debug</sub> | `1299` | acompanhamento não mostra a hora do pagamento; cliente duvida se pagou | ⬜ aberto |
-| `shopman/shop/rules/engine.py`<br><sub>já grita na linha 153 · except_debug</sub> | `84`, `114`, `228`, `230` | regras da casa deixam de valer sem aviso: pedido passa por gate inexistente | ⬜ aberto |
-| `shopman/shop/rules/validation.py`<br><sub>já grita na linha 269 · except_debug</sub> | `100`, `124` | loja fechada ou feriado aceita pedido que ninguém vai produzir nem entregar | ⬜ aberto |
-| `shopman/shop/services/fulfillment_window.py`<br><sub>já grita na linha 293 · except_debug</sub> | `111` | cliente escolhe horário genérico que a casa não combinou cumprir | ⬜ aberto |
-| `shopman/shop/services/notification.py`<br><sub>já grita na linha 365 · except_debug</sub> | `710`, `721` | pedido fica sem dono identificado e a notificação some sem destinatário | ⬜ aberto |
-| `shopman/storefront/concierge/service.py`<br><sub>já grita na linha 164 · except_debug</sub> | `114` | cliente autorizado é barrado no concierge do WhatsApp e fica sem atendimento | ⬜ aberto |
-| `shopman/storefront/services/stock_alerts.py`<br><sub>já grita na linha 360 · except_debug</sub> | `53` | quem pediu aviso de fornada é inscrito no eixo errado e nunca avisado | ⬜ aberto |
+| `shopman/shop/adapters/notification_manychat.py`<br><sub>já grita na linha 238 · except_debug</sub> | `219` | template configurado no Admin é ignorado e o cliente recebe a mensagem errada | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/adapters/stock.py`<br><sub>já grita na linha 204 · except_debug/except_pass</sub> | `299`, `315` | reserva fica presa e o produto some da vitrine mesmo tendo estoque | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/handlers/_stock_receivers.py`<br><sub>já grita na linha 77 · except_debug/except_pass</sub> | `44`, `117`, `231`, `299`, `305` | fornada chega e quem estava esperando não é avisado; reserva morre pendurada | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/handlers/campaign.py`<br><sub>já grita na linha 370 · except_pass</sub> | `48` | novidade e volta de produto nunca viram campanha; cliente não fica sabendo | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/modifiers.py`<br><sub>já grita na linha 598 · except_debug</sub> | `824` | desconto por segmento não aplica e o cliente paga sem a promoção prometida | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/projections/order_tracking.py`<br><sub>já grita na linha 1401 · except_debug</sub> | `1299` | acompanhamento não mostra a hora do pagamento; cliente duvida se pagou | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/rules/engine.py`<br><sub>já grita na linha 153 · except_debug</sub> | `84`, `114`, `228`, `230` | regras da casa deixam de valer sem aviso: pedido passa por gate inexistente | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/rules/validation.py`<br><sub>já grita na linha 269 · except_debug</sub> | `100`, `124` | loja fechada ou feriado aceita pedido que ninguém vai produzir nem entregar | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/services/fulfillment_window.py`<br><sub>já grita na linha 293 · except_debug</sub> | `111` | cliente escolhe horário genérico que a casa não combinou cumprir | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/services/notification.py`<br><sub>já grita na linha 365 · except_debug</sub> | `710`, `721` | pedido fica sem dono identificado e a notificação some sem destinatário | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/storefront/concierge/service.py`<br><sub>já grita na linha 164 · except_debug</sub> | `114` | cliente autorizado é barrado no concierge do WhatsApp e fica sem atendimento | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/storefront/services/stock_alerts.py`<br><sub>já grita na linha 360 · except_debug</sub> | `53` | quem pediu aviso de fornada é inscrito no eixo errado e nunca avisado | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 
 ### 🔧 Interno — 15 arquivos, 17 sites
 
 | Arquivo | Linhas mudas | O que se perde | Estado |
 |---|---|---|---|
-| `shopman/shop/lifecycle.py`<br><sub>já grita na linha 379 · except_pass</sub> | `544` | ticket de cozinha do pedido cancelado continua na fila; produção vira desperdício | ⬜ aberto |
+| `shopman/shop/lifecycle.py`<br><sub>já grita na linha 379 · except_pass</sub> | `544` | ticket de cozinha do pedido cancelado continua na fila; produção vira desperdício | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/backstage/projections/pos.py`<br><sub>já grita na linha 939 · except_debug</sub> | `785` | balcão não vê a promoção de aniversariante e deixa de oferecê-la | ⬜ aberto |
 | `shopman/backstage/projections/recipe_book.py`<br><sub>já grita na linha 757 · except_debug</sub> | `530`, `538` | receita mostra código de SKU no lugar do nome; padeiro lê cru | ⬜ aberto |
-| `shopman/shop/services/checkout.py`<br><sub>já grita na linha 133 · except_pass</sub> | `202` | cadastro do cliente web não nasce numa corrida; histórico dele fica partido | ⬜ aberto |
-| `shopman/shop/services/customer.py`<br><sub>já grita na linha 75 · except_debug</sub> | `310` | nome informado no pedido não gruda no cadastro; cliente segue anônimo | ⬜ aberto |
-| `shopman/storefront/api/auth.py`<br><sub>já grita na linha 195 · except_debug</sub> | `147`, `284` | identidade cai para o nível fraco por segurança e a sessão volta incompleta | ⬜ aberto |
+| `shopman/shop/services/checkout.py`<br><sub>já grita na linha 133 · except_pass</sub> | `202` | cadastro do cliente web não nasce numa corrida; histórico dele fica partido | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/services/customer.py`<br><sub>já grita na linha 75 · except_debug</sub> | `310` | nome informado no pedido não gruda no cadastro; cliente segue anônimo | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/storefront/api/auth.py`<br><sub>já grita na linha 195 · except_debug</sub> | `147`, `284` | identidade cai para o nível fraco por segurança e a sessão volta incompleta | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `packages/craftsman/shopman/craftsman/contrib/demand/backend.py`<br><sub>já grita na linha 153 · except_debug</sub> | `108` | demanda calculada sem perdas; padeiro planeja fornada com número otimista demais | ⬜ aberto |
-| `shopman/shop/services/production.py`<br><sub>já grita na linha 430 · except_pass</sub> | `540` | produção entra na posição padrão e o estoque aparece no lugar errado | ⬜ aberto |
-| `shopman/shop/services/product_readiness.py`<br><sub>já grita na linha 114 · except_debug</sub> | `176` | hora prevista de fornada sai em fuso errado na previsão de prontidão | ⬜ aberto |
-| `shopman/shop/handlers/_sse_emitters.py`<br><sub>já grita na linha 97 · except_debug</sub> | `493` | evento vai para o painel geral e a loja certa pode não ver | ⬜ aberto |
-| `shopman/shop/services/courier.py`<br><sub>já grita na linha 304 · except_debug</sub> | `68` | painel não atualiza o status do entregador; operador recarrega para saber | ⬜ aberto |
-| `shopman/shop/models/rules.py`<br><sub>já grita na linha 67 · except_pass</sub> | `111` | auditoria da mudança de regra sai sem o caminho antigo para comparar | ⬜ aberto |
-| `shopman/shop/views/product_feed.py`<br><sub>já grita na linha 53 · except_debug</sub> | `131` | feed de produtos sai sem o nome da marca para Google e Meta | ⬜ aberto |
+| `shopman/shop/services/production.py`<br><sub>já grita na linha 430 · except_pass</sub> | `540` | produção entra na posição padrão e o estoque aparece no lugar errado | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/services/product_readiness.py`<br><sub>já grita na linha 114 · except_debug</sub> | `176` | hora prevista de fornada sai em fuso errado na previsão de prontidão | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/handlers/_sse_emitters.py`<br><sub>já grita na linha 97 · except_debug</sub> | `493` | evento vai para o painel geral e a loja certa pode não ver | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/services/courier.py`<br><sub>já grita na linha 304 · except_debug</sub> | `68` | painel não atualiza o status do entregador; operador recarrega para saber | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/models/rules.py`<br><sub>já grita na linha 67 · except_pass</sub> | `111` | auditoria da mudança de regra sai sem o caminho antigo para comparar | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/views/product_feed.py`<br><sub>já grita na linha 53 · except_debug</sub> | `131` | feed de produtos sai sem o nome da marca para Google e Meta | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/storefront/presentation/product_detail.py`<br><sub>já grita na linha 427 · except_debug</sub> | `522` | página do produto fica sem a dica de conservação padrão da casa | ✅ 17/09 — `logger.warning` (carona do favorito que anota o aviso) |
-| `shopman/shop/services/whatsapp_verify.py`<br><sub>já grita na linha 53 · except_debug</sub> | `51` | pouco perdido: o erro logo abaixo grita a ausência de número | ⬜ aberto |
+| `shopman/shop/services/whatsapp_verify.py`<br><sub>já grita na linha 53 · except_debug</sub> | `51` | pouco perdido: o erro logo abaixo grita a ausência de número | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 
 ### ✅ Provavelmente inofensivo — 12 arquivos, 18 sites
 
@@ -285,9 +312,9 @@ mudez estrita — mas o dano é o da faixa):
 | `packages/guestman/shopman/guestman/services/address.py`<br><sub>já grita na linha 100 · except_pass</sub> | `291` | sem contagem de uso, o endereço mais recente já serve de escolha | ⬜ aberto |
 | `packages/offerman/shopman/offerman/contrib/admin_unfold/admin.py`<br><sub>já grita na linha 105 · except_pass</sub> | `49` | desregistro de admin que já não estava registrado | ⬜ aberto |
 | `packages/stockman/shopman/stockman/services/holds.py`<br><sub>já grita na linha 34 · except_pass</sub> | `32` | id de reserva inválido cai no erro de domínio logo abaixo | ⬜ aberto |
-| `shopman/shop/admin/shop.py`<br><sub>já grita na linha 900 · except_pass</sub> | `1252` | cor de tema inválida cai no cinza padrão da interface | ⬜ aberto |
-| `shopman/shop/apps.py`<br><sub>já grita na linha 290 · except_pass</sub> | `98`, `100` | registro duplicado ou módulo ausente de tipos de ref no boot | ⬜ aberto |
-| `shopman/storefront/concierge/tools.py`<br><sub>já grita na linha 373 · except_debug</sub> | `104` | cardápio do concierge cai no catálogo da loja online | ⬜ aberto |
+| `shopman/shop/admin/shop.py`<br><sub>já grita na linha 900 · except_pass</sub> | `1252` | cor de tema inválida cai no cinza padrão da interface | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/shop/apps.py`<br><sub>já grita na linha 290 · except_pass</sub> | `98`, `100` | registro duplicado ou módulo ausente de tipos de ref no boot | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
+| `shopman/storefront/concierge/tools.py`<br><sub>já grita na linha 373 · except_debug</sub> | `104` | cardápio do concierge cai no catálogo da loja online | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `surfaces/pos-nuxt/app/composables/usePosSale.ts`<br><sub>já grita na linha 1046 · catch_block</sub> | `185` | falha de rede transiente; polling segue e o desfecho aparece no chip | ⬜ aberto |
 | `surfaces/storefront-nuxt/app/plugins/errorReporter.client.ts`<br><sub>já grita na linha 20 · catch_arrow</sub> | `30` | telemetria de erro best-effort que nunca pode quebrar a loja | ⬜ aberto |
 | `tools/pos-counter-agent/counter_agent.py`<br><sub>já grita na linha 395 · except_pass</sub> | `1004`, `1901` | faxina de serviço legado e espera de health check no instalador | ⬜ aberto |

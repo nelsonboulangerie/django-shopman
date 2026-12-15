@@ -47,9 +47,10 @@ def invalidate_marketing_authorizations(sender, action, **kwargs):
 
             bump_authority_generation()
         except (OperationalError, ProgrammingError):
-            # The auth tables can be populated while this app's newest migration
-            # is not present yet.  Runtime edits after migration remain covered.
-            logger.debug("Marketing authorization generation table is not ready yet.")
+            # Alto: a permissão já mudou e a geração não subiu, então as autorizações abertas
+            # do Marketing seguem valendo até vencer. A migração não chega aqui: ela usa o
+            # modelo histórico, que não é o remetente deste receptor (K2, #3918).
+            logger.error("marketing.authority_generation_bump_failed", exc_info=True)
 
     transaction.on_commit(bump)
 

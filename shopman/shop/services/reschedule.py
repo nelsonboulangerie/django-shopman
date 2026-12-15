@@ -270,13 +270,13 @@ def physical_work_started(order) -> bool:
     if order.status == Order.Status.PREPARING:
         return True
     if order.session_key:
-        try:
-            from shopman.shop.adapters import kds as kds_adapter
+        # Sem guarda de ImportError: o modelo do ticket já carrega no boot (alertas do KDS), e
+        # a guarda só escondia um adaptador quebrado, dizendo "cozinha não começou" para um
+        # pedido que já está nela e liberando a remarcação (K2, #3918).
+        from shopman.shop.adapters import kds as kds_adapter
 
-            if kds_adapter.ticket_exists_for_order(order):
-                return True
-        except ImportError:
-            pass
+        if kds_adapter.ticket_exists_for_order(order):
+            return True
     from shopman.shop.adapters import get_adapter
 
     adapter = get_adapter("stock")

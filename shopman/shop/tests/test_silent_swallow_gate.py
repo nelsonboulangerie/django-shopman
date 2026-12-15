@@ -662,3 +662,29 @@ def test_sem_base_o_gate_nao_devolve_lista_vazia(repo_com_base_movida, monkeypat
 
     with pytest.raises(check_silent_swallow.BaseUnresolved):
         check_silent_swallow.changed_paths(runner)
+
+
+# ---------------------------------------------------------------------------
+# K2: o orquestrador e o storefront não engolem em silêncio (#3918)
+# ---------------------------------------------------------------------------
+
+#: Raízes já zeradas: nenhum engolimento mudo sem marcador, com ou sem vizinho
+#: que grita. O gate do PR só vê contradição; aqui a régua é a do K2 inteiro,
+#: e cada raiz nova entra quando a onda dela zerar (os contribs do Core moram
+#: em `packages/` e ficam para outra onda).
+K2_RAIZES_ZERADAS = ("shopman/shop", "shopman/storefront")
+
+
+def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
+    """Toda falha engolida em shop/storefront grita ou diz por que se cala."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for pasta in K2_RAIZES_ZERADAS:
+        for arquivo in sorted((raiz / pasta).rglob("*.py")):
+            caminho = arquivo.relative_to(raiz).as_posix()
+            if not check_silent_swallow.is_production_python(caminho):
+                continue
+            veredito = check_silent_swallow.scan_file(raiz, caminho)
+            if veredito is not None:
+                mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "engolimento mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
