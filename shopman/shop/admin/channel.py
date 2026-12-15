@@ -196,5 +196,5 @@ class ChannelAdmin(HistoryReasonAdminMixin, ModelAdmin):
                 formatted,
             )
         except Exception:
-            logger.debug("channel.resolved_config_display degraded; using fallback", exc_info=True)
+            logger.warning("channel.resolved_config_display_failed channel=%s", obj.pk, exc_info=True)
             return "-"

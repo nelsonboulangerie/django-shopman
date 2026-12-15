@@ -84,7 +84,7 @@ def day_has_room(skus, day, items, channel_ref: str) -> bool:
             list(needed), [day], **waitlist.scope_kwargs(channel_ref),
         ).get(day) or {}
     except Exception:
-        logger.debug("order_date_before_batch.day_has_room degraded day=%s", day, exc_info=True)
+        logger.warning("order_date_before_batch.day_has_room_failed day=%s", day, exc_info=True)
         return False
     for sku, qty in needed.items():
         reading = readings.get(sku) or {}
@@ -109,7 +109,7 @@ def earliest_day_with_room(sku: str, qty, batch_day, *, channel_ref: str, first_
             {first_day, *waitlist.batch_dates_until([sku], batch_day)}
         )
     except Exception:
-        logger.debug("order_date_before_batch.earliest_day_with_room degraded sku=%s", sku, exc_info=True)
+        logger.warning("order_date_before_batch.earliest_day_with_room_failed sku=%s", sku, exc_info=True)
         return None
     line = [{"sku": sku, "qty": qty}]
     for day in candidates:
@@ -206,5 +206,5 @@ def _product_name(sku: str) -> str:
 
         return str(Product.objects.filter(sku=sku).values_list("name", flat=True).first() or "")
     except Exception:
-        logger.debug("order_date_before_batch._product_name degraded sku=%s", sku, exc_info=True)
+        logger.warning("order_date_before_batch.product_name_failed sku=%s", sku, exc_info=True)
         return ""

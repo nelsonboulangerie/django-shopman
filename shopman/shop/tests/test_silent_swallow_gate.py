@@ -1273,3 +1273,32 @@ def test_pedido_fiscal_e_estoque_do_shop_sem_silencio_sem_marcador():
         mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
     assert mudos == [], "silêncio sem `silêncio-deliberado:` em pedido, fiscal e estoque do shop\n" + "\n".join(mudos)
 
+
+
+#: Pastas do shop fora de services/handlers/adapters que zeraram a base do K2
+#: (DEV-2026-1230): aqui nenhum silêncio fica sem marcador.
+K2_SHOP_PASTAS_ZERADAS = (
+    "shopman/shop/admin",
+    "shopman/shop/models",
+    "shopman/shop/policies",
+    "shopman/shop/projections",
+    "shopman/shop/rules",
+    "shopman/shop/templatetags",
+    "shopman/shop/views",
+    "shopman/shop/webhooks",
+)
+
+
+def test_projecoes_politicas_views_e_admin_do_shop_sem_silencio_sem_marcador():
+    """Projeções, políticas, regras, views, webhooks e Admin do shop: toda falha engolida grita ou diz por que se cala (DEV-2026-1230)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for pasta in K2_SHOP_PASTAS_ZERADAS:
+        for arquivo in sorted((raiz / pasta).rglob("*.py")):
+            caminho = arquivo.relative_to(raiz).as_posix()
+            if not check_silent_swallow.is_production_python(caminho):
+                continue
+            veredito = check_silent_swallow.scan_file(raiz, caminho)
+            if veredito is not None:
+                mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` fora de services/handlers/adapters do shop\n" + "\n".join(mudos)

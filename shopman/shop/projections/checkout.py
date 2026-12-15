@@ -84,7 +84,7 @@ def acceptance_window(
             runs_now=state.is_open and deadline - moment <= timeout + timedelta(seconds=1),
         )
     except Exception:
-        logger.debug("checkout_projection_acceptance_window_failed", exc_info=True)
+        logger.warning("checkout_projection_acceptance_window_failed", exc_info=True)
         return None
 
 
@@ -124,7 +124,7 @@ def availability_dates(
             bool(today_over),
         )
     except Exception:
-        logger.debug("checkout_projection_availability_dates_failed", exc_info=True)
+        logger.warning("checkout_projection_availability_dates_failed", exc_info=True)
         return (), (), False
 
 
@@ -168,7 +168,7 @@ def menu_days(max_preorder_days: int, *, count: int = 4, now: datetime | None = 
             closed_weekdays=tuple(business_calendar.closed_weekdays()),
         )
     except Exception:
-        logger.debug("checkout_projection_menu_days_failed", exc_info=True)
+        logger.warning("checkout_projection_menu_days_failed", exc_info=True)
         return None
 
 
@@ -185,7 +185,7 @@ def customer_checkout_defaults(customer_ref: str, channel_ref: str) -> dict:
 
         return CheckoutDefaultsService.get_defaults(customer_ref, channel_ref)
     except Exception:
-        logger.debug(
+        logger.warning(
             "checkout_projection_customer_defaults_failed customer=%s channel=%s",
             customer_ref,
             channel_ref,
