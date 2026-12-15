@@ -129,6 +129,8 @@ def acceptance_timer_goal(timer: AcceptanceTimer | None) -> tuple[int, datetime]
     try:
         expires = datetime.fromisoformat(timer.expires_at_iso)
     except ValueError:
+        # O prazo do aceite gravado ficou torto: o card fica sem a meta do timer.
+        logger.warning("order_attention.timer_expiry_unreadable value=%r", timer.expires_at_iso)
         return None
     return timer.timeout_minutes, expires - timedelta(minutes=timer.timeout_minutes)
 
@@ -475,6 +477,8 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("order_attention.timestamp_unreadable value=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

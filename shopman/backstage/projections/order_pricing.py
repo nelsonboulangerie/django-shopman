@@ -14,6 +14,7 @@ descontos é a soma do que foi cobrado nos itens.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
@@ -21,6 +22,8 @@ from shopman.utils.monetary import format_money, monetary_mult
 
 from shopman.shop.projections.types import OrderItemProjection
 from shopman.shop.services import order_composition
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,8 @@ def _list_unit_q(meta: dict, unit_q: int) -> int:
     try:
         listed_q = int(listed) if listed is not None else 0
     except (TypeError, ValueError):
+        # Preço de tabela gravado e torto: a linha mostra só o preço cobrado.
+        logger.warning("order_pricing.list_q_unreadable value=%r", listed)
         return unit_q
     return max(unit_q, listed_q)
 

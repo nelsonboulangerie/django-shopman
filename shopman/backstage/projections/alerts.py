@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -16,6 +17,8 @@ from shopman.backstage.projections.production import (
     ProductionActionIdempotencyProjection,
     ProductionActionProjection,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -445,6 +448,8 @@ def _parse_iso(value):
     try:
         return datetime.fromisoformat(str(value)) if value else None
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("alerts.timestamp_unreadable value=%r", value)
         return None
 
 

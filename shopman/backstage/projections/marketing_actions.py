@@ -747,6 +747,7 @@ def _confirmation(
         )
         requirement = requirement_for(context, now=now)
     except MarketingAuthorizationError as exc:
+        # silêncio-deliberado: a recusa volta com o código, e a tela diz por que a ação não pode
         return _EMPTY_CONFIRMATION, exc.code
     return (
         ActionConfirmationProjectionV2(
@@ -882,6 +883,7 @@ def _notification_announcement_id(notification: UserNotification) -> int:
     try:
         value = int(raw_id)
     except (TypeError, ValueError):
+        # silêncio-deliberado: notificação sem anúncio não tem id
         return 0
     return value if value > 0 else 0
 

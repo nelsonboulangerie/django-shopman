@@ -726,6 +726,8 @@ def _decimal(value: Any) -> Decimal | None:
     try:
         return Decimal(str(value).strip().replace(",", "."))
     except (InvalidOperation, ValueError, TypeError):
+        # Número gravado na ficha e torto: conta como ausente.
+        logger.warning("recipe_book.decimal_unreadable value=%r", value)
         return None
 
 
@@ -1384,6 +1386,7 @@ def _safe_int(value: Any, *, minimum: int) -> int | None:
     try:
         parsed = Decimal(str(value))
     except (InvalidOperation, ValueError):
+        # silêncio-deliberado: campo ausente ou torto do cadastro da ficha fica em branco na tela
         return None
     if not parsed.is_finite() or parsed != parsed.to_integral_value() or parsed < minimum:
         return None
@@ -1394,6 +1397,7 @@ def _safe_decimal_text(value: Any, *, positive: bool) -> str:
     try:
         parsed = Decimal(str(value))
     except (InvalidOperation, ValueError):
+        # silêncio-deliberado: campo ausente ou torto do cadastro da ficha fica em branco na tela
         return ""
     if not parsed.is_finite() or (positive and parsed <= 0):
         return ""
@@ -1692,6 +1696,8 @@ def _own_version_number(version_ref: str, ref: str) -> int | None:
     try:
         stamped_ref, number = parse_version_ref(version_ref)
     except ValueError:
+        # Carimbo de versão gravado e torto: a ficha aparece sem versão.
+        logger.warning("recipe_book.version_ref_unreadable ref=%r", version_ref)
         return None
     return number if stamped_ref == ref else None
 
@@ -2261,9 +2267,13 @@ def _item_mass_kg(item) -> Decimal | None:
         return units.convert(item.quantity, item.unit, "kg")
     if dimension == units.VOLUME:
         density = (item.meta or {}).get("density_g_per_ml")
+        if density in (None, ""):
+            return None
         try:
             density = Decimal(str(density))
         except (TypeError, ArithmeticError, ValueError):
+            # Densidade gravada e torta: o item em volume sai da massa da ficha.
+            logger.warning("recipe_book.density_unreadable value=%r", density)
             return None
         if density <= 0:
             return None

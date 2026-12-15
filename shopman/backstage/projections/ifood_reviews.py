@@ -9,6 +9,7 @@ ao lado da palavra, porque são eles que a homologação confere.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
@@ -16,6 +17,8 @@ from django.utils.dateparse import parse_datetime
 from shopman.utils.formatting import format_local
 
 from shopman.shop.services import ifood_review
+
+logger = logging.getLogger(__name__)
 
 #: Política de Avaliações do iFood: link obrigatório na tela (critério de homologação).
 POLICY_URL = "https://portal.ifood.com.br/evaluation-policies"
@@ -128,6 +131,8 @@ def _score(value) -> float | None:
     try:
         return float(value) if value is not None else None
     except (TypeError, ValueError):
+        # Nota do iFood que não é número: a avaliação aparece sem nota.
+        logger.warning("ifood_reviews.score_unreadable value=%r", value)
         return None
 
 
