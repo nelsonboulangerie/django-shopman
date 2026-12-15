@@ -40,7 +40,7 @@ export function useWhatsAppConfirm(onConfirmed?: () => void | Promise<void>) {
     starting.value = true
     failed.value = false
     try {
-      const cart = await settleCart().catch(() => null)
+      const cart = await settleCart().catch(() => null) // silêncio-deliberado: o WhatsApp abre do mesmo jeito; o erro da sacola tem aviso no useCartState
       const response = await $fetch<{ deep_link: string, has_context?: boolean, has_cart_context?: boolean }>(
         apiPath('/api/v1/auth/whatsapp/start/'),
         {

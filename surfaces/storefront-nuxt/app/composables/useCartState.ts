@@ -258,7 +258,7 @@ function enqueueMutation<T> (run: () => Promise<T>): Promise<T> {
 
 async function waitForPendingMutations () {
   while (queueDepth > 0) {
-    await mutationChain.catch(() => undefined)
+    await mutationChain.catch(() => undefined) // silêncio-deliberado: a fila só espera; cada mutação avisa o próprio erro
     await Promise.resolve()
   }
 }

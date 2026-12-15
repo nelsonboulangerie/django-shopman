@@ -19,7 +19,7 @@ export function useFreshShellAfterLogin (
 ) {
   const removeGuard = useRouter().beforeResolve(async (to, from) => {
     if (!isAuthRoute(from.path) || isAuthRoute(to.path)) return
-    await refreshShell().catch(() => null)
+    await refreshShell().catch(() => null) // silêncio-deliberado: o login não para por isso, a navegação segue com o shell que houver
   })
   if (getCurrentScope()) onScopeDispose(removeGuard)
 }

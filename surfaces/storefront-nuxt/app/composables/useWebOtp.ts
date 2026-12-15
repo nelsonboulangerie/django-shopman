@@ -40,7 +40,7 @@ export function useWebOtp (active: Ref<boolean>, onCode: (code: string) => void)
       const code = String(credential?.code || '').replace(/\D/g, '').slice(0, 6)
       if (code.length === 6) onCode(code)
     } catch {
-      // Abortado, recusado ou tempo esgotado: a pessoa digita ou cola, como sempre.
+      // silêncio-deliberado: abortado, recusado ou tempo esgotado: a pessoa digita ou cola, como sempre.
     } finally {
       if (controller === current) controller = null
     }

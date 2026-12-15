@@ -26,7 +26,7 @@ export function useStorefrontTelemetry () {
     void $fetch(apiPath('/api/v1/storefront/address-event/'), {
       method: 'POST',
       body: { event, properties }
-    }).catch(() => undefined)
+    }).catch(() => undefined) // silêncio-deliberado: telemetria de endereço, a falha dela não muda o que a pessoa vê
   }
 
   return { addressEvent }

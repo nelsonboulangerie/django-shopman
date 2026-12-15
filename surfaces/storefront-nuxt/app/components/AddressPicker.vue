@@ -585,7 +585,7 @@ async function locateMe () {
     })
     if (mapConfirmationEnabled.value) {
       const sessionId = mapSession + 1
-      mapPendingReverse = reverse.catch(() => null)
+      mapPendingReverse = reverse.catch(() => null) // silêncio-deliberado: sem o endereço do ponto, o pino fica e o fallback vira address.map.fallback abaixo
       replaceDraft({
         latitude: coords.latitude,
         longitude: coords.longitude,
@@ -600,7 +600,7 @@ async function locateMe () {
         } else if (!result) {
           telemetry.addressEvent('address.map.fallback', { origin: 'gps', reason: 'reverse' })
         }
-      } catch { /* o wrapper acima degrada para null; defesa para mocks não conformes */ }
+      } catch { /* silêncio-deliberado: o wrapper acima já degrada para null; defesa para mocks não conformes */ }
     } else {
       const result = await reverse
       geoCandidate.value = {
@@ -646,7 +646,7 @@ async function useCurrentLocationFromMismatch () {
     credentials: 'include',
     body: fix.point
   })
-  const reverseResult = reverse.catch(() => null)
+  const reverseResult = reverse.catch(() => null) // silêncio-deliberado: sem o endereço do ponto, o pino fica e a pessoa confere a linha no mapa
   mapPendingReverse = reverseResult
   replaceDraft({
     latitude: fix.point.lat,

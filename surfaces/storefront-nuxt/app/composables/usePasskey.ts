@@ -123,7 +123,7 @@ export function rememberPasskeyHere(): void {
   try {
     window.localStorage?.setItem(PASSKEY_HERE_KEY, '1')
   } catch {
-    // Sem armazenamento a oferta não aparece na próxima visita; a entrada continua pelo WhatsApp.
+    // silêncio-deliberado: sem armazenamento a oferta não aparece na próxima visita; a entrada continua pelo WhatsApp.
   }
 }
 
