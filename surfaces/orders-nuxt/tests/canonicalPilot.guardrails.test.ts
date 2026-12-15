@@ -209,11 +209,17 @@ describe("Gestor canônico em Nuxt UI", () => {
     // "Tem mais abaixo" é a peça da suíte para conteúdo que passa da dobra (CLAUDE.md,
     // "Tem mais abaixo (site-wide)"), e o chevron dela é um botão nativo translúcido por
     // decisão do dono, registrada no próprio componente: um `NuxtButton` ali se leria
-    // como controle pesado. Admitida PELO NOME, sem curinga (WP-G03): qualquer outro
-    // controle HTML continua reprovando.
+    // como controle pesado. A caixa de cada linha do `OperatorTable` (#5179, PR #5187) é o
+    // HTML do `NuxtCheckbox`, do mesmo tema, com o indicador já montado: com o
+    // `NuxtCheckbox`, "Selecionar todas" montava oito componentes por linha (118 a 127 ms
+    // no Catálogo a 375 px; com a caixa da linha, 76 a 80). O aceite do kit
+    // (`OperatorTableSelectAll.test.ts`) compara o HTML dela com o de um `NuxtCheckbox`.
+    // Admitidas PELO NOME, sem curinga (WP-G03): qualquer outro controle HTML continua
+    // reprovando.
+    const nativeByName = new Set(["operator-kit/MoreBelow.vue", "operator-kit/OperatorTableRowCheckbox.vue"]);
     expect(
       runtimeOffenders(/<(?:button|input|select|textarea|form|table)\b/i).filter(
-        (file) => file !== "operator-kit/MoreBelow.vue",
+        (file) => !nativeByName.has(file),
       ),
     ).toEqual([]);
     // Os cinco campos de data e hora da suíte são o cânone por decisão do dono (brief

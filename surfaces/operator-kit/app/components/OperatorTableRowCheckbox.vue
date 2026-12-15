@@ -21,8 +21,15 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ toggle: [value: boolean] }>();
 
+// O tipo do `app.config` de cada app muda o que o `tv` devolve para o TypeScript; em
+// execução são sempre as funções de cada parte, como no `Checkbox.vue` do Nuxt UI.
+type CheckboxPart = "root" | "container" | "base" | "indicator" | "icon";
+
 const appConfig = useAppConfig();
-const ui = computed(() => tv({ extend: theme, ...(appConfig.ui?.checkbox || {}) })({}));
+const ui = computed(
+  () =>
+    tv({ extend: theme, ...(appConfig.ui?.checkbox || {}) })({}) as unknown as Record<CheckboxPart, () => string>,
+);
 const state = computed(() => (props.checked ? "checked" : "unchecked"));
 </script>
 
