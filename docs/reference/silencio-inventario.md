@@ -137,7 +137,6 @@ Nenhum fallback mudou: o cliente vê a mesma coisa, e a falha agora aparece no l
 |---|---|
 | `api/surface.py`, recompra | trata só `Http404`, como as 10 views irmãs; o defeito na leitura deixa de virar "Pedido não encontrado." |
 | `presentation/catalog.py`, `_cart_qty_by_sku` | a guarda de `ImportError` saiu: importa um módulo do próprio app |
-| `cart.py`, `session_has_items` | `except ArithmeticError` com marcador: `Decimal(str(x))` só levanta `InvalidOperation` |
 | `presentation/account.py`, fidelidade, endereços, pedidos, avisos, preferências | `logger.warning` (`account_projection_*_failed`): a conta mostraria o cliente sem aquilo |
 | `presentation/catalog.py`, favoritos, avisos pedidos, preferência alimentar, sacola | `logger.warning` (`catalog.*_failed`, `catalog_projection_session_key_failed`) |
 | `presentation/checkout.py`, cliente, hoje da loja, data escolhida | `logger.warning` (`checkout_projection_*_failed`): checkout sem endereço salvo, sem pontos ou sem a data |
@@ -153,8 +152,8 @@ Nenhum fallback mudou: o cliente vê a mesma coisa, e a falha agora aparece no l
 | `presentation/order_history.py`, data | `logger.warning` (`order_history_projection_datetime_format_failed`) |
 | `presentation/product_detail.py`, sacola | `logger.warning` (`product_detail_projection_session_key_failed`) |
 
-Os outros 20 ganharam o marcador com o motivo: recusa que volta ao cliente com o código (cupom, troca para Pix),
-entrada ilegível que vale o padrão documentado (troco, data do rascunho, data da linha, quantidade da linha, carimbo
+Os outros 21 ganharam o marcador com o motivo: recusa que volta ao cliente com o código (cupom, troca para Pix),
+entrada ilegível que vale o padrão documentado (troco, data do rascunho, data da linha, linha e quantidade da sacola, carimbo
 do passo extra, marcador do aviso, hora de fechar, link e ref do aviso de estoque, número e data do selo de
 estoque), a corrida da exclusão da conta,
 o usuário da equipe sem cliente, o recibo de privacidade sem chave (exportar e excluir não se oferecem) e o check que
