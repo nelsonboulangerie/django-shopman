@@ -3889,9 +3889,17 @@
         "payment.card-authorization-watch-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/catalog_projection.py",
@@ -4443,9 +4451,17 @@
         "payment.timeout-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/preorder.py",
@@ -14487,7 +14503,8 @@
       "out_of_extraction": false,
       "unit_ids": [],
       "responsibilities": [
-        "contrato"
+        "contrato",
+        "infraestrutura"
       ],
       "support_claims": [
         {
@@ -14542,6 +14559,12 @@
             "pos_line_author",
             "pos_session_revision",
             "stamp_line_authorship"
+          ]
+        },
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
           ]
         }
       ]

@@ -964,6 +964,53 @@ def test_backstage_sem_pass_nem_debug_sem_marcador():
     assert mudos == [], "`pass` ou `debug` mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
 
 
+#: O dinheiro do orquestrador (pagamento e caixa) zerou a base do K2 (DEV-2026-1218):
+#: aqui nenhum silêncio fica sem marcador, nem o de retorno padrão.
+K2_SHOP_DINHEIRO = (
+    "shopman/shop/adapters/_payment_link.py",
+    "shopman/shop/adapters/payment_efi.py",
+    "shopman/shop/adapters/payment_mock.py",
+    "shopman/shop/adapters/payment_stripe.py",
+    "shopman/shop/handlers/card_authorization.py",
+    "shopman/shop/handlers/payment_timeout.py",
+    "shopman/shop/services/counter_pix.py",
+    "shopman/shop/services/counter_takeover.py",
+    "shopman/shop/services/house_account.py",
+    "shopman/shop/services/lot_pricing.py",
+    "shopman/shop/services/payment.py",
+    "shopman/shop/services/pix_confirmation.py",
+    "shopman/shop/services/pos.py",
+    "shopman/shop/services/pos_intent.py",
+    "shopman/shop/services/pos_offline_sale.py",
+    "shopman/shop/services/weighed_sale.py",
+)
+
+
+def test_dinheiro_do_shop_sem_silencio_sem_marcador():
+    """Pagamento e caixa do shop: toda falha engolida grita ou diz por que se cala (DEV-2026-1218)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_DINHEIRO:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no dinheiro do shop\n" + "\n".join(mudos)
+
+
+def test_storefront_fora_da_concierge_sem_silencio_sem_marcador():
+    """No storefront, fora da Concierge (estacionada), nenhum silêncio sem marcador, nem de retorno padrão (DEV-2026-1216)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for arquivo in sorted((raiz / "shopman/storefront").rglob("*.py")):
+        caminho = arquivo.relative_to(raiz).as_posix()
+        if caminho.startswith("shopman/storefront/concierge") or not check_silent_swallow.is_production_python(caminho):
+            continue
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        if veredito is not None:
+            mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no storefront\n" + "\n".join(mudos)
+
+
 #: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
 #: falta `orders-nuxt`, que tem frente própria.
 K2_SUPERFICIES_ZERADAS = (

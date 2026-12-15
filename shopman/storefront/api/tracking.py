@@ -40,7 +40,8 @@ def _copy_title(key: str, fallback: str) -> str:
         entry = resolve_copy(key, moment="*", audience="*")
         return entry.title or fallback
     except Exception:
-        logger.debug("tracking._copy_title degraded; using fallback", exc_info=True)
+        # O cliente vê o título padrão, não o da loja.
+        logger.warning("tracking.copy_title_failed key=%s", key, exc_info=True)
         return fallback
 
 
@@ -49,7 +50,8 @@ def _copy_message(key: str, fallback: str) -> str:
         entry = resolve_copy(key, moment="*", audience="*")
         return entry.message or fallback
     except Exception:
-        logger.debug("tracking._copy_message degraded; using fallback", exc_info=True)
+        # O cliente vê a mensagem padrão, não a da loja.
+        logger.warning("tracking.copy_message_failed key=%s", key, exc_info=True)
         return fallback
 
 
@@ -769,7 +771,7 @@ class OrderRepaymentPixView(APIView):
         def execute_switch() -> tuple[dict, int]:
             try:
                 payment_service.switch_repayment_to_pix(order)
-            except payment_service.RepaymentSwitchRefused as refusal:
+            except payment_service.RepaymentSwitchRefused as refusal:  # silêncio-deliberado: a recusa volta ao cliente como 409, com o motivo
                 return {"detail": refusal.message, "error_code": refusal.code}, status.HTTP_409_CONFLICT
             order.refresh_from_db()
             serializer = OrderTrackingSerializer(_tracking_payload(order, access_mode))

@@ -44,10 +44,8 @@ def is_eligible(customer_ref: str | None) -> bool:
     ref = str(customer_ref or "").strip()
     if not ref:
         return False
-    try:
-        from shopman.guestman.models import Customer
-    except ImportError:
-        return False
+    from shopman.guestman.models import Customer
+
     customer = Customer.objects.filter(ref=ref).only("metadata").first()
     if customer is None:
         return False
@@ -70,19 +68,20 @@ def limit_q(customer_ref: str | None) -> int | None:
     ref = str(customer_ref or "").strip()
     if not ref:
         return None
-    try:
-        from shopman.guestman.models import Customer
-    except ImportError:
-        return None
+    from shopman.guestman.models import Customer
+
     customer = Customer.objects.filter(ref=ref).only("metadata").first()
     if customer is None:
         return None
     raw = (customer.metadata or {}).get("house_account_limit_q")
-    if isinstance(raw, bool):
+    if raw is None or isinstance(raw, bool):
         return None
     try:
         value = int(raw)
     except (TypeError, ValueError):
+        # O limite gravado não se lê e vale "sem limite": a conta pode passar
+        # do que a casa combinou com o cliente.
+        logger.warning("house_account.limit_unreadable customer=%s raw=%r", ref, raw)
         return None
     return value if value > 0 else None
 

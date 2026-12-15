@@ -64,6 +64,7 @@ async function enterHere (): Promise<boolean> {
     await navigateTo(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/', { replace: true })
     return true
   } catch {
+    // silêncio-deliberado: sem entrar aqui, a tela diz que a liberação valeu e onde entrar ("Pronto, pode voltar ao computador")
     return false
   }
 }

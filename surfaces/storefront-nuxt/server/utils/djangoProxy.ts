@@ -203,7 +203,7 @@ export function hasPathTraversal (path: string): boolean {
     try {
       next = decodeURIComponent(current)
     } catch {
-      return true // encoding malformado: recusa, não adivinha
+      return true // silêncio-deliberado: encoding malformado é recusa, não adivinhação
     }
     if (next === current) return false
     current = next

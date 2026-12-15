@@ -105,7 +105,7 @@ def _cart_qty_of(cart: dict, sku: str) -> int:
             continue
         try:
             total += int(float(item.get("qty") or 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # silêncio-deliberado: linha com quantidade ilegível não soma
             continue
     return total
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1218",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2, encolher a base de silêncios do shopman/shop, começando pelo dinheiro: pagamento e caixa (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1218: os 50 sítios de pagamento e caixa de shopman/shop viraram log alto, marcador com motivo ou saíram (guarda morta); aceite test_dinheiro_do_shop_sem_silencio_sem_marcador vermelho-verde na CI"
+}

@@ -422,7 +422,7 @@ def subscription_for_owner(subscription_ref, *, sku: str, customer=None, phone: 
             proof_status="verified",
             revoked_at__isnull=True,
         ).first()
-    except (AttributeError, TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError):  # silêncio-deliberado: ref ilegível é assinatura que não existe
         return None
     if sub is None or not _owned_by(sub, customer=customer, phone=phone):
         return None
@@ -477,7 +477,7 @@ def subscription_for_management(capability: str, *, for_update: bool = False):
         if not hmac.compare_digest(raw, canonical):
             return None
         subscription_ref = uuid.UUID(bytes=decoded[:16])
-    except (ValueError, TypeError):
+    except (ValueError, TypeError):  # silêncio-deliberado: link ilegível é link inválido, como o forjado
         return None
     queryset = StockAlertSubscription.objects
     if for_update:
@@ -935,7 +935,8 @@ def _image_url(sku: str) -> str:
 
         return campaign_service.product_image_url(sku)
     except Exception:
-        logger.debug("stock_alerts: foto não resolveu sku=%s", sku, exc_info=True)
+        # O aviso de volta ao estoque sai sem a foto do produto.
+        logger.warning("stock_alerts.image_url_failed sku=%s", sku, exc_info=True)
         return ""
 
 
@@ -955,7 +956,8 @@ def _first_name(sub) -> str:
 
         return customer_service.first_name_for(ref)
     except Exception:
-        logger.debug("stock_alerts: first name lookup failed for %s", ref, exc_info=True)
+        # O aviso de volta ao estoque sai sem o nome do cliente.
+        logger.warning("stock_alerts.first_name_failed customer=%s", ref, exc_info=True)
         return ""
 
 

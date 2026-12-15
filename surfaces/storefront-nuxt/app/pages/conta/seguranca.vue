@@ -194,6 +194,7 @@ async function privacyErrorBody (e: unknown): Promise<Record<string, unknown> | 
     try {
       return JSON.parse(await raw.text()) as Record<string, unknown>
     } catch {
+      // silêncio-deliberado: corpo de erro que não é JSON, a tela usa a frase genérica do erro
       return null
     }
   }

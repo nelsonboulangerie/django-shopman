@@ -218,6 +218,7 @@ class PrintAgentCredential(models.Model):
             raw_ref, secret = str(bearer or "").strip().split(".", 1)
             ref = uuid.UUID(raw_ref)
         except (ValueError, AttributeError):
+            # silêncio-deliberado: bearer torto é credencial inválida; quem chama responde 401
             return None
         credential = (
             cls.objects.select_related("terminal")

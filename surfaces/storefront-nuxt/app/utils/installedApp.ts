@@ -9,6 +9,7 @@ export function isInstalledApp (): boolean {
     if (window.matchMedia?.('(display-mode: standalone)').matches) return true
     return typeof navigator !== 'undefined' && Boolean((navigator as NavigatorWithStandalone).standalone)
   } catch {
+    // silêncio-deliberado: sem a API, conta como aba do navegador
     return false
   }
 }

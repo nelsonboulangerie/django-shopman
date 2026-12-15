@@ -671,7 +671,7 @@ def _line_promise(
     if line.planned_for_date:
         try:
             planned_for = date.fromisoformat(line.planned_for_date)
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: sem data legível não há promessa a fazer na linha
             return None
     return promise_for(
         line.sku,
@@ -741,7 +741,8 @@ def _planned_for_display(planned_iso: str | None) -> str | None:
             return "amanhã"
         return f"{formats.date_format(planned, 'l')}, {formats.date_format(planned, 'd/m')}"
     except Exception:
-        logger.debug("cart._planned_for_display degraded", exc_info=True)
+        # A sacola some com o dia para o qual o item foi pedido.
+        logger.warning("cart.planned_for_display_failed planned=%r", planned_iso, exc_info=True)
         return None
 
 
@@ -788,7 +789,8 @@ def _deadline_display(deadline_iso: str | None) -> str | None:
 
         return format_clock(datetime.fromisoformat(deadline_iso))
     except Exception:
-        logger.debug("cart._deadline_display degraded", exc_info=True)
+        # A sacola some com a hora limite do pedido.
+        logger.warning("cart.deadline_display_failed deadline=%r", deadline_iso, exc_info=True)
         return None
 
 
