@@ -171,7 +171,7 @@ def _raise_for(resp, *, label: str):
 def _json(resp) -> dict:
     try:
         body = resp.json()
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: resposta sem JSON é corpo vazio; o status HTTP decide
         return {}
     return body if isinstance(body, dict) else {}
 

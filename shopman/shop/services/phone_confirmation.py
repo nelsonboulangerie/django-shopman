@@ -145,7 +145,7 @@ def _record(customer_pk: int, *, contact_id: str, state: str, error: str) -> Non
     with transaction.atomic():
         try:
             locked = lock_active_customer(customer_pk=customer_pk)
-        except AccountUnavailable:
+        except AccountUnavailable:  # silêncio-deliberado: conta excluída não guarda a confirmação
             return
         metadata = dict(locked.metadata or {})
         entry = {

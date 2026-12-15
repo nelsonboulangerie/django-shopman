@@ -225,6 +225,8 @@ def _guide_route(link: CourierLink, origin: tuple[float, float] | None) -> bool:
         try:
             stops.append((float(handoff["latitude"]), float(handoff["longitude"])))
         except (TypeError, ValueError, KeyError):
+            # A parada fica fora da rota guiada do entregador.
+            logger.warning("own_fleet.guide_stop_without_point order=%s", order.ref)
             continue
     if not stops:
         return False
@@ -284,7 +286,7 @@ def report_position(link: CourierLink, latitude, longitude, *, accuracy=None, at
     try:
         if accuracy is not None and float(accuracy) > POSITION_MAX_ACCURACY_M:
             return False
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: precisão ilegível descarta a posição, como a imprecisa
         return False
     on_route = any(courier.get_block(order).get("status") == "E"
                    for order in _ride_orders(link) if _live(order, link))

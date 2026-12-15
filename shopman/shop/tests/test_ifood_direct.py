@@ -1133,3 +1133,17 @@ def test_status_handler_enqueues_confirm_callback():
     payload = cd.call_args.kwargs["payload"]
     assert payload["status"] == "accepted"
     assert payload["ifood_order_id"] == "ifd-uuid"
+
+
+def test_dinheiro_ilegivel_de_fora_grita_e_o_ausente_nao():
+    """Valor do iFood ou da central de entregas que não se lê vale zero e grita; o ausente só vale zero (K2, DEV-2026-1225)."""
+    from shopman.shop.adapters import courier_machine
+    from shopman.shop.services import ifood_orders
+
+    for modulo in (ifood_orders, courier_machine):
+        with patch.object(modulo, "logger") as logger:
+            assert modulo._to_q(None) == 0
+            assert modulo._to_q("12,50") == 0
+        assert [c.args[0].split()[0] for c in logger.warning.call_args_list] == [
+            f"{modulo.__name__.rsplit('.', 1)[1]}.money_unreadable"
+        ]

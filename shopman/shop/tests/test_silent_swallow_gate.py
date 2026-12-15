@@ -1092,3 +1092,50 @@ def test_superficies_catch_que_devolve_padrao_so_encolhe():
     base = regra.load_baseline()
     assert sorted(base) == sorted(K2_SUPERFICIES_ZERADAS), "a base cobre exatamente os apps zerados"
     assert regra.compare(regra.measure(_SCRIPT.parents[1], list(base)), base) == []
+
+
+#: Fila de espera, iFood, entrega e notificação do shop zeraram a base do K2
+#: (DEV-2026-1225): aqui nenhum silêncio fica sem marcador, nem o de retorno padrão.
+K2_SHOP_FILA_IFOOD_ENTREGA_AVISO = (
+    "shopman/shop/adapters/_notification_templates.py",
+    "shopman/shop/adapters/_sms.py",
+    "shopman/shop/adapters/catalog_projection_ifood.py",
+    "shopman/shop/adapters/courier_machine.py",
+    "shopman/shop/adapters/courier_own_fleet.py",
+    "shopman/shop/adapters/notification_email.py",
+    "shopman/shop/adapters/notification_whatsapp.py",
+    "shopman/shop/handlers/courier_sync.py",
+    "shopman/shop/services/courier.py",
+    "shopman/shop/services/courier_position.py",
+    "shopman/shop/services/customer_notice.py",
+    "shopman/shop/services/delivery_distance.py",
+    "shopman/shop/services/dispatch_handoff.py",
+    "shopman/shop/services/geocoding.py",
+    "shopman/shop/services/ifood_accept_sync.py",
+    "shopman/shop/services/ifood_events.py",
+    "shopman/shop/services/ifood_evidence.py",
+    "shopman/shop/services/ifood_handshake.py",
+    "shopman/shop/services/ifood_merchant.py",
+    "shopman/shop/services/ifood_orders.py",
+    "shopman/shop/services/ifood_review.py",
+    "shopman/shop/services/ifood_schedule.py",
+    "shopman/shop/services/notification.py",
+    "shopman/shop/services/own_fleet.py",
+    "shopman/shop/services/phone_confirmation.py",
+    "shopman/shop/services/push_endpoints.py",
+    "shopman/shop/services/ride_plan.py",
+    "shopman/shop/services/user_notifications.py",
+    "shopman/shop/services/waitlist.py",
+)
+
+
+def test_fila_ifood_entrega_e_aviso_do_shop_sem_silencio_sem_marcador():
+    """Fila de espera, iFood, entrega e notificação: toda falha engolida grita ou diz por que se cala (DEV-2026-1225)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_FILA_IFOOD_ENTREGA_AVISO:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em fila, iFood, entrega e aviso do shop\n" + "\n".join(mudos)
+

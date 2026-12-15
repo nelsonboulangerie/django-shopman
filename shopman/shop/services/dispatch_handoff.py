@@ -119,6 +119,6 @@ def copy_to_clipboard(text: str) -> bool:
         try:
             subprocess.run(argv, input=text.encode("utf-8"), check=True)
             return True
-        except (subprocess.SubprocessError, OSError):
+        except (subprocess.SubprocessError, OSError):  # silêncio-deliberado: tenta a próxima ferramenta; sem nenhuma, False
             continue
     return False
