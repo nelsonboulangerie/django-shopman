@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 def _time(value) -> time | None:
     try:
         return time.fromisoformat(str(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: hora ilegível vale ausente; day_breaks grita pelo intervalo
         return None
 
 
@@ -37,7 +37,7 @@ def day_breaks(entry) -> list[tuple[time, time]]:
     try:
         opens_at = time.fromisoformat(str(entry["open"]))
         closes_at = time.fromisoformat(str(entry["close"]))
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # silêncio-deliberado: dia sem abertura e fechamento (fechado) não tem intervalo
         return []
     raw = entry.get("breaks") or []
     if not isinstance(raw, list):

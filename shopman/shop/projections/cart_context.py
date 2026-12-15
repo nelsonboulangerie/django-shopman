@@ -50,5 +50,5 @@ def _price_q(product, *, channel_ref: str, qty: int = 1) -> int | None:
         return CatalogService.unit_price(
             product.sku, qty=Decimal(str(qty or 1)), listing=channel_ref
         )
-    except CatalogError:
+    except CatalogError:  # silêncio-deliberado: sem preço no canal, vale o preço base, o mesmo degrau do Offerman
         return product.base_price_q

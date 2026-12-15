@@ -186,7 +186,7 @@ class StripeWebhookView(APIView):
         try:
             intent = PaymentService.get(intent_ref)
         except Exception:
-            logger.debug("stripe._trigger_order_hooks degraded; using fallback", exc_info=True)
+            logger.error("stripe.order_hooks_intent_lookup_failed intent=%s", intent_ref, exc_info=True)
             return
 
         order = (
@@ -199,6 +199,9 @@ class StripeWebhookView(APIView):
             try:
                 order = Order.objects.get(ref=intent.order_ref)
             except Order.DoesNotExist:
+                logger.error(
+                    "stripe.order_hooks_order_missing intent=%s order=%s", intent_ref, intent.order_ref,
+                )
                 return
 
         if order and intent.status == "authorized" and order.status == Order.Status.CANCELLED:
@@ -221,7 +224,9 @@ class StripeWebhookView(APIView):
                 try:
                     intent = PaymentService.get(intent_ref)
                 except Exception:
-                    logger.debug("stripe._trigger_order_hooks degraded; using fallback", exc_info=True)
+                    logger.error(
+                        "stripe.order_hooks_intent_reread_failed intent=%s", intent_ref, exc_info=True,
+                    )
                     return
 
         if order and intent.status == "authorized" and order.status == Order.Status.NEW:

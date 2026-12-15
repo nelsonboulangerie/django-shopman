@@ -103,7 +103,7 @@ def is_whatsapp_link(link: object) -> bool:
     """
     try:
         host = (urlsplit(str(link or "").strip()).hostname or "").rstrip(".").lower()
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: URL ilegível não aponta para o WhatsApp
         return False
     return host in _WHATSAPP_HOSTS
 

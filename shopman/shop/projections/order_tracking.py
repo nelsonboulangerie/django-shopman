@@ -855,7 +855,7 @@ def _copy_title(key: str, fallback: str) -> str:
         entry = resolve_copy(key, moment="*", audience="*")
         return entry.title or fallback
     except Exception:
-        logger.debug("order_tracking_copy_failed key=%s", key, exc_info=True)
+        logger.warning("order_tracking.copy_title_failed key=%s", key, exc_info=True)
         return fallback
 
 
@@ -864,7 +864,7 @@ def _copy_message(key: str, fallback: str) -> str:
         entry = resolve_copy(key, moment="*", audience="*")
         return entry.message or fallback
     except Exception:
-        logger.debug("order_tracking_copy_failed key=%s", key, exc_info=True)
+        logger.warning("order_tracking.copy_message_failed key=%s", key, exc_info=True)
         return fallback
 
 
@@ -1154,11 +1154,7 @@ def _pending_planned_hold_date(order) -> date | None:
         return None
     if not hold_pks:
         return None
-    try:
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("order_tracking.planned_hold_lookup degraded", exc_info=True)
-        return None
+    from shopman.stockman import Hold, HoldStatus
 
     from shopman.shop.services import waitlist
 
@@ -2289,7 +2285,7 @@ def _eta_at(order) -> str | None:
                 eta += timezone.timedelta(minutes=5 - remainder)
         return eta.isoformat()
     except Exception:
-        logger.debug("order_tracking_eta_failed order=%s", order.ref, exc_info=True)
+        logger.warning("order_tracking.eta_failed order=%s", order.ref, exc_info=True)
         return None
 
 
@@ -2350,7 +2346,7 @@ def _contact_and_share(order) -> tuple[str, str, str]:
 def _iso(value) -> str | None:
     try:
         return value.isoformat()
-    except Exception:
+    except Exception:  # silêncio-deliberado: valor sem data vira ausente, e a tela omite o campo
         logger.debug("order_tracking._iso degraded for value=%r", value, exc_info=True)
         return None
 
@@ -2365,7 +2361,7 @@ def _parse_datetime(value) -> datetime | None:
         if dt is None:
             try:
                 dt = datetime.fromisoformat(str(value))
-            except ValueError:
+            except ValueError:  # silêncio-deliberado: texto ilegível vale data ausente
                 return None
     if not timezone.is_aware(dt):
         return timezone.make_aware(dt)
