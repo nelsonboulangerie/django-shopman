@@ -149,6 +149,32 @@ data), encoding malformado (recusa no proxy; leitura no cliente no SSR) e quedas
 na tela (cópia do Pix, "Pronto, pode voltar ao computador", entrada aqui mesmo quando a ponte ao
 navegador do sistema falha, frase genérica do erro).
 
+#### A base do padrão: Marketing, Produção e Hub (DEV-2026-1222)
+
+`marketing-nuxt` (5 · 10), `production-nuxt` (3 · 3) e `hub-nuxt` (1 · 1) saíram da base inteiros.
+Nenhum dos 14 sítios escondia algo que a pessoa precise saber, e todos ganharam o marcador com o
+motivo: no Marketing, o fuso inválido dos quatro sítios do agendamento já vira "O timezone da loja
+é inválido. Recarregue a tela." em `resolveSchedule`, o rascunho que não grava não faz a tela dizer
+"salvo", e o resto é storage, selo do dispositivo sem a API e telemetria; na Produção, o agente
+local que não responde em tablet (a próxima rota é o relay), a alocação de códigos que o poll relê e
+o link que não é URL (o formulário avisa); no Hub, o ícone em PNG que não resolve, com o de reserva.
+
+#### A base do padrão: o operator-kit (DEV-2026-1222)
+
+`operator-kit` (21 · 30) saiu da base inteiro, sem mudar a API pública do kit. O que o operador
+precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `composables/usePwaUpdate.ts`, troca de versão | o `false` do worker que recusa a troca fazia o botão só voltar a "Atualizar agora"; o `OperatorPwaUpdatePrompt` agora diz "Não deu para atualizar agora. A tela segue na versão atual." e o botão vira "Tentar de novo" |
+
+Os outros 29 ganharam o marcador com o motivo: storage negado ou marca ilegível (sessão, giro,
+lembrete do posto, trilha da lista, divisória de painéis, relato da troca de versão), API do
+navegador ausente, valor que não é data ou hora nos campos `Ui*Field`, URL que não resolve (ícone
+de reserva, link que o navegador cuida, mesma origem e casa por padrão), telemetria, cookie da
+atividade do dispositivo, controlador de contêiner não exposto, corpo do agente local que não é
+JSON (o status decide e o erro diz qual) e encoding malformado que o proxy recusa.
+
 ### `shopman/backstage`, 15/12/2026 (DEV-2026-1206)
 
 No backstage não resta `pass` nem `debug` mudo sem marcador; a trava é

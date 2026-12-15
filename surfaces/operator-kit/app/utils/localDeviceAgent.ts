@@ -51,6 +51,7 @@ export async function callLocalDeviceAgent(
     body: body ? JSON.stringify({ token: config.token || "", ...body }) : undefined,
     signal: AbortSignal.timeout(timeoutMs),
   });
+  // silêncio-deliberado: corpo que não é JSON; o status decide, e o erro diz "Agente respondeu N".
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 404) throw new LocalDeviceAgentTooOldError(path);

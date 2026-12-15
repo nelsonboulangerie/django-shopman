@@ -19,6 +19,7 @@ function browserStorage(): ReceiptStorage | null {
   try {
     return typeof sessionStorage === "undefined" ? null : sessionStorage;
   } catch {
+    // silêncio-deliberado: storage negado, o recibo só não sobrevive à troca de página
     return null;
   }
 }
@@ -71,6 +72,7 @@ export function preserveMarketingReceipt(
     storage.setItem(keyFor(announcementId), JSON.stringify(value));
     return true;
   } catch {
+    // silêncio-deliberado: storage negado, o recibo só não sobrevive à troca de página; o comando já foi feito
     return false;
   }
 }

@@ -85,6 +85,7 @@ export function usePwaAutoUpdate(options: PwaAutoUpdateOptions) {
     try {
       return typeof document === "undefined" || document.visibilityState !== "hidden";
     } catch {
+      // silêncio-deliberado: sem a API, conta como visível e a sondagem roda
       return true;
     }
   }
@@ -93,6 +94,7 @@ export function usePwaAutoUpdate(options: PwaAutoUpdateOptions) {
     try {
       return typeof navigator === "undefined" || navigator.onLine !== false;
     } catch {
+      // silêncio-deliberado: sem a API, conta como online e a sondagem roda
       return true;
     }
   }

@@ -109,8 +109,8 @@ async function readText(path: string): Promise<string | null> {
   try {
     return await readFile(path, "utf8");
   } catch {
-    // Arquivo ausente = controlador não exposto neste ambiente. Quem chama
-    // decide o que isso significa (sem leitura), nunca um zero fingido.
+    // silêncio-deliberado: arquivo ausente = controlador não exposto neste ambiente. Quem
+    // chama decide o que isso significa (sem leitura), nunca um zero fingido.
     return null;
   }
 }
@@ -120,6 +120,7 @@ async function exists(path: string): Promise<boolean> {
     await stat(path);
     return true;
   } catch {
+    // silêncio-deliberado: caminho ausente é controlador não exposto neste ambiente
     return false;
   }
 }

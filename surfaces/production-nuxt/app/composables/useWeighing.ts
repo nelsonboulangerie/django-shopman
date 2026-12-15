@@ -38,7 +38,7 @@ export async function allocateColdWeighingProjection(
       },
     });
   } catch {
-    // O poll buscará uma revisão nova. Não repetimos a mesma autorização.
+    // silêncio-deliberado: o poll buscará uma revisão nova. Não repetimos a mesma autorização.
     return null;
   }
 }

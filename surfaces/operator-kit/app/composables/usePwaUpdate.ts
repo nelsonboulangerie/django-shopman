@@ -28,6 +28,7 @@ export function usePwaUpdate() {
       await registration.updateServiceWorker(true);
       return true;
     } catch {
+      // silêncio-deliberado: o false vira "Não deu para atualizar agora" no OperatorPwaUpdatePrompt, que segue na tela enquanto houver versão em espera
       return false;
     }
   }
@@ -37,6 +38,7 @@ export function usePwaUpdate() {
     try {
       return await registration.checkForUpdate();
     } catch {
+      // silêncio-deliberado: a sondagem de versão roda de novo no próximo intervalo; nada a fazer pelo operador
       return false;
     }
   }
