@@ -66,7 +66,7 @@ CATCH_ARROW_DEFAULT_RE = re.compile(
 
 
 #: Depois destes, `/` abre regex literal; depois de nome, número, `)` ou `]`, é divisão.
-#: `<` e `>` ficam fora: no `<template>` do Vue, `</div>` não é regex.
+#: `<` e `>` ficam fora (no `<template>` do Vue, `</div>` não é regex), menos a seta `=>`.
 _ANTES_DE_REGEX = set("(,=:[!&|?{};+-*%~^")
 _PALAVRAS_ANTES_DE_REGEX = frozenset(
     {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
@@ -80,7 +80,7 @@ def _abre_regex(text: str, i: int) -> bool:
     j = i - 1
     while j >= 0 and text[j] in " \t\r\n":
         j -= 1
-    if j < 0 or text[j] in _ANTES_DE_REGEX:
+    if j < 0 or text[j] in _ANTES_DE_REGEX or text[j - 1 : j + 1] == "=>":
         return True
     k = j
     while k >= 0 and (text[k].isalnum() or text[k] in "_$"):
@@ -104,8 +104,10 @@ def blank_out(text: str) -> str:
             out[i] = " "
 
     def string(i: int, aspa: str) -> int:
+        # String de aspas não atravessa linha: a aspa solta (o "d'água" de um texto no
+        # `<template>`) acaba na quebra, em vez de apagar o código das linhas seguintes.
         i += 1
-        while i < n and text[i] != aspa:
+        while i < n and text[i] != aspa and text[i] != "\n":
             if text[i] == "\\" and i + 1 < n:
                 apaga(i)
                 i += 1

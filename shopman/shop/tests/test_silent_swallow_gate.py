@@ -765,6 +765,9 @@ def _regra_do_padrao():
         ("// try { a() } catch { return null }", 0),
         # regex literal é texto: não abre comentário nem string, nem conta como catch
         ("const re = /[/*]/; try { await load() } catch { return null }", 1),
+        ("const matcher = () => /[/*]/; try { await load() } catch { return null }", 1),
+        # aspa solta num texto do template não apaga o código das linhas seguintes
+        ("<p>Copo d'água</p>\n<script>\ntry { a() } catch { return null }\n</script>", 1),
         ('const re = /"/; try { a() } catch { return null }', 1),
         ("const pattern = /catch { return null }/", 0),
         ("const x = a / b; try { a() } catch { return null }", 1),
