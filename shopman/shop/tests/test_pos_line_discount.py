@@ -7,13 +7,34 @@ Operator policy (decided 2026-05-30):
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
 from shopman.backstage.projections import pos as pos_projection
 from shopman.shop.modifiers import DiscountModifier
 from shopman.shop.services import pos as pos_service
+from shopman.shop.services import pos_intent
 from shopman.shop.services.pos_intent import PosIntentError, parse_pos_sale_intent
+
+
+class TestMalformedDiscountLeavesATrace:
+    """Desconto ou quantidade ilegível no PDV muda dinheiro: grita, não some (K2, DEV-2026-1218)."""
+
+    def test_line_discount_in_the_sale(self) -> None:
+        with patch.object(pos_service, "logger") as logger:
+            assert pos_service._normalize_line_discount({"value": "invalido", "type": "percent"}) == {}
+        assert [c.args[0].split()[0] for c in logger.warning.call_args_list] == ["pos.line_discount_unreadable"]
+
+    def test_line_discount_in_the_intent(self) -> None:
+        with patch.object(pos_intent, "logger", create=True) as logger:
+            assert pos_intent._line_discount({"value": "invalido", "type": "percent"}) is None
+        assert [c.args[0].split()[0] for c in logger.warning.call_args_list] == ["pos_intent.line_discount_unreadable"]
+
+    def test_qty_in_the_audit_trail(self) -> None:
+        with patch.object(pos_service, "logger") as logger:
+            assert pos_service._audit_qty({"sku": "BAGUETE", "qty": "invalido"}) == 0
+        assert [c.args[0].split()[0] for c in logger.warning.call_args_list] == ["pos.audit_qty_unreadable"]
 
 
 class TestCalcManual:

@@ -165,9 +165,9 @@ base, que no shop fica em 162 arquivos e 330 sítios. Nenhum `raise` novo; todo 
 | `services/pix_confirmation.py`, hora da captura | `logger.warning` (`pix_confirmation.captured_at_unreadable`) |
 | `services/lot_pricing.py`, desconto e contexto do lote | `logger.warning` (`lot_pricing.lookup_failed`, `lot_pricing.context_failed`): o item sai a preço cheio sem dizer por quê; percentual ilegível ganha marcador (zero é preço cheio) |
 | `services/counter_pix.py`, `services/counter_takeover.py` (4) | marcador: sem intent local não há cobrança online a respeitar, nada a cancelar, e o webhook tardio segue o caminho normal |
-| `services/pos.py`, conta do balcão (`_line_qty`, `_int_q`, `_payload_subtotal_q`, cancelamento de linha da comanda) | `logger.warning` (`pos.line_qty_unreadable`, `pos.amount_q_unreadable`, `pos.line_total_unreadable`, `pos.tab_line_cancel_qty_unreadable`): a venda somaria menos do que o operador vê |
+| `services/pos.py` e `pos_intent.py`, conta do balcão (`_line_qty`, `_int_q`, `_payload_subtotal_q`, cancelamento de linha da comanda, desconto de linha, quantidade no rastro antifraude) | `logger.warning` (`pos.line_qty_unreadable`, `pos.amount_q_unreadable`, `pos.line_total_unreadable`, `pos.tab_line_cancel_qty_unreadable`, `pos.line_discount_unreadable`, `pos_intent.line_discount_unreadable`, `pos.audit_qty_unreadable`): a venda somaria menos do que o operador vê, o desconto dado sumiria, o rastro gravaria zero |
 | `services/pos.py`, cliente no balcão (identificador, telefone, prazo de desfazer a unificação) | `logger.warning` (`pos.customer_identifier_lookup_failed`, `pos.phone_normalization_failed`, `pos.customer_merge_undo_deadline_failed`): o cadastro pode duplicar |
-| `services/pos.py` (8), `pos_intent.py` (2), `pos_offline_sale.py`, `weighed_sale.py` | marcador: texto e JSON de tela, PIN recusado (`None`), desconto ilegível que não vira desconto, corrida perdida do insert, hora do dispositivo ilegível que volta à régua de sempre |
+| `services/pos.py` (6), `pos_intent.py` (1), `pos_offline_sale.py`, `weighed_sale.py` | marcador: texto e JSON de tela, PIN recusado (`None`), opcional ilegível que é ausente, corrida perdida do insert, hora do dispositivo ilegível que volta à régua de sempre |
 
 ## O que esta lista é
 

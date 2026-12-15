@@ -6,10 +6,13 @@ intent before the Orderman/cashman services expand it into domain writes.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from shopman.shop.services.refusals import OperatorRefusal
+
+logger = logging.getLogger(__name__)
 
 POS_SALE_INTENT_VERSION = "pos.sale-intent.v1"
 
@@ -628,7 +631,9 @@ def _line_discount(raw) -> dict | None:
         return None
     try:
         value = float(raw.get("value") or 0)
-    except (TypeError, ValueError):  # silêncio-deliberado: desconto ilegível não vira desconto; a linha fica a preço cheio
+    except (TypeError, ValueError):
+        # O desconto que o operador deu não se lê: a linha sai a preço cheio.
+        logger.warning("pos_intent.line_discount_unreadable raw=%r", raw.get("value"))
         return None
     if value <= 0:
         return None

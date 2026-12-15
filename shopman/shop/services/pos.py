@@ -278,7 +278,9 @@ def resolve_customer(phone: str):
 def _audit_qty(item: dict):
     try:
         qty = Decimal(str(item.get("qty", 0)))
-    except (InvalidOperation, TypeError):  # silêncio-deliberado: só o rastro de auditoria; preço e estoque leem a qty por _line_qty
+    except (InvalidOperation, TypeError):
+        # O rastro antifraude grava zero no lugar da quantidade que chegou.
+        logger.warning("pos.audit_qty_unreadable sku=%s raw=%r", item.get("sku"), item.get("qty"))
         return 0
     return int(qty) if qty == qty.to_integral_value() else float(qty)
 
@@ -4445,7 +4447,9 @@ def _normalize_line_discount(raw) -> dict:
         return {}
     try:
         value = float(raw.get("value") or 0)
-    except (TypeError, ValueError):  # silêncio-deliberado: desconto ilegível não vira desconto; a revisão mostra o preço cheio
+    except (TypeError, ValueError):
+        # O desconto que o operador deu não se lê: a linha sai a preço cheio.
+        logger.warning("pos.line_discount_unreadable raw=%r", raw.get("value"))
         return {}
     if value <= 0:
         return {}
