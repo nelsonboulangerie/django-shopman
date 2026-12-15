@@ -8,7 +8,7 @@
 //
 // Pronto é: com a busca que acha um pedido recolhido, a contagem o inclui (o vazio não
 // aparece) e a faixa mostra ele, e só ele, em 375 e na mesa (as duas colunas da página
-// leem a mesma faixa triada).
+// leem a mesma faixa triada). A Lista não desenha a faixa: ali o vazio conta só as linhas.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -52,11 +52,19 @@ describe("#5189: a busca acha o pedido recolhido em Aguardando pagamento", () =>
     expect(board.foundOnBoard, "a contagem do painel não lê a faixa").toBeTypeOf("function");
     const zones = board.zonesView(queue());
     const opts = search("P19");
-    const cards = (zone: (typeof zones)[number]) => board.triageCards(zone.cards, opts);
+    type Zone = (typeof zones)[number];
+    const cards = (zone: Zone) => board.triageCards(zone.cards, opts);
+    const band = (zone: Zone) => board.triageAwaiting(zone, opts);
 
     expect(zones.reduce((n, zone) => n + cards(zone).length, 0), "nas colunas não há ninguém").toBe(0);
-    expect(board.foundOnBoard(zones, cards, opts)).toBe(1);
-    expect(board.foundOnBoard(zones, cards, search("Z99")), "busca sem pedido segue vazia").toBe(0);
+    expect(board.foundOnBoard(zones, cards, band)).toBe(1);
+    const none = search("Z99");
+    expect(
+      board.foundOnBoard(zones, (z) => board.triageCards(z.cards, none), (z) => board.triageAwaiting(z, none)),
+      "busca sem pedido segue vazia",
+    ).toBe(0);
+    // A Lista não desenha a faixa: ali o vazio conta só as linhas.
+    expect(board.foundOnBoard(zones, cards, () => [])).toBe(0);
   });
 
   it("a faixa mostra o pedido que a busca achou, e só ele", () => {
@@ -69,13 +77,14 @@ describe("#5189: a busca acha o pedido recolhido em Aguardando pagamento", () =>
 
   it("a página conta a faixa no vazio e entrega a faixa triada às colunas, no celular e na mesa", () => {
     const page = readFileSync(new URL("../app/pages/index.vue", import.meta.url), "utf8");
-    expect(page).toMatch(/const visibleCount = computed\(\(\) =>\s*foundOnBoard\(/);
+    expect(page).toMatch(/const visibleCount = computed\(\(\) =>\s*foundOnBoard\(zones\.value, triaged, bandOf\)/);
+    expect(page).toContain('return view.value === "table" ? [] : triageAwaiting(zone, triageOptions());');
     expect(page).toContain('v-if="hasFilter && !visibleCount"');
     const columns = page.match(/<OrderBoardColumn\b[\s\S]*?\/>/g) ?? [];
     expect(columns).toHaveLength(2);
     for (const column of columns) expect(column).toContain(':zone="boardZone(zone)"');
     expect(page).toContain("awaiting: triageAwaiting(zone, triageOptions())");
     // "1 de N pedidos no painel": o total também conta quem está recolhido na faixa.
-    expect(page).toContain("n + z.cards.length + (z.awaiting?.length ?? 0)");
+    expect(page).toContain('n + z.cards.length + (view.value === "table" ? 0 : (z.awaiting?.length ?? 0))');
   });
 });

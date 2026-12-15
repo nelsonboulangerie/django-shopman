@@ -941,19 +941,17 @@ export function triageAwaiting(
   return zone.awaiting?.length ? triageCards(zone.awaiting, opts) : [];
 }
 
-/** Quantos pedidos a busca e os filtros deixam no painel: os cartões das colunas
- *  (`cards`, a triagem da página) e os recolhidos em "Aguardando pagamento" (#5189).
- *  O vazio "Nenhum pedido para os filtros atuais" só vale com zero aqui: contando só
- *  as colunas, a busca pelo código de um Pix recolhido dizia que não havia pedido. */
+/** Quantos pedidos a busca e os filtros deixam na tela: os cartões das colunas
+ *  (`cards`, a triagem da página) e os recolhidos que a visão desenha na faixa
+ *  "Aguardando pagamento" (`band`, #5189). O vazio "Nenhum pedido para os filtros
+ *  atuais" só vale com zero aqui: contando só as colunas, a busca pelo código de um
+ *  Pix recolhido dizia que não havia pedido. */
 export function foundOnBoard(
   zones: readonly ZoneView[],
   cards: (zone: ZoneView) => OrderCardProjection[],
-  opts: TriageOptions,
+  band: (zone: ZoneView) => OrderCardProjection[],
 ): number {
-  return zones.reduce(
-    (n, zone) => n + cards(zone).length + triageAwaiting(zone, opts).length,
-    0,
-  );
+  return zones.reduce((n, zone) => n + cards(zone).length + band(zone).length, 0);
 }
 
 /** "queue": a Grade, os cartões da Fila "Precisa de você" (um toque no controle de modo);

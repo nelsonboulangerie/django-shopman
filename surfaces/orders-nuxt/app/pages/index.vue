@@ -462,11 +462,14 @@ function rowBlockedReasons(card: OrderCardProjection) {
     blockAnnounced: false,
   }).filter((line) => line !== said);
 }
-// Quantos pedidos a busca e os filtros deixam, contando a faixa "Aguardando
-// pagamento" (#5189): o vazio "Nenhum pedido" só vale quando nada ficou.
-const visibleCount = computed(() =>
-  foundOnBoard(zones.value, triaged, triageOptions()),
-);
+// A faixa "Aguardando pagamento" que a visão desenha, sob a busca e os filtros (#5189).
+// A Lista não a desenha: ali só contam as linhas.
+function bandOf(zone: ZoneView): OrderCardProjection[] {
+  return view.value === "table" ? [] : triageAwaiting(zone, triageOptions());
+}
+// Quantos pedidos a busca e os filtros deixam, contando a faixa (#5189): o vazio
+// "Nenhum pedido" só vale quando nada ficou na tela.
+const visibleCount = computed(() => foundOnBoard(zones.value, triaged, bandOf));
 const hasFilter = computed(
   () =>
     query.value.trim() !== "" ||
@@ -1712,9 +1715,13 @@ const compactOptions = computed(() => [
         ],
       ]),
 ]);
-// O total conta a faixa "Aguardando pagamento", como a contagem da busca (#5189).
+// O total conta a faixa "Aguardando pagamento" onde a visão a desenha, como a
+// contagem da busca (#5189).
 const compactTotal = computed(() =>
-  zones.value.reduce((n, z) => n + z.cards.length + (z.awaiting?.length ?? 0), 0),
+  zones.value.reduce(
+    (n, z) => n + z.cards.length + (view.value === "table" ? 0 : (z.awaiting?.length ?? 0)),
+    0,
+  ),
 );
 const compactFilterLabel = computed(() => activeFilters.value.map((f) => f.label).join(', '));
 function compactClear() {
