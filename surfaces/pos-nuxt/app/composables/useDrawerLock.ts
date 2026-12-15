@@ -177,14 +177,21 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
   async function reportBlind(reason: string): Promise<void> {
     if (blindReported) return;
     blindReported = true;
+    await sendBlindReport(reason);
+  }
+
+  async function sendBlindReport(reason: string): Promise<void> {
     try {
       await action.call(
         actionHref(actions.value, "drawer_blind", "/api/v1/backstage/pos/cash/drawer-blind/"),
         { body: { reason } },
       );
     } catch {
-      // Servidor fora não vira venda perdida, mas o aviso não subiu: quem avisa é o balcão.
-      toast.warning("O sensor da gaveta parou de responder. Avise o gerente.");
+      // Servidor fora não vira venda perdida, mas o aviso não subiu: o balcão avisa,
+      // ou manda de novo pelo toast.
+      toast.warning("O sensor da gaveta parou de responder e o aviso não chegou ao gerente. Avise o gerente.", {
+        action: { label: "Tentar de novo", onClick: () => void sendBlindReport(reason) },
+      });
       return;
     }
     toast.warning("O sensor da gaveta parou de responder. O gerente foi avisado.");

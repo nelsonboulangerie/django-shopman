@@ -70,7 +70,7 @@ fato que não se perde:
 
 | Sítio | Decisão |
 |---|---|
-| `pos-nuxt/app/composables/useDrawerLock.ts`, sensor da gaveta que parou | o toast "O gerente foi avisado" só sai depois que o aviso subiu; se não subiu, diz "Avise o gerente"; antes saía primeiro e mentia com o servidor fora |
+| `pos-nuxt/app/composables/useDrawerLock.ts`, sensor da gaveta que parou | o toast "O gerente foi avisado" só sai depois que o aviso subiu; se não subiu, diz que o aviso não chegou, pede para avisar o gerente e traz "Tentar de novo"; antes saía primeiro e mentia com o servidor fora |
 | `pos-nuxt/app/composables/useDrawerIdleWatch.ts`, gaveta esquecida aberta | aviso que caiu na rede (ou 502, 503, 504) tenta de novo na volta seguinte; antes o episódio ficava sem aviso ao gerente. Recusa do servidor (4xx) não repete |
 
 Os outros 31 ganharam o marcador com o motivo: storage, som do navegador (`soundBlocked` avisa

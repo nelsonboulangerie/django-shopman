@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-22",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1214: os 33 sítios mudos do operator-kit e do pos-nuxt viraram fato que não se perde (PDV: sensor da gaveta só diz que o gerente foi avisado depois que o aviso subiu; aviso da gaveta esquecida tenta de novo) ou ganharam o marcador; a trava cobre os dois apps; aceite test_superficies_sem_engolimento_mudo_sem_marcador vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1214: os sítios mudos do operator-kit e do pos-nuxt viraram fato que não se perde (PDV: sensor da gaveta só diz que o gerente foi avisado depois que o aviso subiu, e com Tentar de novo quando não subiu; aviso da gaveta esquecida tenta de novo) ou ganharam o marcador; a trava cobre os dois apps; aceite test_superficies_sem_engolimento_mudo_sem_marcador vermelho-verde na CI"
 }
