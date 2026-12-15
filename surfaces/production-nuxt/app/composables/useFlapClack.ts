@@ -27,7 +27,7 @@ function persist() {
   try {
     window.localStorage.setItem(STORAGE_KEY, enabled.value ? "on" : "off");
   } catch {
-    // sem storage: a preferência vive só na sessão
+    // silêncio-deliberado: sem storage, a preferência vive só na sessão.
   }
 }
 
@@ -67,7 +67,7 @@ function clack() {
     src.start(t);
     src.stop(t + 0.06);
   } catch {
-    // áudio indisponível: o painel segue mudo
+    // silêncio-deliberado: áudio indisponível: o painel segue mudo e o número muda na tela do mesmo jeito.
   }
 }
 

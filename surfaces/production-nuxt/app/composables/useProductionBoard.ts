@@ -115,7 +115,7 @@ export function useProductionBoard(
         await refresh();
       }
     })()
-      .catch(() => {})
+      .catch(() => {}) // silêncio-deliberado: o refresh do useFetch não lança; a falha aparece no erro da tela
       .finally(() => {
         inFlight = null;
       });

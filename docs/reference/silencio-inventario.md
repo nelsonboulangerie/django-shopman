@@ -48,8 +48,21 @@ que o composable já dá (`useCartState`, `useReorder`, `useFavoritesState` avis
 quem chama só não deixa a rejeição solta). A guarda de conta (`middleware/account.ts`) segue
 mandando para a tela de entrar quando a sessão não responde, agora declarada.
 
-Resta nas superfícies: `operator-kit` 14 · 21, `orders-nuxt` 13 · 20, `pos-nuxt` 7 · 12,
-`production-nuxt` 6 · 10, `kds-nuxt` 4 · 6, `marketing-nuxt` 1 · 2.
+### Superfícies: Produção, KDS e Marketing (DEV-2026-1208)
+
+`production-nuxt` (6 · 10), `kds-nuxt` (4 · 6) e `marketing-nuxt` (1 · 2) estão **zerados**, e
+a trava cobre também `bi-nuxt`, `purchase-nuxt` e `hub-nuxt`, que já estavam em zero. A falha
+que o operador precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `kds-nuxt/app/pages/[ref].vue`, seguir a estação no celular | aviso de tela "Os avisos desta estação não chegam a este dispositivo", com "Tentar de novo", e a linha "Avisos ligados" some; antes ela ficava dizendo que os avisos estavam ligados |
+
+Os outros 17 ganharam o marcador com o motivo: storage, som e vibração do navegador, o QR da
+etiqueta (o código do lote se digita no leitor) e as releituras coalescidas da Produção (o
+`refresh` do `useFetch` não lança; a falha aparece no erro da tela).
+
+Resta nas superfícies: `operator-kit` 14 · 21, `orders-nuxt` 13 · 20, `pos-nuxt` 7 · 12.
 
 ### Régua ampliada e base que só encolhe (14/12/2026, DEV-2026-1209)
 

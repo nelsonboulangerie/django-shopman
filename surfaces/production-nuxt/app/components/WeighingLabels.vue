@@ -59,7 +59,7 @@ async function renderQrs() {
     }
     qrSvgs.value = next;
   } catch {
-    // Sem o QR a etiqueta continua válida: o código do lote se digita no leitor.
+    // silêncio-deliberado: sem o QR a etiqueta continua válida: o código do lote se digita no leitor.
   }
 }
 onMounted(renderQrs);
