@@ -319,7 +319,7 @@ def _local_status(intent_ref: str) -> str:
 
     try:
         return str(PaymentService.get(intent_ref).status or "")
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: sem intent local não há cobrança online a respeitar
         return ""
 
 
@@ -329,7 +329,7 @@ def _cancel_local_intent(intent_ref: str) -> None:
 
     try:
         intent = PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: sem intent local não há o que cancelar
         return
     if intent.status in {"pending", "authorized"}:
         PaymentService.cancel(intent_ref, reason=SKIP_REASON)
@@ -464,7 +464,7 @@ def handle_late_stripe_payment(intent_ref: str, payment_intent_id: str) -> bool:
 
     try:
         intent = PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: não é o caso do balcão; o webhook segue o caminho normal (docstring)
         return False
     if not intent.order_ref:
         return False

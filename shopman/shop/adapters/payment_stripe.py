@@ -579,7 +579,7 @@ def _local_intent(intent_ref: str):
 
     try:
         return PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: ``None`` é "o intent não existe", contrato da função
         return None
 
 
@@ -741,7 +741,7 @@ def get_status(intent_ref: str, **config) -> dict:
             "refunded_q": refunded_q,
             "currency": intent.currency,
         }
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent inexistente; o status "not_found" é o sinal ao chamador
         return {
             "intent_ref": intent_ref,
             "status": "not_found",
@@ -786,7 +786,7 @@ def check_gateway_status(intent_ref: str) -> str:
 
     try:
         intent = PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent que nunca existiu é "not_found", resposta própria (docstring)
         return "not_found"
 
     gateway_id = str(intent.gateway_id or "")
@@ -869,7 +869,7 @@ def gateway_payment_intent_id(intent_ref: str) -> str:
 
     try:
         intent = PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: vazio é "não dá para resolver", contrato da função (docstring)
         return ""
 
     gateway_id = str(intent.gateway_id or "")
@@ -968,9 +968,14 @@ def _evidence_due_by(dispute) -> str:
     due_by = getattr(details, "due_by", None)
     if due_by is None and isinstance(details, dict):
         due_by = details.get("due_by")
+    if due_by in (None, ""):
+        return ""
     try:
         return datetime.fromtimestamp(int(due_by), tz=UTC).isoformat()
     except (TypeError, ValueError, OSError, OverflowError):
+        # O prazo para responder à disputa existe e não se lê: o alerta sai sem
+        # a data, e quem responde pode perder o prazo do chargeback.
+        logger.warning("stripe.dispute_due_by_unreadable due_by=%r", due_by)
         return ""
 
 

@@ -278,7 +278,7 @@ def resolve_customer(phone: str):
 def _audit_qty(item: dict):
     try:
         qty = Decimal(str(item.get("qty", 0)))
-    except (InvalidOperation, TypeError):
+    except (InvalidOperation, TypeError):  # silêncio-deliberado: só o rastro de auditoria; preço e estoque leem a qty por _line_qty
         return 0
     return int(qty) if qty == qty.to_integral_value() else float(qty)
 
@@ -761,8 +761,9 @@ def _claim_sale_request(*, channel_ref: str, payload: dict):
                     expires_at=timezone.now() + timedelta(days=1),
                 )
         except IntegrityError:
-            # Perdemos a corrida do insert — e, por termos bloqueado nele, a
-            # vencedora já commitou. A próxima volta do laço enxerga a linha.
+            # silêncio-deliberado: perdemos a corrida do insert e, por termos
+            # bloqueado nele, a vencedora já commitou. A próxima volta do laço
+            # enxerga a linha.
             continue
     return IdempotencyKey.objects.select_for_update().filter(scope=scope, key=key).first()
 
@@ -1321,7 +1322,7 @@ def _schedule_review_context(payload: dict):
     if raw:
         try:
             day = _date.fromisoformat(raw)
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: a revisão sai sem janela; o fechamento relê a data
             return None, (), ""
     else:
         day = timezone.localdate()
@@ -1371,7 +1372,7 @@ def _qty_display(value) -> str:
 
     try:
         number = _D(str(value)).normalize()
-    except (InvalidOperation, ValueError, TypeError):
+    except (InvalidOperation, ValueError, TypeError):  # silêncio-deliberado: só texto de tela; não decide quantidade
         return "0"
     text = format(number, "f")
     if "." in text:
@@ -2917,6 +2918,8 @@ def cancel_fired_pos_tab_lines(
         try:
             gone = Decimal(str(raw))
         except (InvalidOperation, ValueError):
+            # A linha pedida para cancelar segue disparada na cozinha.
+            logger.warning("pos.tab_line_cancel_qty_unreadable line=%s raw=%r", line_id, raw)
             continue
         if line_id not in target_set or not sent or gone <= 0:
             continue
@@ -3558,13 +3561,13 @@ def _check_manager_pin(username: str, pin: str):
     user_model = get_user_model()
     try:
         user = user_model.objects.get(username=username, is_active=True, is_staff=True)
-    except user_model.DoesNotExist:
+    except user_model.DoesNotExist:  # silêncio-deliberado: gerente inexistente é PIN recusado (``None``)
         return None
     if not user.has_perm("cashman.adjust_shift"):
         return None
     try:
         credential = user.pin_credential
-    except PinCredential.DoesNotExist:
+    except PinCredential.DoesNotExist:  # silêncio-deliberado: gerente sem PIN é PIN recusado (``None``)
         return None
     return user if credential.verify(pin) else None
 
@@ -3726,7 +3729,7 @@ def over_plan_scope(lines) -> tuple[tuple[str, str, str, str, str], ...]:
 def _scope_qty(value) -> str:
     try:
         number = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+    except (InvalidOperation, ValueError, TypeError):  # silêncio-deliberado: qty ilegível fica fora da chave do escopo
         return ""
     if not number.is_finite():
         return ""
@@ -4281,7 +4284,7 @@ def _pix_payment_policy_error(payload: dict, *, total_q: int | None = None):
             reject_pix_in_mixed_payment(current_amount_q=current_total_q)
         if contains_pix:
             enforce_pix_test_amount_limit(current_total_q)
-    except PixPaymentPolicyError as exc:
+    except PixPaymentPolicyError as exc:  # silêncio-deliberado: a recusa volta ao chamador como valor
         return exc
     return None
 
@@ -4338,6 +4341,8 @@ def _payload_subtotal_q(payload: dict) -> int:
             else:
                 subtotal_q += monetary_mult(Decimal(_line_qty(item)), int(item.get("unit_price_q", 0)))
         except (TypeError, ValueError):
+            # A linha sai do subtotal: a venda soma menos do que o operador vê.
+            logger.warning("pos.line_total_unreadable sku=%s", item.get("sku"), exc_info=True)
             continue
     return max(0, subtotal_q)
 
@@ -4352,6 +4357,9 @@ def _line_qty(item: dict) -> Decimal | int:
     try:
         qty = Decimal(str(item.get("qty", 1)))
     except (InvalidOperation, TypeError, ValueError):
+        # A linha com quantidade ilegível vale zero na conta do balcão: o PDV
+        # mandou lixo, e a venda soma menos do que o operador vê.
+        logger.warning("pos.line_qty_unreadable sku=%s raw=%r", item.get("sku"), item.get("qty"))
         return 0
     if not qty.is_finite():
         return 0
@@ -4437,7 +4445,7 @@ def _normalize_line_discount(raw) -> dict:
         return {}
     try:
         value = float(raw.get("value") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: desconto ilegível não vira desconto; a revisão mostra o preço cheio
         return {}
     if value <= 0:
         return {}
@@ -5893,6 +5901,9 @@ def _int_q(value) -> int:
     try:
         return int(value or 0)
     except (TypeError, ValueError):
+        # Centavos ilegíveis no payload do PDV valem zero na conta: o defeito
+        # é da tela que mandou, e o valor some da soma.
+        logger.warning("pos.amount_q_unreadable raw=%r", value)
         return 0
 
 
@@ -7375,7 +7386,8 @@ def _merge_undo_deadline(audit_id: str) -> str:
         audit = MergeAudit.objects.filter(pk=audit_id).first()
         return audit.undo_deadline.isoformat() if audit and audit.undo_deadline else ""
     except Exception:
-        logger.debug("pos_customer_merge_undo_deadline_failed audit=%s", audit_id, exc_info=True)
+        # O balcão não mostra até quando a unificação do cliente pode ser desfeita.
+        logger.warning("pos.customer_merge_undo_deadline_failed audit=%s", audit_id, exc_info=True)
         return ""
 
 
@@ -7385,7 +7397,8 @@ def _find_customer_identifier(identifier_type: str, identifier_value: str):
 
         return IdentifierService.find_by_identifier(identifier_type, identifier_value)
     except Exception:
-        logger.debug("pos_customer_identifier_lookup_failed type=%s", identifier_type, exc_info=True)
+        # Cliente que existe não é achado: o balcão pode criar um cadastro duplicado.
+        logger.warning("pos.customer_identifier_lookup_failed type=%s", identifier_type, exc_info=True)
         return None
 
 
@@ -7448,7 +7461,7 @@ def _structured_coordinates(structured: dict) -> tuple[float, float] | None:
     try:
         lat = float(structured.get("latitude"))
         lng = float(structured.get("longitude"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: endereço sem coordenada legível segue sem coordenada
         return None
     if not (-90 <= lat <= 90 and -180 <= lng <= 180):
         return None
@@ -7478,7 +7491,8 @@ def _normalize_phone(value: str) -> str:
 
         return normalize_phone(value)
     except Exception:
-        logger.debug("pos_phone_normalization_failed", exc_info=True)
+        # O telefone segue cru: a busca do cliente por telefone pode não achá-lo.
+        logger.warning("pos.phone_normalization_failed", exc_info=True)
         return value
 
 

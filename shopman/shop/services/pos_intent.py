@@ -628,7 +628,7 @@ def _line_discount(raw) -> dict | None:
         return None
     try:
         value = float(raw.get("value") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: desconto ilegível não vira desconto; a linha fica a preço cheio
         return None
     if value <= 0:
         return None
@@ -853,7 +853,7 @@ def _optional_float(value) -> float | None:
         return None
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: opcional ilegível é ausente
         return None
 
 
