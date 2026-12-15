@@ -13,9 +13,13 @@ dado parado, conclui pelo prazo e avisa o operador.
 
 from __future__ import annotations
 
+import logging
+
 from shopman.orderman.models import Directive
 
 from shopman.shop.directives import DELIVERY_AUTO_COMPLETE
+
+logger = logging.getLogger(__name__)
 
 
 class DeliveryAutoCompleteHandler:
@@ -34,6 +38,8 @@ class DeliveryAutoCompleteHandler:
         try:
             order = Order.objects.get(ref=payload["order_ref"])
         except (KeyError, Order.DoesNotExist):
+            # A entrega não se conclui sozinha: não há pedido.
+            logger.warning("delivery_auto_complete.order_missing order=%s", payload.get("order_ref"))
             return
 
         if order.status == Order.Status.DISPATCHED:

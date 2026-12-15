@@ -92,6 +92,8 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # O prazo gravado do desfazer não se lê: o gesto some da tela.
+        logger.warning("order_undo.timestamp_unreadable raw=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

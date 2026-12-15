@@ -4046,9 +4046,17 @@
         "delivery.auto-complete-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/fiscal.py",
@@ -12144,7 +12152,8 @@
             "PREP_MIN_SAMPLES",
             "PREP_PROMISE_FALLBACK_MINUTES",
             "PREP_SAMPLE_HOURS",
-            "_parse"
+            "_parse",
+            "logger"
           ]
         },
         {

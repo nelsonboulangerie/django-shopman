@@ -1117,6 +1117,51 @@ def test_superficies_catch_que_devolve_padrao_so_encolhe():
     assert regra.compare(regra.measure(_SCRIPT.parents[1], list(base)), base) == []
 
 
+#: Pedido e commit, fiscal, estoque e produção do shop zeraram a base do K2
+#: (DEV-2026-1220): aqui nenhum silêncio fica sem marcador, nem o de retorno padrão.
+K2_SHOP_PEDIDO_FISCAL_ESTOQUE = (
+    "shopman/shop/adapters/fiscal_focusnfe.py",
+    "shopman/shop/adapters/production.py",
+    "shopman/shop/adapters/purchase_invoice_nfe.py",
+    "shopman/shop/adapters/stock.py",
+    "shopman/shop/handlers/_stock_receivers.py",
+    "shopman/shop/handlers/confirmation.py",
+    "shopman/shop/handlers/delivery_auto_complete.py",
+    "shopman/shop/services/channel_switch.py",
+    "shopman/shop/services/checkout_defaults.py",
+    "shopman/shop/services/customer_orders.py",
+    "shopman/shop/services/kitchen_eta.py",
+    "shopman/shop/services/made_to_order.py",
+    "shopman/shop/services/no_show.py",
+    "shopman/shop/services/operator_orders.py",
+    "shopman/shop/services/order_composition.py",
+    "shopman/shop/services/order_edit.py",
+    "shopman/shop/services/order_helpers.py",
+    "shopman/shop/services/order_undo.py",
+    "shopman/shop/services/order_view_link.py",
+    "shopman/shop/services/package_opening.py",
+    "shopman/shop/services/production.py",
+    "shopman/shop/services/quality.py",
+    "shopman/shop/services/recipe_bom.py",
+    "shopman/shop/services/reschedule.py",
+    "shopman/shop/services/running_low.py",
+    "shopman/shop/services/sessions.py",
+    "shopman/shop/services/stock.py",
+)
+
+
+def test_pedido_fiscal_e_estoque_do_shop_sem_silencio_sem_marcador():
+    """Pedido, fiscal, estoque e produção do shop: toda falha engolida grita ou diz por que se cala (DEV-2026-1220)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_PEDIDO_FISCAL_ESTOQUE:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em pedido, fiscal e estoque do shop\n" + "\n".join(mudos)
+
+
+
 #: Pastas do shop fora de services/handlers/adapters que zeraram a base do K2
 #: (DEV-2026-1230): aqui nenhum silêncio fica sem marcador.
 K2_SHOP_PASTAS_ZERADAS = (

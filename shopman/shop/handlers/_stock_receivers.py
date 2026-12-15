@@ -385,11 +385,7 @@ def _resolve_session_customer(session):
     customer_ref = data.get("customer_ref") or customer_data.get("ref")
     phone = data.get("customer_phone") or customer_data.get("phone")
 
-    try:
-        from shopman.guestman.models import Customer
-    except Exception:
-        logger.debug("stock_receivers._resolve_session_customer degraded; returning None", exc_info=True)
-        return None
+    from shopman.guestman.models import Customer
 
     if customer_id:
         try:
@@ -457,7 +453,8 @@ def _product_image(sku: str) -> str:
 
         return product_image_url(sku)
     except Exception:
-        logger.debug("stock_arrived: foto não resolveu sku=%s", sku, exc_info=True)
+        # O aviso de chegada sai sem a foto do produto.
+        logger.warning("stock_arrived.product_image_failed sku=%s", sku, exc_info=True)
         return ""
 
 
@@ -466,7 +463,7 @@ def _deadline_at_for_holds(hold_ids: list[str]) -> str | None:
     for hold_id in hold_ids:
         try:
             pks.append(int(hold_id.split(":")[1]))
-        except (IndexError, ValueError, TypeError):
+        except (IndexError, ValueError, TypeError):  # silêncio-deliberado: id fora de "hold:<pk>" não é hold do Stockman
             continue
     if not pks:
         return None
@@ -495,7 +492,8 @@ def _deadline_note(deadline_at: str | None) -> str:
         local = _tz.localtime(datetime.fromisoformat(deadline_at))
         return f" Confirme até as {format_clock(local)}."
     except Exception:
-        logger.debug("stock_receivers._deadline_note degraded", exc_info=True)
+        # O aviso de chegada sai sem o prazo para confirmar.
+        logger.warning("stock_receivers.deadline_note_failed deadline=%r", deadline_at, exc_info=True)
         return ""
 
 

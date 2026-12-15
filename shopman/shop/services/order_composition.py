@@ -83,9 +83,13 @@ def _to_decimal(value) -> Decimal:
 
 
 def _to_int(value) -> int:
+    if value in (None, ""):
+        return 0
     try:
         return int(value)
     except (TypeError, ValueError):
+        # Centavos gravados e ilegíveis valem zero: o total efetivo do pedido some.
+        logger.warning("order_composition.int_unreadable raw=%r", value)
         return 0
 
 

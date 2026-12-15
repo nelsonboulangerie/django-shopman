@@ -43,7 +43,8 @@ def get_work_order(ref: str) -> dict | None:
             "recipe_name": wo.recipe.name if wo.recipe else "",
         }
     except Exception:
-        logger.debug("get_work_order: lookup failed for ref=%s", ref, exc_info=True)
+        # A ordem de produção existe e não se lê: quem pergunta a trata como ausente.
+        logger.warning("production.get_work_order_failed ref=%s", ref, exc_info=True)
         return None
 
 
