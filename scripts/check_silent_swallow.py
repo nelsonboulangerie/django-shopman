@@ -439,55 +439,163 @@ MUTE_CATCH_ARROW_RE = re.compile(
 MUTE_CATCH_BLOCK_RE = re.compile(r"\bcatch\s*(?:\(\s*[^)]*\))?\s*\{\s*\}")
 
 
-def _blank_out_comments_and_strings(text: str) -> str:
-    """Substitui comentário e literal de string por espaço, preservando offsets.
+# O apagador é um só para os dois gates de TS/Vue: este e `check_surface_default_return.py`,
+# que o importa daqui (#3918). Os testes dele valem para os dois
+# (`shopman/shop/tests/test_silent_swallow_apagador.py`).
+
+#: Depois destes, `/` abre regex literal; depois de nome, número, `)` ou `]`, é divisão.
+#: `<` e `>` ficam fora (no `<template>` do Vue, `</div>` não é regex), menos a seta `=>`.
+_REGEX_PRECEDERS = set("(,=:[!&|?{};+-*%~^")
+_REGEX_PRECEDING_WORDS = frozenset(
+    {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
+     "yield", "await"}
+)
+
+
+def _opens_regex(text: str, done: list[str], i: int) -> bool:
+    """`/` em `i` abre regex? Olha para trás em `done` (comentário anterior já virou espaço)."""
+    if i + 1 < len(text) and text[i + 1] in "/*":
+        return False
+    j = i - 1
+    while j >= 0 and done[j] in " \t\r\n":
+        j -= 1
+    if j < 0 or done[j] in _REGEX_PRECEDERS or (j > 0 and done[j - 1] + done[j] == "=>"):
+        return True
+    k = j
+    while k >= 0 and (done[k].isalnum() or done[k] in "_$"):
+        k -= 1
+    return "".join(done[k + 1 : j + 1]) in _REGEX_PRECEDING_WORDS
+
+
+def blank_out(text: str) -> str:
+    """Comentário e texto de string viram espaço, preservando offsets e quebras de linha.
 
     Preservar o offset importa: a linha do achado é calculada contando ``\\n``
-    até a posição do match, e um buffer encurtado apontaria para a linha errada
-    — que é pior do que não apontar.
+    até a posição do match, e um buffer encurtado apontaria para a linha errada.
+
+    A expressão dentro de `${...}` de um template literal continua código:
+    `${await load().catch(() => null)}` engole a falha tanto quanto fora dele.
+    Regex literal é texto: `/[/*]/` não abre comentário. As aspas e as barras
+    ficam, para o padrão `''` ainda ser reconhecido.
     """
     out = list(text)
-    index = 0
-    length = len(text)
-    while index < length:
-        char = text[index]
-        nxt = text[index + 1] if index + 1 < length else ""
-        if char == "/" and nxt == "/":
-            while index < length and text[index] != "\n":
-                out[index] = " "
-                index += 1
-            continue
-        if char == "/" and nxt == "*":
-            while index < length and not (text[index] == "*" and index + 1 < length and text[index + 1] == "/"):
-                if text[index] != "\n":
-                    out[index] = " "
-                index += 1
-            for _ in range(2):
-                if index < length:
-                    out[index] = " "
-                    index += 1
-            continue
-        if char in "\"'`":
-            quote = char
-            index += 1
-            while index < length and text[index] != quote:
-                if text[index] == "\\":
-                    out[index] = " "
-                    index += 1
-                if index < length:
-                    if text[index] != "\n":
-                        out[index] = " "
-                    index += 1
-            if index < length:
-                index += 1
-            continue
-        index += 1
+    n = len(text)
+
+    def blank(i: int) -> None:
+        if text[i] != "\n":
+            out[i] = " "
+
+    def string(i: int, quote: str) -> int:
+        # String de aspas não atravessa linha: a aspa solta (o "d'água" de um texto no
+        # `<template>`) acaba na quebra, em vez de apagar o código das linhas seguintes.
+        i += 1
+        while i < n and text[i] != quote and text[i] != "\n":
+            if text[i] == "\\" and i + 1 < n:
+                blank(i)
+                i += 1
+            blank(i)
+            i += 1
+        return i + 1
+
+    def template(i: int) -> int:
+        i += 1
+        while i < n and text[i] != "`":
+            if text[i] == "\\" and i + 1 < n:
+                blank(i)
+                blank(i + 1)
+                i += 2
+            elif text[i] == "$" and i + 1 < n and text[i + 1] == "{":
+                i = code(i + 2, in_template=True) + 1
+            else:
+                blank(i)
+                i += 1
+        return i + 1
+
+    def regex(i: int) -> int | None:
+        """Fim do regex literal que abre em `i`, com o conteúdo apagado; None se não fecha na linha."""
+        j, in_class = i + 1, False
+        while j < n and text[j] != "\n":
+            c = text[j]
+            if c == "\\":
+                j += 2
+                continue
+            if c == "[":
+                in_class = True
+            elif c == "]":
+                in_class = False
+            elif c == "/" and not in_class:
+                for k in range(i + 1, j):
+                    blank(k)
+                j += 1
+                while j < n and (text[j].isalnum() or text[j] == "_"):
+                    j += 1
+                return j
+            j += 1
+        return None
+
+    def code(i: int, in_template: bool = False) -> int:
+        depth = 0
+        while i < n:
+            c, nxt = text[i], text[i + 1] if i + 1 < n else ""
+            if c == "/" and nxt == "/":
+                while i < n and text[i] != "\n":
+                    blank(i)
+                    i += 1
+            elif c == "/" and nxt == "*":
+                end = text.find("*/", i + 2)
+                end = n if end < 0 else end + 2
+                for j in range(i, end):
+                    blank(j)
+                i = end
+            elif c == "/" and _opens_regex(text, out, i) and (end := regex(i)) is not None:
+                i = end
+            elif c in "\"'":
+                i = string(i, c)
+            elif c == "`":
+                i = template(i)
+            elif c == "{":
+                depth += 1
+                i += 1
+            elif c == "}":
+                if in_template and depth == 0:
+                    return i
+                depth -= 1
+                i += 1
+            else:
+                i += 1
+        return i
+
+    code(0)
     return "".join(out)
+
+
+#: A abertura do `<script>` aceita `>` dentro de atributo entre aspas (`generic="T extends A<B>"`).
+_VUE_SCRIPT_RE = re.compile(r"""(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script\b[^>]*>)""", re.S | re.I)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?--!?>", re.S)
+
+
+def only_script_blocks(source: str) -> str:
+    """No `.vue`, fora dos blocos `<script>` tudo vira espaço (quebras de linha ficam).
+
+    O `<template>` é HTML: aspa de texto, atributo em várias linhas e `</div>` não são
+    JavaScript. Medido em 15/12: nenhum `catch` fora de `<script>` nos 782 `.vue` de `surfaces/`.
+    """
+    out = [c if c == "\n" else " " for c in source]
+    # Comentário HTML sai antes: um `<script>` de exemplo dentro dele não é código.
+    without_comments = _HTML_COMMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), source)
+    for match in _VUE_SCRIPT_RE.finditer(without_comments):
+        out[match.start(2) : match.end(2)] = source[match.start(2) : match.end(2)]
+    return "".join(out)
+
+
+def surface_code(source: str, *, vue: bool) -> str:
+    """O código de um `.ts` ou `.vue`, com comentário, string, regex e `<template>` em branco."""
+    return blank_out(only_script_blocks(source) if vue else source)
 
 
 def scan_surface(path: str, source: str) -> FileVerdict:
     lines = source.splitlines()
-    stripped = _blank_out_comments_and_strings(source)
+    stripped = surface_code(source, vue=path.endswith(".vue"))
     loud: list[Signal] = []
     mute: list[Signal] = []
 
