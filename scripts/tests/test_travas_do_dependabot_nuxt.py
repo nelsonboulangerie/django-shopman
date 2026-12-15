@@ -11,9 +11,8 @@ faixa continuar a mesma nas 13 superfícies; ele não está na cadência do Depe
 duas ferramentas de lint com os irmãos. O `js-yaml` e o `@cloudflare/workers-types` são `overrides` e
 dependência de `status-nuxt`; o teste os cobre para o lote não voltar pela metade.
 
-Dois pacotes do #4863 seguem segurados por defeito medido: `@nuxtjs/color-mode` 4.2.0 e `reka-ui` 2.12.0.
-`LOTE_SEGURADO` é o teto de cada um, para o aceite reprovar se eles voltarem sozinhos sem a issue que os
-destrava. O `reka-ui` só sobe junto com o `@nuxt/ui`: o 4.13.1 e o 4.13.2 fixam `reka-ui` 2.11.0 exato, e a
+O `reka-ui` 2.12.0 do #4863 segue segurado por defeito medido. `LOTE_SEGURADO` é o teto dele, para o
+aceite reprovar se ele voltar sozinho sem a issue que o destrava. O `reka-ui` só sobe junto com o `@nuxt/ui`: o 4.13.1 e o 4.13.2 fixam `reka-ui` 2.11.0 exato, e a
 2.12.0 ao lado deles vira uma segunda cópia da biblioteca (#5118).
 
 O `tailwind-merge` 3.7.3 era o terceiro segurado e entrou com a DEV-2026-1175 (#5119): o operator-kit passou a
@@ -22,6 +21,12 @@ desfazer o `truncate` pela cascata (`WRAP_TEXT`), sem depender do merge para tir
 DEV-2026-1167 junta o lote de 14/12: o #5126 (`@nuxt/test-utils` 4.5.0 em 11 superfícies), o #5127 (`@nuxt/ui`
 4.13.2 no operator-kit) e 8 das 11 atualizações do #5124 (`build-tooling`). Os segurados daquele dia seguiram fora pelo
 mesmo motivo de antes, e o #5124 fica aberto com eles.
+
+DEV-2026-1194 sobe o nuxt para 4.7.1 (#3726), com o `@nuxt/kit` e o `@nuxt/schema` que os `overrides`
+prendem, e solta o `@nuxtjs/color-mode` 4.2.0 do #5172, que pede o `@nuxt/kit` 4.7. O nuxt 4.7 estava segurado
+porque o SSR do cardápio perdia o fallback no Server-Timing e no log: o `useRequestFetch()` deixou de ser o
+`event.$fetch` que o plugin de observação trocava, e a loja passou a pedir o fetch observado
+(`useStorefrontRequestFetch`).
 
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
@@ -47,8 +52,10 @@ LOTE_NUXT = {
     "@iconify-json/lucide": "1.2.165",
     "@iconify-json/tabler": "1.2.50",
     "@iconify/collections": "1.0.776",
+    "@nuxtjs/color-mode": "4.2.0",
     "@internationalized/number": "3.6.10",
     "@nuxt/icon": "2.6.5",
+    "@nuxt/kit": "4.7.1",
     "@nuxt/test-utils": "4.5.0",
     "@nuxt/ui": "4.13.2",
     "@types/google.maps": "3.67.1",
@@ -58,6 +65,7 @@ LOTE_NUXT = {
     "eslint-plugin-vue": "10.13.0",
     "globals": "17.15.0",
     "motion-v": "2.14.0",
+    "nuxt": "4.7.1",
     "prettier": "3.10.2",
     "sharp": "0.35.6",
     "tailwind-merge": "3.7.3",
@@ -70,11 +78,10 @@ LOTE_NUXT = {
 }
 
 # `overrides` que o #4863 subiu junto; o lock do pacote é transitivo, então a faixa é a prova do lote.
-LOTE_OVERRIDES = {"js-yaml": "4.3.3"}
+LOTE_OVERRIDES = {"js-yaml": "4.3.3", "@nuxt/kit": "4.7.1", "@nuxt/schema": "4.7.1"}
 
 # O teto de cada pacote que o lote NÃO absorveu por defeito medido. Só sobe quando a issue que o segura fechar.
 LOTE_SEGURADO = {
-    "@nuxtjs/color-mode": "4.1.0",
     "reka-ui": "2.11.0",
 }
 
@@ -106,6 +113,9 @@ DECLARANTES = {
     "@iconify/collections": {"operator-kit"},
     "typescript-eslint": {"operator-kit"},
     "@cloudflare/workers-types": {"status-nuxt"},
+    # DEV-2026-1194: o nuxt nas 12 superfícies Nuxt, e o color-mode nas 10 com tela própria.
+    "nuxt": APPS_COM_TESTE | {"status-nuxt"},
+    "@nuxtjs/color-mode": APPS_COM_TESTE - {"operator-kit"},
 }
 
 
@@ -164,7 +174,7 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
         assert set(faixas) == esperados, f"{nome} saiu de {sorted(esperados)}: {sorted(faixas)}"
     antigas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) < minimo}
     assert not antigas, (
-        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153): {antigas}; "
+        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153, #5172, #3726): {antigas}; "
         f"o lote fixa {versao} ou maior"
     )
     travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}
@@ -184,7 +194,7 @@ def test_override_do_lote_nuxt_esta_aplicado(nome, versao):
             achados[caminho.parent.name] = faixa
     assert achados, f"{nome} não é override de nenhuma superfície"
     antigas = {app: faixa for app, faixa in achados.items() if _versao(faixa) < Version(versao)}
-    assert not antigas, f"{nome} abaixo do lote Nuxt do Dependabot (#4863): {antigas}; o lote fixa {versao}"
+    assert not antigas, f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #3726): {antigas}; o lote fixa {versao}"
 
 
 @pytest.mark.parametrize(("nome", "teto"), sorted(LOTE_SEGURADO.items()))

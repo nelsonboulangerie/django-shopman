@@ -22,7 +22,7 @@ export async function useContinuousProjection<TState> (
   options: ContinuousProjectionOptions<TState>
 ) {
   const apiPath = useShopmanApiPath()
-  const requestFetch = import.meta.server ? useRequestFetch() : $fetch
+  const requestFetch = useStorefrontRequestFetch()
   const state = import.meta.server ? useRequestEvent()?.context.storefrontSsrRead as StorefrontSsrRead | undefined : undefined
   const fetchRaw = reuseSsrRawRead(state, requestFetch.raw || $fetch.raw)
   // O resultado do useAsyncData já é serializado no payload SSR. Um useState

@@ -23,7 +23,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@vite-pwa/nuxt": "1.1.1",
     "@vueuse/nuxt": "^14.4.0",
-    "nuxt": "4.6.4",
+    "nuxt": "4.7.1",
     "tailwindcss": "^4.3.0",
     "vue": "^3.5.47",
     "vue-router": "^5.7.1"
@@ -41,8 +41,8 @@
   },
   "overrides": {
     "tar": "^8.0.0",
-    "@nuxt/kit": "4.6.4",
-    "@nuxt/schema": "4.6.4",
+    "@nuxt/kit": "4.7.1",
+    "@nuxt/schema": "4.7.1",
     "esbuild": "^0.28.2",
     "js-yaml": "^4.3.3",
     "svgo": "^4.1.0",

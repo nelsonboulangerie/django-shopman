@@ -5,5 +5,6 @@ import { reuseSsrRead } from '#shared/utils/ssrRead'
 export function useStorefrontPageFetch (): typeof $fetch | undefined {
   if (import.meta.client) return undefined
   const state = useRequestEvent()?.context.storefrontSsrRead as StorefrontSsrRead | undefined
-  return reuseSsrRead(state, useRequestFetch())
+  const fetch = useStorefrontRequestFetch()
+  return reuseSsrRead(state, fetch) ?? fetch
 }

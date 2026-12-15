@@ -47,7 +47,9 @@ export default defineNitroPlugin((nitro) => {
     // transporte nativo vinculado ao evento fornece a resposta HTTP completa.
     const transport = Object.assign(original, { raw: createFetch({ fetch: (request, options) => event.fetch(request instanceof URL ? request.href : request, options) }).raw })
     const observed = traceSsrFetch(transport as unknown as $Fetch, state)
-    event.$fetch = observed as unknown as typeof original
+    // A página lê pelo fetch da visita que o nuxt monta (`useStorefrontRequestFetch`),
+    // não pelo `event.$fetch`: o observador fica na visita para ela pedir.
+    state.observe = fetcher => traceSsrFetch(fetcher, state)
     const base = baseURL.replace(/\/+$/, '')
     const canonicalPath = base ? projection.path.slice(base.length) : projection.path
     // Uma sessão conserva a ordem antiga dos snapshots de sacola. Só a leitura

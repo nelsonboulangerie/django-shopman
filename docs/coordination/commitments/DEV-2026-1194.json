@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1194",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "subir o nuxt para 4.7.x com os retratos do kitchensink verdes, e absorver o Dependabot #5172 (issue #3726, PR #5172)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1194: nuxt, @nuxt/kit e @nuxt/schema 4.7.1 e @nuxtjs/color-mode 4.2.0 nas 12 superfícies Nuxt; o SSR da loja pede o fetch observado (useStorefrontRequestFetch), continuumRead 6/6 no 4.7.1 (#3726); reka-ui 2.12.0 segue segurado pela #5118; #5172 fechado com comentário"
+}

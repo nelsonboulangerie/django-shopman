@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(() => rmSync(fixture, { recursive: true, force: true }));
 
 // O archiver-utils (consumidor de glob.sync) saiu da árvore com o archiver 8, que
-// chega pelo nitropack 2.13.6 do Nuxt 4.6.4 e só usa o readdir-glob, coberto abaixo.
+// chega pelo nitropack 2.14.0 do Nuxt 4.7.1 e só usa o readdir-glob, coberto abaixo.
 describe("contratos dos consumidores de glob e minimatch", () => {
   it("preserva inclusão e exclusão do FileList com minimatch.match", () => {
     const { FileList } = load("filelist");
