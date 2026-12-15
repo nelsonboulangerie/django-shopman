@@ -8596,8 +8596,10 @@ class POSManagerApprovalCheckView(APIView):
         # diálogo; o fechamento resgata o carimbo uma vez e recusa valor diferente
         # do assinado.
         scope = pos_tabs_service.SaleApprovalScope.from_request((request.data or {}).get("scope"))
+        # O motivo que o gerente escreveu no diálogo ao liberar a encomenda acima do
+        # plano (#3688), opcional: entra no carimbo, e o fechamento o grava no pedido.
         token = pos_tabs_service.issue_sale_approval(
-            approver, operator_username=_username(request), scope=scope,
+            approver, operator_username=_username(request), scope=scope, note=(request.data or {}).get("note"),
         )
         return Response({"approved_by": approver.get_username(), "token": token})
 

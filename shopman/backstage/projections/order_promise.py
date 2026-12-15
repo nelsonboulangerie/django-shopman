@@ -67,6 +67,14 @@ faz agora, pela causa; a promessa traz a frase do pedido inteiro e
 
 "Esperando o lote" não tem próximo passo: é espera, ninguém precisa agir.
 
+## Quem liberou acima do plano
+
+A encomenda que passou do plano da data só nasce com o gerente liberando no PDV
+(``Order.snapshot["data"]["preorder_over_plan"]``, D-041). Quando o item que
+passou do plano está em risco, o porquê dele termina dizendo quem liberou e o
+motivo que ele escreveu (#3688): "Joyce liberou acima do plano: festa da escola."
+A Caixa resolve sabendo o que foi combinado, sem procurar o gerente.
+
 ## Custo
 
 Uma leitura por painel, com um número FIXO de consultas, qualquer que seja o
@@ -663,6 +671,7 @@ def read_for(orders, *, now: datetime | None = None) -> dict[str, OrderPromisePr
 
     status_by_ref = {order.ref: order.status for order in orders}
     order_by_ref = {order.ref: order for order in orders}
+    releases = _over_plan_releases(order_by_ref, {order_ref for order_ref, _sku in by_item})
     alternatives = _AlternativeFinder(today)
     items_by_order: dict[str, list[tuple[OrderPromiseItemProjection, datetime | None]]] = defaultdict(list)
     for (order_ref, sku), item_claims in by_item.items():
@@ -681,6 +690,7 @@ def read_for(orders, *, now: datetime | None = None) -> dict[str, OrderPromisePr
                 alternatives_for=lambda missing, order_ref=order_ref, sku=sku: alternatives.find(
                     order_by_ref[order_ref], sku, missing,
                 ),
+                release=releases.get((order_ref, sku, lead.day.isoformat() if lead.day is not None else ""), ""),
             ),
             min(moments) if moments else None,
         ))
@@ -913,7 +923,7 @@ def _day_label(day: date) -> str:
 
 def _item(
     *, sku: str, name: str, qty: Decimal, missing: Decimal, cause: str, day: date | None, lots: list[dict],
-    ready_at: datetime | None, alternatives_for=None,
+    ready_at: datetime | None, alternatives_for=None, release: str = "",
 ) -> OrderPromiseItemProjection:
     missing = min(max(missing, _ZERO), qty) if qty > 0 else max(missing, _ZERO)
     offer = alternatives_for(missing) if alternatives_for is not None and cause in _ALTERNATIVE_CAUSES else _Offer()
@@ -934,7 +944,12 @@ def _item(
         qty=_qty_text(qty),
         missing_qty=_qty_text(missing),
         label=label,
-        detail=_detail(cause, day=day, lots=lots, ready_at=ready_at),
+        # Quem liberou acima do plano só conta no item em risco: na espera do lote
+        # não há nada a resolver.
+        detail=" ".join(filter(None, (
+            _detail(cause, day=day, lots=lots, ready_at=ready_at),
+            release if cause != CAUSE_BATCH_WAITING else "",
+        ))),
         batch_date=day.isoformat() if day is not None and cause not in _NO_BATCH_CAUSES else "",
         batch_status=_lot_status(lots),
         batch_ready_at_iso=ready_at.isoformat() if ready_at is not None else "",
@@ -979,6 +994,47 @@ def _detail(cause: str, *, day: date | None, lots: list[dict], ready_at: datetim
     if cause == CAUSE_HOLD_RELEASED:
         return "A reserva deste item foi solta."
     return ""
+
+
+def _over_plan_releases(order_by_ref: dict, refs: set[str]) -> dict[tuple[str, str, str], str]:
+    """``{(pedido, sku, data ISO): "Joyce liberou acima do plano: festa da escola."}``.
+
+    Lê a liberação selada no pedido (``preorder_over_plan``, gravada pelo PDV com
+    o gerente verificado e o motivo que ele escreveu, #3688). Os nomes saem numa
+    consulta só, e só quando algum pedido com o que dizer tem liberação.
+    """
+    released: list[tuple[str, str, str, str, str]] = []
+    for ref in refs:
+        order = order_by_ref.get(ref)
+        sealed = ((getattr(order, "snapshot", None) or {}).get("data") or {}).get("preorder_over_plan")
+        if not isinstance(sealed, dict):
+            continue
+        approver = str(sealed.get("approved_by") or "").strip()
+        note = " ".join(str(sealed.get("note") or "").split())
+        for line in sealed.get("lines") or ():
+            if isinstance(line, dict) and line.get("sku"):
+                released.append((ref, str(line["sku"]), str(line.get("date") or ""), approver, note))
+    approvers = {approver for *_key, approver, _note in released if approver}
+    names: dict[str, str] = {}
+    if approvers:
+        from django.contrib.auth import get_user_model
+
+        names = {
+            username: (first_name or "").strip() or username
+            for username, first_name in get_user_model().objects.filter(
+                username__in=approvers,
+            ).values_list("username", "first_name")
+        }
+    out: dict[tuple[str, str, str], str] = {}
+    for ref, sku, day, approver, note in released:
+        who = names.get(approver, approver) or "O gerente"
+        if not note:
+            out[(ref, sku, day)] = f"{who} liberou acima do plano."
+        elif note[-1] in ".!?":
+            out[(ref, sku, day)] = f"{who} liberou acima do plano: {note}"
+        else:
+            out[(ref, sku, day)] = f"{who} liberou acima do plano: {note}."
+    return out
 
 
 def risk_reason(promise: OrderPromiseProjection) -> str:

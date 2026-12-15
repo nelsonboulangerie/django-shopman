@@ -69,6 +69,31 @@ describe("PosPaymentWorkspace: encomenda acima do plano pede o gerente com os n�
     expect(w.emitted("submit")).toBeUndefined();
   });
 
+  it("o gerente pode escrever o motivo no mesmo diálogo, e ele vai com a conferência (#3688)", async () => {
+    const w = await mountSuspended(PosPaymentWorkspace, { props: props() });
+    (w.vm as unknown as { $: { exposed: { validate: () => void } } }).$.exposed.validate();
+    await w.vm.$nextTick();
+    const field = document.body.querySelector<HTMLInputElement>("[data-over-plan-note] input, input[data-over-plan-note]");
+    expect(field?.getAttribute("aria-label")).toBe("Motivo para passar do plano (opcional)");
+    field!.value = "  Festa da escola ";
+    field!.dispatchEvent(new Event("input"));
+    await w.vm.$nextTick();
+    w.findComponent({ name: "OperatorManagerAuth" }).vm.$emit("authorize", "joyce", "1234");
+    await w.vm.$nextTick();
+    const [[approval]] = w.emitted("checkManager") as [[{ username?: string; pin?: string; note?: string }]];
+    expect(approval).toEqual({ username: "joyce", pin: "1234", note: "Festa da escola" });
+  });
+
+  it("sem motivo escrito, a conferência sai como sempre", async () => {
+    const w = await mountSuspended(PosPaymentWorkspace, { props: props() });
+    (w.vm as unknown as { $: { exposed: { validate: () => void } } }).$.exposed.validate();
+    await w.vm.$nextTick();
+    w.findComponent({ name: "OperatorManagerAuth" }).vm.$emit("authorize", "joyce", "1234");
+    await w.vm.$nextTick();
+    const [[approval]] = w.emitted("checkManager") as [[Record<string, string>]];
+    expect(approval).toEqual({ username: "joyce", pin: "1234" });
+  });
+
   it("assinado: o Validar volta", async () => {
     const w = await mountSuspended(PosPaymentWorkspace, { props: props({ managerApproved: true }) });
     expect(w.text()).not.toContain("Só o gerente libera");
