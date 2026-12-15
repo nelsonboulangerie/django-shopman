@@ -69,7 +69,8 @@ describe("ChannelHealthChecklist", () => {
   });
 
   it("cópia negada pelo navegador avisa e manda copiar à mão", async () => {
-    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => { throw new Error("negado"); }) } });
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("negado")).mockResolvedValueOnce(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
     const wrapper = render(tv());
     await wrapper.get("[data-health-item=paired] [data-health-action]").trigger("click");
     await flushPromises();
@@ -79,6 +80,11 @@ describe("ChannelHealthChecklist", () => {
       action: expect.objectContaining({ label: "Tentar de novo" }),
     });
     expect(wrapper.findAll("button").some((b) => b.text() === "Copiar endereço")).toBe(true);
+    // "Tentar de novo" copia de novo; agora o navegador deixa e o botão confirma.
+    sonner.error.mock.calls.at(-1)![1].action.onClick();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(wrapper.findAll("button").some((b) => b.text() === "Endereço copiado")).toBe(true);
   });
 
   it("Escolher coleções devolve ao card, que abre a escolha de coleções", async () => {
