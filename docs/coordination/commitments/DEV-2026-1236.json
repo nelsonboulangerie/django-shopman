@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1236",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "ok. Chefe/executor/revisor com Superpowers no Executor parece bom. Mas reavalie se de fato não haveria nada de relevante no Spec-kit, sem preconceito. Dito isso, pode fazer o piloto ok",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
