@@ -86,6 +86,9 @@ def _fonte(molde: str, sitios: dict[str, str]) -> str:
         ("if (ok) /[/*]/.test(x); try { a() } BLOCO", [1]),
         ("while (f(x)) /[/*]/.exec(s); try { a() } BLOCO", [1]),
         ("for (;;) /[/*]/.test(x)\ntry { a() } BLOCO", [2]),
+        # `.if(...)` é método, não comando: o `/` seguinte é divisão
+        ("const v = obj.if(x) / load()SETA / d", [1]),
+        ("const v = obj?.while(x) / load()SETA / d", [1]),
         # aspa solta num texto não apaga o código das linhas seguintes
         ("<p>Copo d'água</p>\n<script>\ntry { a() } BLOCO\n</script>", [3]),
         # a linha do achado é a linha real
