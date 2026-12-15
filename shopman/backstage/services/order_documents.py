@@ -178,6 +178,11 @@ def _values_are_hidden(order) -> bool:
     mostre preço, e propagada ao pedido pela lista explícita do
     ``CommitService``. Ninguém no balcão liga ou desliga isso.
 
+    **Fonte única da promessa "Sem preços no papel".** Quem pergunta: a oferta
+    (:func:`documents_for`, o rótulo da tela) e o compositor da Via Pedido
+    (``receipt_escpos.order_ticket``, que tira preço, TOTAL e economia). Papel
+    novo sujeito a este filtro pergunta aqui, nunca a ``gift_hide_values``.
+
     **O piso: o que se COBRA na porta não é valor do presente, é instrução.**
     Enquanto há dinheiro a receber na entrega, o papel tem de dizer quanto
     receber e quanto de troco levar. Esconder isso não protege surpresa
