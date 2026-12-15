@@ -384,19 +384,30 @@ def jev_post(session, url: str, api_key: str, body: dict, *, timeout: float, mod
     """``POST`` ao Jev, freado e medido como qualquer chamada paga. Devolve a resposta HTTP.
 
     O custo vem do ``usage.input_tokens`` da resposta (saída grátis); sem ele, a
-    estimativa pelo tamanho do corpo.
+    estimativa pelo tamanho do corpo. A resposta de erro (4xx, 5xx) volta a quem chama
+    como resposta, e o freio a acerta como falha: a recusa por saldo, chave ou queda
+    abre o aviso da conexão (#4146), e não fecha como se o Jev tivesse respondido.
     """
+    import requests
+
     from shopman.shop import ai_governor
 
+    try:
+        connection_ref = _connection_for("decision")[0].ref
+    except AINotConfigured:
+        connection_ref = "jev"
     tokens_in = ai_governor.estimate_input_tokens({"messages": body})
     estimate = ai_governor.estimate_usd(model, tokens_in=tokens_in, tokens_out=0, protocol="jev")
     with ai_governor.metered(
-        "decision", connection_ref="jev", model=model, estimate_usd_value=estimate, protocol="jev"
+        "decision", connection_ref=connection_ref, model=model, estimate_usd_value=estimate, protocol="jev"
     ) as box:
         response = session.post(url, json=body, headers={"Authorization": f"Bearer {api_key}"}, timeout=timeout)
+        if response.status_code >= 400:
+            box["error"] = requests.HTTPError(f"Jev respondeu HTTP {response.status_code}", response=response)
+            return response
         box["usage"] = {"input_tokens": tokens_in}
         try:
-            usage = response.json().get("usage") if response.status_code < 400 else None
+            usage = response.json().get("usage")
         except (ValueError, AttributeError):
             # Corpo que não é JSON, ou JSON que não é objeto: vale a estimativa.
             usage = None

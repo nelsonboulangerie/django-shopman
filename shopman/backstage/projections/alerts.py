@@ -532,8 +532,8 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
         found = _NO_MODEL_CAUSE.search(alert.message or "")
         path, label = _no_model_home(found.group(1) if found else "")
         return ("admin", path, label)
-    if alert.type == "ai_no_balance":
-        # A conexão sem saldo se troca onde as conexões moram (o aviso diz o caminho).
+    if alert.type in ("ai_no_balance", "ai_key_refused", "ai_provider_down"):
+        # A conexão parada se troca (ou ganha chave nova) onde as conexões moram (o aviso diz o caminho).
         return ("admin", *_no_model_home(""))
     catalog_href = _catalog_product_href(alert)
     if catalog_href:
