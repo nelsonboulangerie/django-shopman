@@ -976,6 +976,7 @@ K2_SUPERFICIES_ZERADAS = (
     "surfaces/hub-nuxt",
     "surfaces/operator-kit",
     "surfaces/pos-nuxt",
+    "surfaces/orders-nuxt",
 )
 
 #: Pastas de dependência e de build: varrê-las é lento e não é fonte.

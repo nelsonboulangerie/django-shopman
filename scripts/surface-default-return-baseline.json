@@ -77,5 +77,11 @@
     "surfaces/pos-nuxt/app/composables/usePosAutoLock.ts": 1,
     "surfaces/pos-nuxt/app/composables/usePosSale.ts": 2,
     "surfaces/pos-nuxt/app/utils/tabDraft.ts": 1
+  },
+  "surfaces/orders-nuxt": {
+    "surfaces/orders-nuxt/app/components/CourierDeliveriesMap.vue": 1,
+    "surfaces/orders-nuxt/app/components/OrderIFoodNegotiations.vue": 1,
+    "surfaces/orders-nuxt/app/composables/useCourierCall.ts": 3,
+    "surfaces/orders-nuxt/app/utils/treatableNotification.ts": 1
   }
 }

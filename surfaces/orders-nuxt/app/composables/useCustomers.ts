@@ -195,7 +195,7 @@ export function useCustomerMerges() {
       try {
         await refresh();
       } catch {
-        /* a leitura falha em silêncio; o erro dela aparece no aviso da tela */
+        /* silêncio-deliberado: o refresh do useFetch não lança; a falha da leitura aparece no aviso de erro da tela */
       }
     }
   }
