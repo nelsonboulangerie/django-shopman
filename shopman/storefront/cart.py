@@ -109,8 +109,9 @@ class CartService:
             customer = get_authenticated_customer(request)
         except Exception:
             # Best-effort pricing context — a resolution failure must never break
-            # the cart mutation itself. Degrade to "not linked".
-            logger.debug("cart customer link resolution failed", exc_info=True)
+            # the cart mutation itself. Degrade to "not linked": o cliente vê o
+            # preço de quem não entrou.
+            logger.warning("cart.customer_link_failed", exc_info=True)
             return None
         if customer is None:
             return None
@@ -138,7 +139,7 @@ class CartService:
                 channel_ref=CHANNEL_REF,
                 customer_uuid=customer.uuid,
             )
-        except (account_service.AccountUnavailable, SessionError):
+        except (account_service.AccountUnavailable, SessionError):  # silêncio-deliberado: a exclusão da conta venceu a corrida
             # Best effort: deletion won the canonical Customer fence while the
             # request was waiting.  Pricing continues anonymously and no stale
             # identity is restored to the cart.
@@ -444,8 +445,7 @@ class CartService:
             try:
                 if Decimal(str(item.get("qty", 0))) > 0:
                     return True
-            except Exception:
-                logger.debug("cart.session_has_items degraded; using fallback", exc_info=True)
+            except ArithmeticError:  # silêncio-deliberado: linha com quantidade ilegível não conta como item
                 continue
         return False
 
@@ -494,7 +494,7 @@ class CartService:
                 code=code,
                 customer=get_authenticated_customer(request),
             )
-        except cart_service.CouponNotBetter as exc:
+        except cart_service.CouponNotBetter as exc:  # silêncio-deliberado: a recusa volta ao cliente com o código e o desconto vigente
             return {
                 "ok": False,
                 "error": exc.code,
@@ -502,7 +502,7 @@ class CartService:
                 "standing_label": exc.standing_label,
                 "standing_q": exc.standing_q,
             }
-        except cart_service.CouponRejected as exc:
+        except cart_service.CouponRejected as exc:  # silêncio-deliberado: a recusa volta ao cliente com o código
             return {"ok": False, "error": exc.code}
 
         return {
@@ -558,7 +558,7 @@ def reprice_cart_on_login(sender, request=None, user=None, **kwargs) -> None:
 
     try:
         customer_id = user.doorman_customer_user.customer_id
-    except ObjectDoesNotExist:
+    except ObjectDoesNotExist:  # silêncio-deliberado: usuário sem cliente (equipe) não tem preço de cliente
         return
     customer = auth_service.customer_by_uuid(customer_id)
     CartService.ensure_customer_pricing(request, customer)

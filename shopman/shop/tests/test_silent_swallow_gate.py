@@ -964,6 +964,20 @@ def test_backstage_sem_pass_nem_debug_sem_marcador():
     assert mudos == [], "`pass` ou `debug` mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
 
 
+def test_storefront_fora_da_concierge_sem_silencio_sem_marcador():
+    """No storefront, fora da Concierge (estacionada), nenhum silêncio sem marcador, nem de retorno padrão (DEV-2026-1216)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for arquivo in sorted((raiz / "shopman/storefront").rglob("*.py")):
+        caminho = arquivo.relative_to(raiz).as_posix()
+        if caminho.startswith("shopman/storefront/concierge") or not check_silent_swallow.is_production_python(caminho):
+            continue
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        if veredito is not None:
+            mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no storefront\n" + "\n".join(mudos)
+
+
 #: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
 #: falta `orders-nuxt`, que tem frente própria.
 K2_SUPERFICIES_ZERADAS = (
