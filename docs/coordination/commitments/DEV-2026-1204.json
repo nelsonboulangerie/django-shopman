@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1204",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "J-P7, a falta de insumo nascendo de um insumo comprado, com entrada pela tela do Compras (#3661)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "decisão do Chefe no PR draft: fechar a #3661 pela prova da API ou manter aberta pela jornada no navegador",
+  "estado": "EM_EXECUCAO",
+  "prova": "-"
+}
