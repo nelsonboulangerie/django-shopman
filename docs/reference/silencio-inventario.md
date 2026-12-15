@@ -177,6 +177,21 @@ navegador ausente, valor que não é data ou hora nos campos `Ui*Field`, URL que
 de reserva, link que o navegador cuida, mesma origem e casa por padrão), telemetria, cookie da
 atividade do dispositivo, controlador de contêiner não exposto e encoding malformado que o proxy recusa.
 
+#### A base do padrão: Gestor e PDV, e a base zera (DEV-2026-1224)
+
+`orders-nuxt` (4 · 6) e `pos-nuxt` (4 · 5) saíram da base, e ela zerou: nenhum app da régua tem
+`catch` que só devolve um padrão sem marcador. O que o operador precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `components/PosAddressAutocomplete.vue`, CEP do Recebimento | a consulta que não respondia dizia "Não achamos esse CEP. Confira os números"; agora diz "Não conseguimos consultar o CEP agora. Preencha os campos abaixo.", como a loja, também quando o Google falhou junto (o aviso dele mandava digitar o CEP já digitado) |
+
+Os outros 10 ganharam o marcador com o motivo: no Gestor, o mapa do Google que não carrega (fica
+o desenho próprio), a evidência do iFood que não é URL segura, o rascunho das corridas e a
+notificação local; no PDV, a visibilidade sem a API (a trava por ociosidade segue), as duas guardas
+contra cobrança duplicada (o `false` já vira mensagem e o fechamento não segue) e o rascunho da
+comanda (quem chama avisa na comanda local).
+
 ### `shopman/backstage`, 15/12/2026 (DEV-2026-1206)
 
 No backstage não resta `pass` nem `debug` mudo sem marcador; a trava é

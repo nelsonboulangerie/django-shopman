@@ -10,6 +10,7 @@ function pageHidden(): boolean {
   try {
     return typeof document !== "undefined" && document.visibilityState === "hidden";
   } catch {
+    // silêncio-deliberado: sem a API, conta como à vista e a trava por ociosidade segue valendo
     return false;
   }
 }
