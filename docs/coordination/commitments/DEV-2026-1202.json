@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1202",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: motivo em texto do gerente ao liberar encomenda acima do plano (#3688). Lote PDV da madrugada 14/12: o motivo é opcional, uma linha no diálogo Autorizar a venda; vira preorder_over_plan.note no pedido e aparece na Promessa em risco do Gestor.",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #PENDENTE, trilho rápido DEV-2026-1202 (aceite do motivo do gerente no pedido e na Promessa em risco, vermelho-verde na CI)"
+}

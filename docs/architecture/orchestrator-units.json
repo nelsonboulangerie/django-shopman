@@ -15517,7 +15517,10 @@
             "issue_sale_approval",
             "_redeem_sale_approval",
             "_sale_approval_max_age_s",
-            "_sale_approval_refused"
+            "_sale_approval_refused",
+            "OVER_PLAN_NOTE_MAX",
+            "over_plan_note",
+            "sale_approval_note"
           ]
         }
       ],

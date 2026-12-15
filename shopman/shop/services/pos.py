@@ -411,6 +411,9 @@ def close_sale(
     # desconto lá embaixo. Ver `build_session_ops`.
     approver = validate_manager_approval(payload, operator_username=operator_username, channel_ref=channel.ref)
     approved_by = approver.get_username() if approver is not None else ""
+    # O motivo da liberação acima do plano é o que o gerente escreveu NO DIÁLOGO e
+    # assinou com o carimbo (#3688), lido dele depois do resgate: nunca do corpo.
+    approval_note = sale_approval_note(payload) if approver is not None else ""
     _refuse_over_proposed_ceiling(payload)
     _validate_schedule(payload)
     _require_customer_if_scheduled(payload)
@@ -512,6 +515,7 @@ def close_sale(
                     operator_username=operator_username,
                     direct_checkout=direct_checkout,
                     approved_by=approved_by,
+                    approval_note=approval_note,
                     priced_at=offline_at,
                     tab_plan=tab_plan,
                 )
@@ -799,6 +803,7 @@ def _commit_sale_session(
     operator_username: str,
     direct_checkout: bool,
     approved_by: str = "",
+    approval_note: str = "",
     priced_at=None,
     tab_plan=None,
 ):
@@ -817,7 +822,9 @@ def _commit_sale_session(
     tab_ref = "" if direct_checkout else _session_tab_ref(session)
     tab_display = "" if direct_checkout else _session_tab_display(session)
     fulfillment_type = _payload_fulfillment_type(payload)
-    ops = _replace_session_ops(session, payload, operator_username, approved_by=approved_by)
+    ops = _replace_session_ops(
+        session, payload, operator_username, approved_by=approved_by, approval_note=approval_note,
+    )
     ops.extend([
         {"op": "set_data", "path": "origin_channel", "value": "pos"},
         {"op": "set_data", "path": "fulfillment_type", "value": fulfillment_type},
@@ -3142,7 +3149,9 @@ def _reprice_as_charged(
     )
 
 
-def build_session_ops(payload: dict, operator_username: str, *, approved_by: str = "") -> list[dict]:
+def build_session_ops(
+    payload: dict, operator_username: str, *, approved_by: str = "", approval_note: str = "",
+) -> list[dict]:
     """Build canonical Orderman session ops from a POS cart payload.
 
     ⚠️ ``approved_by`` é o aprovador VERIFICADO, e chega por parâmetro justamente por
@@ -3154,6 +3163,9 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
 
     Vazio é a resposta certa quando ninguém assinou. É o mesmo remédio que o
     cancelamento de venda recente já aplicou: persistir o resolvido, nunca o declarado.
+
+    ``approval_note`` segue a mesma regra: é o motivo que o gerente escreveu no
+    diálogo e que viajou DENTRO do carimbo assinado (``sale_approval_note``).
     """
     ops = []
     resolved_options = _resolve_payload_options(payload)
@@ -3357,7 +3369,8 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
         # Encomenda acima do plano da data: o plano é o teto da venda, e só esta
         # liberação deixa o excedente virar demanda na reserva
         # (``stock.plan_locked_skus``). Grava o motivo (as linhas que passaram,
-        # com os números que o gerente viu) e quem liberou.
+        # com os números que o gerente viu), quem liberou e, quando ele escreveu,
+        # por quê (``note``, #3688): a "Promessa em risco" do Gestor lê os dois.
         over_plan = _payload_over_plan(payload, channel_ref=None)
         if over_plan:
             ops.append({
@@ -3377,6 +3390,7 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
                     ],
                     "approved_by": approved_by,
                     "approved_at": timezone.now().isoformat(),
+                    "note": over_plan_note(approval_note),
                 },
             })
 
@@ -3868,12 +3882,16 @@ def _sale_approval_refused(recovery: str) -> PosIntentError:
     )
 
 
-def issue_sale_approval(approver, *, operator_username: str, scope: SaleApprovalScope) -> str:
+def issue_sale_approval(approver, *, operator_username: str, scope: SaleApprovalScope, note: str = "") -> str:
     """O carimbo que o diálogo do gerente devolve no lugar do PIN.
 
     Só é emitido DEPOIS de ``validate_manager_override`` aprovar a credencial. Vale
     para um operador, uma comanda (ou a venda de balcão sem comanda) e os números
     que o diálogo mostrou; o ``nonce`` faz dele uso único (``_redeem_sale_approval``).
+
+    ``note`` é o motivo que o gerente escreveu no diálogo ao liberar a encomenda
+    acima do plano (#3688). Viaja assinado, junto da credencial que o conferiu, e
+    só existe quando o carimbo libera linhas acima do plano.
     """
     import secrets
 
@@ -3887,10 +3905,40 @@ def issue_sale_approval(approver, *, operator_username: str, scope: SaleApproval
             "d": int(scope.discount_q),
             "a": int(scope.account_over_q),
             "p": [list(line) for line in scope.over_plan],
+            "m": over_plan_note(note) if scope.over_plan else "",
             "n": secrets.token_urlsafe(16),
         },
         salt=_SALE_APPROVAL_SALT,
     )
+
+
+#: O motivo da liberação acima do plano é uma linha de texto livre (#3688).
+OVER_PLAN_NOTE_MAX = 200
+
+
+def over_plan_note(raw) -> str:
+    """O motivo que o gerente escreveu, numa linha só e com no máximo ``OVER_PLAN_NOTE_MAX`` caracteres."""
+    return " ".join(str(raw or "").split())[:OVER_PLAN_NOTE_MAX].strip()
+
+
+def sale_approval_note(payload: dict) -> str:
+    """O motivo assinado no carimbo desta venda, ou ``""``.
+
+    Só se lê DEPOIS de ``validate_manager_approval`` resgatar o carimbo, que já
+    conferiu assinatura, prazo, operador e números. O corpo da venda não tem campo
+    de motivo: o que vale é o que o gerente escreveu no diálogo e assinou.
+    """
+    from django.core import signing
+
+    approval = payload.get("manager_approval") if isinstance(payload.get("manager_approval"), dict) else {}
+    token = str(approval.get("token") or "").strip()
+    if not token:
+        return ""
+    try:
+        data = signing.loads(token, salt=_SALE_APPROVAL_SALT)
+    except signing.BadSignature:
+        return ""
+    return over_plan_note(data.get("m")) if isinstance(data, dict) else ""
 
 
 def _sale_approval_max_age_s(payload: dict) -> int:
@@ -4088,7 +4136,7 @@ def validate_manager_override(
 
 
 def _replace_session_ops(
-    session: Session, payload: dict, operator_username: str, *, approved_by: str = ""
+    session: Session, payload: dict, operator_username: str, *, approved_by: str = "", approval_note: str = "",
 ) -> list[dict]:
     """Build ops that replace mutable POS payload fields on an existing session.
 
@@ -4129,7 +4177,7 @@ def _replace_session_ops(
         {"op": "set_data", "path": "delivery_fee_override_q", "value": None},
         {"op": "set_data", "path": "order_notes", "value": ""},
     ])
-    ops.extend(build_session_ops(payload, operator_username, approved_by=approved_by))
+    ops.extend(build_session_ops(payload, operator_username, approved_by=approved_by, approval_note=approval_note))
     return ops
 
 
