@@ -11,6 +11,7 @@ import {
 import {
   markPwaUpdateApplied,
   reportPwaUpdateApplied,
+  takePwaUpdateMark,
   type PwaUpdateReport,
 } from "../utils/pwaUpdateReport";
 import { usePwaUpdate } from "./usePwaUpdate";
@@ -127,7 +128,11 @@ export function usePwaAutoUpdate(options: PwaAutoUpdateOptions) {
         baseURL,
       );
       const accepted = await pwa.update();
-      if (!accepted) applying.value = false;
+      if (!accepted) {
+        // A troca não entrou: a marca sai, senão o próximo boot relataria uma troca que não houve.
+        takePwaUpdateMark(baseURL);
+        applying.value = false;
+      }
       return accepted;
     });
   }

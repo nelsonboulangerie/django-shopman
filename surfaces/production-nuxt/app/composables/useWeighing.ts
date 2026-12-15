@@ -37,8 +37,11 @@ export async function allocateColdWeighingProjection(
         action_proof: action.proof,
       },
     });
-  } catch {
-    // silêncio-deliberado: o poll buscará uma revisão nova. Não repetimos a mesma autorização.
+  } catch (error) {
+    // O servidor respondeu (recusou a autorização): não repetimos a mesma; o poll traz
+    // uma revisão nova. A falha antes de chegar a ele (rede) libera a próxima volta do
+    // poll para tentar de novo, senão a Produção ficava sem códigos (K2, #3918).
+    if (!(error as { response?: unknown } | null)?.response) allocationAttempts.delete(attemptRef);
     return null;
   }
 }

@@ -50,10 +50,14 @@ describe("OperatorPwaUpdatePrompt", () => {
   it("a troca que não entrou diz que a tela segue na versão atual e oferece Tentar de novo", async () => {
     state.needRefresh.value = true;
     state.update.mockResolvedValueOnce(false);
+    localStorage.clear();
     const wrapper = await mountSuspended(OperatorPwaUpdatePrompt);
     await wrapper.findAll("button").at(-1)!.trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("Não deu para atualizar agora. A tela segue na versão atual.");
+    // A marca da troca sai: o próximo boot não relata uma troca que não houve.
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
+    expect(keys.filter((key) => key.includes("pwa-update"))).toEqual([]);
     const retry = wrapper.findAll("button").at(-1)!;
     expect(retry.text()).toContain("Tentar de novo");
     await retry.trigger("click");

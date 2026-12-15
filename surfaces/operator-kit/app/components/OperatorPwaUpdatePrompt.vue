@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { markPwaUpdateApplied } from "../utils/pwaUpdateReport";
+import { markPwaUpdateApplied, takePwaUpdateMark } from "../utils/pwaUpdateReport";
 import { alertActions } from "../utils/alertActions";
 
 const emit = defineEmits<{ visibility: [visible: boolean] }>();
@@ -32,6 +32,8 @@ async function update() {
   }, baseURL);
   const accepted = await pwa.update();
   if (!accepted) {
+    // A troca não entrou: a marca sai, senão o próximo boot relataria uma troca que não houve.
+    takePwaUpdateMark(baseURL);
     updating.value = false;
     failed.value = true;
   }

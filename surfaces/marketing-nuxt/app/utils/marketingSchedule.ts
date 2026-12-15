@@ -290,8 +290,9 @@ export function scheduleSummary(instant: string, timeZone: string): string {
     // "segunda-feira, 16 de novembro de 2026 às 12h45": a data por extenso e a hora da casa.
     return formatDateClock(epochMs, { dateStyle: "full" }, { timeZone, joiner: " às " });
   } catch {
-    // silêncio-deliberado: fuso inválido já vira "O timezone da loja é inválido" em resolveSchedule; o resumo só fica vazio
-    return "";
+    // Fuso da loja inválido (resolveSchedule já avisa): a hora sai no fuso do dispositivo,
+    // nunca em branco, para "Agendada para" não apagar quando o envio ocorre (K2, #3918).
+    return formatDateClock(epochMs, { dateStyle: "full" }, { joiner: " às " });
   }
 }
 

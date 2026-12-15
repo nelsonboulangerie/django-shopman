@@ -51,13 +51,20 @@ export async function callLocalDeviceAgent(
     body: body ? JSON.stringify({ token: config.token || "", ...body }) : undefined,
     signal: AbortSignal.timeout(timeoutMs),
   });
-  // silêncio-deliberado: corpo que não é JSON; o status decide, e o erro diz "Agente respondeu N".
-  const payload = await response.json().catch(() => ({}));
+  // Corpo que não é JSON: com status ruim, o erro diz o status; com 200, o agente não
+  // confirmou nada, e quem chama segue para a próxima rota em vez de dar por feito (K2, #3918).
+  let payload: LocalDeviceAgentResponse | null;
+  try {
+    payload = (await response.json()) as LocalDeviceAgentResponse;
+  } catch {
+    payload = null;
+  }
   if (!response.ok) {
     if (response.status === 404) throw new LocalDeviceAgentTooOldError(path);
     throw new Error(String(payload?.error || `Agente respondeu ${response.status}.`));
   }
-  return payload as LocalDeviceAgentResponse;
+  if (!payload || typeof payload !== "object") throw new Error("O agente respondeu sem confirmar.");
+  return payload;
 }
 
 export async function printWithLocalDeviceAgent(
