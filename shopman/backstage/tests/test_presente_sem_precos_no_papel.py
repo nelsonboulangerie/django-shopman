@@ -144,7 +144,7 @@ def test_o_piso_do_filtro_vale_no_papel_cobranca_na_porta_mostra_o_valor(shop):
     filtro (o mesmo do registro), não o papel."""
     order = _presente(
         "ORD-PRES-PISO",
-        payment={"method": "cash", "status": "pending", "collection": "on_delivery"},
+        payment={"method": "cash", "status": "pending", "collection": "on_delivery", "change_for_q": 5000},
     )
     assert vias.FILTERS_BY_KEY[vias.FILTER_VALUES].resolve(order) is False
 
@@ -152,3 +152,5 @@ def test_o_piso_do_filtro_vale_no_papel_cobranca_na_porta_mostra_o_valor(shop):
 
     assert "COBRAR NA ENTREGA" in papel
     assert "R$ 36,00" in papel
+    assert "Troco para" in papel and "R$ 50,00" in papel
+    assert "Levar de troco" in papel and "R$ 14,00" in papel
