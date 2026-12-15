@@ -61,10 +61,14 @@ def _catalog_sku_by_external() -> dict[str, str]:
     """
     try:
         from shopman.backstage.models import ProductAlias
-    except Exception:  # pragma: no cover — backstage ausente do deployment
+    except ImportError:  # pragma: no cover — backstage ausente do deployment
         # silêncio-deliberado: o orquestrador não depende do backstage. Sem o
         # de-para a cesta histórica segue com o código da fonte, que é o que ela é.
         logger.debug("baskets: de-para indisponível; cesta histórica segue com o código da fonte.")
+        return {}
+    except Exception:
+        # O backstage está lá e quebrou ao carregar: a afinidade perde o de-para.
+        logger.warning("baskets.product_alias_import_failed", exc_info=True)
         return {}
     return dict(
         ProductAlias.objects.confirmed()
@@ -88,9 +92,13 @@ def historical_sales(*, since: datetime) -> Iterator[Basket]:
     """
     try:
         from shopman.backstage.models import HistoricalSale
-    except Exception:  # pragma: no cover — backstage ausente do deployment
+    except ImportError:  # pragma: no cover — backstage ausente do deployment
         # silêncio-deliberado: o orquestrador não depende do backstage; sem ele não há histórico externo.
         logger.debug("baskets: histórico externo indisponível; seguindo sem ele.")
+        return
+    except Exception:
+        # O backstage está lá e quebrou ao carregar: a cesta perde todo o histórico externo.
+        logger.warning("baskets.historical_sale_import_failed", exc_info=True)
         return
 
     de_para = _catalog_sku_by_external()
