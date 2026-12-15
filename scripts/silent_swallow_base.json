@@ -739,37 +739,6 @@
     ]
   },
   "shopman/storefront": {
-    "shopman/storefront/api/account.py": [
-      "_fmt_dt @ body1.handlers0 | except Exception: | b34466bf35",
-      "_step_up_authorized_at @ body5.handlers0 | except (TypeError, ValueError): | 4ce4ce0d11",
-      "_support_whatsapp_url @ body1.handlers0 | except Exception: | c8ea26d905"
-    ],
-    "shopman/storefront/api/availability.py": [
-      "_active_stock_alert_intents @ body5.body1.handlers0 | except (TypeError, ValueError): | ccead1ffd6"
-    ],
-    "shopman/storefront/api/surface.py": [
-      "OrderReorderView.post @ body3.handlers0 | except Exception: | f618579223"
-    ],
-    "shopman/storefront/api/tracking.py": [
-      "OrderRepaymentPixView.post.execute_switch @ body0.handlers0 | except payment_service.RepaymentSwitchRefused as refusal: | 06c2a155f5",
-      "_copy_message @ body0.handlers0 | except Exception: | fd60579250",
-      "_copy_title @ body0.handlers0 | except Exception: | ebbc386def"
-    ],
-    "shopman/storefront/api/views.py": [
-      "_closed_shop_hint @ body4.handlers0 | except Exception: | 609b2dd5c4",
-      "_product_name @ body1.handlers0 | except Exception: | bd35c4ed5c"
-    ],
-    "shopman/storefront/cart.py": [
-      "CartService._customer_link @ body2.handlers0 | except Exception: | d8f5f10929",
-      "CartService._link_customer @ body5.handlers0 | except (account_service.AccountUnavailable, SessionError): | deff21a1d3",
-      "CartService.apply_coupon @ body5.handlers0 | except cart_service.CouponNotBetter as exc: | 50a722d6b5",
-      "CartService.apply_coupon @ body5.handlers1 | except cart_service.CouponRejected as exc: | 50a722d6b5",
-      "CartService.session_has_items @ body4.body0.handlers0 | except Exception: | 0c8094cea2",
-      "reprice_cart_on_login @ body6.handlers0 | except ObjectDoesNotExist: | d3b2706488"
-    ],
-    "shopman/storefront/checks.py": [
-      "_ai_problem @ body1.handlers0 | except Exception:  # noqa: BLE001 - check roda antes do migrate, sem tabela | 491f5697b9"
-    ],
     "shopman/storefront/concierge/answer_reading.py": [
       "_parse_day @ body0.handlers0 | except ValueError: | f81119b3c4",
       "recent_order_days @ body2.handlers0 | except (TypeError, ValueError): | a26c686f8d"
@@ -837,79 +806,6 @@
     ],
     "shopman/storefront/concierge/verification.py": [
       "_parse @ body1.handlers0 | except ValueError: | 61f1efa7a1"
-    ],
-    "shopman/storefront/constants.py": [
-      "get_default_ddd @ body1.handlers0 | except Exception: | f70540ebcb"
-    ],
-    "shopman/storefront/intents/checkout.py": [
-      "parse_change_for @ body3.handlers0 | except ValueError: | 9ff87887bd"
-    ],
-    "shopman/storefront/presentation/account.py": [
-      "_build_addresses @ body1.handlers0 | except Exception: | 8aca94b312",
-      "_build_food_prefs @ body0.handlers0 | except Exception: | 84c20202a7",
-      "_build_loyalty @ body1.handlers0 | except Exception: | a6c880935c",
-      "_build_notification_prefs @ body0.handlers0 | except Exception: | 419c0f3ba8",
-      "_build_recent_orders @ body0.handlers0 | except Exception: | f5c71afaa0",
-      "_fmt_datetime @ body1.handlers0 | except Exception: | b1a7078c47"
-    ],
-    "shopman/storefront/presentation/cart.py": [
-      "_deadline_display @ body1.handlers0 | except Exception: | 465fd96cd1",
-      "_line_promise @ body4.body0.handlers0 | except ValueError: | 430d8a4c93",
-      "_planned_for_display @ body1.handlers0 | except Exception: | dbda7c4b52"
-    ],
-    "shopman/storefront/presentation/catalog.py": [
-      "_active_food_prefs @ body2.handlers0 | except Exception: | e9bcfb5b01",
-      "_cart_qty_by_sku @ body2.handlers0 | except ImportError: | fdd5c97c4d",
-      "_cart_qty_by_sku @ body5.body2.handlers0 | except (ValueError, ArithmeticError): | fdd5c97c4d",
-      "_favorite_skus @ body2.handlers0 | except Exception: | cb9e49764f",
-      "_session_key @ body2.handlers0 | except Exception: | ccee231997",
-      "notify_subscribed_skus @ body2.handlers0 | except Exception: | 7f1f410ac6"
-    ],
-    "shopman/storefront/presentation/checkout.py": [
-      "_delivery_date_from_context @ body1.handlers0 | except Exception: | f62c7b8e9b",
-      "_load_customer_context @ body1.handlers0 | except Exception: | 8663384c94",
-      "_money_notices @ body5.handlers0 | except ValueError: | eb2f9df992",
-      "_shop_today_iso @ body0.handlers0 | except Exception: | 65d7a80d94"
-    ],
-    "shopman/storefront/presentation/fomo.py": [
-      "_int @ body2.handlers0 | except (TypeError, ValueError): | 6b36ea4539",
-      "_parse_dt @ body2.orelse0.handlers0 | except ValueError: | 7337a32505"
-    ],
-    "shopman/storefront/presentation/home.py": [
-      "_reorder_context @ body2.handlers0 | except Exception: | e7a2335bdc",
-      "_request_cart_has_items @ body0.handlers0 | except Exception: | 5465966a83"
-    ],
-    "shopman/storefront/presentation/order_history.py": [
-      "_fmt_datetime @ body1.handlers0 | except Exception: | d060053eb6"
-    ],
-    "shopman/storefront/presentation/order_tracking.py": [
-      "_acceptance_until @ body2.handlers0 | except Exception: | 5b25d37d81",
-      "_commitment_date_display @ body1.handlers0 | except Exception: | dc49a408b2",
-      "_eta_display @ body3.handlers0 | except Exception: | 8bbcbe1793",
-      "_fmt_timestamp @ body3.handlers0 | except Exception: | 770091076c",
-      "_paid_when @ body3.handlers0 | except Exception: | d6ed3f3f04",
-      "_share_when @ body1.handlers0 | except Exception: | 547c5b8b83"
-    ],
-    "shopman/storefront/presentation/product_detail.py": [
-      "_session_key @ body2.handlers0 | except Exception: | 9b9312519e"
-    ],
-    "shopman/storefront/presentation/shop_status.py": [
-      "_closing_soon @ body3.handlers0 | except (ValueError, AttributeError): | 9fe6c7895e"
-    ],
-    "shopman/storefront/services/account_privacy.py": [
-      "privacy_requests_available @ body1.handlers0 | except PrivacyReceiptKeyUnavailable: | 2c0011d639"
-    ],
-    "shopman/storefront/services/cart_mutations.py": [
-      "_cart_qty_of @ body2.body1.handlers0 | except (TypeError, ValueError): | 3f847a24d2"
-    ],
-    "shopman/storefront/services/pickup_slots.py": [
-      "_day_from @ body3.handlers0 | except ValueError: | 2ddd513d19"
-    ],
-    "shopman/storefront/services/stock_alerts.py": [
-      "_first_name @ body3.handlers0 | except Exception: | 1f71af6523",
-      "_image_url @ body1.handlers0 | except Exception: | ac28e675f4",
-      "subscription_for_management @ body4.handlers0 | except (ValueError, TypeError): | 2e53b51b1a",
-      "subscription_for_owner @ body2.handlers0 | except (AttributeError, TypeError, ValueError): | f22cb1563b"
     ]
   },
   "shopman/backstage": {

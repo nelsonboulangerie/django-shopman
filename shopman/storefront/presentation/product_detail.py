@@ -488,7 +488,8 @@ def _session_key(request) -> str:
     try:
         return request.session.get("cart_session_key") or ""
     except Exception:
-        logger.debug("product_detail_projection_session_key_failed", exc_info=True)
+        # A página do produto trata o cliente como sem sacola.
+        logger.warning("product_detail_projection_session_key_failed", exc_info=True)
         return ""
 
 

@@ -129,7 +129,7 @@ def _closing_soon(state, *, threshold_min: int = 60) -> bool:
         return False
     try:
         hour, minute = (int(part) for part in state.closes_at.split(":"))
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError):  # silêncio-deliberado: sem hora de fechar legível, não se anuncia "fecha logo"
         return False
     close_dt = resolved_at.replace(hour=hour, minute=minute, second=0, microsecond=0)
     delta_min = (close_dt - resolved_at).total_seconds() / 60

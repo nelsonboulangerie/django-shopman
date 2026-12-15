@@ -162,6 +162,39 @@ do K2, que no backstage fica em 72 arquivos e 211 sítios, todos de retorno padr
 | `services/business_day.py`, carimbo do expediente | `logger.warning` (`business_day.stamp_failed`): o dia fica sem expediente congelado e, passada a janela, o fato se perde |
 | `services/episodes.py`, detector do dia | `logger.warning` (`episodes.detector_failed`): o fechamento deixa de perguntar "o que houve?" |
 
+### `shopman/storefront` fora da Concierge, 15/12/2026 (DEV-2026-1216)
+
+Fora da Concierge, o storefront não tem silêncio sem marcador, nem de retorno padrão; a trava é
+`test_storefront_fora_da_concierge_sem_silencio_sem_marcador`, no mesmo arquivo. Os 58 sítios (23 arquivos)
+saíram da base do K2, que no storefront fica só com a Concierge, estacionada até 17/12: 19 arquivos e 30 sítios.
+Nenhum fallback mudou: o cliente vê a mesma coisa, e a falha agora aparece no log.
+
+| Sítio | Decisão |
+|---|---|
+| `api/surface.py`, recompra | trata só `Http404`, como as 10 views irmãs; o defeito na leitura deixa de virar "Pedido não encontrado." |
+| `presentation/catalog.py`, `_cart_qty_by_sku` | a guarda de `ImportError` saiu: importa um módulo do próprio app |
+| `presentation/account.py`, fidelidade, endereços, pedidos, avisos, preferências | `logger.warning` (`account_projection_*_failed`): a conta mostraria o cliente sem aquilo |
+| `presentation/catalog.py`, favoritos, avisos pedidos, preferência alimentar, sacola | `logger.warning` (`catalog.*_failed`, `catalog_projection_session_key_failed`) |
+| `presentation/checkout.py`, cliente, hoje da loja, data escolhida | `logger.warning` (`checkout_projection_*_failed`): checkout sem endereço salvo, sem pontos ou sem a data |
+| `presentation/order_tracking.py`, seis textos de quando | `logger.warning` (`order_tracking.*_failed`): o acompanhamento sairia sem a hora ou o dia |
+| `presentation/cart.py`, dia pedido e hora limite | `logger.warning` (`cart.planned_for_display_failed`, `cart.deadline_display_failed`) |
+| `presentation/home.py`, sacola e "pedir de novo" | `logger.warning` (`home.cart_context_unavailable`, `home.reorder_context_failed`) |
+| `api/tracking.py`, título e mensagem da loja | `logger.warning` (`tracking.copy_title_failed`, `tracking.copy_message_failed`): o cliente vê o texto padrão |
+| `api/views.py`, nome na recusa de estoque e próxima abertura | `logger.warning` (`checkout_stock_refusal_product_name_failed`, `closed_shop_hint_failed`) |
+| `api/account.py`, data do dispositivo e WhatsApp da padaria | `logger.warning` (`account.datetime_format_failed`, `storefront_account_support_whatsapp_failed`) |
+| `constants.py`, DDD da loja | `logger.warning` (`storefront.default_ddd_failed`): o telefone ganha o DDD padrão do código |
+| `cart.py`, cliente da sacola | `logger.warning` (`cart.customer_link_failed`): o cliente vê o preço de quem não entrou |
+| `services/stock_alerts.py`, foto e nome no aviso | `logger.warning` (`stock_alerts.image_url_failed`, `stock_alerts.first_name_failed`) |
+| `presentation/order_history.py`, data | `logger.warning` (`order_history_projection_datetime_format_failed`) |
+| `presentation/product_detail.py`, sacola | `logger.warning` (`product_detail_projection_session_key_failed`) |
+
+Os outros 21 ganharam o marcador com o motivo: recusa que volta ao cliente com o código (cupom, troca para Pix),
+entrada ilegível que vale o padrão documentado (troco, data do rascunho, data da linha, linha e quantidade da sacola, carimbo
+do passo extra, marcador do aviso, hora de fechar, link e ref do aviso de estoque, número e data do selo de
+estoque), a corrida da exclusão da conta,
+o usuário da equipe sem cliente, o recibo de privacidade sem chave (exportar e excluir não se oferecem) e o check que
+roda antes do migrate.
+
 ### `shopman/backstage`, a base: serviços, modelos e permissões (DEV-2026-1217)
 
 Serviços, modelos e `permissions.py` estão **zerados** (27 arquivos, 51 sítios de retorno padrão) e saíram da base
