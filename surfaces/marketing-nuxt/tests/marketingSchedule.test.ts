@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   resolveScheduleInput,
+  scheduleSummary,
   suggestedScheduleLocal,
   zonedScheduleCandidates,
 } from "~/utils/marketingSchedule";
@@ -79,5 +80,16 @@ describe("canonical marketing schedule", () => {
       suggestedAt: "2026-09-10T08:00:00-03:00",
       nowMs: Date.parse("2026-09-09T12:00:00Z"),
     })).toBe("2026-09-10T08:00");
+  });
+});
+
+// K2 (#3918): com o fuso da loja inválido, o resumo devolvia vazio e as telas que o chamam
+// direto mostravam "Agendada para " e "Expira em .", apagando quando o envio ocorre.
+describe("resumo do agendamento com o fuso da loja inválido", () => {
+  it("diz a data e a hora no fuso do dispositivo, nunca em branco", () => {
+    const summary = scheduleSummary("2026-09-10T11:00:00Z", "Fuso/Inexistente");
+    expect(summary).not.toBe("");
+    expect(summary).toContain("2026");
+    expect(summary).toContain(" às ");
   });
 });

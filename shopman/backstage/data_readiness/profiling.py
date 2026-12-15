@@ -169,6 +169,7 @@ def _csv_profile(
             with path.open("r", encoding=candidate, newline="") as handle:
                 sample = handle.read(65536)
         except UnicodeDecodeError:
+            # silêncio-deliberado: a codificação que não lê dá a vez à próxima; sem nenhuma, o perfil recusa o arquivo
             continue
         encoding = candidate
         break

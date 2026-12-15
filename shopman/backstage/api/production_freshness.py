@@ -55,6 +55,7 @@ def projection_revision_scope(source_revision: str) -> tuple[str, str, str] | No
         source, _signature = str(source_revision).rsplit(":", 1)
         algorithm, _digest, projection_kind, selected_date, subject_ref = source.split(":", 4)
     except ValueError:
+        # silêncio-deliberado: revisão sem o formato assinado não tem escopo; quem chama recusa
         return None
     if algorithm != "sha256":
         return None
@@ -127,6 +128,7 @@ def validate_action_proof(
     try:
         actual = signing.loads(action_proof, salt=_ACTION_SIGNING_SALT)
     except (ValueError, signing.BadSignature):
+        # silêncio-deliberado: a prova inválida volta como erro do campo, e a view responde 4xx
         return {"action_proof": "Comprovante da ação projetada inválido."}
     if actual != expected:
         return {
@@ -199,6 +201,7 @@ def validate_override_proof(
     try:
         actual = signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT)
     except (ValueError, signing.BadSignature):
+        # silêncio-deliberado: a prova inválida volta como erro do campo, e a view responde 4xx
         return {"override_proof": "Autorização de exceção inválida."}
     if (
         not isinstance(actual, dict)
@@ -219,6 +222,7 @@ def authorized_override_proof(override_proof: str, *, authorized_by: str) -> str
     try:
         actual = signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT)
     except (ValueError, signing.BadSignature):
+        # silêncio-deliberado: prova que não confere não autoriza nada
         return None
     if not isinstance(actual, dict) or not isinstance(actual.get("shortage_snapshot"), dict):
         return None
@@ -234,6 +238,7 @@ def override_authorizer(override_proof: str) -> str:
     try:
         actual = signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT)
     except (ValueError, signing.BadSignature):
+        # silêncio-deliberado: prova que não confere não tem quem assinou
         return ""
     return str(actual.get("authorized_by") or "") if isinstance(actual, dict) else ""
 
@@ -243,6 +248,7 @@ def override_shortage_snapshot(override_proof: str) -> dict | None:
     try:
         actual = signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT)
     except (ValueError, signing.BadSignature):
+        # silêncio-deliberado: prova que não confere não tem falta assinada
         return None
     snapshot = actual.get("shortage_snapshot") if isinstance(actual, dict) else None
     return dict(snapshot) if isinstance(snapshot, dict) else None

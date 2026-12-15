@@ -24,6 +24,7 @@ export function validOperatorSplitterState(serialized: string, panelCount: numbe
     const entries = Object.values(state);
     return entries.length > 0 && entries.every((entry) => entry && validLayout(entry.layout, panelCount));
   } catch {
+    // silêncio-deliberado: layout guardado ilegível, os painéis voltam ao tamanho padrão
     return false;
   }
 }
