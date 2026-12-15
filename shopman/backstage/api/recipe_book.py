@@ -98,6 +98,7 @@ def _positive_int(value, *, default: int, maximum: int) -> int:
     try:
         parsed = int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: número torto na URL vale o padrão
         return default
     return max(1, min(parsed, maximum))
 

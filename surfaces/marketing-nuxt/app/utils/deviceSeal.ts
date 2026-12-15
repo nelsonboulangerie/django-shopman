@@ -70,6 +70,7 @@ export async function deviceSealSupported(): Promise<boolean> {
   try {
     return await api.isUserVerifyingPlatformAuthenticatorAvailable();
   } catch {
+    // silêncio-deliberado: sem a resposta do navegador, o selo do dispositivo não é oferecido
     return false;
   }
 }

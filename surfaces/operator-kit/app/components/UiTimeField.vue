@@ -30,6 +30,7 @@ function asTime(value?: string): Time | undefined {
   try {
     return parseTime(value.slice(0, 5));
   } catch {
+    // silêncio-deliberado: valor que não é hora nasce vazio, para escolher no campo
     return undefined;
   }
 }

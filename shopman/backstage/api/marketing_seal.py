@@ -104,6 +104,7 @@ def _confirmation_for_device(request, payload):
     try:
         return MarketingConfirmation.objects.filter(ref=uuid.UUID(ref)).first()
     except ValueError:
+        # silêncio-deliberado: ref que não é UUID não é confirmação; quem chama responde não achado
         return None
 
 
