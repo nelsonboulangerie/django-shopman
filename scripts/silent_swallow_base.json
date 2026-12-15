@@ -1041,10 +1041,6 @@
       "_today_production_summary @ body1.handlers0 | except Exception: | ffe312ca95",
       "_upcoming_preorders @ body1.handlers0 | except Exception: | 5e2989ba42"
     ],
-    "shopman/backstage/projections/customers.py": [
-      "build_customer_detail @ body10.handlers0 | except ImportError: | 605a3e73b5",
-      "build_customer_detail @ body12.handlers0 | except ImportError: | 605a3e73b5"
-    ],
     "shopman/backstage/projections/dashboard.py": [
       "_customer_ratings @ body1.handlers0 | except ImportError: | 5e2438617c",
       "_operator_alerts @ body0.handlers0 | except Exception: | 8e364f0449",
@@ -1156,8 +1152,6 @@
       "_internal_requests @ body5.body1.handlers0 | except (InvalidOperation, ValueError): | a518ce135e",
       "_last_delivery_expiry_map @ body2.handlers0 | except Exception: | c627986203",
       "_last_delivery_map @ body1.handlers0 | except Exception: | 5190c3926f",
-      "_lead_time_map @ body4.handlers0 | except Exception: | c52804f10f",
-      "_lead_time_map @ body5.handlers0 | except Exception: | c52804f10f",
       "_meta_int @ body2.handlers0 | except (InvalidOperation, ValueError): | d1f0859a64",
       "_page @ body0.handlers0 | except (TypeError, ValueError): | b5020d4d05",
       "_positive_finite_decimal @ body0.handlers0 | except (InvalidOperation, TypeError, ValueError): | 02f4e752aa",
@@ -1181,9 +1175,6 @@
     "shopman/backstage/services/blind_prep_codes.py": [
       "_blind_window.step @ body1.body1.handlers0 | except Exception: | 0db6edff34"
     ],
-    "shopman/backstage/services/business_day.py": [
-      "stamp_recent_days @ body3.body2.handlers0 | except Exception: | 42173b3260"
-    ],
     "shopman/backstage/services/cash_tolerance.py": [
       "shop_policy @ body1.handlers0 | except Exception: | 3d6b3a5a69"
     ],
@@ -1200,7 +1191,6 @@
       "season_of @ body1.handlers0 | except Exception: | 7a19900ef6"
     ],
     "shopman/backstage/services/episodes.py": [
-      "detect_for_day @ body2.body0.handlers0 | except Exception: | 6dd0f93d1f",
       "sales_silence_minutes @ body1.handlers0 | except Exception: | 43aea20a00"
     ],
     "shopman/backstage/services/fantasma_alpha.py": [

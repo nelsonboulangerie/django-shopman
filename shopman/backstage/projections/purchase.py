@@ -1098,7 +1098,8 @@ def _lead_time_map(skus: list[str], *, policy: dict[str, int]) -> dict[str, Deci
             if declared and declared > 0:
                 result[cost.material.sku] = max(declared, floor)
     except Exception:
-        logger.debug("purchase.lead_time_declared_failed", exc_info=True)
+        # A sugestão de compra cai no prazo mínimo da política e pode pedir tarde.
+        logger.warning("purchase.lead_time_declared_failed", exc_info=True)
     try:
         from shopman.shop.directives import NOTIFICATION_SEND
 
@@ -1134,7 +1135,8 @@ def _lead_time_map(skus: list[str], *, policy: dict[str, int]) -> dict[str, Deci
                 if samples:
                     result[sku] = max(Decimal(str(round(median(samples), 1))), floor)
     except Exception:
-        logger.debug("purchase.lead_time_history_failed", exc_info=True)
+        # A sugestão de compra cai no prazo mínimo da política e pode pedir tarde.
+        logger.warning("purchase.lead_time_history_failed", exc_info=True)
     return result
 
 

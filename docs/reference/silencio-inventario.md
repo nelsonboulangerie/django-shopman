@@ -113,6 +113,19 @@ Os 49 sítios de 15/12 (Storefront 35, Marketing 10, Produção 3, Hub 1) moram 
 `scripts/surface-default-return-baseline.json`, por app e por arquivo, e a base só encolhe:
 sítio novo reprova, e o que sumiu tem de sair dela (`--atualizar`).
 
+### `shopman/backstage`, 15/12/2026 (DEV-2026-1206)
+
+No backstage não resta `pass` nem `debug` mudo sem marcador; a trava é
+`test_backstage_sem_pass_nem_debug_sem_marcador`, no mesmo arquivo. Os 6 sítios saíram da base
+do K2, que no backstage fica em 72 arquivos e 211 sítios, todos de retorno padrão:
+
+| Sítio | Decisão |
+|---|---|
+| `projections/customers.py`, identificadores e consentimentos do cliente | as duas guardas de `ImportError` saíram: os dois apps estão instalados e o orquestrador já os importa direto; a guarda faria a ficha dizer "nenhum consentimento" |
+| `projections/purchase.py`, prazo declarado e prazo medido | `logger.warning` (`purchase.lead_time_declared_failed`, `purchase.lead_time_history_failed`): a sugestão cai no prazo mínimo e pode pedir tarde |
+| `services/business_day.py`, carimbo do expediente | `logger.warning` (`business_day.stamp_failed`): o dia fica sem expediente congelado e, passada a janela, o fato se perde |
+| `services/episodes.py`, detector do dia | `logger.warning` (`episodes.detector_failed`): o fechamento deixa de perguntar "o que houve?" |
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não
@@ -369,8 +382,8 @@ mudez estrita — mas o dano é o da faixa):
 | Arquivo | Linhas mudas | O que se perde | Estado |
 |---|---|---|---|
 | `shopman/shop/lifecycle.py`<br><sub>já grita na linha 379 · except_pass</sub> | `544` | ticket de cozinha do pedido cancelado continua na fila; produção vira desperdício | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
-| `shopman/backstage/projections/pos.py`<br><sub>já grita na linha 939 · except_debug</sub> | `785` | balcão não vê a promoção de aniversariante e deixa de oferecê-la | ⬜ aberto |
-| `shopman/backstage/projections/recipe_book.py`<br><sub>já grita na linha 757 · except_debug</sub> | `530`, `538` | receita mostra código de SKU no lugar do nome; padeiro lê cru | ⬜ aberto |
+| `shopman/backstage/projections/pos.py`<br><sub>já grita na linha 939 · except_debug</sub> | `785` | balcão não vê a promoção de aniversariante e deixa de oferecê-la | ✅ 15/12, K2: backstage sem `pass` nem `debug` mudo (trava acima) |
+| `shopman/backstage/projections/recipe_book.py`<br><sub>já grita na linha 757 · except_debug</sub> | `530`, `538` | receita mostra código de SKU no lugar do nome; padeiro lê cru | ✅ 15/12, K2: backstage sem `pass` nem `debug` mudo (trava acima) |
 | `shopman/shop/services/checkout.py`<br><sub>já grita na linha 133 · except_pass</sub> | `202` | cadastro do cliente web não nasce numa corrida; histórico dele fica partido | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/shop/services/customer.py`<br><sub>já grita na linha 75 · except_debug</sub> | `310` | nome informado no pedido não gruda no cadastro; cliente segue anônimo | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/storefront/api/auth.py`<br><sub>já grita na linha 195 · except_debug</sub> | `147`, `284` | identidade cai para o nível fraco por segurança e a sessão volta incompleta | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |

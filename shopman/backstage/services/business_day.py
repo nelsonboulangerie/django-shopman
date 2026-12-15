@@ -94,7 +94,9 @@ def stamp_recent_days(*, days: int = 7, force: bool = False) -> int:
             stamp_day(day, force=force)
             stamped += 1
         except Exception:
-            logger.debug("stamp_day falhou", exc_info=True)
+            # O dia fica sem expediente congelado: o próximo ciclo tenta de novo,
+            # mas passados `days` dias o fato se perde e os episódios não o veem.
+            logger.warning("business_day.stamp_failed day=%s", day, exc_info=True)
     return stamped
 
 
