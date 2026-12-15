@@ -109,17 +109,20 @@ describe("a caixa de cada linha do OperatorTable", () => {
 
   it("tem o mesmo HTML do NuxtCheckbox, marcada e desmarcada (a aparência não muda)", async () => {
     // O que o NuxtCheckbox não desenha desmarcado (o indicador), a caixa da linha guarda
-    // montado e escondido: fora isso, os mesmos elementos, classes e atributos. A forma
-    // sai da árvore do DOM (elemento, atributos em ordem, filhos), sem o `id` gerado e sem
-    // a marca da tabela.
-    const shape = (element: Element): string => {
-      if ((element as HTMLElement).style?.display === "none") return "";
+    // montado e escondido: fora isso, os mesmos elementos, classes, atributos e texto. A
+    // forma sai da árvore do DOM (elemento, atributos em ordem, filhos e texto), sem o `id`
+    // gerado e sem a marca da tabela.
+    const shape = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").trim();
+      if (node.nodeType !== Node.ELEMENT_NODE) return "";
+      const element = node as HTMLElement;
+      if (element.style.display === "none") return "";
       const attributes = [...element.attributes]
         .filter((attribute) => attribute.name !== "id" && attribute.name !== "data-operator-table-select")
         .map((attribute) => `${attribute.name}=${JSON.stringify(attribute.value)}`)
         .sort()
         .join(" ");
-      const children = [...element.children].map(shape).join("");
+      const children = [...element.childNodes].map(shape).join("");
       return `<${element.tagName.toLowerCase()} ${attributes}>${children}</${element.tagName.toLowerCase()}>`;
     };
     const { selection } = await selectionTable();
