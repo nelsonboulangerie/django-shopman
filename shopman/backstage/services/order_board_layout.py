@@ -17,7 +17,11 @@ quadro de uma pessoa muda de posto para posto, e é o posto que decide.
 
 from __future__ import annotations
 
+import logging
+
 from django.db import transaction
+
+logger = logging.getLogger(__name__)
 
 #: As zonas do quadro, na ordem da tela (``presentation/board.ts``: ``ZoneView.key``).
 ZONES: tuple[str, ...] = ("intake", "prep", "expedition")
@@ -87,6 +91,9 @@ def read_columns(workstation_ref: str) -> dict[str, dict] | None:
     try:
         return normalize_columns(block.get("columns"))
     except LayoutError:
+        # A arrumação guardada não vale mais (coluna que deixou de existir): o quadro
+        # volta ao padrão, e quem arrumou precisa saber por que mudou.
+        logger.warning("order_board_layout.stored_columns_invalid workstation=%s", workstation_ref, exc_info=True)
         return None
 
 

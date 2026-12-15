@@ -192,7 +192,8 @@ def _conferir(name: str, conferencia: Callable, now, created: dict) -> dict:
         with transaction.atomic():
             detail = conferencia(now, created)
     except Exception as exc:
-        # A falha vira a linha WARNING do comando; aqui fica só o rastro, para quem depura.
+        # silêncio-deliberado: a falha vira a linha WARNING do comando (ok False com o erro);
+        # aqui fica só o rastro, para quem depura.
         logger.debug("fantasma_alpha: conferência %s levantou", name, exc_info=True)
         return {"name": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}"}
     return {"name": name, "ok": True, "detail": detail}

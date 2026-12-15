@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -131,6 +134,8 @@ def _positive_int(value) -> int | None:
     try:
         number = float(str(value).strip())
     except (TypeError, ValueError):
+        # O papel que a loja configurou no terminal conta como não informado.
+        logger.warning("pos_terminal.config_int_unreadable value=%r", value)
         return None
     if not number.is_integer() or number <= 0:
         return None
