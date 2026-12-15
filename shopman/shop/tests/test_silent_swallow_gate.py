@@ -946,6 +946,24 @@ def test_backstage_sem_engolimento_mudo_sem_marcador():
     assert _gate_nas_raizes("shopman/backstage") == 0
 
 
+def test_backstage_sem_pass_nem_debug_sem_marcador():
+    """No backstage, a dívida da base é só de retorno padrão: `pass` e `debug` mudos zeraram (DEV-2026-1206)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for arquivo in sorted((raiz / "shopman/backstage").rglob("*.py")):
+        caminho = arquivo.relative_to(raiz).as_posix()
+        if not check_silent_swallow.is_production_python(caminho):
+            continue
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        if veredito is not None:
+            mudos.extend(
+                f"{s.path}:{s.line} ({s.kind}) {s.snippet}"
+                for s in veredito.mute
+                if s.kind in ("except_pass", "except_debug")
+            )
+    assert mudos == [], "`pass` ou `debug` mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
+
+
 #: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
 #: `operator-kit`, `orders-nuxt` e `pos-nuxt` têm frentes próprias.
 K2_SUPERFICIES_ZERADAS = (

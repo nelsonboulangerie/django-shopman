@@ -49,7 +49,8 @@ def detect_for_day(day: date) -> list:
         try:
             found.extend(detector(day))
         except Exception:
-            logger.debug("detector %s falhou em %s", detector.__name__, day, exc_info=True)
+            # O fechamento deixa de perguntar "o que houve?" sobre o que este detector veria.
+            logger.warning("episodes.detector_failed detector=%s day=%s", detector.__name__, day, exc_info=True)
     return found
 
 
