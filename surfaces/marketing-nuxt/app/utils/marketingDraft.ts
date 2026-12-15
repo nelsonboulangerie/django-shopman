@@ -122,6 +122,7 @@ export function writeMarketingDraft(
     storage.setItem(marketingDraftKey(identity), JSON.stringify(record));
     return record;
   } catch {
+    // silêncio-deliberado: storage cheio ou negado, a tela não diz "salvo" (o estado só muda com o registro gravado)
     return null;
   }
 }
@@ -185,6 +186,7 @@ export function browserDraftStorage(): DraftStorage | null {
   try {
     return window.localStorage;
   } catch {
+    // silêncio-deliberado: storage negado, a tela segue sem rascunho local
     return null;
   }
 }

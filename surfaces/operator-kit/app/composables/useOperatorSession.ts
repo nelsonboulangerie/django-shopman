@@ -27,6 +27,7 @@ function storage(): Storage | null {
   try {
     return window.sessionStorage;
   } catch {
+    // silêncio-deliberado: storage negado, sem a marca; o login só não diz que a sessão terminou
     return null;
   }
 }
@@ -94,6 +95,7 @@ export function useOperatorSession() {
     try {
       return storage()?.getItem(SIGNED_IN_HERE_KEY) === "1";
     } catch {
+      // silêncio-deliberado: storage negado, sem a marca; o login só não diz que a sessão terminou
       return false;
     }
   }

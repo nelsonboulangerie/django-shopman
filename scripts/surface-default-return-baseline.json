@@ -1,46 +1,12 @@
 {
   "surfaces/storefront-nuxt": {},
-  "surfaces/production-nuxt": {
-    "surfaces/production-nuxt/app/components/ProductionLabelPrintDialog.vue": 1,
-    "surfaces/production-nuxt/app/composables/useWeighing.ts": 1,
-    "surfaces/production-nuxt/app/presentation/recipeReferences.ts": 1
-  },
+  "surfaces/production-nuxt": {},
   "surfaces/kds-nuxt": {},
-  "surfaces/marketing-nuxt": {
-    "surfaces/marketing-nuxt/app/utils/deviceSeal.ts": 1,
-    "surfaces/marketing-nuxt/app/utils/marketingDraft.ts": 2,
-    "surfaces/marketing-nuxt/app/utils/marketingReceipt.ts": 2,
-    "surfaces/marketing-nuxt/app/utils/marketingSchedule.ts": 4,
-    "surfaces/marketing-nuxt/app/utils/marketingTelemetry.ts": 1
-  },
+  "surfaces/marketing-nuxt": {},
   "surfaces/bi-nuxt": {},
   "surfaces/purchase-nuxt": {},
-  "surfaces/hub-nuxt": {
-    "surfaces/hub-nuxt/app/presentation/hub.ts": 1
-  },
-  "surfaces/operator-kit": {
-    "surfaces/operator-kit/app/components/OperatorLoadingFeedback.vue": 1,
-    "surfaces/operator-kit/app/components/OperatorSwitcher.vue": 1,
-    "surfaces/operator-kit/app/components/UiDateField.vue": 1,
-    "surfaces/operator-kit/app/components/UiDateRangeField.vue": 1,
-    "surfaces/operator-kit/app/components/UiTimeField.vue": 1,
-    "surfaces/operator-kit/app/components/UiTimeRangeField.vue": 1,
-    "surfaces/operator-kit/app/composables/useOperatorSession.ts": 2,
-    "surfaces/operator-kit/app/composables/useOrientationLock.ts": 1,
-    "surfaces/operator-kit/app/composables/usePwaAutoUpdate.ts": 2,
-    "surfaces/operator-kit/app/composables/usePwaUpdate.ts": 2,
-    "surfaces/operator-kit/app/composables/useStationSetupOffer.ts": 1,
-    "surfaces/operator-kit/app/presentation/appLaunch.ts": 2,
-    "surfaces/operator-kit/app/presentation/recordTrail.ts": 1,
-    "surfaces/operator-kit/app/utils/clientErrorReport.ts": 1,
-    "surfaces/operator-kit/app/utils/deviceActivity.ts": 2,
-    "surfaces/operator-kit/app/utils/displayMode.ts": 1,
-    "surfaces/operator-kit/app/utils/localDeviceAgent.ts": 1,
-    "surfaces/operator-kit/app/utils/operatorSplitterStorage.ts": 1,
-    "surfaces/operator-kit/app/utils/pwaUpdateReport.ts": 4,
-    "surfaces/operator-kit/server/utils/containerCapacity.ts": 2,
-    "surfaces/operator-kit/server/utils/djangoProxy.ts": 1
-  },
+  "surfaces/hub-nuxt": {},
+  "surfaces/operator-kit": {},
   "surfaces/pos-nuxt": {
     "surfaces/pos-nuxt/app/components/PosAddressAutocomplete.vue": 1,
     "surfaces/pos-nuxt/app/composables/usePosAutoLock.ts": 1,

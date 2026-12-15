@@ -81,6 +81,7 @@ export function parseRecordTrail(raw: string | null | undefined): RecordTrail | 
       data.label,
     );
   } catch {
+    // silêncio-deliberado: trilha guardada ilegível, a ficha só fica sem anterior e próximo
     return null;
   }
 }

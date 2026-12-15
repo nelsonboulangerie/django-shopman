@@ -19,6 +19,7 @@ function readDismissed(): boolean {
   try {
     return window.localStorage.getItem(DISMISS_KEY) === "1";
   } catch {
+    // silêncio-deliberado: storage negado, o lembrete do posto só volta a aparecer
     return false;
   }
 }
