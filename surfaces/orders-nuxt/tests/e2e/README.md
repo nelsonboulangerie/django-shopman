@@ -25,6 +25,15 @@ confere que a recusa NÃO aparece).
   no `title`. Texto cortado que ninguém declarou reprova; o que corta hoje fica em `KNOWN`, com a issue
   que o conserta, e a entrada que deixou de cortar reprova até sair da lista. Para levantar os achados
   com o recorte de cada um: `CLIPPED_TEXT_EVIDENCE=<pasta>` (não reprova).
+- **`phoneJourneys.spec.ts`**: as jornadas do Gestor no celular (#3825), em 375 px com toque, pelos
+  controles do celular (o menu do operador, a barra de seções, a lupa, o detalhe e a barra de baixo),
+  no cenário `mockJourneys.mjs` (cookie `e2e_journey=on`). W1 anda a fila do lote de hoje até a vaga
+  paga, etapa por etapa (`POST /e2e/journey/w1?stage=` é o que acontece fora do Gestor); J2 recusa pelo
+  detalhe lendo o destino do dinheiro; N7 busca pela lupa o Pix recolhido; J7 acha no Histórico o pedido
+  de ontem ampliando o período; Postos cria o posto pelo formulário. O cenário segue a projeção de hoje
+  do servidor, inclusive no que ela erra: o que quebra fica em `KNOWN`, com a issue e a prova de que a
+  quebra vista é a declarada, e a entrada que deixou de quebrar reprova até sair da lista. Para ler cada
+  passo como o leitor de tela lê: `JOURNEY_ARIA_DIR=<pasta>` (não reprova).
 - **`resilience.spec.ts`** — `<OfflineBanner>` (kit) aparece ao cair a rede e some ao voltar.
 - **`promiseResolve.spec.ts`**: o diálogo "Resolver" da promessa em risco (WP-G08). O
   cookie `e2e_promise=risk` põe na fila do mock um pedido com a promessa em risco
