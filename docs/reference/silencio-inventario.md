@@ -78,7 +78,7 @@ da função`. A base nunca ganha chave: consertar um sítio e criar outro não e
 mexe numa função que tem sítio na base conserta ou declara os silêncios dela no mesmo PR. A base só encolhe: o gate do PR reprova sítio
 novo, sítio que saiu do código (ou arquivo apagado) e não da base, e base que ganhou sítio
 em relação à base do diff. Fora das raízes do K2 o retorno padrão não pesa na contradição.
-Na criação da base (arquivos · sítios): `shopman/shop` 178 · 380, `shopman/storefront`
+Na criação da base (arquivos · sítios): `shopman/shop` 178 · 381, `shopman/storefront`
 42 · 88, `shopman/backstage` 74 · 217.
 
 As travas são `test_shop_e_storefront_sem_engolimento_mudo_sem_marcador` e

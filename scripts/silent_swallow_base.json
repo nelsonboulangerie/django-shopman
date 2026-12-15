@@ -636,7 +636,8 @@
       "_schedule_review_context @ body4.body0.handlers0 | except ValueError: | 5bfcc2ee50",
       "_scope_qty @ body0.handlers0 | except (InvalidOperation, ValueError, TypeError): | 9abe0f495a",
       "_structured_coordinates @ body0.handlers0 | except (TypeError, ValueError): | 103cd3d13b",
-      "cancel_fired_pos_tab_lines @ body12.body2.handlers0 | except (InvalidOperation, ValueError): | a7b3a492b0"
+      "cancel_fired_pos_tab_lines @ body12.body2.handlers0 | except (InvalidOperation, ValueError): | a7b3a492b0",
+      "sale_approval_note @ body5.handlers0 | except signing.BadSignature: | 4df1ae4131"
     ],
     "shopman/shop/services/pos_intent.py": [
       "_line_discount @ body2.handlers0 | except (TypeError, ValueError): | 9604516a50",
