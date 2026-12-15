@@ -51,6 +51,23 @@ def _edge_case_refs_with_hold(orders) -> list[str]:
     return [order.ref for order in orders if "hold_ids" in (order.data or {})]
 
 
+
+def _seed_shows_late_batch_without_alert() -> bool:
+    """A fornada travada do seed aparece atrasada na Produção, sem aviso de atraso.
+
+    O atraso da tela sai do próprio lote (``projections.production``). Aviso de lote
+    atrasado é só de lote real: lote do seed é ensaio, e a regra da casa o encerra
+    (``alert_resolution.work_order_alert_end``, #5175).
+    """
+    from shopman.backstage.projections.production import _is_late_started
+
+    started_today = WorkOrder.objects.filter(
+        source_ref__startswith="seed:production:today:", status=WorkOrder.Status.STARTED
+    ).select_related("recipe")
+    return any(_is_late_started(wo) for wo in started_today) and not OperatorAlert.objects.filter(
+        type="production_late"
+    ).exists()
+
 @pytest.mark.django_db
 def test_nelson_seed_populates_production_history_alerts_and_batches(monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "strong-seed-admin-password")
@@ -456,7 +473,7 @@ def test_nelson_seed_populates_production_history_alerts_and_batches(monkeypatch
         "molde",
         "forno",
     }
-    assert OperatorAlert.objects.filter(type="production_late", acknowledged=False).exists()
+    assert _seed_shows_late_batch_without_alert()
     # Yield baixo já foi explicado no QC: fica como fato auditável/BI, não como
     # causa ativa eterna. Rupturas de estoque/pedido continuam abertas à parte.
     assert OperatorAlert.objects.filter(
@@ -576,7 +593,7 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
 
     O dia do seed mistura horas FIXAS (a tabela do plano: campagne 3h40,
     baguete 4h00…) com uma hora FLUTUANTE: a fornada travada nasce atrasada em
-    relação ao ``timezone.now()``, senão o alerta ``production_late`` só
+    relação ao ``timezone.now()``, senão o atraso da Produção só
     apareceria se o reseed calhasse na hora certa. Enquanto o pré-preparo teve
     hora fixa (1h00–3h10), rodar o seed antes das ~5h25 punha a massa
     terminando DEPOIS de a primeira fornada começar — dia impossível, e um
@@ -584,7 +601,7 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
 
     Este teste congela o relógio na faixa que quebrava e cobra as DUAS coisas
     ao mesmo tempo, porque é a tensão entre elas que causou o defeito: a massa
-    antes do pão E o alerta de atraso aceso.
+    antes do pão E o atraso aceso na Produção.
     """
     tz = timezone.get_current_timezone()
     madrugada = datetime.combine(timezone.localdate(), time(4, 20), tzinfo=tz)
@@ -602,7 +619,7 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
     assert ultima_massa <= primeiro_pao, (
         f"seed de madrugada inverteu a ordem da casa ({ultima_massa} > {primeiro_pao})"
     )
-    assert OperatorAlert.objects.filter(type="production_late", acknowledged=False).exists()
+    assert _seed_shows_late_batch_without_alert()
 
     # #3404: o Pain au Chocolat de hoje é lote planejado. A vitrine não tem dele (nem
     # sobra) até a Cozinha finalizar o lote; o que o lote rende entra na vitrine.

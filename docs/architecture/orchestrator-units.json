@@ -1072,6 +1072,7 @@
             "_WORK_ORDER_STATE_WORDS",
             "_is_seed_order",
             "_is_seed_work_order",
+            "work_order_alert_end",
             "_synthetic_reason",
             "_IFOOD_UNHANDLED_MARKER",
             "resolve_alerts_ended_by_fact"
