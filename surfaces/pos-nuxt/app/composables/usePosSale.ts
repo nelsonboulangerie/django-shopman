@@ -242,6 +242,7 @@ function persistCloseGuard(marker: CloseGuardMarker): boolean {
     // mesma prova for lida de volta antes de qualquer chamada de fechamento.
     return storage.getItem(CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY) === encoded;
   } catch {
+    // silêncio-deliberado: o false vira a mensagem "Este navegador não conseguiu ativar a proteção contra cobrança duplicada" e o fechamento não segue
     return false;
   }
 }
@@ -268,6 +269,7 @@ function clearPersistedCloseOutcomeUncertain(expected?: CloseGuardMarker): boole
     storage.removeItem(CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY);
     return storage.getItem(CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY) === null;
   } catch {
+    // silêncio-deliberado: o false mantém a guarda e põe a mensagem de falha na tela (releaseOwnedCloseGuard)
     return false;
   }
 }

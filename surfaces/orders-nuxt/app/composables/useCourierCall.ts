@@ -146,6 +146,7 @@ export function useCourierCall(options: CourierCallOptions) {
     try {
       return typeof localStorage === "undefined" ? null : localStorage;
     } catch {
+      // silêncio-deliberado: storage negado, a montagem vale enquanto a tela vive
       return null;
     }
   })();
@@ -174,7 +175,7 @@ export function useCourierCall(options: CourierCallOptions) {
       if (!rides.length) return null;
       return { active: Number(parsed.active) || 0, rides };
     } catch {
-      // Rascunho ilegível de uma versão antiga não trava a tela.
+      // silêncio-deliberado: rascunho ilegível de uma versão antiga não trava a tela.
       return null;
     }
   }
@@ -199,6 +200,7 @@ export function useCourierCall(options: CourierCallOptions) {
     try {
       raw = draftStorage.getItem(key);
     } catch {
+      // silêncio-deliberado: storage negado, a montagem começa limpa
       return;
     }
     const draft = parseDraft(raw);

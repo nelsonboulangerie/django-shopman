@@ -185,7 +185,7 @@ async function mountRealMap() {
   try {
     mapLibs = await google.load(props.mapsKey);
   } catch {
-    return; // fica o desenho próprio
+    return; // silêncio-deliberado: o mapa do Google que não carrega deixa o desenho próprio
   }
   if (!canvas.value) return;
   const libs = mapLibs;

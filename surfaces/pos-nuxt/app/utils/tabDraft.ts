@@ -138,8 +138,8 @@ export function writeTabDraft(draft: TabDraft): boolean {
     globalThis.localStorage.setItem(TAB_DRAFT_STORAGE_KEY, JSON.stringify(draft));
     return true;
   } catch {
-    // A comanda do servidor segue na tela e o salvamento automático tenta de novo;
-    // na comanda local, quem chama PRECISA avisar: o rascunho é a única cópia.
+    // silêncio-deliberado: a comanda do servidor segue na tela e o salvamento automático
+    // tenta de novo; na comanda local, quem chama avisa (o rascunho é a única cópia).
     return false;
   }
 }
