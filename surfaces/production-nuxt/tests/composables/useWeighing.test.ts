@@ -79,6 +79,30 @@ describe("useWeighing", () => {
     );
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  // K2 (#3918): a alocação que falhava antes de chegar ao servidor ficava marcada como
+  // tentada, e cada poll seguinte voltava antes do POST: a Produção ficava sem códigos.
+  it("a falha de rede libera a próxima volta do poll; a recusa do servidor, não", async () => {
+    const cold = {
+      selected_date: "2026-07-06",
+      codes_ready: false,
+      tickets: [],
+      source_revision: "sha256:cold:rede",
+      actions: [{ ref: "a", kind: "allocate_blind_codes", enabled: true, href: "/alloc/", proof: "p" }],
+    } as unknown as Parameters<typeof allocateColdWeighingProjection>[0];
+    const attempts = new Set<string>();
+
+    env.fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await allocateColdWeighingProjection(cold, attempts)).toBeNull();
+    env.fetchMock.mockResolvedValueOnce({ weighing: { codes_ready: true } });
+    expect((await allocateColdWeighingProjection(cold, attempts))?.weighing.codes_ready).toBe(true);
+
+    const refused = { ...cold, source_revision: "sha256:cold:recusa" } as typeof cold;
+    env.fetchMock.mockRejectedValueOnce(Object.assign(new Error("403"), { response: { status: 403 } }));
+    expect(await allocateColdWeighingProjection(refused, attempts)).toBeNull();
+    expect(await allocateColdWeighingProjection(refused, attempts)).toBeNull();
+    expect(env.fetchMock).toHaveBeenCalledTimes(3);
+  });
 });
 
 // #3671 (resto do WP-F15): com o Django parado a releitura falha e o `useFetch` zera o dado;

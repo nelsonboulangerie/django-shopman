@@ -42,6 +42,7 @@ function asDate(value?: string): CalendarDate | undefined {
   try {
     return parseDate(value.slice(0, 10));
   } catch {
+    // silêncio-deliberado: valor que não é data nasce vazio, para escolher no calendário
     return undefined;
   }
 }

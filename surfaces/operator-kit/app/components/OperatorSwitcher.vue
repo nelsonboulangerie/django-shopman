@@ -53,6 +53,7 @@ function iconUrl(url: string): string | null {
     // Relativo à raiz do app, que pode ser um subdomínio ou um caminho da suíte (`/pdv/`).
     return new URL(operatorShortcutIconSrc().replace(/^\//, ""), operatorAppRootUrl(url)).toString();
   } catch {
+    // silêncio-deliberado: URL do app que não resolve fica sem PNG; o símbolo do app aparece no mesmo quadrado
     return null;
   }
 }

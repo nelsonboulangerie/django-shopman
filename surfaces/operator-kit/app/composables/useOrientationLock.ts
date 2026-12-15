@@ -78,6 +78,7 @@ export function useOrientationLock(options: { restore?: boolean } = {}) {
     try {
       return parseStoredOrientation(localStorage.getItem(storageKey));
     } catch {
+      // silêncio-deliberado: storage negado, o giro escolhido só não é lembrado
       return null;
     }
   }
