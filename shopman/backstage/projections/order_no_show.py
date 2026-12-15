@@ -10,6 +10,7 @@ recusar, e nesta versão não escolhe o destino de linha nenhuma.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
@@ -17,6 +18,8 @@ from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
 from shopman.shop.services import no_show
+
+logger = logging.getLogger(__name__)
 
 ACTION_REF = "no-show"
 PERMISSION_REASON = "Identifique uma pessoa com permissão para gerenciar pedidos."
@@ -135,6 +138,8 @@ def _amount(block: dict, key: str) -> int:
     try:
         return max(0, int(block.get(key) or 0))
     except (TypeError, ValueError):
+        # Valor gravado e torto: conta zero no resultado do pagamento.
+        logger.warning("order_no_show.amount_unreadable key=%s", key)
         return 0
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, time, timedelta
@@ -34,6 +35,8 @@ from shopman.shop.services.marketing_delivery_aggregate import (
     delivery_summaries_for,
 )
 from shopman.shop.services.marketing_time import configured_timezone_name
+
+logger = logging.getLogger(__name__)
 
 # As duas grandezas do ledger, nomeadas onde os números do Painel se separam.
 DIRECT_MESSAGE_KIND = "direct_message"
@@ -635,6 +638,7 @@ def _is_offset_timestamp(value: object) -> bool:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
+        # silêncio-deliberado: a resposta é o próprio False: não é data com fuso
         return False
     return timezone.is_aware(parsed)
 
@@ -843,6 +847,8 @@ def _content_facts(
 
         facts = from_payload(raw)
     except MarketingContractError:
+        # Os fatos gravados do conteúdo não passam no contrato: a tela mostra o conteúdo sem fatos.
+        logger.warning("marketing_v2.content_facts_unreadable", exc_info=True)
         return {
             "as_of": None,
             "fresh_until": None,
@@ -1086,6 +1092,7 @@ def _safe_count(value: object) -> int:
     try:
         return max(0, int(value))
     except (TypeError, ValueError):
+        # silêncio-deliberado: contagem ausente ou torta vale zero
         return 0
 
 
@@ -1110,6 +1117,8 @@ def _parsed_datetime(value: object) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("marketing_v2.timestamp_unreadable value=%r", value)
         return None
     if timezone.is_naive(parsed):
         return None

@@ -428,6 +428,21 @@ saíram da base. Nenhum `raise` novo; todo retorno segue igual. O `logger` novo 
 | `marketing_url_policy.py` (6), `adapters/marketing_delivery_*` (6), `marketing_security.py` (ref), `marketing_google_post.py` (2), `marketing_media_probe.py` | marcador: validação de URL e de mídia que falha fechada, Retry-After ilegível da plataforma vale a espera padrão |
 | `marketing_outbox.py` (3), `marketing_delivery_worker.py` (2), `marketing_transitions.py`, `marketing_time.py`, `marketing_wave_selector.py`, `audience.py` (hora preferida), `campaign.py` (id de anúncio), `experience.py`, `google_store_review.py`, `ip_location.py` | marcador: resposta própria do contrato (código do erro, envio reprovado com motivo), corrida benigna entre workers, efeito externo desligado, dado escrito pelo próprio serviço, usuário sem cliente, cache torto que a próxima conferência regrava, IP inválido |
 
+### `shopman/backstage` zerado: as demais projeções (DEV-2026-1227)
+
+As outras 27 projeções (48 sítios) estão **zeradas**, e a base do K2 do backstage fica **vazia**. A trava
+`K2_BACKSTAGE_ZERADOS` passa a ser a raiz inteira (`shopman/backstage/`), e `K2_BACKSTAGE_EVENTOS` guarda o evento
+de cada falha que grita:
+
+| Sítio | Decisão |
+|---|---|
+| `closing.py` (4), `dashboard.py`, `bi_forecast.py` | `warning` com o evento que já existia em `debug` (o do calendário da previsão ganha nome, `bi_forecast.calendar_unavailable`): o fechamento diria que não há produção pendente, o painel que não há alerta |
+| dado gravado que se lê torto (carimbos, valores e horários do iFood, números e versões da ficha, fatos do conteúdo do Marketing, preço do cardápio vinculado) | `warning` com evento novo `*_unreadable` (29 ao todo, com os de cima) |
+| `dashboard.py` (2), `kds.py`, `product_promise.py`, guardas de `ImportError` | saíram: Stockman, Orderman e Craftsman já se importam sem guarda no topo de outras projeções |
+
+Os outros 15 ganharam o marcador com o motivo: rota do Admin que não existe, entrada da URL que vale o padrão, a
+resposta que é o próprio `False` ou a frase da recusa, e o valor ausente que é o caso normal.
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não
