@@ -12,7 +12,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   const auth = await $fetch<AuthSessionResponse>(apiPath('/api/auth/session/'), {
     credentials: 'include',
     headers: requestHeaders
-  }).catch(() => null)
+  }).catch(() => null) // silêncio-deliberado: sem resposta, a porta é a tela de entrar, que confere de novo
 
   session.setFromAuthSession(auth)
 

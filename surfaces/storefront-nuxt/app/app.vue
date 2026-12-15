@@ -21,7 +21,7 @@ function focusMainContent () {
 // fora da aba). Falha silenciosa aqui é aceitável: é reconciliação de fundo.
 watchConnectivity(() => {
   if (route.path === '/rota' || route.path.startsWith('/rota/')) return
-  void refreshCart().catch(() => null)
+  void refreshCart().catch(() => null) // silêncio-deliberado: reconciliação de fundo, a próxima volta relê
 })
 
 // A página do entregador da casa (`/rota`, DEV-2026-030) é outro app no mesmo domínio:

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1207",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote K2 (#3918, parte superfícies): engolimentos sem marcador no Storefront (surfaces/storefront-nuxt) decididos pelo que a falha esconde, com trava",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1207: os 63 sítios mudos de surfaces/storefront-nuxt viraram estado visível (pontos no checkout, cópia do comentário para o Google) ou ganharam o marcador com o motivo; aceite test_superficies_sem_engolimento_mudo_sem_marcador vermelho-verde na CI"
+}

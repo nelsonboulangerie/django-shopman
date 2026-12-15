@@ -42,7 +42,7 @@ function writeStoredStart (value: StoredStart | null) {
     if (value) window.localStorage.setItem(START_STORAGE_KEY, JSON.stringify(value))
     else window.localStorage.removeItem(START_STORAGE_KEY)
   } catch {
-    // Sem storage, o link continua disponível enquanto a página viver.
+    // silêncio-deliberado: sem storage, o link continua disponível enquanto a página viver.
   }
 }
 
@@ -102,7 +102,7 @@ export function useWhatsappVerify () {
     clear()
     status.value = 'loading'
     try {
-      const cart = await settleCart().catch(() => null)
+      const cart = await settleCart().catch(() => null) // silêncio-deliberado: o WhatsApp abre do mesmo jeito; o erro da sacola tem aviso no useCartState
       const res = await $fetch<StartResponse>(apiPath('/api/v1/auth/whatsapp/start/'), {
         method: 'POST',
         headers: await csrfHeaders(),

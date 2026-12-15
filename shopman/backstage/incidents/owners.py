@@ -45,7 +45,7 @@ def owner_for(alert_type: str, *, audience: str = "") -> str:
 
 
 def home_for(alert_type: str) -> str:
-    """O botão do aviso, em texto: app, caminho e rótulo. Vazio quando é Admin ou fora."""
+    """O botão do aviso, em texto: app, caminho e rótulo. Vazio quando o tipo não tem destino no registro."""
 
     from shopman.backstage.projections.alerts import alert_home
 

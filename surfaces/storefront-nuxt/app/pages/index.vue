@@ -119,7 +119,7 @@ onMounted(async () => {
     const first = Array.isArray(orders) ? orders[0] as { ref?: string, status_label?: string } : null
     if (first?.ref) activeOrder.value = { ref: first.ref, status_label: first.status_label || 'Pedido em andamento' }
   } catch {
-    // Sessão anônima ou indisponível: a home segue sem o banner.
+    // silêncio-deliberado: sessão anônima ou indisponível: a home segue sem o banner.
   }
 })
 
@@ -132,7 +132,7 @@ async function handleReorder (action: Action | null) {
   try {
     await performAction(action)
   } catch {
-    // The reorder composable already exposes the failure in cart/toast state.
+    // silêncio-deliberado: o useReorder já avisa a falha (toast ou folha de conflito).
   }
 }
 

@@ -64,7 +64,7 @@ watch(() => reservationNotice.value?.kind, async (kind) => {
   // Venceu agora, e a sacola na tela ainda é a de antes: guarda a hora e relê.
   if (kind !== 'lapsed' || reservationDeadlineMs(cart.value) === null) return
   lapsedReservationDisplay.value = cart.value.reserved_until_display
-  if (!hasPendingMutations.value) await refreshCart().catch(() => null)
+  if (!hasPendingMutations.value) await refreshCart().catch(() => null) // silêncio-deliberado: reconciliação passiva, a tela já mostra a hora que venceu
 })
 watch(() => cart.value.is_empty, (empty) => {
   if (empty) lapsedReservationDisplay.value = null
@@ -83,12 +83,12 @@ onMounted(() => {
   // O shell global já trouxe a sacola e a página pode abrir imediatamente.
   // A reconciliação é passiva: atualiza a verdade sem manter a rota anterior
   // visível por vários segundos enquanto /cart/ responde.
-  void refreshCart().catch(() => null)
+  void refreshCart().catch(() => null) // silêncio-deliberado: reconciliação passiva, o shell já trouxe a sacola
   nowMs.value = Date.now()
   clockTimer = setInterval(() => { nowMs.value = Date.now() }, 1000)
   holdPollTimer = setInterval(() => {
     const hasHolds = cart.value.has_awaiting_confirmation_items || cart.value.has_ready_for_confirmation_items
-    if (hasHolds && !hasPendingMutations.value) refreshCart().catch(() => null)
+    if (hasHolds && !hasPendingMutations.value) refreshCart().catch(() => null) // silêncio-deliberado: releitura periódica, a próxima volta tenta de novo
   }, 30_000)
 })
 

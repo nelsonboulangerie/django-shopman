@@ -250,9 +250,16 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
 }
 
 
+#: Avisos da conexão de IA parada (sem saldo, chave recusada, fora do ar): a conexão se
+#: troca, ou ganha chave nova, onde as conexões moram. O caminho do Admin sai do ``reverse``.
+_AI_CONNECTION_ALERTS = frozenset({"ai_no_balance", "ai_key_refused", "ai_provider_down"})
+
+
 def alert_home(alert_type: str) -> tuple[str, str, str] | None:
     """Onde o tipo se resolve (app, caminho, rótulo), sem o filtro do registro."""
 
+    if alert_type in _AI_CONNECTION_ALERTS:
+        return ("admin", *_no_model_home(""))
     return _ALERT_HOMES.get(alert_type)
 
 #: O id do app no registro de URLs das superfícies (o Gestor é ``gestor`` ali).
@@ -532,16 +539,13 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
         found = _NO_MODEL_CAUSE.search(alert.message or "")
         path, label = _no_model_home(found.group(1) if found else "")
         return ("admin", path, label)
-    if alert.type == "ai_no_balance":
-        # A conexão sem saldo se troca onde as conexões moram (o aviso diz o caminho).
-        return ("admin", *_no_model_home(""))
     catalog_href = _catalog_product_href(alert)
     if catalog_href:
         return ("orders", catalog_href, "Conferir o GTIN no Catálogo")
     binding_href = _ifood_binding_href(alert)
     if binding_href:
         return ("orders", binding_href, "Revisar vínculos do iFood")
-    home = _ALERT_HOMES.get(alert.type)
+    home = alert_home(alert.type)
     if home is not None:
         surface, path, label = home
         params = {}
