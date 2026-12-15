@@ -227,14 +227,9 @@ def build_account(
     """
     birthday_display: str | None = None
     if customer.birthday:
-        try:
-            birthday_display = customer.birthday.strftime("%d/%m/%Y")
-        except Exception:
-            logger.debug(
-                "account_projection_birthday_format_failed customer=%s",
-                customer.ref,
-                exc_info=True,
-            )
+        # Sem guarda: ``Customer.birthday`` é ``DateField`` e ``date.strftime`` não falha; a
+        # guarda só esconderia um dado corrompido, tirando a data da tela sem rastro (K2, #3918).
+        birthday_display = customer.birthday.strftime("%d/%m/%Y")
 
     loyalty = _build_loyalty(customer)
     saved_addresses = _build_addresses(customer, reduced=reduced_addresses)

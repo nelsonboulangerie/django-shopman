@@ -396,19 +396,19 @@ def _register_stock_signals() -> None:
     holds_materialized.connect(on_holds_materialized, weak=False)
     logger.info("shopman.handlers: connected holds_materialized receiver.")
 
-    try:
-        from shopman.craftsman.signals import production_changed
+    # Sem guarda de ImportError: o Craftsman é dependência do orquestrador (os alertas e a
+    # campanha importam o mesmo sinal direto), e a guarda só escondia um receptor quebrado,
+    # deixando as reservas sem acompanhar a produção sem que ninguém soubesse (K2, #3918).
+    from shopman.craftsman.signals import production_changed
 
-        from shopman.shop.handlers._stock_receivers import (
-            on_production_adjusted,
-            on_production_finished,
-            on_production_voided,
-        )
-        production_changed.connect(on_production_voided, weak=False)
-        production_changed.connect(on_production_adjusted, weak=False)
-        production_changed.connect(on_production_finished, weak=False)
-    except ImportError:
-        pass
+    from shopman.shop.handlers._stock_receivers import (
+        on_production_adjusted,
+        on_production_finished,
+        on_production_voided,
+    )
+    production_changed.connect(on_production_voided, weak=False)
+    production_changed.connect(on_production_adjusted, weak=False)
+    production_changed.connect(on_production_finished, weak=False)
 
 
 def _register_demand_anchor() -> None:
@@ -536,37 +536,37 @@ def _register_campaign() -> None:
 
 def _register_catalog_signals() -> None:
     """Wire Offerman product_created / price_changed → catalog projection directives."""
-    try:
-        from shopman.offerman.signals import (
-            availability_changed,
-            price_changed,
-            product_created,
-            product_updated,
-        )
+    # Sem guarda de ImportError: o Offerman é dependência do orquestrador, e a guarda só
+    # escondia um receptor quebrado, deixando os canais externos sem as mudanças do catálogo
+    # sem que ninguém soubesse (K2, #3918).
+    from shopman.offerman.signals import (
+        availability_changed,
+        price_changed,
+        product_created,
+        product_updated,
+    )
 
-        from shopman.shop.handlers.catalog_projection import (
-            on_availability_changed,
-            on_price_changed,
-            on_product_created,
-            on_product_updated,
-        )
-        product_created.connect(on_product_created, weak=False)
-        product_updated.connect(on_product_updated, weak=False)
-        price_changed.connect(on_price_changed, weak=False)
-        availability_changed.connect(on_availability_changed, weak=False)
-        # A coleção primária é a categoria no canal: trocar reenvia o item.
-        from django.db.models.signals import post_delete, post_save
-        from shopman.offerman.models import CollectionItem
+    from shopman.shop.handlers.catalog_projection import (
+        on_availability_changed,
+        on_price_changed,
+        on_product_created,
+        on_product_updated,
+    )
+    product_created.connect(on_product_created, weak=False)
+    product_updated.connect(on_product_updated, weak=False)
+    price_changed.connect(on_price_changed, weak=False)
+    availability_changed.connect(on_availability_changed, weak=False)
+    # A coleção primária é a categoria no canal: trocar reenvia o item.
+    from django.db.models.signals import post_delete, post_save
+    from shopman.offerman.models import CollectionItem
 
-        from shopman.shop.handlers.catalog_projection import on_collection_membership_changed
+    from shopman.shop.handlers.catalog_projection import on_collection_membership_changed
 
-        post_save.connect(on_collection_membership_changed, sender=CollectionItem, weak=False,
-                          dispatch_uid="shop.catalog.collection_membership.save")
-        post_delete.connect(on_collection_membership_changed, sender=CollectionItem, weak=False,
-                            dispatch_uid="shop.catalog.collection_membership.delete")
-        logger.info("shopman.handlers: connected offerman catalog projection signals.")
-    except ImportError:
-        pass
+    post_save.connect(on_collection_membership_changed, sender=CollectionItem, weak=False,
+                      dispatch_uid="shop.catalog.collection_membership.save")
+    post_delete.connect(on_collection_membership_changed, sender=CollectionItem, weak=False,
+                        dispatch_uid="shop.catalog.collection_membership.delete")
+    logger.info("shopman.handlers: connected offerman catalog projection signals.")
 
 
 # ── Backend loader ──

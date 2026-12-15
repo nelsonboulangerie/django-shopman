@@ -62,7 +62,9 @@ def _availability(sku: str, *, channel_ref: str) -> dict:
         result = avail_service.check(sku, Decimal("1"), channel_ref=channel_ref)
         data["available_qty"] = result.get("available_qty", 0)
     except Exception:
-        logger.debug("fomo.availability_failed sku=%s", sku, exc_info=True)
+        # Alto: ``check`` responde com dado, não com exceção; se ela vier, é defeito na leitura
+        # do estoque, e o selo ficaria calculado sobre um zero que ninguém mediu (K2, #3918).
+        logger.warning("fomo.availability_failed sku=%s", sku, exc_info=True)
 
     return data
 
