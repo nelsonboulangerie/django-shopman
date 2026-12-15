@@ -153,23 +153,24 @@ def test_juiz_de_incidentes_com_jev_sem_saldo_abre_o_aviso(jev):
     assert len(alerts) == 1 and "'typesafe'" in alerts[0].message
 
 
-def test_conexao_llm_com_chave_recusada_tambem_avisa_mas_timeout_nao():
+def test_conexao_llm_com_chave_recusada_tambem_avisa_mas_timeout_e_5xx_nao():
     Shop.load() or Shop.objects.create(name="Loja")
     configure_ai(ref="claude")
     request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
     errors = [
         anthropic.AuthenticationError("401", response=httpx.Response(401, request=request), body=None),
         anthropic.APITimeoutError(request=request),
+        anthropic.InternalServerError("503", response=httpx.Response(503, request=request), body=None),
     ]
     messages = SimpleNamespace(create=mock.Mock(side_effect=errors))
     with mock.patch("anthropic.Anthropic", return_value=SimpleNamespace(messages=messages)):
         client, model = ai.anthropic_client("copy")
-        for expected in (anthropic.AuthenticationError, anthropic.APITimeoutError):
+        for expected in (anthropic.AuthenticationError, anthropic.APITimeoutError, anthropic.InternalServerError):
             with pytest.raises(expected):
                 client.messages.create(model=model, max_tokens=5, messages=[])
 
     assert len(_open("ai_key_refused")) == 1
-    # Timeout de LLM é o prazo de quem chama, depois do retry do SDK: não é queda do provedor.
+    # Timeout e 5xx de LLM chegam depois do retry do SDK, no prazo de quem chama: não é queda do provedor.
     assert not _open("ai_provider_down")
 
 
