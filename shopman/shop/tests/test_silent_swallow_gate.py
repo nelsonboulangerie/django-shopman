@@ -763,6 +763,11 @@ def _regra_do_padrao():
         # string e comentário não são código
         ("const s = 'catch { return null }'", 0),
         ("// try { a() } catch { return null }", 0),
+        # regex literal é texto: não abre comentário nem string, nem conta como catch
+        ("const re = /[/*]/; try { await load() } catch { return null }", 1),
+        ('const re = /"/; try { a() } catch { return null }', 1),
+        ("const pattern = /catch { return null }/", 0),
+        ("const x = a / b; try { a() } catch { return null }", 1),
         # o que não é só devolver um padrão
         ("try { a() } catch (e) { toast(e); return null }", 0),
         ("try { a() } catch { return fallbackFrom(cache) }", 0),

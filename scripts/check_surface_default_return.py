@@ -14,8 +14,8 @@ Os sítios que já existiam quando a regra nasceu (14/12/2026) moram na linha de
 - sítio da base que sumiu (consertado ou declarado) reprova até sair da base
   (`--atualizar` regrava a base, e só deixa encolher).
 
-Regex literal (`/catch { return null }/`) não é separado de código: conta como sítio, e o
-marcador resolve. O silêncio deliberado se declara como no gate, com o marcador na linha, dentro ou logo acima:
+Regex literal (`/[/*]/`, `/catch { return null }/`) é texto, como string e comentário. O
+silêncio deliberado se declara como no gate, com o marcador na linha, dentro ou logo acima:
 
     } catch { return null } // silêncio-deliberado: storage negado, nasce vazio
 
@@ -65,12 +65,36 @@ CATCH_ARROW_DEFAULT_RE = re.compile(
 )
 
 
+#: Depois destes, `/` abre regex literal; depois de nome, número, `)` ou `]`, é divisão.
+#: `<` e `>` ficam fora: no `<template>` do Vue, `</div>` não é regex.
+_ANTES_DE_REGEX = set("(,=:[!&|?{};+-*%~^")
+_PALAVRAS_ANTES_DE_REGEX = frozenset(
+    {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
+     "yield", "await"}
+)
+
+
+def _abre_regex(text: str, i: int) -> bool:
+    if i + 1 < len(text) and text[i + 1] in "/*":
+        return False
+    j = i - 1
+    while j >= 0 and text[j] in " \t\r\n":
+        j -= 1
+    if j < 0 or text[j] in _ANTES_DE_REGEX:
+        return True
+    k = j
+    while k >= 0 and (text[k].isalnum() or text[k] in "_$"):
+        k -= 1
+    return text[k + 1 : j + 1] in _PALAVRAS_ANTES_DE_REGEX
+
+
 def blank_out(text: str) -> str:
     """Comentário e texto de string viram espaço, preservando offsets e quebras de linha.
 
     Diferente do gate, a expressão dentro de `${...}` de um template literal continua
     código: `${await load().catch(() => false)}` engole a falha tanto quanto fora dele.
-    As aspas ficam, para o padrão `''` ainda ser reconhecido.
+    Regex literal também é texto: `/[/*]/` não abre comentário. As aspas e as barras ficam,
+    para o padrão `''` ainda ser reconhecido.
     """
     out = list(text)
     n = len(text)
@@ -103,6 +127,28 @@ def blank_out(text: str) -> str:
                 i += 1
         return i + 1
 
+    def regex(i: int) -> int | None:
+        """Fim do regex literal que abre em `i`, com o conteúdo apagado; None se não fecha na linha."""
+        j, classe = i + 1, False
+        while j < n and text[j] != "\n":
+            c = text[j]
+            if c == "\\":
+                j += 2
+                continue
+            if c == "[":
+                classe = True
+            elif c == "]":
+                classe = False
+            elif c == "/" and not classe:
+                for k in range(i + 1, j):
+                    apaga(k)
+                j += 1
+                while j < n and (text[j].isalnum() or text[j] == "_"):
+                    j += 1
+                return j
+            j += 1
+        return None
+
     def codigo(i: int, dentro_de_template: bool = False) -> int:
         chaves = 0
         while i < n:
@@ -116,6 +162,8 @@ def blank_out(text: str) -> str:
                 fim = n if fim < 0 else fim + 2
                 for j in range(i, fim):
                     apaga(j)
+                i = fim
+            elif c == "/" and _abre_regex(text, i) and (fim := regex(i)) is not None:
                 i = fim
             elif c in "\"'":
                 i = string(i, c)
