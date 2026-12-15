@@ -263,6 +263,8 @@ PRINTER_NOT_CONFIGURED = "Impressora não configurada neste balcão. Chame o ger
 
 
 def _positive_int(value, fallback: int) -> int:
+    if value is None:
+        return fallback
     try:
         parsed = int(value)
     except (TypeError, ValueError):

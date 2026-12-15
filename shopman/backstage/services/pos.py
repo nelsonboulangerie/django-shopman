@@ -267,6 +267,8 @@ def _duration_ms(value) -> int:
     absurda. O teto impede que um outlier desses envenene a média do B.I. sem
     que ninguém entenda de onde veio.
     """
+    if value is None:
+        return 0
     try:
         ms = int(value)
     except (TypeError, ValueError):
