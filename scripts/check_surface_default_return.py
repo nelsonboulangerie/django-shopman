@@ -189,8 +189,8 @@ def blank_out(text: str) -> str:
 
 
 #: A abertura do `<script>` aceita `>` dentro de atributo entre aspas (`generic="T extends A<B>"`).
-_SCRIPT_VUE_RE = re.compile(r"""(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script>)""", re.S)
-_COMENTARIO_HTML_RE = re.compile(r"<!--.*?-->", re.S)
+_SCRIPT_VUE_RE = re.compile(r"""(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script\b[^>]*>)""", re.S | re.I)
+_COMENTARIO_HTML_RE = re.compile(r"<!--.*?--!?>", re.S)
 
 
 def only_script_blocks(source: str) -> str:
