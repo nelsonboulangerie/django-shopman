@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import sys
@@ -190,16 +191,18 @@ class Signal:
     line: int
     kind: str
     snippet: str
-    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo, e o lugar do
-    #: ``except`` na árvore dela (``body2.handlers0``). Com o ``snippet``, são a
-    #: chave do sítio na base do K2: não andam com a linha do arquivo, e dois
-    #: ``except`` iguais na mesma função nunca têm a mesma chave.
+    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo; o lugar do
+    #: ``except`` na árvore dela (``body2.handlers0``); e a impressão do texto
+    #: dela. Com o ``snippet``, são a chave do sítio na base do K2: não andam
+    #: com a linha do arquivo, mas mudam quando a função muda. Mexeu na função
+    #: que tem dívida, limpa a dívida dela: a base nunca ganha chave.
     scope: str = ""
     position: str = ""
+    digest: str = ""
 
     @property
     def key(self) -> str:
-        return f"{self.scope} @ {self.position} | {self.snippet}"
+        return f"{self.scope} @ {self.position} | {self.snippet} | {self.digest}"
 
 
 @dataclass(frozen=True)
@@ -341,6 +344,11 @@ def scan_python(path: str, source: str) -> FileVerdict:
     scopes = _scopes(tree)
     positions = _positions(tree)
 
+    def digest(handler: ast.AST) -> str:
+        owner = scopes.get(id(handler), ("<módulo>", None))[1]
+        text = ast.get_source_segment(source, owner) if owner is not None else snippet(handler.lineno)
+        return hashlib.sha1((text or "").encode("utf-8")).hexdigest()[:10]
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
@@ -362,7 +370,15 @@ def scan_python(path: str, source: str) -> FileVerdict:
             if _has_marker(lines, start, end):
                 continue
             mute.append(
-                Signal(path, start, kind, snippet(start), scopes.get(id(node), "<módulo>"), positions.get(id(node), ""))
+                Signal(
+                    path,
+                    start,
+                    kind,
+                    snippet(start),
+                    scopes.get(id(node), ("<módulo>", None))[0],
+                    positions.get(id(node), ""),
+                    digest(node),
+                )
             )
 
     return FileVerdict(path=path, loud=loud, mute=mute)
@@ -390,19 +406,19 @@ def _positions(tree: ast.AST) -> dict[int, str]:
     return found
 
 
-def _scopes(tree: ast.AST) -> dict[int, str]:
-    """``id(nó) → nome qualificado`` da função ou classe que o contém."""
-    found: dict[int, str] = {}
+def _scopes(tree: ast.AST) -> dict[int, tuple[str, ast.AST | None]]:
+    """``id(nó) → (nome qualificado, nó)`` da função ou classe que o contém."""
+    found: dict[int, tuple[str, ast.AST | None]] = {}
 
-    def visit(node: ast.AST, scope: str) -> None:
+    def visit(node: ast.AST, scope: str, owner: ast.AST | None) -> None:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                visit(child, f"{scope}.{child.name}" if scope else child.name)
+                visit(child, f"{scope}.{child.name}" if scope else child.name, child)
             else:
-                found[id(child)] = scope or "<módulo>"
-                visit(child, scope)
+                found[id(child)] = (scope or "<módulo>", owner)
+                visit(child, scope, owner)
 
-    visit(tree, "")
+    visit(tree, "", None)
     return found
 
 
@@ -649,25 +665,18 @@ def base_problems(
         if paths is None or path in paths:
             problems.append(f"{path}: o arquivo não tem mais silêncio na régua; tire-o da base")
     if previous is not None:
-        # Por função, não por chave: o sítio que só mudou de lugar na função troca
-        # de chave na base, e isso não é crescer.
         for path, keys in sorted(base.items()):
-            grew = Counter(_scope_of(key) for key in keys) - Counter(_scope_of(key) for key in previous.get(path, ()))
-            problems.extend(
-                f"{path}: a base ganhou um sítio em {scope}, e ela só encolhe" for scope in sorted(grew.elements())
-            )
+            grew = Counter(keys) - Counter(previous.get(path, ()))
+            problems.extend(f"{path}: a base ganhou um sítio, e ela só encolhe: {key}" for key in sorted(grew.elements()))
     return problems
-
-
-def _scope_of(key: str) -> str:
-    return key.split(" @ ", 1)[0]
 
 
 BASE_HOWTO = (
     "Como resolver: faça a falha gritar (logger.warning com evento nomeado, ou\n"
     "logger.error), ou declare o silêncio com `# silêncio-deliberado: <motivo>`.\n"
     f"Consertou um sítio da base? Tire a linha dele de {K2_BASE}, no mesmo PR.\n"
-    "Só mudou o lugar dele na função? Troque a chave velha pela nova, na mesma linha."
+    "Mexeu numa função que tem sítio na base? A chave dele mudou e a base não\n"
+    "ganha chave: conserte ou declare os silêncios dessa função e tire-os da base."
 )
 
 

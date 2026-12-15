@@ -780,7 +780,12 @@ def regua():
 
 _BASE = "scripts/silent_swallow_base.json"
 _NOVO = "shopman/backstage/services/novo.py"
-_SITIO = "regua @ body0.handlers0 | except Exception:"
+_MEXIDA = _RETORNO_PADRAO.replace("    try:\n", "    if ligado:\n        pass\n    try:\n", 1)
+
+
+def _chaves(texto):
+    """As chaves que o gate dá aos silêncios de `texto`, como a base as guarda."""
+    return [sinal.key for sinal in check_silent_swallow.scan_python(_NOVO, texto).mute]
 
 
 def _base(root, *sitios):
@@ -793,7 +798,7 @@ def _git_main_e_pr(tmp_path, monkeypatch, *, no_pr):
     work.mkdir()
     _git_repo(work, "init", "--quiet", "-b", "main")
     _write(work, _NOVO, _RETORNO_PADRAO)
-    _base(work, _SITIO)
+    _base(work, *_chaves(_RETORNO_PADRAO))
     _git_repo(work, "add", _NOVO, _BASE)
     _git_repo(work, "commit", "--quiet", "-m", "base")
     _git_repo(work, "checkout", "--quiet", "-b", "feature")
@@ -816,35 +821,48 @@ def test_sitio_da_base_passa_e_o_consertado_tem_de_sair(tmp_path, monkeypatch):
     _write(tmp_path, _NOVO, _RETORNO_PADRAO)
     monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
 
-    _base(tmp_path, _SITIO)
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
     assert check_silent_swallow.main(["--paths", _NOVO]) == 0
 
-    _base(tmp_path, _SITIO, "outra @ body0.handlers0 | except Exception:")
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO), "outra @ body0.handlers0 | except Exception: | 0")
     assert check_silent_swallow.main(["--paths", _NOVO]) == 1
 
 
 def test_trocar_um_sitio_da_base_por_outro_reprova(tmp_path, monkeypatch):
     """A base guarda o sítio, não a contagem: consertar um e criar outro não empata."""
     _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("def regua", "def outra"))
-    _base(tmp_path, _SITIO)
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
     monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
 
     assert check_silent_swallow.main(["--paths", _NOVO]) == 1
 
 
 def test_trocar_o_sitio_dentro_da_mesma_funcao_reprova(tmp_path, monkeypatch):
-    """Dois `except` iguais na mesma função nunca têm a mesma chave: conta o lugar dele."""
-    _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("    try:\n", "    if ligado:\n        pass\n    try:\n", 1))
-    _base(tmp_path, _SITIO)
+    """A chave muda quando a função muda: o sítio velho não cobre o novo."""
+    _write(tmp_path, _NOVO, _MEXIDA)
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
     monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
 
     assert check_silent_swallow.main(["--paths", _NOVO]) == 1
 
 
-def test_sitio_que_so_mudou_de_lugar_troca_de_chave_sem_crescer(tmp_path, monkeypatch):
+def test_mexer_na_funcao_com_divida_e_trocar_a_chave_reprova(tmp_path, monkeypatch):
+    """A base nunca ganha chave: mexeu na função, limpa o silêncio dela."""
     def no_pr(work):
-        _write(work, _NOVO, _RETORNO_PADRAO.replace("    try:\n", "    if ligado:\n        pass\n    try:\n", 1))
-        _base(work, "regua @ body1.handlers0 | except Exception:")
+        _write(work, _NOVO, _MEXIDA)
+        _base(work, *_chaves(_MEXIDA))
+
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
+
+    assert check_silent_swallow.main([]) == 1
+
+
+def test_mexer_na_funcao_e_declarar_o_silencio_passa(tmp_path, monkeypatch):
+    def no_pr(work):
+        _write(work, _NOVO, _MEXIDA.replace(
+            "    except Exception:\n", "    except Exception:  # silêncio-deliberado: sem régua, vale o padrão da casa\n"
+        ))
+        _base(work)
 
     _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
 
@@ -863,7 +881,7 @@ def test_a_base_so_encolhe(tmp_path, monkeypatch):
 
     def no_pr(work):
         _write(work, _NOVO, _RETORNO_PADRAO + outra)
-        _base(work, _SITIO, "outra @ body0.handlers0 | except Exception:")
+        _base(work, *_chaves(_RETORNO_PADRAO + outra))
 
     _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
 
