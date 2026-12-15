@@ -3,6 +3,8 @@
 // login efetivo, o lock (Opção C) e as ações rodam contra o Django real (reviewer local).
 import { createServer } from "node:http";
 
+import { journeyRoute } from "./mockJourneys.mjs";
+
 const port = Number(process.env.MOCK_PORT || 8796);
 
 // Sessão autenticada e destravada → o shell passa dos gates e mostra o board.
@@ -954,6 +956,9 @@ const server = createServer((req, res) => {
 
   if (/\/operator\/session\/?(\?|$)/.test(url)) return json(res, 200, SESSION);
   if (/\/operator\/eligible\/?(\?|$)/.test(url)) return json(res, 200, { operators: [] });
+  // As jornadas do Gestor no celular (#3825, cookie `e2e_journey=on`): `mockJourneys.mjs`.
+  if (/(?:^|;\s*)e2e_journey=on(?:;|$)/.test(req.headers.cookie || "")
+    && journeyRoute(req, res, { base: CARD, queue: QUEUE.queue, detailExtra: DETAIL_EXTRA, readBody, json })) return;
   const cancelScenario = /(?:^|;\s*)e2e_deliveries=cancel(?:;|$)/.test(req.headers.cookie || "");
   if (cancelScenario && /\/deliveries\/?(\?|$)/.test(url)) return json(res, 200, deliveriesProjection());
   const crewMode = (req.headers.cookie || "").match(/(?:^|;\s*)e2e_crew=(on|many|alone)(?:;|$)/)?.[1] ?? "";

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1203",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote: tornar repetível a verificação das jornadas do Gestor em 375 px e da fila até a vaga paga (#3825)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1203: as jornadas do Gestor em 375 px (W1 da fila até a vaga paga, J2, N7, J7 e Postos) viram spec no e2e de mock que o Surfaces Gate roda na fila (aceite vermelho-verde na CI); a fila que diz \"Aguardando Pix\" antes da cobrança (N8) ficou declarada em KNOWN com a issue #5185"
+}

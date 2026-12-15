@@ -1,0 +1,36 @@
+{
+  "gerado_em": "2026-12-14",
+  "frente": "DEV-2026-1203",
+  "n8_fila_lida_como_pix": {
+    "issue": 5185,
+    "main": "7c27bf8bd",
+    "como": "pytest temporário em shopman/backstage/tests (apagado depois), pelo commit de verdade do pedido da fila de espera, com as fixtures da suíte; nada no alpha",
+    "medido": {
+      "fermata": {"cobrancas": 0, "awaits_online_payment": true, "attention": ""},
+      "confirming": {"cobrancas": 0, "awaits_online_payment": true, "attention": ""}
+    },
+    "onde_mora": "shopman/shop/policies/order_payment.awaits_online_payment devolve verdadeiro para o pedido da fila sem cobrança; o Painel recolhe o cartão na faixa Aguardando pagamento",
+    "no_mock": "surfaces/orders-nuxt/tests/e2e/mockJourneys.mjs: QUEUED_AWAITS_PIX = true"
+  },
+  "n7_lupa_responde_o_vazio": {
+    "issue": 5189,
+    "run": 49434774459,
+    "url": "http://127.0.0.1:3004/?person=1&q=P19",
+    "retrato_de_acessibilidade": [
+      "'button \"Buscar. Busca ativa: P19\"'",
+      "text: . 0 de 5 pedidos no painel.",
+      "heading \"Nenhum pedido para os filtros atuais\" [level=2]"
+    ],
+    "onde_mora": "surfaces/orders-nuxt/app/pages/index.vue: visibleCount não soma zone.awaiting, e o vazio esconde a faixa"
+  },
+  "runs_do_spec": {
+    "verde": [49437123049, 49437527334],
+    "defeito_proposital": {
+      "run": 49437566714,
+      "defeito": "surfaces/orders-nuxt/app/pages/[ref].vue: o Recusar da barra do celular com onSelect: () => {}",
+      "fase": "node ../../scripts/surface_contract.mjs run orders browser",
+      "resultado": "1 failed, 182 passed",
+      "falhou": "J2: recusar com motivo pelo detalhe, lendo o destino do dinheiro"
+    }
+  }
+}
