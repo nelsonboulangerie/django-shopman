@@ -779,7 +779,7 @@ def regua():
 
 _BASE = "scripts/silent_swallow_base.json"
 _NOVO = "shopman/backstage/services/novo.py"
-_SITIO = "regua | except Exception:"
+_SITIO = "regua | return carregar() | except Exception:"
 
 
 def _base(root, *sitios):
@@ -818,13 +818,22 @@ def test_sitio_da_base_passa_e_o_consertado_tem_de_sair(tmp_path, monkeypatch):
     _base(tmp_path, _SITIO)
     assert check_silent_swallow.main(["--paths", _NOVO]) == 0
 
-    _base(tmp_path, _SITIO, "outra | except Exception:")
+    _base(tmp_path, _SITIO, "outra | return carregar() | except Exception:")
     assert check_silent_swallow.main(["--paths", _NOVO]) == 1
 
 
 def test_trocar_um_sitio_da_base_por_outro_reprova(tmp_path, monkeypatch):
     """A base guarda o sítio, não a contagem: consertar um e criar outro não empata."""
     _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("def regua", "def outra"))
+    _base(tmp_path, _SITIO)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_trocar_o_sitio_dentro_da_mesma_funcao_reprova(tmp_path, monkeypatch):
+    """Dois `except` iguais na mesma função se distinguem pelo que guardam."""
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("return carregar()", "return recarregar()"))
     _base(tmp_path, _SITIO)
     monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
 
@@ -843,7 +852,7 @@ def test_a_base_so_encolhe(tmp_path, monkeypatch):
 
     def no_pr(work):
         _write(work, _NOVO, _RETORNO_PADRAO + outra)
-        _base(work, _SITIO, "outra | except Exception:")
+        _base(work, _SITIO, "outra | return carregar() | except Exception:")
 
     _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
 

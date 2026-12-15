@@ -190,13 +190,16 @@ class Signal:
     line: int
     kind: str
     snippet: str
-    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo. Com o
-    #: ``snippet``, é a chave do sítio na base do K2: não anda com a linha.
+    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo, e a primeira
+    #: linha do ``try`` que o ``except`` guarda. Com o ``snippet``, são a chave
+    #: do sítio na base do K2: não andam com a linha, e dois ``except`` iguais
+    #: na mesma função se distinguem pelo que guardam.
     scope: str = ""
+    guarded: str = ""
 
     @property
     def key(self) -> str:
-        return f"{self.scope} | {self.snippet}"
+        return f"{self.scope} | {self.guarded} | {self.snippet}"
 
 
 @dataclass(frozen=True)
@@ -336,6 +339,12 @@ def scan_python(path: str, source: str) -> FileVerdict:
         return lines[line - 1].strip() if 0 < line <= len(lines) else ""
 
     scopes = _scopes(tree)
+    guarded = {
+        id(handler): snippet(node.body[0].lineno)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Try) or type(node).__name__ == "TryStar"
+        for handler in node.handlers
+    }
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -357,7 +366,9 @@ def scan_python(path: str, source: str) -> FileVerdict:
             start, end = _handler_span(node)
             if _has_marker(lines, start, end):
                 continue
-            mute.append(Signal(path, start, kind, snippet(start), scopes.get(id(node), "<módulo>")))
+            mute.append(
+                Signal(path, start, kind, snippet(start), scopes.get(id(node), "<módulo>"), guarded.get(id(node), ""))
+            )
 
     return FileVerdict(path=path, loud=loud, mute=mute)
 
