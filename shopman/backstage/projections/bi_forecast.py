@@ -582,7 +582,8 @@ def _will_be_closed(day: date) -> tuple[bool, str]:
     except Exception:
         # Calendário ilegível não vira "fechado": afirmar que a casa não abre
         # zeraria a projeção do dia com uma certeza que não temos.
-        logger.debug("calendário indisponível para %s", day, exc_info=True)
+        # O dia conta como aberto, e a projeção pode prever venda num dia fechado.
+        logger.warning("bi_forecast.calendar_unavailable day=%s", day, exc_info=True)
         return False, ""
 
 
