@@ -869,6 +869,33 @@ def test_mexer_na_funcao_e_declarar_o_silencio_passa(tmp_path, monkeypatch):
     assert check_silent_swallow.main([]) == 0
 
 
+def test_trocar_o_decorador_da_funcao_tambem_muda_a_chave(tmp_path, monkeypatch):
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("def regua", "@cache\ndef regua"))
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO.replace("def regua", "@lru_cache\ndef regua")))
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_a_mensagem_diz_onde_por_que_como_e_o_comando(tmp_path, monkeypatch, capsys):
+    """A trava diz, nesta ordem: arquivo e linha; a função mudou; conserto ou marcador; o comando local."""
+    _write(tmp_path, _NOVO, _MEXIDA)
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+    saida = capsys.readouterr().out
+    partes = (
+        f"{_NOVO}:11 (except_fallback): except Exception:",
+        "A função `regua` mudou neste PR, e o silêncio dela saiu da base do K2.",
+        "Conserte (logger.warning com evento nomeado, ou logger.error), ou ponha o",
+        "except Exception:  # silêncio-deliberado:",
+        "Confira localmente: make test-silent-swallow",
+    )
+    assert all(parte in saida for parte in partes), saida
+    assert [saida.index(parte) for parte in partes] == sorted(saida.index(parte) for parte in partes)
+
+
 def test_arquivo_apagado_tem_de_sair_da_base(tmp_path, monkeypatch):
     _git_main_e_pr(tmp_path, monkeypatch, no_pr=lambda work: (work / _NOVO).unlink())
 

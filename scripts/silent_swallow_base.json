@@ -19,14 +19,14 @@
       "get_listing_item @ body2.handlers0 | except ListingItem.DoesNotExist: | fa4af075c3"
     ],
     "shopman/shop/adapters/catalog_projection_ifood.py": [
-      "IFoodAddonProjection._addon_call @ body4.handlers1 | except Exception as exc: | 8a937dcba6",
-      "IFoodCatalogProjection.set_availability @ body8.handlers1 | except Exception as exc: | 7234958f54",
-      "IFoodCatalogProjection.update_price @ body5.handlers1 | except Exception as exc: | 40829b15cb",
+      "IFoodAddonProjection._addon_call @ body4.handlers1 | except Exception as exc: | 85fd1efe2a",
+      "IFoodCatalogProjection.set_availability @ body8.handlers1 | except Exception as exc: | b2916d8217",
+      "IFoodCatalogProjection.update_price @ body5.handlers1 | except Exception as exc: | 0bbf983e88",
       "_get_config @ body5.handlers0 | except (AppRegistryNotReady, DatabaseError, RuntimeError): | 5a2e264742"
     ],
     "shopman/shop/adapters/cost.py": [
-      "RecipeCostBackend.get_cost @ body0.handlers0 | except _NoCost: | d896abe1c1",
-      "RecipeCostBackend.get_cost_gap @ body1.handlers0 | except _NoCost as exc: | 76c8d8d2b5"
+      "RecipeCostBackend.get_cost @ body0.handlers0 | except _NoCost: | 2e52827852",
+      "RecipeCostBackend.get_cost_gap @ body1.handlers0 | except _NoCost as exc: | 242f8ddf69"
     ],
     "shopman/shop/adapters/courier_machine.py": [
       "_error_codes @ body1.body0.handlers0 | except (AttributeError, TypeError, ValueError): | a459e2cf1a",
@@ -103,7 +103,7 @@
       "_bounded_int @ body2.handlers0 | except (TypeError, ValueError): | 8bfc01721b"
     ],
     "shopman/shop/admin/channel.py": [
-      "ChannelAdmin.resolved_config_display @ body1.handlers0 | except Exception: | 309ac4bce4"
+      "ChannelAdmin.resolved_config_display @ body1.handlers0 | except Exception: | 7e8814f0aa"
     ],
     "shopman/shop/admin/shop.py": [
       "_choice_to_months @ body3.body0.handlers0 | except (TypeError, ValueError): | 5a10255cee",
@@ -118,19 +118,19 @@
       "_usd @ body0.handlers0 | except (TypeError, ValueError): | d76d20d829"
     ],
     "shopman/shop/apps.py": [
-      "ShopmanConfig._register_loyalty_resolvers @ body1.handlers0 | except ImportError: | feb71e98e8",
-      "ShopmanConfig._register_stock_alert_resolvers @ body1.handlers0 | except (ImportError, AttributeError): | 52c83862a5",
-      "ShopmanConfig._register_stock_alert_resolvers.resolve_cooldown_minutes @ body5.handlers0 | except (TypeError, ValueError): | baf1c448c2"
+      "ShopmanConfig._register_loyalty_resolvers @ body1.handlers0 | except ImportError: | d76230364c",
+      "ShopmanConfig._register_stock_alert_resolvers @ body1.handlers0 | except (ImportError, AttributeError): | db2813635c",
+      "ShopmanConfig._register_stock_alert_resolvers.resolve_cooldown_minutes @ body5.handlers0 | except (TypeError, ValueError): | f10322883d"
     ],
     "shopman/shop/checks.py": [
-      "check_display_channel_price_source @ body4.handlers0 | except (OperationalError, ProgrammingError): | bbe609866f",
-      "check_fiscal_adapter @ body6.handlers0 | except (OperationalError, ProgrammingError): | f514e6c91d",
-      "check_fiscal_emission_resolver @ body6.handlers0 | except (OperationalError, ProgrammingError): | fb2478835c",
-      "check_production_configuration @ body4.handlers0 | except (DatabaseError, RedisError): | db41293535",
-      "check_production_quality_catalog @ body3.handlers0 | except DatabaseError: | 6c626f7486",
-      "check_sku_namespace_coherence @ body3.handlers0 | except (OperationalError, ProgrammingError, ImportError): | bfdb0d0cb1",
-      "check_whatsapp_flow_coverage @ body2.handlers0 | except ImportError:  # pragma: no cover - app registry ainda subindo | 0eddd15152",
-      "check_whatsapp_flow_coverage @ body4.handlers0 | except DatabaseError: | 0eddd15152"
+      "check_display_channel_price_source @ body4.handlers0 | except (OperationalError, ProgrammingError): | c5cc501cd6",
+      "check_fiscal_adapter @ body6.handlers0 | except (OperationalError, ProgrammingError): | 89af136c7b",
+      "check_fiscal_emission_resolver @ body6.handlers0 | except (OperationalError, ProgrammingError): | 1490f4bb0d",
+      "check_production_configuration @ body4.handlers0 | except (DatabaseError, RedisError): | 44cd4ed44b",
+      "check_production_quality_catalog @ body3.handlers0 | except DatabaseError: | da3edbb35d",
+      "check_sku_namespace_coherence @ body3.handlers0 | except (OperationalError, ProgrammingError, ImportError): | d58f8a510f",
+      "check_whatsapp_flow_coverage @ body2.handlers0 | except ImportError:  # pragma: no cover - app registry ainda subindo | 1ae1255c30",
+      "check_whatsapp_flow_coverage @ body4.handlers0 | except DatabaseError: | 1ae1255c30"
     ],
     "shopman/shop/conversational/commerce_execute.py": [
       "_code @ body0.handlers0 | except ValueError: | bc3dc8e33c"
@@ -143,8 +143,8 @@
       "receipt_ledger @ body4.body0.body0.handlers0 | except LedgerError: | c9a5aec686"
     ],
     "shopman/shop/dynamic_collections.py": [
-      "FreshFromOvenResolver.resolve @ body0.handlers0 | except ImportError: | 78137a96bf",
-      "FreshFromOvenResolver.resolve @ body3.handlers0 | except Exception: | 78137a96bf"
+      "FreshFromOvenResolver.resolve @ body0.handlers0 | except ImportError: | cbf2a54c39",
+      "FreshFromOvenResolver.resolve @ body3.handlers0 | except Exception: | cbf2a54c39"
     ],
     "shopman/shop/eventstream.py": [
       "_release_between_reads @ body7.body1.body4.handlers0 | except StopAsyncIteration: | 9577219ac7"
@@ -168,28 +168,28 @@
       "_posting_adapter @ body1.handlers0 | except Exception: | 6124041cf2"
     ],
     "shopman/shop/handlers/card_authorization.py": [
-      "CardAuthorizationWatchHandler.handle @ body4.handlers0 | except (KeyError, Order.DoesNotExist): | 47cbc2a05b"
+      "CardAuthorizationWatchHandler.handle @ body4.handlers0 | except (KeyError, Order.DoesNotExist): | 63b392ca96"
     ],
     "shopman/shop/handlers/confirmation.py": [
-      "ConfirmationTimeoutHandler.handle @ body8.handlers0 | except Order.DoesNotExist: | 859c7cfaaa",
-      "StaleNewOrderAlertHandler.handle @ body6.handlers0 | except Order.DoesNotExist: | ebbadae99f",
+      "ConfirmationTimeoutHandler.handle @ body8.handlers0 | except Order.DoesNotExist: | e89e946bb3",
+      "StaleNewOrderAlertHandler.handle @ body6.handlers0 | except Order.DoesNotExist: | ae1f9cda22",
       "_parse_deadline @ body1.orelse1.body0.handlers0 | except ValueError: | b8f10e0569"
     ],
     "shopman/shop/handlers/courier_sync.py": [
-      "CourierSyncHandler.handle @ body3.handlers0 | except (KeyError, Order.DoesNotExist): | 1f5e849703"
+      "CourierSyncHandler.handle @ body3.handlers0 | except (KeyError, Order.DoesNotExist): | c5cda0ab3d"
     ],
     "shopman/shop/handlers/delivery_auto_complete.py": [
-      "DeliveryAutoCompleteHandler.handle @ body5.handlers0 | except (KeyError, Order.DoesNotExist): | b312400a6b"
+      "DeliveryAutoCompleteHandler.handle @ body5.handlers0 | except (KeyError, Order.DoesNotExist): | 3caf16b0c9"
     ],
     "shopman/shop/handlers/listing_mirror.py": [
       "_on_listing_item_changed @ body3.handlers0 | except ObjectDoesNotExist:  # a vitrine inteira está sendo apagada | 87b8289efa"
     ],
     "shopman/shop/handlers/payment_timeout.py": [
-      "PaymentTimeoutHandler.handle @ body6.handlers0 | except (KeyError, Order.DoesNotExist): | 035a246c1f",
+      "PaymentTimeoutHandler.handle @ body6.handlers0 | except (KeyError, Order.DoesNotExist): | aa1a3e5afb",
       "_parse_deadline @ body1.orelse0.handlers0 | except ValueError: | 996dc787a5"
     ],
     "shopman/shop/handlers/staging_autopilot.py": [
-      "StagingAutopilotHandler.handle @ body9.handlers0 | except Order.DoesNotExist: | ef147f8d6e"
+      "StagingAutopilotHandler.handle @ body9.handlers0 | except Order.DoesNotExist: | f12eee89c3"
     ],
     "shopman/shop/lifecycle.py": [
       "_dispatch_physical_work @ body1.handlers0 | except ImportError: | 8d9bda3386",
@@ -200,13 +200,13 @@
       "_normalize_tiers @ body2.body0.body1.handlers0 | except (TypeError, ValueError): | bfa039c82c"
     ],
     "shopman/shop/management/commands/check_card_machines_out.py": [
-      "Command.handle @ body8.body3.handlers0 | except (TypeError, ValueError): | 73d2d58fe9"
+      "Command.handle @ body8.body3.handlers0 | except (TypeError, ValueError): | 1ca8bd4ba5"
     ],
     "shopman/shop/management/commands/convert_material_base_unit.py": [
-      "Command._varrer_o_resto @ body2.body0.handlers0 | except LookupError: | f33d2a4c13"
+      "Command._varrer_o_resto @ body2.body0.handlers0 | except LookupError: | bd8fea7120"
     ],
     "shopman/shop/management/commands/rewrite_recipe_per_unit.py": [
-      "Command._relatar_livro_de_receitas @ body1.handlers0 | except LookupError: | 7269eec7e4"
+      "Command._relatar_livro_de_receitas @ body1.handlers0 | except LookupError: | 58a8d10c58"
     ],
     "shopman/shop/management/commands/run_marketing_publication_canary.py": [
       "_media_summary @ body2.handlers0 | except ValueError: | 28ee785d57"
@@ -223,8 +223,8 @@
       "is_whatsapp_link @ body1.handlers0 | except ValueError: | 892cb65ebe"
     ],
     "shopman/shop/modifiers.py": [
-      "DiscountModifier._calc_manual @ body1.handlers0 | except (TypeError, ValueError): | 026bce799e",
-      "DiscountModifier._resolve_customer_ctx @ body10.handlers0 | except Exception: | ea4865e8ae",
+      "DiscountModifier._calc_manual @ body1.handlers0 | except (TypeError, ValueError): | 575e948def",
+      "DiscountModifier._resolve_customer_ctx @ body10.handlers0 | except Exception: | ec406af1b9",
       "operator_agreed_delivery_fee_q @ body4.handlers0 | except (TypeError, ValueError): | f150a80d96"
     ],
     "shopman/shop/omotenashi/context.py": [
@@ -479,7 +479,7 @@
     ],
     "shopman/shop/services/ifood_events.py": [
       "_money_q @ body2.handlers0 | except (TypeError, ValueError): | 5002545c0e",
-      "_record_preparation_recommendation._instant @ body0.handlers0 | except (TypeError, ValueError): | 893c6e7486"
+      "_record_preparation_recommendation._instant @ body0.handlers0 | except (TypeError, ValueError): | 2ecd728650"
     ],
     "shopman/shop/services/ifood_evidence.py": [
       "evidence_links @ body8.body2.handlers0 | except ValueError: | e03c90a487",
@@ -648,7 +648,7 @@
     "shopman/shop/services/product_readiness.py": [
       "observed_ready_times @ body2.handlers0 | except Exception: | 48325c704b",
       "parse_clock @ body6.handlers0 | except (TypeError, ValueError): | 9c0eecdf4c",
-      "ready_times_for._live_of_day @ body1.handlers0 | except Exception: | f5fc442968"
+      "ready_times_for._live_of_day @ body1.handlers0 | except Exception: | 5ec2344ad1"
     ],
     "shopman/shop/services/production.py": [
       "_claim_planning_receipt @ body4.body2.handlers0 | except IntegrityError: | f79fc72ca0",
@@ -679,7 +679,7 @@
       "coerce_percent @ body3.handlers0 | except (TypeError, ValueError): | 238a0687bc"
     ],
     "shopman/shop/services/sessions.py": [
-      "assign_customer @ body2.handlers0 | except account_service.AccountUnavailable: | c7f79240eb"
+      "assign_customer @ body2.handlers0 | except account_service.AccountUnavailable: | 6d6e1dd78b"
     ],
     "shopman/shop/services/social_publish_rules.py": [
       "_has_promisable_stock @ body1.handlers0 | except Exception: | 7dcd1b3136"
@@ -693,8 +693,8 @@
       "fill_unit_weight_from_recipe @ body2.handlers0 | except ImportError: | d23e50e147"
     ],
     "shopman/shop/services/user_notifications.py": [
-      "_push_after_commit._send @ body0.handlers0 | except UserNotification.DoesNotExist: | e2bdce469d",
-      "_push_batch_after_commit._send @ body0.handlers0 | except ImportError: | a540a40afb"
+      "_push_after_commit._send @ body0.handlers0 | except UserNotification.DoesNotExist: | 69c22f7576",
+      "_push_batch_after_commit._send @ body0.handlers0 | except ImportError: | 7ca71d7b5b"
     ],
     "shopman/shop/services/waitlist.py": [
       "_order_holds @ body1.handlers0 | except Exception: | f53eaad6c7",
@@ -717,7 +717,7 @@
       "drop_repeated_provider_error @ body6.handlers0 | except Exception: | 5a69247147"
     ],
     "shopman/shop/templatetags/money.py": [
-      "brl @ body1.handlers0 | except (TypeError, ValueError): | bfd7d6bf05"
+      "brl @ body1.handlers0 | except (TypeError, ValueError): | d19c333e2a"
     ],
     "shopman/shop/views/fiscal_danfe.py": [
       "_qr_svg @ body2.handlers0 | except Exception: | 0d98cf6b0d"
@@ -733,9 +733,9 @@
       "component_unchanged_since @ body6.handlers0 | except RuntimeError: | f89c9a0381"
     ],
     "shopman/shop/webhooks/stripe.py": [
-      "StripeWebhookView._trigger_order_hooks @ body4.handlers0 | except Exception: | 0ccbbb6136",
-      "StripeWebhookView._trigger_order_hooks @ body6.body0.handlers0 | except Order.DoesNotExist: | 0ccbbb6136",
-      "StripeWebhookView._trigger_order_hooks @ body8.body1.body1.handlers0 | except Exception: | 0ccbbb6136"
+      "StripeWebhookView._trigger_order_hooks @ body4.handlers0 | except Exception: | c752c9a666",
+      "StripeWebhookView._trigger_order_hooks @ body6.body0.handlers0 | except Order.DoesNotExist: | c752c9a666",
+      "StripeWebhookView._trigger_order_hooks @ body8.body1.body1.handlers0 | except Exception: | c752c9a666"
     ]
   },
   "shopman/storefront": {
@@ -748,10 +748,10 @@
       "_active_stock_alert_intents @ body5.body1.handlers0 | except (TypeError, ValueError): | ccead1ffd6"
     ],
     "shopman/storefront/api/surface.py": [
-      "OrderReorderView.post @ body3.handlers0 | except Exception: | a1843baeea"
+      "OrderReorderView.post @ body3.handlers0 | except Exception: | f618579223"
     ],
     "shopman/storefront/api/tracking.py": [
-      "OrderRepaymentPixView.post.execute_switch @ body0.handlers0 | except payment_service.RepaymentSwitchRefused as refusal: | a65368df93",
+      "OrderRepaymentPixView.post.execute_switch @ body0.handlers0 | except payment_service.RepaymentSwitchRefused as refusal: | 06c2a155f5",
       "_copy_message @ body0.handlers0 | except Exception: | fd60579250",
       "_copy_title @ body0.handlers0 | except Exception: | ebbc386def"
     ],
@@ -760,11 +760,11 @@
       "_product_name @ body1.handlers0 | except Exception: | bd35c4ed5c"
     ],
     "shopman/storefront/cart.py": [
-      "CartService._customer_link @ body2.handlers0 | except Exception: | 2c01242931",
-      "CartService._link_customer @ body5.handlers0 | except (account_service.AccountUnavailable, SessionError): | 025b01a0df",
-      "CartService.apply_coupon @ body5.handlers0 | except cart_service.CouponNotBetter as exc: | bdf1b25f20",
-      "CartService.apply_coupon @ body5.handlers1 | except cart_service.CouponRejected as exc: | bdf1b25f20",
-      "CartService.session_has_items @ body4.body0.handlers0 | except Exception: | 95ceb2daf2",
+      "CartService._customer_link @ body2.handlers0 | except Exception: | d8f5f10929",
+      "CartService._link_customer @ body5.handlers0 | except (account_service.AccountUnavailable, SessionError): | deff21a1d3",
+      "CartService.apply_coupon @ body5.handlers0 | except cart_service.CouponNotBetter as exc: | 50a722d6b5",
+      "CartService.apply_coupon @ body5.handlers1 | except cart_service.CouponRejected as exc: | 50a722d6b5",
+      "CartService.session_has_items @ body4.body0.handlers0 | except Exception: | 0c8094cea2",
       "reprice_cart_on_login @ body6.handlers0 | except ObjectDoesNotExist: | d3b2706488"
     ],
     "shopman/storefront/checks.py": [
@@ -775,14 +775,14 @@
       "recent_order_days @ body2.handlers0 | except (TypeError, ValueError): | a26c686f8d"
     ],
     "shopman/storefront/concierge/contracts.py": [
-      "WindowEvidence.from_value @ body1.handlers0 | except (KeyError, TypeError, ValueError): | 7f87edb5c9"
+      "WindowEvidence.from_value @ body1.handlers0 | except (KeyError, TypeError, ValueError): | 657baf5c5b"
     ],
     "shopman/storefront/concierge/effect_site.py": [
-      "ConciergeEffectSite._place_by_engine @ body7.handlers0 | except remote_mutations.RemoteMutationConflict: | 41a0667185",
+      "ConciergeEffectSite._place_by_engine @ body7.handlers0 | except remote_mutations.RemoteMutationConflict: | d9e4a7a480",
       "changes_of @ body3.handlers0 | except (ValueError, TypeError): | 8faa15cfc4"
     ],
     "shopman/storefront/concierge/eval_cards.py": [
-      "_world.Catalogo.get @ body0.handlers0 | except KeyError: | 7537da8f0a"
+      "_world.Catalogo.get @ body0.handlers0 | except KeyError: | 750ea04af9"
     ],
     "shopman/storefront/concierge/handler.py": [
       "_is_transient @ body1.handlers0 | except ImportError:  # pragma: no cover - dependência do concierge | 77d0e6f928"
@@ -833,7 +833,7 @@
       "_slot_label @ body3.handlers0 | except Exception: | ae991e215b"
     ],
     "shopman/storefront/concierge/transport.py": [
-      "ManyChatWhatsAppAdapter.window_evidence @ body9.handlers0 | except ZoneInfoNotFoundError: | 7d8baffccc"
+      "ManyChatWhatsAppAdapter.window_evidence @ body9.handlers0 | except ZoneInfoNotFoundError: | 84bf04e0a8"
     ],
     "shopman/storefront/concierge/verification.py": [
       "_parse @ body1.handlers0 | except ValueError: | 61f1efa7a1"
@@ -917,20 +917,20 @@
       "hide_curated_screens @ body1.body1.handlers0 | except admin.sites.NotRegistered: | ec01175b9b"
     ],
     "shopman/backstage/api/bi.py": [
-      "_query_date @ body2.handlers0 | except ValueError: | 98bd025802"
+      "_query_date @ body2.handlers0 | except ValueError: | acc1d55dc7"
     ],
     "shopman/backstage/api/feeds.py": [
-      "FeedSwitchView.post.when @ body2.handlers0 | except ValueError: | 1dfbab72f1"
+      "FeedSwitchView.post.when @ body2.handlers0 | except ValueError: | c7fbe8c450"
     ],
     "shopman/backstage/api/kds.py": [
-      "KDSExitPrintedStationDoneView.post @ body0.handlers1 | except KDSError as exc: | 5c6a176c26",
-      "KDSPrintedTicketDoneView.post @ body1.handlers1 | except KDSError as exc: | f3ef324a55",
-      "KDSPrintedTicketScanView.post @ body2.handlers1 | except KDSError as exc: | b5b5ba13ff",
-      "KDSTicketAcknowledgeView.post @ body0.handlers1 | except KDSError as exc: | b8a9eaebf0",
-      "KDSTicketChangesSeenView.post @ body3.handlers1 | except KDSError as exc: | a9f4d42d92",
-      "KDSTicketDoneView.post @ body0.handlers1 | except KDSError as exc: | 1d516adec9",
-      "KDSTicketRecallView.post @ body0.handlers1 | except KDSError as exc: | 2b614ab70c",
-      "KDSTicketStartView.post @ body0.handlers1 | except KDSError as exc: | 3f279c13f5"
+      "KDSExitPrintedStationDoneView.post @ body0.handlers1 | except KDSError as exc: | a849ba1540",
+      "KDSPrintedTicketDoneView.post @ body1.handlers1 | except KDSError as exc: | 76b9f2f1b8",
+      "KDSPrintedTicketScanView.post @ body2.handlers1 | except KDSError as exc: | 072a5e21ff",
+      "KDSTicketAcknowledgeView.post @ body0.handlers1 | except KDSError as exc: | c0c1a08fd6",
+      "KDSTicketChangesSeenView.post @ body3.handlers1 | except KDSError as exc: | 943d370cca",
+      "KDSTicketDoneView.post @ body0.handlers1 | except KDSError as exc: | 680efbfd0b",
+      "KDSTicketRecallView.post @ body0.handlers1 | except KDSError as exc: | e8f92fadff",
+      "KDSTicketStartView.post @ body0.handlers1 | except KDSError as exc: | 74526987a7"
     ],
     "shopman/backstage/api/marketing.py": [
       "_command_int @ body2.handlers0 | except (TypeError, ValueError): | f4ad8e6e39",
@@ -950,35 +950,35 @@
       "_limit @ body1.handlers0 | except (TypeError, ValueError): | b009a9d582"
     ],
     "shopman/backstage/api/operations.py": [
-      "POSCardMachineRefundView.post._executar @ body0.handlers1 | except Exception as exc: | 98dd7e22c2",
-      "POSCashCloseView.post._executar @ body3.handlers3 | except Exception as exc: | f45878b0c6",
-      "POSCashDrawerBlindView.post @ body0.handlers1 | except Exception as exc: | 5151e780d9",
-      "POSCashDrawerBlockView.post @ body0.handlers1 | except Exception as exc: | c6a066e7e2",
-      "POSCashDrawerLeftOpenView.post @ body0.handlers1 | except Exception as exc: | 5a9756bfd9",
-      "POSCashDrawerOpenView.post @ body2.handlers1 | except Exception as exc: | 5eb1391cee",
-      "POSCashDrawerPulseView.get @ body1.handlers0 | except Exception as exc: | 473227ae52",
-      "POSCashDrawerUnlockAttemptView.post @ body0.handlers1 | except Exception as exc: | f1e00cd802",
-      "POSCashDrawerUnlockView.post @ body0.handlers1 | except Exception as exc: | 4c0fced6ad",
-      "POSCashOpenView.post._executar @ body1.handlers1 | except Exception as exc: | f889dd6c0b",
-      "POSCashReceiptView.get @ body3.handlers1 | except Exception as exc: | 42ffa480c1",
-      "POSCashReceiptView.post @ body0.handlers1 | except Exception as exc: | fee7432ab8",
-      "POSCashRefundView.post._executar @ body0.handlers1 | except Exception as exc: | 38a3134f96",
-      "POSChangeRequestCancelView.post._executar @ body0.handlers1 | except Exception as exc: | 6c270539ea",
-      "POSChangeRequestServeView.post._executar @ body0.handlers1 | except Exception as exc: | 8558b4b957",
-      "POSChangeRequestView.post._executar @ body0.handlers1 | except Exception as exc: | 4dd85a7fd3",
-      "POSMovementView.post._executar @ body4.handlers1 | except Exception as exc: | fd1cf73b14",
-      "POSPreorderCounterPixView.post @ body6.handlers0 | except Exception as exc: | 026118f818",
-      "POSTabClearView.delete @ body0.handlers0 | except Exception as exc: | 03842302d4",
-      "POSTabCreateView.post @ body3.handlers0 | except Exception as exc: | 400d9d40bc",
-      "POSTabFireView.post @ body1.handlers1 | except Exception as exc: | 210a80e103",
-      "POSTabMoveLinesView.post @ body1.handlers1 | except Exception as exc: | 4b0fcf19f6",
-      "POSTabOpenView.post @ body0.handlers0 | except Exception as exc: | 1d1d3e0b5c",
-      "POSTabRenameView.post @ body1.handlers1 | except Exception as exc: | 5f7dd2ee03",
-      "POSTabSaveView.post @ body1.handlers2 | except Exception as exc: | b2c1df33d2",
-      "POSTabUnfireView.post @ body1.handlers1 | except Exception as exc: | 35a89fc867",
+      "POSCardMachineRefundView.post._executar @ body0.handlers1 | except Exception as exc: | 94ee718697",
+      "POSCashCloseView.post._executar @ body3.handlers3 | except Exception as exc: | b7e5db0ee1",
+      "POSCashDrawerBlindView.post @ body0.handlers1 | except Exception as exc: | 0505c8f297",
+      "POSCashDrawerBlockView.post @ body0.handlers1 | except Exception as exc: | 8c643d2c4b",
+      "POSCashDrawerLeftOpenView.post @ body0.handlers1 | except Exception as exc: | 7486ffa718",
+      "POSCashDrawerOpenView.post @ body2.handlers1 | except Exception as exc: | 29f80fc227",
+      "POSCashDrawerPulseView.get @ body1.handlers0 | except Exception as exc: | a6294d05eb",
+      "POSCashDrawerUnlockAttemptView.post @ body0.handlers1 | except Exception as exc: | b0820e530b",
+      "POSCashDrawerUnlockView.post @ body0.handlers1 | except Exception as exc: | bf772b658b",
+      "POSCashOpenView.post._executar @ body1.handlers1 | except Exception as exc: | 45546f0857",
+      "POSCashReceiptView.get @ body3.handlers1 | except Exception as exc: | 66543f0707",
+      "POSCashReceiptView.post @ body0.handlers1 | except Exception as exc: | a9d6f9f8f6",
+      "POSCashRefundView.post._executar @ body0.handlers1 | except Exception as exc: | ad41e5befd",
+      "POSChangeRequestCancelView.post._executar @ body0.handlers1 | except Exception as exc: | a4966820f9",
+      "POSChangeRequestServeView.post._executar @ body0.handlers1 | except Exception as exc: | eb5f146098",
+      "POSChangeRequestView.post._executar @ body0.handlers1 | except Exception as exc: | a08389dfc8",
+      "POSMovementView.post._executar @ body4.handlers1 | except Exception as exc: | 7a53562ff6",
+      "POSPreorderCounterPixView.post @ body6.handlers0 | except Exception as exc: | b1324778e4",
+      "POSTabClearView.delete @ body0.handlers0 | except Exception as exc: | fe91ab3148",
+      "POSTabCreateView.post @ body3.handlers0 | except Exception as exc: | 32ea28c94d",
+      "POSTabFireView.post @ body1.handlers1 | except Exception as exc: | 4da892e46c",
+      "POSTabMoveLinesView.post @ body1.handlers1 | except Exception as exc: | 5f06ba217a",
+      "POSTabOpenView.post @ body0.handlers0 | except Exception as exc: | d9dcda3b97",
+      "POSTabRenameView.post @ body1.handlers1 | except Exception as exc: | 7c314bc9bb",
+      "POSTabSaveView.post @ body1.handlers2 | except Exception as exc: | 8923d0afbd",
+      "POSTabUnfireView.post @ body1.handlers1 | except Exception as exc: | faa788781c",
       "_fiscal_expected @ body2.handlers0 | except ObjectDoesNotExist: | 992b5ed779",
-      "_intention_response.apply @ body0.handlers1 | except notification_service.NotificationResendRefused as exc: | 19a8158fe0",
-      "_order_edit_response.prepare @ body0.handlers0 | except OrderError: | 09ec283e74"
+      "_intention_response.apply @ body0.handlers1 | except notification_service.NotificationResendRefused as exc: | d41fff4b2f",
+      "_order_edit_response.prepare @ body0.handlers0 | except OrderError: | c9af43deed"
     ],
     "shopman/backstage/api/production_freshness.py": [
       "authorized_override_proof @ body1.handlers0 | except (ValueError, signing.BadSignature): | 05491bbc32",
@@ -1002,10 +1002,10 @@
       "_csv_profile @ body2.body0.handlers0 | except UnicodeDecodeError: | 4a5a7b2ea1"
     ],
     "shopman/backstage/models/incidents.py": [
-      "IncidentReaderCredential.verify @ body2.handlers0 | except ValueError: | 3dc5b80eef"
+      "IncidentReaderCredential.verify @ body2.handlers0 | except ValueError: | e43209751c"
     ],
     "shopman/backstage/models/print_job.py": [
-      "PrintAgentCredential.authenticate @ body0.handlers0 | except (ValueError, AttributeError): | 7f4584b8c2"
+      "PrintAgentCredential.authenticate @ body0.handlers0 | except (ValueError, AttributeError): | d856bf0d1f"
     ],
     "shopman/backstage/permissions.py": [
       "cash_difference_audience @ body1.handlers0 | except Exception: | 8fc0b31d12"
@@ -1057,7 +1057,7 @@
       "_amount @ body0.handlers0 | except (TypeError, ValueError, OverflowError): | e55ec0f802",
       "_suggested_preparation @ body6.body1.handlers0 | except (TypeError, ValueError): | d4d06b6faf",
       "_takeout_local @ body7.handlers0 | except (ValueError, TypeError): | 6303dbe00f",
-      "schedule_label._local @ body0.handlers0 | except (ValueError, TypeError): | 872c1a5585"
+      "schedule_label._local @ body0.handlers0 | except (ValueError, TypeError): | 417e5d9c63"
     ],
     "shopman/backstage/projections/ifood_merchant_console.py": [
       "_remote_by_day @ body1.body1.handlers0 | except (TypeError, ValueError): | 0689dc21ab"
@@ -1140,9 +1140,9 @@
       "_formula_versions @ body4.body2.handlers0 | except ValueError: | 6286fa0e4a",
       "_ingredient_availability @ body2.handlers0 | except Exception: | 1d841020fc",
       "_linked_order_refs @ body0.handlers0 | except Exception: | c353bd2dca",
-      "_lot_loss.recorded @ body1.handlers0 | except (InvalidOperation, ValueError): | 115af499ca",
+      "_lot_loss.recorded @ body1.handlers0 | except (InvalidOperation, ValueError): | 0a9c729ffd",
       "_mass_output_unit @ body3.handlers0 | except UnitError: | be1b42a74f",
-      "_order_due_time @ body3.handlers0 | except Exception: | 61ad285bec",
+      "_order_due_time @ body3.handlers0 | except Exception: | 601aab7a23",
       "_parse_date @ body1.handlers0 | except (TypeError, ValueError): | 73ebd77a5a",
       "_preparation_annotation @ body2.handlers0 | except UnitError: | d067abef22",
       "_recorded_suggested_qty @ body5.handlers0 | except (ArithmeticError, ValueError): | dd35eb3af9",
@@ -1179,7 +1179,7 @@
       "settings_scope_urls @ body4.body0.handlers0 | except NoReverseMatch: | 19d7f59b61"
     ],
     "shopman/backstage/services/blind_prep_codes.py": [
-      "_blind_window.step @ body1.body1.handlers0 | except Exception: | e8873deac1"
+      "_blind_window.step @ body1.body1.handlers0 | except Exception: | 0db6edff34"
     ],
     "shopman/backstage/services/business_day.py": [
       "stamp_recent_days @ body3.body2.handlers0 | except Exception: | 42173b3260"
@@ -1249,7 +1249,7 @@
       "_claim_projected_action_attempt @ body8.body0.body1.body0.handlers0 | except IntegrityError: | f4a5ec0013",
       "_claim_quick_finish_receipt @ body7.body0.body1.body0.handlers0 | except IntegrityError: | 06ca041bf0",
       "_committed_holds_message @ body1.handlers0 | except (ArithmeticError, TypeError, ValueError): | 950ca32356",
-      "_plan_quality_hold_reassignment._priority @ body1.handlers0 | except (TypeError, ValueError): | 39e8d23d18"
+      "_plan_quality_hold_reassignment._priority @ body1.handlers0 | except (TypeError, ValueError): | 8f456506db"
     ],
     "shopman/backstage/services/purchase.py": [
       "_format_receipt_moment @ body1.handlers0 | except ValueError: | a1c4072e4b",

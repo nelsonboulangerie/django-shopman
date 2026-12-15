@@ -87,6 +87,7 @@ SURFACE_ROOTS = ("surfaces/",)
 #: sítio consertado tem de sair da base no mesmo PR.
 K2_ROOTS = ("shopman/shop/", "shopman/storefront/", "shopman/backstage/")
 K2_BASE = "scripts/silent_swallow_base.json"
+LOCAL_COMMAND = "make test-silent-swallow"
 
 #: ``except`` que só faz ``logger.debug`` (ou nada) e devolve um padrão. Fora
 #: das raízes do K2 ele não pesa na contradição: a régua dele é a base.
@@ -345,9 +346,14 @@ def scan_python(path: str, source: str) -> FileVerdict:
     positions = _positions(tree)
 
     def digest(handler: ast.AST) -> str:
+        """A impressão da função dona do ``except``, decoradores inclusos."""
         owner = scopes.get(id(handler), ("<módulo>", None))[1]
-        text = ast.get_source_segment(source, owner) if owner is not None else snippet(handler.lineno)
-        return hashlib.sha1((text or "").encode("utf-8")).hexdigest()[:10]
+        if owner is None:
+            text = snippet(handler.lineno)
+        else:
+            first = min([owner.lineno, *(decorator.lineno for decorator in owner.decorator_list)])
+            text = "\n".join(lines[first - 1 : owner.end_lineno])
+        return hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -573,7 +579,8 @@ HOWTO = (
 )
 
 
-def report(verdicts: list[FileVerdict], *, scope: str, stream=sys.stdout) -> int:
+def report(verdicts: list[FileVerdict], *, scope: str, stream=None) -> int:
+    stream = stream or sys.stdout  # na hora da chamada: quem captura a saída troca o sys.stdout
     offenders = [v for v in verdicts if v.contradictory]
     print(f"Gate da meia-correção — escopo: {scope}", file=stream)
     print(f"  arquivos analisados: {len(verdicts)}", file=stream)
@@ -651,44 +658,61 @@ def base_problems(
         seen.add(verdict.path)
         found, allowed = Counter(s.key for s in verdict.mute), Counter(base.get(verdict.path, ()))
         extra = found - allowed
+        gone = sorted((allowed - found).elements())
+        changed = {_scope_of(key) for key in gone}
         for signal in verdict.mute:
             if extra[signal.key] > 0:
                 extra[signal.key] -= 1
-                problems.append(
-                    f"{verdict.path}:{signal.line} ({signal.kind}) silêncio sem marcador fora da base: {signal.key}"
-                )
+                problems.append(_new_site_message(verdict.path, signal, changed=signal.scope in changed))
         problems.extend(
-            f"{verdict.path}: o sítio da base saiu do código; tire-o da base: {key}"
-            for key in sorted((allowed - found).elements())
+            f"{verdict.path}: a linha da base `{key}` não existe mais no código; tire-a de {K2_BASE}"
+            for key in gone
         )
     for path in sorted(set(base) - seen):
         if paths is None or path in paths:
-            problems.append(f"{path}: o arquivo não tem mais silêncio na régua; tire-o da base")
+            problems.append(f"{path}: o arquivo não tem mais silêncio na régua; tire as linhas dele de {K2_BASE}")
     if previous is not None:
         for path, keys in sorted(base.items()):
             grew = Counter(keys) - Counter(previous.get(path, ()))
-            problems.extend(f"{path}: a base ganhou um sítio, e ela só encolhe: {key}" for key in sorted(grew.elements()))
+            problems.extend(
+                f"{path}: a base ganhou a linha `{key}`, e ela só encolhe; tire-a de {K2_BASE}"
+                for key in sorted(grew.elements())
+            )
     return problems
 
 
-BASE_HOWTO = (
-    "Como resolver: faça a falha gritar (logger.warning com evento nomeado, ou\n"
-    "logger.error), ou declare o silêncio com `# silêncio-deliberado: <motivo>`.\n"
-    f"Consertou um sítio da base? Tire a linha dele de {K2_BASE}, no mesmo PR.\n"
-    "Mexeu numa função que tem sítio na base? A chave dele mudou e a base não\n"
-    "ganha chave: conserte ou declare os silêncios dessa função e tire-os da base."
-)
+def _scope_of(key: str) -> str:
+    return key.split(" @ ", 1)[0]
 
 
-def report_base(problems: list[str], *, stream=sys.stdout) -> int:
+def _new_site_message(path: str, signal: Signal, *, changed: bool) -> str:
+    """O que fazer, nesta ordem: onde, por que reprovou, como resolver, como conferir."""
+    why = (
+        f"A função `{signal.scope}` mudou neste PR, e o silêncio dela saiu da base do K2."
+        if changed
+        else "Este silêncio é novo: não está na base do K2."
+    )
+    return "\n".join(
+        (
+            f"{path}:{signal.line} ({signal.kind}): {signal.snippet}",
+            f"    {why}",
+            "    Conserte (logger.warning com evento nomeado, ou logger.error), ou ponha o",
+            "    marcador com o motivo, na linha do except:",
+            "        except Exception:  # silêncio-deliberado: sem config, vale o padrão da casa",
+            f"    Confira localmente: {LOCAL_COMMAND}",
+        )
+    )
+
+
+def report_base(problems: list[str], *, stream=None) -> int:
+    stream = stream or sys.stdout
     if not problems:
         print("- [OK] silent_swallow_base: nenhum silêncio fora da base do K2.", file=stream)
         return 0
     print("- [FAIL] silent_swallow_base: a base do K2 não bate.", file=stream)
     for problem in problems:
-        print(f"  {problem}", file=stream)
-    print("", file=stream)
-    print(BASE_HOWTO, file=stream)
+        print(f"\n  {problem}", file=stream)
+    print(f"\nConfira localmente: {LOCAL_COMMAND}", file=stream)
     return 1
 
 
