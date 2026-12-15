@@ -265,6 +265,30 @@ data, URL, UUID, bearer), corrida de idempotência que a volta seguinte relê (`
 `kitchen_ticket_print`, `prep_checklist`), credencial de PIN ausente (`operator`, `sign_in_audit`), e a conferência
 do fantasma, que já vira a linha WARNING do comando.
 
+### `shopman/shop`, o dinheiro: pagamento e caixa (15/12/2026, DEV-2026-1218)
+
+Primeira onda da seção `shopman/shop` da base do K2 (#3918), pela ordem do dinheiro. Nos 16
+arquivos de pagamento e caixa não resta silêncio sem marcador, nem o de retorno padrão; a trava
+é `test_dinheiro_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 50 sítios saíram da
+base, que no shop fica em 162 arquivos e 330 sítios. Nenhum `raise` novo; todo retorno segue igual.
+
+| Sítio | Decisão |
+|---|---|
+| `adapters/payment_efi.py`, `payment_mock.py`, `payment_stripe.py`: `get_status`, `check_gateway_status`, `_local_intent`, `gateway_payment_intent_id` (7) | marcador: o intent inexistente volta como resposta própria (`not_found`, `error`, `None`, vazio), que o chamador já distingue |
+| `adapters/payment_stripe.py`, prazo da disputa | sem prazo devolve vazio antes do `try`; prazo ilegível vira `logger.warning` (`stripe.dispute_due_by_unreadable`): quem responde pode perder o prazo do chargeback |
+| `adapters/_payment_link.py`, corte do link | `logger.warning` (`payment_link.expires_by_unreadable`): o link sai sem o corte do atendimento |
+| `services/payment.py`, retido do não retirado | `logger.warning` (`payment.retained_q_unreadable`): o estorno devolveria também o que era da loja |
+| `services/payment.py`, meio atestado no balcão e autorização sem intent | `logger.warning` (`payment.terminal_tender_amount_unreadable`, `payment.asserted_at_terminal_lookup_failed`, `payment.gateway_authorization_intent_missing`) |
+| `services/payment.py`, `pix_switch_blocker`; `services/pos.py`, `_pix_payment_policy_error` | marcador: a recusa da política volta como o motivo |
+| `services/house_account.py`, elegibilidade e limite | as duas guardas de `ImportError` saíram (o Guestman está instalado e o orquestrador o importa direto); limite gravado e ilegível vira `logger.warning` (`house_account.limit_unreadable`); limite ausente segue "sem limite" sem log |
+| `handlers/card_authorization.py`, `handlers/payment_timeout.py` | `logger.warning` (`card_authorization.order_missing`, `payment_timeout.order_missing`, `payment_timeout.deadline_unreadable`) |
+| `services/pix_confirmation.py`, hora da captura | `logger.warning` (`pix_confirmation.captured_at_unreadable`) |
+| `services/lot_pricing.py`, desconto e contexto do lote | `logger.warning` (`lot_pricing.lookup_failed`, `lot_pricing.context_failed`): o item sai a preço cheio sem dizer por quê; percentual ilegível ganha marcador (zero é preço cheio) |
+| `services/counter_pix.py`, `services/counter_takeover.py` (4) | marcador: sem intent local não há cobrança online a respeitar, nada a cancelar, e o webhook tardio segue o caminho normal |
+| `services/pos.py` e `pos_intent.py`, conta do balcão (`_line_qty`, `_int_q`, `_payload_subtotal_q`, cancelamento de linha da comanda, desconto de linha, quantidade no rastro antifraude) | `logger.warning` (`pos.line_qty_unreadable`, `pos.amount_q_unreadable`, `pos.line_total_unreadable`, `pos.tab_line_cancel_qty_unreadable`, `pos.line_discount_unreadable`, `pos_intent.line_discount_unreadable`, `pos.audit_qty_unreadable`): a venda somaria menos do que o operador vê, o desconto dado sumiria, o rastro gravaria zero |
+| `services/pos.py`, cliente no balcão (identificador, telefone, prazo de desfazer a unificação) | `logger.warning` (`pos.customer_identifier_lookup_failed`, `pos.phone_normalization_failed`, `pos.customer_merge_undo_deadline_failed`): o cadastro pode duplicar |
+| `services/pos.py` (6), `pos_intent.py` (1), `pos_offline_sale.py`, `weighed_sale.py` | marcador: texto e JSON de tela, PIN recusado (`None`), opcional ilegível que é ausente, corrida perdida do insert, hora do dispositivo ilegível que volta à régua de sempre |
+
 ### `shopman/backstage`, a base: api, admin e data_readiness (DEV-2026-1223)
 
 `api/`, `admin/` e `data_readiness/` estão **zerados** (14 arquivos, 60 sítios) e entram em `K2_BACKSTAGE_ZERADOS`.
