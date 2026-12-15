@@ -156,7 +156,7 @@ class TestCheckoutProjectionShape:
             debug_calls.append((message, kwargs))
 
         monkeypatch.setattr(LoyaltyService, "get_balance", fail_balance)
-        monkeypatch.setattr(customer_context.logger, "debug", record_debug)
+        monkeypatch.setattr(customer_context.logger, "warning", record_debug)
         request = _request_with_cart_session(cart_session)
         request.customer = _identity(customer)
 
@@ -185,7 +185,7 @@ class TestCheckoutProjectionShape:
             debug_calls.append((message, kwargs))
 
         monkeypatch.setattr(address_service, "addresses", fail_addresses)
-        monkeypatch.setattr(customer_context.logger, "debug", record_debug)
+        monkeypatch.setattr(customer_context.logger, "warning", record_debug)
         request = _request_with_cart_session(cart_session)
         request.customer = _identity(customer)
 

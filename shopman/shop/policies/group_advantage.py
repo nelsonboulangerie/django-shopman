@@ -13,10 +13,13 @@ a mesma régua do limiar da loja.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from shopman.shop.policies.promotion import promotion_minimum_eligible
+
+logger = logging.getLogger(__name__)
 
 
 def free_shipping_minimum_q(config: Mapping[str, Any] | None) -> int:
@@ -24,6 +27,8 @@ def free_shipping_minimum_q(config: Mapping[str, Any] | None) -> int:
     try:
         return max(0, int((config or {}).get("min_order_q") or 0))
     except (TypeError, ValueError):
+        # Mínimo ilegível vira zero: o frete sai grátis em qualquer pedido, e o log diz por quê.
+        logger.warning("group_advantage.min_order_unreadable config=%r", config)
         return 0
 
 

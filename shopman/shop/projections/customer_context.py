@@ -80,7 +80,7 @@ def customer_ref_by_uuid(customer_uuid: Any) -> str | None:
 
         customer = customer_service.get_by_uuid(customer_uuid)
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_customer_lookup_failed uuid=%s",
             customer_uuid,
             exc_info=True,
@@ -97,7 +97,7 @@ def saved_addresses(customer_ref: str) -> tuple[CustomerAddressContext, ...]:
 
         return tuple(_address_context(addr) for addr in address_service.addresses(customer_ref))
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_addresses_failed customer=%s",
             customer_ref,
             exc_info=True,
@@ -112,7 +112,7 @@ def suggested_address_id(customer_ref: str) -> int | None:
 
         suggested = address_service.suggest_address(customer_ref)
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_suggest_address_failed customer=%s",
             customer_ref,
             exc_info=True,
@@ -133,7 +133,7 @@ def loyalty_account(
 
         account = LoyaltyService.get_account(customer_ref)
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_loyalty_account_failed customer=%s",
             customer_ref,
             exc_info=True,
@@ -166,7 +166,7 @@ def loyalty_transactions(
 
         transactions = LoyaltyService.get_transactions(customer_ref, limit=limit)
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_loyalty_transactions_failed customer=%s",
             customer_ref,
             exc_info=True,
@@ -190,7 +190,7 @@ def loyalty_balance(customer_ref: str) -> int:
 
         return max(0, LoyaltyService.get_balance(customer_ref))
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_loyalty_balance_failed customer=%s",
             customer_ref,
             exc_info=True,
@@ -203,15 +203,7 @@ def enabled_notification_channels(
     channels: tuple[str, ...],
 ) -> frozenset[str]:
     """Return channels with active consent; failed channel checks become false."""
-    try:
-        from shopman.guestman.contrib.consent import ConsentService
-    except Exception:
-        logger.debug(
-            "customer_context_consent_import_failed customer=%s",
-            customer_ref,
-            exc_info=True,
-        )
-        return frozenset()
+    from shopman.guestman.contrib.consent import ConsentService
 
     enabled: set[str] = set()
     for channel in channels:
@@ -243,16 +235,8 @@ def revoked_notification_channels(
     perguntada", e é dessa distinção que depende o roteamento do aviso
     transacional em `shop/services/notification.py`.
     """
-    try:
-        from shopman.guestman.contrib.consent import ConsentService
-        from shopman.guestman.contrib.consent.models import ConsentStatus
-    except Exception:
-        logger.debug(
-            "customer_context_consent_import_failed customer=%s",
-            customer_ref,
-            exc_info=True,
-        )
-        return frozenset()
+    from shopman.guestman.contrib.consent import ConsentService
+    from shopman.guestman.contrib.consent.models import ConsentStatus
 
     wanted = set(channels)
     revoked = {
@@ -270,7 +254,7 @@ def active_preference_keys(customer_ref: str, category: str) -> frozenset[str]:
 
         preferences = PreferenceService.get_preferences(customer_ref, category)
     except Exception:
-        logger.debug(
+        logger.warning(
             "customer_context_preferences_failed customer=%s category=%s",
             customer_ref,
             category,
