@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1196",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Produção, trava de data passada/dia selado e teto de massa ao crescer o plano: #3704 e #3681 (teto de massa depois da abertura do lote, regra do dono de 28/11)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1196: o plano só cresce até a massa produzida depois da abertura (#3681, aceite vermelho-verde na CI); #3704 segue no ficou-de-fora esperando a decisão do dono"
+}
