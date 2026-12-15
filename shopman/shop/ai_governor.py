@@ -102,7 +102,7 @@ class Limits:
 def _usd(value, default: float | None) -> float | None:
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: teto ausente ou ilegível vale o padrão, como negativo ou NaN
         return default
     if math.isnan(number) or number < 0:
         return default
@@ -176,6 +176,8 @@ def _token(usage, key: str) -> int:
     try:
         return max(0, int(value or 0))
     except (TypeError, ValueError):
+        # Contagem do provedor ilegível conta zero, e o gasto do dia sai menor: o log diz qual.
+        logger.warning("ai_governor.usage_token_unreadable key=%s value=%r", key, value)
         return 0
 
 

@@ -261,7 +261,7 @@ class Command(BaseCommand):
         """
         try:
             RecipeEntry = apps.get_model("craftsman", "RecipeEntry")
-        except LookupError:
+        except LookupError:  # silêncio-deliberado: sem o livro de receitas não há versão publicada a relatar
             return []
 
         pendentes = []

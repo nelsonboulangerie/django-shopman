@@ -52,7 +52,7 @@ def drop_repeated_provider_error(event: Any) -> Any:
 
         first_today = cache.add(key, 1, timeout=EVERY_SECONDS)
     except Exception:
-        # Sem cache, na dúvida o erro aparece.
+        # silêncio-deliberado: sem cache, na dúvida o erro aparece.
         logger.debug("telemetry_throttle.cache_unavailable", exc_info=True)
         return event
     return event if first_today else None

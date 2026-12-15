@@ -191,10 +191,7 @@ class FreshFromOvenResolver:
     WINDOW_MINUTES = 60
 
     def resolve(self, channel_ref: str, limit: int = 20) -> list[str]:
-        try:
-            from shopman.craftsman.models import WorkOrder
-        except ImportError:
-            return []
+        from shopman.craftsman.models import WorkOrder
         from shopman.offerman.models import Product
 
         since = timezone.now() - timedelta(minutes=self.WINDOW_MINUTES)
@@ -207,7 +204,7 @@ class FreshFromOvenResolver:
             )
             recent_skus = list(recent_skus)
         except Exception:
-            logger.debug("fresh_from_oven: query failed, returning empty", exc_info=True)
+            logger.warning("fresh_from_oven.query_failed", exc_info=True)
             return []
 
         if not recent_skus:
