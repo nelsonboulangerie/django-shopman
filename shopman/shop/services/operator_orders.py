@@ -1114,6 +1114,8 @@ def change_for_q(order: Order) -> int:
     try:
         return max(0, int(payment.get("change_for_q") or 0))
     except (TypeError, ValueError):
+        # O troco pedido não se lê: o entregador sai sem troco.
+        logger.warning("operator_orders.change_for_unreadable order=%s", order.ref)
         return 0
 
 
@@ -2239,7 +2241,8 @@ def _waiting_for_the_batch(order: Order, *, state: str | None = None) -> bool:
 
         return (waitlist.state_for(order) if state is None else state) == waitlist.FERMATA
     except Exception:
-        logger.debug("operator_orders._waiting_for_the_batch degraded ref=%s", order.ref, exc_info=True)
+        # O quadro não mostra que o pedido espera a fornada.
+        logger.warning("operator_orders.waiting_for_the_batch_failed ref=%s", order.ref, exc_info=True)
         return False
 
 

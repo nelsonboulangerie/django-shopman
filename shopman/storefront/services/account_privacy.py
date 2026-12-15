@@ -99,7 +99,7 @@ def privacy_requests_available() -> bool:
     try:
         keys = _privacy_hmac_keys()
         _ensure_receipt_key_coverage(keys)
-    except PrivacyReceiptKeyUnavailable:
+    except PrivacyReceiptKeyUnavailable:  # silêncio-deliberado: sem a chave do recibo, exportar e excluir não se oferecem (docstring)
         return False
     return True
 

@@ -312,7 +312,7 @@ def assign_customer(
 
     try:
         customer = account_service.lock_active_customer(customer_uuid=customer_uuid)
-    except account_service.AccountUnavailable:
+    except account_service.AccountUnavailable:  # silêncio-deliberado: conta indisponível volta como False ao chamador
         return False
 
     session = (

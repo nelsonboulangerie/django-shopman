@@ -18,7 +18,8 @@ def get_default_ddd() -> str:
         shop = Shop.load()
         return shop.default_ddd if shop else _DEFAULT_DDD_FALLBACK
     except Exception:
-        logger.debug("constants.get_default_ddd degraded; using fallback", exc_info=True)
+        # Telefone sem DDD ganha o DDD padrão do código, não o da loja.
+        logger.warning("storefront.default_ddd_failed", exc_info=True)
         return _DEFAULT_DDD_FALLBACK
 
 

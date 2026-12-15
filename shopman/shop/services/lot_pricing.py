@@ -45,7 +45,8 @@ def percent_for_lot(batch_ref: str, *, declared_percent: int = 0) -> int:
             .first()
         )
     except Exception:
-        logger.debug("lot_pricing.lookup_failed batch=%s", batch_ref, exc_info=True)
+        # O desconto da inspeção do lote não se lê: o item sai a preço cheio.
+        logger.warning("lot_pricing.lookup_failed batch=%s", batch_ref, exc_info=True)
         return declared
     return max(declared, _clamp(automatic or 0))
 
@@ -112,7 +113,8 @@ def lot_context(batch_ref: str) -> dict:
             .first()
         )
     except Exception:
-        logger.debug("lot_pricing.context_failed batch=%s", batch_ref, exc_info=True)
+        # A tela perde o motivo e a validade do lote com desconto.
+        logger.warning("lot_pricing.context_failed batch=%s", batch_ref, exc_info=True)
         return {}
     if not row:
         return {}
@@ -127,5 +129,5 @@ def lot_context(batch_ref: str) -> dict:
 def _clamp(value) -> int:
     try:
         return max(0, min(100, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: percentual ilegível é zero, preço cheio (docstring do lote)
         return 0

@@ -32,6 +32,7 @@ function readStorage (key: string): string | null {
   try {
     return localStorage.getItem(key)
   } catch {
+    // silêncio-deliberado: storage negado, a corrida só perde a memória deste dispositivo
     return null
   }
 }

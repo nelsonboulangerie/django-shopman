@@ -163,6 +163,6 @@ def _ai_problem(purpose: str) -> str:
         from shopman.shop import ai
 
         return ai.explain(purpose)
-    except Exception:  # noqa: BLE001 - check roda antes do migrate, sem tabela
+    except Exception:  # noqa: BLE001  # silêncio-deliberado: o check roda antes do migrate, sem tabela; banco fora não vira achado
         logger.debug("concierge.check.ai_unreadable", exc_info=True)
         return ""

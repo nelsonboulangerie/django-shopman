@@ -193,7 +193,8 @@ def default_grade_ref() -> str:
         ref = QualityGrade.objects.filter(is_default=True).values_list("ref", flat=True).first()
         return ref or "standard"
     except Exception:
-        logger.debug("quality.default_lookup_failed", exc_info=True)
+        # Sem ler o grau padrão, a produção grava "standard".
+        logger.warning("quality.default_lookup_failed", exc_info=True)
         return "standard"
 
 

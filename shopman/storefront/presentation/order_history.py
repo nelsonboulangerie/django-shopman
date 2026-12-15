@@ -121,7 +121,8 @@ def _fmt_datetime(dt) -> str:
         local = timezone.localtime(dt)
         return format_local(local, "%d/%m/%Y às {clock}")
     except Exception:
-        logger.debug("order_history_projection_datetime_format_failed dt=%r", dt, exc_info=True)
+        # A data sai crua no histórico de pedidos.
+        logger.warning("order_history_projection_datetime_format_failed dt=%r", dt, exc_info=True)
         return str(dt)
 
 

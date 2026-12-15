@@ -939,6 +939,7 @@ def _admin_history_path(product) -> str:
     try:
         return reverse(f"admin:{product._meta.app_label}_{product._meta.model_name}_history", args=[product.pk])
     except NoReverseMatch:
+        # silêncio-deliberado: modelo sem Admin registrado não tem histórico; o link some
         return ""
 
 
@@ -2925,7 +2926,7 @@ def _import_price_q(value) -> str:
             return str(int(round(float(normalized) * 100)))
         return str(int(normalized))
     except ValueError:
-        # Valor torto fica como veio: quem recusa a linha é o recurso, com o erro.
+        # silêncio-deliberado: valor torto fica como veio; quem recusa a linha é o recurso, com o erro
         return raw
 
 

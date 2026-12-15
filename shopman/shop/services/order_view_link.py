@@ -63,6 +63,8 @@ def link_rev(order) -> int:
     try:
         return int((order.data or {}).get(REV_KEY) or 0)
     except (TypeError, ValueError):
+        # A revisão gravada não se lê e vale zero: um link revogado volta a abrir o pedido.
+        logger.warning("order_view_link.rev_unreadable order=%s", getattr(order, "ref", ""))
         return 0
 
 

@@ -117,6 +117,8 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # A hora gravada da troca de canal não se lê: a ativação perde o prazo.
+        logger.warning("channel_switch.timestamp_unreadable raw=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

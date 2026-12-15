@@ -162,7 +162,7 @@ def _parse_instant(value) -> datetime | None:
         return None
     try:
         instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: hora ilegível do dispositivo vale como sem hora, régua de sempre (docstring)
         return None
     return instant if instant.tzinfo is not None else None
 

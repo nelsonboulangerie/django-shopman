@@ -377,7 +377,7 @@ def _create_job(ticket, terminal, *, moment: str, series_ref: uuid.UUID):
                 expires_at=timezone.now() + AUTO_PRINT_WINDOW,
             )
     except IntegrityError:
-        # Corrida com outro disparo do mesmo papel: a série única segurou.
+        # silêncio-deliberado: corrida com outro disparo do mesmo papel; a série única segurou
         return None
 
 
@@ -413,6 +413,7 @@ def _ticket_pk_of(job) -> int | None:
     try:
         return int(document.get("kds_ticket"))
     except (TypeError, ValueError):
+        # silêncio-deliberado: trabalho sem ticket da cozinha não é deste fluxo
         return None
 
 

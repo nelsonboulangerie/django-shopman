@@ -93,7 +93,7 @@ def _step_up_authorized_at(request, *, customer_uuid, purpose: str):
         return None
     try:
         accepted_at = datetime.fromisoformat(str(raw.get("accepted_at") or ""))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: carimbo ilegível vale como sem confirmação recente; o cliente confirma de novo
         return None
     if timezone.is_naive(accepted_at):
         return None
@@ -198,7 +198,8 @@ def _fmt_dt(value) -> str:
     try:
         return format_local(value, "%d/%m/%Y às {clock}")
     except Exception:
-        logger.debug("account._fmt_dt degraded; using fallback", exc_info=True)
+        # A data do dispositivo sai crua na tela da conta.
+        logger.warning("account.datetime_format_failed value=%r", value, exc_info=True)
         return str(value)
 
 
@@ -422,7 +423,8 @@ def _support_whatsapp_url() -> str:
         shop = Shop.load()
         return shop.whatsapp_url if shop else ""
     except Exception:
-        logger.debug("storefront_account_support_whatsapp_failed", exc_info=True)
+        # O cliente fica sem a saída do WhatsApp da padaria.
+        logger.warning("storefront_account_support_whatsapp_failed", exc_info=True)
         return ""
 
 

@@ -272,7 +272,7 @@ def _int(value, *, default: int = 0) -> int:
         return default
     try:
         return int(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: coerção tolerante, valor ilegível do estoque vale o padrão
         return default
 
 
@@ -285,7 +285,7 @@ def _parse_dt(value) -> datetime | None:
     else:
         try:
             parsed = datetime.fromisoformat(str(value))
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: data ilegível vale como sem data, e o selo não sai
             return None
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed, timezone.get_current_timezone())

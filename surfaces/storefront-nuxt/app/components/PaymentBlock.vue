@@ -66,6 +66,7 @@ async function writeToClipboard (text: string): Promise<boolean> {
   try {
     return selectPixCode() !== null && document.execCommand('copy')
   } catch {
+    // silêncio-deliberado: o false vira "não copiou" na tela (copyState failed) e o código fica selecionado
     return false
   }
 }
