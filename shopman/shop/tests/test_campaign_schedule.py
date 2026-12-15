@@ -337,6 +337,16 @@ class TestConfigTortaQueDisparaGrita:
         eventos = [c.args[0] for c in log.warning.call_args_list]
         assert any(e.startswith("campaign_schedule.period_date_unreadable") for e in eventos), eventos
 
+    def test_dia_fora_da_semana_e_data_que_nao_e_data_gritam(self):
+        from unittest.mock import patch
+
+        schedule = {**self.RECORRENTE, "weekdays": [9], "ends_on": "ontem"}
+        with patch.object(campaign_schedule, "logger", create=True) as log:
+            campaign_schedule.next_occurrence(schedule, now=_at(hour=12))
+        eventos = [c.args[0] for c in log.warning.call_args_list]
+        assert any(e.startswith("campaign_schedule.weekday_unreadable") for e in eventos), eventos
+        assert any(e.startswith("campaign_schedule.period_date_unreadable") for e in eventos), eventos
+
     def test_dia_valido_e_sem_periodo_nao_gritam(self):
         from unittest.mock import patch
 

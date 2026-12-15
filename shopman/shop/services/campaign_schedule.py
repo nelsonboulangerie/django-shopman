@@ -178,12 +178,13 @@ def _weekdays(raw) -> frozenset:
         try:
             day = int(value)
         except (TypeError, ValueError):
+            day = None
+        if day is None or not 0 <= day <= 6:
             # Dia inválido não conta; sem nenhum válido vale a semana toda, e a
             # campanha recorrente pode disparar num dia que o gestor não escolheu.
             logger.warning("campaign_schedule.weekday_unreadable raw=%r", value)
             continue
-        if 0 <= day <= 6:
-            days.add(day)
+        days.add(day)
     return frozenset(days) if days else ALL_WEEKDAYS
 
 
@@ -377,12 +378,14 @@ def _parse_datetime(value, *, timezone_name: str, strict_timezone: bool = False)
 def _parse_date(value):
     if value is None:
         return None
-    try:
-        from django.utils.dateparse import parse_date
+    from django.utils.dateparse import parse_date
 
-        return parse_date(str(value))
+    try:
+        parsed = parse_date(str(value))
     except (TypeError, ValueError):
+        parsed = None
+    if parsed is None and str(value).strip():
         # Limite inválido do período vale como sem limite: a campanha recorrente
         # pode disparar fora do período que o gestor quis.
         logger.warning("campaign_schedule.period_date_unreadable raw=%r", value)
-        return None
+    return parsed
