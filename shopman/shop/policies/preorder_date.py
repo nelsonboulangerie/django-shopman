@@ -38,7 +38,7 @@ def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | No
         return None, None
     try:
         day = date.fromisoformat(text)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: a recusa volta ao cliente com a frase
         return None, "Data inválida. Use AAAA-MM-DD."
     today = today or timezone.localdate()
     if day == today:
@@ -100,7 +100,7 @@ def preorder_date_errors(
     today = timezone.localdate()
     try:
         chosen_date = date_type.fromisoformat(delivery_date)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: data ilegível não é recusa desta régua; quem lê a data recusa o formato
         return errors
 
     # Passada, além do máximo e dia fechado: a mesma régua do reagendamento do

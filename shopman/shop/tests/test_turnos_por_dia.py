@@ -93,6 +93,18 @@ def test_intervalo_fora_do_dia_e_ignorado_sem_inventar_turno():
     assert opening_hours.entry_shifts(entry) == [(time(9), time(18))]
 
 
+def test_expediente_ilegivel_grita_e_dia_sem_expediente_nao(monkeypatch):
+    """Dia fechado não tem intervalo, calado; expediente ilegível também não, mas grita (K2, DEV-2026-1230)."""
+    gritos = []
+    monkeypatch.setattr(opening_hours.logger, "error", lambda msg, *a, **k: gritos.append(msg % a))
+
+    assert opening_hours.day_breaks({"breaks": []}) == []
+    assert opening_hours.day_breaks({"open": None, "close": None}) == []
+    assert gritos == []
+    assert opening_hours.day_breaks({"open": "09:00", "close": "hora-invalida", "breaks": []}) == []
+    assert any("expediente fora do formato" in grito for grito in gritos)
+
+
 def test_a_frase_do_dia_lista_os_turnos():
     assert opening_hours.format_shifts(opening_hours.entry_shifts(HOMOLOGACAO["sunday"])) == (
         "9h às 12h, 13h às 16h e 17h às 23h"

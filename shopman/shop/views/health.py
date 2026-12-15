@@ -103,7 +103,7 @@ def _check_database() -> tuple[str, str | None]:
         with conn.cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
-    except Exception as exc:  # noqa: BLE001 — a probe must never raise
+    except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: a falha volta no readiness, com a classe do erro
         logger.debug("readiness database check failed", exc_info=True)
         return "fail", exc.__class__.__name__
     return "ok", None
@@ -118,7 +118,7 @@ def _check_cache() -> tuple[str, str | None]:
         cache.set(key, "1", timeout=5)
         value = cache.get(key)
         cache.delete(key)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: a falha volta no readiness, com a classe do erro
         logger.debug("readiness cache check failed", exc_info=True)
         return "fail", exc.__class__.__name__
     if value != "1":
@@ -143,7 +143,7 @@ def _check_migrations() -> tuple[str, str | None]:
         executor = MigrationExecutor(connections[DEFAULT_DB_ALIAS])
         targets = executor.loader.graph.leaf_nodes()
         pending = len(executor.migration_plan(targets))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: a falha volta no readiness, com a classe do erro
         logger.debug("readiness migration check failed", exc_info=True)
         return "fail", exc.__class__.__name__
     if pending:
@@ -202,7 +202,7 @@ def _check_queue() -> tuple[str, str | None]:
         last_beat = worker_heartbeat.last_beat(
             worker_heartbeat.PROCESS_DIRECTIVES_WORKER
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: a falha volta no readiness, com a classe do erro
         logger.debug("readiness queue check failed", exc_info=True)
         return "fail", exc.__class__.__name__
 

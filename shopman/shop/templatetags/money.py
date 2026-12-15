@@ -20,5 +20,5 @@ def brl(value_q) -> str:
     """``1600`` → ``R$ 16,00``. Mesmo formato do ``brl()`` do Alpine."""
     try:
         return f"R$ {format_money(int(value_q or 0))}"
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: valor ilegível sai vazio na tela
         return ""

@@ -503,7 +503,7 @@ def _q_to_reais(value_q) -> Decimal | None:
     """Cents → Reais for the admin field initial (``0``/empty → blank)."""
     try:
         cents = int(value_q)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: centavos ausentes ou ilegíveis deixam o campo em branco
         return None
     return (Decimal(cents) / 100) if cents else None
 
@@ -1429,7 +1429,7 @@ def _choice_to_months(values) -> list[int]:
     for value in values:
         try:
             month = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # silêncio-deliberado: o campo de escolha só oferece meses; o resto não é mês
             continue
         if 1 <= month <= 12 and month not in months:
             months.append(month)
