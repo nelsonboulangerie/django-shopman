@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1234",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Nas fichas já FECHADAS docs/frentes/DEV-2026-1217.md, DEV-2026-1223.md e DEV-2026-1226.md (e em qualquer outra ficha K2 da noite com o mesmo defeito: confira 1200, 1206, 1209, 1216, 1227, 1230 e 1231), a prova 3 é um retrato da contagem da base K2 no dia do merge. Quando a frente seguinte encolhe a base, essa prova sai 1 no main. Troque cada prova-retrato por uma invariante que continua verdadeira enquanto a dívida só encolhe.",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
