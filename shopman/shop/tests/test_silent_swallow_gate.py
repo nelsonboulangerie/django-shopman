@@ -1168,3 +1168,27 @@ def test_projecoes_politicas_views_e_admin_do_shop_sem_silencio_sem_marcador():
             if veredito is not None:
                 mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
     assert mudos == [], "silêncio sem `silêncio-deliberado:` fora de services/handlers/adapters do shop\n" + "\n".join(mudos)
+
+
+#: Pastas do shop que ainda têm frente própria na base do K2: services, handlers e
+#: adapters (outra frente) e a conversa (estacionada até 17/12).
+K2_SHOP_FORA_DA_RAIZ_ZERADA = (
+    "shopman/shop/adapters/",
+    "shopman/shop/conversational/",
+    "shopman/shop/handlers/",
+    "shopman/shop/services/",
+)
+
+
+def test_shop_fora_de_services_handlers_adapters_sem_silencio_sem_marcador():
+    """No shop, fora de services, handlers, adapters e da conversa, nenhum silêncio sem marcador (DEV-2026-1231)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for arquivo in sorted((raiz / "shopman/shop").rglob("*.py")):
+        caminho = arquivo.relative_to(raiz).as_posix()
+        if caminho.startswith(K2_SHOP_FORA_DA_RAIZ_ZERADA) or not check_silent_swallow.is_production_python(caminho):
+            continue
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        if veredito is not None:
+            mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no shop fora de services/handlers/adapters\n" + "\n".join(mudos)

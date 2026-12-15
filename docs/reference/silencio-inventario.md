@@ -351,6 +351,32 @@ em `K2_BACKSTAGE_EVENTOS`):
 
 Os outros 7 ganharam o marcador com o motivo: entrada da URL ou do filtro que vale o padrão, unidade sem conversão
 (ajuda secundária), a resposta que é o próprio `False`, e o valor ausente que é o caso normal.
+### `shopman/shop` fora de services, handlers e adapters: a raiz, `management/` e `omotenashi/` (DEV-2026-1231)
+
+Os módulos da raiz do shop, `management/` e `omotenashi/` estão **zerados** (26 arquivos, 49 sítios) e saíram da
+base do K2, que no shop fica só com `services/`, `handlers/`, `adapters/` e `conversational/` (estacionado até
+17/12). A trava é `test_shop_fora_de_services_handlers_adapters_sem_silencio_sem_marcador`, que cobre o shop inteiro
+fora dessas quatro pastas. Nenhum fallback mudou e nenhum `raise` entrou.
+
+| Sítio | Decisão |
+|---|---|
+| `dynamic_collections.py` "Saiu do forno", `lifecycle.py` despacho para a cozinha, `omotenashi/context.py` histórico (2) | a guarda de import saiu: Craftsman, Orderman e Offerman estão instalados, e `services.kds` é do próprio app |
+| `modifiers.py`, cliente do desconto, desconto manual, taxa combinada pelo operador | `logger.warning` (`discount_modifier.customer_lookup_failed`, `discount_modifier.manual_value_unreadable`, `delivery_fee.agreed_override_unreadable`): o pedido sai sem o desconto ou com a taxa calculada |
+| `lifecycle.py`, ticket da cozinha | `logger.warning` (`lifecycle.kds_ticket_lookup_failed`) |
+| `dynamic_collections.py`, "Saiu do forno" | `logger.warning` (`fresh_from_oven.query_failed`): a coleção sai vazia |
+| `loyalty_config.py`, pontos, selos e níveis | vazio vale o padrão sem log; ilegível grita (`loyalty_config.value_unreadable`, `loyalty_config.tier_threshold_unreadable`) |
+| `apps.py`, espera entre alertas de estoque | `logger.warning` (`stock_alerts.cooldown_unreadable`) |
+| `realtime.py`, configuração da loja | `logger.warning` (`realtime_config_shop_lookup_failed`): vale o settings |
+| `ai_governor.py`, tokens do provedor | `logger.warning` (`ai_governor.usage_token_unreadable`): o gasto do dia sai menor |
+| `management/commands/check_card_machines_out.py`, hora da saída | `logger.warning` (`check_card_machines_out.out_at_unreadable`): a maquininha fica sem alerta |
+
+Os outros 34 ganharam o marcador com o motivo: os oito checks de deploy que rodam antes do migrate, os contribs
+opcionais de `apps.py`, as sondas (pool, cache da telemetria, git do release), a resposta "não configurado" da IA,
+o fim do fluxo do SSE, o host que não é o do Admin nem a sonda, a URL e a porta redigidas inteiras, o modelo que o
+comando não acha, e entrada ilegível que vale ausente ou o padrão (número da divergência de endereço, teto de
+gasto, opções do produto, dias da compra, percentual e custo da revenda, instante do backup, URL da mídia). As
+políticas congeladas fora de `policies/` (`purchase_policy.py`, `resale_markup.py`) não podem ganhar símbolo, então
+ali o silêncio se declara.
 
 ## O que esta lista é
 

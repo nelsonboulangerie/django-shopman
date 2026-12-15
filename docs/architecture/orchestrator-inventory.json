@@ -4775,6 +4775,7 @@
             "TIER_NAMES",
             "_coerce_non_negative_int",
             "_normalize_tiers",
+            "logger",
             "resolve_loyalty_config"
           ]
         }
@@ -4970,7 +4971,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
-            "_hours_label"
+            "_hours_label",
+            "logger"
           ]
         }
       ]

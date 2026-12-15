@@ -17,7 +17,10 @@ o source-of-truth tipado (dataclass), seguindo o padrão dataclass-driven do
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
+
+logger = logging.getLogger(__name__)
 
 # Os tiers mapeiam para guestman.LoyaltyTier (bronze/silver/gold/platinum).
 # Ordem canônica = crescente por limiar (bronze é o piso, sempre em 0).
@@ -78,9 +81,12 @@ class LoyaltyConfig:
 
 
 def _coerce_non_negative_int(value, fallback: int) -> int:
+    if value is None or value == "":
+        return fallback
     try:
         coerced = int(value)
     except (TypeError, ValueError):
+        logger.warning("loyalty_config.value_unreadable value=%r", value)
         return fallback
     return coerced if coerced >= 0 else fallback
 
@@ -95,6 +101,7 @@ def _normalize_tiers(raw) -> list[dict]:
             try:
                 threshold = max(0, int(entry.get("threshold", 0)))
             except (TypeError, ValueError):
+                logger.warning("loyalty_config.tier_threshold_unreadable tier=%r", entry)
                 continue
             by_name[entry["name"]] = threshold
     if not by_name:

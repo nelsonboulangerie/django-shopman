@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1231",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote K2 (#3918, parte shop fora de services/handlers/adapters): módulos da raiz, management e omotenashi do shop sem silêncio sem marcador; os sítios saem da base do K2 e a trava cobre o shop inteiro fora de services/handlers/adapters",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1231: os 49 sítios dos módulos da raiz, management e omotenashi do shop decididos um a um e fora da base do K2; aceite test_shop_fora_de_services_handlers_adapters_sem_silencio_sem_marcador vermelho-verde na CI"
+}
