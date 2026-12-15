@@ -304,6 +304,24 @@ Os outros 25 ganharam o marcador com o motivo: a recusa que volta como erro do c
 torta da URL que vale o padrão (limite, data, número), a prova assinada que não confere, o pedido que não existe e não
 espera nota, a codificação do CSV que dá a vez à próxima e o modelo que já não está no Admin.
 
+### `shopman/backstage`, a base: projeções de pedidos, PDV, produção e compras (DEV-2026-1226)
+
+`projections/order_queue.py` (12), `pos.py` (11), `production.py` (15) e `purchase.py` (14) estão **zerados** e entram
+em `K2_BACKSTAGE_ZERADOS`. A base do K2 no backstage fica em 27 arquivos e 48 sítios, todos em `projections/`. A tela
+segue de pé com o padrão; o que mudou é que a falha que a faz mentir aparece (45 em `logger.warning`, com os eventos
+em `K2_BACKSTAGE_EVENTOS`):
+
+| Sítio | Decisão |
+|---|---|
+| `pos.py`, turno do caixa, rotas da cozinha, lugares, pedido mínimo, nome e coordenadas da loja | `warning` com o evento que já existia em `debug`: sem o turno, o PDV diz que o caixa está fechado |
+| `purchase.py`, estoque, consumo, política, fichas e entregas | `warning`: sem o estoque, tudo aparece zerado e a sugestão pede comprar tudo |
+| `order_queue.py`, corrida, etiquetas da cozinha, perfil e cadastro do cliente, fila de espera | `warning`: sem o cadastro, o card perde a restrição alimentar |
+| `production.py`, mise en place, encomendas ligadas, configuração e números gravados | `warning`: a ajuda da produção some ou conta zero |
+| dado gravado por nós que se lê torto (pré-pago do iFood, carimbos, centavos, sugestão, desvio do lote, pedidos internos) | `warning` com evento novo `*_unreadable` |
+
+Os outros 7 ganharam o marcador com o motivo: entrada da URL ou do filtro que vale o padrão, unidade sem conversão
+(ajuda secundária), a resposta que é o próprio `False`, e o valor ausente que é o caso normal.
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não

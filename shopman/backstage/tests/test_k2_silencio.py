@@ -38,6 +38,10 @@ K2_BACKSTAGE_ZERADOS = (
     "shopman/backstage/api/",  # DEV-2026-1223
     "shopman/backstage/admin/",  # DEV-2026-1223
     "shopman/backstage/data_readiness/",  # DEV-2026-1223
+    "shopman/backstage/projections/order_queue.py",  # DEV-2026-1226
+    "shopman/backstage/projections/pos.py",  # DEV-2026-1226
+    "shopman/backstage/projections/production.py",  # DEV-2026-1226
+    "shopman/backstage/projections/purchase.py",  # DEV-2026-1226
 )
 
 
@@ -58,8 +62,60 @@ def test_backstage_zerado_sem_silencio_sem_marcador():
     assert mudos == [], "silêncio sem `silêncio-deliberado:` num pedaço zerado\n" + "\n".join(mudos)
 
 
-#: O evento nomeado de cada falha que grita, por arquivo (o contrato das DEV-2026-1217 e 1223).
+#: O evento nomeado de cada falha que grita, por arquivo (o contrato das DEV-2026-1217, 1223 e 1226).
 K2_BACKSTAGE_EVENTOS = {
+    "shopman/backstage/projections/order_queue.py": (
+        "orders.ifood_prepaid_unreadable",
+        "orders.courier_block_failed",
+        "orders.kitchen_note_tags_read_failed",
+        "order_queue.customer_profile_read_failed",
+        "order_queue.customer_registry_read_failed",
+        "order_queue.previous_order_read_failed",
+        "order_queue.elapsed_label_failed",
+        "order_queue.segment_label_failed",
+        "order_queue.timestamp_unreadable",
+        "order_queue.waitlist_badge_failed",
+        "orders.awaiting_work_orders_import_failed",
+        "order_queue.history_date_unreadable",
+    ),
+    "shopman/backstage/projections/pos.py": (
+        "pos_seating_spots_lookup_failed",
+        "pos_kitchen_stations_lookup_failed",
+        "pos_terminal_cash_shift_lookup_failed",
+        "pos_station_devices_lookup_failed",
+        "pos.default_float_unreadable",
+        "pos_address_map_flag_lookup_failed",
+        "pos_shop_name_lookup_failed",
+        "pos_shop_coordinates_lookup_failed",
+        "pos_delivery_minimum_lookup_failed",
+        "pos.amount_q_unreadable",
+    ),
+    "shopman/backstage/projections/production.py": (
+        "production.mise_en_place_conversions_failed",
+        "production.mise_en_place_availability_failed",
+        "production.order_due_time_failed",
+        "production.suggested_qty_unreadable",
+        "production.formula_version_ref_unreadable",
+        "production.linked_order_refs_failed",
+        "production.lot_deviation_unreadable",
+        "production.default_max_started_minutes_failed",
+        "decimal_meta_parse_failed",
+        "production.suggestion_day_unreadable",
+        "production.suggestion_date_unreadable",
+        "production_decimal_value_parse_failed",
+    ),
+    "shopman/backstage/projections/purchase.py": (
+        "purchase.internal_request_unreadable",
+        "purchase.approximate_stock_failed",
+        "purchase.stock_availability_failed",
+        "purchase.policy_load_failed",
+        "purchase.daily_use_failed",
+        "purchase.weighted_usable_factor_failed",
+        "purchase.recipes_failed",
+        "purchase.last_delivery_expiry_failed",
+        "purchase.last_delivery_failed",
+        "purchase.supplier_meta_unreadable",
+    ),
     "shopman/backstage/api/feeds.py": ("feeds.switch_date_unreadable",),
     "shopman/backstage/permissions.py": ("cash_difference_audience_lookup_failed",),
     "shopman/backstage/services/blind_prep_codes.py": ("blind_window.calendar_failed",),

@@ -2035,7 +2035,8 @@ def _counting_conversions(skus: set[str]) -> dict[str, _CountingConversion]:
             )
         return conversions
     except Exception:
-        logger.debug("production.mise_en_place_conversions_failed", exc_info=True)
+        # Sem as conversões, a mise en place sai sem a contagem em unidade da casa.
+        logger.warning("production.mise_en_place_conversions_failed", exc_info=True)
         return {}
 
 
@@ -2054,6 +2055,7 @@ def _preparation_annotation(quantity: Decimal, unit: str, conversion: _CountingC
     try:
         quantity_in_base = units.convert(quantity, unit, conversion.base_unit)
     except UnitError:
+        # silêncio-deliberado: unidade sem conversão para a base não tem a ajuda secundária; a lista nunca trava por ela
         return ""
     converted = quantity_in_base / conversion.factor
     if conversion.is_approximate and units.dimension(conversion.label) not in {
@@ -2077,7 +2079,8 @@ def _ingredient_availability(skus: set[str]) -> dict[str, Decimal]:
         observed_skus = set(Quant.objects.filter(sku__in=skus).values_list("sku", flat=True))
         return {sku: stock.available(sku) for sku in sorted(observed_skus)}
     except Exception:
-        logger.debug("production.mise_en_place_availability_failed", exc_info=True)
+        # Sem o estoque, a mise en place não avisa o insumo que falta.
+        logger.warning("production.mise_en_place_availability_failed", exc_info=True)
         return {}
 
 
@@ -3072,7 +3075,8 @@ def _order_due_time(order) -> str:
 
         start = window_start_time(slot)
     except Exception:
-        logger.debug("production.order_due_time_failed ref=%s", order.ref, exc_info=True)
+        # Sem a hora, a encomenda perde a ordem pelo horário de retirada.
+        logger.warning("production.order_due_time_failed ref=%s", order.ref, exc_info=True)
         return ""
     return start.strftime("%H:%M") if start else ""  # hora-ok: contrato HH:MM, a tela ordena por ele e formata ao exibir
 
@@ -3186,6 +3190,8 @@ def _recorded_suggested_qty(wo: WorkOrder) -> str:
     try:
         return _qty(Decimal(str(value)))
     except (ArithmeticError, ValueError):
+        # A sugestão gravada por nós ficou torta: a tela não mostra o que foi sugerido.
+        logger.warning("production.suggested_qty_unreadable value=%r", value)
         return ""
 
 
@@ -3257,6 +3263,8 @@ def _formula_versions(version_refs: set[str]) -> dict[str, dict]:
         try:
             pairs.add((entry_ref, int(number)))
         except ValueError:
+            # Referência de versão gravada por nós e torta: a versão da ficha some da tela.
+            logger.warning("production.formula_version_ref_unreadable ref=%s", version_ref)
             continue
     if not pairs:
         return {}
@@ -3355,7 +3363,8 @@ def _linked_order_refs(wo: WorkOrder) -> tuple[str, ...]:
 
         return linked_order_refs(wo)
     except Exception:
-        logger.debug("production.linked_order_refs_failed wo=%s", wo.pk, exc_info=True)
+        # Sem os pedidos ligados, a ordem de produção parece não atender ninguém.
+        logger.warning("production.linked_order_refs_failed wo=%s", wo.pk, exc_info=True)
         return ()
 
 
@@ -3534,6 +3543,7 @@ def _parse_date(value, default: date) -> date:
     try:
         return date.fromisoformat(str(value))
     except (TypeError, ValueError):
+        # silêncio-deliberado: data ausente ou torta no filtro vale o padrão do período
         return default
 
 
@@ -3739,6 +3749,8 @@ def _lot_loss(wo: WorkOrder, lookup: _ReportLookup) -> tuple[Decimal, Decimal, D
         try:
             return Decimal(str(deviation.get("deviation_qty") or "0"))
         except (InvalidOperation, ValueError):
+            # O desvio gravado ficou torto: a perda do lote conta zero.
+            logger.warning("production.lot_deviation_unreadable kind=%s", kind)
             return zero
 
     recorded_short = recorded("yield_shortfall")
@@ -4014,7 +4026,8 @@ def _default_max_started_minutes() -> int:
     try:
         return ProductionConfig.load().alerts.default_max_started_minutes
     except Exception:
-        logger.debug("production.default_max_started_minutes degraded", exc_info=True)
+        # O tempo máximo de preparo que a loja configurou deixa de valer no alerta.
+        logger.warning("production.default_max_started_minutes_failed", exc_info=True)
         return ProductionConfig.Alerts().default_max_started_minutes
 
 
@@ -4026,7 +4039,8 @@ def _decimal_meta(meta: dict, key: str) -> Decimal:
         decimal = Decimal(str(value))
         return decimal if decimal > 0 else Decimal("0")
     except Exception:
-        logger.debug("decimal_meta_parse_failed key=%s", key, exc_info=True)
+        # O número do cadastro conta zero no cálculo da produção.
+        logger.warning("decimal_meta_parse_failed key=%s", key, exc_info=True)
         return Decimal("0")
 
 
@@ -4134,11 +4148,15 @@ def _suggestion_recent_days(days) -> tuple[SuggestionDayProjection, ...]:
             wasted = _decimal_value(item.get("wasted"))
             soldout_at = item.get("soldout_at")
         except (KeyError, TypeError, AttributeError):
+            # O dia gravado na base da sugestão ficou torto e sai da conta.
+            logger.warning("production.suggestion_day_unreadable item=%r", item)
             continue
         if isinstance(day, str):
             try:
                 day = date.fromisoformat(day)
             except ValueError:
+                # A data gravada na base da sugestão ficou torta e o dia sai da conta.
+                logger.warning("production.suggestion_date_unreadable day=%r", day)
                 continue
         if soldout_at:
             outcome = "soldout"
@@ -4608,6 +4626,7 @@ def _mass_output_unit(recipe: Recipe) -> str:
     try:
         return unit if units.dimension(unit) == units.MASS else ""
     except UnitError:
+        # silêncio-deliberado: unidade que o conversor não conhece não é de massa
         return ""
 
 
@@ -5180,7 +5199,8 @@ def _decimal_value(value) -> Decimal:
             return Decimal("0")
         return Decimal(str(value))
     except Exception:
-        logger.debug("production_decimal_value_parse_failed value=%r", value, exc_info=True)
+        # O número gravado conta zero no cálculo da produção.
+        logger.warning("production_decimal_value_parse_failed value=%r", value, exc_info=True)
         return Decimal("0")
 
 
