@@ -835,7 +835,7 @@ def _uuid_or_none(value: str):
 
     try:
         return uuid.UUID(str(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: ref ilegível não acha confirmação (falha fechada)
         return None
 
 
@@ -1034,7 +1034,8 @@ def record_security_denial(
             now=timezone.now(),
         )
     except Exception:
-        logger.debug("marketing.security_evidence_store_unavailable")
+        # A recusa vale, mas a prova dela se perde.
+        logger.warning("marketing.security_evidence_store_unavailable", exc_info=True)
         # Authorization must remain fail-closed even before/while the additive
         # evidence migration is being applied.
         return

@@ -212,7 +212,7 @@ def _dimensions(head: bytes) -> tuple[int, int]:
     try:
         with Image.open(BytesIO(head)) as image:
             return int(image.width), int(image.height)
-    except (UnidentifiedImageError, OSError, ValueError):
+    except (UnidentifiedImageError, OSError, ValueError):  # silêncio-deliberado: imagem que não abre mede 0x0 e a sonda a reprova
         return 0, 0
 
 

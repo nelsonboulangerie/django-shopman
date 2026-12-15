@@ -1092,3 +1092,40 @@ def test_superficies_catch_que_devolve_padrao_so_encolhe():
     base = regra.load_baseline()
     assert sorted(base) == sorted(K2_SUPERFICIES_ZERADAS), "a base cobre exatamente os apps zerados"
     assert regra.compare(regra.measure(_SCRIPT.parents[1], list(base)), base) == []
+
+
+#: Campanha e marketing do shop zeraram a base do K2 (DEV-2026-1229): aqui
+#: nenhum silêncio fica sem marcador.
+K2_SHOP_CAMPANHA_MARKETING = (
+    "shopman/shop/adapters/marketing_delivery_google.py",
+    "shopman/shop/adapters/marketing_delivery_http.py",
+    "shopman/shop/adapters/marketing_delivery_meta.py",
+    "shopman/shop/adapters/marketing_delivery_tiktok.py",
+    "shopman/shop/adapters/marketing_delivery_whatsapp.py",
+    "shopman/shop/handlers/campaign.py",
+    "shopman/shop/services/audience.py",
+    "shopman/shop/services/campaign.py",
+    "shopman/shop/services/campaign_schedule.py",
+    "shopman/shop/services/marketing_delivery_worker.py",
+    "shopman/shop/services/marketing_google_post.py",
+    "shopman/shop/services/marketing_media_probe.py",
+    "shopman/shop/services/marketing_outbox.py",
+    "shopman/shop/services/marketing_security.py",
+    "shopman/shop/services/marketing_time.py",
+    "shopman/shop/services/marketing_transitions.py",
+    "shopman/shop/services/marketing_url_policy.py",
+    "shopman/shop/services/marketing_wave_selector.py",
+    "shopman/shop/services/social_publish_rules.py",
+)
+
+
+def test_campanha_e_marketing_do_shop_sem_silencio_sem_marcador():
+    """Campanha e marketing: toda falha engolida grita ou diz por que se cala (DEV-2026-1229)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_CAMPANHA_MARKETING:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em campanha e marketing do shop\n" + "\n".join(mudos)
+

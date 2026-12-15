@@ -118,6 +118,6 @@ def _preferred_hour(value) -> int | None:
         return None
     try:
         hour = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: hora preferida ilegível é sem preferência
         return None
     return hour if 0 <= hour <= 23 else None

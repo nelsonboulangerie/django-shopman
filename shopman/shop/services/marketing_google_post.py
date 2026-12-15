@@ -330,7 +330,7 @@ def photo_format_from_url(value: str) -> str:
         return ""
     try:
         parsed = urlsplit(raw)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: URL ilegível é sem formato conhecido
         return ""
     for key, item in parse_qsl(parsed.query):
         if key == "fm" and item:
@@ -378,7 +378,7 @@ def _link_path(link: str) -> str:
         return ""
     try:
         return urlsplit(raw).path
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: URL ilegível é sem caminho
         return ""
 
 

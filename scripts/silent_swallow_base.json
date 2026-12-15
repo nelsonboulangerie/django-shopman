@@ -47,22 +47,6 @@
       "_shop_document @ body0.handlers0 | except Exception: | 78b14c9f41",
       "_shop_name @ body0.handlers0 | except Exception: | ff216d21e8"
     ],
-    "shopman/shop/adapters/marketing_delivery_google.py": [
-      "_public_media_url @ body0.handlers0 | except ValueError: | 3758529af2",
-      "_secure_token_url @ body0.handlers0 | except ValueError: | 57984ae2d8"
-    ],
-    "shopman/shop/adapters/marketing_delivery_http.py": [
-      "_retry_after @ body0.handlers0 | except (TypeError, ValueError): | ca61152bfe"
-    ],
-    "shopman/shop/adapters/marketing_delivery_meta.py": [
-      "_public_media_url @ body0.handlers0 | except ValueError: | 3758529af2"
-    ],
-    "shopman/shop/adapters/marketing_delivery_tiktok.py": [
-      "_public_media_url @ body0.handlers0 | except ValueError: | 3758529af2"
-    ],
-    "shopman/shop/adapters/marketing_delivery_whatsapp.py": [
-      "_retry_after @ body0.handlers0 | except (TypeError, ValueError): | 37e71ebfaf"
-    ],
     "shopman/shop/adapters/notification_email.py": [
       "_render_html @ body3.handlers0 | except TemplateDoesNotExist: | 83f55220d6"
     ],
@@ -161,11 +145,6 @@
       "_deadline_note @ body2.handlers0 | except Exception: | 04711a6afc",
       "_product_image @ body1.handlers0 | except Exception: | 15095a4ecd",
       "_resolve_session_customer @ body7.handlers0 | except Exception: | dae7586eab"
-    ],
-    "shopman/shop/handlers/campaign.py": [
-      "_available_qty @ body1.handlers0 | except Exception: | 0ed71b2445",
-      "_collections @ body0.handlers0 | except Exception: | b4c2d363b0",
-      "_posting_adapter @ body1.handlers0 | except Exception: | 6124041cf2"
     ],
     "shopman/shop/handlers/card_authorization.py": [
       "CardAuthorizationWatchHandler.handle @ body4.handlers0 | except (KeyError, Order.DoesNotExist): | 63b392ca96"
@@ -337,10 +316,6 @@
     "shopman/shop/services/attributes.py": [
       "get_many @ body3.body2.handlers0 | except AttributeError_: | 25a452aac3"
     ],
-    "shopman/shop/services/audience.py": [
-      "_as_date @ body4.handlers0 | except ValueError: | 77605fb0ff",
-      "_defer_minutes @ body2.handlers0 | except (TypeError, ValueError): | 20314959b2"
-    ],
     "shopman/shop/services/auth.py": [
       "_client_ip_behind_bff @ body7.handlers0 | except ValueError: | 27bad8ec24",
       "confirmed_customer_name @ body0.handlers0 | except Exception: | da92c4983b",
@@ -366,30 +341,6 @@
       "_weekday_window @ body4.handlers0 | except (KeyError, TypeError, ValueError): | bc42ff9679",
       "closed_date_for @ body1.body3.body0.handlers0 | except ValueError: | 86e718637a",
       "closed_date_for @ body1.body4.body0.handlers0 | except ValueError: | 86e718637a"
-    ],
-    "shopman/shop/services/campaign.py": [
-      "_brand_name @ body0.handlers0 | except Exception: | 1960797be7",
-      "_matches_corrected_quality @ body7.handlers0 | except (TypeError, ValueError): | f209e8847c",
-      "_offer_link @ body1.handlers0 | except Exception: | df4a4abd23",
-      "_price @ body1.handlers0 | except Exception: | 5b5a589353",
-      "_product @ body1.handlers0 | except Exception: | bddc02243e",
-      "_product_link @ body1.handlers0 | except Exception: | a1d645e427",
-      "_quality_share @ body8.body0.handlers0 | except InvalidOperation: | cfeea4b699",
-      "matches_filter @ body9.body0.handlers0 | except (TypeError, ValueError): | 20309287e6",
-      "reconcile_quality_correction @ body7.body6.body1.handlers0 | except (TypeError, ValueError): | 1161b52ddd"
-    ],
-    "shopman/shop/services/campaign_schedule.py": [
-      "_next_opening @ body1.body2.body0.handlers0 | except ValueError: | 21d396003d",
-      "_parse_date @ body1.handlers0 | except (TypeError, ValueError): | 6ae460bf11",
-      "_parse_datetime @ body0.orelse0.handlers0 | except (TypeError, ValueError): | 7321b1d32d",
-      "_parse_datetime @ body2.handlers0 | except ValueError: | 7321b1d32d",
-      "_parse_time @ body1.handlers0 | except (TypeError, ValueError): | 3c6ed9eb6c",
-      "_weekdays @ body3.body0.handlers0 | except (TypeError, ValueError): | 5cc9887ef4",
-      "describe_next_occurrence @ body2.handlers0 | except ValueError: | 8ef92a3ba3",
-      "describe_occurrence @ body3.body0.handlers0 | except ValueError: | 56d853c2c8",
-      "next_occurrence @ body11.body4.body0.handlers0 | except ValueError: | b6f46a7b50",
-      "next_occurrence @ body3.handlers0 | except ValueError: | b6f46a7b50",
-      "next_publish_at @ body5.handlers0 | except ValueError: | 5c834349c8"
     ],
     "shopman/shop/services/channel_switch.py": [
       "_parse @ body1.handlers0 | except ValueError: | 61f1efa7a1"
@@ -529,43 +480,6 @@
     "shopman/shop/services/manychat_marketing_safety.py": [
       "flow_settle_seconds @ body1.handlers0 | except (TypeError, ValueError): | 4e8285fd09"
     ],
-    "shopman/shop/services/marketing_delivery_worker.py": [
-      "_delivery_kind @ body0.handlers0 | except MarketingContractError: | a2d08a4cbc",
-      "_pre_send_outcome @ body1.handlers0 | except MarketingContractError: | bf53eccb4e"
-    ],
-    "shopman/shop/services/marketing_google_post.py": [
-      "_link_path @ body2.handlers0 | except ValueError: | 64b1720efb",
-      "photo_format_from_url @ body3.handlers0 | except ValueError: | ca40e0cd71"
-    ],
-    "shopman/shop/services/marketing_media_probe.py": [
-      "_dimensions @ body1.handlers0 | except (UnidentifiedImageError, OSError, ValueError): | a3c5073be3"
-    ],
-    "shopman/shop/services/marketing_outbox.py": [
-      "_graph_error @ body9.handlers0 | except MarketingContractError as exc: | 136b26a272",
-      "claim_due @ body3.handlers0 | except MarketingContractError: | 88a3144d7b",
-      "process_due @ body5.body0.handlers0 | except OutboxClaimLost: | 50a0b4c9b5"
-    ],
-    "shopman/shop/services/marketing_security.py": [
-      "_uuid_or_none @ body1.handlers0 | except (TypeError, ValueError): | 8c96bb5f27",
-      "record_security_denial @ body1.handlers0 | except Exception: | d2cbb46d94"
-    ],
-    "shopman/shop/services/marketing_time.py": [
-      "configured_timezone_name @ body2.handlers0 | except (ValueError, ZoneInfoNotFoundError): | e1be1770f9"
-    ],
-    "shopman/shop/services/marketing_transitions.py": [
-      "_audience_count @ body3.handlers0 | except (TypeError, ValueError): | 1e63c396b8"
-    ],
-    "shopman/shop/services/marketing_url_policy.py": [
-      "_is_non_global_literal @ body0.handlers0 | except ValueError: | a7337ba72f",
-      "_normalized_host @ body2.handlers0 | except UnicodeError: | cb37dd9cd0",
-      "_storefront_origin @ body2.handlers0 | except ValueError: | b179916344",
-      "canonical_customer_path @ body1.handlers0 | except MarketingContractError: | b1e3fc9265",
-      "safe_browser_customer_link @ body0.handlers0 | except MarketingContractError: | 3836a41cc7",
-      "safe_browser_media_url @ body1.handlers0 | except MarketingContractError: | b26d031eaa"
-    ],
-    "shopman/shop/services/marketing_wave_selector.py": [
-      "_preferred_hour @ body1.handlers0 | except (TypeError, ValueError): | 39cdee7b20"
-    ],
     "shopman/shop/services/no_show.py": [
       "_moment @ body0.handlers0 | except (TypeError, ValueError): | 79637d109e"
     ],
@@ -680,9 +594,6 @@
     ],
     "shopman/shop/services/sessions.py": [
       "assign_customer @ body2.handlers0 | except account_service.AccountUnavailable: | 6d6e1dd78b"
-    ],
-    "shopman/shop/services/social_publish_rules.py": [
-      "_has_promisable_stock @ body1.handlers0 | except Exception: | 7dcd1b3136"
     ],
     "shopman/shop/services/stock.py": [
       "_is_fermata_hold @ body1.handlers0 | except Exception: | 8536de74bc",

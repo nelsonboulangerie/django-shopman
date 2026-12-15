@@ -255,7 +255,7 @@ def _title(value: object) -> str:
 def _public_media_url(value: str) -> bool:
     try:
         parsed = urlsplit(str(value or ""))
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: URL ilegível não é pública (falha fechada)
         return False
     return parsed.scheme.lower() == "https" and bool(parsed.hostname)
 

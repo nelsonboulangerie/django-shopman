@@ -66,7 +66,8 @@ def _has_promisable_stock(sku: str, platform: str) -> bool:
 
         raw = catalog_context.availability_for_sku(sku, channel_ref=platform)
     except Exception:
-        logger.debug("social_publish_rules._has_promisable_stock degraded", exc_info=True)
+        # O post sai sem a checagem de estoque: pode prometer o que acabou.
+        logger.warning("social_publish_rules.stock_check_failed sku=%s", sku, exc_info=True)
         return True
     if raw is None:
         return True  # unknown → don't block

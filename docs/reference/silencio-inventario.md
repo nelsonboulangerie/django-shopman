@@ -172,6 +172,20 @@ data, URL, UUID, bearer), corrida de idempotência que a volta seguinte relê (`
 `kitchen_ticket_print`, `prep_checklist`), credencial de PIN ausente (`operator`, `sign_in_audit`), e a conferência
 do fantasma, que já vira a linha WARNING do comando.
 
+### `shopman/shop`, campanha e marketing (15/12/2026, DEV-2026-1229)
+
+Quinta onda da seção `shopman/shop` da base do K2 (#3918). Nos 19 arquivos de campanha e
+marketing não resta silêncio sem marcador, nem o de retorno padrão; a trava é
+`test_campanha_e_marketing_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 51 sítios
+saíram da base. Nenhum `raise` novo; todo retorno segue igual; nenhum `logger` novo.
+
+| Sítio | Decisão |
+|---|---|
+| `services/campaign.py` (regra ilegível, quantidade da fornada, produto, preço, links, marca), `handlers/campaign.py` (coleções, disponibilidade, adapter de publicação), `audience.py` (data da última compra), `social_publish_rules.py` (estoque), `marketing_security.py` (prova da recusa) | `logger.warning` com evento nomeado (vários eram debug): a campanha deixa de casar, o post sai sem produto ou link, o público perde quem comprou, o post promete o que acabou ou a prova da recusa se perde |
+| `services/campaign_schedule.py` (11) | marcador: config torta não dispara e o card do gestor mostra "Timezone inválido" ou "Data inválida" (desenho escrito na docstring); hora de verão nunca desloca o horário escolhido |
+| `marketing_url_policy.py` (6), `adapters/marketing_delivery_*` (6), `marketing_security.py` (ref), `marketing_google_post.py` (2), `marketing_media_probe.py` | marcador: validação de URL e de mídia que falha fechada, Retry-After ilegível da plataforma vale a espera padrão |
+| `marketing_outbox.py` (3), `marketing_delivery_worker.py` (2), `marketing_transitions.py`, `marketing_time.py`, `marketing_wave_selector.py`, `audience.py` (hora preferida), `campaign.py` (id de anúncio) | marcador: resposta própria do contrato (código do erro, envio reprovado com motivo), corrida benigna entre workers, efeito externo desligado, dado escrito pelo próprio serviço |
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não
