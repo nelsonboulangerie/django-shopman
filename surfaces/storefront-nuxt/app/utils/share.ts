@@ -28,16 +28,17 @@ export function canShareNatively (): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 }
 
-/** Abre a folha de compartilhamento do sistema. Devolve false se não deu.
+/** Abre a folha de compartilhamento do sistema. Devolve false se ela não abriu.
  *
- *  Cancelar (`AbortError`) não é erro: o cliente desistiu, e a tela não deve
- *  reagir a isso. */
+ *  Cancelar (`AbortError`) não é erro: a folha abriu, o cliente desistiu, e a
+ *  tela não deve reagir a isso. O resto (sistema que recusa, webview sem a folha)
+ *  é falha, e quem chama oferece outra saída (K2, #3918). */
 export async function shareNatively (message: string): Promise<boolean> {
   if (!canShareNatively()) return false
   try {
     await navigator.share({ text: message })
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return (error as { name?: unknown } | null)?.name === 'AbortError'
   }
 }

@@ -132,6 +132,23 @@ Os 49 sítios de 15/12 (Storefront 35, Marketing 10, Produção 3, Hub 1) moram 
 `scripts/surface-default-return-baseline.json`, por app e por arquivo, e a base só encolhe:
 sítio novo reprova, e o que sumiu tem de sair dela (`--atualizar`).
 
+#### A base do padrão: o Storefront (DEV-2026-1219)
+
+`storefront-nuxt` (30 · 35) saiu da base inteiro: `"surfaces/storefront-nuxt": {}`. O que o cliente
+precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `components/AddressPicker.vue`, busca por nome | a busca do Google que não respondia dizia "Nenhum endereço com esse nome"; agora diz "A busca de endereço não respondeu agora." e aponta "Preencher manualmente", como a busca de CEP |
+| `utils/share.ts`, "Enviar resumo" do pedido | desistir da folha do sistema segue sem reação; a folha que o sistema recusa avisa "Não deu para abrir o compartilhar." com a ação "Enviar pelo WhatsApp" |
+
+Os outros 33 ganharam o marcador com o motivo: storage negado ou marca ilegível, API do navegador
+ausente (visibilidade, conexão, modo instalado, chave de acesso), telemetria da troca de versão,
+URL que não é navegação interna, o JSON de datas fechadas do servidor (o `date_refusal` recusa a
+data), encoding malformado (recusa no proxy; leitura no cliente no SSR) e quedas que já têm estado
+na tela (cópia do Pix, "Pronto, pode voltar ao computador", entrada aqui mesmo quando a ponte ao
+navegador do sistema falha, frase genérica do erro).
+
 ### `shopman/backstage`, 15/12/2026 (DEV-2026-1206)
 
 No backstage não resta `pass` nem `debug` mudo sem marcador; a trava é

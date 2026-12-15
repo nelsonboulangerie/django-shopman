@@ -26,6 +26,7 @@ export function takeCardHandoff (orderRef: string, now: number = Date.now()): bo
     window.sessionStorage.removeItem(STORAGE_KEY)
     return typeof mark.at === 'number' && now - mark.at >= 0 && now - mark.at <= MAX_AGE_MS
   } catch {
+    // silêncio-deliberado: storage negado, fica o botão
     return false
   }
 }

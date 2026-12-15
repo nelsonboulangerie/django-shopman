@@ -230,6 +230,14 @@ export function cepSearchIssue (unavailable: boolean): string {
     : 'Não achamos esse CEP. Confira os números ou toque em "Preencher manualmente" e escreva o endereço.'
 }
 
+// A busca por nome segue a mesma regra do CEP: "nenhum endereço" só quando a busca
+// respondeu. A que não respondeu não manda o cliente reescrever o que está certo.
+export function nameSearchIssue (unavailable: boolean): string {
+  return unavailable
+    ? 'A busca de endereço não respondeu agora. Tente de novo em instantes, ou toque em "Preencher manualmente".'
+    : 'Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP. Se preferir, preencha manualmente.'
+}
+
 // O formulário do picker aberto com algo que o checkout ainda não recebeu (beta
 // SMS-15). Enquanto isso, o "Continuar" do card não pode seguir com o endereço
 // ANTIGO: a edição sumia sem aviso. Editar um salvo conta como pendente até

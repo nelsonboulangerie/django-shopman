@@ -309,6 +309,7 @@ function readStored (key: string): string | null {
   try {
     return window.sessionStorage.getItem(key)
   } catch {
+    // silêncio-deliberado: storage negado, a página só perde a memória entre recarregamentos
     return null
   }
 }

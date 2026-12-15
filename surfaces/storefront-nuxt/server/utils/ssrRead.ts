@@ -17,7 +17,7 @@ export function ssrProjectionPath (pathname: string, baseURL = '/', continuum: u
   if (!match) return null
   try {
     return { route: 'product' as const, path: `${base}/api/v1/storefront/products/${encodeURIComponent(decodeURIComponent(match[1]!))}/` }
-  } catch { return null }
+  } catch { return null } // silêncio-deliberado: SKU com encoding malformado, sem leitura no SSR; a página busca no cliente
 }
 
 const ERROR_CODES = new Set([

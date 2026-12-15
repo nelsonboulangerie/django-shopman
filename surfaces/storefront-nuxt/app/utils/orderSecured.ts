@@ -19,6 +19,7 @@ export function orderSecuredThisVisit (): boolean {
   try {
     return window.sessionStorage.getItem(STORAGE_KEY) === '1'
   } catch {
+    // silêncio-deliberado: storage negado, sem convite nesta visita
     return false
   }
 }

@@ -154,6 +154,7 @@ function storedTaps (): EarlyTap[] {
       .filter((tap): tap is { k: string, n?: unknown } => !!tap && typeof (tap as { k?: unknown }).k === 'string')
       .map(tap => ({ key: tap.k, name: typeof tap.n === 'string' ? tap.n : '' }))
   } catch {
+    // silêncio-deliberado: storage negado, o toque precoce só não se repete
     return []
   }
 }
