@@ -348,9 +348,6 @@
     "shopman/shop/services/checkout_defaults.py": [
       "_classify_timing @ body1.handlers0 | except Exception: | 2997f7df50"
     ],
-    "shopman/shop/services/copy_assist.py": [
-      "brand_voice @ body1.handlers0 | except Exception: | 01918c3ec9"
-    ],
     "shopman/shop/services/counter_pix.py": [
       "_intent_status @ body1.handlers0 | except PaymentError: | 7fb698e8f1"
     ],
@@ -401,21 +398,8 @@
     "shopman/shop/services/display_catalog.py": [
       "is_platform_channel @ body0.handlers0 | except DisplayCatalogError: | 911f0781bb"
     ],
-    "shopman/shop/services/experience.py": [
-      "on_user_logged_in @ body3.handlers0 | except ObjectDoesNotExist: | 29480d9a0a"
-    ],
-    "shopman/shop/services/fomo.py": [
-      "_collections_for_sku @ body1.handlers0 | except Exception: | 8179b8117d",
-      "_promotions_for_sku @ body2.handlers0 | except Exception: | b5d55a1baf",
-      "demand_count @ body1.handlers0 | except Exception: | 7bfe9c5517",
-      "last_finished_bake @ body1.handlers0 | except Exception: | ba7af7b722",
-      "sold_today @ body1.handlers0 | except Exception: | f495ab0368"
-    ],
     "shopman/shop/services/geocoding.py": [
       "_reverse_daily_limit @ body1.handlers0 | except (TypeError, ValueError): | 40d25791af"
-    ],
-    "shopman/shop/services/google_store_review.py": [
-      "last_review @ body3.handlers0 | except (KeyError, ValueError): | bf42b47a91"
     ],
     "shopman/shop/services/holiday_calendar.py": [
       "configured_regional_holidays @ body6.body1.handlers0 | except ValueError: | f02d64082d"
@@ -453,9 +437,6 @@
     ],
     "shopman/shop/services/ifood_schedule.py": [
       "_parse @ body0.handlers0 | except (TypeError, ValueError, OverflowError): | debb7c41ca"
-    ],
-    "shopman/shop/services/ip_location.py": [
-      "_is_worth_asking @ body2.handlers0 | except ValueError: | c37e1ba895"
     ],
     "shopman/shop/services/kds_alerts.py": [
       "_fresh @ body0.handlers0 | except ValueError: | 61432c3135"

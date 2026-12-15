@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-22",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1229: os 51 sítios de campanha e marketing de shopman/shop viraram log alto ou marcador com motivo; aceite test_campanha_e_marketing_do_shop_sem_silencio_sem_marcador vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1229: os 60 sítios de campanha, marketing e sinais da vitrine de shopman/shop viraram log alto ou marcador com motivo; aceite test_campanha_e_marketing_do_shop_sem_silencio_sem_marcador vermelho-verde na CI"
 }

@@ -69,7 +69,8 @@ def brand_voice() -> str:
 
         voice = (Shop.load().brand_voice or "").strip()
     except Exception:
-        logger.debug("copy_assist.brand_voice degraded; using default", exc_info=True)
+        # O texto sugerido sai na voz padrão, não na da casa.
+        logger.warning("copy_assist.brand_voice_failed", exc_info=True)
         return DEFAULT_VOICE
     return voice or DEFAULT_VOICE
 

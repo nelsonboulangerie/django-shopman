@@ -311,7 +311,7 @@ def _is_worth_asking(ip: str) -> bool:
         return False
     try:
         parsed = ipaddress.ip_address(ip.strip())
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: o que não é IP não vale a consulta
         return False
     return not (
         parsed.is_private
