@@ -3,11 +3,7 @@
 Regra do dono (28/11/2026): "depois que planejado já foi confirmado para
 produção: 1) se o total estiver dentro da capacidade total de massa produzida,
 podemos remanejar; 2) se não estiver, não dá mais pra aumentar, então precisamos
-declinar."
-
-Medido no #3680: com o Pain au chocolat de 30/11 aberto (36), o Planejamento
-aceitava um lote novo sem freio. A massa sai do plano (a Preparação pesa por
-ele): aberto o primeiro lote que usa a massa, ela é a que o plano pedia ali.
+declinar." Medido no #3680: com o lote aberto, o lote novo passava sem freio.
 """
 
 from __future__ import annotations
@@ -132,28 +128,16 @@ def test_diminuir_um_item_devolve_a_massa_para_outro(recipes, confirmed):
 
 
 @pytest.mark.django_db
-def test_cancelar_um_item_devolve_a_massa_e_a_recusa_diz_ate_quanto(recipes, confirmed):
-    cro, _ = confirmed
-    craft.void(cro, reason="Forno parou")
-
-    refusal = _refusal(recipes["pchoc"], "49")
-
-    assert refusal == (
-        f"A produção de {DAY} já começou e Massa Teto só dá para planejar até 48 neste lote. "
-        "Nenhum item planejado com ela pode diminuir: a encomenda acima disso fica com o Gestor."
-    )
-    _plan(recipes["pchoc"], "48")
-    assert _lots(recipes["pchoc"]) == [("started", Decimal("36")), ("planned", Decimal("48"))]
-
-
-@pytest.mark.django_db
-def test_a_mesma_acao_serve_a_tentativa_revisada(recipes, confirmed):
+def test_cancelar_devolve_a_massa_e_a_mesma_acao_serve_a_tentativa_revisada(recipes, confirmed):
     cro, _ = confirmed
     craft.void(cro, reason="Forno parou")
 
     refusal = _refusal(recipes["pchoc"], "49", proof="faixa-pchoc-1")
 
-    assert "só dá para planejar até 48 neste lote" in refusal
+    assert refusal == (
+        f"A produção de {DAY} já começou e Massa Teto só dá para planejar até 48 neste lote. "
+        "Nenhum item planejado com ela pode diminuir: a encomenda acima disso fica com o Gestor."
+    )
     _plan(recipes["pchoc"], "48", proof="faixa-pchoc-1")
     assert _lots(recipes["pchoc"]) == [("started", Decimal("36")), ("planned", Decimal("48"))]
 

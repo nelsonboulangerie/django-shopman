@@ -1774,26 +1774,14 @@ def _locked_planning_position_ref(position_ref: str) -> str:
 
 
 def _per_unit_needs(*, recipe, work_order=None) -> dict[str, Decimal]:
-    """O que uma unidade do lote tira de cada insumo, pela régua da baixa (a bruta).
-
-    É a conta de :func:`_material_needs_for_work_order` por unidade: a ficha
-    congelada no lote quando ele tem uma, senão a ficha de agora (os itens já
-    vêm carregados com a receita).
-    """
+    """O que uma unidade do lote tira de cada insumo, pela régua de :func:`_material_needs_for_work_order`."""
     snapshot = ((work_order.meta or {}) if work_order is not None else {}).get("_recipe_snapshot")
     if snapshot:
         batch_size = Decimal(str(snapshot["batch_size"]))
-        items = [
-            (item["input_sku"], item.get("gross_quantity") or item["quantity"])
-            for item in snapshot.get("items") or []
-        ]
+        items = [(item["input_sku"], item.get("gross_quantity") or item["quantity"]) for item in snapshot.get("items") or []]
     else:
         batch_size = recipe.batch_size
-        items = [
-            (item.input_sku, item.gross_quantity or item.quantity)
-            for item in recipe.items.all()
-            if not item.is_optional
-        ]
+        items = [(item.input_sku, item.gross_quantity or item.quantity) for item in recipe.items.all() if not item.is_optional]
     needs: dict[str, Decimal] = {}
     if not batch_size:
         return needs
@@ -1815,11 +1803,10 @@ def _lot_size_now(work_order, events) -> Decimal:
 
 
 def _lot_size_at(work_order, events, upto_pk: int) -> Decimal:
-    """O tamanho do lote logo depois do evento ``upto_pk``, refeito pelos eventos do Core.
+    """O tamanho do lote logo depois do evento ``upto_pk``, pelos eventos do Core.
 
-    Lote criado depois dele vale zero; cancelado antes dele também. Lote sem o
-    evento de criação (anterior ao registro) existia desde o começo, com o
-    tamanho de antes do primeiro ajuste.
+    Criado depois, ou cancelado antes, vale zero; sem o evento de criação, o lote
+    existia desde o começo, com o tamanho de antes do primeiro ajuste.
     """
     exists = not any(event.kind == "planned" for event in events)
     first_adjust = next((event for event in events if event.kind == "adjusted"), None)
@@ -1854,19 +1841,11 @@ def _refuse_growth_past_produced_preparo(
     produzida, podemos remanejar; 2) se não estiver, não dá mais pra aumentar,
     então precisamos declinar."
 
-    - A massa é o preparo da casa que a ficha usa (o insumo que tem ficha própria
-      em lote): a mesma régua vale para massa, creme e recheio.
-    - "Confirmado para produção" é o primeiro lote da data que usa a massa e foi
-      aberto ("Confirmar previsto" é o ``start``). Antes disso o plano é livre.
-    - A massa produzida é a que o plano da data pedia naquele instante: a
-      Preparação pesa pelo plano, e a margem dela cobre a perda, não pão a mais.
-      O tamanho de cada lote naquele instante sai dos eventos do Core.
-    - Remanejar é crescer um item da massa enquanto o total dos lotes vivos que a
-      usam cabe nela: cancelar ou diminuir outro devolve a massa dele.
-
-    Só o crescimento se mede: diminuir e manter passam sempre. Passando da massa,
-    a recusa diz até quanto o lote vai e como remanejar; a encomenda acima do
-    plano segue em "Promessa em risco" no Gestor (D-042), que fala com o cliente.
+    Massa é o insumo com ficha própria em lote (massa, creme, recheio). O plano é
+    livre até o primeiro lote da data que a usa ser aberto (o ``start``); a massa
+    produzida é a que o plano pedia naquele instante (a Preparação pesa por ele, e
+    a margem cobre a perda). Diminuir ou cancelar devolve massa aos outros itens;
+    só o crescimento se mede. Fora da massa, a encomenda fica com o Gestor (D-042).
     """
     from shopman.craftsman.models import ProductionMode, Recipe, WorkOrder, WorkOrderEvent
 
