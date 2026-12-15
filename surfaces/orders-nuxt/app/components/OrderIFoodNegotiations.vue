@@ -237,6 +237,7 @@ function safeEvidence(url: string) {
   try {
     return new URL(url).protocol === "https:";
   } catch {
+    // silêncio-deliberado: URL que não se lê não é evidência segura; o link só não aparece na lista
     return false;
   }
 }

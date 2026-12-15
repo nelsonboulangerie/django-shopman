@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1224",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2, base de retorno padrão das superfícies: Gestor e PDV saem da base e ela zera (scripts/surface-default-return-baseline.json), cada catch decidido pelo que a falha esconde (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1224: os 11 sítios do catch que só devolve um padrão no Gestor e no PDV saíram da base, que zera; o CEP que não respondeu no Recebimento do PDV virou estado visível, os outros 10 ganharam o marcador; aceites vermelho-verde na CI"
+}

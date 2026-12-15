@@ -54,7 +54,7 @@ export async function showTreatableOrderNotification(
     );
     return true;
   } catch {
-    // Notificação local é enhancement: SSE, som e título continuam canônicos.
+    // silêncio-deliberado: notificação local é enhancement; SSE, som e título continuam canônicos.
     return false;
   }
 }
