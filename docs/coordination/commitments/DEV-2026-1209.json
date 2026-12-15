@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1209",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2: o gate da meia-correção conta debug (ou nada) seguido de retorno padrão como silêncio sem marcador, com base versionada por raiz (shop, storefront, backstage) que só encolhe (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1209: except_fallback no check_silent_swallow, base scripts/silent_swallow_base.json que só encolhe; aceite test_silent_swallow_gate.py vermelho-verde na CI"
+}

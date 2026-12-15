@@ -64,6 +64,26 @@ etiqueta (o código do lote se digita no leitor) e as releituras coalescidas da 
 
 Resta nas superfícies: `operator-kit` 14 · 21, `orders-nuxt` 13 · 20, `pos-nuxt` 7 · 12.
 
+### Régua ampliada e base que só encolhe (14/12/2026, DEV-2026-1209)
+
+O `except` que só faz `logger.debug` (ou nada) e depois devolve um padrão (`return` de
+`None`, constante, nome ou contêiner deles; ou `continue`) some em produção tanto quanto o
+`except` que só faz `debug`. O gate passou a chamá-lo de mudo (`except_fallback`). Sem
+`debug`, só conta o padrão literal: `return Response(...)` sinaliza e não conta.
+
+Nas raízes do K2 (`shopman/shop`, `shopman/storefront`, `shopman/backstage`) todo silêncio
+sem marcador conta, e a dívida que já existia mora em `scripts/silent_swallow_base.json`,
+por arquivo, cada sítio como `função @ lugar do except nela | linha do except | impressão
+da função`. A base nunca ganha chave: consertar um sítio e criar outro não empata, e quem
+mexe numa função que tem sítio na base conserta ou declara os silêncios dela no mesmo PR. A base só encolhe: o gate do PR reprova sítio
+novo, sítio que saiu do código (ou arquivo apagado) e não da base, e base que ganhou sítio
+em relação à base do diff. Fora das raízes do K2 o retorno padrão não pesa na contradição.
+Na criação da base (arquivos · sítios): `shopman/shop` 178 · 380, `shopman/storefront`
+42 · 88, `shopman/backstage` 74 · 217.
+
+As travas são `test_shop_e_storefront_sem_engolimento_mudo_sem_marcador` e
+`test_backstage_sem_engolimento_mudo_sem_marcador`: nenhum sítio fora da base.
+
 ### Superfícies: o `catch` que só devolve um padrão (DEV-2026-1210)
 
 A régua acima conta o `catch {}` vazio e o `.catch(() => null)`. Nos apps zerados, também conta

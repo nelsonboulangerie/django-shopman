@@ -50,9 +50,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import sys
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -77,6 +79,19 @@ DELIBERATE_MARKER_RE = re.compile(
 
 PYTHON_ROOTS = ("shopman/", "packages/", "config/", "tools/")
 SURFACE_ROOTS = ("surfaces/",)
+
+#: Raízes da régua do K2 (#3918, DEV-2026-1209). Aqui conta todo silêncio sem
+#: marcador, com ou sem vizinho que grita, inclusive o ``except`` que só faz
+#: ``logger.debug`` (ou nada) e devolve um padrão. A dívida que já existia mora
+#: em ``K2_BASE``, contada por arquivo, e só encolhe: sítio novo reprova, e o
+#: sítio consertado tem de sair da base no mesmo PR.
+K2_ROOTS = ("shopman/shop/", "shopman/storefront/", "shopman/backstage/")
+K2_BASE = "scripts/silent_swallow_base.json"
+LOCAL_COMMAND = "make test-silent-swallow"
+
+#: ``except`` que só faz ``logger.debug`` (ou nada) e devolve um padrão. Fora
+#: das raízes do K2 ele não pesa na contradição: a régua dele é a base.
+FALLBACK = "except_fallback"
 
 #: Diretórios onde um ``except: pass`` não é promessa quebrada com ninguém:
 #: teste exercita o caminho de erro de propósito, migração roda uma vez,
@@ -177,6 +192,18 @@ class Signal:
     line: int
     kind: str
     snippet: str
+    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo; o lugar do
+    #: ``except`` na árvore dela (``body2.handlers0``); e a impressão do texto
+    #: dela. Com o ``snippet``, são a chave do sítio na base do K2: não andam
+    #: com a linha do arquivo, mas mudam quando a função muda. Mexeu na função
+    #: que tem dívida, limpa a dívida dela: a base nunca ganha chave.
+    scope: str = ""
+    position: str = ""
+    digest: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"{self.scope} @ {self.position} | {self.snippet} | {self.digest}"
 
 
 @dataclass(frozen=True)
@@ -187,7 +214,12 @@ class FileVerdict:
 
     @property
     def contradictory(self) -> bool:
-        return bool(self.loud) and bool(self.mute)
+        return bool(self.loud) and bool(self.contradicting)
+
+    @property
+    def contradicting(self) -> list[Signal]:
+        """Os mudos que pesam na contradição; o retorno padrão é régua da base do K2."""
+        return [signal for signal in self.mute if signal.kind != FALLBACK]
 
 
 # ---------------------------------------------------------------------------
@@ -218,15 +250,19 @@ def _is_logging_call(node: ast.AST, methods: frozenset[str] | set[str]) -> bool:
 def _is_mute_body(body: list[ast.stmt]) -> str | None:
     """Classifica o corpo de um ``except``. Devolve o tipo de mudez, ou None.
 
-    Duas formas de mudez, e só duas:
+    Três formas de mudez, e só três:
 
     - ``pass`` / ``...`` — nada acontece, nem uma linha em lugar nenhum.
     - só ``logger.debug(...)`` — com ``DJANGO_LOG_LEVEL`` no default ``INFO``,
       isso não emite nada em produção. É ``pass`` com aparência de cuidado,
       que é pior: parece tratado na revisão de código.
+    - ``logger.debug`` (ou nada) e depois ``return``/``continue`` de um padrão
+      (``FALLBACK``): o chamador segue com o padrão e a falha não aparece em
+      lugar nenhum. Sem o ``debug``, só conta o padrão literal (``None``, uma
+      constante, um nome, um contêiner deles); ``return Response(...)`` sinaliza.
 
     Um ``raise``, um ``return`` que sinaliza, um ``logger.error``, uma
-    chamada a serviço — qualquer coisa que não seja essas duas — não é mudez.
+    chamada a serviço — qualquer coisa que não seja essas três — não é mudez.
     """
     statements = [
         stmt for stmt in body if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str))
@@ -245,7 +281,32 @@ def _is_mute_body(body: list[ast.stmt]) -> str | None:
         for stmt in statements
     ):
         return "except_debug"
+    *before, last = statements
+    if isinstance(last, (ast.Return, ast.Continue)) and all(
+        isinstance(stmt, ast.Pass) or (isinstance(stmt, ast.Expr) and _is_logging_call(stmt.value, {"debug"}))
+        for stmt in before
+    ):
+        logged = any(not isinstance(stmt, ast.Pass) for stmt in before)
+        if logged or isinstance(last, ast.Continue) or _is_plain_value(last.value):
+            return FALLBACK
     return None
+
+
+def _is_plain_value(node: ast.expr | None) -> bool:
+    """O padrão literal: nada, constante, nome, atributo ou contêiner só deles."""
+    if node is None or isinstance(node, (ast.Constant, ast.Name)):
+        return True
+    if isinstance(node, ast.Attribute):
+        return _is_plain_value(node.value)
+    if isinstance(node, ast.UnaryOp):
+        return isinstance(node.op, (ast.USub, ast.UAdd)) and isinstance(node.operand, ast.Constant)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return all(_is_plain_value(element) for element in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(key is not None and _is_plain_value(key) for key in node.keys) and all(
+            _is_plain_value(value) for value in node.values
+        )
+    return False
 
 
 def _handler_span(handler: ast.ExceptHandler) -> tuple[int, int]:
@@ -281,6 +342,19 @@ def scan_python(path: str, source: str) -> FileVerdict:
     def snippet(line: int) -> str:
         return lines[line - 1].strip() if 0 < line <= len(lines) else ""
 
+    scopes = _scopes(tree)
+    positions = _positions(tree)
+
+    def digest(handler: ast.AST) -> str:
+        """A impressão da função dona do ``except``, decoradores inclusos."""
+        owner = scopes.get(id(handler), ("<módulo>", None))[1]
+        if owner is None:
+            text = snippet(handler.lineno)
+        else:
+            first = min([owner.lineno, *(decorator.lineno for decorator in owner.decorator_list)])
+            text = "\n".join(lines[first - 1 : owner.end_lineno])
+        return hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
@@ -301,9 +375,57 @@ def scan_python(path: str, source: str) -> FileVerdict:
             start, end = _handler_span(node)
             if _has_marker(lines, start, end):
                 continue
-            mute.append(Signal(path, start, kind, snippet(start)))
+            mute.append(
+                Signal(
+                    path,
+                    start,
+                    kind,
+                    snippet(start),
+                    scopes.get(id(node), ("<módulo>", None))[0],
+                    positions.get(id(node), ""),
+                    digest(node),
+                )
+            )
 
     return FileVerdict(path=path, loud=loud, mute=mute)
+
+
+def _positions(tree: ast.AST) -> dict[int, str]:
+    """``id(except) → lugar`` dele na função (ou no módulo), campo e índice por nível."""
+    found: dict[int, str] = {}
+
+    def visit(node: ast.AST, trail: tuple[str, ...]) -> None:
+        for field, value in ast.iter_fields(node):
+            children = value if isinstance(value, list) else [value]
+            for index, child in enumerate(children):
+                if not isinstance(child, ast.AST):
+                    continue
+                step = (*trail, f"{field}{index}") if isinstance(value, list) else trail
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    visit(child, ())
+                    continue
+                if isinstance(child, ast.ExceptHandler):
+                    found[id(child)] = ".".join(step)
+                visit(child, step)
+
+    visit(tree, ())
+    return found
+
+
+def _scopes(tree: ast.AST) -> dict[int, tuple[str, ast.AST | None]]:
+    """``id(nó) → (nome qualificado, nó)`` da função ou classe que o contém."""
+    found: dict[int, tuple[str, ast.AST | None]] = {}
+
+    def visit(node: ast.AST, scope: str, owner: ast.AST | None) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                visit(child, f"{scope}.{child.name}" if scope else child.name, child)
+            else:
+                found[id(child)] = (scope or "<módulo>", owner)
+                visit(child, scope, owner)
+
+    visit(tree, "", None)
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -422,13 +544,20 @@ class BaseUnresolved(RuntimeError):
 
 
 def changed_paths(repo_root: Path) -> tuple[list[str], str]:
+    paths, description, _base = _changed(repo_root)
+    return paths, description
+
+
+def _changed(repo_root: Path) -> tuple[list[str], str, str]:
     base, description = resolve_diff_base(repo_root)
     if base is None:
         raise BaseUnresolved(description)
-    diff = _git(["diff", "--name-only", "--diff-filter=ACMR", base, "HEAD"], cwd=repo_root)
+    # D e --no-renames: o arquivo apagado (ou renomeado) também é do PR, e a
+    # entrada dele na base do K2 tem de sair junto.
+    diff = _git(["diff", "--name-only", "--no-renames", "--diff-filter=ACMRD", base, "HEAD"], cwd=repo_root)
     if diff.returncode != 0:
         raise BaseUnresolved(f"{description} — git diff falhou: {diff.stderr.strip()}")
-    return [line for line in diff.stdout.splitlines() if line.strip()], description
+    return [line for line in diff.stdout.splitlines() if line.strip()], description, base
 
 
 def all_paths(repo_root: Path) -> list[str]:
@@ -450,7 +579,8 @@ HOWTO = (
 )
 
 
-def report(verdicts: list[FileVerdict], *, scope: str, stream=sys.stdout) -> int:
+def report(verdicts: list[FileVerdict], *, scope: str, stream=None) -> int:
+    stream = stream or sys.stdout  # na hora da chamada: quem captura a saída troca o sys.stdout
     offenders = [v for v in verdicts if v.contradictory]
     print(f"Gate da meia-correção — escopo: {scope}", file=stream)
     print(f"  arquivos analisados: {len(verdicts)}", file=stream)
@@ -469,13 +599,120 @@ def report(verdicts: list[FileVerdict], *, scope: str, stream=sys.stdout) -> int
             f"    alguém já soube gritar na linha {loudest.line} ({loudest.kind}): {loudest.snippet}",
             file=stream,
         )
-        for signal in verdict.mute:
+        for signal in verdict.contradicting:
             print(
                 f"    o irmão está calado na linha {signal.line} ({signal.kind}): {signal.snippet}",
                 file=stream,
             )
     print("", file=stream)
     print(HOWTO, file=stream)
+    return 1
+
+
+# ---------------------------------------------------------------------------
+# Base do K2: a dívida que já existia, por arquivo, só encolhe
+# ---------------------------------------------------------------------------
+
+
+def parse_base(text: str) -> dict[str, list[str]]:
+    """``{raiz: {arquivo: [sítio]}}`` achatado em ``{arquivo: [sítio]}``; chave com ``_`` é nota.
+
+    O sítio é ``Signal.key`` (função e linha do ``except``), não a contagem: um
+    PR que conserta um sítio e cria outro no mesmo arquivo não empata.
+    """
+    data = json.loads(text)
+    return {
+        path: list(keys)
+        for root, files in data.items()
+        if not root.startswith("_")
+        for path, keys in files.items()
+    }
+
+
+def load_base(repo_root: Path, ref: str | None = None) -> dict[str, list[str]] | None:
+    """A base no checkout (``ref=None``) ou num commit; ``None`` se ela não existe ali."""
+    if ref is None:
+        full = repo_root / K2_BASE
+        return parse_base(full.read_text(encoding="utf-8")) if full.is_file() else None
+    shown = _git(["show", f"{ref}:{K2_BASE}"], cwd=repo_root)
+    return parse_base(shown.stdout) if shown.returncode == 0 else None
+
+
+def base_problems(
+    verdicts: list[FileVerdict],
+    base: dict[str, list[str]],
+    *,
+    paths: set[str] | None,
+    previous: dict[str, list[str]] | None = None,
+) -> list[str]:
+    """O que a base do K2 reprova: sítio novo, sítio que saiu do código e não da base, base que cresceu.
+
+    ``paths`` é o que esta rodada olhou (``None``: a árvore inteira); a entrada da
+    base de um arquivo olhado que sumiu também tem de sair.
+    """
+    problems: list[str] = []
+    seen: set[str] = set()
+    for verdict in verdicts:
+        if not verdict.path.startswith(K2_ROOTS):
+            continue
+        seen.add(verdict.path)
+        found, allowed = Counter(s.key for s in verdict.mute), Counter(base.get(verdict.path, ()))
+        extra = found - allowed
+        gone = sorted((allowed - found).elements())
+        changed = {_scope_of(key) for key in gone}
+        for signal in verdict.mute:
+            if extra[signal.key] > 0:
+                extra[signal.key] -= 1
+                problems.append(_new_site_message(verdict.path, signal, changed=signal.scope in changed))
+        problems.extend(
+            f"{verdict.path}: a linha da base `{key}` não existe mais no código; tire-a de {K2_BASE}"
+            for key in gone
+        )
+    for path in sorted(set(base) - seen):
+        if paths is None or path in paths:
+            problems.append(f"{path}: o arquivo não tem mais silêncio na régua; tire as linhas dele de {K2_BASE}")
+    if previous is not None:
+        for path, keys in sorted(base.items()):
+            grew = Counter(keys) - Counter(previous.get(path, ()))
+            problems.extend(
+                f"{path}: a base ganhou a linha `{key}`, e ela só encolhe; tire-a de {K2_BASE}"
+                for key in sorted(grew.elements())
+            )
+    return problems
+
+
+def _scope_of(key: str) -> str:
+    return key.split(" @ ", 1)[0]
+
+
+def _new_site_message(path: str, signal: Signal, *, changed: bool) -> str:
+    """O que fazer, nesta ordem: onde, por que reprovou, como resolver, como conferir."""
+    why = (
+        f"A função `{signal.scope}` mudou neste PR, e o silêncio dela saiu da base do K2."
+        if changed
+        else "Este silêncio é novo: não está na base do K2."
+    )
+    return "\n".join(
+        (
+            f"{path}:{signal.line} ({signal.kind}): {signal.snippet}",
+            f"    {why}",
+            "    Conserte (logger.warning com evento nomeado, ou logger.error), ou ponha o",
+            "    marcador com o motivo, na linha do except:",
+            "        except Exception:  # silêncio-deliberado: sem config, vale o padrão da casa",
+            f"    Confira localmente: {LOCAL_COMMAND}",
+        )
+    )
+
+
+def report_base(problems: list[str], *, stream=None) -> int:
+    stream = stream or sys.stdout
+    if not problems:
+        print("- [OK] silent_swallow_base: nenhum silêncio fora da base do K2.", file=stream)
+        return 0
+    print("- [FAIL] silent_swallow_base: a base do K2 não bate.", file=stream)
+    for problem in problems:
+        print(f"\n  {problem}", file=stream)
+    print(f"\nConfira localmente: {LOCAL_COMMAND}", file=stream)
     return 1
 
 
@@ -487,13 +724,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     repo_root = REPO_ROOT
+    diff_base: str | None = None
     if args.paths is not None:
         paths, scope = args.paths, "caminhos explícitos"
     elif args.all:
         paths, scope = all_paths(repo_root), "repositório inteiro"
     else:
         try:
-            paths, scope = changed_paths(repo_root)
+            paths, scope, diff_base = _changed(repo_root)
         except BaseUnresolved as exc:
             print("- [FAIL] silent_swallow: não deu para saber o que este PR mudou.")
             print(f"    {exc}")
@@ -515,14 +753,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         payload = [
-            {"path": v.path, "loud": [asdict(s) for s in v.loud], "mute": [asdict(s) for s in v.mute]}
+            {"path": v.path, "loud": [asdict(s) for s in v.loud], "mute": [asdict(s) for s in v.contradicting]}
             for v in verdicts
             if v.contradictory
         ]
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 1 if payload else 0
 
-    return report(verdicts, scope=scope)
+    contradiction = report(verdicts, scope=scope)
+    previous = load_base(repo_root, diff_base) if diff_base else None
+    problems = base_problems(
+        verdicts, load_base(repo_root) or {}, paths=None if args.all else set(paths), previous=previous
+    )
+    return max(contradiction, report_base(problems))
 
 
 if __name__ == "__main__":
