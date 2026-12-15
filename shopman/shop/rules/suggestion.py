@@ -112,7 +112,7 @@ def _known_attributes() -> dict:
 
         return {d.ref: d for d in attributes.registry()}
     except (OperationalError, ProgrammingError):
-        # Tabela ainda não migrada: condição de boot, esperada.
+        # silêncio-deliberado: tabela ainda não migrada, condição de boot esperada.
         logger.debug("suggestion: registro de atributos indisponível; validando só a forma.")
         return {}
     except Exception:

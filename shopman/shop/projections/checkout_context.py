@@ -26,6 +26,7 @@ def payment_methods(channel_ref: str) -> list[str]:
     try:
         channel = Channel.objects.get(ref=channel_ref)
     except Channel.DoesNotExist:
+        logger.warning("checkout_context.channel_missing channel=%s; only cash", channel_ref)
         return ["cash"]
     return ChannelConfig.for_channel(channel).payment.available_methods
 
@@ -40,7 +41,7 @@ def preorder_config() -> tuple[int, list]:
         closed_dates = ((shop.defaults or {}).get("closed_dates", [])) if shop else []
         return max_preorder_days, closed_dates
     except Exception:
-        logger.debug("checkout_context.preorder_config degraded; using fallback", exc_info=True)
+        logger.warning("checkout_context.preorder_config_failed", exc_info=True)
         return 30, []
 
 

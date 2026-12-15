@@ -303,6 +303,54 @@ A base do K2 no backstage fica em 31 arquivos e 100 sítios, todos em `projectio
 Os outros 25 ganharam o marcador com o motivo: a recusa que volta como erro do campo (Marketing, produção), a entrada
 torta da URL que vale o padrão (limite, data, número), a prova assinada que não confere, o pedido que não existe e não
 espera nota, a codificação do CSV que dá a vez à próxima e o modelo que já não está no Admin.
+### `shopman/shop` fora de services, handlers e adapters: projeções, políticas, views e Admin (DEV-2026-1230)
+
+As pastas `projections/`, `policies/`, `rules/`, `views/`, `webhooks/`, `templatetags/`, `models/` e `admin/` do shop
+estão **zeradas** (24 arquivos, 58 sítios) e saíram da base do K2. A trava é
+`test_projecoes_politicas_views_e_admin_do_shop_sem_silencio_sem_marcador` (pastas em `K2_SHOP_PASTAS_ZERADAS`).
+Nenhum fallback mudou e nenhum `raise` entrou.
+
+| Sítio | Decisão |
+|---|---|
+| `projections/cart.py` `reserved_until`, `catalog_context.py` `last_finished_by_sku`, `customer_context.py` consentimento (2), `order_tracking.py` reserva planejada | a guarda de import saiu: Stockman, Craftsman e o `consent` do Guestman estão instalados, e ela só escondia deployment quebrado |
+| `webhooks/stripe.py`, cobrança e pedido do webhook | `logger.error` (`stripe.order_hooks_intent_lookup_failed`, `stripe.order_hooks_intent_reread_failed`, `stripe.order_hooks_order_missing`): o dinheiro entrou e o pedido não andou |
+| `projections/checkout.py`, janela de aceite, datas, dias do cardápio, padrões do cliente | `logger.warning` (`checkout_projection_*_failed`) |
+| `projections/customer_context.py`, cliente, endereços, sugestão, fidelidade (3), preferências | `logger.warning` (`customer_context_*_failed`): checkout e conta sem aquilo |
+| `projections/cart.py`, datas mais cedo e primeiro dia possível | `logger.warning` (`cart.earlier_available_dates_failed`, `cart.earliest_fulfillable_date_failed`) |
+| `projections/catalog_context.py`, sai do forno, leitura única, etiquetas | `logger.warning` (`catalog_context.comes_out_of_the_oven_failed`, `catalog_availability.single_read_failed`, `catalog_context.product_tags_failed`) |
+| `projections/checkout_context.py`, canal e encomenda | `logger.warning` (`checkout_context.channel_missing`: só dinheiro; `checkout_context.preorder_config_failed`) |
+| `projections/order_tracking.py`, título, mensagem e hora prevista | `logger.warning` (`order_tracking.copy_title_failed`, `order_tracking.copy_message_failed`, `order_tracking.eta_failed`) |
+| `policies/order_date_before_batch.py`, dia com espaço, dia mais cedo, nome | `logger.warning` (`order_date_before_batch.*_failed`) |
+| `policies/group_advantage.py`, mínimo do frete grátis | `logger.warning` (`group_advantage.min_order_unreadable`): o mínimo ilegível vira zero e o frete sai grátis |
+| `policies/no_show_policy.py`, `policies/preorder_kitchen_policy.py`, tempos da loja | vazio vale o padrão sem log; ilegível grita (`no_show_policy.minutes_unreadable`, `preorder_kitchen_policy.minutes_unreadable`) |
+| `policies/no_show_reason.py`, valores do recibo | `logger.warning` (`no_show_reason.amount_unreadable`) |
+| `rules/validation.py`, zona de entrega | `logger.warning` (`delivery_zone_rule.zone_lookup_failed`): a coordenada passa sem conferir a zona |
+| `views/fiscal_danfe.py`, QR do DANFE | `logger.warning` (`danfe.qr_inline_failed`): o DANFE sai sem o QR |
+| `admin/channel.py`, config resolvida | `logger.warning` (`channel.resolved_config_display_failed`): o Admin mostra "-" |
+
+Os outros 19 ganharam o marcador com o motivo: as quatro sondas do readiness (a falha volta no corpo, com a classe
+do erro), o preço base de quem não tem preço no canal (o mesmo degrau do Offerman), o produto simples que não tem
+componente, a recusa de data que volta ao cliente com a frase, a data ilegível que outra régua recusa, a tabela de
+atributos antes do migrate, e entrada ilegível que vale ausente (hora e dia da grade, total prometível, data do
+acompanhamento, centavos e meses do Admin, link do WhatsApp, dia do pedido na lista, valor do filtro `brl`).
+
+### `shopman/backstage`, a base: projeções de pedidos, PDV, produção e compras (DEV-2026-1226)
+
+`projections/order_queue.py` (12), `pos.py` (11), `production.py` (15) e `purchase.py` (14) estão **zerados** e entram
+em `K2_BACKSTAGE_ZERADOS`. A base do K2 no backstage fica em 27 arquivos e 48 sítios, todos em `projections/`. A tela
+segue de pé com o padrão; o que mudou é que a falha que a faz mentir aparece (45 em `logger.warning`, com os eventos
+em `K2_BACKSTAGE_EVENTOS`):
+
+| Sítio | Decisão |
+|---|---|
+| `pos.py`, turno do caixa, rotas da cozinha, lugares, pedido mínimo, nome e coordenadas da loja | `warning` com o evento que já existia em `debug`: sem o turno, o PDV diz que o caixa está fechado |
+| `purchase.py`, estoque, consumo, política, fichas e entregas | `warning`: sem o estoque, tudo aparece zerado e a sugestão pede comprar tudo |
+| `order_queue.py`, corrida, etiquetas da cozinha, perfil e cadastro do cliente, fila de espera | `warning`: sem o cadastro, o card perde a restrição alimentar |
+| `production.py`, mise en place, encomendas ligadas, configuração e números gravados | `warning`: a ajuda da produção some ou conta zero |
+| dado gravado por nós que se lê torto (pré-pago do iFood, carimbos, centavos, sugestão, desvio do lote, pedidos internos) | `warning` com evento novo `*_unreadable` |
+
+Os outros 7 ganharam o marcador com o motivo: entrada da URL ou do filtro que vale o padrão, unidade sem conversão
+(ajuda secundária), a resposta que é o próprio `False`, e o valor ausente que é o caso normal.
 
 ### `shopman/shop`, pedido, fiscal, estoque e produção (15/12/2026, DEV-2026-1220)
 

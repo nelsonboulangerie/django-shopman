@@ -3775,7 +3775,8 @@
           "symbols": [
             "free_shipping_minimum_q",
             "best_group_free_shipping",
-            "group_free_shipping_for_order"
+            "group_free_shipping_for_order",
+            "logger"
           ]
         }
       ],
@@ -20344,7 +20345,8 @@
             "MAX_MINUTES",
             "PreorderKitchenPolicy",
             "_minutes",
-            "resolve_preorder_kitchen_policy"
+            "resolve_preorder_kitchen_policy",
+            "logger"
           ]
         }
       ],
@@ -20393,7 +20395,8 @@
             "resolve_no_show_policy",
             "TERMS_RETENTION_CAP_PERCENT",
             "RetentionRule",
-            "_retention"
+            "_retention",
+            "logger"
           ]
         }
       ],
@@ -20435,7 +20438,8 @@
             "_amount",
             "RECEIPT_HINT",
             "_money_text",
-            "kept_money_q"
+            "kept_money_q",
+            "logger"
           ]
         }
       ],

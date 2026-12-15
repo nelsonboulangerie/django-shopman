@@ -23,7 +23,10 @@ Mesmo padrão dataclass-driven de ``purchase_policy``.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_LEAD_MINUTES = 15
 DEFAULT_PREP_MINUTES = 30
@@ -65,11 +68,13 @@ class PreorderKitchenPolicy:
 
 
 def _minutes(value, *, fallback):
-    if isinstance(value, bool):
+    if value is None or value == "" or isinstance(value, bool):
         return fallback
     try:
         coerced = int(value)
     except (TypeError, ValueError):
+        # A loja escreveu um tempo que não é número: vale o padrão, e o log diz qual.
+        logger.warning("preorder_kitchen_policy.minutes_unreadable value=%r", value)
         return fallback
     return coerced if coerced >= 0 else fallback
 
