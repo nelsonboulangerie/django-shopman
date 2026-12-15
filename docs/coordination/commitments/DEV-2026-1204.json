@@ -6,7 +6,7 @@
   "dono": "Engenharia",
   "criado": "2026-12-14",
   "revisar_em": "2026-12-21",
-  "gatilho": "decisão do Chefe no PR draft: fechar a #3661 pela prova da API ou manter aberta pela jornada no navegador",
-  "estado": "EM_EXECUCAO",
+  "gatilho": "decisão do Chefe no #5188: o rito de frente exige aceite pendente que falha no main (revisor.py, saida_0), e este passa por desenho; A1 exceção no esquema ou A2 fechar a #3661 pela prova",
+  "estado": "BLOQUEADO",
   "prova": "-"
 }
