@@ -3944,6 +3944,9 @@ def sale_approval_note(payload: dict) -> str:
     try:
         data = signing.loads(token, salt=_SALE_APPROVAL_SALT)
     except signing.BadSignature:
+        # O carimbo já passou por `validate_manager_approval`; não abrir aqui é defeito,
+        # e a venda sai sem o motivo que o gerente assinou.
+        logger.warning("pos.sale_approval_note_unreadable", exc_info=True)
         return ""
     return over_plan_note(data.get("m")) if isinstance(data, dict) else ""
 
