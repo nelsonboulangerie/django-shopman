@@ -221,7 +221,7 @@ def _orders(user, base: str, label: str, now: datetime, out: _Collected) -> None
 
     from shopman.backstage.projections import order_queue
     from shopman.backstage.projections.preorders import _channel_labels, _fallback_channel_label
-    from shopman.shop.policies.order_payment import awaits_online_payment
+    from shopman.shop.policies.order_payment import accept_waits_for
     from shopman.shop.services import order_composition
     from shopman.shop.services.pos_sales_mode import is_pos_counter_order
 
@@ -236,10 +236,11 @@ def _orders(user, base: str, label: str, now: datetime, out: _Collected) -> None
     today_work = [order for order in active if not _waits_outside_the_board(order)]
     # O pedido que espera o dinheiro online não é "para aceitar": ninguém consegue
     # aceitá-lo até o Pix ou o cartão cair (DEV-2026-091). Ele volta a contar no
-    # instante em que o pagamento cai.
+    # instante em que o pagamento cai. O da fila de espera, sem cobrança, também
+    # não: espera o lote ou o cliente confirmar a vaga (#5185).
     to_accept = [
         order for order in today_work
-        if order.status == "new" and not awaits_online_payment(order)
+        if order.status == "new" and not accept_waits_for(order)
     ]
     deadlines = order_queue._confirmation_deadlines([order.ref for order in to_accept])
     channels = _channel_labels({order.channel_ref or "" for order in to_accept})

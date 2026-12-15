@@ -10,22 +10,19 @@
 //   - P1 (Rui, Pix por pagar): a busca acha o pedido recolhido em "Aguardando pagamento";
 //   - J7 (Ana Ferreira, concluído ontem): achar no Histórico, ampliando o período.
 //
-// O cartão segue a projeção de HOJE do servidor, inclusive no que ela erra: na fila,
-// antes de existir cobrança, `awaits_online_payment` vem verdadeiro, porque a régua
-// (`shop/policies/order_payment.awaits_online_payment`) só pergunta se o dinheiro
-// entrou (medido em 14/12/2026, #5185). Quem conserta o servidor muda
-// `QUEUED_AWAITS_PIX` para `false`, e a entrada `KNOWN` do spec que deixou de quebrar
-// reprova até sair da lista. Enquanto isso, o spec prova que a quebra é só essa: com
-// `POST /e2e/journey/server?queued_awaits_pix=false` o cenário responde como o servidor
-// consertado responderia, e o passo inteiro tem de passar.
+// O cartão segue a projeção de HOJE do servidor: na fila, antes de existir cobrança,
+// `awaits_online_payment` vem falso e `attention` vazio, porque a régua
+// (`shop/policies/order_payment.accept_waits_for`) sabe que ali o aceite espera a fila,
+// não o Pix (#5185). `POST /e2e/journey/server?queued_awaits_pix=true` ainda devolve a
+// régua de antes, para medir uma volta do defeito.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** A régua de hoje do servidor para o pedido na fila, sem cobrança (#5185). */
-export const QUEUED_AWAITS_PIX = true;
+/** A régua do servidor para o pedido na fila, sem cobrança: não espera o Pix (#5185). */
+export const QUEUED_AWAITS_PIX = false;
 
 export const W1_REF = "WEB-20261201-0X83";
 export const J2_REF = "WEB-20261201-0A11";

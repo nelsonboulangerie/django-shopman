@@ -47,28 +47,6 @@ interface KnownBreak {
 
 const awaitingRow = (page: Page, ref: string) => page.locator(`[data-queue-awaiting-payment-row="${ref}"]`);
 
-/** A fila diz "Aguardando Pix" para o pedido que espera o lote, sem cobrança (N8). */
-async function queueReadsAsPix(page: Page) {
-  await openAwaitingBand(page);
-  await expect(awaitingRow(page, W1_REF)).toContainText("Aguardando Pix");
-}
-
-/** O servidor como a #5185 o deixa: o pedido na fila não espera Pix. O passo roda inteiro no Painel. */
-async function asIfServerFixed(page: Page, body: () => Promise<void>) {
-  await setQueuedAwaitsPix(page, false);
-  try {
-    await openNovos(page);
-    await body();
-  } finally {
-    await setQueuedAwaitsPix(page, true);
-    await openNovos(page);
-  }
-}
-
-async function setQueuedAwaitsPix(page: Page, value: boolean) {
-  expect((await page.request.post(`${MOCK}/e2e/journey/server?queued_awaits_pix=${value}`)).ok()).toBe(true);
-}
-
 /** A busca pelo código do Pix recolhido responde o vazio e some com a faixa (N7). */
 async function searchHidesTheBand(page: Page) {
   await expect(page.getByRole("heading", { name: "Nenhum pedido para os filtros atuais" })).toBeVisible();
@@ -76,8 +54,6 @@ async function searchHidesTheBand(page: Page) {
 }
 
 const KNOWN: readonly KnownBreak[] = [
-  { journey: "W1", step: "na fila, o cartão está em Novos com o selo, sem dizer que espera o Pix", issue: 5185, reproduces: queueReadsAsPix, asIfFixed: asIfServerFixed },
-  { journey: "W1", step: "a vez é da cliente, o selo diz que o pedido espera ela, sem dizer que espera o Pix", issue: 5185, reproduces: queueReadsAsPix, asIfFixed: asIfServerFixed },
   { journey: "N7", step: "a lupa busca o código e mostra o pedido, não o vazio", issue: 5189, reproduces: searchHidesTheBand },
 ];
 
