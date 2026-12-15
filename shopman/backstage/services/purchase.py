@@ -310,7 +310,8 @@ def _format_receipt_moment(raw: str) -> str:
     try:
         momento = timezone.localtime(datetime.fromisoformat(raw))
     except ValueError:
-        # silêncio-deliberado: momento torto não aparece na tela
+        # O recibo gravado por nós ficou torto: a tela diz só "já entrou", sem quando.
+        logger.warning("purchase.receipt_moment_unreadable raw=%r", raw)
         return ""
     return format_local(momento, "%d/%m às {clock}")
 
@@ -503,7 +504,8 @@ def counted_receipt_volumes(invoice_key: str) -> int | None:
     try:
         return int(entry["counted"]) if entry else None
     except (KeyError, TypeError, ValueError):
-        # silêncio-deliberado: contagem torta conta como não contada; a tela pede contar de novo
+        # A contagem gravada ficou torta: a tela pede contar de novo como se não houvesse.
+        logger.warning("purchase.receipt_volume_count_unreadable invoice=%s", invoice_key)
         return None
 
 
@@ -1554,7 +1556,8 @@ def _requested_delivery_label(supplier) -> str:
         try:
             days = int(lead_time)
         except ValueError:
-            # silêncio-deliberado: prazo torto no cadastro do fornecedor sai como "A combinar"
+            # O prazo do cadastro do fornecedor deixa de valer: o pedido sai "A combinar".
+            logger.warning("purchase.supplier_lead_time_unreadable supplier=%s", getattr(supplier, "ref", ""))
             return "A combinar"
         if days <= 0:
             return "Assim que possível"

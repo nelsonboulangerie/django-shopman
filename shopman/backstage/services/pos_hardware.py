@@ -266,7 +266,8 @@ def _positive_int(value, fallback: int) -> int:
     try:
         parsed = int(value)
     except (TypeError, ValueError):
-        # silêncio-deliberado: número torto na configuração vale o padrão, como zero ou negativo
+        # O pulso da gaveta que a loja configurou deixa de valer: vale o padrão.
+        logger.warning("pos_hardware.config_int_unreadable value=%r", value)
         return fallback
     return parsed if parsed > 0 else fallback
 

@@ -25,6 +25,7 @@ aceite; a criação.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -33,6 +34,8 @@ from shopman.orderman.models import Order
 
 from shopman.shop.protocols import RideState
 from shopman.shop.services import delivery_services
+
+logger = logging.getLogger(__name__)
 
 #: Padrão do dono (13/10/2026): 10 minutos depois do início do preparo, ligado.
 DEFAULT_MINUTES = 10
@@ -84,7 +87,8 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
-        # silêncio-deliberado: carimbo torto conta como ausente; o lembrete volta a valer
+        # Carimbo gravado por nós e torto: conta como ausente e o lembrete volta a valer.
+        logger.warning("courier_reminder.stamp_unreadable value=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

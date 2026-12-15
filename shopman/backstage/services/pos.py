@@ -10,6 +10,8 @@ do pacote e da retaguarda, nunca do terminal (fechamento cego, ADR-011 §4).
 
 from __future__ import annotations
 
+import logging
+
 from django.db import transaction
 
 from shopman.backstage.services.exceptions import (
@@ -18,6 +20,8 @@ from shopman.backstage.services.exceptions import (
     POSPermissionError,
     POSTerminalAmbiguous,
 )
+
+logger = logging.getLogger(__name__)
 
 #: Vocabulário do balcão ↔ tipo do livro. O PDV (rota ``pos/cash/movement/``,
 #: relatório X/Z, capability ``movement_kinds``) fala ``sangria``/``suprimento``
@@ -266,7 +270,8 @@ def _duration_ms(value) -> int:
     try:
         ms = int(value)
     except (TypeError, ValueError):
-        # silêncio-deliberado: duração torta do dispositivo não entra na média do B.I.
+        # O zero entra no B.I. da gaveta como duração: o dispositivo mandou algo torto.
+        logger.warning("pos.drawer_duration_unreadable value=%r", value)
         return 0
     return max(0, min(ms, 24 * 60 * 60 * 1000))
 
