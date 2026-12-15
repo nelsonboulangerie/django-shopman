@@ -1,0 +1,158 @@
+#!/usr/bin/env python
+"""K2 nas superfícies: o `catch` que só devolve um padrão também é silêncio.
+
+O gate da meia-correção (`check_silent_swallow.py`) conta como mudo o `catch {}` vazio e o
+`.catch(() => null)`. O irmão que escapa é o `catch` que só faz `return null` (ou `false`,
+`[]`, `{}`) e o `.catch(() => false | [] | ({}))`: a falha some do mesmo jeito, só que a tela
+recebe um padrão e segue como se nada tivesse acontecido. É o equivalente, nas telas, do
+`except` que só faz `debug` e devolve um padrão no Python.
+
+Os sítios que já existiam quando a regra nasceu (14/12/2026) moram na linha de base
+`scripts/surface-default-return-baseline.json`, por app e por arquivo, e ela só encolhe:
+
+- sítio novo (arquivo fora da base, ou mais sítios que a base diz) reprova;
+- sítio da base que sumiu (consertado ou declarado) reprova até sair da base
+  (`--atualizar` regrava a base, e só deixa encolher).
+
+O silêncio deliberado se declara como no gate, com o marcador na linha, dentro ou logo acima:
+
+    } catch { return null } // silêncio-deliberado: storage negado, nasce vazio
+
+As chaves da base são os apps cobertos: os mesmos de `K2_SUPERFICIES_ZERADAS`
+(`shopman/shop/tests/test_silent_swallow_gate.py`), com `{}` quando o app está em zero.
+
+Uso:
+
+    python scripts/check_surface_default_return.py              # confere contra a base
+    python scripts/check_surface_default_return.py --atualizar  # regrava a base (só encolhe)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_silent_swallow import (  # noqa: E402
+    _blank_out_comments_and_strings,
+    _has_marker,
+    is_production_surface,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+BASELINE = REPO_ROOT / "scripts" / "surface-default-return-baseline.json"
+
+#: Pastas de dependência e de build: não são fonte.
+PASTAS_FORA = frozenset({"node_modules", ".nuxt", ".output", "dist", ".cache", "coverage"})
+
+#: O padrão devolvido: literal vazio ou neutro. String chega aqui já em branco (as aspas ficam).
+_PADRAO = r"(?:null|undefined|false|true|-?\d+(?:\.\d+)?|\[\s*\]|\{\s*\}|([\"'`])\s*\1)"
+
+#: `catch { return <padrão> }`, com ou sem `(e)`, com ou sem `;`, ou só `return`.
+CATCH_RETURN_RE = re.compile(
+    r"\bcatch\s*(?:\(\s*[^)]*\))?\s*\{\s*return(?:\s+" + _PADRAO + r")?\s*;?\s*\}"
+)
+
+#: `.catch(() => false | [] | ({}) | true | 0 | '')`. `null`, `undefined` e `{}` já são do gate.
+CATCH_ARROW_DEFAULT_RE = re.compile(
+    r"\.catch\(\s*(?:\(\s*[A-Za-z_$][\w$]*?\s*\)|\(\s*\)|[A-Za-z_$][\w$]*)\s*=>\s*"
+    r"(?:false|true|\[\s*\]|\(\s*\{\s*\}\s*\)|-?\d+(?:\.\d+)?|([\"'`])\s*\1)\s*\)"
+)
+
+
+def scan_source(source: str) -> list[tuple[int, str]]:
+    """Os sítios sem marcador do arquivo: (linha, trecho)."""
+    lines = source.splitlines()
+    stripped = _blank_out_comments_and_strings(source)
+    found: list[tuple[int, str]] = []
+    for regex in (CATCH_RETURN_RE, CATCH_ARROW_DEFAULT_RE):
+        for match in regex.finditer(stripped):
+            start = stripped.count("\n", 0, match.start()) + 1
+            end = stripped.count("\n", 0, match.end()) + 1
+            if _has_marker(lines, start, end):
+                continue
+            found.append((start, lines[start - 1].strip() if start <= len(lines) else ""))
+    return sorted(found)
+
+
+def sources(root: Path, app_dir: str):
+    for atual, subpastas, arquivos in os.walk(root / app_dir):
+        subpastas[:] = sorted(p for p in subpastas if p not in PASTAS_FORA)
+        for nome in sorted(arquivos):
+            caminho = (Path(atual) / nome).relative_to(root).as_posix()
+            if is_production_surface(caminho):
+                yield caminho
+
+
+def measure(root: Path, apps: list[str]) -> dict[str, dict[str, int]]:
+    """Por app, quantos sítios sem marcador cada arquivo tem (só arquivo com sítio)."""
+    medida: dict[str, dict[str, int]] = {}
+    for app in apps:
+        por_arquivo: Counter[str] = Counter()
+        for caminho in sources(root, app):
+            sitios = scan_source((root / caminho).read_text(encoding="utf-8"))
+            if sitios:
+                por_arquivo[caminho] = len(sitios)
+        medida[app] = dict(sorted(por_arquivo.items()))
+    return medida
+
+
+def load_baseline(path: Path = BASELINE) -> dict[str, dict[str, int]]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def compare(medida: dict[str, dict[str, int]], base: dict[str, dict[str, int]]) -> list[str]:
+    """As diferenças que reprovam: sítio novo, e sítio da base que sumiu e não saiu dela."""
+    erros: list[str] = []
+    for app in sorted(set(medida) | set(base)):
+        agora, antes = medida.get(app, {}), base.get(app, {})
+        for caminho in sorted(set(agora) | set(antes)):
+            n, b = agora.get(caminho, 0), antes.get(caminho, 0)
+            if n > b:
+                erros.append(f"novo: {caminho} tem {n} sítio(s), a base aceita {b}")
+            elif n < b:
+                erros.append(f"encolheu: {caminho} tem {n} sítio(s), a base ainda diz {b}; rode --atualizar")
+    return erros
+
+
+def detail(root: Path, caminho: str) -> list[str]:
+    return [f"    {caminho}:{linha}  {trecho}"
+            for linha, trecho in scan_source((root / caminho).read_text(encoding="utf-8"))]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="K2: catch que só devolve um padrão nas superfícies")
+    parser.add_argument("--atualizar", action="store_true", help="regrava a base; só deixa encolher")
+    args = parser.parse_args(argv)
+
+    base = load_baseline()
+    medida = measure(REPO_ROOT, list(base))
+    erros = compare(medida, base)
+    novos = [e for e in erros if e.startswith("novo:")]
+    total = sum(sum(v.values()) for v in medida.values())
+    if args.atualizar:
+        if novos:
+            print("A base só encolhe. Sítio novo se conserta ou se declara com `silêncio-deliberado:`:")
+            print("\n".join(novos))
+            return 1
+        BASELINE.write_text(json.dumps(medida, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"base regravada: {total} sítio(s)")
+        return 0
+    if not erros:
+        print(f"- [OK] surface_default_return: {total} sítio(s), todos na base.")
+        return 0
+    print("- [FAIL] surface_default_return:")
+    for erro in erros:
+        print(f"  {erro}")
+        if erro.startswith("novo:"):
+            print("\n".join(detail(REPO_ROOT, erro.split()[1])))
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

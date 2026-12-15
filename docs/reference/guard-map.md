@@ -85,6 +85,7 @@ As guardas das cláusulas pétreas (C2, C3, C5, C6, C7, C10, C11 e ADR-025) são
 | Porta | Guarda | Comando |
 |---|---|---|
 | Sem engolir exceção em silêncio | check_silent_swallow.py | make test-silent-swallow |
+| Nas telas, o `catch` que só devolve um padrão (`return null`, `.catch(() => false)`) também é silêncio; base por app que só encolhe | check_surface_default_return.py | make test-silent-swallow |
 | constraints.txt cobre tudo que a imagem instala | check_constraints.py | make test-constraints |
 | Teto de job cabe a espera declarada | check_workflow_budgets.py | make test-workflow-budgets |
 | PR declara o que deixou de fora, com issue `ficou-de-fora` por item | check_ficou_de_fora.py | CI ficou-de-fora (corpo do PR) |
@@ -116,7 +117,7 @@ As invariantes moram em [principios-omotenashi-kaizen.md](principios-omotenashi-
 | O2: aviso `warning`/`error` traz a ação que o resolve, ou declara onde ela está | surfaces/operator-kit/tests/guardrails.alertHasAction.test.ts | make test-operator-ux (vitest do kit) |
 | O5: língua inequívoca | as travas de vocabulário e copy da seção 6 | make test-backstage / make test-operator-ux |
 | K1, K4, K5: todo modelo classificado no catálogo de fatos; fato com quem e quando; regra com história; fato com leitor (dívida declarada no catálogo, nomeando o WP) | shopman/shop/tests/test_kaizen_fact_catalog.py | make test-framework |
-| K2: nada se perde | check_silent_swallow.py e check_ledger_immutability.py | make test-silent-swallow / make constitution-guards |
+| K2: nada se perde | check_silent_swallow.py, check_surface_default_return.py e check_ledger_immutability.py | make test-silent-swallow / make constitution-guards |
 
 O3 (beco sem saída), O4 (não perguntar o que já sabe), O6 (idempotência), K3 (motivo estruturado do "não") e K6 (o ciclo fecha) ainda são trava humana ou por fluxo; a seção 9 diz isso.
 
