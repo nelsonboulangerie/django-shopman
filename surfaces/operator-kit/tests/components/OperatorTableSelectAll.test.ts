@@ -109,29 +109,30 @@ describe("a caixa de cada linha do OperatorTable", () => {
 
   it("tem o mesmo HTML do NuxtCheckbox, marcada e desmarcada (a aparência não muda)", async () => {
     // O que o NuxtCheckbox não desenha desmarcado (o indicador), a caixa da linha guarda
-    // montado e escondido: fora isso, os mesmos elementos, classes e atributos.
-    const normalize = (html: string) =>
-      html
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/ id="[^"]*"/g, "")
-        .replace(/ data-operator-table-select=""/g, "")
-        .replace(/<span data-state="unchecked" style="pointer-events: none; display: none;"[\s\S]*?<\/span><\/span>/, "")
-        .replace(/>\s+</g, "><")
-        .replace(/<([a-z]+)((?: [^\s=>]+(?:="[^"]*")?)*)>/g, (_, tag: string, attrs: string) => {
-          const sorted = (attrs.match(/ [^\s=>]+(?:="[^"]*")?/g) ?? []).sort().join("");
-          return `<${tag}${sorted}>`;
-        });
+    // montado e escondido: fora isso, os mesmos elementos, classes e atributos. A forma
+    // sai da árvore do DOM (elemento, atributos em ordem, filhos), sem o `id` gerado e sem
+    // a marca da tabela.
+    const shape = (element: Element): string => {
+      if ((element as HTMLElement).style?.display === "none") return "";
+      const attributes = [...element.attributes]
+        .filter((attribute) => attribute.name !== "id" && attribute.name !== "data-operator-table-select")
+        .map((attribute) => `${attribute.name}=${JSON.stringify(attribute.value)}`)
+        .sort()
+        .join(" ");
+      const children = [...element.children].map(shape).join("");
+      return `<${element.tagName.toLowerCase()} ${attributes}>${children}</${element.tagName.toLowerCase()}>`;
+    };
     const { selection } = await selectionTable();
     selection.value = { R1: true };
     await nextTick();
     const box = (ref: string) =>
       document.querySelector(`tbody [data-operator-table-select][aria-label='Selecionar o item ${ref}']`)!
-        .closest("[data-slot=root]")!.outerHTML;
+        .closest("[data-slot=root]")!;
     for (const [ref, checked] of [["R0", false], ["R1", true]] as const) {
       const nuxt = await mountSuspended(NuxtCheckbox as never, {
         props: { modelValue: checked, "aria-label": `Selecionar o item ${ref}` },
       });
-      expect(normalize(box(ref))).toBe(normalize(nuxt.html()));
+      expect(shape(box(ref))).toBe(shape(nuxt.element as Element));
       nuxt.unmount();
     }
   });
