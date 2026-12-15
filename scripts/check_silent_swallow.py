@@ -78,6 +78,18 @@ DELIBERATE_MARKER_RE = re.compile(
 PYTHON_ROOTS = ("shopman/", "packages/", "config/", "tools/")
 SURFACE_ROOTS = ("surfaces/",)
 
+#: Raízes da régua do K2 (#3918, DEV-2026-1209). Aqui conta todo silêncio sem
+#: marcador, com ou sem vizinho que grita, inclusive o ``except`` que só faz
+#: ``logger.debug`` (ou nada) e devolve um padrão. A dívida que já existia mora
+#: em ``K2_BASE``, contada por arquivo, e só encolhe: sítio novo reprova, e o
+#: sítio consertado tem de sair da base no mesmo PR.
+K2_ROOTS = ("shopman/shop/", "shopman/storefront/", "shopman/backstage/")
+K2_BASE = "scripts/silent_swallow_base.json"
+
+#: ``except`` que só faz ``logger.debug`` (ou nada) e devolve um padrão. Fora
+#: das raízes do K2 ele não pesa na contradição: a régua dele é a base.
+FALLBACK = "except_fallback"
+
 #: Diretórios onde um ``except: pass`` não é promessa quebrada com ninguém:
 #: teste exercita o caminho de erro de propósito, migração roda uma vez,
 #: artefato de build não é fonte.
@@ -187,7 +199,12 @@ class FileVerdict:
 
     @property
     def contradictory(self) -> bool:
-        return bool(self.loud) and bool(self.mute)
+        return bool(self.loud) and bool(self.contradicting)
+
+    @property
+    def contradicting(self) -> list[Signal]:
+        """Os mudos que pesam na contradição; o retorno padrão é régua da base do K2."""
+        return [signal for signal in self.mute if signal.kind != FALLBACK]
 
 
 # ---------------------------------------------------------------------------
@@ -218,15 +235,19 @@ def _is_logging_call(node: ast.AST, methods: frozenset[str] | set[str]) -> bool:
 def _is_mute_body(body: list[ast.stmt]) -> str | None:
     """Classifica o corpo de um ``except``. Devolve o tipo de mudez, ou None.
 
-    Duas formas de mudez, e só duas:
+    Três formas de mudez, e só três:
 
     - ``pass`` / ``...`` — nada acontece, nem uma linha em lugar nenhum.
     - só ``logger.debug(...)`` — com ``DJANGO_LOG_LEVEL`` no default ``INFO``,
       isso não emite nada em produção. É ``pass`` com aparência de cuidado,
       que é pior: parece tratado na revisão de código.
+    - ``logger.debug`` (ou nada) e depois ``return``/``continue`` de um padrão
+      (``FALLBACK``): o chamador segue com o padrão e a falha não aparece em
+      lugar nenhum. Sem o ``debug``, só conta o padrão literal (``None``, uma
+      constante, um nome, um contêiner deles); ``return Response(...)`` sinaliza.
 
     Um ``raise``, um ``return`` que sinaliza, um ``logger.error``, uma
-    chamada a serviço — qualquer coisa que não seja essas duas — não é mudez.
+    chamada a serviço — qualquer coisa que não seja essas três — não é mudez.
     """
     statements = [
         stmt for stmt in body if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str))
@@ -245,7 +266,32 @@ def _is_mute_body(body: list[ast.stmt]) -> str | None:
         for stmt in statements
     ):
         return "except_debug"
+    *before, last = statements
+    if isinstance(last, (ast.Return, ast.Continue)) and all(
+        isinstance(stmt, ast.Pass) or (isinstance(stmt, ast.Expr) and _is_logging_call(stmt.value, {"debug"}))
+        for stmt in before
+    ):
+        logged = any(not isinstance(stmt, ast.Pass) for stmt in before)
+        if logged or isinstance(last, ast.Continue) or _is_plain_value(last.value):
+            return FALLBACK
     return None
+
+
+def _is_plain_value(node: ast.expr | None) -> bool:
+    """O padrão literal: nada, constante, nome, atributo ou contêiner só deles."""
+    if node is None or isinstance(node, (ast.Constant, ast.Name)):
+        return True
+    if isinstance(node, ast.Attribute):
+        return _is_plain_value(node.value)
+    if isinstance(node, ast.UnaryOp):
+        return _is_plain_value(node.operand)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return all(_is_plain_value(element) for element in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(key is not None and _is_plain_value(key) for key in node.keys) and all(
+            _is_plain_value(value) for value in node.values
+        )
+    return False
 
 
 def _handler_span(handler: ast.ExceptHandler) -> tuple[int, int]:
@@ -422,13 +468,18 @@ class BaseUnresolved(RuntimeError):
 
 
 def changed_paths(repo_root: Path) -> tuple[list[str], str]:
+    paths, description, _base = _changed(repo_root)
+    return paths, description
+
+
+def _changed(repo_root: Path) -> tuple[list[str], str, str]:
     base, description = resolve_diff_base(repo_root)
     if base is None:
         raise BaseUnresolved(description)
     diff = _git(["diff", "--name-only", "--diff-filter=ACMR", base, "HEAD"], cwd=repo_root)
     if diff.returncode != 0:
         raise BaseUnresolved(f"{description} — git diff falhou: {diff.stderr.strip()}")
-    return [line for line in diff.stdout.splitlines() if line.strip()], description
+    return [line for line in diff.stdout.splitlines() if line.strip()], description, base
 
 
 def all_paths(repo_root: Path) -> list[str]:
@@ -469,13 +520,88 @@ def report(verdicts: list[FileVerdict], *, scope: str, stream=sys.stdout) -> int
             f"    alguém já soube gritar na linha {loudest.line} ({loudest.kind}): {loudest.snippet}",
             file=stream,
         )
-        for signal in verdict.mute:
+        for signal in verdict.contradicting:
             print(
                 f"    o irmão está calado na linha {signal.line} ({signal.kind}): {signal.snippet}",
                 file=stream,
             )
     print("", file=stream)
     print(HOWTO, file=stream)
+    return 1
+
+
+# ---------------------------------------------------------------------------
+# Base do K2: a dívida que já existia, por arquivo, só encolhe
+# ---------------------------------------------------------------------------
+
+
+def parse_base(text: str) -> dict[str, int]:
+    """``{raiz: {arquivo: sítios}}`` achatado em ``{arquivo: sítios}``; chave com ``_`` é nota."""
+    data = json.loads(text)
+    return {
+        path: int(count)
+        for root, files in data.items()
+        if not root.startswith("_")
+        for path, count in files.items()
+    }
+
+
+def load_base(repo_root: Path, ref: str | None = None) -> dict[str, int] | None:
+    """A base no checkout (``ref=None``) ou num commit; ``None`` se ela não existe ali."""
+    if ref is None:
+        full = repo_root / K2_BASE
+        return parse_base(full.read_text(encoding="utf-8")) if full.is_file() else None
+    shown = _git(["show", f"{ref}:{K2_BASE}"], cwd=repo_root)
+    return parse_base(shown.stdout) if shown.returncode == 0 else None
+
+
+def base_problems(
+    verdicts: list[FileVerdict],
+    base: dict[str, int],
+    *,
+    whole_tree: bool,
+    previous: dict[str, int] | None = None,
+) -> list[str]:
+    """O que a base do K2 reprova: sítio novo, sítio consertado que não saiu, base que cresceu."""
+    problems: list[str] = []
+    seen: set[str] = set()
+    for verdict in verdicts:
+        if not verdict.path.startswith(K2_ROOTS):
+            continue
+        seen.add(verdict.path)
+        found, allowed = len(verdict.mute), base.get(verdict.path, 0)
+        if found > allowed:
+            problems.append(f"{verdict.path}: {found} silêncio(s) sem marcador, a base aceita {allowed}")
+            problems.extend(f"    linha {s.line} ({s.kind}): {s.snippet}" for s in verdict.mute)
+        elif found < allowed:
+            problems.append(f"{verdict.path}: a base diz {allowed}, o arquivo tem {found}; baixe a base para {found}")
+    if whole_tree:
+        problems.extend(
+            f"{path}: o arquivo não tem mais silêncio na régua; tire-o da base"
+            for path in sorted(set(base) - seen)
+        )
+    for path, count in sorted(base.items()):
+        if previous is not None and count > previous.get(path, 0):
+            problems.append(f"{path}: a base cresceu de {previous.get(path, 0)} para {count}; ela só encolhe")
+    return problems
+
+
+BASE_HOWTO = (
+    "Como resolver: faça a falha gritar (logger.warning com evento nomeado, ou\n"
+    "logger.error), ou declare o silêncio com `# silêncio-deliberado: <motivo>`.\n"
+    f"Consertou um sítio da base? Baixe o número dele em {K2_BASE}, no mesmo PR."
+)
+
+
+def report_base(problems: list[str], *, stream=sys.stdout) -> int:
+    if not problems:
+        print("- [OK] silent_swallow_base: nenhum silêncio fora da base do K2.", file=stream)
+        return 0
+    print("- [FAIL] silent_swallow_base: a base do K2 não bate.", file=stream)
+    for problem in problems:
+        print(f"  {problem}", file=stream)
+    print("", file=stream)
+    print(BASE_HOWTO, file=stream)
     return 1
 
 
@@ -487,13 +613,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     repo_root = REPO_ROOT
+    diff_base: str | None = None
     if args.paths is not None:
         paths, scope = args.paths, "caminhos explícitos"
     elif args.all:
         paths, scope = all_paths(repo_root), "repositório inteiro"
     else:
         try:
-            paths, scope = changed_paths(repo_root)
+            paths, scope, diff_base = _changed(repo_root)
         except BaseUnresolved as exc:
             print("- [FAIL] silent_swallow: não deu para saber o que este PR mudou.")
             print(f"    {exc}")
@@ -515,14 +642,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         payload = [
-            {"path": v.path, "loud": [asdict(s) for s in v.loud], "mute": [asdict(s) for s in v.mute]}
+            {"path": v.path, "loud": [asdict(s) for s in v.loud], "mute": [asdict(s) for s in v.contradicting]}
             for v in verdicts
             if v.contradictory
         ]
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 1 if payload else 0
 
-    return report(verdicts, scope=scope)
+    contradiction = report(verdicts, scope=scope)
+    previous = load_base(repo_root, diff_base) if diff_base else None
+    problems = base_problems(
+        verdicts, load_base(repo_root) or {}, whole_tree=args.all, previous=previous
+    )
+    return max(contradiction, report_base(problems))
 
 
 if __name__ == "__main__":

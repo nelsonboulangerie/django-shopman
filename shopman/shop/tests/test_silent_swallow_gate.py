@@ -665,26 +665,190 @@ def test_sem_base_o_gate_nao_devolve_lista_vazia(repo_com_base_movida, monkeypat
 
 
 # ---------------------------------------------------------------------------
-# K2: o orquestrador e o storefront não engolem em silêncio (#3918)
+# K2: debug (ou nada) seguido de retorno padrão também é silêncio (DEV-2026-1209)
 # ---------------------------------------------------------------------------
 
-#: Raízes já zeradas: nenhum engolimento mudo sem marcador, com ou sem vizinho
-#: que grita. O gate do PR só vê contradição; aqui a régua é a do K2 inteiro,
-#: e cada raiz nova entra quando a onda dela zerar (os contribs do Core moram
-#: em `packages/` e ficam para outra onda).
-K2_RAIZES_ZERADAS = ("shopman/shop", "shopman/storefront")
+
+def _kinds(verdict):
+    return [signal.kind for signal in verdict.mute]
 
 
-def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
-    """Toda falha engolida em shop/storefront grita ou diz por que se cala."""
+def test_debug_seguido_de_retorno_padrao_e_silencio():
+    """Com INFO em produção, `debug` + padrão some tanto quanto `debug` sozinho."""
+    verdict = scan_py(
+        """
+        def regua():
+            try:
+                return carregar()
+            except Exception:
+                logger.debug("regua.indisponivel", exc_info=True)
+                return PADRAO
+        """
+    )
+    assert _kinds(verdict) == ["except_fallback"]
+
+
+def test_nada_seguido_de_padrao_literal_e_silencio():
+    verdict = scan_py(
+        """
+        def ler(itens):
+            for item in itens:
+                try:
+                    converter(item)
+                except ValueError:
+                    continue
+            try:
+                return buscar()
+            except KeyError:
+                return None
+        """
+    )
+    assert _kinds(verdict) == ["except_fallback", "except_fallback"]
+
+
+def test_retorno_que_sinaliza_nao_e_silencio():
+    verdict = scan_py(
+        """
+        def detalhe(ref):
+            try:
+                return buscar(ref)
+            except NotFound:
+                return Response({"detail": "Pedido não encontrado."}, status=404)
+        """
+    )
+    assert verdict.mute == []
+
+
+def test_marcador_cala_o_retorno_padrao():
+    verdict = scan_py(
+        """
+        def regua():
+            try:
+                return carregar()
+            except Exception:  # silêncio-deliberado: sem config, a régua da casa é o padrão documentado
+                return PADRAO
+        """
+    )
+    assert verdict.mute == []
+
+
+def test_retorno_padrao_nao_pesa_na_contradicao():
+    """A contradição segue com a régua de antes; o retorno padrão é régua da base."""
+    verdict = scan_py(
+        """
+        def cobrar(ref):
+            try:
+                gateway.charge(ref)
+            except PaymentError:
+                logger.error("charge.failed")
+            try:
+                return gateway.saldo(ref)
+            except PaymentError:
+                return 0
+        """
+    )
+    assert not verdict.contradictory
+
+
+_RETORNO_PADRAO = """\
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def regua():
+    try:
+        return carregar()
+    except Exception:
+        logger.debug("regua.indisponivel", exc_info=True)
+        return 120
+"""
+
+_BASE = "scripts/silent_swallow_base.json"
+_NOVO = "shopman/backstage/services/novo.py"
+
+
+def _base(root, contagem):
+    _write(root, _BASE, json.dumps({"shopman/backstage": {_NOVO: contagem}} if contagem else {}))
+
+
+def test_sitio_novo_fora_da_base_reprova(tmp_path, monkeypatch):
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_sitio_da_base_passa_e_o_consertado_tem_de_sair(tmp_path, monkeypatch):
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    _base(tmp_path, 1)
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 0
+
+    _base(tmp_path, 2)
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_a_base_so_encolhe(tmp_path, monkeypatch):
+    """O PR que soma um sítio e sobe a base junto reprova: a base do diff manda."""
+    work = tmp_path / "work"
+    work.mkdir()
+    _git_repo(work, "init", "--quiet", "-b", "main")
+    _write(work, _NOVO, _RETORNO_PADRAO)
+    _base(work, 1)
+    _git_repo(work, "add", _NOVO, _BASE)
+    _git_repo(work, "commit", "--quiet", "-m", "base")
+    _git_repo(work, "checkout", "--quiet", "-b", "feature")
+    _write(work, _NOVO, _RETORNO_PADRAO + _RETORNO_PADRAO.replace("def regua", "def outra").split("\n\n\n", 1)[1])
+    _base(work, 2)
+    _git_repo(work, "add", _NOVO, _BASE)
+    _git_repo(work, "commit", "--quiet", "-m", "sítio novo e base maior")
+    for variavel in ("GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH", "GITHUB_BASE_REF"):
+        monkeypatch.delenv(variavel, raising=False)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", work)
+
+    assert check_silent_swallow.main([]) == 1
+
+
+# ---------------------------------------------------------------------------
+# K2: o orquestrador, o storefront e o backstage não engolem em silêncio (#3918)
+# ---------------------------------------------------------------------------
+# A régua aqui é a do K2 inteiro, mais dura que a da contradição: todo silêncio
+# sem marcador conta, com ou sem vizinho que grita, inclusive o retorno padrão.
+# O que já existia mora na base (`scripts/silent_swallow_base.json`), por
+# arquivo, e só encolhe; fora dela, nenhum sítio. Os contribs do Core moram em
+# `packages/` e ficam para outra onda.
+
+
+def _fora_da_base(*pastas: str) -> list[str]:
     raiz = _SCRIPT.parents[1]
-    mudos = []
-    for pasta in K2_RAIZES_ZERADAS:
+    arquivo_base = _SCRIPT.parent / "silent_swallow_base.json"
+    base = json.loads(arquivo_base.read_text(encoding="utf-8")) if arquivo_base.is_file() else {}
+    fora = []
+    for pasta in pastas:
+        esperado = dict(base.get(pasta, {}))
         for arquivo in sorted((raiz / pasta).rglob("*.py")):
             caminho = arquivo.relative_to(raiz).as_posix()
             if not check_silent_swallow.is_production_python(caminho):
                 continue
             veredito = check_silent_swallow.scan_file(raiz, caminho)
-            if veredito is not None:
-                mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
-    assert mudos == [], "engolimento mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
+            achados = veredito.mute if veredito is not None else []
+            aceitos = esperado.pop(caminho, 0)
+            if len(achados) != aceitos:
+                fora.append(f"{caminho}: {len(achados)} silêncio(s), a base diz {aceitos}")
+                fora.extend(f"    {s.line} ({s.kind}) {s.snippet}" for s in achados)
+        fora.extend(f"{caminho}: na base, sem silêncio no arquivo" for caminho in sorted(esperado))
+    return fora
+
+
+def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
+    """Toda falha engolida em shop/storefront grita, diz por que se cala ou é dívida da base."""
+    fora = _fora_da_base("shopman/shop", "shopman/storefront")
+    assert fora == [], "silêncio sem marcador fora da base do K2\n" + "\n".join(fora)
+
+
+def test_backstage_sem_engolimento_mudo_sem_marcador():
+    """Toda falha engolida no backstage grita, diz por que se cala ou é dívida da base."""
+    fora = _fora_da_base("shopman/backstage")
+    assert fora == [], "silêncio sem marcador fora da base do K2\n" + "\n".join(fora)
