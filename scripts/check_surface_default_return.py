@@ -14,7 +14,8 @@ Os sítios que já existiam quando a regra nasceu (14/12/2026) moram na linha de
 - sítio da base que sumiu (consertado ou declarado) reprova até sair da base
   (`--atualizar` regrava a base, e só deixa encolher).
 
-O silêncio deliberado se declara como no gate, com o marcador na linha, dentro ou logo acima:
+Regex literal (`/catch { return null }/`) não é separado de código: conta como sítio, e o
+marcador resolve. O silêncio deliberado se declara como no gate, com o marcador na linha, dentro ou logo acima:
 
     } catch { return null } // silêncio-deliberado: storage negado, nasce vazio
 
@@ -38,11 +39,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_silent_swallow import (  # noqa: E402
-    _blank_out_comments_and_strings,
-    _has_marker,
-    is_production_surface,
-)
+from check_silent_swallow import _has_marker, is_production_surface  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE = REPO_ROOT / "scripts" / "surface-default-return-baseline.json"
@@ -51,7 +48,10 @@ BASELINE = REPO_ROOT / "scripts" / "surface-default-return-baseline.json"
 PASTAS_FORA = frozenset({"node_modules", ".nuxt", ".output", "dist", ".cache", "coverage"})
 
 #: O padrão devolvido: literal vazio ou neutro. String chega aqui já em branco (as aspas ficam).
-_PADRAO = r"(?:null|undefined|false|true|-?\d+(?:\.\d+)?|\[\s*\]|\{\s*\}|([\"'`])\s*\1)"
+_NUMERO = (
+    r"-?(?:0[xXoObB][0-9a-fA-F_]+|(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)n?(?![\w$])"
+)
+_PADRAO = r"(?:null|undefined|false|true|" + _NUMERO + r"|\[\s*\]|\{\s*\}|([\"'`])\s*\1)"
 
 #: `catch { return <padrão> }`, com ou sem `(e)`, com ou sem `;`, ou só `return`.
 CATCH_RETURN_RE = re.compile(
@@ -61,14 +61,86 @@ CATCH_RETURN_RE = re.compile(
 #: `.catch(() => false | [] | ({}) | true | 0 | '')`. `null`, `undefined` e `{}` já são do gate.
 CATCH_ARROW_DEFAULT_RE = re.compile(
     r"\.catch\(\s*(?:\(\s*[A-Za-z_$][\w$]*?\s*\)|\(\s*\)|[A-Za-z_$][\w$]*)\s*=>\s*"
-    r"(?:false|true|\[\s*\]|\(\s*\{\s*\}\s*\)|-?\d+(?:\.\d+)?|([\"'`])\s*\1)\s*\)"
+    r"(?:false|true|\[\s*\]|\(\s*\{\s*\}\s*\)|" + _NUMERO + r"|([\"'`])\s*\1)\s*\)"
 )
+
+
+def blank_out(text: str) -> str:
+    """Comentário e texto de string viram espaço, preservando offsets e quebras de linha.
+
+    Diferente do gate, a expressão dentro de `${...}` de um template literal continua
+    código: `${await load().catch(() => false)}` engole a falha tanto quanto fora dele.
+    As aspas ficam, para o padrão `''` ainda ser reconhecido.
+    """
+    out = list(text)
+    n = len(text)
+
+    def apaga(i: int) -> None:
+        if text[i] != "\n":
+            out[i] = " "
+
+    def string(i: int, aspa: str) -> int:
+        i += 1
+        while i < n and text[i] != aspa:
+            if text[i] == "\\" and i + 1 < n:
+                apaga(i)
+                i += 1
+            apaga(i)
+            i += 1
+        return i + 1
+
+    def template(i: int) -> int:
+        i += 1
+        while i < n and text[i] != "`":
+            if text[i] == "\\" and i + 1 < n:
+                apaga(i)
+                apaga(i + 1)
+                i += 2
+            elif text[i] == "$" and i + 1 < n and text[i + 1] == "{":
+                i = codigo(i + 2, dentro_de_template=True) + 1
+            else:
+                apaga(i)
+                i += 1
+        return i + 1
+
+    def codigo(i: int, dentro_de_template: bool = False) -> int:
+        chaves = 0
+        while i < n:
+            c, prox = text[i], text[i + 1] if i + 1 < n else ""
+            if c == "/" and prox == "/":
+                while i < n and text[i] != "\n":
+                    apaga(i)
+                    i += 1
+            elif c == "/" and prox == "*":
+                fim = text.find("*/", i + 2)
+                fim = n if fim < 0 else fim + 2
+                for j in range(i, fim):
+                    apaga(j)
+                i = fim
+            elif c in "\"'":
+                i = string(i, c)
+            elif c == "`":
+                i = template(i)
+            elif c == "{":
+                chaves += 1
+                i += 1
+            elif c == "}":
+                if dentro_de_template and chaves == 0:
+                    return i
+                chaves -= 1
+                i += 1
+            else:
+                i += 1
+        return i
+
+    codigo(0)
+    return "".join(out)
 
 
 def scan_source(source: str) -> list[tuple[int, str]]:
     """Os sítios sem marcador do arquivo: (linha, trecho)."""
     lines = source.splitlines()
-    stripped = _blank_out_comments_and_strings(source)
+    stripped = blank_out(source)
     found: list[tuple[int, str]] = []
     for regex in (CATCH_RETURN_RE, CATCH_ARROW_DEFAULT_RE):
         for match in regex.finditer(stripped):

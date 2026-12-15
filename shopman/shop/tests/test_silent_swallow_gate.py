@@ -758,6 +758,11 @@ def _regra_do_padrao():
         ("const x = await f().catch(() => [])", 1),
         ("const x = await f().catch(() => ({}))", 1),
         ("const x = await f().catch(e => 0)", 1),
+        ("try { await load() } catch { return 1e3 }", 1),
+        ("const v = `${await load().catch(() => false)}`", 1),
+        # string e comentário não são código
+        ("const s = 'catch { return null }'", 0),
+        ("// try { a() } catch { return null }", 0),
         # o que não é só devolver um padrão
         ("try { a() } catch (e) { toast(e); return null }", 0),
         ("try { a() } catch { return fallbackFrom(cache) }", 0),
