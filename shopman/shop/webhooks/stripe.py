@@ -186,7 +186,8 @@ class StripeWebhookView(APIView):
         try:
             intent = PaymentService.get(intent_ref)
         except Exception:
-            logger.error("stripe.order_hooks_intent_lookup_failed intent=%s", intent_ref, exc_info=True)
+            # Sem a ref da cobrança no log: ela vem do evento assinado (CodeQL, dado sensível).
+            logger.error("stripe.order_hooks_intent_lookup_failed", exc_info=True)
             return
 
         order = (
@@ -199,9 +200,7 @@ class StripeWebhookView(APIView):
             try:
                 order = Order.objects.get(ref=intent.order_ref)
             except Order.DoesNotExist:
-                logger.error(
-                    "stripe.order_hooks_order_missing intent=%s order=%s", intent_ref, intent.order_ref,
-                )
+                logger.error("stripe.order_hooks_order_missing")
                 return
 
         if order and intent.status == "authorized" and order.status == Order.Status.CANCELLED:
@@ -225,7 +224,7 @@ class StripeWebhookView(APIView):
                     intent = PaymentService.get(intent_ref)
                 except Exception:
                     logger.error(
-                        "stripe.order_hooks_intent_reread_failed intent=%s", intent_ref, exc_info=True,
+                        "stripe.order_hooks_intent_reread_failed", exc_info=True,
                     )
                     return
 
