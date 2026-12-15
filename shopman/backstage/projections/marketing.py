@@ -603,6 +603,8 @@ def _lot_quantity(announcement: Announcement, context: dict) -> str:
     try:
         return format(Decimal(raw).normalize(), "f") if raw else ""
     except (InvalidOperation, ValueError):
+        # A quantidade do lote gravada ficou torta: o anúncio sai sem ela.
+        logger.warning("marketing.lot_quantity_unreadable raw=%r", raw)
         return ""
 
 

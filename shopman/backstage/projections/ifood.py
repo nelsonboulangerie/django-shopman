@@ -1,13 +1,19 @@
 """Operator-facing iFood facts, without creating local payment or cancellation effects."""
 
+import logging
+
 from shopman.utils.formatting import format_clock, format_local
 from shopman.utils.monetary import format_money
+
+logger = logging.getLogger(__name__)
 
 
 def _amount(value) -> int:
     try:
         return max(0, int(value or 0))
     except (TypeError, ValueError, OverflowError):
+        # Valor do iFood gravado e torto: conta zero na tela.
+        logger.warning("ifood.amount_unreadable value=%r", value)
         return 0
 
 
@@ -216,6 +222,7 @@ def _suggested_preparation(facts: dict):
         try:
             parsed = parse_datetime(value)
         except (TypeError, ValueError):
+            # silêncio-deliberado: valor que não é data não é a sugestão de preparo; a busca segue nos outros
             continue
         if parsed is not None and timezone.is_aware(parsed):
             return parsed
@@ -431,6 +438,8 @@ def _takeout_local(order):
     try:
         dt = parse_datetime(str(facts.get("takeout_at") or ""))
     except (ValueError, TypeError):
+        # Hora de retirada do iFood gravada e torta: o card fica sem ela.
+        logger.warning("ifood.takeout_at_unreadable", exc_info=True)
         return None
     return timezone.localtime(dt) if dt is not None and timezone.is_aware(dt) else None
 
@@ -463,6 +472,8 @@ def schedule_label(order) -> str:
         try:
             dt = parse_datetime(str(schedule.get(key) or ""))
         except (ValueError, TypeError):
+            # Janela de entrega do iFood gravada e torta: o card fica sem ela.
+            logger.warning("ifood.schedule_unreadable key=%s", key, exc_info=True)
             return None
         return timezone.localtime(dt) if dt is not None and timezone.is_aware(dt) else None
 

@@ -27,6 +27,7 @@ Tudo calculado na leitura (ADR-021 §3), janela default de 28 dias.
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -35,6 +36,8 @@ from django.utils import timezone
 
 from shopman.shop.protocols import RideState
 from shopman.shop.services import delivery_services
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_WINDOW_DAYS = 28
 MAX_WINDOW_DAYS = 366
@@ -123,6 +126,8 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente. O B.I. da entrega perde o fato.
+        logger.warning("bi_delivery_timing.timestamp_unreadable value=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

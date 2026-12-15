@@ -30,6 +30,7 @@ arquivadas em ``attempts``. Tudo calculado na leitura (ADR-021 §3).
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -38,6 +39,8 @@ from django.utils import timezone
 
 from shopman.shop.protocols import RideState
 from shopman.shop.services import delivery_services
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_WINDOW_DAYS = 28
 MAX_WINDOW_DAYS = 366
@@ -114,6 +117,8 @@ def _parse(raw) -> datetime | None:
     try:
         moment = datetime.fromisoformat(str(raw))
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente. O B.I. da entrega perde o fato.
+        logger.warning("bi_delivery_cost.timestamp_unreadable raw=%r", raw)
         return None
     if timezone.is_naive(moment):
         moment = timezone.make_aware(moment)

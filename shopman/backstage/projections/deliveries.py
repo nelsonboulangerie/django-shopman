@@ -301,6 +301,7 @@ def _point(address: dict) -> tuple[float | None, float | None]:
     try:
         return float(address["latitude"]), float(address["longitude"])
     except (KeyError, TypeError, ValueError):
+        # silêncio-deliberado: endereço sem coordenadas não tem ponto no mapa
         return None, None
 
 

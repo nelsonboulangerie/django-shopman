@@ -116,10 +116,7 @@ def _quantity_display(value: Decimal | int | float) -> str:
 
 
 def _stock_alerts() -> list[StockAlertRowProjection]:
-    try:
-        from shopman.stockman.models import Quant, StockAlert
-    except ImportError:
-        return []
+    from shopman.stockman.models import Quant, StockAlert
 
     alerts = list(StockAlert.objects.filter(is_active=True).select_related("position")[:10])
     if not alerts:
@@ -166,11 +163,8 @@ def _customer_ratings() -> tuple[str, int, int, list[RatingRowProjection]]:
     avaliações), lendo direto de ``Order.data["customer_rating"]`` — a nota
     escrita pelo storefront finalmente vira leitura para a loja.
     """
-    try:
-        from django.utils.dateparse import parse_datetime
-        from shopman.orderman.models import Order
-    except ImportError:
-        return "—", 0, 0, []
+    from django.utils.dateparse import parse_datetime
+    from shopman.orderman.models import Order
 
     # Janela recente: as avaliações são raras, mas varrer todo o histórico não
     # escala. As últimas 200 (por criação do pedido) dão uma média móvel honesta
@@ -238,5 +232,6 @@ def _operator_alerts(user=None) -> list[OperatorAlertProjection]:
             for a in qs
         ]
     except Exception:
-        logger.debug("operator_alerts_load_failed", exc_info=True)
+        # O painel diz que não há alerta para o operador.
+        logger.warning("operator_alerts_load_failed", exc_info=True)
         return []
