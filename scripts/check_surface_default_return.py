@@ -14,8 +14,10 @@ Os sítios que já existiam quando a regra nasceu (14/12/2026) moram na linha de
 - sítio da base que sumiu (consertado ou declarado) reprova até sair da base
   (`--atualizar` regrava a base, e só deixa encolher).
 
-Regex literal (`/[/*]/`, `/catch { return null }/`) é texto, como string e comentário. O
-silêncio deliberado se declara como no gate, com o marcador na linha, dentro ou logo acima:
+O código lido é o do gate: o mesmo apagador (`surface_code` de `check_silent_swallow.py`), em que
+regex literal (`/[/*]/`, `/catch { return null }/`) é texto, como string e comentário, e o
+`${...}` de um template literal segue código. O silêncio deliberado se declara como no gate, com o
+marcador na linha, dentro ou logo acima:
 
     } catch { return null } // silêncio-deliberado: storage negado, nasce vazio
 
@@ -39,7 +41,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_silent_swallow import _has_marker, is_production_surface  # noqa: E402
+from check_silent_swallow import _has_marker, is_production_surface, surface_code  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE = REPO_ROOT / "scripts" / "surface-default-return-baseline.json"
@@ -65,152 +67,10 @@ CATCH_ARROW_DEFAULT_RE = re.compile(
 )
 
 
-#: Depois destes, `/` abre regex literal; depois de nome, número, `)` ou `]`, é divisão.
-#: `<` e `>` ficam fora (no `<template>` do Vue, `</div>` não é regex), menos a seta `=>`.
-_ANTES_DE_REGEX = set("(,=:[!&|?{};+-*%~^")
-_PALAVRAS_ANTES_DE_REGEX = frozenset(
-    {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
-     "yield", "await"}
-)
-
-
-def _abre_regex(text: str, feito: list[str], i: int) -> bool:
-    """`/` em `i` abre regex? Olha para trás em `feito` (comentário anterior já virou espaço)."""
-    if i + 1 < len(text) and text[i + 1] in "/*":
-        return False
-    j = i - 1
-    while j >= 0 and feito[j] in " \t\r\n":
-        j -= 1
-    if j < 0 or feito[j] in _ANTES_DE_REGEX or (j > 0 and feito[j - 1] + feito[j] == "=>"):
-        return True
-    k = j
-    while k >= 0 and (feito[k].isalnum() or feito[k] in "_$"):
-        k -= 1
-    return "".join(feito[k + 1 : j + 1]) in _PALAVRAS_ANTES_DE_REGEX
-
-
-def blank_out(text: str) -> str:
-    """Comentário e texto de string viram espaço, preservando offsets e quebras de linha.
-
-    Diferente do gate, a expressão dentro de `${...}` de um template literal continua
-    código: `${await load().catch(() => false)}` engole a falha tanto quanto fora dele.
-    Regex literal também é texto: `/[/*]/` não abre comentário. As aspas e as barras ficam,
-    para o padrão `''` ainda ser reconhecido.
-    """
-    out = list(text)
-    n = len(text)
-
-    def apaga(i: int) -> None:
-        if text[i] != "\n":
-            out[i] = " "
-
-    def string(i: int, aspa: str) -> int:
-        # String de aspas não atravessa linha: a aspa solta (o "d'água" de um texto no
-        # `<template>`) acaba na quebra, em vez de apagar o código das linhas seguintes.
-        i += 1
-        while i < n and text[i] != aspa and text[i] != "\n":
-            if text[i] == "\\" and i + 1 < n:
-                apaga(i)
-                i += 1
-            apaga(i)
-            i += 1
-        return i + 1
-
-    def template(i: int) -> int:
-        i += 1
-        while i < n and text[i] != "`":
-            if text[i] == "\\" and i + 1 < n:
-                apaga(i)
-                apaga(i + 1)
-                i += 2
-            elif text[i] == "$" and i + 1 < n and text[i + 1] == "{":
-                i = codigo(i + 2, dentro_de_template=True) + 1
-            else:
-                apaga(i)
-                i += 1
-        return i + 1
-
-    def regex(i: int) -> int | None:
-        """Fim do regex literal que abre em `i`, com o conteúdo apagado; None se não fecha na linha."""
-        j, classe = i + 1, False
-        while j < n and text[j] != "\n":
-            c = text[j]
-            if c == "\\":
-                j += 2
-                continue
-            if c == "[":
-                classe = True
-            elif c == "]":
-                classe = False
-            elif c == "/" and not classe:
-                for k in range(i + 1, j):
-                    apaga(k)
-                j += 1
-                while j < n and (text[j].isalnum() or text[j] == "_"):
-                    j += 1
-                return j
-            j += 1
-        return None
-
-    def codigo(i: int, dentro_de_template: bool = False) -> int:
-        chaves = 0
-        while i < n:
-            c, prox = text[i], text[i + 1] if i + 1 < n else ""
-            if c == "/" and prox == "/":
-                while i < n and text[i] != "\n":
-                    apaga(i)
-                    i += 1
-            elif c == "/" and prox == "*":
-                fim = text.find("*/", i + 2)
-                fim = n if fim < 0 else fim + 2
-                for j in range(i, fim):
-                    apaga(j)
-                i = fim
-            elif c == "/" and _abre_regex(text, out, i) and (fim := regex(i)) is not None:
-                i = fim
-            elif c in "\"'":
-                i = string(i, c)
-            elif c == "`":
-                i = template(i)
-            elif c == "{":
-                chaves += 1
-                i += 1
-            elif c == "}":
-                if dentro_de_template and chaves == 0:
-                    return i
-                chaves -= 1
-                i += 1
-            else:
-                i += 1
-        return i
-
-    codigo(0)
-    return "".join(out)
-
-
-#: A abertura do `<script>` aceita `>` dentro de atributo entre aspas (`generic="T extends A<B>"`).
-_SCRIPT_VUE_RE = re.compile(r"""(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script\b[^>]*>)""", re.S | re.I)
-_COMENTARIO_HTML_RE = re.compile(r"<!--.*?--!?>", re.S)
-
-
-def only_script_blocks(source: str) -> str:
-    """No `.vue`, fora dos blocos `<script>` tudo vira espaço (quebras de linha ficam).
-
-    O `<template>` é HTML: aspa de texto, atributo em várias linhas e `</div>` não são
-    JavaScript. Medido em 15/12: nenhum `catch` fora de `<script>` nos 782 `.vue` de `surfaces/`.
-    """
-    out = [c if c == "\n" else " " for c in source]
-    # Comentário HTML sai antes: um `<script>` de exemplo dentro dele não é código.
-    sem_comentario = _COMENTARIO_HTML_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), source)
-    for match in _SCRIPT_VUE_RE.finditer(sem_comentario):
-        out[match.start(2) : match.end(2)] = source[match.start(2) : match.end(2)]
-    return "".join(out)
-
-
 def scan_source(source: str, *, vue: bool = False) -> list[tuple[int, str]]:
     """Os sítios sem marcador do arquivo: (linha, trecho)."""
     lines = source.splitlines()
-    stripped = blank_out(only_script_blocks(source) if vue else source)
+    stripped = surface_code(source, vue=vue)
     found: list[tuple[int, str]] = []
     for regex in (CATCH_RETURN_RE, CATCH_ARROW_DEFAULT_RE):
         for match in regex.finditer(stripped):

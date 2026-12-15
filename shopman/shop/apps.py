@@ -180,7 +180,7 @@ class ShopmanConfig(AppConfig):
         """
         try:
             from shopman.guestman.contrib.loyalty import conf as loyalty_conf
-        except ImportError:
+        except ImportError:  # silêncio-deliberado: contrib opcional; sem ele não há resolver a registrar
             return
 
         from shopman.shop.loyalty_config import resolve_loyalty_config
@@ -197,7 +197,7 @@ class ShopmanConfig(AppConfig):
         """
         try:
             from shopman.stockman import set_alert_cooldown_resolver
-        except (ImportError, AttributeError):
+        except (ImportError, AttributeError):  # silêncio-deliberado: contrib opcional; sem ele não há resolver a registrar
             return
 
         def resolve_cooldown_minutes():
@@ -211,6 +211,7 @@ class ShopmanConfig(AppConfig):
             try:
                 return max(0, int(raw))
             except (TypeError, ValueError):
+                logger.warning("stock_alerts.cooldown_unreadable value=%r", raw)
                 return None
 
         set_alert_cooldown_resolver(resolve_cooldown_minutes)

@@ -1053,11 +1053,9 @@ def _ifood_cancellation_pending(order) -> bool:
 def _dispatch_physical_work(order) -> bool:
     if _ifood_cancellation_pending(order) or not ifood_schedule.is_due(order):
         return False
-    try:
-        from shopman.shop.services import kds
-        tickets = kds.dispatch(order)
-    except ImportError:
-        return False
+    from shopman.shop.services import kds
+
+    tickets = kds.dispatch(order)
 
     if tickets:
         return True
@@ -1065,7 +1063,7 @@ def _dispatch_physical_work(order) -> bool:
         from shopman.shop.adapters import kds as kds_adapter
         return kds_adapter.ticket_exists_for_order(order)
     except Exception:
-        logger.debug("lifecycle._dispatch_physical_work degraded; using fallback", exc_info=True)
+        logger.warning("lifecycle.kds_ticket_lookup_failed order=%s", order.ref, exc_info=True)
         return False
 
 

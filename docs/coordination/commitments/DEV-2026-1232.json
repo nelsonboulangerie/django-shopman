@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1232",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2, o apagador de comentários e strings do gate na leitura TS/Vue: os dois gates (check_silent_swallow.py e check_surface_default_return.py) usam um apagador só, que não apaga o código dentro de ${...} nem abre comentário num regex literal como /[/*]/ (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1232: o apagador de TS/Vue mora só em scripts/check_silent_swallow.py (surface_code) e o check_surface_default_return.py o importa; o sítio mudo dentro de ${...} ou depois de um regex com /* passa a reprovar no gate; aceite shopman/shop/tests/test_silent_swallow_apagador.py vermelho-verde na CI"
+}

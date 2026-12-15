@@ -216,15 +216,10 @@ def _is_birthday(birthday: date | None, today: date) -> bool:
 def _history_signals(customer: Any) -> tuple[int | None, str | None]:
     """Return (days_since_last_order, favorite_category_ref_or_none).
 
-    Soft-coupled to Orderman: if the Order model isn't available or the customer
-    has no orders, we return (None, None) silently. This keeps context usable in
-    fresh installs without seed data.
+    Sem pedido nos últimos 90 dias, ``(None, None)``: o contexto segue usável em
+    instalação nova, sem seed. Orderman e Offerman são dependência do orquestrador.
     """
-    try:
-        from shopman.orderman.models import Order
-    except Exception:
-        logger.debug("context._history_signals degraded; using fallback", exc_info=True)
-        return None, None
+    from shopman.orderman.models import Order
 
     cutoff = timezone.now() - timedelta(days=90)
     orders = list(
@@ -246,11 +241,7 @@ def _history_signals(customer: Any) -> tuple[int | None, str | None]:
 
 def _favorite_category_from_orders(orders: list[dict]) -> str | None:
     """Return the Collection ref most frequently ordered across recent orders."""
-    try:
-        from shopman.offerman.models import CollectionItem
-    except Exception:
-        logger.debug("context._favorite_category_from_orders degraded; using fallback", exc_info=True)
-        return None
+    from shopman.offerman.models import CollectionItem
 
     sku_counts: dict[str, int] = {}
     for order in orders:

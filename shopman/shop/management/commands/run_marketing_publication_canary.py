@@ -314,7 +314,7 @@ def _media_summary(value: str) -> str:
         return "sem mídia"
     try:
         parsed = urlsplit(text)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: a frase do relatório já diz que a URL é inválida
         return "URL inválida"
     return f"HTTPS em {parsed.hostname}" if parsed.scheme == "https" else "URL não pública"
 

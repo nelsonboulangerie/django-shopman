@@ -72,7 +72,7 @@ def _from_shop() -> dict:
         return dict(raw) if isinstance(raw, dict) else {}
     except Exception:
         # Base ainda não migrada / Shop ausente: cai no settings + default.
-        logger.debug("realtime_config_shop_lookup_degraded", exc_info=True)
+        logger.warning("realtime_config_shop_lookup_failed", exc_info=True)
         return {}
 
 
