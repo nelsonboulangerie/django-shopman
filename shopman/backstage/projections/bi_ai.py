@@ -166,6 +166,7 @@ def _admin_url(name: str, *args, query: dict | None = None) -> str:
     try:
         url = reverse(name, args=args)
     except NoReverseMatch:
+        # silêncio-deliberado: rota do Admin que não existe não vira link; o atalho some
         return ""
     return f"{url}?{urlencode(query)}" if query else url
 

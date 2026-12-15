@@ -124,6 +124,8 @@ def _price(value):
         if not number.is_finite():
             return ""
     except InvalidOperation:
+        # O preço do cardápio vinculado não é número: a linha aparece sem preço.
+        logger.warning("catalog_bindings.price_unreadable value=%r", value)
         return ""
     return str(value)
 
@@ -178,6 +180,8 @@ def _snapshot_categories(snapshot):
     try:
         parsed, _ = service.parse_snapshot(snapshot.raw_json)
     except service.CatalogBindingError:
+        # A cópia do cardápio vinculado não se lê: as categorias somem da tela.
+        logger.warning("catalog_bindings.snapshot_unreadable", exc_info=True)
         return []
     return _category_rows(parsed.get("categories"))
 

@@ -15,6 +15,7 @@ Parceiro): é o que destrava o 409 de "já existe outra pausa no mesmo horário"
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
@@ -23,6 +24,8 @@ from shopman.utils.formatting import format_clock, format_local
 
 from shopman.shop.projections import opening_hours
 from shopman.shop.services import business_calendar, ifood_merchant
+
+logger = logging.getLogger(__name__)
 
 #: Rótulos dos campos do detalhe da loja (``GET /merchants/{id}``). Campo que o iFood
 #: devolver e não estiver aqui aparece com o nome dele: "detalhes completos" é tudo.
@@ -567,6 +570,8 @@ def _remote_by_day(remote: list[dict]) -> dict[str, list[tuple[time, time]]]:
             start = time.fromisoformat(str(shift.get("start") or ""))
             duration = int(shift.get("duration") or 0)
         except (TypeError, ValueError):
+            # Turno do iFood que não se lê sai da comparação de horários.
+            logger.warning("ifood_merchant_console.shift_unreadable shift=%r", shift)
             continue
         if day is None or duration <= 0:
             continue

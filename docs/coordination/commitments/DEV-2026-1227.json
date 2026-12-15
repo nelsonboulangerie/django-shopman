@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1227",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote K2, base do backstage, onda 4: os 48 silêncios das demais projeções de shopman/backstage saem da base, que zera no backstage (log alto, guarda morta fora ou marcador com motivo) (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1227: os 48 silêncios das demais projeções do backstage saíram da base do K2, que zera no backstage (log alto com evento nomeado, guarda morta fora ou marcador com motivo); aceite shopman/backstage/tests/test_k2_silencio.py vermelho-verde na CI"
+}
