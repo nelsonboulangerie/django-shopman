@@ -794,6 +794,10 @@ def test_padrao_no_vue_so_o_script_e_codigo():
         "<script setup lang=\"ts\">\ntry { a() } catch { return null }\n</script>\n"
     )
     assert [linha for linha, _ in _regra_do_padrao().scan_source(fonte, vue=True)] == [7]
+    generico = '<script setup lang="ts" generic="T extends Record<string, any>">try { a() } catch { return null }</script>'
+    assert len(_regra_do_padrao().scan_source(generico, vue=True)) == 1
+    comentado = "<template><!-- <script>try { a() } catch { return null }</script> --></template>"
+    assert _regra_do_padrao().scan_source(comentado, vue=True) == []
 
 
 def test_base_do_padrao_reprova_sitio_novo_e_sitio_que_sumiu():

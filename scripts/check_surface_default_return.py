@@ -188,7 +188,9 @@ def blank_out(text: str) -> str:
     return "".join(out)
 
 
-_SCRIPT_VUE_RE = re.compile(r"(<script\b[^>]*>)(.*?)(</script>)", re.S)
+#: A abertura do `<script>` aceita `>` dentro de atributo entre aspas (`generic="T extends A<B>"`).
+_SCRIPT_VUE_RE = re.compile(r"""(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script>)""", re.S)
+_COMENTARIO_HTML_RE = re.compile(r"<!--.*?-->", re.S)
 
 
 def only_script_blocks(source: str) -> str:
@@ -198,7 +200,9 @@ def only_script_blocks(source: str) -> str:
     JavaScript. Medido em 15/12: nenhum `catch` fora de `<script>` nos 782 `.vue` de `surfaces/`.
     """
     out = [c if c == "\n" else " " for c in source]
-    for match in _SCRIPT_VUE_RE.finditer(source):
+    # Comentário HTML sai antes: um `<script>` de exemplo dentro dele não é código.
+    sem_comentario = _COMENTARIO_HTML_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), source)
+    for match in _SCRIPT_VUE_RE.finditer(sem_comentario):
         out[match.start(2) : match.end(2)] = source[match.start(2) : match.end(2)]
     return "".join(out)
 
