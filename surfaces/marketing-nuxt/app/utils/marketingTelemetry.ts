@@ -60,6 +60,7 @@ export async function reportMarketingVital(sample: MarketingVital): Promise<bool
     await $fetch(ENDPOINT, { method: "POST", body: sample });
     return true;
   } catch {
+    // silêncio-deliberado: telemetria de desempenho; a medida perdida não muda nada na tela
     return false;
   }
 }

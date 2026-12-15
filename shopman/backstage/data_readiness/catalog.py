@@ -76,6 +76,7 @@ def _price_cents(value: Any) -> tuple[int | None, str | None]:
     try:
         price = Decimal(raw)
     except InvalidOperation:
+        # silêncio-deliberado: o preço torto volta como erro da linha, que o relatório mostra
         return None, "Preço ausente ou inválido."
     cents = price * 100
     if price <= 0:
@@ -92,6 +93,7 @@ def _positive_int(value: Any) -> tuple[int | None, str | None]:
     try:
         parsed = int(Decimal(raw.replace(",", ".")))
     except (InvalidOperation, ValueError):
+        # silêncio-deliberado: o peso torto volta como erro da linha, que o relatório mostra
         return None, "Peso deve ser um inteiro positivo em gramas."
     if parsed <= 0:
         return None, "Peso deve ser um inteiro positivo em gramas."

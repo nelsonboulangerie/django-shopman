@@ -37,6 +37,7 @@ export function sameOrigin(href: string, currentOrigin: string): boolean {
   try {
     return new URL(href, currentOrigin || "http://localhost").origin === new URL(currentOrigin).origin;
   } catch {
+    // silêncio-deliberado: inválido conta como mesma origem: abre na mesma janela, não vira navegação para fora
     return true;
   }
 }
@@ -67,6 +68,7 @@ export function houseHref(href: string, currentOrigin: string): boolean {
     current = new URL(currentOrigin);
     target = new URL(href, current);
   } catch {
+    // silêncio-deliberado: relativo ou inválido conta como da casa: não vira navegação para fora
     return true;
   }
   if (target.hostname === current.hostname) return true;

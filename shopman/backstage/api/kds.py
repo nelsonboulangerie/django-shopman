@@ -17,8 +17,6 @@ GET  /api/v1/backstage/kds/pickup/               → customer pickup board
 
 from __future__ import annotations
 
-import logging
-
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.response import Response
@@ -42,8 +40,6 @@ from shopman.backstage.services.exceptions import (
 
 from .permissions import HasAnyBackstagePermission, HasBackstagePermission
 from .projections import projection_data
-
-logger = logging.getLogger(__name__)
 
 
 def _actor(request) -> str:
@@ -218,7 +214,6 @@ class KDSTicketStartView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_ticket_start_failed ticket_pk=%s", ticket_pk, exc_info=True)
             return Response({"detail": str(exc) or "Falha ao iniciar o preparo."}, status=status.HTTP_400_BAD_REQUEST)
         ticket = build_kds_ticket(ticket_pk)
         return Response({"ticket": projection_data(ticket)})
@@ -241,7 +236,6 @@ class KDSTicketDoneView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_ticket_done_failed ticket_pk=%s", ticket_pk, exc_info=True)
             return Response({"detail": str(exc) or "Falha ao marcar como pronto."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ok": True, "ticket_pk": ticket_pk})
 
@@ -266,7 +260,6 @@ class KDSTicketRecallView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_ticket_recall_failed ticket_pk=%s", ticket_pk, exc_info=True)
             return Response({"detail": str(exc) or "Falha ao reabrir."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ok": True, "ticket_pk": ticket_pk})
 
@@ -288,7 +281,6 @@ class KDSTicketAcknowledgeView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_ticket_ack_failed ticket_pk=%s", ticket_pk, exc_info=True)
             return Response({"detail": str(exc) or "Falha ao dar baixa."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ok": True, "ticket_pk": ticket_pk})
 
@@ -324,7 +316,6 @@ class KDSTicketChangesSeenView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_ticket_changes_seen_failed ticket_pk=%s", ticket_pk, exc_info=True)
             return Response({"detail": str(exc) or "Falha ao registrar o Visto."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ok": True, "ticket_pk": ticket_pk, **result})
 
@@ -365,9 +356,6 @@ class KDSExitPrintedStationDoneView(APIView):
         except (KDSOrderNotFound, KDSInstanceNotFound) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug(
-                "kds_exit_printed_station_done_failed order_pk=%s station=%s", order_pk, station_ref, exc_info=True
-            )
             return Response({"detail": str(exc) or "Falha ao marcar como pronto."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ok": True, "order_pk": order_pk, "station_ref": station_ref, "completed": completed})
 
@@ -399,7 +387,6 @@ class KDSPrintedTicketDoneView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_printed_ticket_done_failed ticket_pk=%s", ticket_pk, exc_info=True)
             return Response({"detail": str(exc) or "Falha ao marcar como pronto."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ticket": projection_data(build_printed_ticket_receipt(ticket, completed_now=completed))})
 
@@ -428,7 +415,6 @@ class KDSPrintedTicketScanView(APIView):
         except KDSTicketNotFound as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         except KDSError as exc:
-            logger.debug("kds_printed_ticket_scan_failed", exc_info=True)
             return Response({"detail": str(exc) or "Falha ao marcar como pronto."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ticket": projection_data(build_printed_ticket_receipt(ticket, completed_now=completed))})
 

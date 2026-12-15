@@ -82,6 +82,7 @@ export function tileIconUrl(tile: Pick<HubTileProjection, "url" | "kind">): stri
   try {
     return new URL(PWA_ICON_PATH.replace(/^\//, ""), operatorAppRootUrl(tile.url)).toString();
   } catch {
+    // silêncio-deliberado: URL do app que não resolve fica sem ícone em PNG; tileIconStyle desenha o de reserva
     return null;
   }
 }
