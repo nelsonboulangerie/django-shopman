@@ -102,7 +102,7 @@ async def _release_between_reads(content, *, max_lifetime: float = 0, session_ke
                 return
             try:
                 chunk = pending.result()
-            except StopAsyncIteration:
+            except StopAsyncIteration:  # silêncio-deliberado: o fluxo acabou
                 return
             finally:
                 if pending.done():

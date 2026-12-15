@@ -72,7 +72,7 @@ class PurchasePolicy:
 def _coerce_day_count(value, *, fallback: int, minimum: int) -> int:
     try:
         coerced = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: dia ausente ou ilegível vale o padrão da casa
         return fallback
     return max(minimum, coerced)
 

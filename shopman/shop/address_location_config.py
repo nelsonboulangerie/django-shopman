@@ -39,7 +39,7 @@ def _bounded_int(value: Any, *, minimum: int, maximum: int) -> int | None:
         return None
     try:
         parsed = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: número ilegível vale ausente, como fora da faixa
         return None
     return parsed if minimum <= parsed <= maximum else None
 

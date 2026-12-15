@@ -227,13 +227,13 @@ def strip_url_query(value: str) -> str:
 
     try:
         split = urlsplit(str(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: URL ilegível sai redigida inteira
         return REDACTED
     if not split.scheme or not split.hostname:
         return str(value).split("?", 1)[0].split("#", 1)[0]
     try:
         port = split.port
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: porta ilegível sai redigida inteira
         return REDACTED
     hostname = split.hostname
     safe_netloc = f"[{hostname}]" if ":" in hostname else hostname
