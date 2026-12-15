@@ -74,7 +74,7 @@ def _int(value, default: int | None = None) -> int | None:
         return default
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: entrada ilegível vale o padrão de quem chama
         return default
 
 
@@ -195,7 +195,7 @@ def _recipe_units() -> dict[str, str]:
 def _decimal_text(value) -> str | None:
     try:
         number = Decimal(str(value).strip().replace(",", "."))
-    except (InvalidOperation, TypeError, ValueError):
+    except (InvalidOperation, TypeError, ValueError):  # silêncio-deliberado: número ilegível vale ausente, como zero
         return None
     if not number.is_finite() or number <= 0:
         return None

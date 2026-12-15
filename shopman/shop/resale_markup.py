@@ -42,7 +42,7 @@ def _coerce_pct(value, *, fallback: int | None) -> int | None:
         return fallback
     try:
         pct = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: percentual ilegível vale o padrão, como o fora da faixa
         return fallback
     if pct < 0 or pct > MAX_RESALE_MARKUP_PCT:
         return fallback
@@ -141,7 +141,7 @@ def unit_costs_map(skus) -> dict[str, int]:
             try:
                 total = Decimal(str(metadata.get("purchase_total_cost_q") or 0))
                 base_qty = Decimal(str(metadata.get("purchase_base_qty") or move.delta))
-            except ArithmeticError:
+            except ArithmeticError:  # silêncio-deliberado: compra sem custo legível não dá custo; o SKU fica sem sugestão de preço
                 continue
             if total > 0 and base_qty > 0:
                 costs[sku] = int((total / base_qty).quantize(Decimal(1), rounding=ROUND_HALF_UP))

@@ -1082,19 +1082,8 @@ def _regra_do_padrao():
         ("const x = await f().catch(() => ({}))", 1),
         ("const x = await f().catch(e => 0)", 1),
         ("try { await load() } catch { return 1e3 }", 1),
-        ("const v = `${await load().catch(() => false)}`", 1),
-        # string e comentário não são código
-        ("const s = 'catch { return null }'", 0),
-        ("// try { a() } catch { return null }", 0),
-        # regex literal é texto: não abre comentário nem string, nem conta como catch
-        ("const re = /[/*]/; try { await load() } catch { return null }", 1),
-        ("const matcher = () => /[/*]/; try { await load() } catch { return null }", 1),
-        ("const matcher = () => /* barras */ /[/*]/; try { await load() } catch { return null }", 1),
-        # aspa solta num texto do template não apaga o código das linhas seguintes
-        ("<p>Copo d'água</p>\n<script>\ntry { a() } catch { return null }\n</script>", 1),
-        ('const re = /"/; try { a() } catch { return null }', 1),
-        ("const pattern = /catch { return null }/", 0),
-        ("const x = a / b; try { a() } catch { return null }", 1),
+        # comentário, string, regex literal, `${...}` e `<template>`: o apagador é o do gate, e os
+        # casos dele valem para os dois (`test_silent_swallow_apagador.py`)
         # o que não é só devolver um padrão
         ("try { a() } catch (e) { toast(e); return null }", 0),
         ("try { a() } catch { return fallbackFrom(cache) }", 0),
@@ -1108,19 +1097,6 @@ def _regra_do_padrao():
 )
 def test_catch_que_so_devolve_padrao_conta_como_silencio(fonte, sitios):
     assert len(_regra_do_padrao().scan_source(fonte)) == sitios
-
-
-def test_padrao_no_vue_so_o_script_e_codigo():
-    """No `.vue`, texto e atributo do `<template>` não são JavaScript; o `<script>` é."""
-    fonte = (
-        '<template>\n<div title="texto\ncatch { return null }\n">Copo d\'água</div>\n</template>\n'
-        "<script setup lang=\"ts\">\ntry { a() } catch { return null }\n</script>\n"
-    )
-    assert [linha for linha, _ in _regra_do_padrao().scan_source(fonte, vue=True)] == [7]
-    generico = '<script setup lang="ts" generic="T extends Record<string, any>">try { a() } catch { return null }</script>'
-    assert len(_regra_do_padrao().scan_source(generico, vue=True)) == 1
-    comentado = "<template><!-- <script>try { a() } catch { return null }</script> --></template>"
-    assert _regra_do_padrao().scan_source(comentado, vue=True) == []
 
 
 def test_base_do_padrao_reprova_sitio_novo_e_sitio_que_sumiu():
@@ -1259,3 +1235,27 @@ def test_projecoes_politicas_views_e_admin_do_shop_sem_silencio_sem_marcador():
             if veredito is not None:
                 mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
     assert mudos == [], "silêncio sem `silêncio-deliberado:` fora de services/handlers/adapters do shop\n" + "\n".join(mudos)
+
+
+#: Pastas do shop que ainda têm frente própria na base do K2: services, handlers e
+#: adapters (outra frente) e a conversa (estacionada até 17/12).
+K2_SHOP_FORA_DA_RAIZ_ZERADA = (
+    "shopman/shop/adapters/",
+    "shopman/shop/conversational/",
+    "shopman/shop/handlers/",
+    "shopman/shop/services/",
+)
+
+
+def test_shop_fora_de_services_handlers_adapters_sem_silencio_sem_marcador():
+    """No shop, fora de services, handlers, adapters e da conversa, nenhum silêncio sem marcador (DEV-2026-1231)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for arquivo in sorted((raiz / "shopman/shop").rglob("*.py")):
+        caminho = arquivo.relative_to(raiz).as_posix()
+        if caminho.startswith(K2_SHOP_FORA_DA_RAIZ_ZERADA) or not check_silent_swallow.is_production_python(caminho):
+            continue
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        if veredito is not None:
+            mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no shop fora de services/handlers/adapters\n" + "\n".join(mudos)
