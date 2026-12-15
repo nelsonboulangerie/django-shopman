@@ -3008,6 +3008,11 @@ def _build_card(
     from shopman.shop.services import ifood_accept_sync
 
     accept = ifood_accept_sync.state_for(order, batch=accept_batch)
+    # O fato de fora que o aceite espera: o Pix (a faixa "Aguardando pagamento") ou a
+    # fila da fornada, que não cobra até o cliente confirmar a vaga (#5185).
+    accept_waits = order_payment_policy.accept_waits_for(
+        order, payment_reads=payment_reads, channel_config=channel_config, waitlist_state=batch_state,
+    )
     external_deadline = _external_deadline(order, accept)
     card = OrderCardProjection(
         ref=order.ref,
@@ -3033,9 +3038,7 @@ def _build_card(
         fulfillment_type="delivery" if is_delivery else "pickup",
         delivery_address=delivery_address,
         can_confirm=not operator_orders.confirmation_block_reason(order, payment_reads=payment_reads, channel_config=channel_config, waitlist_state=batch_state),
-        awaits_online_payment=order_payment_policy.awaits_online_payment(
-            order, payment_reads=payment_reads, channel_config=channel_config,
-        ),
+        awaits_online_payment=accept_waits == order_payment_policy.WAITS_PAYMENT,
         can_advance=bool(next_status) and undo_block_allows_advance(order),
         next_status=next_status if undo_block_allows_advance(order) else "",
         undo=_undo_projection(order),
@@ -3115,6 +3118,7 @@ def _build_card(
         order, card, channel_config,
         acceptance_timer=deadline if isinstance(deadline, AcceptanceTimer) else None,
         today=today,
+        waits_the_queue=accept_waits == order_payment_policy.WAITS_QUEUE,
     )
     if expectation is not None:
         eta = ready_eta(order, expectation, now=now)

@@ -106,22 +106,47 @@ class PaymentMethodRule(BaseRule):
         raise OrderValidationError(code=code, message=message, context={"field": "payment_method"})
 
 
-def awaits_online_payment(order, *, payment_reads=None, channel_config=None) -> bool:
-    """O pedido novo só espera o dinheiro online (Pix ou cartão que não caiu)?
+#: O aceite do pedido novo espera o dinheiro online (Pix ou cartão que não caiu).
+WAITS_PAYMENT = "payment"
+#: O aceite espera a fila da fornada: nada se cobra até o cliente confirmar a vaga.
+WAITS_QUEUE = "queue"
+
+
+def accept_waits_for(order, *, payment_reads=None, channel_config=None, waitlist_state=None) -> str:
+    """O fato de fora que o aceite do pedido novo espera: ``WAITS_PAYMENT``, ``WAITS_QUEUE`` ou ``""``.
 
     É a mesma régua do aceite (``lifecycle.ensure_payment_captured``): quem paga
     na entrega ou na loja, o PDV e o iFood nunca esperam aqui, e o cartão já
-    autorizado também não. Lê, não grava. Usado para tirar da contagem do
-    "para aceitar" o que ninguém consegue aceitar ainda (DEV-2026-091).
+    autorizado também não. Lê, não grava.
+
+    Na fila da fornada de hoje o dinheiro falta de propósito
+    (``policies.waitlist_charge``): a cobrança nasce quando o cliente confirma a
+    vaga. Ali o aceite espera a fila, não o Pix (#5185). ``waitlist_state`` é o
+    estado da fila já lido por quem lê o quadro inteiro (``waitlist.states_for``).
     """
     from shopman.orderman.exceptions import InvalidTransition
 
     from shopman.shop.lifecycle import ensure_payment_captured
+    from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
 
     if str(getattr(order, "status", "")) != "new":
-        return False
+        return ""
     try:
         ensure_payment_captured(order, payment_reads=payment_reads, channel_config=channel_config)
     except InvalidTransition as exc:
-        return exc.code == "payment_not_captured"
-    return False
+        if exc.code != "payment_not_captured":
+            return ""
+        return WAITS_QUEUE if charge_waits_for_the_queue(order, state=waitlist_state) else WAITS_PAYMENT
+    return ""
+
+
+def awaits_online_payment(order, *, payment_reads=None, channel_config=None, waitlist_state=None) -> bool:
+    """O pedido novo só espera o dinheiro online (Pix ou cartão que não caiu)?
+
+    Usado para recolher na faixa "Aguardando pagamento" o que ninguém consegue
+    aceitar até o dinheiro cair (DEV-2026-091). O pedido na fila de espera não
+    espera dinheiro nenhum ainda (#5185): ver ``accept_waits_for``.
+    """
+    return accept_waits_for(
+        order, payment_reads=payment_reads, channel_config=channel_config, waitlist_state=waitlist_state,
+    ) == WAITS_PAYMENT

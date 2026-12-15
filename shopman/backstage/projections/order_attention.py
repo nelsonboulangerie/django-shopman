@@ -160,22 +160,25 @@ def goal_minutes_label(minutes: int) -> str:
     return f"meta {minutes} min"
 
 
-def attention_kind(order: Order, card) -> str:
+def attention_kind(order: Order, card, *, waits_the_queue: bool = False) -> str:
     """O fato humano que o pedido espera agora (``ATTENTION_KINDS``) ou ``""``.
 
     O fato da etapa vem primeiro (aceitar, iniciar, despachar). Quando a etapa
     não pede ninguém e a promessa do pedido está em risco (WP-G08), é ela o
     fato: a encomenda de amanhã que perdeu o lote não tem etapa a cumprir hoje
     e, mesmo assim, precisa de alguém agora.
+
+    ``waits_the_queue``: o aceite do pedido novo espera a fila da fornada
+    (``order_payment.WAITS_QUEUE``, #5185).
     """
-    kind = _stage_attention(order, card)
+    kind = _stage_attention(order, card, waits_the_queue=waits_the_queue)
     if kind:
         return kind
     promise = getattr(card, "promise", None)
     return PROMISE_ATTENTION if promise is not None and promise.state == order_promise.STATE_AT_RISK else ""
 
 
-def _stage_attention(order: Order, card) -> str:
+def _stage_attention(order: Order, card, *, waits_the_queue: bool = False) -> str:
     """O fato humano da ETAPA em que o pedido está, ou ``""``."""
     # Negociação aberta vence tudo: o iFood decide sozinho no prazo, inclusive em
     # pedido já entregue (o cliente reclama depois).
@@ -197,6 +200,13 @@ def _stage_attention(order: Order, card) -> str:
             # novo. Só volta a pedir alguém quando o prazo do pagamento venceu e o
             # pedido não cancelou sozinho: aí há o "Cancelar não pago".
             return "blocked" if getattr(card, "payment_lapsed", False) else ""
+        if waits_the_queue:
+            # Na fila de espera, sem cobrança: o pedido espera o lote ou o gesto do
+            # cliente, e não há o que fazer até a vaga se confirmar (#5185). Fica em
+            # Novos com o selo da fila, sem tocar; quando o cliente confirma, a
+            # cobrança nasce e ele passa a esperar o Pix como qualquer outro. A
+            # promessa em risco (``attention_kind``) segue valendo: é outro fato.
+            return ""
         # Qualquer outra recusa do aceite (falta de estoque, por exemplo) pede uma
         # pessoa: recusar ou resolver. O cartão já autorizado não espera mais nada
         # de fora: o aceite é que cobra.
@@ -224,15 +234,16 @@ def _stage_attention(order: Order, card) -> str:
 
 def card_attention(
     order: Order, card, channel_config=None, *, acceptance_timer: AcceptanceTimer | None = None,
-    today=None,
+    today=None, waits_the_queue: bool = False,
 ) -> dict:
     """Os campos de atenção do cartão: o fato, desde quando conta e a meta.
 
     ``acceptance_timer`` é o prazo de aceite já agendado para o pedido novo: com
     ele, a meta e o "desde" saem do próprio timer (``acceptance_timer_goal``).
     ``today`` é o dia da leitura do quadro (um por projeção); sem ele, o de agora.
+    ``waits_the_queue``: o aceite espera a fila da fornada (``attention_kind``).
     """
-    kind = attention_kind(order, card)
+    kind = attention_kind(order, card, waits_the_queue=waits_the_queue)
     if not kind:
         return {}
     if kind == "negotiation":

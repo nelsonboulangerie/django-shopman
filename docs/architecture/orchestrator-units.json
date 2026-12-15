@@ -4899,7 +4899,10 @@
             "conversation_payment_methods",
             "payment_refusal",
             "sole_payment_method",
-            "awaits_online_payment"
+            "awaits_online_payment",
+            "accept_waits_for",
+            "WAITS_PAYMENT",
+            "WAITS_QUEUE"
           ]
         }
       ],
