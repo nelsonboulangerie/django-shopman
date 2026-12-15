@@ -1075,9 +1075,13 @@ def _norm(value: object) -> str:
 
 
 def _int_or_none(value: object) -> int | None:
+    if value in (None, ""):
+        return None
     try:
         return int(value)
-    except (TypeError, ValueError):  # silêncio-deliberado: inteiro ilegível é ausente (``None``), contrato da função
+    except (TypeError, ValueError):
+        # Número ou série da nota que o provedor devolveu e não se lê: o documento fica sem eles.
+        logger.warning("focus_nfe.int_unreadable raw=%r", value)
         return None
 
 

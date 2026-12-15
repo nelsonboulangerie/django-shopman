@@ -312,9 +312,13 @@ def plan_locked_skus(order, skus, day) -> set[str]:
 
 
 def _positive_decimal(value) -> Decimal | None:
+    if value in (None, ""):
+        return None
     try:
         number = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):  # silêncio-deliberado: ilegível é ausente, como o não positivo
+    except (InvalidOperation, ValueError, TypeError):
+        # A capacidade gravada não se lê: a encomenda fica sem teto na data.
+        logger.warning("stock.capacity_unreadable raw=%r", value)
         return None
     return number if number.is_finite() and number > 0 else None
 
