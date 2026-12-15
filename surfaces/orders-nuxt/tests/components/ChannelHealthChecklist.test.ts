@@ -75,7 +75,9 @@ describe("ChannelHealthChecklist", () => {
     await flushPromises();
     await wrapper.findAll("button").find((b) => b.text() === "Copiar endereço")!.trigger("click");
     await flushPromises();
-    expect(sonner.error).toHaveBeenCalledWith("Não deu para copiar. Selecione o endereço e copie à mão.");
+    expect(sonner.error).toHaveBeenCalledWith("Não deu para copiar. Selecione o endereço e copie à mão.", {
+      action: expect.objectContaining({ label: "Tentar de novo" }),
+    });
     expect(wrapper.findAll("button").some((b) => b.text() === "Copiar endereço")).toBe(true);
   });
 
