@@ -40,9 +40,13 @@ def _cfg() -> dict:
 
 def _to_q(value) -> int:
     """Convert an iFood decimal currency value (reais) to centavos."""
+    if value in (None, ""):
+        return 0
     try:
         return int(round(float(value) * 100))
     except (TypeError, ValueError):
+        # O valor do pedido iFood não se lê e vale zero: o pedido entra com total errado.
+        logger.warning("ifood_orders.money_unreadable raw=%r", value)
         return 0
 
 
@@ -157,7 +161,7 @@ def _orders_count(value) -> int | None:
         return None
     try:
         return max(0, int(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: contagem ilegível é "sem informação" (None), não zero (docstring)
         return None
 
 
@@ -288,12 +292,16 @@ def _map_options(options: list[dict]) -> list[dict]:
 
 
 def _benefit_amount(value) -> int | None:
+    if value in (None, ""):
+        return None
     try:
         amount = Decimal(str(value))
         if not amount.is_finite() or amount < 0:
             return None
         return int((amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     except (InvalidOperation, ValueError, TypeError):
+        # O subsídio do iFood não se lê: a evidência do benefício se perde.
+        logger.warning("ifood_orders.benefit_unreadable raw=%r", value)
         return None
 
 

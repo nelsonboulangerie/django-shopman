@@ -73,7 +73,7 @@ def _push_key(ride_ref: str) -> str:
 def _coordinate(value, limit: float) -> float | None:
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: coordenada ilegível do dispositivo é descartada, como a fora do limite
         return None
     if not math.isfinite(number) or abs(number) > limit:
         return None
@@ -90,7 +90,7 @@ def _instant(value) -> datetime | None:
             number /= 1000
         try:
             return datetime.fromtimestamp(number, tz=UTC)
-        except (OverflowError, OSError, ValueError):
+        except (OverflowError, OSError, ValueError):  # silêncio-deliberado: hora impossível do dispositivo é descartada
             return None
     from shopman.shop.services.courier import provider_instant
 

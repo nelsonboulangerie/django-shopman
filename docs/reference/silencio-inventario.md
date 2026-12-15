@@ -397,6 +397,25 @@ saíram da base. Nenhum `raise` novo; todo retorno segue igual.
 | `adapters/stock.py` (5) e `_stock_receivers.py`, id de hold | marcador: id fora de `hold:<pk>` não é hold do Stockman |
 | `services/order_edit.py`, `customer_orders.py` (selo da sessão), `sessions.py`, `reschedule.py` (recusa), `purchase_invoice_nfe.py` (unidade), `production.py` (corrida do insert), `running_low.py`, `package_opening.py` (sugestão), `recipe_bom.py` | marcador: resposta própria do contrato (`None`, `False`, a mensagem da recusa), acesso negado, corrida perdida |
 
+### `shopman/shop`, fila de espera, iFood, entrega e notificação (15/12/2026, DEV-2026-1225)
+
+Terceira onda da seção `shopman/shop` da base do K2 (#3918). Nos 29 arquivos da fila de espera,
+do iFood, da entrega e dos avisos não resta silêncio sem marcador, nem o de retorno padrão; a
+trava é `test_fila_ifood_entrega_e_aviso_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo, e
+o dinheiro de fora ilegível tem prova por comportamento em `test_ifood_direct.py`. Os 54 sítios
+saíram da base. Nenhum `raise` novo; todo retorno segue igual.
+
+| Sítio | Decisão |
+|---|---|
+| `services/waitlist.py` (Stockman), `services/customer_notice.py` (Offerman), `adapters/_sms.py` (Doorman), `services/user_notifications.py` (`django_eventstream`) | as guardas de import saíram: são apps e dependências instalados; no push em lote, a falha de import cai no `except Exception` que já grita |
+| `services/ifood_orders.py` e `adapters/courier_machine.py`, valores em reais | o ausente vale zero antes do `try`, sem log; o ilegível vira `logger.warning` (`ifood_orders.money_unreadable`, `courier_machine.money_unreadable`), e o subsídio ilegível também (`ifood_orders.benefit_unreadable`) |
+| `adapters/catalog_projection_ifood.py`, preço, disponibilidade e complemento | `logger.warning` (eram debug): o iFood diverge da casa até a próxima projeção |
+| `services/ifood_accept_sync.py`, `ifood_events.py`, `ifood_handshake.py`, `ifood_merchant.py`, `ifood_schedule.py` (prazos, horas e valores de fora) | `logger.warning` com evento nomeado: o operador perderia o prazo, a hora combinada ou o valor |
+| `services/courier.py`, `own_fleet.py`, `delivery_distance.py`, `geocoding.py`, `adapters/courier_machine.py`, `handlers/courier_sync.py` | `logger.warning` com evento nomeado: hora da central, intervalo e teto configurados, parada sem ponto, coordenada ilegível, Directive sem pedido |
+| `services/notification.py`, `customer_notice.py`, `adapters/_notification_templates.py`, `notification_whatsapp.py` | `logger.warning`: o aviso sairia sem prazo ou data, com o template cru, ou a recusa do WhatsApp ficaria sem motivo; a data ausente sai antes do `try`, sem log |
+| `services/waitlist.py`, próxima fornada, datas e reserva | `logger.warning` (eram debug): quem espera deixa de ver a próxima fornada |
+| `ifood_events.py` (instante), `ifood_evidence.py` (2), `ifood_merchant.py` e `ifood_review.py` (corpo), `ifood_orders.py` (contagem), `catalog_projection_ifood.py` (bootstrap), `courier_position.py` (2), `own_fleet.py` (precisão), `ride_plan.py`, `courier_own_fleet.py`, `dispatch_handoff.py`, `courier_machine.py` (código de erro), `notification_email.py`, `user_notifications.py`, `push_endpoints.py`, `phone_confirmation.py`, `waitlist.py` (saldo) | marcador: falha fechada de validação, resposta própria do contrato (`None`, vazio, "sem informação"), entrada do dispositivo descartada, corrida benigna |
+
 ### `shopman/backstage` zerado: as demais projeções (DEV-2026-1227)
 
 As outras 27 projeções (48 sítios) estão **zeradas**, e a base do K2 do backstage fica **vazia**. A trava

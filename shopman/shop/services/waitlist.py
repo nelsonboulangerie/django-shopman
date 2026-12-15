@@ -112,10 +112,8 @@ def next_batch_availability_for_skus(
         )
         return first_batch_with_planned(unique_skus, candidates, infos_by_date)
     except Exception:
-        logger.debug(
-            "waitlist.next_batch_availability degraded; returning empty",
-            exc_info=True,
-        )
+        # A loja deixa de oferecer a próxima fornada a quem espera.
+        logger.warning("waitlist.next_batch_availability_failed", exc_info=True)
         return {}
 
 
@@ -192,7 +190,7 @@ def candidate_batch_dates(skus: list[str], *, channel_ref: str | None = None) ->
     try:
         return _candidate_batch_dates(unique_skus, today=today, horizon=horizon)
     except Exception:
-        logger.debug("waitlist.candidate_batch_dates degraded; returning empty", exc_info=True)
+        logger.warning("waitlist.candidate_batch_dates_failed", exc_info=True)
         return []
 
 
@@ -212,7 +210,7 @@ def batch_dates_until(skus: list[str], horizon: date) -> list[date]:
     try:
         return _candidate_batch_dates(unique_skus, today=today, horizon=horizon)
     except Exception:
-        logger.debug("waitlist.batch_dates_until degraded; returning empty", exc_info=True)
+        logger.warning("waitlist.batch_dates_until_failed", exc_info=True)
         return []
 
 
@@ -293,7 +291,8 @@ def reserve_target_date(
             allowed_quality_grade_refs=scope.get("allowed_quality_grade_refs"),
         )
     except Exception:
-        logger.debug("waitlist.reserve_target_date degraded; returning None", exc_info=True)
+        # A reserva para a fornada não acha data: o cliente não entra na fila.
+        logger.warning("waitlist.reserve_target_date_failed", exc_info=True)
         return None
 
     if info.get("is_paused"):
@@ -392,7 +391,7 @@ def _quant_reservation_is_sound(hold, *, available: Decimal | None = None) -> bo
             if not grade_ref or grade_ref not in set(allowed_grades):
                 return False
         return True
-    except (AttributeError, TypeError):
+    except (AttributeError, TypeError):  # silêncio-deliberado: reserva sem saldo legível não é sólida (falha fechada)
         return False
 
 
@@ -431,13 +430,9 @@ def _order_holds(
     for_update: bool = False,
 ):
     """Holds deste pedido (por padrão somente os ainda vivos)."""
-    try:
-        from django.db.models import Q
-        from django.utils import timezone
-        from shopman.stockman.models import Hold, HoldStatus
-    except Exception:
-        logger.debug("waitlist._order_holds degraded", exc_info=True)
-        return []
+    from django.db.models import Q
+    from django.utils import timezone
+    from shopman.stockman.models import Hold, HoldStatus
 
     qs = Hold.objects.filter(
         metadata__reference=f"order:{order.ref}",
@@ -585,11 +580,7 @@ def queue_for(sku: str, target_date: date | None = None) -> list:
     A ordem é a de criação do HOLD, não a do pedido: quem reservou primeiro
     entrou primeiro na fila, mesmo que tenha fechado o pedido depois.
     """
-    try:
-        from shopman.stockman.models import Hold, HoldStatus
-    except Exception:
-        logger.debug("waitlist.queue_for degraded", exc_info=True)
-        return []
+    from shopman.stockman.models import Hold, HoldStatus
 
     holds = Hold.objects.filter(
         sku=sku,
@@ -1144,7 +1135,7 @@ def _parse_iso(value):
 
         return parse_datetime(str(value))
     except Exception:
-        logger.debug("waitlist._parse_iso degraded value=%s", value, exc_info=True)
+        logger.warning("waitlist.parse_iso_failed value=%r", value, exc_info=True)
         return None
 
 

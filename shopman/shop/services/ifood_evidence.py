@@ -36,7 +36,7 @@ def protected_evidence_url(order, url):
             and _SAFE_SEGMENT.fullmatch(parsed.path[len(prefix):])
             and url == f"https://merchant-api.ifood.com.br{parsed.path}"
         )
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: URL ilegível não é evidência protegida (falha fechada)
         return False
 
 
@@ -64,7 +64,7 @@ def evidence_links(order, dispute_id):
             if parsed.hostname == "merchant-api.ifood.com.br" and not protected:
                 continue
             links.append({"url": url, "index": index, "protected": protected})
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: URL ilegível não vira link oferecido (falha fechada)
             continue
     return links
 

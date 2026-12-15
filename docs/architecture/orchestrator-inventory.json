@@ -154,6 +154,7 @@
             "WEB_OTP_LINE",
             "_brand",
             "_host",
+            "logger",
             "render_message",
             "to_digits",
             "ttl_minutes"
@@ -10442,9 +10443,17 @@
       ],
       "responsibilities": [
         "composição",
-        "decisão"
+        "decisão",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/customer_orders.py",
@@ -10638,9 +10647,17 @@
         "shop.services-delivery-distance"
       ],
       "responsibilities": [
-        "decisão"
+        "decisão",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/delivery_fiscal_identity.py",
@@ -11983,6 +12000,7 @@
             "dispatch_before_window",
             "is_due",
             "is_scheduled",
+            "logger",
             "map_schedule",
             "preparation_start"
           ]

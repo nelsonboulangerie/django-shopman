@@ -76,6 +76,8 @@ def _api_call(payload: dict, config: dict) -> dict:
                 return {"success": True, "message_id": messages[0].get("id", "")}
             return {"success": False, "error": "acceptance_unconfirmed", "outcome_unknown": True}
     except (HTTPError, URLError):
+        # O WhatsApp recusou ou não respondeu: o resultado volta incerto e o motivo fica aqui.
+        logger.warning("whatsapp.api_call_failed", exc_info=True)
         return {"success": False, "error": "acceptance_unconfirmed", "outcome_unknown": True}
     except Exception:
         logger.warning("whatsapp acceptance unconfirmed; response unavailable")

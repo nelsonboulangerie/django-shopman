@@ -188,6 +188,8 @@ def _expiry(raw):
     try:
         return parse_datetime(str(raw.get("expiresAt") or ""))
     except (ValueError, TypeError):
+        # O prazo da negociação que o iFood mandou não se lê: ela fica sem prazo na tela.
+        logger.warning("ifood_handshake.expiry_unreadable raw=%r", raw.get("expiresAt"))
         return None
 
 

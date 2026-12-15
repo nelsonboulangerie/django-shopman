@@ -151,6 +151,8 @@ def deadline(order):
     try:
         value = parse_datetime(raw)
     except (TypeError, ValueError):
+        # O iFood cancela sozinho num prazo que o balcão não vê.
+        logger.warning("ifood_accept_sync.confirm_by_unreadable order=%s raw=%r", order.ref, raw)
         return None
     return value if value is not None and timezone.is_aware(value) else None
 
