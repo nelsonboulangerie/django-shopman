@@ -83,22 +83,29 @@ async function runSearch(value: string) {
   searching.value = true;
   searchIssue.value = "";
   let results: AddressSuggestion[] = [];
+  let cepUnavailable = false;
   try {
     if (isAvailable.value) results = await placesSuggestions(trimmed);
     if (isCep && !results.length) {
       const cep = await viaCepSuggestion(trimmed);
-      if (cep) results = [cep];
+      if (cep.suggestion) results = [cep.suggestion];
+      cepUnavailable = cep.unavailable;
     }
   } finally {
     if (seq === searchSeq) {
       suggestions.value = results;
       highlighted.value = results.length ? 0 : -1;
       listOpen.value = results.length > 0;
-      searchIssue.value = results.length || error.value
+      // Com CEP digitado, o que o CEP disse vence o aviso do Google ("Digite o CEP").
+      searchIssue.value = results.length
         ? ""
         : isCep
-          ? "Não achamos esse CEP. Confira os números, ou preencha os campos abaixo."
-          : "Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP.";
+          ? cepUnavailable
+            ? "Não conseguimos consultar o CEP agora. Preencha os campos abaixo."
+            : "Não achamos esse CEP. Confira os números, ou preencha os campos abaixo."
+          : error.value
+            ? ""
+            : "Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP.";
       searching.value = false;
     }
   }
@@ -142,21 +149,28 @@ async function placesSuggestions(input: string): Promise<AddressSuggestion[]> {
   }
 }
 
-async function viaCepSuggestion(value: string): Promise<AddressSuggestion | null> {
+// "Não achamos esse CEP" só quando a ViaCEP respondeu que ele não existe. Consulta que
+// não respondeu (rede, bloqueio, serviço fora) é nossa, e a frase não pode mandar o
+// operador conferir números que estão certos (como na loja, beta SMS-01; K2, #3918).
+async function viaCepSuggestion(value: string): Promise<{ suggestion: AddressSuggestion | null; unavailable: boolean }> {
+  const cep = value.replace(/\D/g, "");
+  let payload: ViaCepPayload;
   try {
-    const cep = value.replace(/\D/g, "");
-    const payload = await $fetch<ViaCepPayload>(`https://viacep.com.br/ws/${cep}/json/`);
-    const address = structuredFromViaCep(payload, cep);
-    if (!address) return null;
-    return {
+    payload = await $fetch<ViaCepPayload>(`https://viacep.com.br/ws/${cep}/json/`);
+  } catch {
+    return { suggestion: null, unavailable: true };
+  }
+  const address = structuredFromViaCep(payload, cep);
+  if (!address) return { suggestion: null, unavailable: false };
+  return {
+    suggestion: {
       id: `cep-${cep}`,
       main: address.formatted_address || cep,
       secondary: `CEP ${address.postal_code}`,
       cepAddress: address,
-    };
-  } catch {
-    return null;
-  }
+    },
+    unavailable: false,
+  };
 }
 
 function applyAddress(address: StructuredAddressProjection) {
