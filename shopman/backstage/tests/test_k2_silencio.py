@@ -35,6 +35,9 @@ K2_BACKSTAGE_ZERADOS = (
     "shopman/backstage/services/",  # DEV-2026-1217
     "shopman/backstage/models/",  # DEV-2026-1217
     "shopman/backstage/permissions.py",  # DEV-2026-1217
+    "shopman/backstage/api/",  # DEV-2026-1223
+    "shopman/backstage/admin/",  # DEV-2026-1223
+    "shopman/backstage/data_readiness/",  # DEV-2026-1223
 )
 
 
@@ -55,8 +58,9 @@ def test_backstage_zerado_sem_silencio_sem_marcador():
     assert mudos == [], "silêncio sem `silêncio-deliberado:` num pedaço zerado\n" + "\n".join(mudos)
 
 
-#: O evento nomeado de cada falha que grita, por arquivo (o contrato da DEV-2026-1217).
+#: O evento nomeado de cada falha que grita, por arquivo (o contrato das DEV-2026-1217 e 1223).
 K2_BACKSTAGE_EVENTOS = {
+    "shopman/backstage/api/feeds.py": ("feeds.switch_date_unreadable",),
     "shopman/backstage/permissions.py": ("cash_difference_audience_lookup_failed",),
     "shopman/backstage/services/blind_prep_codes.py": ("blind_window.calendar_failed",),
     "shopman/backstage/services/cash_tolerance.py": ("cash_tolerance.shop_lookup_failed",),

@@ -2298,6 +2298,7 @@ def _offer_exists(ref: str) -> bool:
     try:
         offer_service.get_offer(ref, channel_ref="")
     except offer_service.OfferUnavailable:
+        # silêncio-deliberado: oferta indisponível é a resposta (False), e quem chama recusa com 4xx
         return False
     return True
 
@@ -2444,6 +2445,7 @@ def _rule_fields(data, *, partial: bool) -> tuple[dict, dict | None]:
                 data.get("exclusive_price_tiers")
             )
         except campaign_exclusivity.CampaignExclusivityError as exc:
+            # silêncio-deliberado: a recusa volta como erro do campo, e a view responde 400
             return {}, {"detail": exc.detail, "field": "exclusive_price_tiers"}
 
     if not partial or "promotion_ref" in data:
@@ -2594,6 +2596,7 @@ def _template_fields(data, *, partial: bool) -> tuple[dict, dict | None]:
         try:
             fields["ai_prompt"] = validate_instruction(data.get("ai_prompt") or "")
         except MarketingAIError as exc:
+            # silêncio-deliberado: a recusa volta como erro do campo, e a view responde 400
             return {}, {"detail": exc.detail, "field": "ai_prompt", "code": exc.code}
     if "use_ai_generation" in data:
         fields["use_ai_generation"] = as_bool(data, "use_ai_generation")
@@ -2715,6 +2718,7 @@ def _command_int(value) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: número torto é None, e quem chama recusa o campo
         return None
 
 
@@ -2912,6 +2916,7 @@ def _publish_at(raw, *, timezone_name: str = "") -> tuple[object | None, dict | 
                 timezone_name=timezone_name,
             )
         except ValueError:
+            # silêncio-deliberado: a recusa volta como erro do campo, e a view responde 400
             return None, {
                 "code": "timezone_offset_mismatch",
                 "detail": "O offset não corresponde à data nesse timezone.",
@@ -2964,6 +2969,7 @@ def _limit(request) -> int:
     try:
         return max(1, min(int(raw), _HISTORY_MAX_LIMIT)) if raw else _HISTORY_DEFAULT_LIMIT
     except (TypeError, ValueError):
+        # silêncio-deliberado: limite torto na URL vale o padrão da página
         return _HISTORY_DEFAULT_LIMIT
 
 

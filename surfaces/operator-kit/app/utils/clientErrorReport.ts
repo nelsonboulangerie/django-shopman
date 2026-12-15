@@ -52,6 +52,7 @@ export async function reportClientError(error: unknown, extra: Partial<ClientErr
     await $fetch(ENDPOINT, { method: "POST", body: buildClientErrorReport(error, extra) });
     return true;
   } catch {
+    // silêncio-deliberado: telemetria; o erro de relato jamais vira erro visível ao operador
     return false;
   }
 }

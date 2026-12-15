@@ -8,6 +8,8 @@ e a rotação/modo automático. Gate: ``shop.manage_catalog``.
 
 from __future__ import annotations
 
+import logging
+
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,6 +18,8 @@ from shopman.backstage.api.projections import projection_data, read_data
 from shopman.backstage.api.telemetry import OperationalObservationMixin
 from shopman.backstage.services import feeds as feed_service
 from shopman.backstage.services.exceptions import CatalogError
+
+logger = logging.getLogger(__name__)
 
 
 class _FeedBase(OperationalObservationMixin, APIView):
@@ -118,6 +122,8 @@ class FeedSwitchView(_FeedBase):
             try:
                 value = datetime.fromisoformat(raw)
             except ValueError:
+                # A data torta vira 'sem data': o canal liga ou desliga sem a janela pedida.
+                logger.warning("feeds.switch_date_unreadable field=%s value=%r", field, raw)
                 return None
             return value if timezone.is_aware(value) else timezone.make_aware(value)
 

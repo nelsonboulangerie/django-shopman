@@ -80,6 +80,7 @@ def _parse_datetime(value: object, *, optional: bool = False) -> datetime | None
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
+        # silêncio-deliberado: cursor torto é None, e quem chama recusa o cursor
         return None
     return _aware(parsed) if timezone.is_aware(parsed) else None
 

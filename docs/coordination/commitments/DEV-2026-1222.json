@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1222",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2, base de retorno padrão das superfícies: o operator-kit sai da base (scripts/surface-default-return-baseline.json), cada catch decidido pelo que a falha esconde, sem mudar a API pública (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1222: os 44 sítios do catch que só devolve um padrão no operator-kit, no Marketing, na Produção e no Hub saíram da base; a troca de versão que não entrou virou estado no aviso (Tentar de novo), os outros 43 ganharam o marcador; a API pública do kit não muda; aceite vermelho-verde na CI"
+}

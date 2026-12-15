@@ -88,4 +88,5 @@ def hide_curated_screens() -> None:
         try:
             admin.site.unregister(model)
         except admin.sites.NotRegistered:
+            # silêncio-deliberado: modelo que já não está no Admin não tem o que esconder
             continue
