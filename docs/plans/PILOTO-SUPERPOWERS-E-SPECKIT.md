@@ -76,9 +76,46 @@ da §8 do esquema.
 - O que não passar sai sem cerimônia.
 - O que passar entra num PR próprio, que muda o `make brief` e a §3 do esquema.
 
+## Resultado (15/12/2026)
+
+Os dois braços reprovaram na regra. Nada entra no brief nem no despacho, e o plugin não se
+instala. Números em `docs/coordination/placar/piloto-superpowers-speckit-2026-12.json`.
+
+**Braço E, executor com as skills do Superpowers.** Seis PRs, uma rodada por braço, mesmo
+revisor cego nos dois braços de cada PR.
+
+| | E0 (brief de hoje) | E1 (brief + skills + revisão por tarefa) |
+|---|---|---|
+| REPROVA na 1ª entrega | 5 de 6 | 5 de 6 |
+| Achados importantes | 8 | 12 |
+| Aceite original passa | 2 de 6 | 2 de 6 |
+| Tempo do executor | 2153 s | 4678 s (2,17×) |
+
+- Não corta o REPROVA pela metade e passa do dobro do tempo. Empata no aceite.
+- As seis rodadas E1 fizeram a revisão por tarefa num subagente novo e corrigiram o que ela
+  achou. O revisor do projeto reprovou no mesmo ritmo.
+- Cerca de um terço dos achados (4 de 8 no E0, 3 de 12 no E1) caiu em arquivo que o executor
+  não tocou, quase sempre a ficha que ele recebeu pronta. Skill de executor não alcança isso.
+
+**Braço C, portão do Spec-kit na ficha.** 14 fichas, portão congelado (sha256 `a1fe46d8…`).
+
+- Pegou 32 de 76 defeitos reais (42%); só nas fichas, 22 de 48 (46%). Com os parciais, 66%.
+- 27 alarmes falsos em 14 fichas, contra o teto de 4.
+- O que ele pega bem: prova que lê texto onde diz executar, ou que se certifica sozinha.
+- O que ele perde: prova de retrato, número medido, forma de entrada específica, defeito no
+  próprio teste.
+
+**Limites.** Uma rodada por braço e por PR, veredito cego (não o publicado), e em 3 das 6 PRs
+o aceite também falha na entrega real, porque foi escrito nas rodadas de REPROVA.
+
+**O que se aproveita.** Os dois braços apontam o mesmo lugar: o defeito que custa rodadas
+nasce na ficha, antes do executor. A pergunta "a prova lê texto onde diz executar?" é a única
+peça que passou no teste; ela entra no checklist da ficha do Chefe depois do I11, quando o
+esquema descongela.
+
 ## Ficou de fora
 
-- Instalar o plugin `superpowers`. Ele injeta texto em toda sessão, inclusive na do Chefe.
-- Instalar o CLI `specify`.
-- O braço ao vivo de uma semana, em trabalho real. Ele começa quando o dono retomar os
-  trabalhos, que estão pausados desde 15/12.
+- Instalar o plugin `superpowers` e o CLI `specify`: o piloto não mostrou ganho, então não se
+  instalam.
+- O braço ao vivo de uma semana (#5229) cai junto: não há ganho medido para confirmar.
+- A pergunta "a prova lê texto onde diz executar?" no checklist da ficha: #5230, depois do I11.
