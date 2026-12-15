@@ -271,12 +271,9 @@ def reserved_until(session_key: str | None):
     """
     if not session_key:
         return None
-    try:
-        from django.db.models import Min
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("cart.reserved_until degraded; returning None", exc_info=True)
-        return None
+    from django.db.models import Min
+    from shopman.stockman import Hold, HoldStatus
+
     return Hold.objects.filter(
         metadata__reference=session_key,
         status__in=[HoldStatus.PENDING, HoldStatus.CONFIRMED],
@@ -836,7 +833,7 @@ def _earlier_available_dates(
             if day is not None:
                 out[sku] = day.isoformat()
     except Exception:
-        logger.debug("cart._earlier_available_dates degraded", exc_info=True)
+        logger.warning("cart.earlier_available_dates_failed", exc_info=True)
         return {}
     return out
 
@@ -854,7 +851,7 @@ def _earliest_fulfillable_date():
         dates = business_calendar.available_dates(max_count=1)
         return dates[0] if dates else timezone.localdate()
     except Exception:
-        logger.debug("cart._earliest_fulfillable_date degraded", exc_info=True)
+        logger.warning("cart.earliest_fulfillable_date_failed", exc_info=True)
         return timezone.localdate()
 
 

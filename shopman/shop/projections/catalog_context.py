@@ -159,7 +159,7 @@ def comes_out_of_the_oven(sku: str) -> bool:
         production = get_adapter("production")
         return bool(production) and sku in production.get_batch_produced_skus([sku])
     except Exception:
-        logger.debug("catalog_context.comes_out_of_the_oven degraded sku=%s", sku, exc_info=True)
+        logger.warning("catalog_context.comes_out_of_the_oven_failed sku=%s", sku, exc_info=True)
         return False
 
 
@@ -538,11 +538,8 @@ def last_finished_by_sku(skus: list[str], *, window_minutes: int = 60) -> dict[s
 
     from django.db.models import Max
     from django.utils import timezone
+    from shopman.craftsman.models import WorkOrder
 
-    try:
-        from shopman.craftsman.models import WorkOrder
-    except ImportError:
-        return {}
     cutoff = timezone.now() - timedelta(minutes=window_minutes)
     rows = (
         WorkOrder.objects.filter(
@@ -612,7 +609,7 @@ def _componentes_do_bundle(sku: str) -> list[dict]:
 
     try:
         return CatalogService.expand(sku, Decimal("1"))
-    except CatalogError:
+    except CatalogError:  # silêncio-deliberado: produto simples (NOT_A_BUNDLE) ou fora do catálogo não tem componente
         return []
 
 
@@ -926,7 +923,7 @@ def _read_today_and_next_batches(
         by_date = stock_on_dates(read_skus, [today, *candidates], **kwargs)
         next_batches = waitlist.first_batch_with_planned(skus, candidates, by_date)
     except Exception:
-        logger.debug("catalog_availability.single_read degraded; reading separately", exc_info=True)
+        logger.warning("catalog_availability.single_read_failed; reading separately", exc_info=True)
         return None
     return by_date[today], next_batches
 
@@ -1266,7 +1263,7 @@ def promisable_int(raw_avail: dict | None) -> int | None:
         return None
     try:
         return int(Decimal(str(total)))
-    except (ValueError, ArithmeticError):
+    except (ValueError, ArithmeticError):  # silêncio-deliberado: total ilegível vale como ausente, sem teto
         return None
 
 
@@ -1301,7 +1298,7 @@ def product_tags(product) -> tuple[str, ...]:
     try:
         return tuple(sorted(tag.name for tag in product.keywords.all()))
     except Exception:
-        logger.debug("catalog_context.product_tags degraded; using fallback", exc_info=True)
+        logger.warning("catalog_context.product_tags_failed", exc_info=True)
         return ()
 
 

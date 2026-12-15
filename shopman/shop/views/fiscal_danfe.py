@@ -61,7 +61,7 @@ def _qr_svg(content: str) -> str:
         img.save(buf)
         return buf.getvalue().decode("utf-8")
     except Exception:
-        logger.debug("danfe: falha ao gerar QR inline", exc_info=True)
+        logger.warning("danfe.qr_inline_failed", exc_info=True)
         return ""
 
 

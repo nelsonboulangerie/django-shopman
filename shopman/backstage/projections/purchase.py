@@ -353,6 +353,7 @@ def _page(value: Any, default: int) -> int:
     try:
         return max(1, int(value))
     except (TypeError, ValueError):
+        # silêncio-deliberado: página torta na URL vale a primeira
         return default
 
 
@@ -728,6 +729,8 @@ def _internal_requested_floor(meta: dict[str, Any], *, unit: str) -> Decimal:
         try:
             quantity = Decimal(str(entry.get("quantity") or "0"))
         except (InvalidOperation, ValueError):
+            # O pedido interno gravado ficou torto e sai do piso da sugestão.
+            logger.warning("purchase.internal_request_unreadable quantity=%r", entry.get("quantity"))
             continue
         if quantity > 0:
             total += quantity
@@ -748,6 +751,8 @@ def _internal_requests(meta: dict[str, Any], *, unit: str) -> tuple[InternalRequ
         try:
             quantity = Decimal(str(entry.get("quantity") or "0"))
         except (InvalidOperation, ValueError):
+            # O pedido interno gravado ficou torto e some da lista.
+            logger.warning("purchase.internal_request_unreadable quantity=%r", entry.get("quantity"))
             continue
         if quantity <= 0:
             continue
@@ -882,7 +887,8 @@ def _approximate_stock_skus(material_rows: list[Any], *, policy: dict[str, int])
             if (now - timestamp).days <= window.get(sku, policy["consumption_window_days"])
         }
     except Exception:
-        logger.debug("purchase.approximate_stock_failed", exc_info=True)
+        # Sem a marca, o estoque aproximado aparece como contado.
+        logger.warning("purchase.approximate_stock_failed", exc_info=True)
         return set()
 
 
@@ -963,6 +969,7 @@ def _supplier_can_receive_order(supplier) -> bool:
     try:
         _supplier_dispatch_route(supplier)
     except PurchaseError:
+        # silêncio-deliberado: fornecedor sem rota de envio é a resposta (False); a tela não promete o envio
         return False
     return True
 
@@ -1067,7 +1074,8 @@ def _stock_on_hand_map(skus: list[str]) -> dict[str, Decimal]:
 
         return stock.available_many(skus)
     except Exception:
-        logger.debug("purchase.stock_availability_failed", exc_info=True)
+        # Sem o estoque, tudo aparece zerado e a sugestão pede comprar tudo.
+        logger.warning("purchase.stock_availability_failed", exc_info=True)
         return {sku: Decimal("0") for sku in skus}
 
 
@@ -1077,7 +1085,8 @@ def _purchase_policy() -> dict[str, int]:
     try:
         return resolve_purchase_policy().to_dict()
     except Exception:
-        logger.debug("purchase.policy_load_failed", exc_info=True)
+        # A política de reposição que a loja configurou deixa de valer.
+        logger.warning("purchase.policy_load_failed", exc_info=True)
         return PurchasePolicy().to_dict()
 
 
@@ -1157,7 +1166,8 @@ def _daily_use_map(skus: list[str], *, days: int = 14) -> dict[str, Decimal]:
             for row in rows
         }
     except Exception:
-        logger.debug("purchase.daily_use_failed", exc_info=True)
+        # Sem o consumo diário, a sugestão de compra não sabe quanto se usa.
+        logger.warning("purchase.daily_use_failed", exc_info=True)
         return {}
 
 
@@ -1220,7 +1230,8 @@ def _weighted_usable_factor_map(
                 result[sku] = effective_factor
         return result
     except Exception:
-        logger.debug("purchase.weighted_usable_factor_failed", exc_info=True)
+        # Sem o fator de aproveitamento, a sugestão conta o insumo como inteiro.
+        logger.warning("purchase.weighted_usable_factor_failed", exc_info=True)
         return {}
 
 
@@ -1240,6 +1251,7 @@ def _positive_finite_decimal(raw: Any) -> Decimal | None:
     try:
         value = Decimal(str(raw))
     except (InvalidOperation, TypeError, ValueError):
+        # silêncio-deliberado: ausente ou torto não é positivo; quem chama usa o fator padrão
         return None
     return value if value.is_finite() and value > 0 else None
 
@@ -1264,7 +1276,8 @@ def _recipes_map(skus: list[str]) -> dict[str, tuple[str, ...]]:
                 seen[row.input_sku].add(label)
         return {sku: tuple(names) for sku, names in result.items()}
     except Exception:
-        logger.debug("purchase.recipes_failed", exc_info=True)
+        # Sem as fichas, o insumo aparece sem as receitas que o usam.
+        logger.warning("purchase.recipes_failed", exc_info=True)
         return {}
 
 
@@ -1294,7 +1307,8 @@ def _last_delivery_expiry_map(skus: list[str]) -> dict[str, str]:
             result[sku] = expiry.isoformat() if expiry >= today else ""
         return {sku: value for sku, value in result.items() if value}
     except Exception:
-        logger.debug("purchase.last_delivery_expiry_failed", exc_info=True)
+        # Sem a validade da última entrega, a tela não avisa o lote perto de vencer.
+        logger.warning("purchase.last_delivery_expiry_failed", exc_info=True)
         return {}
 
 
@@ -1316,7 +1330,8 @@ def _last_delivery_map(supplier_refs: list[str]) -> dict[str, str]:
                 break
         return result
     except Exception:
-        logger.debug("purchase.last_delivery_failed", exc_info=True)
+        # Sem a última entrega, o fornecedor aparece como nunca entregue.
+        logger.warning("purchase.last_delivery_failed", exc_info=True)
         return {}
 
 
@@ -1348,6 +1363,8 @@ def _meta_int(meta: dict[str, Any], *keys: str, default: int = 0) -> int:
     try:
         return int(Decimal(raw.replace(",", ".")))
     except (InvalidOperation, ValueError):
+        # O número do cadastro do fornecedor deixa de valer: vale o padrão.
+        logger.warning("purchase.supplier_meta_unreadable keys=%s", keys)
         return default
 
 
