@@ -74,18 +74,19 @@ _PALAVRAS_ANTES_DE_REGEX = frozenset(
 )
 
 
-def _abre_regex(text: str, i: int) -> bool:
+def _abre_regex(text: str, feito: list[str], i: int) -> bool:
+    """`/` em `i` abre regex? Olha para trás em `feito` (comentário anterior já virou espaço)."""
     if i + 1 < len(text) and text[i + 1] in "/*":
         return False
     j = i - 1
-    while j >= 0 and text[j] in " \t\r\n":
+    while j >= 0 and feito[j] in " \t\r\n":
         j -= 1
-    if j < 0 or text[j] in _ANTES_DE_REGEX or text[j - 1 : j + 1] == "=>":
+    if j < 0 or feito[j] in _ANTES_DE_REGEX or (j > 0 and feito[j - 1] + feito[j] == "=>"):
         return True
     k = j
-    while k >= 0 and (text[k].isalnum() or text[k] in "_$"):
+    while k >= 0 and (feito[k].isalnum() or feito[k] in "_$"):
         k -= 1
-    return text[k + 1 : j + 1] in _PALAVRAS_ANTES_DE_REGEX
+    return "".join(feito[k + 1 : j + 1]) in _PALAVRAS_ANTES_DE_REGEX
 
 
 def blank_out(text: str) -> str:
@@ -165,7 +166,7 @@ def blank_out(text: str) -> str:
                 for j in range(i, fim):
                     apaga(j)
                 i = fim
-            elif c == "/" and _abre_regex(text, i) and (fim := regex(i)) is not None:
+            elif c == "/" and _abre_regex(text, out, i) and (fim := regex(i)) is not None:
                 i = fim
             elif c in "\"'":
                 i = string(i, c)
@@ -187,10 +188,25 @@ def blank_out(text: str) -> str:
     return "".join(out)
 
 
-def scan_source(source: str) -> list[tuple[int, str]]:
+_SCRIPT_VUE_RE = re.compile(r"(<script\b[^>]*>)(.*?)(</script>)", re.S)
+
+
+def only_script_blocks(source: str) -> str:
+    """No `.vue`, fora dos blocos `<script>` tudo vira espaço (quebras de linha ficam).
+
+    O `<template>` é HTML: aspa de texto, atributo em várias linhas e `</div>` não são
+    JavaScript. Medido em 15/12: nenhum `catch` fora de `<script>` nos 782 `.vue` de `surfaces/`.
+    """
+    out = [c if c == "\n" else " " for c in source]
+    for match in _SCRIPT_VUE_RE.finditer(source):
+        out[match.start(2) : match.end(2)] = source[match.start(2) : match.end(2)]
+    return "".join(out)
+
+
+def scan_source(source: str, *, vue: bool = False) -> list[tuple[int, str]]:
     """Os sítios sem marcador do arquivo: (linha, trecho)."""
     lines = source.splitlines()
-    stripped = blank_out(source)
+    stripped = blank_out(only_script_blocks(source) if vue else source)
     found: list[tuple[int, str]] = []
     for regex in (CATCH_RETURN_RE, CATCH_ARROW_DEFAULT_RE):
         for match in regex.finditer(stripped):
@@ -217,7 +233,7 @@ def measure(root: Path, apps: list[str]) -> dict[str, dict[str, int]]:
     for app in apps:
         por_arquivo: Counter[str] = Counter()
         for caminho in sources(root, app):
-            sitios = scan_source((root / caminho).read_text(encoding="utf-8"))
+            sitios = scan_source((root / caminho).read_text(encoding="utf-8"), vue=caminho.endswith(".vue"))
             if sitios:
                 por_arquivo[caminho] = len(sitios)
         medida[app] = dict(sorted(por_arquivo.items()))
@@ -244,7 +260,8 @@ def compare(medida: dict[str, dict[str, int]], base: dict[str, dict[str, int]]) 
 
 def detail(root: Path, caminho: str) -> list[str]:
     return [f"    {caminho}:{linha}  {trecho}"
-            for linha, trecho in scan_source((root / caminho).read_text(encoding="utf-8"))]
+            for linha, trecho in scan_source((root / caminho).read_text(encoding="utf-8"),
+                                             vue=caminho.endswith(".vue"))]
 
 
 def main(argv: list[str] | None = None) -> int:
