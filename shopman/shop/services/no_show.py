@@ -867,7 +867,7 @@ def _format_tax_id(value: str) -> str:
 
 
 def _moment(raw) -> datetime | None:
-    if not raw:
+    if raw in (None, ""):
         return None
     try:
         moment = datetime.fromisoformat(str(raw))

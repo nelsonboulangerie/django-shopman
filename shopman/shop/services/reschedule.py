@@ -415,9 +415,9 @@ def schedule_preorder_reminder(order) -> Directive | None:
     ``context``. Mudou lá, muda aqui.
     """
     data = order.data or {}
-    raw_day = str(data.get("delivery_date") or "")
-    if not raw_day:
+    if data.get("delivery_date") in (None, ""):
         return None
+    raw_day = str(data.get("delivery_date"))
     try:
         delivery_day = date_type.fromisoformat(raw_day)
     except ValueError:
