@@ -179,7 +179,8 @@ A base do K2 no backstage fica em 31 arquivos e 100 sítios, todos em `projectio
 
 | Sítio | Decisão |
 |---|---|
-| `api/operations.py` (26) e `api/kds.py` (8), views de caixa, comanda e KDS | o `logger.debug` antes da resposta de erro saiu: não emitia nada em produção. A resposta leva o motivo ao operador, e a falha do sistema já vai ao log com traceback (`_falha_do_caixa`, `public_error_detail`) |
+| `api/kds.py` (8), views do KDS | o `logger.debug` antes da resposta de erro saiu: não emitia nada em produção. O `KDSError` é recusa de negócio, e a resposta leva a frase do serviço |
+| `api/operations.py` (26), views de caixa e comanda | marcador com o motivo: a resposta leva o motivo ao operador, e a falha do sistema já vai ao log com traceback (`_falha_do_caixa`, `public_error_detail`). O `debug` fica, porque `test_exception_hygiene.py` exige log ao lado de todo `except Exception` do backstage |
 | `api/feeds.py`, data da troca de canal | `logger.warning` (`feeds.switch_date_unreadable`): a data torta vira "sem data" e o canal liga ou desliga sem a janela pedida |
 
 Os outros 25 ganharam o marcador com o motivo: a recusa que volta como erro do campo (Marketing, produção), a entrada
