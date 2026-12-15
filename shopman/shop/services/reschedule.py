@@ -211,7 +211,7 @@ def state_refusal(order) -> str:
     """
     try:
         _refuse_by_state(order)
-    except RescheduleRefused as exc:
+    except RescheduleRefused as exc:  # silêncio-deliberado: a recusa volta como a mensagem
         return exc.message
     return ""
 
@@ -415,9 +415,14 @@ def schedule_preorder_reminder(order) -> Directive | None:
     ``context``. Mudou lá, muda aqui.
     """
     data = order.data or {}
+    raw_day = str(data.get("delivery_date") or "")
+    if not raw_day:
+        return None
     try:
-        delivery_day = date_type.fromisoformat(str(data.get("delivery_date") or ""))
+        delivery_day = date_type.fromisoformat(raw_day)
     except ValueError:
+        # A encomenda tem data gravada e ilegível: o lembrete da véspera não sai.
+        logger.warning("reschedule.preorder_reminder_date_unreadable order=%s raw=%r", order.ref, raw_day)
         return None
     reminder_at = datetime.combine(delivery_day - timedelta(days=1), time_type(9, 0))
     if timezone.is_naive(reminder_at):

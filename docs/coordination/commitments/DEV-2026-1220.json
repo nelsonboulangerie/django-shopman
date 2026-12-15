@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1220",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2, encolher a base de silêncios do shopman/shop: pedido e commit, fiscal, estoque e produção (#3918)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1220: os 49 sítios de pedido e commit, fiscal, estoque e produção de shopman/shop viraram log alto, marcador com motivo ou saíram (guarda morta); aceite test_pedido_fiscal_e_estoque_do_shop_sem_silencio_sem_marcador vermelho-verde na CI"
+}

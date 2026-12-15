@@ -572,7 +572,8 @@ def _shop_name() -> str:
         shop = Shop.load()
         return str(getattr(shop, "legal_name", "") or getattr(shop, "name", "") or "")
     except Exception:
-        logger.debug("focus_nfe_shop_name_lookup_failed", exc_info=True)
+        # A nota sai sem o nome do emitente.
+        logger.warning("focus_nfe.shop_name_lookup_failed", exc_info=True)
         return ""
 
 
@@ -892,7 +893,8 @@ def _shop_document() -> str:
         shop = Shop.load()
         return str(getattr(shop, "document", "") or "")
     except Exception:
-        logger.debug("focus_nfe_shop_document_lookup_failed", exc_info=True)
+        # A nota sai sem o CNPJ do emitente.
+        logger.warning("focus_nfe.shop_document_lookup_failed", exc_info=True)
         return ""
 
 
@@ -1075,7 +1077,7 @@ def _norm(value: object) -> str:
 def _int_or_none(value: object) -> int | None:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: inteiro ilegível é ausente (``None``), contrato da função
         return None
 
 

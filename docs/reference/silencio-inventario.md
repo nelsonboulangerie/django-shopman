@@ -145,6 +145,25 @@ do K2, que no backstage fica em 72 arquivos e 211 sítios, todos de retorno padr
 | `services/business_day.py`, carimbo do expediente | `logger.warning` (`business_day.stamp_failed`): o dia fica sem expediente congelado e, passada a janela, o fato se perde |
 | `services/episodes.py`, detector do dia | `logger.warning` (`episodes.detector_failed`): o fechamento deixa de perguntar "o que houve?" |
 
+### `shopman/shop`, pedido, fiscal, estoque e produção (15/12/2026, DEV-2026-1220)
+
+Segunda onda da seção `shopman/shop` da base do K2 (#3918). Nos 27 arquivos de pedido e commit,
+fiscal, estoque e produção não resta silêncio sem marcador, nem o de retorno padrão; a trava é
+`test_pedido_fiscal_e_estoque_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 49 sítios
+saíram da base. Nenhum `raise` novo; todo retorno segue igual.
+
+| Sítio | Decisão |
+|---|---|
+| `adapters/purchase_invoice_nfe.py` (`rapidfuzz`), `handlers/_stock_receivers.py` (Guestman), `services/recipe_bom.py` (Craftsman), `services/production.py` (Orderman e o próprio orquestrador) | as quatro guardas de import saíram: o `rapidfuzz` é dependência do `pyproject.toml` e o backstage já o importa direto; os outros são apps instalados |
+| `adapters/fiscal_focusnfe.py`, nome e CNPJ do emitente | `logger.warning` (`focus_nfe.shop_name_lookup_failed`, `focus_nfe.shop_document_lookup_failed`): a nota sairia sem o emitente |
+| `services/order_composition.py`, `order_edit.py`, `order_helpers.py`, `order_undo.py`, `customer_orders.py`, `channel_switch.py`, `no_show.py`, `kitchen_eta.py`, `reschedule.py` (valor gravado e ilegível) | `logger.warning` com evento nomeado; a ausência normal (vazio) sai antes do `try`, sem log |
+| `services/order_view_link.py`, revisão do link | `logger.warning` (`order_view_link.rev_unreadable`): um link revogado voltaria a abrir o pedido |
+| `services/operator_orders.py`, troco e espera da fornada | `logger.warning` (`operator_orders.change_for_unreadable`, `operator_orders.waiting_for_the_batch_failed`) |
+| `handlers/confirmation.py`, `handlers/delivery_auto_complete.py` | `logger.warning` (`confirmation.order_missing`, `stale_new_order_alert.order_missing`, `confirmation.deadline_unreadable`, `delivery_auto_complete.order_missing`) |
+| `services/made_to_order.py`, `checkout_defaults.py`, `package_opening.py`, `quality.py`, `stock.py` (fila de espera), `production.py` (base da fórmula), `adapters/production.py`, `_stock_receivers.py` (foto e prazo do aviso), `purchase_invoice_nfe.py` (piso da sugestão) | `logger.warning` com evento nomeado: a falha muda o que a cozinha reserva, o que a nota de compra sugere ou o que o aviso diz |
+| `adapters/stock.py` (5) e `_stock_receivers.py`, id de hold | marcador: id fora de `hold:<pk>` não é hold do Stockman |
+| `services/order_edit.py`, `customer_orders.py` (selo da sessão), `sessions.py`, `reschedule.py` (recusa), `fiscal_focusnfe.py`, `purchase_invoice_nfe.py` (unidade), `stock.py`, `production.py` (corrida do insert), `running_low.py`, `package_opening.py` (sugestão), `recipe_bom.py` | marcador: resposta própria do contrato (`None`, `False`, a mensagem da recusa), acesso negado, corrida perdida |
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não

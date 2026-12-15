@@ -825,7 +825,7 @@ def hold_state(hold_id: str) -> str | None:
 
     try:
         pk = int(str(hold_id).split(":")[1])
-    except (AttributeError, IndexError, ValueError):
+    except (AttributeError, IndexError, ValueError):  # silêncio-deliberado: id fora de "hold:<pk>" não é hold do Stockman
         return None
     return Hold.objects.filter(pk=pk).values_list("status", flat=True).first()
 
@@ -836,7 +836,7 @@ def hold_target_date(hold_id: str) -> date | None:
 
     try:
         pk = int(str(hold_id).split(":")[1])
-    except (AttributeError, IndexError, ValueError):
+    except (AttributeError, IndexError, ValueError):  # silêncio-deliberado: id fora de "hold:<pk>" não é hold do Stockman
         return None
     return Hold.objects.filter(pk=pk).values_list("target_date", flat=True).first()
 
@@ -855,7 +855,7 @@ def hold_backing(hold_ids: list[str]) -> dict[str, dict]:
     for hold_id in hold_ids or ():
         try:
             pks[int(str(hold_id).split(":")[1])] = hold_id
-        except (AttributeError, IndexError, ValueError):
+        except (AttributeError, IndexError, ValueError):  # silêncio-deliberado: id fora de "hold:<pk>" não é hold do Stockman
             continue
     if not pks:
         return {}
@@ -871,7 +871,7 @@ def _fulfilled_hold(hold_id: str):
 
     try:
         pk = int(str(hold_id).split(":")[1])
-    except (AttributeError, IndexError, ValueError):
+    except (AttributeError, IndexError, ValueError):  # silêncio-deliberado: id fora de "hold:<pk>" não é hold do Stockman
         return None
     return Hold.objects.select_related("quant__position").filter(pk=pk, status=HoldStatus.FULFILLED).first()
 
@@ -1008,7 +1008,7 @@ def hold_lot_facts(hold_ids: list[str], *, on: date) -> dict[str, dict]:
     for hold_id in hold_ids or ():
         try:
             pks[int(str(hold_id).split(":")[1])] = hold_id
-        except (AttributeError, IndexError, ValueError):
+        except (AttributeError, IndexError, ValueError):  # silêncio-deliberado: id fora de "hold:<pk>" não é hold do Stockman
             continue
     if not pks:
         return {}

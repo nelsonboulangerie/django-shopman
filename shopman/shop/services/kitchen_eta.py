@@ -11,6 +11,7 @@ os 30 minutos que a loja já prometia ao cliente (#3178). O padrão de 15 da est
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -18,6 +19,8 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.shop.config import STAGE_GOAL_DEFAULTS
+
+logger = logging.getLogger(__name__)
 
 #: Janela dos preparos reais que medem o tempo da Cozinha agora.
 PREP_SAMPLE_HOURS = 3
@@ -104,6 +107,8 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # A hora gravada da cozinha não se lê: a previsão de pronto some.
+        logger.warning("kitchen_eta.timestamp_unreadable raw=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

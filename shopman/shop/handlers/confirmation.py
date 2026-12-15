@@ -56,6 +56,8 @@ class ConfirmationTimeoutHandler:
         try:
             order = Order.objects.get(ref=order_ref)
         except Order.DoesNotExist:
+            # O prazo da confirmação vence sem pedido: ninguém confirma nem cancela.
+            logger.warning("confirmation.order_missing order=%s", order_ref)
             return
 
         if order.status != Order.Status.NEW:
@@ -181,6 +183,8 @@ class StaleNewOrderAlertHandler:
         try:
             order = Order.objects.get(ref=order_ref)
         except Order.DoesNotExist:
+            # O alerta do pedido parado não sai: não há pedido.
+            logger.warning("stale_new_order_alert.order_missing order=%s", order_ref)
             return
 
         if order.status != Order.Status.NEW:
@@ -253,6 +257,8 @@ def _parse_deadline(value) -> datetime | None:
             try:
                 dt = datetime.fromisoformat(str(value))
             except ValueError:
+                # Prazo ilegível vale como vencido: a decisão sai agora, antes da hora.
+                logger.warning("confirmation.deadline_unreadable raw=%r", value)
                 return None
     if not timezone.is_aware(dt):
         return timezone.make_aware(dt)

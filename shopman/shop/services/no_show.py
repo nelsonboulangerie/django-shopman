@@ -867,9 +867,13 @@ def _format_tax_id(value: str) -> str:
 
 
 def _moment(raw) -> datetime | None:
+    if not raw:
+        return None
     try:
         moment = datetime.fromisoformat(str(raw))
     except (TypeError, ValueError):
+        # O recibo do não retirado sai sem a hora do encerramento.
+        logger.warning("no_show.moment_unreadable raw=%r", raw)
         return None
     return moment if timezone.is_aware(moment) else None
 

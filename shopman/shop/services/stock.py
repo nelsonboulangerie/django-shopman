@@ -314,7 +314,7 @@ def plan_locked_skus(order, skus, day) -> set[str]:
 def _positive_decimal(value) -> Decimal | None:
     try:
         number = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+    except (InvalidOperation, ValueError, TypeError):  # silêncio-deliberado: ilegível é ausente, como o não positivo
         return None
     return number if number.is_finite() and number > 0 else None
 
@@ -1939,7 +1939,8 @@ def _is_fermata_hold(hold_id: str) -> bool:
             "expires_at", "metadata", "quant",
         ).first()
     except Exception:
-        logger.debug("stock._is_fermata_hold degraded hold=%s", hold_id, exc_info=True)
+        # A reserva da fila de espera é tratada como comum.
+        logger.warning("stock.fermata_hold_lookup_failed hold=%s", hold_id, exc_info=True)
         return False
     if hold is None:
         return False
