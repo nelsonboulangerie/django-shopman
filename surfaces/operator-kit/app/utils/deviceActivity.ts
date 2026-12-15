@@ -75,7 +75,7 @@ export function createDeviceActivityClock(env: DeviceActivityEnv): DeviceActivit
     try {
       return parseDeviceActivity(env.readCookies(), env.now());
     } catch {
-      return null; // Cookie indisponível: quem lê segue com a própria atividade.
+      return null; // silêncio-deliberado: cookie indisponível, quem lê segue com a própria atividade.
     }
   }
 
@@ -90,7 +90,7 @@ export function createDeviceActivityClock(env: DeviceActivityEnv): DeviceActivit
       env.writeCookie(base);
       return true;
     } catch {
-      return false; // Navegação sem cookie: a trava local do PDV continua valendo.
+      return false; // silêncio-deliberado: navegação sem cookie, a trava local do PDV continua valendo.
     }
   }
 

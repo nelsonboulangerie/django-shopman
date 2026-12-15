@@ -338,8 +338,8 @@ async function localAgentIsReachable(): Promise<boolean> {
     );
     return health.ok !== false;
   } catch {
-    // Em tablet, a loopback naturalmente não contém o agente do PC. Isso não
-    // é erro para o operador: a próxima rota é o relay já projetado.
+    // silêncio-deliberado: em tablet, a loopback naturalmente não contém o agente do PC. Isso
+    // não é erro para o operador: a próxima rota é o relay já projetado.
     return false;
   }
 }

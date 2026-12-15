@@ -149,6 +149,34 @@ data), encoding malformado (recusa no proxy; leitura no cliente no SSR) e quedas
 na tela (cópia do Pix, "Pronto, pode voltar ao computador", entrada aqui mesmo quando a ponte ao
 navegador do sistema falha, frase genérica do erro).
 
+#### A base do padrão: Marketing, Produção e Hub (DEV-2026-1222)
+
+`marketing-nuxt` (5 · 10), `production-nuxt` (3 · 3) e `hub-nuxt` (1 · 1) saíram da base inteiros.
+Dois viraram conserto (achados do revisor): o resumo do agendamento com fuso inválido, que apagava
+"Agendada para", mostra a hora do dispositivo; e a alocação de códigos da pesagem que falhava por
+rede, e nunca mais era tentada, volta na próxima volta do poll. Os outros 12 ganharam o marcador com
+o motivo: no Marketing, o fuso inválido dos outros três sítios do agendamento já vira "O timezone da
+loja é inválido. Recarregue a tela." em `resolveSchedule`, o rascunho que não grava não faz a tela
+dizer "salvo", e o resto é storage, selo do dispositivo sem a API e telemetria; na Produção, o agente
+local que não responde em tablet (a próxima rota é o relay) e o link que não é URL (o formulário
+avisa); no Hub, o ícone em PNG que não resolve, com o de reserva.
+
+#### A base do padrão: o operator-kit (DEV-2026-1222)
+
+`operator-kit` (21 · 30) saiu da base inteiro, sem mudar a API pública do kit. O que o operador
+precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `composables/usePwaUpdate.ts`, troca de versão | o `false` do worker que recusa a troca fazia o botão só voltar a "Atualizar agora"; o `OperatorPwaUpdatePrompt` agora diz "Não deu para atualizar agora. A tela segue na versão atual." e o botão vira "Tentar de novo"; a marca da troca que não entrou sai, para o boot seguinte não relatar troca que não houve |
+| `utils/localDeviceAgent.ts`, corpo do agente | o 200 sem JSON virava `{}` e a impressão contava como aceita; agora é "O agente respondeu sem confirmar." e quem chama segue para o relay |
+
+Os outros 28 ganharam o marcador com o motivo: storage negado ou marca ilegível (sessão, giro,
+lembrete do posto, trilha da lista, divisória de painéis, relato da troca de versão), API do
+navegador ausente, valor que não é data ou hora nos campos `Ui*Field`, URL que não resolve (ícone
+de reserva, link que o navegador cuida, mesma origem e casa por padrão), telemetria, cookie da
+atividade do dispositivo, controlador de contêiner não exposto e encoding malformado que o proxy recusa.
+
 ### `shopman/backstage`, 15/12/2026 (DEV-2026-1206)
 
 No backstage não resta `pass` nem `debug` mudo sem marcador; a trava é
@@ -245,6 +273,21 @@ base, que no shop fica em 162 arquivos e 330 sítios. Nenhum `raise` novo; todo 
 | `services/pos.py` e `pos_intent.py`, conta do balcão (`_line_qty`, `_int_q`, `_payload_subtotal_q`, cancelamento de linha da comanda, desconto de linha, quantidade no rastro antifraude) | `logger.warning` (`pos.line_qty_unreadable`, `pos.amount_q_unreadable`, `pos.line_total_unreadable`, `pos.tab_line_cancel_qty_unreadable`, `pos.line_discount_unreadable`, `pos_intent.line_discount_unreadable`, `pos.audit_qty_unreadable`): a venda somaria menos do que o operador vê, o desconto dado sumiria, o rastro gravaria zero |
 | `services/pos.py`, cliente no balcão (identificador, telefone, prazo de desfazer a unificação) | `logger.warning` (`pos.customer_identifier_lookup_failed`, `pos.phone_normalization_failed`, `pos.customer_merge_undo_deadline_failed`): o cadastro pode duplicar |
 | `services/pos.py` (6), `pos_intent.py` (1), `pos_offline_sale.py`, `weighed_sale.py` | marcador: texto e JSON de tela, PIN recusado (`None`), opcional ilegível que é ausente, corrida perdida do insert, hora do dispositivo ilegível que volta à régua de sempre |
+
+### `shopman/backstage`, a base: api, admin e data_readiness (DEV-2026-1223)
+
+`api/`, `admin/` e `data_readiness/` estão **zerados** (14 arquivos, 60 sítios) e entram em `K2_BACKSTAGE_ZERADOS`.
+A base do K2 no backstage fica em 31 arquivos e 100 sítios, todos em `projections/`. Nenhum status HTTP mudou:
+
+| Sítio | Decisão |
+|---|---|
+| `api/kds.py` (8), views do KDS | o `logger.debug` antes da resposta de erro saiu: não emitia nada em produção. O `KDSError` é recusa de negócio, e a resposta leva a frase do serviço |
+| `api/operations.py` (26), views de caixa e comanda | marcador com o motivo: a resposta leva o motivo ao operador, e a falha do sistema já vai ao log com traceback (`_falha_do_caixa`, `public_error_detail`). O `debug` fica, porque `test_exception_hygiene.py` exige log ao lado de todo `except Exception` do backstage |
+| `api/feeds.py`, data da troca de canal | `logger.warning` (`feeds.switch_date_unreadable`): a data torta vira "sem data" e o canal liga ou desliga sem a janela pedida |
+
+Os outros 25 ganharam o marcador com o motivo: a recusa que volta como erro do campo (Marketing, produção), a entrada
+torta da URL que vale o padrão (limite, data, número), a prova assinada que não confere, o pedido que não existe e não
+espera nota, a codificação do CSV que dá a vez à próxima e o modelo que já não está no Admin.
 
 ## O que esta lista é
 

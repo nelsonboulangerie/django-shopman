@@ -19,6 +19,7 @@ export function isInstalledDisplay(): boolean {
     return INSTALLED_DISPLAY_MODES.some((mode) => window.matchMedia?.(`(display-mode: ${mode})`).matches)
       || Boolean((navigator as NavigatorWithStandalone).standalone);
   } catch {
+    // silêncio-deliberado: sem a API, conta como aba do navegador
     return false;
   }
 }
