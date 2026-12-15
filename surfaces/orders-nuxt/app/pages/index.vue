@@ -8,6 +8,7 @@ import type {
   AffordanceRef,
   DispatchStep,
   SortKey,
+  TriageOptions,
   ZoneView,
 } from "~/presentation/board";
 import {
@@ -18,6 +19,7 @@ import {
   EXIT_SELECTION_LABEL,
   exitGesture,
   flattenZones,
+  foundOnBoard,
   fulfillmentCounts,
   lucideIcon,
   negotiationZoneView,
@@ -35,6 +37,7 @@ import {
   splitRef,
   statusTone,
   timerTone,
+  triageAwaiting,
   triageCards,
 } from "~/presentation/board";
 import { moneyInput } from "../../../operator-kit/app/presentation/custody";
@@ -346,14 +349,24 @@ const sortMenuItems = computed(() =>
   ),
 );
 
-function triaged(zone: ZoneView): OrderCardProjection[] {
-  const cards = triageCards(zone.cards, {
+function triageOptions(): TriageOptions {
+  return {
     query: query.value,
     channel: channel.value,
     sort: sort.value,
     fulfillment: fulfillment.value,
-  });
+  };
+}
+function triaged(zone: ZoneView): OrderCardProjection[] {
+  const cards = triageCards(zone.cards, triageOptions());
   return view.value === "board" ? inBoardScope(cards) : cards;
+}
+// A coluna como o painel a desenha: a faixa "Aguardando pagamento" passa pela mesma
+// busca e pelos mesmos filtros dos cartões (#5189).
+function boardZone(zone: ZoneView): ZoneView {
+  return zone.awaiting
+    ? { ...zone, awaiting: triageAwaiting(zone, triageOptions()) }
+    : zone;
 }
 // Os recortes do Painel (D, prévia `gestor-d`): Todos · Precisa de você · Atrasados,
 // com a régua da Fila, em cada coluna. O Painel abre em Todos; a Fila tem o seu.
@@ -449,10 +462,14 @@ function rowBlockedReasons(card: OrderCardProjection) {
     blockAnnounced: false,
   }).filter((line) => line !== said);
 }
-// how many cards survive the current filters (for the "no results" affordance).
-const visibleCount = computed(() =>
-  zones.value.reduce((n, z) => n + triaged(z).length, 0),
-);
+// A faixa "Aguardando pagamento" que a visão desenha, sob a busca e os filtros (#5189).
+// A Lista não a desenha: ali só contam as linhas.
+function bandOf(zone: ZoneView): OrderCardProjection[] {
+  return view.value === "table" ? [] : triageAwaiting(zone, triageOptions());
+}
+// Quantos pedidos a busca e os filtros deixam, contando a faixa (#5189): o vazio
+// "Nenhum pedido" só vale quando nada ficou na tela.
+const visibleCount = computed(() => foundOnBoard(zones.value, triaged, bandOf));
 const hasFilter = computed(
   () =>
     query.value.trim() !== "" ||
@@ -1698,7 +1715,14 @@ const compactOptions = computed(() => [
         ],
       ]),
 ]);
-const compactTotal = computed(() => zones.value.reduce((n, z) => n + z.cards.length, 0));
+// O total conta a faixa "Aguardando pagamento" onde a visão a desenha, como a
+// contagem da busca (#5189).
+const compactTotal = computed(() =>
+  zones.value.reduce(
+    (n, z) => n + z.cards.length + (view.value === "table" ? 0 : (z.awaiting?.length ?? 0)),
+    0,
+  ),
+);
 const compactFilterLabel = computed(() => activeFilters.value.map((f) => f.label).join(', '));
 function compactClear() {
   query.value = "";
@@ -2184,7 +2208,7 @@ function compactClear() {
                 @open="boardLayout.open(closed.key)"
               />
               <OrderBoardColumn
-                :zone="zone"
+                :zone="boardZone(zone)"
                 :courier-call-refs="courierCallRefs"
                 :waiting-band="waitingBand"
                 :cards="triaged(zone)"
@@ -2234,7 +2258,7 @@ function compactClear() {
             v-for="zone in phoneZones"
             v-else
             :key="zone.key"
-            :zone="zone"
+            :zone="boardZone(zone)"
             :courier-call-refs="courierCallRefs"
             :waiting-band="waitingBand"
             :cards="triaged(zone)"

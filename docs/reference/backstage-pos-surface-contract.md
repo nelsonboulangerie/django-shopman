@@ -36,7 +36,7 @@ surface depends on it.
 | Clear tab | DELETE | `/api/v1/backstage/pos/tabs/{session_key}/clear/` | `clear_pos_tab` |
 | Review sale | POST | `/api/v1/backstage/pos/sale/review/` | `review_sale` |
 | Close sale | POST | `/api/v1/backstage/pos/sale/close/` | `close_sale` |
-| Manager approval check | POST | `/api/v1/backstage/pos/manager-approval/check/` | `validate_manager_override` + `issue_sale_approval` (confere o PIN ou o crachá no próprio diálogo, com a mesma trava, e devolve `token`: o carimbo assinado preso a `scope` = operador, `tab_ref`, `discount_q` e `account_over_q` que o diálogo mostrou) |
+| Manager approval check | POST | `/api/v1/backstage/pos/manager-approval/check/` | `validate_manager_override` + `issue_sale_approval` (confere o PIN ou o crachá no próprio diálogo, com a mesma trava, e devolve `token`: o carimbo assinado preso a `scope` = operador, `tab_ref`, `discount_q`, `account_over_q` e `over_plan` que o diálogo mostrou, com o `note` opcional do gerente na liberação acima do plano) |
 | Cancel recent sale | POST | `/api/v1/backstage/pos/sale/recent/cancel/` | `cancel_recent_order` / `reopen_recent_order_for_correction` |
 | Open cash shift | POST | `/api/v1/backstage/pos/cash/open/` | `open_cash_shift` |
 | Close cash shift | POST | `/api/v1/backstage/pos/cash/close/` | `close_cash_shift`. `acknowledged_pending[]` carries the `key` of each item of `cash_runtime.close_pendencies` the screen showed (fired tab not paid, change request not served, cash refund not made, `offline_sale`: a sale kept without connection on a device of this cash desk, key `offline:<TrustedDevice.pk>:<id>`, label `Venda guardada em <device label>`); an item the screen did not show is refused with 409 `cash_close_pending` and the list in `error.pendencies` (WP-E11). Outside the replay fingerprint, like `manager_approval` |
@@ -236,7 +236,11 @@ Demais chaves canônicas (cliente e data são obrigatórios em `order`, como aci
   data e o que dele está sem encomenda, por linha; a sobra de hoje nunca conta)
   com o motivo `preorder_over_plan`, o check recebe as linhas em
   `scope.over_plan`, e o fechamento recusa carimbo de outros números. Sem carimbo,
-  `manager_approval_required` com os dois números na mensagem.
+  `manager_approval_required` com os dois números na mensagem. O motivo que o
+  gerente escreve no mesmo diálogo (opcional, uma linha; cortado em 200 caracteres,
+  e valor que não é texto vira vazio) vai no check como `note`, com PIN ou crachá,
+  viaja dentro do carimbo e o fechamento o grava em `preorder_over_plan.note`
+  (#3688); o corpo do fechamento não tem campo de motivo.
 - `payment_collection = on_delivery` em RETIRADA de outro dia é recusado com
   `pay_at_pickup_other_day` (D-041: encomenda de outro dia cobra antes; a tela não
   oferece "Na retirada").

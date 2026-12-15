@@ -2868,7 +2868,7 @@ export function usePosSale(deps: PosSaleDeps) {
    * Lança o erro do servidor (PIN errado, trava) para quem chamou mostrar.
    */
   async function requestSaleApprovalToken(
-    approval: ManagerApproval,
+    approval: ManagerApproval & { note?: string },
     shown: { tab_ref: string; reasons: string[]; discount_q: number; account_over_q: number; over_plan?: POSOverPlanLine[] },
   ): Promise<{ token: string; approvedBy: string }> {
     const path = actionHref(actions.value, "manager_approval_check", "/api/v1/backstage/pos/manager-approval/check/");
@@ -2883,7 +2883,12 @@ export function usePosSale(deps: PosSaleDeps) {
     // PIN (`{username, pin}`) ou crachá (`{badge}`): o servidor aceita as duas portas
     // (`validate_manager_override`) e devolve o mesmo carimbo (#2691).
     const managerApproval = approval.badge ? { badge: approval.badge } : { username: approval.username, pin: approval.pin };
-    const answer = await action.call<{ token?: string; approved_by?: string }>(path, { body: { manager_approval: managerApproval, scope } });
+    // O motivo que o gerente escreveu ao liberar acima do plano (#3688) entra no
+    // carimbo: o fechamento o grava no pedido sem que o corpo da venda o carregue.
+    const note = scope.over_plan.length ? String(approval.note ?? "").trim() : "";
+    const answer = await action.call<{ token?: string; approved_by?: string }>(path, {
+      body: { manager_approval: managerApproval, scope, ...(note ? { note } : {}) },
+    });
     return {
       token: typeof answer?.token === "string" ? answer.token : "",
       approvedBy: typeof answer?.approved_by === "string" ? answer.approved_by : "",
@@ -2891,7 +2896,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   const managerCheckBusy = ref(false);
-  async function checkManagerApproval(approval: ManagerApproval): Promise<boolean> {
+  async function checkManagerApproval(approval: ManagerApproval & { note?: string }): Promise<boolean> {
     if (managerCheckBusy.value) return false;
     managerCheckBusy.value = true;
     managerApprovalError.value = "";

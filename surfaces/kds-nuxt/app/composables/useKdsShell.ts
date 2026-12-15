@@ -41,7 +41,7 @@ export function useKdsStation() {
     try {
       localStorage.setItem(STATION_KEY, JSON.stringify(station.value));
     } catch {
-      // Sem storage, vale só nesta montagem.
+      // silêncio-deliberado: sem storage, vale só nesta montagem.
     }
   }
   function restore() {
@@ -52,7 +52,7 @@ export function useKdsStation() {
         station.value = { ref: parsed.ref, name: String(parsed.name || parsed.ref) };
       }
     } catch {
-      // Sem storage ou valor estranho: a barra segue a ordem do cadastro.
+      // silêncio-deliberado: sem storage ou valor estranho: a barra segue a ordem do cadastro.
     }
   }
   return { station, remember, restore };

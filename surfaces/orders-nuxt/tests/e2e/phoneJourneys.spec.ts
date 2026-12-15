@@ -47,14 +47,7 @@ interface KnownBreak {
 
 const awaitingRow = (page: Page, ref: string) => page.locator(`[data-queue-awaiting-payment-row="${ref}"]`);
 
-/** A busca pelo código do Pix recolhido responde o vazio e some com a faixa (N7). */
-async function searchHidesTheBand(page: Page) {
-  await expect(page.getByRole("heading", { name: "Nenhum pedido para os filtros atuais" })).toBeVisible();
-  await expect(page.locator("[data-queue-awaiting-payment-toggle]")).toHaveCount(0);
-}
-
 const KNOWN: readonly KnownBreak[] = [
-  { journey: "N7", step: "a lupa busca o código e mostra o pedido, não o vazio", issue: 5189, reproduces: searchHidesTheBand },
 ];
 
 async function step(page: Page, journey: string, name: string, body: () => Promise<void>) {
@@ -264,7 +257,6 @@ test("N7: a lupa acha o pedido recolhido em Aguardando pagamento", async ({ page
     await expect(page).toHaveURL(/[?&]q=P19/);
   });
 
-  // A tela não tem como responder "consertada" no mock: o passo guarda só o que a #5189 quebra.
   await step(page, "N7", "a lupa busca o código e mostra o pedido, não o vazio", async () => {
     await expect(page.getByRole("heading", { name: "Nenhum pedido para os filtros atuais" })).toHaveCount(0);
     await openAwaitingBand(page);

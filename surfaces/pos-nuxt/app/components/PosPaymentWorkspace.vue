@@ -241,8 +241,10 @@ const emit = defineEmits<{
    * Confere o gerente ANTES de seguir (beta test de 05/11/2026), pelo PIN
    * (`{username, pin}`) ou pelo crachá (`{badge}`): o diálogo só fecha com `done(true)`. Recusado, ele fica aberto com o erro.
    * Quem guarda a assinatura (na memória, presa ao retrato) é o `usePosSale`.
+   * `note`: o motivo que o gerente escreveu ao liberar a encomenda acima do plano
+   * (opcional, #3688); só vai quando o diálogo mostrou linhas acima do plano.
    */
-  checkManager: [ManagerApproval, (ok: boolean) => void];
+  checkManager: [ManagerApproval & { note?: string }, (ok: boolean) => void];
   /** O diálogo do gerente fechou sem assinar: o erro velho não volta na próxima abertura. */
   managerAuthDismissed: [];
   selectTender: [number];
@@ -870,6 +872,11 @@ function paymentMethodBlockedReason(ref: string): string | undefined {
 // (instead of disabling the button with a cramped inline field).
 const needsAuth = computed(() => approvalBlocking.value);
 const managerAuthOpen = ref(false);
+// O MOTIVO DA LIBERAÇÃO ACIMA DO PLANO (#3688): uma linha opcional no mesmo
+// diálogo, sem passo novo. Viaja com a conferência do gerente e entra no carimbo;
+// o pedido o guarda em `preorder_over_plan.note` e o Gestor o lê na "Promessa em
+// risco". Começa vazio a cada abertura: o motivo é desta liberação.
+const overPlanNote = ref("");
 // Servidor recusou o PIN → reabre o diálogo com a mensagem (o dialog limpa o PIN
 // no seu próprio watch de `error`). Sem isto, o operador fica sem caminho.
 watch(() => props.managerApprovalError, (message) => {
@@ -1372,13 +1379,15 @@ function onManagerBadge(badge: string) {
 function checkManager(approval: ManagerApproval) {
   // Conferido AQUI, com o diálogo aberto: errado, o erro aparece nele e nada
   // adiante (maquininha, "Recebi o Pix") chegou a acontecer.
-  emit("checkManager", approval, (ok) => {
+  const note = overPlanLines.value.length ? overPlanNote.value.trim() : "";
+  emit("checkManager", note ? { ...approval, note } : approval, (ok) => {
     if (!ok) return;
     managerAuthOpen.value = false;
     proceed();
   });
 }
 watch(managerAuthOpen, (open, wasOpen) => {
+  if (open && !wasOpen && !props.managerApprovalError) overPlanNote.value = "";
   if (wasOpen && !open && props.managerApprovalError) emit("managerAuthDismissed");
 });
 function onMachineConfirmed() {
@@ -2755,6 +2764,15 @@ defineExpose({
           {{ overPlanSummary([line]) }}
         </p>
       </div>
+      <NuxtInput
+        v-model="overPlanNote"
+        placeholder="Motivo para passar do plano (opcional)"
+        aria-label="Motivo para passar do plano (opcional)"
+        autocomplete="off"
+        maxlength="200"
+        class="w-full"
+        data-over-plan-note
+      />
     </template>
   </OperatorManagerAuth>
 </template>
