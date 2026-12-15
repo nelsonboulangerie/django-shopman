@@ -161,7 +161,7 @@ function persist() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(timers.value));
   } catch {
-    // storage indisponível: o timer ainda vive na sessão em memória
+    // silêncio-deliberado: storage indisponível: o timer ainda vive na sessão em memória.
   }
 }
 
@@ -224,7 +224,7 @@ function chime() {
     note(880, t + 1.05); // dim (eco)
     note(659.25, t + 1.33); // dom
   } catch {
-    // sem áudio: o chip pulsando segue avisando
+    // silêncio-deliberado: sem áudio: o chip pulsando segue avisando.
   }
 }
 
@@ -234,7 +234,7 @@ function rememberMinutes(clamped: number) {
   try {
     window.localStorage.setItem(LAST_MINUTES_KEY, String(clamped));
   } catch {
-    // sugestão indisponível; o timer segue funcionando
+    // silêncio-deliberado: sugestão indisponível; o timer segue funcionando.
   }
 }
 
