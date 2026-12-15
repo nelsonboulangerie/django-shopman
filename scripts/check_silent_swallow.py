@@ -53,6 +53,7 @@ import ast
 import json
 import re
 import sys
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -189,6 +190,13 @@ class Signal:
     line: int
     kind: str
     snippet: str
+    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo. Com o
+    #: ``snippet``, é a chave do sítio na base do K2: não anda com a linha.
+    scope: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"{self.scope} | {self.snippet}"
 
 
 @dataclass(frozen=True)
@@ -284,7 +292,7 @@ def _is_plain_value(node: ast.expr | None) -> bool:
     if isinstance(node, ast.Attribute):
         return _is_plain_value(node.value)
     if isinstance(node, ast.UnaryOp):
-        return _is_plain_value(node.operand)
+        return isinstance(node.op, (ast.USub, ast.UAdd)) and isinstance(node.operand, ast.Constant)
     if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
         return all(_is_plain_value(element) for element in node.elts)
     if isinstance(node, ast.Dict):
@@ -327,6 +335,8 @@ def scan_python(path: str, source: str) -> FileVerdict:
     def snippet(line: int) -> str:
         return lines[line - 1].strip() if 0 < line <= len(lines) else ""
 
+    scopes = _scopes(tree)
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
@@ -347,9 +357,25 @@ def scan_python(path: str, source: str) -> FileVerdict:
             start, end = _handler_span(node)
             if _has_marker(lines, start, end):
                 continue
-            mute.append(Signal(path, start, kind, snippet(start)))
+            mute.append(Signal(path, start, kind, snippet(start), scopes.get(id(node), "<módulo>")))
 
     return FileVerdict(path=path, loud=loud, mute=mute)
+
+
+def _scopes(tree: ast.AST) -> dict[int, str]:
+    """``id(nó) → nome qualificado`` da função ou classe que o contém."""
+    found: dict[int, str] = {}
+
+    def visit(node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                visit(child, f"{scope}.{child.name}" if scope else child.name)
+            else:
+                found[id(child)] = scope or "<módulo>"
+                visit(child, scope)
+
+    visit(tree, "")
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -476,7 +502,9 @@ def _changed(repo_root: Path) -> tuple[list[str], str, str]:
     base, description = resolve_diff_base(repo_root)
     if base is None:
         raise BaseUnresolved(description)
-    diff = _git(["diff", "--name-only", "--diff-filter=ACMR", base, "HEAD"], cwd=repo_root)
+    # D e --no-renames: o arquivo apagado (ou renomeado) também é do PR, e a
+    # entrada dele na base do K2 tem de sair junto.
+    diff = _git(["diff", "--name-only", "--no-renames", "--diff-filter=ACMRD", base, "HEAD"], cwd=repo_root)
     if diff.returncode != 0:
         raise BaseUnresolved(f"{description} — git diff falhou: {diff.stderr.strip()}")
     return [line for line in diff.stdout.splitlines() if line.strip()], description, base
@@ -535,18 +563,22 @@ def report(verdicts: list[FileVerdict], *, scope: str, stream=sys.stdout) -> int
 # ---------------------------------------------------------------------------
 
 
-def parse_base(text: str) -> dict[str, int]:
-    """``{raiz: {arquivo: sítios}}`` achatado em ``{arquivo: sítios}``; chave com ``_`` é nota."""
+def parse_base(text: str) -> dict[str, list[str]]:
+    """``{raiz: {arquivo: [sítio]}}`` achatado em ``{arquivo: [sítio]}``; chave com ``_`` é nota.
+
+    O sítio é ``Signal.key`` (função e linha do ``except``), não a contagem: um
+    PR que conserta um sítio e cria outro no mesmo arquivo não empata.
+    """
     data = json.loads(text)
     return {
-        path: int(count)
+        path: list(keys)
         for root, files in data.items()
         if not root.startswith("_")
-        for path, count in files.items()
+        for path, keys in files.items()
     }
 
 
-def load_base(repo_root: Path, ref: str | None = None) -> dict[str, int] | None:
+def load_base(repo_root: Path, ref: str | None = None) -> dict[str, list[str]] | None:
     """A base no checkout (``ref=None``) ou num commit; ``None`` se ela não existe ali."""
     if ref is None:
         full = repo_root / K2_BASE
@@ -557,39 +589,48 @@ def load_base(repo_root: Path, ref: str | None = None) -> dict[str, int] | None:
 
 def base_problems(
     verdicts: list[FileVerdict],
-    base: dict[str, int],
+    base: dict[str, list[str]],
     *,
-    whole_tree: bool,
-    previous: dict[str, int] | None = None,
+    paths: set[str] | None,
+    previous: dict[str, list[str]] | None = None,
 ) -> list[str]:
-    """O que a base do K2 reprova: sítio novo, sítio consertado que não saiu, base que cresceu."""
+    """O que a base do K2 reprova: sítio novo, sítio que saiu do código e não da base, base que cresceu.
+
+    ``paths`` é o que esta rodada olhou (``None``: a árvore inteira); a entrada da
+    base de um arquivo olhado que sumiu também tem de sair.
+    """
     problems: list[str] = []
     seen: set[str] = set()
     for verdict in verdicts:
         if not verdict.path.startswith(K2_ROOTS):
             continue
         seen.add(verdict.path)
-        found, allowed = len(verdict.mute), base.get(verdict.path, 0)
-        if found > allowed:
-            problems.append(f"{verdict.path}: {found} silêncio(s) sem marcador, a base aceita {allowed}")
-            problems.extend(f"    linha {s.line} ({s.kind}): {s.snippet}" for s in verdict.mute)
-        elif found < allowed:
-            problems.append(f"{verdict.path}: a base diz {allowed}, o arquivo tem {found}; baixe a base para {found}")
-    if whole_tree:
+        found, allowed = Counter(s.key for s in verdict.mute), Counter(base.get(verdict.path, ()))
+        extra = found - allowed
+        for signal in verdict.mute:
+            if extra[signal.key] > 0:
+                extra[signal.key] -= 1
+                problems.append(
+                    f"{verdict.path}:{signal.line} ({signal.kind}) silêncio sem marcador fora da base: {signal.key}"
+                )
         problems.extend(
-            f"{path}: o arquivo não tem mais silêncio na régua; tire-o da base"
-            for path in sorted(set(base) - seen)
+            f"{verdict.path}: o sítio da base saiu do código; tire-o da base: {key}"
+            for key in sorted((allowed - found).elements())
         )
-    for path, count in sorted(base.items()):
-        if previous is not None and count > previous.get(path, 0):
-            problems.append(f"{path}: a base cresceu de {previous.get(path, 0)} para {count}; ela só encolhe")
+    for path in sorted(set(base) - seen):
+        if paths is None or path in paths:
+            problems.append(f"{path}: o arquivo não tem mais silêncio na régua; tire-o da base")
+    if previous is not None:
+        for path, keys in sorted(base.items()):
+            grew = Counter(keys) - Counter(previous.get(path, ()))
+            problems.extend(f"{path}: a base ganhou um sítio, e ela só encolhe: {key}" for key in sorted(grew.elements()))
     return problems
 
 
 BASE_HOWTO = (
     "Como resolver: faça a falha gritar (logger.warning com evento nomeado, ou\n"
     "logger.error), ou declare o silêncio com `# silêncio-deliberado: <motivo>`.\n"
-    f"Consertou um sítio da base? Baixe o número dele em {K2_BASE}, no mesmo PR."
+    f"Consertou um sítio da base? Tire a linha dele de {K2_BASE}, no mesmo PR."
 )
 
 
@@ -652,7 +693,7 @@ def main(argv: list[str] | None = None) -> int:
     contradiction = report(verdicts, scope=scope)
     previous = load_base(repo_root, diff_base) if diff_base else None
     problems = base_problems(
-        verdicts, load_base(repo_root) or {}, whole_tree=args.all, previous=previous
+        verdicts, load_base(repo_root) or {}, paths=None if args.all else set(paths), previous=previous
     )
     return max(contradiction, report_base(problems))
 

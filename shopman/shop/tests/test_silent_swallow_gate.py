@@ -719,6 +719,19 @@ def test_retorno_que_sinaliza_nao_e_silencio():
     assert verdict.mute == []
 
 
+def test_resposta_calculada_sem_debug_nao_e_padrao():
+    verdict = scan_py(
+        """
+        def ligado(chave):
+            try:
+                return ler(chave)
+            except KeyError:
+                return not habilitado
+        """
+    )
+    assert verdict.mute == []
+
+
 def test_marcador_cala_o_retorno_padrao():
     verdict = scan_py(
         """
@@ -766,10 +779,29 @@ def regua():
 
 _BASE = "scripts/silent_swallow_base.json"
 _NOVO = "shopman/backstage/services/novo.py"
+_SITIO = "regua | except Exception:"
 
 
-def _base(root, contagem):
-    _write(root, _BASE, json.dumps({"shopman/backstage": {_NOVO: contagem}} if contagem else {}))
+def _base(root, *sitios):
+    _write(root, _BASE, json.dumps({"shopman/backstage": {_NOVO: list(sitios)}} if sitios else {}))
+
+
+def _git_main_e_pr(tmp_path, monkeypatch, *, no_pr):
+    """Repositório com `main` (o arquivo e a base com um sítio) e um commit de PR em cima."""
+    work = tmp_path / "work"
+    work.mkdir()
+    _git_repo(work, "init", "--quiet", "-b", "main")
+    _write(work, _NOVO, _RETORNO_PADRAO)
+    _base(work, _SITIO)
+    _git_repo(work, "add", _NOVO, _BASE)
+    _git_repo(work, "commit", "--quiet", "-m", "base")
+    _git_repo(work, "checkout", "--quiet", "-b", "feature")
+    no_pr(work)
+    _git_repo(work, "add", "-A")
+    _git_repo(work, "commit", "--quiet", "-m", "o PR")
+    for variavel in ("GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH", "GITHUB_BASE_REF"):
+        monkeypatch.delenv(variavel, raising=False)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", work)
 
 
 def test_sitio_novo_fora_da_base_reprova(tmp_path, monkeypatch):
@@ -783,30 +815,37 @@ def test_sitio_da_base_passa_e_o_consertado_tem_de_sair(tmp_path, monkeypatch):
     _write(tmp_path, _NOVO, _RETORNO_PADRAO)
     monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
 
-    _base(tmp_path, 1)
+    _base(tmp_path, _SITIO)
     assert check_silent_swallow.main(["--paths", _NOVO]) == 0
 
-    _base(tmp_path, 2)
+    _base(tmp_path, _SITIO, "outra | except Exception:")
     assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_trocar_um_sitio_da_base_por_outro_reprova(tmp_path, monkeypatch):
+    """A base guarda o sítio, não a contagem: consertar um e criar outro não empata."""
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("def regua", "def outra"))
+    _base(tmp_path, _SITIO)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_arquivo_apagado_tem_de_sair_da_base(tmp_path, monkeypatch):
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=lambda work: (work / _NOVO).unlink())
+
+    assert check_silent_swallow.main([]) == 1
 
 
 def test_a_base_so_encolhe(tmp_path, monkeypatch):
     """O PR que soma um sítio e sobe a base junto reprova: a base do diff manda."""
-    work = tmp_path / "work"
-    work.mkdir()
-    _git_repo(work, "init", "--quiet", "-b", "main")
-    _write(work, _NOVO, _RETORNO_PADRAO)
-    _base(work, 1)
-    _git_repo(work, "add", _NOVO, _BASE)
-    _git_repo(work, "commit", "--quiet", "-m", "base")
-    _git_repo(work, "checkout", "--quiet", "-b", "feature")
-    _write(work, _NOVO, _RETORNO_PADRAO + _RETORNO_PADRAO.replace("def regua", "def outra").split("\n\n\n", 1)[1])
-    _base(work, 2)
-    _git_repo(work, "add", _NOVO, _BASE)
-    _git_repo(work, "commit", "--quiet", "-m", "sítio novo e base maior")
-    for variavel in ("GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH", "GITHUB_BASE_REF"):
-        monkeypatch.delenv(variavel, raising=False)
-    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", work)
+    outra = _RETORNO_PADRAO.replace("def regua", "def outra").split("\n\n\n", 1)[1]
+
+    def no_pr(work):
+        _write(work, _NOVO, _RETORNO_PADRAO + outra)
+        _base(work, _SITIO, "outra | except Exception:")
+
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
 
     assert check_silent_swallow.main([]) == 1
 
@@ -821,34 +860,22 @@ def test_a_base_so_encolhe(tmp_path, monkeypatch):
 # `packages/` e ficam para outra onda.
 
 
-def _fora_da_base(*pastas: str) -> list[str]:
+def _gate_nas_raizes(*pastas: str) -> int:
+    """O gate (contradição e base do K2) em cada arquivo das raízes e em cada arquivo da base delas."""
     raiz = _SCRIPT.parents[1]
     arquivo_base = _SCRIPT.parent / "silent_swallow_base.json"
     base = json.loads(arquivo_base.read_text(encoding="utf-8")) if arquivo_base.is_file() else {}
-    fora = []
+    caminhos = {caminho for pasta in pastas for caminho in base.get(pasta, {})}
     for pasta in pastas:
-        esperado = dict(base.get(pasta, {}))
-        for arquivo in sorted((raiz / pasta).rglob("*.py")):
-            caminho = arquivo.relative_to(raiz).as_posix()
-            if not check_silent_swallow.is_production_python(caminho):
-                continue
-            veredito = check_silent_swallow.scan_file(raiz, caminho)
-            achados = veredito.mute if veredito is not None else []
-            aceitos = esperado.pop(caminho, 0)
-            if len(achados) != aceitos:
-                fora.append(f"{caminho}: {len(achados)} silêncio(s), a base diz {aceitos}")
-                fora.extend(f"    {s.line} ({s.kind}) {s.snippet}" for s in achados)
-        fora.extend(f"{caminho}: na base, sem silêncio no arquivo" for caminho in sorted(esperado))
-    return fora
+        caminhos.update(arquivo.relative_to(raiz).as_posix() for arquivo in (raiz / pasta).rglob("*.py"))
+    return check_silent_swallow.main(["--paths", *sorted(caminhos)])
 
 
 def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
     """Toda falha engolida em shop/storefront grita, diz por que se cala ou é dívida da base."""
-    fora = _fora_da_base("shopman/shop", "shopman/storefront")
-    assert fora == [], "silêncio sem marcador fora da base do K2\n" + "\n".join(fora)
+    assert _gate_nas_raizes("shopman/shop", "shopman/storefront") == 0
 
 
 def test_backstage_sem_engolimento_mudo_sem_marcador():
     """Toda falha engolida no backstage grita, diz por que se cala ou é dívida da base."""
-    fora = _fora_da_base("shopman/backstage")
-    assert fora == [], "silêncio sem marcador fora da base do K2\n" + "\n".join(fora)
+    assert _gate_nas_raizes("shopman/backstage") == 0

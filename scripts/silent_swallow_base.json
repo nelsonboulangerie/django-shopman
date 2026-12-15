@@ -1,303 +1,1282 @@
 {
-  "_leia": "Base do K2 (#3918, DEV-2026-1209): silêncios sem marcador que já existiam, por arquivo. Só encolhe; ver scripts/check_silent_swallow.py e docs/reference/silencio-inventario.md.",
+  "_leia": "Base do K2 (#3918, DEV-2026-1209): silêncios sem marcador que já existiam, por arquivo, cada um como `função | linha do except`. Só encolhe; ver scripts/check_silent_swallow.py e docs/reference/silencio-inventario.md.",
   "shopman/shop": {
-    "shopman/shop/adapters/_notification_templates.py": 2,
-    "shopman/shop/adapters/_payment_link.py": 1,
-    "shopman/shop/adapters/_sms.py": 1,
-    "shopman/shop/adapters/baskets.py": 2,
-    "shopman/shop/adapters/catalog.py": 1,
-    "shopman/shop/adapters/catalog_projection_ifood.py": 4,
-    "shopman/shop/adapters/cost.py": 2,
-    "shopman/shop/adapters/courier_machine.py": 3,
-    "shopman/shop/adapters/courier_own_fleet.py": 1,
-    "shopman/shop/adapters/demand.py": 1,
-    "shopman/shop/adapters/episodes.py": 1,
-    "shopman/shop/adapters/fiscal_focusnfe.py": 3,
-    "shopman/shop/adapters/marketing_delivery_google.py": 2,
-    "shopman/shop/adapters/marketing_delivery_http.py": 1,
-    "shopman/shop/adapters/marketing_delivery_meta.py": 1,
-    "shopman/shop/adapters/marketing_delivery_tiktok.py": 1,
-    "shopman/shop/adapters/marketing_delivery_whatsapp.py": 1,
-    "shopman/shop/adapters/notification_email.py": 1,
-    "shopman/shop/adapters/notification_whatsapp.py": 1,
-    "shopman/shop/adapters/payment_efi.py": 2,
-    "shopman/shop/adapters/payment_mock.py": 2,
-    "shopman/shop/adapters/payment_stripe.py": 5,
-    "shopman/shop/adapters/production.py": 1,
-    "shopman/shop/adapters/purchase_invoice_nfe.py": 3,
-    "shopman/shop/adapters/stock.py": 5,
-    "shopman/shop/address_location_config.py": 1,
-    "shopman/shop/admin/channel.py": 1,
-    "shopman/shop/admin/shop.py": 2,
-    "shopman/shop/ai.py": 2,
-    "shopman/shop/ai_governor.py": 2,
-    "shopman/shop/apps.py": 3,
-    "shopman/shop/checks.py": 8,
-    "shopman/shop/conversational/commerce_execute.py": 1,
-    "shopman/shop/conversational/commerce_read.py": 2,
-    "shopman/shop/conversational/ledgers.py": 1,
-    "shopman/shop/dynamic_collections.py": 2,
-    "shopman/shop/eventstream.py": 1,
-    "shopman/shop/handlers/_sse_emitters.py": 5,
-    "shopman/shop/handlers/_stock_receivers.py": 4,
-    "shopman/shop/handlers/campaign.py": 3,
-    "shopman/shop/handlers/card_authorization.py": 1,
-    "shopman/shop/handlers/confirmation.py": 3,
-    "shopman/shop/handlers/courier_sync.py": 1,
-    "shopman/shop/handlers/delivery_auto_complete.py": 1,
-    "shopman/shop/handlers/listing_mirror.py": 1,
-    "shopman/shop/handlers/payment_timeout.py": 2,
-    "shopman/shop/handlers/staging_autopilot.py": 1,
-    "shopman/shop/lifecycle.py": 2,
-    "shopman/shop/loyalty_config.py": 2,
-    "shopman/shop/management/commands/check_card_machines_out.py": 1,
-    "shopman/shop/management/commands/convert_material_base_unit.py": 1,
-    "shopman/shop/management/commands/rewrite_recipe_per_unit.py": 1,
-    "shopman/shop/management/commands/run_marketing_publication_canary.py": 1,
-    "shopman/shop/middleware.py": 2,
-    "shopman/shop/migration_safety.py": 2,
-    "shopman/shop/models/shop.py": 1,
-    "shopman/shop/modifiers.py": 3,
-    "shopman/shop/omotenashi/context.py": 2,
-    "shopman/shop/policies/group_advantage.py": 1,
-    "shopman/shop/policies/no_show_policy.py": 1,
-    "shopman/shop/policies/no_show_reason.py": 1,
-    "shopman/shop/policies/order_date_before_batch.py": 3,
-    "shopman/shop/policies/pickup_window_in_use.py": 1,
-    "shopman/shop/policies/preorder_date.py": 2,
-    "shopman/shop/policies/preorder_kitchen_policy.py": 1,
-    "shopman/shop/pool_liveness.py": 1,
-    "shopman/shop/privacy_inventory.py": 1,
-    "shopman/shop/product_options.py": 2,
-    "shopman/shop/projections/cart.py": 3,
-    "shopman/shop/projections/cart_context.py": 1,
-    "shopman/shop/projections/catalog_context.py": 6,
-    "shopman/shop/projections/checkout.py": 4,
-    "shopman/shop/projections/checkout_context.py": 2,
-    "shopman/shop/projections/customer_context.py": 9,
-    "shopman/shop/projections/opening_hours.py": 2,
-    "shopman/shop/projections/order_tracking.py": 6,
-    "shopman/shop/purchase_policy.py": 1,
-    "shopman/shop/realtime.py": 1,
-    "shopman/shop/resale_markup.py": 2,
-    "shopman/shop/rules/suggestion.py": 1,
-    "shopman/shop/rules/validation.py": 1,
-    "shopman/shop/services/access.py": 2,
-    "shopman/shop/services/attributes.py": 1,
-    "shopman/shop/services/audience.py": 2,
-    "shopman/shop/services/auth.py": 3,
-    "shopman/shop/services/availability.py": 9,
-    "shopman/shop/services/availability_copy.py": 1,
-    "shopman/shop/services/business_calendar.py": 5,
-    "shopman/shop/services/campaign.py": 9,
-    "shopman/shop/services/campaign_schedule.py": 11,
-    "shopman/shop/services/channel_switch.py": 1,
-    "shopman/shop/services/checkout_defaults.py": 1,
-    "shopman/shop/services/copy_assist.py": 1,
-    "shopman/shop/services/counter_pix.py": 1,
-    "shopman/shop/services/counter_takeover.py": 3,
-    "shopman/shop/services/courier.py": 2,
-    "shopman/shop/services/courier_position.py": 2,
-    "shopman/shop/services/customer.py": 3,
-    "shopman/shop/services/customer_notice.py": 2,
-    "shopman/shop/services/customer_orders.py": 2,
-    "shopman/shop/services/customer_sign_in.py": 1,
-    "shopman/shop/services/delivery_distance.py": 1,
-    "shopman/shop/services/derived_provenance.py": 1,
-    "shopman/shop/services/devices.py": 1,
-    "shopman/shop/services/dietary_from_recipe.py": 1,
-    "shopman/shop/services/dispatch_handoff.py": 1,
-    "shopman/shop/services/display_catalog.py": 1,
-    "shopman/shop/services/experience.py": 1,
-    "shopman/shop/services/fomo.py": 5,
-    "shopman/shop/services/geocoding.py": 1,
-    "shopman/shop/services/google_store_review.py": 1,
-    "shopman/shop/services/holiday_calendar.py": 1,
-    "shopman/shop/services/house_account.py": 3,
-    "shopman/shop/services/ifood_accept_sync.py": 1,
-    "shopman/shop/services/ifood_events.py": 2,
-    "shopman/shop/services/ifood_evidence.py": 2,
-    "shopman/shop/services/ifood_handshake.py": 1,
-    "shopman/shop/services/ifood_merchant.py": 2,
-    "shopman/shop/services/ifood_orders.py": 3,
-    "shopman/shop/services/ifood_review.py": 1,
-    "shopman/shop/services/ifood_schedule.py": 1,
-    "shopman/shop/services/ip_location.py": 1,
-    "shopman/shop/services/kds_alerts.py": 1,
-    "shopman/shop/services/kitchen_eta.py": 1,
-    "shopman/shop/services/lead_time.py": 1,
-    "shopman/shop/services/lot_pricing.py": 3,
-    "shopman/shop/services/made_to_order.py": 1,
-    "shopman/shop/services/manychat_flows.py": 1,
-    "shopman/shop/services/manychat_marketing_safety.py": 1,
-    "shopman/shop/services/marketing_delivery_worker.py": 2,
-    "shopman/shop/services/marketing_google_post.py": 2,
-    "shopman/shop/services/marketing_media_probe.py": 1,
-    "shopman/shop/services/marketing_outbox.py": 3,
-    "shopman/shop/services/marketing_security.py": 2,
-    "shopman/shop/services/marketing_time.py": 1,
-    "shopman/shop/services/marketing_transitions.py": 1,
-    "shopman/shop/services/marketing_url_policy.py": 6,
-    "shopman/shop/services/marketing_wave_selector.py": 1,
-    "shopman/shop/services/no_show.py": 1,
-    "shopman/shop/services/notification.py": 3,
-    "shopman/shop/services/nutrition_from_recipe.py": 2,
-    "shopman/shop/services/operator_orders.py": 2,
-    "shopman/shop/services/order_composition.py": 1,
-    "shopman/shop/services/order_edit.py": 2,
-    "shopman/shop/services/order_helpers.py": 1,
-    "shopman/shop/services/order_undo.py": 1,
-    "shopman/shop/services/order_view_link.py": 1,
-    "shopman/shop/services/own_fleet.py": 2,
-    "shopman/shop/services/package_opening.py": 2,
-    "shopman/shop/services/payment.py": 5,
-    "shopman/shop/services/phone_confirmation.py": 1,
-    "shopman/shop/services/pix_confirmation.py": 1,
-    "shopman/shop/services/pos.py": 17,
-    "shopman/shop/services/pos_intent.py": 2,
-    "shopman/shop/services/pos_offline_sale.py": 1,
-    "shopman/shop/services/product_readiness.py": 3,
-    "shopman/shop/services/production.py": 3,
-    "shopman/shop/services/promotions.py": 1,
-    "shopman/shop/services/push_endpoints.py": 1,
-    "shopman/shop/services/quality.py": 1,
-    "shopman/shop/services/recipe_bom.py": 2,
-    "shopman/shop/services/reschedule.py": 2,
-    "shopman/shop/services/ride_plan.py": 1,
-    "shopman/shop/services/running_low.py": 1,
-    "shopman/shop/services/sessions.py": 1,
-    "shopman/shop/services/social_publish_rules.py": 1,
-    "shopman/shop/services/stock.py": 2,
-    "shopman/shop/services/unit_weight_from_recipe.py": 2,
-    "shopman/shop/services/user_notifications.py": 2,
-    "shopman/shop/services/waitlist.py": 8,
-    "shopman/shop/services/weighed_sale.py": 1,
-    "shopman/shop/telemetry_redaction.py": 2,
-    "shopman/shop/telemetry_throttle.py": 1,
-    "shopman/shop/templatetags/money.py": 1,
-    "shopman/shop/views/fiscal_danfe.py": 1,
-    "shopman/shop/views/health.py": 4,
-    "shopman/shop/watchman_release.py": 2,
-    "shopman/shop/webhooks/stripe.py": 3
+    "shopman/shop/adapters/_notification_templates.py": [
+      "_payment_deadline | except ValueError:",
+      "render_template | except Exception:"
+    ],
+    "shopman/shop/adapters/_payment_link.py": [
+      "parse_expires_by | except ValueError:"
+    ],
+    "shopman/shop/adapters/_sms.py": [
+      "ttl_minutes | except (ImportError, AttributeError, ValueError, TypeError):"
+    ],
+    "shopman/shop/adapters/baskets.py": [
+      "_catalog_sku_by_external | except Exception:  # pragma: no cover — backstage ausente do deployment",
+      "historical_sales | except Exception:  # pragma: no cover — backstage ausente do deployment"
+    ],
+    "shopman/shop/adapters/catalog.py": [
+      "get_listing_item | except ListingItem.DoesNotExist:"
+    ],
+    "shopman/shop/adapters/catalog_projection_ifood.py": [
+      "IFoodAddonProjection._addon_call | except Exception as exc:",
+      "IFoodCatalogProjection.set_availability | except Exception as exc:",
+      "IFoodCatalogProjection.update_price | except Exception as exc:",
+      "_get_config | except (AppRegistryNotReady, DatabaseError, RuntimeError):"
+    ],
+    "shopman/shop/adapters/cost.py": [
+      "RecipeCostBackend.get_cost | except _NoCost:",
+      "RecipeCostBackend.get_cost_gap | except _NoCost as exc:"
+    ],
+    "shopman/shop/adapters/courier_machine.py": [
+      "_error_codes | except (AttributeError, TypeError, ValueError):",
+      "_number | except (TypeError, ValueError):",
+      "_to_q | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/adapters/courier_own_fleet.py": [
+      "_point | except (KeyError, TypeError, ValueError):"
+    ],
+    "shopman/shop/adapters/demand.py": [
+      "_soldout_times | except Exception:"
+    ],
+    "shopman/shop/adapters/episodes.py": [
+      "disrupted_days | except Exception:"
+    ],
+    "shopman/shop/adapters/fiscal_focusnfe.py": [
+      "_int_or_none | except (TypeError, ValueError):",
+      "_shop_document | except Exception:",
+      "_shop_name | except Exception:"
+    ],
+    "shopman/shop/adapters/marketing_delivery_google.py": [
+      "_public_media_url | except ValueError:",
+      "_secure_token_url | except ValueError:"
+    ],
+    "shopman/shop/adapters/marketing_delivery_http.py": [
+      "_retry_after | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/adapters/marketing_delivery_meta.py": [
+      "_public_media_url | except ValueError:"
+    ],
+    "shopman/shop/adapters/marketing_delivery_tiktok.py": [
+      "_public_media_url | except ValueError:"
+    ],
+    "shopman/shop/adapters/marketing_delivery_whatsapp.py": [
+      "_retry_after | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/adapters/notification_email.py": [
+      "_render_html | except TemplateDoesNotExist:"
+    ],
+    "shopman/shop/adapters/notification_whatsapp.py": [
+      "_api_call | except (HTTPError, URLError):"
+    ],
+    "shopman/shop/adapters/payment_efi.py": [
+      "check_gateway_status | except PaymentError:",
+      "get_status | except PaymentError:"
+    ],
+    "shopman/shop/adapters/payment_mock.py": [
+      "check_gateway_status | except PaymentError:",
+      "get_status | except PaymentError:"
+    ],
+    "shopman/shop/adapters/payment_stripe.py": [
+      "_evidence_due_by | except (TypeError, ValueError, OSError, OverflowError):",
+      "_local_intent | except PaymentError:",
+      "check_gateway_status | except PaymentError:",
+      "gateway_payment_intent_id | except PaymentError:",
+      "get_status | except PaymentError:"
+    ],
+    "shopman/shop/adapters/production.py": [
+      "get_work_order | except Exception:"
+    ],
+    "shopman/shop/adapters/purchase_invoice_nfe.py": [
+      "_fuzzy_match_min_score | except (TypeError, ValueError):",
+      "_material_suggestion | except ImportError:  # pragma: no cover - optional runtime guard.",
+      "_to_base | except units.UnitError:"
+    ],
+    "shopman/shop/adapters/stock.py": [
+      "_fulfilled_hold | except (AttributeError, IndexError, ValueError):",
+      "hold_backing | except (AttributeError, IndexError, ValueError):",
+      "hold_lot_facts | except (AttributeError, IndexError, ValueError):",
+      "hold_state | except (AttributeError, IndexError, ValueError):",
+      "hold_target_date | except (AttributeError, IndexError, ValueError):"
+    ],
+    "shopman/shop/address_location_config.py": [
+      "_bounded_int | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/admin/channel.py": [
+      "ChannelAdmin.resolved_config_display | except Exception:"
+    ],
+    "shopman/shop/admin/shop.py": [
+      "_choice_to_months | except (TypeError, ValueError):",
+      "_q_to_reais | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/ai.py": [
+      "connections_in_use | except AINotConfigured:",
+      "is_configured | except AINotConfigured:"
+    ],
+    "shopman/shop/ai_governor.py": [
+      "_token | except (TypeError, ValueError):",
+      "_usd | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/apps.py": [
+      "ShopmanConfig._register_loyalty_resolvers | except ImportError:",
+      "ShopmanConfig._register_stock_alert_resolvers | except (ImportError, AttributeError):",
+      "ShopmanConfig._register_stock_alert_resolvers.resolve_cooldown_minutes | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/checks.py": [
+      "check_display_channel_price_source | except (OperationalError, ProgrammingError):",
+      "check_fiscal_adapter | except (OperationalError, ProgrammingError):",
+      "check_fiscal_emission_resolver | except (OperationalError, ProgrammingError):",
+      "check_production_configuration | except (DatabaseError, RedisError):",
+      "check_production_quality_catalog | except DatabaseError:",
+      "check_sku_namespace_coherence | except (OperationalError, ProgrammingError, ImportError):",
+      "check_whatsapp_flow_coverage | except DatabaseError:",
+      "check_whatsapp_flow_coverage | except ImportError:  # pragma: no cover - app registry ainda subindo"
+    ],
+    "shopman/shop/conversational/commerce_execute.py": [
+      "_code | except ValueError:"
+    ],
+    "shopman/shop/conversational/commerce_read.py": [
+      "_date_of | except (TypeError, ValueError):",
+      "_date_or_none | except ValueError:"
+    ],
+    "shopman/shop/conversational/ledgers.py": [
+      "receipt_ledger | except LedgerError:"
+    ],
+    "shopman/shop/dynamic_collections.py": [
+      "FreshFromOvenResolver.resolve | except Exception:",
+      "FreshFromOvenResolver.resolve | except ImportError:"
+    ],
+    "shopman/shop/eventstream.py": [
+      "_release_between_reads | except StopAsyncIteration:"
+    ],
+    "shopman/shop/handlers/_sse_emitters.py": [
+      "_active_kds_count | except Exception:",
+      "_default_backstage_scope | except Exception:",
+      "_on_payment_changed | except Exception:",
+      "_publish_fomo | except ImportError:",
+      "_publish_surface_changed | except ImportError:"
+    ],
+    "shopman/shop/handlers/_stock_receivers.py": [
+      "_deadline_at_for_holds | except (IndexError, ValueError, TypeError):",
+      "_deadline_note | except Exception:",
+      "_product_image | except Exception:",
+      "_resolve_session_customer | except Exception:"
+    ],
+    "shopman/shop/handlers/campaign.py": [
+      "_available_qty | except Exception:",
+      "_collections | except Exception:",
+      "_posting_adapter | except Exception:"
+    ],
+    "shopman/shop/handlers/card_authorization.py": [
+      "CardAuthorizationWatchHandler.handle | except (KeyError, Order.DoesNotExist):"
+    ],
+    "shopman/shop/handlers/confirmation.py": [
+      "ConfirmationTimeoutHandler.handle | except Order.DoesNotExist:",
+      "StaleNewOrderAlertHandler.handle | except Order.DoesNotExist:",
+      "_parse_deadline | except ValueError:"
+    ],
+    "shopman/shop/handlers/courier_sync.py": [
+      "CourierSyncHandler.handle | except (KeyError, Order.DoesNotExist):"
+    ],
+    "shopman/shop/handlers/delivery_auto_complete.py": [
+      "DeliveryAutoCompleteHandler.handle | except (KeyError, Order.DoesNotExist):"
+    ],
+    "shopman/shop/handlers/listing_mirror.py": [
+      "_on_listing_item_changed | except ObjectDoesNotExist:  # a vitrine inteira está sendo apagada"
+    ],
+    "shopman/shop/handlers/payment_timeout.py": [
+      "PaymentTimeoutHandler.handle | except (KeyError, Order.DoesNotExist):",
+      "_parse_deadline | except ValueError:"
+    ],
+    "shopman/shop/handlers/staging_autopilot.py": [
+      "StagingAutopilotHandler.handle | except Order.DoesNotExist:"
+    ],
+    "shopman/shop/lifecycle.py": [
+      "_dispatch_physical_work | except Exception:",
+      "_dispatch_physical_work | except ImportError:"
+    ],
+    "shopman/shop/loyalty_config.py": [
+      "_coerce_non_negative_int | except (TypeError, ValueError):",
+      "_normalize_tiers | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/management/commands/check_card_machines_out.py": [
+      "Command.handle | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/management/commands/convert_material_base_unit.py": [
+      "Command._varrer_o_resto | except LookupError:"
+    ],
+    "shopman/shop/management/commands/rewrite_recipe_per_unit.py": [
+      "Command._relatar_livro_de_receitas | except LookupError:"
+    ],
+    "shopman/shop/management/commands/run_marketing_publication_canary.py": [
+      "_media_summary | except ValueError:"
+    ],
+    "shopman/shop/middleware.py": [
+      "_is_admin_host | except DisallowedHost:",
+      "_is_app_platform_probe_host | except ValueError:"
+    ],
+    "shopman/shop/migration_safety.py": [
+      "_git_tag_present | except (OSError, ValueError):",
+      "backup_ref_instant | except ValueError:"
+    ],
+    "shopman/shop/models/shop.py": [
+      "is_whatsapp_link | except ValueError:"
+    ],
+    "shopman/shop/modifiers.py": [
+      "DiscountModifier._calc_manual | except (TypeError, ValueError):",
+      "DiscountModifier._resolve_customer_ctx | except Exception:",
+      "operator_agreed_delivery_fee_q | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/omotenashi/context.py": [
+      "_favorite_category_from_orders | except Exception:",
+      "_history_signals | except Exception:"
+    ],
+    "shopman/shop/policies/group_advantage.py": [
+      "free_shipping_minimum_q | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/policies/no_show_policy.py": [
+      "_minutes | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/policies/no_show_reason.py": [
+      "_amount | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/policies/order_date_before_batch.py": [
+      "_product_name | except Exception:",
+      "day_has_room | except Exception:",
+      "earliest_day_with_room | except Exception:"
+    ],
+    "shopman/shop/policies/pickup_window_in_use.py": [
+      "_order_line | except ValueError:"
+    ],
+    "shopman/shop/policies/preorder_date.py": [
+      "chosen_day | except ValueError:",
+      "preorder_date_errors | except ValueError:"
+    ],
+    "shopman/shop/policies/preorder_kitchen_policy.py": [
+      "_minutes | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/pool_liveness.py": [
+      "_pool_hands_out_a_connection | except Exception:  # noqa: BLE001 — PoolTimeout, ou o pool não consegue conectar"
+    ],
+    "shopman/shop/privacy_inventory.py": [
+      "active_ai_processors | except ai.AINotConfigured:"
+    ],
+    "shopman/shop/product_options.py": [
+      "_decimal_text | except (InvalidOperation, TypeError, ValueError):",
+      "_int | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/projections/cart.py": [
+      "_earlier_available_dates | except Exception:",
+      "_earliest_fulfillable_date | except Exception:",
+      "reserved_until | except Exception:"
+    ],
+    "shopman/shop/projections/cart_context.py": [
+      "_price_q | except CatalogError:"
+    ],
+    "shopman/shop/projections/catalog_context.py": [
+      "_componentes_do_bundle | except CatalogError:",
+      "_read_today_and_next_batches | except Exception:",
+      "comes_out_of_the_oven | except Exception:",
+      "last_finished_by_sku | except ImportError:",
+      "product_tags | except Exception:",
+      "promisable_int | except (ValueError, ArithmeticError):"
+    ],
+    "shopman/shop/projections/checkout.py": [
+      "acceptance_window | except Exception:",
+      "availability_dates | except Exception:",
+      "customer_checkout_defaults | except Exception:",
+      "menu_days | except Exception:"
+    ],
+    "shopman/shop/projections/checkout_context.py": [
+      "payment_methods | except Channel.DoesNotExist:",
+      "preorder_config | except Exception:"
+    ],
+    "shopman/shop/projections/customer_context.py": [
+      "active_preference_keys | except Exception:",
+      "customer_ref_by_uuid | except Exception:",
+      "enabled_notification_channels | except Exception:",
+      "loyalty_account | except Exception:",
+      "loyalty_balance | except Exception:",
+      "loyalty_transactions | except Exception:",
+      "revoked_notification_channels | except Exception:",
+      "saved_addresses | except Exception:",
+      "suggested_address_id | except Exception:"
+    ],
+    "shopman/shop/projections/opening_hours.py": [
+      "_time | except (TypeError, ValueError):",
+      "day_breaks | except (KeyError, TypeError, ValueError):"
+    ],
+    "shopman/shop/projections/order_tracking.py": [
+      "_copy_message | except Exception:",
+      "_copy_title | except Exception:",
+      "_eta_at | except Exception:",
+      "_iso | except Exception:",
+      "_parse_datetime | except ValueError:",
+      "_pending_planned_hold_date | except Exception:"
+    ],
+    "shopman/shop/purchase_policy.py": [
+      "_coerce_day_count | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/realtime.py": [
+      "_from_shop | except Exception:"
+    ],
+    "shopman/shop/resale_markup.py": [
+      "_coerce_pct | except (TypeError, ValueError):",
+      "unit_costs_map | except ArithmeticError:"
+    ],
+    "shopman/shop/rules/suggestion.py": [
+      "_known_attributes | except (OperationalError, ProgrammingError):"
+    ],
+    "shopman/shop/rules/validation.py": [
+      "_coordinates_match_claimed_address | except Exception:"
+    ],
+    "shopman/shop/services/access.py": [
+      "pop_login_destination | except (TypeError, ValueError):",
+      "redeem_without_session | except GateError:"
+    ],
+    "shopman/shop/services/attributes.py": [
+      "get_many | except AttributeError_:"
+    ],
+    "shopman/shop/services/audience.py": [
+      "_as_date | except ValueError:",
+      "_defer_minutes | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/auth.py": [
+      "_client_ip_behind_bff | except ValueError:",
+      "confirmed_customer_name | except Exception:",
+      "trusted_device_login | except account_service.AccountUnavailable:"
+    ],
+    "shopman/shop/services/availability.py": [
+      "_expand_if_bundle | except Exception:",
+      "_sku_in_channel_listing | except Channel.DoesNotExist:",
+      "bump_session_hold_expiry | except Exception:",
+      "classify_planned_holds_for_session | except Exception:",
+      "own_holds_by_sku | except Exception:",
+      "session_hold_dates | except Exception:",
+      "session_hold_dates_around | except Exception:",
+      "session_holds_after | except Exception:",
+      "session_holds_on_batch | except Exception:"
+    ],
+    "shopman/shop/services/availability_copy.py": [
+      "_positive_decimal | except (InvalidOperation, ValueError):"
+    ],
+    "shopman/shop/services/business_calendar.py": [
+      "_calendar_time | except (TypeError, ValueError):",
+      "_load_shop | except Exception:",
+      "_weekday_window | except (KeyError, TypeError, ValueError):",
+      "closed_date_for | except ValueError:",
+      "closed_date_for | except ValueError:"
+    ],
+    "shopman/shop/services/campaign.py": [
+      "_brand_name | except Exception:",
+      "_matches_corrected_quality | except (TypeError, ValueError):",
+      "_offer_link | except Exception:",
+      "_price | except Exception:",
+      "_product | except Exception:",
+      "_product_link | except Exception:",
+      "_quality_share | except InvalidOperation:",
+      "matches_filter | except (TypeError, ValueError):",
+      "reconcile_quality_correction | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/campaign_schedule.py": [
+      "_next_opening | except ValueError:",
+      "_parse_date | except (TypeError, ValueError):",
+      "_parse_datetime | except (TypeError, ValueError):",
+      "_parse_datetime | except ValueError:",
+      "_parse_time | except (TypeError, ValueError):",
+      "_weekdays | except (TypeError, ValueError):",
+      "describe_next_occurrence | except ValueError:",
+      "describe_occurrence | except ValueError:",
+      "next_occurrence | except ValueError:",
+      "next_occurrence | except ValueError:",
+      "next_publish_at | except ValueError:"
+    ],
+    "shopman/shop/services/channel_switch.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/shop/services/checkout_defaults.py": [
+      "_classify_timing | except Exception:"
+    ],
+    "shopman/shop/services/copy_assist.py": [
+      "brand_voice | except Exception:"
+    ],
+    "shopman/shop/services/counter_pix.py": [
+      "_intent_status | except PaymentError:"
+    ],
+    "shopman/shop/services/counter_takeover.py": [
+      "_cancel_local_intent | except PaymentError:",
+      "_local_status | except PaymentError:",
+      "handle_late_stripe_payment | except PaymentError:"
+    ],
+    "shopman/shop/services/courier.py": [
+      "poll_seconds | except (TypeError, ValueError):",
+      "provider_instant | except ValueError:"
+    ],
+    "shopman/shop/services/courier_position.py": [
+      "_coordinate | except (TypeError, ValueError):",
+      "_instant | except (OverflowError, OSError, ValueError):"
+    ],
+    "shopman/shop/services/customer.py": [
+      "_customers_available | except ImportError:",
+      "_normalize_phone_safe | except Exception:",
+      "ensure | except SkipAnonymous:"
+    ],
+    "shopman/shop/services/customer_notice.py": [
+      "_commitment_day | except ValueError:",
+      "_units | except ImportError:  # pragma: no cover — o Offerman está sempre instalado"
+    ],
+    "shopman/shop/services/customer_orders.py": [
+      "_capability_session_can_access_order | except (TypeError, ValueError):",
+      "_parse_payment_deadline | except ValueError:"
+    ],
+    "shopman/shop/services/customer_sign_in.py": [
+      "on_user_logged_in | except ObjectDoesNotExist:"
+    ],
+    "shopman/shop/services/delivery_distance.py": [
+      "_to_float | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/derived_provenance.py": [
+      "_active_recipe_for | except ImportError:"
+    ],
+    "shopman/shop/services/devices.py": [
+      "revoke_device | except ValueError:"
+    ],
+    "shopman/shop/services/dietary_from_recipe.py": [
+      "aggregate_dietary_from_recipe | except ImportError:"
+    ],
+    "shopman/shop/services/dispatch_handoff.py": [
+      "copy_to_clipboard | except (subprocess.SubprocessError, OSError):"
+    ],
+    "shopman/shop/services/display_catalog.py": [
+      "is_platform_channel | except DisplayCatalogError:"
+    ],
+    "shopman/shop/services/experience.py": [
+      "on_user_logged_in | except ObjectDoesNotExist:"
+    ],
+    "shopman/shop/services/fomo.py": [
+      "_collections_for_sku | except Exception:",
+      "_promotions_for_sku | except Exception:",
+      "demand_count | except Exception:",
+      "last_finished_bake | except Exception:",
+      "sold_today | except Exception:"
+    ],
+    "shopman/shop/services/geocoding.py": [
+      "_reverse_daily_limit | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/google_store_review.py": [
+      "last_review | except (KeyError, ValueError):"
+    ],
+    "shopman/shop/services/holiday_calendar.py": [
+      "configured_regional_holidays | except ValueError:"
+    ],
+    "shopman/shop/services/house_account.py": [
+      "is_eligible | except ImportError:",
+      "limit_q | except (TypeError, ValueError):",
+      "limit_q | except ImportError:"
+    ],
+    "shopman/shop/services/ifood_accept_sync.py": [
+      "deadline | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/ifood_events.py": [
+      "_money_q | except (TypeError, ValueError):",
+      "_record_preparation_recommendation._instant | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/ifood_evidence.py": [
+      "evidence_links | except ValueError:",
+      "protected_evidence_url | except ValueError:"
+    ],
+    "shopman/shop/services/ifood_handshake.py": [
+      "_expiry | except (ValueError, TypeError):"
+    ],
+    "shopman/shop/services/ifood_merchant.py": [
+      "_json | except ValueError:",
+      "_parse_remote_datetime | except ValueError:"
+    ],
+    "shopman/shop/services/ifood_orders.py": [
+      "_benefit_amount | except (InvalidOperation, ValueError, TypeError):",
+      "_orders_count | except (TypeError, ValueError):",
+      "_to_q | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/ifood_review.py": [
+      "_json | except ValueError:"
+    ],
+    "shopman/shop/services/ifood_schedule.py": [
+      "_parse | except (TypeError, ValueError, OverflowError):"
+    ],
+    "shopman/shop/services/ip_location.py": [
+      "_is_worth_asking | except ValueError:"
+    ],
+    "shopman/shop/services/kds_alerts.py": [
+      "_fresh | except ValueError:"
+    ],
+    "shopman/shop/services/kitchen_eta.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/shop/services/lead_time.py": [
+      "_product_lead_time_hours | except Exception:"
+    ],
+    "shopman/shop/services/lot_pricing.py": [
+      "_clamp | except (TypeError, ValueError):",
+      "lot_context | except Exception:",
+      "percent_for_lot | except Exception:"
+    ],
+    "shopman/shop/services/made_to_order.py": [
+      "_option_requirements | except (InvalidOperation, TypeError, ValueError):"
+    ],
+    "shopman/shop/services/manychat_flows.py": [
+      "_catalog_from_cache | except (KeyError, TypeError, ValueError):"
+    ],
+    "shopman/shop/services/manychat_marketing_safety.py": [
+      "flow_settle_seconds | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/marketing_delivery_worker.py": [
+      "_delivery_kind | except MarketingContractError:",
+      "_pre_send_outcome | except MarketingContractError:"
+    ],
+    "shopman/shop/services/marketing_google_post.py": [
+      "_link_path | except ValueError:",
+      "photo_format_from_url | except ValueError:"
+    ],
+    "shopman/shop/services/marketing_media_probe.py": [
+      "_dimensions | except (UnidentifiedImageError, OSError, ValueError):"
+    ],
+    "shopman/shop/services/marketing_outbox.py": [
+      "_graph_error | except MarketingContractError as exc:",
+      "claim_due | except MarketingContractError:",
+      "process_due | except OutboxClaimLost:"
+    ],
+    "shopman/shop/services/marketing_security.py": [
+      "_uuid_or_none | except (TypeError, ValueError):",
+      "record_security_denial | except Exception:"
+    ],
+    "shopman/shop/services/marketing_time.py": [
+      "configured_timezone_name | except (ValueError, ZoneInfoNotFoundError):"
+    ],
+    "shopman/shop/services/marketing_transitions.py": [
+      "_audience_count | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/marketing_url_policy.py": [
+      "_is_non_global_literal | except ValueError:",
+      "_normalized_host | except UnicodeError:",
+      "_storefront_origin | except ValueError:",
+      "canonical_customer_path | except MarketingContractError:",
+      "safe_browser_customer_link | except MarketingContractError:",
+      "safe_browser_media_url | except MarketingContractError:"
+    ],
+    "shopman/shop/services/marketing_wave_selector.py": [
+      "_preferred_hour | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/no_show.py": [
+      "_moment | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/notification.py": [
+      "_commitment_note | except ValueError:",
+      "_commitment_phrase | except ValueError:",
+      "_parse_expires_at | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/nutrition_from_recipe.py": [
+      "_sum_nutrition | except (TypeError, ValueError):",
+      "fill_nutrition_from_recipe | except ImportError:"
+    ],
+    "shopman/shop/services/operator_orders.py": [
+      "_waiting_for_the_batch | except Exception:",
+      "change_for_q | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/order_composition.py": [
+      "_to_int | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/order_edit.py": [
+      "_int | except (TypeError, ValueError):",
+      "_is_one | except (InvalidOperation, ValueError):"
+    ],
+    "shopman/shop/services/order_helpers.py": [
+      "parse_commitment_date | except ValueError:"
+    ],
+    "shopman/shop/services/order_undo.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/shop/services/order_view_link.py": [
+      "link_rev | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/own_fleet.py": [
+      "_guide_route | except (TypeError, ValueError, KeyError):",
+      "report_position | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/package_opening.py": [
+      "_package_from | except (InvalidOperation, TypeError, ValueError):",
+      "suggested_content | except UnitError:"
+    ],
+    "shopman/shop/services/payment.py": [
+      "_asserted_at_terminal | except Exception:",
+      "_record_gateway_authorization | except PaymentError:",
+      "_terminal_amounts_by_method | except (TypeError, ValueError):",
+      "pix_switch_blocker | except pix_policy.PixPaymentPolicyError:",
+      "retained_q | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/phone_confirmation.py": [
+      "_record | except AccountUnavailable:"
+    ],
+    "shopman/shop/services/pix_confirmation.py": [
+      "_captured_at_for_payment | except Exception:"
+    ],
+    "shopman/shop/services/pos.py": [
+      "_audit_qty | except (InvalidOperation, TypeError):",
+      "_check_manager_pin | except PinCredential.DoesNotExist:",
+      "_check_manager_pin | except user_model.DoesNotExist:",
+      "_claim_sale_request | except IntegrityError:",
+      "_find_customer_identifier | except Exception:",
+      "_int_q | except (TypeError, ValueError):",
+      "_line_qty | except (InvalidOperation, TypeError, ValueError):",
+      "_merge_undo_deadline | except Exception:",
+      "_normalize_line_discount | except (TypeError, ValueError):",
+      "_normalize_phone | except Exception:",
+      "_payload_subtotal_q | except (TypeError, ValueError):",
+      "_pix_payment_policy_error | except PixPaymentPolicyError as exc:",
+      "_qty_display | except (InvalidOperation, ValueError, TypeError):",
+      "_schedule_review_context | except ValueError:",
+      "_scope_qty | except (InvalidOperation, ValueError, TypeError):",
+      "_structured_coordinates | except (TypeError, ValueError):",
+      "cancel_fired_pos_tab_lines | except (InvalidOperation, ValueError):"
+    ],
+    "shopman/shop/services/pos_intent.py": [
+      "_line_discount | except (TypeError, ValueError):",
+      "_optional_float | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/pos_offline_sale.py": [
+      "_parse_instant | except ValueError:"
+    ],
+    "shopman/shop/services/product_readiness.py": [
+      "observed_ready_times | except Exception:",
+      "parse_clock | except (TypeError, ValueError):",
+      "ready_times_for._live_of_day | except Exception:"
+    ],
+    "shopman/shop/services/production.py": [
+      "_claim_planning_receipt | except IntegrityError:",
+      "_formula_meta | except Exception:",
+      "_merge_committed_order_links | except Exception:"
+    ],
+    "shopman/shop/services/promotions.py": [
+      "get_coupon_promotion | except Coupon.DoesNotExist:"
+    ],
+    "shopman/shop/services/push_endpoints.py": [
+      "normalize_push_endpoint | except ValueError:"
+    ],
+    "shopman/shop/services/quality.py": [
+      "default_grade_ref | except Exception:"
+    ],
+    "shopman/shop/services/recipe_bom.py": [
+      "expand_recipe_items | except ImportError:",
+      "positive_decimal | except (InvalidOperation, TypeError, ValueError):"
+    ],
+    "shopman/shop/services/reschedule.py": [
+      "schedule_preorder_reminder | except ValueError:",
+      "state_refusal | except RescheduleRefused as exc:"
+    ],
+    "shopman/shop/services/ride_plan.py": [
+      "_point | except (KeyError, TypeError, ValueError):"
+    ],
+    "shopman/shop/services/running_low.py": [
+      "coerce_percent | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/services/sessions.py": [
+      "assign_customer | except account_service.AccountUnavailable:"
+    ],
+    "shopman/shop/services/social_publish_rules.py": [
+      "_has_promisable_stock | except Exception:"
+    ],
+    "shopman/shop/services/stock.py": [
+      "_is_fermata_hold | except Exception:",
+      "_positive_decimal | except (InvalidOperation, ValueError, TypeError):"
+    ],
+    "shopman/shop/services/unit_weight_from_recipe.py": [
+      "_percent | except (InvalidOperation, TypeError, ValueError):",
+      "fill_unit_weight_from_recipe | except ImportError:"
+    ],
+    "shopman/shop/services/user_notifications.py": [
+      "_push_after_commit._send | except UserNotification.DoesNotExist:",
+      "_push_batch_after_commit._send | except ImportError:"
+    ],
+    "shopman/shop/services/waitlist.py": [
+      "_order_holds | except Exception:",
+      "_parse_iso | except Exception:",
+      "_quant_reservation_is_sound | except (AttributeError, TypeError):",
+      "batch_dates_until | except Exception:",
+      "candidate_batch_dates | except Exception:",
+      "next_batch_availability_for_skus | except Exception:",
+      "queue_for | except Exception:",
+      "reserve_target_date | except Exception:"
+    ],
+    "shopman/shop/services/weighed_sale.py": [
+      "qty_number | except (InvalidOperation, TypeError, ValueError):"
+    ],
+    "shopman/shop/telemetry_redaction.py": [
+      "strip_url_query | except (TypeError, ValueError):",
+      "strip_url_query | except ValueError:"
+    ],
+    "shopman/shop/telemetry_throttle.py": [
+      "drop_repeated_provider_error | except Exception:"
+    ],
+    "shopman/shop/templatetags/money.py": [
+      "brl | except (TypeError, ValueError):"
+    ],
+    "shopman/shop/views/fiscal_danfe.py": [
+      "_qr_svg | except Exception:"
+    ],
+    "shopman/shop/views/health.py": [
+      "_check_cache | except Exception as exc:  # noqa: BLE001",
+      "_check_database | except Exception as exc:  # noqa: BLE001 — a probe must never raise",
+      "_check_migrations | except Exception as exc:  # noqa: BLE001",
+      "_check_queue | except Exception as exc:  # noqa: BLE001"
+    ],
+    "shopman/shop/watchman_release.py": [
+      "_has_commit | except (OSError, subprocess.TimeoutExpired):",
+      "component_unchanged_since | except RuntimeError:"
+    ],
+    "shopman/shop/webhooks/stripe.py": [
+      "StripeWebhookView._trigger_order_hooks | except Exception:",
+      "StripeWebhookView._trigger_order_hooks | except Exception:",
+      "StripeWebhookView._trigger_order_hooks | except Order.DoesNotExist:"
+    ]
   },
   "shopman/storefront": {
-    "shopman/storefront/api/account.py": 3,
-    "shopman/storefront/api/availability.py": 1,
-    "shopman/storefront/api/surface.py": 1,
-    "shopman/storefront/api/tracking.py": 3,
-    "shopman/storefront/api/views.py": 2,
-    "shopman/storefront/cart.py": 6,
-    "shopman/storefront/checks.py": 1,
-    "shopman/storefront/concierge/answer_reading.py": 2,
-    "shopman/storefront/concierge/contracts.py": 1,
-    "shopman/storefront/concierge/effect_site.py": 2,
-    "shopman/storefront/concierge/eval_cards.py": 1,
-    "shopman/storefront/concierge/handler.py": 1,
-    "shopman/storefront/concierge/handoff_deadlines.py": 1,
-    "shopman/storefront/concierge/inbound_sweep.py": 1,
-    "shopman/storefront/concierge/intent_pilot.py": 1,
-    "shopman/storefront/concierge/metrics.py": 1,
-    "shopman/storefront/concierge/model_reader.py": 1,
-    "shopman/storefront/concierge/order_addition.py": 1,
-    "shopman/storefront/concierge/order_closing.py": 2,
-    "shopman/storefront/concierge/ports.py": 4,
-    "shopman/storefront/concierge/profile.py": 1,
-    "shopman/storefront/concierge/service.py": 3,
-    "shopman/storefront/concierge/staff_port.py": 2,
-    "shopman/storefront/concierge/tools.py": 3,
-    "shopman/storefront/concierge/transport.py": 1,
-    "shopman/storefront/concierge/verification.py": 1,
-    "shopman/storefront/constants.py": 1,
-    "shopman/storefront/intents/checkout.py": 1,
-    "shopman/storefront/presentation/account.py": 6,
-    "shopman/storefront/presentation/cart.py": 3,
-    "shopman/storefront/presentation/catalog.py": 6,
-    "shopman/storefront/presentation/checkout.py": 4,
-    "shopman/storefront/presentation/fomo.py": 2,
-    "shopman/storefront/presentation/home.py": 2,
-    "shopman/storefront/presentation/order_history.py": 1,
-    "shopman/storefront/presentation/order_tracking.py": 6,
-    "shopman/storefront/presentation/product_detail.py": 1,
-    "shopman/storefront/presentation/shop_status.py": 1,
-    "shopman/storefront/services/account_privacy.py": 1,
-    "shopman/storefront/services/cart_mutations.py": 1,
-    "shopman/storefront/services/pickup_slots.py": 1,
-    "shopman/storefront/services/stock_alerts.py": 4
+    "shopman/storefront/api/account.py": [
+      "_fmt_dt | except Exception:",
+      "_step_up_authorized_at | except (TypeError, ValueError):",
+      "_support_whatsapp_url | except Exception:"
+    ],
+    "shopman/storefront/api/availability.py": [
+      "_active_stock_alert_intents | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/api/surface.py": [
+      "OrderReorderView.post | except Exception:"
+    ],
+    "shopman/storefront/api/tracking.py": [
+      "OrderRepaymentPixView.post.execute_switch | except payment_service.RepaymentSwitchRefused as refusal:",
+      "_copy_message | except Exception:",
+      "_copy_title | except Exception:"
+    ],
+    "shopman/storefront/api/views.py": [
+      "_closed_shop_hint | except Exception:",
+      "_product_name | except Exception:"
+    ],
+    "shopman/storefront/cart.py": [
+      "CartService._customer_link | except Exception:",
+      "CartService._link_customer | except (account_service.AccountUnavailable, SessionError):",
+      "CartService.apply_coupon | except cart_service.CouponNotBetter as exc:",
+      "CartService.apply_coupon | except cart_service.CouponRejected as exc:",
+      "CartService.session_has_items | except Exception:",
+      "reprice_cart_on_login | except ObjectDoesNotExist:"
+    ],
+    "shopman/storefront/checks.py": [
+      "_ai_problem | except Exception:  # noqa: BLE001 - check roda antes do migrate, sem tabela"
+    ],
+    "shopman/storefront/concierge/answer_reading.py": [
+      "_parse_day | except ValueError:",
+      "recent_order_days | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/contracts.py": [
+      "WindowEvidence.from_value | except (KeyError, TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/effect_site.py": [
+      "ConciergeEffectSite._place_by_engine | except remote_mutations.RemoteMutationConflict:",
+      "changes_of | except (ValueError, TypeError):"
+    ],
+    "shopman/storefront/concierge/eval_cards.py": [
+      "_world.Catalogo.get | except KeyError:"
+    ],
+    "shopman/storefront/concierge/handler.py": [
+      "_is_transient | except ImportError:  # pragma: no cover - dependência do concierge"
+    ],
+    "shopman/storefront/concierge/handoff_deadlines.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/storefront/concierge/inbound_sweep.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/storefront/concierge/intent_pilot.py": [
+      "_retention_days | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/metrics.py": [
+      "_int | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/model_reader.py": [
+      "resolve_day | except ValueError:"
+    ],
+    "shopman/storefront/concierge/order_addition.py": [
+      "_normalize | except (InvalidOperation, TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/order_closing.py": [
+      "_parse_day | except ValueError:",
+      "_parse_day | except ValueError:"
+    ],
+    "shopman/storefront/concierge/ports.py": [
+      "_conversation | except ValueError:",
+      "_iso_instant | except ValueError:",
+      "resolve_text | except ValueError:",
+      "shared_location_of | except ValueError:"
+    ],
+    "shopman/storefront/concierge/profile.py": [
+      "_retention | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/service.py": [
+      "_lock_resolved_customer | except account_service.AccountUnavailable:",
+      "_observation_policy | except (TypeError, ValueError):",
+      "align_observation_retention | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/concierge/staff_port.py": [
+      "_conversation_of | except ValueError:",
+      "_record_of | except ValueError:"
+    ],
+    "shopman/storefront/concierge/tools.py": [
+      "_occurred_after_offer | except (TypeError, ValueError):",
+      "_parse_date | except (TypeError, ValueError):",
+      "_slot_label | except Exception:"
+    ],
+    "shopman/storefront/concierge/transport.py": [
+      "ManyChatWhatsAppAdapter.window_evidence | except ZoneInfoNotFoundError:"
+    ],
+    "shopman/storefront/concierge/verification.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/storefront/constants.py": [
+      "get_default_ddd | except Exception:"
+    ],
+    "shopman/storefront/intents/checkout.py": [
+      "parse_change_for | except ValueError:"
+    ],
+    "shopman/storefront/presentation/account.py": [
+      "_build_addresses | except Exception:",
+      "_build_food_prefs | except Exception:",
+      "_build_loyalty | except Exception:",
+      "_build_notification_prefs | except Exception:",
+      "_build_recent_orders | except Exception:",
+      "_fmt_datetime | except Exception:"
+    ],
+    "shopman/storefront/presentation/cart.py": [
+      "_deadline_display | except Exception:",
+      "_line_promise | except ValueError:",
+      "_planned_for_display | except Exception:"
+    ],
+    "shopman/storefront/presentation/catalog.py": [
+      "_active_food_prefs | except Exception:",
+      "_cart_qty_by_sku | except (ValueError, ArithmeticError):",
+      "_cart_qty_by_sku | except ImportError:",
+      "_favorite_skus | except Exception:",
+      "_session_key | except Exception:",
+      "notify_subscribed_skus | except Exception:"
+    ],
+    "shopman/storefront/presentation/checkout.py": [
+      "_delivery_date_from_context | except Exception:",
+      "_load_customer_context | except Exception:",
+      "_money_notices | except ValueError:",
+      "_shop_today_iso | except Exception:"
+    ],
+    "shopman/storefront/presentation/fomo.py": [
+      "_int | except (TypeError, ValueError):",
+      "_parse_dt | except ValueError:"
+    ],
+    "shopman/storefront/presentation/home.py": [
+      "_reorder_context | except Exception:",
+      "_request_cart_has_items | except Exception:"
+    ],
+    "shopman/storefront/presentation/order_history.py": [
+      "_fmt_datetime | except Exception:"
+    ],
+    "shopman/storefront/presentation/order_tracking.py": [
+      "_acceptance_until | except Exception:",
+      "_commitment_date_display | except Exception:",
+      "_eta_display | except Exception:",
+      "_fmt_timestamp | except Exception:",
+      "_paid_when | except Exception:",
+      "_share_when | except Exception:"
+    ],
+    "shopman/storefront/presentation/product_detail.py": [
+      "_session_key | except Exception:"
+    ],
+    "shopman/storefront/presentation/shop_status.py": [
+      "_closing_soon | except (ValueError, AttributeError):"
+    ],
+    "shopman/storefront/services/account_privacy.py": [
+      "privacy_requests_available | except PrivacyReceiptKeyUnavailable:"
+    ],
+    "shopman/storefront/services/cart_mutations.py": [
+      "_cart_qty_of | except (TypeError, ValueError):"
+    ],
+    "shopman/storefront/services/pickup_slots.py": [
+      "_day_from | except ValueError:"
+    ],
+    "shopman/storefront/services/stock_alerts.py": [
+      "_first_name | except Exception:",
+      "_image_url | except Exception:",
+      "subscription_for_management | except (ValueError, TypeError):",
+      "subscription_for_owner | except (AttributeError, TypeError, ValueError):"
+    ]
   },
   "shopman/backstage": {
-    "shopman/backstage/admin/curation.py": 1,
-    "shopman/backstage/api/bi.py": 1,
-    "shopman/backstage/api/feeds.py": 1,
-    "shopman/backstage/api/kds.py": 8,
-    "shopman/backstage/api/marketing.py": 6,
-    "shopman/backstage/api/marketing_cursor.py": 1,
-    "shopman/backstage/api/marketing_seal.py": 1,
-    "shopman/backstage/api/notifications.py": 1,
-    "shopman/backstage/api/operations.py": 29,
-    "shopman/backstage/api/production_freshness.py": 6,
-    "shopman/backstage/api/recipe_book.py": 1,
-    "shopman/backstage/api/sign_ins.py": 1,
-    "shopman/backstage/data_readiness/catalog.py": 2,
-    "shopman/backstage/data_readiness/profiling.py": 1,
-    "shopman/backstage/models/incidents.py": 1,
-    "shopman/backstage/models/print_job.py": 1,
-    "shopman/backstage/permissions.py": 1,
-    "shopman/backstage/projections/alerts.py": 1,
-    "shopman/backstage/projections/bi_ai.py": 1,
-    "shopman/backstage/projections/bi_delivery_cost.py": 1,
-    "shopman/backstage/projections/bi_delivery_timing.py": 1,
-    "shopman/backstage/projections/bi_forecast.py": 1,
-    "shopman/backstage/projections/bi_preorder_kitchen.py": 1,
-    "shopman/backstage/projections/catalog.py": 1,
-    "shopman/backstage/projections/catalog_bindings.py": 2,
-    "shopman/backstage/projections/closing.py": 4,
-    "shopman/backstage/projections/customers.py": 2,
-    "shopman/backstage/projections/dashboard.py": 3,
-    "shopman/backstage/projections/deliveries.py": 1,
-    "shopman/backstage/projections/ifood.py": 4,
-    "shopman/backstage/projections/ifood_merchant_console.py": 1,
-    "shopman/backstage/projections/ifood_reviews.py": 1,
-    "shopman/backstage/projections/kds.py": 2,
-    "shopman/backstage/projections/marketing.py": 1,
-    "shopman/backstage/projections/marketing_actions.py": 2,
-    "shopman/backstage/projections/marketing_decisions.py": 1,
-    "shopman/backstage/projections/marketing_v2.py": 4,
-    "shopman/backstage/projections/order_attention.py": 2,
-    "shopman/backstage/projections/order_no_show.py": 1,
-    "shopman/backstage/projections/order_pricing.py": 1,
-    "shopman/backstage/projections/order_promise_resolution.py": 1,
-    "shopman/backstage/projections/order_queue.py": 12,
-    "shopman/backstage/projections/pos.py": 11,
-    "shopman/backstage/projections/preorders.py": 2,
-    "shopman/backstage/projections/product_promise.py": 1,
-    "shopman/backstage/projections/production.py": 15,
-    "shopman/backstage/projections/purchase.py": 16,
-    "shopman/backstage/projections/recipe_book.py": 5,
-    "shopman/backstage/projections/settings_hub.py": 2,
-    "shopman/backstage/services/blind_prep_codes.py": 1,
-    "shopman/backstage/services/business_day.py": 1,
-    "shopman/backstage/services/cash_tolerance.py": 1,
-    "shopman/backstage/services/catalog.py": 2,
-    "shopman/backstage/services/courier_reminder.py": 1,
-    "shopman/backstage/services/day_similarity.py": 3,
-    "shopman/backstage/services/episodes.py": 2,
-    "shopman/backstage/services/fantasma_alpha.py": 1,
-    "shopman/backstage/services/integration_readiness.py": 2,
-    "shopman/backstage/services/kitchen_ticket_print.py": 2,
-    "shopman/backstage/services/operator.py": 4,
-    "shopman/backstage/services/order_board_layout.py": 1,
-    "shopman/backstage/services/order_ticket.py": 1,
-    "shopman/backstage/services/pos.py": 2,
-    "shopman/backstage/services/pos_hardware.py": 2,
-    "shopman/backstage/services/pos_terminal.py": 1,
-    "shopman/backstage/services/prep_checklist.py": 1,
-    "shopman/backstage/services/print_jobs.py": 3,
-    "shopman/backstage/services/production.py": 4,
-    "shopman/backstage/services/purchase.py": 7,
-    "shopman/backstage/services/recipe_external_references.py": 1,
-    "shopman/backstage/services/recipe_matching.py": 2,
-    "shopman/backstage/services/refund_retry.py": 1,
-    "shopman/backstage/services/sign_in_audit.py": 2,
-    "shopman/backstage/services/workstations.py": 2
+    "shopman/backstage/admin/curation.py": [
+      "hide_curated_screens | except admin.sites.NotRegistered:"
+    ],
+    "shopman/backstage/api/bi.py": [
+      "_query_date | except ValueError:"
+    ],
+    "shopman/backstage/api/feeds.py": [
+      "FeedSwitchView.post.when | except ValueError:"
+    ],
+    "shopman/backstage/api/kds.py": [
+      "KDSExitPrintedStationDoneView.post | except KDSError as exc:",
+      "KDSPrintedTicketDoneView.post | except KDSError as exc:",
+      "KDSPrintedTicketScanView.post | except KDSError as exc:",
+      "KDSTicketAcknowledgeView.post | except KDSError as exc:",
+      "KDSTicketChangesSeenView.post | except KDSError as exc:",
+      "KDSTicketDoneView.post | except KDSError as exc:",
+      "KDSTicketRecallView.post | except KDSError as exc:",
+      "KDSTicketStartView.post | except KDSError as exc:"
+    ],
+    "shopman/backstage/api/marketing.py": [
+      "_command_int | except (TypeError, ValueError):",
+      "_limit | except (TypeError, ValueError):",
+      "_offer_exists | except offer_service.OfferUnavailable:",
+      "_publish_at | except ValueError:",
+      "_rule_fields | except campaign_exclusivity.CampaignExclusivityError as exc:",
+      "_template_fields | except MarketingAIError as exc:"
+    ],
+    "shopman/backstage/api/marketing_cursor.py": [
+      "_parse_datetime | except ValueError:"
+    ],
+    "shopman/backstage/api/marketing_seal.py": [
+      "_confirmation_for_device | except ValueError:"
+    ],
+    "shopman/backstage/api/notifications.py": [
+      "_limit | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/api/operations.py": [
+      "POSCardMachineRefundView.post._executar | except Exception as exc:",
+      "POSCashCloseView.post._executar | except Exception as exc:",
+      "POSCashDrawerBlindView.post | except Exception as exc:",
+      "POSCashDrawerBlockView.post | except Exception as exc:",
+      "POSCashDrawerLeftOpenView.post | except Exception as exc:",
+      "POSCashDrawerOpenView.post | except Exception as exc:",
+      "POSCashDrawerPulseView.get | except Exception as exc:",
+      "POSCashDrawerUnlockAttemptView.post | except Exception as exc:",
+      "POSCashDrawerUnlockView.post | except Exception as exc:",
+      "POSCashOpenView.post._executar | except Exception as exc:",
+      "POSCashReceiptView.get | except Exception as exc:",
+      "POSCashReceiptView.post | except Exception as exc:",
+      "POSCashRefundView.post._executar | except Exception as exc:",
+      "POSChangeRequestCancelView.post._executar | except Exception as exc:",
+      "POSChangeRequestServeView.post._executar | except Exception as exc:",
+      "POSChangeRequestView.post._executar | except Exception as exc:",
+      "POSMovementView.post._executar | except Exception as exc:",
+      "POSPreorderCounterPixView.post | except Exception as exc:",
+      "POSTabClearView.delete | except Exception as exc:",
+      "POSTabCreateView.post | except Exception as exc:",
+      "POSTabFireView.post | except Exception as exc:",
+      "POSTabMoveLinesView.post | except Exception as exc:",
+      "POSTabOpenView.post | except Exception as exc:",
+      "POSTabRenameView.post | except Exception as exc:",
+      "POSTabSaveView.post | except Exception as exc:",
+      "POSTabUnfireView.post | except Exception as exc:",
+      "_fiscal_expected | except ObjectDoesNotExist:",
+      "_intention_response.apply | except notification_service.NotificationResendRefused as exc:",
+      "_order_edit_response.prepare | except OrderError:"
+    ],
+    "shopman/backstage/api/production_freshness.py": [
+      "authorized_override_proof | except (ValueError, signing.BadSignature):",
+      "override_authorizer | except (ValueError, signing.BadSignature):",
+      "override_shortage_snapshot | except (ValueError, signing.BadSignature):",
+      "projection_revision_scope | except ValueError:",
+      "validate_action_proof | except (ValueError, signing.BadSignature):",
+      "validate_override_proof | except (ValueError, signing.BadSignature):"
+    ],
+    "shopman/backstage/api/recipe_book.py": [
+      "_positive_int | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/api/sign_ins.py": [
+      "_limit | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/data_readiness/catalog.py": [
+      "_positive_int | except (InvalidOperation, ValueError):",
+      "_price_cents | except InvalidOperation:"
+    ],
+    "shopman/backstage/data_readiness/profiling.py": [
+      "_csv_profile | except UnicodeDecodeError:"
+    ],
+    "shopman/backstage/models/incidents.py": [
+      "IncidentReaderCredential.verify | except ValueError:"
+    ],
+    "shopman/backstage/models/print_job.py": [
+      "PrintAgentCredential.authenticate | except (ValueError, AttributeError):"
+    ],
+    "shopman/backstage/permissions.py": [
+      "cash_difference_audience | except Exception:"
+    ],
+    "shopman/backstage/projections/alerts.py": [
+      "_parse_iso | except ValueError:"
+    ],
+    "shopman/backstage/projections/bi_ai.py": [
+      "_admin_url | except NoReverseMatch:"
+    ],
+    "shopman/backstage/projections/bi_delivery_cost.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/backstage/projections/bi_delivery_timing.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/backstage/projections/bi_forecast.py": [
+      "_will_be_closed | except Exception:"
+    ],
+    "shopman/backstage/projections/bi_preorder_kitchen.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/backstage/projections/catalog.py": [
+      "_edit_url | except NoReverseMatch:"
+    ],
+    "shopman/backstage/projections/catalog_bindings.py": [
+      "_price | except InvalidOperation:",
+      "_snapshot_categories | except service.CatalogBindingError:"
+    ],
+    "shopman/backstage/projections/closing.py": [
+      "_hourly_shape | except Exception:",
+      "_pending_production | except Exception:",
+      "_today_production_summary | except Exception:",
+      "_upcoming_preorders | except Exception:"
+    ],
+    "shopman/backstage/projections/customers.py": [
+      "build_customer_detail | except ImportError:",
+      "build_customer_detail | except ImportError:"
+    ],
+    "shopman/backstage/projections/dashboard.py": [
+      "_customer_ratings | except ImportError:",
+      "_operator_alerts | except Exception:",
+      "_stock_alerts | except ImportError:"
+    ],
+    "shopman/backstage/projections/deliveries.py": [
+      "_point | except (KeyError, TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/ifood.py": [
+      "_amount | except (TypeError, ValueError, OverflowError):",
+      "_suggested_preparation | except (TypeError, ValueError):",
+      "_takeout_local | except (ValueError, TypeError):",
+      "schedule_label._local | except (ValueError, TypeError):"
+    ],
+    "shopman/backstage/projections/ifood_merchant_console.py": [
+      "_remote_by_day | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/ifood_reviews.py": [
+      "_score | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/kds.py": [
+      "_add_stock_warnings | except ImportError:",
+      "_parse_iso | except ValueError:"
+    ],
+    "shopman/backstage/projections/marketing.py": [
+      "_lot_quantity | except (InvalidOperation, ValueError):"
+    ],
+    "shopman/backstage/projections/marketing_actions.py": [
+      "_confirmation | except MarketingAuthorizationError as exc:",
+      "_notification_announcement_id | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/marketing_decisions.py": [
+      "_safe_count | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/marketing_v2.py": [
+      "_content_facts | except MarketingContractError:",
+      "_is_offset_timestamp | except ValueError:",
+      "_parsed_datetime | except ValueError:",
+      "_safe_count | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/order_attention.py": [
+      "_parse | except ValueError:",
+      "acceptance_timer_goal | except ValueError:"
+    ],
+    "shopman/backstage/projections/order_no_show.py": [
+      "_amount | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/order_pricing.py": [
+      "_list_unit_q | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/projections/order_promise_resolution.py": [
+      "_day_for_customer | except ValueError:"
+    ],
+    "shopman/backstage/projections/order_queue.py": [
+      "_awaiting_work_orders | except Exception:",
+      "_courier_block | except Exception:",
+      "_customer_profile | except Exception:",
+      "_customer_registry_fields | except Exception:",
+      "_elapsed_since_label | except Exception:",
+      "_ifood_cancel_money_effect | except (TypeError, ValueError):",
+      "_kitchen_note_tags | except Exception:",
+      "_parse_iso | except ValueError:",
+      "_previous_order_at | except Exception:",
+      "_segment_label | except (ImportError, RuntimeError):",
+      "_short_date | except ValueError:",
+      "_waitlist_badge | except Exception:"
+    ],
+    "shopman/backstage/projections/pos.py": [
+      "_active_cash_shift_for_terminal | except Exception:",
+      "_address_map_confirmation_enabled | except Exception:",
+      "_default_float_q | except (TypeError, ValueError):",
+      "_delivery_minimum_q | except Exception:",
+      "_int_q | except (TypeError, ValueError):",
+      "_kitchen_routes | except Exception:",
+      "_qty_int | except (TypeError, ValueError):",
+      "_seating_spots | except Exception:",
+      "_shop_coordinates | except Exception:",
+      "_shop_name | except Exception:",
+      "_station_devices | except Exception:"
+    ],
+    "shopman/backstage/projections/preorders.py": [
+      "_counter_pix_block | except pix_policy.PixPaymentPolicyError as exc:",
+      "parse_week | except ValueError:"
+    ],
+    "shopman/backstage/projections/product_promise.py": [
+      "_active_recipe_for | except ImportError:"
+    ],
+    "shopman/backstage/projections/production.py": [
+      "_counting_conversions | except Exception:",
+      "_decimal_meta | except Exception:",
+      "_decimal_value | except Exception:",
+      "_default_max_started_minutes | except Exception:",
+      "_formula_versions | except ValueError:",
+      "_ingredient_availability | except Exception:",
+      "_linked_order_refs | except Exception:",
+      "_lot_loss.recorded | except (InvalidOperation, ValueError):",
+      "_mass_output_unit | except UnitError:",
+      "_order_due_time | except Exception:",
+      "_parse_date | except (TypeError, ValueError):",
+      "_preparation_annotation | except UnitError:",
+      "_recorded_suggested_qty | except (ArithmeticError, ValueError):",
+      "_suggestion_recent_days | except (KeyError, TypeError, AttributeError):",
+      "_suggestion_recent_days | except ValueError:"
+    ],
+    "shopman/backstage/projections/purchase.py": [
+      "_approximate_stock_skus | except Exception:",
+      "_daily_use_map | except Exception:",
+      "_internal_requested_floor | except (InvalidOperation, ValueError):",
+      "_internal_requests | except (InvalidOperation, ValueError):",
+      "_last_delivery_expiry_map | except Exception:",
+      "_last_delivery_map | except Exception:",
+      "_lead_time_map | except Exception:",
+      "_lead_time_map | except Exception:",
+      "_meta_int | except (InvalidOperation, ValueError):",
+      "_page | except (TypeError, ValueError):",
+      "_positive_finite_decimal | except (InvalidOperation, TypeError, ValueError):",
+      "_purchase_policy | except Exception:",
+      "_recipes_map | except Exception:",
+      "_stock_on_hand_map | except Exception:",
+      "_supplier_can_receive_order | except PurchaseError:",
+      "_weighted_usable_factor_map | except Exception:"
+    ],
+    "shopman/backstage/projections/recipe_book.py": [
+      "_decimal | except (InvalidOperation, ValueError, TypeError):",
+      "_item_mass_kg | except (TypeError, ArithmeticError, ValueError):",
+      "_own_version_number | except ValueError:",
+      "_safe_decimal_text | except (InvalidOperation, ValueError):",
+      "_safe_int | except (InvalidOperation, ValueError):"
+    ],
+    "shopman/backstage/projections/settings_hub.py": [
+      "_can_open | except Resolver404:",
+      "settings_scope_urls | except NoReverseMatch:"
+    ],
+    "shopman/backstage/services/blind_prep_codes.py": [
+      "_blind_window.step | except Exception:"
+    ],
+    "shopman/backstage/services/business_day.py": [
+      "stamp_recent_days | except Exception:"
+    ],
+    "shopman/backstage/services/cash_tolerance.py": [
+      "shop_policy | except Exception:"
+    ],
+    "shopman/backstage/services/catalog.py": [
+      "_admin_history_path | except NoReverseMatch:",
+      "_import_price_q | except ValueError:"
+    ],
+    "shopman/backstage/services/courier_reminder.py": [
+      "_parse | except ValueError:"
+    ],
+    "shopman/backstage/services/day_similarity.py": [
+      "_disrupted_days | except Exception:",
+      "_was_open | except Exception:",
+      "season_of | except Exception:"
+    ],
+    "shopman/backstage/services/episodes.py": [
+      "detect_for_day | except Exception:",
+      "sales_silence_minutes | except Exception:"
+    ],
+    "shopman/backstage/services/fantasma_alpha.py": [
+      "_conferir | except Exception as exc:"
+    ],
+    "shopman/backstage/services/integration_readiness.py": [
+      "_sellable_products_without_ncm | except Exception:",
+      "_shop_document | except Exception:"
+    ],
+    "shopman/backstage/services/kitchen_ticket_print.py": [
+      "_create_job | except IntegrityError:",
+      "_ticket_pk_of | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/services/operator.py": [
+      "_verify_with_perm | except PinCredential.DoesNotExist:",
+      "pin_digits | except (PinCredential.DoesNotExist, AttributeError):",
+      "pin_locked_until | except PinCredential.DoesNotExist:",
+      "pin_must_change | except PinCredential.DoesNotExist:"
+    ],
+    "shopman/backstage/services/order_board_layout.py": [
+      "read_columns | except LayoutError:"
+    ],
+    "shopman/backstage/services/order_ticket.py": [
+      "_coerce_iso_date | except ValueError:"
+    ],
+    "shopman/backstage/services/pos.py": [
+      "_duration_ms | except (TypeError, ValueError):",
+      "_int_or_none | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/services/pos_hardware.py": [
+      "_positive_int | except (TypeError, ValueError):",
+      "idle_open_alert_minutes | except Exception:"
+    ],
+    "shopman/backstage/services/pos_terminal.py": [
+      "_positive_int | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/services/prep_checklist.py": [
+      "_create_locked_mark | except IntegrityError:"
+    ],
+    "shopman/backstage/services/print_jobs.py": [
+      "_idempotent_job_action | except IntegrityError:",
+      "create_job | except IntegrityError:",
+      "projection_digest | except ValueError:"
+    ],
+    "shopman/backstage/services/production.py": [
+      "_claim_projected_action_attempt | except IntegrityError:",
+      "_claim_quick_finish_receipt | except IntegrityError:",
+      "_committed_holds_message | except (ArithmeticError, TypeError, ValueError):",
+      "_plan_quality_hold_reassignment._priority | except (TypeError, ValueError):"
+    ],
+    "shopman/backstage/services/purchase.py": [
+      "_format_receipt_moment | except ValueError:",
+      "_invoice_total_q | except PurchaseError:",
+      "_raw_int | except (InvalidOperation, ValueError):",
+      "_requested_delivery_label | except ValueError:",
+      "_shop_name | except Exception:",
+      "counted_receipt_volumes | except (KeyError, TypeError, ValueError):",
+      "parse_qty_input | except (InvalidOperation, ValueError):"
+    ],
+    "shopman/backstage/services/recipe_external_references.py": [
+      "is_web_url | except ValueError:"
+    ],
+    "shopman/backstage/services/recipe_matching.py": [
+      "_active_materials | except DatabaseError:",
+      "_usage_by_sku | except DatabaseError:"
+    ],
+    "shopman/backstage/services/refund_retry.py": [
+      "_late_payment_key | except PaymentError:"
+    ],
+    "shopman/backstage/services/sign_in_audit.py": [
+      "_clear_badge | except (PinCredential.DoesNotExist, AttributeError):",
+      "_ip_address | except ValueError:"
+    ],
+    "shopman/backstage/services/workstations.py": [
+      "release_device | except ValueError:",
+      "rename_device | except ValueError:"
+    ]
   }
 }

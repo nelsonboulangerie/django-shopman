@@ -40,15 +40,12 @@ O `except` que só faz `logger.debug` (ou nada) e depois devolve um padrão (`re
 
 Nas raízes do K2 (`shopman/shop`, `shopman/storefront`, `shopman/backstage`) todo silêncio
 sem marcador conta, e a dívida que já existia mora em `scripts/silent_swallow_base.json`,
-por arquivo. A base só encolhe: o gate do PR reprova sítio novo, sítio consertado que não
-saiu da base e base que cresceu em relação ao `main`. Fora das raízes do K2 o retorno
-padrão não pesa na contradição. Base no `main` `34681b113` (arquivos · sítios):
-
-| Raiz | Arquivos | `except_fallback` | `except_pass` | `except_debug` |
-|---|---|---|---|---|
-| `shopman/shop` | 178 | 380 | 0 | 0 |
-| `shopman/storefront` | 42 | 88 | 0 | 0 |
-| `shopman/backstage` | 74 | 211 | 2 | 4 |
+por arquivo, cada sítio como `função | linha do except` (não a contagem: consertar um e
+criar outro no mesmo arquivo não empata). A base só encolhe: o gate do PR reprova sítio
+novo, sítio que saiu do código (ou arquivo apagado) e não da base, e base que ganhou sítio
+em relação à base do diff. Fora das raízes do K2 o retorno padrão não pesa na contradição.
+Na criação da base (arquivos · sítios): `shopman/shop` 178 · 380, `shopman/storefront`
+42 · 88, `shopman/backstage` 74 · 217.
 
 As travas são `test_shop_e_storefront_sem_engolimento_mudo_sem_marcador` e
 `test_backstage_sem_engolimento_mudo_sem_marcador`: nenhum sítio fora da base.
