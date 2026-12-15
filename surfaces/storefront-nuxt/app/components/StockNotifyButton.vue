@@ -157,8 +157,8 @@ async function recoverManagementLink () {
     managementUrl.value = String(result?.management_url || '')
     return !!managementUrl.value
   } catch {
-    // A projeção continua sendo a fonte do estado visual. A ausência de uma
-    // sessão recuperável não transforma falha de rede em nova assinatura.
+    // silêncio-deliberado: a projeção continua sendo a fonte do estado visual. A ausência
+    // de uma sessão recuperável não transforma falha de rede em nova assinatura.
     return false
   } finally {
     managementRecoveryComplete.value = true

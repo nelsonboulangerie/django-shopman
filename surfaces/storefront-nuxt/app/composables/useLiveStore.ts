@@ -135,6 +135,7 @@ export function liveStoreEventSku (data: unknown): string | null {
     const parsed = JSON.parse(data) as { sku?: unknown }
     return typeof parsed?.sku === 'string' && parsed.sku ? parsed.sku : null
   } catch {
+    // silêncio-deliberado: aviso sem JSON vale para a vitrine inteira (null), que relê tudo
     return null
   }
 }

@@ -190,6 +190,7 @@ function navigationIntent (event: MouseEvent) {
   try {
     destination = new URL(link.href, window.location.href)
   } catch {
+    // silêncio-deliberado: href que não vira URL não é navegação interna; o navegador cuida do link
     return
   }
   if (destination.origin !== window.location.origin) return

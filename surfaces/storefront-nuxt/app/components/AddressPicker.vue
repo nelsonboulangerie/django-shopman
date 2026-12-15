@@ -21,6 +21,7 @@ import {
   maskCepInput,
   mergeCepLookup,
   mergeReverseGeocode,
+  nameSearchIssue,
   nextFocusAfterSuggestion,
   pickerDraftPending,
   resolvePreselectedAddress,
@@ -30,6 +31,7 @@ import {
   stillFailingErrors,
   type AddressDraft,
   type CepFilledFields,
+  type NameSearch,
   type AddressLabelKey,
   type AddressSelection,
   type ViaCepPayload
@@ -394,9 +396,14 @@ async function runSearch (value: string) {
   searchIssue.value = ''
   let results: PickerSuggestion[] = []
   let cepUnavailable = false
+  // Sem a chave do Maps não há busca por nome: a tela não pode dizer que o endereço não existe.
+  let places: NameSearch = maps.enabled.value ? 'answered' : 'off'
   try {
-    if (maps.enabled.value && !isCep) results = await placesSuggestions(trimmed)
-    if (maps.enabled.value && isCep && !results.length) results = await placesSuggestions(trimmed)
+    if (maps.enabled.value) {
+      const found = await placesSuggestions(trimmed)
+      results = found.results
+      if (found.unavailable) places = 'failed'
+    }
     if (isCep && !results.length) {
       const cepLookup = await viaCepSuggestion(trimmed)
       if (cepLookup.suggestion) results = [cepLookup.suggestion]
@@ -410,16 +417,19 @@ async function runSearch (value: string) {
         ? ''
         : isCep
           ? cepSearchIssue(cepUnavailable)
-          : 'Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP. Se preferir, preencha manualmente.'
+          : nameSearchIssue(places)
       searching.value = false
     }
   }
 }
 
-async function placesSuggestions (input: string): Promise<PickerSuggestion[]> {
+// "Nenhum endereço com esse nome" só quando o Google respondeu sem resultado. Busca
+// que não respondeu (rede, bloqueio, script do Maps que não carregou) é nossa, e a
+// frase não pode mandar o cliente reescrever um endereço que existe (K2, #3918).
+async function placesSuggestions (input: string): Promise<{ results: PickerSuggestion[], unavailable: boolean }> {
   try {
     const placesLib = await maps.importLibrary<google.maps.PlacesLibrary>('places')
-    if (!placesLib?.AutocompleteSuggestion) return []
+    if (!placesLib?.AutocompleteSuggestion) return { results: [], unavailable: true }
     placesSessionToken = placesSessionToken || new placesLib.AutocompleteSessionToken()
     const request: google.maps.places.AutocompleteRequest = {
       input,
@@ -431,7 +441,7 @@ async function placesSuggestions (input: string): Promise<PickerSuggestion[]> {
       request.locationBias = { center: maps.shopLocation.value, radius: 30000 }
     }
     const { suggestions: raw } = await placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
-    return (raw || [])
+    const results = (raw || [])
       .filter((entry): entry is google.maps.places.AutocompleteSuggestion & { placePrediction: google.maps.places.PlacePrediction } => Boolean(entry?.placePrediction))
       .map((entry): PickerSuggestion => ({
         id: `place-${entry.placePrediction.placeId}`,
@@ -440,8 +450,9 @@ async function placesSuggestions (input: string): Promise<PickerSuggestion[]> {
         secondary: entry.placePrediction.secondaryText?.text || '',
         prediction: entry.placePrediction
       }))
+    return { results, unavailable: false }
   } catch {
-    return []
+    return { results: [], unavailable: true }
   }
 }
 

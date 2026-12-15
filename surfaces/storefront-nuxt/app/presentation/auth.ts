@@ -197,6 +197,7 @@ export function restorePendingCode (raw: string | null | undefined, nowMs: numbe
   try {
     parsed = JSON.parse(raw) as Partial<PendingCode>
   } catch {
+    // silêncio-deliberado: código guardado ilegível, a tela volta ao telefone
     return null
   }
   if (!parsed || typeof parsed.phone !== 'string' || !parsed.phone) return null

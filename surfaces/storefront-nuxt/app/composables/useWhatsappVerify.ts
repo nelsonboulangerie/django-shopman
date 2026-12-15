@@ -33,6 +33,7 @@ function readStoredStart (): StoredStart | null {
     if (!value?.code || !value.deep_link || !value.wa_number || Date.now() - Number(value.saved_at) >= START_TTL_MS) return null
     return value
   } catch {
+    // silêncio-deliberado: storage negado ou marca ilegível, o passo recomeça do início
     return null
   }
 }
