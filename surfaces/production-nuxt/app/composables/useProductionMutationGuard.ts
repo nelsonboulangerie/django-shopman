@@ -337,7 +337,7 @@ export function useProductionMutationGuard<T extends FreshProjection>(
         await refreshProjection();
         refreshed = true;
       } catch {
-        // A recusa abaixo diz o que houve; o poll continua tentando.
+        // silêncio-deliberado: a recusa abaixo diz o que houve; o poll continua tentando.
       }
     }
     const remaining = currentBlock();
@@ -380,7 +380,7 @@ export function useProductionMutationGuard<T extends FreshProjection>(
       try {
         await refreshProjection();
       } catch {
-        // Silencioso: quem avisa é o toque do operador, se ainda vencida.
+        // silêncio-deliberado: quem avisa é o toque do operador, se a leitura ainda estiver vencida.
       }
     }
     // Números novos chegaram → o watch já reagendou pela nova validade.

@@ -32,7 +32,7 @@ export function useLongPress(onLongPress: () => void, delay = LONG_PRESS_MS) {
         try {
           navigator.vibrate(30);
         } catch {
-          // Sem vibração: o menu que abre já é a resposta.
+          // silêncio-deliberado: sem vibração: o menu que abre já é a resposta.
         }
       }
       onLongPress();
